@@ -109,6 +109,10 @@ crash in place of a quit, a restore from a backup.
 (both launches; in the second a real model's workflow ran two agents as children of the run and came to rest
 `tasks_complete`). No proof script holds the restart itself: it was a drive, and it is owed as a scenario.
 
+**The name, 2026-11-24.** The strategy was built as `solo` and renamed `lead` on the owner's word the same day, before
+anything carried the old value out of the worktree; no stored value is migrated. On the renamed head the gate is green,
+and so are `delegation`, `settings`, `composer`, `overview`, `mission`, `config` and `pnpm live-run --only=lead`.
+
 **Proofs on the built application, 2026-11-24.** Green: `rows`, `transcript`, `composer`, `chat-controls`, `persona-chip`,
 `config`, `delegation`, `layout` (29 of 29), `overview`, `mission` and `settings`, the last after its Tools inventory count
 was moved from twenty names to twenty-one. Not run: the rest of the suites `pnpm verify:plan` names for this branch.

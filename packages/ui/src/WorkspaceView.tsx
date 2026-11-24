@@ -788,9 +788,9 @@ function ModeSelector({ current, enabled, onSetMode, strip = false, stripCompact
 }
 
 /** PD-ORCH-018 clause 10: the composer's names for the four strategies, and what each does in a few words. */
-export const STRATEGY_LABELS: Readonly<Record<DelegationStrategyName, string>> = { orchestrator: 'Orchestrator', swarm: 'Swarm', single: 'Single', solo: 'Solo' };
+export const STRATEGY_LABELS: Readonly<Record<DelegationStrategyName, string>> = { orchestrator: 'Orchestrator', swarm: 'Swarm', single: 'Single', lead: 'Lead' };
 export const STRATEGY_HINTS: Readonly<Record<DelegationStrategyName, string>> = {
-  orchestrator: 'coordinates specialists', swarm: 'delegates as widely as it can', single: 'one agent, no delegation', solo: 'one agent, delegates and scripts workflows',
+  orchestrator: 'coordinates specialists', swarm: 'delegates as widely as it can', single: 'one agent, no delegation', lead: 'one agent, delegates and scripts workflows',
 };
 
 export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, delegationStrategy = 'orchestrator', onSetDelegationStrategy, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onStopWorkflow, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, dictation}: WorkspaceViewProps) {

@@ -23,10 +23,10 @@ export const EDITABLE_SLOTS = ['large_model', 'medium_model', 'small_model', 'fa
 export const REASONING_LEVEL_NAMES = ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ReasoningLevelName = (typeof REASONING_LEVEL_NAMES)[number];
 export const ROLE_REASONING_NAMES = ['default', 'provider_default', ...REASONING_LEVEL_NAMES] as const;
-export const DELEGATION_STRATEGY_NAMES = ['orchestrator', 'swarm', 'single', 'solo'] as const;
+export const DELEGATION_STRATEGY_NAMES = ['orchestrator', 'swarm', 'single', 'lead'] as const;
 /** REQ-ORCH-025 with PD-ORCH-018: the override a strategy puts on a run; `orchestrator` puts none. */
 export type DelegationStrategyName = (typeof DELEGATION_STRATEGY_NAMES)[number];
-export type RunOverride = 'single' | 'swarm' | 'solo';
+export type RunOverride = 'single' | 'swarm' | 'lead';
 
 /**
  * PD-ORCH-018 clause 4: `runtime.max_depth` has three meanings and no more. 1: only the entry role spawns. 2: its children

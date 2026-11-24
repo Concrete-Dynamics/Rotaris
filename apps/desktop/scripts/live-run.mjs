@@ -172,10 +172,10 @@
  *                 launch, `empty-wait`: the root's step right after a background delegation is emptied, so it waits silently;
  *                 the child's report must be the final message of the request that resumes it, with no stuck classification,
  *                 no root stuck activation and no `agent_session_aborted`.
- *   8l. solo     — OPT-IN (`--only=solo`), a few minutes (R-126): `rotaris.delegation_strategy: solo`, `PD-ORCH-018` clauses 1
- *                 and 2 — no classification in the launch log, the solo statement and the writing tools beside `delegate`
- *                 in the first root request, and a completed run (`lib/delegation-readings.mjs`, `soloReading`). A second
- *                 launch, `solo-workflow`, asks the entry role for a workflow script that starts two agents (clauses 5 to 7).
+ *   8l. lead     — OPT-IN (`--only=lead`), a few minutes (R-126): `rotaris.delegation_strategy: lead`, `PD-ORCH-018` clauses 1
+ *                 and 2 — no classification in the launch log, the lead statement and the writing tools beside `delegate`
+ *                 in the first root request, and a completed run (`lib/delegation-readings.mjs`, `leadReading`). A second
+ *                 launch, `lead-workflow`, asks the entry role for a workflow script that starts two agents (clauses 5 to 7).
  *   9. duress    — OPT-IN (`--only=duress`), tens of minutes: a delegating run long enough to reach
  *                 compression, re-spawn and a child that ends badly. Its assertions are coherence
  *                 questions the autopsy reader already computes, which is what makes a long run cheap to
@@ -275,7 +275,7 @@ import { RENAME_FILES, RENAME_FROM, RENAME_TO, renameReading } from './lib/renam
 import { CLASSIFIER_MARK, DELEGATED_MARK, REPORT_MARK, ROOT_MARK, answerReading, planReading, waitReading } from './lib/plan-open-reading.mjs';
 import { OUTCOME_HEAD, TAG_EVAL, TAG_SELECTOR, cutOffChildren, offerTaken, runFailedRelays, summaryOpeningVerdicts, tagReading, timeoutLimitText, timeoutLine } from './lib/cut-off-reading.mjs';
 import { ARTIFACTS_TAB } from './lib/library-refresh.mjs';
-import { HANDOFF_ARTIFACT_CAP, reportAnswerReading, attachReading, delegatesToReading, followUpReading, handoffArtifact, handoffReading, requestOf, soloReading, swarmReading } from './lib/delegation-readings.mjs';
+import { HANDOFF_ARTIFACT_CAP, reportAnswerReading, attachReading, delegatesToReading, followUpReading, handoffArtifact, handoffReading, requestOf, leadReading, swarmReading } from './lib/delegation-readings.mjs';
 import { frontmatterOfRow, leadingFrontmatter } from './lib/artifact-frontmatter.mjs';
 import { DEFAULT_SHELL_COMMAND_TIMEOUT_S, LONG_OUTPUT_LINES, PTY_INPUT_LINE_BYTES, attemptCount, diagnosticOf, endedShellReading, hardCapReading, hereStringLinesReturned, interruptedPollReading, longCommandReading, longOutputReading, notReachedNote, outputOf, pairNotReachedNote, pausedBehindReading, reachedShape, replacedShellReading, shapeSends, terminalRunEndReading, terminalShapes, terminalWaitMs, unexpandableReading } from './lib/terminal-shapes.mjs';
 
@@ -394,7 +394,7 @@ const OPTIONAL = ['ask', 'edit', 'resume', 'requirements', 'shell', 'frictions',
  * that trebles its wall clock does not belong in it by default, and a scenario nobody can leave out is a
  * scenario people stop running. Naming it is the consent.
  */
-const OPT_IN = ['duress', 'cutoff', 'rename', 'plan-open', 'empty-answer', 'solo'];
+const OPT_IN = ['duress', 'cutoff', 'rename', 'plan-open', 'empty-answer', 'lead'];
 const SCENARIOS = [...OPTIONAL, ...OPT_IN];
 const only = value('only', null);
 const wanted = only === null ? OPTIONAL : only.split(',').map((s) => s.trim()).filter((s) => s !== '');
@@ -1204,7 +1204,7 @@ function checkCoordinatorTodo() {
   check(r.unlisted.length === 0, 'no coordinator\'s second work item ran before it wrote a todo list of its own (REQ-ORCH-029, OQ-213)', r.unlisted.length === 0 ? `${r.multiStep.length} multi-step session(s): ${r.multiStep.join(', ') || 'none'}` : r.unlisted.map(at).join(', '));
   check(r.withoutPlan.length === 0, 'every multi-step coordinating session stores an agent plan (REQ-ORCH-029, REQ-TOOLS-147)', r.withoutPlan.length === 0 ? `${r.multiStep.length} multi-step session(s)` : `no agent plan stored: ${r.withoutPlan.join(', ')}`);
   if (r.refused.length > 0) noted('the gate refused a coordinator\'s second work item until it wrote its todo list (OQ-213)', r.refused.map(at).join(', '));
-  if (r.single.length > 0) noted('sessions launched under the `single` or `solo` run override were not read for the coordinator\'s todo list (REQ-ORCH-025, PD-ORCH-018)', r.single.join(', '));
+  if (r.single.length > 0) noted('sessions launched under the `single` or `lead` run override were not read for the coordinator\'s todo list (REQ-ORCH-025, PD-ORCH-018)', r.single.join(', '));
   // PD-TOOLS-006 revision 6 (OQ-220): which todo item each implementation child served, read from the store.
   const child = (c) => `${c.scenario}: ${c.child}`;
   check(items.unnamed.length === 0, 'every root implementation delegation after the coordinator\'s first todo list names the item it serves (PD-TOOLS-006 revision 6, OQ-220)', items.unnamed.length === 0 ? `${items.named.length} child(ren) named an item` : items.unnamed.map((c) => `${child(c)} (${c.persona})`).join(', '));
@@ -3270,52 +3270,52 @@ if (wanted.includes('delegation')) {
   await budgetGate();
 }
 
-// ── 8l. A run under the solo strategy (PD-ORCH-018) ────────────────────────────────────────────────────────────
+// ── 8l. A run under the lead strategy (PD-ORCH-018) ────────────────────────────────────────────────────────────
 /*
- * OPT-IN (`--only=solo`), a few minutes: `rotaris.delegation_strategy: solo` against a real model (PD-ORCH-018 clauses 1
- * and 2). What the product owes is read from the launch log and the first root request: no classification, the solo
+ * OPT-IN (`--only=lead`), a few minutes: `rotaris.delegation_strategy: lead` against a real model (PD-ORCH-018 clauses 1
+ * and 2). What the product owes is read from the launch log and the first root request: no classification, the lead
  * statement, the writing tools beside `delegate`. Whether the model wrote the files itself or delegated is the model's, and
  * is recorded, never asserted.
  */
-if (wanted.includes('solo')) {
+if (wanted.includes('lead')) {
   const agentsBefore = readFileSync(agentsFile, 'utf8');
-  const SOLO_PROMPT = 'Make addTodo in src/todos.js refuse an empty or blank title, add a test for it beside the existing ones, and mention the rule in README.md. Run the tests when done. Reply with one sentence.';
-  let soloLog = '';
-  const soloStartedAt = Date.now();
+  const LEAD_PROMPT = 'Make addTodo in src/todos.js refuse an empty or blank title, add a test for it beside the existing ones, and mention the rule in README.md. Run the tests when done. Reply with one sentence.';
+  let leadLog = '';
+  const leadStartedAt = Date.now();
   try {
-    writeFileSync(agentsFile, withSectionKey(agentsBefore, 'rotaris', 'delegation_strategy', 'solo'));
-    cpSync(agentsFile, join(scenarioDir('solo'), 'agents.yaml'));
-    soloLog = await launch('solo', {
-      ROTARIS_CAPTURE_PROMPT: SOLO_PROMPT,
+    writeFileSync(agentsFile, withSectionKey(agentsBefore, 'rotaris', 'delegation_strategy', 'lead'));
+    cpSync(agentsFile, join(scenarioDir('lead'), 'agents.yaml'));
+    leadLog = await launch('lead', {
+      ROTARIS_CAPTURE_PROMPT: LEAD_PROMPT,
       ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: String(EDIT_WAIT_MS), ROTARIS_CAPTURE_AFTER_MS: '4000',
     }, EDIT_WAIT_MS + 120_000);
   } finally {
     writeFileSync(agentsFile, agentsBefore);
   }
-  const soloEndedAt = Date.now();
-  const soloRead = readSession();
-  const soloCalls = soloRead === null ? [] : readToolCalls(soloRead.session.session_id);
-  const soloDeadline = overrunReading({
-    log: soloLog, startedAt: soloStartedAt, endedAt: soloEndedAt, records: readTraffic('solo'),
-    calls: soloCalls, budgetMs: EDIT_WAIT_MS, recorded: proxy !== null, raise: 'LIVE_RUN_EDIT_WAIT_MS',
+  const leadEndedAt = Date.now();
+  const leadRead = readSession();
+  const leadCalls = leadRead === null ? [] : readToolCalls(leadRead.session.session_id);
+  const leadDeadline = overrunReading({
+    log: leadLog, startedAt: leadStartedAt, endedAt: leadEndedAt, records: readTraffic('lead'),
+    calls: leadCalls, budgetMs: EDIT_WAIT_MS, recorded: proxy !== null, raise: 'LIVE_RUN_EDIT_WAIT_MS',
   });
-  if (soloDeadline.outcome === 'window') noted('the solo run was bounded by the window, not by the product', soloDeadline.detail);
-  else check(soloDeadline.outcome === 'inside', 'the solo run reached its result inside the wait', soloDeadline.detail);
-  check(soloRead?.session.execution_status === 'completed', 'the solo run completed', `status ${soloRead?.session.execution_status ?? 'no session'}`);
-  const soloFirst = readTraffic('solo').filter((r) => String(r.path ?? '').includes('/chat/completions')).map(requestOf).find((r) => r !== null && r.tools.length > 0) ?? null;
-  const solo = soloReading(soloFirst, soloLog);
-  if (solo.kind === 'absent') noted('no root request of the solo run was recorded', RECORD_TRAFFIC ? 'what the entry role was told is unasked' : 'traffic not recorded (--no-record-traffic)');
-  check(solo.faults.length === 0, 'a solo run was not classified, and its entry role was told it works and may delegate and was offered the writing tools beside delegate (PD-ORCH-018 clauses 1 and 2)', solo.faults.join('; ') || `offered ${solo.offered.length} tools`);
-  const own = soloCalls.filter((c) => ['write_file', 'haet_edit', 'haet', 'terminal'].includes(c.tool_name) && c.status === 'ok');
-  const ownByRoot = own.filter((c) => c.agent_name === soloCalls[0]?.agent_name).length;
-  const soloChildren = soloCalls.filter((c) => c.tool_name === 'delegate' && c.status === 'ok').length;
-  noted('how the solo run divided the work', `${ownByRoot} writing or command call(s) by the entry role, ${soloChildren} admitted delegation(s); the division is the model's`);
-  results.scenarios['solo'] = { status: soloRead?.session.execution_status, faults: solo.faults, offered: solo.offered, ownCalls: ownByRoot, delegations: soloChildren, deadline: soloDeadline.outcome };
-  if (soloRead) preserveRun('solo', soloRead.session.session_id);
+  if (leadDeadline.outcome === 'window') noted('the lead run was bounded by the window, not by the product', leadDeadline.detail);
+  else check(leadDeadline.outcome === 'inside', 'the lead run reached its result inside the wait', leadDeadline.detail);
+  check(leadRead?.session.execution_status === 'completed', 'the lead run completed', `status ${leadRead?.session.execution_status ?? 'no session'}`);
+  const leadFirst = readTraffic('lead').filter((r) => String(r.path ?? '').includes('/chat/completions')).map(requestOf).find((r) => r !== null && r.tools.length > 0) ?? null;
+  const lead = leadReading(leadFirst, leadLog);
+  if (lead.kind === 'absent') noted('no root request of the lead run was recorded', RECORD_TRAFFIC ? 'what the entry role was told is unasked' : 'traffic not recorded (--no-record-traffic)');
+  check(lead.faults.length === 0, 'a lead run was not classified, and its entry role was told it works and may delegate and was offered the writing tools beside delegate (PD-ORCH-018 clauses 1 and 2)', lead.faults.join('; ') || `offered ${lead.offered.length} tools`);
+  const own = leadCalls.filter((c) => ['write_file', 'haet_edit', 'haet', 'terminal'].includes(c.tool_name) && c.status === 'ok');
+  const ownByRoot = own.filter((c) => c.agent_name === leadCalls[0]?.agent_name).length;
+  const leadChildren = leadCalls.filter((c) => c.tool_name === 'delegate' && c.status === 'ok').length;
+  noted('how the lead run divided the work', `${ownByRoot} writing or command call(s) by the entry role, ${leadChildren} admitted delegation(s); the division is the model's`);
+  results.scenarios['lead'] = { status: leadRead?.session.execution_status, faults: lead.faults, offered: lead.offered, ownCalls: ownByRoot, delegations: leadChildren, deadline: leadDeadline.outcome };
+  if (leadRead) preserveRun('lead', leadRead.session.session_id);
   await budgetGate();
 
   /*
-   * solo-workflow — PD-ORCH-018 clauses 5 to 7 against a real model: the entry role is asked to write a workflow script that
+   * lead-workflow — PD-ORCH-018 clauses 5 to 7 against a real model: the entry role is asked to write a workflow script that
    * starts two agents side by side. What the product owes: the `workflow` call is admitted, its agents run as children, and
    * a later root request carries the workflow's ending. Whether the model's script was right the first time is the model's.
    */
@@ -3323,8 +3323,8 @@ if (wanted.includes('solo')) {
   let wfLog = '';
   const wfStartedAt = Date.now();
   try {
-    writeFileSync(agentsFile, withSectionKey(agentsBefore, 'rotaris', 'delegation_strategy', 'solo'));
-    wfLog = await launch('solo-workflow', {
+    writeFileSync(agentsFile, withSectionKey(agentsBefore, 'rotaris', 'delegation_strategy', 'lead'));
+    wfLog = await launch('lead-workflow', {
       ROTARIS_CAPTURE_PROMPT: WORKFLOW_PROMPT,
       ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: String(EDIT_WAIT_MS), ROTARIS_CAPTURE_AFTER_MS: '4000',
     }, EDIT_WAIT_MS + 120_000);
@@ -3334,22 +3334,22 @@ if (wanted.includes('solo')) {
   const wfEndedAt = Date.now();
   const wfRead = readSession();
   const wfCalls = wfRead === null ? [] : readToolCalls(wfRead.session.session_id);
-  const wfDeadline = overrunReading({ log: wfLog, startedAt: wfStartedAt, endedAt: wfEndedAt, records: readTraffic('solo-workflow'), calls: wfCalls, budgetMs: EDIT_WAIT_MS, recorded: proxy !== null, raise: 'LIVE_RUN_EDIT_WAIT_MS' });
-  if (wfDeadline.outcome === 'window') noted('the solo-workflow run was bounded by the window, not by the product', wfDeadline.detail);
-  else check(wfDeadline.outcome === 'inside', 'the solo-workflow run reached its result inside the wait', wfDeadline.detail);
-  check(wfRead?.session.execution_status === 'completed', 'the solo-workflow run completed', `status ${wfRead?.session.execution_status ?? 'no session'}`);
+  const wfDeadline = overrunReading({ log: wfLog, startedAt: wfStartedAt, endedAt: wfEndedAt, records: readTraffic('lead-workflow'), calls: wfCalls, budgetMs: EDIT_WAIT_MS, recorded: proxy !== null, raise: 'LIVE_RUN_EDIT_WAIT_MS' });
+  if (wfDeadline.outcome === 'window') noted('the lead-workflow run was bounded by the window, not by the product', wfDeadline.detail);
+  else check(wfDeadline.outcome === 'inside', 'the lead-workflow run reached its result inside the wait', wfDeadline.detail);
+  check(wfRead?.session.execution_status === 'completed', 'the lead-workflow run completed', `status ${wfRead?.session.execution_status ?? 'no session'}`);
   const wfStarts = wfCalls.filter((c) => c.tool_name === 'workflow');
   const wfAdmitted = wfStarts.filter((c) => c.status === 'ok');
   const rootName = wfCalls[0]?.agent_name;
   const wfAgents = new Set(wfCalls.filter((c) => c.agent_name !== rootName).map((c) => c.agent_name));
-  const wfTraffic = readTraffic('solo-workflow').map((r) => String(r.requestBody ?? ''));
+  const wfTraffic = readTraffic('lead-workflow').map((r) => String(r.requestBody ?? ''));
   const offered = wfTraffic.some((b) => b.includes('"name":"workflow"'));
   const endings = wfTraffic.filter((b) => /Workflow [^\n"]* \(wf_\d+\) (completed|failed|was stopped|was interrupted)/.test(b));
   // The ending reaches the entry role one of two ways: the run's notice at its turn's end, or its own `status` call, after
   // which the notice is withdrawn so it is not told twice (`acknowledgeWorkflow`).
   const readByStatus = wfTraffic.filter((b) => /workflow: [^\n"]* \(wf_\d+\)\\nstate: (completed|failed|stopped|interrupted)/.test(b));
   const completedTold = wfTraffic.some((b) => /Workflow [^\n"]* \(wf_\d+\) completed/.test(b) || /workflow: [^\n"]* \(wf_\d+\)\\nstate: completed/.test(b));
-  if (RECORD_TRAFFIC) check(offered, 'a solo run\'s entry role was offered the workflow tool (PD-ORCH-018 clause 5)', offered ? 'offered' : 'no recorded request offers it');
+  if (RECORD_TRAFFIC) check(offered, 'a lead run\'s entry role was offered the workflow tool (PD-ORCH-018 clause 5)', offered ? 'offered' : 'no recorded request offers it');
   if (wfStarts.length === 0) noted('the model never called the workflow tool, so clauses 5 to 7 are unasked', `${wfCalls.length} tool calls, none of them workflow`);
   else {
     check(wfAdmitted.length > 0, 'a workflow call was admitted (PD-ORCH-018 clause 5)', `${wfAdmitted.length} of ${wfStarts.length} workflow calls ok`);
@@ -3359,8 +3359,8 @@ if (wanted.includes('solo')) {
     if (completedTold) check(wfAgents.size >= 2, 'a completed workflow\'s agents ran as children of the run (PD-ORCH-018 clause 6)', `${wfAgents.size} agent(s) besides the root made tool calls: ${[...wfAgents].join(', ')}`);
     else noted('no workflow of this run completed, so its agents are unasked', 'the script the model wrote failed or was stopped; the ending it was told is in the traffic');
   }
-  results.scenarios['solo-workflow'] = { status: wfRead?.session.execution_status, workflowCalls: wfStarts.length, admitted: wfAdmitted.length, agents: [...wfAgents], completedTold, deadline: wfDeadline.outcome };
-  if (wfRead) preserveRun('solo-workflow', wfRead.session.session_id);
+  results.scenarios['lead-workflow'] = { status: wfRead?.session.execution_status, workflowCalls: wfStarts.length, admitted: wfAdmitted.length, agents: [...wfAgents], completedTold, deadline: wfDeadline.outcome };
+  if (wfRead) preserveRun('lead-workflow', wfRead.session.session_id);
   await budgetGate();
 }
 
@@ -3638,9 +3638,9 @@ if (wanted.includes('empty-answer')) {
 
 // ── 9. The long run ──────────────────────────────────────────────────────────────────────────────────────
 /**
- * OPT-IN (`--only=duress`), one of six: `OPT_IN` also names `cutoff`, `rename`, `plan-open`, `empty-answer` and `solo` (8e,
+ * OPT-IN (`--only=duress`), one of six: `OPT_IN` also names `cutoff`, `rename`, `plan-open`, `empty-answer` and `lead` (8e,
  * 8i, 8j, 8k and 8l above), and no default run reaches any of them. What only they ask — PD-ORCH-009 revisions 3 to 5
- * (`empty-answer`), PD-ORCH-018 (`solo`), PD-ORCH-015 (`plan-open`), PD-MCP-004's cold rename (`rename`), PD-CONFIG-003's cut-off child (`cutoff`) and the long run
+ * (`empty-answer`), PD-ORCH-018 (`lead`), PD-ORCH-015 (`plan-open`), PD-MCP-004's cold rename (`rename`), PD-CONFIG-003's cut-off child (`cutoff`) and the long run
  * here — is measured by a run that names them, never by a default one (acceptance finding L9 at b9e3005,
  * docs/archive/defects/the-live-runs-duress-section-calls-itself-its-only-opt-in-scenario.md).
  *

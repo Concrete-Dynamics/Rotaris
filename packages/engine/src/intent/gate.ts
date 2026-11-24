@@ -37,6 +37,6 @@ export function resolveIntentMapping(read: IntentMappingRead): ResolvedIntentMap
 }
 
 export function intentGrant(intent: IntentCategory, override: RunOverride | null, mapping: Readonly<Record<IntentCategory, IntentGrant>>): IntentGrant {
-  if (override === 'single' || override === 'solo') return 'direct-work';
+  if (override === 'single' || override === 'lead') return 'direct-work';
   return mapping[intent] ?? 'none';
 }

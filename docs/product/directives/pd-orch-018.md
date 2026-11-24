@@ -2,30 +2,30 @@
 
 <a id="pd-orch-018"></a>
 
-### PD-ORCH-018 — a `solo` strategy: one agent that does the work, delegates when it chooses, and scripts workflows
+### PD-ORCH-018 — a `lead` strategy: one agent that does the work, delegates when it chooses, and scripts workflows
 
-A third run override, `solo`, MUST be supported beside `swarm` and `single`, written `rotaris.delegation_strategy: solo`
-as the workspace's default and selectable where a run is started. This directive's case is **a run taken under `solo`**,
+A third run override, `lead`, MUST be supported beside `swarm` and `single`, written `rotaris.delegation_strategy: lead`
+as the workspace's default and selectable where a run is started. This directive's case is **a run taken under `lead`**,
 and nothing it states reaches a run taken under any other strategy.
 
-1. **The entry role is the worker and keeps delegation.** Under `solo` the entry role does not act as coordinator, so the
+1. **The entry role is the worker and keeps delegation.** Under `lead` the entry role does not act as coordinator, so the
    constraints of REQ-ORCH-029 do not bind it. It MUST be granted the direct-work bundle of REQ-ORCH-016 whatever the
    request is, and the `delegate` tool MUST NOT be withheld from it. Its instructions MUST say that it does the work
    itself and hands a part to a child only where that helps: independent parts that can run side by side, or a part
    worth keeping out of its own conversation.
-2. **No classification.** A `solo` run MUST NOT make an intent classification request, MUST NOT show the classifying
+2. **No classification.** A `lead` run MUST NOT make an intent classification request, MUST NOT show the classifying
    status, and MUST start its first iteration without one. No playbook cell is given to any role of the run and no
    BUDGET cell clamps its child limits: the configured limits bind as written.
-3. **The plan gate follows the run-start mode alone.** A `solo` run started in plan mode is held at the plan gate as any
+3. **The plan gate follows the run-start mode alone.** A `lead` run started in plan mode is held at the plan gate as any
    other run is; a run not started in plan mode is never held.
-4. **Depth decides who may spawn.** `runtime.max_depth` governs a `solo` run as it governs every run, and under `solo` it
+4. **Depth decides who may spawn.** `runtime.max_depth` governs a `lead` run as it governs every run, and under `lead` it
    MUST be enforced by withholding: an agent that stands at the depth limit holds neither `delegate` nor the workflow
    tool of clause 5. The settings screen MUST present the choice as a slider of three steps over `runtime.max_depth` (1, 2, and 3 or
    more), each stating on hover and on
    focus what it permits: at the first only the entry role spawns; at the second its children may; at the third there is
    no depth limit, and an agent at any depth may spawn. The run's limits on how many children exist and how many are
    active bind at every step.
-5. **Workflows.** An agent of a `solo` run that may spawn (clause 4) MUST hold a workflow tool that takes a script the
+5. **Workflows.** An agent of a `lead` run that may spawn (clause 4) MUST hold a workflow tool that takes a script the
    agent wrote. The script MUST be able to start agents, run them side by side and in stages, name its phases, and call
    every tool its launching agent holds. The script itself MUST have no access to the file system, the network, a
    process, the clock or a source of randomness other than through those calls.
@@ -45,19 +45,19 @@ and nothing it states reaches a run taken under any other strategy.
    shows the call and the workflow's id alone.
 10. **The strategy is chosen where a run is started, too.** The composer MUST offer the four strategies for the next run,
     beside the run-start mode and on its terms. It writes the key the settings screen writes, and neither holds a strategy
-    of its own. The settings screen's selector MUST offer the four in this order: `orchestrator`, `swarm`, `single`, `solo`.
+    of its own. The settings screen's selector MUST offer the four in this order: `orchestrator`, `swarm`, `single`, `lead`.
 
 **Why, and what it costs.** The owner wants the shape of a coding assistant that works alone and reaches for help by its
 own judgement, beside the coordinator that never touches a file and the worker that never delegates. A script is asked
 for rather than a declared plan because a script can branch on what its agents report. The cost is a script runtime inside
 the run host, a second way to start children that every limit must still reach, and a run with no classified intent:
-route-aware guards, playbook cells and the budget clamp have nothing to read, so a `solo` run's children are bounded by the
+route-aware guards, playbook cells and the budget clamp have nothing to read, so a `lead` run's children are bounded by the
 configured limits and their personas alone. A weak model may write scripts that fail; the tool's errors are the only help
 it gets.
 
 This directive names [`PD-ORCH-006`](pd-orch-006.md#pd-orch-006), which narrows REQ-ORCH-025 and REQ-ORCH-029 for a run
 whose mapping grants direct work under `orchestrator` or `swarm`, and [`PD-ORCH-005`](pd-orch-005.md#pd-orch-005), which
-narrows REQ-ORCH-005 for a continued run's carried intent. Neither case is a `solo` run, so the cases stay apart. It
+narrows REQ-ORCH-005 for a continued run's carried intent. Neither case is a `lead` run, so the cases stay apart. It
 names [`PD-CONFIG-014`](pd-config-014.md#pd-config-014) too, which narrows REQ-TOOLS-001 by adding `configure` to the
 public names: this directive adds `workflow`, a different name, and changes nothing of `configure`. It names
 [`PD-CONFIG-003`](pd-config-003.md#pd-config-003), which narrows REQ-CONFIG-322 for the per-agent timeout: this directive's
@@ -78,7 +78,7 @@ and 3 or more is no limit (`enforcedDepth`, `packages/contracts/src/config.ts`),
 on every strategy, where a playbook's BUDGET cell still clamps a classified run. The slider is `StepSlider`, new in the
 design system; driven in the built application it showed three stops with their figures, the pointed stop's description,
 and "Unsaved changes" after a press. The Overview's caption reads `depth 1 / no limit`. The composer's chip listed the four
-strategies with Solo chosen; its write is held by a unit test, and the press that would have shown it in the file was not
+strategies with Lead chosen; its write is held by a unit test, and the press that would have shown it in the file was not
 completed in the drive. `overview-proof` and `mission-proof` pass on the built application; the second presses the
 slider's second stop and reads `max_depth: 2` in the file, and its last press now names the Delegation page, where it named
 a Runtime page the settings screen has not had since `PD-CONFIG-012`. No critique was run.
@@ -99,13 +99,13 @@ continues under its own id. Driven in the built application with the scripted mo
 the application quit while the first agent ran (the store then read `interrupted`, the journal one answered call and one
 `agent` call with its child and no answer, the child `paused`); relaunched and continued, the agent was told, started the
 same script, was answered "continues from its recorded results", and the workflow completed with two agents, the first
-under the task id it had before the quit: nothing was started twice. The drive also showed a continued `solo` run writing
-"Intent classified: moderate_feature", against clause 2; a `solo` run now writes no intent row. A `tool()` call in flight
+under the task id it had before the quit: nothing was started twice. The drive also showed a continued `lead` run writing
+"Intent classified: moderate_feature", against clause 2; a `lead` run now writes no intent row. A `tool()` call in flight
 at the cut has no recorded answer and is made again. Not measured: a real model deciding to start the script again, a
 crash in place of a quit, a restore from a backup.
 
 **Proofs on the head that holds clause 8, 2026-11-24.** Green on store v37: `continuation`, `sessions` (11 scenarios),
-`delegation`, `rows`, `transcript` and `settings`, and `pnpm live-run --only=solo` against the unmetered local endpoint
+`delegation`, `rows`, `transcript` and `settings`, and `pnpm live-run --only=lead` against the unmetered local endpoint
 (both launches; in the second a real model's workflow ran two agents as children of the run and came to rest
 `tasks_complete`). No proof script holds the restart itself: it was a drive, and it is owed as a scenario.
 
@@ -126,9 +126,9 @@ order, a looping script interrupted at its deadline. Falsified: the engine's own
 script, which took the process to 2 GiB; a capped WebAssembly memory per workflow did, at 125 MiB. Not yet measured inside
 Electron or the packaged application.
 
-**First execution of clauses 1, 2 and 4, 2026-11-24.** `Sessions` hands a `solo` run no pre-flight; `entryInstructionsFor`
-gives the entry role the solo statement; the run host's port grants the direct-work bundle with `delegate` and withholds
-`delegate` from an agent at `runtime.max_depth`. Against the owner's self-hosted `ds41` (`pnpm live-run --only=solo`) the run
+**First execution of clauses 1, 2 and 4, 2026-11-24.** `Sessions` hands a `lead` run no pre-flight; `entryInstructionsFor`
+gives the entry role the lead statement; the run host's port grants the direct-work bundle with `delegate` and withholds
+`delegate` from an agent at `runtime.max_depth`. Against the owner's self-hosted `ds41` (`pnpm live-run --only=lead`) the run
 completed in 46 s with no classification, 30 tools offered, four writing or command calls by the entry role and no
 delegation. Clause 4 is held by a unit test only; clause 3 follows from the run having no pre-flight and was not driven. The
 choice where a run is started is not built: the strategy is chosen in Settings. Clause 4's slider and clauses 5 to 9 are not
@@ -136,7 +136,7 @@ built. The row is in [the register](../../architecture/first-executions/39-the-r
 
 **First execution of clauses 5, 6 and 7, 2026-11-24** ([ADR-0068](../../architecture/adr/0068-workflow-scripts-run-in-a-quickjs-isolate-in-the-run-host.md)).
 The tool is `workflow`, one public name with the actions `start`, `status` and `stop`. Against the owner's self-hosted `ds41`
-(`pnpm live-run --only=solo`, its second launch) the entry role wrote a script that started two `codebase-analyst` agents
+(`pnpm live-run --only=lead`, its second launch) the entry role wrote a script that started two `codebase-analyst` agents
 side by side; both ran as its children, the run completed in 55 s, and a later request carried the workflow's ending. The
 model read the ending with `status` before its turn ended and was then told it again, answering twice; an ending the agent
 has read is now withdrawn from what it is told (`acknowledgeWorkflow`), which a unit test holds and no live run has yet

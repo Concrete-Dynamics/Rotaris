@@ -152,7 +152,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-ORCH-015](directives/pd-orch-015.md) | a root that answers with its plan open is corrected in its own conversation; a held answer is carried to the next root and announced |
 | [PD-ORCH-016](directives/pd-orch-016.md) | a raw-count fallback reads four consecutive calls as evidence only when they are the same action |
 | [PD-ORCH-017](directives/pd-orch-017.md) | children have no fixed model-step cap |
-| [PD-ORCH-018](directives/pd-orch-018.md) | a `solo` strategy: one agent that does the work, delegates when it chooses, and scripts workflows |
+| [PD-ORCH-018](directives/pd-orch-018.md) | a `lead` strategy: one agent that does the work, delegates when it chooses, and scripts workflows |
 
 ### PROVIDER
 

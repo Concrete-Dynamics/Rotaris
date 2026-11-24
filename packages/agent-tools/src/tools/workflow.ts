@@ -5,7 +5,7 @@ import type { DelegationPort } from './delegation.js';
 import { errorObservation, observation, type ToolExecutor } from './types.js';
 
 /**
- * PD-ORCH-018 clauses 5 to 7: the `workflow` tool. An agent of a `solo` run hands it a script it wrote; the script runs in
+ * PD-ORCH-018 clauses 5 to 7: the `workflow` tool. An agent of a `lead` run hands it a script it wrote; the script runs in
  * the isolate (`workflow/isolate.ts`) in the background, starting agents and calling the tools its launching agent holds,
  * and the agent is told when it ends.
  *

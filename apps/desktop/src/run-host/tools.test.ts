@@ -956,21 +956,21 @@ ${runtimeKeys}`);
     expect(e.delegated).toEqual([]);
   });
 
-  it('PD-ORCH-018 clause 1: under `solo` the entry role holds the direct-work bundle with no grant, and delegate beside it', async () => {
+  it('PD-ORCH-018 clause 1: under `lead` the entry role holds the direct-work bundle with no grant, and delegate beside it', async () => {
     // The run owes no todo list where its entry role does not coordinate (`Run.todoListOwed`), so the port is handed no check.
-    const e = entryPort('    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: solo\n', { todoList: undefined });
+    const e = entryPort('    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: lead\n', { todoList: undefined });
     const names = e.port.specs().map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['write_file', 'haet_edit', 'delegate', 'todo']));
-    const write = await e.port.dispatch(e.call('w1', 'write_file', { path: 'solo.txt', content: 'one\n' }), new AbortController().signal);
+    const write = await e.port.dispatch(e.call('w1', 'write_file', { path: 'lead.txt', content: 'one\n' }), new AbortController().signal);
     expect(write.status).toBe('ok');
-    expect(existsSync(join(dir, 'solo.txt'))).toBe(true);
+    expect(existsSync(join(dir, 'lead.txt'))).toBe(true);
     expect((await e.del('d1', 'a side search')).status).toBe('ok');
     expect(e.delegated).toEqual(['a side search']);
   });
 
-  it('PD-ORCH-018 clause 4: under `solo` an agent at the depth limit is offered no delegate, and one below it is', () => {
-    const solo = '    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: solo\n';
-    const names = (depth: number, maxDepth: number) => entryPort(`${solo}`, { depth, parentId: depth === 0 ? 'root:1' : `child:${depth}`, todoList: undefined }, null, `  max_depth: ${maxDepth}\n`).port.specs().map((t) => t.name);
+  it('PD-ORCH-018 clause 4: under `lead` an agent at the depth limit is offered no delegate, and one below it is', () => {
+    const lead = '    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: lead\n';
+    const names = (depth: number, maxDepth: number) => entryPort(`${lead}`, { depth, parentId: depth === 0 ? 'root:1' : `child:${depth}`, todoList: undefined }, null, `  max_depth: ${maxDepth}\n`).port.specs().map((t) => t.name);
     expect(names(0, 1)).toContain('delegate');
     expect(names(1, 1)).not.toContain('delegate');
     expect(names(1, 2)).toContain('delegate');
@@ -979,7 +979,7 @@ ${runtimeKeys}`);
     expect(entryPort('    tools: [read_file, grep, todo, delegate]\n', { depth: 3, parentId: 'child:3' }, null, '  max_depth: 1\n').port.specs().map((t) => t.name)).toContain('delegate');
   });
 
-  it('PD-ORCH-018 clauses 5 to 7: under `solo` the workflow tool runs a script whose tool calls pass this agent\'s gate and whose agents are its children', async () => {
+  it('PD-ORCH-018 clauses 5 to 7: under `lead` the workflow tool runs a script whose tool calls pass this agent\'s gate and whose agents are its children', async () => {
     const started: { persona: string; task: string }[] = [];
     const claimed: string[] = [];
     const acknowledged: string[] = [];
@@ -996,7 +996,7 @@ ${runtimeKeys}`);
       claimForWorkflow: (_parent: string, taskId: string) => { claimed.push(taskId); },
       acknowledgeWorkflow: (_parent: string, id: string) => { acknowledged.push(id); },
     } as unknown as NonNullable<ToolPortContext['delegation']>;
-    const e = entryPort('    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: solo\n', { todoList: undefined, delegation });
+    const e = entryPort('    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: lead\n', { todoList: undefined, delegation });
     expect(e.port.specs().map((t) => t.name)).toContain('workflow');
     const script = `
       await phase('Write');
@@ -1030,10 +1030,10 @@ ${runtimeKeys}`);
     expect(ended[1]).toContain('A workflow script cannot call workflow');
   });
 
-  it('PD-ORCH-018 clause 5: no other strategy is offered the workflow tool, and under `solo` an agent at the depth limit is not', () => {
+  it('PD-ORCH-018 clause 5: no other strategy is offered the workflow tool, and under `lead` an agent at the depth limit is not', () => {
     expect(entryPort('    tools: [read_file, grep, todo, delegate]\n').port.specs().map((t) => t.name)).not.toContain('workflow');
-    const solo = '    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: solo\n';
-    expect(entryPort(solo, { depth: 1, parentId: 'child:1', todoList: undefined }, null, '  max_depth: 1\n').port.specs().map((t) => t.name)).not.toContain('workflow');
+    const lead = '    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: lead\n';
+    expect(entryPort(lead, { depth: 1, parentId: 'child:1', todoList: undefined }, null, '  max_depth: 1\n').port.specs().map((t) => t.name)).not.toContain('workflow');
   });
 
   it('an entry role whose resolved set holds no todo is never refused, and the run is told once per port', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JournalEntry } from '../workflow/journal.js';
 import { WorkflowManager, workflowTool, type StoredWorkflow, type WorkflowOps, type WorkflowStore } from './workflow.js';
 import type { DelegationPort } from './delegation.js';
@@ -57,7 +57,8 @@ const SCRIPT = `
   const first = await agent('step one');
   const [a, b] = await parallel([() => agent('step two a'), () => agent('step two b')]);
   return [first, a, b].join(' | ');`;
-const settle = () => new Promise((r) => setTimeout(r, 15));
+/** Waits for what the script's next step makes true: a fixed pause read `running` on a loaded host, where the interpreter loads late. */
+const settle = (holds: () => unknown): Promise<unknown> => vi.waitFor(holds, { timeout: 10_000, interval: 5 });
 const managerOver = (run: ReturnType<typeof fakeRun>, store: WorkflowStore) => new WorkflowManager({
   delegation: run.ops, parentId: 'root', defaultPersona: 'coding-agent', now: () => performance.now(), store,
   dispatchTool: async () => ({ text: 'ok', isError: false }),
@@ -69,14 +70,14 @@ describe('a workflow across a restart (PD-ORCH-018 clause 8)', () => {
     const { store, workflows, journals } = memoryStore();
     const first = managerOver(run, store);
     expect(first.start('steps', SCRIPT)).toMatchObject({ ok: true, id: 'wf_1', resumed: false });
-    await settle();
+    await settle(() => expect(run.delegated).toHaveLength(1));
     run.end('bg_1', 'ONE');
-    await settle();
+    await settle(() => expect(journals.get('wf_1')?.size).toBe(3));
     expect(run.delegated).toEqual(['step one', 'step two a', 'step two b']);
     // The journal as the cut finds it: one answered call, two whose children are started and not waited out.
     expect([...journals.get('wf_1')!.values()].sort((x, y) => x.seq - y.seq).map((e) => [e.seq, e.taskId, e.outcome?.ok])).toEqual([[0, 'bg_1', true], [1, 'bg_2', undefined], [2, 'bg_3', undefined]]);
     run.comeToRest();
-    await settle();
+    await settle(() => expect(workflows.get('wf_1')?.state).toBe('interrupted'));
     expect(workflows.get('wf_1')).toMatchObject({ state: 'interrupted', notified: false, agentsStarted: 3, agentsEnded: 1 });
 
     // The next process. The agent's new port loads the store and tells it, once.
@@ -91,11 +92,11 @@ describe('a workflow across a restart (PD-ORCH-018 clause 8)', () => {
 
     // Started again, the very same script continues under its own id.
     expect(second.start('whatever name', SCRIPT)).toMatchObject({ ok: true, id: 'wf_1', resumed: true });
-    await settle();
+    await settle(() => expect(workflows.get('wf_1')?.state).toBe('running'));
     expect(run.delegated).toEqual(['step one', 'step two a', 'step two b']);
     run.end('bg_2', 'TWO-A');
     run.end('bg_3', 'TWO-B');
-    await settle();
+    await settle(() => expect(workflows.get('wf_1')?.state).toBe('completed'));
     expect(workflows.get('wf_1')).toMatchObject({ state: 'completed', result: '"ONE | TWO-A | TWO-B"', notified: true, agentsStarted: 3, agentsEnded: 3 });
     expect(run.notices.at(-1)).toContain('Workflow steps (wf_1) completed: 3 of 3 agents ended');
     expect(run.delegated).toHaveLength(3);
@@ -106,13 +107,13 @@ describe('a workflow across a restart (PD-ORCH-018 clause 8)', () => {
     const { store, workflows } = memoryStore();
     const first = managerOver(run, store);
     first.start('steps', SCRIPT);
-    await settle();
+    await settle(() => expect(run.delegated).toHaveLength(1));
     run.comeToRest();
-    await settle();
+    await settle(() => expect(workflows.get('wf_1')?.state).toBe('interrupted'));
     run.restart();
     const second = managerOver(run, store);
     expect(second.start('other', `return 'done';`)).toMatchObject({ ok: true, id: 'wf_2', resumed: false });
-    await settle();
+    await settle(() => expect(workflows.get('wf_2')?.state).toBe('completed'));
     expect(workflows.get('wf_2')).toMatchObject({ state: 'completed' });
     expect(workflows.get('wf_1')).toMatchObject({ state: 'interrupted' });
   });

@@ -12,7 +12,7 @@
 
 ## Context
 
-The directive asks that an agent of a `solo` run can hand the product a script it wrote, and that the script start agents,
+The directive asks that an agent of a `lead` run can hand the product a script it wrote, and that the script start agents,
 run them side by side and in stages, and call the tools its agent holds. A script is text a model wrote, possibly under
 the influence of content it read. It must be unable to do anything its agent could not do, and unable to harm the process
 it runs in. The run host holds the run's credentials and its store writer.

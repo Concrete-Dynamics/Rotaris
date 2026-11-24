@@ -205,13 +205,13 @@ const ORCHESTRATOR_COORDINATING = (routing: string): string => `You are the orch
  */
 export const DIRECT_WORK_INSTRUCTION = 'For this run you hold the tools to read and write files and run commands yourself: do the work with them rather than handing it to a specialist, keep a todo list current where the work spans more than one step, and finish by answering the user plainly with what was done.';
 /**
- * PD-ORCH-018 clause 1: what the entry role of a `solo` run is told. It is the worker, as under `single`, and it keeps
+ * PD-ORCH-018 clause 1: what the entry role of a `lead` run is told. It is the worker, as under `single`, and it keeps
  * `delegate`, so the text names both and says which is the default.
  */
-export const SOLO_INSTRUCTION = 'For this run you hold the tools to read and write files and run commands yourself, and the delegate tool beside them. Do the work yourself by default. Hand a part to a specialist only where that helps: independent parts that can run side by side, or a part worth keeping out of your own conversation, such as a wide search. Keep a todo list current where the work spans more than one step, and finish by answering the user plainly with what was done.';
+export const LEAD_INSTRUCTION = 'For this run you hold the tools to read and write files and run commands yourself, and the delegate tool beside them. Do the work yourself by default. Hand a part to a specialist only where that helps: independent parts that can run side by side, or a part worth keeping out of your own conversation, such as a wide search. Keep a todo list current where the work spans more than one step, and finish by answering the user plainly with what was done.';
 // It opens as the role's other two prompts do: the role is still the orchestrator, and readers of a request (the scripted
 // client, the live run's harness) know the root by these words.
-const ORCHESTRATOR_SOLO = `You are the orchestrator. ${SOLO_INSTRUCTION} Where a choice is genuinely the user's to make and guessing would waste work, ask with ask_questions rather than assuming.`;
+const ORCHESTRATOR_LEAD = `You are the orchestrator. ${LEAD_INSTRUCTION} Where a choice is genuinely the user's to make and guessing would waste work, ask with ask_questions rather than assuming.`;
 const ORCHESTRATOR_DIRECT_WORK = `You are the orchestrator. ${DIRECT_WORK_INSTRUCTION} Where a choice is genuinely the user's to make and guessing would waste work, ask with ask_questions rather than assuming.`;
 
 /**
@@ -226,8 +226,8 @@ const ORCHESTRATOR_DIRECT_WORK = `You are the orchestrator. ${DIRECT_WORK_INSTRU
  * on the contradiction before using them (14.5 s of a 32 s run, the default live run at `27a5127`, finding G2).
  */
 export function entryInstructionsFor(systemPrompt: string, grant: IntentGrant | null, role: Pick<Persona, 'coordinatorOnly'> | null, override: RunOverride | null = null): string {
-  // PD-ORCH-018 clause 1: under `solo` every entry role is told it works and may delegate, whatever its persona's flag.
-  if (override === 'solo') return systemPrompt === BUILT_IN_ORCHESTRATOR_PROMPT ? ORCHESTRATOR_SOLO : systemPrompt === '' ? SOLO_INSTRUCTION : `${systemPrompt}\n\n${SOLO_INSTRUCTION}`;
+  // PD-ORCH-018 clause 1: under `lead` every entry role is told it works and may delegate, whatever its persona's flag.
+  if (override === 'lead') return systemPrompt === BUILT_IN_ORCHESTRATOR_PROMPT ? ORCHESTRATOR_LEAD : systemPrompt === '' ? LEAD_INSTRUCTION : `${systemPrompt}\n\n${LEAD_INSTRUCTION}`;
   if (grant !== 'direct-work' || role?.coordinatorOnly !== true) return systemPrompt;
   if (systemPrompt === BUILT_IN_ORCHESTRATOR_PROMPT) return ORCHESTRATOR_DIRECT_WORK;
   return systemPrompt === '' ? DIRECT_WORK_INSTRUCTION : `${systemPrompt}\n\n${DIRECT_WORK_INSTRUCTION}`;

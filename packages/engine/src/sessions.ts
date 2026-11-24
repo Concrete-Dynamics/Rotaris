@@ -1613,8 +1613,8 @@ export class Sessions {
     const budget = runtime?.childBudget ?? DEFAULT_BUDGET;
     const cap = runtime?.modelConcurrencyCap ?? null;
     const capFor = runtime?.modelCapFor ?? (() => cap);
-    // PD-ORCH-018 clause 2: a `solo` run is never classified, so it is given no pre-flight at all.
-    const preflight = runtime?.runOverride === 'solo' ? undefined : this.deps.preflight;
+    // PD-ORCH-018 clause 2: a `lead` run is never classified, so it is given no pre-flight at all.
+    const preflight = runtime?.runOverride === 'lead' ? undefined : this.deps.preflight;
     const slots = this.modelSlotsFor(sessionId, dal, runRef);
     const run = new Run({
       sessionId, workspaceRoot, effectiveRoot, task: prompt, taskContent: [...(prompt === '' ? [] : [{ kind: 'text' as const, text: prompt }]), ...storedAttachments.content], taskId: mintTodoId(new Set()), writer, owner, bus: this.bus, clocks: this.deps.clocks,
@@ -1629,7 +1629,7 @@ export class Sessions {
       ...(runtime?.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: runtime.childStallTimeoutMs as Millis }),
       ...(runtime?.pauseToolDeadlineMs === undefined ? {} : { pauseToolDeadlineMs: runtime.pauseToolDeadlineMs as Millis }),
       ...(this.deps.terminals ? { terminals: this.deps.terminals(sessionId) } : {}),
-      messageLimit: runtime?.messageLimit ?? null, coordinating: runtime?.runOverride !== 'single' && runtime?.runOverride !== 'solo', runOverride: runtime?.runOverride ?? null, onPaused: (info) => this.deps.onRunPaused?.(sessionId, info),
+      messageLimit: runtime?.messageLimit ?? null, coordinating: runtime?.runOverride !== 'single' && runtime?.runOverride !== 'lead', runOverride: runtime?.runOverride ?? null, onPaused: (info) => this.deps.onRunPaused?.(sessionId, info),
       // REQ-ORCH-152/153: the plan gate as a launch input; the run settles the hold itself once the intent is known.
       ...(this.planLaunchFor(dal, sessionId, runtime) ?? {}),
       backend: model.backend, config: model.config, tools, permission, configurationSnapshot: setup.value.configurationSnapshot, pid: this.deps.pid, host: this.deps.host,
@@ -1890,8 +1890,8 @@ export class Sessions {
     const budget = runtime?.childBudget ?? DEFAULT_BUDGET;
     const cap = runtime?.modelConcurrencyCap ?? null;
     const capFor = runtime?.modelCapFor ?? (() => cap);
-    // PD-ORCH-018 clause 2: a `solo` run is never classified, so it is given no pre-flight at all.
-    const preflight = runtime?.runOverride === 'solo' ? undefined : this.deps.preflight;
+    // PD-ORCH-018 clause 2: a `lead` run is never classified, so it is given no pre-flight at all.
+    const preflight = runtime?.runOverride === 'lead' ? undefined : this.deps.preflight;
     /*
      * OQ-162 as ruled (R-071, PD-ORCH-005 revision 7 clause 40): the Continue action carries the intent in effect for the
      * whole run; any other continue that resumes the open iteration classifies its request for the run's next iteration
@@ -1920,7 +1920,7 @@ export class Sessions {
       ...(runtime?.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: runtime.childStallTimeoutMs as Millis }),
       ...(runtime?.pauseToolDeadlineMs === undefined ? {} : { pauseToolDeadlineMs: runtime.pauseToolDeadlineMs as Millis }),
       ...(this.deps.terminals ? { terminals: this.deps.terminals(sessionId) } : {}),
-      messageLimit: runtime?.messageLimit ?? null, coordinating: runtime?.runOverride !== 'single' && runtime?.runOverride !== 'solo', runOverride: runtime?.runOverride ?? null, onPaused: (info) => this.deps.onRunPaused?.(sessionId, info),
+      messageLimit: runtime?.messageLimit ?? null, coordinating: runtime?.runOverride !== 'single' && runtime?.runOverride !== 'lead', runOverride: runtime?.runOverride ?? null, onPaused: (info) => this.deps.onRunPaused?.(sessionId, info),
       // REQ-ORCH-152/153/154: a continuation holds again unless approval already released this run, and a revise
       // cycle passes its own number and the changes the user stated.
       ...(this.planLaunchFor(s.dal, sessionId, runtime, plan) ?? {}),

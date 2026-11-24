@@ -104,6 +104,11 @@ under the task id it had before the quit: nothing was started twice. The drive a
 at the cut has no recorded answer and is made again. Not measured: a real model deciding to start the script again, a
 crash in place of a quit, a restore from a backup.
 
+**Proofs on the head that holds clause 8, 2026-11-24.** Green on store v37: `continuation`, `sessions` (11 scenarios),
+`delegation`, `rows`, `transcript` and `settings`, and `pnpm live-run --only=solo` against the unmetered local endpoint
+(both launches; in the second a real model's workflow ran two agents as children of the run and came to rest
+`tasks_complete`). No proof script holds the restart itself: it was a drive, and it is owed as a scenario.
+
 **Proofs on the built application, 2026-11-24.** Green: `rows`, `transcript`, `composer`, `chat-controls`, `persona-chip`,
 `config`, `delegation`, `layout` (29 of 29), `overview`, `mission` and `settings`, the last after its Tools inventory count
 was moved from twenty names to twenty-one. Not run: the rest of the suites `pnpm verify:plan` names for this branch.

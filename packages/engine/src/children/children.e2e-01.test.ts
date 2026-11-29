@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { utf8ByteLength, type SessionId } from '@rotaris/kernel';
 import type { ChildRow } from '@rotaris/store';
 import { answer, modelError, toolCalls, type ScriptedModelClient, type ModelRequest, type ScriptedCall } from '@rotaris/model';
-import { isDelegationTarget, RUN_AGENT_ID, TASK_ID_PATTERN, type ApprovalPayload, type SessionRecord, type TranscriptIncrement } from '@rotaris/contracts';
+import { isDelegationTarget, RUN_AGENT_ID, TASK_ID_PATTERN, type ApprovalPayload, type SessionRecord, type StrategyChoice, type TranscriptIncrement } from '@rotaris/contracts';
 import { BUILT_IN_PERSONAS, type PortToolResult, type Publisher, type RoleName, type ToolPortContext } from '../index.js';
 import type { AgentGrant, Persona, PersonaResolver } from './personas.js';
 import { conversationOf } from '../run/record.js';
@@ -2336,7 +2336,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       return held ? { parts: [{ hold }, { part: { kind: 'text', delta: 'Built it.' } }, { part: { kind: 'finish', reason: 'stop' } }] } : answer('Built it.');
     };
     /** The root takes `steps` in order, then writes its plan complete and answers; every child answers, HOLD ones once opened. */
-    async function runSteps(steps: readonly ReturnType<typeof toolCalls>[], openAfter = 0) {
+    async function runSteps(steps: readonly ReturnType<typeof toolCalls>[], openAfter = 0, over: { chooseStrategy?: (prompt: string) => Promise<StrategyChoice> } = {}) {
       const observed: string[] = [];
       const hold = gate();
       const { sessions } = sessionsWith((persona, turn, req) => {
@@ -2348,7 +2348,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
         }
         if (persona === 'summariser') return answer('{"summary":"done","key_findings":[],"tags":[]}');
         return childAnswer(req, hold.p);
-      }, { tool: tools(observed) });
+      }, { tool: tools(observed), ...over });
       const sid = (sessions.start(dal, 'C:/ws', 'build it') as { value: SessionId }).value;
       if (openAfter === 0) hold.open();
       const result = await sessions.running(sid)!;
@@ -2405,6 +2405,57 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
     it('(a) before any list, a named id is refused and the reason says to write the list first', async () => {
       const { observed } = await runSteps([toolCalls([del('d1', 'coding-agent', 'build', { todo_item: '0000000a' })])]);
       expect(observed[0]).toBe("Task 'build': rejected — todo_item '0000000a' names no item of your todo list. You keep no todo list with items yet: write one with the todo tool first, and name an id its result shows.");
+    });
+
+    /**
+     * The field test of 2026-11-27 (`docs/archive/defects/a-lead-roots-delegation-naming-its-own-todo-item-is-refused-as-if-it-kept-no-list.md`):
+     * under `lead` (PD-ORCH-019), chosen by `intelligent` (PD-ORCH-020) or configured, the root does not coordinate, and
+     * admission read its plan through `coordinatorPlan()`, which is null for a root that does not coordinate. So every id of
+     * the root's own list was refused with "You keep no todo list with items yet". Admission reads the root's own plan under
+     * every strategy; (d), the coordinating root's obligation to name an item, stays the coordinator's alone.
+     */
+    describe('under lead, the root\'s own list is the plan its delegations are admitted against', () => {
+      const lead = { chooseStrategy: () => Promise.resolve<StrategyChoice>({ strategy: 'lead', reason: 'one agent leads', fallback: false }) };
+
+      it('(a) an id of the lead root\'s own list is admitted and stored, for an implementation and a read-only delegation', async () => {
+        const { observed, rows } = await runSteps([
+          toolCalls([todoCall('t1', ['PENDING', 'PENDING', 'PENDING'])]),
+          toolCalls([del('d1', 'coding-agent', 'build', { todo_item: '0000000a' }), del('d2', 'codebase-analyst', 'survey', { todo_item: '0000000b' })]),
+        ], 0, lead);
+        expect(observed[0]).toMatch(/^Task 'build': queued/);
+        expect(observed[1]).toMatch(/^Task 'survey': queued/);
+        expect(rows.map((c) => [c.canonical_name, c.todo_item])).toEqual([['build', '0000000a'], ['survey', '0000000b']]);
+        expect(warnings.filter((w) => w.includes('was refused for its todo item'))).toEqual([]);
+      });
+
+      it('(a) an id the lead root\'s list does not hold is refused naming its open items, never as a missing list', async () => {
+        const { observed, rows } = await runSteps([
+          toolCalls([todoCall('t1', ['PENDING', 'PENDING', 'PENDING'])]),
+          toolCalls([del('d1', 'coding-agent', 'build', { todo_item: 'ffffffff' })]),
+        ], 0, lead);
+        expect(observed[0]).toBe("Task 'build': rejected — todo_item 'ffffffff' names no item of your todo list. Name an id your todo tool's last result shows. Its open items: Implement it (0000000a), Test it (0000000b), Document it (0000000c). If none of them is this work, add one with the todo tool (add_task) and name its id.");
+        expect(rows).toEqual([]);
+      });
+
+      it('(b) and (c) bind the lead root\'s list as they bind the coordinator\'s', async () => {
+        const { observed, rows } = await runSteps([
+          toolCalls([todoCall('t1', ['COMPLETED', 'PENDING', 'PENDING'])]),
+          toolCalls([del('d1', 'coding-agent', 'redo', { todo_item: '0000000a' }), del('d2', 'coding-agent', 'first', { todo_item: '0000000b', task: 'TASK: HOLD first' }), del('d3', 'coding-agent', 'second', { todo_item: '0000000b' })]),
+        ], 2, lead);
+        expect(observed[0]).toMatch(/^Task 'redo': rejected — todo_item '0000000a' names 'Implement it', which is COMPLETED/);
+        expect(observed[1]).toMatch(/^Task 'first': queued/);
+        expect(observed[2]).toMatch(/^Task 'second': rejected — todo_item '0000000b' \('Test it'\) is held by first/);
+        expect(rows.map((c) => [c.canonical_name, c.todo_item])).toEqual([['first', '0000000b']]);
+      });
+
+      it('(d) stays the coordinator\'s: the lead root\'s unnamed implementation delegation is admitted after its list', async () => {
+        const { observed, rows } = await runSteps([
+          toolCalls([todoCall('t1', ['PENDING', 'PENDING', 'PENDING'])]),
+          toolCalls([del('d1', 'coding-agent', 'unnamed')]),
+        ], 0, lead);
+        expect(observed[0]).toMatch(/^Task 'unnamed': queued/);
+        expect(rows.map((c) => [c.canonical_name, c.todo_item])).toEqual([['unnamed', null]]);
+      });
     });
 
     it('(b) a COMPLETED or ABANDONED item is refused to an implementation delegation, and admitted for a read-only one', async () => {

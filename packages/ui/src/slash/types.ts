@@ -35,6 +35,10 @@ export interface SlashContext {
   setPersona(name: string): Promise<void>;
   setTheme(name: string): Promise<void>;
   logout(provider: string): Promise<void>;
+  /** PD-ORCH-023 clause 2: the goal of the session this composer follows, or the one held for the session its next prompt starts; null with none. */
+  readonly goal: string | null;
+  /** PD-ORCH-023 clauses 1 to 3: set the goal (already in its normal form), or clear it with null. Throws the refusal's own words. */
+  setGoal(goal: string | null): Promise<void>;
   control(op: ControlOp): Promise<Result<unknown, string>>;
   open(dialog: 'start-session' | 'sessions' | 'worktree' | 'stash' | 'search'): void;
   /** REQ-LIBRARY-142: the prompt to stash — `/stash`'s argument, since REQ-CHAT-019 has already cleared the composer (seam change ruled 2026-09-09). */

@@ -339,3 +339,25 @@ describe('PD-ORCH-021 clause 9: the money slider chip', () => {
     expect(useShellState.getState().pendingMoneyStop).toBeNull();
   });
 });
+
+describe('PD-ORCH-023 clauses 1 to 3: /goal\'s write', () => {
+  it('with a session followed, the goal is that session\'s own, set and cleared by the control live or at rest', async () => {
+    const a = actions([{ ok: true, value: { ok: true } }, { ok: true, value: { ok: true } }]);
+    expect(await a.setGoal('Every importer test passes.')).toEqual({ ok: true });
+    expect(await a.setGoal(null)).toEqual({ ok: true });
+    expect(a.sent).toEqual([
+      { kind: 'session.control', request: { op: 'setGoal', sessionId: 'S1', args: { goal: 'Every importer test passes.' } } },
+      { kind: 'session.control', request: { op: 'setGoal', sessionId: 'S1', args: { goal: null } } },
+    ]);
+  });
+
+  it('with none, the goal is held and rides on the start of the next session, which consumes it', async () => {
+    const a = actions([{ ok: true, value: { sessionId: 'S9' } }, { ok: true, value: {} }], null);
+    expect(await a.setGoal('Ship the importer.')).toEqual({ ok: true });
+    expect(a.sent).toEqual([]);
+    expect(useShellState.getState().pendingGoal).toBe('Ship the importer.');
+    await a.submitPrompt('do it', []);
+    expect(a.sent[0]).toMatchObject({ kind: 'session.start', prompt: 'do it', goal: 'Ship the importer.' });
+    expect(useShellState.getState().pendingGoal).toBeNull();
+  });
+});

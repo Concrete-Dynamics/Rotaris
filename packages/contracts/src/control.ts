@@ -43,6 +43,8 @@ export const CONTROL_OPS = [
   'stopWorkflow',
   // PD-ORCH-021 clauses 9 and 10: set the session's money slider stop (`args.stop`, null clears it), live or at rest.
   'setMoneyStop',
+  // PD-ORCH-023 clauses 1 and 2: set the session goal (`args.goal`, null clears it), live or at rest.
+  'setGoal',
 ] as const;
 export type ControlOp = (typeof CONTROL_OPS)[number];
 

@@ -58,10 +58,13 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
       const options = useShellState.getState().launchOptions;
       // PD-ORCH-021 clause 9: the stop the chip held before the session existed becomes the session's own.
       const moneyStop = useShellState.getState().pendingMoneyStop;
-      const r = await send({ kind: 'session.start', prompt: text, ...(moneyStop === null ? {} : { moneyStop }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options?.isolation ? { isolation: options.isolation } : {}), ...(options?.attach ? { attach: { path: options.attach.path } } : {}), ...(options ? { sandboxMode: options.sandboxMode } : {}) });
+      // PD-ORCH-023 clause 3: the goal `/goal` held before the session existed becomes the session's own.
+      const goal = useShellState.getState().pendingGoal;
+      const r = await send({ kind: 'session.start', prompt: text, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options?.isolation ? { isolation: options.isolation } : {}), ...(options?.attach ? { attach: { path: options.attach.path } } : {}), ...(options ? { sandboxMode: options.sandboxMode } : {}) });
       if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
       useShellState.getState().takeLaunchOptions();
       useShellState.getState().takePendingMoneyStop();
+      useShellState.getState().takePendingGoal();
       const { sessionId } = r.value as { sessionId: string };
       replica.getState().follow(sessionId);
       // Every attach begins with a whole-session update (REQ-MONITOR-214); the transcript follows it.
@@ -299,5 +302,16 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
     return r.ok ? { ok: true } : r;
   }
 
-  return { answerQuestions, setMoneyStop, cancelAgent, cancelQuestions, cancelRun, continueSession, control, planDecision, planEdit, retryRun, setDelegationStrategy, setMode, setNextModel, setRunStartMode, stopRun, submitPrompt };
+  /**
+   * PD-ORCH-023 clauses 1 to 3: `/goal`'s write. With a session followed the goal is that session's own, written live or at
+   * rest (`setGoal`); with none it is held for the session the next prompt starts. Null clears either.
+   */
+  async function setGoal(goal: string | null): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const sessionId = replica.getState().sessionId;
+    if (!sessionId) { useShellState.getState().setPendingGoal(goal); return { ok: true }; }
+    const r = await control('setGoal', { goal }, 'The session did not take that goal.');
+    return r.ok ? { ok: true } : r;
+  }
+
+  return { answerQuestions, setGoal, setMoneyStop, cancelAgent, cancelQuestions, cancelRun, continueSession, control, planDecision, planEdit, retryRun, setDelegationStrategy, setMode, setNextModel, setRunStartMode, stopRun, submitPrompt };
 }

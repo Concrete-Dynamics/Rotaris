@@ -9,6 +9,7 @@ import { ConfigSnapshotSchema } from './config.js';
 import { AcknowledgementActionSchema, AcknowledgementKindSchema, NoticeSchema } from './notices.js';
 import { RequirementsChangedSchema } from './requirements.js'; // Part AK
 import { MoneyStopSchema } from './money-slider.js'; // PD-ORCH-021
+import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { TerminalStreamMetaSchema } from './terminal.js';
 import { ReauthPromptPublishSchema } from './reauth.js';
 import { ImprovementActivitySchema, RunTypeSchema } from './improvements.js';
@@ -297,6 +298,8 @@ export const SessionRecordSchema = z.object({
   workflows: z.array(WorkflowStatusSchema).max(LIST_MAX).optional(),
   /** PD-ORCH-021 clause 9: the session's own money slider stop; null or absent where it holds none (the default stands). */
   moneyStop: MoneyStopSchema.nullable().optional(),
+  /** PD-ORCH-023 clause 1: the session goal set with `/goal`; null or absent where none is set. */
+  goal: SessionGoalSchema.nullable().optional(),
   tokenUsage: z.object({ input: z.number().int(), output: z.number().int() }),
   /** Decimal string (ADR-0031). */
   cost: z.string(),

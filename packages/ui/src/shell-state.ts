@@ -65,6 +65,13 @@ export interface ShellState {
   readonly pendingMoneyStop: MoneyStop | null;
   setPendingMoneyStop: (stop: MoneyStop | null) => void;
   takePendingMoneyStop: () => MoneyStop | null;
+  /**
+   * PD-ORCH-023 clause 3: the goal `/goal` set while this window followed no session, recorded as the session's own when
+   * the next prompt starts one and consumed by that start; null with none.
+   */
+  readonly pendingGoal: string | null;
+  setPendingGoal: (goal: string | null) => void;
+  takePendingGoal: () => string | null;
   /** REQ-MONITOR-042 (Part R): ONE selected agent for every surface — the Workspace sidebar tree, the Overview's delegation graph and agent table (PD-MONITOR-009), the inspector; `run` names the run-level selection (REQ-MONITOR-274), null nothing. */
   readonly selectedAgentId: string | null;
   selectAgent: (id: string | null) => void;
@@ -235,6 +242,15 @@ export const useShellState = create<ShellState>((set, get) => ({
     const stop = get().pendingMoneyStop;
     if (stop !== null) set({ pendingMoneyStop: null });
     return stop;
+  },
+  pendingGoal: null,
+  setPendingGoal(goal) {
+    set({ pendingGoal: goal });
+  },
+  takePendingGoal() {
+    const goal = get().pendingGoal;
+    if (goal !== null) set({ pendingGoal: null });
+    return goal;
   },
   selectedAgentId: null,
   selectAgent(id) {

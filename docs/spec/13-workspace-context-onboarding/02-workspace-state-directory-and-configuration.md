@@ -111,6 +111,9 @@ Part 2 of 7 of [domain 13](../13-workspace-context-onboarding.md), which indexes
   > **Extended by [`PD-TOOLS-012`](../../product/directives/pd-tools-012.md#pd-tools-012) revision 2, 2026-10-07.** The four units above
   > keep their order; every agent also receives one product statement, naming the product's own workspace directories, as a
   > fifth always-active unit after them, whatever its persona's prompt and whether or not context files are injected.
+  > **Extended by [`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023), 2026-11-29.** The units above keep their
+  > order; while the session holds a goal, an entry role's instructions end with a goal layer after them. A delegated
+  > agent is given none.
 
 - **REQ-WORKSPACE-061** — The catalog block SHALL contain a preamble followed by exactly one entry per catalogued skill and nothing else. The preamble SHALL convey three facts, in wording of the implementation's choosing: that every entry below names a `SKILL.md` file that exists on disk; that such a file is to be opened only when the task in hand calls for it; and that none of those files' contents have already been supplied. Each entry SHALL be a single line carrying, in this order, the skill's normalized name, its description, and the absolute path of its `SKILL.md`, in the shape given under Data & Formats. Entries SHALL appear in ascending normalized-name order. No skill's body text SHALL appear anywhere in the block.
 

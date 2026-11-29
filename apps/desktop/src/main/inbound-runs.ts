@@ -744,7 +744,8 @@ export interface InboundCoordinatorDeps {
 
 /** REQ-MCP-123/124: the two answers a `rotaris_*` tool call becomes, plus the coordinator's own observation entry point. */
 export interface InboundSurface {
-  readonly startRun: (prompt: string) => Promise<InboundStartRunAnswer>;
+  /** `goal`: PD-ORCH-023 clause 8, the session goal the call named; absent where it named none. */
+  readonly startRun: (prompt: string, goal?: string) => Promise<InboundStartRunAnswer>;
   readonly runStatus: (handle: string) => Promise<InboundRunStatusAnswer>;
 }
 
@@ -837,7 +838,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
    * MAJOR 1 (REQ-MCP-123/126, 2026-11-25): `onLateOutcome` receives a reply that arrived AFTER main's bound (the link
    * would otherwise discard it), so a later DEFINITIVE refusal still settles the handle instead of stranding it.
    */
-  const finishStart = async (handle: string, sessionId: string, open: { readonly workspaceId: string; readonly workspace: string }, prompt: string): Promise<void> => {
+  const finishStart = async (handle: string, sessionId: string, open: { readonly workspaceId: string; readonly workspace: string }, prompt: string, goal?: string): Promise<void> => {
     /** The session the host confirmed, once it has — the positive proof that this attempt IS a run. */
     let confirmedSessionId: string | null = null;
     const onStarted = (startedId: string): void => {
@@ -857,7 +858,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
       // REQ-MCP-124: the ordinary start, through the SAME main-side coordinator a desktop start uses — no authority
       // field is set here, and the workspace is the open one. BLOCKER B: the inbound path sets its OWN bound, above the
       // run host's credential lease, so a healthy-but-slow host is not read as a no-reply in the first place.
-      const outcome = await startSessionRun(deps.start, { workspaceId: open.workspaceId, workspaceRoot: open.workspace, prompt, sessionId, hostStartBoundMs: startBound, onStarted, onLateOutcome });
+      const outcome = await startSessionRun(deps.start, { workspaceId: open.workspaceId, workspaceRoot: open.workspace, prompt, sessionId, ...(goal === undefined ? {} : { goal }), hostStartBoundMs: startBound, onStarted, onLateOutcome });
       if (!outcome.ok) {
         // BLOCKER: only a DEFINITE refusal (`isDefiniteStartRefusal`) proves no run exists. The generic host error
         // `request.failed`, a no-reply and an unexpected reply all prove nothing, so the attempt is HELD.
@@ -885,7 +886,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     }
   };
 
-  const startRun = async (prompt: string): Promise<InboundStartRunAnswer> => {
+  const startRun = async (prompt: string, goal?: string): Promise<InboundStartRunAnswer> => {
     // REQ-MCP-124: the workspace is the OPEN one and nothing a caller named; with none open, refused — and NO reservation
     // is taken, so a refusal for want of a workspace leaves no work and no handle behind.
     const open = deps.openWorkspaceNow();
@@ -904,7 +905,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     deps.runs.attachWorkspace(handle, open.workspaceId);
     // REQ-MCP-123 (REWORK 4, point 3): the handle is answered NOW (status `starting`), and the ONE coordinator run begins
     // behind it. The listener holds no long ask, so its deadline is transport alone.
-    void finishStart(handle, sessionId, open, prompt);
+    void finishStart(handle, sessionId, open, prompt, goal);
     return { kind: 'inbound.runStarted', run: handle, sessionId };
   };
 
@@ -977,7 +978,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
   return {
     runs: deps.runs,
     surface: { startRun, runStatus },
-    ask: async (ask: InboundListenerAsk): Promise<InboundStartRunAnswer | InboundRunStatusAnswer> => (ask.kind === 'inbound.startRun' ? startRun(ask.prompt) : runStatus(ask.run)),
+    ask: async (ask: InboundListenerAsk): Promise<InboundStartRunAnswer | InboundRunStatusAnswer> => (ask.kind === 'inbound.startRun' ? startRun(ask.prompt, ask.goal) : runStatus(ask.run)),
     /*
      * MAJOR 2(a) (REQ-MCP-123/126, 2026-11-25); MAJOR B (REWORK 6, 2026-11-25): a `publish.snapshot` that CONFIRMS an
      * attempt arms the one reconcile too — through the ONE transition, whose outcome says whether THIS call confirmed it.

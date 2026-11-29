@@ -299,3 +299,21 @@ describe('PD-MONITOR-009 — the Overview is the one monitoring view', () => {
     expect(idle).toMatch(/data-testid="mission-pause"[^>]*|data-enabled="0"/);
   });
 });
+
+describe('PD-ORCH-023 clause 6: the project chat on the Overview', () => {
+  const projectChat = { entries: [], state: 'idle' as const, onPost: ok, onRefresh: () => undefined };
+  it('leads the left column in the grid, before the metric cards', () => {
+    const html = render({ sessions: [row()], projectChat });
+    expect(html.indexOf('data-testid="project-chat"')).toBeGreaterThan(html.indexOf('overview__left'));
+    expect(html.indexOf('data-testid="project-chat"')).toBeLessThan(html.indexOf('overview__metrics'));
+  });
+  it('stands above the onboarding empty state, and is withheld while no provider is authenticated', () => {
+    const html = render({ projectChat });
+    expect(html.indexOf('data-testid="project-chat"')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-testid="project-chat"')).toBeLessThan(html.indexOf('data-testid="overview-empty"'));
+    expect(render({ projectChat, providerAuthenticated: false })).not.toContain('data-testid="project-chat"');
+  });
+  it('is absent where the Overview is given none', () => {
+    expect(render({ sessions: [row()] })).not.toContain('data-testid="project-chat"');
+  });
+});

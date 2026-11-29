@@ -39,3 +39,4 @@ export * from './configuration-keys.js'; // PD-CONFIG-014
 export * from './inbound.js'; // ADR-0067, REQ-MCP-119..130
 export * from './inbound-protocol.js'; // REQ-MCP-127: the listener's wire
 export * from './money-slider.js'; // PD-ORCH-021
+export * from './project-chat.js'; // PD-ORCH-023

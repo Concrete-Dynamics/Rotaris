@@ -649,6 +649,7 @@ export function createRunHost() {
     endClaudeCli,
     continuationLeaseForSession,
     retrospectiveSetup,
+    rungMemory,
     configuredFor,
     reloadConfiguration,
     sessions,

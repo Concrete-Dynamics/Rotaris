@@ -3796,3 +3796,25 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .theme-choice__option:focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: var(--rt-focus-ring-width); }
 .theme-choice__name { font-weight: var(--rt-weight-medium); }
 .theme-choice__description { font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
+
+/* PD-ORCH-023 clause 6: the project chat card on the Overview. Three bands under the head — the sessions in flight, the ledger
+   (which scrolls on its own, so a long history never pushes the metric cards off the first screen), the composer. */
+.pchat { gap: var(--rt-space-3); }
+.pchat__flights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: var(--rt-hairline-width) solid var(--rt-divider); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+.pchat__flight { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--rt-space-2); padding: var(--rt-space-2) 0; }
+.pchat__flight + .pchat__flight { border-top: var(--rt-hairline-width) solid var(--rt-divider); }
+.pchat__flight > .tag:last-child { grid-column: -2 / -1; }
+.pchat__title { justify-self: start; min-width: 0; max-width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pchat__log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--rt-space-3); max-height: calc(var(--rt-space-16) * 4); overflow: auto; }
+.pchat__log:focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: var(--rt-focus-ring-width); }
+.pchat__entry { display: grid; grid-template-columns: calc(var(--rt-space-16) + var(--rt-space-5)) minmax(0, 1fr); column-gap: var(--rt-space-3); align-items: baseline; }
+.pchat__who { color: var(--rt-text-tertiary); }
+.pchat__entry--ask .pchat__who { color: var(--rt-text-secondary); }
+.pchat__what { display: flex; flex-direction: column; gap: var(--rt-space-1); min-width: 0; }
+.pchat__line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2); min-width: 0; }
+.pchat__text { margin: 0; max-width: var(--rt-prose-measure); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.pchat__entry--notice .pchat__text, .pchat__entry--report .pchat__text { color: var(--rt-text-secondary); }
+.pchat__empty { margin: 0; max-width: var(--rt-prose-measure); }
+.pchat__composer { display: flex; align-items: flex-end; gap: var(--rt-space-2); }
+/* The adopted `textarea.input` rule outranks a lone class (its floor and `resize: vertical`), so the composer's two-row box names the element too. */
+.pchat textarea.pchat__input { flex: 1 1 auto; min-width: 0; min-height: calc(var(--rt-space-5) * 3); resize: none; }

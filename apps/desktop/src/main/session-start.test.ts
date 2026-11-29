@@ -263,3 +263,30 @@ describe('REQ-MCP-126 (BLOCKER, REWORK 5): the confirmation is reported BEFORE t
     expect(sinks.length).toBe(1);
   });
 });
+
+describe('PD-ORCH-023 clause 3: a background start is made for a window\'s workspace and followed by no window', () => {
+  const window = (destroyed: string[]) => ({ wcId: 7, personaWindows: { destroyAll: (why: string) => { destroyed.push(why); } } }) as never;
+  it('a desktop start by a window is followed by it, and takes its persona windows down', async () => {
+    const h = harness();
+    const destroyed: string[] = [];
+    await startSessionRun(h.deps, { workspaceId: 'ws-1', workspaceRoot: WORKSPACE, prompt: 'p', window: window(destroyed) });
+    expect(h.begins).toHaveLength(1);
+    expect(destroyed).toHaveLength(1);
+  });
+  it('the same start in the background begins no follow, leaves the persona windows alone, and reaches the host as the ordinary start', async () => {
+    const h = harness();
+    const destroyed: string[] = [];
+    const out = await startSessionRun(h.deps, { workspaceId: 'ws-1', workspaceRoot: WORKSPACE, prompt: 'p', sessionId: 'CHAT-1', window: window(destroyed), background: true });
+    expect(out.ok).toBe(true);
+    expect(h.begins).toEqual([]);
+    expect(destroyed).toEqual([]);
+    expect(h.hostAsked.find((r) => r.kind === 'session.start')).toMatchObject({ kind: 'session.start', workspaceId: 'ws-1', prompt: 'p', sessionId: 'CHAT-1' });
+  });
+  it('the fence still reads the window\'s workspace: a background start for a workspace that changed is refused', async () => {
+    const h = harness();
+    h.open.current = { workspaceId: 'ws-2', workspace: '/other' };
+    const out = await startSessionRun(h.deps, { workspaceId: 'ws-1', workspaceRoot: WORKSPACE, prompt: 'p', window: window([]), background: true });
+    expect(out).toMatchObject({ ok: false, code: 'session.workspace-changed' });
+    expect(h.hostAsked.some((r) => r.kind === 'session.start')).toBe(false);
+  });
+});

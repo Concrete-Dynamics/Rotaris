@@ -35,6 +35,7 @@ export * from './settings/McpSettings.js';
 export * from './settings/web-search-setup.js';
 export * from './ProviderDialog.js';
 export * from './OverviewView.js';
+export * from './ProjectChat.js'; // PD-ORCH-023
 export * from './GitView.js';
 export * from './ConfirmDialog.js';
 export * from './ThemeChoiceDialog.js';

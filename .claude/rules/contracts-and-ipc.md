@@ -29,6 +29,9 @@ Every cross-process shape is a schema in `contracts`, and the two directions are
 - **One notice slot.** A second persistent notice replaces; it does not stack. A transient
   acknowledgement carries exactly one action. Both vocabularies are closed enumerations — widening one
   is a decision, not an edit.
+- **The inbound MCP surface is part of done** (R-136). A change that adds a capability a person drives exposes it
+  there in the same change, under a directive (`contracts/src/inbound.ts` is a closed set: REQ-MCP-123/124, no
+  workspace named, no field that means a stronger run), or its report says in one line why it stays off.
 - Main **never** opens the store, never reads `agents.yaml`, and never hands a credential to a renderer
   (W-01). `main` cannot import `ui`/`ui-core`: pre-paint theme data lives in `contracts/src/theme/`.
 

@@ -1,17 +1,18 @@
 import { z } from 'zod';
 import { FREE_TEXT_MAX, NAME_MAX } from './limits.js';
 import { PRESENTATION_STATUSES, STOP_REASONS } from './status.js';
+import { PROJECT_CHAT_ASK_MAX } from './project-chat.js';
 
 /**
- * THE INBOUND SURFACE — the one MCP server the product serves for external agents, and the two tools on it
- * (ADR-0067; REQ-MCP-119 to REQ-MCP-130). This module holds the shapes that cross a boundary: what the two tools
+ * THE INBOUND SURFACE — the one MCP server the product serves for external agents, and the tools on it: the two of
+ * ADR-0067 (REQ-MCP-119 to REQ-MCP-130) and the project chat's two (PD-ORCH-023 clause 7). This module holds the shapes that cross a boundary: what the two tools
  * accept, the handle they return, the status vocabulary `rotaris_run_status` answers in, and the narrow asks the
  * listener process makes of main.
  *
  * Three rules this module states rather than leaves to the call sites:
  *
- * 1. **Exactly two tools** (REQ-MCP-123). `INBOUND_TOOL_NAMES` is closed, and `surface.ts` registers from it, so a
- *    third tool is an edit here and nowhere else.
+ * 1. **A closed tool set** (REQ-MCP-123, as PD-ORCH-023 clause 7 extends it to four). `INBOUND_TOOL_NAMES` is closed,
+ *    and `surface.ts` registers from it, so another tool is an edit here, under a directive, and nowhere else.
  * 2. **No authority field** (REQ-MCP-124). `rotaris_start_run`'s schema is a `strictObject` holding a prompt alone:
  *    every field that means a stronger execution — `sandboxMode`, `boardPermissions`, `effectiveRoot`, `worktree`,
  *    `runType`, `initialTodo` — and every way of naming a workspace a caller could choose are refused as unknown
@@ -37,8 +38,11 @@ export const INBOUND_START_BOUND_MS = INBOUND_HOST_CREDENTIAL_LEASE_MS + 15_000;
 /** REQ-MCP-123/124 (BLOCKER 1): how long the LISTENER waits for main's answer, above main's own start bound plus a margin, so a start main confirms normally is delivered to the caller rather than timed out by the listener. */
 export const INBOUND_LISTENER_ASK_BOUND_MS = INBOUND_START_BOUND_MS + 30_000;
 
-/** REQ-MCP-123: the surface serves exactly these two tools, and no third. Closed on purpose; the test counts it. */
-export const INBOUND_TOOL_NAMES = ['rotaris_start_run', 'rotaris_run_status'] as const;
+/**
+ * REQ-MCP-123, extended by PD-ORCH-023 clause 7: the surface serves exactly these tools. The first two are the run's
+ * (start one, read it); the last two are the project chat's (post an ask, read the ledger). Closed on purpose; the test counts it.
+ */
+export const INBOUND_TOOL_NAMES = ['rotaris_start_run', 'rotaris_run_status', 'rotaris_project_chat_post', 'rotaris_project_chat_read'] as const;
 export type InboundToolName = (typeof INBOUND_TOOL_NAMES)[number];
 export function isInboundToolName(name: string): name is InboundToolName {
   return (INBOUND_TOOL_NAMES as readonly string[]).includes(name);
@@ -63,6 +67,19 @@ export const InboundStartRunInputSchema = z.strictObject({
   prompt: z.string().min(1).max(FREE_TEXT_MAX),
 });
 export type InboundStartRunInput = z.infer<typeof InboundStartRunInputSchema>;
+
+/**
+ * PD-ORCH-023 clause 7: what `rotaris_project_chat_post` accepts — the ask's text, and nothing else. Strict for the reason
+ * `rotaris_start_run` is (REQ-MCP-124): a field that names a workspace, a session or a stronger run is refused by name.
+ * The bound is the chat's own (`PROJECT_CHAT_ASK_MAX`), so an external ask and one typed at the desktop are held alike.
+ */
+export const InboundProjectChatPostInputSchema = z.strictObject({
+  text: z.string().max(PROJECT_CHAT_ASK_MAX).refine((v) => v.trim() !== '', { message: 'An ask needs text.' }),
+});
+export type InboundProjectChatPostInput = z.infer<typeof InboundProjectChatPostInputSchema>;
+
+/** PD-ORCH-023 clause 7: `rotaris_project_chat_read` takes nothing; the ledger read is the open workspace's. */
+export const InboundProjectChatReadInputSchema = z.strictObject({});
 
 /**
  * REQ-SESSION-080 / REQ-MCP-123: the handle a run started through the surface is named by. The product mints it (it is

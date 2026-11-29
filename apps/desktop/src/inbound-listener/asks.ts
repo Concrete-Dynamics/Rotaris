@@ -1,4 +1,4 @@
-import { CONTRACT_SCHEMA_VERSION, INBOUND_LISTENER_ASK_BOUND_MS, type InboundAskHandler, type InboundListenerAsk, type InboundRunStatusAnswer, type InboundStartRunAnswer } from '@rotaris/contracts';
+import { CONTRACT_SCHEMA_VERSION, INBOUND_LISTENER_ASK_BOUND_MS, type InboundAnswer, type InboundAskHandler, type InboundListenerAsk } from '@rotaris/contracts';
 import { millis, type Millis, type Timers } from '@rotaris/kernel';
 import { listenerAsk } from './protocol.js';
 
@@ -16,7 +16,7 @@ export interface InboundAsker {
   /** The one ask path to main, bounded. `send` writes the ask envelope on the port. */
   readonly ask: InboundAskHandler;
   /** Answers an ask whose number is `ask` — the port reader calls this for every answer envelope. */
-  readonly answer: (ask: number, answer: InboundStartRunAnswer | InboundRunStatusAnswer) => void;
+  readonly answer: (ask: number, answer: InboundAnswer) => void;
   /** How many asks are still waiting on main (a test reads it after the bound elapses). */
   readonly pending: () => number;
 }
@@ -24,10 +24,10 @@ export interface InboundAsker {
 export function createInboundAsker(deps: { readonly send: (message: unknown) => void; readonly timers: Timers; readonly boundMs?: Millis | undefined }): InboundAsker {
   const bound = deps.boundMs ?? millis(INBOUND_LISTENER_ASK_BOUND_MS);
   let nextAsk = 1;
-  const waiting = new Map<number, { resolve: (a: InboundStartRunAnswer | InboundRunStatusAnswer) => void; cancel: () => void }>();
+  const waiting = new Map<number, { resolve: (a: InboundAnswer) => void; cancel: () => void }>();
   const ask: InboundAskHandler = (request: InboundListenerAsk) => {
     const n = nextAsk++;
-    return new Promise<InboundStartRunAnswer | InboundRunStatusAnswer>((resolve, reject) => {
+    return new Promise<InboundAnswer>((resolve, reject) => {
       const handle = deps.timers.after(bound, () => { waiting.delete(n); reject(new Error(`main did not answer within ${bound} ms`)); });
       waiting.set(n, { resolve, cancel: () => handle.cancel() });
       deps.send({ v: CONTRACT_SCHEMA_VERSION, ...listenerAsk(n, request) });

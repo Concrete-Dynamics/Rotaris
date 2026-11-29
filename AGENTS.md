@@ -51,6 +51,8 @@ between the five outcomes: **covered** (cite the `REQ` ids), **OQ-NN** (`docs/ar
 A directive governs over every requirement it names, per identifier and never wholesale. The
 specification is **never edited in place** for one — the requirement keeps its text and gains a
 back-pointer to the directive in the same commit (`pnpm symbols` enforces the identifiers).
+**Done includes the inbound MCP surface** ([R-136](docs/product/requests.md#r-136)): a new capability is exposed
+there, or the report says why not (`.claude/rules/contracts-and-ipc.md`).
 A request contradicting a faithful requirement is a **directive**, not an escalation. When in doubt,
 log the request and classify it in writing.
 
@@ -97,8 +99,7 @@ where the two disagree the specification governs. `docs/design/README.md` §2 is
 
 *Corrected 2026-10-13: this read "Two bounds", the other being "`REQ-SHELL-128`'s three built-in themes cannot
 yet be met (IC-2): `nocturne` and `high-contrast` have no palette, and the token set declares no theme metadata or
-native-surface mapping". IC-2 was discharged on 2026-09-04 by `pnpm theme-proof` and OQ-30 closed with it: all
-three themes carry a palette, a label, a description and a dark flag (`packages/contracts/src/theme/themes.ts`);
+native-surface mapping". IC-2 was discharged on 2026-09-04 by `pnpm theme-proof` and OQ-30 closed with it:
 only the different-scale multi-monitor drag remains, the owner's measurement.*
 
 `docs/architecture/implementation-conditions.md` holds **IC-1 to IC-8**, an index *(this read "IC-1 to IC-7")*. A condition binds the work it

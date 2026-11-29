@@ -2,7 +2,7 @@ import { captureSupport, startCapture } from './dictation-capture.js';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
 import { useStore } from 'zustand';
-import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type SandboxModeName, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure } from '@rotaris/contracts';
+import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type SandboxModeName, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
 import { TERMINAL_WINDOW_ROLE, UpdateStateSchema } from '@rotaris/contracts';
@@ -470,6 +470,24 @@ function Overview({ workspace, popOut, layout, onLayout, reducedMotion, onListSe
     setRepository(repo.ok ? (repo.value as RepositoryState) : UNREAD_REPOSITORY);
   }, [hasWorkspace]);
   useEffect(() => { queueMicrotask(() => { void refresh(); }); }, [refresh, refreshKey]);
+  // PD-ORCH-023 clause 6: the project chat's ledger, read on mount and again whenever channel 18's revision moves. A moved
+  // revision is also when a session the chat started appears or ends, so the session list is read again beside it.
+  const [chat, setChat] = useState<{ entries: readonly ProjectChatEntry[]; state: 'idle' | 'loading' | 'error'; error: string | null }>({ entries: [], state: 'loading', error: null });
+  const [chatRevision, setChatRevision] = useState(0);
+  const readChat = useCallback(async () => {
+    if (!hasWorkspace) { setChat({ entries: [], state: 'idle', error: null }); return; }
+    const r = await bridge.command({ kind: 'projectChat.read' });
+    if (r.ok) setChat({ entries: (r.value as { state: ProjectChatState }).state.entries, state: 'idle', error: null });
+    else setChat((held) => ({ entries: held.entries, state: 'error', error: r.detail ?? r.headline }));
+  }, [hasWorkspace]);
+  useEffect(() => { queueMicrotask(() => { void readChat(); if (chatRevision > 0) void refresh(); }); }, [readChat, refresh, chatRevision]);
+  useEffect(() => bridge.onProjectChatChanged((p) => setChatRevision((p as { revision?: number }).revision ?? 0)), []);
+  const postChat = useCallback(async (text: string): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    const r = await bridge.command({ kind: 'projectChat.post', text });
+    if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
+    setChat({ entries: (r.value as { state: ProjectChatState }).state.entries, state: 'idle', error: null });
+    return { ok: true };
+  }, []);
   // REQ-MONITOR-169: the configured delegation caps, from the one configuration snapshot the delegation cards read too
   // (until 2026-11-11 a second `config.read` of this root's own).
   const caps = useMemo(() => (snapshot === null ? null : { depth: snapshot.runtime.max_depth, fanOut: snapshot.runtime.max_active_children }), [snapshot]);
@@ -493,6 +511,7 @@ function Overview({ workspace, popOut, layout, onLayout, reducedMotion, onListSe
       onCancelAgent: cancelAgent, onCancelRun: cancelRun,
       onOpen: openAgent, onPopOut: (agent) => { void openPersona(agent, false); },
     }}
+    projectChat={hasWorkspace ? { entries: chat.entries, state: chat.state, error: chat.error, onPost: postChat, onRefresh: () => { void readChat(); } } : undefined}
     improvements={improvements}
     onOpenProposal={(proposalId) => useShellState.getState().openLibrary('proposals', proposalId)}
     onReviewProposal={async (artifactId, proposalId, proposalStatus, expectedVersionsDue) => {

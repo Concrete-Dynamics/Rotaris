@@ -27,7 +27,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { millis, toIsoUtc } from '@rotaris/kernel';
-import { AUTH_RECOVERY_DIALOG_WIDTH, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
+import { AUTH_RECOVERY_DIALOG_WIDTH, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
 // The updater (first-release-plan.md §4.6, ADR-0054): the pure module, and the one file of it that touches Electron.
 import { createUpdater, updateCloseBox } from './updater/updater.js';
 import { createSuccessorWait } from './updater/successor.js';
@@ -61,7 +61,10 @@ import { createOnboarding } from './onboarding.js';
 import { providersCommands } from './commands/providers.js';
 import { requirementsCommands } from './commands/requirements.js';
 import { sessionCommands, confinementRefusalNotice } from './commands/session.js';
-import type { SessionStartDeps } from './session-start.js';
+import { startSessionRun, type SessionStartDeps } from './session-start.js';
+import { createInboundProjectChat, inboundAskRouter } from './inbound-project-chat.js';
+import { createProjectChat } from './project-chat.js';
+import { projectChatCommands } from './commands/project-chat.js';
 import { createInboundCoordinator, inboundRunEnded, inboundRunHostExited, InboundSurfaceRuns } from './inbound-runs.js';
 import { createInboundStatusReader, stoppedSession } from './inbound-status.js';
 import { InboundExposure, InboundListenerLink, INBOUND_LISTENER_SERVICE_NAME, inboundListenerGoneRefusal, newInboundToken, portOfChild } from './inbound-exposure.js';
@@ -676,6 +679,9 @@ async function main(): Promise<void> {
         // REQ-TRACE-476/482: the queue resumes where it stopped — an automatic queue picks a candidate up at the open
         // with no person acting. The kick is for THIS workspace, whichever window is focused when the slot comes; the
         // claim's parse runs in the workspace service, and a `manual` one with nothing armed answers without it.
+        // PD-ORCH-023: the project chat's ledger is read at the open, so the sessions it started are known to this process
+        // again and what was left queued starts with no person acting — for THIS workspace, as the kick below is.
+        void projectChat.opened(opened.workspaceId).catch((cause: unknown) => log(`project chat: the open of ${key} could not read its ledger (${String(cause)})`, 'warn'));
         void requirementsRuns.opened(key, opened.workspaceId).then((r) => { if (r.started.length + r.abandoned.length > 0) log(`requirements: the open of ${key} dispatched ${r.started.length} run(s), ${r.abandoned.length} abandoned`); }).catch((cause: unknown) => log(`requirements: the dispatch at the open of ${key} failed (${String(cause)})`));
         // OQ-279: "a workspace opens" is its configuration loading (REQ-CONFIG-478); a fatal load is said now, as a persistent
         // error notice naming the file, its scope and the key, not first at the refusal of the first prompt. It is published
@@ -2222,6 +2228,30 @@ async function main(): Promise<void> {
     },
     confinementNotice: confinementRefusalNotice,
   };
+  /*
+   * PD-ORCH-023 (R-135) — the project chat's main-side coordinator (`project-chat.ts`). It starts what the run host's
+   * ledger queued through the SAME start coordinator the composer and the external surface use, as a background start
+   * for the window holding the ask's workspace (clause 3); it records a `run.result` for a session the chat started as
+   * that session's report (clause 5); and it tells every window the ledger moved, by a revision each re-reads on (channel
+   * 18). The bound on a start is the external surface's, above the run host's own credential lease, so a healthy host
+   * that leases slowly is not read as a no-reply.
+   */
+  const windowHolding = (workspaceId: string): MainWindowState | undefined => mainWindows.ordered().find((view) => view.workspaceId === workspaceId && view.workspace !== '(no workspace)');
+  let projectChatRevision = 0;
+  const projectChat = createProjectChat({
+    runHost: { request: (r, bound) => runHost.request(r, bound) },
+    rootOf: (workspaceId) => { const view = windowHolding(workspaceId); return view === undefined ? undefined : canonicalPath(view.workspace); },
+    start: ({ workspaceId, prompt, sessionId }) => {
+      const view = windowHolding(workspaceId);
+      if (view === undefined) return undefined;
+      return startSessionRun(runHostProjection, { workspaceId, workspaceRoot: view.workspace, prompt, sessionId, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
+    },
+    mintSessionId: () => randomUUID(),
+    changed: () => { projectChatRevision += 1; relay.broadcast(CHANNEL.projectChatChanged, { v: CONTRACT_SCHEMA_VERSION, revision: projectChatRevision }); },
+    log: (m, level) => log(m, level ?? 'info'),
+  });
+  runHost.onEvent((e) => { if (e.kind === 'run.result') void projectChat.runEnded(e.sessionId, e.result).catch((cause: unknown) => log(`project chat: a run's end could not be reported (${String(cause)})`, 'warn')); });
+
   /**
    * REQ-MCP-124/126 (REWORK 4, 2026-11-25): the workspace open RIGHT NOW, read SYNCHRONOUSLY. The admission reserves the
    * slot (handle, session id, workspace) in ONE synchronous step before any `await`, so a start that is refused for want
@@ -2278,7 +2308,7 @@ async function main(): Promise<void> {
       if (inboundChild === null) {
         const child = utilityProcess.fork(join(__dirname, 'inbound-listener.js'), [], { serviceName: INBOUND_LISTENER_SERVICE_NAME });
         const link = new InboundListenerLink(portOfChild(child), clocks.timers, inboundLog);
-        link.onAsk(inboundCoordinator.ask);
+        link.onAsk(inboundAskRouter(inboundCoordinator.ask, createInboundProjectChat({ openWorkspaceNow, chat: projectChat })));
         child.once('spawn', () => log(`inbound listener forked (pid ${child.pid ?? '?'}); REQ-MCP-127`));
         child.on('exit', (code) => {
           log(`inbound listener exited (${code}); the surface is off and no run is admitted until it is forked again`, code === 0 ? 'info' : 'warn');
@@ -2360,6 +2390,7 @@ async function main(): Promise<void> {
     ...requirementsCommands(commandContext),
     ...sessionCommands(commandContext),
     ...inboundCommands({ state: (includeToken) => inboundExposure.view(includeToken), enable: enableInbound, disable: disableInbound }),
+    ...projectChatCommands(projectChat),
     ...shellCommands(commandContext),
     ...skillsCommands(commandContext),
     ...updateCommands(commandContext),

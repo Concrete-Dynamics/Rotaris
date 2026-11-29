@@ -200,6 +200,28 @@ export const PROMPT_LISTS = ['history', 'stash'] as const;
 export type PromptList = (typeof PROMPT_LISTS)[number];
 export const PROMPT_CAPS: Readonly<Record<PromptList, number>> = Object.freeze({ history: 200, stash: 100 });
 /** Both lists as stored, newest first, capped, blank entries dropped (REQ-LIBRARY-139). */
+/**
+ * v39 — PD-ORCH-023 clause 1: one entry of the project chat's ledger as stored. The kinds and the spawn states are the
+ * contract's (`@rotaris/contracts`' `project-chat.ts`); the store holds them as text and rules on none of them but
+ * `spawn_state`'s one transition (`settleProjectChatSpawn`).
+ */
+export interface ProjectChatRow {
+  readonly seq: number;
+  readonly at: string;
+  readonly kind: string;
+  readonly text: string;
+  readonly ask_seq: number | null;
+  readonly session_id: string | null;
+  readonly title: string | null;
+  readonly spawn_state: string | null;
+  readonly status: string | null;
+  readonly stop_reason: string | null;
+  readonly cost: string | null;
+}
+export type ProjectChatInsert = Omit<ProjectChatRow, 'seq' | 'at'>;
+/** PD-ORCH-023 clause 1: the ledger keeps its newest entries up to this count. */
+export const PROJECT_CHAT_CAP = 500;
+
 export interface PromptLists {
   readonly history: readonly string[];
   readonly stash: readonly string[];
@@ -842,6 +864,14 @@ export class StoreDal {
       stashAt: db.prepare('SELECT seq, text FROM prompt_stash ORDER BY seq DESC LIMIT 1 OFFSET ?'),
       deleteHistoryAt: db.prepare('DELETE FROM prompt_history WHERE seq = ?'),
       deleteStashAt: db.prepare('DELETE FROM prompt_stash WHERE seq = ?'),
+      // v39 (PD-ORCH-023 clause 1): the project chat's ledger. The read is the newest rows by the primary key; the trim is
+      // the saved prompts' OFFSET form, exact under the gaps AUTOINCREMENT leaves. The settle names the state it leaves,
+      // so a spawn moves out of `queued` once and a second settle of the same row changes nothing.
+      readProjectChat: db.prepare('SELECT * FROM project_chat_entries ORDER BY seq DESC LIMIT ?'),
+      insertProjectChat: db.prepare('INSERT INTO project_chat_entries (at, kind, text, ask_seq, session_id, title, spawn_state, status, stop_reason, cost) VALUES (@at, @kind, @text, @ask_seq, @session_id, @title, @spawn_state, @status, @stop_reason, @cost)'),
+      trimProjectChat: db.prepare('DELETE FROM project_chat_entries WHERE seq IN (SELECT seq FROM project_chat_entries ORDER BY seq DESC LIMIT -1 OFFSET ?)'),
+      settleProjectChatSpawn: db.prepare("UPDATE project_chat_entries SET spawn_state = ?, session_id = ? WHERE seq = ? AND kind = 'spawn' AND spawn_state = 'queued'"),
+      projectChatAt: db.prepare('SELECT * FROM project_chat_entries WHERE seq = ?'),
     };
   }
 
@@ -1445,6 +1475,37 @@ export class StoreDal {
       return true;
     });
     return { added, lists: this.readPrompts(caps) };
+  }
+
+  // v39 (PD-ORCH-023 clause 1): the project chat's ledger. As with the saved prompts, every rule the store keeps about an
+  // entry lives HERE: the cap is enforced in the transaction that writes, and a spawn leaves `queued` exactly once.
+
+  /** The kept entries, OLDEST first — the order a surface draws them in. */
+  readProjectChat(cap: number = PROJECT_CHAT_CAP): ProjectChatRow[] {
+    return (this.stmts['readProjectChat']!.all(Math.max(0, cap)) as ProjectChatRow[]).reverse();
+  }
+
+  /** Appends `rows` in order and trims to the cap, in one transaction; answers the `seq` each row took. */
+  appendProjectChat(rows: readonly ProjectChatInsert[], at: string, cap: number = PROJECT_CHAT_CAP): number[] {
+    return this.transaction(() => {
+      const seqs = rows.map((row) => Number(this.stmts['insertProjectChat']!.run({ ...row, at }).lastInsertRowid));
+      this.stmts['trimProjectChat']!.run(Math.max(0, cap));
+      return seqs;
+    });
+  }
+
+  /** One entry by its `seq`, or undefined where the ledger holds none (never written, or trimmed). */
+  projectChatAt(seq: number): ProjectChatRow | undefined {
+    return this.stmts['projectChatAt']!.get(seq) as ProjectChatRow | undefined;
+  }
+
+  /**
+   * PD-ORCH-023 clause 4: moves ONE queued spawn to `started` (with the session it became) or to `refused`. False where
+   * the row is not a queued spawn — settled already, another kind, or trimmed — and then nothing is written, so two
+   * starts racing for one entry cannot both record a session against it.
+   */
+  settleProjectChatSpawn(seq: number, state: 'started' | 'refused', sessionId: string | null): boolean {
+    return this.stmts['settleProjectChatSpawn']!.run(state, sessionId, seq).changes === 1;
   }
 
   /** REQ-LIBRARY-107: remove the entry at `index` counted from the newest. False when the index names no entry. */

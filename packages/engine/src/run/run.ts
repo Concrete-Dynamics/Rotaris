@@ -2722,12 +2722,17 @@ export class Run {
 
   /**
    * PD-TOOLS-006 revision 6 (OQ-220): the plan the delegating agent `callerId` keeps, as a delegation's todo item is admitted
-   * against it — the root's own plan while it coordinates, with OQ-213's `listWritten` for the current execution task (so an
+   * against it — the root's own plan, whether or not it coordinates, with OQ-213's `listWritten` for the current execution task (so an
    * unnamed implementation delegation is refused once the list is written), or a child's own stored todo, which holds no
    * such flag.
    */
   private todoPlanFor(callerId: string): CallerPlan {
-    if (this.isRootAgent(callerId)) return { document: this.coordinatorPlan(), listWritten: this.workItemTask()?.listWritten === true };
+    // The root's OWN plan under every strategy, not `coordinatorPlan()`: a `lead` root (PD-ORCH-019) keeps a list and names its
+    // ids, and reading the coordinator's plan, null for a root that does not coordinate, refused every id it named as if it kept
+    // none (docs/archive/defects/a-lead-roots-delegation-naming-its-own-todo-item-is-refused-as-if-it-kept-no-list.md). What only
+    // the coordinator owes — (d), an implementation delegation naming its item once the list is written — stays on
+    // `listWritten`, which `workItemTask()` keeps false for a root that does not coordinate.
+    if (this.isRootAgent(callerId)) return { document: this.agentTodo, listWritten: this.workItemTask()?.listWritten === true };
     return { document: this.agentTodoFor(callerId, false), listWritten: false };
   }
 

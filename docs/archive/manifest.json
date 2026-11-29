@@ -699,6 +699,7 @@
     "defects/a-kill-of-a-background-session-that-has-already-ended-says-it-was-killed.md": "7c8685a719dd3fe1c9eefc13667c14744423db681e9512e1af4b9bb3816dfc88",
     "defects/a-launch-whose-run-host-misses-the-hello-bound-ends-on-an-unhandled-main-rejection.md": "61f9f331b12e12ed3659af54a27c400be2388c5bf113928066b2cf846714ef05",
     "defects/a-launch-whose-two-hand-overs-go-unanswered-ends-with-no-window.md": "400651b9b997e97a83431578e663144e0c9cbe11f283f7dcf7c677b0de740e37",
+    "defects/a-lead-roots-delegation-naming-its-own-todo-item-is-refused-as-if-it-kept-no-list.md": "a0aedecc8054f8a592a71d968ed4838568168aa8b6b29b3f561f379eac237399",
     "defects/a-level-1-edit-writes-new-strings-lf-lines-into-a-crlf-file.md": "783e1112f6a82db002dac059133d48fce6fed64e751b4e83514fda66d5fd1c76",
     "defects/a-literal-plural-marker-is-rendered-in-sign-in-notices.md": "1a6559fc0050acb413a368297711f0fc8951e7c88461cdc49d3453bfb6d201e6",
     "defects/a-live-launch-that-crashes-before-its-result-reads-as-reaching-it-inside-the-wait.md": "32ee3587bb6113ca6f9770512b3a7b34edac394e11a6626938656d9397751b42",

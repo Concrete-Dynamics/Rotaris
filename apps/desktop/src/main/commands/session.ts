@@ -99,6 +99,7 @@ export function sessionCommands(
         ...(req.attach === undefined ? {} : { attach: req.attach }),
         ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }),
         ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }),
+        ...(req.goal === undefined ? {} : { goal: req.goal }),
         window: w,
       });
       return outcome;

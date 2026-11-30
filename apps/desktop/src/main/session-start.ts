@@ -71,6 +71,11 @@ export interface SessionStartInput {
    * composer showed.
    */
   readonly moneyStop?: MoneyStop | undefined;
+  /**
+   * PD-ORCH-023 clause 3: the session goal a start brings — the one `/goal` held before the session existed, or the one an
+   * inbound caller named (clause 8). Carried on the run host's `session.start` and recorded as the session's own.
+   */
+  readonly goal?: string | undefined;
   /** The window the desktop start belongs to; absent for a start with no window (the surface's). */
   readonly window?: MainWindowState | undefined;
   /**
@@ -267,6 +272,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     ...(binding === undefined ? {} : { effectiveRoot: binding.worktree_path, worktree: binding }),
     ...(input.sandboxMode === undefined ? {} : { sandboxMode: input.sandboxMode }),
     ...(input.moneyStop === undefined ? {} : { moneyStop: input.moneyStop }),
+    ...(input.goal === undefined ? {} : { goal: input.goal }),
   };
   const r = await runHost.request(runHostRequest, input.hostStartBoundMs === undefined ? DEFAULT_START_BOUND_MS : (input.hostStartBoundMs as ReturnType<typeof millis>), input.onLateOutcome).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
   /*

@@ -1064,9 +1064,9 @@ export class IterationChildren implements DelegationOps {
    * The parent is left idle once nothing of its can change without a child changing state — unless `followUp`, asked then
    * with its last outcome, names a message to send it next: it takes that turn in the same conversation, and the loop goes
    * on (REQ-ORCH-078's correction of the entry agent). Asked in the same step as the loop's end, so a parent with nothing to
-   * follow up ends exactly as one with no `followUp` does.
+   * follow up ends exactly as one with no `followUp` does. The answer may be a promise (PD-ORCH-023's goal check).
    */
-  async runWithChildren(agentId: string, turn: (task: string | null, history: readonly ChatMessage[]) => Promise<TurnOutcome>, start: TurnStart, signal: AbortSignal, followUp?: (outcome: TurnOutcome) => string | null): Promise<TurnOutcome> {
+  async runWithChildren(agentId: string, turn: (task: string | null, history: readonly ChatMessage[]) => Promise<TurnOutcome>, start: TurnStart, signal: AbortSignal, followUp?: (outcome: TurnOutcome) => string | null | Promise<string | null>): Promise<TurnOutcome> {
     // PD-ORCH-005 clause 4: a fresh agent's payload, or a resumed agent's record — into a model step, or into waiting.
     let outcome = await firstTurn(turn, start);
     let history = outcome.messages;
@@ -1082,7 +1082,9 @@ export class IterationChildren implements DelegationOps {
       const workflows = this.workflows.get(agentId);
       const workflowOpen = workflows !== undefined && (workflows.active.size > 0 || workflows.notices.length > 0);
       if (pending.length === 0 && unobserved.length === 0 && !workflowOpen) {
-        const next = followUp?.(outcome) ?? null;
+        // PD-ORCH-023: a follow-up may take a model call of its own to decide (the goal check), so it is awaited. Whoever
+        // answers with a promise reads the rest again before answering, as `Run.turn`'s goal check does.
+        const next = (await followUp?.(outcome)) ?? null;
         if (next === null) break;
         outcome = await turn(next, history);
         history = outcome.messages;

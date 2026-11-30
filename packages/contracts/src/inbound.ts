@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { FREE_TEXT_MAX, NAME_MAX } from './limits.js';
 import { PRESENTATION_STATUSES, STOP_REASONS } from './status.js';
 
@@ -12,7 +13,8 @@ import { PRESENTATION_STATUSES, STOP_REASONS } from './status.js';
  *
  * 1. **Exactly two tools** (REQ-MCP-123). `INBOUND_TOOL_NAMES` is closed, and `surface.ts` registers from it, so a
  *    third tool is an edit here and nowhere else.
- * 2. **No authority field** (REQ-MCP-124). `rotaris_start_run`'s schema is a `strictObject` holding a prompt alone:
+ * 2. **No authority field** (REQ-MCP-124). `rotaris_start_run`'s schema is a `strictObject` holding a prompt and, since
+ *    PD-ORCH-023 clause 8, an optional session goal — text the run works toward, which grants nothing a prompt does not:
  *    every field that means a stronger execution — `sandboxMode`, `boardPermissions`, `effectiveRoot`, `worktree`,
  *    `runType`, `initialTodo` — and every way of naming a workspace a caller could choose are refused as unknown
  *    keys, never ignored. `INBOUND_FORBIDDEN_FIELDS` is the list a test holds the schema against.
@@ -55,12 +57,16 @@ export const INBOUND_FORBIDDEN_FIELDS = [
 ] as const;
 
 /**
- * REQ-MCP-123/124: what `rotaris_start_run` accepts — a prompt, and nothing else. Strict: an unknown field is refused
- * (`unrecognized_keys`), never stripped, because stripping would silently downgrade a call that asked for authority.
- * `FREE_TEXT_MAX` is OQ-467's bound, read here so the surface names no figure of its own (limits.test.ts walks this).
+ * REQ-MCP-123/124 as PD-ORCH-023 clause 8 extends them: what `rotaris_start_run` accepts — a prompt, optionally the
+ * session goal the run is held to, and nothing else. Strict: an unknown field is refused (`unrecognized_keys`), never
+ * stripped, because stripping would silently downgrade a call that asked for authority. `FREE_TEXT_MAX` is OQ-467's
+ * bound, read here so the surface names no figure of its own (limits.test.ts walks this); the goal's bound is the
+ * goal's own (`GOAL_MAX`), the one `/goal` holds a person to. A goal is no authority field: it is text the entry role
+ * is given and its answer is checked against, and it sets no sandbox, permission, workspace or run type.
  */
 export const InboundStartRunInputSchema = z.strictObject({
   prompt: z.string().min(1).max(FREE_TEXT_MAX),
+  goal: SessionGoalSchema.optional(),
 });
 export type InboundStartRunInput = z.infer<typeof InboundStartRunInputSchema>;
 

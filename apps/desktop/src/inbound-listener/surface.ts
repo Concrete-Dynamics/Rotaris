@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
+  GOAL_MAX,
   INBOUND_TOOL_NAMES,
   InboundRunStatusInputSchema,
   InboundStartRunInputSchema,
@@ -68,7 +69,7 @@ export async function callInboundTool(ask: InboundAskHandler, name: string, args
     // REQ-MCP-124: the strict schema refuses an unknown field (an authority field among them) rather than ignoring it.
     const parsed = InboundStartRunInputSchema.safeParse(args);
     if (!parsed.success) return { isError: true, text: startRunInputRefusal(parsed.error.issues) };
-    const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt });
+    const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt, ...(parsed.data.goal === undefined ? {} : { goal: parsed.data.goal }) });
     if (answer.kind !== 'inbound.runStarted') return { isError: true, text: answer.kind === 'refused' ? refusedText(answer) : 'The run could not be started.' };
     return { isError: false, text: JSON.stringify({ run: answer.run, sessionId: answer.sessionId }), structured: { run: answer.run, sessionId: answer.sessionId } };
   }
@@ -91,9 +92,9 @@ function refusedText(refusal: { readonly headline: string; readonly detail?: str
 function startRunInputRefusal(issues: readonly { readonly code: string; readonly keys?: readonly string[]; readonly path: readonly PropertyKey[]; readonly message: string }[]): string {
   const unrecognized = issues.filter((i) => i.code === 'unrecognized_keys').flatMap((i) => i.keys ?? []);
   if (unrecognized.length > 0) {
-    return `This surface starts a run with a prompt alone and never lets a caller set an execution field. Refused: the call carries ${unrecognized.length === 1 ? 'a field' : 'fields'} it does not accept (${unrecognized.join(', ')}); each is a field that would mean a stronger run or a workspace the caller chose, and each is refused rather than ignored.`;
+    return `This surface starts a run with a prompt, and optionally a session goal, and never lets a caller set an execution field. Refused: the call carries ${unrecognized.length === 1 ? 'a field' : 'fields'} it does not accept (${unrecognized.join(', ')}); each is a field that would mean a stronger run or a workspace the caller chose, and each is refused rather than ignored.`;
   }
-  return 'This surface starts a run with a prompt alone; the call carried none or one that is not text.';
+  return `This surface starts a run with a prompt and, optionally, a session goal of at most ${GOAL_MAX} characters; the call carried no prompt, or a prompt or a goal that is not text within its bound.`;
 }
 
 /** REQ-MCP-123/125: the status in the product's own vocabulary, as text for the caller's transcript. */
@@ -140,7 +141,7 @@ export function createInboundSurface(deps: InboundSurfaceDeps): { readonly fetch
       'rotaris_start_run',
       {
         title: 'Start a run',
-        description: 'Start a run of the Rotaris workspace the desktop has open, and return its handle. The prompt is the only thing a caller may set: the workspace, the sandbox mode, the permission model and the run type come from the open desktop session and are never chosen here. At most one externally started run is active at a time; a call while one is active is refused with a stated reason and never queued.',
+        description: 'Start a run of the Rotaris workspace the desktop has open, and return its handle. A caller sets the prompt and, optionally, `goal`: a session goal the run is held to, exactly as `/goal` sets one at the desktop. The agent is given the goal as its condition for finishing, and after it answers a check sends it back to work while the goal is unmet, a bounded number of times. Nothing else may be set: the workspace, the sandbox mode, the permission model and the run type come from the open desktop session and are never chosen here. At most one externally started run is active at a time; a call while one is active is refused with a stated reason and never queued.',
         inputSchema: InboundStartRunInputSchema,
         outputSchema: StartRunOutputSchema,
       },

@@ -63,7 +63,7 @@ and package-pin guard; `cli.mjs` boots `src/guard.ts` through Vite's module runn
 source), `tools/release-pipeline/` (since 2026-10-22 `pnpm release:pipeline` — the tag workflow's stages after the
 guard: the checksum manifest over the artifacts and the SBOM (`assets.mjs`, PD-STARTUP-012), its signature, the key record `key-record.json` and the release body; open `cli.mjs`; its
 `verify` reads the updater's own `apps/desktop/src/main/updater/keys.ts`; tests in `*.test.ts` beside it), `tools/release-owner/` (since 2026-11-30 `pnpm release:owner approve|publish <tag>` — the owner's two acts on a
-tag's release through `gh`, R-136: the `release` environment's approval and the draft's publication; open `cli.mjs`), `tools/notices/` (the generator behind
+tag's release through `gh`, R-137: the `release` environment's approval and the draft's publication; open `cli.mjs`), `tools/notices/` (the generator behind
 `pnpm notices` — `THIRD-PARTY-LICENSES.txt` and its validation, open
 `notices.mjs`; the three tables beside it are the reviewed exceptions, the release inputs and the bundled fonts;
 tests in `notices.test.ts`), `tools/build-id/` (the writer behind `pnpm build-id` — `build-id.txt`, REQ-SHELL-140's

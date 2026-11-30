@@ -3,7 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { InboundToken } from './guards.js';
 import { callInboundTool, createInboundSurface, INBOUND_SERVER_INFO, statusText } from './surface.js';
 import { createInboundListener } from './transport.js';
-import type { InboundAskHandler } from '@rotaris/contracts';
+import { GOAL_MAX, type InboundAskHandler } from '@rotaris/contracts';
 
 /**
  * REQ-MCP-119/121/122/123: THE SURFACE, driven through a real loopback socket and through its pure core.
@@ -156,6 +156,19 @@ describe('REQ-MCP-124: the start tool carries a prompt alone — every authority
     const out = await callInboundTool(ask, 'rotaris_start_run', { prompt: 'Do the thing.' });
     expect(out.isError).toBe(false);
     expect(calls).toEqual([{ kind: 'inbound.startRun', prompt: 'Do the thing.' }]);
+  });
+
+  it('PD-ORCH-023 clause 8: carries a session goal to main where the call names one, and refuses one that is empty, over the bound or not text', async () => {
+    const { ask, calls } = askHandler();
+    const out = await callInboundTool(ask, 'rotaris_start_run', { prompt: 'Fix the importer.', goal: 'Every importer test passes.' });
+    expect(out.isError).toBe(false);
+    expect(calls).toEqual([{ kind: 'inbound.startRun', prompt: 'Fix the importer.', goal: 'Every importer test passes.' }]);
+    for (const goal of ['', 'x'.repeat(GOAL_MAX + 1), 42]) {
+      const refused = await callInboundTool(ask, 'rotaris_start_run', { prompt: 'p', goal });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain('session goal');
+    }
+    expect(calls).toHaveLength(1);
   });
 
   it('refuses each authority field by name rather than ignoring it', async () => {

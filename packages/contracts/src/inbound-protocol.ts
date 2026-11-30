@@ -43,7 +43,7 @@ export type InboundListenerRequest = z.infer<typeof InboundListenerRequestSchema
 /** listener → main. */
 export const InboundListenerAskSchema = z.discriminatedUnion('kind', [
   /** REQ-MCP-123/124: a `rotaris_start_run` call, reduced to the prompt it carried and the session goal where it named one (PD-ORCH-023 clause 8). Main owns the workspace. */
-  z.object({ kind: z.literal('inbound.startRun'), prompt: z.string().min(1).max(FREE_TEXT_MAX), goal: SessionGoalSchema.optional() }),
+  z.object({ kind: z.literal('inbound.startRun'), prompt: z.string().min(1).max(FREE_TEXT_MAX), goal: SessionGoalSchema.optional(), /** PD-MCP-005 clause 1: the ended run this prompt follows up. */ run: InboundRunHandleSchema.optional() }),
   /** REQ-MCP-123/130: a `rotaris_run_status` call, reduced to the handle it carried. The handle is held to the surface's
    * own shape (`InboundRunHandleSchema`, REQ-MCP-123/130): a value that is not such a handle does not read as this ask, so
    * main answers it as a malformed ask rather than waiting out a bound on a value it never minted. */
@@ -52,10 +52,12 @@ export const InboundListenerAskSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('inbound.chatPost'), text: z.string().min(1).max(PROJECT_CHAT_ASK_MAX) }),
   /** PD-ORCH-024 clause 7: a `rotaris_project_chat_read` call. It carries nothing: the ledger is the open workspace's. */
   z.object({ kind: z.literal('inbound.chatRead') }),
+  /** PD-MCP-005 clause 2: a `rotaris_stop_run` call, reduced to the handle it carried. */
+  z.object({ kind: z.literal('inbound.stopRun'), run: InboundRunHandleSchema }),
 ]);
 export type InboundListenerAsk = z.infer<typeof InboundListenerAskSchema>;
-/** The two asks about a run (REQ-MCP-123), which the run coordinator answers; the project chat's two are the chat's. */
-export type InboundRunAsk = Extract<InboundListenerAsk, { kind: 'inbound.startRun' | 'inbound.runStatus' }>;
+/** The three asks about a run (REQ-MCP-123, PD-MCP-005), which the run coordinator answers; the project chat's two are the chat's. */
+export type InboundRunAsk = Extract<InboundListenerAsk, { kind: 'inbound.startRun' | 'inbound.runStatus' | 'inbound.stopRun' }>;
 
 /** What an `enable` answers: the port the OS chose (REQ-MCP-119), never a fixed one. */
 export const InboundListenerStateSchema = z.object({
@@ -97,8 +99,18 @@ export const InboundProjectChatAnswerSchema = z.discriminatedUnion('kind', [
 ]);
 export type InboundProjectChatAnswer = z.infer<typeof InboundProjectChatAnswerSchema>;
 
+
+/** PD-MCP-005 clause 2: the answer to an `inbound.stopRun` ask — the stop was delivered to the run, or a refusal with its stated reason. */
+export const InboundStopRunAnswerSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('inbound.runStopping'), run: InboundRunHandleSchema, sessionId: z.string().max(NAME_MAX) }),
+  z.object({ kind: z.literal('refused'), code: z.string(), headline: z.string(), detail: z.string().optional() }),
+]);
+export type InboundStopRunAnswer = z.infer<typeof InboundStopRunAnswerSchema>;
+
+/** What the run coordinator answers an `InboundRunAsk`. */
+export type InboundRunAnswer = InboundStartRunAnswer | InboundRunStatusAnswer | InboundStopRunAnswer;
 /** Every answer main gives the listener, whichever ask it answers. */
-export type InboundAnswer = InboundStartRunAnswer | InboundRunStatusAnswer | InboundProjectChatAnswer;
+export type InboundAnswer = InboundRunAnswer | InboundProjectChatAnswer;
 
 /** The listener's own unsolicited events: its ready answer at the fork, and its log lines (REQ-MCP-127, PD-MONITOR-002). */
 export const InboundListenerEventSchema = z.discriminatedUnion('kind', [
@@ -123,5 +135,5 @@ export const InboundListenerReplyEnvelopeSchema = z.object({ id: z.number().int(
 export type InboundListenerReplyEnvelope = z.infer<typeof InboundListenerReplyEnvelopeSchema>;
 export const InboundAskEnvelopeSchema = z.object({ ask: z.number().int().nonnegative(), request: InboundListenerAskSchema });
 export type InboundAskEnvelope = z.infer<typeof InboundAskEnvelopeSchema>;
-export const InboundAnswerEnvelopeSchema = z.object({ ask: z.number().int().nonnegative(), answer: z.union([InboundStartRunAnswerSchema, InboundRunStatusAnswerSchema, InboundProjectChatAnswerSchema]) });
+export const InboundAnswerEnvelopeSchema = z.object({ ask: z.number().int().nonnegative(), answer: z.union([InboundStartRunAnswerSchema, InboundRunStatusAnswerSchema, InboundStopRunAnswerSchema, InboundProjectChatAnswerSchema]) });
 export type InboundAnswerEnvelope = z.infer<typeof InboundAnswerEnvelopeSchema>;

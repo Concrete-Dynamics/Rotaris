@@ -1,4 +1,4 @@
-import { INBOUND_NO_OPEN_WORKSPACE, type CommandOutcome, type InboundAnswer, type InboundAskHandler, type InboundListenerAsk, type InboundRunAsk, type InboundProjectChatAnswer, type InboundRunStatusAnswer, type InboundStartRunAnswer, type ProjectChatState } from '@rotaris/contracts';
+import { INBOUND_NO_OPEN_WORKSPACE, type CommandOutcome, type InboundAnswer, type InboundAskHandler, type InboundListenerAsk, type InboundRunAnswer, type InboundRunAsk, type InboundProjectChatAnswer, type ProjectChatState } from '@rotaris/contracts';
 import type { ProjectChat } from './project-chat.js';
 
 /**
@@ -27,6 +27,6 @@ export function createInboundProjectChat(deps: InboundProjectChatDeps): (ask: Ch
 }
 
 /** The listener's one handler in main: the run asks to the run coordinator, the chat asks to the chat. */
-export function inboundAskRouter(runs: (ask: InboundRunAsk) => Promise<InboundStartRunAnswer | InboundRunStatusAnswer>, chat: (ask: ChatAsk) => Promise<InboundProjectChatAnswer>): InboundAskHandler {
+export function inboundAskRouter(runs: (ask: InboundRunAsk) => Promise<InboundRunAnswer>, chat: (ask: ChatAsk) => Promise<InboundProjectChatAnswer>): InboundAskHandler {
   return (ask): Promise<InboundAnswer> => (ask.kind === 'inbound.chatPost' || ask.kind === 'inbound.chatRead' ? chat(ask) : runs(ask));
 }

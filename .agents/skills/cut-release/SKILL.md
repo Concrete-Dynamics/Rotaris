@@ -4,7 +4,7 @@ description: 'Cut a Rotaris release from the terminal when the owner asks for on
 argument-hint: '<tag, for example v0.1.0rc11>'
 ---
 
-# Cutting a release (R-138)
+# Cutting a release (R-139)
 
 The owner's ask in this conversation, naming the tag or the next one, is what starts this. Each step below is the
 owner's act taken on that ask (first-release-plan.md §6.1): no plan, schedule, hook or other agent starts a release,

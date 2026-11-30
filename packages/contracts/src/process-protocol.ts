@@ -52,6 +52,8 @@ export const RunResultSchema = z.object({
   error: z.string().nullable(),
   execution_status: z.string(),
   severity: z.enum(['information', 'warning', 'error']),
+  /** PD-MCP-005 clause 3: the entry role's last answer in this run, where it gave one; `summary` holds only its first 200 characters. */
+  answer: z.string().optional(),
   /**
    * REQ-EVENTS-088 (OQ-42): present only when terminal persistence could not be confirmed, and then always
    * `confirmed: false` with the last durable event ordinal beside it. Absent means the outcome is confirmed —

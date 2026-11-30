@@ -15,11 +15,12 @@ import { GOAL_MAX, type InboundAskHandler } from '@rotaris/contracts';
  */
 
 /** A stand-in for main: the two asks answered with fixed values, so the surface's own behaviour is what is measured. */
-const askHandler = (over: Partial<Record<'start' | 'status' | 'chat', unknown>> = {}): { readonly ask: InboundAskHandler; readonly calls: unknown[] } => {
+const askHandler = (over: Partial<Record<'start' | 'status' | 'stop' | 'chat', unknown>> = {}): { readonly ask: InboundAskHandler; readonly calls: unknown[] } => {
   const calls: unknown[] = [];
   const ask: InboundAskHandler = async (a) => {
     calls.push(a);
     if (a.kind === 'inbound.startRun') return (over.start ?? { kind: 'inbound.runStarted', run: `inr_${'a'.repeat(32)}`, sessionId: 'S-1' }) as never;
+    if (a.kind === 'inbound.stopRun') return (over.stop ?? { kind: 'inbound.runStopping', run: a.run, sessionId: 'S-1' }) as never;
     if (a.kind !== 'inbound.runStatus') return (over.chat ?? { kind: 'inbound.projectChat', state: { entries: [] } }) as never;
     return (over.status ?? { kind: 'inbound.runStatus', status: { run: a.run, sessionId: 'S-1', state: 'running', stopReason: null } }) as never;
   };
@@ -126,8 +127,8 @@ describe('REQ-MCP-121/122: the guards, measured on the wire', () => {
   });
 });
 
-describe('REQ-MCP-123: exactly two tools, no third', () => {
-  it('advertises exactly `rotaris_start_run` and `rotaris_run_status`', async () => {
+describe('REQ-MCP-123 as PD-MCP-005 clause 2 narrows it: three run tools beside the two of the project chat, no sixth', () => {
+  it('advertises exactly the five tools', async () => {
     const token = new InboundToken();
     token.rotate('tok');
     const { ask } = askHandler();
@@ -145,7 +146,7 @@ describe('REQ-MCP-123: exactly two tools, no third', () => {
     const text = await list.text();
     const parsed = JSON.parse(text.includes('data:') ? text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('') : text) as { result?: { tools?: { name: string }[] } };
     const names = (parsed.result?.tools ?? []).map((t) => t.name).sort();
-    expect(names).toEqual(['rotaris_project_chat_post', 'rotaris_project_chat_read', 'rotaris_run_status', 'rotaris_start_run']);
+    expect(names).toEqual(['rotaris_project_chat_post', 'rotaris_project_chat_read', 'rotaris_run_status', 'rotaris_start_run', 'rotaris_stop_run']);
     await surface.close();
     expect(INBOUND_SERVER_INFO.name).toBe('rotaris');
   });
@@ -301,5 +302,46 @@ describe('PD-ORCH-024 clause 7: the project chat tools', () => {
     expect(lines[0]).toBe('(5 older entries are in the structured content)');
     expect(lines).toHaveLength(41);
     expect(lines.at(-1)).toBe('#45 ask: ask 45');
+  });
+});
+
+describe('PD-MCP-005: a follow-up, a stop and the answer, at the surface', () => {
+  const handle = `inr_${'b'.repeat(32)}`;
+
+  it('clause 1: `run` rides the start to main, and a value that is not a handle is refused without asking main', async () => {
+    const { ask, calls } = askHandler();
+    const ok = await callInboundTool(ask, 'rotaris_start_run', { prompt: 'and now the docs', run: handle });
+    expect(ok.isError).toBe(false);
+    expect(calls).toEqual([{ kind: 'inbound.startRun', prompt: 'and now the docs', run: handle }]);
+    const bad = await callInboundTool(ask, 'rotaris_start_run', { prompt: 'p', run: 'a-desktop-session-id' });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain('run handle');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('clause 2: the stop tool reduces to the one ask, answers that the stop was delivered, and renders main’s refusal', async () => {
+    const { ask, calls } = askHandler();
+    const stopped = await callInboundTool(ask, 'rotaris_stop_run', { run: handle });
+    expect(stopped).toMatchObject({ isError: false, structured: { run: handle, sessionId: 'S-1', stopping: true } });
+    expect(calls).toEqual([{ kind: 'inbound.stopRun', run: handle }]);
+    const refused = await callInboundTool(askHandler({ stop: { kind: 'refused', code: 'inbound.run-not-active', headline: 'That run is not running', detail: 'Nothing to stop.' } }).ask, 'rotaris_stop_run', { run: handle });
+    expect(refused).toMatchObject({ isError: true, text: 'That run is not running: Nothing to stop.' });
+  });
+
+  it('clause 2: the stop tool is strict — a value that is not a handle, a missing one and an extra field never reach main', async () => {
+    const { ask, calls } = askHandler();
+    for (const args of [{ run: 'a-desktop-session-id' }, {}, { run: handle, force: true }, { run: handle, sessionId: 'S-9' }]) {
+      expect((await callInboundTool(ask, 'rotaris_stop_run', args)).isError, JSON.stringify(args)).toBe(true);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it('clause 3: an ended run’s answer is in the text and the structured content, and a status without one carries no `result`', async () => {
+    const withAnswer = await callInboundTool(askHandler({ status: { kind: 'inbound.runStatus', status: { run: handle, sessionId: 'S-1', state: 'completed', stopReason: 'completed', result: 'Three tests pass.' } } }).ask, 'rotaris_run_status', { run: handle });
+    expect(withAnswer.structured).toMatchObject({ state: 'completed', result: 'Three tests pass.' });
+    expect(JSON.parse(withAnswer.text)).toMatchObject({ result: 'Three tests pass.' });
+    const without = await callInboundTool(askHandler().ask, 'rotaris_run_status', { run: handle });
+    expect(without.structured).not.toHaveProperty('result');
+    expect(JSON.parse(without.text)).not.toHaveProperty('result');
   });
 });

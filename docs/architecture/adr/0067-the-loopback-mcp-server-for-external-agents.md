@@ -63,6 +63,10 @@ carries and the sign-in listener, which takes one callback, does not.
 
 An external agent drives **the run**, never the tools; the run does its own work through the ordinary gate.
 
+*Since 2026-11-30 ([`PD-MCP-005`](../../product/directives/pd-mcp-005.md#pd-mcp-005)) the run's tools are three: `rotaris_stop_run`
+stops a run the surface started, a start that names a handle follows that run up, and a status carries the closing
+answer. The surface stays run-oriented and still proxies no tool call.*
+
 **5. The gates stay the authority, and the parity `REQ-EVENTS-178` demands is a stated property.** A run an external
 caller starts is an ordinary run of the one lifecycle: the permission gate of ADR-0017, the approval chain of ADR-0019,
 the same sandbox and the same workspace fence. It has **no permission, approval or sandbox model of its own**.

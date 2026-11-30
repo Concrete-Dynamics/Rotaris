@@ -413,7 +413,7 @@ export function scriptedClient(c: Clocks, log: (message: string) => void, record
       }
       if (who === 'project-chat') {
         // ROTARIS_PROJECT_CHAT_SCRIPT: spawn (the ask as one session, titled) | split (two sessions and a reply) | reply | garbage
-        // — verification only (PD-ORCH-023 clause 2).
+        // — verification only (PD-ORCH-024 clause 2).
         const want = ((__ROTARIS_SEAMS__ ? process.env['ROTARIS_PROJECT_CHAT_SCRIPT'] : undefined) ?? 'spawn').trim();
         const asked = /<ask>\n([\s\S]*?)\n<\/ask>/.exec(firstUserText)?.[1] ?? 'the ask';
         const spawn = (title: string, prompt: string) => ({ action: 'spawn', title, prompt, text: '' });

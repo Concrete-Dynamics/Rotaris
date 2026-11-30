@@ -5,10 +5,10 @@ import {
 } from './project-chat.js';
 import { CommandRequestSchema } from './commands.js';
 
-/** PD-ORCH-023: the figures and the pure decisions the directive fixes, held where every owner reads them. */
+/** PD-ORCH-024: the figures and the pure decisions the directive fixes, held where every owner reads them. */
 const entry = (over: Partial<ProjectChatEntry>): ProjectChatEntry => ({ seq: 1, at: 't', kind: 'ask', text: '', askSeq: null, sessionId: null, title: null, spawnState: null, status: null, stopReason: null, cost: null, ...over });
 
-describe('PD-ORCH-023 clause 2: the routing is model output, read by one reader', () => {
+describe('PD-ORCH-024 clause 2: the routing is model output, read by one reader', () => {
   it('keeps a spawn and a reply, replies first and joined into one', () => {
     const r = readProjectChatRouting({ actions: [{ action: 'spawn', title: ' Add  CSV export ', prompt: ' Add a CSV export. ' }, { action: 'reply', text: 'One session.' }, { action: 'reply', text: 'It reports here.' }] });
     expect(r).toEqual([{ action: 'reply', text: 'One session.\n\nIt reports here.' }, { action: 'spawn', title: 'Add CSV export', prompt: 'Add a CSV export.' }]);
@@ -35,7 +35,7 @@ describe('PD-ORCH-023 clause 2: the routing is model output, read by one reader'
   });
 });
 
-describe('PD-ORCH-023 clause 4: what may start now', () => {
+describe('PD-ORCH-024 clause 4: what may start now', () => {
   const ledger = [entry({ seq: 1 }), entry({ seq: 2, kind: 'spawn', spawnState: 'started', sessionId: 'A' }), entry({ seq: 3, kind: 'spawn', spawnState: 'queued' }), entry({ seq: 4, kind: 'spawn', spawnState: 'refused' }), entry({ seq: 5, kind: 'spawn', spawnState: 'queued' }), entry({ seq: 6, kind: 'spawn', spawnState: 'queued' })];
   it('the queued spawns, oldest first, up to the room the busy sessions leave', () => {
     expect(projectChatStartable(ledger, 0).map((e) => e.seq)).toEqual([3, 5, 6]);
@@ -48,7 +48,7 @@ describe('PD-ORCH-023 clause 4: what may start now', () => {
   });
 });
 
-describe('PD-ORCH-023 clauses 1 and 5: the bounds an entry and a command are held to', () => {
+describe('PD-ORCH-024 clauses 1 and 5: the bounds an entry and a command are held to', () => {
   it('cuts a report\'s summary', () => {
     expect(projectChatSummaryOf(` ${'s'.repeat(PROJECT_CHAT_SUMMARY_MAX + 9)} `)).toHaveLength(PROJECT_CHAT_SUMMARY_MAX);
   });

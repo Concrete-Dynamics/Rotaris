@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { FREE_TEXT_MAX, NAME_MAX } from './limits.js';
+import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { InboundRunHandleSchema, InboundRunStatusSchema } from './inbound.js';
 import { PROJECT_CHAT_ASK_MAX, ProjectChatStateSchema } from './project-chat.js';
 
@@ -41,15 +42,15 @@ export type InboundListenerRequest = z.infer<typeof InboundListenerRequestSchema
 
 /** listener → main. */
 export const InboundListenerAskSchema = z.discriminatedUnion('kind', [
-  /** REQ-MCP-123/124: a `rotaris_start_run` call, reduced to the prompt it carried. Main owns the workspace. */
-  z.object({ kind: z.literal('inbound.startRun'), prompt: z.string().min(1).max(FREE_TEXT_MAX) }),
+  /** REQ-MCP-123/124: a `rotaris_start_run` call, reduced to the prompt it carried and the session goal where it named one (PD-ORCH-023 clause 8). Main owns the workspace. */
+  z.object({ kind: z.literal('inbound.startRun'), prompt: z.string().min(1).max(FREE_TEXT_MAX), goal: SessionGoalSchema.optional() }),
   /** REQ-MCP-123/130: a `rotaris_run_status` call, reduced to the handle it carried. The handle is held to the surface's
    * own shape (`InboundRunHandleSchema`, REQ-MCP-123/130): a value that is not such a handle does not read as this ask, so
    * main answers it as a malformed ask rather than waiting out a bound on a value it never minted. */
   z.object({ kind: z.literal('inbound.runStatus'), run: InboundRunHandleSchema }),
-  /** PD-ORCH-023 clause 7: a `rotaris_project_chat_post` call, reduced to the ask's text. Main owns the workspace. */
+  /** PD-ORCH-024 clause 7: a `rotaris_project_chat_post` call, reduced to the ask's text. Main owns the workspace. */
   z.object({ kind: z.literal('inbound.chatPost'), text: z.string().min(1).max(PROJECT_CHAT_ASK_MAX) }),
-  /** PD-ORCH-023 clause 7: a `rotaris_project_chat_read` call. It carries nothing: the ledger is the open workspace's. */
+  /** PD-ORCH-024 clause 7: a `rotaris_project_chat_read` call. It carries nothing: the ledger is the open workspace's. */
   z.object({ kind: z.literal('inbound.chatRead') }),
 ]);
 export type InboundListenerAsk = z.infer<typeof InboundListenerAskSchema>;
@@ -89,7 +90,7 @@ export const InboundRunStatusAnswerSchema = z.discriminatedUnion('kind', [
 ]);
 export type InboundRunStatusAnswer = z.infer<typeof InboundRunStatusAnswerSchema>;
 
-/** PD-ORCH-023 clause 7: the answer to either project chat ask — the ledger as it stands, or a refusal in main's words. */
+/** PD-ORCH-024 clause 7: the answer to either project chat ask — the ledger as it stands, or a refusal in main's words. */
 export const InboundProjectChatAnswerSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('inbound.projectChat'), state: ProjectChatStateSchema }),
   z.object({ kind: z.literal('refused'), code: z.string(), headline: z.string(), detail: z.string().optional() }),

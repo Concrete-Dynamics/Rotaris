@@ -53,6 +53,8 @@ export interface SessionRow {
   readonly pending_questions: string;
   /** v38 — PD-ORCH-021 clause 1: the money-slider stop the session holds of its own; NULL follows the default. */
   readonly money_stop: string | null;
+  /** v39 — PD-ORCH-023 clause 1: the session goal set with `/goal`; NULL where none is set. */
+  readonly goal: string | null;
   // v6 — REQ-ORCH-084/087: the message limit in force and the count reached while paused at it.
   readonly message_limit: number | null;
   readonly paused_at_count: number | null;
@@ -201,7 +203,7 @@ export type PromptList = (typeof PROMPT_LISTS)[number];
 export const PROMPT_CAPS: Readonly<Record<PromptList, number>> = Object.freeze({ history: 200, stash: 100 });
 /** Both lists as stored, newest first, capped, blank entries dropped (REQ-LIBRARY-139). */
 /**
- * v39 — PD-ORCH-023 clause 1: one entry of the project chat's ledger as stored. The kinds and the spawn states are the
+ * v40 — PD-ORCH-024 clause 1: one entry of the project chat's ledger as stored. The kinds and the spawn states are the
  * contract's (`@rotaris/contracts`' `project-chat.ts`); the store holds them as text and rules on none of them but
  * `spawn_state`'s one transition (`settleProjectChatSpawn`).
  */
@@ -219,7 +221,7 @@ export interface ProjectChatRow {
   readonly cost: string | null;
 }
 export type ProjectChatInsert = Omit<ProjectChatRow, 'seq' | 'at'>;
-/** PD-ORCH-023 clause 1: the ledger keeps its newest entries up to this count. */
+/** PD-ORCH-024 clause 1: the ledger keeps its newest entries up to this count. */
 export const PROJECT_CHAT_CAP = 500;
 
 export interface PromptLists {
@@ -714,6 +716,8 @@ export class StoreDal {
         VALUES (@session_id, @task_id, @canonical_name, @given_name, @persona, @state, @parent_id, @depth, @iteration, @model_key, @category, @background, @task, @depends_on, @inherited_context, @granted_tools, @granted_mcp, @todo, @spawned_at, @continuation_of, @write_scope, @suppress_auto_context, @attach_artifacts, @inherited_context_block, @todo_item, @money_stop)`),
       // PD-ORCH-021 clause 1: the session's own stop, written alone so no run's save moves it.
       setMoneyStop: db.prepare('UPDATE sessions SET money_stop = ? WHERE session_id = ?'),
+      // PD-ORCH-023 clause 1: the session goal, written alone so no run's save moves it.
+      setGoal: db.prepare('UPDATE sessions SET goal = ? WHERE session_id = ?'),
       getChild: db.prepare('SELECT * FROM children WHERE session_id = ? AND task_id = ?'),
       // Acceptance order: children accepted in the same millisecond keep the order they were inserted in, which the
       // resume's re-claim of their write scopes depends on (PD-TOOLS-006 revision 2; found by phase 4's review).
@@ -864,7 +868,7 @@ export class StoreDal {
       stashAt: db.prepare('SELECT seq, text FROM prompt_stash ORDER BY seq DESC LIMIT 1 OFFSET ?'),
       deleteHistoryAt: db.prepare('DELETE FROM prompt_history WHERE seq = ?'),
       deleteStashAt: db.prepare('DELETE FROM prompt_stash WHERE seq = ?'),
-      // v39 (PD-ORCH-023 clause 1): the project chat's ledger. The read is the newest rows by the primary key; the trim is
+      // v40 (PD-ORCH-024 clause 1): the project chat's ledger. The read is the newest rows by the primary key; the trim is
       // the saved prompts' OFFSET form, exact under the gaps AUTOINCREMENT leaves. The settle names the state it leaves,
       // so a spawn moves out of `queued` once and a second settle of the same row changes nothing.
       readProjectChat: db.prepare('SELECT * FROM project_chat_entries ORDER BY seq DESC LIMIT ?'),
@@ -1110,6 +1114,10 @@ export class StoreDal {
   /** PD-ORCH-021 clause 1: the stop the session holds of its own, or null to follow the default. */
   setMoneyStop(id: SessionId, stop: string | null): void {
     this.stmts['setMoneyStop']!.run(stop, id);
+  }
+  /** PD-ORCH-023 clause 1: the session goal, or null to clear it. */
+  setGoal(id: SessionId, goal: string | null): void {
+    this.stmts['setGoal']!.run(goal, id);
   }
   getSession(id: SessionId): SessionRow | undefined {
     return this.stmts['getSession']!.get(id) as SessionRow | undefined;
@@ -1477,7 +1485,7 @@ export class StoreDal {
     return { added, lists: this.readPrompts(caps) };
   }
 
-  // v39 (PD-ORCH-023 clause 1): the project chat's ledger. As with the saved prompts, every rule the store keeps about an
+  // v40 (PD-ORCH-024 clause 1): the project chat's ledger. As with the saved prompts, every rule the store keeps about an
   // entry lives HERE: the cap is enforced in the transaction that writes, and a spawn leaves `queued` exactly once.
 
   /** The kept entries, OLDEST first — the order a surface draws them in. */
@@ -1500,7 +1508,7 @@ export class StoreDal {
   }
 
   /**
-   * PD-ORCH-023 clause 4: moves ONE queued spawn to `started` (with the session it became) or to `refused`. False where
+   * PD-ORCH-024 clause 4: moves ONE queued spawn to `started` (with the session it became) or to `refused`. False where
    * the row is not a queued spawn — settled already, another kind, or trimmed — and then nothing is written, so two
    * starts racing for one entry cannot both record a session against it.
    */

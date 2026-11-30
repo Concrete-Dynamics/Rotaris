@@ -18,7 +18,7 @@ import '@phosphor-icons/web/fill';
 
 // The window itself: the bridge, the replica and the two stacks, the terminal registry, the display preferences and
 // the theme — everything this window has before a surface mounts (`shell.ts`).
-import { acknowledge, acknowledgements, answerQuestions, bridge, cancelAgent, cancelQuestions, cancelRun, composerDraft, continueSession, control, displayPrefs, notices, openLink, pendingDisplay, planDecision, planEdit, readDisplayPrefs, refreshStats, reloadThisWindow, replica, retryRun, setDelegationStrategy, setMode, setMoneyStop, setNextModel, setRunStartMode, settingsUnsaved, stopRun, submitPrompt, terminalHost, windowTheme, writeDisplayPref } from './shell.js';
+import { acknowledge, acknowledgements, answerQuestions, bridge, cancelAgent, cancelQuestions, cancelRun, composerDraft, continueSession, control, displayPrefs, notices, openLink, pendingDisplay, planDecision, planEdit, readDisplayPrefs, refreshStats, reloadThisWindow, replica, retryRun, setDelegationStrategy, setGoal, setMode, setMoneyStop, setNextModel, setRunStartMode, settingsUnsaved, stopRun, submitPrompt, terminalHost, windowTheme, writeDisplayPref } from './shell.js';
 import { joinOrAsk, settleGuard, type CloseGuardHost, type PendingGuardQuestion } from './guard-question.js';
 import { openWorkspaceFolder, useWindowWidth, useWorkspaceUsage } from './strip-facts.js';
 import { reportNoticeActionRefusal } from './notice-action-refusal.js';
@@ -201,6 +201,9 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   const snapshot = useConfigSnapshot(workspace);
   // PD-ORCH-021 clause 9: the stop the chip holds for a session not yet started.
   const pendingMoneyStop = useShellState((st) => st.pendingMoneyStop);
+  // PD-ORCH-023 clause 3: the goal `/goal` holds for a session not yet started; a followed session shows its own.
+  const pendingGoal = useShellState((st) => st.pendingGoal);
+  const sessionGoal = session ? session.goal ?? null : pendingGoal;
   // REQ-CONFIG-472: what the settings screen currently holds wins over what the file says, until Save says otherwise.
   const pendingCaps = useStore(pendingDisplay, (s) => s.caps);
   const personas = useMemo(() => personasOf(snapshot), [snapshot]);
@@ -250,6 +253,9 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
       return outcome.ok ? { ok: true } : { ok: false, reason: outcome.message };
     },
     control: (op) => control(op, {}, `The run host does not support ${op} yet.`),
+    // PD-ORCH-023: `/goal` reads and writes the goal of the session this window follows, or the one held for its next start.
+    goal: sessionGoal,
+    setGoal: (goal) => setGoal(goal),
     newSession: () => (slashOpeners.newSession ? slashOpeners.newSession() : Promise.resolve({ ok: false as const, reason: 'The launch dialog is not available in this window.' })),
     openSessions: () => { slashOpeners.openSessions?.(); },
     openWorktree: () => setWorktreeOpen(true),
@@ -289,7 +295,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     },
     // REQ-CHAT-034: a rescan or a hand-loaded skill in Settings re-registers the typeable commands.
     skillsRevision,
-  }), [providerRows, git.state, skillsRevision]);
+  }), [providerRows, git.state, skillsRevision, sessionGoal]);
   const worktrees = git.state?.worktrees ?? [];
   /*
    * Part AS — ADR-0064. The gate is REQ-WORKSPACE-112's and it is a COMPOSER gate only: no other view is
@@ -470,7 +476,7 @@ function Overview({ workspace, popOut, layout, onLayout, reducedMotion, onListSe
     setRepository(repo.ok ? (repo.value as RepositoryState) : UNREAD_REPOSITORY);
   }, [hasWorkspace]);
   useEffect(() => { queueMicrotask(() => { void refresh(); }); }, [refresh, refreshKey]);
-  // PD-ORCH-023 clause 6: the project chat's ledger, read on mount and again whenever channel 18's revision moves. A moved
+  // PD-ORCH-024 clause 6: the project chat's ledger, read on mount and again whenever channel 18's revision moves. A moved
   // revision is also when a session the chat started appears or ends, so the session list is read again beside it.
   const [chat, setChat] = useState<{ entries: readonly ProjectChatEntry[]; state: 'idle' | 'loading' | 'error'; error: string | null }>({ entries: [], state: 'loading', error: null });
   const [chatRevision, setChatRevision] = useState(0);

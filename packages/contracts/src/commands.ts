@@ -3,6 +3,7 @@ import { CONFIG_KEY_PATH_MAX, CONFIGURE_SCOPES } from './configuration-keys.js';
 import { CONFIG_SCOPES, DesktopSaveSchema, LiveStateSchema, SANDBOX_MODE_NAMES } from './config.js';
 import { z } from 'zod';
 import { MoneyStopSchema } from './money-slider.js'; // PD-ORCH-021
+import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { HOOK_AGENT_IDS } from './hooks.js';
 import { PROVIDER_DIALOG_MODES } from './providers.js';
 import { ONBOARDING_OUTCOMES } from './onboarding.js';
@@ -15,7 +16,7 @@ import { TERMINAL_COMMAND_SCHEMAS, TERMINAL_WINDOW_COMMAND_SCHEMAS } from './ter
 import { PROMPTS_COMMAND_SCHEMAS } from './slash.js'; // Part AO
 import { SKILLS_COMMAND_SCHEMAS } from './skills.js'; // ADR-0063
 import { REAUTH_COMMAND_SCHEMAS } from './reauth.js'; // REQ-NOTIFY-071/078
-import { PROJECT_CHAT_COMMAND_SCHEMAS } from './project-chat.js'; // PD-ORCH-023
+import { PROJECT_CHAT_COMMAND_SCHEMAS } from './project-chat.js'; // PD-ORCH-024
 import { AUTH_RECOVERY_COMMAND_SCHEMAS } from './auth-recovery.js'; // REQ-NOTIFY-072..080
 import { DIAGNOSTICS_COMMAND_SCHEMAS } from './diagnostics.js'; // REQ-SHELL-163, REQ-STARTUP-129
 import { NoticeSeveritySchema } from './notices.js'; // Part AO
@@ -114,7 +115,7 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * (the id it was derived from is the one main minted through `session.newId`), or an attach path already checked,
    * never both (REQ-GIT-158 makes that refusal unreachable); and the sandbox mode.
    */
-  z.object({ kind: z.literal('session.start'), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
+  z.object({ kind: z.literal('session.start'), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   /**
    * REQ-GIT-118: the id the launch dialog shows in its default branch; main mints it and uses it for the next isolated start.
    * Answered `{sessionId, isolationRequired}`: PD-GIT-001's count for the window's workspace, above zero or unreadable, which
@@ -547,7 +548,7 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   // REQ-SHELL-163 / REQ-STARTUP-129 — Settings › About's diagnostics card: its state, the level, the folder from the platform
   // chooser main opens, and the asking window's own run directory. None names a path or a window.
   ...DIAGNOSTICS_COMMAND_SCHEMAS,
-  // PD-ORCH-023 (R-136) — the project chat's read and its one write, each for the asking window's workspace.
+  // PD-ORCH-024 (R-137) — the project chat's read and its one write, each for the asking window's workspace.
   ...PROJECT_CHAT_COMMAND_SCHEMAS,
 ]);
 export type CommandRequest = z.infer<typeof CommandRequestSchema>;
@@ -582,7 +583,7 @@ export interface RendererBridge {
   readonly onSessionFocus: (fn: (p: unknown) => void) => () => void;
   /** Channel 17 (PD-SHELL-018, R-117): the updater's phase for the title-bar indicator — downloading, ready or none. */
   readonly onUpdateState: (fn: (p: unknown) => void) => () => void;
-  /** Channel 18 (PD-ORCH-023, R-136): the project chat of this window's workspace changed — a revision; the window reads the ledger again. */
+  /** Channel 18 (PD-ORCH-024, R-137): the project chat of this window's workspace changed — a revision; the window reads the ledger again. */
   readonly onProjectChatChanged: (fn: (p: unknown) => void) => () => void;
 }
 export const BRIDGE_KEY = 'rotaris' as const;

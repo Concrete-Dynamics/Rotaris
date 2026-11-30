@@ -4,7 +4,7 @@ import type { OutputSpec } from '@rotaris/model';
 import { cut, firstJsonObject, isRungRejection, normaliseReason, selectSlot, type ClassifierSlots, type ClassifyDeps } from '../intent/classifier.js';
 
 /**
- * PD-ORCH-023 clause 2 — the project chat's coordinator, as ONE bounded request to the small model. It is a router and
+ * PD-ORCH-024 clause 2 — the project chat's coordinator, as ONE bounded request to the small model. It is a router and
  * never the agent: it is offered no tool, reads no file, and answers a list of actions the run host records and main
  * carries out — a session of its own per piece of work (`spawn`), or the coordinator's own words (`reply`). The slot is
  * the intent classifier's (ADR-0036: `small_model`, then `fallback_model`, then `default_summary_model`), down the same

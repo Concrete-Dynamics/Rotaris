@@ -133,7 +133,7 @@ describe('the read modes: one unreadable session never costs the listing (REQ-SE
   });
 });
 
-describe('the project chat ledger (PD-ORCH-023 clauses 1 and 4)', () => {
+describe('the project chat ledger (PD-ORCH-024 clauses 1 and 4)', () => {
   const row = (over: Record<string, unknown> = {}) => ({ kind: 'ask', text: 'x', ask_seq: null, session_id: null, title: null, spawn_state: null, status: null, stop_reason: null, cost: null, ...over });
   it('appends in order with rising seqs, reads oldest first, and trims the oldest beyond the cap in the same write', () => {
     expect(dal.appendProjectChat([row({ text: 'a' }), row({ text: 'b' })], 't1')).toEqual([1, 2]);

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectChatEntry, SessionListItemPayload } from '@rotaris/contracts';
 import { PROJECT_CHAT_EMPTY, PROJECT_CHAT_READ_FAILED, ProjectChatCard, projectChatFlights, projectChatReportTone, type ProjectChatProps } from './ProjectChat.js';
 
-/** PD-ORCH-023 clause 6: the card is a pure function of the ledger and the session list the Overview already holds. */
+/** PD-ORCH-024 clause 6: the card is a pure function of the ledger and the session list the Overview already holds. */
 const entry = (over: Partial<ProjectChatEntry>): ProjectChatEntry => ({ seq: 1, at: 't', kind: 'ask', text: '', askSeq: null, sessionId: null, title: null, spawnState: null, status: null, stopReason: null, cost: null, ...over });
 const row = (over: Partial<SessionListItemPayload>): SessionListItemPayload => ({ sessionId: 'A', label: 'l', status: 'running', branch: 'main', relativeTime: 'now', detail: '', awaitingInput: false, stale: false, tokens: 0, durationLabel: '', busy: true, requirementId: null, worktree: null, checkpointCount: 0, unreadable: null, ...over });
 const ledger = [
@@ -16,7 +16,7 @@ const ledger = [
 ];
 const render = (over: Partial<ProjectChatProps> = {}) => renderToStaticMarkup(createElement(ProjectChatCard, { entries: ledger, state: 'idle', sessions: [row({ sessionId: 'A' })], focusedSessionId: 'A', onPost: async () => ({ ok: true as const }), onOpenSession: () => undefined, onRefresh: () => undefined, ...over }));
 
-describe('PD-ORCH-023 clause 6: the project chat card', () => {
+describe('PD-ORCH-024 clause 6: the project chat card', () => {
   it('the in-flight band holds the queued spawns and the started ones not yet reported, each in its live row\'s state', () => {
     expect(projectChatFlights(ledger, [row({ sessionId: 'A' })])).toEqual([{ seq: 3, title: 'Add export', sessionId: 'A', state: 'running' }, { seq: 5, title: 'Later', sessionId: null, state: 'queued' }]);
     expect(projectChatFlights(ledger, [row({ sessionId: 'A', status: 'waiting' })])[0]!.state).toBe('waiting');

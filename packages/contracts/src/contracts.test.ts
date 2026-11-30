@@ -95,9 +95,9 @@ describe('contracts — no credential and no diagnostics-bound content in any pa
 
 describe('contracts — the control channel (ADR-0010, REQ-MONITOR-005/013)', () => {
   it('names exactly twenty-one operations and exactly two of them carry a string value', () => {
-    // REQ-MONITOR-004's twenty-two, PD-ORCH-019's `stopWorkflow` and PD-ORCH-021's `setMoneyStop`.
-    expect(CONTROL_OPS).toHaveLength(24);
-    expect(new Set(CONTROL_OPS).size).toBe(24);
+    // REQ-MONITOR-004's twenty-two, PD-ORCH-019's `stopWorkflow`, PD-ORCH-021's `setMoneyStop` and PD-ORCH-023's `setGoal`.
+    expect(CONTROL_OPS).toHaveLength(25);
+    expect(new Set(CONTROL_OPS).size).toBe(25);
     expect([...CONTROL_OPS_WITH_VALUE].sort()).toEqual(['createQueuedPrompt', 'submitSteeringPrompt']);
   });
   it('arguments are limited to text, numbers, booleans and simple collections — a nested object is refused', () => {

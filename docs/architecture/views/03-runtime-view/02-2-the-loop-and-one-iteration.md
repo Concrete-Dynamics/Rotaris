@@ -256,3 +256,14 @@ a `root_conversation_carried` timeline entry. `firstTurn` then hands `runTurn` t
 payload (`firstMessage`, REQ-SESSION-115's handoff unchanged) is pushed after them with `Conversation.pushRequest`, which
 makes it the original request a compression keeps; `compress` condenses whatever stands before the preserved turns other
 than that request, the carried prefix included. Every later root of the run starts with an empty history, as before.
+
+**The session goal: a layer on the entry role, and a second follow-up (`PD-ORCH-023`, since 2026-11-29, R-136).** `Sessions`
+hands every run a `SessionGoalPort` (`goalFor`): `read` returns `sessions.goal` at the moment it is called, `judge` asks the
+host's `judgeGoal` where one is wired. `turnFn` appends `goalLayer(read())` after the context units, so each root is built
+with the goal as it stands. The root's `followUp` is now `planCorrection(result) ?? await goalFollowUp(result)`: the answer
+re-prompt and REQ-ORCH-078's correction come first and stay synchronous, and only a root they have nothing for is judged
+(`checkGoal`, `intent/goal-check.ts`, on the classifier's slot). `unmet` sends `goalUnmetText` as the root's next message,
+at most `GOAL_CHECK_LIMIT` times per execution, and restarts the execution's answer; `met`, `undecided` and a spent limit
+return null and the root ends as before. Each check writes a `goal_checked` timeline entry, and a verdict a system row.
+`correctionDue` is read again after the judge returns, so a rest that arrived meanwhile sends nothing.
+`runWithChildren` awaits `followUp`, which may therefore answer a promise.

@@ -679,7 +679,7 @@ async function main(): Promise<void> {
         // REQ-TRACE-476/482: the queue resumes where it stopped — an automatic queue picks a candidate up at the open
         // with no person acting. The kick is for THIS workspace, whichever window is focused when the slot comes; the
         // claim's parse runs in the workspace service, and a `manual` one with nothing armed answers without it.
-        // PD-ORCH-023: the project chat's ledger is read at the open, so the sessions it started are known to this process
+        // PD-ORCH-024: the project chat's ledger is read at the open, so the sessions it started are known to this process
         // again and what was left queued starts with no person acting — for THIS workspace, as the kick below is.
         void projectChat.opened(opened.workspaceId).catch((cause: unknown) => log(`project chat: the open of ${key} could not read its ledger (${String(cause)})`, 'warn'));
         void requirementsRuns.opened(key, opened.workspaceId).then((r) => { if (r.started.length + r.abandoned.length > 0) log(`requirements: the open of ${key} dispatched ${r.started.length} run(s), ${r.abandoned.length} abandoned`); }).catch((cause: unknown) => log(`requirements: the dispatch at the open of ${key} failed (${String(cause)})`));
@@ -2229,7 +2229,7 @@ async function main(): Promise<void> {
     confinementNotice: confinementRefusalNotice,
   };
   /*
-   * PD-ORCH-023 (R-136) — the project chat's main-side coordinator (`project-chat.ts`). It starts what the run host's
+   * PD-ORCH-024 (R-137) — the project chat's main-side coordinator (`project-chat.ts`). It starts what the run host's
    * ledger queued through the SAME start coordinator the composer and the external surface use, as a background start
    * for the window holding the ask's workspace (clause 3); it records a `run.result` for a session the chat started as
    * that session's report (clause 5); and it tells every window the ledger moved, by a revision each re-reads on (channel

@@ -22,7 +22,7 @@ describe('REQ-MCP-123/126 (BLOCKER 1, 2026-11-25): the two bounds are ONE chain,
   });
 });
 
-describe('REQ-MCP-123 as PD-ORCH-023 clause 7 extends it: a closed set of four tools', () => {
+describe('REQ-MCP-123 as PD-ORCH-024 clause 7 extends it: a closed set of four tools', () => {
   it('names the four accepted tools and no fifth', () => {
     expect([...INBOUND_TOOL_NAMES]).toEqual(['rotaris_start_run', 'rotaris_run_status', 'rotaris_project_chat_post', 'rotaris_project_chat_read']);
     expect(isInboundToolName('rotaris_project_chat_post')).toBe(true);
@@ -108,7 +108,7 @@ describe('REQ-MCP-127: the listener’s wire', () => {
   });
 });
 
-describe('PD-ORCH-023 clause 7: the project chat tools take the ask alone', () => {
+describe('PD-ORCH-024 clause 7: the project chat tools take the ask alone', () => {
   it('accepts text within the chat\'s own bound and refuses blank text, text past it and every forbidden field', () => {
     expect(InboundProjectChatPostInputSchema.safeParse({ text: 'add a dark mode' }).success).toBe(true);
     expect(InboundProjectChatPostInputSchema.safeParse({ text: '   ' }).success).toBe(false);

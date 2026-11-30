@@ -43,9 +43,10 @@ export * from './adoption/index.js'; // domain 22, PD-TRACE-001
 export * from './hooks-port.js';
 export * from './checkpoint-port.js';
 export * from './intent/index.js';
-export * from './project-chat/index.js'; // PD-ORCH-023
+export * from './project-chat/index.js'; // PD-ORCH-024
 export * from './playbooks/index.js';
 export * from './preflight.js';
 export { ROLE_VOCABULARY, BUILT_IN_PERSONAS, resolveRole } from './children/personas.js';
 export * from './workspace-usage.js';
 export * from './run/spend.js'; // PD-ORCH-021
+export * from './run/goal.js'; // PD-ORCH-023

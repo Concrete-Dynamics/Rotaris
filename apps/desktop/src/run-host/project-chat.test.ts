@@ -4,7 +4,7 @@ import { entriesOfRouting, entryOfRow, fallbackNotice, PROJECT_CHAT_QUEUE_FULL, 
 
 const entry = (over: Partial<ProjectChatEntry>): ProjectChatEntry => ({ seq: 1, at: 't', kind: 'ask', text: '', askSeq: null, sessionId: null, title: null, spawnState: null, status: null, stopReason: null, cost: null, ...over });
 
-describe('PD-ORCH-023: the run host\'s half of the project chat', () => {
+describe('PD-ORCH-024: the run host\'s half of the project chat', () => {
   it('a row reads as an entry and back; a kind this build does not know reads as a notice', () => {
     const e = entry({ seq: 4, kind: 'spawn', text: 'p', askSeq: 3, title: 'T', spawnState: 'queued' });
     const { seq: _s, at: _a, ...input } = e;

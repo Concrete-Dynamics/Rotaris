@@ -1,19 +1,21 @@
 import { z } from 'zod';
+import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { FREE_TEXT_MAX, NAME_MAX } from './limits.js';
 import { PRESENTATION_STATUSES, STOP_REASONS } from './status.js';
 import { PROJECT_CHAT_ASK_MAX } from './project-chat.js';
 
 /**
  * THE INBOUND SURFACE — the one MCP server the product serves for external agents, and the tools on it: the two of
- * ADR-0067 (REQ-MCP-119 to REQ-MCP-130) and the project chat's two (PD-ORCH-023 clause 7). This module holds the shapes that cross a boundary: what the two tools
+ * ADR-0067 (REQ-MCP-119 to REQ-MCP-130) and the project chat's two (PD-ORCH-024 clause 7). This module holds the shapes that cross a boundary: what the two tools
  * accept, the handle they return, the status vocabulary `rotaris_run_status` answers in, and the narrow asks the
  * listener process makes of main.
  *
  * Three rules this module states rather than leaves to the call sites:
  *
- * 1. **A closed tool set** (REQ-MCP-123, as PD-ORCH-023 clause 7 extends it to four). `INBOUND_TOOL_NAMES` is closed,
+ * 1. **A closed tool set** (REQ-MCP-123, as PD-ORCH-024 clause 7 extends it to four). `INBOUND_TOOL_NAMES` is closed,
  *    and `surface.ts` registers from it, so another tool is an edit here, under a directive, and nowhere else.
- * 2. **No authority field** (REQ-MCP-124). `rotaris_start_run`'s schema is a `strictObject` holding a prompt alone:
+ * 2. **No authority field** (REQ-MCP-124). `rotaris_start_run`'s schema is a `strictObject` holding a prompt and, since
+ *    PD-ORCH-023 clause 8, an optional session goal — text the run works toward, which grants nothing a prompt does not:
  *    every field that means a stronger execution — `sandboxMode`, `boardPermissions`, `effectiveRoot`, `worktree`,
  *    `runType`, `initialTodo` — and every way of naming a workspace a caller could choose are refused as unknown
  *    keys, never ignored. `INBOUND_FORBIDDEN_FIELDS` is the list a test holds the schema against.
@@ -39,7 +41,7 @@ export const INBOUND_START_BOUND_MS = INBOUND_HOST_CREDENTIAL_LEASE_MS + 15_000;
 export const INBOUND_LISTENER_ASK_BOUND_MS = INBOUND_START_BOUND_MS + 30_000;
 
 /**
- * REQ-MCP-123, extended by PD-ORCH-023 clause 7: the surface serves exactly these tools. The first two are the run's
+ * REQ-MCP-123, extended by PD-ORCH-024 clause 7: the surface serves exactly these tools. The first two are the run's
  * (start one, read it); the last two are the project chat's (post an ask, read the ledger). Closed on purpose; the test counts it.
  */
 export const INBOUND_TOOL_NAMES = ['rotaris_start_run', 'rotaris_run_status', 'rotaris_project_chat_post', 'rotaris_project_chat_read'] as const;
@@ -59,17 +61,21 @@ export const INBOUND_FORBIDDEN_FIELDS = [
 ] as const;
 
 /**
- * REQ-MCP-123/124: what `rotaris_start_run` accepts — a prompt, and nothing else. Strict: an unknown field is refused
- * (`unrecognized_keys`), never stripped, because stripping would silently downgrade a call that asked for authority.
- * `FREE_TEXT_MAX` is OQ-467's bound, read here so the surface names no figure of its own (limits.test.ts walks this).
+ * REQ-MCP-123/124 as PD-ORCH-023 clause 8 extends them: what `rotaris_start_run` accepts — a prompt, optionally the
+ * session goal the run is held to, and nothing else. Strict: an unknown field is refused (`unrecognized_keys`), never
+ * stripped, because stripping would silently downgrade a call that asked for authority. `FREE_TEXT_MAX` is OQ-467's
+ * bound, read here so the surface names no figure of its own (limits.test.ts walks this); the goal's bound is the
+ * goal's own (`GOAL_MAX`), the one `/goal` holds a person to. A goal is no authority field: it is text the entry role
+ * is given and its answer is checked against, and it sets no sandbox, permission, workspace or run type.
  */
 export const InboundStartRunInputSchema = z.strictObject({
   prompt: z.string().min(1).max(FREE_TEXT_MAX),
+  goal: SessionGoalSchema.optional(),
 });
 export type InboundStartRunInput = z.infer<typeof InboundStartRunInputSchema>;
 
 /**
- * PD-ORCH-023 clause 7: what `rotaris_project_chat_post` accepts — the ask's text, and nothing else. Strict for the reason
+ * PD-ORCH-024 clause 7: what `rotaris_project_chat_post` accepts — the ask's text, and nothing else. Strict for the reason
  * `rotaris_start_run` is (REQ-MCP-124): a field that names a workspace, a session or a stronger run is refused by name.
  * The bound is the chat's own (`PROJECT_CHAT_ASK_MAX`), so an external ask and one typed at the desktop are held alike.
  */
@@ -78,7 +84,7 @@ export const InboundProjectChatPostInputSchema = z.strictObject({
 });
 export type InboundProjectChatPostInput = z.infer<typeof InboundProjectChatPostInputSchema>;
 
-/** PD-ORCH-023 clause 7: `rotaris_project_chat_read` takes nothing; the ledger read is the open workspace's. */
+/** PD-ORCH-024 clause 7: `rotaris_project_chat_read` takes nothing; the ledger read is the open workspace's. */
 export const InboundProjectChatReadInputSchema = z.strictObject({});
 
 /**

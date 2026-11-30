@@ -76,7 +76,7 @@ export const INBOUND_FAMILY_LEDGER = {
   authRecovery: withheld('REQ-MCP-130', NO_CAPABILITY),
   dictation: withheld('REQ-MCP-130', NO_CAPABILITY),
   mcp: withheld('REQ-MCP-130', NO_CAPABILITY),
-  // PD-ORCH-023 clause 7: the chat's two commands are its two tools, `projectChat.post` and `projectChat.read`.
+  // PD-ORCH-024 clause 7: the chat's two commands are its two tools, `projectChat.post` and `projectChat.read`.
   projectChat: { disposition: 'served', via: 'rotaris_project_chat_post' },
   approval: withheld('REQ-MCP-125', A_PERSON_ANSWERS),
   pause: withheld('REQ-MCP-125', A_PERSON_ANSWERS),
@@ -118,6 +118,8 @@ export const INBOUND_SESSION_LEDGER = {
  */
 export const INBOUND_START_FIELD_LEDGER = {
   prompt: { disposition: 'served', via: 'rotaris_start_run' },
+  /** PD-ORCH-023 clause 8: the session goal the run is held to, exactly as `/goal` sets one at the desktop. */
+  goal: { disposition: 'served', via: 'rotaris_start_run' },
   attachments: open('May a caller attach images to its prompt? The desktop composer accepts up to ten.'),
   moneyStop: open('May a caller name a money stop (PD-ORCH-021)? REQ-MCP-126 reserves a per-run ceiling for the owner, and a caller-chosen stop above the Settings default would spend more than the user set.'),
   isolation: withheld('REQ-MCP-124', 'a worktree is an execution field'),

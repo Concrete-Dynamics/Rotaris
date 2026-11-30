@@ -3,7 +3,7 @@ import { request as httpRequest } from 'node:http';
 import { InboundToken } from './guards.js';
 import { callInboundTool, createInboundSurface, INBOUND_SERVER_INFO, projectChatText, statusText } from './surface.js';
 import { createInboundListener } from './transport.js';
-import type { InboundAskHandler } from '@rotaris/contracts';
+import { GOAL_MAX, type InboundAskHandler } from '@rotaris/contracts';
 
 /**
  * REQ-MCP-119/121/122/123: THE SURFACE, driven through a real loopback socket and through its pure core.
@@ -159,6 +159,19 @@ describe('REQ-MCP-124: the start tool carries a prompt alone — every authority
     expect(calls).toEqual([{ kind: 'inbound.startRun', prompt: 'Do the thing.' }]);
   });
 
+  it('PD-ORCH-023 clause 8: carries a session goal to main where the call names one, and refuses one that is empty, over the bound or not text', async () => {
+    const { ask, calls } = askHandler();
+    const out = await callInboundTool(ask, 'rotaris_start_run', { prompt: 'Fix the importer.', goal: 'Every importer test passes.' });
+    expect(out.isError).toBe(false);
+    expect(calls).toEqual([{ kind: 'inbound.startRun', prompt: 'Fix the importer.', goal: 'Every importer test passes.' }]);
+    for (const goal of ['', 'x'.repeat(GOAL_MAX + 1), 42]) {
+      const refused = await callInboundTool(ask, 'rotaris_start_run', { prompt: 'p', goal });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain('session goal');
+    }
+    expect(calls).toHaveLength(1);
+  });
+
   it('refuses each authority field by name rather than ignoring it', async () => {
     const { ask } = askHandler();
     for (const field of ['sandboxMode', 'boardPermissions', 'effectiveRoot', 'worktree', 'runType', 'initialTodo', 'isolation', 'attach', 'workspaceId', 'sessionId']) {
@@ -255,7 +268,7 @@ describe('REQ-MCP-123/130: the status tool answers a handle, in the product’s 
   });
 });
 
-describe('PD-ORCH-023 clause 7: the project chat tools', () => {
+describe('PD-ORCH-024 clause 7: the project chat tools', () => {
   const entry = (over: Record<string, unknown>) => ({ seq: 1, at: '2026-11-29T00:00:00.000Z', kind: 'ask', text: '', askSeq: null, sessionId: null, title: null, spawnState: null, status: null, stopReason: null, cost: null, ...over });
   const state = { entries: [entry({ text: 'add a dark mode' }), entry({ seq: 2, kind: 'spawn', text: 'add a dark mode', askSeq: 1, title: 'Dark mode', spawnState: 'started', sessionId: 'S-9' }), entry({ seq: 3, kind: 'report', text: 'Done.', title: 'Dark mode', sessionId: 'S-9', status: 'completed', stopReason: 'tasks_complete', cost: '$0.10' })] };
 

@@ -7,6 +7,7 @@ import { McpHealthSchema, McpListingSchema, McpSecretWriteOutcomeSchema, McpSecr
 import { ConfinementVerdictSchema } from './confinement.js';
 import { PlaybookCatalogueSchema } from './intent.js';
 import { MoneyStopSchema } from './money-slider.js'; // PD-ORCH-021
+import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { CONTRACT_SCHEMA_VERSION } from './version.js';
 import { CONFIG_KEY_PATH_MAX, CONFIGURE_SCOPES } from './configuration-keys.js'; // PD-CONFIG-014
 import { ImageAttachmentInputSchema, SessionSnapshotSchema, TerminalFrameSchema, TimelineSeveritySchema, TranscriptIncrementSchema, TranscriptRowSchema } from './channels.js';
@@ -17,7 +18,7 @@ import { ArtifactsStateSchema } from './artifacts.js';
 import { GitViewStateSchema, RepositoryStateSchema, WorktreeBindingSchema } from './repository.js';
 import { CHECKPOINT_KINDS, CheckpointListSchema, PreviewEntrySchema } from './checkpoints.js';
 import { PromptListSchema, PromptStateSchema } from './library.js';
-import { PROJECT_CHAT_ASK_MAX, PROJECT_CHAT_SPAWNS_PER_ASK, ProjectChatEntryInputSchema, ProjectChatStateSchema } from './project-chat.js'; // PD-ORCH-023
+import { PROJECT_CHAT_ASK_MAX, PROJECT_CHAT_SPAWNS_PER_ASK, ProjectChatEntryInputSchema, ProjectChatStateSchema } from './project-chat.js'; // PD-ORCH-024
 import { ActorSchema, ProgressReportSchema, RequirementsCommandSchema, STANDING_DISCLOSURES } from './requirements.js'; // Part AK
 import { PromptsRootsResultSchema } from './slash.js'; // Part AO
 import { SkillsStateSchema } from './skills.js'; // ADR-0063
@@ -122,7 +123,7 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
    * the base workspace (REQ-GIT-019). `sandboxMode` is REQ-SHELL-125's choice, recorded on the row (ADR-0022: not honoured here).
    * REQ-TRACE-470/471: boardPermissions carries the authorized board grant for this launch.
    */
-  z.object({ kind: z.literal('session.start'), workspaceId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), sessionId: z.string().min(1).optional(), effectiveRoot: z.string().optional(), worktree: WorktreeBindingSchema.optional(), boardPermissions: z.literal('permissive').optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), runType: RunTypeSchema.optional(), initialTodo: InitialTodoSchema.optional(), moneyStop: MoneyStopSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
+  z.object({ kind: z.literal('session.start'), workspaceId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), sessionId: z.string().min(1).optional(), effectiveRoot: z.string().optional(), worktree: WorktreeBindingSchema.optional(), boardPermissions: z.literal('permissive').optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), runType: RunTypeSchema.optional(), initialTodo: InitialTodoSchema.optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   z.object({ kind: z.literal('circuit_breaker.status'), workspaceId: z.string() }),
   /** ADR-0037 Tier B: the settings store's current values, handed to the run host ahead of the next run start. */
   z.object({ kind: z.literal('config.liveState'), state: z.record(z.string(), z.unknown()) }),
@@ -269,7 +270,7 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prompts.push'), workspaceId: z.string(), list: PromptListSchema, text: z.string() }),
   z.object({ kind: z.literal('prompts.take'), workspaceId: z.string(), list: PromptListSchema, index: z.number().int().nonnegative(), remove: z.boolean() }),
   /**
-   * PD-ORCH-023 (R-136) — the project chat's ledger, session-less as the saved prompts are: it belongs to the workspace.
+   * PD-ORCH-024 (R-137) — the project chat's ledger, session-less as the saved prompts are: it belongs to the workspace.
    * `read` answers the kept entries; `append` writes entries in one transaction (an ask; a report; a notice); `route`
    * asks the small model how the ask at `askSeq` is carried out and records the outcome — a reply, spawns `queued` —
    * in one transaction (clause 2), `text` being the ask as main recorded it so the routing never reads a different ask
@@ -680,12 +681,12 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prompts.state'), state: PromptStateSchema }),
   z.object({ kind: z.literal('prompts.taken'), text: z.string(), state: PromptStateSchema }),
   /**
-   * PD-ORCH-023: the project chat's ledger after a read or a write. `appended` is on a `projectChat.append` answer alone:
+   * PD-ORCH-024: the project chat's ledger after a read or a write. `appended` is on a `projectChat.append` answer alone:
    * the `seq` each entry took, in the order they were handed in. `routed` is on a `projectChat.route` answer alone:
    * the model that routed, or `fallback` — why the ask was carried out under clause 2's fallback instead.
    */
   z.object({ kind: z.literal('projectChat.state'), state: ProjectChatStateSchema, appended: z.array(z.number().int().positive()).optional(), routed: z.object({ model: z.string().nullable(), fallback: z.string().nullable() }).optional() }),
-  /** PD-ORCH-023 clause 4: the entry `projectChat.settle` named is no queued spawn (settled already, or trimmed); nothing was written. */
+  /** PD-ORCH-024 clause 4: the entry `projectChat.settle` named is no queued spawn (settled already, or trimmed); nothing was written. */
   z.object({ kind: z.literal('projectChat.unsettled'), seq: z.number().int().positive() }),
   /** Part Y: the Artifacts tab's three answers (REQ-LIBRARY-108/133/134/136). */
   z.object({ kind: z.literal('artifacts.state'), state: ArtifactsStateSchema }),

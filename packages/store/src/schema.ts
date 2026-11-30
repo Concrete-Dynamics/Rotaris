@@ -1226,7 +1226,18 @@ export const MIGRATIONS: readonly Migration[] = [
   {
     to: 39,
     /*
-     * PD-ORCH-023 clause 1 (R-136): the project chat's ledger. One row per entry, in the order `seq` gives; the workspace's
+     * PD-ORCH-023 clause 1 (R-136): the session goal. `sessions.goal` is the objective the person set with `/goal`, held
+     * by the session until they clear it and read by every entry role built for it and by the goal check; NULL is a
+     * session with no goal, which every session written before this version is.
+     */
+    sql: `
+      ALTER TABLE sessions ADD COLUMN goal TEXT;
+    `,
+  },
+  {
+    to: 40,
+    /*
+     * PD-ORCH-024 clause 1 (R-137): the project chat's ledger. One row per entry, in the order `seq` gives; the workspace's
      * own, as the saved prompts are, so no session id is its key and no session's deletion cascades into it. `kind` is one
      * of ask, reply, spawn, report and notice. `ask_seq` names the ask an entry answers (NULL on an ask and on a report).
      * `session_id` and `title` are a spawn's (the session once it started) and a report's; `spawn_state` is a spawn's alone

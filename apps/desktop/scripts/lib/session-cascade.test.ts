@@ -62,7 +62,7 @@ describe('the session delete\'s cascade premise, read from the schema (REQ-SESSI
   });
 
   it('REQ-TRACE-476: the delivery run outlives its session, so a reference from delivery_runs breaks the premise', () => {
-    // PD-ORCH-023 clause 5: the project chat's ledger is the second, for the same reason.
+    // PD-ORCH-024 clause 5: the project chat's ledger is the second, for the same reason.
     expect(SESSION_FACT_TABLES).toEqual(['delivery_runs', 'project_chat_entries']);
     db.exec('DROP TABLE delivery_runs');
     db.exec('CREATE TABLE delivery_runs (req_id TEXT, unit TEXT, session_id TEXT REFERENCES sessions(session_id) ON DELETE CASCADE)');

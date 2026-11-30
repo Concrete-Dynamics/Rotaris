@@ -208,6 +208,8 @@ describe('REQ-ORCH-005..013 the classifier', () => {
     expect(firstJsonObject('Sure: {"a":{"b":"}"}} trailing {')).toBe('{"a":{"b":"}"}}');
     expect(firstJsonObject('```json\n{"intent":"refactor"}\n```')).toBe('{"intent":"refactor"}');
     expect(firstJsonObject('no object here')).toBeNull();
+    // the closing fence comes off by suffix, so a long run of blanks before it costs one pass (the fence regex was quadratic)
+    expect(firstJsonObject(`{"a":1}${'\t'.repeat(200_000)}x \t\n\`\`\``)).toBe('{"a":1}');
     expect(firstJsonObject('{"unclosed":')).toBeNull();
     expect(parseClassification('The answer is {"intent":"exploration","confidence":0.4,"reason":"looks around"} — done.', 'json_object')).toEqual({ category: 'exploration', confidence: 0.4, reason: 'looks around' });
     // the intents scenario (2026-09-05): the model's own key for the category, and a value under any key

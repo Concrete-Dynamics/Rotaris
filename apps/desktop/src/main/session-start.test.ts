@@ -264,7 +264,7 @@ describe('REQ-MCP-126 (BLOCKER, REWORK 5): the confirmation is reported BEFORE t
   });
 });
 
-describe('PD-ORCH-023 clause 3: a background start is made for a window\'s workspace and followed by no window', () => {
+describe('PD-ORCH-024 clause 3: a background start is made for a window\'s workspace and followed by no window', () => {
   const window = (destroyed: string[]) => ({ wcId: 7, personaWindows: { destroyAll: (why: string) => { destroyed.push(why); } } }) as never;
   it('a desktop start by a window is followed by it, and takes its persona windows down', async () => {
     const h = harness();

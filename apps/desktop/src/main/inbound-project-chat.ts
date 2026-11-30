@@ -2,7 +2,7 @@ import { INBOUND_NO_OPEN_WORKSPACE, type CommandOutcome, type InboundAnswer, typ
 import type { ProjectChat } from './project-chat.js';
 
 /**
- * PD-ORCH-023 clause 7: the project chat on the external surface. The listener's two chat asks are answered by the SAME
+ * PD-ORCH-024 clause 7: the project chat on the external surface. The listener's two chat asks are answered by the SAME
  * coordinator the Overview's commands reach (`createProjectChat`), for the workspace the desktop has open and never one
  * a caller named (REQ-MCP-124). Nothing is decided here: the ask bound, the routing, the parallel bound and the queue
  * are the chat's own, so an ask posted from outside is held exactly as one typed at the desktop.

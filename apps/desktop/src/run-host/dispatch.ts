@@ -9,7 +9,7 @@ import { configurationForExecutionRoot, type McpHost } from './mcp.js';
 import { deleteSession, exportRecords, exportTrajectories, repairSessions, sessionFiles } from './session-actions.js';
 import { CHECKPOINTS_DEFAULTS, liveStateProblems, type LiveState } from '@rotaris/config';
 import { classifierSlotsOf, improvementCollectorOf, modelRefOf, retrospectiveOf, thinkingOf } from './configuration.js';
-import { entriesOfRouting, routeInputOf, rowOfInput, stateOfRows } from './project-chat.js'; // PD-ORCH-023
+import { entriesOfRouting, routeInputOf, rowOfInput, stateOfRows } from './project-chat.js'; // PD-ORCH-024
 import { launchSession } from './launch.js';
 import { SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, SKILLS_STILL_DISCOVERING } from '@rotaris/contracts'; // OQ-386 point 1
 import { SKILLS_CONFIGURATION_UNLOADED, SkillsUnloaded, writeSkillListing, writeSkillLoadMarker, type SkillHost, type SkillsWaiter } from './skills.js'; // REQ-CHAT-162, OQ-279, PD-CHAT-016
@@ -306,7 +306,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
             // REQ-WORKSPACE-060 (ADR-0063): the session's context units reach the launch as a getter, read at every
             // agent construction. REQ-WORKSPACE-050: the catalog from the BASE workspace, the context files from the
             // root the run EXECUTES in — the worktree's own `AGENTS.md` where the branch changed it.
-            const r = sessions.start(s.dal!, s.root, req.prompt, { setup: { ...setup, contextUnits: () => skills.contextUnits(s.root, sessionId, executionRoot) }, sessionId, runType: req.runType ?? 'task_run', ...(req.worktree === undefined ? {} : { worktree: req.worktree }), ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }), ...(req.attachments === undefined ? {} : { attachments: req.attachments }), ...(req.initialTodo === undefined ? {} : { initialTodo: req.initialTodo }), ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }) });
+            const r = sessions.start(s.dal!, s.root, req.prompt, { setup: { ...setup, contextUnits: () => skills.contextUnits(s.root, sessionId, executionRoot) }, sessionId, runType: req.runType ?? 'task_run', ...(req.worktree === undefined ? {} : { worktree: req.worktree }), ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }), ...(req.attachments === undefined ? {} : { attachments: req.attachments }), ...(req.initialTodo === undefined ? {} : { initialTodo: req.initialTodo }), ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }), ...(req.goal === undefined ? {} : { goal: req.goal }) });
             if (r.ok) log(`session ${r.value} started; row 0 recorded; the run is executing`);
             else restore();
             return r;
@@ -636,7 +636,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       }
     }
     /*
-     * PD-ORCH-023 (R-136) — the project chat's ledger. This case is the boundary and nothing else: the rules about an
+     * PD-ORCH-024 (R-137) — the project chat's ledger. This case is the boundary and nothing else: the rules about an
      * entry are the DAL's (the cap, a spawn leaving `queued` once), what the coordinator is told and what a routing is
      * recorded as are `project-chat.ts`'s, and the routing itself is the engine's one bounded request (`routeProjectAsk`).
      */

@@ -93,7 +93,7 @@ export interface OverviewProps {
   readonly onOpenProposal: (proposalId?: string) => void;
   readonly onReviewProposal: (artifactId: string, proposalId: string, status: ProposalStatus, expectedVersionsDue: number) => Promise<{ ok: true } | { ok: false; reason: string }>;
   /**
-   * PD-ORCH-023 clause 6: the project chat. It leads the left column, and it stands above the onboarding empty state too —
+   * PD-ORCH-024 clause 6: the project chat. It leads the left column, and it stands above the onboarding empty state too —
    * a workspace with no session yet is where the first ask is made. Absent, the Overview draws as it did before the directive.
    */
   readonly projectChat?: Omit<ProjectChatProps, 'sessions' | 'focusedSessionId' | 'onOpenSession' | 'reducedMotion'> | undefined;

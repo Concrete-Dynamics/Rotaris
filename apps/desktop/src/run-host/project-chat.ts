@@ -3,7 +3,7 @@ import type { ProjectChatInsert, ProjectChatRow } from '@rotaris/store';
 import type { ProjectChatRouteInput, ProjectChatRouting } from '@rotaris/engine';
 
 /**
- * PD-ORCH-023 — the run host's half of the project chat: the ledger's rows as the contract's entries, what the
+ * PD-ORCH-024 — the run host's half of the project chat: the ledger's rows as the contract's entries, what the
  * coordinator is told of the chat (clause 2), and the entries one routing becomes (clauses 2 and 4). Pure over its
  * arguments: `dispatch.ts` is the boundary that reads the store and asks the model, and holds no rule of its own.
  */

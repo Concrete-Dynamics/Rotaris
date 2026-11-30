@@ -5,7 +5,7 @@ import { createInboundProjectChat, inboundAskRouter } from './inbound-project-ch
 import { projectChatCommands } from './commands/project-chat.js';
 
 /**
- * PD-ORCH-023, main's half, against a stand-in run host that keeps the ledger as the real one does (rising seqs, one
+ * PD-ORCH-024, main's half, against a stand-in run host that keeps the ledger as the real one does (rising seqs, one
  * settle per queued spawn) and routes an ask into one spawn per line. No process, no window, no model.
  */
 function harness(over: { readonly startOutcome?: (n: number) => CommandOutcome; readonly settleFails?: boolean; readonly listingFails?: boolean; readonly routeRefuses?: boolean } = {}) {
@@ -50,7 +50,7 @@ function harness(over: { readonly startOutcome?: (n: number) => CommandOutcome; 
 }
 const stateOf = (o: CommandOutcome): ProjectChatState => (o as { value: { state: ProjectChatState } }).value.state;
 
-describe('PD-ORCH-023 clauses 3 and 4: main starts what the ledger queued, under the parallel bound', () => {
+describe('PD-ORCH-024 clauses 3 and 4: main starts what the ledger queued, under the parallel bound', () => {
   it('records the ask, answers the routed ledger, then starts each session in the background with a session id it minted', async () => {
     const h = harness();
     const posted = await h.chat.post('W', '  add dark mode  ');
@@ -132,7 +132,7 @@ describe('PD-ORCH-023 clauses 3 and 4: main starts what the ledger queued, under
   });
 });
 
-describe('PD-ORCH-023 clause 5: a session the chat started is reported when its run ends', () => {
+describe('PD-ORCH-024 clause 5: a session the chat started is reported when its run ends', () => {
   it('appends one report with the status, the stop reason, the cut summary and the cost; another session\'s end is ignored', async () => {
     const h = harness();
     await h.chat.post('W', 'a');

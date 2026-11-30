@@ -42,7 +42,7 @@ describe('R-135: the ledger agrees with the surface (REQ-MCP-123/124)', () => {
     const via = new Set(allRows.flatMap((row) => (row.disposition === 'served' ? [row.via] : [])));
     for (const tool of via) expect(INBOUND_TOOL_NAMES, tool).toContain(tool);
     // `rotaris_run_status` reads a run and stands behind no desktop command, so it is the one tool no row names.
-    // `rotaris_project_chat_read` is the `projectChat` family's second tool (PD-ORCH-023 clause 7); the family's one row names the post.
+    // `rotaris_project_chat_read` is the `projectChat` family's second tool (PD-ORCH-024 clause 7); the family's one row names the post.
     expect([...INBOUND_TOOL_NAMES].filter((tool) => !via.has(tool))).toEqual(['rotaris_run_status', 'rotaris_project_chat_read']);
   });
 

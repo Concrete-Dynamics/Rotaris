@@ -3797,7 +3797,7 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .theme-choice__name { font-weight: var(--rt-weight-medium); }
 .theme-choice__description { font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
 
-/* PD-ORCH-023 clause 6: the project chat card on the Overview. Three bands under the head — the sessions in flight, the ledger
+/* PD-ORCH-024 clause 6: the project chat card on the Overview. Three bands under the head — the sessions in flight, the ledger
    (which scrolls on its own, so a long history never pushes the metric cards off the first screen), the composer. */
 .pchat { gap: var(--rt-space-3); }
 .pchat__flights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: var(--rt-hairline-width) solid var(--rt-divider); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }

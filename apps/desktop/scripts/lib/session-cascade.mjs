@@ -14,14 +14,14 @@
  *   `ON DELETE CASCADE` — otherwise the one DELETE is refused, or leaves the rows behind;
  * - every other table carrying a `session_id` column is a deliberate fact about a session that outlives it, and there
  *   are exactly two: `delivery_runs` (REQ-TRACE-476; ADR-0041's first execution, ruled 2026-09-09) and
- *   `project_chat_entries` (PD-ORCH-023 clause 5: the chat's ledger says which session an ask became and how it ended,
+ *   `project_chat_entries` (PD-ORCH-024 clause 5: the chat's ledger says which session an ask became and how it ended,
  *   and keeps saying so after that session is deleted).
  *
  * A table a later migration adds under either shape passes; a table that carries a `session_id` under neither fails,
  * naming itself.
  */
 
-/** The tables whose `session_id` names a session as a fact about a record that outlives it (REQ-TRACE-476; PD-ORCH-023 clause 5). */
+/** The tables whose `session_id` names a session as a fact about a record that outlives it (REQ-TRACE-476; PD-ORCH-024 clause 5). */
 export const SESSION_FACT_TABLES = Object.freeze(['delivery_runs', 'project_chat_entries']);
 
 const TABLES_WITH_SESSION_ID = "SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'session_id')";

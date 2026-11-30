@@ -71,10 +71,15 @@ export interface SessionStartInput {
    * composer showed.
    */
   readonly moneyStop?: MoneyStop | undefined;
+  /**
+   * PD-ORCH-023 clause 3: the session goal a start brings — the one `/goal` held before the session existed, or the one an
+   * inbound caller named (clause 8). Carried on the run host's `session.start` and recorded as the session's own.
+   */
+  readonly goal?: string | undefined;
   /** The window the desktop start belongs to; absent for a start with no window (the surface's). */
   readonly window?: MainWindowState | undefined;
   /**
-   * PD-ORCH-023 clause 3: a start made FOR a window's workspace and not BY the window — the project chat's. `window`
+   * PD-ORCH-024 clause 3: a start made FOR a window's workspace and not BY the window — the project chat's. `window`
    * then names the workspace the shared fence re-reads (so a start for a window that is not the active one is fenced
    * against its own workspace, never the active window's) and nothing else: the window does not come to follow the
    * session (`beginStart`), its minted session id is not taken, its persona windows stay, and the forced-isolation
@@ -197,7 +202,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   const svc = services.get(root);
   const window = input.window;
   const wcId = window?.wcId ?? null;
-  // PD-ORCH-023 clause 3: the window that comes to FOLLOW the session — none for a background start, whose `wcId` is the fence's alone.
+  // PD-ORCH-024 clause 3: the window that comes to FOLLOW the session — none for a background start, whose `wcId` is the fence's alone.
   const followerId = input.background === true ? null : wcId;
 
   // REQ-GIT-021: the two conflicting choices, refused before anything is created (REQ-GIT-158 makes this unreachable from the dialog).
@@ -277,6 +282,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     ...(binding === undefined ? {} : { effectiveRoot: binding.worktree_path, worktree: binding }),
     ...(input.sandboxMode === undefined ? {} : { sandboxMode: input.sandboxMode }),
     ...(input.moneyStop === undefined ? {} : { moneyStop: input.moneyStop }),
+    ...(input.goal === undefined ? {} : { goal: input.goal }),
   };
   const r = await runHost.request(runHostRequest, input.hostStartBoundMs === undefined ? DEFAULT_START_BOUND_MS : (input.hostStartBoundMs as ReturnType<typeof millis>), input.onLateOutcome).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
   /*

@@ -300,7 +300,7 @@ describe('PD-MONITOR-009 — the Overview is the one monitoring view', () => {
   });
 });
 
-describe('PD-ORCH-023 clause 6: the project chat on the Overview', () => {
+describe('PD-ORCH-024 clause 6: the project chat on the Overview', () => {
   const projectChat = { entries: [], state: 'idle' as const, onPost: ok, onRefresh: () => undefined };
   it('leads the left column in the grid, before the metric cards', () => {
     const html = render({ sessions: [row()], projectChat });

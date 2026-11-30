@@ -3,7 +3,7 @@ import { FREE_TEXT_MAX, NAME_MAX } from './limits.js'; // OQ-467
 import { CONTRACT_SCHEMA_VERSION } from './version.js';
 
 /**
- * PD-ORCH-023 (R-136) — THE PROJECT CHAT: one ledger per workspace in which the person states work in plain language,
+ * PD-ORCH-024 (R-137) — THE PROJECT CHAT: one ledger per workspace in which the person states work in plain language,
  * a coordinator routes each ask into sessions of its own, and every session the chat started is reported back when its
  * run ends. This module holds the shapes that cross a boundary and the figures the directive fixes; the three owners are
  *

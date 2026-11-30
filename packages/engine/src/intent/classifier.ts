@@ -159,7 +159,10 @@ export function isRungRejection(e: ModelError): boolean {
 
 /** The first balanced `{…}` in a text, fences stripped; null when there is none. */
 export function firstJsonObject(text: string): string | null {
-  const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  // The closing fence comes off by suffix: `/\s*```$/` retries its whitespace run from every position, quadratic on a
+  // long run of blanks, and this text is a model's (js/polynomial-redos).
+  const opened = text.trim().replace(/^```(?:json)?\s*/i, '');
+  const body = opened.endsWith('```') ? opened.slice(0, -3).trimEnd() : opened;
   const start = body.indexOf('{');
   if (start < 0) return null;
   let depth = 0;

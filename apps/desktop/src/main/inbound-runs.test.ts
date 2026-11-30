@@ -186,6 +186,26 @@ describe('REQ-MCP-126: at most one externally started run, refused rather than q
   });
 });
 
+describe('PD-ORCH-023 clause 8: a goal the call named rides on the ordinary start', () => {
+  it('reaches the run host\'s session.start as the session goal, and a call that named none carries no goal field', async () => {
+    const h = harness();
+    const seen: Record<string, unknown>[] = [];
+    h.hostStart = async (req: { kind: string; sessionId?: string }) => { seen.push(req); return { kind: 'session.started', sessionId: req.sessionId ?? 'S-REAL' }; };
+    const c = coordinator(h);
+    expect((await c.ask({ kind: 'inbound.startRun', prompt: 'Fix the importer.', goal: 'Every importer test passes.' })).kind).toBe('inbound.runStarted');
+    await settle();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ kind: 'session.start', prompt: 'Fix the importer.', goal: 'Every importer test passes.' });
+    const plain = harness();
+    const seenPlain: Record<string, unknown>[] = [];
+    plain.hostStart = async (req: { kind: string; sessionId?: string }) => { seenPlain.push(req); return { kind: 'session.started', sessionId: req.sessionId ?? 'S-REAL' }; };
+    await coordinator(plain).ask({ kind: 'inbound.startRun', prompt: 'p' });
+    await settle();
+    expect(seenPlain).toHaveLength(1);
+    expect('goal' in seenPlain[0]!).toBe(false);
+  });
+});
+
 describe('REQ-MCP-123 (BLOCKER 1, REWORK 4): the handle is returned at the RESERVATION, before the long start', () => {
   it('a start whose host ask is still open answers the caller with the handle immediately', async () => {
     const h = harness();

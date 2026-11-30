@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
+  GOAL_MAX,
   INBOUND_TOOL_NAMES,
   InboundProjectChatPostInputSchema,
   InboundProjectChatReadInputSchema,
@@ -18,7 +19,7 @@ import { checkInboundRequest, type InboundToken } from './guards.js';
 const StartRunOutputSchema = z.object({ run: z.string(), sessionId: z.string() });
 const RunStatusOutputSchema = z.object({ run: z.string(), sessionId: z.string(), state: z.string(), stopReason: z.string().nullable(), awaitingInput: z.boolean().optional() });
 /**
- * PD-ORCH-023 clause 7: the project chat tools' output, the ledger as the Overview reads it. Each entry is what the
+ * PD-ORCH-024 clause 7: the project chat tools' output, the ledger as the Overview reads it. Each entry is what the
  * desktop shows (kind, text, the session a spawn or a report names, a report's status, stop reason and cost).
  */
 const ProjectChatOutputSchema = z.object({ entries: z.array(z.object({
@@ -39,7 +40,7 @@ const ProjectChatOutputSchema = z.object({ entries: z.array(z.object({
  * 3. **The MCP exchange** over the SDK's streamable-HTTP handler, whose `tools/list` advertises exactly the tools of
  *    `INBOUND_TOOL_NAMES` and whose `tools/call` reduces a call to the one ask main answers.
  *
- * The registry is held to `INBOUND_TOOL_NAMES` (REQ-MCP-123 as PD-ORCH-023 clause 7 extends it), so another tool is an
+ * The registry is held to `INBOUND_TOOL_NAMES` (REQ-MCP-123 as PD-ORCH-024 clause 7 extends it), so another tool is an
  * edit in `contracts/inbound.ts` and a registration here, and a test holds the two lists equal.
  */
 
@@ -80,12 +81,12 @@ export async function callInboundTool(ask: InboundAskHandler, name: string, args
     // REQ-MCP-124: the strict schema refuses an unknown field (an authority field among them) rather than ignoring it.
     const parsed = InboundStartRunInputSchema.safeParse(args);
     if (!parsed.success) return { isError: true, text: startRunInputRefusal(parsed.error.issues) };
-    const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt });
+    const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt, ...(parsed.data.goal === undefined ? {} : { goal: parsed.data.goal }) });
     if (answer.kind !== 'inbound.runStarted') return { isError: true, text: answer.kind === 'refused' ? refusedText(answer) : 'The run could not be started.' };
     return { isError: false, text: JSON.stringify({ run: answer.run, sessionId: answer.sessionId }), structured: { run: answer.run, sessionId: answer.sessionId } };
   }
   if (name === 'rotaris_project_chat_post' || name === 'rotaris_project_chat_read') {
-    // PD-ORCH-023 clause 7: both reduce to one ask, and both answer the ledger. Strict, as the start is (REQ-MCP-124).
+    // PD-ORCH-024 clause 7: both reduce to one ask, and both answer the ledger. Strict, as the start is (REQ-MCP-124).
     const parsed = name === 'rotaris_project_chat_post' ? InboundProjectChatPostInputSchema.safeParse(args) : InboundProjectChatReadInputSchema.safeParse(args ?? {});
     if (!parsed.success) return { isError: true, text: name === 'rotaris_project_chat_post' ? PROJECT_CHAT_POST_REFUSAL : PROJECT_CHAT_READ_REFUSAL };
     const answer = await ask('text' in parsed.data ? { kind: 'inbound.chatPost', text: parsed.data.text } : { kind: 'inbound.chatRead' });
@@ -107,7 +108,7 @@ const PROJECT_CHAT_READ_REFUSAL = 'This surface reads the project chat of the op
 /** How many of the newest entries the text form carries; the structured content carries the ledger whole. */
 export const PROJECT_CHAT_TEXT_ENTRIES = 40;
 
-/** PD-ORCH-023 clause 7: the ledger as text for the caller's transcript, newest entries last, one line each. */
+/** PD-ORCH-024 clause 7: the ledger as text for the caller's transcript, newest entries last, one line each. */
 export function projectChatText(state: ProjectChatState): string {
   const line = (e: ProjectChatState['entries'][number]): string => {
     const text = e.text.replace(/\s+/g, ' ').trim();
@@ -129,9 +130,9 @@ function refusedText(refusal: { readonly headline: string; readonly detail?: str
 function startRunInputRefusal(issues: readonly { readonly code: string; readonly keys?: readonly string[]; readonly path: readonly PropertyKey[]; readonly message: string }[]): string {
   const unrecognized = issues.filter((i) => i.code === 'unrecognized_keys').flatMap((i) => i.keys ?? []);
   if (unrecognized.length > 0) {
-    return `This surface starts a run with a prompt alone and never lets a caller set an execution field. Refused: the call carries ${unrecognized.length === 1 ? 'a field' : 'fields'} it does not accept (${unrecognized.join(', ')}); each is a field that would mean a stronger run or a workspace the caller chose, and each is refused rather than ignored.`;
+    return `This surface starts a run with a prompt, and optionally a session goal, and never lets a caller set an execution field. Refused: the call carries ${unrecognized.length === 1 ? 'a field' : 'fields'} it does not accept (${unrecognized.join(', ')}); each is a field that would mean a stronger run or a workspace the caller chose, and each is refused rather than ignored.`;
   }
-  return 'This surface starts a run with a prompt alone; the call carried none or one that is not text.';
+  return `This surface starts a run with a prompt and, optionally, a session goal of at most ${GOAL_MAX} characters; the call carried no prompt, or a prompt or a goal that is not text within its bound.`;
 }
 
 /** REQ-MCP-123/125: the status in the product's own vocabulary, as text for the caller's transcript. */
@@ -178,7 +179,7 @@ export function createInboundSurface(deps: InboundSurfaceDeps): { readonly fetch
       'rotaris_start_run',
       {
         title: 'Start a run',
-        description: 'Start a run of the Rotaris workspace the desktop has open, and return its handle. The prompt is the only thing a caller may set: the workspace, the sandbox mode, the permission model and the run type come from the open desktop session and are never chosen here. At most one externally started run is active at a time; a call while one is active is refused with a stated reason and never queued.',
+        description: 'Start a run of the Rotaris workspace the desktop has open, and return its handle. A caller sets the prompt and, optionally, `goal`: a session goal the run is held to, exactly as `/goal` sets one at the desktop. The agent is given the goal as its condition for finishing, and after it answers a check sends it back to work while the goal is unmet, a bounded number of times. Nothing else may be set: the workspace, the sandbox mode, the permission model and the run type come from the open desktop session and are never chosen here. At most one externally started run is active at a time; a call while one is active is refused with a stated reason and never queued.',
         inputSchema: InboundStartRunInputSchema,
         outputSchema: StartRunOutputSchema,
       },
@@ -194,7 +195,7 @@ export function createInboundSurface(deps: InboundSurfaceDeps): { readonly fetch
       },
       async (args) => toolResult(await callInboundTool(deps.ask, 'rotaris_run_status', args)),
     );
-    // PD-ORCH-023 clause 7: the project chat's two. A post is the ask a person would type on the Overview: the coordinator
+    // PD-ORCH-024 clause 7: the project chat's two. A post is the ask a person would type on the Overview: the coordinator
     // routes it, and every session it becomes is an ordinary one under the chat's own bounds (three at once, twenty waiting).
     server.registerTool(
       'rotaris_project_chat_post',

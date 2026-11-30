@@ -29,7 +29,7 @@ const deps = (b: AgentBackend, clock = new FakeClock(), memory = new RungMemory(
 const never = () => new AbortController().signal;
 const input = (ask: string, over: Partial<ProjectChatRouteInput> = {}): ProjectChatRouteInput => ({ ask, recent: [], sessions: [], ...over });
 
-describe('PD-ORCH-023 clause 2: the coordinator is one bounded request to the small model', () => {
+describe('PD-ORCH-024 clause 2: the coordinator is one bounded request to the small model', () => {
   it('sends the ask to the small model with no tool, and takes the actions it answers', async () => {
     const { b, inputs } = backend(() => ok('{"actions":[{"action":"spawn","title":"Add dark mode","prompt":"Add a dark mode to the settings page.","text":""}]}'));
     const r = await routeProjectAsk(input('add a dark mode'), SLOTS, deps(b), never());

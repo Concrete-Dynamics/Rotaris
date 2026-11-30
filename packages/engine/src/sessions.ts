@@ -1,5 +1,5 @@
 import { asSessionId, type Clocks, countNoun, err, type MachineId, millis, type Millis, ok, type Result, type SessionId, toIsoUtc } from '@rotaris/kernel';
-import { type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
+import { normaliseGoal, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
 import { existsSync, rmSync } from 'node:fs';
 import { pathKey } from '@rotaris/platform';
 import { type ChildRow, RELEASE_PAGE_SIZE, type CheckpointRow, type SessionRow, type StoreDal, type TimelineRow } from '@rotaris/store';
@@ -30,6 +30,8 @@ import type { DelegationOps } from './children/delegation.js';
 import { DEFAULT_BUDGET, holdsModelSlot, storeChildReport, userCancellation, writeCancelledTeardown, type Budget } from './children/ledger.js';
 import { costLabelOf } from './run/cost-label.js';
 import type { RunSpend } from './run/spend.js';
+import { sessionGoalOf, type SessionGoalPort } from './run/goal.js'; // PD-ORCH-023
+import type { GoalCheckInput, GoalVerdict } from './intent/goal-check.js';
 import { recoveryEntryOf, sessionOutcomeOf, summaryFactsOf, SummaryWriter } from './run/summary.js';
 import { isActiveStatus } from './run/stop-conditions.js';
 import type { HookPort, HookPortContext, RunNotice, ToolHookBridge } from './hooks-port.js';
@@ -347,6 +349,11 @@ export interface SessionsDeps {
    * starts, before `preflight`. The host that answers also makes the choice the override its tool ports read.
    */
   readonly chooseStrategy?: (ctx: PreflightContext) => Promise<StrategyChoice>;
+  /**
+   * PD-ORCH-023 clause 5: the goal check, answered by the small model. Asked by a run once its entry role has answered
+   * while the session holds a goal. Absent, a goal is instructions only and no answer is checked.
+   */
+  readonly judgeGoal?: (ctx: GoalCheckContext) => Promise<GoalVerdict>;
   /** REQ-ORCH-107: absence means supervision was intentionally disabled and constructs nothing. */
   /** `helperModel` (OQ-189's ruling, PD-MONITOR-007): the loop classifier's model, read at each classification. */
   readonly supervisor?: ((workspaceRoot: string, sessionId: SessionId, countUsage: CountUsage, helperModel: HelperModel) => { readonly config: SupervisorConfig; readonly classifier: LoopClassifier } | null) | undefined;
@@ -906,6 +913,19 @@ export interface StartOptions {
   readonly initialTodo?: TodoDocument | undefined;
   /** PD-ORCH-021 clause 9: the stop the composer chip showed for a session not yet started; recorded as the session's own. */
   readonly moneyStop?: MoneyStop | undefined;
+  /** PD-ORCH-023 clause 3: the goal set before the session existed (`/goal` in an empty composer, or a caller's); recorded as the session's own. */
+  readonly goal?: string | undefined;
+}
+
+/** PD-ORCH-023 clause 5: what the goal check's host is handed — the three texts, and the run's own signal, log and counters. */
+export interface GoalCheckContext extends GoalCheckInput {
+  readonly sessionId: string;
+  readonly signal: AbortSignal;
+  readonly warn: (message: string) => void;
+  /** REQ-EVENTS-053: the run's counter, so the check's tokens join the session's usage (`meteredBackend`). */
+  readonly countUsage?: CountUsage | undefined;
+  /** OQ-189's ruling (PD-MONITOR-007): the small model with the session's overrides followed. */
+  readonly helperModel?: HelperModel | undefined;
 }
 
 /** REQ-SESSION-082 / REQ-EVENTS-021: a refusal before the run starts is one `result` of status error, marked as such. */
@@ -996,6 +1016,7 @@ export function toSessionRecord(r: SessionRow, queued: readonly { id: string; co
     stopReason: r.stop_reason,
     runType: r.run_type,
     moneyStop: r.money_stop !== null && isMoneyStop(r.money_stop) ? r.money_stop : null,
+    goal: sessionGoalOf(r.goal),
     improvementArtifactIds: parseList(r.improvement_artifact_ids),
     runStartedAt: r.run_started_at,
     iterationsCompleted: r.iterations_completed,
@@ -1603,6 +1624,8 @@ export class Sessions {
     }
     const writer = created.value;
     if (opts.moneyStop !== undefined) dal.setMoneyStop(sessionId, opts.moneyStop);
+    // PD-ORCH-023 clause 3: before the run is built, so its first entry role is given the goal.
+    if (opts.goal !== undefined) dal.setGoal(sessionId, normaliseGoal(opts.goal));
     const storedAttachments = persistAttachments(this.deps.sessionFilesDir(dal, sessionId), inputs);
     if (!storedAttachments.ok) return err({ code: 'attachment-invalid', reason: storedAttachments.reason });
     const owner = new ProjectionOwner({
@@ -1667,6 +1690,7 @@ export class Sessions {
       // every agent construction (REQ-CONFIG-166 reads the policy at creation, never mid-agent).
       ...(setup.value.contextUnits ? { contextUnits: setup.value.contextUnits } : {}),
       ...this.spendFor(setup.value, dal, sessionId),
+      ...this.goalFor(dal, sessionId, { warn, countUsage, helperModel }),
       resilience: { memory: live.memory!, catalogue: setup.value.resilience?.catalogue ?? [], fallbackModel: setup.value.resilience?.fallbackModel ?? null },
       ...(runtime?.childTimeoutMs === undefined ? {} : { childTimeoutMs: runtime.childTimeoutMs as Millis }),
       ...(runtime?.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: runtime.childStallTimeoutMs as Millis }),
@@ -1824,6 +1848,32 @@ export class Sessions {
     s.dal.setMoneyStop(asSessionId(req.sessionId), stop);
     s.owner.reconcile();
     return { ok: true };
+  }
+
+  /**
+   * PD-ORCH-023 clauses 1 to 3: the session goal, written whether or not a run is under way. `args.goal` is the goal's text,
+   * or null to clear it; text that is empty or over the bound once trimmed is refused, never cut. A running run reads the
+   * goal as it builds its next entry role and at its next goal check, so the change governs from there.
+   */
+  private setGoal(s: Live | undefined, req: ControlRequest): ControlResult {
+    const raw = req.args['goal'];
+    if (s === undefined || (raw !== null && typeof raw !== 'string')) return { ok: false };
+    const goal = raw === null ? null : normaliseGoal(raw);
+    if (raw !== null && goal === null) return { ok: false };
+    s.dal.setGoal(asSessionId(req.sessionId), goal);
+    s.owner.reconcile();
+    return { ok: true };
+  }
+
+  /** PD-ORCH-023: the run's goal port — the goal read from the session's row at each call, and the check where a host answers it. */
+  private goalFor(dal: StoreDal, sessionId: SessionId, ctx: Pick<GoalCheckContext, 'warn' | 'countUsage' | 'helperModel'>): { readonly goal: SessionGoalPort } {
+    const judge = this.deps.judgeGoal;
+    return {
+      goal: {
+        read: () => sessionGoalOf(dal.getSession(sessionId)?.goal),
+        ...(judge ? { judge: (input: GoalCheckInput, signal: AbortSignal) => judge({ ...input, sessionId, signal, ...ctx }) } : {}),
+      },
+    };
   }
 
   /** PD-ORCH-021 clause 9: the stop a session holds as its own; null where it holds none (the configured default stands). */
@@ -2006,6 +2056,7 @@ export class Sessions {
       // command is typed between prompts, so the units MUST be re-read here and not carried from the launch.
       ...(setupIn.contextUnits ? { contextUnits: setupIn.contextUnits } : {}),
       ...this.spendFor(setupIn, s.dal, sessionId),
+      ...this.goalFor(s.dal, sessionId, { warn, countUsage, helperModel }),
       resilience: { memory: s.memory, catalogue: setupIn.resilience?.catalogue ?? [], fallbackModel: setupIn.resilience?.fallbackModel ?? null },
       ...(runtime?.childTimeoutMs === undefined ? {} : { childTimeoutMs: runtime.childTimeoutMs as Millis }),
       ...(runtime?.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: runtime.childStallTimeoutMs as Millis }),
@@ -2143,6 +2194,8 @@ export class Sessions {
     if (req.op === 'forceCompression') return { ok: false, refusal: { code: 'no_run', message: 'No run is active.' } };
     // PD-ORCH-021 clauses 9 and 10: the session's stop, live or at rest; a running run reads it at each child it admits next.
     if (req.op === 'setMoneyStop') return this.setMoneyStop(s, req);
+    // PD-ORCH-023 clauses 1 to 3: the session goal, live or at rest; a running run reads it at its next root and its next check.
+    if (req.op === 'setGoal') return this.setGoal(s, req);
     // PD-ORCH-005 clause 16: one paused child is cancellable while its session rests, with no run behind it.
     if (req.op === 'cancelAgent' && (!run || run.isEnded)) return this.cancelPausedAtRest(s, req);
     // REQ-CHAT-040: a prompt a resting session holds stays editable in the panel; only a run's own consumption ends that.

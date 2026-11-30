@@ -54,7 +54,7 @@ export class InboundListenerLink {
        * the listener sends `{ ask, request }` (`InboundAskEnvelopeSchema`, `listenerAsk`). This direction is the one the
        * fix of 2026-11-25 repaired — the branch previously tested `raw.answer`, which a `{ ask, request }` message never
        * carries, so every `rotaris_start_run`/`rotaris_run_status` ask fell through the shape test and was dropped in
-       * silence and the two tools never reached the coordinator. Answering back as `{ ask, answer }` is unchanged.
+       * silence and the tools never reached the coordinator. Answering back as `{ ask, answer }` is unchanged.
        */
       const ask = InboundAskEnvelopeSchema.safeParse(raw);
       if (ask.success) {
@@ -83,7 +83,7 @@ export class InboundListenerLink {
     });
   }
 
-  /** main answers the listener's asks (the two tools); wired by main once. */
+  /** main answers the listener's asks (the surface's tools); wired by main once. */
   onAsk(handler: InboundAskHandler): void {
     this.#askHandler = handler;
   }

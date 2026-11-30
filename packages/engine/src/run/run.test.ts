@@ -72,6 +72,8 @@ describe('engine/run — the run loop end to end against a real store and a scri
     expect(dal.getLock(sid)).toBeUndefined();
     expect(dal.getLaunchAudit(sid)).toBeDefined();
     expect(JSON.parse(dal.getLaunchAudit(sid)!.payload).run_intent.fallback).toBe(true);
+    // PD-MCP-005 clause 3: the result carries the entry role's closing answer whole, for the inbound status.
+    expect(result.answer).toBe('The answer is 42.');
     // REQ-ORCH-139 / REQ-SESSION-115: the iteration's end is a timeline entry too (live-run finding P4).
     expect(dal.timelineOf(sid).map((t) => t.name)).toEqual(['run_start', 'iteration_end', 'run_end']);
     expect(dal.timelineOf(sid)[1]!.message).toBe('Iteration 1 (what is the answer?): succeeded — The answer is 42.');

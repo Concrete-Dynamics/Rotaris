@@ -12,6 +12,12 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
+Last reconciled with the code: **2026-11-30**
+
+**The inbound surface serves a follow-up, a stop and the closing answer (R-138; [`PD-MCP-005`](../../product/directives/pd-mcp-005.md#pd-mcp-005); 2026-11-30).** Process view: the listener offers five tools (three of the run, two of the project chat) and its wire gains the `inbound.stopRun` ask. No new module and no new edge. Changed: `contracts/src/inbound.ts` (`run` on a start, `InboundStopRunInputSchema`, `result` on a status), `inbound-protocol.ts` (`InboundAnswer`), `RunResultSchema.answer` and `engine` `RunResult.answer`, `main/inbound-runs.ts` (a follow-up through `session.prompt`, a stop through `session.control`; a follow-up's handle ignores terminal readings until its launch is confirmed), `main/start-refusal.ts` (`isDefiniteFollowUpRefusal`). The ledger moves three rows from `open` to `served`.
+
+---
+
 Last reconciled with the code: **2026-11-29**
 
 **A project chat on the Overview spawns sessions and reports their ends (R-137; [`PD-ORCH-024`](../../product/directives/pd-orch-024.md#pd-orch-024); 2026-11-29).** Process view: the run host gains the four `projectChat.*` requests and owns the ledger and the routing; main gains the chat coordinator, channel 18 `project-chat:changed` and the listener's two chat asks; the diagram's two edges say so. Runtime view §7 gains `project_chat_entries` (v40). Seams §2 counts eighteen channels. State ownership gains the ledger (durable, run host) and main's map of the sessions the chat started (volatile). New: `contracts/src/project-chat.ts`, `engine/src/project-chat/`, `run-host/project-chat.ts`, `main/{project-chat,inbound-project-chat}.ts`, `main/commands/project-chat.ts`, `ui/src/ProjectChat.tsx`. Changed: `session-start.ts` (`background`), `contracts/src/{inbound,inbound-protocol,inbound-ledger}.ts` and `inbound-listener/surface.ts` (four tools), `OverviewView.tsx`.

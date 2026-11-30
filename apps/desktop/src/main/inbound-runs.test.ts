@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { InboundRunAsk, InboundRunStatusAnswer, InboundStartRunAnswer } from '@rotaris/contracts';
+import type { InboundRunAnswer, InboundRunAsk } from '@rotaris/contracts';
 import { createInboundCoordinator, InboundSurfaceRuns, mintInboundRunHandle, RECONCILE_MAX_STEPS, type ObservedState } from './inbound-runs.js';
 import type { SessionStartDeps } from './session-start.js';
 
@@ -81,7 +81,7 @@ function harness(over: Partial<Harness> = {}): Harness {
 }
 
 /** A coordinator over the harness, with a deterministic mint so a case can name the handle before it is confirmed. */
-function coordinator(h: Harness, mint?: () => string): { readonly ask: (a: InboundRunAsk) => Promise<InboundStartRunAnswer | InboundRunStatusAnswer>; readonly observe: (sessionId: string, state: ObservedState) => void } {
+function coordinator(h: Harness, mint?: () => string): { readonly ask: (a: InboundRunAsk) => Promise<InboundRunAnswer>; readonly observe: (sessionId: string, state: ObservedState) => void } {
   let n = 0;
   const startDeps = {
     log: () => undefined,

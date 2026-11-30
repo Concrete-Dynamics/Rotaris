@@ -22,7 +22,9 @@ product serves one loopback MCP surface for external agents from a `utilityProce
 (`apps/desktop/src/inbound-listener/`), forked from the one shipped binary as the run host is. It holds **no** session
 lock and **no** session store: it binds `127.0.0.1` and, where the platform supplies it, `::1` on an ephemeral port,
 keeps the per-exposure bearer token main minted (shown once, never logged), checks every request's `Host` and `Origin`
-against loopback, and offers exactly the two tools `rotaris_start_run` and `rotaris_run_status`. It speaks to **main**
+against loopback, and offers exactly five tools: `rotaris_start_run`, `rotaris_run_status`, `rotaris_stop_run`
+([`PD-MCP-005`](../../product/directives/pd-mcp-005.md#pd-mcp-005)) and the project chat's `rotaris_project_chat_post` and
+`rotaris_project_chat_read` ([`PD-ORCH-024`](../../product/directives/pd-orch-024.md#pd-orch-024)). It speaks to **main**
 in main's own terms and never to the run host or a workspace service directly; every start it asks for goes through
 main's one start coordinator (`main/session-start.ts`), the same one the desktop composer uses, so the workspace fence
 and the run-host admission are shared (REQ-MCP-124), and the single externally started run's slot is held in main, not

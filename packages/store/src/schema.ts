@@ -1226,7 +1226,7 @@ export const MIGRATIONS: readonly Migration[] = [
   {
     to: 39,
     /*
-     * PD-ORCH-023 clause 1 (R-135): the session goal. `sessions.goal` is the objective the person set with `/goal`, held
+     * PD-ORCH-023 clause 1 (R-136): the session goal. `sessions.goal` is the objective the person set with `/goal`, held
      * by the session until they clear it and read by every entry role built for it and by the goal check; NULL is a
      * session with no goal, which every session written before this version is.
      */

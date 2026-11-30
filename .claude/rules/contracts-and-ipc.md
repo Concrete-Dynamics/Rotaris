@@ -29,6 +29,8 @@ Every cross-process shape is a schema in `contracts`, and the two directions are
 - **One notice slot.** A second persistent notice replaces; it does not stack. A transient
   acknowledgement carries exactly one action. Both vocabularies are closed enumerations — widening one
   is a decision, not an edit.
+- **A new family, `session.*` kind or `session.start` field owes a row in `inbound-ledger.ts`** (R-135): `withheld`
+  with its requirement unless a directive serves it. The inbound surface is closed (REQ-MCP-123/124).
 - Main **never** opens the store, never reads `agents.yaml`, and never hands a credential to a renderer
   (W-01). `main` cannot import `ui`/`ui-core`: pre-paint theme data lives in `contracts/src/theme/`.
 

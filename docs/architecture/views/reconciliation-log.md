@@ -14,7 +14,9 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-11-29**
 
-**A session goal (R-135; [`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023); store v39; 2026-11-29).** `03-runtime-view/02-2-the-loop-and-one-iteration.md` gains one paragraph (the goal layer, the goal check as the root's second follow-up), `14-7-the-store-the-run-writes-2.md` one row (`sessions.goal`). New: `contracts/src/goal.ts`, `engine/src/run/goal.ts` (`SessionGoalPort`, the texts), `engine/src/intent/goal-check.ts` (`checkGoal`). Changed: `CONTROL_OPS` gains `setGoal`; `session.start` (command, run-host request, inbound ask) and `rotaris_start_run` gain an optional `goal`; `SessionRecord.goal`; `runWithChildren`'s `followUp` may answer a promise; the slash catalogue gains `goal`.
+**A session goal (R-136; [`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023); store v39; 2026-11-29).** `03-runtime-view/02-2-the-loop-and-one-iteration.md` gains one paragraph (the goal layer, the goal check as the root's second follow-up), `14-7-the-store-the-run-writes-2.md` one row (`sessions.goal`). New: `contracts/src/goal.ts`, `engine/src/run/goal.ts` (`SessionGoalPort`, the texts), `engine/src/intent/goal-check.ts` (`checkGoal`). Changed: `CONTROL_OPS` gains `setGoal`; `session.start` (command, run-host request, inbound ask) and `rotaris_start_run` gain an optional `goal`; `SessionRecord.goal`; `runWithChildren`'s `followUp` may answer a promise; the slash catalogue gains `goal`.
+
+**The inbound surface has a ledger (R-135; 2026-11-29).** Seams §1 gains stop 1b. New: `contracts/src/inbound-ledger.ts`, one disposition per command family, `session.*` command and `session.start` field, total over `CommandRequestSchema`. The surface itself is unchanged.
 
 ---
 
@@ -98,7 +100,7 @@ with the next number, and its row goes at the top of this table.
 
 | Part | "Last reconciled" dates it carries | Its newest entry |
 |---|---|---|
-| [27](reconciliation-log/27.md) | 2026-11-12 | The dictation endpoint's bearer is a stored credential, typed into the Settings field ([`PD-CONFIG- … |
+| [27](reconciliation-log/27.md) | 2026-11-12 | The dictation endpoint's bearer is a stored credential, typed into the Settings field (`PD-CONFIG-010`; … |
 | [26](reconciliation-log/26.md) | 2026-11-09 | The guided `Set up web search` card gains a step bar, one info disclosure and a … |
 | [25](reconciliation-log/25.md) | 2026-11-09, 2026-11-08 | The stored secrets gain their write side: `secrets.yaml` is written by the workspace service, at mode `0600`, and a successful write reloads the run host's resolution (REQ-MCP-084/110/111, REQ-CONFIG-216/217/442; ADR-0034 part S's owed half, 2026-11-09). |
 | [24](reconciliation-log/24.md) | 2026-11-06, 2026-11-05 | The run host's one live state is taken down when the window that published it lets go (REQ-CONFIG-262 with REQ-CONFIG-288/REQ-CONFIG-328, REQ-TOOLS-071/077, REQ-SHELL-020; 2026-11-08, `docs/defects/a-settings-screens-live-state-outlives-the-screen-and-overrides-a-durable-write.md`). |

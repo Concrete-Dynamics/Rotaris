@@ -42,7 +42,7 @@ session until they change or clear it.
    sandbox, permission, workspace or run type.
 
 **Why, and what it costs.** The owner asked for a `/goal` command and, asked whether the run should also keep going
-until a check judges the goal met, chose "Add an automatic goal check too" ([R-135](../requests.md#r-135)). A request
+until a check judges the goal met, chose "Add an automatic goal check too" ([R-136](../requests.md#r-136)). A request
 says what to do next; a goal says when the work is done, and before the directive that condition lived only in the
 person's head, so a role that answered "two of three tests pass" ended its run. The layer alone would leave the
 judgement to the role that wants to finish, so a second, small model judges the answer. The cost is one small-model call

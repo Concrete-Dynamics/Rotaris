@@ -257,7 +257,7 @@ payload (`firstMessage`, REQ-SESSION-115's handoff unchanged) is pushed after th
 makes it the original request a compression keeps; `compress` condenses whatever stands before the preserved turns other
 than that request, the carried prefix included. Every later root of the run starts with an empty history, as before.
 
-**The session goal: a layer on the entry role, and a second follow-up (`PD-ORCH-023`, since 2026-11-29, R-135).** `Sessions`
+**The session goal: a layer on the entry role, and a second follow-up (`PD-ORCH-023`, since 2026-11-29, R-136).** `Sessions`
 hands every run a `SessionGoalPort` (`goalFor`): `read` returns `sessions.goal` at the moment it is called, `judge` asks the
 host's `judgeGoal` where one is wired. `turnFn` appends `goalLayer(read())` after the context units, so each root is built
 with the goal as it stands. The root's `followUp` is now `planCorrection(result) ?? await goalFollowUp(result)`: the answer

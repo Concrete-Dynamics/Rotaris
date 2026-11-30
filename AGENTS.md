@@ -51,8 +51,6 @@ between the five outcomes: **covered** (cite the `REQ` ids), **OQ-NN** (`docs/ar
 A directive governs over every requirement it names, per identifier and never wholesale. The
 specification is **never edited in place** for one — the requirement keeps its text and gains a
 back-pointer to the directive in the same commit (`pnpm symbols` enforces the identifiers).
-**Done includes the inbound MCP surface** ([R-136](docs/product/requests.md#r-136)): a new capability is exposed
-there, or the report says why not (`.claude/rules/contracts-and-ipc.md`).
 A request contradicting a faithful requirement is a **directive**, not an escalation. When in doubt,
 log the request and classify it in writing.
 
@@ -97,10 +95,8 @@ where the two disagree the specification governs. `docs/design/README.md` §2 is
 
 - **No macOS release artifact may be produced** until its build host exists (**IC-3**). *(2026-10-26, [R-087](docs/product/requests.md#r-087): Linux may be built; must meet ADR-0066.)*
 
-*Corrected 2026-10-13: this read "Two bounds", the other being "`REQ-SHELL-128`'s three built-in themes cannot
-yet be met (IC-2): `nocturne` and `high-contrast` have no palette, and the token set declares no theme metadata or
-native-surface mapping". IC-2 was discharged on 2026-09-04 by `pnpm theme-proof` and OQ-30 closed with it:
-only the different-scale multi-monitor drag remains, the owner's measurement.*
+*Corrected 2026-10-13: this read "Two bounds"; the other, IC-2 (`REQ-SHELL-128`'s three themes), was discharged on
+2026-09-04 by `pnpm theme-proof`. Only the different-scale multi-monitor drag remains, the owner's measurement.*
 
 `docs/architecture/implementation-conditions.md` holds **IC-1 to IC-8**, an index *(this read "IC-1 to IC-7")*. A condition binds the work it
 names: that work may not be reported complete until the condition is discharged, discharging means
@@ -213,6 +209,12 @@ and a plausible invention is not a third option where the design material decide
 The repository operationalizes this pair through `.agents/skills/{design-ui,build-ui,debug-ui,review-ui}`: a brief
 before drawing, implementation joined to built-app evidence, and a report-only critic over screenshots, geometry,
 computed styles and deterministic findings, capped at three iterations.
+
+## Definition of done — the inbound MCP surface (R-135)
+
+A feature added or changed is not done until it is **evaluated for the inbound MCP surface** (tool, argument or
+status field), with its row in `packages/contracts/src/inbound-ledger.ts` (`served`, `withheld`, `open`).
+Serving something new displaces REQ-MCP-123/124: a directive, the owner's, built with its tests.
 
 ## Traceability
 

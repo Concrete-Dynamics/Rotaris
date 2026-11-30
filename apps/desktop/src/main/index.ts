@@ -2229,7 +2229,7 @@ async function main(): Promise<void> {
     confinementNotice: confinementRefusalNotice,
   };
   /*
-   * PD-ORCH-023 (R-135) — the project chat's main-side coordinator (`project-chat.ts`). It starts what the run host's
+   * PD-ORCH-023 (R-136) — the project chat's main-side coordinator (`project-chat.ts`). It starts what the run host's
    * ledger queued through the SAME start coordinator the composer and the external surface use, as a background start
    * for the window holding the ask's workspace (clause 3); it records a `run.result` for a session the chat started as
    * that session's report (clause 5); and it tells every window the ledger moved, by a revision each re-reads on (channel

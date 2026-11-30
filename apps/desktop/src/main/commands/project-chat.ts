@@ -2,7 +2,7 @@ import type { ProjectChat } from '../project-chat.js';
 import type { CommandHandlers } from './context.js';
 
 /**
- * THE PROJECT CHAT'S COMMANDS (PD-ORCH-023, R-135). Both are answered for the workspace of the window that asked
+ * THE PROJECT CHAT'S COMMANDS (PD-ORCH-023, R-136). Both are answered for the workspace of the window that asked
  * (REQ-SHELL-020) — a renderer names no workspace — and both are the coordinator's own (`project-chat.ts`): this facet
  * resolves the window's workspace and nothing else.
  */

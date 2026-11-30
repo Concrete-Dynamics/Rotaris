@@ -14,7 +14,13 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-11-29**
 
-**A project chat on the Overview spawns sessions and reports their ends (R-135, R-136; [`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023); 2026-11-29).** Process view: the run host gains the four `projectChat.*` requests and owns the ledger and the routing; main gains the chat coordinator, channel 18 `project-chat:changed` and the listener's two chat asks; the diagram's two edges say so. Runtime view §7 gains `project_chat_entries` (v39). Seams §2 counts eighteen channels. State ownership gains the ledger (durable, run host) and main's map of the sessions the chat started (volatile). New: `contracts/src/project-chat.ts`, `engine/src/project-chat/`, `run-host/project-chat.ts`, `main/{project-chat,inbound-project-chat}.ts`, `main/commands/project-chat.ts`, `ui/src/ProjectChat.tsx`. Changed: `session-start.ts` (`background`), `contracts/src/{inbound,inbound-protocol}.ts` and `inbound-listener/surface.ts` (four tools), `OverviewView.tsx`.
+**A project chat on the Overview spawns sessions and reports their ends (R-136; [`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023); 2026-11-29).** Process view: the run host gains the four `projectChat.*` requests and owns the ledger and the routing; main gains the chat coordinator, channel 18 `project-chat:changed` and the listener's two chat asks; the diagram's two edges say so. Runtime view §7 gains `project_chat_entries` (v39). Seams §2 counts eighteen channels. State ownership gains the ledger (durable, run host) and main's map of the sessions the chat started (volatile). New: `contracts/src/project-chat.ts`, `engine/src/project-chat/`, `run-host/project-chat.ts`, `main/{project-chat,inbound-project-chat}.ts`, `main/commands/project-chat.ts`, `ui/src/ProjectChat.tsx`. Changed: `session-start.ts` (`background`), `contracts/src/{inbound,inbound-protocol,inbound-ledger}.ts` and `inbound-listener/surface.ts` (four tools), `OverviewView.tsx`.
+
+---
+
+Last reconciled with the code: **2026-11-29**
+
+**The inbound surface has a ledger (R-135; 2026-11-29).** Seams §1 gains stop 1b. New: `contracts/src/inbound-ledger.ts`, one disposition per command family, `session.*` command and `session.start` field, total over `CommandRequestSchema`. The surface itself is unchanged.
 
 ---
 
@@ -82,6 +88,11 @@ Last reconciled with the code: **2026-11-20**
 
 **A child report's artifact carries the child's answer (PD-LIBRARY-007, R-108; REQ-LIBRARY-088, REQ-LIBRARY-090; 2026-11-20).** `03-runtime-view/14-7-the-store-the-run-writes-2.md`: the `artifacts` row gains `answer` (**v36**), the answer a child ended on, written by `materialiseChildReport` from the report's `final_response`, else its `last_response`, and rendered as the document's last section; the store section's heading reads v36.
 
+Last reconciled with the code: **2026-11-17**
+
+**The start-of-conversation marker is drawn in the first row's slot (R-102; 2026-11-17).** `03-runtime-view/16-9-what-a-surface-does-with-a-publication-adr.md` gains the sentence: the marker and the failed-page notice left the pool's flow for the first slot, whose height is filed under `leadKey`. No offset, range or scroll arithmetic changed.
+
+**The navigation is a sidebar holding the views and the sessions, and the window opens on the Workspace (R-101; [`PD-SHELL-016`](../../product/directives/pd-shell-016.md#pd-shell-016), [`PD-MONITOR-010`](../../product/directives/pd-monitor-010.md#pd-monitor-010); REQ-SHELL-023/026/027/029/049, REQ-MONITOR-165/173; 2026-11-14).** `04-seams/08-8-a-drawn-surface.md` gains "The navigation sidebar, and a change to the views' order": the order, the groups and the startup view are `packages/contracts/src/views.ts`'s, `NavRail.tsx` draws the sidebar and the rail from one markup, `AppShell` resolves the fold from the user's choice over the window's width, and the sessions it lists are the `App` root's own `session.list` read. The same section states who owns the two facts the sidebar adds — the fold (the renderer's, per window, not stored) and the session rows it lists (the run host's, read by the renderer, written by nobody from the sidebar); `05-state-ownership.md` gains no row, because it stands 24 bytes under the document budget and its split is owed to a change of its own. Later the same day (`PD-SHELL-016` revision 2, clause 8) the same section gains the dock: the Workspace's delegation pane is drawn into the open sidebar through a portal, from `shell-state.ts`'s `sidebarDock`. **2026-11-17 (`PD-SHELL-016` revision 5): the dock is withdrawn** — `sidebarDock` and the portal are gone, the pane is the Workspace's own column again, and the section says so. No process, channel, command or store column was added: the sidebar reads `session.list` and presses `session.resume`, both of which the Overview's sessions card already used. `PD-MONITOR-010` and the design language's revision (`docs/design/README/08-8-the-2026-11-14-revision.md`) change what is drawn and no path: `shell.css` carries them in one block at its foot.
 
 ## Older entries
 
@@ -93,7 +104,7 @@ with the next number, and its row goes at the top of this table.
 
 | Part | "Last reconciled" dates it carries | Its newest entry |
 |---|---|---|
-| [27](reconciliation-log/27.md) | 2026-11-17, 2026-11-12 | The start-of-conversation marker is drawn in the first row's slot (R-102; 2026-1 … |
+| [27](reconciliation-log/27.md) | 2026-11-12 | The dictation endpoint's bearer is a stored credential, typed into the Settings field (`PD-CONFIG-010`; … |
 | [26](reconciliation-log/26.md) | 2026-11-09 | The guided `Set up web search` card gains a step bar, one info disclosure and a … |
 | [25](reconciliation-log/25.md) | 2026-11-09, 2026-11-08 | The stored secrets gain their write side: `secrets.yaml` is written by the workspace service, at mode `0600`, and a successful write reloads the run host's resolution (REQ-MCP-084/110/111, REQ-CONFIG-216/217/442; ADR-0034 part S's owed half, 2026-11-09). |
 | [24](reconciliation-log/24.md) | 2026-11-06, 2026-11-05 | The run host's one live state is taken down when the window that published it lets go (REQ-CONFIG-262 with REQ-CONFIG-288/REQ-CONFIG-328, REQ-TOOLS-071/077, REQ-SHELL-020; 2026-11-08, `docs/defects/a-settings-screens-live-state-outlives-the-screen-and-overrides-a-durable-write.md`). |

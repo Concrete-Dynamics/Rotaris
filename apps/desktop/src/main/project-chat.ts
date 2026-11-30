@@ -3,7 +3,7 @@ import { millis, type Millis } from '@rotaris/kernel';
 import { isDefiniteStartRefusal } from './start-refusal.js';
 
 /**
- * PD-ORCH-023 (R-135) — MAIN'S HALF OF THE PROJECT CHAT. The run host holds the ledger and the coordinator's routing;
+ * PD-ORCH-023 (R-136) — MAIN'S HALF OF THE PROJECT CHAT. The run host holds the ledger and the coordinator's routing;
  * this coordinator does the three things only main can:
  *
  * 1. **It starts what the ledger queued** (clauses 3 and 4), through the one start coordinator (`startSessionRun`,

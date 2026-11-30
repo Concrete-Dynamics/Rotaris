@@ -1226,7 +1226,7 @@ export const MIGRATIONS: readonly Migration[] = [
   {
     to: 39,
     /*
-     * PD-ORCH-023 clause 1 (R-135): the project chat's ledger. One row per entry, in the order `seq` gives; the workspace's
+     * PD-ORCH-023 clause 1 (R-136): the project chat's ledger. One row per entry, in the order `seq` gives; the workspace's
      * own, as the saved prompts are, so no session id is its key and no session's deletion cascades into it. `kind` is one
      * of ask, reply, spawn, report and notice. `ask_seq` names the ask an entry answers (NULL on an ask and on a report).
      * `session_id` and `title` are a spawn's (the session once it started) and a report's; `spawn_state` is a spawn's alone

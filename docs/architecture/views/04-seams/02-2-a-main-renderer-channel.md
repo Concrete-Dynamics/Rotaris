@@ -5,7 +5,7 @@ Part 2 of 8 of [the seams](../04-seams.md), which indexes every part.
 ## 2. A main → renderer channel
 
 Eighteen exist. A nineteenth is a real decision — ask whether an existing one carries it first. The eighteenth,
-`project-chat:changed` (2026-11-29, PD-ORCH-023 clause 1, R-135), was taken because the ledger moves when no window asked
+`project-chat:changed` (2026-11-29, PD-ORCH-023 clause 1, R-136), was taken because the ledger moves when no window asked
 (a session ends, a queued one starts, an external agent posts): it is `library:changed`'s shape, a revision to every
 window, and each window reads its own workspace's ledger again with `projectChat.read`. The seventeenth,
 `update:state` (2026-11-21, PD-SHELL-018, R-117; ruled under R-072 in `docs/design/briefs/title-bar-and-rail.md` §10 item 1),

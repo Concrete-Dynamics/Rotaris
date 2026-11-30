@@ -60,7 +60,7 @@ export type TimelineSeverity = z.infer<typeof TimelineSeveritySchema>;
  *     ready, with the version and REQ-STARTUP-118's `{measured}` — whatever notice holds the banner (PD-SHELL-018, UD-10;
  *     ruled 2026-11-21 under R-072 by the title-bar brief's §10 item 1, for R-117). A window that mounts later reads it with
  *     `update.state`. No address, path or URL crosses.
- * 18. project-chat:changed  — main → every window: a project chat's ledger moved (PD-ORCH-023, R-135). A revision and never
+ * 18. project-chat:changed  — main → every window: a project chat's ledger moved (PD-ORCH-023, R-136). A revision and never
  *     the entries, as channel 9 is: each window reads its OWN workspace's ledger again with `projectChat.read` (main names
  *     the workspace from the window, so the payload names none), which is also what a window that mounts later does. Taken because the ledger moves on main's account — a session the
  *     chat started ends while no window asked anything — and no existing channel carries a workspace's fact of that kind:
@@ -93,7 +93,7 @@ export const CHANNEL = {
   projectInitOpen: 'project-init:open', // PD-WORKSPACE-005 revision 3 (OQ-294): open Settings › Project in the window reached for it
   sessionFocus: 'session:focus', // PD-SHELL-001 revision 3 (OQ-292): focus a notice's session in the window holding its workspace
   updateState: 'update:state', // PD-SHELL-018 (R-117): the update's phase for the title-bar indicator, to every main window
-  projectChatChanged: 'project-chat:changed', // PD-ORCH-023 (R-135): the project chat's ledger moved, to the windows holding its workspace
+  projectChatChanged: 'project-chat:changed', // PD-ORCH-023 (R-136): the project chat's ledger moved, to the windows holding its workspace
   command: 'command',
 } as const;
 export type ChannelName = (typeof CHANNEL)[keyof typeof CHANNEL];
@@ -641,7 +641,7 @@ export const CHANNEL_SCHEMAS = {
   [CHANNEL.projectInitOpen]: ProjectInitOpenSchema, // PD-WORKSPACE-005 revision 2 (OQ-262)
   [CHANNEL.sessionFocus]: SessionFocusSchema, // PD-SHELL-001 revision 3 (OQ-292)
   [CHANNEL.updateState]: UpdateStatePublishSchema, // PD-SHELL-018 (R-117)
-  [CHANNEL.projectChatChanged]: ProjectChatChangedSchema, // PD-ORCH-023 (R-135)
+  [CHANNEL.projectChatChanged]: ProjectChatChangedSchema, // PD-ORCH-023 (R-136)
 } as const;
 
 /** The two channels that share one per-session counter. Order across BOTH must be preserved by the relay. */

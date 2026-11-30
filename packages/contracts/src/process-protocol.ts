@@ -269,7 +269,7 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prompts.push'), workspaceId: z.string(), list: PromptListSchema, text: z.string() }),
   z.object({ kind: z.literal('prompts.take'), workspaceId: z.string(), list: PromptListSchema, index: z.number().int().nonnegative(), remove: z.boolean() }),
   /**
-   * PD-ORCH-023 (R-135) — the project chat's ledger, session-less as the saved prompts are: it belongs to the workspace.
+   * PD-ORCH-023 (R-136) — the project chat's ledger, session-less as the saved prompts are: it belongs to the workspace.
    * `read` answers the kept entries; `append` writes entries in one transaction (an ask; a report; a notice); `route`
    * asks the small model how the ask at `askSeq` is carried out and records the outcome — a reply, spawns `queued` —
    * in one transaction (clause 2), `text` being the ask as main recorded it so the routing never reads a different ask

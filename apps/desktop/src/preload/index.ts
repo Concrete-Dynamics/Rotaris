@@ -40,7 +40,7 @@ const bridge: RendererBridge = Object.freeze({
   onSessionFocus: subscribe(CHANNEL.sessionFocus),
   // Channel 17 — the updater's phase for the title-bar indicator (PD-SHELL-018, R-117).
   onUpdateState: subscribe(CHANNEL.updateState),
-  // Channel 18 — the project chat's ledger moved (PD-ORCH-023, R-135): a revision; the window reads the ledger again.
+  // Channel 18 — the project chat's ledger moved (PD-ORCH-023, R-136): a revision; the window reads the ledger again.
   onProjectChatChanged: subscribe(CHANNEL.projectChatChanged),
 });
 

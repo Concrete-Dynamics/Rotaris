@@ -3,7 +3,7 @@ import { PROJECT_CHAT_ASK_MAX, PROJECT_CHAT_MAX_PARALLEL, type ProjectChatEntry,
 import { Button as DesignButton, Card as DesignCard, layoutContractAttributes, StatusDot as DesignStatusDot, Tag as DesignTag, TextArea as DesignTextArea, type UiLayoutContract } from './design-system/index.js';
 
 /**
- * PD-ORCH-023 clause 6 (R-135): the project chat as the Overview draws it. One card, three bands: the sessions the chat
+ * PD-ORCH-023 clause 6 (R-136): the project chat as the Overview draws it. One card, three bands: the sessions the chat
  * started that are still in flight, the ledger, and the composer. Everything here is a pure function of the ledger and
  * the session list the Overview already holds; the card names no workspace and starts nothing itself — `onPost` hands
  * the ask to main, and a session is opened through the Overview's own `onOpenSession` (REQ-MONITOR-171's switcher).

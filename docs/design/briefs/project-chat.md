@@ -1,6 +1,6 @@
 # Brief — the project chat card on the Overview
 
-[`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023) clause 6, R-135, 2026-11-29. The owner chose the
+[`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023) clause 6, R-136, 2026-11-29. The owner chose the
 Overview for its place. Structure comes from the directive; the drawing comes from `docs/design/system`.
 
 ## What the card is for

@@ -2,7 +2,7 @@
 // @ts-check
 /**
  * `pnpm release:owner <command> <tag>` — the owner's two acts on a tag's release, taken from a terminal instead of the
- * GitHub web interface (R-137). Both are the owner's (first-release-plan.md §6): no agent runs either unasked.
+ * GitHub web interface (R-138). Both are the owner's (first-release-plan.md §6): no agent runs either unasked.
  *
  *   approve <tag> [--wait]   approves the `release` environment's deployment of the tag's Release run, which lets the
  *                            `sign` job read the signing key (§6 step 3: the owner is its required reviewer). The run

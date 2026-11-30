@@ -18,6 +18,7 @@ import { ArtifactsStateSchema } from './artifacts.js';
 import { GitViewStateSchema, RepositoryStateSchema, WorktreeBindingSchema } from './repository.js';
 import { CHECKPOINT_KINDS, CheckpointListSchema, PreviewEntrySchema } from './checkpoints.js';
 import { PromptListSchema, PromptStateSchema } from './library.js';
+import { PROJECT_CHAT_ASK_MAX, PROJECT_CHAT_SPAWNS_PER_ASK, ProjectChatEntryInputSchema, ProjectChatStateSchema } from './project-chat.js'; // PD-ORCH-024
 import { ActorSchema, ProgressReportSchema, RequirementsCommandSchema, STANDING_DISCLOSURES } from './requirements.js'; // Part AK
 import { PromptsRootsResultSchema } from './slash.js'; // Part AO
 import { SkillsStateSchema } from './skills.js'; // ADR-0063
@@ -268,6 +269,19 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prompts.read'), workspaceId: z.string() }),
   z.object({ kind: z.literal('prompts.push'), workspaceId: z.string(), list: PromptListSchema, text: z.string() }),
   z.object({ kind: z.literal('prompts.take'), workspaceId: z.string(), list: PromptListSchema, index: z.number().int().nonnegative(), remove: z.boolean() }),
+  /**
+   * PD-ORCH-024 (R-137) — the project chat's ledger, session-less as the saved prompts are: it belongs to the workspace.
+   * `read` answers the kept entries; `append` writes entries in one transaction (an ask; a report; a notice); `route`
+   * asks the small model how the ask at `askSeq` is carried out and records the outcome — a reply, spawns `queued` —
+   * in one transaction (clause 2), `text` being the ask as main recorded it so the routing never reads a different ask
+   * than the one the answer is filed under; `settle` moves ONE queued spawn to `started` with its session or to
+   * `refused` (clause 4), and answers `projectChat.unsettled` where the entry is not a queued spawn any more, so a start
+   * is never recorded twice. Every answer but that one is `projectChat.state`.
+   */
+  z.object({ kind: z.literal('projectChat.read'), workspaceId: z.string() }),
+  z.object({ kind: z.literal('projectChat.append'), workspaceId: z.string(), entries: z.array(ProjectChatEntryInputSchema).min(1).max(PROJECT_CHAT_SPAWNS_PER_ASK + 2) }),
+  z.object({ kind: z.literal('projectChat.route'), workspaceId: z.string(), workspaceRoot: z.string().min(1), askSeq: z.number().int().positive(), text: z.string().min(1).max(PROJECT_CHAT_ASK_MAX) }),
+  z.object({ kind: z.literal('projectChat.settle'), workspaceId: z.string(), seq: z.number().int().positive(), spawnState: z.enum(['started', 'refused']), sessionId: z.string().min(1).optional() }),
   /**
    * Part Y — the Library's Artifacts tab (REQ-LIBRARY-108/131..136). The run host answers because the store and
    * the session's files are its (ADR-0002, ADR-0058); the renderer never touches either. `artifacts.list`
@@ -666,6 +680,14 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
   /** Part X: both saved-prompt lists as stored, newest first (REQ-LIBRARY-138); `prompts.taken` also carries the text the caller asked for. */
   z.object({ kind: z.literal('prompts.state'), state: PromptStateSchema }),
   z.object({ kind: z.literal('prompts.taken'), text: z.string(), state: PromptStateSchema }),
+  /**
+   * PD-ORCH-024: the project chat's ledger after a read or a write. `appended` is on a `projectChat.append` answer alone:
+   * the `seq` each entry took, in the order they were handed in. `routed` is on a `projectChat.route` answer alone:
+   * the model that routed, or `fallback` — why the ask was carried out under clause 2's fallback instead.
+   */
+  z.object({ kind: z.literal('projectChat.state'), state: ProjectChatStateSchema, appended: z.array(z.number().int().positive()).optional(), routed: z.object({ model: z.string().nullable(), fallback: z.string().nullable() }).optional() }),
+  /** PD-ORCH-024 clause 4: the entry `projectChat.settle` named is no queued spawn (settled already, or trimmed); nothing was written. */
+  z.object({ kind: z.literal('projectChat.unsettled'), seq: z.number().int().positive() }),
   /** Part Y: the Artifacts tab's three answers (REQ-LIBRARY-108/133/134/136). */
   z.object({ kind: z.literal('artifacts.state'), state: ArtifactsStateSchema }),
   z.object({ kind: z.literal('artifacts.body'), id: z.string(), slug: z.string(), title: z.string(), kind_: z.string(), status: z.string(), producer: z.string(), persona: z.string(), edited: z.boolean(), body: z.string(), fallback: z.boolean() }),

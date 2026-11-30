@@ -28,7 +28,7 @@ describe('the session delete\'s cascade premise, read from the schema (REQ-SESSI
   it('REQ-SESSION-166: holds on the store this build migrates — the store that made the sixteen-table pin fail', () => {
     const premise = sessionCascade(db);
     expect(premise.problems).toEqual([]);
-    expect(premise.facts).toEqual(['delivery_runs']);
+    expect(premise.facts).toEqual(['delivery_runs', 'project_chat_entries']);
     expect(premise.cascaded[0]).toBe('sessions');
     // PD-ORCH-005 clause 12: the conversation record belongs to its session and is deleted with it.
     for (const t of ['plan_cycles', 'iterations', 'agent_messages', 'agent_terminals', 'agent_fingerprints']) expect(premise.cascaded).toContain(t);
@@ -56,16 +56,17 @@ describe('the session delete\'s cascade premise, read from the schema (REQ-SESSI
   it('REQ-SESSION-166: a session_id with no reference, outside the deliberate fact table, breaks the premise', () => {
     db.exec('CREATE TABLE orphan_rows (session_id TEXT NOT NULL, n INTEGER)');
     const premise = sessionCascade(db);
-    expect(premise.facts).toEqual(['delivery_runs', 'orphan_rows']);
+    expect(premise.facts).toEqual(['delivery_runs', 'project_chat_entries', 'orphan_rows']);
     expect(premise.problems).toHaveLength(1);
     expect(premise.problems[0]).toMatch(/^orphan_rows carries session_id with no reference/);
   });
 
   it('REQ-TRACE-476: the delivery run outlives its session, so a reference from delivery_runs breaks the premise', () => {
-    expect(SESSION_FACT_TABLES).toEqual(['delivery_runs']);
+    // PD-ORCH-024 clause 5: the project chat's ledger is the second, for the same reason.
+    expect(SESSION_FACT_TABLES).toEqual(['delivery_runs', 'project_chat_entries']);
     db.exec('DROP TABLE delivery_runs');
     db.exec('CREATE TABLE delivery_runs (req_id TEXT, unit TEXT, session_id TEXT REFERENCES sessions(session_id) ON DELETE CASCADE)');
     const premise = sessionCascade(db);
-    expect(premise.problems).toEqual(['delivery_runs references sessions, so a session delete takes the record REQ-TRACE-476 keeps']);
+    expect(premise.problems).toEqual(['delivery_runs references sessions, so a session delete takes a record that outlives its session']);
   });
 });

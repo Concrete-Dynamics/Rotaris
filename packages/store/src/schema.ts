@@ -1234,6 +1234,32 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE sessions ADD COLUMN goal TEXT;
     `,
   },
+  {
+    to: 40,
+    /*
+     * PD-ORCH-024 clause 1 (R-137): the project chat's ledger. One row per entry, in the order `seq` gives; the workspace's
+     * own, as the saved prompts are, so no session id is its key and no session's deletion cascades into it. `kind` is one
+     * of ask, reply, spawn, report and notice. `ask_seq` names the ask an entry answers (NULL on an ask and on a report).
+     * `session_id` and `title` are a spawn's (the session once it started) and a report's; `spawn_state` is a spawn's alone
+     * — queued, started or refused; `status`, `stop_reason` and `cost` are a report's. The one read is the newest rows by
+     * the primary key, so no index is declared. A store written before this version has no rows, which is true of it.
+     */
+    sql: `
+      CREATE TABLE project_chat_entries (
+        seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+        at          TEXT NOT NULL,
+        kind        TEXT NOT NULL,
+        text        TEXT NOT NULL,
+        ask_seq     INTEGER,
+        session_id  TEXT,
+        title       TEXT,
+        spawn_state TEXT,
+        status      TEXT,
+        stop_reason TEXT,
+        cost        TEXT
+      );
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.to;

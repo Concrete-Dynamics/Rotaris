@@ -132,3 +132,23 @@ describe('the read modes: one unreadable session never costs the listing (REQ-SE
     expect(createHash('sha256').update(readFileSync(file)).digest('hex')).toBe(bytes);
   });
 });
+
+describe('the project chat ledger (PD-ORCH-024 clauses 1 and 4)', () => {
+  const row = (over: Record<string, unknown> = {}) => ({ kind: 'ask', text: 'x', ask_seq: null, session_id: null, title: null, spawn_state: null, status: null, stop_reason: null, cost: null, ...over });
+  it('appends in order with rising seqs, reads oldest first, and trims the oldest beyond the cap in the same write', () => {
+    expect(dal.appendProjectChat([row({ text: 'a' }), row({ text: 'b' })], 't1')).toEqual([1, 2]);
+    expect(dal.appendProjectChat([row({ text: 'c' }), row({ text: 'd' })], 't2', 3)).toEqual([3, 4]);
+    expect(dal.readProjectChat().map((e) => [e.seq, e.text, e.at])).toEqual([[2, 'b', 't1'], [3, 'c', 't2'], [4, 'd', 't2']]);
+    // A seq is never reused, so an entry that answers a trimmed ask can never be read as answering a newer one.
+    expect(dal.appendProjectChat([row({ text: 'e' })], 't3', 3)).toEqual([5]);
+    expect(dal.projectChatAt(1)).toBeUndefined();
+  });
+  it('settles a queued spawn exactly once, and nothing that is not a queued spawn', () => {
+    const [ask, spawn] = dal.appendProjectChat([row(), row({ kind: 'spawn', ask_seq: 1, title: 'T', spawn_state: 'queued' })], 't');
+    expect(dal.settleProjectChatSpawn(ask!, 'started', 'S')).toBe(false);
+    expect(dal.settleProjectChatSpawn(spawn!, 'started', 'S')).toBe(true);
+    expect(dal.settleProjectChatSpawn(spawn!, 'refused', null)).toBe(false);
+    expect(dal.projectChatAt(spawn!)).toMatchObject({ spawn_state: 'started', session_id: 'S' });
+    expect(dal.settleProjectChatSpawn(99, 'refused', null)).toBe(false);
+  });
+});

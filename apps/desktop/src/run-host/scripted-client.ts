@@ -367,7 +367,7 @@ export function scriptedClient(c: Clocks, log: (message: string) => void, record
     async *stream(req: ModelRequest) {
       const credential = await req.resolveCredential();
       const system = req.messages[0]?.content.map((p) => (p.kind === 'text' ? p.text : '')).join('') ?? '';
-      const who = /^You are the orchestrator/.test(system) ? 'orchestrator' : /summarise a finished agent transcript/i.test(system) ? 'summariser' : /^You condense an agent conversation/.test(system) ? 'compressor' : /^You classify a user request/.test(system) ? 'classifier' : /^You choose how a software agent system/.test(system) ? 'strategy' : /^You classify an agent conversation/.test(system) ? 'loop-classifier' : 'child';
+      const who = /^You are the orchestrator/.test(system) ? 'orchestrator' : /summarise a finished agent transcript/i.test(system) ? 'summariser' : /^You condense an agent conversation/.test(system) ? 'compressor' : /^You classify a user request/.test(system) ? 'classifier' : /^You choose how a software agent system/.test(system) ? 'strategy' : /^You are the coordinator of a project chat/.test(system) ? 'project-chat' : /^You classify an agent conversation/.test(system) ? 'loop-classifier' : 'child';
       call += 1;
       // Part S: every child instance follows the child script from its own first call (keyed by its TASK line), so a fan-out of
       // three children each takes the same steps; a single child reads exactly as before.
@@ -408,6 +408,21 @@ export function scriptedClient(c: Clocks, log: (message: string) => void, record
         const text = want === 'garbage' ? 'lol no' : req.output === undefined ? `${want}\nscripted` : JSON.stringify({ strategy: want, reason: 'scripted choice' });
         yield ok<StreamPart>({ kind: 'text', delta: text });
         yield ok<StreamPart>({ kind: 'usage', usage: { input: 10, output: 6 } });
+        yield ok<StreamPart>({ kind: 'finish', reason: 'stop' });
+        return;
+      }
+      if (who === 'project-chat') {
+        // ROTARIS_PROJECT_CHAT_SCRIPT: spawn (the ask as one session, titled) | split (two sessions and a reply) | reply | garbage
+        // — verification only (PD-ORCH-024 clause 2).
+        const want = ((__ROTARIS_SEAMS__ ? process.env['ROTARIS_PROJECT_CHAT_SCRIPT'] : undefined) ?? 'spawn').trim();
+        const asked = /<ask>\n([\s\S]*?)\n<\/ask>/.exec(firstUserText)?.[1] ?? 'the ask';
+        const spawn = (title: string, prompt: string) => ({ action: 'spawn', title, prompt, text: '' });
+        const text = want === 'garbage' ? 'lol no'
+          : want === 'reply' ? JSON.stringify({ actions: [{ action: 'reply', title: '', prompt: '', text: 'Scripted reply: nothing was started.' }] })
+            : want === 'split' ? JSON.stringify({ actions: [{ action: 'reply', title: '', prompt: '', text: 'Scripted split: two sessions.' }, spawn('Scripted first part', `${asked} (first part)`), spawn('Scripted second part', `${asked} (second part)`)] })
+              : JSON.stringify({ actions: [spawn(`Scripted: ${asked.split('\n')[0]!.slice(0, 40)}`, asked)] });
+        yield ok<StreamPart>({ kind: 'text', delta: text });
+        yield ok<StreamPart>({ kind: 'usage', usage: { input: 20, output: 12 } });
         yield ok<StreamPart>({ kind: 'finish', reason: 'stop' });
         return;
       }

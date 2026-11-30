@@ -1,4 +1,4 @@
-import { INBOUND_NO_OPEN_WORKSPACE, INBOUND_RUN_ALREADY_ACTIVE, INBOUND_RUN_HANDLE_PATTERN, INBOUND_START_BOUND_MS as INBOUND_START_BOUND_MS_NUMBER, presentationStatus, runHasEnded, type InboundListenerAsk, type InboundRunStatus, type InboundStartRunAnswer, type InboundRunStatusAnswer, type ProcessReply, type StopReason } from '@rotaris/contracts';
+import { INBOUND_NO_OPEN_WORKSPACE, INBOUND_RUN_ALREADY_ACTIVE, INBOUND_RUN_HANDLE_PATTERN, INBOUND_START_BOUND_MS as INBOUND_START_BOUND_MS_NUMBER, presentationStatus, runHasEnded, type InboundRunAsk, type InboundRunStatus, type InboundStartRunAnswer, type InboundRunStatusAnswer, type ProcessReply, type StopReason } from '@rotaris/contracts';
 import { millis, type Millis } from '@rotaris/kernel';
 import { randomUUID } from 'node:crypto';
 import { startSessionRun, type SessionStartDeps } from './session-start.js';
@@ -752,7 +752,7 @@ export interface InboundSurface {
 /** The one coordinator main holds. `ask` is what the listener's ask path calls. */
 export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
   readonly surface: InboundSurface;
-  readonly ask: (ask: InboundListenerAsk) => Promise<InboundStartRunAnswer | InboundRunStatusAnswer>;
+  readonly ask: (ask: InboundRunAsk) => Promise<InboundStartRunAnswer | InboundRunStatusAnswer>;
   readonly runs: InboundSurfaceRuns;
   /** BLOCKER B/C: main wires the run host's `publish.snapshot` here, so the held or active session settles from the product state. */
   readonly observeSnapshot: (sessionId: string, state: ObservedState) => void;
@@ -978,7 +978,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
   return {
     runs: deps.runs,
     surface: { startRun, runStatus },
-    ask: async (ask: InboundListenerAsk): Promise<InboundStartRunAnswer | InboundRunStatusAnswer> => (ask.kind === 'inbound.startRun' ? startRun(ask.prompt, ask.goal) : runStatus(ask.run)),
+    ask: async (ask: InboundRunAsk): Promise<InboundStartRunAnswer | InboundRunStatusAnswer> => (ask.kind === 'inbound.startRun' ? startRun(ask.prompt, ask.goal) : runStatus(ask.run)),
     /*
      * MAJOR 2(a) (REQ-MCP-123/126, 2026-11-25); MAJOR B (REWORK 6, 2026-11-25): a `publish.snapshot` that CONFIRMS an
      * attempt arms the one reconcile too — through the ONE transition, whose outcome says whether THIS call confirmed it.

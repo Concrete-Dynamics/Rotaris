@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and fifty-six.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and fifty-seven.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -159,6 +159,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-ORCH-021](directives/pd-orch-021.md) | a money slider: five stops that choose the strategy, the model tier, the reasoning level and the child limits a user left unset |
 | [PD-ORCH-022](directives/pd-orch-022.md) | a follow-up's first root carries the previous root's conversation |
 | [PD-ORCH-023](directives/pd-orch-023.md) | a session goal: `/goal` sets it, the entry role is held to it, and a check sends the role back while it is unmet |
+| [PD-ORCH-024](directives/pd-orch-024.md) | a project chat on the Overview spawns sessions and reports their ends |
 
 ### PROVIDER
 

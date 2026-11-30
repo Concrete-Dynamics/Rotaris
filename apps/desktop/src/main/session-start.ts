@@ -79,6 +79,14 @@ export interface SessionStartInput {
   /** The window the desktop start belongs to; absent for a start with no window (the surface's). */
   readonly window?: MainWindowState | undefined;
   /**
+   * PD-ORCH-024 clause 3: a start made FOR a window's workspace and not BY the window — the project chat's. `window`
+   * then names the workspace the shared fence re-reads (so a start for a window that is not the active one is fenced
+   * against its own workspace, never the active window's) and nothing else: the window does not come to follow the
+   * session (`beginStart`), its minted session id is not taken, its persona windows stay, and the forced-isolation
+   * hint is not raised as a notice, since the chat's own entry names the session. Absent or false: the desktop's start.
+   */
+  readonly background?: boolean | undefined;
+  /**
    * BLOCKER (REQ-MCP-126, 2026-11-25): the run host CONFIRMED the start (`session.started`). It is reported the instant
    * that reply is read — BEFORE `clearForRunStart`/`configFatal.loaded` and every other piece of post-work — so a caller
    * that holds a resource for this execution (the inbound surface's one-run slot) records it before anything that could
@@ -194,6 +202,8 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   const svc = services.get(root);
   const window = input.window;
   const wcId = window?.wcId ?? null;
+  // PD-ORCH-024 clause 3: the window that comes to FOLLOW the session — none for a background start, whose `wcId` is the fence's alone.
+  const followerId = input.background === true ? null : wcId;
 
   // REQ-GIT-021: the two conflicting choices, refused before anything is created (REQ-GIT-158 makes this unreachable from the dialog).
   if (input.isolation && input.attach) {
@@ -209,14 +219,14 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   if (!effectiveIsolation && !effectiveAttach) {
     const sharing = await sharingRunCount(deps, input.workspaceId);
     if (sharing === null || sharing > 0) {
-      forcedSessionId = input.sessionId ?? (wcId === null ? undefined : mainWindows.takeMintedSession(wcId)) ?? randomUUID();
+      forcedSessionId = input.sessionId ?? (followerId === null ? undefined : mainWindows.takeMintedSession(followerId)) ?? randomUUID();
       effectiveIsolation = { branch: `rotaris/session/${forcedSessionId}` };
       log(`concurrent start while ${sharing === null ? 'the active-run count could not be read' : `${sharing} run(s) share this workspace's tree`}: force-creating isolated worktree ${effectiveIsolation.branch} (REQ-MONITOR-251, PD-GIT-001)`);
     }
   }
   if (effectiveIsolation || effectiveAttach) {
     if (!svc) { log('run refused before start: the workspace service is not running'); return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' }; }
-    sessionId = input.sessionId ?? forcedSessionId ?? (wcId === null ? undefined : mainWindows.takeMintedSession(wcId)) ?? randomUUID();
+    sessionId = input.sessionId ?? forcedSessionId ?? (followerId === null ? undefined : mainWindows.takeMintedSession(followerId)) ?? randomUUID();
     const bindFailure = (r: ProcessReply): CommandOutcome => {
       const detail = r.kind === 'refused' ? [r.headline, r.detail].filter(Boolean).join(': ') : `unexpected reply ${r.kind}`;
       const headline = `Error: could not create or attach the requested worktree: ${detail}`;
@@ -245,7 +255,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     }
   }
   sessionId ??= input.sessionId ?? randomUUID();
-  if (wcId !== null) mainWindows.beginStart(wcId, sessionId);
+  if (followerId !== null) mainWindows.beginStart(followerId, sessionId);
 
   /**
    * Point 2 — THE SHARED FENCE. Between the caller's validation above and the run host's admission, main may have
@@ -255,7 +265,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
    */
   const stillOpen = await deps.openWorkspaceRead(wcId);
   if (stillOpen === null || stillOpen.workspaceId !== input.workspaceId || canonicalPath(stillOpen.workspace) !== root) {
-    if (wcId !== null) mainWindows.endStart(wcId, sessionId);
+    if (followerId !== null) mainWindows.endStart(followerId, sessionId);
     // The tree this request created is taken away again, since no session came to exist (REQ-GIT-023).
     if (binding?.created_by_session && svc) {
       const path = binding.worktree_path;
@@ -290,7 +300,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
      * born. So the worktree is removed only on a DEFINITE refusal (`r.kind === 'refused'`, the host's own answer that no
      * run exists) — where the caller that hit the no-reply is responsible for the tree, or leaves it to session open.
      */
-    if (wcId !== null) mainWindows.endStart(wcId, sessionId);
+    if (followerId !== null) mainWindows.endStart(followerId, sessionId);
     /*
      * MAJOR D (REQ-MCP-124, 2026-11-25): the SAME conservative rule the surface's slot uses — the tree is taken away only
      * on a DEFINITE refusal, the host's own answer that no run exists (`isDefiniteStartRefusal`). Round 6 tested one code
@@ -334,8 +344,8 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   try {
     await notices.clearForRunStart(r.sessionId);
     if (deps.configFatal) await deps.configFatal.loaded(root);
-    if (forcedSessionId !== undefined && binding) deps.raiseNotice('info', ISOLATION_REQUIRED_HINT, `This session runs on branch ${binding.branch}.`, undefined, r.sessionId);
-    window?.personaWindows.destroyAll('a new session started');
+    if (forcedSessionId !== undefined && binding && input.background !== true) deps.raiseNotice('info', ISOLATION_REQUIRED_HINT, `This session runs on branch ${binding.branch}.`, undefined, r.sessionId);
+    if (input.background !== true) window?.personaWindows.destroyAll('a new session started');
   } catch (cause) {
     log(`session ${r.sessionId} started, but the post-start work failed: ${cause instanceof Error ? cause.message : String(cause)}`, 'warn');
   }

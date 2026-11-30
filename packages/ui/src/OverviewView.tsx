@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { depthLimitLabel, PROPOSAL_STATUSES, isBusy, presentationChildState, presentationStatus, STATUS_LABELS, type AgentRecord, type ImprovementArtifactRecord, type ImprovementProposal, type PaneLayout, type ProposalStatus, type RepositoryState, type SessionListItemPayload, type SessionRecord } from '@rotaris/contracts';
 import { AgentActivityCard, DelegationGraphCard, type DelegationProps } from './DelegationCards.js';
+import { ProjectChatCard, type ProjectChatProps } from './ProjectChat.js';
 import { categoryLabel, ProposalDecisionDialog, RetrospectiveGesture, statusLabel } from './library/ProposalsTab.js';
 import { Button as DesignButton, Card as DesignCard, EmptyState as DesignEmptyState, KpiCard as DesignKpiCard, layoutContractAttributes, PageHeader as DesignPageHeader, Sparkline as DesignSparkline, Spinner as DesignSpinner, Tag as DesignTag, type UiLayoutContract } from './design-system/index.js';
 
@@ -91,6 +92,11 @@ export interface OverviewProps {
   readonly improvements: readonly ImprovementArtifactRecord[];
   readonly onOpenProposal: (proposalId?: string) => void;
   readonly onReviewProposal: (artifactId: string, proposalId: string, status: ProposalStatus, expectedVersionsDue: number) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  /**
+   * PD-ORCH-024 clause 6: the project chat. It leads the left column, and it stands above the onboarding empty state too —
+   * a workspace with no session yet is where the first ask is made. Absent, the Overview draws as it did before the directive.
+   */
+  readonly projectChat?: Omit<ProjectChatProps, 'sessions' | 'focusedSessionId' | 'onOpenSession' | 'reducedMotion'> | undefined;
   readonly reducedMotion?: boolean | undefined;
 }
 
@@ -245,6 +251,8 @@ export function OverviewView(props: OverviewProps) {
   const proposalRows = useMemo(() => props.improvements.flatMap((record) => record.artifact.proposals.map((proposal) => ({ artifactId: record.artifact.artifact_id, versionsDue: record.versions_due, proposal }))), [props.improvements]);
   const pendingProposals = proposalRows.filter((row) => row.proposal.status === 'pending_review').length;
   const newSession = async () => { const r = await props.onNewSession(); setNewSessionError(r.ok ? null : r.reason); };
+  const chat = props.projectChat === undefined ? null
+    : <ProjectChatCard {...props.projectChat} sessions={sessions} focusedSessionId={session?.id ?? null} onOpenSession={props.onOpenSession} reducedMotion={reducedMotion} />;
 
   return (
     <div className="overview" data-testid="overview">
@@ -271,12 +279,13 @@ export function OverviewView(props: OverviewProps) {
            `--rt-space-2` below the hint (audit item 12). OQ-537 (audit item 2): while no provider is authenticated the hint states
            REQ-WORKSPACE-152 (3)'s two facts and the control is REQ-WORKSPACE-137's "Open Settings" at `models`, since "Open
            Workspace" led to the step REQ-WORKSPACE-137 refuses; the title stays. */
-        providerAuthenticated === false
+        <>{providerAuthenticated !== false && chat}{providerAuthenticated === false
           ? <DesignEmptyState className="empty-state overview__empty" data-testid="overview-empty" data-precondition="provider" title={OVERVIEW_EMPTY_TITLE} hint={OVERVIEW_NO_PROVIDER_HINT} action={<DesignButton type="button" className="btn btn-secondary" data-testid="overview-open-settings" onClick={() => props.onOpenSettings('models')}>{OVERVIEW_OPEN_SETTINGS}</DesignButton>} />
-          : <DesignEmptyState className="empty-state overview__empty" data-testid="overview-empty" title={OVERVIEW_EMPTY_TITLE} hint={OVERVIEW_EMPTY_HINT} action={<DesignButton type="button" className="btn btn-secondary" onClick={() => props.onGoTo('workspace')}>Open Workspace</DesignButton>} />
+          : <DesignEmptyState className="empty-state overview__empty" data-testid="overview-empty" title={OVERVIEW_EMPTY_TITLE} hint={OVERVIEW_EMPTY_HINT} action={<DesignButton type="button" className="btn btn-secondary" onClick={() => props.onGoTo('workspace')}>Open Workspace</DesignButton>} />}</>
       ) : (
         <div className="overview__body" ref={bodyRef} style={{ gridTemplateColumns: `minmax(${OVERVIEW_LEFT_MIN}px, 1fr) var(--rt-space-4) ${right}px` }}>
           <div className="overview__left" {...layoutContractAttributes(columnUi('overview-left'))}>
+            {chat}
             <div className="overview__metrics">
               {/* Audit P4: with no session focused the three session-scoped cards draw a dash in every figure and one sentence as
                   their caption, as the Cloud credit tile and the header do, instead of ten zeros read as a session that measured

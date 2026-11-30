@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { POLL_INTERVAL_MS, runOwnerCommand, WAIT_LIMIT_MS, type Gh, type GhResult } from './cli.mjs';
 
 /**
- * `pnpm release:owner` (R-137) — the owner's approval and publication, against a scripted `gh`: each case answers the
+ * `pnpm release:owner` (R-138) — the owner's approval and publication, against a scripted `gh`: each case answers the
  * calls the command makes, in order, and records what it was asked (REQ-STARTUP-149's exit codes: 0, 1, 2).
  */
 

@@ -146,9 +146,12 @@ function approve(gh, tag, wait, { sleep, now, out }) {
   const deadline = now() + WAIT_LIMIT_MS;
   let run = releaseRunFor(ghJson(gh, listArgs), tag);
   if (!run) throw new Refusal(`no Release run for ${tag}: push the tag first (git push origin ${tag})`);
+  // One line per status the run passes through, so a background wait's output stays short.
+  let reported = '';
   while (wait && run && (run.status === 'queued' || run.status === 'in_progress' || run.status === 'requested' || run.status === 'pending')) {
     if (now() >= deadline) throw new Refusal(`${run.url} did not reach the "${RELEASE_ENVIRONMENT}" gate within ${WAIT_LIMIT_MS / 60_000} minutes`);
-    out(`approve: ${run.url} is ${run.status}; looking again in ${POLL_INTERVAL_MS / 1000} s`);
+    if (run.status !== reported) out(`approve: ${run.url} is ${run.status}; waiting for the "${RELEASE_ENVIRONMENT}" gate (every ${POLL_INTERVAL_MS / 1000} s)`);
+    reported = run.status;
     sleep(POLL_INTERVAL_MS);
     run = releaseRunFor(ghJson(gh, listArgs), tag);
   }

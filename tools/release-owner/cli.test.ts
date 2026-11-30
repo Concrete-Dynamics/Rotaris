@@ -61,6 +61,7 @@ describe('release:owner approve', () => {
     expect(r.code).toBe(0);
     expect(slept).toEqual([POLL_INTERVAL_MS, POLL_INTERVAL_MS]);
     expect(calls).toHaveLength(5);
+    expect(r.out.filter((l) => l.includes('is in_progress'))).toHaveLength(1);
   });
 
   it('with --wait, gives up at the limit', () => {

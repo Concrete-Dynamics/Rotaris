@@ -168,10 +168,11 @@ describe('contracts — tools vocabularies', () => {
     expect(t.DECISIONS).not.toContain('user-input');
     expect(t.DECISION_SOURCES).not.toContain('user');
     expect(t.PERMISSION_PRESETS).toEqual(['restricted', 'ask', 'autonomous']);
-    expect(t.resolvePreset('')).toEqual({ preset: 'ask', warned: false });
+    // PD-TOOLS-023: the shipped default is `autonomous`, so an empty name resolves to it and to its rank.
+    expect(t.resolvePreset('')).toEqual({ preset: 'autonomous', warned: false });
     expect(t.resolvePreset('bogus')).toEqual({ preset: 'restricted', warned: true });
     expect(t.presetRank('autonomous')).toBe(2);
-    expect(t.presetRank(undefined)).toBe(1);
+    expect(t.presetRank(undefined)).toBe(2);
     expect(t.denialText('r', 'Because.', 'terminal')).toBe("Permission denied by rule 'r'. Because. The 'terminal' call was not executed. Choose a different approach or ask the user to adjust the permission policy.");
   });
 });

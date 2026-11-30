@@ -47,8 +47,9 @@ describe('REQ-TOOLS-184: the status strip shows the preset in force, with or wit
     // A focused session names the preset it runs under, whatever is configured for the next run.
     expect(statusStripModeItem('ask', 'autonomous')).toBe('mode: ask');
     expect(statusStripModeItem('autonomous', 'restricted')).toBe('mode: autonomous');
-    // No configuration read yet (or none to read): a missing key resolves to the shipped default, `ask`.
-    expect(statusStripModeItem(null, null)).toBe('mode: ask');
+    // No configuration read yet (or none to read): a missing key resolves to the shipped default, `autonomous`
+    // (PD-TOOLS-023).
+    expect(statusStripModeItem(null, null)).toBe('mode: autonomous');
   });
 });
 

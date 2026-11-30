@@ -70,8 +70,8 @@ export interface RuntimeSection {
 }
 
 export const RUNTIME_DEFAULTS: RuntimeSection = {
-  max_children: 20, max_active_children: 6, max_depth: 3, max_iterations: 20, message_limit: null,
-  child_timeout: 1200, child_stall_timeout: 90, llm_response_timeout: 120,
+  max_children: 20, max_active_children: 6, max_depth: 3, max_iterations: 35, message_limit: null,
+  child_timeout: 1500, child_stall_timeout: 90, llm_response_timeout: 120,
   model_timeout: 120, tool_call_timeout: 30, summary_timeout: 120,
   shell_command_timeout: 100, shell_max_background_sessions: 20, shell_background_timeout: 3600,
   terminal_stream_enabled: true, terminal_stream_interval_ms: 100, terminal_stream_buffer_kb: 256,

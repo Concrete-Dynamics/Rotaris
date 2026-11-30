@@ -51,7 +51,7 @@ Everything in the layout above is a **file**, and that is deliberate: REQ-CONFIG
 | Named-entry | `personas`, `models`, `mcp_servers`, `unavailable_models` |
 | Section | `runtime`, `verifier`, `compressor`, `circuit_breaker`, `transcript`, `display`, `initialization`, `project_init`, `requirements`, `skills`, `hooks`, `checkpoints`, `integration` |
 | Computed (never file-sourced) | `workspace_root`, `metadata_workspace_root`, `mcp_server_sources`, `resolved_persona_model_tiers` |
-| Outside the layered model | `rotaris.delegation_strategy` — a workspace-only, desktop-only key read by a separate parse of the same file, with **no global equivalent, no merge semantics and no schema validation**; accepted values `orchestrator`, `swarm`, `single`, anything else leaves the default in place |
+| Outside the layered model | `rotaris.delegation_strategy` — a workspace-only, desktop-only key read by a separate parse of the same file, with **no global equivalent, no merge semantics and no schema validation**; accepted values `orchestrator`, `swarm`, `single`, `lead`, `intelligent`, anything else leaves the default in place — the default being `intelligent` (`PD-ORCH-025`) |
 
 `models.yml` is a YAML mapping whose only consumed key is `models:`.
 
@@ -117,7 +117,7 @@ What this domain publishes about a discovered entry: the source tags `discovered
 | Check severity / role | `blocking`, `advisory` / `test`, `typecheck`, `lint`, `other` |
 | Skill load mode | `off`, `name-only`, `user-invocable-only`, `on` |
 | Skill invocation mode | `default`, `manual-only`, `auto-only` |
-| Delegation strategy | `orchestrator`, `swarm`, `single` |
+| Delegation strategy | `orchestrator`, `swarm`, `single`, `lead`, `intelligent` (`PD-ORCH-019`, `PD-ORCH-020`; default `intelligent`, `PD-ORCH-025`) |
 | Requirement source type | `reqtocode`, `markdown`, `yaml`, `json` |
 | Requirement priority | `critical`, `high`, `normal`, `low`, `none` |
 | Requirement refresh trigger | `commit`, `merge`, `source-edit`, `branch-switch`, `test-run`, `run-completion`, `worktree-integration`, `manual` |

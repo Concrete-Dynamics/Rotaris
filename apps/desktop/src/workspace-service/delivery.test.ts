@@ -228,6 +228,45 @@ describe('createDeliveryService', () => {
     expect(calls).toEqual(['u1']);
   });
   /**
+   * PD-TOOLS-023 against REQ-TRACE-472/474: `autonomous` is now both the shipped default AND the mode a user opts into,
+   * so the resolved value alone can no longer tell a workspace nobody configured from one whose owner chose autonomous.
+   * Reading the value alone made the shipped default stand in for a user's decision, and silently suppressed the
+   * disclosure REQ-TRACE-472 requires of every launch — the difference was invisible until the default moved, and it is
+   * the whole reason `workspaceUnattended()` asks whether a file STATES the mode.
+   */
+  it('PD-TOOLS-023 / REQ-TRACE-474: a workspace that STATES nothing is not unattended, though it resolves to autonomous; one that STATES autonomous is', async () => {
+    const automatic = 'requirements:\n  scheduling:\n    mode: automatic\n';
+    const { port: portA, calls: callsA } = provisioningGit();
+    const depsA = { db: r.db, workspaceRoot: ws, engine, clocks: clock, log: () => undefined, configDir: root, git: portA };
+    const beforeA = createDeliveryService(depsA);
+    await beforeA.handle({ name: 'requirements.queue.set', workspace: 'x', stop: true }, USER);
+    await beforeA.handle({ name: 'requirements.act', workspace: 'x', id: 'REQ-101', action: 'release', payload: { disclosure: 'accepted' } }, USER);
+    // The file states a scheduling change and NO permission mode: the workspace resolves to the shipped default
+    // (`autonomous`, PD-TOOLS-023) but has opted in to nothing. The disclosure still governs.
+    writeFileSync(join(root, 'agents.yaml'), automatic);
+    const quiet = createDeliveryService(depsA);
+    const board = (await quiet.handle({ name: 'requirements.board', workspace: 'x' }, USER)).value as BoardProjection;
+    expect(board.queue.entries.find((e) => e.id === 'REQ-101')?.state).toBe('deferred');
+    // It claims nothing while the disclosure is due, and takes the card once the person accepts it.
+    expect((await createDeliveryService(depsA).handle({ name: 'requirements.run.claim', workspace: 'x' }, SYSTEM)).value).toBeNull();
+    const accepted = (await quiet.handle({ name: 'requirements.run.claim', workspace: 'x' }, SYSTEM, 'accepted')).value as { permissions: string } | null;
+    expect(accepted).toMatchObject({ permissions: 'permissive' });
+    expect(callsA).toEqual(['u1']);
+  });
+  it('PD-TOOLS-023 / REQ-TRACE-474: the contrasting case — a workspace that states the mode it runs under adopts its own permissions', async () => {
+    const { port, calls } = provisioningGit();
+    const deps = { db: r.db, workspaceRoot: ws, engine, clocks: clock, log: () => undefined, configDir: root, git: port };
+    const before = createDeliveryService(deps);
+    await before.handle({ name: 'requirements.queue.set', workspace: 'x', stop: true }, USER);
+    await before.handle({ name: 'requirements.act', workspace: 'x', id: 'REQ-101', action: 'release', payload: { disclosure: 'accepted' } }, USER);
+    // Same file, one line more: the workspace STATES `autonomous`, so it has opted in and needs no disclosure.
+    writeFileSync(join(root, 'agents.yaml'), 'runtime:\n  permission_mode: autonomous\nrequirements:\n  scheduling:\n    mode: automatic\n');
+    const after = createDeliveryService(deps);
+    const claim = (await after.handle({ name: 'requirements.run.claim', workspace: 'x' }, SYSTEM)).value as { permissions: string } | null;
+    expect(claim).toMatchObject({ permissions: 'workspace' });
+    expect(calls).toEqual(['u1']);
+  });
+  /**
    * Verifier's finding, repair round 1: the recovery ran only on the pass that did the restart reap, whether or not the
    * store parsed there. A first parse that failed (a document mid-edit when the app opened) used it up, and no later
    * pass recovered the card, so an unattended automatic workspace never claimed it for the rest of the session.

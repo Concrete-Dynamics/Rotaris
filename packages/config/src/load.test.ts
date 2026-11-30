@@ -714,12 +714,15 @@ describe('the rest of the load', () => {
     });
   });
   it('rotaris.delegation_strategy is a separate workspace-only lookup with no validation', () => {
-    expect(loaded('rotaris:\n  delegation_strategy: single\n', null).delegationStrategy).toBe('orchestrator');
+    // PD-ORCH-025: the shipped strategy is `intelligent`, which is what an absent, ignored or unreadable statement
+    // falls back to. The key is still outside the layered model — a global statement is ignored — and still unvalidated
+    // (`chaos` lands as written and is refused nowhere here).
+    expect(loaded('rotaris:\n  delegation_strategy: single\n', null).delegationStrategy).toBe('intelligent');
     expect(loaded(null, 'rotaris:\n  delegation_strategy: single\n').delegationStrategy).toBe('single');
     expect(loaded(null, 'rotaris:\n  delegation_strategy: lead\n').delegationStrategy).toBe('lead');
-    expect(loaded(null, 'rotaris:\n  delegation_strategy: chaos\n').delegationStrategy).toBe('orchestrator');
+    expect(loaded(null, 'rotaris:\n  delegation_strategy: chaos\n').delegationStrategy).toBe('intelligent');
     const p = parseConfig('rotaris: 5\n');
-    expect(readDelegationStrategy(p.ok ? p.value : null)).toBe('orchestrator');
+    expect(readDelegationStrategy(p.ok ? p.value : null)).toBe('intelligent');
   });
   it('hooks are a section of the one load with their own fatal faults, and the raw documents are exposed per scope', () => {
     const c = loaded('hooks:\n  - event: session_end\n    command: notify\n', 'runtime:\n  max_depth: 2\n');

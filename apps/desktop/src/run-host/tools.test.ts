@@ -561,6 +561,14 @@ ${pin === null ? '' : `    permission_mode: ${pin}\n`}${tools === null ? '' : ` 
 
   it('an agent built after a mid-run switch takes the session override, not the start-of-run mode', () => {
     expect(portFor(null, 'autonomous').currentMode()).toBe<PermissionPreset>('autonomous');
+    /**
+     * With no override, `runtime.permission_mode` applies (REQ-TOOLS-048). This fixture's `agents.yaml` **states**
+     * `permission_mode: ask` (`yaml()` above), so `ask` is the configured value here and not the shipped default —
+     * which is what makes this assertion hold whatever `DEFAULT_PRESET` is, as it did before PD-TOOLS-023 and after.
+     * The shipped default an unconfigured workspace reaches is asserted where it is decided, not here: see
+     * `packages/contracts/src/contracts.test.ts` (`resolvePreset('')`), `packages/agent-tools/src/policy.test.ts`
+     * (an empty preset name) and `apps/desktop/scripts/lib/shipped-defaults.test.ts` (the figure itself).
+     */
     expect(portFor(null, null).currentMode()).toBe<PermissionPreset>('ask');
   });
 

@@ -84,9 +84,9 @@ Every figure in this table is a restatement of the requirement named beside it, 
 | Max total children per iteration | 20 | REQ-ORCH-046 |
 | Max active children | 6 | REQ-ORCH-046 |
 | Max delegation depth | 3 | REQ-ORCH-046 |
-| Max iterations | 20 | REQ-ORCH-070 |
+| Max iterations | 35 | REQ-ORCH-070 (PD-CONFIG-015) |
 | Per-task consecutive-retry limit | 3 | REQ-ORCH-077 |
-| Child hard timeout | 1200 s | REQ-ORCH-088 |
+| Child hard timeout | 1500 s | REQ-ORCH-088 (PD-CONFIG-015) |
 | Child stall threshold | 90 s | REQ-ORCH-089 |
 | Unresponsive-model threshold | 120 s (min 30) | REQ-ORCH-090, REQ-ORCH-143 |
 | Model HTTP timeout | not fixed by this domain | REQ-CONFIG-115 (`model_timeout`); overridable per model per REQ-ORCH-145 |

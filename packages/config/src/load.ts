@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { LEGACY_ROLE_ALIASES, type DictationConfigView } from '@rotaris/contracts';
+import { LEGACY_ROLE_ALIASES, DEFAULT_DELEGATION_STRATEGY, type DictationConfigView } from '@rotaris/contracts';
 import { WORKSPACE_SCOPE_DIR } from '@rotaris/platform';
 import { err, ok, type Result } from '@rotaris/kernel';
 import { parseConfig, plainOf, triOf, asMap, vocabularyText, type ParsedConfig } from './document.js';
@@ -46,6 +46,14 @@ export const AGENTS_FILE_NAME = 'agents.yaml' as const;
 export type ConfigScope = 'global' | 'workspace';
 export const DELEGATION_STRATEGIES = ['orchestrator', 'swarm', 'single', 'lead', 'intelligent'] as const;
 export type DelegationStrategy = (typeof DELEGATION_STRATEGIES)[number];
+/**
+ * PD-ORCH-025: the strategy a workspace that states none runs under. The single definition — the separate parse
+ * below and a fatal snapshot both read it, so the two cannot drift. The value itself is `@rotaris/contracts`'
+ * `DEFAULT_DELEGATION_STRATEGY`, which the composer's chip and the renderer's fallback read too: those two may not
+ * import this package (`eslint.config.js`'s boundary matrix), so this is the loader's name for one shared figure
+ * rather than a second copy of it.
+ */
+export const DELEGATION_STRATEGY_DEFAULT: DelegationStrategy = DEFAULT_DELEGATION_STRATEGY;
 
 export interface ScopeFiles {
   readonly scope: ConfigScope;
@@ -255,16 +263,16 @@ function keepMarkerExcluded(workspaceRoot: string, marker: string): void {
   } catch { /* best-effort: never fails the load */ }
 }
 
-/** The separate parse of `rotaris.delegation_strategy`: workspace only, no merge, no schema; anything else leaves the default. */
+/** The separate parse of `rotaris.delegation_strategy`: workspace only, no merge, no schema; anything else leaves the default (PD-ORCH-025). */
 export function readDelegationStrategy(parsed: ParsedConfig | null): DelegationStrategy {
-  if (!parsed) return 'orchestrator';
+  if (!parsed) return DELEGATION_STRATEGY_DEFAULT;
   const section = triOf(parsed.root, 'rotaris');
-  if (section.kind !== 'value') return 'orchestrator';
+  if (section.kind !== 'value') return DELEGATION_STRATEGY_DEFAULT;
   const map = asMap(section.value);
-  if (!map) return 'orchestrator';
+  if (!map) return DELEGATION_STRATEGY_DEFAULT;
   const value = triOf(map, 'delegation_strategy');
   const text = value.kind === 'value' ? vocabularyText(value.value) : null;
-  return text !== null && (DELEGATION_STRATEGIES as readonly string[]).includes(text) ? (text as DelegationStrategy) : 'orchestrator';
+  return text !== null && (DELEGATION_STRATEGIES as readonly string[]).includes(text) ? (text as DelegationStrategy) : DELEGATION_STRATEGY_DEFAULT;
 }
 
 export interface LoadOptions {

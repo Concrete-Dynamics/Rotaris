@@ -103,8 +103,8 @@ export type ToolStatus = (typeof TOOL_STATUSES)[number];
 export const PERMISSION_PRESETS = ['restricted', 'ask', 'autonomous'] as const;
 export type PermissionPreset = (typeof PERMISSION_PRESETS)[number];
 export const PRESET_RANK: Readonly<Record<PermissionPreset, number>> = Object.freeze({ restricted: 0, ask: 1, autonomous: 2 });
-/** REQ-TOOLS-046: the shipped default. */
-export const DEFAULT_PRESET: PermissionPreset = 'ask';
+/** REQ-TOOLS-046 with PD-TOOLS-023: the shipped default. */
+export const DEFAULT_PRESET: PermissionPreset = 'autonomous';
 
 /** REQ-TOOLS-046: empty → default, unknown → strictest with `warned: true`. Never raises. */
 export function resolvePreset(name: string | undefined | null): { preset: PermissionPreset; warned: boolean } {

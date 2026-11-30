@@ -137,6 +137,11 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
   > **Narrowed by [`PD-MONITOR-007`](../../product/directives/pd-monitor-007.md#pd-monitor-007), 2026-10-06.** A configured compression
   > model is followed through the session's override, and where the pair it reaches is held out of quota the pass uses the
   > model the agent is itself using, as where none is configured. The defaults and the figures are as stated.
+  > **Narrowed by [`PD-CONFIG-015`](../../product/directives/pd-config-015.md#pd-config-015), 2026-11-30.** A disjoint case from the note above, which
+  > decides *which model* a compressing pass follows; this one decides the *figure* the threshold percentage ships with. Everything else above governs
+  > as written, including this requirement's role as the single source of the capacity: `threshold_percentage` ships **85**, where it fixes 60, and 85
+  > is now the single authoritative default every surface, hint and document names. The accepted range (1..100), the 4 characters per token, the 4
+  > preserved turns, the 120-second timeout and the 265,000-token capacity are unchanged. The pair names each other, as OQ-237 requires.
 
 **REQ-MONITOR-081** — The trigger's token count prefers the real last-prompt token count reported by the model provider; when the history has already been condensed, or no real count is available, the count is estimated from character length at the configured characters-per-token ratio. The chosen threshold and the source of the count must be recorded in diagnostics.
 

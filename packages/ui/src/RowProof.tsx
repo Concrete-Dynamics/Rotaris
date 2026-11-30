@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DEFAULT_CONTEXT_CAPACITY, RUN_AGENT_ID, type AgentRecord, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
+import { COMPRESSION_THRESHOLD_PERCENT_DEFAULT, DEFAULT_CONTEXT_CAPACITY, RUN_AGENT_ID, type AgentRecord, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
 import { PersonaWindow } from './PersonaWindow.js';
 import { WorkspaceView } from './WorkspaceView.js';
 import { RowList, type Acknowledger } from './TranscriptSurface.js';
@@ -309,7 +309,7 @@ export function RowProof({ onOpenLink, onAcknowledge }: RowProofProps) {
       <div className="rows-proof__surface" data-testid="proof-persona">
         <PersonaWindow
           persona="coding-agent" session={session} rows={rows} runLevel={null} declaredTools={['read_file', 'terminal']}
-          selectedAgentId="child-1" onSelectTab={() => undefined} nowIso={at(12)} compressionThresholdPercent={60}
+          selectedAgentId="child-1" onSelectTab={() => undefined} nowIso={at(12)} compressionThresholdPercent={COMPRESSION_THRESHOLD_PERCENT_DEFAULT}
           onSteer={async () => REFUSED} onCancel={async () => REFUSED}
           {...shared}
         />

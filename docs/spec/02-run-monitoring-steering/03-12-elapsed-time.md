@@ -55,6 +55,7 @@ Part 3 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 **REQ-MONITOR-120** — Repeat stall warnings are throttled: the gap between them is the stall timeout, or 30 seconds, whichever is longer. When activity resumes, recovery must be logged and notified.
 
 **REQ-MONITOR-121** — The stall watchdog must never cancel an agent. The hard limit is a separate per-agent timeout (default 1200 seconds) that terminates the agent.
+  > **Narrowed by [`PD-CONFIG-015`](../../product/directives/pd-config-015.md#pd-config-015), 2026-11-30.** The rule above still governs — the watchdog never cancels and the hard limit does. The figure moves: the per-agent timeout defaults to **1500 seconds** (25 minutes), the shipped default of `runtime.child_timeout` (REQ-CONFIG-113).
 
 **REQ-MONITOR-122** — Each stall evaluation (REQ-MONITOR-117) is also an opportunity to inject pending steering, and a host's stall callback may refresh its agent snapshot; neither may block or fail the run.
 

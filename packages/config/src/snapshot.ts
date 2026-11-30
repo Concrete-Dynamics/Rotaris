@@ -5,9 +5,10 @@ import { PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX } from './keys.js';
 import { isPlainMap, type PlainMap } from './merge.js';
 import { capabilityLevelsForEntry } from './project-settings.js';
 import { offeredReasoningLevels } from './sections/models.js';
-import { loadConfiguration, scopeFiles, type LoadedConfiguration } from './load.js';
+import { loadConfiguration, scopeFiles, DELEGATION_STRATEGY_DEFAULT, type LoadedConfiguration } from './load.js';
 import { rolePreferences, slotPreferences } from './preferences.js';
 import { RUNTIME_DEFAULTS } from './sections/runtime.js';
+import { COMPRESSOR_DEFAULTS } from './sections/compressor.js';
 import { DISPLAY_DEFAULTS } from './display-section.js';
 import { CIRCUIT_BREAKER_DEFAULTS } from './circuit-breaker-section.js';
 import { ADVISOR_DEFAULTS } from './sections/advisor.js';
@@ -148,7 +149,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
       review_interval_messages: CIRCUIT_BREAKER_DEFAULTS.review_interval_messages, escalation: CIRCUIT_BREAKER_DEFAULTS.escalation, model: CIRCUIT_BREAKER_DEFAULTS.model,
     },
     advisor: { ...ADVISOR_DEFAULTS },
-    compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], warnings: [],
+    compressorThresholdPercentage: COMPRESSOR_DEFAULTS.threshold_percentage, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', delegationStrategy: DELEGATION_STRATEGY_DEFAULT, moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], warnings: [],
     // The instruction files exist or do not whatever the configuration says, so the inventory stands in a fatal snapshot too.
     instructions: instructionFiles(workspaceRoot, { ...env, globalDir: env.globalDir ?? globalDir }).map((f) => ({ ...f, enabled: true })),
     files: { workspace: files.workspace.agents, global: files.global.agents },

@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and fifty-eight.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and sixty-one.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -69,6 +69,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-CONFIG-012](directives/pd-config-012.md) | the Settings view is Setup and twelve pages in run order, and a page is a ledger: explanations behind a control, origin as a glyph, a setting found by name |
 | [PD-CONFIG-013](directives/pd-config-013.md) | the web search panel writes the provider it is pointed at: `mcp_servers.web_search.url`, that field alone |
 | [PD-CONFIG-014](directives/pd-config-014.md) | an agent changes Rotaris's own configuration through one `configure` tool: typed keys, the scoped per-field writer, authority keys always asked, the file tools closed to `.rotaris/` and `.git/` |
+| [PD-CONFIG-015](directives/pd-config-015.md) | three shipped defaults: 85 % compression, an iteration cap of 35, 25 minutes per agent |
 
 ### EVENTS
 
@@ -161,6 +162,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-ORCH-022](directives/pd-orch-022.md) | a follow-up's first root carries the previous root's conversation |
 | [PD-ORCH-023](directives/pd-orch-023.md) | a session goal: `/goal` sets it, the entry role is held to it, and a check sends the role back while it is unmet |
 | [PD-ORCH-024](directives/pd-orch-024.md) | a project chat on the Overview spawns sessions and reports their ends |
+| [PD-ORCH-025](directives/pd-orch-025.md) | the shipped delegation strategy is `intelligent` |
 
 ### PROVIDER
 
@@ -249,6 +251,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-TOOLS-020](directives/pd-tools-020.md) | level 3 matches blank lines by having no visible character |
 | [PD-TOOLS-021](directives/pd-tools-021.md) | the approval dialog states what a session approval lets through |
 | [PD-TOOLS-022](directives/pd-tools-022.md) | an agent may consult an advisor, a stronger model that reads its conversation and answers |
+| [PD-TOOLS-023](directives/pd-tools-023.md) | the shipped permission mode is `autonomous` |
 
 ### TRACE
 

@@ -6,6 +6,14 @@ export const DELEGATION_STRATEGY_NAMES = ['orchestrator', 'swarm', 'single', 'le
 /** REQ-ORCH-025 with PD-ORCH-019: the override a strategy puts on a run; `orchestrator` puts none. */
 export type DelegationStrategyName = (typeof DELEGATION_STRATEGY_NAMES)[number];
 /**
+ * PD-ORCH-025: the strategy a workspace that states none runs under. It lives here rather than only in
+ * `packages/config`'s loader because the composer's chip and the renderer's own fallback both have to name it and
+ * neither may import `@rotaris/config` (`eslint.config.js`'s boundary matrix: `ui` and `app-renderer` reach
+ * `contracts` and below). The loader's `DELEGATION_STRATEGY_DEFAULT` is this value, so the two cannot drift —
+ * `apps/desktop/scripts/lib/shipped-defaults.test.ts` holds them equal.
+ */
+export const DEFAULT_DELEGATION_STRATEGY: DelegationStrategyName = 'intelligent';
+/**
  * PD-ORCH-019 clause 4: `runtime.max_depth` has three meanings and no more. 1: only the entry role spawns. 2: its children
  * may. 3 or more: no depth limit. The owner's word, 2026-11-24: "1 2 and 3 is unlimited".
  */

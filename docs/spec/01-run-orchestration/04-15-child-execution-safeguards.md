@@ -5,6 +5,7 @@ Part 4 of 8 of [domain 01](../01-run-orchestration.md), which indexes every part
 ### 15. Child Execution Safeguards
 
 - **REQ-ORCH-088** — A hard per-child timeout (default 1200 s) MUST bound each child's execution. On expiry: gracefully pause the child; then, if the role has a configured fallback model not yet attempted for this child, retry once on it; otherwise record the child failed with a timeout issue and a report of the form "Child timed out after <N>s" carrying the last/final response extracted from the transcript.
+  > **Narrowed by [`PD-CONFIG-015`](../../product/directives/pd-config-015.md#pd-config-015), 2026-11-30.** What expiry does is untouched — the pause, the single retry on the fallback model, and the report of that exact form. The figure moves: the shipped default is **1500 s** (25 minutes). The report still parses the limit back from `runtime.child_timeout` (REQ-CONFIG-113), which is expressed in seconds.
 
 > **Extended by [`PD-ORCH-017`](../../product/directives/pd-orch-017.md#pd-orch-017):** delegated children have no fixed model-step cap; this timeout still applies.
 

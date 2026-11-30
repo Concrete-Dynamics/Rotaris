@@ -32,6 +32,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { partsOf } from './record-parts.mjs';
+import { parse as wordToNumber } from './number-words.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const registerPath = join(root, 'docs', 'product', 'directives.md');
@@ -71,44 +72,14 @@ const fail = (message) => problems.push(message);
 
 // ------------------------------------------------------------- number words
 
-const UNITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
-  'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen',
-  'eighteen', 'nineteen'];
-/** @type {Record<string, number>} */
-const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
-
-/**
- * The count is spelled in words, which is the register's own voice and not
- * something this gate is entitled to change — so the gate carries the table
- * instead. One to ninety-nine, hyphenated or spaced; a bare number is taken too,
- * so that a register that ever switches form is not made un-checkable by this file.
- * Since PD-TRACE-001 (2026-10-29, the hundredth entry) a leading "<unit> hundred", optionally followed by
- * "and" and one to ninety-nine, is read as well — "One hundred", "One hundred and four".
- * @param {string} word
- * @returns {number | null}
- */
-function wordToNumber(word) {
-  const w = word.trim().toLowerCase().replace(/\s+/g, ' ');
-  if (/^\d+$/.test(w)) return Number.parseInt(w, 10);
-  const hundreds = /^([a-z]+) hundred(?: and ([a-z]+(?:[-\s][a-z]+)?))?$/.exec(w);
-  if (hundreds !== null) {
-    const h = UNITS.indexOf(hundreds[1] ?? '');
-    if (h < 1 || h > 9) return null;
-    if (hundreds[2] === undefined) return h * 100;
-    const rest = wordToNumber(hundreds[2]);
-    return rest === null || rest >= 100 ? null : h * 100 + rest;
-  }
-  const unit = UNITS.indexOf(w);
-  if (unit > 0) return unit;
-  const compound = /^([a-z]+)[-\s]([a-z]+)$/.exec(w);
-  if (compound !== null) {
-    const tens = TENS[compound[1] ?? ''];
-    const ones = UNITS.indexOf(compound[2] ?? '');
-    if (tens !== undefined && ones > 0 && ones < 10) return tens + ones;
-    return null;
-  }
-  return TENS[w] ?? null;
-}
+// The count is spelled in words, which is the register's own voice and not
+// something this gate is entitled to change — so the gate carried the table.
+// Since PD-TRACE-001 (2026-10-29, the hundredth entry) the words grew a
+// "hundred" form with the register, and the writer that maintains the count
+// (`tools/product-counts.mjs`) needed the same table: two implementations could
+// disagree at a value and leave this gate reading a count the writer never
+// wrote. Both directions are `tools/number-words.mjs` now — imported at the top
+// of this file, as `wordToNumber`.
 
 // ---------------------------------------------------------------- the entries
 

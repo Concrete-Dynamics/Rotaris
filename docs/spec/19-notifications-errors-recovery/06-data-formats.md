@@ -86,7 +86,7 @@ The layered YAML configuration surface, and each key's registered type and defau
 | `runtime.auto_retries_transient` | 1 |
 | `runtime.auto_retries_validation` | 0 |
 | `runtime.child_stall_timeout` | 90 s |
-| `runtime.child_timeout` | 1200 s |
+| `runtime.child_timeout` | 1500 s (PD-CONFIG-015) |
 | `runtime.improvement_collector_timeout` | 60 s |
 | `runtime.llm_response_timeout` | 120 s, minimum 30 s |
 | `runtime.loop_classification_timeout` | 2 s, and never more than the activation budget left |
@@ -116,7 +116,7 @@ Rows are listed alphabetically by behaviour; the order carries no meaning. Every
 | Acknowledgements visible at once, stacked form | 3 | REQ-NOTIFY-016 |
 | Checkpoint listing re-attempt while the channel is busy | cadence per REQ-SHELL-156; the whole re-attempt bounded at 10 s | REQ-SHELL-156 (cadence), REQ-NOTIFY-192 (bound) |
 | Child task, no output produced | 90 s | REQ-NOTIFY-100 |
-| Child task, total run | 1200 s | REQ-NOTIFY-100 |
+| Child task, total run | 1500 s | REQ-NOTIFY-100 (PD-CONFIG-015) |
 | Interrupted verification check, grace before abandonment | 5 s | REQ-NOTIFY-143 |
 | Loop activation cycle, end to end | 2 s | REQ-NOTIFY-106 |
 | Loop classification call | 2 s, bounded by the remaining activation budget | REQ-NOTIFY-100 |

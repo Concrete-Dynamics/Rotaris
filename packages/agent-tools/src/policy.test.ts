@@ -220,7 +220,8 @@ describe('policy (ADR-0017, REQ-TOOLS-011..029, 039..047)', () => {
     expect(ids('autonomous')).toEqual(['starter:deny-recursive-delete', 'starter:deny-privilege-escalation', 'starter:deny-force-push', 'starter:deny-package-publish', 'starter:deny-pipe-to-shell']);
     expect(buildPolicy({ preset: 'autonomous', workspaceRoot: ROOT }).rules.every((r) => r.outcome === 'deny')).toBe(true);
     expect(buildPolicy({ preset: 'bogus', workspaceRoot: ROOT }).presetName).toBe('restricted');
-    expect(buildPolicy({ preset: '', workspaceRoot: ROOT }).presetName).toBe('ask');
+    // PD-TOOLS-023: an empty name is the shipped default, `autonomous`.
+    expect(buildPolicy({ preset: '', workspaceRoot: ROOT }).presetName).toBe('autonomous');
   });
 
   it('REQ-TOOLS-019: the four validity checks', () => {
@@ -352,7 +353,8 @@ describe('policy (ADR-0017, REQ-TOOLS-011..029, 039..047)', () => {
   it('PD-TOOLS-002 (was REQ-TOOLS-048/067/068): mode selection; the requested mode always applies — no downgrade', () => {
     expect(selectRequestedMode({ pin: 'restricted', override: 'autonomous' })).toBe('restricted');
     expect(selectRequestedMode({ pin: 'autonomous', override: 'ask' })).toBe('ask');
-    expect(selectRequestedMode({ runtime: '' })).toBe('ask');
+    // PD-TOOLS-023: a runtime statement that is empty is the shipped default, `autonomous`.
+    expect(selectRequestedMode({ runtime: '' })).toBe('autonomous');
     expect(effectiveMode({ requested: 'autonomous', attended: false, sandboxed: false, allowUnsandboxedAutonomous: false })).toMatchObject({ effective: 'autonomous', downgraded: false, reason: '' });
     expect(effectiveMode({ requested: 'autonomous', attended: true, sandboxed: false, allowUnsandboxedAutonomous: false }).downgraded).toBe(false);
     expect(effectiveMode({ requested: 'autonomous', attended: false, sandboxed: false, allowUnsandboxedAutonomous: true }).downgraded).toBe(false);

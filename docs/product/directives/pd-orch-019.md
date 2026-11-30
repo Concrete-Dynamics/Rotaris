@@ -5,8 +5,10 @@
 ### PD-ORCH-019 — a `lead` strategy: one agent that does the work, delegates when it chooses, and scripts workflows
 
 A third run override, `lead`, MUST be supported beside `swarm` and `single`, written `rotaris.delegation_strategy: lead`
-as the workspace's default and selectable where a run is started. This directive's case is **a run taken under `lead`**,
-and nothing it states reaches a run taken under any other strategy.
+and selectable where a run is started. (This clause read "as the workspace's default" until `PD-ORCH-025` made the shipped
+default `intelligent`: a workspace that states no strategy now takes `intelligent`, and only a workspace that writes `lead`
+takes `lead`. Nothing else about this directive moves, and a file stating `lead` governs exactly as it did.) This
+directive's case is **a run taken under `lead`**, and nothing it states reaches a run taken under any other strategy.
 
 1. **The entry role is the worker and keeps delegation.** Under `lead` the entry role does not act as coordinator, so the
    constraints of REQ-ORCH-029 do not bind it. It MUST be granted the direct-work bundle of REQ-ORCH-016 whatever the

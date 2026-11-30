@@ -185,8 +185,8 @@
  *                 questions the autopsy reader already computes, which is what makes a long run cheap to
  *                 check and hard to fool. It launches with the Per-agent timeout raised to
  *                 `LIVE_RUN_DURESS_CHILD_TIMEOUT_MIN` (default 45 minutes), as a user on a slow reasoning model
- *                 would raise it (OQ-214 reopened and ruled 2026-10-07 under R-072; PD-CONFIG-003); `=20` measures
- *                 the product's default.
+ *                 would raise it (OQ-214 reopened and ruled 2026-10-07 under R-072; PD-CONFIG-003); `=25` measures
+ *                 the product's default, 1500 s since PD-CONFIG-015.
  *                 Since 2026-10-13 (fin42) its launch carries the `pendingLanes` trap of finding D8
  *                 (`lib/lanes-trap.mjs`): a NOTE gives its commits, the nested-update run's high against React's 50, the
  *                 fibers holding the pending work and the components re-rendered, and any `rotaris-lanes-trap:` line.
@@ -264,7 +264,7 @@ import { DURATION_PROBES, runDurationReading, runDurationVerdict } from './lib/r
 import { ensureBundle, runBundleScript } from './lib/code-intelligence-bundle.mjs';
 import { codeIntelligenceStatement } from './lib/code-intelligence-discovery.mjs';
 import { commandsReading, compressionNote, compressionTrigger, overrunReading, silentFailedChildren, trafficCall } from './lib/duress-checks.mjs';
-import { withPersonaKey, withRuntimeKey, withSectionKey } from './lib/runtime-key.mjs';
+import { PRODUCT_CHILD_TIMEOUT_MIN, PRODUCT_CHILD_TIMEOUT_S, withPersonaKey, withRuntimeKey, withSectionKey } from './lib/runtime-key.mjs';
 import { runApprovalsScenario, runAwayScenario, runPlanGateScenario } from './lib/approval-scenarios.mjs';
 import { runCutScenario } from './lib/cut-scenario.mjs';
 import { runCrlfScenario } from './lib/crlf-scenario.mjs';
@@ -413,9 +413,9 @@ const DURESS_FIXTURE = value('duress-fixture', null);
 const DURESS_MS = Number(process.env['LIVE_RUN_DURESS_MS'] ?? 2_400_000);
 /*
  * OQ-214, reopened under its condition (a) and ruled again on 2026-10-07 under the owner's delegation (R-072; finding D2 of the
- * duress run at a68f121): the product's 1200 s ceiling stands, and the relief for long work on a slow reasoning model is
+ * duress run at a68f121): the product's 1500 s ceiling stands, and the relief for long work on a slow reasoning model is
  * PD-CONFIG-003's Per-agent timeout. The duress launch sets it as such a user would, to this many whole minutes (default 45,
- * the figure PD-CONFIG-003's first execution drove through Save), and records the value; `=20` measures the default. A value
+ * the figure PD-CONFIG-003's first execution drove through Save), and records the value; `=25` measures the default. A value
  * outside the control's 1–240 stops the harness here, before any launch spends anything.
  */
 const DURESS_CHILD_TIMEOUT_MIN = Number(process.env['LIVE_RUN_DURESS_CHILD_TIMEOUT_MIN'] ?? 45);
@@ -2993,7 +2993,7 @@ if (wanted.includes('crlf')) await runCrlfScenario(approvalContext());
  * stored summary's first sentence states the limit and never opens "The run failed", and no `child_result` entry of a session
  * that completed relays "The run failed". A child the limit never reached, or an offer the follow-up's root did not take, is a
  * NOTE: the model's pace and its choice, not the product's. The workspace's `agents.yaml` is restored afterwards, so a scenario
- * after this one runs under the product's 1200 s (`lib/cut-off-reading.mjs`).
+ * after this one runs under the product's 1500 s, its shipped default since PD-CONFIG-015 (`lib/cut-off-reading.mjs`).
  */
 const CUTOFF_MIN = Number(process.env['LIVE_RUN_CUTOFF_MIN'] ?? 1);
 if (wanted.includes('cutoff') && !(Number.isInteger(CUTOFF_MIN) && CUTOFF_MIN >= 1 && CUTOFF_MIN <= 240)) {
@@ -3705,8 +3705,8 @@ if (wanted.includes('empty-answer')) {
  *
  * Its children's limit is PD-CONFIG-003's Per-agent timeout at `LIVE_RUN_DURESS_CHILD_TIMEOUT_MIN` (default 45 minutes), written
  * into the workspace's `agents.yaml` as Save stores it for this launch alone and restored after; every other scenario keeps the
- * product's 1200 s. OQ-214's reopening and second ruling (2026-10-07, R-072; finding D2 of the duress run at a68f121, where the
- * 1200 s ceiling cut off a verifier and its continuation each working on its own task): the ceiling stands, and this is the
+ * product's 1500 s, its shipped default since PD-CONFIG-015. OQ-214's reopening and second ruling (2026-10-07, R-072; finding D2 of the duress run at a68f121, where the
+ * 1500 s ceiling cut off a verifier and its continuation each working on its own task): the ceiling stands, and this is the
  * relief its ruling counts on, set as a user on a slow reasoning model would set it. The pack carries `duress/agents.yaml`,
  * `results.json` `scenarios.duress.childTimeoutS`, and a NOTE whenever the value is not the default, so a pass at a raised
  * limit is never read as a pass at the default.
@@ -3783,7 +3783,7 @@ if (wanted.includes('duress')) {
   if (lanes.installed) noted('the long run\'s pendingLanes trap (D8)', `${lanes.last?.commits ?? 0} commits; the nested-update run's high ${lanes.last?.maxRun ?? 0} of React's 50 (holders ${JSON.stringify(lanes.last?.maxRunHolders ?? [])}; re-rendered ${JSON.stringify(lanes.last?.maxRunRendered ?? [])}), the longest synchronous burst ${lanes.last?.maxBurst ?? 0}, ${lanes.last?.updateDepthErrors ?? 0} update-depth errors seen${lanes.lines.length > 0 ? `; its lines: ${lanes.lines.map((l) => JSON.stringify(l)).join(' | ')}` : ''}`);
   // OQ-214 as re-ruled: the run host read the Per-agent timeout this launch wrote (`configuration.ts`'s loaded line).
   check(log.includes(`child_timeout=${DURESS_CHILD_TIMEOUT_S} s`), 'the long run\'s children ran under the Per-agent timeout the harness set', `runtime.child_timeout: ${DURESS_CHILD_TIMEOUT_S} written; the run host's line ${/child_timeout=\d+ s/.exec(log)?.[0] ?? 'is absent'}`);
-  if (DURESS_CHILD_TIMEOUT_S !== 1200) noted('the long run\'s per-agent timeout', `${DURESS_CHILD_TIMEOUT_S} s — PD-CONFIG-003's Per-agent timeout raised as a user on a slow reasoning model would raise it (OQ-214, re-ruled 2026-10-07); LIVE_RUN_DURESS_CHILD_TIMEOUT_MIN=20 measures the product's 1200 s default`);
+  if (DURESS_CHILD_TIMEOUT_MIN !== PRODUCT_CHILD_TIMEOUT_MIN) noted('the long run\'s per-agent timeout', `${DURESS_CHILD_TIMEOUT_S} s — PD-CONFIG-003's Per-agent timeout raised as a user on a slow reasoning model would raise it (OQ-214, re-ruled 2026-10-07); LIVE_RUN_DURESS_CHILD_TIMEOUT_MIN=${PRODUCT_CHILD_TIMEOUT_MIN} measures the product's shipped default of ${PRODUCT_CHILD_TIMEOUT_S} s`);
   const read = readSession();
   /*
    * Where the wait went, from the traffic (each call's interval at the endpoint) and the store (each tool call's), so

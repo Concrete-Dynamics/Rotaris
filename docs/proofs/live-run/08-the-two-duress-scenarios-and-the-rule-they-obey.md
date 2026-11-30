@@ -126,7 +126,8 @@ ceiling, the 30 s landing and "continued once, never chained", and takes the rel
 PD-CONFIG-003's Per-agent timeout, which the harness sets for the duress launch alone as a user on a slow reasoning model
 would, writing `runtime.child_timeout: <min×60>` into the workspace's `agents.yaml` (`lib/runtime-key.mjs`, the stored value
 Save writes) and restoring it after. Whole minutes from 1 to 240, the control's range; anything else stops the harness
-before any launch. `=20` measures the product's default. Every other scenario keeps 1200 s. A pass at a raised limit is
+before any launch. `=25` measures the product's default, 1500 s since
+[`PD-CONFIG-015`](../../product/directives/pd-config-015.md#pd-config-015). Every other scenario keeps that default. A pass at a raised limit is
 never a pass at the default: the NOTE says which it was. With the children's limit raised the run needs more time: on a
 reasoning endpoint like `katalyst` run it with `LIVE_RUN_DURESS_MS=7800000` (130 minutes; at `a68f121` wave three began
 about 1,550 s in, and a 45-minute life cut off, its continuation and both summaries take about 5,700 s more) under a

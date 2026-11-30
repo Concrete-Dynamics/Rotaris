@@ -71,6 +71,12 @@ network-command classification, read-only. Because first match wins, host-scoped
 evaluated before any blanket read-only allowance. `autonomous` carries only the five destructive
 denies — no fetch pair, no network-command rule, no ask rule of any kind, and no path-scoped ask ever.
 
+> **Amended by [`PD-TOOLS-023`](../../product/directives/pd-tools-023.md#pd-tools-023), 2026-11-30.** The sentence
+> above is kept as it was written. It reads `default ask` in one clause, and the shipped default it names is now
+> `autonomous`: the three presets, their total order, the resolution of an unrecognised name and the rank rule this
+> paragraph fixes are all unchanged, and only that one figure moves. The trade it replaces — an unconfigured
+> installation doing the safe thing before a user has read anything — is recorded in the directive, not here.
+
 `REQ-TOOLS-034` makes a non-tokenizable or empty **pattern** a policy-**build-time** error, "so typos
 fail loudly rather than silently matching nothing". `REQ-SANDBOX-004` and `REQ-SANDBOX-016` are the
 opposite for host patterns: wildcard grammar is *not* validated at load, and an invalid stored pattern

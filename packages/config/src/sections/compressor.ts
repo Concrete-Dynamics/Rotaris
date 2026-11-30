@@ -1,3 +1,4 @@
+import { COMPRESSION_THRESHOLD_PERCENT_DEFAULT } from '@rotaris/contracts';
 import { FieldReader, sectionMap, type ProblemSink } from './field.js';
 
 /**
@@ -19,7 +20,7 @@ export interface CompressorSection {
 }
 
 export const COMPRESSOR_DEFAULTS: CompressorSection = {
-  model: 'small_model', timeout_seconds: 120, default_threshold: 265_000, threshold_percentage: 60, chars_per_token: 4, preserve_recent_turns: 4, auto_threshold_ratio: 0.35,
+  model: 'small_model', timeout_seconds: 120, default_threshold: 265_000, threshold_percentage: COMPRESSION_THRESHOLD_PERCENT_DEFAULT, chars_per_token: 4, preserve_recent_turns: 4, auto_threshold_ratio: 0.35,
 };
 export const COMPRESSOR_KEYS = Object.keys(COMPRESSOR_DEFAULTS) as readonly (keyof CompressorSection)[];
 

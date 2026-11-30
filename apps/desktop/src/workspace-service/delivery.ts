@@ -4,7 +4,7 @@ import { asSessionId, err, millis, toIsoUtc, type Clocks, type Millis, type Resu
 import { StoreDal, type ResolvedStore } from '@rotaris/store';
 // Part AP (the names from `ACTION_CLASS` on in the `@rotaris/workspace` import below) — runs from the board, the queue and the source write (spec 08 §Runs Started from the Board, §Delivery Queue, §Editing and Creating Requirements; ADR-0041's second execution).
 import { assertWriterDeclares, createDeliveryReader, createDeliveryWriter, createQueueSettings, createTransitions, reapStaleRuns, type BoardInput, type DeliveryReader, type DeliveryWriter, type ReapResult, type RequirementNow, ACTION_CLASS, appendEpicIndexRow, checkRepositoryForRuns, composeRequirementDocument, createLocation, documentWritable, editRequirementDocument, epicIndexLink, invokeGit, nextIdentifier, probeSourceWritability, provisionUnitWorktree, readOnlySentence, readSourceText, renderBranch, requirementWorktreePath, runPromptFor, scheduleQueue, slugOf, takeOverUnitWorktree, unconfiguredReason, unitIdFor, WAITING_ON_PERSON, writeSourceDocument, type ProvisionArgs, type ProvisionedWorktree, type RepositoryForRuns, type TakeOverArgs } from '@rotaris/workspace';
-import { readSavedConfiguration, commitConfigFields, renderFatal, REQUIREMENTS_DEFAULTS, validateRequirementsPatch, type RequirementsSection } from '@rotaris/config';
+import { readSavedConfiguration, commitConfigFields, renderFatal, statingFileOf, REQUIREMENTS_DEFAULTS, validateRequirementsPatch, type RequirementsSection } from '@rotaris/config';
 import { resolveUserDirs } from '@rotaris/platform';
 import { existsSync, readFileSync, watch, type FSWatcher } from 'node:fs';
 import { createShapeHost, type ShapePass } from './shape.js';
@@ -117,7 +117,18 @@ export function createDeliveryService(deps: DeliveryServiceDeps): DeliveryServic
   const configDir = deps.configDir ?? resolveUserDirs().config;
   const git: RunGitPort = deps.git ?? { checkRepository: (root) => checkRepositoryForRuns(root, { clocks }), provision: (a) => provisionUnitWorktree(a, { clocks }), takeOver: (a) => takeOverUnitWorktree(a, { clocks }) };
   let requirements: RequirementsSection = REQUIREMENTS_DEFAULTS;
+  // The safe reading until a file states otherwise: a workspace whose configuration has not loaded discloses, and
+  // nothing treats it as having opted in to unattended work.
   let permissionMode = 'ask';
+  /**
+   * Whether a scope file STATES `runtime.permission_mode`, as opposed to the value an unconfigured workspace resolves
+   * to. `workspaceUnattended()` needs the difference: since PD-TOOLS-023 `autonomous` is both the shipped default and
+   * the mode a user opts into, so the value alone can no longer tell a workspace nobody configured from one whose
+   * owner chose autonomous. Comparing the value against the mode treated the first as the second, and silently
+   * suppressed the board-run disclosure REQ-TRACE-472 requires of every launch. False until the first load, which is
+   * the safe reading: an unreadable configuration discloses.
+   */
+  let workspaceStatesPermissionMode = false;
   let approvalTimeoutSeconds = 300;
   /**
    * OQ-279 (ruled 2026-10-13 under R-072) read with REQ-CONFIG-478: a fatal load leaves the workspace's configuration
@@ -141,6 +152,11 @@ export function createDeliveryService(deps: DeliveryServiceDeps): DeliveryServic
     configFault = undefined;
     requirements = r.value.requirements;
     permissionMode = r.value.runtime.permission_mode;
+    // Whether the workspace itself STATES a permission mode, which is a different fact from the value it resolves to
+    // (REQ-TRACE-474, PD-TOOLS-023). `statingFileOf` answers null when no scope file states the path at all, which is
+    // the question this asks; the value alone cannot answer it, because `autonomous` is now what an unconfigured
+    // workspace also resolves to.
+    workspaceStatesPermissionMode = statingFileOf('runtime.permission_mode', r.value.files, r.value.raw) !== null;
     approvalTimeoutSeconds = r.value.runtime.approval_timeout_seconds;
     queue.set(requirements.scheduling.mode === 'automatic', requirements.scheduling.max_concurrent_units);
     if (before !== undefined) log('requirements: the configuration loads again; the queue starts from it');
@@ -156,7 +172,13 @@ export function createDeliveryService(deps: DeliveryServiceDeps): DeliveryServic
   interface Launch { readonly unit: string; readonly disclosure: DisclosureState | 'undisclosed'; readonly instructions?: string; readonly worktree?: ProvisionedWorktree; readonly action: BoardAction }
   const launches = new Map<ReqId, Launch>();
   const recordOf = (id: ReqId): RequirementRecord | undefined => parse?.records.find((x) => x.id === id);
-  const workspaceUnattended = (): boolean => permissionMode === 'autonomous';
+  /**
+   * REQ-TRACE-474's "the workspace already opted in to unattended work". Opting in is an act a scope file performs —
+   * it states a mode and that mode is `autonomous` — and not a value the workspace merely resolves to, which since
+   * PD-TOOLS-023 is `autonomous` for every workspace that states nothing. Reading it off the value alone would let the
+   * shipped default stand in for a user's decision and suppress the disclosure REQ-TRACE-472 requires.
+   */
+  const workspaceUnattended = (): boolean => workspaceStatesPermissionMode && permissionMode === 'autonomous';
   /**
    * What main's two preferences and the launch's own acceptance (`accepted`, held in main's memory) make of a launch
    * nobody disclosed (REQ-TRACE-472): only main holds them, and it stamps

@@ -1,5 +1,19 @@
 // @ts-nocheck — a typecheck exception (tools/typecheck-exceptions.json, R-091): its types are owed, and the list only shrinks.
 /**
+ * The product's shipped Per-agent timeout (`runtime.child_timeout`, REQ-CONFIG-113): **1500 s — 25 whole minutes — since
+ * [`PD-CONFIG-015`](../../../../docs/product/directives/pd-config-015.md#pd-config-015)**, where it was 1200 s.
+ *
+ * A live-run launch that raises this control needs to know what it is raising it *from*. The duress NOTE and the
+ * `LIVE_RUN_DURESS_CHILD_TIMEOUT_MIN` documentation both say "`=N` measures the product's default", and both read the
+ * figure from here: a second copy typed into `live-run.mjs` read 1200 s after the default moved and would have called
+ * the product's own new default a raised limit — the pack's `childTimeoutS` would then disagree with its own NOTE.
+ * `shipped-defaults.test.ts` in this directory holds this pair against `RUNTIME_DEFAULTS` from `@rotaris/config`, so the
+ * harness figure cannot drift from the product's again without failing the gate.
+ */
+export const PRODUCT_CHILD_TIMEOUT_S = 1500;
+export const PRODUCT_CHILD_TIMEOUT_MIN = PRODUCT_CHILD_TIMEOUT_S / 60;
+
+/**
  * One `runtime:` key of a workspace's `.rotaris/agents.yaml`, written as the harness needs it for one launch — the stored
  * value Settings' Save writes (PD-CONFIG-003), so a launch reads it as a user who raised the control would have it.
  *

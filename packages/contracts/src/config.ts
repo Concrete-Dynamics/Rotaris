@@ -206,6 +206,18 @@ export type SkillsConfigView = z.infer<typeof SkillsConfigViewSchema>;
 export const SKILLS_CONFIG_DEFAULT: SkillsConfigView = Object.freeze({ enabled: true, overrides: {}, invocation_overrides: {} });
 
 /**
+ * PD-CONFIG-015 clause 1: the auto-compression trigger an unconfigured workspace ships with — 85 %, where
+ * REQ-CONFIG-132 fixed 60. It is a shipped *default* only: any file stating `compressor.threshold_percentage`
+ * keeps governing, and this figure is what a surface shows and what the renderer falls back to before the
+ * configuration has been read.
+ *
+ * It lives here rather than only in `packages/config`'s `COMPRESSOR_DEFAULTS` because three surfaces draw it and
+ * none of them may import `@rotaris/config` (`eslint.config.js`'s boundary matrix). `shipped-defaults.test.ts`
+ * holds this constant equal to `COMPRESSOR_DEFAULTS.threshold_percentage`, so the two cannot drift.
+ */
+export const COMPRESSION_THRESHOLD_PERCENT_DEFAULT = 85;
+
+/**
  * PD-WORKSPACE-002: the `instructions:` section as the layered load resolves it. The map is keyed by the
  * instruction file's stable identity (`workspace:AGENTS.md`, `global:CLAUDE.md`, …) and holds only the
  * files some layer states a policy for — absent means `on`, which is what keeps the sparse write

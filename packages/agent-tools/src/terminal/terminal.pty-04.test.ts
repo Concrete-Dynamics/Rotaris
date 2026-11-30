@@ -5,6 +5,23 @@ import { nodePtyFactory, TerminalManager, terminalTool, TERMINAL_DEFAULTS } from
 import { shell, SH, clocks, root, ctx, diag, output, args, disposeTerminalFixture } from './terminal.test-support.js';
 
 /**
+ * The environment this case's session is built from: the host's, with the four keys the product overrides at spawn
+ * removed (`NO_PAGER`, `TERM`, `PSModuleAnalysisCachePath`; `foreground.ts`'s spawn). It matters here and nowhere else
+ * in the suite because this is the only case whose commands leave the shell at its **spawn** state — no `cd`, no
+ * `export` of its own — and the product restores by *differencing* the snapshot against this environment
+ * (`restoreCommand`). Where the host already carries `PAGER=cat` and `GIT_PAGER=cat`, as this one does, the snapshot
+ * and this environment agree, there is genuinely nothing to re-apply, and the product truthfully says "There was no
+ * earlier shell state to restore" — which the case's own `were restored` assertion then reads as a failure. Dropping
+ * the keys here leaves the product's spawn environment identical (it re-adds all four) while guaranteeing the snapshot
+ * holds something to restore, on every host. `docs/defects/a-terminal-restore-case-reads-the-hosts-own-environment.md`.
+ */
+const hostEnv = (): Record<string, string> => {
+  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => typeof e[1] === 'string'));
+  for (const key of ['PAGER', 'GIT_PAGER', 'TERM', 'PSModuleAnalysisCachePath']) delete env[key];
+  return env;
+};
+
+/**
  * Part 4 of 14 of the real-PTY cases of `terminal.test.ts`, which were one describe in that file. They are spread over
  * files so that the real-process project can run them side by side on a host with cores to spare (`vitest.config.ts`,
  * `REAL_PROCESS_WORKERS`); each file has a manager, a shell session and a scratch root of its own, from
@@ -15,7 +32,7 @@ afterAll(disposeTerminalFixture);
 describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020, REQ-TOOLS-097..104, 179, 187)', () => {
   it('PD-TOOLS-001 (OQ-134): a reset restores the snapshot of the last command the product saw complete, so a soft-paused command that completed unseen is not in it', async () => {
     // A session of its own, so no other case's snapshot or paused command stands in it.
-    const m = new TerminalManager({ factory: await nodePtyFactory(), backend: shell!, clocks, config: { ...TERMINAL_DEFAULTS, noOutputWindowMs: 1_500 }, env: Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => typeof e[1] === 'string')), warn: () => undefined });
+    const m = new TerminalManager({ factory: await nodePtyFactory(), backend: shell!, clocks, config: { ...TERMINAL_DEFAULTS, noOutputWindowMs: 1_500 }, env: hostEnv(), warn: () => undefined });
     const t = terminalTool(m, { ...TERMINAL_DEFAULTS, noOutputWindowMs: 1_500 });
     // The variable's command also writes the variable's value to this file, so the case can see, from outside the
     // terminal, that the shell ran it and held the variable — before the reset, which is what OQ-134 is about.

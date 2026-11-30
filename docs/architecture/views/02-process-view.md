@@ -63,10 +63,10 @@ flowchart LR
   RPE --> P
   RT --> P
   P -- "CHANNEL.command<br/>CommandRequest / CommandOutcome" --> M
-  M -- "transcript:increment · session:snapshot<br/>terminal:frames · notice:current<br/>acknowledgement:publish · library:changed<br/>requirements:changed · improvement:activity<br/>initialization:state · reauth:prompt<br/>theme:changed · config:changed<br/>display:changed · project-init:open<br/>session:focus · update:state" --> P
+  M -- "transcript:increment · session:snapshot<br/>terminal:frames · notice:current<br/>acknowledgement:publish · library:changed<br/>requirements:changed · improvement:activity<br/>initialization:state · reauth:prompt<br/>theme:changed · config:changed<br/>display:changed · project-init:open<br/>session:focus · update:state<br/>project-chat:changed" --> P
   M -- "RunHostRequest → ProcessReply<br/>ProcessEvent ←<br/>credentials.lease ask ← · credentials.leased →" --> RHst
   M -- "WorkspaceServiceRequest → ProcessReply<br/>ServiceAsk ← (forwarded to the run host)" --> WS
-  M -- "InboundListenerRequest → InboundListenerReply<br/>inbound.startRun / inbound.runStatus ask ← (answered here)" --> IL
+  M -- "InboundListenerRequest → InboundListenerReply<br/>inbound.startRun / inbound.runStatus<br/>inbound.chatPost / inbound.chatRead ask ← (answered here)" --> IL
   RHst --> DB
   WS --> DB
   RHst -- "loadConfiguration per run start" --> FILES

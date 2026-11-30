@@ -4,7 +4,7 @@ import type { InboundToolName } from './inbound.js';
 /**
  * THE INBOUND LEDGER — every way the desktop reaches the product, and what the inbound surface does about it (R-135).
  *
- * The inbound surface is closed on purpose (REQ-MCP-123/124/130): it serves two tools, and a start carries a prompt
+ * The inbound surface is closed on purpose (REQ-MCP-123/124/130): it serves four tools (two of the run, two of the project chat), and a start carries a prompt
  * alone. A closed surface drifts silently: a feature lands on the desktop, nobody asks whether an external agent should
  * reach it, and the surface falls behind with no record that the question was ever put. This module is that record.
  *
@@ -76,6 +76,8 @@ export const INBOUND_FAMILY_LEDGER = {
   authRecovery: withheld('REQ-MCP-130', NO_CAPABILITY),
   dictation: withheld('REQ-MCP-130', NO_CAPABILITY),
   mcp: withheld('REQ-MCP-130', NO_CAPABILITY),
+  // PD-ORCH-024 clause 7: the chat's two commands are its two tools, `projectChat.post` and `projectChat.read`.
+  projectChat: { disposition: 'served', via: 'rotaris_project_chat_post' },
   approval: withheld('REQ-MCP-125', A_PERSON_ANSWERS),
   pause: withheld('REQ-MCP-125', A_PERSON_ANSWERS),
 } as const satisfies Record<Exclude<CommandFamily, 'session'>, InboundDisposition>;

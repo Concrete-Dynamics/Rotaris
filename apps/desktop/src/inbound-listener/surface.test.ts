@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { request as httpRequest } from 'node:http';
 import { InboundToken } from './guards.js';
-import { callInboundTool, createInboundSurface, INBOUND_SERVER_INFO, statusText } from './surface.js';
+import { callInboundTool, createInboundSurface, INBOUND_SERVER_INFO, projectChatText, statusText } from './surface.js';
 import { createInboundListener } from './transport.js';
 import { GOAL_MAX, type InboundAskHandler } from '@rotaris/contracts';
 
@@ -15,11 +15,12 @@ import { GOAL_MAX, type InboundAskHandler } from '@rotaris/contracts';
  */
 
 /** A stand-in for main: the two asks answered with fixed values, so the surface's own behaviour is what is measured. */
-const askHandler = (over: Partial<Record<'start' | 'status', unknown>> = {}): { readonly ask: InboundAskHandler; readonly calls: unknown[] } => {
+const askHandler = (over: Partial<Record<'start' | 'status' | 'chat', unknown>> = {}): { readonly ask: InboundAskHandler; readonly calls: unknown[] } => {
   const calls: unknown[] = [];
   const ask: InboundAskHandler = async (a) => {
     calls.push(a);
     if (a.kind === 'inbound.startRun') return (over.start ?? { kind: 'inbound.runStarted', run: `inr_${'a'.repeat(32)}`, sessionId: 'S-1' }) as never;
+    if (a.kind !== 'inbound.runStatus') return (over.chat ?? { kind: 'inbound.projectChat', state: { entries: [] } }) as never;
     return (over.status ?? { kind: 'inbound.runStatus', status: { run: a.run, sessionId: 'S-1', state: 'running', stopReason: null } }) as never;
   };
   return { ask, calls };
@@ -144,7 +145,7 @@ describe('REQ-MCP-123: exactly two tools, no third', () => {
     const text = await list.text();
     const parsed = JSON.parse(text.includes('data:') ? text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('') : text) as { result?: { tools?: { name: string }[] } };
     const names = (parsed.result?.tools ?? []).map((t) => t.name).sort();
-    expect(names).toEqual(['rotaris_run_status', 'rotaris_start_run']);
+    expect(names).toEqual(['rotaris_project_chat_post', 'rotaris_project_chat_read', 'rotaris_run_status', 'rotaris_start_run']);
     await surface.close();
     expect(INBOUND_SERVER_INFO.name).toBe('rotaris');
   });
@@ -264,5 +265,41 @@ describe('REQ-MCP-123/130: the status tool answers a handle, in the product’s 
     expect(text).toContain('it stopped');
     // A run still busy has not stopped, however recently the session last did.
     expect(statusText({ run: `inr_${'a'.repeat(32)}`, sessionId: 'S-1', state: 'running', stopReason: null })).toContain('the run has not stopped');
+  });
+});
+
+describe('PD-ORCH-024 clause 7: the project chat tools', () => {
+  const entry = (over: Record<string, unknown>) => ({ seq: 1, at: '2026-11-29T00:00:00.000Z', kind: 'ask', text: '', askSeq: null, sessionId: null, title: null, spawnState: null, status: null, stopReason: null, cost: null, ...over });
+  const state = { entries: [entry({ text: 'add a dark mode' }), entry({ seq: 2, kind: 'spawn', text: 'add a dark mode', askSeq: 1, title: 'Dark mode', spawnState: 'started', sessionId: 'S-9' }), entry({ seq: 3, kind: 'report', text: 'Done.', title: 'Dark mode', sessionId: 'S-9', status: 'completed', stopReason: 'tasks_complete', cost: '$0.10' })] };
+
+  it('posts the text as one ask and answers the ledger, structured and as text', async () => {
+    const { ask, calls } = askHandler({ chat: { kind: 'inbound.projectChat', state } });
+    const r = await callInboundTool(ask, 'rotaris_project_chat_post', { text: 'add a dark mode' });
+    expect(calls).toEqual([{ kind: 'inbound.chatPost', text: 'add a dark mode' }]);
+    expect(r.isError).toBe(false);
+    expect(r.structured).toEqual({ entries: state.entries });
+    expect(r.text).toContain('#2 session "Dark mode" started (S-9)');
+    expect(r.text).toContain('#3 report "Dark mode" completed, tasks_complete (S-9): Done.');
+  });
+  it('refuses a post with no text or with a field a caller may not set, and asks main nothing', async () => {
+    const { ask, calls } = askHandler();
+    expect((await callInboundTool(ask, 'rotaris_project_chat_post', {})).isError).toBe(true);
+    expect((await callInboundTool(ask, 'rotaris_project_chat_post', { text: 'x', workspaceId: 'w' })).isError).toBe(true);
+    expect((await callInboundTool(ask, 'rotaris_project_chat_read', { sessionId: 's' })).isError).toBe(true);
+    expect(calls).toEqual([]);
+  });
+  it('reads with no argument, and a refusal is told in main\'s words', async () => {
+    const read = askHandler();
+    expect((await callInboundTool(read.ask, 'rotaris_project_chat_read', undefined)).text).toBe('The project chat holds no entry yet.');
+    expect(read.calls).toEqual([{ kind: 'inbound.chatRead' }]);
+    const refused = askHandler({ chat: { kind: 'refused', code: 'inbound.no-workspace', headline: 'No workspace is open', detail: 'Open one.' } });
+    expect(await callInboundTool(refused.ask, 'rotaris_project_chat_read', {})).toEqual({ isError: true, text: 'No workspace is open: Open one.' });
+  });
+  it('keeps the text form to the newest entries and says how many it left to the structured content', () => {
+    const many = { entries: Array.from({ length: 45 }, (_, i) => entry({ seq: i + 1, text: `ask ${i + 1}` })) } as never;
+    const lines = projectChatText(many).split('\n');
+    expect(lines[0]).toBe('(5 older entries are in the structured content)');
+    expect(lines).toHaveLength(41);
+    expect(lines.at(-1)).toBe('#45 ask: ask 45');
   });
 });

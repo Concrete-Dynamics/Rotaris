@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
 import { nodeClocks, canonicalPath } from '@rotaris/platform';
-import { type InboundAskHandler, type InboundListenerAsk, type InboundListenerReply, type InboundStartRunAnswer, type InboundRunStatusAnswer, type ProcessEvent, type ProcessReply, type RunHostRequest, type SessionSnapshot, type WorkspaceServiceRequest } from '@rotaris/contracts';
+import { inboundAskRouter } from './inbound-project-chat.js';
+import { type InboundAnswer, type InboundAskHandler, type InboundListenerAsk, type InboundListenerReply, type ProcessEvent, type ProcessReply, type RunHostRequest, type SessionSnapshot, type WorkspaceServiceRequest } from '@rotaris/contracts';
 import { InboundListenerLink, portOfChild } from './inbound-exposure.js';
 import { createInboundCoordinator, InboundSurfaceRuns } from './inbound-runs.js';
 import { createInboundStatusReader, stoppedSession } from './inbound-status.js';
@@ -93,7 +94,7 @@ function wired(): {
   /** Drive the run host's `publish.snapshot`, as `index.ts` wires it (BLOCKER C/D). */
   readonly emitSnapshot: (sessionId: string, executionStatus: string, stopReason: string | null) => void;
   /** Post a raw ask on the real channel and read the answer correlated to its number (drives a malformed ask). */
-  readonly askRaw: (envelope: unknown, ask: number) => Promise<InboundStartRunAnswer | InboundRunStatusAnswer>;
+  readonly askRaw: (envelope: unknown, ask: number) => Promise<InboundAnswer>;
   /** What `session.list` answers, keyed by session id. */
   readonly listings: Map<string, { status: string; awaitingInput: boolean }>;
 } {
@@ -124,12 +125,12 @@ function wired(): {
   });
 
   const link = new InboundListenerLink(portOfChild(child as never), nodeClocks().timers, () => undefined);
-  link.onAsk(coordinator.ask);
+  link.onAsk(inboundAskRouter(coordinator.ask, async () => ({ kind: 'inbound.projectChat', state: { entries: [] } })));
 
   // The listener's own pump, exactly as `inbound-listener/index.ts` builds it: an ask is posted as `{ ask, request }`,
   // and the answer arrives as `{ ask, answer }`.
   const token = new InboundToken();
-  const pending = new Map<number, (a: InboundStartRunAnswer | InboundRunStatusAnswer) => void>();
+  const pending = new Map<number, (a: InboundAnswer) => void>();
   let nextAsk = 1;
   const mainAsk: InboundAskHandler = (request: InboundListenerAsk) => {
     const n = nextAsk++;

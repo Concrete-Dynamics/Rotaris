@@ -1,14 +1,15 @@
-import { SKILLS_DISABLED_MESSAGE, type ImprovementArtifactRecord, type ProcessReply, type RunHostRequest } from '@rotaris/contracts';
+import { PROJECT_CHAT_ENTRY_CAP, SKILLS_DISABLED_MESSAGE, type ImprovementArtifactRecord, type ProcessReply, type RunHostRequest } from '@rotaris/contracts';
 import { asSessionId, millis, sessionContentInLog, toIsoUtc, type WorkspaceId } from '@rotaris/kernel';
 import { openStore, StoreDal, forgetSpelling } from '@rotaris/store';
-import { ADOPTION_ROLE, analyzeImprovement, captureRetrospectiveJob, CATALOGUE, interpretAdoption, relativeTime, surveyStep, timelineId, workspaceUsage } from '@rotaris/engine';
+import { ADOPTION_ROLE, analyzeImprovement, captureRetrospectiveJob, CATALOGUE, interpretAdoption, projectChatFallbackRouting as fallbackRoutingOf, relativeTime, routeProjectAsk, surveyStep, timelineId, workspaceUsage, type ProjectChatRouting } from '@rotaris/engine';
 import { renderUnavailability } from '@rotaris/agent-tools';
 import { clearHooksDecision, decideHooks, hooksSummaryFor, setHookToggle } from './hooks.js';
 import { REFS_ASK_BOUND } from './checkpoints.js';
 import { configurationForExecutionRoot, type McpHost } from './mcp.js';
 import { deleteSession, exportRecords, exportTrajectories, repairSessions, sessionFiles } from './session-actions.js';
 import { CHECKPOINTS_DEFAULTS, liveStateProblems, type LiveState } from '@rotaris/config';
-import { improvementCollectorOf, modelRefOf, retrospectiveOf, thinkingOf } from './configuration.js';
+import { classifierSlotsOf, improvementCollectorOf, modelRefOf, retrospectiveOf, thinkingOf } from './configuration.js';
+import { entriesOfRouting, routeInputOf, rowOfInput, stateOfRows } from './project-chat.js'; // PD-ORCH-024
 import { launchSession } from './launch.js';
 import { SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, SKILLS_STILL_DISCOVERING } from '@rotaris/contracts'; // OQ-386 point 1
 import { SKILLS_CONFIGURATION_UNLOADED, SkillsUnloaded, writeSkillListing, writeSkillLoadMarker, type SkillHost, type SkillsWaiter } from './skills.js'; // REQ-CHAT-162, OQ-279, PD-CHAT-016
@@ -78,6 +79,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
     endClaudeCli,
     continuationLeaseForSession,
     retrospectiveSetup,
+    rungMemory,
     configuredFor,
     reloadConfiguration,
     sessions,
@@ -631,6 +633,56 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
         return { kind: 'prompts.taken', text, state: asState(dal.readPrompts()) };
       } catch (cause) {
         return { kind: 'refused', code: 'prompts.write', headline: 'Could not save prompt history', detail: String(cause) };
+      }
+    }
+    /*
+     * PD-ORCH-024 (R-137) — the project chat's ledger. This case is the boundary and nothing else: the rules about an
+     * entry are the DAL's (the cap, a spawn leaving `queued` once), what the coordinator is told and what a routing is
+     * recorded as are `project-chat.ts`'s, and the routing itself is the engine's one bounded request (`routeProjectAsk`).
+     */
+    case 'projectChat.read':
+    case 'projectChat.append':
+    case 'projectChat.settle':
+    case 'projectChat.route': {
+      const s = stores.get(req.workspaceId);
+      if (!s?.dal) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
+      const dal = s.dal;
+      const now = (): string => toIsoUtc(clocks.wall.instant());
+      const state = () => stateOfRows(dal.readProjectChat(PROJECT_CHAT_ENTRY_CAP));
+      try {
+        if (req.kind === 'projectChat.read') return { kind: 'projectChat.state', state: state() };
+        if (req.kind === 'projectChat.append') {
+          const appended = dal.appendProjectChat(req.entries.map(rowOfInput), now(), PROJECT_CHAT_ENTRY_CAP);
+          return { kind: 'projectChat.state', state: state(), appended };
+        }
+        if (req.kind === 'projectChat.settle') {
+          // Clause 4: one queued spawn leaves `queued` once; a second settle of the same entry writes nothing and says so.
+          if (!dal.settleProjectChatSpawn(req.seq, req.spawnState, req.spawnState === 'started' ? req.sessionId ?? null : null)) return { kind: 'projectChat.unsettled', seq: req.seq };
+          return { kind: 'projectChat.state', state: state() };
+        }
+        // Clause 2: the routing. The configuration is loaded and leased afresh, as a retrospective's is, since no run carries
+        // it; where it cannot be, the ask is carried out under the fallback and the ledger says why. It never fails the ask.
+        const before = state();
+        const leasedRun = await retrospectiveSetup(req.workspaceRoot).catch((cause: unknown) => ({ kind: 'unconfigured' as const, reason: cause instanceof Error ? cause.message : String(cause) }));
+        let routing: ProjectChatRouting;
+        if (leasedRun.kind !== 'configured') {
+          const why = leasedRun.kind === 'unconfigured' ? 'the workspace configuration could not be loaded' : leasedRun.kind === 'no-model' ? 'no model is configured' : 'the credentials could not be leased';
+          routing = { actions: fallbackRoutingOf(req.text), model: null, fallback: why };
+        } else {
+          const run = leasedRun.setup;
+          routing = await routeProjectAsk(routeInputOf(before.entries, req.askSeq, req.text, sessions.list(dal, s.root)), classifierSlotsOf(run.cfg, run.scripted, leasedRun.bearers, (m) => log(m, 'warn')), {
+            backend: run.model.backend, timers: clocks.timers, credentialFor: run.model.config.credentialFor, modelTimeoutMs: run.model.config.modelTimeoutMs, memory: rungMemory, warn: (m) => log(m, 'warn'),
+          }, new AbortController().signal);
+        }
+        // PD-STARTUP-011 / REQ-STARTUP-134: what was routed is session content — its shape, never its words.
+        log(`project chat: ask ${req.askSeq} routed ${routing.fallback === null ? `on ${routing.model ?? 'a model'}` : `under the fallback (${routing.fallback})`}: ${routing.actions.filter((a) => a.action === 'spawn').length} spawn(s), ${routing.actions.filter((a) => a.action === 'reply').length} reply`);
+        // The waiting set is read again here, after the model call: a spawn settled meanwhile is not counted against the queue.
+        const queuedNow = dal.readProjectChat(PROJECT_CHAT_ENTRY_CAP).filter((r) => r.kind === 'spawn' && r.spawn_state === 'queued').length;
+        const recorded = entriesOfRouting(req.askSeq, routing, queuedNow);
+        if (recorded.length > 0) dal.appendProjectChat(recorded, now(), PROJECT_CHAT_ENTRY_CAP);
+        return { kind: 'projectChat.state', state: state(), routed: { model: routing.model, fallback: routing.fallback } };
+      } catch (cause) {
+        return { kind: 'refused', code: 'project-chat.store', headline: 'The project chat could not be read or written', detail: String(cause) };
       }
     }
     // Part Y — the Library's Artifacts tab (REQ-LIBRARY-108/131..136). The store and the session's files are this

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   INBOUND_FORBIDDEN_FIELDS, INBOUND_HOST_CREDENTIAL_LEASE_MS, INBOUND_LISTENER_ASK_BOUND_MS, INBOUND_START_BOUND_MS, INBOUND_TOOL_NAMES, InboundExposureSchema,
-  InboundRunHandleSchema, InboundRunStatusInputSchema, InboundRunStatusSchema, InboundStartRunInputSchema, isInboundToolName,
+  InboundRunHandleSchema, InboundRunStatusInputSchema, InboundRunStatusSchema, InboundStartRunInputSchema, isInboundToolName, InboundProjectChatPostInputSchema, InboundProjectChatReadInputSchema,
 } from './inbound.js';
-import { InboundAnswerEnvelopeSchema, InboundListenerEnvelopeSchema, InboundListenerRequestSchema } from './inbound-protocol.js';
+import { InboundAnswerEnvelopeSchema, InboundListenerAskSchema, InboundListenerEnvelopeSchema, InboundListenerRequestSchema } from './inbound-protocol.js';
+import { PROJECT_CHAT_ASK_MAX } from './project-chat.js';
 
 /**
  * ADR-0067 / REQ-MCP-119..130: the inbound surface's contract — exactly two tools, a start input with NO authority
@@ -21,9 +22,10 @@ describe('REQ-MCP-123/126 (BLOCKER 1, 2026-11-25): the two bounds are ONE chain,
   });
 });
 
-describe('REQ-MCP-123: exactly two tools', () => {
-  it('names the two accepted tools and no third', () => {
-    expect([...INBOUND_TOOL_NAMES]).toEqual(['rotaris_start_run', 'rotaris_run_status']);
+describe('REQ-MCP-123 as PD-ORCH-024 clause 7 extends it: a closed set of four tools', () => {
+  it('names the four accepted tools and no fifth', () => {
+    expect([...INBOUND_TOOL_NAMES]).toEqual(['rotaris_start_run', 'rotaris_run_status', 'rotaris_project_chat_post', 'rotaris_project_chat_read']);
+    expect(isInboundToolName('rotaris_project_chat_post')).toBe(true);
     expect(isInboundToolName('rotaris_start_run')).toBe(true);
     expect(isInboundToolName('rotaris_run_status')).toBe(true);
     expect(isInboundToolName('rotaris_list_files')).toBe(false);
@@ -103,5 +105,23 @@ describe('REQ-MCP-127: the listener’s wire', () => {
   it('an answer envelope is correlated to the ask it answers', () => {
     expect(InboundAnswerEnvelopeSchema.safeParse({ ask: 3, answer: { kind: 'refused', code: 'x', headline: 'y' } }).success).toBe(true);
     expect(InboundAnswerEnvelopeSchema.safeParse({ ask: 3 }).success).toBe(false);
+  });
+});
+
+describe('PD-ORCH-024 clause 7: the project chat tools take the ask alone', () => {
+  it('accepts text within the chat\'s own bound and refuses blank text, text past it and every forbidden field', () => {
+    expect(InboundProjectChatPostInputSchema.safeParse({ text: 'add a dark mode' }).success).toBe(true);
+    expect(InboundProjectChatPostInputSchema.safeParse({ text: '   ' }).success).toBe(false);
+    expect(InboundProjectChatPostInputSchema.safeParse({ text: 'x'.repeat(PROJECT_CHAT_ASK_MAX + 1) }).success).toBe(false);
+    for (const field of INBOUND_FORBIDDEN_FIELDS) expect(InboundProjectChatPostInputSchema.safeParse({ text: 'x', [field]: 'y' }).success, field).toBe(false);
+  });
+  it('reads with no argument and refuses any', () => {
+    expect(InboundProjectChatReadInputSchema.safeParse({}).success).toBe(true);
+    expect(InboundProjectChatReadInputSchema.safeParse({ workspaceId: 'w' }).success).toBe(false);
+  });
+  it('carries both asks and the ledger answer across the listener boundary', () => {
+    expect(InboundListenerAskSchema.safeParse({ kind: 'inbound.chatPost', text: 'x' }).success).toBe(true);
+    expect(InboundListenerAskSchema.safeParse({ kind: 'inbound.chatRead' }).success).toBe(true);
+    expect(InboundAnswerEnvelopeSchema.safeParse({ ask: 1, answer: { kind: 'inbound.projectChat', state: { entries: [] } } }).success).toBe(true);
   });
 });

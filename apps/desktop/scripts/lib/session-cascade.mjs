@@ -13,14 +13,16 @@
  * - every table whose foreign key names `sessions` names it FROM its `session_id` column, TO the session id, with
  *   `ON DELETE CASCADE` — otherwise the one DELETE is refused, or leaves the rows behind;
  * - every other table carrying a `session_id` column is a deliberate fact about a session that outlives it, and there
- *   is exactly one: `delivery_runs` (REQ-TRACE-476; ADR-0041's first execution, ruled 2026-09-09).
+ *   are exactly two: `delivery_runs` (REQ-TRACE-476; ADR-0041's first execution, ruled 2026-09-09) and
+ *   `project_chat_entries` (PD-ORCH-024 clause 5: the chat's ledger says which session an ask became and how it ended,
+ *   and keeps saying so after that session is deleted).
  *
  * A table a later migration adds under either shape passes; a table that carries a `session_id` under neither fails,
  * naming itself.
  */
 
-/** The tables whose `session_id` names a session as a fact about a record that outlives it (REQ-TRACE-476). */
-export const SESSION_FACT_TABLES = Object.freeze(['delivery_runs']);
+/** The tables whose `session_id` names a session as a fact about a record that outlives it (REQ-TRACE-476; PD-ORCH-024 clause 5). */
+export const SESSION_FACT_TABLES = Object.freeze(['delivery_runs', 'project_chat_entries']);
 
 const TABLES_WITH_SESSION_ID = "SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'session_id')";
 const TABLES_REFERENCING_SESSIONS = "SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND EXISTS (SELECT 1 FROM pragma_foreign_key_list(m.name) WHERE \"table\" = 'sessions')";
@@ -51,8 +53,8 @@ export function sessionCascade(db) {
     if (!SESSION_FACT_TABLES.includes(table)) problems.push(`${table} carries session_id with no reference to sessions and is not a deliberate fact table (${SESSION_FACT_TABLES.join(', ')}), so a session delete leaves its rows`);
   }
   for (const table of SESSION_FACT_TABLES) {
-    if (cascaded.includes(table)) problems.push(`${table} references sessions, so a session delete takes the record REQ-TRACE-476 keeps`);
-    else if (!tables.includes(table)) problems.push(`${table}, the fact table REQ-TRACE-476 keeps, carries no session_id`);
+    if (cascaded.includes(table)) problems.push(`${table} references sessions, so a session delete takes a record that outlives its session`);
+    else if (!tables.includes(table)) problems.push(`${table}, a fact table that outlives its session, carries no session_id`);
   }
   return { tables, cascaded, facts, problems };
 }

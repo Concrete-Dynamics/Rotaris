@@ -53,6 +53,8 @@ export interface SessionRow {
   readonly pending_questions: string;
   /** v38 — PD-ORCH-021 clause 1: the money-slider stop the session holds of its own; NULL follows the default. */
   readonly money_stop: string | null;
+  /** v39 — PD-ORCH-023 clause 1: the session goal set with `/goal`; NULL where none is set. */
+  readonly goal: string | null;
   // v6 — REQ-ORCH-084/087: the message limit in force and the count reached while paused at it.
   readonly message_limit: number | null;
   readonly paused_at_count: number | null;
@@ -692,6 +694,8 @@ export class StoreDal {
         VALUES (@session_id, @task_id, @canonical_name, @given_name, @persona, @state, @parent_id, @depth, @iteration, @model_key, @category, @background, @task, @depends_on, @inherited_context, @granted_tools, @granted_mcp, @todo, @spawned_at, @continuation_of, @write_scope, @suppress_auto_context, @attach_artifacts, @inherited_context_block, @todo_item, @money_stop)`),
       // PD-ORCH-021 clause 1: the session's own stop, written alone so no run's save moves it.
       setMoneyStop: db.prepare('UPDATE sessions SET money_stop = ? WHERE session_id = ?'),
+      // PD-ORCH-023 clause 1: the session goal, written alone so no run's save moves it.
+      setGoal: db.prepare('UPDATE sessions SET goal = ? WHERE session_id = ?'),
       getChild: db.prepare('SELECT * FROM children WHERE session_id = ? AND task_id = ?'),
       // Acceptance order: children accepted in the same millisecond keep the order they were inserted in, which the
       // resume's re-claim of their write scopes depends on (PD-TOOLS-006 revision 2; found by phase 4's review).
@@ -1080,6 +1084,10 @@ export class StoreDal {
   /** PD-ORCH-021 clause 1: the stop the session holds of its own, or null to follow the default. */
   setMoneyStop(id: SessionId, stop: string | null): void {
     this.stmts['setMoneyStop']!.run(stop, id);
+  }
+  /** PD-ORCH-023 clause 1: the session goal, or null to clear it. */
+  setGoal(id: SessionId, goal: string | null): void {
+    this.stmts['setGoal']!.run(goal, id);
   }
   getSession(id: SessionId): SessionRow | undefined {
     return this.stmts['getSession']!.get(id) as SessionRow | undefined;

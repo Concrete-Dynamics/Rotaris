@@ -2,7 +2,7 @@ import { CONTRACT_SCHEMA_VERSION, runOverrideOfChoice, type MoneyStop, type Proc
 import { millis, toIsoUtc, type Millis } from '@rotaris/kernel';
 import { dataLayout, environmentWithout, installedProductVersion, nodeClocks, probePid, readOrMintMachineId, resolveUserDirs } from '@rotaris/platform';
 import type { PromptLists, StoreDal, StoreHandle } from '@rotaris/store';
-import { chooseStrategy, meteredBackend, RefusalLease, LOOP_ACTIVATION_BUDGET_MS, RungMemory, Sessions, SUPERVISOR_DEFAULTS } from '@rotaris/engine';
+import { checkGoal, chooseStrategy, meteredBackend, RefusalLease, LOOP_ACTIVATION_BUDGET_MS, RungMemory, Sessions, SUPERVISOR_DEFAULTS } from '@rotaris/engine';
 import type { ModelClient, ModelRef, ThinkingLevel } from '@rotaris/model';
 import { ConfinementService, PresenterRegistry, renderUnavailability, spawnTrial, type AvailabilityVerdict, STREAM_SETTINGS_DEFAULTS, withheldUnderPlanGate, type FileToolState, type TerminalManager } from '@rotaris/agent-tools';
 import { createToolPort, fileAppender, implementationRole, RunHostPresenter, terminalManagerFromHost } from './tools.js';
@@ -579,6 +579,21 @@ export function createRunHost() {
       configuredRuns.set(ctx.sessionId, { ...run, runtime: { ...run.runtime, runOverride: runOverrideOfChoice(choice.strategy) } });
       log(`strategy: ${choice.strategy}${choice.fallback ? ` (fallback: ${choice.reason})` : ''}`);
       return choice;
+    },
+    /*
+     * PD-ORCH-023 clause 5: the goal check, on the slot the intent classifier and the strategy choice use, with the run's
+     * credentials, its rung memory and its usage counter. A session with no configured run (none started in this process)
+     * has nothing to check with, and the answer stands.
+     */
+    judgeGoal: async (ctx) => {
+      const run = configuredRuns.get(ctx.sessionId);
+      if (!run) return { kind: 'undecided', reason: 'the run has no configuration' };
+      const verdict = await checkGoal({ goal: ctx.goal, request: ctx.request, answer: ctx.answer }, classifierSlotsOf(run.cfg, run.scripted, runBearers.get(ctx.sessionId), (m) => ctx.warn(m)), {
+        backend: ctx.countUsage ? meteredBackend(run.model.backend, ctx.countUsage) : run.model.backend, timers: clocks.timers, credentialFor: run.model.config.credentialFor,
+        modelTimeoutMs: run.model.config.modelTimeoutMs, memory: rungMemory, warn: (m) => ctx.warn(m), helperModel: ctx.helperModel,
+      }, ctx.signal);
+      log(`goal check: ${verdict.kind}${verdict.kind === 'undecided' ? ` (${verdict.reason})` : ''}`);
+      return verdict;
     },
     // REQ-ORCH-005: the pre-flight before the coordinator exists; the slots, the strategy and the tier from the run's configuration.
     preflight: (ctx) => {

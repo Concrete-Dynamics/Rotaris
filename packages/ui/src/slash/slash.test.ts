@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { contrastRatio, oklchToSrgb, parseOklch, srgbToHex, THEMES, type ControlOp } from '@rotaris/contracts';
+import { contrastRatio, GOAL_MAX, oklchToSrgb, parseOklch, srgbToHex, THEMES, type ControlOp } from '@rotaris/contracts';
 import { err, ok, type Result } from '@rotaris/kernel';
 import { COMMANDS, slashDescription, slashName } from '../commands/registry.js';
-import { BUILT_IN_NAMES, buildCatalogue, mirrorPalette, NO_GIT_SERVICE, NO_MODELS, NO_RUN_ACTIVE, STASH_EMPTY, TRANSCRIPT_EMPTY, unknownValueMessage, usageMessage, type CatalogueOptions } from './catalogue.js';
+import { BUILT_IN_NAMES, buildCatalogue, GOAL_TOO_LONG, mirrorPalette, NO_GIT_SERVICE, NO_GOAL, NO_MODELS, NO_RUN_ACTIVE, STASH_EMPTY, TRANSCRIPT_EMPTY, unknownValueMessage, usageMessage, type CatalogueOptions } from './catalogue.js';
 import { blendToward, COMPOSER_GROUND, ensureContrast, slashRoleColours, slashRoleContrast, slashTokenSplit, slashTokenState } from './highlight.js';
 import { COMMAND_NOT_RUN_TITLE, defaultUnavailableReason, parseSlash, slashNameToken, slashOutcomeMessage, slashPopupShouldOpen } from './parse.js';
 import { createSlashRegistry } from './registry.js';
@@ -171,6 +171,8 @@ function fakeContext(overrides: Partial<SlashContext> & { readonly refuse?: Part
     setPersona: async (name) => { log.push(`setPersona ${name}`); },
     setTheme: async (name) => { log.push(`setTheme ${name}`); },
     logout: async (provider) => { log.push(`logout ${provider}`); },
+    goal: null,
+    setGoal: async (goal) => { log.push(`setGoal ${goal === null ? 'null' : goal}`); },
     forceLoadSkill: async (name) => { log.push(`forceLoadSkill ${name}`); return { ok: true }; },
     control: async (op): Promise<Result<unknown, string>> => { log.push(`control ${op}`); const refusal = refuse[op]; return refusal === undefined ? ok(undefined) : err(refusal); },
     open: (dialog) => { log.push(`open ${dialog}`); },
@@ -180,7 +182,7 @@ function fakeContext(overrides: Partial<SlashContext> & { readonly refuse?: Part
     ...rest,
   };
 }
-const everything: CatalogueOptions['reachable'] = { 'start-session': true, sessions: true, worktree: true, search: true, theme: true, logout: true, compress: true, clear: true };
+const everything: CatalogueOptions['reachable'] = { 'start-session': true, sessions: true, worktree: true, search: true, theme: true, logout: true, compress: true, clear: true, goal: true };
 const options = (extra: Partial<CatalogueOptions> = {}): CatalogueOptions => ({ runPalette: () => undefined, stashCount: 1, reachable: everything, ...extra });
 const run = (registry: ReturnType<typeof buildCatalogue>, name: string, argument: string, ctx: SlashContext): Promise<SlashOutcome> => registry.lookup(name)!.run(argument, ctx);
 
@@ -188,7 +190,7 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
   it('lists the built-ins in order, then every palette entry mirrored; a mirror never displaces a built-in name', () => {
     const registry = buildCatalogue(options());
     const names = registry.list().map((c) => c.name);
-    expect(names.slice(0, 15)).toEqual(['stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout']);
+    expect(names.slice(0, 16)).toEqual(['stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout', 'goal']);
     for (const c of COMMANDS) {
       const name = slashName(c.label);
       const entry = registry.lookup(name);
@@ -204,7 +206,7 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
     // Two palette rows labelled "Open Settings" (Ctrl+7 and Ctrl+,) yield one name; REQ-CHAT-022 keeps the later registration.
     expect(registry.list().filter((c) => c.name === 'open-settings')).toHaveLength(1);
     expect(registry.lookup('open-settings')?.description).toBe('Open Settings (Ctrl+,)');
-    expect(names.length).toBe(15 + new Set(COMMANDS.map((c) => slashName(c.label))).size);
+    expect(names.length).toBe(16 + new Set(COMMANDS.map((c) => slashName(c.label))).size);
     // Every entry carries a kind from the closed set, and none is a skill: no skills reader is bound in a test,
     // so `buildCatalogue` finds no cached catalog and registers none (ADR-0063).
     expect(registry.list().every((c) => c.kind === 'action')).toBe(true);
@@ -314,5 +316,45 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
   });
   it('REQ-CHAT-028: the mirrored description is the label with the chord appended, and the name is the label’s normal form', () => {
     for (const c of COMMANDS) expect(slashDescription(c)).toBe(c.shortcut ? `${c.label} (${c.shortcut})` : c.label);
+  });
+});
+
+describe('slash — PD-ORCH-023 clause 2: /goal', () => {
+  const registry = buildCatalogue(options());
+  it('is a built-in offered in every run state, listed after the fifteen the requirements fix', () => {
+    expect(BUILT_IN_NAMES.has('goal')).toBe(true);
+    for (const runState of ['idle', 'running', 'paused'] as const) expect(registry.lookup('goal')!.availability(fakeContext({ runState }))).toEqual({ ok: true });
+    expect(buildCatalogue(options({ reachable: {} })).lookup('goal')!.availability(fakeContext())).toEqual({ ok: false, reason: '/goal is not available right now.' });
+  });
+  it('sets the goal from its argument, trimmed, and reports it', async () => {
+    const ctx = fakeContext();
+    expect(await run(registry, 'goal', 'all tests pass and the build is green', ctx)).toEqual({ kind: 'executed' });
+    expect(ctx.log).toEqual(['setGoal all tests pass and the build is green', 'notify Goal set: all tests pass and the build is green']);
+  });
+  it('shows the goal held with no argument, and fails with the usage where none is set', async () => {
+    const held = fakeContext({ goal: 'ship the importer' });
+    expect(await run(registry, 'goal', '', held)).toEqual({ kind: 'executed' });
+    expect(held.log).toEqual(['notify Goal: ship the importer']);
+    const none = fakeContext();
+    expect(await run(registry, 'goal', '', none)).toEqual({ kind: 'failed', message: NO_GOAL });
+    expect(none.log).toEqual([]);
+  });
+  it('clears with the keyword in any case, and only where a goal is set', async () => {
+    const held = fakeContext({ goal: 'ship the importer' });
+    expect(await run(registry, 'goal', 'CLEAR', held)).toEqual({ kind: 'executed' });
+    expect(held.log).toEqual(['setGoal null', 'notify Goal cleared.']);
+    expect(await run(registry, 'goal', 'clear', fakeContext())).toEqual({ kind: 'failed', message: NO_GOAL });
+    // The keyword is the whole argument: a goal that merely starts with it is a goal.
+    const ctx = fakeContext();
+    expect(await run(registry, 'goal', 'clear the backlog', ctx)).toEqual({ kind: 'executed' });
+    expect(ctx.log[0]).toBe('setGoal clear the backlog');
+  });
+  it('refuses a goal over the bound without writing it, and reports a refused write as the failure', async () => {
+    const ctx = fakeContext();
+    expect(await run(registry, 'goal', 'x'.repeat(GOAL_MAX + 1), ctx)).toEqual({ kind: 'failed', message: GOAL_TOO_LONG });
+    expect(ctx.log).toEqual([]);
+    const refused = fakeContext({ setGoal: async () => { throw new Error('The session did not take that goal.'); } });
+    expect(await run(registry, 'goal', 'ship it', refused)).toEqual({ kind: 'failed', message: 'The session did not take that goal.' });
+    expect(refused.log).toEqual([]);
   });
 });

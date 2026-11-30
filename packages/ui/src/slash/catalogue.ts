@@ -1,3 +1,4 @@
+import { GOAL_CLEAR_KEYWORD, GOAL_MAX, normaliseGoal } from '@rotaris/contracts'; // PD-ORCH-023
 import { COMMANDS, slashDescription, slashName, type Command } from '../commands/registry.js';
 import { defaultUnavailableReason } from './parse.js';
 import { cachedPromptRoots, registerPromptCommands } from './prompts.js'; // Part AO
@@ -38,7 +39,7 @@ export interface CatalogueOptions {
    */
   readonly reachable: Readonly<Partial<Record<Reachable, boolean>>>;
 }
-export type Reachable = 'start-session' | 'sessions' | 'worktree' | 'search' | 'theme' | 'logout' | 'compress' | 'clear';
+export type Reachable = 'start-session' | 'sessions' | 'worktree' | 'search' | 'theme' | 'logout' | 'compress' | 'clear' | 'goal';
 
 const ok: Availability = { ok: true };
 const unavailable = (reason: string): Availability => ({ ok: false, reason });
@@ -59,6 +60,45 @@ export const NO_PERSONAS = 'No personas are configured. Choose one in Settings.'
 export const STASH_EMPTY = 'No stashed prompts. Use Stash beside the composer first.';
 /** REQ-CHAT-159 for `/logout` while the provider list is empty. */
 export const NO_PROVIDERS = 'No providers are configured. Choose one in Settings.';
+
+/** PD-ORCH-023 clause 2: `/goal` with no argument, or `/goal clear`, while the session holds no goal. */
+export const NO_GOAL = 'No goal is set. Usage: /goal <objective>';
+/** PD-ORCH-023 clause 1: a goal over the bound is refused where it is typed, never cut. */
+export const GOAL_TOO_LONG = `A goal holds at most ${GOAL_MAX} characters. Shorten it and set it again.`;
+
+/**
+ * PD-ORCH-023 clause 2 — `/goal`, three forms on one name, told apart by the argument alone:
+ * - `/goal <objective>` sets the session goal, replacing the one held;
+ * - `/goal` shows the goal held;
+ * - `/goal clear` clears it (the whole argument, any case).
+ * It is offered in every run state: a goal set during a live run governs that run's next root and next goal check
+ * (clause 3), and one set with no session yet is held for the session the next prompt starts. A slash command is one
+ * line (REQ-CHAT-018), so a goal is one line.
+ */
+export function goalCommand(reachable: Availability): SlashCommand {
+  return {
+    name: 'goal', description: 'Set, show or clear the session goal', argumentHint: `[objective | ${GOAL_CLEAR_KEYWORD}]`, kind: 'action',
+    availability: () => reachable,
+    run: async (argument, ctx) => {
+      if (argument === '') {
+        if (ctx.goal === null) return failed(NO_GOAL);
+        ctx.notify(`Goal: ${ctx.goal}`);
+        return executed;
+      }
+      if (argument.toLowerCase() === GOAL_CLEAR_KEYWORD) {
+        if (ctx.goal === null) return failed(NO_GOAL);
+        const outcome = await attempt(() => ctx.setGoal(null));
+        if (outcome.kind === 'executed') ctx.notify('Goal cleared.');
+        return outcome;
+      }
+      const goal = normaliseGoal(argument);
+      if (goal === null) return failed(GOAL_TOO_LONG);
+      const outcome = await attempt(() => ctx.setGoal(goal));
+      if (outcome.kind === 'executed') ctx.notify(`Goal set: ${goal}`);
+      return outcome;
+    },
+  };
+}
 
 /**
  * REQ-CHAT-032 / REQ-CHAT-159 — the outcome pattern every argument-taking command follows: no argument → the usage
@@ -195,6 +235,8 @@ export function builtInCommands(options: CatalogueOptions): readonly SlashComman
       values: (ctx) => ctx.providers, reachable: (ctx) => reach('logout', 'logout', ctx.providers.length === 0 ? unavailable(NO_PROVIDERS) : ok),
       apply: (value, ctx) => ctx.logout(value), report: (value) => `Signed out of ${value}.`,
     }),
+    // PD-ORCH-023 clause 2: the session goal. Last of the built-ins, so every position REQ-CHAT-029..033 and REQ-CHAT-159 fix stays.
+    goalCommand(reach('goal', 'goal')),
   ];
 }
 
@@ -220,8 +262,8 @@ export function mirrorPalette(registry: SlashRegistry, options: CatalogueOptions
   }
 }
 
-/** The names REQ-CHAT-029..031 and REQ-CHAT-159 define — the ones a mirror may never displace (REQ-CHAT-028). */
-export const BUILT_IN_NAMES: ReadonlySet<string> = new Set(['stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout']);
+/** The names REQ-CHAT-029..031, REQ-CHAT-159 and PD-ORCH-023 define — the ones a mirror may never displace (REQ-CHAT-028). */
+export const BUILT_IN_NAMES: ReadonlySet<string> = new Set(['stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout', 'goal']);
 
 /** The catalogue: the built-ins in their order, the palette mirrors, then the two generated families. */
 export function buildCatalogue(options: CatalogueOptions): SlashRegistry {

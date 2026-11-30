@@ -243,6 +243,12 @@ export interface SlashHost {
   /** REQ-CHAT-159 `/logout`: the configured provider ids, in the catalog's order, and the provider domain's sign-out. */
   readonly providers?: readonly string[] | undefined;
   readonly logout?: ((provider: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
+  /**
+   * PD-ORCH-023 `/goal`: the goal of the session this window follows (or the one held for the session its next prompt
+   * starts), and the setter that writes it; null clears. The host resolves which session, as it does for every gesture.
+   */
+  readonly goal?: string | null | undefined;
+  readonly setGoal?: ((goal: string | null) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
   /** REQ-CHAT-029/030 `/compress` and `/clear`: the two control ops the run host arms (Part AO). (Until 2026-10-13: "with no arm until Part AO".) */
   readonly control?: ((op: 'forceCompression' | 'clearTranscript') => Promise<{ ok: true; value?: string } | { ok: false; reason: string }>) | undefined;
   /** REQ-CHAT-031 `/new`: the launch dialog (REQ-SHELL-125), refused with its own sentence while a run is active. */
@@ -955,7 +961,8 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     logout: slash?.logout !== undefined,
     compress: slash?.control !== undefined,
     clear: slash?.control !== undefined,
-  }), [slash?.newSession, slash?.openSessions, slash?.openWorktree, slash?.setTheme, slash?.logout, slash?.control]);
+    goal: slash?.setGoal !== undefined,
+  }), [slash?.newSession, slash?.openSessions, slash?.openWorktree, slash?.setTheme, slash?.logout, slash?.control, slash?.setGoal]);
   /**
    * REQ-CHAT-028: rebuilt when its inputs change — the stash (REQ-LIBRARY-142), what the host connected, the shell's
    * command context (the palette mirror runs against it). Run state, rows and the configured models are read by each
@@ -986,6 +993,9 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     setPersona: async (name) => { if (!onSetNextPersona) throw new Error('The persona cannot be changed from this composer.'); okOr(await onSetNextPersona(name)); },
     setTheme: async (name) => { if (!slash?.setTheme) throw new Error(defaultUnavailableReason('theme')); okOr(await slash.setTheme(name)); },
     logout: async (provider) => { if (!slash?.logout) throw new Error(defaultUnavailableReason('logout')); okOr(await slash.logout(provider)); },
+    // PD-ORCH-023: read at the moment the command runs, as the run state is, so `/goal` shows the goal as it stands.
+    goal: slash?.goal ?? null,
+    setGoal: async (goal) => { if (!slash?.setGoal) throw new Error(defaultUnavailableReason('goal')); okOr(await slash.setGoal(goal)); },
     control: async (op: ControlOp) => {
       // PD-ORCH-005 clause 15 (REQ-CHAT-029 as narrowed): `/stop` is the stop — the Stop control's graceful first
       // activation, which brings the run to rest — and sends no text anywhere.

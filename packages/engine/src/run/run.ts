@@ -1,6 +1,6 @@
 import { Budget, millis, toIsoUtc, type Clocks, type MachineId, type Millis, type SessionId, type TimerHandle, type Timers } from '@rotaris/kernel';
 import type { IterationRow, SessionRow, ChildRow, StoreDal } from '@rotaris/store';
-import { AUTO_STRATEGY_FALLBACK, DEFAULT_CONTEXT_CAPACITY, interruptionPhrase, isAnswerOnly, runOverrideOfChoice, strategyChosenBody, type StrategyChoice, type ApprovalOption, type ApprovalPayload, type EntryRoot, type EntryToolsPayload, type Interruption, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RootExecutionRecord, type RunOverride, type WorkflowStatus, type IntentCategory, type MoneyStop } from '@rotaris/contracts';
+import { AUTO_STRATEGY_FALLBACK, DEFAULT_CONTEXT_CAPACITY, GOAL_CHECK_LIMIT, interruptionPhrase, isAnswerOnly, runOverrideOfChoice, strategyChosenBody, type StrategyChoice, type ApprovalOption, type ApprovalPayload, type EntryRoot, type EntryToolsPayload, type Interruption, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RootExecutionRecord, type RunOverride, type WorkflowStatus, type IntentCategory, type MoneyStop } from '@rotaris/contracts';
 import type { AgentBackend, ChatMessage, ContentPart, ModelError, ModelRef, ThinkingLevel, TurnReport } from '@rotaris/model';
 import type { EventBus } from './event-bus.js';
 import type { ProjectionOwner } from '../projection-owner.js';
@@ -14,6 +14,7 @@ import { planRequestSection, resumedWorkSection } from './plan-text.js';
 import { recordSteeringInjected, runTurn, steeringMessage, type ToolPort, type TurnOutcome } from './turn.js';
 import { childCompletedFields, IterationChildren, refreshing } from '../children/orchestration.js';
 import { withContextUnits, withPlaybook } from './prompt-layers.js';
+import { goalLayer, goalLimitRowText, goalMetRowText, goalUnmetRowText, goalUnmetText, type SessionGoalPort } from './goal.js'; // PD-ORCH-023
 import type { DelegationOps } from '../children/delegation.js';
 import type { Budget as ChildBudget } from '../children/ledger.js';
 import { canonicaliseName, mintTaskId, takenTaskIds } from '../children/naming.js';
@@ -328,6 +329,12 @@ export interface RunDeps {
    * Absent means no unit, which is what a run with no skills, no workspace context and no persona memory gets.
    */
   readonly contextUnits?: (() => readonly string[]) | undefined;
+  /**
+   * PD-ORCH-023: the session goal, read as each entry role is built (clause 4) and judged once it has answered (clauses 5
+   * and 6). A port and never a captured value, so a goal the person sets or clears during the run governs what follows.
+   * Absent means a session that can hold no goal, which is what a run built without a store gets.
+   */
+  readonly goal?: SessionGoalPort | undefined;
 }
 
 /** PD-ORCH-005 clause 10: one background terminal session an agent of the session started, as its process holds it. */
@@ -1997,7 +2004,9 @@ export class Run {
       // ROUTE slot says the request came from the user rather than that a coordinator routed it here (K3, c2fdd6a).
       // REQ-WORKSPACE-060 (ADR-0063): then the session's always-active context units, read at THIS construction
       // so a skill force-loaded since the last turn reaches this agent (REQ-CONFIG-166).
-      systemPrompt: withContextUnits(withPlaybook(this.planHeld ? config.systemPrompt : entryInstructions, this.preflightInEffect?.playbookFor(config.persona, true) ?? ''), this.deps.contextUnits?.() ?? []),
+      // PD-ORCH-023 clause 4: the session goal is the last of those layers, read at this construction too, so a goal set,
+      // replaced or cleared since the last turn is the one this turn is given.
+      systemPrompt: withContextUnits(withPlaybook(this.planHeld ? config.systemPrompt : entryInstructions, this.preflightInEffect?.playbookFor(config.persona, true) ?? ''), [...(this.deps.contextUnits?.() ?? []), goalLayer(this.deps.goal?.read() ?? null)]),
       // REQ-ORCH-025: the run override's layer, which `runTurn` places after everything else, the MCP section included
       // (`withRunOverrideLayer`); pointed at the plan while the gate holds (REQ-ORCH-153). A run the mapping grants the
       // direct-work bundle gets none (PD-ORCH-006 rev 3, OQ-205 as ruled, R-072).
@@ -2104,7 +2113,7 @@ export class Run {
       /** Whether the re-prompt's own turn has not yet been read; then whether it, too, ended without text. */
       let awaitingAnswer = false;
       let silentWhenAsked = false;
-      const correction = (result: TurnOutcome): string | null => {
+      const planCorrection = (result: TurnOutcome): string | null => {
         const said = result.report.text.trim();
         if (said !== '' && said.length > answer.length) answer = said;
         // The first follow-up after the re-prompt reads the turn it led to: an answer written there is an answer, even if a
@@ -2134,11 +2143,54 @@ export class Run {
         supervisor?.noteUserInstruction();
         return planCorrectionText(open, answer !== '');
       };
+      /*
+       * PD-ORCH-023 clauses 5 to 7: the goal check. Asked where the root would otherwise be left idle and nothing above has
+       * a message for it — it has answered, and its own plan is closed or its corrections are spent — so the person's answer
+       * and the plan come first and the goal is judged on an answer the root meant as final. The small model reads the goal,
+       * the request and that answer; `unmet` sends the root back in its own conversation, at most `GOAL_CHECK_LIMIT` times
+       * per execution, and the answer after the last is judged once more so the person is told how it ended. `met` and
+       * `undecided` let the answer stand: a check that cannot be made never holds a run open (clause 7). The goal is read
+       * here, at the check, so one cleared during the run is not checked. The run may have been asked to rest while the
+       * judge was out, so the rest is read again before anything is written or sent.
+       */
+      let sentBack = 0;
+      const goalFollowUp = async (result: TurnOutcome): Promise<string | null> => {
+        const execution = iterationOverride === undefined;
+        const port = this.deps.goal;
+        const goal = port?.read() ?? null;
+        if (port?.judge === undefined || goal === null || answer === '' || !this.correctionDue(result, execution)) return null;
+        // The answer judged is the one this turn wrote; a correction's own short turn ("Recorded.") leaves the execution's.
+        const said = result.report.text.trim();
+        const judged = said.length >= answer.length ? said : answer;
+        let verdict: Awaited<ReturnType<NonNullable<SessionGoalPort['judge']>>>;
+        try { verdict = await port.judge({ goal, request: task, answer: judged }, this.abort.signal); } catch (cause) { verdict = { kind: 'undecided', reason: `the check raised: ${String(cause instanceof Error ? cause.message : cause)}` }; }
+        if (!this.correctionDue(result, execution)) return null;
+        const exhausted = verdict.kind === 'unmet' && sentBack >= GOAL_CHECK_LIMIT;
+        writer.appendTimeline('goal_checked', 'rotaris', `Goal check for iteration ${iteration}: ${verdict.kind}${verdict.reason === '' ? '' : ` (${verdict.reason})`}.`, { iteration, verdict: verdict.kind, reason: verdict.reason, sent_back: sentBack, limit: GOAL_CHECK_LIMIT, continues: verdict.kind === 'unmet' && !exhausted });
+        if (verdict.kind === 'undecided') {
+          this.deps.warn(`iteration ${iteration}: the goal check gave no verdict (${verdict.reason}); the answer stands (PD-ORCH-023 clause 7)`);
+          return null;
+        }
+        if (verdict.kind === 'met') { writer.appendRow('system', goalMetRowText(verdict.reason), true); return null; }
+        if (exhausted) { writer.appendRow('system', goalLimitRowText(verdict.reason), true); return null; }
+        sentBack += 1;
+        writer.appendRow('system', goalUnmetRowText(verdict.reason, sentBack), true);
+        const supervisor = this.deps.supervisorFor?.(this.rootId);
+        // As the plan correction: the one message the run adds for the turn it follows, and a new instruction (REQ-ORCH-105).
+        supervisor?.withdrawStuck();
+        supervisor?.noteUserInstruction();
+        // The turns that follow write the answer the person is owed now: the execution's answer starts over, so the
+        // iteration reports what the root concluded with and a silent turn is asked for its answer as any is.
+        answer = '';
+        answerAsked = false;
+        return goalUnmetText(goal, verdict.reason);
+      };
+      const correction = async (result: TurnOutcome): Promise<string | null> => planCorrection(result) ?? await goalFollowUp(result);
       const running = children
         ? children.runWithChildren(this.rootId, turnFn, start, this.abort.signal, correction)
         : (async () => {
           let result = await firstTurn(turnFn, start);
-          for (let next = correction(result); next !== null; next = correction(result)) {
+          for (let next = await correction(result); next !== null; next = await correction(result)) {
             const again = await turnFn(next, result.messages);
             result = { ...again, toolCallCount: result.toolCallCount + again.toolCallCount };
           }

@@ -14,6 +14,8 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-11-29**
 
+**A session goal (R-136; [`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023); store v39; 2026-11-29).** `03-runtime-view/02-2-the-loop-and-one-iteration.md` gains one paragraph (the goal layer, the goal check as the root's second follow-up), `14-7-the-store-the-run-writes-2.md` one row (`sessions.goal`). New: `contracts/src/goal.ts`, `engine/src/run/goal.ts` (`SessionGoalPort`, the texts), `engine/src/intent/goal-check.ts` (`checkGoal`). Changed: `CONTROL_OPS` gains `setGoal`; `session.start` (command, run-host request, inbound ask) and `rotaris_start_run` gain an optional `goal`; `SessionRecord.goal`; `runWithChildren`'s `followUp` may answer a promise; the slash catalogue gains `goal`.
+
 **The inbound surface has a ledger (R-135; 2026-11-29).** Seams §1 gains stop 1b. New: `contracts/src/inbound-ledger.ts`, one disposition per command family, `session.*` command and `session.start` field, total over `CommandRequestSchema`. The surface itself is unchanged.
 
 ---

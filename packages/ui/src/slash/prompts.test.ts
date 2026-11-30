@@ -59,7 +59,7 @@ describe('slash/prompts — REQ-CHAT-161 expansion', () => {
 describe('slash/prompts — registration on the catalogue\'s registry', () => {
   const ctx = (submitted: string[]): SlashContext => ({
     runState: 'idle', rowCount: 0, hasGit: false, models: [], personas: [], themes: [], providers: [],
-    setModel: async () => undefined, setPersona: async () => undefined, setTheme: async () => undefined, logout: async () => undefined,
+    setModel: async () => undefined, setPersona: async () => undefined, setTheme: async () => undefined, logout: async () => undefined, goal: null, setGoal: async () => undefined,
     control: async () => ({ ok: true, value: undefined }), open: () => undefined, stash: () => undefined, notify: () => undefined,
     forceLoadSkill: async () => ({ ok: true }),
     submitAsPrompt: async (text) => { submitted.push(text); },

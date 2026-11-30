@@ -386,6 +386,13 @@ export interface RunResult {
   readonly execution_status: string;
   readonly severity: 'information' | 'warning' | 'error';
   /**
+   * PD-MCP-005 clause 3: the entry role's last answer in this run, whole, where it gave one. `summary` is the product's
+   * own sentence about the outcome and holds at most the first 200 characters of an answer; a caller that started the run
+   * through the inbound surface reads what the run concluded from here. It rides `run.result` alone: the stored `result`
+   * event and `session.end` payload keep REQ-SESSION-095's fields and gain nothing.
+   */
+  readonly answer?: string;
+  /**
    * REQ-EVENTS-088 (OQ-42): present for the in-memory outcome when terminal persistence could not be confirmed,
    * and absent otherwise. It is snake-cased like every other field here because this value crosses the process
    * boundary as it stands (ADR-0044's `run.result`): a caller must be able to READ the uncertainty rather than
@@ -423,6 +430,8 @@ export class Run {
   private iterationsCompleted = 0;
   private initialIterations = 0;
   private lastFailure: string | null = null;
+  /** PD-MCP-005 clause 3: the entry role's last non-empty answer in this run, for the terminal result's `answer`. */
+  private lastAnswer: string | null = null;
   /**
    * REQ-NOTIFY-070 / REQ-NOTIFY-072 / REQ-MONITOR-147: the model the root's failed model call was addressed to — the root
    * cell's model at that moment, after any ladder move — or null when the run's last failure was no root model call's.
@@ -1334,6 +1343,8 @@ export class Run {
         ? await this.turn(resume.task, undefined, undefined, resume)
         : await this.turnWithRetry(modelTask);
       summary = report.text.slice(0, 200);
+      // PD-MCP-005 clause 3: the answer the terminal result carries is the last one the entry role gave in this run.
+      if (report.text.trim() !== '') this.lastAnswer = report.text;
       if (this.iterationRest !== null) {
         // PD-ORCH-005 clause 2 (narrowing REQ-MONITOR-123 and REQ-ORCH-135): the iteration came to rest with work
         // unfinished, so it is neither closed nor re-queued — it is left open below, its task still held. A rest that
@@ -3467,6 +3478,7 @@ export class Run {
       status: classified.result, session_id: this.sessionId, stop_reason: stopReason, summary: summary.message,
       iterations_completed: this.iterationsCompleted, report: null, tokens: this.aggregates.usagePayload().tokens, cost: this.aggregates.usagePayload().cost,
       error, execution_status: status, severity: summary.severity,
+      ...(this.lastAnswer === null ? {} : { answer: this.lastAnswer }),
     };
     this.result = result;
     try {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CommandRequestSchema, type CommandKind } from './commands.js';
 import { INBOUND_FORBIDDEN_FIELDS, INBOUND_TOOL_NAMES, InboundStartRunInputSchema } from './inbound.js';
 import {
-  INBOUND_FAMILY_LEDGER, INBOUND_SESSION_LEDGER, INBOUND_START_FIELD_LEDGER, INBOUND_STATUS_LEDGER, inboundDispositionOf, openInboundQuestions, withheldStartFields,
+  INBOUND_FAMILY_LEDGER, INBOUND_SESSION_LEDGER, INBOUND_START_FIELD_LEDGER, INBOUND_START_OWN_FIELDS, INBOUND_STATUS_LEDGER, inboundDispositionOf, openInboundQuestions, withheldStartFields,
   type InboundDisposition,
 } from './inbound-ledger.js';
 
@@ -41,9 +41,10 @@ describe('R-135: the ledger agrees with the surface (REQ-MCP-123/124)', () => {
   it('names only tools the surface serves, and every tool the surface serves is named', () => {
     const via = new Set(allRows.flatMap((row) => (row.disposition === 'served' ? [row.via] : [])));
     for (const tool of via) expect(INBOUND_TOOL_NAMES, tool).toContain(tool);
-    // `rotaris_run_status` reads a run and stands behind no desktop command, so it is the one tool no row names.
-    // `rotaris_project_chat_read` is the `projectChat` family's second tool (PD-ORCH-024 clause 7); the family's one row names the post.
-    expect([...INBOUND_TOOL_NAMES].filter((tool) => !via.has(tool))).toEqual(['rotaris_run_status', 'rotaris_project_chat_read']);
+    // Since PD-MCP-005 every run tool is named: the start and the follow-up, the stop, and the status by the answer it
+    // carries. `rotaris_project_chat_read` is the `projectChat` family's second tool (PD-ORCH-024 clause 7); the
+    // family's one row names the post.
+    expect([...INBOUND_TOOL_NAMES].filter((tool) => !via.has(tool))).toEqual(['rotaris_project_chat_read']);
   });
 
   it('a start field is served exactly when `rotaris_start_run` accepts it', () => {
@@ -52,7 +53,9 @@ describe('R-135: the ledger agrees with the surface (REQ-MCP-123/124)', () => {
     expect(Object.keys(INBOUND_START_FIELD_LEDGER).sort()).toEqual(desktopFields);
     const accepted = Object.keys(InboundStartRunInputSchema.shape).sort();
     const served = Object.entries(INBOUND_START_FIELD_LEDGER).flatMap(([field, row]) => (row.disposition === 'served' ? [field] : [])).sort();
-    expect(served).toEqual(accepted);
+    // A field the tool accepts is a served desktop start field, or one of the tool's own that stands for a served command.
+    expect([...served, ...Object.keys(INBOUND_START_OWN_FIELDS)].sort()).toEqual(accepted);
+    for (const command of Object.values(INBOUND_START_OWN_FIELDS)) expect(INBOUND_SESSION_LEDGER[command]).toEqual({ disposition: 'served', via: 'rotaris_start_run' });
   });
 
   it('a withheld start field is one the surface refuses by name', () => {
@@ -71,7 +74,7 @@ describe('R-135: the ledger agrees with the surface (REQ-MCP-123/124)', () => {
 describe('R-135: the open questions are the ones the record lists', () => {
   it('counts them, so one added or ruled is a change someone made on purpose', () => {
     expect(openInboundQuestions().map((q) => q.subject).sort()).toEqual([
-      'command session.control', 'command session.prompt', 'run status result', 'run status usage', 'session.start field attachments', 'session.start field moneyStop',
+      'run status usage', 'session.start field attachments', 'session.start field moneyStop',
     ]);
   });
 });

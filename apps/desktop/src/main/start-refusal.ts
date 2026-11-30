@@ -64,3 +64,25 @@ const NOT_DEFINITE_START_REFUSALS: ReadonlySet<string> = new Set([
 export function isDefiniteStartRefusal(code: string): boolean {
   return !NOT_DEFINITE_START_REFUSALS.has(code);
 }
+
+/**
+ * PD-MCP-005 clause 1: THE SAME QUESTION FOR A FOLLOW-UP — does this refusal of `session.prompt` prove that no run was
+ * launched? The inbound coordinator frees its one-run slot on the answer, so the path is walked here as the start's is.
+ *
+ * `Sessions.prompt` (`packages/engine/src/sessions.ts`, `promptHeld`) launches the continuation as its LAST step and
+ * answers an error from every earlier one: `not-live`, `store-failed`, `run-active`, the setup refusals (`no-model`,
+ * `confinement`, `provider-auth`, …), `image-input-unsupported`, `no-session`, a missing or busy worktree, an unreadable
+ * todo document, the lock (`holdForContinue`, given back by `prompt` when no run launched), `attachment-invalid` and a
+ * user row that could not be appended. The continuation lease is refused before `prompt` is called at all
+ * (`run-host/dispatch.ts`). So EVERY refusal the run host's own dispatch answers for a prompt is raised before the
+ * launch, and proves no run exists for this request.
+ *
+ * What proves nothing is what never came from that dispatch: main's own reading of a no-reply (`run-host.unreachable`),
+ * a reply of another kind (`reply.unexpected`), the link ending with the request outstanding (`runHost.gone`), and an
+ * exception anywhere in the dispatch (`request.failed`), which may sit after the launch.
+ */
+const NOT_DEFINITE_FOLLOW_UP_REFUSALS: ReadonlySet<string> = new Set(['run-host.unreachable', 'reply.unexpected', 'request.failed', 'runHost.gone']);
+
+export function isDefiniteFollowUpRefusal(code: string): boolean {
+  return !NOT_DEFINITE_FOLLOW_UP_REFUSALS.has(code);
+}

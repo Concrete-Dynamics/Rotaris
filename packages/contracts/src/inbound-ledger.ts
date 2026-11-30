@@ -4,9 +4,10 @@ import type { InboundToolName } from './inbound.js';
 /**
  * THE INBOUND LEDGER — every way the desktop reaches the product, and what the inbound surface does about it (R-135).
  *
- * The inbound surface is closed on purpose (REQ-MCP-123/124/130): it serves four tools (two of the run, two of the project chat), and a start carries a prompt
- * alone. A closed surface drifts silently: a feature lands on the desktop, nobody asks whether an external agent should
- * reach it, and the surface falls behind with no record that the question was ever put. This module is that record.
+ * The inbound surface is closed on purpose (REQ-MCP-123/124/130): it serves five tools (three of the run, two of the
+ * project chat), and a start carries a prompt and, for a follow-up, the caller's own handle. A closed surface drifts
+ * silently: a feature lands on the desktop, nobody asks whether an external agent should reach it, and the surface
+ * falls behind with no record that the question was ever put. This module is that record.
  *
  * It holds one disposition per **command family**, one per **`session.*` command** (the run-level commands, where a
  * family-wide answer would hide the cases worth deciding), and one per **field of `session.start`**. The three maps are
@@ -86,8 +87,10 @@ export const INBOUND_FAMILY_LEDGER = {
 export const INBOUND_SESSION_LEDGER = {
   'session.start': { disposition: 'served', via: 'rotaris_start_run' },
   'session.list': withheld('REQ-MCP-123', 'a caller reads the run it started by its handle; the desktop’s other sessions are not its to see'),
-  'session.prompt': open('May a caller send a follow-up prompt into the run its handle names? Since PD-ORCH-022 a follow-up carries the previous root’s conversation, and today a caller’s second ask always starts cold.'),
-  'session.control': open('May a caller stop the run its handle names? It can start a run and cannot end one, so a mistaken start runs until a person stops it.'),
+  /** PD-MCP-005 clause 1: a follow-up into the caller's own ended run, named by `rotaris_start_run`'s `run`. */
+  'session.prompt': { disposition: 'served', via: 'rotaris_start_run' },
+  /** PD-MCP-005 clause 2: the `cancel` operation alone, on the caller's own run. Every other control stays the desktop's (REQ-MCP-124/125). */
+  'session.control': { disposition: 'served', via: 'rotaris_stop_run' },
   'session.retry': withheld('REQ-MCP-123', 'retrying a failed run is a start the surface does not serve; a caller starts a new one'),
   'session.continue': withheld('REQ-MCP-125', A_PERSON_ANSWERS),
   'session.planDecision': withheld('REQ-MCP-125', A_PERSON_ANSWERS),
@@ -127,9 +130,20 @@ export const INBOUND_START_FIELD_LEDGER = {
   sandboxMode: withheld('REQ-MCP-124', 'the sandbox mode is the open desktop session’s'),
 } as const satisfies Record<SessionStartField, InboundDisposition>;
 
-/** What a run publishes that `rotaris_run_status` does not answer. No schema enumerates these, so the list is by hand. */
+/**
+ * The fields `rotaris_start_run` accepts that are no field of the desktop's `session.start`, each with the command it
+ * stands for. The test holds the tool's schema to the two maps together, so a field added to the tool is written here
+ * or above, with its directive.
+ */
+export const INBOUND_START_OWN_FIELDS = {
+  /** PD-MCP-005 clause 1: the ended run a prompt follows up; with it the call is the desktop's `session.prompt`. */
+  run: 'session.prompt',
+} as const satisfies Record<string, SessionCommandKind>;
+
+/** What a run publishes beyond its state and stop reason, and whether `rotaris_run_status` answers it. No schema enumerates these, so the list is by hand. */
 export const INBOUND_STATUS_LEDGER = {
-  result: open('May `rotaris_run_status` carry the finished run’s closing answer? A caller learns that its run completed and never what it concluded.'),
+  /** PD-MCP-005 clause 3: the entry role's last answer, once the run has ended. */
+  result: { disposition: 'served', via: 'rotaris_run_status' },
   usage: open('May `rotaris_run_status` carry the run’s token and cost totals? A calling agent cannot account for what its ask spent.'),
   transcript: withheld('REQ-MCP-130', 'a transcript carries file content and command output'),
 } as const satisfies Record<string, InboundDisposition>;

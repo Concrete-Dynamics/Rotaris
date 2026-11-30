@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   INBOUND_FORBIDDEN_FIELDS, INBOUND_HOST_CREDENTIAL_LEASE_MS, INBOUND_LISTENER_ASK_BOUND_MS, INBOUND_START_BOUND_MS, INBOUND_TOOL_NAMES, InboundExposureSchema,
-  InboundRunHandleSchema, InboundRunStatusInputSchema, InboundRunStatusSchema, InboundStartRunInputSchema, isInboundToolName, InboundProjectChatPostInputSchema, InboundProjectChatReadInputSchema,
+  InboundRunHandleSchema, InboundRunStatusInputSchema, InboundRunStatusSchema, InboundStartRunInputSchema, InboundStopRunInputSchema, isInboundToolName, InboundProjectChatPostInputSchema, InboundProjectChatReadInputSchema,
 } from './inbound.js';
 import { InboundAnswerEnvelopeSchema, InboundListenerAskSchema, InboundListenerEnvelopeSchema, InboundListenerRequestSchema } from './inbound-protocol.js';
 import { PROJECT_CHAT_ASK_MAX } from './project-chat.js';
 
 /**
- * ADR-0067 / REQ-MCP-119..130: the inbound surface's contract — exactly two tools, a start input with NO authority
+ * ADR-0067 / REQ-MCP-119..130: the inbound surface's contract — exactly five tools (PD-MCP-005, PD-ORCH-024), a start input with NO authority
  * field, a handle only this surface mints, and the exposure the settings row reads.
  */
 
@@ -22,10 +22,11 @@ describe('REQ-MCP-123/126 (BLOCKER 1, 2026-11-25): the two bounds are ONE chain,
   });
 });
 
-describe('REQ-MCP-123 as PD-ORCH-024 clause 7 extends it: a closed set of four tools', () => {
-  it('names the four accepted tools and no fifth', () => {
-    expect([...INBOUND_TOOL_NAMES]).toEqual(['rotaris_start_run', 'rotaris_run_status', 'rotaris_project_chat_post', 'rotaris_project_chat_read']);
+describe('REQ-MCP-123 as PD-ORCH-024 clause 7 extends it and PD-MCP-005 clause 2 narrows it: a closed set of five tools', () => {
+  it('names the five accepted tools and no sixth', () => {
+    expect([...INBOUND_TOOL_NAMES]).toEqual(['rotaris_start_run', 'rotaris_run_status', 'rotaris_stop_run', 'rotaris_project_chat_post', 'rotaris_project_chat_read']);
     expect(isInboundToolName('rotaris_project_chat_post')).toBe(true);
+    expect(isInboundToolName('rotaris_stop_run')).toBe(true);
     expect(isInboundToolName('rotaris_start_run')).toBe(true);
     expect(isInboundToolName('rotaris_run_status')).toBe(true);
     expect(isInboundToolName('rotaris_list_files')).toBe(false);
@@ -123,5 +124,35 @@ describe('PD-ORCH-024 clause 7: the project chat tools take the ask alone', () =
     expect(InboundListenerAskSchema.safeParse({ kind: 'inbound.chatPost', text: 'x' }).success).toBe(true);
     expect(InboundListenerAskSchema.safeParse({ kind: 'inbound.chatRead' }).success).toBe(true);
     expect(InboundAnswerEnvelopeSchema.safeParse({ ask: 1, answer: { kind: 'inbound.projectChat', state: { entries: [] } } }).success).toBe(true);
+  });
+});
+
+describe('PD-MCP-005: the follow-up handle, the stop input and the answer', () => {
+  const handle = `inr_${'c'.repeat(32)}`;
+
+  it('clause 1: the start accepts an optional `run` held to the surface’s own handle shape, and still refuses every authority field', () => {
+    expect(InboundStartRunInputSchema.safeParse({ prompt: 'p', run: handle }).success).toBe(true);
+    expect(InboundStartRunInputSchema.safeParse({ prompt: 'p', run: 'a-desktop-session-id' }).success).toBe(false);
+    expect(INBOUND_FORBIDDEN_FIELDS as readonly string[]).not.toContain('run');
+    for (const field of INBOUND_FORBIDDEN_FIELDS) expect(InboundStartRunInputSchema.safeParse({ prompt: 'p', run: handle, [field]: 'x' }).success, field).toBe(false);
+  });
+
+  it('clause 2: the stop accepts a handle and nothing else', () => {
+    expect(InboundStopRunInputSchema.safeParse({ run: handle }).success).toBe(true);
+    expect(InboundStopRunInputSchema.safeParse({ run: 'a-desktop-session-id' }).success).toBe(false);
+    expect(InboundStopRunInputSchema.safeParse({ run: handle, force: true }).success).toBe(false);
+    expect(InboundStopRunInputSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('clause 3: the status may carry the answer as text', () => {
+    expect(InboundRunStatusSchema.safeParse({ run: handle, sessionId: 'S-1', state: 'completed', stopReason: null, result: 'Done.' }).success).toBe(true);
+    expect(InboundRunStatusSchema.safeParse({ run: handle, sessionId: 'S-1', state: 'completed', stopReason: null, result: 42 }).success).toBe(false);
+  });
+
+  it('the listener’s wire carries the follow-up handle, the stop ask and its answer', () => {
+    expect(InboundListenerAskSchema.safeParse({ kind: 'inbound.startRun', prompt: 'p', run: handle }).success).toBe(true);
+    expect(InboundListenerAskSchema.safeParse({ kind: 'inbound.stopRun', run: handle }).success).toBe(true);
+    expect(InboundListenerAskSchema.safeParse({ kind: 'inbound.stopRun', run: 'S-1' }).success).toBe(false);
+    expect(InboundAnswerEnvelopeSchema.safeParse({ ask: 1, answer: { kind: 'inbound.runStopping', run: handle, sessionId: 'S-1' } }).success).toBe(true);
   });
 });

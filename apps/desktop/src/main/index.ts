@@ -2214,7 +2214,7 @@ async function main(): Promise<void> {
   const inboundStatus = createInboundStatusReader({ request: (req, bound) => runHost.request(req, bound), log: (m) => log(m, 'warn') });
 
   /**
-   * REQ-MCP-123/124: the surface's two tools, answered in main (where the trusted desktop state and the run slot live).
+   * REQ-MCP-123/124: the surface's three run tools (PD-MCP-005), answered in main (where the trusted desktop state and the run slot live).
    * `readStatus` reads the run's state from the run host's listing for its workspace — the product's own read, in the
    * product's own vocabulary (REQ-MCP-123/130).
    */
@@ -2286,7 +2286,7 @@ async function main(): Promise<void> {
    * exactly as the board's coordinator reaps on the same event (`requirements-runs.ts`).
    */
   runHost.onEvent((e) => {
-    if (e.kind === 'run.result') inboundRunEnded(inboundRuns, e.sessionId, e.result.stop_reason, e.result.execution_status);
+    if (e.kind === 'run.result') inboundRunEnded(inboundRuns, e.sessionId, e.result.stop_reason, e.result.execution_status, e.result.answer ?? null);
     // MAJOR 2(a) (REQ-MCP-123/126, 2026-11-25): through the coordinator's own entry point, so a snapshot that CONFIRMS a
     // start whose reply was lost also arms the one reconcile (a failed terminal write then still frees the slot).
     else if (e.kind === 'publish.snapshot') { const o = stoppedSession(e.payload); inboundCoordinator.observeSnapshot(o.sessionId, o.state); }

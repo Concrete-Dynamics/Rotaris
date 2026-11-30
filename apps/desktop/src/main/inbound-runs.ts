@@ -1,8 +1,8 @@
-import { INBOUND_NO_OPEN_WORKSPACE, INBOUND_RUN_ALREADY_ACTIVE, INBOUND_RUN_HANDLE_PATTERN, INBOUND_START_BOUND_MS as INBOUND_START_BOUND_MS_NUMBER, presentationStatus, runHasEnded, type InboundRunAsk, type InboundRunStatus, type InboundStartRunAnswer, type InboundRunStatusAnswer, type ProcessReply, type StopReason } from '@rotaris/contracts';
+import { FREE_TEXT_MAX, INBOUND_FOLLOW_UP_OTHER_WORKSPACE, INBOUND_FOLLOW_UP_RUN_ACTIVE, INBOUND_NO_OPEN_WORKSPACE, INBOUND_RUN_ALREADY_ACTIVE, INBOUND_STOP_NOT_ACTIVE, INBOUND_RUN_HANDLE_PATTERN, INBOUND_START_BOUND_MS as INBOUND_START_BOUND_MS_NUMBER, presentationStatus, runHasEnded, type InboundRunAsk, type InboundRunStatus, type InboundRunAnswer, type InboundStartRunAnswer, type InboundRunStatusAnswer, type InboundStopRunAnswer, type ProcessReply, type StopReason } from '@rotaris/contracts';
 import { millis, type Millis } from '@rotaris/kernel';
 import { randomUUID } from 'node:crypto';
 import { startSessionRun, type SessionStartDeps } from './session-start.js';
-import { isDefiniteStartRefusal } from './start-refusal.js';
+import { isDefiniteFollowUpRefusal, isDefiniteStartRefusal } from './start-refusal.js';
 import type { InboundStatusReading } from './inbound-status.js';
 
 /**
@@ -178,6 +178,24 @@ import type { InboundStatusReading } from './inbound-status.js';
  *    planned). The `pulse` reset is GONE; the counter is incremented per step and never cleared, so the chain exhausts at
  *    `RECONCILE_MAX_STEPS` whatever the sources do. Exhaustion no longer costs correctness — the chain cannot release
  *    anything — it only stops a periodic refresh, and `rotaris_run_status` still refreshes the held phase on demand.
+ *
+ * PD-MCP-005 (2026-11-30) — A FOLLOW-UP, A STOP AND THE ANSWER, each under the rules above and none loosening one.
+ *
+ * 1. **A follow-up is a NEW handle on the SAME session** (clause 1). It takes the ONE slot by the same synchronous
+ *    admission, so it is refused while any externally started run is active, and it is dispatched as the desktop's own
+ *    `session.prompt`. Its predecessor must have ENDED: a held or parked predecessor is refused, never queued.
+ * 2. **A follow-up handle AWAITS ITS LAUNCH** (`InboundRun.awaitsLaunch`). Every delivery is matched by the session id
+ *    alone (REWORK 8's named gap), and the follow-up shares its id with a run that has just ended — so a terminal
+ *    snapshot or a late `run.result` of the PREDECESSOR would otherwise freeze the new handle and free the slot while
+ *    its own run is being launched: two runs. Until the launch is positively known — the host's `ack`, or a NON-terminal
+ *    state for the session, which the ended predecessor cannot produce — a terminal reading changes nothing. The host
+ *    posts events and replies on one ordered port, so nothing posted before the launch can arrive after the `ack`. A
+ *    follow-up whose `ack` is lost and which never shows a live state HOLDS the slot until the host ends: the
+ *    conservative side, as everywhere here.
+ * 3. **The predecessor is marked `supersededBy`**, so a late reasonless `run.result` can no longer be assigned to it.
+ * 4. **A stop is the desktop's `cancel` control and proves nothing** (clause 2). It releases nothing: the slot is freed
+ *    by the run's own terminal proof, exactly as before.
+ * 5. **The answer rides the terminal `run.result`** (clause 3) and is kept with the handle, frozen with its end.
  */
 
 /** One externally started run, as ONE object per handle: reserved at the admission and mutated through its whole life. */
@@ -229,13 +247,26 @@ export interface InboundRun {
    * add the product's own reason to an end that carried none.
    */
   frozenReasonComputed: boolean;
+  /** PD-MCP-005 clause 3: the entry role's last answer, as the run's terminal `run.result` carried it; null where it carried none. */
+  answer: string | null;
+  /** PD-MCP-005 clause 1: the handle of the ended run this one follows up, or null for a fresh start. */
+  readonly continues: string | null;
+  /**
+   * PD-MCP-005 clause 1 (the class comment's point 2): a follow-up whose launch is not yet positively known. While it
+   * is set a terminal reading for the session changes NOTHING, because it may describe the predecessor. Cleared by the
+   * host's confirmation or by a non-terminal state. Always false for a fresh start, whose session id is its own.
+   */
+  awaitsLaunch: boolean;
+  /** PD-MCP-005 clause 1: the follow-up that took this ended run's session, so no late delivery is assigned to it any more. */
+  supersededBy: string | null;
+  /**
+   * PD-MCP-005 clause 3: the end was frozen on a terminal SNAPSHOT, which is published before the run's `run.result`, so
+   * the answer has not arrived yet. The NEXT `run.result` for the session is taken as this run's and clears the flag
+   * whatever it carries; a later one is another run's (a desktop follow-up in the same session) and is never read.
+   */
+  resultPending: boolean;
 }
 
-/**
- * What ONE lifecycle transition did, for the caller that owns the consequences (MAJOR A/B): whether THIS call is what
- * confirmed the run (so the caller arms the one reconcile, MAJOR B), and whether the run ended on it (frozen answer and
- * released slot).
- */
 /**
  * What ONE lifecycle transition did, for the caller that OWNS the consequences (MAJOR A/B): whether THIS call is what
  * confirmed the run (so the caller arms the one reconcile — MAJOR B arming on every path), and whether the run ended on
@@ -288,7 +319,7 @@ type LifecycleEvent =
   | { readonly kind: 'confirmed'; readonly hostSessionId: string }
   | { readonly kind: 'snapshot'; readonly executionStatus: string; readonly stopReason: string | null; readonly awaitingInput: boolean }
   | { readonly kind: 'listing'; readonly executionStatus: string; readonly awaitingInput: boolean; readonly stale: boolean }
-  | { readonly kind: 'result'; readonly stopReason: string | null; readonly executionStatus: string | null }
+  | { readonly kind: 'result'; readonly stopReason: string | null; readonly executionStatus: string | null; readonly answer: string | null }
   | { readonly kind: 'listing-gone' }
   | { readonly kind: 'host-exit' };
 
@@ -329,12 +360,28 @@ export class InboundSurfaceRuns {
    * the session id are recorded HERE, so the attempt's identity — and the handle the caller is given — exist before the
    * run host is asked (REWORK 4, point 2).
    */
-  take(sessionId: string, handle: string): TakeOutcome {
+  take(sessionId: string, handle: string, continues: string | null = null): TakeOutcome {
     if (this.#holder !== null) return { ok: false };
-    const run: InboundRun = { handle, sessionId, hostSessionId: null, workspaceId: null, stopReason: null, phase: null, endState: null, refusal: null, confirmed: false, frozenReasonComputed: false };
+    const run: InboundRun = { handle, sessionId, hostSessionId: null, workspaceId: null, stopReason: null, phase: null, endState: null, refusal: null, confirmed: false, frozenReasonComputed: false, answer: null, continues, awaitsLaunch: continues !== null, supersededBy: null, resultPending: false };
     this.#holder = handle;
+    // PD-MCP-005 clause 1: the predecessor gives its session to the follow-up in the SAME synchronous step.
+    const predecessor = continues === null ? undefined : this.#runs.get(continues);
+    if (predecessor !== undefined) predecessor.supersededBy = handle;
     this.#record(run);
     return { ok: true, handle, sessionId };
+  }
+
+  /**
+   * PD-MCP-005 clause 1: whether `handle` names a run a follow-up may continue — one this surface minted, which has
+   * ENDED (its end is frozen) and which no follow-up has taken yet. A refused start never ran, and a held or parked run
+   * has not ended; neither is continued.
+   */
+  followable(handle: string): 'ok' | 'unknown' | 'active' | 'never-ran' | 'superseded' {
+    const run = this.#runs.get(handle);
+    if (run === undefined) return 'unknown';
+    if (run.refusal !== null) return 'never-ran';
+    if (run.endState === null) return 'active';
+    return run.supersededBy === null ? 'ok' : 'superseded';
   }
 
   /** The open workspace this attempt starts against, so its run can be read and answered under its handle. */
@@ -380,6 +427,9 @@ export class InboundSurfaceRuns {
     if (run.endState !== null) return;
     run.refusal = refusal;
     if (this.#holder === handle) this.#holder = null;
+    // PD-MCP-005 clause 1: a follow-up that definitely never launched hands the session back to the run it named.
+    const predecessor = run.continues === null ? undefined : this.#runs.get(run.continues);
+    if (predecessor !== undefined && predecessor.supersededBy === handle) predecessor.supersededBy = null;
   }
 
   /** REQ-MCP-126/130: the run for a handle this surface minted, or undefined for any other value (an unrelated session id among them). */
@@ -401,10 +451,10 @@ export class InboundSurfaceRuns {
    * a result for another session touches nothing, and a result for a handle that has already ended does not overwrite it
    * (REWORK 4, point 4). It is one `LifecycleEvent` through the one transition (MAJOR A, 2026-11-25).
    */
-  ended(sessionId: string, stopReason: string | null = null, executionStatus: string | null = null): void {
+  ended(sessionId: string, stopReason: string | null = null, executionStatus: string | null = null, answer: string | null = null): void {
     const run = this.#runForSession(sessionId) ?? this.#frozenRunForSession(sessionId);
     if (run === null) return;
-    this.#transition(run, { kind: 'result', stopReason, executionStatus });
+    this.#transition(run, { kind: 'result', stopReason, executionStatus, answer });
   }
 
   /**
@@ -527,9 +577,29 @@ export class InboundSurfaceRuns {
       if (agrees && run.stopReason === null && !run.frozenReasonComputed) {
         run.stopReason = event.stopReason;
       }
+      // PD-MCP-005 clause 3: the SAME narrow exception carries the answer, ONCE. The terminal status is published before
+      // the result, so an end frozen on the snapshot has no answer yet; the next result for the session adds it when
+      // it agrees with the frozen end and no follow-up has taken the session, and no later result is read at all.
+      if (event.kind === 'result' && run.resultPending) {
+        run.resultPending = false;
+        if (agrees && run.supersededBy === null) run.answer = event.answer;
+      }
       return nothing;
     }
     if (run.refusal !== null) return nothing;
+
+    /*
+     * PD-MCP-005 clause 1 (the class comment's point 2): a follow-up that AWAITS ITS LAUNCH. The host's confirmation
+     * and a NON-terminal state are positive evidence of the launch and clear the wait; the host's exit ends everything
+     * as it always does. Every other reading — a terminal snapshot, row or result, a bare result, an absent listing —
+     * may describe the ended predecessor that shares the session id, so it changes NOTHING and confirms nothing.
+     */
+    if (run.awaitsLaunch && event.kind !== 'host-exit') {
+      if (event.kind === 'listing-gone') return nothing;
+      if (event.kind !== 'confirmed' && (event.executionStatus === null || runHasEnded(event.executionStatus))) return nothing;
+      if (event.kind === 'listing' && event.stale) return nothing;
+      run.awaitsLaunch = false;
+    }
 
     // Rule 2: the host confirmed the start — the execution exists. The handle was answered at the reservation, so this
     // is what turns `starting` into the product's live state; whether THIS call confirmed it is what the caller arms the
@@ -578,6 +648,7 @@ export class InboundSurfaceRuns {
         run.phase = { executionStatus: event.executionStatus, awaitingInput: false, stopReason: event.stopReason };
         return { newlyConfirmed, released: false };
       }
+      run.answer = event.answer;
       this.#freeze(run, { executionStatus: event.executionStatus ?? 'stopped', awaitingInput: false }, event.stopReason, false);
       return { newlyConfirmed, released: true };
     }
@@ -632,16 +703,17 @@ export class InboundSurfaceRuns {
      * from the plan-gate cancel and both may be continued on the same iteration.
      */
     if (runHasEnded(event.executionStatus)) {
-      this.#freeze(run, { executionStatus: event.executionStatus, awaitingInput: event.awaitingInput }, run.phase.stopReason, false);
+      this.#freeze(run, { executionStatus: event.executionStatus, awaitingInput: event.awaitingInput }, run.phase.stopReason, false, true);
       return { newlyConfirmed, released: true };
     }
     return { newlyConfirmed, released: false };
   }
 
   /** Freeze a run's end ONCE and release the slot if this run holds it (REWORK 4, point 4: one identity, one release). */
-  #freeze(run: InboundRun, endState: FrozenEndState, reason: string | null, reasonComputed: boolean): void {
+  #freeze(run: InboundRun, endState: FrozenEndState, reason: string | null, reasonComputed: boolean, resultPending = false): void {
     if (run.endState !== null) return;
     run.endState = endState;
+    run.resultPending = resultPending;
     run.refusal = null;
     run.stopReason = reason;
     run.frozenReasonComputed = reasonComputed;
@@ -672,7 +744,9 @@ export class InboundSurfaceRuns {
    */
   #frozenRunForSession(sessionId: string): InboundRun | null {
     for (const run of this.#runs.values()) {
-      if ((run.sessionId === sessionId || run.hostSessionId === sessionId) && run.endState !== null && run.stopReason === null && !run.frozenReasonComputed) return run;
+      // PD-MCP-005 clause 1/3: a run a follow-up took is no candidate (the delivery is the follow-up's), and a run
+      // whose result is still pending is one, exactly as a run that lacks its reason is.
+      if ((run.sessionId === sessionId || run.hostSessionId === sessionId) && run.endState !== null && run.supersededBy === null && !run.frozenReasonComputed && (run.stopReason === null || run.resultPending)) return run;
     }
     return null;
   }
@@ -745,14 +819,17 @@ export interface InboundCoordinatorDeps {
 /** REQ-MCP-123/124: the two answers a `rotaris_*` tool call becomes, plus the coordinator's own observation entry point. */
 export interface InboundSurface {
   /** `goal`: PD-ORCH-023 clause 8, the session goal the call named; absent where it named none. */
-  readonly startRun: (prompt: string, goal?: string) => Promise<InboundStartRunAnswer>;
+  /** `continues`: PD-MCP-005 clause 1, the ended run this prompt follows up; absent for a fresh start. */
+  readonly startRun: (prompt: string, goal?: string, continues?: string) => Promise<InboundStartRunAnswer>;
   readonly runStatus: (handle: string) => Promise<InboundRunStatusAnswer>;
+  /** PD-MCP-005 clause 2. */
+  readonly stopRun: (handle: string) => Promise<InboundStopRunAnswer>;
 }
 
 /** The one coordinator main holds. `ask` is what the listener's ask path calls. */
 export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
   readonly surface: InboundSurface;
-  readonly ask: (ask: InboundRunAsk) => Promise<InboundStartRunAnswer | InboundRunStatusAnswer>;
+  readonly ask: (ask: InboundRunAsk) => Promise<InboundRunAnswer>;
   readonly runs: InboundSurfaceRuns;
   /** BLOCKER B/C: main wires the run host's `publish.snapshot` here, so the held or active session settles from the product state. */
   readonly observeSnapshot: (sessionId: string, state: ObservedState) => void;
@@ -886,7 +963,57 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     }
   };
 
-  const startRun = async (prompt: string, goal?: string): Promise<InboundStartRunAnswer> => {
+  /**
+   * PD-MCP-005 clause 1: the follow-up's launch, main-side and in the background, as `finishStart` is for a fresh start.
+   * It is the desktop's own `session.prompt` (and, where the session is no longer loaded, the desktop's own
+   * `session.resume` first), so the run it launches is the ordinary continuation with the ordinary gates.
+   *
+   * The slot rule is the start's: only a DEFINITE refusal (`isDefiniteFollowUpRefusal`) releases; a no-reply, an
+   * unexpected reply and a throw prove nothing and HOLD. The fence is the start's too: the workspace is re-read before
+   * the host is asked, and a session of a workspace that is no longer the open one is not continued.
+   */
+  const finishFollowUp = async (handle: string, sessionId: string, open: { readonly workspaceId: string; readonly workspace: string }, prompt: string): Promise<void> => {
+    const { runHost, log } = deps.start;
+    let confirmed = false;
+    const confirm = (): void => {
+      if (confirmed) return;
+      confirmed = true;
+      const outcome = deps.runs.committed(handle, sessionId);
+      if (outcome.newlyConfirmed) armReconcile(open.workspaceId, sessionId);
+    };
+    const refuse = (r: { readonly code: string; readonly headline: string; readonly detail?: string | undefined }): void => {
+      deps.runs.refuse(handle, { code: r.code, headline: r.headline, ...(r.detail === undefined ? {} : { detail: r.detail }) });
+      log(`inbound follow-up refused before it started: ${r.headline}${r.detail ? ` — ${r.detail}` : ''}`);
+    };
+    const settle = (reply: ProcessReply): void => {
+      if (confirmed) return;
+      if (reply.kind === 'ack') { confirm(); return; }
+      if (reply.kind === 'refused' && isDefiniteFollowUpRefusal(reply.code)) refuse(reply);
+      // Anything else proves nothing about whether the run was launched: the handle stays held.
+    };
+    const unreachable = (cause: Error): ProcessReply => ({ kind: 'refused', code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message });
+    const sendPrompt = (): Promise<ProcessReply> => runHost.request({ kind: 'session.prompt', sessionId, prompt }, startBound, settle).catch(unreachable);
+    try {
+      const stillOpen = await deps.start.openWorkspaceRead(null);
+      if (stillOpen === null || stillOpen.workspaceId !== open.workspaceId) { refuse({ code: 'session.workspace-changed', headline: 'The workspace changed before the follow-up could start, so nothing was started' }); return; }
+      let reply = await sendPrompt();
+      if (reply.kind === 'refused' && reply.code === 'session.not-live') {
+        // The session is no longer loaded in the run host (a restart of nothing: the host is never forked again, but a
+        // failed writer or a delete unloads one). Loading it launches no run, so its refusal is definite.
+        const resumed = await runHost.request({ kind: 'session.resume', workspaceId: open.workspaceId, sessionId }, millis(10_000)).catch(unreachable);
+        if (resumed.kind !== 'session.resumed') { refuse(resumed.kind === 'refused' ? { code: resumed.code === 'run-host.unreachable' ? 'inbound.session-not-loaded' : resumed.code, headline: 'The session could not be loaded for the follow-up', detail: [resumed.headline, resumed.detail].filter(Boolean).join(': ') } : { code: 'inbound.session-not-loaded', headline: 'The session could not be loaded for the follow-up' }); return; }
+        reply = await sendPrompt();
+      }
+      settle(reply);
+      // REQ-NOTIFY-058: a prompt that launched a run clears the session's standing notice, as the desktop's does. Post-work
+      // on a run that already exists: a failure here is not the launch's.
+      if (reply.kind === 'ack') await deps.start.notices.clearForRunStart(sessionId).catch(() => undefined);
+    } catch {
+      deps.runs.held(handle);
+    }
+  };
+
+  const startRun = async (prompt: string, goal?: string, continues?: string): Promise<InboundStartRunAnswer> => {
     // REQ-MCP-124: the workspace is the OPEN one and nothing a caller named; with none open, refused — and NO reservation
     // is taken, so a refusal for want of a workspace leaves no work and no handle behind.
     const open = deps.openWorkspaceNow();
@@ -897,6 +1024,32 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     // `await` — before any side effect (worktree creation among them). The handle and the session id are minted HERE, so
     // the handle the caller is given exists before the run host is asked. A request that meets an active run is refused
     // with the stated reason and leaves NOTHING to run later.
+    if (continues !== undefined) {
+      /*
+       * PD-MCP-005 clause 1: every check and the reservation are ONE synchronous step, as the fresh start's are. The
+       * handle must be this surface's own, its run ENDED, its session in the workspace open now; and a follow-up keeps
+       * its session's goal, so it names none.
+       */
+      const previous = deps.runs.byHandle(continues);
+      const state = deps.runs.followable(continues);
+      if (previous === undefined || state === 'unknown') return { kind: 'refused', code: 'inbound.unknown-run', headline: 'No run of this surface answers to that handle' };
+      if (state === 'never-ran') return { kind: 'refused', code: 'inbound.run-never-started', headline: 'That handle names a start that was refused, so it has no session to follow up', detail: 'Start a run without `run` instead.' };
+      if (state === 'superseded') return { kind: 'refused', code: 'inbound.run-superseded', headline: 'A later follow-up already continued that run', detail: 'Follow up the newest handle of the session instead.' };
+      if (state === 'active') {
+        // The slot holder among them: one refusal for "its run has not ended", whichever of the two slots says so first.
+        return { kind: 'refused', code: 'inbound.run-active', headline: 'The run that handle names has not ended', detail: INBOUND_FOLLOW_UP_RUN_ACTIVE };
+      }
+      if (goal !== undefined) return { kind: 'refused', code: 'inbound.follow-up-goal', headline: 'A follow-up keeps its session’s goal', detail: 'A call that names `run` cannot name `goal`: the session already holds the goal its first run was given.' };
+      if (previous.workspaceId !== open.workspaceId) return { kind: 'refused', code: 'inbound.other-workspace', headline: 'That run belongs to another workspace', detail: INBOUND_FOLLOW_UP_OTHER_WORKSPACE };
+      const followSession = previous.hostSessionId ?? previous.sessionId;
+      const followHandle = mint();
+      if (!deps.runs.take(followSession, followHandle, continues).ok) {
+        return { kind: 'refused', code: 'inbound.run-active', headline: 'A run started through the surface is already active', detail: INBOUND_RUN_ALREADY_ACTIVE };
+      }
+      deps.runs.attachWorkspace(followHandle, open.workspaceId);
+      void finishFollowUp(followHandle, followSession, open, prompt);
+      return { kind: 'inbound.runStarted', run: followHandle, sessionId: followSession };
+    }
     const sessionId = randomUUID();
     const handle = mint();
     if (!deps.runs.take(sessionId, handle).ok) {
@@ -975,10 +1128,31 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     return { kind: 'inbound.runStatus', status };
   };
 
+  /**
+   * PD-MCP-005 clause 2: stop the caller's own run, as the desktop's Stop does — the `cancel` control, delivered to the
+   * session the handle names. Only the handle that HOLDS the slot names a running run; a refused, ended or unknown
+   * handle is refused with its reason. The stop RELEASES NOTHING and freezes nothing: the run comes to rest on its own
+   * terms and its terminal proof frees the slot, exactly as when a person presses Stop. A run that rests at a gate for a
+   * person's decision does not accept the control, and the caller is told so (REQ-MCP-125 keeps that decision at the desk).
+   */
+  const stopRun = async (handle: string): Promise<InboundStopRunAnswer> => {
+    const run = deps.runs.byHandle(handle);
+    if (run === undefined) return { kind: 'refused', code: 'inbound.unknown-run', headline: 'No run of this surface answers to that handle' };
+    if (deps.runs.holder !== handle || run.endState !== null || run.refusal !== null) return { kind: 'refused', code: 'inbound.run-not-active', headline: 'That run is not running', detail: INBOUND_STOP_NOT_ACTIVE };
+    const sessionId = run.hostSessionId ?? run.sessionId;
+    const reply = await deps.start.runHost.request({ kind: 'session.control', request: { op: 'cancel', sessionId, args: {} } }, millis(10_000)).catch((cause: Error): ProcessReply => ({ kind: 'refused', code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
+    if (reply.kind === 'control.result' && reply.result.ok) {
+      deps.start.log(`inbound stop delivered to session ${sessionId} (PD-MCP-005 clause 2)`);
+      return { kind: 'inbound.runStopping', run: handle, sessionId: run.sessionId };
+    }
+    if (reply.kind === 'refused') return { kind: 'refused', code: reply.code, headline: 'The stop could not be delivered', detail: [reply.headline, reply.detail].filter(Boolean).join(': ') };
+    return { kind: 'refused', code: 'inbound.stop-not-accepted', headline: 'The run did not accept the stop', detail: 'It is still starting, already coming to rest, or resting at a decision only a person at the desktop can make. Read its status and ask again.' };
+  };
+
   return {
     runs: deps.runs,
-    surface: { startRun, runStatus },
-    ask: async (ask: InboundRunAsk): Promise<InboundStartRunAnswer | InboundRunStatusAnswer> => (ask.kind === 'inbound.startRun' ? startRun(ask.prompt, ask.goal) : runStatus(ask.run)),
+    surface: { startRun, runStatus, stopRun },
+    ask: async (ask: InboundRunAsk): Promise<InboundRunAnswer> => (ask.kind === 'inbound.startRun' ? startRun(ask.prompt, ask.goal, ask.run) : ask.kind === 'inbound.stopRun' ? stopRun(ask.run) : runStatus(ask.run)),
     /*
      * MAJOR 2(a) (REQ-MCP-123/126, 2026-11-25); MAJOR B (REWORK 6, 2026-11-25): a `publish.snapshot` that CONFIRMS an
      * attempt arms the one reconcile too — through the ONE transition, whose outcome says whether THIS call confirmed it.
@@ -1005,12 +1179,14 @@ function endedStatus(run: InboundRun): InboundRunStatus {
     state: presentationStatus(ended === null ? 'stopped' : ended.executionStatus),
     stopReason: run.stopReason as StopReason | null,
     awaitingInput: ended === null ? false : ended.awaitingInput,
+    // PD-MCP-005 clause 3: the answer the run closed with, held to the contract's bound.
+    ...(run.answer === null || run.answer.trim() === '' ? {} : { result: run.answer.slice(0, FREE_TEXT_MAX) }),
   };
 }
 
 /** REQ-MCP-126: the run's session ending releases the slot, and its reason and end state are kept with the handle (BLOCKER D, MAJOR). Main wires this to the run host's `run.result`. */
-export function inboundRunEnded(runs: InboundSurfaceRuns, sessionId: string, stopReason: string | null = null, executionStatus: string | null = null): void {
-  runs.ended(sessionId, stopReason, executionStatus);
+export function inboundRunEnded(runs: InboundSurfaceRuns, sessionId: string, stopReason: string | null = null, executionStatus: string | null = null, answer: string | null = null): void {
+  runs.ended(sessionId, stopReason, executionStatus, answer);
 }
 
 /**

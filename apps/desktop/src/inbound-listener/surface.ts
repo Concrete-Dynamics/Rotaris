@@ -7,6 +7,7 @@ import {
   InboundProjectChatReadInputSchema,
   InboundRunStatusInputSchema,
   InboundStartRunInputSchema,
+  InboundStopRunInputSchema,
   isInboundToolName,
   type InboundAskHandler,
   type ProjectChatState,
@@ -15,9 +16,11 @@ import {
 } from '@rotaris/contracts';
 import { checkInboundRequest, type InboundToken } from './guards.js';
 
-/** REQ-MCP-123: the two tools' output shapes, as `tools/call` reports them under `structuredContent`. */
+/** REQ-MCP-123: the tools' output shapes, as `tools/call` reports them under `structuredContent`. */
 const StartRunOutputSchema = z.object({ run: z.string(), sessionId: z.string() });
-const RunStatusOutputSchema = z.object({ run: z.string(), sessionId: z.string(), state: z.string(), stopReason: z.string().nullable(), awaitingInput: z.boolean().optional() });
+const RunStatusOutputSchema = z.object({ run: z.string(), sessionId: z.string(), state: z.string(), stopReason: z.string().nullable(), awaitingInput: z.boolean().optional(), result: z.string().optional() });
+/** PD-MCP-005 clause 2: what `rotaris_stop_run` reports — the stop was delivered; the end is read by `rotaris_run_status`. */
+const StopRunOutputSchema = z.object({ run: z.string(), sessionId: z.string(), stopping: z.literal(true) });
 /**
  * PD-ORCH-024 clause 7: the project chat tools' output, the ledger as the Overview reads it. Each entry is what the
  * desktop shows (kind, text, the session a spawn or a report names, a report's status, stop reason and cost).
@@ -37,7 +40,7 @@ const ProjectChatOutputSchema = z.object({ entries: z.array(z.object({
  * 1. **`Host` and `Origin` against loopback** (REQ-MCP-122) — refused with 403 BEFORE the request is served; a missing
  *    `Origin` from a native client is allowed, a foreign one refused, and a non-loopback `Host` refused.
  * 2. **The bearer token** (REQ-MCP-121) — missing, malformed or wrong, refused with 401 and never reaching the run host.
- * 3. **The MCP exchange** over the SDK's streamable-HTTP handler, whose `tools/list` advertises exactly the tools of
+ * 3. **The MCP exchange** over the SDK's streamable-HTTP handler, whose `tools/list` advertises exactly the five tools of
  *    `INBOUND_TOOL_NAMES` and whose `tools/call` reduces a call to the one ask main answers.
  *
  * The registry is held to `INBOUND_TOOL_NAMES` (REQ-MCP-123 as PD-ORCH-024 clause 7 extends it), so another tool is an
@@ -81,9 +84,18 @@ export async function callInboundTool(ask: InboundAskHandler, name: string, args
     // REQ-MCP-124: the strict schema refuses an unknown field (an authority field among them) rather than ignoring it.
     const parsed = InboundStartRunInputSchema.safeParse(args);
     if (!parsed.success) return { isError: true, text: startRunInputRefusal(parsed.error.issues) };
-    const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt, ...(parsed.data.goal === undefined ? {} : { goal: parsed.data.goal }) });
+    const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt, ...(parsed.data.goal === undefined ? {} : { goal: parsed.data.goal }), ...(parsed.data.run === undefined ? {} : { run: parsed.data.run }) });
     if (answer.kind !== 'inbound.runStarted') return { isError: true, text: answer.kind === 'refused' ? refusedText(answer) : 'The run could not be started.' };
     return { isError: false, text: JSON.stringify({ run: answer.run, sessionId: answer.sessionId }), structured: { run: answer.run, sessionId: answer.sessionId } };
+  }
+  if (name === 'rotaris_stop_run') {
+    // PD-MCP-005 clause 2: the handle is held to the surface's own shape here, as the status tool holds it.
+    const parsed = InboundStopRunInputSchema.safeParse(args);
+    if (!parsed.success) return { isError: true, text: NOT_A_HANDLE };
+    const answer = await ask({ kind: 'inbound.stopRun', run: parsed.data.run });
+    if (answer.kind !== 'inbound.runStopping') return { isError: true, text: answer.kind === 'refused' ? refusedText(answer) : 'The run could not be stopped.' };
+    const stopping = { run: answer.run, sessionId: answer.sessionId, stopping: true as const };
+    return { isError: false, text: JSON.stringify({ ...stopping, summary: 'the stop was delivered; read the run’s status for its end' }), structured: stopping };
   }
   if (name === 'rotaris_project_chat_post' || name === 'rotaris_project_chat_read') {
     // PD-ORCH-024 clause 7: both reduce to one ask, and both answer the ledger. Strict, as the start is (REQ-MCP-124).
@@ -97,12 +109,14 @@ export async function callInboundTool(ask: InboundAskHandler, name: string, args
   // REQ-MCP-123/130 (Minor, 2026-11-25): the input schema holds the handle to the surface's own shape, so a value that
   // is not a handle this surface could have minted is refused HERE — a stated refusal, never passed on to wait out an
   // IPC bound on a value the surface can already tell was never its own.
-  if (!parsed.success) return { isError: true, text: 'Refused: this requires a run handle — the value `rotaris_start_run` returned in its `run` field (shape `inr_` followed by 32 hexadecimal characters). An unrelated session id is not one.' };
+  if (!parsed.success) return { isError: true, text: NOT_A_HANDLE };
   const answer = await ask({ kind: 'inbound.runStatus', run: parsed.data.run });
   if (answer.kind !== 'inbound.runStatus') return { isError: true, text: answer.kind === 'refused' ? refusedText(answer) : 'The run’s state could not be read.' };
   return { isError: false, text: statusText(answer.status), structured: statusStructured(answer.status) };
 }
 
+/** REQ-MCP-123/130: what a caller is told when the value it sent as a handle is not one this surface could have minted. */
+const NOT_A_HANDLE = 'Refused: this requires a run handle — the value `rotaris_start_run` returned in its `run` field (shape `inr_` followed by 32 hexadecimal characters). An unrelated session id is not one.';
 const PROJECT_CHAT_POST_REFUSAL = 'This surface posts an ask to the project chat with its text alone (at most 16,000 characters, not blank). Refused: the call carried no text, text past the bound, or a field the surface does not accept; a caller names no workspace and no session.';
 const PROJECT_CHAT_READ_REFUSAL = 'This surface reads the project chat of the open workspace and takes no argument. Refused: the call carried a field it does not accept.';
 /** How many of the newest entries the text form carries; the structured content carries the ledger whole. */
@@ -129,6 +143,7 @@ function refusedText(refusal: { readonly headline: string; readonly detail?: str
 /** REQ-MCP-124: what a caller is told when their input carries a field the surface does not accept — the field is named, and so is the reason it is refused. */
 function startRunInputRefusal(issues: readonly { readonly code: string; readonly keys?: readonly string[]; readonly path: readonly PropertyKey[]; readonly message: string }[]): string {
   const unrecognized = issues.filter((i) => i.code === 'unrecognized_keys').flatMap((i) => i.keys ?? []);
+  if (issues.some((i) => i.path[0] === 'run')) return NOT_A_HANDLE;
   if (unrecognized.length > 0) {
     return `This surface starts a run with a prompt, and optionally a session goal, and never lets a caller set an execution field. Refused: the call carries ${unrecognized.length === 1 ? 'a field' : 'fields'} it does not accept (${unrecognized.join(', ')}); each is a field that would mean a stronger run or a workspace the caller chose, and each is refused rather than ignored.`;
   }
@@ -148,7 +163,7 @@ export function statusText(status: InboundRunStatus): string {
       : 'it stopped (no reason was published)';
   // REQ-MCP-125: the one thing a caller may observe about a run waiting on a decision — it may never answer one.
   const waiting = status.awaitingInput === true ? '; waiting for a person at the desktop' : '';
-  return JSON.stringify({ run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false, summary: `${status.state}; ${reason}${waiting}` });
+  return JSON.stringify({ run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false, summary: `${status.state}; ${reason}${waiting}`, ...(status.result === undefined ? {} : { result: status.result }) });
 }
 
 /**
@@ -164,7 +179,7 @@ function hasStoppedState(state: InboundRunStatus['state']): boolean {
 }
 
 function statusStructured(status: InboundRunStatus): unknown {
-  return { run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false };
+  return { run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false, ...(status.result === undefined ? {} : { result: status.result }) };
 }
 
 /**
@@ -174,12 +189,12 @@ function statusStructured(status: InboundRunStatus): unknown {
 export function createInboundSurface(deps: InboundSurfaceDeps): { readonly fetch: (request: Request) => Promise<Response>; readonly close: () => Promise<void> } {
   const handler = createMcpHandler(() => {
     const server = new McpServer(INBOUND_SERVER_INFO);
-    // REQ-MCP-123/124: the two tools, both strict, neither with an authority field.
+    // REQ-MCP-123/124: the run's three tools (PD-MCP-005 adds the stop), all strict, none with an authority field.
     server.registerTool(
       'rotaris_start_run',
       {
         title: 'Start a run',
-        description: 'Start a run of the Rotaris workspace the desktop has open, and return its handle. A caller sets the prompt and, optionally, `goal`: a session goal the run is held to, exactly as `/goal` sets one at the desktop. The agent is given the goal as its condition for finishing, and after it answers a check sends it back to work while the goal is unmet, a bounded number of times. Nothing else may be set: the workspace, the sandbox mode, the permission model and the run type come from the open desktop session and are never chosen here. At most one externally started run is active at a time; a call while one is active is refused with a stated reason and never queued.',
+        description: 'Start a run of the Rotaris workspace the desktop has open, and return its handle. A caller sets the prompt and, optionally, `goal`: a session goal the run is held to, exactly as `/goal` sets one at the desktop. The agent is given the goal as its condition for finishing, and after it answers a check sends it back to work while the goal is unmet, a bounded number of times. With `run`, the handle of a run this surface started and which has ended, the prompt is a follow-up in that run’s session and begins from its conversation; the call answers a new handle. Nothing else may be set: the workspace, the sandbox mode, the permission model and the run type come from the open desktop session and are never chosen here. At most one externally started run is active at a time; a call while one is active is refused with a stated reason and never queued.',
         inputSchema: InboundStartRunInputSchema,
         outputSchema: StartRunOutputSchema,
       },
@@ -189,11 +204,22 @@ export function createInboundSurface(deps: InboundSurfaceDeps): { readonly fetch
       'rotaris_run_status',
       {
         title: 'Read a run’s status',
-        description: 'Read the state and the stop reason of a run this surface started, in the product’s own status vocabulary. Only a handle `rotaris_start_run` returned is answered; another session’s id is not.',
+        description: 'Read the state and the stop reason of a run this surface started, in the product’s own status vocabulary. Once the run has ended, `result` carries the answer its agent closed with, where it gave one. Only a handle `rotaris_start_run` returned is answered; another session’s id is not.',
         inputSchema: InboundRunStatusInputSchema,
         outputSchema: RunStatusOutputSchema,
       },
       async (args) => toolResult(await callInboundTool(deps.ask, 'rotaris_run_status', args)),
+    );
+    // PD-MCP-005 clause 2: the third tool. It stops the caller's own run and answers nothing else.
+    server.registerTool(
+      'rotaris_stop_run',
+      {
+        title: 'Stop a run',
+        description: 'Stop a run this surface started, as the Stop control at the desktop stops it. The run comes to rest on its own terms and `rotaris_run_status` then reads its end; a second call while the stop is pending forces it. Only a handle `rotaris_start_run` returned is accepted, and only while its run is running.',
+        inputSchema: InboundStopRunInputSchema,
+        outputSchema: StopRunOutputSchema,
+      },
+      async (args) => toolResult(await callInboundTool(deps.ask, 'rotaris_stop_run', args)),
     );
     // PD-ORCH-024 clause 7: the project chat's two. A post is the ask a person would type on the Overview: the coordinator
     // routes it, and every session it becomes is an ordinary one under the chat's own bounds (three at once, twenty waiting).

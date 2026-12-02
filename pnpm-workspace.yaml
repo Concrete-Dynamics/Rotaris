@@ -73,7 +73,7 @@ catalog:
   # one that adds them (ADR-0067, closing note), verified on the registry 2026-11-25 and past minimumReleaseAge.
   '@modelcontextprotocol/node': 2.1.2
   '@modelcontextprotocol/server': 2.4.0
-  '@types/react': ^19.3.0
+  '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
   '@vitejs/plugin-react': ^6.3.0
   '@xterm/headless': 6.0.0

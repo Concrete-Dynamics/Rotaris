@@ -6,7 +6,7 @@ import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeA
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
 import { TERMINAL_WINDOW_ROLE, UpdateStateSchema } from '@rotaris/contracts';
-import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, dictationSaveProblem, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView, StartSessionDialog, isolationRequiredOf, unattendedAdvisory, UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, collapseHome, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
+import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView, StartSessionDialog, isolationRequiredOf, unattendedAdvisory, UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
 import { pressMcpToggle } from './mcp-toggle.js';
 // Part AO — the prompt roots' reader (REQ-CHAT-160) the composer's binder calls (`bindPromptRootsReader`, in the `@rotaris/ui` import above), and the shape it answers.
 // ADR-0063 — portable skills: the catalog reader (`askUntilDiscovered`, `bindSkillsReader`, `readWhileMounted`, in the `@rotaris/ui` import above), the Settings tab's props and the composer's commands.
@@ -172,6 +172,7 @@ bindSkillsReader(async () => {
 // the window binds the opener once at module scope. The command carries no folder: main opens the chooser,
 // evaluates no gate on this route, and adds a window rather than displacing one.
 bindProjectFolderOpener(() => { void bridge.command({ kind: 'workspace.choose', newWindow: true }); });
+bindGeneralWorkspaceOpener(() => { void bridge.command({ kind: 'workspace.choose', general: true }); }); // PD-WORKSPACE-011
 
 // Part AT — PD-LIBRARY-002: the retrospective's one route, bound once for the three surfaces that raise it. Main
 // answers the refusals with the notices the directive fixes (no model configured, nothing to look back over), so
@@ -1254,7 +1255,7 @@ function dispatchNoticeAction(action: NoticeAction): void {
   }
 }
 
-function App({ initialThemeChosen, initialOnboarding, version, workspace, home, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialPopOut }: { initialThemeChosen: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean }) {
+function App({ initialThemeChosen, initialOnboarding, version, workspace, home, generalWorkspace, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialPopOut }: { generalWorkspace: boolean; initialThemeChosen: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean }) {
   // REQ-SHELL-073: the "agent pop-out" preference, persisted through the preference command; default off.
   const [popOut, setPopOut] = useState(initialPopOut);
   // REQ-CHAT-067 (Part Z): the tool-grouping display preference, default ON, in the desktop preference store;
@@ -1544,7 +1545,7 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
   const status = useMemo<readonly StatusItem[]>(
     () => stripItems(windowWidth, {
       // REQ-SHELL-038/039/040: the workspace path, as the title-bar chip shortens it, a link to the folder.
-      workspace: workspace === '(no workspace)' ? null : { label: collapseHome(workspace, home), path: workspace, open: () => { openWorkspaceFolder(workspace); } },
+      workspace: workspace === '(no workspace)' ? null : { label: workspaceDisplayLabel(workspace, home, generalWorkspace), path: workspace, open: () => { openWorkspaceFolder(workspace); } },
       // REQ-SHELL-038 / REQ-GIT-122/161: the checked-out branch, the focused session's worktree branch first.
       branch: { text: branchItem.text, suffix: branchItem.suffix, title: branchItem.title, description: branchItem.description, state: branchItem.state },
       // REQ-SHELL-041 / REQ-TOOLS-184: text, never colour alone. With no session focused the mode is the configured preset
@@ -1558,7 +1559,7 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
       cost: usage.cost,
       backgroundSessions,
     }),
-    [windowWidth, workspace, home, branchItem, circuitBreakerArmed, unsavedSettings, outsideWorkspace, focusedMode, backgroundSessions, configuredMode, sandboxItem, stripModel, modelsLoaded, models, usage],
+    [windowWidth, workspace, home, generalWorkspace, branchItem, circuitBreakerArmed, unsavedSettings, outsideWorkspace, focusedMode, backgroundSessions, configuredMode, sandboxItem, stripModel, modelsLoaded, models, usage],
   );
   // Part W: Ctrl+L (REQ-CHAT-002) and every other chord of REQ-SHELL-049 are the command registry's, bound once by the
   // shell's `useCommandShortcuts`; the Ctrl+L effect that lived here is gone. ADR-0048's application modality: the palette
@@ -1609,8 +1610,8 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
   // The read is asked for, never made, inside the effect: its answer sets state from a callback, as `useConfigSnapshot`'s does.
   useEffect(() => { if (onboardingShown) queueMicrotask(() => { void refreshOnboarding(); }); }, [onboardingShown, stripConfig, refreshOnboarding]);
   const firstRunConfig = useMemo<FirstRunConfig | null>(() => (stripConfig === null ? null : { slots: Object.fromEntries(stripConfig.slots.map((slot) => [slot.slot, slot.value])), models: stripConfig.models }), [stripConfig]);
-  const chooseSetupProject = useCallback(async (useCurrent: boolean) => {
-    const r = await bridge.command({ kind: 'onboarding.chooseProject', ...(useCurrent ? { useCurrent: true } : {}) });
+  const chooseSetupProject = useCallback(async (take: ProjectTake) => {
+    const r = await bridge.command({ kind: 'onboarding.chooseProject', ...(take === 'started-in' ? { useCurrent: true } : {}), ...(take === 'general' ? { general: true } : {}) });
     if (!r.ok) return { ok: false as const, reason: r.detail ?? r.headline };
     if ((r.value as { cancelled?: boolean } | undefined)?.cancelled === true) return { ok: true as const, cancelled: true as const };
     await refreshOnboarding();
@@ -1672,6 +1673,7 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
       }}
       version={version}
       workspacePath={workspace}
+      generalWorkspace={generalWorkspace}
       home={home}
       // PD-SHELL-016 clause 5: the followed session is named in the title bar at every width (REQ-WORKSPACE-017's session half),
       // so the folded rail never leaves the operator without it; the label is the session list's own.
@@ -1986,7 +1988,7 @@ async function boot(): Promise<void> {
   // Stage B — `home` rides the hello reply because REQ-WORKSPACE-149 rule 1 is a display rule and a
   // sandboxed renderer has no `node:os` (ADR-0051). It is optional on the way in: a reply from an
   // older main, or the fallback below, simply collapses nothing and draws the absolute path.
-  const info = hello.ok ? (hello.value as { version: string; workspace: string; home: string | undefined; processes: string[]; circuitBreakerArmed: boolean; circuitBreakerHostOff: boolean }) : { version: '?', workspace: '(no workspace)', home: undefined, processes: [], circuitBreakerArmed: false, circuitBreakerHostOff: false };
+  const info = hello.ok ? (hello.value as { version: string; workspace: string; home: string | undefined; general?: boolean; processes: string[]; circuitBreakerArmed: boolean; circuitBreakerHostOff: boolean }) : { version: '?', workspace: '(no workspace)', home: undefined, processes: [], circuitBreakerArmed: false, circuitBreakerHostOff: false };
   // R-091 (hardening §3.2 row 4): the boundary around the whole shell and the root's error options that report through
   // `notice.report` (`render-failure.tsx`); the fault seam is verification only, compiled out of a packaged build.
   // PD-WORKSPACE-010: read before the first paint, so a first launch opens on the setup and never flashes the shell first.
@@ -1995,7 +1997,7 @@ async function boot(): Promise<void> {
   createReportingRoot(document.getElementById('root')!, 'main', bridge.command, reloadThisWindow).render(
     <StrictMode>
       {__ROTARIS_SEAMS__ ? <RenderFaultSeam /> : null}
-      <App initialThemeChosen={initialThemeChosen} initialOnboarding={initialOnboarding} version={info.version} workspace={info.workspace} home={info.home} initialTheme={bootTheme} initialReducedMotion={motionSetting} initialLayout={initialLayout} initialGitLayout={initialGitLayout} initialLibraryLayout={initialLibraryLayout} initialWorkspaceLayout={initialWorkspaceLayout} settingsCategory={settingsCategory} circuitBreakerAtBoot={info.circuitBreakerArmed} circuitBreakerHostOff={info.circuitBreakerHostOff} initialPopOut={initialPopOut} />
+      <App initialThemeChosen={initialThemeChosen} initialOnboarding={initialOnboarding} version={info.version} workspace={info.workspace} home={info.home} generalWorkspace={info.general === true} initialTheme={bootTheme} initialReducedMotion={motionSetting} initialLayout={initialLayout} initialGitLayout={initialGitLayout} initialLibraryLayout={initialLibraryLayout} initialWorkspaceLayout={initialWorkspaceLayout} settingsCategory={settingsCategory} circuitBreakerAtBoot={info.circuitBreakerArmed} circuitBreakerHostOff={info.circuitBreakerHostOff} initialPopOut={initialPopOut} />
     </StrictMode>,
   );
 }

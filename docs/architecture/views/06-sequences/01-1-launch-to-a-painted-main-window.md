@@ -43,7 +43,7 @@ sequenceDiagram
     M->>M: notice store, MainWindows (no await on the run host)
     end
     M->>MW: launch(argvWorkspace)
-    MW->>MW: resolveStartup: explicit folder → remembered (if still a directory) → cwd + prompt
+    MW->>MW: resolveStartup: explicit folder → remembered (if still a directory) → the general workspace + prompt (PD-WORKSPACE-011)
     MW->>R: build window, load renderer
     R-->>M: first paint
     MW->>M: postShowActivation(window) — once, on the window's own show event, never during construction

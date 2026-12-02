@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { PERMISSION_PRESETS, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderChoice, type ProviderSignInPrompt, type ProviderSignInResult } from '@rotaris/contracts';
 import { SignInPromptView, signInKindOf, useSignInPrompt } from './sign-in-prompt.js';
 import { Button as DesignButton, Input as DesignInput, SearchableSelect, SegmentedControl, SendPill, StatusDot, TextArea as DesignTextArea } from './design-system/index.js';
+import { NO_PROJECT_HINT, NO_PROJECT_LABEL } from './workspace-label.js';
 import { layoutContractAttributes, type UiLayoutContract } from './design-system/layout-contract.js';
 import { markMotionStart } from './motion.js';
 import { WindowControls, type WindowControlsProps } from './WindowControls.js';
@@ -28,6 +29,12 @@ export const SLOT_LABELS: Readonly<Record<(typeof FIRST_RUN_SLOTS)[number], stri
 
 /** PD-WORKSPACE-010 clause 5: the mode the setup proposes to everyone, and the sentence that says what it means. */
 export const FIRST_RUN_MODE: PermissionPreset = 'autonomous';
+/**
+ * PD-WORKSPACE-011 clause 5: with no project the work is on the computer itself, where nothing is a checkout that can be
+ * thrown away, so the setup proposes `ask` there. The three modes may still be chosen.
+ */
+export const FIRST_RUN_MODE_NO_PROJECT: PermissionPreset = 'ask';
+export function firstRunMode(general: boolean): PermissionPreset { return general ? FIRST_RUN_MODE_NO_PROJECT : FIRST_RUN_MODE; }
 export const MODE_LABELS: Readonly<Record<PermissionPreset, string>> = { restricted: 'Restricted', ask: 'Ask', autonomous: 'Autonomous' };
 export const MODE_HINTS: Readonly<Record<PermissionPreset, string>> = {
   autonomous: 'Agents edit files and run commands in this project without asking first. You can stop a run at any time.',
@@ -63,6 +70,8 @@ function withoutTrailingSeparators(path: string): string {
   return path.slice(0, end);
 }
 /** A folder's last segment, the name the title bar's chip shows; the whole path where it has none. */
+/** The project step's three answers: the chooser, the folder the application was started in, no project. */
+export type ProjectTake = 'folder' | 'started-in' | 'general';
 export function projectName(path: string | null): string {
   if (path === null) return '';
   const trimmed = withoutTrailingSeparators(path);
@@ -95,8 +104,8 @@ export interface FirstRunSetupProps {
   /** The window's configuration once its workspace has one; null until then. */
   readonly config: FirstRunConfig | null;
   readonly windowControls?: WindowControlsProps | undefined;
-  /** Opens the folder chooser, or takes the folder the application started in. A different folder replaces the window. */
-  readonly onChooseProject: (useCurrent: boolean) => Promise<Result | { readonly ok: true; readonly cancelled: true }>;
+  /** Opens the folder chooser, takes the folder the application started in, or takes the general workspace (PD-WORKSPACE-011). A different folder replaces the window. */
+  readonly onChooseProject: (take: ProjectTake) => Promise<Result | { readonly ok: true; readonly cancelled: true }>;
   readonly onSignIn: (req: { providerId: string; label: string; baseUrl: string; apiKey: string; replace: boolean; allowEmpty: boolean }) => Promise<ProviderSignInResult | { outcome: 'error'; message: string }>;
   /**
    * REQ-PROVIDER-096 in place (PD-WORKSPACE-010 clause 3): a provider that signs in by its own flow — a code entered at
@@ -122,7 +131,9 @@ const FIRST_RUN_STAGE_LAYOUT: UiLayoutContract = { id: 'first-run.stage', relati
 export function FirstRunSetup({ version, home, view, config, windowControls, onChooseProject, onSignIn, onAuthenticate, onSignInPrompt, onCancelSignIn, onOpenLink, onAssignSlot, onSetMode, onSubmit, onFinish }: FirstRunSetupProps) {
   const [step, setStep] = useState<FirstRunStep>(() => stepFor(view));
   const [leaving, setLeaving] = useState<OnboardingOutcome | null>(null);
-  const [mode, setMode] = useState<PermissionPreset>(FIRST_RUN_MODE);
+  // The proposal follows the project until the user picks a mode: taking no project keeps this window, so the view changes under it.
+  const [pickedMode, setMode] = useState<PermissionPreset | null>(null);
+  const mode = pickedMode ?? firstRunMode(view.project.general);
   const [connecting, setConnecting] = useState(false);
   const [draft, setDraft] = useState('');
   const root = useRef<HTMLDivElement>(null);
@@ -178,7 +189,7 @@ export function FirstRunSetup({ version, home, view, config, windowControls, onC
     if (leaving !== null && e.target === e.currentTarget) onFinish(leaving);
   }, [leaving, onFinish]);
 
-  const project = view.project.chosen ? projectName(view.project.path) : null;
+  const project = view.project.chosen ? (view.project.general ? NO_PROJECT_LABEL : projectName(view.project.path)) : null;
   const provider = view.providers.authenticated[0] ?? null;
   const largeModel = config?.slots.large_model ?? config?.slots.medium_model ?? null;
   const ready = facts === 'prompt';
@@ -255,7 +266,7 @@ export function FirstRunSetup({ version, home, view, config, windowControls, onC
               </div>
             </div>
             <div className="first-run__window-strip">
-              <span className="mono">{view.project.chosen && view.project.path !== null ? homeRelative(view.project.path, home) : 'no project'}</span>
+              <span className="mono">{view.project.chosen && view.project.path !== null && !view.project.general ? homeRelative(view.project.path, home) : 'no project'}</span>
               <span className="mono">{provider !== null && largeModel !== null ? modelName(largeModel) : 'no model'}</span>
               <span>{MODE_LABELS[mode].toLowerCase()} runs</span>
             </div>
@@ -287,23 +298,24 @@ function StepHead({ titleId, heading, title, children }: StepProps & { title: st
 function ProjectStep({ titleId, heading, view, home, onChoose, onContinue }: StepProps & { view: OnboardingView; home: string | undefined; onChoose: FirstRunSetupProps['onChooseProject']; onContinue: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const choose = async (useCurrent: boolean) => {
+  const choose = async (take: ProjectTake) => {
     setBusy(true);
     setError(null);
-    const r = await onChoose(useCurrent);
+    const r = await onChoose(take);
     setBusy(false);
     if (!r.ok) setError(r.reason);
   };
-  const { chosen, path, currentIsRepository } = view.project;
-  const offerCurrent = !chosen && path !== null && currentIsRepository;
+  const { chosen, path, general, startedIn } = view.project;
+  const offered = chosen ? null : startedIn;
+  const shown = chosen ? path : offered;
   return (<>
-    <StepHead titleId={titleId} heading={heading} title="Choose your project">Agents read and change files in one folder. Pick the repository you want to work in.</StepHead>
-    {(chosen || offerCurrent) && path !== null && (
+    <StepHead titleId={titleId} heading={heading} title="Choose your project">Agents read and change files in one folder. Pick the repository you want to work in, or go on without one to work on this computer.</StepHead>
+    {shown !== null && (
       <div className="first-run__fact" data-state={chosen ? 'done' : 'offered'}>
-        <i className="ph ph-folder" aria-hidden="true" />
+        <i className={chosen && general ? 'ph ph-desktop' : 'ph ph-folder'} aria-hidden="true" />
         <div className="first-run__fact-text">
-          <strong>{projectName(path)}</strong>
-          <span className="mono">{homeRelative(path, home)}</span>
+          <strong>{chosen && general ? NO_PROJECT_LABEL : projectName(shown)}</strong>
+          <span className={chosen && general ? undefined : 'mono'}>{chosen && general ? NO_PROJECT_HINT : homeRelative(shown, home)}</span>
         </div>
         <span className="first-run__fact-state">{chosen ? 'Chosen' : 'Rotaris was started here'}</span>
       </div>
@@ -312,12 +324,15 @@ function ProjectStep({ titleId, heading, view, home, onChoose, onContinue }: Ste
     <div className="first-run__actions">
       {chosen
         ? <DesignButton variant="primary" data-action="continue" onClick={onContinue}>Continue</DesignButton>
-        : offerCurrent
-          ? <DesignButton variant="primary" disabled={busy} data-action="use-current" onClick={() => { void choose(true); }}>Use this folder</DesignButton>
-          : <DesignButton variant="primary" disabled={busy} data-action="choose-folder" icon="ph-folder-open" onClick={() => { void choose(false); }}>Choose a folder…</DesignButton>}
-      {(chosen || offerCurrent) && <DesignButton variant="secondary" disabled={busy} data-action="choose-folder" onClick={() => { void choose(false); }}>{chosen ? 'Choose another…' : 'Choose another folder…'}</DesignButton>}
+        : offered !== null
+          ? <DesignButton variant="primary" disabled={busy} data-action="use-current" onClick={() => { void choose('started-in'); }}>Use this folder</DesignButton>
+          : <DesignButton variant="primary" disabled={busy} data-action="choose-folder" icon="ph-folder-open" onClick={() => { void choose('folder'); }}>Choose a folder…</DesignButton>}
+      {(chosen || offered !== null) && <DesignButton variant="secondary" disabled={busy} data-action="choose-folder" onClick={() => { void choose('folder'); }}>{chosen ? 'Choose another…' : 'Choose another folder…'}</DesignButton>}
+      {!chosen && <DesignButton variant="secondary" disabled={busy} data-action="no-project" onClick={() => { void choose('general'); }}>Continue without a project</DesignButton>}
     </div>
-    <p className="first-run__note">Rotaris keeps its settings for this project in a <code className="mono">.rotaris</code> folder inside it. Nothing leaves your machine except the requests to the model you connect next.</p>
+    <p className="first-run__note">{chosen && general
+      ? <>Without a project, agents work in a folder Rotaris keeps for itself. Nothing leaves your machine except the requests to the model you connect next.</>
+      : <>Rotaris keeps its settings for this project in a <code className="mono">.rotaris</code> folder inside it. Nothing leaves your machine except the requests to the model you connect next.</>}</p>
   </>);
 }
 

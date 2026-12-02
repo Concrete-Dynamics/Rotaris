@@ -288,7 +288,8 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * carries no buttons of ours, REQ-SHELL-164), and it is the whole difference between the two outcomes: with it,
    * REQ-SHELL-021's three gates are not evaluated and no window is closed.
    */
-  z.object({ kind: z.literal('workspace.choose'), newWindow: z.boolean().optional() }),
+  // `general` (PD-WORKSPACE-011): the general workspace is taken as the chosen folder and no chooser is shown.
+  z.object({ kind: z.literal('workspace.choose'), newWindow: z.boolean().optional(), general: z.boolean().optional() }),
   /**
    * REQ-SHELL-040 / REQ-WORKSPACE-019: the status strip's workspace-path link opens the window's workspace folder in the
    * OS file manager. The renderer names no path: main opens the folder of the window that asked, and a failure is answered
@@ -391,7 +392,7 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * remembers the answer; `finish` ends the setup for the installation. No request names a folder: main resolves it.
    */
   z.object({ kind: z.literal('onboarding.read') }),
-  z.object({ kind: z.literal('onboarding.chooseProject'), useCurrent: z.boolean().optional() }),
+  z.object({ kind: z.literal('onboarding.chooseProject'), useCurrent: z.boolean().optional(), general: z.boolean().optional() }),
   z.object({ kind: z.literal('onboarding.finish'), outcome: z.enum(ONBOARDING_OUTCOMES) }),
   z.object({ kind: z.literal('providers.save'), id: z.string().max(NAME_MAX).min(1), apiKey: z.string().max(PATH_MAX), baseUrl: z.string().max(PATH_MAX).nullable(), validate: z.boolean() }),
   z.object({ kind: z.literal('providers.validate'), id: z.string().max(NAME_MAX).min(1) }),

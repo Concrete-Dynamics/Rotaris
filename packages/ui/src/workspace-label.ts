@@ -14,6 +14,19 @@
  * A surface that reached for `dangerouslySetInnerHTML` with one of these labels would break it.
  */
 
+/**
+ * PD-WORKSPACE-011 — what the window chrome names in place of a folder while the window stands on the general workspace.
+ * That folder is the product's own, so its path tells the user nothing; the chip, the strip's link and the setup say this,
+ * and the absolute path stays in the tooltip, the accessible description and everything handed to the platform.
+ */
+export const NO_PROJECT_LABEL = 'No project';
+export const NO_PROJECT_HINT = 'Rotaris is working in its own folder, for work on this computer that belongs to no project.';
+
+/** Rule 1's displayed label for a workspace, or PD-WORKSPACE-011's where it is the general workspace. */
+export function workspaceDisplayLabel(path: string, home: string | undefined, general: boolean): string {
+  return general ? NO_PROJECT_LABEL : collapseHome(path, home);
+}
+
 /** The one character a shortened label loses its middle to (REQ-WORKSPACE-149 rule 2). */
 export const ELLIPSIS = '…';
 
@@ -96,8 +109,9 @@ export function workspaceLabel(
   home: string | undefined,
   available: number,
   measure: (s: string) => number,
+  general = false,
 ): string | null {
-  return elideMiddle(collapseHome(path, home), available, measure);
+  return elideMiddle(workspaceDisplayLabel(path, home, general), available, measure);
 }
 
 /**

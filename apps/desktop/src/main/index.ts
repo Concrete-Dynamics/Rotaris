@@ -24,7 +24,7 @@ import { homedir } from 'node:os';
 import { FrameDeliveryLimiter } from './terminal.js';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { millis, toIsoUtc } from '@rotaris/kernel';
 import { AUTH_RECOVERY_DIALOG_WIDTH, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
@@ -150,6 +150,13 @@ mkdirSync(dirs.data, { recursive: true });
 // Chromium reads these paths while it starts — after main's first `await` it already has (`chromium-profile.ts`).
 placeChromiumProfile(app, layout.chromiumProfile, (dir) => { mkdirSync(dir, { recursive: true }); });
 const machineId = readOrMintMachineId(layout.machineId);
+/**
+ * PD-WORKSPACE-011: the general workspace, the folder a launch opens on when it carries none and remembers none, and the
+ * one a window takes when asked for no project. `path` is its one spelling in this process; `ensure` makes it before a
+ * window is built for it, so a folder the user removed while the application ran is there again when it is asked for.
+ */
+mkdirSync(layout.generalWorkspace, { recursive: true });
+const generalWorkspace = { path: canonicalPath(layout.generalWorkspace), ensure: (): void => { mkdirSync(layout.generalWorkspace, { recursive: true }); } };
 
 // ADR-0028: the catalogue's integrity is checked at process start as well as in the build's test (REQ-PROVIDER-003).
 const catalogue = validateCatalog();
@@ -1627,6 +1634,7 @@ async function main(): Promise<void> {
   const initialization = new InitializationCoordinator({
     clocks,
     log,
+    holdsRepository: (root) => existsSync(join(root, '.git')),
     // REQ-WORKSPACE-040: the starter first when the file is missing, then the record (`serviceMarkerWriter`).
     writeMarker: serviceMarkerWriter(async (root, request) => {
       const svc = services.get(root);
@@ -1854,6 +1862,7 @@ async function main(): Promise<void> {
     },
     timers: { after: (delayMs, callback) => clocks.timers.after(millis(delayMs), callback) },
     currentDirectory: () => canonicalPath(process.cwd()),
+    generalWorkspace,
     rememberedWorkspace: () => {
       const remembered = preferences.read('workspace/lastOpened');
       return typeof remembered === 'string' && remembered !== '' ? remembered : undefined;

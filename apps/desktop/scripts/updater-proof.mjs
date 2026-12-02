@@ -74,7 +74,7 @@ import { join } from 'node:path';
 import { startApp } from './lib/driver.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { app, buildDesktop, cleanEnvironment, dataDirFor, electron, evidenceDirectory, hostSwitches, mainEntry, proofIsolationEnv } from './lib/harness.mjs';
-import { assertOpened, emptyWorkingDirectory, setupResidue } from './lib/working-directory.mjs';
+import { assertOpenedGeneral, emptyWorkingDirectory, setupResidue } from './lib/working-directory.mjs';
 
 const output = evidenceDirectory('updater-proof');
 rmSync(output, { recursive: true, force: true });
@@ -197,8 +197,8 @@ const plantedChanged = [...new Set([...Object.keys(plantedBefore), ...Object.key
 check('a not-updatable launch leaves a planted pending update — the record, its files, and what an updatable launch would clean — byte-for-byte as it found them (REQ-STARTUP-173, REQ-STARTUP-171)', Object.keys(plantedBefore).length === 7 && plantedChanged.length === 0, plantedChanged.length === 0 ? `${Object.keys(plantedAfter).length} file(s) under ${updatesDirectory}, each the same size, digest and modification time` : `changed, removed or added: ${plantedChanged.join(', ')}`);
 check('no log line says the launch touched the update path\'s files (REQ-STARTUP-173)', !/pending update|updates directory|backup beside the artifact/.test(lines.filter((l) => l.includes('update check: ')).join('\n')), checkLines.join(' / '));
 let openedOwn;
-try { openedOwn = { ok: true, detail: assertOpened(log, workingDirectory, 'the first launch') }; } catch (cause) { openedOwn = { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }; }
-check('the launch with no workspace argument opened its own empty working directory, never the checkout (REQ-SHELL-010 (c))', openedOwn.ok, openedOwn.detail);
+try { openedOwn = { ok: true, detail: assertOpenedGeneral(log, workingDirectory, 'the first launch') }; } catch (cause) { openedOwn = { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }; }
+check('the launch with no workspace argument opened the general workspace, never its working directory or the checkout (PD-WORKSPACE-011)', openedOwn.ok, openedOwn.detail);
 
 /**
  * Stage 2 — what the product's children inherit (REQ-STARTUP-106, REQ-STARTUP-147). A capture launch: the workspace's

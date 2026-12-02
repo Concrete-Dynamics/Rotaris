@@ -47,6 +47,7 @@ function twoWindows(): { a: { root: string; agents: string }; b: { root: string;
   const coordinator = new InitializationCoordinator({
     clocks: new FakeClock(0, Date.parse('2026-09-15T12:00:00Z')),
     log: () => undefined,
+    holdsRepository: () => true,
     writeMarker: async (root, patch) => {
       const r = await writeConfigFields(join(root, '.rotaris', 'agents.yaml'), patch);
       return r.ok ? { ok: true } : { ok: false, reason: r.error.fault };

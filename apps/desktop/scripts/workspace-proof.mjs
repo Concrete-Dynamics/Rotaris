@@ -36,7 +36,7 @@ import { join, posix } from 'node:path';
 import { app as appDirectory, buildDesktop, cleanEnvironment, dataDirFor, electron, evidenceDirectory, findDatabases, hostSwitches, mainEntry, proofIsolationEnv, scratchHomeFor } from './lib/harness.mjs';
 import { exitWithin, overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { endLaunch, startApp } from './lib/driver.mjs';
-import { assertOpened, emptyWorkingDirectory, setupResidue } from './lib/working-directory.mjs';
+import { assertOpenedGeneral, emptyWorkingDirectory, holdRepository, setupResidue } from './lib/working-directory.mjs';
 
 const output = evidenceDirectory('.workspace-proof');
 rmSync(output, { recursive: true, force: true });
@@ -164,6 +164,8 @@ function initProject(name, { slow = false, stubborn = false, fails = false, says
   if (marker) { const at = join(root, ...MARKER_FILE.split('/')); mkdirSync(join(at, '..'), { recursive: true }); writeFileSync(at, 'languages: []\n'); }
   writeFileSync(join(root, '.rotaris', 'agents.yaml'), AGENTS.replace('  code_intelligence: { enabled: false }',
     `  code_intelligence: { command: ${JSON.stringify(process.execPath)}, args: [${JSON.stringify(STAND_IN)}, start-mcp-server] }`));
+  // PD-WORKSPACE-011 clause 6: these projects' setup is followed from the open, which starts it only where a repository is held.
+  holdRepository(root);
   return root;
 }
 const INIT_SLOW = initProject('init-slow', { slow: true });
@@ -290,12 +292,13 @@ const windowsOf = async (d) => {
 };
 const logOf = (started) => (existsSync(started.logFile) ? readFileSync(started.logFile, 'utf8') : '');
 /**
- * The directory a launch with no workspace argument runs in, and so opens: emptied, in no repository, its own.
- * `openedOwn` reads from the launch's log whether it opened exactly that directory (`assertOpened`), as a verdict.
+ * The directory a launch with no workspace argument runs in: emptied, in no repository, its own. Since PD-WORKSPACE-011
+ * such a launch opens the general workspace; `openedOwn` reads from the launch's log that it opened that and not this
+ * directory (`assertOpenedGeneral`), as a verdict.
  */
 const ownWorkingDirectory = (name) => emptyWorkingDirectory(join(output, `app-${name}`, 'working-directory'));
 const openedOwn = (started, directory, name) => {
-  try { return { ok: true, detail: `it opened its own working directory ${assertOpened(logOf(started), directory, name)}` }; }
+  try { return { ok: true, detail: `it opened the general workspace ${assertOpenedGeneral(logOf(started), directory, name)}, not its working directory` }; }
   catch (cause) { return { ok: false, detail: cause instanceof Error ? cause.message : String(cause) }; }
 };
 const preferenceFile = (started) => {
@@ -357,8 +360,8 @@ try {
     const hello = await s.driver.command({ kind: 'shell.hello' });
     const workspace = hello?.value?.workspace ?? '(unread)';
     const own = openedOwn(s, workingDirectory, 'cold');
-    check('REQ-SHELL-010 (c): a launch carrying nothing opens on the working directory, not on the sentinel',
-      own.ok && workspace !== '(no workspace)' && workspace !== '(unread)',
+    check('PD-WORKSPACE-011 (REQ-SHELL-010 (c)): a launch carrying nothing opens on the general workspace, not on its working directory or the sentinel, and says so',
+      own.ok && workspace !== '(no workspace)' && workspace !== '(unread)' && hello?.value?.general === true,
       `the window is open on ${workspace}; ${own.detail}`);
 
     const deferred = elapsedBetween(log, 'loaded for', 'capture: project folder chooser');

@@ -12,11 +12,13 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
-Last reconciled with the code: **2026-11-30**
+Last reconciled with the code: **2026-12-02**
+
+**The composer strip fits what it holds (R-139; `PD-CHAT-001` revision 5; 2026-12-02).** No view changes: the density is a renderer-local step over the built strip's own measurements (`packages/ui/src/strip-density.ts`); no command, channel, preference or store column moves.
 
 **A `lead` root's delegations are admitted against its own plan (PD-TOOLS-006 revision 6, REQ-ORCH-028, PD-ORCH-019; 2026-11-29; `../../archive/defects/a-lead-roots-delegation-naming-its-own-todo-item-is-refused-as-if-it-kept-no-list.md`).** `Run.todoPlanFor`'s root branch hands `admitTodoItem` and `openServedItemsOf` the root's own `agentTodo` instead of `coordinatorPlan()`, which is null for a root that does not coordinate; `listWritten` is unchanged, so (d) stays the coordinator's. `03-runtime-view/08-4-children-adr-0012-2.md`'s admission paragraph follows. No package, edge, process, channel, command, store table or fact ownership changed; the coordinator's gating of the task (REQ-ORCH-029, REQ-ORCH-075) still reads `coordinatorPlan()`.
 
-Last reconciled with the code: **2026-11-30**
+Last reconciled with the code: **2026-12-02**
 
 **The inbound surface serves a follow-up, a stop and the closing answer (R-138; [`PD-MCP-005`](../../product/directives/pd-mcp-005.md#pd-mcp-005); 2026-11-30).** Process view: the listener offers five tools (three of the run, two of the project chat) and its wire gains the `inbound.stopRun` ask. No new module and no new edge. Changed: `contracts/src/inbound.ts` (`run` on a start, `InboundStopRunInputSchema`, `result` on a status), `inbound-protocol.ts` (`InboundAnswer`), `RunResultSchema.answer` and `engine` `RunResult.answer`, `main/inbound-runs.ts` (a follow-up through `session.prompt`, a stop through `session.control`; a follow-up's handle ignores terminal readings until its launch is confirmed), `main/start-refusal.ts` (`isDefiniteFollowUpRefusal`). The ledger moves three rows from `open` to `served`.
 

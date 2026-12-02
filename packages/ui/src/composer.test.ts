@@ -9,7 +9,8 @@ import {
   runTimingSeconds, sendRefusal, statusStripModeItem, statusStripSandboxItem, STRIP_BACKGROUND_MIN_WIDTH, STRIP_NAMES, STRIP_PATH_MIN_WIDTH, stripCircuitBreakerArmed, stripCostText, stripItems, stripModelItem, stripWidthBand,
   stripTokensText, TRANSCRIPT_MIN_HEIGHT, type HistoryWalk, type StripFacts, type StripItem,
 } from './composer.js';
-import { STRIP_NARROW_BELOW, STRIP_TIGHT_BELOW, stripDensity, stripIconTitle } from './WorkspaceView.js';
+import { stripIconTitle } from './WorkspaceView.js';
+import { fitStrip, STRIP_FIT_UNMEASURED, type StripFit } from './strip-density.js';
 
 describe('composer — REQ-CHAT-008: the run-state label vocabulary', () => {
   it('labels every member of REQ-NOTIFY-048 exactly as the requirement words it, plus the synthetic tenth', () => {
@@ -458,15 +459,52 @@ describe('composer — REQ-CHAT-158: the run-timing indicator', () => {
   });
 });
 
-describe('composer — PD-CHAT-001 revision 3: the compact strip density', () => {
-  it('derives the density from the dock width alone, at the measured thresholds', () => {
-    expect(STRIP_TIGHT_BELOW).toBe(900);
-    expect(STRIP_NARROW_BELOW).toBe(700);
-    expect(stripDensity(901)).toBe('full');
-    expect(stripDensity(900)).toBe('full');
-    expect(stripDensity(899)).toBe('tight');
-    expect(stripDensity(700)).toBe('tight');
-    expect(stripDensity(699)).toBe('narrow');
+describe('composer — PD-CHAT-001 revision 5: the density of the strip is what its controls fit in', () => {
+  /** A strip that needs 700 px full, 520 px tight and 400 px narrow, measured at the density it is drawn in. */
+  const NEED = { full: 700, tight: 520, narrow: 400 } as const;
+  const settle = (from: StripFit, room: number, need: Record<'full' | 'tight' | 'narrow', number> = NEED): StripFit => {
+    let fit = from;
+    for (let i = 0; i < 6; i += 1) {
+      const next = fitStrip(fit, { natural: need[fit.density], room });
+      if (next === fit) return fit;
+      fit = next;
+    }
+    throw new Error('the strip did not settle');
+  };
+  it('draws full while the controls fit, whatever the width is', () => {
+    expect(settle(STRIP_FIT_UNMEASURED, 700).density).toBe('full');
+    expect(settle(STRIP_FIT_UNMEASURED, 2000).density).toBe('full');
+  });
+  it('steps poorer until the controls fit — the owner\'s screenshot: a 900 px dock holding more than it shows', () => {
+    expect(settle(STRIP_FIT_UNMEASURED, 698).density).toBe('tight');
+    expect(settle(STRIP_FIT_UNMEASURED, 518).density).toBe('narrow');
+    // Nothing is left to shorten below narrow: the density holds and the controls region scrolls.
+    expect(settle(STRIP_FIT_UNMEASURED, 200).density).toBe('narrow');
+  });
+  it('steps richer only once the richer density is known to fit, and settles without oscillating', () => {
+    const narrow = settle(STRIP_FIT_UNMEASURED, 300);
+    expect(settle(narrow, 518).density).toBe('narrow');
+    expect(settle(narrow, 520).density).toBe('tight');
+    expect(settle(narrow, 698).density).toBe('tight');
+    expect(settle(narrow, 700).density).toBe('full');
+    const tight = settle(STRIP_FIT_UNMEASURED, 600);
+    expect(fitStrip(tight, { natural: NEED.tight, room: 600 })).toBe(tight);
+  });
+  it('treats one pixel as layout rounding and never as an overflow', () => {
+    expect(fitStrip(STRIP_FIT_UNMEASURED, { natural: 701, room: 700 }).density).toBe('full');
+    expect(fitStrip(STRIP_FIT_UNMEASURED, { natural: 702, room: 700 }).density).toBe('tight');
+  });
+  it('forgets what the richer densities needed when the content changes, and learns it again by drawing them', () => {
+    const tight = settle(STRIP_FIT_UNMEASURED, 600);
+    expect(tight.needs.full).toBe(700);
+    // A shorter model name: every density needs less, and full now fits the same room.
+    const shorter = { full: 590, tight: 410, narrow: 400 };
+    expect(settle(tight, 600, shorter).density).toBe('full');
+    // A longer one: the trial is drawn, found not to fit, and the strip steps back and remembers why.
+    const longer = { full: 900, tight: 560, narrow: 400 };
+    const back = settle(tight, 600, longer);
+    expect(back.density).toBe('tight');
+    expect(back.needs.full).toBe(900);
   });
   it('names control and choice on the compact tooltip, and the reason when disabled', () => {
     expect(stripIconTitle('Reasoning effort for the next run', 'Medium', null)).toBe('Reasoning effort for the next run: Medium.');

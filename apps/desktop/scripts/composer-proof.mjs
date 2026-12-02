@@ -156,6 +156,9 @@ for (const ws of [workspaceA, workspaceB]) {
  */
 const DRAFT = 'Keep me — verbatim: two  spaces,\na second line, a trailing space, and a leaf 🌱 ';
 const setComposer = (text) => `(() => { const el = document.querySelector('.composer__input'); if (!el) return 'no composer'; const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; setter.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); return el.value.length; })()`;
+// PD-CHAT-001 revision 5 (R-139): the strip's two regions measured in the built app — every action inside the dock,
+// and the controls region holding no more than it shows unless nothing is left to shorten.
+const readStripFit = `(() => { const dock = document.querySelector('[data-testid="composer-dock"]'); const strip = document.querySelector('[data-testid="composer-strip"]'); const controls = document.querySelector('[data-testid="composer-strip-controls"]'); const actions = document.querySelector('[data-testid="composer-strip-actions"]'); if (!dock || !strip || !controls || !actions) return null; const box = dock.getBoundingClientRect(); const outside = [...actions.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width === 0 || r.left < box.left - 0.5 || r.right > box.right + 0.5; }).map((b) => b.getAttribute('aria-label') || b.textContent); return { density: strip.dataset.compact, actions: actions.querySelectorAll('button').length, outside, natural: controls.scrollWidth, shown: controls.clientWidth }; })()`;
 const readComposer = `(() => { const el = document.querySelector('.composer__input'); return el ? el.value : null; })()`;
 const readPreferences = () => (existsSync(join(preferences, 'preferences.json')) ? JSON.parse(readFileSync(join(preferences, 'preferences.json'), 'utf8')) : {});
 /** REQ-SHELL-159's registered spelling: `workspaces/{workspace-key}/composerDraft`, the key carrying no path. */
@@ -252,6 +255,7 @@ const run = await launch('run', workspaceA, local, preferences, {
   ROTARIS_CAPTURE_PROMPT_MS: '2500',
   // Two follow-ups queued while the run is active (REQ-CHAT-035), so the panel's count is read at one and at two.
   ROTARIS_CAPTURE_TYPE: 'first follow-up@5200;;second follow-up@7200',
+  ROTARIS_CAPTURE_EVAL_AT: `${readStripFit}@4300`,
   ROTARIS_CAPTURE_INSPECT_AT: [
     '[data-testid="run-state"]@4200', '[data-testid="run-timing"]@4200', '[data-testid="chip-model"] [data-ui-component="SearchableSelect"]@4200',
     '[data-testid="chip-reasoning"] [aria-haspopup="menu"]@4200', '[data-testid="chip-persona"] [data-ui-component="SearchableSelect"]@4200', '.composer__input@4200',
@@ -264,6 +268,13 @@ const run = await launch('run', workspaceA, local, preferences, {
 }, RUN_WAIT_MS + 120_000);
 const runState = match(run, '[data-testid="run-state"]', 4200)?.text;
 expect(runState === 'Run active', `the run-state label during a run should be REQ-CHAT-008's "Run active", not ${JSON.stringify(runState)}`);
+// PD-CHAT-001 revision 5: a running strip holds the most it ever does (steer, pause, stop, queue), and all of it stays in the dock.
+const stripFit = run.evals.find((e) => e.at === 4300)?.value;
+expect(stripFit !== null && stripFit !== undefined, 'the strip\'s two regions are not on screen during a run');
+expect(stripFit.actions >= 3, `a running strip should draw steer or pause, stop and queue: ${JSON.stringify(stripFit)}`);
+expect(stripFit.outside.length === 0, `strip actions stand outside the dock during a run: ${JSON.stringify(stripFit)}`);
+expect(stripFit.natural <= stripFit.shown + 1 || stripFit.density === 'narrow', `the strip's controls hold more than they show at ${stripFit.density}: ${JSON.stringify(stripFit)}`);
+results.stripFit = stripFit;
 const composerDuringRun = match(run, '.composer__input', 4200);
 expect(composerDuringRun?.attrs['disabled'] === undefined, 'the composer text area was disabled during a run (REQ-CHAT-006, REQ-CHAT-156)');
 expect(composerDuringRun?.attrs['placeholder'] === 'Run active — write a follow-up for the next iteration…', `the first placeholder is not REQ-CHAT-004's: ${JSON.stringify(composerDuringRun?.attrs['placeholder'])}`);

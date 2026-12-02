@@ -1,6 +1,6 @@
 import { DictationControl, type DictationHost } from './DictationControl.js';
 import { insertTranscript } from './dictation.js';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { DELEGATION_STRATEGY_NAMES, isBusy, PERMISSION_PRESETS, type DelegationStrategyName, type MoneyStop, resolveTheme, RUN_AGENT_ID, THEME_NAMES, type AgentRecord, type ControlOp, type ImageAttachment, type ImageAttachmentInput, PROJECT_SETUP_SEND_REASON, PROJECT_SETUP_SUBMIT_DETAIL, PROJECT_SETUP_SUBMIT_HEADLINE, type InitializationStateView, type Notice, type PermissionPreset, type PlanDecision, type QuestionAnswers, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
 import { projectSidebarSection } from './settings/project-init.js'; // Part AS
 import { err, ok } from '@rotaris/kernel';
@@ -34,6 +34,7 @@ import type { TranscriptSurface } from './transcript/Row.js';
 import { TodoPane, type TodoEdit } from './TodoPane.js';
 import { addImageBytes, composerTokenEstimate } from './attachments.js';
 import { STRATEGY_HINTS, STRATEGY_LABELS } from './strategy-labels.js';
+import { fitStrip, measureStrip, STRIP_FIT_UNMEASURED, type StripDensity, type StripFit } from './strip-density.js'; // PD-CHAT-001 revision 5
 import { MoneyChip, type MoneyChipProps } from './MoneySlider.js'; // PD-ORCH-021
 import { PlanGate } from './PlanGate.js';
 import { QuestionForm } from './QuestionStepper.js';
@@ -657,25 +658,6 @@ function SelectorChip({ id, testId, label, ariaLabel, value, options, reason, on
   );
 }
 
-/**
- * PD-CHAT-001 revision 3 (the compact strip, R-041): which strip controls are shortened to their
- * icon behind the strip's `data-compact` state. `full` draws every value; `tight` shortens the four
- * small fixed sets (reasoning, run-start mode, permission mode) plus the estimate; `narrow` additionally
- * shortens persona and model. The estimate is shortened by CSS alone (it owns no popover); every
- * control with a panel shortens through the pickers' `strip.iconOnly`, so the panel keeps listing
- * the current choice while the trigger shows the icon.
- *
- * Pure over the dock's own width, so the rule is checkable without a DOM: the numbers are the
- * 2026-09-18 measurement on the built strip, not an armchair estimate.
- */
-export type StripDensity = 'full' | 'tight' | 'narrow';
-export const STRIP_TIGHT_BELOW = 900;
-export const STRIP_NARROW_BELOW = 700;
-export function stripDensity(dockWidth: number): StripDensity {
-  if (dockWidth < STRIP_NARROW_BELOW) return 'narrow';
-  if (dockWidth < STRIP_TIGHT_BELOW) return 'tight';
-  return 'full';
-}
 /** REQ-CHAT-007's dual channel, applied to the compact icon: the tooltip names control and choice. */
 export function stripIconTitle(ariaLabel: string, valueText: string, reason: string | null): string {
   return reason ?? `${ariaLabel}: ${valueText}.`;
@@ -1277,24 +1259,33 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   const selectAgentShared = useShellState((st) => st.selectAgent);
   const select = (id: string | null, source?: 'click' | 'key') => { selectAgentShared(id); onSelectAgent?.(id, source); };
   /*
-   * PD-CHAT-001 revision 3 (the compact strip, R-041): the dock reports its own width through a
-   * ResizeObserver, and `stripDensity` above derives the density from it — no `matchMedia`, no
-   * window width, no second opinion about the box the strip actually owns. State rather than a
-   * ref, because the render below reads it (the same reason `useNarrow` is state, Part AB §83).
+   * PD-CHAT-001 revision 5 (R-139): the strip's density is what its controls fit in — `fitStrip` steps it over
+   * two measurements read off the built strip, and no width threshold has a say. The observer covers the strip
+   * (its width), the controls region (its content, while it fits) and the pinned actions (a run's steer, pause
+   * and stop arriving); the layout effect re-measures a density the moment it is drawn, so a step poorer or
+   * richer settles before the frame is painted. Revision 3 read the dock's width against 900 px and 700 px and
+   * drew a strip that held more than it showed; the falsified reason is kept in `strip-density.ts`.
    */
-  const dockRef = useRef<HTMLDivElement | null>(null);
-  const [dockWidth, setDockWidth] = useState<number | null>(null);
-  useEffect(() => {
-    const el = dockRef.current;
-    if (!el || typeof ResizeObserver !== 'function') return;
-    const measure = () => setDockWidth(el.getBoundingClientRect().width);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const stripControlsRef = useRef<HTMLDivElement | null>(null);
+  const stripActionsRef = useRef<HTMLDivElement | null>(null);
+  const [stripFit, setStripFit] = useState<StripFit>(STRIP_FIT_UNMEASURED);
+  const measureStripFit = useCallback(() => {
+    const controls = stripControlsRef.current;
+    const actions = stripActionsRef.current;
+    if (!controls || !actions) return;
+    const measure = measureStrip(controls, actions);
+    setStripFit((prev) => fitStrip(prev, measure));
   }, []);
-  /** `null` is "not measured yet" — the strip draws full until the observer's first reading lands. */
-  const density: StripDensity = dockWidth === null ? 'full' : stripDensity(dockWidth);
+  useEffect(() => {
+    const observed = [stripRef.current, stripControlsRef.current, stripActionsRef.current];
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(measureStripFit);
+    for (const el of observed) if (el) observer.observe(el);
+    return () => observer.disconnect();
+  }, [measureStripFit]);
+  const density: StripDensity = stripFit.density;
+  useLayoutEffect(measureStripFit, [density, measureStripFit]);
   const stripTight = density !== 'full';
   const stripNarrow = density === 'narrow';
   // Memoised so the derivations below (REQ-CHAT-069's scope, PD-CHAT-005's depth) do not see a new array every render.
@@ -1717,7 +1708,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
             <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => onOpenTrailer({ sort: 'approval', requestId: pending[0]!.request_id, role: pending[0]!.agent_id || pending[0]!.persona, text: `Approval needed — ${pending[0]!.command !== '' ? pending[0]!.command : pending[0]!.tool_name}`, approval: pending[0]! })}>Review</DesignButton>
           </div>
         )}
-        <div ref={dockRef} className="composer__dock" data-testid="composer-dock">
+        <div className="composer__dock" data-testid="composer-dock">
         <div className="slash-field" style={roleStyle} data-testid="slash-field" data-token-state={tokenState ?? ''}>
           <DesignTextArea
             ref={area}
@@ -1746,8 +1737,11 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           )}
           {popupOpen && <SlashPopup commands={suggestions} selected={current} ctx={slashContext} listId={listId} anchor={area} onHover={setRowIndex} onActivate={activate} />}
         </div>
-        <div className="composer__strip" role="toolbar" aria-label="Composer controls" data-testid="composer-strip" data-compact={density} data-dock-width={dockWidth === null ? '' : String(Math.round(dockWidth))}>
+        <div ref={stripRef} className="composer__strip" role="toolbar" aria-label="Composer controls" data-testid="composer-strip" data-compact={density}>
           <DesignInput ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void addFiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
+          {/* Revision 5 (R-139): two regions. The controls shrink and scroll inside their own box; the actions are
+            * pinned at the strip's end and never leave the dock, whatever the controls hold. */}
+          <div ref={stripControlsRef} className="composer__strip-controls" data-testid="composer-strip-controls">
           {/* PD-CHAT-001: the explanatory sentence rides as tooltip + accessible description; a refusal reason stays visible text.
             * Revision 2: the strip's attach is the action shell — icon only, never a sentence. */}
           <span id="attachment-capability" className="visually-hidden">{attachmentReason ?? 'Attach images — drop PNG, JPEG, WebP, or GIF here.'}</span>
@@ -1813,6 +1807,8 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           {/* OQ-455: beside Attach and Stash, and like Stash enabled in every run state. It only ever inserts text. */}
           {dictation && <DictationControl host={dictation} onError={setError} onTranscript={insertDictated} />}
           {onStash && <StripActionButton icon="ph-push-pin" aria-label="Stash prompt for later" title="Stash prompt for later" data-testid="composer-stash" onClick={stash} />}
+          </div>
+          <div ref={stripActionsRef} className="composer__strip-actions" data-testid="composer-strip-actions">
           {/* PD-CHAT-001 revision 2: the estimate lives on the strip, so the legacy attachments row
             * below keeps only the ordered removable list — REQ-CHAT-169's own surface.
             * Revision 3: `data-estimate` mirrors the figure for the compact probe — one figure, one home. */}
@@ -1869,6 +1865,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
               */
             <DesignSendPill shortLabel={sendShortLabel} sendName={projectSetupPending ? PROJECT_SETUP_SEND_REASON : sendName} disabled={busy || projectSetupPending} title={projectSetupPending ? PROJECT_SETUP_SEND_REASON : undefined} aria-describedby={projectSetupPending ? sendReasonId : resumable ? 'composer-resume-count' : undefined} data-testid="composer-send" />
           )}
+          </div>
         </div>
         </div>
         <div className="composer__attachments" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void addFiles([...e.dataTransfer.files]); }} data-testid="composer-attachments" hidden={attachments.length === 0}>

@@ -4,17 +4,37 @@
 
 ### PD-CHAT-001 — the composer's selector chips open their alternatives in a press-revealed popover
 
-*Revision 4 (2026-09-28, [R-064](../requests.md#r-064)) — **the notices row and the paused continues**: two sentences of
+*Revision 5 (2026-12-02, [R-139](../requests.md#r-139)) — **the strip fits what it holds**: one sentence of "The
+compact strip" is replaced and a paragraph is added.
+Revision 4 (2026-09-28, [R-064](../requests.md#r-064)) — **the notices row and the paused continues**: two sentences of
 "The strip" are replaced and a paragraph is added; the owner's ruling on OQ-98.
 Revision 3 (2026-09-18, [R-041](../requests.md#r-041)) — **the compact strip**, below.
 Revision 2 (2026-09-18, [R-040](../requests.md#r-040)) — the docked strip — is quoted where it is
 replaced, never deleted. A changed directive takes a revision and never a new number
 ([`README.md`](../README.md)).*
 
+**The strip fits what it holds (revision 5).** The strip SHALL draw the richest density its controls fit in, measured
+on the built strip: it steps from `full` to `tight` and from `tight` to `narrow` while its controls need more width
+than the strip has for them, and back once the richer density fits. No width threshold decides it. The strip's
+actions — the token estimate, steer, pause, stop, the send pill and the continues that take its place — SHALL stand
+in a region of their own at the strip's end that never shrinks and never scrolls, so every one of them stays inside
+the dock at every width and in every run state. Where `narrow` still does not fit, the controls scroll inside their
+own region beside the actions. `tight` shortens the delegation strategy with the small fixed sets, and `narrow` the
+money stop with persona and model (`PD-ORCH-021` clause 9).
+
+> **Revision 3 said, and no longer governs:** "derived from the dock's own width: `tight` below 900 px, `narrow`
+> below 700 px."
+>
+> **Why it was wrong, measured 2026-12-02.** The two numbers were the strip of 2026-09-18 measured once. The strip
+> has since gained the money chip, the delegation strategy, dictation and a run's steer, pause and stop, and a
+> model's name is as long as its provider made it. At a 900 px dock an idle strip needed 912 px in 898 px and drew
+> `full`; the strip scrolled with its scrollbar hidden and carried the send pill past the dock's edge, and a
+> running strip lost `Stop run` with it (the owner's screenshot, R-139). A number measured once cannot know what a
+> strip holds today. Kept in place beside its replacement rather than repaired quietly.
+
 **The compact strip.** The strip SHALL shorten its controls to their icon behind its own
-`data-compact` state, derived from the dock's own width: `tight` below 900 px, `narrow` below
-700 px. `tight` shortens the four small fixed sets — reasoning effort, run-start mode, permission
-mode — and the token estimate; `narrow` additionally shortens persona and model. A shortened
+`data-compact` state, derived as revision 5 states above. `tight` shortens the four small fixed sets — reasoning
+effort, run-start mode, permission mode — and the token estimate; `narrow` additionally shortens persona and model. A shortened
 control keeps its value mounted with the value as its text while CSS hides it, so the established
 probes keep reading the control and the panel keeps listing the current choice checked; the compact
 tooltip names control and choice, because an icon alone states nothing (REQ-CHAT-007's dual
@@ -101,7 +121,23 @@ the warning confirmation dialog REQ-CHAT-009 fixes, with Cancel holding initial 
 
 *Raised by the owner, 2026-09-13; logged as [R-010](../requests.md#r-010). **Revised** at the owner's
 request, 2026-09-18; logged as [R-040](../requests.md#r-040). **Revised again** at the owner's request,
-2026-09-18; logged as [R-041](../requests.md#r-041). Revision 4 logged as [R-064](../requests.md#r-064).*
+2026-09-18; logged as [R-041](../requests.md#r-041). Revision 4 logged as [R-064](../requests.md#r-064).
+Revision 5 logged as [R-139](../requests.md#r-139).*
+
+> **First execution of revision 5, 2026-12-02, on [R-139](../requests.md#r-139):** built as written, with one finding.
+> The first build stated what a density needs for the controls alone. The actions region is as wide as the density
+> draws it, the estimate standing in it and `tight` hiding it, so at a 900 px dock the strip stepped richer, found
+> the actions grown, stepped back, and repeated without end; the window stopped answering. Both measurements now
+> count the actions, which makes the room the strip's own inner width at every density
+> (`packages/ui/src/strip-density.ts`, `measureStrip`).
+>
+> **What was measured.** `composer.test.ts` pins the step: poorer until it fits, richer only once known to fit, one
+> pixel as rounding, a changed content forgotten and learnt again. In the built app, idle, across ten window
+> widths from 1000 px to 1600 px and a dock forced from 300 px to 902 px and back: no action outside the dock, the
+> controls holding no more than they show at `full` and `tight`, and scrolling inside their region at 300 px. A run
+> started at a 918 px strip stepped it from `full` to `tight` as steer, pause and `Stop run` arrived.
+> `pnpm composer-proof` reads the same two facts during its run. The row is in
+> [`../architecture/first-executions.md`](../../architecture/first-executions.md).
 
 > **First execution of revision 4, 2026-09-28, ruled by [R-064](../requests.md#r-064) and built with `PD-ORCH-005` revision 4
 > under [R-065](../requests.md#r-065):** the revision was built as written. The notices row already held the plan gate's

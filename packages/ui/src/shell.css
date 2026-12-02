@@ -605,8 +605,18 @@
 .composer__dock .composer__input { min-height: 40px; border-color: transparent; background: transparent; }
 .composer__dock .composer__input:hover { border-color: transparent; }
 .composer__dock .composer__input:focus-visible { border-color: transparent; outline: none; }
-.composer__strip { display: flex; align-items: center; gap: var(--rt-space-1); min-height: 34px; padding: var(--rt-space-1) var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); background: var(--rt-chrome); overflow-x: auto; scrollbar-width: none; }
-.composer__strip::-webkit-scrollbar { display: none; }
+/*
+ * PD-CHAT-001 revision 5 (R-139): the strip is two regions. The controls region shrinks and scrolls inside its
+ * own box; the actions region is pinned at the strip's end by its auto margin and never shrinks, so stop and
+ * send stay inside the dock whatever the controls hold. Until 2026-12-02 the strip itself scrolled with its
+ * scrollbar hidden: content wider than the dock carried the trailing actions out of sight
+ * (`docs/archive/defects/a-full-strip-scrolls-its-actions-out-of-the-dock.md`). The gap between the regions is
+ * the actions' own padding, so the auto margin alone is the room the controls have not used (`measureStrip`).
+ */
+.composer__strip { display: flex; align-items: center; min-height: 34px; padding: var(--rt-space-1) var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); background: var(--rt-chrome); }
+.composer__strip-controls { display: flex; align-items: center; gap: var(--rt-space-1); flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.composer__strip-controls::-webkit-scrollbar { display: none; }
+.composer__strip-actions { display: flex; align-items: center; gap: var(--rt-space-1); flex: none; margin-inline-start: auto; padding-inline-start: var(--rt-space-1); }
 /* PD-ORCH-005 clause 6: what the continue resumes, and the decline, as one notices line that wraps rather than widen the strip. */
 .composer__resume { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2); }
 .composer__resume > .composer__hint { margin-right: 0; }
@@ -646,8 +656,8 @@
 .strip-sep { flex: none; width: 1px; height: 16px; background: var(--rt-divider); margin-inline: var(--rt-space-1); }
 /*
  * PD-CHAT-001 revision 3 (the compact strip, R-041): the strip shortens its controls to their icon
- * behind its own `data-compact` state — `tight` below 900 px, `narrow` below 700 px, both measured
- * against the dock's own width (the numbers are the 2026-09-18 measurement, not an estimate).
+ * behind its own `data-compact` state. Revision 5 (R-139) derives that state from whether the controls
+ * fit (`strip-density.ts`); revision 3's `tight` below 900 px and `narrow` below 700 px no longer govern.
  * What shortens, and in which order: `tight` shortens the four small fixed sets (reasoning,
  * run-start mode, permission mode) and the estimate; `narrow` additionally shortens persona and
  * model. The span stays mounted with the value as its text — the established `text` probes keep
@@ -666,6 +676,8 @@
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-reasoning'] .strip-btn__caret,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-run-start-mode'] .strip-btn__value,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-run-start-mode'] .strip-btn__caret,
+.composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-strategy'] .strip-btn__value,
+.composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-strategy'] .strip-btn__caret,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-mode'] .strip-btn__value,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-mode'] .strip-btn__caret,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) [data-testid='composer-estimate-strip'],
@@ -715,9 +727,8 @@
 .money-mark .settings__origin-mark { margin: 0; width: auto; font-size: inherit; color: inherit; }
 .money-preview__fact .money-value { white-space: normal; }
 .money-preview__empty { color: var(--rt-text-tertiary); }
-/* The estimate's auto margin is what pushes the strip's actions to its end; hidden, it hands that margin on to the
- * control after it, so the actions stay at the end of a compact strip too (found by PD-ORCH-005 phase 5's review). */
-.composer__strip:is([data-compact='tight'], [data-compact='narrow']) [data-testid='composer-estimate-strip'] + * { margin-inline-start: auto; }
+/* The actions region's auto margin holds the actions at the strip's end at every density (revision 5); the rule that handed a hidden
+ * estimate's margin to the control after it is retired with the single-row markup it served. */
 /*
  * The strip's send: the primary button's own fill as a short pill (the system's ONE filled control,
  * design §1.7), carrying the mode's short label visible and the spec's own wording as its accessible

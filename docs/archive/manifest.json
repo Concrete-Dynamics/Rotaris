@@ -687,6 +687,7 @@
     "defects/a-font-change-under-load-reports-an-intermediate-terminal-geometry.md": "53fa30070fa6105d2559ad215e7e68d0dd67eff4435ed40fd2713001db1854ca",
     "defects/a-foreground-terminal-call-the-run-cancels-reads-as-a-timeout.md": "5919573fa302e29c0dc5e4dc9dcb7527bcb3a5982895b8297f68dd75e0588146",
     "defects/a-fresh-clone-cannot-build-until-pnpm-symbols-has-run.md": "0d0d7b080d47aa60d44ce7a5e9b39a3e844b9ff49f234fbf3107703000c81b5e",
+    "defects/a-full-strip-scrolls-its-actions-out-of-the-dock.md": "dfd02a8d449b3d0216ee81b555755f0b4d6e5fb70c0feffedfc4f1ea0b6a73f8",
     "defects/a-gate-proposals-check-timeout-is-capped-at-600-seconds-the-configuration-does-not-cap.md": "fe37dc6dd438576428559759209688de022265710a81f3e22814f659b2c1747c",
     "defects/a-graceful-stop-persists-paused-where-one-requirement-says-stopped.md": "ad3dd6f08a36e4906e4156615b289a3c0403b655df4e674175429fda400d2133",
     "defects/a-grant-the-controls-left-empty-reads-as-no-grant-recorded.md": "7047fa85788b96aa6cf46c40e12d9ceae3b0f90de4f24a7a92909be2d90869a5",

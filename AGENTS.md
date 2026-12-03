@@ -326,7 +326,7 @@ aborts the rebase and hands back, a red stops it with nothing pushed, and the ga
 
 ## Repository skills — `.agents/skills/`
 
-Eight portable workflows live under `.agents/skills/`, where REQ-WORKSPACE-051 makes them discoverable from
+Nine portable workflows live under `.agents/skills/`, where REQ-WORKSPACE-051 makes them discoverable from
 this repository; Claude Code reaches each through its router (above). **`design-ui`** briefs a surface before it is
 drawn and audits a built one into a refactor brief (its knowledge: `docs/research/design/`), **`build-ui`** creates or
 substantially restyles a surface, **`debug-ui`** repairs a bounded rendered defect, and **`review-ui`** is a

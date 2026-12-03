@@ -62,6 +62,7 @@ export const INBOUND_FAMILY_LEDGER = {
   worktree: withheld('REQ-MCP-130', NO_CAPABILITY),
   checkpoints: withheld('REQ-MCP-130', NO_CAPABILITY),
   terminal: withheld('REQ-MCP-130', NO_CAPABILITY),
+  // PD-WORKSPACE-012 (R-140), evaluated: a run the surface started holds `switch_workspace` like any run, and the person at the desktop approves each call; the caller names no folder.
   workspace: withheld('REQ-MCP-124', 'the workspace is the open one, and a caller cannot choose, back up or restore one'),
   config: withheld('REQ-MCP-124', 'configuration decides a run’s permissions and models, which a caller never sets'),
   hooks: withheld('REQ-MCP-124', 'a hook decision changes what a run may execute'),

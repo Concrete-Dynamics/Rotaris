@@ -722,6 +722,49 @@ describe('MainWindows', () => {
     });
   });
 
+  describe('a workspace change an agent asked for (PD-WORKSPACE-012)', () => {
+    it('replaces the window holding the agent\'s workspace through the three gates, and remembers the folder', async () => {
+      const h = harness();
+      await h.mainWindows.launch('C:/a');
+      const outcome = await h.mainWindows.switchFrom('C:/a', 'C:/b');
+      expect(outcome.ok && (outcome.value as { workspace?: string }).workspace).toBe('C:/b');
+      expect(h.mainWindows.ordered().map((window) => window.workspace)).toEqual(['C:/b']);
+      expect(h.gates).toEqual(['unsaved', 'integration', 'runs']);
+      expect(h.actions).toContain('persist:C:/b');
+    });
+
+    it('is declined by a gate like any other change of project, and nothing is replaced', async () => {
+      const h = harness({ runsIn: () => 1 });
+      await h.mainWindows.launch('C:/a');
+      const outcome = await h.mainWindows.switchFrom('C:/a', 'C:/b');
+      expect(outcome.ok && (outcome.value as { cancelled?: boolean }).cancelled).toBe(true);
+      expect(h.mainWindows.ordered().map((window) => window.workspace)).toEqual(['C:/a']);
+      expect(h.actions.filter((action) => action.startsWith('persist:C:/b'))).toEqual([]);
+    });
+
+    it('surfaces a window that already holds the folder, asks no gate and answers that window', async () => {
+      const h = harness();
+      await h.mainWindows.launch('C:/a');
+      await h.mainWindows.handOver({ workspace: 'C:/b' });
+      const b = h.mainWindows.ordered().find((window) => window.workspace === 'C:/b')!;
+      h.gates.length = 0;
+      const outcome = await h.mainWindows.switchFrom('C:/a', 'C:/b');
+      expect(outcome).toEqual({ ok: true, value: { unchanged: true, workspace: 'C:/b', surfaced: b.wcId, wcId: b.wcId } });
+      expect(h.gates).toEqual([]);
+      expect(h.mainWindows.ordered().map((window) => window.workspace).sort()).toEqual(['C:/a', 'C:/b']);
+    });
+
+    it('adds a window and replaces none where no window holds the agent\'s workspace any more', async () => {
+      const h = harness();
+      await h.mainWindows.launch('C:/other');
+      h.gates.length = 0;
+      const outcome = await h.mainWindows.switchFrom('C:/a', 'C:/b');
+      expect(outcome.ok && (outcome.value as { added?: boolean }).added).toBe(true);
+      expect(h.gates).toEqual([]);
+      expect(h.mainWindows.ordered().map((window) => window.workspace).sort()).toEqual(['C:/b', 'C:/other']);
+    });
+  });
+
   describe('the first-launch setup\'s project step (PD-WORKSPACE-010)', () => {
     it('schedules no deferred chooser at a launch that owes the setup, and says why', async () => {
       const h = harness({ cwd: 'C:/startup', setupOwed: () => true });

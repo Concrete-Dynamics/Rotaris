@@ -155,12 +155,13 @@ describe('contracts — the depth steps (PD-ORCH-019 clause 4)', () => {
 describe('contracts — tools vocabularies', () => {
   it('REQ-TOOLS-001/028/041/047: the sets are exactly as fixed and the ranks total', async () => {
     const t = await import('./tools.js');
-    // REQ-TOOLS-001's nineteen, PD-CONFIG-014's `configure` the twentieth, PD-TOOLS-022's `advisor` the twenty-first and PD-ORCH-019's `workflow` the twenty-second.
-    expect(t.PUBLIC_TOOL_NAMES).toHaveLength(22);
-    expect(new Set(t.PUBLIC_TOOL_NAMES).size).toBe(22);
+    // REQ-TOOLS-001's nineteen, PD-CONFIG-014's `configure` the twentieth, PD-TOOLS-022's `advisor` the twenty-first, PD-ORCH-019's `workflow` the twenty-second and PD-WORKSPACE-012's `switch_workspace` the twenty-third.
+    expect(t.PUBLIC_TOOL_NAMES).toHaveLength(23);
+    expect(new Set(t.PUBLIC_TOOL_NAMES).size).toBe(23);
     expect(t.PUBLIC_TOOL_NAMES).toContain('configure');
     expect(t.PUBLIC_TOOL_NAMES).toContain('advisor');
     expect(t.PUBLIC_TOOL_NAMES).toContain('workflow');
+    expect(t.PUBLIC_TOOL_NAMES).toContain('switch_workspace');
     expect(t.DECISION_SOURCES).toHaveLength(12);
     // PD-TOOLS-011 (OQ-54): the audit's vocabularies are the policy's with the two members of a user's own terminal action.
     expect(t.AUDIT_DECISIONS).toEqual(['allow', 'ask', 'deny', 'user-input']);

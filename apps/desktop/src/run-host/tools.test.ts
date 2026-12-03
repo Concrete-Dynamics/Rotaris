@@ -884,7 +884,7 @@ describe('the entry port\'s todo list owed before a second work item (OQ-213, RE
   afterEach(() => { dal.db.close(); forgetSpelling(dir); rmSync(dir, { recursive: true, force: true }); });
 
   /** The entry orchestrator's port over a configured persona; `tools` and `prompt` are the persona's own. */
-  function entryPort(orchestrator: string, extra: Partial<ToolPortContext> = {}, terminal: TerminalManager | null = null, runtimeKeys = '') {
+  function entryPort(orchestrator: string, extra: Partial<ToolPortContext> = {}, terminal: TerminalManager | null = null, runtimeKeys = '', depsExtra: Partial<Parameters<typeof createToolPort>[1]> = {}) {
     mkdirSync(join(dir, '.rotaris'), { recursive: true });
     writeFileSync(join(dir, '.rotaris', 'agents.yaml'), `default_persona: orchestrator
 models:
@@ -922,7 +922,7 @@ ${runtimeKeys}`);
       sessionId: asSessionId('S1'), workspaceRoot: dir, writer, persona: 'orchestrator', agentName: 'orchestrator', parentId: 'root:1', depth: 0, delegation,
       requestedMode: 'autonomous', modeOverride: null, attended: () => true, warn: () => undefined, abortRun: () => undefined,
       readTodo: () => null, writeTodo: () => { written = true; return true; }, todoList, ...extra,
-    }, { clocks: new FakeClock(), runtime: () => runtimeFromConfiguration(cfg), personas: () => resolver, presenter: { present: async () => ({ ok: true }), close: () => undefined }, nextSequence: () => 1, fileStates: new Map(), terminal, egress: () => permissivePolicyRead });
+    }, { clocks: new FakeClock(), runtime: () => runtimeFromConfiguration(cfg), personas: () => resolver, presenter: { present: async () => ({ ok: true }), close: () => undefined }, nextSequence: () => 1, fileStates: new Map(), terminal, egress: () => permissivePolicyRead, ...depsExtra });
     const call = (callId: string, name: string, args: Record<string, unknown>) => ({ callId, name, rawArgs: JSON.stringify(args), persona: 'orchestrator', agentId: 'orchestrator', agentName: 'orchestrator' });
     const del = (callId: string, task: string) => port.dispatch(call(callId, 'delegate', { persona: 'coding-agent', task_name: task, task }), new AbortController().signal);
     return { port, delegated, log, call, del };
@@ -954,6 +954,32 @@ ${runtimeKeys}`);
     expect(ran).toBe(0);
     expect(e.log).toEqual(['started']);
     expect(e.delegated).toEqual([]);
+  });
+
+  it('PD-WORKSPACE-012: the entry agent holds switch_workspace undeclared, the user is asked whatever the mode, and main is asked nothing before the answer', async () => {
+    const asked: string[] = [];
+    const workspaceSwitch = (workspaceRoot: string, sessionId: string) => ({ request: async (path: string, prompt: string | undefined) => { asked.push(`${workspaceRoot}|${sessionId}|${path}|${prompt ?? ''}`); return { ok: true as const, path }; } });
+    let presented = 0;
+    const presenter = { present: async () => { presented += 1; return { ok: true as const }; }, close: () => undefined };
+    const e = entryPort('    tools: [read_file, grep, todo, delegate]\n', {}, null, '', { workspaceSwitch, presenter });
+    expect(e.port.specs().map((t) => t.name)).toContain('switch_workspace');
+    // Autonomous mode allows a write unasked; this call is posted for approval all the same, and waits for the answer.
+    const pending = e.port.dispatch(e.call('sw', 'switch_workspace', { path: 'sub', prompt: 'carry on' }), new AbortController().signal);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(presented).toBe(1);
+    expect(asked).toEqual([]);
+    void pending.catch(() => undefined);
+  });
+
+  it('PD-WORKSPACE-012: a child, a read-only entry and a build with no port are not offered switch_workspace, and with no one to ask it is denied', async () => {
+    const workspaceSwitch = () => ({ request: async (path: string) => ({ ok: true as const, path }) });
+    expect(entryPort('    tools: [read_file, grep, todo, delegate]\n').port.specs().map((t) => t.name)).not.toContain('switch_workspace');
+    expect(entryPort('    tools: [read_file, grep, todo, delegate]\n', { depth: 1, parentId: 'child:1', todoList: undefined }, null, '', { workspaceSwitch }).port.specs().map((t) => t.name)).not.toContain('switch_workspace');
+    expect(entryPort('    tools: [read_file, grep, todo, delegate]\n    read_only: true\n', {}, null, '', { workspaceSwitch }).port.specs().map((t) => t.name)).not.toContain('switch_workspace');
+    const unattended = entryPort('    tools: [read_file, grep, todo, delegate]\n', { attended: () => false }, null, '', { workspaceSwitch });
+    const denied = await unattended.port.dispatch(unattended.call('sw', 'switch_workspace', { path: 'sub' }), new AbortController().signal);
+    expect(denied).toMatchObject({ isError: true });
+    expect(denied.text).toContain('no one is there to ask');
   });
 
   it('PD-ORCH-019 clause 1: under `lead` the entry role holds the direct-work bundle with no grant, and delegate beside it', async () => {

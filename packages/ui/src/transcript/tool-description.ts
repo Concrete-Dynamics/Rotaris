@@ -149,6 +149,11 @@ function phraseFor(toolName: string, args: Args): string | null {
         default: return named === '' ? 'Starts a workflow' : `Starts the workflow ${named}`;
       }
     }
+    // PD-WORKSPACE-012: the workspace change, by the folder it asks for.
+    case 'switch_workspace': {
+      const folder = textOf(args, 'path');
+      return folder === '' ? 'Asks to change the workspace' : `Asks to change the workspace to ${folder}`;
+    }
     // PD-CONFIG-014: the configuration tool, by its operation and the setting it names.
     case 'configure': {
       const setting = textOf(args, 'setting');

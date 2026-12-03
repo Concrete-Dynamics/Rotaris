@@ -4,7 +4,7 @@
 
 ### PD-CHAT-001 — the composer's selector chips open their alternatives in a press-revealed popover
 
-*Revision 5 (2026-12-02, [R-139](../requests.md#r-139)) — **the strip fits what it holds**: one sentence of "The
+*Revision 5 (2026-12-02, [R-141](../requests.md#r-141)) — **the strip fits what it holds**: one sentence of "The
 compact strip" is replaced and a paragraph is added.
 Revision 4 (2026-09-28, [R-064](../requests.md#r-064)) — **the notices row and the paused continues**: two sentences of
 "The strip" are replaced and a paragraph is added; the owner's ruling on OQ-98.
@@ -29,7 +29,7 @@ money stop with persona and model (`PD-ORCH-021` clause 9).
 > has since gained the money chip, the delegation strategy, dictation and a run's steer, pause and stop, and a
 > model's name is as long as its provider made it. At a 900 px dock an idle strip needed 912 px in 898 px and drew
 > `full`; the strip scrolled with its scrollbar hidden and carried the send pill past the dock's edge, and a
-> running strip lost `Stop run` with it (the owner's screenshot, R-139). A number measured once cannot know what a
+> running strip lost `Stop run` with it (the owner's screenshot, R-141). A number measured once cannot know what a
 > strip holds today. Kept in place beside its replacement rather than repaired quietly.
 
 **The compact strip.** The strip SHALL shorten its controls to their icon behind its own
@@ -122,9 +122,9 @@ the warning confirmation dialog REQ-CHAT-009 fixes, with Cancel holding initial 
 *Raised by the owner, 2026-09-13; logged as [R-010](../requests.md#r-010). **Revised** at the owner's
 request, 2026-09-18; logged as [R-040](../requests.md#r-040). **Revised again** at the owner's request,
 2026-09-18; logged as [R-041](../requests.md#r-041). Revision 4 logged as [R-064](../requests.md#r-064).
-Revision 5 logged as [R-139](../requests.md#r-139).*
+Revision 5 logged as [R-141](../requests.md#r-141).*
 
-> **First execution of revision 5, 2026-12-02, on [R-139](../requests.md#r-139):** built as written, with one finding.
+> **First execution of revision 5, 2026-12-02, on [R-141](../requests.md#r-141):** built as written, with one finding.
 > The first build stated what a density needs for the controls alone. The actions region is as wide as the density
 > draws it, the estimate standing in it and `tight` hiding it, so at a 900 px dock the strip stepped richer, found
 > the actions grown, stepped back, and repeated without end; the window stopped answering. Both measurements now

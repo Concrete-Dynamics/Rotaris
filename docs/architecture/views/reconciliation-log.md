@@ -14,7 +14,7 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-02**
 
-**The composer strip fits what it holds (R-139; `PD-CHAT-001` revision 5; 2026-12-02).** No view changes: the density is a renderer-local step over the built strip's own measurements (`packages/ui/src/strip-density.ts`); no command, channel, preference or store column moves.
+**The composer strip fits what it holds (R-141; `PD-CHAT-001` revision 5; 2026-12-02).** No view changes: the density is a renderer-local step over the built strip's own measurements (`packages/ui/src/strip-density.ts`); no command, channel, preference or store column moves.
 
 **A `lead` root's delegations are admitted against its own plan (PD-TOOLS-006 revision 6, REQ-ORCH-028, PD-ORCH-019; 2026-11-29; `../../archive/defects/a-lead-roots-delegation-naming-its-own-todo-item-is-refused-as-if-it-kept-no-list.md`).** `Run.todoPlanFor`'s root branch hands `admitTodoItem` and `openServedItemsOf` the root's own `agentTodo` instead of `coordinatorPlan()`, which is null for a root that does not coordinate; `listWritten` is unchanged, so (d) stays the coordinator's. `03-runtime-view/08-4-children-adr-0012-2.md`'s admission paragraph follows. No package, edge, process, channel, command, store table or fact ownership changed; the coordinator's gating of the task (REQ-ORCH-029, REQ-ORCH-075) still reads `coordinatorPlan()`.
 

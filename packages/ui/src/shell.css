@@ -606,7 +606,7 @@
 .composer__dock .composer__input:hover { border-color: transparent; }
 .composer__dock .composer__input:focus-visible { border-color: transparent; outline: none; }
 /*
- * PD-CHAT-001 revision 5 (R-139): the strip is two regions. The controls region shrinks and scrolls inside its
+ * PD-CHAT-001 revision 5 (R-141): the strip is two regions. The controls region shrinks and scrolls inside its
  * own box; the actions region is pinned at the strip's end by its auto margin and never shrinks, so stop and
  * send stay inside the dock whatever the controls hold. Until 2026-12-02 the strip itself scrolled with its
  * scrollbar hidden: content wider than the dock carried the trailing actions out of sight
@@ -656,7 +656,7 @@
 .strip-sep { flex: none; width: 1px; height: 16px; background: var(--rt-divider); margin-inline: var(--rt-space-1); }
 /*
  * PD-CHAT-001 revision 3 (the compact strip, R-041): the strip shortens its controls to their icon
- * behind its own `data-compact` state. Revision 5 (R-139) derives that state from whether the controls
+ * behind its own `data-compact` state. Revision 5 (R-141) derives that state from whether the controls
  * fit (`strip-density.ts`); revision 3's `tight` below 900 px and `narrow` below 700 px no longer govern.
  * What shortens, and in which order: `tight` shortens the four small fixed sets (reasoning,
  * run-start mode, permission mode) and the estimate; `narrow` additionally shortens persona and

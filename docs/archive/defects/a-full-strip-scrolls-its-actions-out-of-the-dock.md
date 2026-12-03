@@ -6,7 +6,7 @@ run's steer, pause and stop), so a dock just above 900 px drew every value and n
 strip scrolled on its inline axis with the scrollbar hidden, and what did not fit was its end: the send pill when
 idle, `Stop run` and the pill during a run. At a 1300 px window the idle strip needed 912 px in 898 px.
 
-Reported 2026-12-02 by the owner with a screenshot ([R-139](../../product/requests.md#r-139)).
+Reported 2026-12-02 by the owner with a screenshot ([R-141](../../product/requests.md#r-141)).
 
 ## Specs
 

@@ -1259,7 +1259,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   const selectAgentShared = useShellState((st) => st.selectAgent);
   const select = (id: string | null, source?: 'click' | 'key') => { selectAgentShared(id); onSelectAgent?.(id, source); };
   /*
-   * PD-CHAT-001 revision 5 (R-139): the strip's density is what its controls fit in — `fitStrip` steps it over
+   * PD-CHAT-001 revision 5 (R-141): the strip's density is what its controls fit in — `fitStrip` steps it over
    * two measurements read off the built strip, and no width threshold has a say. The observer covers the strip
    * (its width), the controls region (its content, while it fits) and the pinned actions (a run's steer, pause
    * and stop arriving); the layout effect re-measures a density the moment it is drawn, so a step poorer or
@@ -1739,7 +1739,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
         </div>
         <div ref={stripRef} className="composer__strip" role="toolbar" aria-label="Composer controls" data-testid="composer-strip" data-compact={density}>
           <DesignInput ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void addFiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
-          {/* Revision 5 (R-139): two regions. The controls shrink and scroll inside their own box; the actions are
+          {/* Revision 5 (R-141): two regions. The controls shrink and scroll inside their own box; the actions are
             * pinned at the strip's end and never leave the dock, whatever the controls hold. */}
           <div ref={stripControlsRef} className="composer__strip-controls" data-testid="composer-strip-controls">
           {/* PD-CHAT-001: the explanatory sentence rides as tooltip + accessible description; a refusal reason stays visible text.

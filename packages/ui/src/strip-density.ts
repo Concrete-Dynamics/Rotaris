@@ -1,5 +1,5 @@
 /**
- * PD-CHAT-001 revision 5 (the strip fits what it holds, R-139): the composer strip's density is derived from
+ * PD-CHAT-001 revision 5 (the strip fits what it holds, R-141): the composer strip's density is derived from
  * whether its controls FIT, measured on the built strip, and never from a width threshold.
  *
  * Revision 3 derived it from the dock's width at two fixed numbers (900 px, 700 px), measured on 2026-09-18

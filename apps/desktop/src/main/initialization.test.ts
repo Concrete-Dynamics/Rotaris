@@ -92,7 +92,7 @@ interface Harness {
 /** A hold a test can set at any moment: every setup status read taken while it is set waits on it. */
 interface StatusHold { current: Promise<void> | null }
 
-function harness(options: { applicable?: boolean; startRefusal?: { code: string; reason: string }; startStatus?: McpSetupStatus; writeFails?: string | null; modelReachable?: boolean; statusGate?: Promise<void>; hold?: StatusHold; onStart?: () => void; onCancel?: () => void; writeHold?: StatusHold; startHold?: StatusHold; quitting?: { current: boolean }; startRejects?: Error; statusRejects?: Error; statusAnswer?: McpSetupStatus } = {}): Harness {
+function harness(options: { applicable?: boolean; repository?: boolean; startRefusal?: { code: string; reason: string }; startStatus?: McpSetupStatus; writeFails?: string | null; modelReachable?: boolean; statusGate?: Promise<void>; hold?: StatusHold; onStart?: () => void; onCancel?: () => void; writeHold?: StatusHold; startHold?: StatusHold; quitting?: { current: boolean }; startRejects?: Error; statusRejects?: Error; statusAnswer?: McpSetupStatus } = {}): Harness {
   const { root, agents } = workspace();
   const published: InitializationStateView[] = [];
   /** The root each entry of `published` was sent for, index for index. */
@@ -131,6 +131,7 @@ function harness(options: { applicable?: boolean; startRefusal?: { code: string;
     publish: (publishedRoot, s) => { publishedTo.push(publishedRoot); published.push(s); },
     banner: (headline, message, detail, action) => { banners.push({ headline, message, detail }); bannerActions.push(action); },
     modelReachable: () => options.modelReachable !== false,
+    holdsRepository: () => options.repository !== false,
     quitting: () => options.quitting?.current === true,
   });
   coordinator.open(root, agents, 'ws-h');
@@ -262,6 +263,21 @@ describe('resolution on workspace open', () => {
     await h.coordinator.resolve(h.root, false);
     expect(h.published.length).toBeGreaterThan(publishedAfterFirst);
     expect(h.writes).toHaveLength(1);
+  });
+
+  /** PD-WORKSPACE-011 clause 6: with no Git repository the open starts nothing; the task waits for Initialize Project and runs from it. */
+  it('starts no background task in a folder that holds no Git repository, and runs it when asked', async () => {
+    const h = harness({ repository: false });
+    const view = await h.coordinator.resolve(h.root, true);
+    await new Promise((r) => setImmediate(r));
+    expect(h.addressed.filter((a) => a.call === 'start')).toEqual([]);
+    expect(view.view.running).toBe(false);
+    expect(view.view.pending).toEqual([CODE_INTELLIGENCE_TASK_ID]);
+    expect(readInitializationState(h.agents).lastRun).toBeNull();
+    expect(h.logs.some((l) => l.message.includes('holds no Git repository'))).toBe(true);
+    expect(await h.coordinator.start(h.root)).toEqual({ ok: true });
+    await new Promise((r) => setImmediate(r));
+    expect(h.addressed.filter((a) => a.call === 'start').length).toBe(1);
   });
 
   /** REQ-WORKSPACE-083: background work starts by itself and no marker is written up front. */

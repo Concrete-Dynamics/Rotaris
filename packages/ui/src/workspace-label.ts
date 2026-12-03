@@ -14,8 +14,31 @@
  * A surface that reached for `dangerouslySetInnerHTML` with one of these labels would break it.
  */
 
+/**
+ * PD-WORKSPACE-011 — what the window chrome names in place of a folder while the window stands on the general workspace.
+ * That folder is the product's own, so its path tells the user nothing; the chip, the strip's link and the setup say this,
+ * and the absolute path stays in the tooltip, the accessible description and everything handed to the platform.
+ */
+export const NO_PROJECT_LABEL = 'No project';
+export const NO_PROJECT_HINT = 'Rotaris is working in its own folder, for work on this computer that belongs to no project.';
+
+/** Rule 1's displayed label for a workspace, or PD-WORKSPACE-011's where it is the general workspace. */
+export function workspaceDisplayLabel(path: string, home: string | undefined, general: boolean): string {
+  return general ? NO_PROJECT_LABEL : collapseHome(path, home);
+}
+
 /** The one character a shortened label loses its middle to (REQ-WORKSPACE-149 rule 2). */
 export const ELLIPSIS = '…';
+
+/**
+ * A path without its trailing separators. They are cut by a scan, where `/[\\/]+$/` backtracks quadratically on a long
+ * run of separators that does not end the string (CodeQL js/polynomial-redos).
+ */
+export function withoutTrailingSeparators(path: string): string {
+  let end = path.length;
+  while (end > 0 && (path.charAt(end - 1) === '/' || path.charAt(end - 1) === '\\')) end -= 1;
+  return path.slice(0, end);
+}
 
 /**
  * Rule 1 — home collapsing, for the **displayed label only**. The caller keeps the absolute path
@@ -31,10 +54,7 @@ export const ELLIPSIS = '…';
  */
 export function collapseHome(path: string, home: string | undefined): string {
   const full = path.trim();
-  // Trailing separators are cut by a scan, not by `/[\\/]+$/`: that expression backtracks quadratically on a long run of
-  // separators that does not end the string (CodeQL js/polynomial-redos, alert 119).
-  let base = (home ?? '').trim();
-  while (base.endsWith('/') || base.endsWith('\\')) base = base.slice(0, -1);
+  const base = withoutTrailingSeparators((home ?? '').trim());
   if (full === '' || base === '') return full;
   const sep = base.includes('\\') ? '\\' : '/';
   const same = (a: string, b: string) => (sep === '\\' ? a.toLowerCase() === b.toLowerCase() : a === b);
@@ -96,8 +116,9 @@ export function workspaceLabel(
   home: string | undefined,
   available: number,
   measure: (s: string) => number,
+  general = false,
 ): string | null {
-  return elideMiddle(collapseHome(path, home), available, measure);
+  return elideMiddle(workspaceDisplayLabel(path, home, general), available, measure);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ELLIPSIS, collapseHome, elideMiddle, rowLabel, workspaceLabel } from './workspace-label.js';
+import { ELLIPSIS, NO_PROJECT_LABEL, collapseHome, elideMiddle, rowLabel, workspaceDisplayLabel, workspaceLabel } from './workspace-label.js';
 
 /** A measure that charges one unit per code point — enough to test the rule, which is width-based. */
 const byChar = (s: string) => Array.from(s).length;
@@ -112,3 +112,15 @@ describe('REQ-WORKSPACE-149 rule 2 in the status strip — a label in a flex row
   });
 });
 
+describe('PD-WORKSPACE-011 — the general workspace is named, never drawn as its path', () => {
+  const path = '/home/ada/.local/share/rotaris/general-workspace';
+  it('reads "No project" in place of the path, and a project keeps rule 1', () => {
+    expect(workspaceDisplayLabel(path, '/home/ada', true)).toBe(NO_PROJECT_LABEL);
+    expect(workspaceDisplayLabel('/home/ada/dev/atlas', '/home/ada', false)).toBe('~/dev/atlas');
+  });
+  it('is shortened and hidden under rule 2 like any label', () => {
+    const measure = (s: string) => s.length * 10;
+    expect(workspaceLabel(path, '/home/ada', 1_000, measure, true)).toBe(NO_PROJECT_LABEL);
+    expect(workspaceLabel(path, '/home/ada', 5, measure, true)).toBeNull();
+  });
+});

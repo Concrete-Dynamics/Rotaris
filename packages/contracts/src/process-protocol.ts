@@ -1,7 +1,7 @@
 import { CONFIG_SCOPES, ConfigSnapshotSchema, DesktopSaveSchema, SANDBOX_MODE_NAMES } from './config.js';
 import { AcknowledgementKindSchema, NoticeSeveritySchema } from './notices.js';
 import { z } from 'zod';
-import { FREE_TEXT_MAX } from './limits.js'; // OQ-467
+import { FREE_TEXT_MAX, PATH_MAX } from './limits.js'; // OQ-467
 import { HOOK_AGENT_IDS, HooksSummarySchema } from './hooks.js';
 import { McpHealthSchema, McpListingSchema, McpSecretWriteOutcomeSchema, McpSecretsViewSchema, McpSetupStatusSchema } from './mcp.js';
 import { ConfinementVerdictSchema } from './confinement.js';
@@ -561,6 +561,12 @@ export const ServiceAskSchema = z.discriminatedUnion('kind', [
    */
 /** PD-CONFIG-014: the `configure` tool's write, relayed by main to the workspace service of that root and announced (`config:changed`). */
   z.object({ kind: z.literal('config.agentWrite'), ...ConfigAgentWriteFields }),
+  /**
+   * PD-WORKSPACE-012 clause 2: the `switch_workspace` tool's request, answered by main itself. Main holds it for the
+   * session and carries it out when that session's run has ended; `prompt` is what the session started in the new
+   * workspace begins from.
+   */
+  z.object({ kind: z.literal('workspace.agentSwitch'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), path: z.string().min(1).max(PATH_MAX), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
     z.object({ kind: z.literal('survey.step'), workspaceRoot: z.string().min(1), messages: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(SURVEY_MESSAGE_MAX) })).min(1).max(SURVEY_MESSAGES_MAX) }),
 ]);
 export type ServiceAsk = z.infer<typeof ServiceAskSchema>;
@@ -596,6 +602,8 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('config.snapshot'), snapshot: ConfigSnapshotSchema }),
   /** PD-CONFIG-014 clauses 2 and 7: the `configure` write's answer — the file, what the key held before (absent: unstated), and the reloaded snapshot. */
   z.object({ kind: z.literal('config.agentWritten'), file: z.string(), scope: z.enum(CONFIGURE_SCOPES), key: z.string(), stated: z.boolean(), before: z.unknown().optional(), snapshot: ConfigSnapshotSchema }),
+  /** PD-WORKSPACE-012 clause 2: main holds the switch for the session's run end; `path` is the folder, canonical. */
+  z.object({ kind: z.literal('workspace.agentSwitchHeld'), path: z.string() }),
   z.object({ kind: z.literal('session.continued'), sessionId: z.string(), resumed: z.boolean(), messageLimit: z.number().int().nullable() }),
   /** REQ-NOTIFY-078: whether the primary applies from the live run's next iteration or from the next run. */
   z.object({ kind: z.literal('session.primaryRepinned'), sessionId: z.string(), applies: z.enum(['next-iteration', 'next-run']) }),

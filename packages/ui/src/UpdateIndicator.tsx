@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import type { NoticeAction, UpdateState } from '@rotaris/contracts';
 import { Button as DesignButton, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js';
 import { useShellState } from './shell-state.js';
+import { withoutTrailingSeparators } from './workspace-label.js';
 
 /**
  * PD-SHELL-018 (R-117; UD-10 of PD-STARTUP-008) — the title bar's update indicator, R2 and its action R3 of
@@ -81,7 +82,7 @@ function chipFloor(slot: HTMLElement, workspacePath: string): number {
   if (!chip) return 0;
   const path = chip.querySelector<HTMLElement>('.title-bar__workspace-path');
   // The FULL path's last segment, never the drawn label's: the label may already be shortened from the middle.
-  const tail = workspacePath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '';
+  const tail = withoutTrailingSeparators(workspacePath).split(/[\\/]/).pop() ?? '';
   const canvas = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
   if (!canvas) return 0;
   const style = getComputedStyle(path ?? chip);

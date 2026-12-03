@@ -664,6 +664,16 @@ describe('session.focusFromNotice reaches the session where it lives (PD-SHELL-0
     await sessionCommands(h.ctx)['session.resume']({ kind: 'session.resume', sessionId: 'S-A' }, windowOn('ws-1'));
     expect(h.raised).toEqual([{ severity: 'error', headline: 'The session could not be loaded', detail: 'No session exists under id S-A.' }]);
   });
+
+  it('a load refused because the session\'s run is live is answered and raises no notice: the renderer follows it (REQ-MONITOR-249/252)', async () => {
+    const live = (req: RunHostRequest): ProcessReply => (req.kind === 'session.resume'
+      ? { kind: 'refused', code: 'session.run-active', headline: 'The session could not be loaded', detail: 'Session S-A is already active in this application.' }
+      : { kind: 'ack' });
+    const h = harness(() => ({ kind: 'ack' }), live);
+    const outcome = await sessionCommands(h.ctx)['session.resume']({ kind: 'session.resume', sessionId: 'S-A' }, windowOn('ws-1'));
+    expect(outcome).toMatchObject({ ok: false, code: 'session.run-active' });
+    expect(h.raised).toEqual([]);
+  });
 });
 
 /**

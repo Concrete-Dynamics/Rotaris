@@ -24,7 +24,7 @@ import { homedir } from 'node:os';
 import { FrameDeliveryLimiter } from './terminal.js';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
-import { mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { millis, toIsoUtc } from '@rotaris/kernel';
 import { AUTH_RECOVERY_DIALOG_WIDTH, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
@@ -64,6 +64,7 @@ import { sessionCommands, confinementRefusalNotice } from './commands/session.js
 import { startSessionRun, type SessionStartDeps } from './session-start.js';
 import { createInboundProjectChat, inboundAskRouter } from './inbound-project-chat.js';
 import { createProjectChat } from './project-chat.js';
+import { createAgentWorkspaceSwitch, type AgentWorkspaceSwitch } from './agent-workspace-switch.js';
 import { projectChatCommands } from './commands/project-chat.js';
 import { createInboundCoordinator, inboundRunEnded, inboundRunHostExited, InboundSurfaceRuns } from './inbound-runs.js';
 import { createInboundStatusReader, stoppedSession } from './inbound-status.js';
@@ -150,6 +151,13 @@ mkdirSync(dirs.data, { recursive: true });
 // Chromium reads these paths while it starts — after main's first `await` it already has (`chromium-profile.ts`).
 placeChromiumProfile(app, layout.chromiumProfile, (dir) => { mkdirSync(dir, { recursive: true }); });
 const machineId = readOrMintMachineId(layout.machineId);
+/**
+ * PD-WORKSPACE-011: the general workspace, the folder a launch opens on when it carries none and remembers none, and the
+ * one a window takes when asked for no project. `path` is its one spelling in this process; `ensure` makes it before a
+ * window is built for it, so a folder the user removed while the application ran is there again when it is asked for.
+ */
+mkdirSync(layout.generalWorkspace, { recursive: true });
+const generalWorkspace = { path: canonicalPath(layout.generalWorkspace), ensure: (): void => { mkdirSync(layout.generalWorkspace, { recursive: true }); } };
 
 // ADR-0028: the catalogue's integrity is checked at process start as well as in the build's test (REQ-PROVIDER-003).
 const catalogue = validateCatalog();
@@ -432,6 +440,8 @@ async function main(): Promise<void> {
       }
       return r;
     }
+    // PD-WORKSPACE-012 clause 2: the `switch_workspace` tool's request. Main checks the folder and holds the switch for the run's end.
+    if (a.kind === 'workspace.agentSwitch') return agentWorkspaceSwitch.held(a);
     if (a.kind !== 'credentials.lease') return { kind: 'refused', code: 'ask.unhandled', headline: `main does not answer ${a.kind} from the run host` };
     // REQ-PROVIDER-067: a credential within the refresh margin is renewed here, before its bearer is handed over.
     const { bearers, headers, renewable, report } = await providers.lease(a.providerIds);
@@ -529,6 +539,8 @@ async function main(): Promise<void> {
    * the moment there are two.
    */
   let mainWindows!: MainWindows<BrowserWindow, PersonaWindows, TerminalWindows, ApprovalPayload, ApprovalDialogState>;
+  // PD-WORKSPACE-012: built below, once the start coordinator it starts the new workspace's session through exists.
+  let agentWorkspaceSwitch!: AgentWorkspaceSwitch;
   /**
    * ADR-0037 Tier B / REQ-CONFIG-262 with REQ-SHELL-020: which main window's Settings screen owns the run host's ONE
    * live state, and when the run host must be told it holds none (`live-state.ts` states the whole rule). Declared
@@ -619,7 +631,7 @@ async function main(): Promise<void> {
           // PD-TRACE-002 clause 3: one step of the survey, on the host where the model resolves; the root is the canonical one, as above.
           case 'survey.step': return runHost.request({ kind: 'survey.step', workspaceRoot: key, messages: a.messages }, millis(195_000));
           // Named so that a kind added to the ask union is routed or refused on purpose (R-091): main routes none of these from a workspace service.
-          case 'checkpoint.capture': case 'checkpoint.refs': case 'checkpoint.prune': case 'checkpoint.deleteNamespace': case 'improvements.command': case 'credentials.lease': case 'config.agentWrite':
+          case 'checkpoint.capture': case 'checkpoint.refs': case 'checkpoint.prune': case 'checkpoint.deleteNamespace': case 'improvements.command': case 'credentials.lease': case 'config.agentWrite': case 'workspace.agentSwitch':
           default: return Promise.resolve({ kind: 'refused', code: 'ask.unhandled', headline: `main does not answer ${a.kind} from a workspace service` } as ProcessReply);
         }
       });
@@ -1627,6 +1639,7 @@ async function main(): Promise<void> {
   const initialization = new InitializationCoordinator({
     clocks,
     log,
+    holdsRepository: (root) => existsSync(join(root, '.git')),
     // REQ-WORKSPACE-040: the starter first when the file is missing, then the record (`serviceMarkerWriter`).
     writeMarker: serviceMarkerWriter(async (root, request) => {
       const svc = services.get(root);
@@ -1854,6 +1867,7 @@ async function main(): Promise<void> {
     },
     timers: { after: (delayMs, callback) => clocks.timers.after(millis(delayMs), callback) },
     currentDirectory: () => canonicalPath(process.cwd()),
+    generalWorkspace,
     rememberedWorkspace: () => {
       const remembered = preferences.read('workspace/lastOpened');
       return typeof remembered === 'string' && remembered !== '' ? remembered : undefined;
@@ -2251,6 +2265,30 @@ async function main(): Promise<void> {
     log: (m, level) => log(m, level ?? 'info'),
   });
   runHost.onEvent((e) => { if (e.kind === 'run.result') void projectChat.runEnded(e.sessionId, e.result).catch((cause: unknown) => log(`project chat: a run's end could not be reported (${String(cause)})`, 'warn')); });
+
+  /*
+   * PD-WORKSPACE-012 (R-140) — the workspace change an agent asked for (`agent-workspace-switch.ts`). The ask is held
+   * while the run goes on and carried out at the run's own terminal `run.result`: the window holding the session's
+   * workspace is replaced through REQ-SHELL-021's gates, and the session the agent asked for is started there through
+   * the same start coordinator every other start uses, as a start made for the window, which is then asked to follow
+   * it (channel 16, held while the new window loads).
+   */
+  agentWorkspaceSwitch = createAgentWorkspaceSwitch({
+    canonicalPath,
+    isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
+    switchFrom: (from, target) => mainWindows.switchFrom(from, target),
+    start: async (wcId, prompt) => {
+      const view = mainWindows.forSender(wcId);
+      if (view === undefined || view.workspaceId === undefined || view.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'The new project\'s window holds no workspace' };
+      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
+      const sessionId = outcome.ok ? (outcome.value as { sessionId?: string } | undefined)?.sessionId : undefined;
+      if (sessionId !== undefined) log(`the session an agent asked for in ${view.workspace} is ${sessionId}; window ${wcId}'s focus was ${mainWindows.focusSession(wcId, sessionId)} (PD-WORKSPACE-012)`);
+      return outcome;
+    },
+    raiseNotice: (severity, headline, detail) => { raiseNotice(severity, headline, detail); },
+    log: (m, level) => log(m, level ?? 'info'),
+  });
+  runHost.onEvent((e) => { if (e.kind === 'run.result') void agentWorkspaceSwitch.runEnded(e.sessionId, e.result.execution_status).catch((cause: unknown) => log(`an agent's workspace change could not be carried out (${String(cause)})`, 'warn')); });
 
   /**
    * REQ-MCP-124/126 (REWORK 4, 2026-11-25): the workspace open RIGHT NOW, read SYNCHRONOUSLY. The admission reserves the

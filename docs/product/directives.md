@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and fifty-nine.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and sixty.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -272,6 +272,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-WORKSPACE-009](directives/pd-workspace-009.md) | the file-access flag and the autonomous prompt state the workspace boundary per tool |
 | [PD-WORKSPACE-010](directives/pd-workspace-010.md) | a first launch opens on a setup of three steps that ends in the first prompt |
 | [PD-WORKSPACE-011](directives/pd-workspace-011.md) | a launch with no folder opens on the product's own general workspace |
+| [PD-WORKSPACE-012](directives/pd-workspace-012.md) | the entry agent may ask for another folder as the workspace, and the user approves it |
 
 ---
 <!--

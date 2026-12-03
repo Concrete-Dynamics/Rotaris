@@ -12,6 +12,10 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
+Last reconciled with the code: **2026-12-03**
+
+**The entry agent asks for another folder as the workspace (R-140; [`PD-WORKSPACE-012`](../../product/directives/pd-workspace-012.md#pd-workspace-012); REQ-TOOLS-001 and REQ-SHELL-021 extended; 2026-12-03).** `04-seams/04-4-a-tool.md`: a tool the entry agent alone holds, whose port is an ask of main. `02-process-view/05-message-families-4.md`: the run host's ask `workspace.agentSwitch`, answered `workspace.agentSwitchHeld`. `05-state-ownership/01-volatile.md`: the held change is main's, per session, dropped by any result but `completed`. Main carries it out at `run.result` through `MainWindows.switchFrom` (REQ-SHELL-021's gates) and starts the new workspace's session through `startSessionRun`. No renderer command, channel, store change or process.
+
 Last reconciled with the code: **2026-12-02**
 
 **A launch with no folder opens the general workspace (R-139; [`PD-WORKSPACE-011`](../../product/directives/pd-workspace-011.md#pd-workspace-011); REQ-SHELL-010 (c), REQ-STARTUP-041 (c), REQ-WORKSPACE-007/083 narrowed; 2026-12-02).** `06-sequences/01-1-launch-to-a-painted-main-window.md`: `resolveStartup`'s last branch is the general workspace, `dataLayout(...).generalWorkspace`, made by main at start. `02-process-view/02-message-families.md`: `workspace.choose` and `onboarding.chooseProject` carry `general`, `shell.hello` answers `general`, and `onboarding.read` answers `general` and `startedIn`. Main owns which folder it is (`MainWindows.isGeneral`); the renderer only draws "No project". The initialization coordinator starts background tasks at an open only where `holdsRepository` answers true. No store change, no new process, no new channel.

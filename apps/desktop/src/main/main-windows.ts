@@ -700,6 +700,37 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
     return this.#replace(requester, chosen);
   }
 
+  /**
+   * PD-WORKSPACE-012 clause 2 — a workspace change an agent asked for and the user approved, carried out once the
+   * agent's run has ended. It is `choose` with the folder already named: the window holding `from`, the workspace the
+   * agent's session lives in, is replaced through the same three gates (REQ-SHELL-021, REQ-SHELL-017), and a window that
+   * already holds the folder is surfaced instead (REQ-STARTUP-163). Where no window holds `from` any more (it was closed
+   * or switched while the run went on), nothing the user has open is replaced: a window is added on PD-SHELL-001's
+   * route. An answer that opened or reached the folder carries the window's `wcId`.
+   */
+  async switchFrom(from: string, target: string): Promise<CommandOutcome> {
+    const chosen = this.dependencies.canonicalPath(target);
+    const holder = this.#windowHolding(chosen);
+    if (holder) {
+      this.dependencies.log(`the folder an agent asked for, ${chosen}, is already open in window ${holder.wcId}; surfacing it and building nothing (REQ-STARTUP-163)`);
+      this.#surface(holder);
+      return { ok: true, value: { unchanged: true, workspace: holder.workspace, surfaced: holder.wcId, wcId: holder.wcId } };
+    }
+    const requester = this.#windowHolding(this.dependencies.canonicalPath(from));
+    if (!requester) {
+      const active = this.#activeRecord();
+      if (!active) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
+      this.dependencies.log(`no window holds ${from} any more; adding a window for ${chosen} and replacing none (PD-WORKSPACE-012, PD-SHELL-001)`);
+      return this.#addWindow(active, chosen, 'open-request');
+    }
+    requester.questionAnswered = true;
+    requester.deferredOffer?.cancel();
+    requester.deferredOffer = null;
+    const gated = await this.#workspaceOpenGates(requester);
+    if (!gated.ok) return gated.outcome;
+    return this.#replace(requester, chosen);
+  }
+
   async handOver(handOver: HandOver): Promise<void> {
     const workspace = handOver.workspace === undefined ? undefined : this.dependencies.canonicalPath(handOver.workspace);
     if (workspace) {

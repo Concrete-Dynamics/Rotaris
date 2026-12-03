@@ -46,6 +46,8 @@ export const DECLARATIONS: Readonly<Record<PublicToolName, Declaration>> = Objec
   advisor: d(false, false, false),
   // PD-ORCH-019 clause 5: starts a script; what the script reads, writes or runs is each call's own, through the gate.
   workflow: d(false, false, false),
+  // PD-WORKSPACE-012: asks main to open another folder once the run has ended; it reads and writes no workspace file.
+  switch_workspace: d(false, false, false),
 });
 
 /** REQ-TOOLS-007: the read-only class, exactly — and `advisor` (PD-TOOLS-022 clause 4), which a read-only agent keeps. */

@@ -35,6 +35,8 @@ export * from './tools/questions.js';
 /** PD-CONFIG-014: the `configure` tool — Rotaris's own configuration by key, never by a file write. */
 export * from './tools/configure.js';
 export * from './tools/advisor.js';
+/** PD-WORKSPACE-012: the `switch_workspace` tool — the entry agent asks for another folder as the workspace. */
+export * from './tools/switch-workspace.js';
 /** PD-ORCH-019: the `workflow` tool, its isolate and its journal. */
 export * from './tools/workflow.js';
 export * from './workflow/isolate.js';

@@ -94,6 +94,7 @@ Part 1 of 7 of [domain 12](../12-desktop-shell-windows.md), which indexes every 
   > window's renderer; a renderer that cannot answer — gone, failing main's 5 s liveness probe, or reported `unresponsive` —
   > passes gate (1), and gates (2) and (3) are evaluated as written. Its case is disjoint from `PD-SHELL-001`'s and
   > `PD-SHELL-009`'s. Written under [OQ-297](../../archive/architecture/open-questions/60-spikes-and-later-questions-27.md#oq-297).
+  > **Extended by [`PD-WORKSPACE-012`](../../product/directives/pd-workspace-012.md#pd-workspace-012), 2026-12-03.** The same gates and the same replacement are also run, with the folder already named, for a change of workspace an agent asked for and the user approved, once that agent's run has ended.
 
 ### Main window structure
 

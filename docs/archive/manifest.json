@@ -988,6 +988,7 @@
     "defects/exit-trace-proofs-renderer-crash-writes-no-renderer-gone-line-on-a-linux-host.md": "e1c040a46b67bcb78ae17763929dbddbb6dc1052e7958651d205e5bc3c0c0539",
     "defects/expanding-a-member-of-an-activity-line-does-not-lift-the-display-caps.md": "c7b0563d769c85d50e13b1c95a399d38012b075fd306b41e7141349729c61af4",
     "defects/fetch-proofs-cancelled-launch-reads-windows-sigterm-as-a-failed-quit.md": "51c7ea3eb07312489976fe8577d85ff6187cf8bb4c7acd17cfe59c804355cc0f",
+    "defects/focusing-a-session-whose-run-is-live-raises-a-could-not-be-loaded-error-notice.md": "0a5df35b559b72cb7d923fe133d364405ae3cc2dc3dae46c1a71feb8e7d7b14d",
     "defects/four-not-measured-statements-stand-after-later-runs-answered-them.md": "cd27fc976d1aa45ce5c46221a918252776de6ae39735faee67eb93547d0ac89b",
     "defects/git-diff-with-differences-read-as-a-failure.md": "b8007268fb9014d29f16cef539fcc3fd02c2a99783605ecc2f3801e643993457",
     "defects/glob-compiles-a-brace-group-into-an-invalid-regex.md": "479ede9aee2f5c80c01863173f837d59d13fbe790123114676191e4dec7a8014",

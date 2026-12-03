@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { detectPlatform } from './commands/registry.js';
-import { collapseHome, workspaceLabel } from './workspace-label.js';
+import { NO_PROJECT_HINT, workspaceDisplayLabel, workspaceLabel } from './workspace-label.js';
 import { measurerFor, spentBesideLabel } from './label-measure.js';
 import { Button as DesignButton } from './design-system/index.js';
 
@@ -27,6 +27,8 @@ export interface WorkspaceChipProps {
   readonly path: string;
   /** The user's home directory, from `shell.hello` — a renderer cannot ask the platform (ADR-0051). */
   readonly home?: string | undefined;
+  /** PD-WORKSPACE-011: the window stands on the general workspace, so the chip reads "No project" and says why. */
+  readonly general?: boolean | undefined;
   /** The current session's name, when the product ever has one; `—` is drawn for its absence. */
   readonly sessionName?: string | null | undefined;
   /**
@@ -41,7 +43,7 @@ export interface WorkspaceChipProps {
 // The canvas measurer is `label-measure.ts`'s, shared with the status strip's path link and branch item (REQ-WORKSPACE-149
 // rule 2 names all three), so the chip and the strip cannot measure a label differently.
 
-export function WorkspaceChip({ path, home, sessionName, onChoose }: WorkspaceChipProps) {
+export function WorkspaceChip({ path, home, general = false, sessionName, onChoose }: WorkspaceChipProps) {
   const chip = useRef<HTMLButtonElement | null>(null);
   const text = useRef<HTMLSpanElement | null>(null);
   /**
@@ -51,7 +53,7 @@ export function WorkspaceChip({ path, home, sessionName, onChoose }: WorkspaceCh
    * The initial value is the unshortened label, so the first paint shows the whole path rather
    * than nothing, and the measured answer replaces it before that paint.
    */
-  const [label, setLabel] = useState<string | null>(() => collapseHome(path, home));
+  const [label, setLabel] = useState<string | null>(() => workspaceDisplayLabel(path, home, general));
 
   /**
    * The budget is the width the layout has for the label: the chip's **slot**, less what the chip spends on
@@ -83,8 +85,8 @@ export function WorkspaceChip({ path, home, sessionName, onChoose }: WorkspaceCh
     const spent = spentBesideLabel(button, text.current);
     // The path span inherits the button's face and size, so the button is a faithful stand-in for
     // the metrics while the label is hidden and the span is not in the document.
-    setLabel(workspaceLabel(path, home, inner - spent, measurerFor(text.current ?? button)));
-  }, [path, home]);
+    setLabel(workspaceLabel(path, home, inner - spent, measurerFor(text.current ?? button), general));
+  }, [path, home, general]);
 
   // Re-measure whenever the text to fit changed, or the fixed parts beside it did.
   useLayoutEffect(() => { remeasure(); }, [remeasure, sessionName]);
@@ -107,13 +109,14 @@ export function WorkspaceChip({ path, home, sessionName, onChoose }: WorkspaceCh
       type="button"
       className="title-bar__workspace"
       aria-label="Open project folder"
-      aria-description={`Current project: ${path}. Opens the native project folder chooser.`}
-      title="Open another project folder"
+      aria-description={general ? `No project is open. ${NO_PROJECT_HINT} Its folder: ${path}. Opens the native project folder chooser.` : `Current project: ${path}. Opens the native project folder chooser.`}
+      title={general ? `${NO_PROJECT_HINT} Select to open a project folder.` : 'Open another project folder'}
+      data-general={general ? '1' : undefined}
       // The secondary-activation modifier is the platform's own: Command on macOS, Control elsewhere. Reading
       // both would accept a Control-click on macOS, which that platform reserves for the context menu.
       onClick={(event) => { onChoose?.(detectPlatform() === 'mac' ? event.metaKey : event.ctrlKey); }}
     >
-      <i className="ph ph-folder-open" aria-hidden="true" />
+      <i className={general ? 'ph ph-desktop' : 'ph ph-folder-open'} aria-hidden="true" />
       {/* Hidden entirely rather than drawn clipped where even `…` will not fit (rule 2). */}
       {label !== null && <span ref={text} className="title-bar__workspace-path">{label}</span>}
       <span className="title-bar__workspace-tail" data-session={session === '' ? '0' : '1'}>{` · ${session === '' ? '—' : session}`}</span>

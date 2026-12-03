@@ -69,7 +69,7 @@ export function workspaceCommands(
      * not given.
      */
     'workspace.choose': (req, { w }) => {
-      return mainWindows.choose(w.wcId, { newWindow: req.newWindow === true });
+      return mainWindows.choose(w.wcId, { newWindow: req.newWindow === true, general: req.general === true });
     },
   };
 }

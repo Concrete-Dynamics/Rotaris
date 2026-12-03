@@ -167,7 +167,8 @@ if (wanted('palette')) {
   // N71 (2026-10-13) returned two entries from `OMITTED_COMMANDS` — "Search transcript" (Ctrl+F, REQ-SHELL-049) and
   // "Toggle reasoning bodies" (REQ-CHAT-167) — taking it to 21. PD-SHELL-015 (2026-11-11) retired the Mission view and
   // with it "Open Mission", the seventh view entry: 20.
-  expect(all.length === 20, `an empty query listed ${all.length} commands, not the registry's 20 (REQ-SHELL-052, PD-SHELL-015)`);
+  // PD-WORKSPACE-011 (2026-12-02) added "Work without a project" (`workspace.openGeneral`): 21.
+  expect(all.length === 21, `an empty query listed ${all.length} commands, not the registry's 21 (REQ-SHELL-052, PD-SHELL-015, PD-WORKSPACE-011)`);
   const openViews = all.map((m) => m.attrs['data-command']).filter((id) => typeof id === 'string' && id.startsWith('view.'));
   expect(JSON.stringify(openViews) === JSON.stringify(['view.workspace', 'view.overview', 'view.requirements', 'view.git', 'view.library', 'view.settings']), `the palette's view entries: ${JSON.stringify(openViews)} — six, in the rail's order, and none for Mission (PD-SHELL-015; Workspace first since PD-SHELL-016)`);
   expect(all[0].attrs['aria-selected'] === 'true' && all.slice(1).every((m) => m.attrs['aria-selected'] === 'false'), 'the first row was not the auto-selected one (REQ-SHELL-052)');

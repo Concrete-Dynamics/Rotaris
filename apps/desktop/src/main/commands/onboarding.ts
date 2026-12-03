@@ -18,12 +18,15 @@ export function onboardingCommands(
     'onboarding.read': (_req, { w }) => {
       const path = w.workspace === '(no workspace)' ? null : w.workspace;
       const remembered = preferences.read('workspace/lastOpened');
+      const startedIn = mainWindows.startedIn();
       const view: OnboardingView = {
         owed: onboarding.owed(),
         project: {
           chosen: path !== null && typeof remembered === 'string' && samePath(remembered, path),
           path,
-          currentIsRepository: path !== null && existsSync(join(path, '.git')),
+          general: path !== null && mainWindows.isGeneral(path),
+          // Offered only where it is somewhere else than the window already stands.
+          startedIn: existsSync(join(startedIn, '.git')) && (path === null || !samePath(startedIn, path)) ? startedIn : null,
         },
         providers: {
           authenticated: providerRows().filter((row) => row.authenticated).map((row) => ({ id: row.id, displayName: row.displayName, modelCount: row.modelCount })),
@@ -32,7 +35,7 @@ export function onboardingCommands(
       };
       return { ok: true, value: view };
     },
-    'onboarding.chooseProject': (req, { senderId }) => mainWindows.chooseForSetup(senderId, { useCurrent: req.useCurrent === true }),
+    'onboarding.chooseProject': (req, { senderId }) => mainWindows.chooseForSetup(senderId, { useCurrent: req.useCurrent === true, general: req.general === true }),
     'onboarding.finish': async (req) => {
       const ended = await onboarding.finish(req.outcome);
       // REQ-WORKSPACE-152 (3) was held back while the setup stood in its place; a setup left with no provider owes it now.

@@ -111,6 +111,14 @@ export function dataLayout(dirs: UserDirs, platform: NodeJS.Platform = process.p
     workspaces: join(dirs.data, 'workspaces'),
     instanceRecord: join(dirs.data, 'instance.json'),
     /**
+     * PD-WORKSPACE-011 — the general workspace: the one folder the product keeps for work that belongs to no project
+     * (clearing up the computer, installing an application). A launch that carries no folder and remembers none opens on it,
+     * where REQ-SHELL-010 (c) opened the directory the application happened to be started in. Machine-local and per user
+     * (REQ-STARTUP-145), and never a place the user's own files already are. This is the single spelling of where it is;
+     * whether a given folder IS it is asked with `samePath` against this answer.
+     */
+    generalWorkspace: join(dirs.data, 'general-workspace'),
+    /**
      * The update path's per-user directory (REQ-STARTUP-171, REQ-STARTUP-178; PD-STARTUP-008): the pending update's record
      * `pending.json` and its `<version>/` directory (the exact manifest and signature bytes, the verified asset, a download's
      * `.partial` while it runs), and an earlier build's `installer-handoff.json` until the cleanup removes it. Main's alone.

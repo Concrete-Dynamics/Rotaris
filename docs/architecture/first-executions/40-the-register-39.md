@@ -1,0 +1,7 @@
+# First executions — The register (continued)
+
+Part 40 of 40 of [the first-executions register](../first-executions.md), which indexes every part. The table continues from the part before; its header is repeated here.
+
+| Date | Mechanism (first execution) | Deciding record | # (and whose ledger) | What it found |
+| --- | --- | --- | --- | --- |
+| 2026-12-02 | A launch with no folder opens the general workspace, and a folder without a Git repository starts no background setup ([`PD-WORKSPACE-011`](../../product/directives/pd-workspace-011.md#pd-workspace-011); `dataLayout(...).generalWorkspace`, `MainWindows.resolveStartup`/`isGeneral`, `InitializationCoordinator`'s `holdsRepository`, `WorkspaceChip.tsx`, `FirstRunSetup.tsx`; the model, on [R-139](../../product/requests.md#r-139); the cloud Linux container, unit tests and the built application through the driver and `workspace-proof`, `onboarding-proof`) | [`PD-WORKSPACE-011`](../../product/directives/pd-workspace-011.md#pd-workspace-011), its first-execution note | 2 (the directive's) | **Held, with two findings.** Three proofs asserted that a launch with no folder opens its working directory, and two followed a background setup from the open of a folder that holds no repository; each now asserts the directive's behaviour (`assertOpenedGeneral`, `holdRepository`). `workspace-proof`'s chip-click check waits 900 ms for a chooser that opened 910 ms after the press on this host, twice: a harness timing, left as it is and said here. |

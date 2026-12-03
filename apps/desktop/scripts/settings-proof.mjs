@@ -91,7 +91,7 @@ import { cleanEnvironment, configDirFor, homeSeams, hostSwitches, oneDatabase, p
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { ABOUT_ASSETS } from './lib/about-assets.mjs';
 import { produce, put, restore, stage } from './lib/staged-resources.mjs';
-import { assertOpened, emptyWorkingDirectory } from './lib/working-directory.mjs';
+import { assertOpenedGeneral, emptyWorkingDirectory } from './lib/working-directory.mjs';
 import { REDIRECTING } from '../../../tools/build-id/build-id.mjs';
 
 const repo = resolve(import.meta.dirname, '..', '..', '..');
@@ -157,7 +157,7 @@ async function launch(name, workspace, local, preferences, extra, timeoutMs = 12
   if (!existsSync(png)) throw new Error(`${name} produced no screenshot`);
   // What the launch opened, and any setup step of it that outlived the launch until `bounded-launch` ended it: evidence, not a
   // check, since a step left by the capture seam's immediate exit is OQ-169's ruled case (PD-WORKSPACE-006).
-  if (workspace === null) openedWithoutArgument[name] = { opened: relative(repo, assertOpened(log, workingDirectory, name)), outlivedTheLaunch: result.group?.ownGroups?.lingered ?? [] };
+  if (workspace === null) openedWithoutArgument[name] = { opened: relative(repo, assertOpenedGeneral(log, workingDirectory, name)), outlivedTheLaunch: result.group?.ownGroups?.lingered ?? [] };
   const probes = {};
   for (const line of log.split('\n')) {
     const m = /capture: probe (.+?) → (\[.*\])\s*$/.exec(line);

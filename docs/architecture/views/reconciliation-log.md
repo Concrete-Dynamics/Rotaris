@@ -12,6 +12,11 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
+Last reconciled with the code: **2026-12-02**
+
+**A launch with no folder opens the general workspace (R-139; [`PD-WORKSPACE-011`](../../product/directives/pd-workspace-011.md#pd-workspace-011); REQ-SHELL-010 (c), REQ-STARTUP-041 (c), REQ-WORKSPACE-007/083 narrowed; 2026-12-02).** `06-sequences/01-1-launch-to-a-painted-main-window.md`: `resolveStartup`'s last branch is the general workspace, `dataLayout(...).generalWorkspace`, made by main at start. `02-process-view/02-message-families.md`: `workspace.choose` and `onboarding.chooseProject` carry `general`, `shell.hello` answers `general`, and `onboarding.read` answers `general` and `startedIn`. Main owns which folder it is (`MainWindows.isGeneral`); the renderer only draws "No project". The initialization coordinator starts background tasks at an open only where `holdsRepository` answers true. No store change, no new process, no new channel.
+
+
 Last reconciled with the code: **2026-11-30**
 
 **A `lead` root's delegations are admitted against its own plan (PD-TOOLS-006 revision 6, REQ-ORCH-028, PD-ORCH-019; 2026-11-29; `../../archive/defects/a-lead-roots-delegation-naming-its-own-todo-item-is-refused-as-if-it-kept-no-list.md`).** `Run.todoPlanFor`'s root branch hands `admitTodoItem` and `openServedItemsOf` the root's own `agentTodo` instead of `coordinatorPlan()`, which is null for a root that does not coordinate; `listWritten` is unchanged, so (d) stays the coordinator's. `03-runtime-view/08-4-children-adr-0012-2.md`'s admission paragraph follows. No package, edge, process, channel, command, store table or fact ownership changed; the coordinator's gating of the task (REQ-ORCH-029, REQ-ORCH-075) still reads `coordinatorPlan()`.
@@ -99,12 +104,6 @@ Last reconciled with the code: **2026-11-20**
 
 **A child report's artifact carries the child's answer (PD-LIBRARY-007, R-108; REQ-LIBRARY-088, REQ-LIBRARY-090; 2026-11-20).** `03-runtime-view/14-7-the-store-the-run-writes-2.md`: the `artifacts` row gains `answer` (**v36**), the answer a child ended on, written by `materialiseChildReport` from the report's `final_response`, else its `last_response`, and rendered as the document's last section; the store section's heading reads v36.
 
-Last reconciled with the code: **2026-11-17**
-
-**The start-of-conversation marker is drawn in the first row's slot (R-102; 2026-11-17).** `03-runtime-view/16-9-what-a-surface-does-with-a-publication-adr.md` gains the sentence: the marker and the failed-page notice left the pool's flow for the first slot, whose height is filed under `leadKey`. No offset, range or scroll arithmetic changed.
-
-**The navigation is a sidebar holding the views and the sessions, and the window opens on the Workspace (R-101; [`PD-SHELL-016`](../../product/directives/pd-shell-016.md#pd-shell-016), [`PD-MONITOR-010`](../../product/directives/pd-monitor-010.md#pd-monitor-010); REQ-SHELL-023/026/027/029/049, REQ-MONITOR-165/173; 2026-11-14).** `04-seams/08-8-a-drawn-surface.md` gains "The navigation sidebar, and a change to the views' order": the order, the groups and the startup view are `packages/contracts/src/views.ts`'s, `NavRail.tsx` draws the sidebar and the rail from one markup, `AppShell` resolves the fold from the user's choice over the window's width, and the sessions it lists are the `App` root's own `session.list` read. The same section states who owns the two facts the sidebar adds — the fold (the renderer's, per window, not stored) and the session rows it lists (the run host's, read by the renderer, written by nobody from the sidebar); `05-state-ownership.md` gains no row, because it stands 24 bytes under the document budget and its split is owed to a change of its own. Later the same day (`PD-SHELL-016` revision 2, clause 8) the same section gains the dock: the Workspace's delegation pane is drawn into the open sidebar through a portal, from `shell-state.ts`'s `sidebarDock`. **2026-11-17 (`PD-SHELL-016` revision 5): the dock is withdrawn** — `sidebarDock` and the portal are gone, the pane is the Workspace's own column again, and the section says so. No process, channel, command or store column was added: the sidebar reads `session.list` and presses `session.resume`, both of which the Overview's sessions card already used. `PD-MONITOR-010` and the design language's revision (`docs/design/README/08-8-the-2026-11-14-revision.md`) change what is drawn and no path: `shell.css` carries them in one block at its foot.
-
 ## Older entries
 
 Until 2026-10-26 every entry stood in this one file, 3,697 lines by then. The entries before 2026-10-16 were moved
@@ -115,6 +114,7 @@ with the next number, and its row goes at the top of this table.
 
 | Part | "Last reconciled" dates it carries | Its newest entry |
 |---|---|---|
+| [28](reconciliation-log/28.md) | 2026-11-17 | The start-of-conversation marker is drawn in the first row's slot (R-102; 2026-11-17) … |
 | [27](reconciliation-log/27.md) | 2026-11-12 | The dictation endpoint's bearer is a stored credential, typed into the Settings field (`PD-CONFIG-010`; … |
 | [26](reconciliation-log/26.md) | 2026-11-09 | The guided `Set up web search` card gains a step bar, one info disclosure and a … |
 | [25](reconciliation-log/25.md) | 2026-11-09, 2026-11-08 | The stored secrets gain their write side: `secrets.yaml` is written by the workspace service, at mode `0600`, and a successful write reloads the run host's resolution (REQ-MCP-084/110/111, REQ-CONFIG-216/217/442; ADR-0034 part S's owed half, 2026-11-09). |

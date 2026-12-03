@@ -114,7 +114,14 @@ type WorkspaceGate =
 export interface MainWindowsDependencies<TWindow, TPersonaWindows, TTerminalWindows, TApproval = never> {
   readonly adapter: MainWindowAdapter<TWindow, TPersonaWindows, TTerminalWindows>;
   readonly timers: { readonly after: (delayMs: number, callback: () => void) => MainWindowTimer };
+  /** The folder the application was started in. Since PD-WORKSPACE-011 only the setup's offer reads it (`chooseForSetup`). */
   readonly currentDirectory: () => string;
+  /**
+   * PD-WORKSPACE-011: the general workspace. `path` is canonical; `ensure` makes the folder before a window is built for
+   * it. It is what a launch that carries no folder and remembers none opens on, and what `choose` takes when asked for no
+   * project.
+   */
+  readonly generalWorkspace: { readonly path: string; readonly ensure: () => void };
   readonly rememberedWorkspace: () => string | undefined;
   readonly isDirectory: (path: string) => boolean;
   readonly canonicalPath: (path: string) => string;
@@ -555,7 +562,24 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
       if (this.dependencies.isDirectory(remembered)) return { workspace: this.dependencies.canonicalPath(remembered), prompt: false, persist: false };
       this.dependencies.log(`the remembered workspace ${remembered} cannot be opened; leaving the stored value alone (REQ-WORKSPACE-007)`);
     }
-    return { workspace: this.dependencies.canonicalPath(this.dependencies.currentDirectory()), prompt: true, persist: false };
+    // PD-WORKSPACE-011 narrows REQ-SHELL-010 (c): the general workspace, where the clause opened the folder the application
+    // was started in. The first-launch chooser is scheduled as before.
+    return { workspace: this.#takeGeneralWorkspace(), prompt: true, persist: false };
+  }
+
+  /** PD-WORKSPACE-011: whether `workspace` is the general workspace, on REQ-STARTUP-163's terms for one directory. */
+  isGeneral(workspace: string): boolean {
+    return workspace !== '(no workspace)' && this.dependencies.samePath(workspace, this.dependencies.generalWorkspace.path);
+  }
+
+  /** The folder the application was started in, canonical: what the setup may offer as the project (PD-WORKSPACE-010 clause 3). */
+  startedIn(): string {
+    return this.dependencies.canonicalPath(this.dependencies.currentDirectory());
+  }
+
+  #takeGeneralWorkspace(): string {
+    this.dependencies.generalWorkspace.ensure();
+    return this.dependencies.generalWorkspace.path;
   }
 
   async launch(explicitWorkspace?: string, origin: MainWindowOrigin = 'launch'): Promise<MainWindowView<TWindow, TPersonaWindows, TTerminalWindows>> {
@@ -592,21 +616,34 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
     });
   }
 
-  async choose(senderId: number, options: { readonly newWindow: boolean }): Promise<CommandOutcome> {
+  /**
+   * PD-WORKSPACE-011: `general` takes the general workspace as the chosen folder and shows no chooser. Everything else is
+   * the flow as it stands: the gates of a replacement, the window that already holds the folder surfaced, the add route.
+   */
+  async choose(senderId: number, options: { readonly newWindow: boolean; readonly general?: boolean }): Promise<CommandOutcome> {
     const requester = this.#liveRecord(senderId);
     if (!requester) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
     requester.questionAnswered = true;
     requester.deferredOffer?.cancel();
     requester.deferredOffer = null;
 
+    if (options.general && this.isGeneral(requester.workspace)) {
+      // Already here, and now asked for by name: it is remembered, so the next launch reopens it under REQ-SHELL-010 (b)
+      // and offers no chooser. Nothing is replaced, so no gate is asked.
+      await this.dependencies.persistWorkspace(requester.workspace);
+      return { ok: true, value: { unchanged: true, workspace: requester.workspace } };
+    }
     if (!options.newWindow) {
       const gated = await this.#workspaceOpenGates(requester);
       if (!gated.ok) return gated.outcome;
     }
-    const chosen = await this.dependencies.chooseProjectFolder(
-      requester.win,
-      requester.workspace === '(no workspace)' ? undefined : requester.workspace,
-    );
+    const chosen = options.general
+      ? this.#takeGeneralWorkspace()
+      : await this.dependencies.chooseProjectFolder(
+        requester.win,
+        // A chooser opened from the general workspace starts at home: its own folder is nowhere a project is.
+        requester.workspace === '(no workspace)' || this.isGeneral(requester.workspace) ? undefined : requester.workspace,
+      );
     if (chosen === null) {
       this.dependencies.raiseTransient(
         requester.wcId,
@@ -634,7 +671,7 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
    * nothing; and a dismissed chooser raises no reminder, because the setup stays on screen and says what it waits for.
    * A different folder replaces the window exactly as `choose` does (REQ-SHELL-017), gates included.
    */
-  async chooseForSetup(senderId: number, options: { readonly useCurrent: boolean }): Promise<CommandOutcome> {
+  async chooseForSetup(senderId: number, options: { readonly useCurrent: boolean; readonly general?: boolean }): Promise<CommandOutcome> {
     const requester = this.#liveRecord(senderId);
     if (!requester) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
     requester.questionAnswered = true;
@@ -642,9 +679,13 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
     requester.deferredOffer = null;
     const gated = await this.#workspaceOpenGates(requester);
     if (!gated.ok) return gated.outcome;
-    const current = requester.workspace === '(no workspace)' ? undefined : requester.workspace;
-    if (options.useCurrent && current === undefined) return { ok: false, code: 'workspace.none', headline: 'No folder is open to use as the project' };
-    const chosen = options.useCurrent ? current! : await this.dependencies.chooseProjectFolder(requester.win, undefined);
+    // PD-WORKSPACE-011: the window stands on the general workspace, so "the folder the application started in" is read
+    // from the launch itself, and working without a project is the setup's third answer.
+    const startedIn = this.startedIn();
+    if (options.useCurrent && !this.dependencies.isDirectory(startedIn)) return { ok: false, code: 'workspace.none', headline: 'The folder Rotaris was started in cannot be opened' };
+    const chosen = options.general
+      ? this.#takeGeneralWorkspace()
+      : options.useCurrent ? startedIn : await this.dependencies.chooseProjectFolder(requester.win, undefined);
     if (chosen === null) return { ok: true, value: { cancelled: true } };
     const holder = this.#windowHolding(chosen);
     if (holder?.wcId === requester.wcId) {

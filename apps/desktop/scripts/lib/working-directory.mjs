@@ -1,8 +1,10 @@
 /**
  * A launch that passes no workspace: the directory it runs in, and the workspace it opened.
  *
- * With no workspace argument and nothing remembered, the app opens its working directory (REQ-SHELL-010 (c),
- * `MainWindows.resolveStartup`). There is no launch with no workspace at all. `settings-proof` ran its four such launches
+ * With no workspace argument and nothing remembered, the app opened its working directory (REQ-SHELL-010 (c),
+ * `MainWindows.resolveStartup`) until PD-WORKSPACE-011, and opens the general workspace under its per-user data directory
+ * since (`assertOpenedGeneral`). The working directory is still made empty and outside every repository: the setup's
+ * project step reads it, and a launch that opened it again would be the defect below. `settings-proof` ran its four such launches
  * in `apps/desktop`, so each opened the checkout the proof runs in. The background initialization then ran the bundled
  * code-intelligence setup over the product's own source. The capture seam's immediate exit sends the run host no
  * `shutdown`, so the index's serena and pyright processes were still running more than 6 s after the launch
@@ -98,6 +100,37 @@ export function assertOpened(log, directory, name, platform = process.platform) 
   const opened = openedWorkspace(log);
   if (opened === null) throw new Error(`${name}: the log names no workspace its main window opened`);
   if (!sameDirectory(opened, directory, platform)) throw new Error(`${name} opened ${opened}, not its own working directory ${directory}`);
+  return opened;
+}
+
+/**
+ * PD-WORKSPACE-011 clause 6 — makes `directory` hold a Git repository of its own (`git init`), so an open of it starts its
+ * background initialization as REQ-WORKSPACE-083 states. A proof workspace holds none otherwise, and since the directive
+ * such a folder's setup waits for Initialize Project. Throws where git cannot make one: the proof would then measure the
+ * wait and report it as the product's.
+ */
+/** @param {string} directory */
+export function holdRepository(directory) {
+  const made = spawnSync('git', ['init', '--quiet', directory], { encoding: 'utf8', env: gitEnvironment() });
+  if (made.status !== 0) throw new Error(`git init ${directory} failed: ${made.stderr || made.error?.message || `status ${made.status}`}`);
+  return directory;
+}
+
+/** PD-WORKSPACE-011: the general workspace's folder name below the launch's per-user data directory (`dataLayout`). */
+export const GENERAL_WORKSPACE_SEGMENT = 'general-workspace';
+
+/**
+ * PD-WORKSPACE-011 — throws unless the launch `name`, which carried no folder and remembered none, opened the general
+ * workspace: a folder named `general-workspace`, and never `workingDirectory`, the directory the launch ran in, which is
+ * what REQ-SHELL-010 (c) opened before the directive. Returns the path as the log spells it.
+ */
+/** @param {string} log @param {string} workingDirectory @param {string} name @param {NodeJS.Platform} [platform] */
+export function assertOpenedGeneral(log, workingDirectory, name, platform = process.platform) {
+  const opened = openedWorkspace(log);
+  if (opened === null) throw new Error(`${name}: the log names no workspace its main window opened`);
+  if (sameDirectory(opened, workingDirectory, platform)) throw new Error(`${name} opened its working directory ${opened}, not the general workspace (PD-WORKSPACE-011)`);
+  const last = opened.split(/[\\/]/).filter((segment) => segment !== '').pop();
+  if (last !== GENERAL_WORKSPACE_SEGMENT) throw new Error(`${name} opened ${opened}, not the general workspace (PD-WORKSPACE-011)`);
   return opened;
 }
 

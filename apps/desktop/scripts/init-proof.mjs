@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { holdRepository } from './lib/working-directory.mjs';
 import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, configDirFor, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
@@ -92,6 +93,8 @@ function scenario(name, files, { code = false, folder = 'workspace' } = {}) {
   if (code) writeFileSync(join(workspace, 'main.py'), 'print("source")\n');
   writeFileSync(join(configDir, 'agents.yaml'), GLOBAL);
   writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), files);
+  // PD-WORKSPACE-011 clause 6: background setup starts at the open only in a folder that holds a Git repository.
+  holdRepository(workspace);
   return { root, workspace, local, configDir, workspaceFile: join(workspace, '.rotaris', 'agents.yaml') };
 }
 

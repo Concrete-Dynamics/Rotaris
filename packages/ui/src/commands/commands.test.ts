@@ -55,6 +55,7 @@ describe('the command registry — REQ-SHELL-048/049, the ONE vocabulary', () =>
       // labelled as the directive words it; the pin is what makes a silent relabelling of a directive's own
       // gesture fail a test rather than pass review.
       ['workspace.chooseNewWindow', 'Open project folder in a new window', null],
+      ['workspace.openGeneral', 'Work without a project', null], // PD-WORKSPACE-011
       // N71 (2026-10-13): REQ-CHAT-167's palette entry, shortcut-less, back from the omitted list.
       ['display.toggleReasoning', 'Toggle reasoning bodies', null],
     ]);

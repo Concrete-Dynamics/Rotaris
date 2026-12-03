@@ -40,9 +40,9 @@ export function announceDisplayPreference(key: DisplayPreferenceKey, value: bool
 }
 
 export function shellCommands(
-  ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'currentTheme' | 'log' | 'notices' | 'preferences' | 'processes' | 'requirementsPreferenceKey' | 'runHost' | 'services' | 'setTheme' | 'themeBackground' | 'updater' | 'userDirs'>,
+  ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'currentTheme' | 'log' | 'mainWindows' | 'notices' | 'preferences' | 'processes' | 'requirementsPreferenceKey' | 'runHost' | 'services' | 'setTheme' | 'themeBackground' | 'updater' | 'userDirs'>,
 ): Pick<CommandHandlers, 'shell.hello' | 'shell.openExternal' | 'shell.openThirdPartyLicenses' | 'shell.openConfigFile' | 'theme.get' | 'theme.set' | 'prefs.get' | 'prefs.set' | 'composer.readDraft' | 'composer.writeDraft' | 'notice.acknowledge' | 'notice.current' | 'notice.report'> {
-  const { capturing, clocks, currentTheme, log, notices, preferences, processes, requirementsPreferenceKey, runHost, services, setTheme, themeBackground, updater, userDirs } = ctx;
+  const { capturing, clocks, currentTheme, log, mainWindows, notices, preferences, processes, requirementsPreferenceKey, runHost, services, setTheme, themeBackground, updater, userDirs } = ctx;
   return {
     'shell.hello': async (_req, { w }) => {
       const cb = w.workspaceId
@@ -63,6 +63,8 @@ export function shellCommands(
         // the collapse must never reach the tooltip, the accessible description or anything handed to the host,
         // which is why what travels is home itself rather than an already-collapsed label.
         home: homedir(),
+        // PD-WORKSPACE-011: the window stands on the general workspace, so the chrome names that and not a folder.
+        general: mainWindows.isGeneral(w.workspace),
       } };
     },
     /**

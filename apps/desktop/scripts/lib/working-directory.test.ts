@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { app, repo } from './harness.mjs';
-import { assertOpened, emptyWorkingDirectory, enclosingRepository, openedWorkspace, sameDirectory, SETUP_RESIDUE, setupResidue } from './working-directory.mjs';
+import { assertOpened, assertOpenedGeneral, emptyWorkingDirectory, enclosingRepository, openedWorkspace, sameDirectory, SETUP_RESIDUE, setupResidue } from './working-directory.mjs';
 
 const scratch = join(repo, '.proof', `working-directory-test-${process.pid}`);
 const elsewhere: string[] = [];
@@ -154,5 +154,18 @@ describe('sameDirectory / assertOpened — one directory, however each side spel
     expect(made).toBe(realpathSync.native(long).replace(/^[a-z]:/, (d) => d.toUpperCase()));
     expect(realpathSync(short)).not.toBe(made);
     expect(sameDirectory(short, long)).toBe(true);
+  });
+});
+
+describe('assertOpenedGeneral — a launch with no folder opens the general workspace (PD-WORKSPACE-011)', () => {
+  const line = (path: string) => `[main …] info    main window 1 loaded for ${path} (origin launch)\n`;
+  it('answers the general workspace as the log spells it', () => {
+    expect(assertOpenedGeneral(line('/p/profile/data/rotaris/general-workspace'), '/p/profile/working-directory', 'cold', 'linux')).toBe('/p/profile/data/rotaris/general-workspace');
+    expect(assertOpenedGeneral(line('C:\\p\\data\\rotaris\\data\\general-workspace'), 'C:\\p\\wd', 'cold', 'win32')).toBe('C:\\p\\data\\rotaris\\data\\general-workspace');
+  });
+  it('throws where the launch opened its working directory, or any other folder, or nothing', () => {
+    expect(() => assertOpenedGeneral(line('/p/profile/working-directory'), '/p/profile/working-directory', 'cold', 'linux')).toThrow('opened its working directory');
+    expect(() => assertOpenedGeneral(line('/home/user/checkout/apps/desktop'), '/p/profile/working-directory', 'cold', 'linux')).toThrow('not the general workspace');
+    expect(() => assertOpenedGeneral('', '/p', 'cold', 'linux')).toThrow('names no workspace');
   });
 });

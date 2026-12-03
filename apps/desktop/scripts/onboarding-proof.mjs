@@ -145,6 +145,28 @@ const ON = { ROTARIS_CAPTURE_ONBOARDING: 'on', ROTARIS_CAPTURE_PROJECT_FOLDER: p
   } finally { await end(run); }
 }
 
+// 5. no project (PD-WORKSPACE-011)
+{
+  const run = await launch('no-project', join(output, 'no-project-profile'), { ROTARIS_CAPTURE_ONBOARDING: 'on', ROTARIS_CAPTURE_PROJECT_FOLDER: '(cancel)' });
+  const { d, started } = run;
+  try {
+    const before = await d.command({ kind: 'onboarding.read' });
+    check('a first launch with no folder stands on the general workspace, not chosen (PD-WORKSPACE-011 clause 2)', before.ok && before.value.project.general === true && before.value.project.chosen === false, JSON.stringify(before.value?.project));
+    await d.click('[data-action=no-project]');
+    const step = await until(() => d.eval(STEP).catch(() => null), (s) => s === 'model', { timeoutMs: 20_000, what: 'the setup moving to the model step' }).then(() => 'model', (e) => String(e));
+    check('"Continue without a project" is an answer to the project step: the setup goes on to the model step (clause 5)', step === 'model', step);
+    const remembered = String(prefs(started)['workspace/lastOpened'] ?? '');
+    check('and the general workspace is remembered, so the next launch offers no chooser (clause 3)', /[\\/]general-workspace$/.test(remembered), remembered);
+    check('no folder chooser was shown for it', !/capture: project folder chooser/.test(logOf(started)));
+    await d.click('[data-action=skip-setup]');
+    await until(() => d.eval(SETUP), (shown) => shown === false, { timeoutMs: 10_000, what: 'the setup clearing' });
+    const chip = await d.eval(`(() => { const c = document.querySelector('.title-bar__workspace'); return { text: c?.querySelector('.title-bar__workspace-path')?.textContent ?? null, general: c?.dataset.general ?? null, description: c?.getAttribute('aria-description') ?? '' }; })()`);
+    check('the title-bar chip reads "No project" and keeps the absolute path in its description (clause 4)', chip.text === 'No project' && chip.general === '1' && /general-workspace/.test(chip.description), JSON.stringify(chip));
+    const init = logOf(started);
+    check('the open starts no background setup in a folder without a Git repository (clause 6)', /holds no Git repository, so .* waits for Initialize Project/.test(init) && !/initialization: running /.test(init), (init.match(/initialization: .*/g) ?? []).slice(0, 4).join(' / '));
+  } finally { await end(run); }
+}
+
 writeFileSync(join(output, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);
 console.log(`\n${results.checks.length - failed} of ${results.checks.length} checks passed; evidence in ${output}`);
 if (failed > 0) process.exit(1);

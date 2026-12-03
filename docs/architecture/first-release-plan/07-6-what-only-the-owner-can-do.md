@@ -66,6 +66,13 @@ published `0.1.0rc1` on 2026-10-23. The steps stay written as the record of what
    not carry (REQ-STARTUP-168 (b)).
    *Taken for `0.1.0rc1` on 2026-10-23 ([R-082](../../product/requests.md#r-082)): version and row on a branch, put up as a
    pull request; landing it and pushing the tag stay the owner's acts.*
+   *From the terminal since 2026-11-30 ([R-142](../../product/requests.md#r-142)):* after `git push origin <tag>`,
+   `pnpm release:owner approve <tag> --wait` waits until both builds reach the `sign` job's gate and approves the
+   `release` environment as the `gh` account it runs under, which must be the required reviewer of step 3 (with
+   "Prevent self-review" on, the account that pushed the tag cannot approve it). Once §5's gate passes,
+   `pnpm release:owner publish <tag>` makes the draft public with the channel's prerelease flag and reads it back.
+   Neither needs the web interface; both stay the owner's acts. An agent asked for a release takes every step through
+   the draft, on that ask, by the `cut-release` skill (`.agents/skills/cut-release/SKILL.md`).
 
 **Rotating and withdrawing** follow REQ-STARTUP-168 and change nothing above. To rotate, add the incoming public key
 beside the outgoing one in `RELEASE_SIGNING_KEYS` and keep signing with the outgoing key until every recorded release

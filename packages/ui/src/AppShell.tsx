@@ -58,6 +58,8 @@ export interface AppShellProps {
   readonly workspacePath: string;
   /** The user's home directory, from `shell.hello` — rule 1's `~`; absent means no collapsing. */
   readonly home?: string | undefined;
+  /** PD-WORKSPACE-011: the window stands on the general workspace. */
+  readonly generalWorkspace?: boolean | undefined;
   /** REQ-WORKSPACE-017's session half; `—` is drawn for its absence, which is all this product has. */
   readonly sessionName?: string | null | undefined;
   /**
@@ -154,7 +156,7 @@ export function useCommandContext(): CommandContext {
   }), [activeView]);
 }
 
-export function AppShell({ version, workspacePath, home, sessionName, onChooseWorkspace, statusItems, views = {}, notice = null, onAcknowledge, onAction, acknowledgements, onOpenSessions, sidebarSessions, onModality, windowControls, windowDialog }: AppShellProps) {
+export function AppShell({ version, workspacePath, home, generalWorkspace, sessionName, onChooseWorkspace, statusItems, views = {}, notice = null, onAcknowledge, onAction, acknowledgements, onOpenSessions, sidebarSessions, onModality, windowControls, windowDialog }: AppShellProps) {
   const activeView = useShellState((s) => s.activeView);
   const switchView = useShellState((s) => s.switchView);
   const sidebarFolded = useShellState((s) => s.sidebarFolded);
@@ -191,7 +193,7 @@ export function AppShell({ version, workspacePath, home, sessionName, onChooseWo
             then the session control. The slot is what the chip measures its label against; see
             `WorkspaceChip.tsx` and the `.title-bar__workspace-slot` rule for why it has a zero basis. */}
         <div className="title-bar__workspace-slot">
-          <WorkspaceChip path={workspacePath} home={home} sessionName={sessionName} onChoose={onChooseWorkspace} />
+          <WorkspaceChip path={workspacePath} home={home} general={generalWorkspace} sessionName={sessionName} onChoose={onChooseWorkspace} />
         </div>
         {/* REQ-LIBRARY-125: the title-bar indicator, present only while an analysis runs. REQ-SHELL-033's order is
             kept — the session control stays last — and no control is disabled while it shows. */}

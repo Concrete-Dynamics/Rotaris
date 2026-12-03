@@ -21,8 +21,10 @@ export const OnboardingViewSchema = z.object({
     chosen: z.boolean(),
     /** The window's workspace folder, or null where none is open. */
     path: z.string().nullable(),
-    /** The folder the application was started in holds a Git repository, so it may be offered as the project. */
-    currentIsRepository: z.boolean(),
+    /** PD-WORKSPACE-011: the window's workspace is the general workspace, the product's own folder for work in no project. */
+    general: z.boolean(),
+    /** The folder the application was started in, where it holds a Git repository and so may be offered as the project; else null. */
+    startedIn: z.string().nullable(),
   }),
   providers: z.object({
     authenticated: z.array(z.object({ id: z.string(), displayName: z.string(), modelCount: z.number().int().nonnegative() })),

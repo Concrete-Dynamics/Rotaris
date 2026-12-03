@@ -23,10 +23,16 @@ Every name in that registry additionally carries a **capability declaration**, a
 > **Extended by [`PD-TOOLS-022`](../../product/directives/pd-tools-022.md#pd-tools-022), 2026-11-24.** `advisor` is the twenty-first public name: one request to a stronger model over the
 > calling agent's conversation. It declares none of the three facets.
 
+> **Extended by [`PD-WORKSPACE-012`](../../product/directives/pd-workspace-012.md#pd-workspace-012), 2026-12-03.** `switch_workspace` is the twenty-third public name: the run's entry agent asks for another
+> folder as the workspace, and the user approves every call. It declares none of the three facets.
+
 **REQ-TOOLS-002** — An entry in a persona's `tools:` list is accepted only when it is one of the public tool names of REQ-TOOLS-001. Any other entry fails configuration validation, and the resulting error identifies the persona, the rejected entry, and the accepted public tool names. An entry that names a server configured for the workspace fails like any other unrecognized entry, and its error additionally says that MCP servers are granted through `mcp_servers`. A persona whose `custom_tools:` plugin registers under a name that persona also declares under `tools:` likewise fails validation, so no persona ever holds two different tools under one name.
 
 > **Narrowed by [`PD-TOOLS-022`](../../product/directives/pd-tools-022.md#pd-tools-022), 2026-11-24.** The rule governs every name but one: `advisor` is offered to an agent whether or not its
 > persona's `tools:` names it, where the run has an advisor on another model than the agent's.
+
+> **Narrowed by [`PD-WORKSPACE-012`](../../product/directives/pd-workspace-012.md#pd-workspace-012), 2026-12-03.** One name more is held without being declared: the run's entry agent holds
+> `switch_workspace` whatever its persona's `tools:` names, and no other agent holds it.
 
 **REQ-TOOLS-003** — The verification-gate capabilities of section 22 are outside the public tool surface, and so is any capability not named in REQ-TOOLS-001. No configuration makes them callable by a persona: naming one under `tools:` is rejected like any other unrecognized entry (REQ-TOOLS-002), and no persona's prompt ever lists them among its tools. They are reachable only from the run that maintains the verification gate.
 

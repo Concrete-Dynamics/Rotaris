@@ -12,6 +12,9 @@ from `release:pipeline draft-args` and refuses a draft whose read-back disagrees
 `release-state … published` checks a published release the same way. Run 39962292417's draft log names the draft
 created with `prerelease`, so the flag was most likely lost at publication, outside the workflow. The note stays
 open: correcting `v0.1.0rc1` is a publication act and the owner's.
+Since [R-142](../product/requests.md#r-142) the owner's publication act passes the flag itself:
+`pnpm release:owner publish <tag>` runs `gh release edit <tag> --draft=false --prerelease=<channel>`. It refuses
+`v0.1.0rc1`, which is no longer a draft; correcting it stays `gh release edit v0.1.0rc1 --prerelease`, the owner's.
 
 ## Specs
 

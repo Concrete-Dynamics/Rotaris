@@ -23,6 +23,15 @@ export function openProjectFolderInNewWindow(): boolean {
   return true;
 }
 
+/** PD-WORKSPACE-011: the palette's "Work without a project", a request to main for the general workspace. */
+let generalWorkspaceOpener: (() => void) | null = null;
+export function bindGeneralWorkspaceOpener(fn: (() => void) | null): void { generalWorkspaceOpener = fn; }
+export function openGeneralWorkspace(): boolean {
+  if (generalWorkspaceOpener === null) return false;
+  generalWorkspaceOpener();
+  return true;
+}
+
 /**
  * `PD-WORKSPACE-001`'s action: the start-session surface of this window, for the workspace it already has open.
  * It is the window's own `REQ-SHELL-125` dialog — the same one `/new` and the Overview's control open — so the

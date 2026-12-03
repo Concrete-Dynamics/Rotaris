@@ -1,7 +1,7 @@
 import { PRIMARY_VIEWS, type ViewId } from '@rotaris/contracts';
 import { openTerminalWindow } from '../terminal/host.js'; // Part AL2
 import { compressFromPalette } from '../slash/host.js'; // Part AO
-import { openProjectFolderInNewWindow, startRetrospective } from '../workspace-host.js'; // Stage C — PD-SHELL-001; Part AT — PD-LIBRARY-002
+import { openGeneralWorkspace, openProjectFolderInNewWindow, startRetrospective } from '../workspace-host.js'; // Stage C — PD-SHELL-001; Part AT — PD-LIBRARY-002
 import { toggleReasoningBodies } from '../display-host.js'; // REQ-CHAT-167
 
 /**
@@ -118,6 +118,9 @@ export const COMMANDS: readonly Command[] = [
   // by construction: REQ-SHELL-048 makes this table the window's one action vocabulary. In a window with no opener
   // bound — an auxiliary window — it does nothing, on the same terms as `Open terminal` above.
   { id: 'workspace.chooseNewWindow', label: 'Open project folder in a new window', keywords: ['project', 'folder', 'workspace', 'window', 'open', 'second', 'another'], available: always, run: () => { openProjectFolderInNewWindow(); } },
+  // PD-WORKSPACE-011: the one route back to the general workspace once a project has been opened, since its folder is
+  // the product's own and no chooser leads there. Shortcut-less; main runs the replacement's gates.
+  { id: 'workspace.openGeneral', label: 'Work without a project', keywords: ['project', 'workspace', 'none', 'general', 'computer', 'machine', 'close', 'folder'], available: always, run: () => { openGeneralWorkspace(); } },
   // REQ-CHAT-167: the reasoning-visibility preference from the palette, and through REQ-CHAT-028's mirror from slash as
   // `/toggle-reasoning-bodies`. Shortcut-less (REQ-SHELL-049 gives it no chord). It flips `display/showReasoning` and
   // reports the new state through the renderer's binding (`display-host.ts`); a window with nothing bound does nothing,

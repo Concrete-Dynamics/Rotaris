@@ -443,6 +443,15 @@ export function evaluate(policy: Policy, approvals: readonly SessionApproval[], 
         return { decision: to, ruleId: 'builtin:configure-authority', source: 'builtin', reason: `Changing the configuration: ${what}, so the user is always asked${to === 'deny' ? ', and no one is there to ask' : ''}.`, description: 'a configuration change the user always approves' };
       }
     }
+    /*
+     * PD-WORKSPACE-012 clause 3: `switch_workspace` replaces the workspace the user is looking at, so the user is always
+     * asked, before the session approvals and the rules as `configure`'s authority keys are: no grant, preset or rule
+     * allows it, and with no one to ask it is denied.
+     */
+    if (req.toolName === 'switch_workspace' && env.publicTool(req.toolName)) {
+      const to: Decision = env.attended ? 'ask' : 'deny';
+      return { decision: to, ruleId: 'builtin:workspace-switch', source: 'builtin', reason: `Changing the workspace replaces the project this window works in, so the user is always asked${to === 'deny' ? ', and no one is there to ask' : ''}.`, description: 'a workspace change the user always approves' };
+    }
     validatePolicy(policy);
     let laterPaths: readonly string[] | 'none' | 'unresolvable' | undefined;
     const pathsOfReq = () => { laterPaths ??= pathScopedCall(req, env) ? resolvedPathSet(req.args, env) : 'none'; return laterPaths; };

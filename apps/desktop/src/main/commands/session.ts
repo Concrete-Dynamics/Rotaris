@@ -126,7 +126,10 @@ export function sessionCommands(
         // session's own workspace — a deleted session — and is the ordinary error there. The silence of 2026-10-14 for a press in
         // a window holding another workspace (`fromNotice`) is withdrawn with the case it answered
         // (docs/archive/defects/a-focus-session-notice-action-acts-in-a-window-holding-another-workspace.md).
-        if (r.kind === 'refused') raiseNotice('error', r.headline, r.detail);
+        // Every refusal but one: `session.run-active` is the engine saying the session's run is live in this application,
+        // which the renderer reads as a focus switch and follows (REQ-MONITOR-249/252). It is no error and raises none
+        // (docs/archive/defects/focusing-a-session-whose-run-is-live-raises-a-could-not-be-loaded-error-notice.md).
+        if (r.kind === 'refused' && r.code !== 'session.run-active') raiseNotice('error', r.headline, r.detail);
         return refusal(r, 'The session could not be loaded');
       }
       raiseNotice('info', `Loaded session ${r.sessionId}.`);

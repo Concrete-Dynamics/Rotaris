@@ -108,6 +108,8 @@ describe('platform — per-user directories (REQ-STARTUP-145)', () => {
     expect(layout.workspaces).toBe(win32.join(win.data, 'workspaces'));
     expect(layout.instanceRecord).toBe(win32.join(win.data, 'instance.json'));
     expect(layout.machineId).toBe(win32.join(win.data, 'machine-id'));
+    // PD-WORKSPACE-011: the general workspace is machine-local, below the data directory.
+    expect(layout.generalWorkspace).toBe(win32.join(win.data, 'general-workspace'));
     expect(layout.tokens).toBe(win32.join(win.data, 'tokens'));
     // Chromium's profile is below the LOCAL data directory, never `%APPDATA%` (REQ-STARTUP-145).
     expect(layout.chromiumProfile).toBe('C:\\U\\me\\AppData\\Local\\rotaris\\data\\chromium');

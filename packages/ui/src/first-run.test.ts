@@ -3,16 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { OnboardingView } from '@rotaris/contracts';
-import { FIRST_RUN_MODE, FirstRunSetup, homeRelative, modelName, projectName, stepFor, stepState, type FirstRunSetupProps } from './FirstRunSetup.js';
+import { FIRST_RUN_MODE, FirstRunSetup, firstRunMode, homeRelative, modelName, projectName, stepFor, stepState, type FirstRunSetupProps } from './FirstRunSetup.js';
 
 const CHOICES: OnboardingView['providers']['choices'] = [
   { id: 'openai-compatible', displayName: 'OpenAI-compatible endpoint (custom URL)', method: 'api-key', methodLabel: 'Paste an API key', hint: 'Custom endpoint.', defaultBaseUrl: 'https://api.openai.com/v1', custom: true, available: true, unavailabilityReason: null },
   { id: 'copilot', displayName: 'GitHub Copilot', method: 'device-code', methodLabel: 'Device code', hint: '', defaultBaseUrl: null, custom: false, available: true, unavailabilityReason: null },
   { id: 'deepseek', displayName: 'DeepSeek', method: 'api-key', methodLabel: 'Paste an API key', hint: 'DeepSeek.', defaultBaseUrl: null, custom: false, available: true, unavailabilityReason: null },
 ];
-const view = (over: { chosen?: boolean; path?: string | null; repository?: boolean; authenticated?: OnboardingView['providers']['authenticated'] } = {}): OnboardingView => ({
+const view = (over: { chosen?: boolean; path?: string | null; repository?: boolean; general?: boolean; authenticated?: OnboardingView['providers']['authenticated'] } = {}): OnboardingView => ({
   owed: true,
-  project: { chosen: over.chosen ?? false, path: over.path === undefined ? '/home/ada/code/atlas-billing' : over.path, currentIsRepository: over.repository ?? false },
+  project: { chosen: over.chosen ?? false, path: over.path === undefined ? '/home/ada/code/atlas-billing' : over.path, general: over.general ?? false, startedIn: over.repository ? '/home/ada/code/atlas-billing' : null },
   providers: { authenticated: over.authenticated ?? [], choices: CHOICES },
 });
 const ok = async () => ({ ok: true as const });
@@ -58,6 +58,22 @@ describe('the first-launch setup (PD-WORKSPACE-010)', () => {
       expect(html).toContain('data-action="skip-setup"');
       expect((html.match(/btn-primary/g) ?? []).length + (html.match(/strip-send/g) ?? []).length).toBe(1);
     }
+  });
+
+  it('offers to continue without a project, and names that choice once made (PD-WORKSPACE-011)', () => {
+    const asked = render(view({ path: '/data/rotaris/general-workspace', general: true }));
+    expect(asked).toContain('data-action="no-project"');
+    expect(asked).toContain('Continue without a project');
+    expect(asked).not.toContain('general-workspace');
+    const taken = render(view({ path: '/data/rotaris/general-workspace', general: true, chosen: true }));
+    expect(taken).toContain('No project');
+    expect(taken).not.toContain('data-action="no-project"');
+    expect(taken).not.toContain('general-workspace');
+  });
+
+  it('proposes ask with no project and autonomous with one (PD-WORKSPACE-011 clause 5)', () => {
+    expect(firstRunMode(true)).toBe('ask');
+    expect(firstRunMode(false)).toBe(FIRST_RUN_MODE);
   });
 
   it('asks for a folder, and offers the folder it was started in only when that is a repository', () => {

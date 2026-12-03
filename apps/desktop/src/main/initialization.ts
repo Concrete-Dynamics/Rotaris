@@ -234,6 +234,13 @@ export interface InitializationDeps {
   /** REQ-WORKSPACE-110: a consent task runs an agent, so it needs a reachable model. */
   readonly modelReachable: () => boolean;
   /**
+   * PD-WORKSPACE-011 clause 6: whether the workspace's folder holds a Git repository. Where it holds none, an open starts no
+   * background task: a folder without one has no ignore rules to bound the indexing, which then ran for its whole 1800 s
+   * budget with the Project section reading "Initializing…" (the owner's report, 2026-12-02). The tasks stay pending and
+   * run from Initialize Project (REQ-WORKSPACE-113).
+   */
+  readonly holdsRepository: (root: string) => boolean;
+  /**
    * PD-ORCH-005 clause 9's `QuitState`: whether the application is quitting. At a quit the run host's own shutdown ends the
    * setup and everything its step launched (REQ-WORKSPACE-092/109, `McpHost.endSetup`), so a cancellation that cannot reach
    * the run host then is expected and said at `info` (PD-MONITOR-002); otherwise it is lost, and said at `warn`.
@@ -713,7 +720,12 @@ export class InitializationCoordinator {
       await this.publish(e);
       // REQ-WORKSPACE-083: background work starts regardless of whether a prompt is also due, and no
       // marker is written up front — it is stamped once that work has run.
-      if (sets.background.length > 0 && e.running === null) void this.run(e, sets.background, true);
+      // PD-WORKSPACE-011 clause 6 narrows it: only in a folder that holds a Git repository. Elsewhere the work stays pending,
+      // offered by the Project section and Settings › Project, and the window is used without it.
+      if (sets.background.length > 0 && e.running === null) {
+        if (this.deps.holdsRepository(e.root)) void this.run(e, sets.background, true);
+        else this.deps.log(`initialization: ${e.root} holds no Git repository, so ${sets.background.map((t) => t.id).join(', ')} waits for Initialize Project (PD-WORKSPACE-011)`);
+      }
       // REQ-WORKSPACE-082: the prompt is owed on a pending consent task; the window opens the dialog.
       if (promptOwed(sets)) this.deps.log(`initialization: ${e.root} owes the setup prompt`);
       return await this.viewFor(e);

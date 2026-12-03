@@ -90,6 +90,12 @@ Invariants:
   is the one such tool. The narrowing controls still bind it, and an agent it is not offered to logs no removal. **A tool that
   needs the calling agent's conversation** reads it from the dispatched call (`PortToolCall.conversation`), never from a
   registry; **one that calls a model** does so through an engine port on `ToolPortContext` over the metered backend.
+- **A tool the entry agent alone holds, and one that changes what main owns.** `switch_workspace`
+  ([`PD-WORKSPACE-012`](../../../product/directives/pd-workspace-012.md#pd-workspace-012)) is joined beside `advisor`, where
+  `isEntryPort` holds and `ToolPortDeps.workspaceSwitch` is filled, and before the prerequisites are read. Its ruling is
+  `policy.ts`'s own (`ask`, or `deny` with no one to ask). The executor opens nothing: its port is an ask of main
+  (`ServiceAskSchema`, answered in `main/index.ts`'s `runHost.onAsk`), and main acts at the run's `run.result`. A tool that
+  needs a window, a dialog or another workspace follows this path; the run host owns none of them.
 - The gate decides; the executor never asks. An approval travels `gate → presenter → main → dialog` — see
   [`06-sequences.md` §2](../06-sequences/02-2-a-permission-approval-end-to-end.md#2-a-permission-approval-end-to-end).
 - A tool that reaches the filesystem states its read roots; a tool that reaches the network reads the egress

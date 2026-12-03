@@ -113,7 +113,9 @@ the record.
 ruled 2026-10-07 under R-072; fin29).** `delegate`'s `todo_item` reaches `IterationChildren.delegate` as
 `DelegateRequest.todoItem`; after the continuation check and before `ChildLedger.spawn`, `admitTodoItem`
 (`children/todo-item.ts`) reads the caller's own plan through `ChildrenDeps.todoPlanFor` — `Run.todoPlanFor`: the root's
-`coordinatorPlan()` with OQ-213's `listWritten` for the current execution task, or a child's stored todo — and refuses with
+own plan under every strategy (`agentTodo`; until 2026-11-29 `coordinatorPlan()`, null for a `lead` root, which refused every
+id that root named — `docs/archive/defects/a-lead-roots-delegation-naming-its-own-todo-item-is-refused-as-if-it-kept-no-list.md`)
+with OQ-213's `listWritten` for the current execution task, false for a root that does not coordinate, or a child's stored todo — and refuses with
 status `rejected` and no record an id the plan does not hold (any delegation), and, for an implementation delegation, a
 COMPLETED or ABANDONED item, an item a non-terminal implementation child of the same plan holds (`holderOf`, every root's
 children one plan as `owns` reads them), or no item once `listWritten` is set. Which delegations are implementation

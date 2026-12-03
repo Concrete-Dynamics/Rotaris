@@ -4,7 +4,7 @@ import { toIsoUtc, type Clocks, type WallClock } from '@rotaris/kernel';
 import { presetRank, resolvePreset, restrictionsAllow, TOOL_IMPLEMENTATIONS, type ApprovalPayload, type PermissionPreset, type ToolStatus } from '@rotaris/contracts';
 import {
   askQuestionsTool, buildPolicy, configureTool, type ConfigurationPort, directWorkBundle, grantsOn, fetchTool, FileToolState, findShell, Gate, gitReadTool, globTool, grepTool, haetEditTool, haetReadTool, nodePtyFactory, PendingApprovals, PendingQuestions, PolicyContext, readFileTool, realPathOf,
-  resolveToolSet, selectRequestedMode, TERMINAL_DEFAULTS, TerminalManager, terminalTool, TodoList, todoTool, withheldUnderPlanGate, writeFileTool, type BackgroundAttribution, type BackgroundSession, type ConfinementPort, type DelegateCatalogue, type GateSink, type PolicyRead, type Prerequisites, type PresenterPort, type ResolvedToolSet, type ToolExecutor, artifactListTool, artifactReadTool, artifactWriteTool, backgroundOutputTool, delegateTool, waitForTasksTool, WorkflowManager, workflowTool, type JournalEntry, type WorkflowCallKind, type WorkflowState, AdvisorUses, advisorTool,
+  resolveToolSet, selectRequestedMode, switchWorkspaceTool, TERMINAL_DEFAULTS, TerminalManager, terminalTool, TodoList, todoTool, withheldUnderPlanGate, writeFileTool, type BackgroundAttribution, type BackgroundSession, type ConfinementPort, type DelegateCatalogue, type GateSink, type PolicyRead, type Prerequisites, type PresenterPort, type ResolvedToolSet, type ToolExecutor, artifactListTool, artifactReadTool, artifactWriteTool, backgroundOutputTool, delegateTool, waitForTasksTool, WorkflowManager, workflowTool, type JournalEntry, type WorkflowCallKind, type WorkflowState, AdvisorUses, advisorTool, type WorkspaceSwitchPort,
 } from '@rotaris/agent-tools';
 import { aliasesAmong, BUILT_IN_PERSONAS, delegationTargetsFor, EMPTY_MCP_EVIDENCE, isNativeFileWritingTool, sameRef, toolRestrictionsFor, type AgentGrant, type ModeChange, type Persona, type PersonaResolver, type PortToolCall, type PortToolResult, type RoleName, type SessionWriter, type ToolPort, type ToolPortContext } from '@rotaris/engine';
 import { CODE_INTELLIGENCE_MEMORY_GATE } from '@rotaris/config';
@@ -229,6 +229,11 @@ export interface ToolPortDeps {
    * removed from every persona (REQ-TOOLS-004).
    */
   readonly configuration?: ((workspaceRoot: string) => ConfigurationPort) | undefined;
+  /**
+   * PD-WORKSPACE-012: the `switch_workspace` tool's port for a session of a workspace — the ask of main, which holds the
+   * switch for the run's end. Absent (a test, a build with no main to ask): the tool is joined to no agent.
+   */
+  readonly workspaceSwitch?: ((workspaceRoot: string, sessionId: string) => WorkspaceSwitchPort) | undefined;
 }
 
 /** REQ-TOOLS-104/106: the backend by presence alone; the PTY factory loaded once. Null when no shell exists on the host. */
@@ -631,6 +636,13 @@ export function createToolPort(ctx: ToolPortContext, deps: ToolPortDeps): ToolPo
       consult: (question, signal) => advisor.consult({ messages: liveConversation?.() ?? [], question, agent: ctx.agentName, persona: ctx.persona }, signal),
     }, uses));
   }
+  /*
+   * PD-WORKSPACE-012 clause 1: `switch_workspace` is the ENTRY agent's alone, joined to its declared set as `advisor` is
+   * joined to every agent's, so a configured persona's `tools:` need not name it and no child is offered it. The narrowing
+   * controls still bind it (`read_only` removes it, a `tool_restrictions` list must name it), and a run held at the plan
+   * gate is not offered it: leaving the workspace is not planning.
+   */
+  if (isEntry && deps.workspaceSwitch && !planGateHeld()) executors.set('switch_workspace', switchWorkspaceTool(deps.workspaceSwitch(ctx.workspaceRoot, ctx.sessionId), root));
   // ONE resolution feeds the prompt listing and the callable set (REQ-TOOLS-010).
   // `canPublishArtifacts` is the persona's `can_publish_artifacts` (REQ-CONFIG-106) where a store exists: a declared
   // `artifact_write` is handed over only while the flag is true (REQ-TOOLS-150), and is otherwise removed and recorded as
@@ -693,7 +705,8 @@ export function createToolPort(ctx: ToolPortContext, deps: ToolPortDeps): ToolPo
       manager.announceInterrupted();
     }
   }
-  const declaredWithAdvisor = advisorUses !== null && !declared.includes('advisor') ? [...declared, 'advisor'] : declared;
+  const joined = [...(advisorUses !== null ? ['advisor'] : []), ...(executors.has('switch_workspace') ? ['switch_workspace'] : [])].filter((t) => !declared.includes(t));
+  const declaredWithAdvisor = joined.length > 0 ? [...declared, ...joined] : declared;
   const resolved = resolveAgentGrant(persona, { name: ctx.persona, declared: declaredWithAdvisor, parentPersona: parentAgentPersona, coordinating: delegationAvailable && !directWork, prerequisites, isEntry });
   /*
    * REQ-TOOLS-006: "every removal is logged together with the persona and the control that removed it", at no level the

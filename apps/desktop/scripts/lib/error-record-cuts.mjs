@@ -27,7 +27,10 @@
 export const ERROR_RECORD_CAP = 2000;
 const MARKER = '...';
 
-/** @type {(v: unknown) => v is Record<string, unknown>} */
+/**
+ * @param {unknown} v
+ * @returns {v is Record<string, unknown>}
+ */
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** Whether any string beneath `value` ends with the marker. */

@@ -67,7 +67,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  * @param {string} text
  * @returns {string}
  */
-export function withoutCode(text) {
+export function withoutCode(/** @type {string} */ text) {
   const blank = (/** @type {string} */ s) => s.replace(/[^\n]/g, ' ');
   let out = text.replace(/<!--[\s\S]*?-->/g, blank);
   // Fenced blocks: an opening fence of N backticks or tildes closes on a line

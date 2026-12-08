@@ -4,7 +4,7 @@ import { defaultUnavailableReason } from './parse.js';
 import { cachedPromptRoots, registerPromptCommands } from './prompts.js'; // Part AO
 import { cachedSkills, registerSkillCommands } from './skills.js'; // ADR-0063
 import { createSlashRegistry } from './registry.js';
-import type { Availability, SlashCommand, SlashContext, SlashOutcome, SlashRegistry } from './types.js';
+import type { Availability, NewSessionOptions, SlashCommand, SlashContext, SlashOutcome, SlashRegistry } from './types.js';
 
 /**
  * Part AN — REQ-CHAT-028's membership: the built-in commands of REQ-CHAT-029..033 and REQ-CHAT-159, then every
@@ -60,6 +60,17 @@ export const NO_PERSONAS = 'No personas are configured. Choose one in Settings.'
 export const STASH_EMPTY = 'No stashed prompts. Use Stash beside the composer first.';
 /** REQ-CHAT-159 for `/logout` while the provider list is empty. */
 export const NO_PROVIDERS = 'No providers are configured. Choose one in Settings.';
+
+/** PD-SHELL-019 clause 2: `/new` with an argument that is not `worktree [branch]`. */
+export const NEW_SESSION_USAGE = 'Usage: /new, or /new worktree [branch]';
+
+/** PD-SHELL-019 clause 2: `/new`'s argument read — none, `worktree`, or `worktree <branch>`; null for anything else. */
+export function newSessionOptionsOf(args: string): NewSessionOptions | null {
+  const words = args.trim().split(/\s+/).filter((w) => w !== '');
+  if (words.length === 0) return {};
+  if (words[0]?.toLowerCase() !== 'worktree' || words.length > 2) return null;
+  return { worktree: words[1] === undefined ? {} : { branch: words[1] } };
+}
 
 /** PD-ORCH-023 clause 2: `/goal` with no argument, or `/goal clear`, while the session holds no goal. */
 export const NO_GOAL = 'No goal is set. Usage: /goal <objective>';
@@ -192,7 +203,11 @@ export function builtInCommands(options: CatalogueOptions): readonly SlashComman
     // REQ-CHAT-030 fixes `/search`'s gating and no description; it opens REQ-CHAT-074's panel, the same surface Ctrl+F opens.
     { name: 'search', description: 'Search the transcript', kind: 'action', availability: (ctx) => reach('search', 'search', whileRows(ctx)), run: (_a, ctx) => attempt(async () => ctx.open('search')) },
     // REQ-CHAT-031.
-    { name: 'new', description: 'Start a new session', kind: 'action', availability: () => reach('start-session', 'new'), run: (_a, ctx) => attempt(async () => ctx.open('start-session')) },
+    // PD-SHELL-019: no dialog. `/new` clears the composer for the next session; `/new worktree [branch]` holds an isolated worktree for it.
+    { name: 'new', description: 'Start a new session', argumentHint: '[worktree [branch]]', kind: 'action', availability: () => reach('start-session', 'new'), run: (args, ctx) => {
+      const options = newSessionOptionsOf(args);
+      return options === null ? Promise.resolve(failed(NEW_SESSION_USAGE)) : attempt(async () => ctx.open('start-session', options));
+    } },
     { name: 'resume', description: 'Browse and resume sessions', kind: 'action', availability: () => reach('sessions', 'resume'), run: (_a, ctx) => attempt(async () => ctx.open('sessions')) },
     { name: 'sessions', description: 'Browse and resume sessions', kind: 'action', availability: () => reach('sessions', 'sessions'), run: (_a, ctx) => attempt(async () => ctx.open('sessions')) },
     { name: 'worktree', description: 'Create a git worktree', kind: 'action', availability: (ctx) => (options.reachable.worktree === true && ctx.hasGit ? ok : unavailable(NO_GIT_SERVICE)), run: (_a, ctx) => attempt(async () => ctx.open('worktree')) },

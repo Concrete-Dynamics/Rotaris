@@ -105,7 +105,7 @@ export function sessionCommands(
       return outcome;
     },
     'session.newId': async (_req, { w }) => {
-      // REQ-GIT-118: the id the launch dialog shows; the next isolated or attached start takes it.
+      // PD-SHELL-019: the id `/new worktree` derives its branch from; the next isolated start takes it.
       const sessionId = randomUUID();
       mainWindows.setMintedSession(w.wcId, sessionId);
       // REQ-GIT-119 under PD-GIT-001: the dialog's lock is main's answer to the one count `session.start` forces on —

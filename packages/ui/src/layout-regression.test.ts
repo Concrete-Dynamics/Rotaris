@@ -110,16 +110,6 @@ describe('minimum-window layout regressions', () => {
     expect(rule('.git__cell-branch .git__branch-name')).toContain('text-overflow: ellipsis');
   });
 
-  it('keeps the start-session dialog inside the 1000x680 minimum with its actions reachable (REQ-SHELL-022/125)', () => {
-    // The three sections plus the disclosure and advisory the spec requires stood 904 px tall,
-    // so the run-start selector and both actions left the screen. The panel caps itself at the
-    // viewport; the CHOICES scroll under a fixed head and foot, so the run-start selector —
-    // first section, the choice the acceptance path walks — never sits under a pressed control.
-    expect(rule('.start-session')).toContain('max-height: calc(100vh - 2 * var(--rt-space-4))');
-    expect(rule('.start-session__scroll')).toContain('overflow-y: auto');
-    expect(rule('.start-session .dialog-actions')).toContain('flex: none');
-  });
-
   it('breaks an unbroken token in the sidebar Project section\'s failure hint inside the column (REQ-WORKSPACE-113)', () => {
     // "Last run failed: {message}" carries the failed task's raw output, and one token of it — measured live as
     // `[8996:1001/041354.004464:ERROR:dbus/bus.cc:406]` — has no break opportunity. The hint ran 60 px past the

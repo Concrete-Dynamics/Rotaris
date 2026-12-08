@@ -29,9 +29,10 @@ const WHOLE_WORDS = new Set(['path', 'paths', 'file', 'files', 'filename', 'dir'
  * Keys of this product's own tools whose values are identifiers or path patterns though their last word does not say so
  * (PD-SESSION-003 (d)). `delegate`'s `inherited_context` (sibling task ids) and `attach_artifacts` (artifact ids or slugs,
  * REQ-TOOLS-152) joined on 2026-10-07: until then a failed delegate call's id lists were cut as free text
- * (docs/archive/defects/a-delegate-calls-sibling-and-artifact-ids-can-be-cut-in-an-error-path-record.md).
+ * (docs/archive/defects/a-delegate-calls-sibling-and-artifact-ids-can-be-cut-in-an-error-path-record.md). `branch`
+ * (`enter_worktree`, `start_session`, PD-GIT-004 / PD-ORCH-025) is a Git ref name, joined 2026-12-08.
  */
-const WHOLE_KEYS = new Set(['persona', 'supersedes', 'depends_on', 'continuation_of', 'write_scope', 'inherited_context', 'attach_artifacts']);
+const WHOLE_KEYS = new Set(['persona', 'supersedes', 'depends_on', 'continuation_of', 'write_scope', 'inherited_context', 'attach_artifacts', 'branch']);
 
 /**
  * REQ-SESSION-136's error-path cut of a tool record's ARGUMENTS under REQ-SESSION-194 whole, its last sentence included:

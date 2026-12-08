@@ -44,7 +44,7 @@ succeeds and only with a session followed; relayed to the run host as itself and
 `restingCatalogue` port and clears the pair's exclusion if the session holds it out of quota — in its memory and a resting
 read's, and as a `model_exhausted` entry carrying `cleared: true`; a session command for the plan gate's reason, no run
 being needed),
-`git.read`, `worktree.create/remove/chooseAttach/probePath` (Part O — see the Git paragraph below),
+`git.read`, `worktree.create/remove/probePath` (Part O — see the Git paragraph below),
 `pause.present/payload`, `approval.payload`, `approval.raise {requestId}` (Part AC, REQ-CHAT-098/103: the approval
 trailer row shares the question trailer's one click handler, and an approval's modal is a separate window, so
 "re-openable while pending" is main raising the dialog already up; refused when no dialog is open for that request —
@@ -144,10 +144,10 @@ status strip while it names an isolated worktree's branch (REQ-WORKSPACE-020; ac
 history rows with the local flag; a
 `gitAvailable: false` answer raises the fixed-identity notice `git.missing` "Working without Git", REQ-GIT-104);
 `worktree.create {branch, path}` (the user's own path, REQ-GIT-115); `worktree.remove {path, force}` (a refusal Git
-would lift with `--force` comes back as code `worktree.needs-force`, REQ-GIT-117); `worktree.chooseAttach` (main's
-folder chooser, then the service's REQ-GIT-011 check); `worktree.probePath {path}` (answered by main from the
+would lift with `--force` comes back as code `worktree.needs-force`, REQ-GIT-117); (`worktree.chooseAttach` is gone,
+PD-SHELL-019); `worktree.probePath {path}` (answered by main from the
 filesystem, for the dialog's live message); `session.newId` (main mints `randomUUID` and holds it for the next
-isolated or attached start); and `session.start` gains `isolation {branch}` | `attach {path}` and `sandboxMode`. Main →
+isolated start, `/new worktree` since PD-SHELL-019); and `session.start` gains `isolation {branch}` | `attach {path}` and `sandboxMode`. Main →
 workspace service: `git.view {workspaceRoot}` → `git.state`; `worktree.create {workspaceRoot, branch, collisionSafe,
 baseRevision?, target: path {path} | session {sessionId, subpath?}}` → `worktree.created {path, branch, baseBranch,
 baseRevision}` | `refused` (the Git failure text as the headline); `worktree.remove {workspaceRoot, path, force}` →

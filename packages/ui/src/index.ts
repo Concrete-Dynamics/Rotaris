@@ -41,7 +41,8 @@ export * from './ConfirmDialog.js';
 export * from './ThemeChoiceDialog.js';
 export * from './AgentCancelConfirm.js';
 export * from './WorktreeDialog.js';
-export * from './StartSessionDialog.js';
+// PD-SHELL-019: the new session's choices, held by `/new worktree`; the launch dialog that held them is gone.
+export type { NewSessionOptions } from './slash/types.js';
 export * from './CheckpointDialogs.js';
 export * from './transcript/Row.js';
 export * from './TranscriptSurface.js';

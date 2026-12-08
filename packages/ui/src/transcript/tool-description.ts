@@ -154,6 +154,17 @@ function phraseFor(toolName: string, args: Args): string | null {
       const folder = textOf(args, 'path');
       return folder === '' ? 'Asks to change the workspace' : `Asks to change the workspace to ${folder}`;
     }
+    // PD-GIT-004: the worktree moves, by the branch or tree named.
+    case 'enter_worktree': {
+      const target = textOf(args, 'path') || textOf(args, 'branch');
+      return target === '' ? 'Moves the session into a new worktree' : `Moves the session into the worktree ${target}`;
+    }
+    case 'exit_worktree': return args['remove'] === true ? 'Moves the session out of its worktree and removes it' : 'Moves the session out of its worktree';
+    // PD-ORCH-025: the separate session, by its branch where one is named.
+    case 'start_session': {
+      const branch = textOf(args, 'branch');
+      return branch === '' ? 'Starts a separate session' : `Starts a separate session on ${branch}`;
+    }
     // PD-CONFIG-014: the configuration tool, by its operation and the setting it names.
     case 'configure': {
       const setting = textOf(args, 'setting');

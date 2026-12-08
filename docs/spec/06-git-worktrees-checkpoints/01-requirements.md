@@ -60,6 +60,8 @@ Part 1 of 8 of [domain 06](../06-git-worktrees-checkpoints.md), which indexes ev
 
 - **REQ-GIT-022** — Worktree binding SHALL happen only for new sessions, after the session record is created and before anything runs: isolation performs collision-safe creation (REQ-GIT-010); an attach path attaches (REQ-GIT-011). The resulting binding is saved with the session record, the run's configuration is re-rooted into the worktree, the worktree-rooted configuration is recorded in the session's config snapshot, and the session is flushed to disk before the run starts.
 
+  > **Narrowed by [`PD-GIT-004`](../../product/directives/pd-git-004.md#pd-git-004), 2026-12-08.** A session's binding also moves between its runs, when the entry agent asked for it and the run that asked ended `completed`; no run's tree changes under it.
+
 - **REQ-GIT-023** — Given a binding failure, the just-created session SHALL be deleted and its lock released, and the run SHALL fail before start with `Error: could not create or attach the requested worktree: <detail>`. A failed bind is always reported to the caller, and no agent work begins.
 
 - **REQ-GIT-024** — Checkpoint machinery SHALL be wired into every run: an isolated run checkpoints its own worktree, though its session records remain under the base workspace; a non-isolated run checkpoints the base workspace tree (subject to the enablement policy of REQ-GIT-044).

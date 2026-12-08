@@ -20,7 +20,7 @@ import { buildCatalogue, type Reachable } from './slash/catalogue.js';
 import { slashRoleColours, slashTokenSplit, slashTokenState } from './slash/highlight.js';
 import { COMMAND_NOT_RUN_TITLE, defaultUnavailableReason, parseSlash, slashNameToken, slashOutcomeMessage, slashPopupShouldOpen } from './slash/parse.js';
 import { SlashPopup, slashRowId } from './slash/SlashPopup.js';
-import type { SlashCommand, SlashContext, SlashOutcome } from './slash/types.js';
+import type { NewSessionOptions, SlashCommand, SlashContext, SlashOutcome } from './slash/types.js';
 import { AgentTree } from './AgentTree.js';
 import { cancelOffered, restingView, steerOffered } from './agents.js';
 import { Inspector, type PersonaEntry } from './Inspector.js';
@@ -252,8 +252,8 @@ export interface SlashHost {
   readonly setGoal?: ((goal: string | null) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
   /** REQ-CHAT-029/030 `/compress` and `/clear`: the two control ops the run host arms (Part AO). (Until 2026-10-13: "with no arm until Part AO".) */
   readonly control?: ((op: 'forceCompression' | 'clearTranscript') => Promise<{ ok: true; value?: string } | { ok: false; reason: string }>) | undefined;
-  /** REQ-CHAT-031 `/new`: the launch dialog (REQ-SHELL-125), refused with its own sentence while a run is active. */
-  readonly newSession?: (() => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
+  /** REQ-CHAT-031 `/new` under PD-SHELL-019: the next message starts a new session, with no dialog; `/new worktree` holds an isolated worktree for it. */
+  readonly newSession?: ((options?: NewSessionOptions) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
   /** REQ-CHAT-031 `/resume` and `/sessions`: the session browser (REQ-SHELL-126). */
   readonly openSessions?: (() => void) | undefined;
   /** REQ-CHAT-031 `/worktree`: the worktree dialog, and whether a git service exists for this workspace. */
@@ -993,11 +993,11 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
       }
       return err(`The composer does not dispatch ${op}.`);
     },
-    open: (dialog) => {
+    open: (dialog, options) => {
       switch (dialog) {
         case 'stash': if (!onOpenStash) throw new Error('The stash is not available in this window.'); onOpenStash(); return;
         case 'search': openSearch(); return;
-        case 'start-session': if (!slash?.newSession) throw new Error(defaultUnavailableReason('new')); void slash.newSession().then((r) => { if (!r.ok) setError(r.reason); }); return;
+        case 'start-session': if (!slash?.newSession) throw new Error(defaultUnavailableReason('new')); void slash.newSession(options).then((r) => { if (!r.ok) setError(r.reason); }); return;
         case 'sessions': if (!slash?.openSessions) throw new Error(defaultUnavailableReason('sessions')); slash.openSessions(); return;
         case 'worktree': if (!slash?.openWorktree) throw new Error(defaultUnavailableReason('worktree')); slash.openWorktree(); return;
         default: return;

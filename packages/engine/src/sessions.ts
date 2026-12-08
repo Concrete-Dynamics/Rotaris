@@ -3111,6 +3111,30 @@ export class Sessions {
   }
 
   /**
+   * PD-GIT-004 clause 3: the session moves into the worktree `binding` names, or back to its workspace's own folder (null),
+   * between two runs — the binding every later run reads its tree from (`effectiveRootOf`). The run that asked has ended:
+   * a run's fence, policy, terminal and checkpoints are built on one tree, so the tree never changes under one. Refused
+   * while a run of the session is active, while its binding is being integrated (REQ-GIT-130), and, for the workspace's
+   * own folder, while another run shares that tree (PD-GIT-001: the base-tree refusal a continue would meet next).
+   * Answers the binding it replaced; the session's subscribers are republished the new one.
+   */
+  rebindWorktree(sessionId: SessionId, binding: WorktreeBinding | null): Result<{ readonly previous: WorktreeBinding | null }, { readonly code: string; readonly reason: string }> {
+    const s = this.live.get(sessionId);
+    if (!s) return err({ code: 'not-live', reason: `${sessionId} is not a live session` });
+    if (s.run && !s.run.isEnded) return err({ code: 'run-active', reason: 'A run of the session is active, so its working tree cannot change.' });
+    const storeFailure = storeFailureOf(s.dal, s.writer);
+    if (storeFailure !== null) return err({ code: 'store-failed', reason: `The workspace store requires recovery: ${storeFailure}` });
+    const stored = s.dal.getSession(sessionId);
+    if (!stored) return err({ code: 'no-session', reason: `No session exists under id ${sessionId}.` });
+    const previous = parseBinding(stored.worktree);
+    if (previous?.merge_status === 'integrating') return err({ code: 'integrating', reason: `The worktree on ${previous.branch} is being integrated, so the session stays in it.` });
+    if (binding === null && this.activeRunsSharing(stored.workspace_root, sessionId) > 0) return err({ code: 'base-tree-busy', reason: 'Another run is working in the workspace folder, so the session stays in its worktree.' });
+    s.dal.setSessionWorktree(sessionId, binding === null ? null : JSON.stringify(binding), toIsoUtc(this.deps.clocks.wall.instant()));
+    s.writer.save(stored.execution_status);
+    return ok({ previous });
+  }
+
+  /**
    * REQ-MONITOR-194: an explicit choice of a pair the session holds out of quota clears its exclusion — in the session's memory
    * (`s.memory`, the one every run of it reads) and a resting read's (`s.restingMemory`), and as a `model_exhausted` entry
    * carrying `cleared: true`, the shape `Run.clearChosenExclusion` writes. Where no memory is built yet the timeline says

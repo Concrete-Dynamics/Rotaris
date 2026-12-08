@@ -20,7 +20,7 @@
  *               leaving a persisted-running session with a dead lock. The lock's pid is probed dead the moment the
  *               launch returns (`lib/lock-holder.mjs`): the run host is gone before main (REQ-SESSION-047/056) …
  *   repaired    … which the next listing repairs (REQ-GIT-094): the notice `Session marked interrupted`.
- *   isolated    `checkpoints:` unset, a run through the launch dialog in a worktree → the ref in the shared repository's
+ *   isolated    `checkpoints:` unset, a run started with `/new worktree` → the ref in the shared repository's
  *               namespace, `.rotaris/` in no checkpoint tree; then a restore rewrites the worktree only.
  *   disabled    `enabled: false` + isolation → no checkpoint (REQ-GIT-044).
  *   loaded-restore  the isolated session resumed and run in the launch, so it stays loaded after its run releases the
@@ -398,8 +398,8 @@ commit('notes removed');
 if (existsSync(join(workspace, 'NOTES.md'))) throw new Error('NOTES.md still in the base tree');
 const isolated = await launch('isolated', workspace, local, preferences, {
   ROTARIS_SCRIPT: 'write,answer',
-  ROTARIS_CAPTURE_CLICKS: '[data-testid="sidebar-new-session"]@1800;;[data-testid="start-session-isolation"]@2800;;[data-testid="start-session-accept"]@3400',
-  ROTARIS_CAPTURE_TYPE: 'Write the notes in a worktree.>>composer@4400',
+  // PD-SHELL-019: the isolated start is typed, `/new worktree`, since the launch dialog is gone.
+  ROTARIS_CAPTURE_TYPE: '/new worktree>>composer@2800;;Write the notes in a worktree.>>composer@4400',
   ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500', ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '3500',
 }, 180_000);
 const iso = latestSession();
@@ -440,8 +440,8 @@ const iso = latestSession();
 writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), agentsYaml(['checkpoints:', '  enabled: false']));
 const disabled = await launch('disabled', workspace, local, preferences, {
   ROTARIS_SCRIPT: 'write,answer',
-  ROTARIS_CAPTURE_CLICKS: '[data-testid="sidebar-new-session"]@1800;;[data-testid="start-session-isolation"]@2800;;[data-testid="start-session-accept"]@3400',
-  ROTARIS_CAPTURE_TYPE: 'Write the notes with checkpoints off.>>composer@4400',
+  // PD-SHELL-019: the isolated start is typed, `/new worktree`, since the launch dialog is gone.
+  ROTARIS_CAPTURE_TYPE: '/new worktree>>composer@2800;;Write the notes with checkpoints off.>>composer@4400',
   ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500', ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '3500',
 }, 180_000);
 {

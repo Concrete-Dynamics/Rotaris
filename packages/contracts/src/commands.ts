@@ -111,15 +111,15 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('composer.writeDraft'), text: z.string().max(FREE_TEXT_MAX) }),
   /**
    * REQ-CHAT-011: a submission with no session starts one; the text becomes row 0, kind `user`.
-   * REQ-SHELL-125 / REQ-GIT-021/118/158 (Part O): the launch dialog's choices ride along — isolation with its branch
-   * (the id it was derived from is the one main minted through `session.newId`), or an attach path already checked,
-   * never both (REQ-GIT-158 makes that refusal unreachable); and the sandbox mode.
+   * REQ-SHELL-125 / REQ-GIT-021 (Part O), PD-SHELL-019: `/new worktree` sends isolation with its branch (the id it was
+   * derived from is the one main minted through `session.newId`); `attach` and `sandboxMode` remain for callers that
+   * name them, never isolation and attach both (REQ-GIT-021's refusal).
    */
   z.object({ kind: z.literal('session.start'), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   /**
-   * REQ-GIT-118: the id the launch dialog shows in its default branch; main mints it and uses it for the next isolated start.
-   * Answered `{sessionId, isolationRequired}`: PD-GIT-001's count for the window's workspace, above zero or unreadable, which
-   * the dialog shows as REQ-GIT-119's lock.
+   * PD-SHELL-019: the id `/new worktree` derives its default branch from; main mints it and uses it for the next isolated
+   * start. Answered `{sessionId, isolationRequired}`: PD-GIT-001's count for the window's workspace, above zero or
+   * unreadable (REQ-GIT-119).
    */
   z.object({ kind: z.literal('session.newId') }),
   z.object({ kind: z.literal('session.list') }),
@@ -153,8 +153,6 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('worktree.create'), branch: z.string().max(NAME_MAX).min(1), path: z.string().max(PATH_MAX).min(1) }),
   /** REQ-GIT-111/117: `force` only after Git refused for uncommitted work and the second confirmation was accepted. */
   z.object({ kind: z.literal('worktree.remove'), path: z.string().max(PATH_MAX).min(1), force: z.boolean() }),
-  /** REQ-GIT-158: main's folder chooser, then the service's REQ-GIT-011 check; the path and branch or the refusal come back. */
-  z.object({ kind: z.literal('worktree.chooseAttach') }),
   /** REQ-GIT-116: whether a directory exists and is non-empty, for the dialog's live message (the renderer has no filesystem). */
   z.object({ kind: z.literal('worktree.probePath'), path: z.string().max(PATH_MAX).min(1) }),
   /**

@@ -37,6 +37,10 @@ export * from './tools/configure.js';
 export * from './tools/advisor.js';
 /** PD-WORKSPACE-012: the `switch_workspace` tool — the entry agent asks for another folder as the workspace. */
 export * from './tools/switch-workspace.js';
+/** PD-GIT-004: `enter_worktree` and `exit_worktree` — the entry agent moves its session between Git worktrees. */
+export * from './tools/worktree.js';
+/** PD-ORCH-025: `start_session` — the entry agent starts a separate session for separate work. */
+export * from './tools/start-session.js';
 /** PD-ORCH-019: the `workflow` tool, its isolate and its journal. */
 export * from './tools/workflow.js';
 export * from './workflow/isolate.js';

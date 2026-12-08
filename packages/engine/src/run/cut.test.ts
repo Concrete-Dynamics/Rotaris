@@ -93,6 +93,11 @@ describe('cutArguments (REQ-SESSION-136, REQ-SESSION-194)', () => {
       fetch: { url: 'whole', max_lines: 'value', from_line: 'value', to_line: 'value', timeout: 'value' },
       // switch-workspace.ts (PD-WORKSPACE-012)
       switch_workspace: { path: 'whole', prompt: 'free' },
+      // worktree.ts (PD-GIT-004)
+      enter_worktree: { branch: 'whole', path: 'whole', prompt: 'free' },
+      exit_worktree: { remove: 'value', prompt: 'free' },
+      // start-session.ts (PD-ORCH-025)
+      start_session: { prompt: 'free', branch: 'whole' },
       // terminal/index.ts
       terminal: { command: 'free', is_input: 'value', timeout: 'value', reset: 'value', background: 'value', session_id: 'whole', session_action: 'free', signal: 'free', input_data: 'free' },
     };

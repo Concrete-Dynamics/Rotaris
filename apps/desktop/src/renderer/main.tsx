@@ -2,11 +2,11 @@ import { captureSupport, startCapture } from './dictation-capture.js';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
 import { useStore } from 'zustand';
-import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type SandboxModeName, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure } from '@rotaris/contracts';
+import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
-import { TERMINAL_WINDOW_ROLE, UpdateStateSchema } from '@rotaris/contracts';
-import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView, StartSessionDialog, isolationRequiredOf, unattendedAdvisory, UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
+import { defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateStateSchema, validateBranchName } from '@rotaris/contracts';
+import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
 import { pressMcpToggle } from './mcp-toggle.js';
 // Part AO — the prompt roots' reader (REQ-CHAT-160) the composer's binder calls (`bindPromptRootsReader`, in the `@rotaris/ui` import above), and the shape it answers.
 // ADR-0063 — portable skills: the catalog reader (`askUntilDiscovered`, `bindSkillsReader`, `readWhileMounted`, in the `@rotaris/ui` import above), the Settings tab's props and the composer's commands.
@@ -189,10 +189,10 @@ bindReasoningPreference({
   acknowledge,
 });
 
-// Part AN — the two openers the slash catalogue needs from App's own state: the launch dialog (REQ-SHELL-125, `/new`)
+// Part AN — the two openers the slash catalogue needs from App's own state: the new session (PD-SHELL-019, `/new`)
 // and the session browser (REQ-SHELL-126, `/resume` and `/sessions`). App registers them once mounted; Workspace calls
 // through them, so neither `Workspace`'s props nor App's view map changes for the catalogue's sake.
-const slashOpeners: { newSession?: () => Promise<{ ok: true } | { ok: false; reason: string }>; openSessions?: () => void } = {};
+const slashOpeners: { newSession?: (options?: NewSessionOptions) => Promise<{ ok: true } | { ok: false; reason: string }>; openSessions?: () => void } = {};
 
 function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenStash, groupTools, layout, onLayout, onOpenTrailer, reauthPrompt }: { models: readonly string[]; modelsLoaded: boolean; workspace: string; popOut: boolean; prompts: PromptsApi; onOpenStash: () => void; groupTools: boolean; layout: PaneLayout | undefined; onLayout: (l: PaneLayout) => void; onOpenTrailer: (trailer: TrailerRow) => void; reauthPrompt: ReactNode }) {
   // REQ-MONITOR-128 / REQ-MONITOR-296: the record under this window's optimistic cancels of one agent.
@@ -257,7 +257,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     // PD-ORCH-023: `/goal` reads and writes the goal of the session this window follows, or the one held for its next start.
     goal: sessionGoal,
     setGoal: (goal) => setGoal(goal),
-    newSession: () => (slashOpeners.newSession ? slashOpeners.newSession() : Promise.resolve({ ok: false as const, reason: 'The launch dialog is not available in this window.' })),
+    newSession: (options) => (slashOpeners.newSession ? slashOpeners.newSession(options) : Promise.resolve({ ok: false as const, reason: 'A new session cannot be started from this window.' })),
     openSessions: () => { slashOpeners.openSessions?.(); },
     openWorktree: () => setWorktreeOpen(true),
     hasGit: git.state?.gitAvailable === true && git.state.isRepository,
@@ -1309,32 +1309,26 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
   const [stashOpen, setStashOpen] = useState(false);
   const git = useGitState(workspace);
   /**
-   * REQ-SHELL-125 / REQ-SESSION-184: "New session" opens the launch dialog — on this multi-session host
-   * a run being active no longer refuses it (REQ-MONITOR-258); the dialog locks isolation on instead
-   * (REQ-GIT-119, REQ-MONITOR-251). Accepting holds the choices for the composer's next submission,
-   * releases the followed session, empties the composer and shows Workspace — the previous run carries
-   * on in the background.
+   * PD-SHELL-019 (R-143), over REQ-SHELL-125 / REQ-SESSION-184: "New session" opens no dialog. It releases the followed
+   * session, empties the composer and shows Workspace, and the next message starts the new session — the previous run
+   * carries on in the background. The run-start mode stays the composer's control (REQ-ORCH-152) and the sandbox mode
+   * the configured one; a run that shares the workspace's tree still forces a worktree at the start (PD-GIT-001), and
+   * `/new worktree [branch]` asks for one (clause 2). An existing worktree is the entry agent's to enter (PD-GIT-004).
+   * Clause 3: a start from this window is attended at launch — the window holds a presenter (REQ-TOOLS-053,
+   * REQ-SANDBOX-101) — so the unattended advisory of REQ-TOOLS-192 and REQ-SANDBOX-107 is empty and nothing is shown (OQ-239).
    */
-  const [launch, setLaunch] = useState<{ sessionId: string; sandboxMode: SandboxModeName; runStartMode: 'auto' | 'plan'; runActive: boolean } | null>(null);
-  // REQ-SANDBOX-119/120/130: the dialog shows this host's own verdict, never a hardcoded answer.
-  const launchConfinement = useConfinement();
-  const openStartDialog = useCallback(async (): Promise<{ ok: true } | { ok: false; reason: string }> => {
-    const [id, config] = await Promise.all([bridge.command({ kind: 'session.newId' }), bridge.command({ kind: 'config.read' })]);
-    if (!id.ok) return { ok: false, reason: id.detail ?? id.headline };
-    const sandboxMode = config.ok ? (config.value as ConfigSnapshot).runtime.sandbox_mode : 'off';
-    // REQ-ORCH-152: the persisted mode is what the dialog preselects; it holds none of its own.
-    const runStartMode = config.ok ? (config.value as ConfigSnapshot).runtime.run_start_mode : 'auto';
-    // REQ-MONITOR-251 / REQ-GIT-119 under PD-GIT-001: the dialog locks isolation on exactly when main's answer says a run
-    // shares this workspace's tree (or the count could not be read) — the one count `session.start` forces a worktree on.
-    setLaunch({ sessionId: (id.value as { sessionId: string }).sessionId, sandboxMode, runStartMode, runActive: isolationRequiredOf(id.value) });
-    return { ok: true };
-  }, []);
-  const acceptLaunch = useCallback(async (options: LaunchOptions) => {
-    setLaunch(null);
-    // REQ-ORCH-152 / REQ-CONFIG-476: the dialog's mode is the persistent setting, written before the session starts
-    // so the run this launch begins reads it. A failure to write is surfaced by the settings path, not swallowed here.
-    await setRunStartMode(options.runStartMode);
-    useShellState.getState().setLaunchOptions(options);
+  const startNewSession = useCallback(async (options: NewSessionOptions = {}): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    let held: LaunchChoices | null = null;
+    if (options.worktree !== undefined) {
+      // The default branch is derived from an id main mints and keeps for this window's next start (REQ-GIT-007).
+      const id = await bridge.command({ kind: 'session.newId' });
+      if (!id.ok) return { ok: false, reason: id.detail ?? id.headline };
+      const branch = options.worktree.branch ?? defaultSessionBranch((id.value as { sessionId: string }).sessionId);
+      const checked = validateBranchName(branch, { derived: options.worktree.branch === undefined });
+      if (!checked.ok) return { ok: false, reason: checked.error };
+      held = { isolation: { branch: checked.name } };
+    }
+    useShellState.getState().setLaunchOptions(held);
     // REQ-MONITOR-249/252: multi-session host — the previous run carries on in the background. Its relay
     // subscription is kept so background notices and terminal frames still reach this window; the replica
     // simply follows nothing until the next prompt starts the new session. REQ-NOTIFY-031/032: main is told the window
@@ -1344,6 +1338,7 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
     replica.getState().follow(null);
     useShellState.getState().switchView('workspace');
     requestAnimationFrame(() => requestAnimationFrame(() => { const input = document.querySelector<HTMLTextAreaElement>('.composer__input'); if (input) { input.value = ''; input.focus(); } }));
+    return { ok: true };
   }, []);
   useEffect(() => windowTheme.subscribe(setTheme), []);
   // REQ-MONITOR-144: the run header's model selector offers the configured models.
@@ -1401,14 +1396,14 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
   }, []);
   // Part AN — see `slashOpeners`: the launch dialog and the session browser, reachable from the composer's catalogue.
   useEffect(() => {
-    slashOpeners.newSession = openStartDialog;
+    slashOpeners.newSession = startNewSession;
     slashOpeners.openSessions = () => { void loadSessions(); };
     // Stage C — PD-WORKSPACE-001: the transient offer's action opens THIS window's own start-session surface,
     // the same REQ-SHELL-125 dialog `/new` and the Overview's control open. `Acknowledgements.tsx` is a leaf
     // with no bridge and no access to App's state, so it reads this binding at the moment it is activated.
-    bindNewSessionOpener(() => { void openStartDialog(); });
+    bindNewSessionOpener(() => { void startNewSession(); });
     return () => { delete slashOpeners.newSession; delete slashOpeners.openSessions; bindNewSessionOpener(null); };
-  }, [openStartDialog, loadSessions]);
+  }, [startNewSession, loadSessions]);
   /** Part U: the browser's actions. Each is a command answered with a value or a reason; the list is read again afterwards. */
   const refreshSessions = useCallback(async (): Promise<void> => {
     const result = await bridge.command({ kind: 'session.list' });
@@ -1681,7 +1676,7 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
       onChooseWorkspace={chooseWorkspace}
       statusItems={status}
       views={{
-        overview: <Overview workspace={workspace} popOut={popOut} layout={layout} onLayout={onLayout} reducedMotion={reducedMotion} onListSessions={() => { void loadSessions(); }} onOpenSession={openSession} onNewSession={openStartDialog} libraryRevision={prompts.revision} />,
+        overview: <Overview workspace={workspace} popOut={popOut} layout={layout} onLayout={onLayout} reducedMotion={reducedMotion} onListSessions={() => { void loadSessions(); }} onOpenSession={openSession} onNewSession={() => startNewSession()} libraryRevision={prompts.revision} />,
         // Part AL2: the terminal host around the Workspace — the row previews, the pop-out click and the toolbar control read it (REQ-SHELL-079/080/108).
         workspace: <TerminalHostProvider host={terminalHost}><Workspace models={models} modelsLoaded={modelsLoaded} workspace={workspace} popOut={popOut} prompts={prompts} onOpenStash={() => setStashOpen(true)} groupTools={groupTools} layout={workspaceLayout} onLayout={onWorkspaceLayout} onOpenTrailer={openTrailer}
           // REQ-NOTIFY-071 / ADR-0048: the followed session's re-authentication prompt (REQ-NOTIFY-030), drawn by the Workspace
@@ -1702,7 +1697,7 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
         // A row focuses its session and shows the Workspace; a refusal is the browser's to state, so it opens with the list.
         onOpen: (sessionId) => { void openSession(sessionId).then((r) => { if (r.ok) useShellState.getState().switchView('workspace'); else void loadSessions(); }); },
         onBrowse: () => { void loadSessions(); },
-        onNew: () => { void openStartDialog(); },
+        onNew: () => { void startNewSession(); },
       }}
       /*
        * Part AS — ADR-0064 / REQ-WORKSPACE-106: a WINDOW-level dialog, drawn by the shell rather than inside a view, so
@@ -1738,11 +1733,6 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
     {stashOpen && (
       <StashDialog stash={prompts.stash} onClose={() => setStashOpen(false)}
         onTake={(index, remove) => { void prompts.take('stash', index, remove).then(loadIntoComposer); }} />
-    )}
-    {launch && (
-      <StartSessionDialog sessionId={launch.sessionId} runActive={launch.runActive} defaultSandboxMode={launch.sandboxMode} defaultRunStartMode={launch.runStartMode} confinement={launchConfinement.verdict} advisory={unattendedAdvisory() /* OQ-239: a run this dialog starts is attended at launch, so no advisory is owed */}
-        onChooseAttach={async () => { const r = await bridge.command({ kind: 'worktree.chooseAttach' }); if (!r.ok) return { ok: false, reason: r.detail ?? r.headline }; const v = r.value as { cancelled?: boolean; path?: string; branch?: string }; return v.cancelled || !v.path ? { ok: true, cancelled: true } : { ok: true, path: v.path, branch: v.branch ?? '' }; }}
-        onAccept={(options) => { void acceptLaunch(options); }} onCancel={() => setLaunch(null)} />
     )}
   </>);
 }

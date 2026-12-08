@@ -28,7 +28,7 @@
  *   Escape         dismisses the popup and leaves `/mo` exactly as typed (REQ-CHAT-026);
  *   `/theme NOCTURNE`  applies nocturne (case-insensitive), "Theme set to nocturne." shown; `/theme rotaris-dim` restores;
  *   `/logout zzz`  names the rejected value and lists the providers in the catalog's order (or states none are configured);
- *   `/sessions`    opens the session browser; `/new` the launch dialog; `/worktree` the worktree dialog (the scratch
+ *   `/sessions`    opens the session browser; `/new` a fresh session with no dialog (PD-SHELL-019); `/worktree` the worktree dialog (the scratch
  *                  workspace is a git repository) — each closed again with Escape (REQ-CHAT-031, REQ-CHAT-159);
  *   `/ hello`      is a PROMPT: it starts a run and appears in the transcript as the user's row (REQ-CHAT-018);
  *   `/compress`    during the run: dispatched to the run host, whose refusal (no arm until Part AO) surfaces as `failed`;
@@ -220,7 +220,7 @@ const T = {
   pop: 9800, popEnter: 10000, dialog: 10500, popClick: 10700, popped: 11300, toolbar: 11500, popClick2: 12000, appended: 12600,
   popEmpty: 12800, popEmptyEnter: 13000, stashEmpty: 13600, setModel: 13800, setModelEnter: 14000, modelSet: 14700,
   clear: 15000, mo: 15200, escape: 15600, escaped: 15900,
-  // The renderer-wired commands (the lead's follow-up of 2026-09-09): the theme, a provider sign-out, the session browser, the launch dialog, the worktree dialog.
+  // The renderer-wired commands (the lead's follow-up of 2026-09-09): the theme, a provider sign-out, the session browser, a new session, the worktree dialog.
   theme: 16200, themeEnter: 16400, themeApplied: 16900, themeBack: 17000, themeBackEnter: 17200, themeRestored: 17700,
   logout: 17900, logoutEnter: 18100, logoutNotice: 18600, sessions: 18800, sessionsEnter: 19000, browser: 19500, browserEscape: 19700,
   newSession: 19900, newEnter: 20100, launch: 20600, launchEscape: 20800, worktree: 21000, worktreeEnter: 21200, worktreeDialog: 21700, worktreeEscape: 21900,
@@ -255,7 +255,7 @@ const run = await launch('catalogue', workspace, local, preferences, {
     `${setComposer('/theme rotaris-dim')}@${T.themeBack}`, `${DATASET_THEME}@${T.themeRestored}`,
     `${setComposer('/logout zzz')}@${T.logout}`, `${readNotice}@${T.logoutNotice}`,
     `${setComposer('/sessions')}@${T.sessions}`, `${readActive}@${T.browser}`,
-    `${setComposer('/new')}@${T.newSession}`,
+    `${setComposer('/new')}@${T.newSession}`, `${readComposer}@${T.launch}`,
     `${setComposer('/worktree')}@${T.worktree}`,
     `${setComposer('/ hello')}@${T.hello}`, `${readToken}@${T.hello + 100}`,
     `${setComposer('/compress')}@${T.compress}`, `${readNotice}@${T.compressFailed}`,
@@ -266,7 +266,7 @@ const run = await launch('catalogue', workspace, local, preferences, {
     `[data-testid="transcript-stash"]@${T.count1}`, `[data-testid="transcript-stash"]@${T.count2}`, `[data-testid="stash-dialog"]@${T.dialog}`,
     `[data-testid="transcript-stash"]@${T.popped}`, `[data-testid="transcript-stash"]@${T.appended}`,
     `[data-testid="chip-model"] [data-ui-component="SearchableSelect"]@${T.modelSet}`,
-    `.session-browser@${T.browser}`, `.session-browser@${T.newSession}`, `[data-testid="start-session-dialog"]@${T.launch}`, `[data-testid="start-session-dialog"]@${T.worktree}`,
+    `.session-browser@${T.browser}`, `.session-browser@${T.newSession}`, `.dialog[role="dialog"]@${T.launch}`,
     `[data-testid="worktree-dialog"]@${T.worktreeDialog}`, `[data-testid="worktree-dialog"]@${T.hello}`,
     `[data-testid="run-state"]@${T.running}`, `[data-testid="run-state"]@${T.stopped}`,
     `[data-testid="composer-notice"]@${T.stopped}`,
@@ -413,8 +413,10 @@ const logoutNotice = evalAt(run, T.logoutNotice, readNotice);
 expect(logoutNotice?.title === 'Command not run' && (logoutNotice.message.startsWith("Unknown provider 'zzz'. Available: ") || logoutNotice.message === 'No providers are configured. Choose one in Settings.'), `"/logout zzz" should name the rejected value and list the providers, or state that none are configured: ${JSON.stringify(logoutNotice)}`);
 expect(match(run, '.session-browser', T.browser) !== null, '/sessions should open the session browser');
 expect(match(run, '.session-browser', T.newSession) === null, 'Escape should have closed the session browser');
-expect(match(run, '[data-testid="start-session-dialog"]', T.launch) !== null, '/new should open the launch dialog');
-expect(match(run, '[data-testid="start-session-dialog"]', T.worktree) === null, 'Escape should have closed the launch dialog');
+// PD-SHELL-019: `/new` opens a fresh session at once, with no launch dialog, and leaves the caret in the empty composer.
+expect(match(run, '.dialog[role="dialog"]', T.launch) === null, '/new should open no dialog (PD-SHELL-019)');
+const afterNew = evalAt(run, T.launch, readComposer);
+expect(afterNew?.value === '' && afterNew.focused === true, `/new should leave the composer empty and focused: ${JSON.stringify(afterNew)}`);
 expect(match(run, '[data-testid="worktree-dialog"]', T.worktreeDialog) !== null, '/worktree should open the worktree dialog in a git workspace');
 expect(match(run, '[data-testid="worktree-dialog"]', T.hello) === null, 'Escape should have closed the worktree dialog');
 results.wired = { theme: evalAt(run, T.themeApplied, DATASET_THEME), logout: logoutNotice.message, browser: true, launch: true, worktree: true };

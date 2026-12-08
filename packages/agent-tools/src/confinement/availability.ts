@@ -18,8 +18,8 @@ export type BackendName = 'seatbelt' | 'bubblewrap' | 'unavailable';
 
 /**
  * REQ-SANDBOX-071: the complete answer the confinement service gives. Every surface that reports
- * availability presents this same text — the settings label (REQ-SANDBOX-116), the launch dialog
- * (REQ-SANDBOX-119/120), the run-refusal record (REQ-SANDBOX-126) and the application log — so the
+ * availability presents this same text — the settings label (REQ-SANDBOX-116), the run-refusal record
+ * (REQ-SANDBOX-126) and the application log (the launch dialog was a fourth until PD-SHELL-019) — so the
  * guidance a user sees never differs by surface. Reason and remediation are empty when available.
  */
 export interface AvailabilityVerdict {

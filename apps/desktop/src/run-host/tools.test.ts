@@ -982,6 +982,40 @@ ${runtimeKeys}`);
     expect(denied.text).toContain('no one is there to ask');
   });
 
+  it('PD-GIT-004: the entry agent holds enter_worktree undeclared and exit_worktree only in a worktree; a child and a read-only entry hold neither', async () => {
+    const asked: string[] = [];
+    const worktreeMove = (workspaceRoot: string, sessionId: string) => ({
+      enter: async (r: { branch?: string | undefined }) => { asked.push(`enter|${workspaceRoot}|${sessionId}|${r.branch ?? ''}`); return { ok: true as const, path: join(dir, 'wt'), branch: r.branch ?? 'b' }; },
+      exit: async () => { asked.push('exit'); return { ok: true as const, path: dir, branch: null }; },
+    });
+    const tools = '    tools: [read_file, grep, todo, delegate]\n';
+    const inBase = entryPort(tools, {}, null, '', { worktreeMove }).port.specs().map((t) => t.name);
+    expect(inBase).toContain('enter_worktree');
+    expect(inBase).not.toContain('exit_worktree');
+    mkdirSync(join(dir, 'wt'), { recursive: true });
+    const inTree = entryPort(tools, { effectiveRoot: join(dir, 'wt') }, null, '', { worktreeMove });
+    expect(inTree.port.specs().map((t) => t.name)).toEqual(expect.arrayContaining(['enter_worktree', 'exit_worktree']));
+    expect(entryPort(tools, { depth: 1, parentId: 'child:1', todoList: undefined }, null, '', { worktreeMove }).port.specs().map((t) => t.name)).not.toContain('enter_worktree');
+    expect(entryPort(`${tools}    read_only: true\n`, {}, null, '', { worktreeMove }).port.specs().map((t) => t.name)).not.toContain('enter_worktree');
+    // Autonomous mode: the call is allowed and reaches main's port with the session's own workspace and id.
+    const r = await inTree.port.dispatch(inTree.call('e1', 'enter_worktree', { branch: 'feature/x' }), new AbortController().signal);
+    expect(r.status).toBe('ok');
+    expect(asked).toEqual([`enter|${dir}|S1|feature/x`]);
+  });
+
+  it('PD-ORCH-025: start_session is the entry agent\'s under every strategy but the orchestrator\'s', async () => {
+    const sessionStart = () => ({ start: async () => ({ ok: true as const, sessionId: 'S2', branch: 'rotaris/session/S2' }) });
+    const tools = '    tools: [read_file, grep, todo, delegate]\n';
+    expect(entryPort(tools, {}, null, '', { sessionStart }).port.specs().map((t) => t.name)).not.toContain('start_session');
+    const lead = entryPort(`${tools}rotaris:\n  delegation_strategy: lead\n`, { todoList: undefined }, null, '', { sessionStart });
+    expect(lead.port.specs().map((t) => t.name)).toContain('start_session');
+    expect(entryPort(`${tools}rotaris:\n  delegation_strategy: single\n`, { todoList: undefined }, null, '', { sessionStart }).port.specs().map((t) => t.name)).toContain('start_session');
+    expect(entryPort(`${tools}rotaris:\n  delegation_strategy: lead\n`, { depth: 1, parentId: 'child:1', todoList: undefined }, null, '', { sessionStart }).port.specs().map((t) => t.name)).not.toContain('start_session');
+    const r = await lead.port.dispatch(lead.call('s1', 'start_session', { prompt: 'Build the export feature.' }), new AbortController().signal);
+    expect(r.status).toBe('ok');
+    expect(r.text).toContain('Session S2 started');
+  });
+
   it('PD-ORCH-019 clause 1: under `lead` the entry role holds the direct-work bundle with no grant, and delegate beside it', async () => {
     // The run owes no todo list where its entry role does not coordinate (`Run.todoListOwed`), so the port is handed no check.
     const e = entryPort('    tools: [read_file, grep, todo, delegate]\nrotaris:\n  delegation_strategy: lead\n', { todoList: undefined });

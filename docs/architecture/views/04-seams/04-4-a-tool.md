@@ -95,7 +95,13 @@ Invariants:
   `isEntryPort` holds and `ToolPortDeps.workspaceSwitch` is filled, and before the prerequisites are read. Its ruling is
   `policy.ts`'s own (`ask`, or `deny` with no one to ask). The executor opens nothing: its port is an ask of main
   (`ServiceAskSchema`, answered in `main/index.ts`'s `runHost.onAsk`), and main acts at the run's `run.result`. A tool that
-  needs a window, a dialog or another workspace follows this path; the run host owns none of them.
+  needs a window, a dialog or another workspace follows this path; the run host owns none of them. `enter_worktree`,
+  `exit_worktree` ([`PD-GIT-004`](../../../product/directives/pd-git-004.md#pd-git-004)) and `start_session`
+  ([`PD-ORCH-025`](../../../product/directives/pd-orch-025.md#pd-orch-025)) follow it too (`ENTRY_JOINED_TOOLS` in
+  `run-host/tools.ts`, ports in `run-host/agent-session-ports.ts`), with the mode's own ruling: `exit_worktree` only where
+  the run's root is a worktree, `start_session` only where the strategy set `runOverride` (the orchestrator delegates
+  through its own tools), none at the plan gate. A move of the session's own root waits for `run.result`, because a
+  run's fence, policy, terminal and checkpoints are built on one tree.
 - The gate decides; the executor never asks. An approval travels `gate → presenter → main → dialog` — see
   [`06-sequences.md` §2](../06-sequences/02-2-a-permission-approval-end-to-end.md#2-a-permission-approval-end-to-end).
 - A tool that reaches the filesystem states its read roots; a tool that reaches the network reads the egress

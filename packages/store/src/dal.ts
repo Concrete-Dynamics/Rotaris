@@ -550,12 +550,15 @@ export class StoreDal {
     this.stmts = {
       listSessions: db.prepare('SELECT * FROM sessions ORDER BY updated_at DESC'),
       getSession: db.prepare('SELECT * FROM sessions WHERE session_id = ?'),
-      // v8: the binding and the sandbox mode are written with the row at creation (REQ-GIT-022: saved with the session record) and never moved.
+      // v8: the binding and the sandbox mode are written with the row at creation (REQ-GIT-022: saved with the session record).
+      // The sandbox mode is never moved; the binding moves only through `setSessionWorktree` (PD-GIT-004).
       upsertSession: db.prepare(`
         INSERT INTO sessions (session_id, execution_status, workspace_root, created_at, updated_at, worktree, sandbox_mode, run_type)
         VALUES (@session_id, @execution_status, @workspace_root, @created_at, @updated_at, @worktree, coalesce(@sandbox_mode, 'off'), coalesce(@run_type, 'task_run'))
         ON CONFLICT(session_id) DO UPDATE SET execution_status = excluded.execution_status, updated_at = excluded.updated_at`),
       touchSession: db.prepare('UPDATE sessions SET execution_status = ?, updated_at = ? WHERE session_id = ?'),
+      // PD-GIT-004 clause 3: the session moved between runs into another worktree, or back to the workspace's folder (NULL).
+      setSessionWorktree: db.prepare('UPDATE sessions SET worktree = ?, updated_at = ? WHERE session_id = ?'),
       openHistory: db.prepare('UPDATE sessions SET history_open = 1 WHERE session_id = ?'),
       // REQ-SESSION-168: a save copies the aggregates; COALESCE keeps a column the patch did not name.
       updateSessionRun: db.prepare(`
@@ -1125,6 +1128,11 @@ export class StoreDal {
   upsertSession(row: Pick<SessionRow, 'session_id' | 'execution_status' | 'workspace_root' | 'created_at' | 'updated_at'> & Partial<Pick<SessionRow, 'worktree' | 'sandbox_mode' | 'run_type'>>): void {
     this.stmts['upsertSession']!.run({ ...row, worktree: row.worktree ?? null, sandbox_mode: row.sandbox_mode ?? null, run_type: row.run_type ?? null });
   }
+  /** PD-GIT-004 clause 3: the session's worktree binding replaced between runs, as JSON, or NULL for the workspace's own folder. */
+  setSessionWorktree(id: SessionId, worktree: string | null, updatedAt: string): void {
+    this.stmts['setSessionWorktree']!.run(worktree, updatedAt, id);
+  }
+
   touchSession(id: SessionId, status: string, updatedAt: string): void {
     this.stmts['touchSession']!.run(status, updatedAt, id);
   }

@@ -16,6 +16,11 @@ export type BranchCheck = { readonly ok: true; readonly name: string } | { reado
  * in normal form. The error quotes the value AS SUPPLIED; `detail` names the offending part where one can be
  * identified (REQ-GIT-116's dialog message) and is not part of the fixed error text.
  */
+/** REQ-GIT-007: a session's default worktree branch, derived from its id; the start, the agent's worktree and the composer's `/new worktree` all name it so. */
+export function defaultSessionBranch(sessionId: string): string {
+  return `rotaris/session/${sessionId}`;
+}
+
 export function validateBranchName(value: string, options: { readonly derived: boolean }): BranchCheck {
   const refuse = (detail: string): BranchCheck => ({ ok: false, error: `Invalid Git branch name: ${value}`, detail });
   const normal = normalBranchForm(value);

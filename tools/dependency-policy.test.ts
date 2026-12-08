@@ -43,11 +43,10 @@ describe('the pnpm supply-chain settings (pnpm-workspace.yaml)', () => {
   });
 
   it('excludes from the release-age window only the exact versions the owner decided', () => {
-    // cross-spawn@7.1.0: the patched version of GHSA-ghv9-86vm-4v8m, four days old when taken (owner, 2026-12-03;
-    // docs/architecture/dependency-alerts/2026-12-03-lane-cross-spawn-release-age-exception.md). Removed from both
-    // places on or after 2026-12-05.
+    // None since 2026-12-08: cross-spawn@7.1.0's entry (owner, 2026-12-03) went once it was past the window
+    // (docs/architecture/dependency-alerts/2026-12-08-lane-cross-spawn-7-1-1.md).
     const excluded = (workspace['minimumReleaseAgeExclude'] ?? []) as string[];
-    expect(excluded).toEqual(['cross-spawn@7.1.0']);
+    expect(excluded).toEqual([]);
     for (const entry of excluded) expect(entry, `${entry} names no exact version`).toMatch(EXACT_VERSION);
   });
 

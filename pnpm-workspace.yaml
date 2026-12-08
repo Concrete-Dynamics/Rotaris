@@ -28,16 +28,10 @@ allowBuilds:
 # Set 2026-11-01.
 minimumReleaseAge: 10080
 
-# minimumReleaseAgeExclude — one exact version, taken on the owner's decision of 2026-12-03 (R-091;
-# docs/architecture/dependency-alerts/2026-12-03-lane-cross-spawn-release-age-exception.md). cross-spawn@7.1.0,
-# published 2026-11-28, is the first version outside GHSA-ghv9-86vm-4v8m (critical, command injection on Windows),
-# which the shipped application reaches through @modelcontextprotocol/client. The entry is removed on or after
-# 2026-12-05, when 7.1.0 is seven days old and resolves without it. An entry names an exact version
-# (tools/dependency-policy.test.ts), so no later publish of the package skips the window. The four entries of
-# 2026-09-03 (@types/react-dom@19.2.7, @ai-sdk/gateway@4.0.74, @ai-sdk/openai@4.0.58, ai@7.0.92) were removed on
-# 2026-11-01.
-minimumReleaseAgeExclude:
-  - cross-spawn@7.1.0
+# minimumReleaseAgeExclude — none. cross-spawn@7.1.0's entry (the owner's decision of 2026-12-03, R-091) was removed on
+# 2026-12-08, once the version it named was past the window and the override below had moved on
+# (docs/architecture/dependency-alerts/2026-12-08-lane-cross-spawn-7-1-1.md). An entry names an exact version
+# (tools/dependency-policy.test.ts), so no later publish of a package skips the window.
 
 # trustPolicy — fail an install when a package's trust evidence (provenance,
 # trusted publishing) is weaker than an earlier version of the same package
@@ -96,8 +90,9 @@ catalog:
 # overrides — a transitive dependency moved past an advisory its dependents' own ranges already admit. Each entry names
 # its advisory and goes when every dependent resolves a patched version by itself.
 overrides:
-  # GHSA-ghv9-86vm-4v8m: cross-spawn >=7.0.0 <7.1.0, reached through @modelcontextprotocol/client@2.4.0 (`^7.0.5`).
-  cross-spawn: ^7.1.0
+  # GHSA-ghv9-86vm-4v8m (cross-spawn >=7.0.0 <7.1.0) and GHSA-w3gc-668g-rf8f (>=7.0.0 <7.1.1), reached through
+  # @modelcontextprotocol/client@2.4.0 (`^7.0.5`).
+  cross-spawn: ^7.1.1
 
 # auditConfig — an advisory that has been read and cannot yet be answered by an update. Each id stands in a reading
 # under docs/architecture/dependency-alerts/ (tools/workflows.test.ts holds that), and each goes when its reading says.

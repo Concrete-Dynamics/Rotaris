@@ -163,6 +163,13 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('session.prompt'), sessionId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   /** REQ-NOTIFY-045 (OQ-178): resubmit the session's last submitted prompt, images included (`Sessions.retry`); answered `ack`. */
   z.object({ kind: z.literal('session.retry'), sessionId: z.string().min(1) }),
+  /**
+   * PD-GIT-004 clause 3: the worktree an agent asked for becomes the session's own at its run's end — `worktree` the new
+   * binding, or null for the workspace's own folder. Refused while a run of the session is active, while its binding is
+   * integrating, and (for null) while another run shares the workspace's tree (PD-GIT-001). Answered
+   * `session.worktreeRebound` with the binding it replaced.
+   */
+  z.object({ kind: z.literal('session.rebindWorktree'), sessionId: z.string().min(1), worktree: WorktreeBindingSchema.nullable() }),
   z.object({ kind: z.literal('session.readAttachment'), sessionId: z.string().min(1), path: z.string().min(1), digest: z.string().regex(/^[0-9a-f]{64}$/) }),
   /** A surface begins following: snapshot first, then the resident transcript (REQ-MONITOR-214, REQ-SESSION-161). */
   z.object({ kind: z.literal('session.attach'), sessionId: z.string() }),
@@ -488,7 +495,7 @@ export const WorkspaceServiceRequestSchema = z.discriminatedUnion('kind', [
   }),
   /** REQ-GIT-111: remove the registration and the directory; `force` only from the second confirmation of REQ-GIT-117. */
   z.object({ kind: z.literal('worktree.remove'), workspaceRoot: z.string(), path: z.string().min(1), force: z.boolean() }),
-  /** REQ-GIT-011: an attach candidate validated before any session exists (REQ-GIT-158). */
+  /** REQ-GIT-011: an attach candidate validated before the session moves (PD-GIT-004's `enter_worktree` with a path). */
   z.object({ kind: z.literal('worktree.checkAttach'), workspaceRoot: z.string(), path: z.string().min(1) }),
   /**
    * ADR-0039 (Part P): the Git side of checkpoints, in the one process that spawns Git (ADR-0038 c.4). `treeRoot` is
@@ -567,6 +574,16 @@ export const ServiceAskSchema = z.discriminatedUnion('kind', [
    * workspace begins from.
    */
   z.object({ kind: z.literal('workspace.agentSwitch'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), path: z.string().min(1).max(PATH_MAX), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
+  /**
+   * PD-GIT-004 clause 2: the `enter_worktree` tool's request, answered by main. Main creates the worktree (`branch`, or the
+   * session's default branch) or checks the existing one at `path`, and holds the move for the session's run end; `prompt`
+   * continues the session there.
+   */
+  z.object({ kind: z.literal('worktree.agentEnter'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), branch: z.string().min(1).max(PATH_MAX).optional(), path: z.string().min(1).max(PATH_MAX).optional(), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
+  /** PD-GIT-004 clause 2: the `exit_worktree` tool's request — back to the workspace's own folder at the run's end, the worktree kept or removed. */
+  z.object({ kind: z.literal('worktree.agentExit'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), remove: z.boolean(), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
+  /** PD-ORCH-025 clause 2: the `start_session` tool's request — a separate session in this workspace, in a worktree of its own, started at once. */
+  z.object({ kind: z.literal('session.agentStart'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), prompt: z.string().min(1).max(FREE_TEXT_MAX), branch: z.string().min(1).max(PATH_MAX).optional() }),
     z.object({ kind: z.literal('survey.step'), workspaceRoot: z.string().min(1), messages: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(SURVEY_MESSAGE_MAX) })).min(1).max(SURVEY_MESSAGES_MAX) }),
 ]);
 export type ServiceAsk = z.infer<typeof ServiceAskSchema>;
@@ -604,6 +621,12 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('config.agentWritten'), file: z.string(), scope: z.enum(CONFIGURE_SCOPES), key: z.string(), stated: z.boolean(), before: z.unknown().optional(), snapshot: ConfigSnapshotSchema }),
   /** PD-WORKSPACE-012 clause 2: main holds the switch for the session's run end; `path` is the folder, canonical. */
   z.object({ kind: z.literal('workspace.agentSwitchHeld'), path: z.string() }),
+  /** PD-GIT-004 clause 2: main holds the move for the session's run end; `path` is the tree the session moves to, `branch` its branch (null: the workspace's own folder). */
+  z.object({ kind: z.literal('worktree.agentHeld'), path: z.string(), branch: z.string().nullable() }),
+  /** PD-GIT-004 clause 3: the session's binding was replaced; `previous` is the one it held (null: none). */
+  z.object({ kind: z.literal('session.worktreeRebound'), previous: WorktreeBindingSchema.nullable() }),
+  /** PD-ORCH-025 clause 2: the separate session an agent asked for started; `branch` is its worktree's branch. */
+  z.object({ kind: z.literal('session.agentStarted'), sessionId: z.string(), branch: z.string().nullable() }),
   z.object({ kind: z.literal('session.continued'), sessionId: z.string(), resumed: z.boolean(), messageLimit: z.number().int().nullable() }),
   /** REQ-NOTIFY-078: whether the primary applies from the live run's next iteration or from the next run. */
   z.object({ kind: z.literal('session.primaryRepinned'), sessionId: z.string(), applies: z.enum(['next-iteration', 'next-run']) }),

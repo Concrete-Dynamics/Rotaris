@@ -128,7 +128,7 @@ const PROBES = [
   '.git__title', '[data-testid="git-branch"]', '[data-testid="git-sync"]', '[data-testid="git-worktrees"] tr.git__row', '[data-testid="git-tag-base"]', '[data-testid="git-tag-active"]',
   '[data-testid="git-worktrees-empty"]', '[data-testid="git-history"] tr.git__commit', '[data-testid="git-history-empty"]', '[data-testid="git-checkpoints-empty"]', '[data-testid="git-checkpoint-row"]',
   '[data-testid="git-checkpoint-session"]', '[data-testid="git-divider"]', '[data-testid="acknowledgement-title"]', '[data-testid="strip-branch"]', '.notice__headline', '.app-shell',
-  '[data-testid="git-new-worktree"]', '[data-testid="git-merge"]', '[data-testid="worktree-dialog"]', '[data-testid="start-session-dialog"]', '[data-testid="git-confirm-force"]', '[data-testid="git-failure"]',
+  '[data-testid="git-new-worktree"]', '[data-testid="git-merge"]', '[data-testid="worktree-dialog"]', '[data-testid="git-confirm-force"]', '[data-testid="git-failure"]',
   // REQ-SHELL-042 / REQ-WORKSPACE-020: the strip's branch icon, and the base checkout's tooltip sentence with its full stop.
   STRIP_BRANCH_ICON, STRIP_BRANCH_AHEAD_ONE, STRIP_BRANCH_MIDDLE,
   STRIP_BRANCH_WORKTREE_NOTE, STRIP_BRANCH_WORKTREE_TITLE, STRIP_BRANCH_OLD_WORKTREE_SENTENCE,
@@ -270,11 +270,11 @@ const created = await launch('create', workspace, local, preferences, {
   results.create = { rows: r.length, path: derived, rowText: proof.text, png: created.png };
 }
 
-// 3. An isolated session through the launch dialog; the scripted run writes NOTES.md, which must land in the worktree.
+// 3. An isolated session through `/new worktree`; the scripted run writes NOTES.md, which must land in the worktree.
 const isolated = await launch('isolated', workspace, local, preferences, {
   ROTARIS_SCRIPT: 'write,answer',
-  ROTARIS_CAPTURE_CLICKS: '[data-testid="sidebar-new-session"]@1800;;[data-testid="start-session-isolation"]@2800;;[data-testid="start-session-accept"]@3400',
-  ROTARIS_CAPTURE_TYPE: 'Write the notes.>>composer@4400',
+  // PD-SHELL-019: the isolated start is typed, `/new worktree`, since the launch dialog is gone.
+  ROTARIS_CAPTURE_TYPE: '/new worktree>>composer@2800;;Write the notes.>>composer@4400',
   ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500',
   ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '3500',
   // The bound row's cells, measured once the Git view paints it at the opening size (1440x900).
@@ -533,8 +533,8 @@ git(subpathWorkspace, 'add', 'README.md', '.gitignore');
 git(subpathWorkspace, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'first');
 const subpathRun = await launch('configured-subpath', subpathWorkspace, subpathLocal, preferences, {
   ROTARIS_SCRIPT: 'write,answer',
-  ROTARIS_CAPTURE_CLICKS: '[data-testid="sidebar-new-session"]@1800;;[data-testid="start-session-isolation"]@2800;;[data-testid="start-session-accept"]@3400',
-  ROTARIS_CAPTURE_TYPE: 'Write the notes.>>composer@4400',
+  // PD-SHELL-019: the isolated start is typed, `/new worktree`, since the launch dialog is gone.
+  ROTARIS_CAPTURE_TYPE: '/new worktree>>composer@2800;;Write the notes.>>composer@4400',
   ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500',
 }, 180_000);
 {

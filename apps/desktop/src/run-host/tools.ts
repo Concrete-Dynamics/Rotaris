@@ -4,7 +4,7 @@ import { toIsoUtc, type Clocks, type WallClock } from '@rotaris/kernel';
 import { presetRank, resolvePreset, restrictionsAllow, TOOL_IMPLEMENTATIONS, type ApprovalPayload, type PermissionPreset, type ToolStatus } from '@rotaris/contracts';
 import {
   askQuestionsTool, buildPolicy, configureTool, type ConfigurationPort, directWorkBundle, grantsOn, fetchTool, FileToolState, findShell, Gate, gitReadTool, globTool, grepTool, haetEditTool, haetReadTool, nodePtyFactory, PendingApprovals, PendingQuestions, PolicyContext, readFileTool, realPathOf,
-  resolveToolSet, selectRequestedMode, switchWorkspaceTool, TERMINAL_DEFAULTS, TerminalManager, terminalTool, TodoList, todoTool, withheldUnderPlanGate, writeFileTool, type BackgroundAttribution, type BackgroundSession, type ConfinementPort, type DelegateCatalogue, type GateSink, type PolicyRead, type Prerequisites, type PresenterPort, type ResolvedToolSet, type ToolExecutor, artifactListTool, artifactReadTool, artifactWriteTool, backgroundOutputTool, delegateTool, waitForTasksTool, WorkflowManager, workflowTool, type JournalEntry, type WorkflowCallKind, type WorkflowState, AdvisorUses, advisorTool, type WorkspaceSwitchPort,
+  resolveToolSet, selectRequestedMode, switchWorkspaceTool, enterWorktreeTool, exitWorktreeTool, startSessionTool, type WorktreeMovePort, type SessionStartPort, TERMINAL_DEFAULTS, TerminalManager, terminalTool, TodoList, todoTool, withheldUnderPlanGate, writeFileTool, type BackgroundAttribution, type BackgroundSession, type ConfinementPort, type DelegateCatalogue, type GateSink, type PolicyRead, type Prerequisites, type PresenterPort, type ResolvedToolSet, type ToolExecutor, artifactListTool, artifactReadTool, artifactWriteTool, backgroundOutputTool, delegateTool, waitForTasksTool, WorkflowManager, workflowTool, type JournalEntry, type WorkflowCallKind, type WorkflowState, AdvisorUses, advisorTool, type WorkspaceSwitchPort,
 } from '@rotaris/agent-tools';
 import { aliasesAmong, BUILT_IN_PERSONAS, delegationTargetsFor, EMPTY_MCP_EVIDENCE, isNativeFileWritingTool, sameRef, toolRestrictionsFor, type AgentGrant, type ModeChange, type Persona, type PersonaResolver, type PortToolCall, type PortToolResult, type RoleName, type SessionWriter, type ToolPort, type ToolPortContext } from '@rotaris/engine';
 import { CODE_INTELLIGENCE_MEMORY_GATE } from '@rotaris/config';
@@ -182,6 +182,9 @@ export class RunHostPresenter implements PresenterPort {
   }
 }
 
+/** The tools joined to the entry agent's declared set where their executor exists (PD-WORKSPACE-012, PD-GIT-004, PD-ORCH-025). */
+const ENTRY_JOINED_TOOLS = ['switch_workspace', 'enter_worktree', 'exit_worktree', 'start_session'] as const;
+
 export interface ToolPortDeps {
   readonly clocks: Clocks;
   /** The runtime resolved for the workspace's current run (ADR-0037 Tier B). */
@@ -234,6 +237,16 @@ export interface ToolPortDeps {
    * switch for the run's end. Absent (a test, a build with no main to ask): the tool is joined to no agent.
    */
   readonly workspaceSwitch?: ((workspaceRoot: string, sessionId: string) => WorkspaceSwitchPort) | undefined;
+  /**
+   * PD-GIT-004: the `enter_worktree` / `exit_worktree` port for a session of a workspace — the ask of main, which creates or
+   * checks the tree and moves the session at the run's end. Absent (a test, a build with no main to ask): neither tool is joined.
+   */
+  readonly worktreeMove?: ((workspaceRoot: string, sessionId: string) => WorktreeMovePort) | undefined;
+  /**
+   * PD-ORCH-025: the `start_session` port for a session of a workspace — the ask of main, which starts the separate session.
+   * Absent (a test, a build with no main to ask): the tool is joined to no agent.
+   */
+  readonly sessionStart?: ((workspaceRoot: string, sessionId: string) => SessionStartPort) | undefined;
 }
 
 /** REQ-TOOLS-104/106: the backend by presence alone; the PTY factory loaded once. Null when no shell exists on the host. */
@@ -643,6 +656,22 @@ export function createToolPort(ctx: ToolPortContext, deps: ToolPortDeps): ToolPo
    * gate is not offered it: leaving the workspace is not planning.
    */
   if (isEntry && deps.workspaceSwitch && !planGateHeld()) executors.set('switch_workspace', switchWorkspaceTool(deps.workspaceSwitch(ctx.workspaceRoot, ctx.sessionId), root));
+  /*
+   * PD-GIT-004 clause 1: `enter_worktree` and `exit_worktree` are the ENTRY agent's alone, joined as `switch_workspace` is.
+   * `exit_worktree` is offered only to a run that works in a worktree (its tree is not the workspace's own folder), so
+   * the agent is never offered a move it could not make. A run held at the plan gate is offered neither.
+   */
+  if (isEntry && deps.worktreeMove && !planGateHeld()) {
+    const moves = deps.worktreeMove(ctx.workspaceRoot, ctx.sessionId);
+    executors.set('enter_worktree', enterWorktreeTool(moves, root));
+    if (root !== realPathOf(ctx.workspaceRoot)) executors.set('exit_worktree', exitWorktreeTool(moves));
+  }
+  /*
+   * PD-ORCH-025 clause 1: `start_session` is the ENTRY agent's where the run is not under the `orchestrator` strategy
+   * (an override stands: `single`, `lead`, `swarm`, or the one `intelligent` chose), since the orchestrator delegates
+   * through its own tools. Not offered at the plan gate.
+   */
+  if (isEntry && deps.sessionStart && runtime.runOverride !== null && !planGateHeld()) executors.set('start_session', startSessionTool(deps.sessionStart(ctx.workspaceRoot, ctx.sessionId)));
   // ONE resolution feeds the prompt listing and the callable set (REQ-TOOLS-010).
   // `canPublishArtifacts` is the persona's `can_publish_artifacts` (REQ-CONFIG-106) where a store exists: a declared
   // `artifact_write` is handed over only while the flag is true (REQ-TOOLS-150), and is otherwise removed and recorded as
@@ -705,7 +734,8 @@ export function createToolPort(ctx: ToolPortContext, deps: ToolPortDeps): ToolPo
       manager.announceInterrupted();
     }
   }
-  const joined = [...(advisorUses !== null ? ['advisor'] : []), ...(executors.has('switch_workspace') ? ['switch_workspace'] : [])].filter((t) => !declared.includes(t));
+  // PD-TOOLS-022, PD-WORKSPACE-012, PD-GIT-004, PD-ORCH-025: the tools joined to the declared set rather than declared by a persona.
+  const joined = [...(advisorUses !== null ? ['advisor'] : []), ...ENTRY_JOINED_TOOLS.filter((t) => executors.has(t))].filter((t) => !declared.includes(t));
   const declaredWithAdvisor = joined.length > 0 ? [...declared, ...joined] : declared;
   const resolved = resolveAgentGrant(persona, { name: ctx.persona, declared: declaredWithAdvisor, parentPersona: parentAgentPersona, coordinating: delegationAvailable && !directWork, prerequisites, isEntry });
   /*

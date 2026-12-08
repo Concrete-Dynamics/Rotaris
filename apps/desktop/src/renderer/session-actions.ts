@@ -49,8 +49,8 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   }
   /**
    * REQ-CHAT-011: no session → start one; a loaded session with no run → record the prompt.
-   * REQ-SHELL-125: the launch dialog's accepted choices, held in shell state, ride on the NEXT start and are consumed
-   * by it — a refused start keeps them for the retry the composer offers.
+   * PD-SHELL-019 clause 2: `/new worktree`'s choice, held in shell state, rides on the NEXT start and is consumed by it —
+   * a refused start keeps it for the retry the composer offers.
    */
   async function submitPrompt(text: string, attachments: readonly ImageAttachmentInput[]): Promise<{ ok: true } | { ok: false; reason: string }> {
     const s = replica.getState();
@@ -60,7 +60,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
       const moneyStop = useShellState.getState().pendingMoneyStop;
       // PD-ORCH-023 clause 3: the goal `/goal` held before the session existed becomes the session's own.
       const goal = useShellState.getState().pendingGoal;
-      const r = await send({ kind: 'session.start', prompt: text, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options?.isolation ? { isolation: options.isolation } : {}), ...(options?.attach ? { attach: { path: options.attach.path } } : {}), ...(options ? { sandboxMode: options.sandboxMode } : {}) });
+      const r = await send({ kind: 'session.start', prompt: text, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
       if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
       useShellState.getState().takeLaunchOptions();
       useShellState.getState().takePendingMoneyStop();

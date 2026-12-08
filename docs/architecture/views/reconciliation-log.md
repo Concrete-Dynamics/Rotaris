@@ -12,6 +12,10 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
+Last reconciled with the code: **2026-12-08**
+
+**New session opens at once, and the lead agent moves into a worktree or starts a session of its own (R-143; [`PD-SHELL-019`](../../product/directives/pd-shell-019.md#pd-shell-019), [`PD-GIT-004`](../../product/directives/pd-git-004.md#pd-git-004), [`PD-ORCH-025`](../../product/directives/pd-orch-025.md#pd-orch-025); 2026-12-08).** `04-seams/04-4-a-tool.md`: `enter_worktree`, `exit_worktree` and `start_session` join the entry agent's tools beside `switch_workspace`, with the mode's ruling. `02-process-view/05-message-families-5.md`: the asks `worktree.agentEnter/agentExit` (answered `worktree.agentHeld`) and `session.agentStart` (answered `session.agentStarted`), and main's request `session.rebindWorktree`. `05-state-ownership/01-volatile.md`: main's held worktree moves and agent-started sessions. The start-session dialog is gone; `/new worktree [branch]` is the typed isolated start.
+
 Last reconciled with the code: **2026-12-03**
 
 **The entry agent asks for another folder as the workspace (R-140; [`PD-WORKSPACE-012`](../../product/directives/pd-workspace-012.md#pd-workspace-012); REQ-TOOLS-001 and REQ-SHELL-021 extended; 2026-12-03).** `04-seams/04-4-a-tool.md`: a tool the entry agent alone holds, whose port is an ask of main. `02-process-view/05-message-families-4.md`: the run host's ask `workspace.agentSwitch`, answered `workspace.agentSwitchHeld`. `05-state-ownership/01-volatile.md`: the held change is main's, per session, dropped by any result but `completed`. Main carries it out at `run.result` through `MainWindows.switchFrom` (REQ-SHELL-021's gates) and starts the new workspace's session through `startSessionRun`. No renderer command, channel, store change or process.
@@ -102,14 +106,6 @@ Last reconciled with the code: **2026-11-24**
 **The run host starts the user's Claude Code tool for a `claude-code` model (R-112; [`PD-PROVIDER-002`](../../product/directives/pd-provider-002.md#pd-provider-002); ADR-0026's fourth execution; 2026-11-21).** `02-process-view/01-what-each-process-owns.md`: the run host's row gains the tool's processes — one per turn, started and ended by `run-host/claude-cli/` — and the loopback tool bridge. `05-state-ownership/01-volatile.md` gains the row for them. `02-process-view/02-message-families.md`: `provider.authenticate` also connects the local tool, with no prompt.
 **The first-launch setup ([`PD-WORKSPACE-010`](../../product/directives/pd-workspace-010.md#pd-workspace-010), R-110; REQ-WORKSPACE-152/141/007 narrowed; 2026-11-21).** `04-seams/08-8-a-drawn-surface.md` gains "A full-window surface over the shell": the setup's mount, what it reads, the paths its steps reuse and who owns `onboarding/state` (main, alone). `02-process-view/02-message-families.md`: the three `onboarding.*` commands, answered by main, and `provider.signIn`'s `quiet`. No package appeared and no edge changed.
 
-Last reconciled with the code: **2026-11-20**
-
-**A provider signs in by its own flow, and the lease renews (R-111; ADR-0030's third execution; REQ-PROVIDER-020..034, 057, 058, 066..068, 096, 116; 2026-11-20).** `02-process-view/02-message-families.md`: the provider commands gain `provider.authenticate`, `provider.authPrompt` and `provider.authCancel`, none carrying a credential, and `credentials.leased` gains `headers` and `renewable`. The state-ownership view gains two volatile rows — the pending interactive sign-in of each authentication window (main), and main's latest lease per sign-in provider with the keep-fresh timer (run host) — and, having reached the document budget, is split: `05-state-ownership.md` keeps the rule and indexes `05-state-ownership/01-volatile.md` and `02-durable-and-the-rules.md`, moved verbatim. No package, edge or entry point moved.
-
-**The transcript is the run's conversation and its threads (R-109; [`PD-CHAT-015`](../../product/directives/pd-chat-015.md#pd-chat-015), `PD-CHAT-004` revision 4, `PD-CHAT-005` revision 2; REQ-CHAT-050/057/069 narrowed; 2026-11-20).** `03-runtime-view/16-9-what-a-surface-does-with-a-publication-adr.md` gains "The run and its threads": `WorkspaceView` holds the scope and `threadedRows` replaces a delegated agent's rows with one computed `delegation` row, which is a row like any other to the projection, the pool and the caches; `agentDepth` left `TranscriptSurface` for `threadState` and `openThread`. `03-runtime-view/16-9-…` corrects what the 14 px of `SHORTEST_ROW_HEIGHT` is. No process, message, channel, store column or owner of a fact changed.
-
-**A child report's artifact carries the child's answer (PD-LIBRARY-007, R-108; REQ-LIBRARY-088, REQ-LIBRARY-090; 2026-11-20).** `03-runtime-view/14-7-the-store-the-run-writes-2.md`: the `artifacts` row gains `answer` (**v36**), the answer a child ended on, written by `materialiseChildReport` from the report's `final_response`, else its `last_response`, and rendered as the document's last section; the store section's heading reads v36.
-
 ## Older entries
 
 Until 2026-10-26 every entry stood in this one file, 3,697 lines by then. The entries before 2026-10-16 were moved
@@ -120,6 +116,7 @@ with the next number, and its row goes at the top of this table.
 
 | Part | "Last reconciled" dates it carries | Its newest entry |
 |---|---|---|
+| [29](reconciliation-log/29.md) | 2026-11-20 | A provider signs in by its own flow, and the lease renews (R-111; ADR-0030's third execution; … |
 | [28](reconciliation-log/28.md) | 2026-11-17 | The start-of-conversation marker is drawn in the first row's slot (R-102; 2026-11-17) … |
 | [27](reconciliation-log/27.md) | 2026-11-12 | The dictation endpoint's bearer is a stored credential, typed into the Settings field (`PD-CONFIG-010`; … |
 | [26](reconciliation-log/26.md) | 2026-11-09 | The guided `Set up web search` card gains a step bar, one info disclosure and a … |

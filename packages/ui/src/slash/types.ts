@@ -40,7 +40,8 @@ export interface SlashContext {
   /** PD-ORCH-023 clauses 1 to 3: set the goal (already in its normal form), or clear it with null. Throws the refusal's own words. */
   setGoal(goal: string | null): Promise<void>;
   control(op: ControlOp): Promise<Result<unknown, string>>;
-  open(dialog: 'start-session' | 'sessions' | 'worktree' | 'stash' | 'search'): void;
+  /** `start-session` takes the new session's choices (PD-SHELL-019): `/new worktree [branch]`'s isolated worktree. */
+  open(dialog: 'start-session' | 'sessions' | 'worktree' | 'stash' | 'search', options?: NewSessionOptions): void;
   /** REQ-LIBRARY-142: the prompt to stash — `/stash`'s argument, since REQ-CHAT-019 has already cleared the composer (seam change ruled 2026-09-09). */
   stash(text: string): void;
   notify(text: string): void;
@@ -81,3 +82,11 @@ export interface SlashRegistry {
 /** REQ-CHAT-018's parser: `parse.ts`; re-exported here because the seam names it beside the types. */
 export { parseSlash } from './parse.js';
 export type SlashParse = { readonly kind: 'command'; readonly name: string; readonly argument: string } | { readonly kind: 'prompt' };
+
+/**
+ * PD-SHELL-019 clause 2: what a new session holds for its first message — an isolated worktree on `branch`, or on the
+ * session's own default branch where none is named. Absent: the session starts where the workspace's own folder allows.
+ */
+export interface NewSessionOptions {
+  readonly worktree?: { readonly branch?: string | undefined } | undefined;
+}

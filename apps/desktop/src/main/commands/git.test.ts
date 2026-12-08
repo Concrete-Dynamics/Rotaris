@@ -21,7 +21,7 @@ function harness(state: GitViewState) {
   const asked: WorkspaceServiceRequest[] = [];
   const link = { request: async (req: WorkspaceServiceRequest) => { asked.push(req); return { kind: 'git.state', state }; } };
   const services = new Map([[canonicalPath(ROOT), { link }]]) as unknown as CommandContext['services'];
-  const facet = gitCommands({ chooseDirectory: async () => null, log: (m) => { lines.push(m); }, raiseNoticeKeyed: () => true, services });
+  const facet = gitCommands({ log: (m) => { lines.push(m); }, raiseNoticeKeyed: () => true, services });
   const at: CommandAt = { w: { workspaceId: 'ws-1', workspace: ROOT, followedSessionId: null } as MainWindowState, senderId: 1, awaitWorkspace: async () => undefined };
   return { facet, at, lines, asked };
 }

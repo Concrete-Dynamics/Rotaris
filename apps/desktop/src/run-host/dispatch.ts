@@ -554,6 +554,13 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       if (!r.ok) return { kind: 'refused', code: `session.${r.error.code}`, headline: r.error.code === 'run-active' ? r.error.reason : r.error.code === 'confinement' ? 'The run was refused before it started' : 'The prompt could not be recorded', detail: r.error.reason };
       return { kind: 'ack' };
     }
+    case 'session.rebindWorktree': {
+      // PD-GIT-004 clause 3: the move an agent asked for, made by main between the session's runs.
+      const r = sessions.rebindWorktree(asSessionId(req.sessionId), req.worktree);
+      if (!r.ok) return { kind: 'refused', code: `session.${r.error.code}`, headline: 'The session did not move', detail: r.error.reason };
+      log(`session ${req.sessionId} moved to ${req.worktree === null ? 'its workspace folder' : `${req.worktree.worktree_path} on ${req.worktree.branch}`} (PD-GIT-004)`);
+      return { kind: 'session.worktreeRebound', previous: r.value.previous };
+    }
     case 'session.retry': {
       // REQ-NOTIFY-045 (OQ-178): a retry launches a run as a prompt does, so the continuation lease is refreshed first.
       const leaseRefusal = await settledContinuationLease(req.sessionId);

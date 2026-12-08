@@ -4,8 +4,8 @@ import { z } from 'zod';
  * ADR-0022's availability verdict on the wire (REQ-SANDBOX-071): `available`, a backend name, one
  * sentence of reason and one of remediation, both empty when available. Those four fields are the
  * complete answer the confinement service gives, and every surface that reports availability
- * presents that same text — the settings label (REQ-SANDBOX-116), the launch dialog
- * (REQ-SANDBOX-119/120), the run-refusal record (REQ-SANDBOX-126) and the application log — so the
+ * presents that same text — the settings label (REQ-SANDBOX-116), the run-refusal record (REQ-SANDBOX-126)
+ * and the application log (the launch dialog was a fourth until PD-SHELL-019 removed it) — so the
  * guidance a user sees never differs by surface.
  */
 export const BACKEND_NAMES = ['seatbelt', 'bubblewrap', 'unavailable'] as const;
@@ -37,9 +37,9 @@ export const NO_CONFINEMENT_DISCLOSURE = 'This host cannot confine anything: eve
  * mechanism exists at all, which REQ-SANDBOX-065 reports as the `unavailable` backend. A Linux or
  * macOS host whose launcher is missing or whose trial failed HAS a mechanism, and installing or
  * repairing it changes the answer, so the disclosure's "no value of the sandbox mode changes that
- * here" would be untrue there; its own reason and remediation are what it owes (REQ-SANDBOX-119). A
- * verdict not yet taken states nothing. One predicate for both surfaces, so they cannot disagree
- * (REQ-SANDBOX-071); the launch dialog once used `available !== true` and did
+ * here" would be untrue there; its own reason and remediation are what it owes (REQ-SANDBOX-116). A
+ * verdict not yet taken states nothing. One predicate for every surface, so they cannot disagree
+ * (REQ-SANDBOX-071); the launch dialog, gone since PD-SHELL-019, once used `available !== true` and did
  * (`docs/archive/defects/the-launch-dialog-draws-the-no-mechanism-disclosure-where-a-mechanism-exists.md`).
  */
 export function owesNoConfinementDisclosure(verdict: ConfinementVerdict | null): boolean {

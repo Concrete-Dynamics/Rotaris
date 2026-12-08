@@ -798,7 +798,6 @@ if (want('6c')) {
     await d.useWindow('atlas-billing');
     await step('Ctrl+2', d.chord('Ctrl+2'));
     await step('New session', d.click('button', { text: 'New session' }));
-    await step('Start session', d.click('[data-testid="start-session-accept"]'));
     await step('the holding window released it', until(() => onScreenIn('atlas-billing', PROMPT), (v) => v === false, { timeoutMs: 10_000, what: 'the released run off screen' }));
     const ending = await step('the ending notice in the first window', until(() => noticeIn('other-project'), (n) => n !== null && /^Session \S+ completed$/.test(n.title ?? ''), { timeoutMs: 60_000, what: "REQ-NOTIFY-031's notice in the first window" }));
     await d.useWindow('other-project');
@@ -899,7 +898,6 @@ if (want('6d')) {
     await d.useWindow('reach-alpha');
     await step('Ctrl+2', d.chord('Ctrl+2'));
     await step('New session', d.click('button', { text: 'New session' }));
-    await step('Start session', d.click('[data-testid="start-session-accept"]'));
     await step('A released it', until(() => onScreenIn('reach-alpha', PROMPT), (v) => v === false, { timeoutMs: 10_000, what: 'the released run off screen' }));
     const ending = await step('the ending notice in B', until(() => noticeIn('reach-beta'), (n) => n !== null && /^Session \S+ completed$/.test(n.title ?? ''), { timeoutMs: 60_000, what: "REQ-NOTIFY-031's notice in window B" }));
     // A switches to the third project: the replacement route, no run active any more.
@@ -1081,10 +1079,9 @@ if (want('8')) {
     await step('the caret', until(() => d.eval(`document.activeElement?.classList.contains('composer__input') === true`), (v) => v === true, { what: 'the composer holding focus' }));
     await step('the prompt', d.type(PROMPT, { enter: true }));
     await step('the run on screen', until(() => onScreen(PROMPT), (v) => v === true, { timeoutMs: 20_000, what: 'the prompt on screen' }));
-    // "New session" from the Overview, accepted while the run holds its scripted 6 s wait: the window follows nothing now.
+    // "New session" from the Overview, pressed while the run holds its scripted 6 s wait: the window follows nothing now.
     await step('Ctrl+2', d.chord('Ctrl+2'));
     await step('New session', d.click('button', { text: 'New session' }));
-    await step('Start session', d.click('[data-testid="start-session-accept"]'));
     const released = await step('the window released it', until(() => onScreen(PROMPT), (v) => v === false, { timeoutMs: 10_000, what: 'the released run off screen' }));
     const notice = await step('the notice naming the session', until(() => d.eval(`[...document.querySelectorAll('[data-testid="notice-title"]')].map((t) => t.textContent)`), (titles) => titles.length === 1 && /^Session \S+ completed$/.test(titles[0]), { timeoutMs: 60_000, what: "REQ-NOTIFY-031's notice" }));
     const parts = await step('the notice read', d.eval(`(() => { const n = document.querySelector('[data-testid="notice"]'); return { title: n.querySelector('[data-testid="notice-title"]')?.textContent, message: n.querySelector('[data-testid="notice-message"]')?.textContent, severity: n.getAttribute('data-severity'), action: n.querySelector('.notice__action')?.textContent, member: n.querySelector('.notice__action')?.getAttribute('data-action') }; })()`));
@@ -1148,10 +1145,9 @@ if (want('9')) {
     const rows = await step('the session recorded', until(() => sessionRow(), (r) => r.length === 1, { timeoutMs: 10_000, what: 'the parked session in the store' }));
     const sid = rows[0].session_id;
     await step('Ctrl+2', d.chord('Ctrl+2'));
-    // Under load the Overview and the start-session dialog can take longer than the click's default to be actionable
-    // (a verifier saw it at load 4.58); the bound is the wait for them, not a timing claim.
+    // Under load the Overview can take longer than the click's default to be actionable
+    // (a verifier saw it at load 4.58); the bound is the wait for it, not a timing claim.
     await step('New session', d.click('button', { text: 'New session', timeoutMs: 60_000 }));
-    await step('Start session', d.click('[data-testid="start-session-accept"]', { timeoutMs: 60_000 }));
     const released = await step('the window released it', until(() => onScreen(PROMPT), (v) => v === false, { timeoutMs: 10_000, what: 'the parked run off screen' }));
     const cancel = await step('the parked run stopped from the background', d.eval(`window.rotaris.command({ kind: 'session.control', request: { op: 'cancel', sessionId: ${JSON.stringify(sid)}, args: { force: false } } })`));
     const ending = await step('the notice naming the session', until(() => readNotice(), (n) => n !== null && n.title?.startsWith(`Session ${sid} `) === true, { timeoutMs: 60_000, what: "REQ-NOTIFY-031's notice" }));

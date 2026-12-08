@@ -42,11 +42,14 @@ Part 4 of 8 of [domain 06](../06-git-worktrees-checkpoints.md), which indexes ev
 
 - **REQ-GIT-118** — The session-launch dialog SHALL offer a checkbox "Run in an isolated Git worktree" and a Branch field pre-filled with `rotaris/session/<new-session-id>`; the branch field is enabled only while isolation is on. The normal hint reads "Choose an isolated Git worktree when this task may run beside other sessions."
 
+  > **Superseded by [`PD-SHELL-019`](../../product/directives/pd-shell-019.md#pd-shell-019), 2026-12-08.** No launch dialog exists: "New session" opens nothing, and `/new worktree [branch]` holds an isolated worktree for the next message's start.
+
 - **REQ-GIT-119** — While another run is active, isolation SHALL be mandatory: the checkbox is pre-checked AND disabled (tooltip "Required while another run is active.") and the hint reads "Another run is already active, so this session gets its own Git worktree. Two runs sharing one working tree would overwrite each other's edits."
   > **Narrowed by [`PD-GIT-001`](../../product/directives/pd-git-001.md#pd-git-001), 2026-10-07.** "Another run is active" counts a run
   > that belongs to the launching window's workspace, or writes in a tree that is that workspace's folder, lies inside it
   > or contains it; a run of an unrelated project does not lock the checkbox. The dialog shows the count main asks the run
   > host, and a count that cannot be read locks it.
+  > **Narrowed by [`PD-SHELL-019`](../../product/directives/pd-shell-019.md#pd-shell-019), 2026-12-08.** With no dialog, isolation is mandatory at the start itself: `session.start` forces the worktree and its notice gives this hint (PD-GIT-001).
 
 - **REQ-GIT-120** — Whenever any run is active: launching a new session without an explicit worktree request SHALL force-create one; resuming a NON-isolated session SHALL be refused, surfaced as `This session uses the base workspace, so it cannot continue while another run is active.` A session counts as isolated when its summary carries a real branch (not the placeholder `—`).
   > **Narrowed by [`PD-GIT-001`](../../product/directives/pd-git-001.md#pd-git-001), 2026-10-07.** "Any run" is a run counted as
@@ -56,6 +59,8 @@ Part 4 of 8 of [domain 06](../06-git-worktrees-checkpoints.md), which indexes ev
 - **REQ-GIT-121** — A session launched from the desktop SHALL appear in the session list in state "starting" before the run it launched performs any work, its Branch column carrying the branch that was requested or `—` when none was requested. The Branch column SHALL then be replaced by the branch that actually exists — which may differ from the requested name by a `-2`, `-3`, … collision suffix (REQ-GIT-010) — and that replacement SHALL be visible before any agent output of that session is. The session list SHALL carry the current state and worktree branch of every active session, whether or not it is the focused one.
 
 - **REQ-GIT-158** — The session-launch dialog of REQ-GIT-118 SHALL additionally let the user attach the new session to a Git worktree that already exists, by choosing a directory through the platform's folder chooser. Choosing one SHALL be mutually exclusive with the isolation checkbox, so the two conflicting choices of REQ-GIT-021 cannot both be made and that refusal is unreachable from this surface. The chosen path SHALL be validated exactly as REQ-GIT-011 validates an attach, with that requirement's errors, before the session is created; the resulting binding records the worktree as one the session did not create, so ending the session never deletes a tree the user owns (REQ-GIT-002). The affordance's placement and labels are left to the implementation.
+
+  > **Superseded by [`PD-SHELL-019`](../../product/directives/pd-shell-019.md#pd-shell-019), 2026-12-08.** No launch dialog exists: an existing worktree is entered by the entry agent (`enter_worktree`, PD-GIT-004).
 
 - **REQ-GIT-122** — The desktop status strip's branch item SHALL show the focused session's worktree branch when set, else the workspace's checked-out branch, with an `↑<n>` ahead marker and tooltip `Branch this workspace is on: <branch>` (with `, N commit(s) ahead` appended when ahead). The session browser's filter placeholder reads `Filter by name, status, or branch…` and session rows render `<branch or —> · <state>`.
   > **Narrowed by [`PD-WORKSPACE-008`](../../product/directives/pd-workspace-008.md#pd-workspace-008), 2026-10-06.** The tooltip is a

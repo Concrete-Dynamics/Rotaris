@@ -344,7 +344,6 @@ export const RULES = Object.freeze([
     'packages/ui/src/reauth-prompt'], areas: ['run'] },
   { paths: ['packages/ui/src/ProjectSetupDialog', 'packages/ui/src/project-setup-', 'packages/ui/src/HookReviewDialog',
     'packages/ui/src/HooksSettings'], areas: ['configStartup', 'notice'] },
-  { paths: ['packages/ui/src/StartSessionDialog', 'packages/ui/src/start-session-'], areas: ['git', 'configStartup'] },
   { paths: ['packages/ui/src/ProviderDialog'], areas: ['configStartup'] },
   { paths: ['packages/ui/src/attachments'], areas: ['tools'] },
   { paths: ['packages/ui/src/requirements/'], areas: ['requirements'] },

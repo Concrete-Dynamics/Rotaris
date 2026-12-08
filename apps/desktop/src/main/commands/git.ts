@@ -9,9 +9,9 @@ import { refusal, type CommandContext, type CommandHandlers } from './context.js
  * the window's own workspace and never shells out.
  */
 export function gitCommands(
-  ctx: Pick<CommandContext, 'chooseDirectory' | 'log' | 'raiseNoticeKeyed' | 'services'>,
-): Pick<CommandHandlers, 'git.read' | 'worktree.create' | 'worktree.remove' | 'worktree.chooseAttach' | 'worktree.probePath'> {
-  const { chooseDirectory, log, raiseNoticeKeyed, services } = ctx;
+  ctx: Pick<CommandContext, 'log' | 'raiseNoticeKeyed' | 'services'>,
+): Pick<CommandHandlers, 'git.read' | 'worktree.create' | 'worktree.remove' | 'worktree.probePath'> {
+  const { log, raiseNoticeKeyed, services } = ctx;
   return {
     'git.read': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
@@ -50,17 +50,6 @@ export function gitCommands(
       }
       log(`worktree deleted by the user: ${r.path}${req.force ? ' (forced)' : ''}`);
       return { ok: true, value: { path: r.path } };
-    },
-    'worktree.chooseAttach': async (_req, { w }) => {
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before attaching a worktree' };
-      const svc = services.get(canonicalPath(w.workspace));
-      if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
-      const chosen = await chooseDirectory(w.win, { title: 'Attach to an existing worktree', properties: ['openDirectory'] });
-      if (!chosen) return { ok: true, value: { cancelled: true } };
-      // REQ-GIT-158: validated exactly as REQ-GIT-011 validates an attach, before any session exists.
-      const r = await svc.link.request({ kind: 'worktree.checkAttach', workspaceRoot: canonicalPath(w.workspace), path: chosen }, millis(60_000));
-      if (r.kind !== 'worktree.attachable') return r.kind === 'refused' ? { ok: false, code: r.code, headline: r.headline } : refusal(r, 'The worktree could not be checked');
-      return { ok: true, value: { path: r.path, branch: r.branch } };
     },
     'worktree.probePath': (req) => {
       try {

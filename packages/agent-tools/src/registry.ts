@@ -48,6 +48,11 @@ export const DECLARATIONS: Readonly<Record<PublicToolName, Declaration>> = Objec
   workflow: d(false, false, false),
   // PD-WORKSPACE-012: asks main to open another folder once the run has ended; it reads and writes no workspace file.
   switch_workspace: d(false, false, false),
+  // PD-GIT-004: ask main to create or check a worktree and to move the session at the run's end; no workspace file is read or written.
+  enter_worktree: d(false, false, false),
+  exit_worktree: d(false, false, false),
+  // PD-ORCH-025: asks main to start a separate session; what that session does is its own run's, through its own gate.
+  start_session: d(false, false, false),
 });
 
 /** REQ-TOOLS-007: the read-only class, exactly — and `advisor` (PD-TOOLS-022 clause 4), which a read-only agent keeps. */

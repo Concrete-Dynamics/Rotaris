@@ -54,7 +54,7 @@ export interface ShellState {
   /** REQ-CONFIG-286/287: the unsaved-settings guard; asked before a view switch away from Settings while dirty. */
   readonly navigationGuard: ((next: ViewId) => Promise<boolean>) | null;
   setNavigationGuard: (guard: ((next: ViewId) => Promise<boolean>) | null) => void;
-  /** REQ-SHELL-125: the accepted launch dialog's choices, held for the composer's NEXT submission and consumed by it. */
+  /** PD-SHELL-019 clause 2: `/new worktree`'s choice, held for the composer's NEXT submission and consumed by it. */
   readonly launchOptions: LaunchChoices | null;
   setLaunchOptions: (options: LaunchChoices | null) => void;
   takeLaunchOptions: () => LaunchChoices | null;
@@ -163,10 +163,12 @@ export type OverlayCloser = () => boolean;
 /** The order of resolution, fixed: REQ-CHAT-002's popup first, then REQ-SHELL-055's panel and drawers. */
 export const OVERLAY_ORDER: readonly OverlayKind[] = ['slashPopup', 'searchPanel', 'drawers'];
 
+/**
+ * PD-SHELL-019: what a new session holds for its first message. The launch dialog that also held an attach and a sandbox
+ * mode is gone: the sandbox mode is the configured one, and an existing worktree is the agent's `enter_worktree` (PD-GIT-004).
+ */
 export interface LaunchChoices {
-  readonly isolation: { readonly branch: string } | null;
-  readonly attach: { readonly path: string; readonly branch: string } | null;
-  readonly sandboxMode: 'off' | 'workspace-write' | 'read-only';
+  readonly isolation: { readonly branch: string };
 }
 
 export const useShellState = create<ShellState>((set, get) => ({

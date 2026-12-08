@@ -635,6 +635,29 @@ describe('engine/run — the run loop end to end against a real store and a scri
       void elsewhere;
     });
 
+    it('PD-GIT-004 clause 3: a session is moved into a worktree and back between runs, never while its run is active or while the workspace folder is busy', async () => {
+      const { sessions } = sessionsWith(holding());
+      const ws = join(dir, 'move');
+      const tree = join(ws, '.rotaris', 'worktrees', 'm');
+      mkdirSync(tree, { recursive: true });
+      const s1 = (sessions.start(dal, ws, 'first') as { value: SessionId }).value;
+      await new Promise((r) => setTimeout(r, 5));
+      expect(sessions.rebindWorktree(s1, binding(tree))).toMatchObject({ ok: false, error: { code: 'run-active' } });
+      expect(sessions.control({ op: 'cancel', sessionId: s1, args: {} })).toEqual({ ok: true });
+      await sessions.running(s1);
+      expect(sessions.rebindWorktree(s1, binding(tree))).toEqual({ ok: true, value: { previous: null } });
+      expect(JSON.parse(dal.getSession(s1)!.worktree!).worktree_path).toBe(tree);
+      // Back to the workspace folder is refused while another run works there, and made once it has ended.
+      const s2 = (sessions.start(dal, ws, 'second') as { value: SessionId }).value;
+      await new Promise((r) => setTimeout(r, 5));
+      expect(sessions.rebindWorktree(s1, null)).toMatchObject({ ok: false, error: { code: 'base-tree-busy' } });
+      expect(sessions.control({ op: 'cancel', sessionId: s2, args: {} })).toEqual({ ok: true });
+      await sessions.running(s2);
+      expect(sessions.rebindWorktree(s1, null)).toMatchObject({ ok: true, value: { previous: { worktree_path: tree } } });
+      expect(dal.getSession(s1)!.worktree).toBeNull();
+      await sessions.closeAll();
+    });
+
     it('REQ-GIT-120: an isolated session continues while another run is active in its workspace', async () => {
       const { sessions } = sessionsWith(holding());
       const ws = join(dir, 'iso');

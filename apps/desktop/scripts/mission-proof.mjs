@@ -775,11 +775,11 @@ const s5 = scenario('open');
   expect(existsSync(join(output, 'persona.png')), 'no persona window PNG');
   results.openOn = { windowAt6_5s: w65[0], shownAt8_5s: name85, hiddenAt9_8s: w98[0], shownAt11_5s: w115[0], stateAt11_5s: state115, contextLine: line115, firstPaintMs: paints, png: join(output, 'persona.png') };
 
-  // 5c. A new session destroys every persona window (REQ-SHELL-078): the stored session reopened, a window popped out, then New session → Start session → a prompt.
+  // 5c. A new session destroys every persona window (REQ-SHELL-078): the stored session reopened, a window popped out, then New session → a prompt (no launch dialog since PD-SHELL-019).
   const r3 = await launch('open-new-session', s5, {
     // One view step where there were two (Mission for the Pop out, then the Overview for "New session"): both stand on the Overview.
     ROTARIS_SCRIPT: 'answer', ROTARIS_CAPTURE_RESUME: 'latest', ROTARIS_CAPTURE_VIEWS: 'overview@2500',
-    ROTARIS_CAPTURE_CLICKS: '.agent-table__row .btn>>Pop out@3500;;.btn>>New session@5600;;[data-testid="start-session-accept"]@6400',
+    ROTARIS_CAPTURE_CLICKS: '.agent-table__row .btn>>Pop out@3500;;.btn>>New session@5600',
     ROTARIS_CAPTURE_TYPE: 'second session>>composer@7600',
     ROTARIS_CAPTURE_WINDOWS_AT: '4600;;9800',
     ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '60000', ROTARIS_CAPTURE_AFTER_MS: '1000',

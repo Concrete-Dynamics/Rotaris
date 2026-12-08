@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { contrastRatio, GOAL_MAX, oklchToSrgb, parseOklch, srgbToHex, THEMES, type ControlOp } from '@rotaris/contracts';
 import { err, ok, type Result } from '@rotaris/kernel';
 import { COMMANDS, slashDescription, slashName } from '../commands/registry.js';
-import { BUILT_IN_NAMES, buildCatalogue, GOAL_TOO_LONG, mirrorPalette, NO_GIT_SERVICE, NO_GOAL, NO_MODELS, NO_RUN_ACTIVE, STASH_EMPTY, TRANSCRIPT_EMPTY, unknownValueMessage, usageMessage, type CatalogueOptions } from './catalogue.js';
+import { BUILT_IN_NAMES, buildCatalogue, GOAL_TOO_LONG, NEW_SESSION_USAGE, newSessionOptionsOf, mirrorPalette, NO_GIT_SERVICE, NO_GOAL, NO_MODELS, NO_RUN_ACTIVE, STASH_EMPTY, TRANSCRIPT_EMPTY, unknownValueMessage, usageMessage, type CatalogueOptions } from './catalogue.js';
 import { blendToward, COMPOSER_GROUND, ensureContrast, slashRoleColours, slashRoleContrast, slashTokenSplit, slashTokenState } from './highlight.js';
 import { COMMAND_NOT_RUN_TITLE, defaultUnavailableReason, parseSlash, slashNameToken, slashOutcomeMessage, slashPopupShouldOpen } from './parse.js';
 import { createSlashRegistry } from './registry.js';
@@ -278,6 +278,16 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
     expect(unwired.lookup('new')!.availability(ctx)).toEqual({ ok: false, reason: '/new is not available right now.' });
     expect(unwired.lookup('worktree')!.availability(ctx)).toEqual({ ok: false, reason: NO_GIT_SERVICE });
     expect(unwired.lookup('search')!.availability(fakeContext({ rowCount: 2 }))).toEqual({ ok: false, reason: '/search is not available right now.' });
+  });
+  it('PD-SHELL-019 clause 2: /new takes no dialog; `worktree [branch]` holds an isolated worktree for the next session', async () => {
+    expect(newSessionOptionsOf('')).toEqual({});
+    expect(newSessionOptionsOf('  worktree ')).toEqual({ worktree: {} });
+    expect(newSessionOptionsOf('Worktree feature/x')).toEqual({ worktree: { branch: 'feature/x' } });
+    expect(newSessionOptionsOf('worktree a b')).toBeNull();
+    expect(newSessionOptionsOf('isolated')).toBeNull();
+    const registry = buildCatalogue(options());
+    expect(registry.lookup('new')?.argumentHint).toBe('[worktree [branch]]');
+    expect(await run(registry, 'new', 'something else', fakeContext())).toEqual({ kind: 'failed', message: NEW_SESSION_USAGE });
   });
   it('REQ-CHAT-032: /model’s exact outcomes', async () => {
     const registry = buildCatalogue(options());

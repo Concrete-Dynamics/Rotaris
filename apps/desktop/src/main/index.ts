@@ -27,7 +27,7 @@ import { join } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { millis, toIsoUtc } from '@rotaris/kernel';
-import { AUTH_RECOVERY_DIALOG_WIDTH, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
+import { AUTH_RECOVERY_DIALOG_WIDTH, defaultSessionBranch, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
 // The updater (first-release-plan.md §4.6, ADR-0054): the pure module, and the one file of it that touches Electron.
 import { createUpdater, updateCloseBox } from './updater/updater.js';
 import { createSuccessorWait } from './updater/successor.js';
@@ -61,10 +61,12 @@ import { createOnboarding } from './onboarding.js';
 import { providersCommands } from './commands/providers.js';
 import { requirementsCommands } from './commands/requirements.js';
 import { sessionCommands, confinementRefusalNotice } from './commands/session.js';
-import { startSessionRun, type SessionStartDeps } from './session-start.js';
+import { bindWorktree, startSessionRun, type SessionStartDeps } from './session-start.js';
 import { createInboundProjectChat, inboundAskRouter } from './inbound-project-chat.js';
 import { createProjectChat } from './project-chat.js';
 import { createAgentWorkspaceSwitch, type AgentWorkspaceSwitch } from './agent-workspace-switch.js';
+import { createAgentWorktree, type AgentWorktree } from './agent-worktree.js';
+import { createAgentSessions, type AgentSessions } from './agent-sessions.js';
 import { projectChatCommands } from './commands/project-chat.js';
 import { createInboundCoordinator, inboundRunEnded, inboundRunHostExited, InboundSurfaceRuns } from './inbound-runs.js';
 import { createInboundStatusReader, stoppedSession } from './inbound-status.js';
@@ -442,6 +444,10 @@ async function main(): Promise<void> {
     }
     // PD-WORKSPACE-012 clause 2: the `switch_workspace` tool's request. Main checks the folder and holds the switch for the run's end.
     if (a.kind === 'workspace.agentSwitch') return agentWorkspaceSwitch.held(a);
+    // PD-GIT-004 clause 2: `enter_worktree` / `exit_worktree`. Main makes or checks the tree and holds the move for the run's end.
+    if (a.kind === 'worktree.agentEnter' || a.kind === 'worktree.agentExit') return agentWorktree.held(a);
+    // PD-ORCH-025 clause 2: `start_session`. Main starts the separate session through the one start coordinator.
+    if (a.kind === 'session.agentStart') return agentSessions.started(a);
     if (a.kind !== 'credentials.lease') return { kind: 'refused', code: 'ask.unhandled', headline: `main does not answer ${a.kind} from the run host` };
     // REQ-PROVIDER-067: a credential within the refresh margin is renewed here, before its bearer is handed over.
     const { bearers, headers, renewable, report } = await providers.lease(a.providerIds);
@@ -541,6 +547,8 @@ async function main(): Promise<void> {
   let mainWindows!: MainWindows<BrowserWindow, PersonaWindows, TerminalWindows, ApprovalPayload, ApprovalDialogState>;
   // PD-WORKSPACE-012: built below, once the start coordinator it starts the new workspace's session through exists.
   let agentWorkspaceSwitch!: AgentWorkspaceSwitch;
+  let agentWorktree!: AgentWorktree;
+  let agentSessions!: AgentSessions;
   /**
    * ADR-0037 Tier B / REQ-CONFIG-262 with REQ-SHELL-020: which main window's Settings screen owns the run host's ONE
    * live state, and when the run host must be told it holds none (`live-state.ts` states the whole rule). Declared
@@ -631,7 +639,7 @@ async function main(): Promise<void> {
           // PD-TRACE-002 clause 3: one step of the survey, on the host where the model resolves; the root is the canonical one, as above.
           case 'survey.step': return runHost.request({ kind: 'survey.step', workspaceRoot: key, messages: a.messages }, millis(195_000));
           // Named so that a kind added to the ask union is routed or refused on purpose (R-091): main routes none of these from a workspace service.
-          case 'checkpoint.capture': case 'checkpoint.refs': case 'checkpoint.prune': case 'checkpoint.deleteNamespace': case 'improvements.command': case 'credentials.lease': case 'config.agentWrite': case 'workspace.agentSwitch':
+          case 'checkpoint.capture': case 'checkpoint.refs': case 'checkpoint.prune': case 'checkpoint.deleteNamespace': case 'improvements.command': case 'credentials.lease': case 'config.agentWrite': case 'workspace.agentSwitch': case 'worktree.agentEnter': case 'worktree.agentExit': case 'session.agentStart':
           default: return Promise.resolve({ kind: 'refused', code: 'ask.unhandled', headline: `main does not answer ${a.kind} from a workspace service` } as ProcessReply);
         }
       });
@@ -2058,7 +2066,7 @@ async function main(): Promise<void> {
     const r = await dialog.showOpenDialog(parent, opts);
     return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0]!;
   };
-  // ROTARIS_CAPTURE_DIRECTORY: the folder chooser's answer for the attach flow (REQ-GIT-158); verification only.
+  // ROTARIS_CAPTURE_DIRECTORY: the folder chooser's answer; verification only.
   const chooseDirectory = async (parent: BrowserWindow, opts: Electron.OpenDialogOptions): Promise<string | null> => {
     const forced = __ROTARIS_SEAMS__ && capturing ? process.env['ROTARIS_CAPTURE_DIRECTORY'] : undefined;
     if (forced) { log(`capture: folder chooser "${opts.title}" → ${forced}`); return forced; }
@@ -2091,8 +2099,8 @@ async function main(): Promise<void> {
     });
     return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0]!;
   };
-  // A3: REQ-GIT-118's "id the launch dialog last showed" is a field of the window record — the dialog belongs
-  // to one window, and a second window's launch dialog must not consume the first window's minted id.
+  // A3: the id `session.newId` last minted (PD-SHELL-019) is a field of the window record — a second window's
+  // `/new worktree` must not consume the first window's minted id.
   const askBox = async (parent: BrowserWindow | null, opts: Electron.MessageBoxOptions): Promise<number> => {
     if (capturing && scriptedAnswers.length > 0) {
       const answer = scriptedAnswers.shift()!;
@@ -2289,6 +2297,46 @@ async function main(): Promise<void> {
     log: (m, level) => log(m, level ?? 'info'),
   });
   runHost.onEvent((e) => { if (e.kind === 'run.result') void agentWorkspaceSwitch.runEnded(e.sessionId, e.result.execution_status).catch((cause: unknown) => log(`an agent's workspace change could not be carried out (${String(cause)})`, 'warn')); });
+
+  /*
+   * PD-GIT-004 (R-143) — the worktree moves an agent asked for (`agent-worktree.ts`). The tree is made or checked through
+   * the same `bindWorktree` the start coordinator uses, held while the run goes on, and the session is moved at its run's
+   * own terminal `run.result` by the run host, which owns the record; the session then continues with the agent's prompt.
+   */
+  const serviceOf = (root: string) => services.get(canonicalPath(root));
+  const noService = (root: string): ProcessReply => ({ kind: 'refused', code: 'workspace.none', headline: `no workspace service is running for ${root}` });
+  agentWorktree = createAgentWorktree({
+    canonicalPath,
+    bind: async (root, request) => {
+      const svc = serviceOf(root);
+      if (!svc) return { ok: false, code: 'workspace.none', headline: `no workspace service is running for ${root}` };
+      return bindWorktree(svc.link, root, request);
+    },
+    remove: async (root, path) => { const svc = serviceOf(root); return svc ? svc.link.request({ kind: 'worktree.remove', workspaceRoot: root, path, force: false }, millis(60_000)) : noService(root); },
+    rebind: (sessionId, worktree) => runHost.request({ kind: 'session.rebindWorktree', sessionId, worktree }, millis(10_000)),
+    continueSession: (sessionId, prompt) => runHost.request({ kind: 'session.prompt', sessionId, prompt }, millis(INBOUND_START_BOUND_MS)),
+    raiseNotice: (severity, headline, detail) => { raiseNotice(severity, headline, detail); },
+    log: (m, level) => log(m, level ?? 'info'),
+  });
+  runHost.onEvent((e) => { if (e.kind === 'run.result') void agentWorktree.runEnded(e.sessionId, e.result.execution_status).catch((cause: unknown) => log(`an agent's worktree move could not be carried out (${String(cause)})`, 'warn')); });
+
+  /*
+   * PD-ORCH-025 (R-143) — the separate session an agent asked for (`agent-sessions.ts`): a background start, as the project
+   * chat's, for the window holding the asking session's workspace, always in a worktree of its own.
+   */
+  agentSessions = createAgentSessions({
+    canonicalPath,
+    start: async (workspaceRoot, prompt, branch) => {
+      const view = mainWindows.ordered().find((w) => w.workspace !== '(no workspace)' && canonicalPath(w.workspace) === workspaceRoot);
+      if (view === undefined || view.workspaceId === undefined) return { ok: false, code: 'workspace.none', headline: 'No window holds this project any more' };
+      const sessionId = randomUUID();
+      const isolation = { branch: branch ?? defaultSessionBranch(sessionId) };
+      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, sessionId, isolation, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
+      return outcome.ok ? { ok: true, value: { ...(outcome.value as { sessionId: string }), branch: isolation.branch } } : outcome;
+    },
+    log: (m, level) => log(m, level ?? 'info'),
+  });
+  runHost.onEvent((e) => { if (e.kind === 'run.result') agentSessions.runEnded(e.sessionId); });
 
   /**
    * REQ-MCP-124/126 (REWORK 4, 2026-11-25): the workspace open RIGHT NOW, read SYNCHRONOUSLY. The admission reserves the

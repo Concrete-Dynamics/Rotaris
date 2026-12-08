@@ -433,7 +433,6 @@ const OVERLAYS = [
   { name: 'stash dialog', root: '[data-testid="stash-dialog"]', typed: '/pop', enter: true,
     prelude: [{ text: 'a prompt for the ui audit', enter: false }, { click: '[data-testid="composer-stash"]' }] },
   { name: 'session browser', root: '.session-browser', typed: '/sessions', enter: true },
-  { name: 'start-session dialog', root: '[data-testid="start-session-dialog"]', typed: '/new', enter: true },
   { name: 'worktree dialog', root: '[data-testid="worktree-dialog"]', typed: '/worktree', enter: true },
 ];
 /**

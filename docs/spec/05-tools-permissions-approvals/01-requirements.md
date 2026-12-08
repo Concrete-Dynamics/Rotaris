@@ -26,6 +26,10 @@ Every name in that registry additionally carries a **capability declaration**, a
 > **Extended by [`PD-WORKSPACE-012`](../../product/directives/pd-workspace-012.md#pd-workspace-012), 2026-12-03.** `switch_workspace` is the twenty-third public name: the run's entry agent asks for another
 > folder as the workspace, and the user approves every call. It declares none of the three facets.
 
+> **Extended by [`PD-GIT-004`](../../product/directives/pd-git-004.md#pd-git-004), 2026-12-08.** `enter_worktree` and `exit_worktree` are the twenty-fourth and twenty-fifth public names: the run's entry agent moves its session into a Git worktree and out of it. They declare none of the three facets.
+
+> **Extended by [`PD-ORCH-025`](../../product/directives/pd-orch-025.md#pd-orch-025), 2026-12-08.** `start_session` is the twenty-sixth public name: outside the `orchestrator` strategy the run's entry agent starts a separate session in a worktree of its own. It declares none of the three facets.
+
 **REQ-TOOLS-002** — An entry in a persona's `tools:` list is accepted only when it is one of the public tool names of REQ-TOOLS-001. Any other entry fails configuration validation, and the resulting error identifies the persona, the rejected entry, and the accepted public tool names. An entry that names a server configured for the workspace fails like any other unrecognized entry, and its error additionally says that MCP servers are granted through `mcp_servers`. A persona whose `custom_tools:` plugin registers under a name that persona also declares under `tools:` likewise fails validation, so no persona ever holds two different tools under one name.
 
 > **Narrowed by [`PD-TOOLS-022`](../../product/directives/pd-tools-022.md#pd-tools-022), 2026-11-24.** The rule governs every name but one: `advisor` is offered to an agent whether or not its
@@ -33,6 +37,10 @@ Every name in that registry additionally carries a **capability declaration**, a
 
 > **Narrowed by [`PD-WORKSPACE-012`](../../product/directives/pd-workspace-012.md#pd-workspace-012), 2026-12-03.** One name more is held without being declared: the run's entry agent holds
 > `switch_workspace` whatever its persona's `tools:` names, and no other agent holds it.
+
+> **Narrowed by [`PD-GIT-004`](../../product/directives/pd-git-004.md#pd-git-004), 2026-12-08.** Two names more are held without being declared: the run's entry agent holds `enter_worktree`, and `exit_worktree` while it works in a worktree.
+
+> **Narrowed by [`PD-ORCH-025`](../../product/directives/pd-orch-025.md#pd-orch-025), 2026-12-08.** One name more is held without being declared: outside the `orchestrator` strategy the run's entry agent holds `start_session`.
 
 **REQ-TOOLS-003** — The verification-gate capabilities of section 22 are outside the public tool surface, and so is any capability not named in REQ-TOOLS-001. No configuration makes them callable by a persona: naming one under `tools:` is rejected like any other unrecognized entry (REQ-TOOLS-002), and no persona's prompt ever lists them among its tools. They are reachable only from the run that maintains the verification gate.
 

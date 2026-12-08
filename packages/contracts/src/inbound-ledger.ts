@@ -59,6 +59,7 @@ export const INBOUND_FAMILY_LEDGER = {
   artifacts: withheld('REQ-MCP-130', NO_CAPABILITY),
   repository: withheld('REQ-MCP-130', NO_CAPABILITY),
   git: withheld('REQ-MCP-130', NO_CAPABILITY),
+  // PD-GIT-004 and PD-ORCH-025 (R-143), evaluated: no command is added; a run the surface started holds `enter_worktree`, `exit_worktree` and `start_session` like any run, under the mode, and the caller names no tree, branch or session.
   worktree: withheld('REQ-MCP-130', NO_CAPABILITY),
   checkpoints: withheld('REQ-MCP-130', NO_CAPABILITY),
   terminal: withheld('REQ-MCP-130', NO_CAPABILITY),

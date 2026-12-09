@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, statSync, type Dirent } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { globToRegExp } from '@rotaris/kernel';
@@ -78,6 +79,8 @@ export interface WalkOptions {
   readonly root: string;
   readonly rules: readonly IgnoreRule[];
   readonly base: string;
+  /** Hand each file's bytes to `onFile` (`grep`); without it only the names are read (`glob`). */
+  readonly read?: boolean;
 }
 
 /**
@@ -95,44 +98,79 @@ export function scanExcludes(rules: readonly IgnoreRule[], relPosix: string, isD
 }
 
 /**
+ * The most files the walk reads at once — their status, and for `grep` their content. The reads of one batch are in flight
+ * together and the event loop turns between batches.
+ */
+export const SEARCH_READ_BATCH = 64;
+
+/**
  * Every file that passes the filters, as workspace-relative POSIX paths, in directory order. Beneath an explicit base the
  * walk returns exactly what the whole-workspace walk returns beneath it (REQ-TOOLS-139, OQ-219): a base the root-down walk
- * would have pruned is pruned here too, so it yields nothing.
+ * would have pruned is pruned here too, so it yields nothing. With `read`, each file's bytes are read in the same batch as
+ * its status and handed over with it; a file that cannot be read meanwhile (removed, locked) is passed over.
+ *
+ * Asynchronous: every listing, status and read goes through `node:fs/promises`, `SEARCH_READ_BATCH` at a time, so the run
+ * host's event loop moves while the walk runs. The reason, kept beside it: until 2026-12-09 the walk read with `readdirSync`,
+ * `statSync` and `readFileSync`, and the run host runs every session's tools on one loop, so a `grep` with no `paths` over a
+ * Windows checkout held every session, every model stream and every request from main for 49.5 s; a session switch made
+ * meanwhile failed with "no reply to session.resume within 10000 ms"
+ * (docs/archive/defects/a-whole-workspace-grep-blocks-the-run-hosts-event-loop.md).
  */
-export function walkFiles(o: WalkOptions, onFile: (relPosix: string, abs: string) => boolean | void): void {
+export async function walkFiles(o: WalkOptions, onFile: (relPosix: string, abs: string, bytes: Buffer | null) => boolean | void): Promise<void> {
   const rootReal = realPathOf(o.root);
   const rel = (abs: string) => relative(rootReal, abs).split(sep).join('/');
   const baseReal = realPathOf(o.base);
   if (isInside(rootReal, baseReal) && scanExcludes(o.rules, rel(baseReal), true)) return;
-  const visit = (dir: string): boolean => {
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return true;
-    }
-    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+  type Found = { readonly r: string; readonly abs: string };
+  const list = (dir: string): Promise<Dirent[] | null> => readdir(dir, { withFileTypes: true }).catch(() => null);
+  // The kept files in the synchronous walk's order: a directory's entries by name, a subdirectory walked where it falls. The
+  // listings of a directory's kept subdirectories are asked for together as soon as it is listed, so the walk does not wait
+  // on one listing after another.
+  const kept = async function* (dir: string, listing: Promise<Dirent[] | null>): AsyncGenerator<Found> {
+    const entries = await listing;
+    if (entries === null) return;
+    const ordered: ({ readonly dir: string; readonly listing: Promise<Dirent[] | null> } | Found)[] = [];
+    for (const e of entries.sort((x, y) => x.name.localeCompare(y.name))) {
       const abs = join(dir, e.name);
       if (e.isSymbolicLink()) continue;
       if (IGNORE_COMPONENTS.has(e.name)) continue;
       const r = rel(abs);
       if (e.isDirectory()) {
         // The walk reached this entry through kept directories only, so its own verdict decides.
-        if (ignoredHere(o.rules, r, true)) continue;
-        if (!visit(abs)) return false;
+        if (!ignoredHere(o.rules, r, true)) ordered.push({ dir: abs, listing: list(abs) });
         continue;
       }
       if (!e.isFile()) continue;
       if (ignoredHere(o.rules, r, false)) continue;
       if (!isInside(rootReal, abs)) continue;
-      let size: number;
-      try { size = statSync(abs).size; } catch { continue; }
-      if (size > MAX_FILE_BYTES) continue;
-      if (onFile(r, abs) === false) return false;
+      ordered.push({ r, abs });
     }
+    for (const item of ordered) {
+      if ('dir' in item) yield* kept(item.dir, item.listing);
+      else yield item;
+    }
+  };
+  const load = async (f: Found): Promise<(Found & { readonly bytes: Buffer | null }) | null> => {
+    try {
+      if ((await stat(f.abs)).size > MAX_FILE_BYTES) return null;
+      return { ...f, bytes: o.read === true ? await readFile(f.abs) : null };
+    } catch {
+      return null;
+    }
+  };
+  // The files are read a batch at a time, across directories, and handed over in the walk's order.
+  const handOver = async (batch: readonly Found[]): Promise<boolean> => {
+    for (const f of await Promise.all(batch.map(load))) if (f !== null && onFile(f.r, f.abs, f.bytes) === false) return false;
     return true;
   };
-  visit(o.base);
+  let batch: Found[] = [];
+  for await (const f of kept(o.base, list(o.base))) {
+    batch.push(f);
+    if (batch.length < SEARCH_READ_BATCH) continue;
+    if (!(await handOver(batch))) return;
+    batch = [];
+  }
+  await handOver(batch);
 }
 
 function probablyBinary(bytes: Buffer): boolean {
@@ -171,8 +209,7 @@ export function grepTool(fence: FenceConfig): ToolExecutor<z.infer<typeof grepSc
       const roots = (Array.isArray(a.paths) ? a.paths : a.paths ? [a.paths] : a.path ? [a.path] : ['.']);
       const rules = loadRules(fence.workspaceRoot);
       const out: string[] = [];
-      const search = (rel: string, abs: string): boolean | undefined => {
-        const bytes = readFileSync(abs);
+      const search = (rel: string, bytes: Buffer): boolean | undefined => {
         if (probablyBinary(bytes)) return undefined;
         const lines = bytes.toString('utf8').split('\n');
         for (let i = 0; i < lines.length; i += 1) {
@@ -189,14 +226,17 @@ export function grepTool(fence: FenceConfig): ToolExecutor<z.infer<typeof grepSc
         if (!v.ok || !existsSync(v.resolved)) continue;
         const st = statSync(v.resolved);
         if (st.isDirectory()) {
-          walkFiles({ root: fence.workspaceRoot, rules, base: v.resolved }, search);
+          await walkFiles({ root: fence.workspaceRoot, rules, base: v.resolved, read: true }, (rel, _abs, bytes) => (bytes === null ? undefined : search(rel, bytes)));
         } else if (st.isFile()) {
           /*
            * A named file is searched directly, under the scan's own filters (OQ-219): only when the whole-workspace scan
            * would search it. Its parent's subtree is not walked to find it, and no case-folded comparison can take a
            * sibling that differs only in case.
            */
-          if (!scanExcludes(rules, v.rel, false) && st.size <= MAX_FILE_BYTES) search(v.rel, v.resolved);
+          if (!scanExcludes(rules, v.rel, false) && st.size <= MAX_FILE_BYTES) {
+            const bytes = await readFile(v.resolved).catch(() => null);
+            if (bytes !== null) search(v.rel, bytes);
+          }
         }
         if (out.length >= a.max_matches) break;
       }
@@ -248,7 +288,7 @@ export function globTool(fence: FenceConfig): ToolExecutor<z.infer<typeof globSc
       const baseRel = relative(rootReal, base).split(sep).join('/');
       const rules = loadRules(fence.workspaceRoot);
       const found = new Set<string>();
-      walkFiles({ root: fence.workspaceRoot, rules, base }, (rel) => {
+      await walkFiles({ root: fence.workspaceRoot, rules, base }, (rel) => {
         const underBase = baseRel === '' ? rel : rel.startsWith(`${baseRel}/`) ? rel.slice(baseRel.length + 1) : null;
         if (underBase !== null && re.test(underBase)) found.add(rel);
       });

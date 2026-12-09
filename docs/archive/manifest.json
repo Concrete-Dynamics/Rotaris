@@ -862,6 +862,7 @@
     "defects/a-trailing-newline-counts-as-a-line.md": "97fbbec76d389e843adbad36a19edf80d1f540b7637808791f59c98f0860e184",
     "defects/a-wait-choice-persists-the-override-for-the-shown-wait-alone.md": "bbdead3855ac8d197f437505473d75dd7350929cd4125839be95f569b864b131",
     "defects/a-waiting-agents-elapsed-time-is-not-shown.md": "2963b7fa4676076815155d3bd5d3898448c6abe10950850d7119b0ec9f395b45",
+    "defects/a-whole-workspace-grep-blocks-the-run-hosts-event-loop.md": "d3200f1faa82c8888efffab40eaf46fdf9452f14a9840c411711d978cad4868b",
     "defects/a-window-close-registers-a-stopped-session-by-the-status-main-last-saw.md": "185b7a41acec110fa5aca9de4e90bd7a7dd8c1b7963af5855152dd585afba6f4",
     "defects/a-window-edit-that-lands-on-the-files-own-bytes-is-applied-as-a-success.md": "8b7a62a320f93e4182715ad84f86daface24f3727ba6304fc796cfc1d157cdeb",
     "defects/a-window-no-op-refusal-names-a-line-after-the-files-last-line.md": "c23f2a26bbfebc8bfe8fa8d3be420f73825b85381c3a135165c870483a56b781",

@@ -1,10 +1,10 @@
 // @ts-nocheck — a typecheck exception (tools/typecheck-exceptions.json, R-091): its types are owed, and the list only shrinks.
 /**
  * The composer proof (Part AB): the composer's chips, its drafts, its history recall and the run header
- * (REQ-CHAT-004, -006, -007, -008, -009, -010, -014, -015, -016, -017, -038, -039, -155, -156, -158;
+ * (REQ-CHAT-004, -006, -007, -008, -009, -010, -014, -015, -016, -017, -038, -039, -155, -156, -158; PD-CHAT-018;
  * REQ-SHELL-069, REQ-SHELL-159, REQ-NOTIFY-066). ADR-0042's fifth execution.
  *
- * Seven launches against one scratch profile, plus one measurement made without a window:
+ * Eight launches against one scratch profile, plus one measurement made without a window:
  *
  *   1. draft      — a draft typed into workspace A through the composer's own change path, the divider dragged
  *                   by keyboard, then the window CLOSED by the user (REQ-SHELL-159's fourth flush point). The
@@ -27,6 +27,8 @@
  *                   `cancelling`.
  *   5. history    — three history entries pushed through the real command, then Up, Up, Down, Down over a typed
  *                   draft: the walk loads, clamps, walks back and restores the draft (REQ-CHAT-016).
+ *   5b. lines     — PD-CHAT-018: over a three-line draft Up moves the caret a line until it stands on the top line,
+ *                   and only then walks; over one logical line the field wraps, Up moves the caret a row.
  *   6. autonomous — REQ-CHAT-009/155: the confirmation raised, Cancel holding initial focus, a reflex Return
  *                   leaving the previous mode in place and the configuration file byte-identical.
  *
@@ -403,6 +405,28 @@ expect(walked[4] === 'newest entry', `the second Down did not walk newer again: 
 // REQ-CHAT-016: past the newest entry, Down restores the draft the first Up saved.
 expect(walked[5] === 'a draft in progress', `the saved draft was not restored past the newest entry: ${JSON.stringify(walked[5])}`);
 results.history = { walk: walked, entriesPushed: 3 };
+
+// ── 5b. PD-CHAT-018: Up walks only from the caret's top visual line ──
+// Workspace B, one entry pushed. A three-line draft with the caret at its end: two Ups move the caret a line each and
+// leave the text alone, the third walks and leaves the caret at the start. Then a single logical line long enough to
+// wrap, caret at its end: Up moves the caret onto the row above — the visual reading, which no line break could give.
+const readCaret = `(() => { const el = document.querySelector('.composer__input'); return el ? { value: el.value, caret: el.selectionStart } : null; })()`;
+const WRAPPED = 'wrapping words '.repeat(60).trim();
+const lines = await launch('history-lines', workspaceB, local, preferences, {
+  ROTARIS_CAPTURE_PROMPTS: 'history>>an earlier prompt@2200',
+  ROTARIS_CAPTURE_EVAL_AT: [
+    `${setComposer('one\ntwo\nthree')}@3000`, `${readCaret}@3400`, `${readCaret}@3800`, `${readCaret}@4200`,
+    `${setComposer(WRAPPED)}@4600`, `${readCaret}@5000`,
+  ].join(';;'),
+  ROTARIS_CAPTURE_KEYS: 'Up@3200;;Up@3600;;Up@4000;;Up@4800',
+  ROTARIS_CAPTURE_AFTER_MS: '5400',
+});
+const [onSecond, onFirst, recalled, wrappedUp] = [3400, 3800, 4200, 5000].map((at) => lines.evals.find((e) => e.at === at)?.value);
+expect(onSecond?.value === 'one\ntwo\nthree' && onSecond.caret >= 4 && onSecond.caret <= 7, `Up on the last line did not move the caret to the second line: ${JSON.stringify(onSecond)}`);
+expect(onFirst?.value === 'one\ntwo\nthree' && onFirst.caret <= 3, `Up on the second line did not move the caret to the first: ${JSON.stringify(onFirst)}`);
+expect(recalled?.value === 'an earlier prompt' && recalled.caret === 0, `Up on the first line did not walk, caret at the start: ${JSON.stringify(recalled)}`);
+expect(wrappedUp?.value === WRAPPED && wrappedUp.caret < WRAPPED.length, `Up on a wrapped line's last row walked instead of moving the caret: ${JSON.stringify(wrappedUp)}`);
+results.historyLines = { onSecond, onFirst, recalled, wrappedUp: { caret: wrappedUp?.caret, length: WRAPPED.length } };
 
 // ── 6. REQ-CHAT-009 / REQ-CHAT-155: the autonomous confirmation, declined by a reflex Return ──
 // PD-CHAT-001: the presets live in the mode chip's popover now — open it, then choose autonomous from the menu.

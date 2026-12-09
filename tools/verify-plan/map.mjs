@@ -311,7 +311,7 @@ export const RULES = Object.freeze([
     review: 'shared visual language — name the surface proofs the tokens reach' },
   { paths: ['packages/ui/src/transcript/'], areas: ['transcript'] },
   { paths: ['packages/ui/src/RowProof', 'packages/ui/src/rows.test'], areas: ['transcript'] },
-  { paths: ['packages/ui/src/composer', 'packages/ui/src/RunHeader'], areas: ['composer'] },
+  { paths: ['packages/ui/src/composer', 'packages/ui/src/caret-lines', 'packages/ui/src/RunHeader'], areas: ['composer'] },
   { paths: ['packages/ui/src/slash/'], areas: ['composer'] },
   { paths: ['packages/ui/src/commands/'], areas: ['palette'] },
   { paths: ['packages/ui/src/Notice', 'packages/ui/src/Acknowledgements', 'packages/ui/src/acknowledgements'],

@@ -4,7 +4,7 @@ import { PRESENTATION_STATUSES } from '@rotaris/contracts';
 import {
   CANCELLING_REFUSAL, CHIPS_DISABLED_STATES, CHIPS_ENABLED_STATES, clampComposerHeight, composerAfterSubmission, composerChipReason, draftErrorAfterWrite, composerPlaceholderFor, composerReclaimsFocus,
   COMPOSER_DEFAULT_HEIGHT, COMPOSER_MIN_HEIGHT, COMPOSER_PLACEHOLDERS, COMPOSER_WIDGET_MIN_HEIGHT, DRAFT_PUBLISH_MS, liveReasoningOptions, reasoningChoices,
-  DRAFT_WRITE_MS, formatDuration, historyDown, historyUp, modelCallStartedAt, modelChipLabel, MODELS_LOADING_LABEL, pausePendingAfter,
+  DRAFT_WRITE_MS, formatDuration, historyDown, historyKeyApplies, historyUp, logicalCaretLines, modelCallStartedAt, modelChipLabel, MODELS_LOADING_LABEL, pausePendingAfter,
   PROJECT_SETUP_REFUSAL, reasoningChipLabel, runControlReason, runHeaderControlReason, RUN_STATE_LABELS, runStateOf, runTimingLabel,
   runTimingSeconds, sendRefusal, statusStripModeItem, statusStripSandboxItem, STRIP_BACKGROUND_MIN_WIDTH, STRIP_NAMES, STRIP_PATH_MIN_WIDTH, stripCircuitBreakerArmed, stripCostText, stripItems, stripModelItem, stripWidthBand,
   stripTokensText, TRANSCRIPT_MIN_HEIGHT, type HistoryWalk, type StripFacts, type StripItem,
@@ -423,6 +423,38 @@ describe('composer — REQ-CHAT-016/017: shell history recall', () => {
   it('does nothing with an empty history, and Down does nothing while not walking', () => {
     expect(historyUp(null, [], 'typed')).toEqual({ walk: null, text: 'typed', moved: false });
     expect(historyDown(null, history, 'typed')).toEqual({ walk: null, text: 'typed', moved: false });
+  });
+});
+
+describe('composer — PD-CHAT-018: Up and Down reach the history only from the edge lines', () => {
+  const text = 'one\ntwo\nthree';
+  it('Up walks from the first line and Down from the last; a middle line keeps both keys the field\'s', () => {
+    const atStart = logicalCaretLines(text, 2, 2);
+    expect(historyKeyApplies('ArrowUp', atStart)).toBe(true);
+    expect(historyKeyApplies('ArrowDown', atStart)).toBe(false);
+    const middle = logicalCaretLines(text, 5, 5);
+    expect(historyKeyApplies('ArrowUp', middle)).toBe(false);
+    expect(historyKeyApplies('ArrowDown', middle)).toBe(false);
+    const atEnd = logicalCaretLines(text, text.length, text.length);
+    expect(historyKeyApplies('ArrowUp', atEnd)).toBe(false);
+    expect(historyKeyApplies('ArrowDown', atEnd)).toBe(true);
+  });
+  it('a caret just after a line break stands on the next line, one just before it on the line above', () => {
+    expect(logicalCaretLines(text, 3, 3)).toEqual({ collapsed: true, first: true, last: false });
+    expect(logicalCaretLines(text, 4, 4)).toEqual({ collapsed: true, first: false, last: false });
+  });
+  it('one line is both the first and the last, and an empty composer walks both ways', () => {
+    expect(logicalCaretLines('typed', 3, 3)).toEqual({ collapsed: true, first: true, last: true });
+    expect(logicalCaretLines('', 0, 0)).toEqual({ collapsed: true, first: true, last: true });
+  });
+  it('a selection keeps both keys the field\'s, even on one line', () => {
+    const selected = logicalCaretLines('typed', 0, 5);
+    expect(historyKeyApplies('ArrowUp', selected)).toBe(false);
+    expect(historyKeyApplies('ArrowDown', selected)).toBe(false);
+  });
+  it('the visual reading narrows the logical one: a wrapped first line\'s lower row is not the top', () => {
+    expect(historyKeyApplies('ArrowUp', { collapsed: true, first: false, last: true })).toBe(false);
+    expect(historyKeyApplies('ArrowDown', { collapsed: true, first: false, last: true })).toBe(true);
   });
 });
 

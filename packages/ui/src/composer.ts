@@ -480,7 +480,7 @@ export function clampComposerHeight(height: number, containerHeight: number, div
 }
 
 /**
- * REQ-CHAT-016's shell-style recall as a value. `null` is "not walking"; the first Up saves the composer's
+ * REQ-CHAT-016's shell-style recall as a value (where the keys reach it: `historyKeyApplies`, PD-CHAT-018). `null` is "not walking"; the first Up saves the composer's
  * current text and loads the newest entry, further Ups walk older and clamp at the oldest, Down walks newer
  * and past the newest restores the saved draft and ends the walk. Any other keypress resets it, which the
  * caller does by discarding the walk — there is no arm here for it, because "reset" is the absence of state.
@@ -505,6 +505,36 @@ export function historyDown(walk: HistoryWalk | null, history: readonly string[]
   if (walk.index === 0) return { walk: null, text: walk.saved, moved: true };
   const index = Math.min(walk.index - 1, Math.max(0, history.length - 1));
   return { walk: { ...walk, index }, text: history[index] ?? walk.saved, moved: true };
+}
+
+/**
+ * PD-CHAT-018: where the caret stands among the composer's lines. `first` and `last` are VISUAL lines — a logical
+ * line the field wraps is several — and both hold for a caret in a one-line text. `collapsed` is false while a
+ * selection spans characters. The DOM reading is `caretLines` (`caret-lines.ts`); this is the value it produces.
+ */
+export interface CaretLines {
+  readonly collapsed: boolean;
+  readonly first: boolean;
+  readonly last: boolean;
+}
+/**
+ * PD-CHAT-018: Up walks the history only from the top visual line, Down only from the bottom one; anywhere else
+ * the key is the field's own and moves the caret a line. A selection keeps both keys the field's.
+ */
+export function historyKeyApplies(key: 'ArrowUp' | 'ArrowDown', caret: CaretLines): boolean {
+  if (!caret.collapsed) return false;
+  return key === 'ArrowUp' ? caret.first : caret.last;
+}
+/**
+ * PD-CHAT-018's logical bound, readable without layout: the caret is on the first visual line only if no line break
+ * precedes it, and on the last only if none follows it. `caretLines` narrows these by the field's wrapping.
+ */
+export function logicalCaretLines(text: string, selectionStart: number, selectionEnd: number): CaretLines {
+  return {
+    collapsed: selectionStart === selectionEnd,
+    first: !text.slice(0, selectionStart).includes('\n'),
+    last: !text.slice(selectionEnd).includes('\n'),
+  };
 }
 
 /**

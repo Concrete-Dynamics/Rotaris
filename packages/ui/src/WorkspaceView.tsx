@@ -1,12 +1,13 @@
 import { DictationControl, type DictationHost } from './DictationControl.js';
 import { insertTranscript } from './dictation.js';
+import { caretLines } from './caret-lines.js'; // PD-CHAT-018
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { DELEGATION_STRATEGY_NAMES, isBusy, PERMISSION_PRESETS, type DelegationStrategyName, type MoneyStop, resolveTheme, RUN_AGENT_ID, THEME_NAMES, type AgentRecord, type ControlOp, type ImageAttachment, type ImageAttachmentInput, PROJECT_SETUP_SEND_REASON, PROJECT_SETUP_SUBMIT_DETAIL, PROJECT_SETUP_SUBMIT_HEADLINE, type InitializationStateView, type Notice, type PermissionPreset, type PlanDecision, type QuestionAnswers, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
 import { projectSidebarSection } from './settings/project-init.js'; // Part AS
 import { err, ok } from '@rotaris/kernel';
 import {
   clampComposerHeight, composerAfterSubmission, composerChipReason, composerPlaceholderFor, composerReclaimsFocus, COMPOSER_DEFAULT_HEIGHT, COMPOSER_MIN_HEIGHT,
-  draftErrorAfterWrite, DRAFT_PUBLISH_MS, DRAFT_WRITE_MS, formatDuration, historyDown, historyUp, modelCallStartedAt, modelChipLabel,
+  draftErrorAfterWrite, DRAFT_PUBLISH_MS, DRAFT_WRITE_MS, formatDuration, historyDown, historyKeyApplies, historyUp, modelCallStartedAt, modelChipLabel,
   pausePendingAfter, REASONING_LABELS, reasoningChoices, runStateOf, sendRefusal,
   type DraftWriteOutcome, type HistoryWalk, type PauseScope, type RunState,
 } from './composer.js';
@@ -865,11 +866,12 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
    * composed the text no longer equals what was loaded, so `adoptDraft`'s branch cannot fire twice on one load.
    */
   const [loadedIntoEmpty, setLoadedIntoEmpty] = useState<string | null>(null);
-  const caretToEnd = useCallback(() => {
+  const placeCaret = useCallback((at: 'start' | 'end') => {
     const el = area.current;
     if (!el) return;
-    requestAnimationFrame(() => { const end = el.value.length; el.focus(); el.setSelectionRange(end, end); });
+    requestAnimationFrame(() => { const pos = at === 'start' ? 0 : el.value.length; el.focus(); el.setSelectionRange(pos, pos); });
   }, []);
+  const caretToEnd = useCallback(() => placeCaret('end'), [placeCaret]);
 
   /**
    * REQ-CHAT-014 and REQ-SHELL-159: 200 ms to application state, 400 ms to the preference store, both measured
@@ -1219,7 +1221,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
    * REQ-CHAT-001: Enter submits, Shift+Enter inserts a newline.
    * REQ-CHAT-016: Up and Down walk the history; **every other keypress resets the walk**, which is why the reset
    * is the last statement here rather than an arm of its own — a key that is not Up or Down has already ended it,
-   * whatever else it does. Every recall places the caret at the end of the text.
+   * whatever else it does. PD-CHAT-018 narrows where Up and Down reach the walk, and where a recall leaves the caret.
    */
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     /*
@@ -1238,14 +1240,22 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
       if (e.key === 'Enter' && !e.shiftKey && row) { e.preventDefault(); activate(row); return; }
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); return; }
+    /*
+     * PD-CHAT-018: Up walks only from the caret's top visual line and Down only from its bottom one; anywhere else the
+     * key moves the caret a line and the walk stays where it is. An Up recall puts the caret at the start of the text,
+     * so the next Up walks on; a Down recall puts it at the end, so the next Down does.
+     */
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      const step = e.key === 'ArrowUp' ? historyUp(walk, history, text) : historyDown(walk, history, text);
-      if (step.moved) {
-        e.preventDefault();
-        setWalk(step.walk);
-        setText(step.text);
-        noteKeystroke();
-        caretToEnd();
+      if (!e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && historyKeyApplies(e.key, caretLines(e.currentTarget))) {
+        const up = e.key === 'ArrowUp';
+        const step = up ? historyUp(walk, history, text) : historyDown(walk, history, text);
+        if (step.moved) {
+          e.preventDefault();
+          setWalk(step.walk);
+          setText(step.text);
+          noteKeystroke();
+          placeCaret(up ? 'start' : 'end');
+        }
       }
       return;
     }

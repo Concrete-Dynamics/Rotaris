@@ -35,8 +35,9 @@ retried by the dispatch layer. Reproducing the switch in a cloud container with 
 
 `walkFiles` is asynchronous: each listing, status and read goes through `node:fs/promises`, the files read
 `SEARCH_READ_BATCH` (64) at a time across directories and handed over in the order the synchronous walk gave, and a
-directory's subdirectory listings asked for together. `grep` has each file's bytes read in the walk's batch; a named file is
-read with `readFile`. What the tools return is unchanged: the same pruning, the same order, the same `max_matches` stop.
+directory's subdirectory listings asked for together. `grep` has each file's bytes read in the walk's batch, and a named file
+the same way, through one open handle whose own size is checked against the 2 MiB bound (`readSearchable`), so a file
+swapped or grown between the check and the read is never read past it. What the tools return is unchanged: the same pruning, the same order, the same `max_matches` stop.
 Pinned by `packages/agent-tools/src/tools/search-walk.test.ts`: a whole-workspace `grep` and `glob` over 600 files let the event
 loop turn while they run (0 turns before the repair, red), at most one batch of reads is in flight, the matches come in
 directory order with `node_modules` and a gitignored directory unread, and `max_matches` stops in that order.

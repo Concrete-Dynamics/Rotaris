@@ -20,9 +20,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     reads.maxInFlight = Math.max(reads.maxInFlight, reads.inFlight);
     try { return await f(...args); } finally { reads.inFlight -= 1; }
   }) as F;
-  const readFile = counted(actual.readFile);
+  const open = counted(actual.open);
   const stat = counted(actual.stat);
-  return { ...actual, readFile, stat, default: { ...actual, readFile, stat } };
+  return { ...actual, open, stat, default: { ...actual, open, stat } };
 });
 
 const { SEARCH_READ_BATCH, globTool, grepTool } = await import('./search.js');

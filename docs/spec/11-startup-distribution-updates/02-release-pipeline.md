@@ -6,6 +6,10 @@ Part 2 of 10 of [domain 11](../11-startup-distribution-updates.md), which indexe
 
 **REQ-STARTUP-027** — A release SHALL be triggered only by pushing a tag of the exact grammar `v<major>.<minor>.<patch>`, optionally followed by a PEP 440 prerelease suffix `a<N>`, `b<N>`, or `rc<N>` (e.g. `v1.2.3`, `v1.2.3rc1`). Refs that do not match this grammar — `vlatest`, `v1.2.3dev1`, `1.2.3`, `v1.2`, `v1.2.3-rc1`, and branch refs among them — SHALL NOT trigger a release; when a candidate string is validated, the rejection message SHALL name the offending tag and describe the expected shape.
 
+> **Superseded by [`PD-STARTUP-015`](../../product/directives/pd-startup-015.md#pd-startup-015), 2026-12-09.** A release
+> is started by a dispatch of the release workflow on `main` naming the tag, never by a pushed tag; the grammar and the
+> refusal message above still decide which tags may be named. The text above is kept as the behavioural target it was.
+
 **REQ-STARTUP-028** — Before any build, a guard SHALL verify that the tag version equals every product version the build declares (REQ-STARTUP-158). On mismatch it SHALL fail (exit code 1, stopping all platform builds) with a message that names the tag version, every declared version that differs from it, and the location of each place a version is declared, and instructs that the product releases one version and that every such place must be bumped to the tag. The same pre-build guard stage SHALL additionally enforce the package-pin agreement of REQ-STARTUP-059 and SHALL fail the same way — one stage, one exit code, all platform builds stopped — so that no platform is ever built from a release whose pins disagree.
 
 **REQ-STARTUP-029** — Release-channel classification SHALL map plain `X.Y.Z` to `stable` and any `aN`/`bN`/`rcN` suffix to `prerelease`; an invalid version string SHALL be an error stating it is not a supported product version.
@@ -50,6 +54,10 @@ A release published without a signature this build can verify SHALL NOT be insta
 
 **REQ-STARTUP-034** — The published release SHALL be named `Rotaris <version>` and flagged prerelease when the channel is `prerelease`.
 
+> **Narrowed by [`PD-STARTUP-015`](../../product/directives/pd-startup-015.md#pd-startup-015), 2026-12-09.** Published,
+> a `prerelease`-channel release is flagged only once a `stable` release is published; until then it is published
+> unflagged and marked latest. The draft and the name are as written.
+
 **REQ-STARTUP-035** — The release body SHALL contain the following elements, each individually checkable, in this order: (1) the heading `## Rotaris {v}`; (2) a line stating the release was built from tag `v{v}`, containing that tag string literally; (3) a table with exactly one row per published asset except `SHA256SUMS.txt` and the signature published over it (REQ-STARTUP-032), each row carrying that asset's filename and its SHA-256 hex digest, the digest being the same value that release's `SHA256SUMS.txt` lists for the same filename (REQ-STARTUP-032); (4) present if and only if at least one platform of REQ-STARTUP-030 contributed no asset, a blockquote reading `**Not built in this release: <platform labels>.** Those builds failed; the artifacts above are unaffected. Use the previous release for the missing platforms.`; (5) a verification hint naming the command `sha256sum -c SHA256SUMS.txt` for macOS and Linux and, for Windows, the command `certutil -hashfile <filename> SHA256` — chosen because it is present on every supported Windows installation and needs nothing installed — together with a statement that the hexadecimal digest the Windows command prints is compared, ignoring case and ignoring any spacing the command inserts, against the line of `SHA256SUMS.txt` carrying that filename; (6) a caveat stating that the binaries carry no code signature, naming both SmartScreen and Gatekeeper, and stating that the checksum manifest published with the release is signed and that the product verifies that signature before it installs an update (REQ-STARTUP-167), so a reader does not take the absence of a code signature to mean the update path establishes nothing about who published the release; (7) a `## Changes` section whose content is the changelog of REQ-STARTUP-033.
 
 > **Narrowed by [`PD-STARTUP-001`](../../product/directives/pd-startup-001.md#pd-startup-001), 2026-09-25.** Element (4) is not
@@ -82,3 +90,7 @@ Behaviors owned outside the product SHALL NOT be release gates and SHALL NOT be 
 > unchanged.
 
 > **Narrowed by [`PD-STARTUP-013`](../../product/directives/pd-startup-013.md#pd-startup-013), 2026-11-17.** The gate exercises `linux-x86_64` as well, once ADR-0066's AC-1 to AC-4 are recorded as held.
+
+> **Narrowed by [`PD-STARTUP-015`](../../product/directives/pd-startup-015.md#pd-startup-015), 2026-12-09.** A release the
+> owner asks for runs to publication once every member decided inside the pipeline has passed; the gate machine's launch
+> check is run when the owner asks for it and is no precondition of publication. The set itself is unchanged.

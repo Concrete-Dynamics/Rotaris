@@ -47,13 +47,18 @@ export function flagUsage(env) {
 }
 
 /**
- * A build for a release tag, as GitHub Actions states one: the release path, where the flag has no standing. Only
- * GitHub's variables are read, because §4.2's workflow is the one release route; a release built any other way is not
- * recognised here (ADR-0054).
+ * A build on the release path, as GitHub Actions states one, where the flag has no standing: a build for a tag, or any
+ * build of the release workflow itself, which since PD-STARTUP-015 is dispatched on `main` and creates its tag only after
+ * signing. Only GitHub's variables are read, because §4.2's workflow is the one release route; a release built any other
+ * way is not recognised here (ADR-0054).
  * @param {NodeJS.ProcessEnv} env
  */
 function tagBuild(env) {
-  return env['GITHUB_REF_TYPE'] === 'tag' || /^refs\/tags\//.test(env['GITHUB_REF'] ?? '');
+  return (
+    env['GITHUB_REF_TYPE'] === 'tag' ||
+    /^refs\/tags\//.test(env['GITHUB_REF'] ?? '') ||
+    /\/\.github\/workflows\/release\.yml@/.test(env['GITHUB_WORKFLOW_REF'] ?? '')
+  );
 }
 
 /**

@@ -1,40 +1,59 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `pnpm release:owner <command> <tag>` — the owner's two acts on a tag's release, taken from a terminal instead of the
- * GitHub web interface (R-142). Both are the owner's (first-release-plan.md §6): no agent runs either unasked.
+ * `pnpm release:owner <command> <tag>` — a release, started and followed from a terminal (R-142, R-145,
+ * PD-STARTUP-015). The release runs on GitHub's runners; this file only dispatches it and reads it back, so it works
+ * wherever `gh api` reaches the repository: the owner's machine and an agent's cloud container alike.
  *
- *   approve <tag> [--wait]   approves the `release` environment's deployment of the tag's Release run, which lets the
- *                            `sign` job read the signing key (§6 step 3: the owner is its required reviewer). The run
- *                            reaches that gate only once both platforms have built; `--wait` polls until it does.
- *   publish <tag>            makes the tag's draft public, passing the channel's prerelease flag both ways
- *                            (REQ-STARTUP-034), and reads the release back: `release-state … published`'s check. Taken
- *                            once §5's gate has passed on the gate machine (O-6).
+ *   cut <tag> [--publish] [--wait]   checks that `main` declares the tag's version and carries its key-record row and that
+ *                                    the tag does not exist yet, then dispatches `release.yml` on `main` with the tag
+ *                                    (and `publish`). The workflow guards, builds, signs, creates the tag at the commit
+ *                                    it built, drafts the release and, with `--publish`, publishes it. `--wait` follows
+ *                                    the run to its end.
+ *   watch <tag>                      follows the newest Release run for the tag to its end: exit 0 when every stage
+ *                                    passed, 1 naming the failed jobs.
+ *   publish <tag> [--wait]           dispatches `release-publish.yml`, which publishes the tag's draft.
+ *   publish-draft <tag>              the act `release-publish.yml` runs: makes the draft public, passing the prerelease
+ *                                    flag both ways (REQ-STARTUP-034, as PD-STARTUP-015 sets it: see `publishedFlag`),
+ *                                    and reads the release back. It needs a token that may edit releases (the
+ *                                    workflow's `contents: write`).
  *
- * The network is reached only through `gh`, authenticated as the owner: GitHub decides whether that account may
- * approve (it must be a required reviewer, and "Prevent self-review" bars the account that pushed the tag). Exit codes
- * are the pipeline's (REQ-STARTUP-149): 0 done, 1 a handled refusal (every line `error: …`), 2 a usage error.
+ * Starting and publishing are the owner's acts (first-release-plan.md §6): an agent runs `cut` and `publish` on the
+ * owner's ask alone. Exit codes are the pipeline's (REQ-STARTUP-149): 0 done, 1 a handled refusal (every line
+ * `error: …`), 2 a usage error.
  */
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseReleaseTag } from '../release-naming/src/index.ts';
+import { parseReleaseTag, tryParseReleaseVersion } from '../release-naming/src/index.ts';
 import { releaseMetadata, releaseStateProblems } from '../release-pipeline/body.mjs';
+import { checkKeyRecordShape } from '../release-pipeline/signing.mjs';
 
-/** The environment `release.yml`'s `sign` job names; its protection rules are the owner's. */
-export const RELEASE_ENVIRONMENT = 'release';
 export const RELEASE_WORKFLOW = 'release.yml';
-/** How often `--wait` looks again, and for how long: the builds' own timeouts (20 + 90 minutes) and some slack. */
+export const PUBLISH_WORKFLOW = 'release-publish.yml';
+/** The branch every release is cut from; the `release` environment admits deployments from it alone. */
+export const RELEASE_BRANCH = 'main';
+/** How often a wait looks again, and for how long: the builds' own timeouts (20 + 90 minutes) and some slack. */
 export const POLL_INTERVAL_MS = 30_000;
 export const WAIT_LIMIT_MS = 3 * 60 * 60 * 1000;
+/** How long a dispatched run may take to appear in the run list, looked for every few seconds. */
+export const FIND_INTERVAL_MS = 5_000;
+export const FIND_LIMIT_MS = 2 * 60 * 1000;
 
-const USAGE = 'usage: pnpm release:owner approve <tag> [--wait] | publish <tag>';
+const REPO = 'repos/{owner}/{repo}';
+const USAGE = 'usage: pnpm release:owner cut <tag> [--publish] [--wait] | watch <tag> | publish <tag> [--wait] | publish-draft <tag>';
+
+/** The run names the two workflows give themselves (`run-name:`), which is how a dispatched run is found again. */
+export const releaseRunName = (/** @type {string} */ tag) => `Release ${tag}`;
+export const publishRunName = (/** @type {string} */ tag) => `Publish ${tag}`;
 
 class Usage extends Error {}
 class Refusal extends Error {}
 
 /** @typedef {{ status: number, stdout: string, stderr: string }} GhResult */
 /** @typedef {(args: readonly string[]) => GhResult} Gh */
+/** @typedef {{ id: number, status: string, conclusion: string | null, url: string }} Run */
+/** @typedef {{ gh: Gh, sleep: (ms: number) => void, now: () => number, out: (line: string) => void }} Io */
 
 /** @type {Gh} */
 function ghOnPath(args) {
@@ -48,8 +67,15 @@ function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+/** @param {Gh} gh @param {readonly string[]} args @returns {GhResult} */
+function ghChecked(gh, args) {
+  const r = gh(args);
+  if (r.status !== 0) throw new Refusal(`gh ${args.slice(0, 2).join(' ')} failed: ${r.stderr.trim() || `exit ${r.status}`}`);
+  return r;
+}
+
 /** One `gh` call whose output is JSON; a failed call is a refusal naming the command. */
-/** @param {Gh} gh @param {readonly string[]} args @returns {unknown} */
+/** @param {Gh} gh @param {readonly string[]} args @returns {any} */
 function ghJson(gh, args) {
   const r = ghChecked(gh, args);
   try {
@@ -59,43 +85,122 @@ function ghJson(gh, args) {
   }
 }
 
-/** @param {Gh} gh @param {readonly string[]} args @returns {GhResult} */
-function ghChecked(gh, args) {
-  const r = gh(args);
-  if (r.status !== 0) throw new Refusal(`gh ${args.slice(0, 2).join(' ')} failed: ${r.stderr.trim() || `exit ${r.status}`}`);
-  return r;
+/** A file of `main`, read through the contents API (base64, as GitHub answers it). */
+/** @param {Gh} gh @param {string} path @returns {any} */
+function jsonOnMain(gh, path) {
+  const body = ghJson(gh, ['api', `${REPO}/contents/${path}?ref=${RELEASE_BRANCH}`]);
+  const text = Buffer.from(String(body?.content ?? ''), 'base64').toString('utf8');
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Refusal(`${path} on ${RELEASE_BRANCH} is not JSON`);
+  }
 }
 
 /**
- * The newest Release run a push of `tag` started, or null. `gh run list` lists newest first; a tag push's run carries
- * the tag's name as its head branch.
- * @param {unknown} runs @param {string} tag
- * @returns {{ databaseId: number, status: string, url: string } | null}
+ * Why `main` cannot be released as `meta`, one sentence each; none when it can. Read before the dispatch so a release
+ * that the guard would stop is refused here, in seconds, rather than on a runner.
+ * @param {{ tag: string, version: string }} meta
+ * @param {{ declared: unknown, keyRecord: unknown, refs: unknown }} remote
+ * @returns {string[]}
  */
-export function releaseRunFor(runs, tag) {
+export function cutProblems(meta, { declared, keyRecord, refs }) {
+  const problems = [];
+  if (declared !== meta.version) {
+    problems.push(`${RELEASE_BRANCH} declares version ${String(declared)} in apps/desktop/package.json, not ${meta.version}: land the version and the key-record row first (cut-release step 1)`);
+  }
+  const shape = checkKeyRecordShape(keyRecord, 'tools/release-pipeline/key-record.json');
+  if ('problems' in shape) problems.push(...shape.problems);
+  else if (!shape.record.releases.some((r) => r.version === meta.version)) {
+    problems.push(`tools/release-pipeline/key-record.json on ${RELEASE_BRANCH} has no row for ${meta.version}: append the row \`pnpm release:pipeline keys\` prints (cut-release step 1)`);
+  }
+  const taken = Array.isArray(refs) && refs.some((r) => r?.ref === `refs/tags/${meta.tag}`);
+  if (taken) problems.push(`the tag ${meta.tag} already exists, and a pushed tag is never moved: take the next version`);
+  return problems;
+}
+
+/**
+ * The run a dispatch started, from the run list, or null: the newest run named `name` created no earlier than the
+ * dispatch (less a minute of clock skew).
+ * @param {unknown} body the body of `GET …/actions/workflows/<file>/runs`
+ * @param {string} name @param {number} since epoch milliseconds
+ * @returns {Run | null}
+ */
+export function dispatchedRun(body, name, since) {
+  const runs = /** @type {any} */ (body)?.workflow_runs;
   if (!Array.isArray(runs)) return null;
-  const run = runs.find((r) => r && typeof r === 'object' && r.headBranch === tag && r.event === 'push');
-  return run ? { databaseId: Number(run.databaseId), status: String(run.status), url: String(run.url) } : null;
+  const run = runs.find((r) => r?.display_title === name && Date.parse(String(r.created_at)) >= since - 60_000);
+  return run ? toRun(run) : null;
+}
+
+/** The newest run named `name`, whenever it started, or null. */
+/** @param {unknown} body @param {string} name @returns {Run | null} */
+export function newestRun(body, name) {
+  const runs = /** @type {any} */ (body)?.workflow_runs;
+  if (!Array.isArray(runs)) return null;
+  const run = runs.find((r) => r?.display_title === name);
+  return run ? toRun(run) : null;
+}
+
+/** @param {any} r @returns {Run} */
+function toRun(r) {
+  return { id: Number(r.id), status: String(r.status), conclusion: r.conclusion == null ? null : String(r.conclusion), url: String(r.html_url) };
+}
+
+/** @param {string} workflow */
+const runsOf = (workflow) => ['api', `${REPO}/actions/workflows/${workflow}/runs?event=workflow_dispatch&branch=${RELEASE_BRANCH}&per_page=30`];
+
+/**
+ * Dispatches `workflow` on `main` and finds the run it started. GitHub answers the run's id directly when asked
+ * (`return_run_details`); where it answers 204 the run is found in the list by its name.
+ * @param {Io} io @param {string} workflow @param {Record<string, string>} inputs @param {string} name
+ * @returns {Run}
+ */
+function dispatch({ gh, sleep, now }, workflow, inputs, name) {
+  const since = now();
+  const fields = Object.entries(inputs).flatMap(([k, v]) => ['-f', `inputs[${k}]=${v}`]);
+  const r = ghChecked(gh, ['api', '--method', 'POST', `${REPO}/actions/workflows/${workflow}/dispatches`, '-f', `ref=${RELEASE_BRANCH}`, ...fields, '-F', 'return_run_details=true']);
+  let answered = null;
+  try {
+    answered = r.stdout.trim() ? JSON.parse(r.stdout) : null;
+  } catch {
+    answered = null;
+  }
+  if (answered && Number.isInteger(answered.workflow_run_id)) {
+    return toRun(ghJson(gh, ['api', `${REPO}/actions/runs/${answered.workflow_run_id}`]));
+  }
+  const deadline = since + FIND_LIMIT_MS;
+  for (;;) {
+    const run = dispatchedRun(ghJson(gh, runsOf(workflow)), name, since);
+    if (run) return run;
+    if (now() >= deadline) throw new Refusal(`${workflow} was dispatched, but no run named "${name}" appeared within ${FIND_LIMIT_MS / 1000} s`);
+    sleep(FIND_INTERVAL_MS);
+  }
 }
 
 /**
- * The `release` environment's pending deployment this account may approve, or the sentence saying why there is none.
- * @param {unknown} pending the body of `GET …/actions/runs/{id}/pending_deployments`
- * @returns {{ environmentId: number } | { problem: string }}
+ * Follows `run` until it completes. A success is exit 0; anything else is a refusal naming the jobs that did not pass.
+ * @param {Io} io @param {Run} run @param {string} label
  */
-export function approvalTarget(pending) {
-  const rows = Array.isArray(pending) ? pending : [];
-  const row = rows.find((p) => p?.environment?.name === RELEASE_ENVIRONMENT);
-  if (!row) {
-    const names = rows.map((p) => String(p?.environment?.name)).join(', ');
-    return { problem: `the run waits on no "${RELEASE_ENVIRONMENT}" deployment${names ? ` (it waits on: ${names})` : ''}` };
+function follow({ gh, sleep, now, out }, run, label) {
+  const deadline = now() + WAIT_LIMIT_MS;
+  let current = run;
+  // One line per status the run passes through, so a background wait's output stays short.
+  let reported = '';
+  while (current.status !== 'completed') {
+    if (now() >= deadline) throw new Refusal(`${current.url} did not complete within ${WAIT_LIMIT_MS / 60_000} minutes; follow it again with: pnpm release:owner watch <tag>`);
+    if (current.status !== reported) out(`${label}: ${current.url} is ${current.status} (looked at every ${POLL_INTERVAL_MS / 1000} s)`);
+    reported = current.status;
+    sleep(POLL_INTERVAL_MS);
+    current = toRun(ghJson(gh, ['api', `${REPO}/actions/runs/${current.id}`]));
   }
-  if (row.current_user_can_approve !== true) {
-    return {
-      problem: `GitHub says this gh account may not approve the "${RELEASE_ENVIRONMENT}" environment: it is not one of its required reviewers, or "Prevent self-review" bars the account that pushed the tag (Settings → Environments → ${RELEASE_ENVIRONMENT})`,
-    };
+  if (current.conclusion === 'success') {
+    out(`${label}: ${current.url} succeeded`);
+    return;
   }
-  return { environmentId: Number(row.environment.id) };
+  const jobs = ghJson(gh, ['api', `${REPO}/actions/runs/${current.id}/jobs?per_page=100`])?.jobs;
+  const failed = Array.isArray(jobs) ? jobs.filter((j) => j?.conclusion && !['success', 'skipped'].includes(j.conclusion)).map((j) => `${j.name} (${j.conclusion})`) : [];
+  throw new Refusal(`${current.url} ended ${current.conclusion}${failed.length > 0 ? `; failed: ${failed.join(', ')}` : ''}`);
 }
 
 /**
@@ -105,25 +210,41 @@ export function approvalTarget(pending) {
  * @returns {0 | 1 | 2}
  */
 export function runOwnerCommand(argv, options = {}) {
-  const gh = options.gh ?? ghOnPath;
-  const sleep = options.sleep ?? sleepSync;
-  const now = options.now ?? Date.now;
-  const out = options.out ?? ((line) => process.stdout.write(`${line}\n`));
+  /** @type {Io} */
+  const io = { gh: options.gh ?? ghOnPath, sleep: options.sleep ?? sleepSync, now: options.now ?? Date.now, out: options.out ?? ((line) => process.stdout.write(`${line}\n`)) };
   const err = options.err ?? ((line) => process.stderr.write(`${line}\n`));
   const [command, tagArg, ...flags] = argv;
+  /** @param {readonly string[]} allowed */
+  const only = (allowed) => {
+    if (flags.some((f) => !allowed.includes(f)) || new Set(flags).size !== flags.length) throw new Usage(USAGE);
+  };
   try {
     if (tagArg === undefined) throw new Usage(USAGE);
     switch (command) {
-      case 'approve': {
-        if (flags.some((f) => f !== '--wait')) throw new Usage(USAGE);
-        approve(gh, parseReleaseTag(tagArg).tag, flags.includes('--wait'), { sleep, now, out });
+      case 'cut':
+        only(['--publish', '--wait']);
+        cut(io, tagArg, flags.includes('--publish'), flags.includes('--wait'));
+        return 0;
+      case 'watch': {
+        only([]);
+        const tag = parseReleaseTag(tagArg).tag;
+        const run = newestRun(ghJson(io.gh, runsOf(RELEASE_WORKFLOW)), releaseRunName(tag));
+        if (!run) throw new Refusal(`no Release run for ${tag} on ${RELEASE_BRANCH}: start one with pnpm release:owner cut ${tag}`);
+        follow(io, run, 'watch');
         return 0;
       }
       case 'publish': {
-        if (flags.length > 0) throw new Usage(USAGE);
-        publish(gh, tagArg, out);
+        only(['--wait']);
+        const tag = parseReleaseTag(tagArg).tag;
+        const run = dispatch(io, PUBLISH_WORKFLOW, { tag }, publishRunName(tag));
+        io.out(`publish: dispatched ${run.url}`);
+        if (flags.includes('--wait')) follow(io, run, 'publish');
         return 0;
       }
+      case 'publish-draft':
+        only([]);
+        publishDraft(io.gh, tagArg, io.out);
+        return 0;
       default:
         throw new Usage(USAGE);
     }
@@ -137,56 +258,55 @@ export function runOwnerCommand(argv, options = {}) {
   }
 }
 
+/** @param {Io} io @param {string} tagArg @param {boolean} publish @param {boolean} wait */
+function cut(io, tagArg, publish, wait) {
+  const meta = releaseMetadata(tagArg);
+  const problems = cutProblems(meta, {
+    declared: jsonOnMain(io.gh, 'apps/desktop/package.json')?.version,
+    keyRecord: jsonOnMain(io.gh, 'tools/release-pipeline/key-record.json'),
+    refs: ghJson(io.gh, ['api', `${REPO}/git/matching-refs/tags/${meta.tag}`]),
+  });
+  if (problems.length > 0) throw new Refusal(problems.join('; '));
+  const run = dispatch(io, RELEASE_WORKFLOW, { tag: meta.tag, publish: String(publish) }, releaseRunName(meta.tag));
+  io.out(`cut: dispatched ${run.url} for ${meta.tag} on ${RELEASE_BRANCH}${publish ? ', publishing at the end' : ', ending at the draft'}`);
+  if (wait) follow(io, run, 'cut');
+  else io.out(`cut: follow it with: pnpm release:owner watch ${meta.tag}`);
+}
+
 /**
- * @param {Gh} gh @param {string} tag @param {boolean} wait
- * @param {{ sleep: (ms: number) => void, now: () => number, out: (line: string) => void }} io
+ * Whether a published release is to carry GitHub's prerelease flag (PD-STARTUP-015). A tag of the stable channel never
+ * does. A tag of the prerelease channel does once a stable release is published, and until then is published unflagged
+ * and marked latest — the owner's choice for every candidate since v0.1.0rc2 (R-103) — because the updater's feed and
+ * the download link read `releases/latest`, which skips a flagged release, and a product with no stable release would
+ * otherwise offer nothing.
+ * @param {{ prerelease: boolean }} meta
+ * @param {unknown} releases the body of `GET …/releases`
+ * @returns {boolean}
  */
-function approve(gh, tag, wait, { sleep, now, out }) {
-  const listArgs = ['run', 'list', '--workflow', RELEASE_WORKFLOW, '--event', 'push', '--limit', '50', '--json', 'databaseId,headBranch,event,status,url'];
-  const deadline = now() + WAIT_LIMIT_MS;
-  let run = releaseRunFor(ghJson(gh, listArgs), tag);
-  if (!run) throw new Refusal(`no Release run for ${tag}: push the tag first (git push origin ${tag})`);
-  // One line per status the run passes through, so a background wait's output stays short.
-  let reported = '';
-  while (wait && run && (run.status === 'queued' || run.status === 'in_progress' || run.status === 'requested' || run.status === 'pending')) {
-    if (now() >= deadline) throw new Refusal(`${run.url} did not reach the "${RELEASE_ENVIRONMENT}" gate within ${WAIT_LIMIT_MS / 60_000} minutes`);
-    if (run.status !== reported) out(`approve: ${run.url} is ${run.status}; waiting for the "${RELEASE_ENVIRONMENT}" gate (every ${POLL_INTERVAL_MS / 1000} s)`);
-    reported = run.status;
-    sleep(POLL_INTERVAL_MS);
-    run = releaseRunFor(ghJson(gh, listArgs), tag);
-  }
-  if (!run) throw new Refusal(`the Release run for ${tag} is gone from the run list`);
-  if (run.status !== 'waiting') {
-    throw new Refusal(`${run.url} is ${run.status}, not waiting for the "${RELEASE_ENVIRONMENT}" approval${run.status === 'completed' ? '' : ' (the gate is reached after both builds; pass --wait to wait for it)'}`);
-  }
-  const path = `repos/{owner}/{repo}/actions/runs/${run.databaseId}/pending_deployments`;
-  const target = approvalTarget(ghJson(gh, ['api', path]));
-  if ('problem' in target) throw new Refusal(target.problem);
-  ghChecked(gh, [
-    'api', '--method', 'POST', path,
-    '-F', `environment_ids[]=${target.environmentId}`,
-    '-f', 'state=approved',
-    '-f', `comment=Approved by the owner from the terminal (pnpm release:owner approve ${tag})`,
-  ]);
-  out(`approve: the "${RELEASE_ENVIRONMENT}" deployment of ${run.url} is approved; follow it with: gh run watch ${run.databaseId} --exit-status`);
+export function publishedFlag(meta, releases) {
+  if (!meta.prerelease) return false;
+  const rows = Array.isArray(releases) ? releases : [];
+  return rows.some((r) => r?.draft === false && tryParseReleaseVersion(String(r?.tag_name ?? '').replace(/^v/, ''))?.channel === 'stable');
 }
 
 /** @param {Gh} gh @param {string} tag @param {(line: string) => void} out */
-function publish(gh, tag, out) {
+function publishDraft(gh, tag, out) {
   const meta = releaseMetadata(tag);
   const viewArgs = ['release', 'view', meta.tag, '--json', 'tagName,name,isDraft,isPrerelease'];
   const before = /** @type {Record<string, unknown>} */ (ghJson(gh, viewArgs));
-  if (releaseStateProblems(meta, before, 'published').length === 0) {
-    out(`publish: "${meta.name}" is already published, prerelease=${meta.prerelease}`);
+  const flagged = publishedFlag(meta, ghJson(gh, ['api', `${REPO}/releases?per_page=100`]));
+  const published = { ...meta, prerelease: flagged };
+  if (releaseStateProblems(published, before, 'published').length === 0) {
+    out(`publish: "${meta.name}" is already published, prerelease=${flagged}`);
     return;
   }
   const asDraft = releaseStateProblems(meta, before, 'draft');
   if (asDraft.length > 0) throw new Refusal(`the draft is not what the pipeline made, so it is not published: ${asDraft.join('; ')}`);
-  // REQ-STARTUP-034: `--draft=false` alone has lost the flag once (v0.1.0rc1); the channel's flag goes with the act.
-  ghChecked(gh, ['release', 'edit', meta.tag, '--draft=false', `--prerelease=${meta.prerelease}`]);
-  const problems = releaseStateProblems(meta, /** @type {Record<string, unknown>} */ (ghJson(gh, viewArgs)), 'published');
+  // REQ-STARTUP-034: `--draft=false` alone has lost the flag once (v0.1.0rc1); the flag goes with the act, both ways.
+  ghChecked(gh, ['release', 'edit', meta.tag, '--draft=false', `--prerelease=${flagged}`, ...(flagged ? [] : ['--latest'])]);
+  const problems = releaseStateProblems(published, /** @type {Record<string, unknown>} */ (ghJson(gh, viewArgs)), 'published');
   if (problems.length > 0) throw new Refusal(problems.join('; '));
-  out(`publish: "${meta.name}" is published, prerelease=${meta.prerelease}, as its channel says`);
+  out(`publish: "${meta.name}" is published, prerelease=${flagged}${flagged ? '' : ', marked latest'}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

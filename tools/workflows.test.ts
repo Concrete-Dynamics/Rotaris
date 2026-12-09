@@ -4,8 +4,10 @@
  * - every action pinned by a full 40-hex commit SHA (`tools/dependabot.test.ts` also holds the version comment beside it);
  * - no `pull_request_target`, no persisted checkout credentials;
  * - a read-only token, with the writes named here and nowhere else: `security-events: write` on CodeQL's one job,
- *   `contents: write` on the release workflow's `draft` job; `release.yml` grants nothing at the top, and its one
- *   secret reaches its `sign` job alone;
+ *   `contents: write` on the release workflow's `draft` and `publish` jobs and on release-publish.yml's one job; neither
+ *   release workflow grants anything at the top, and the one secret reaches release.yml's `sign` job alone;
+ * - the release is dispatched on `main`, never started by a pushed tag; its tag is made after signing, and its inputs
+ *   reach scripts through the environment alone (PD-STARTUP-015);
  * - `ci.yml`'s gate audits the production tree, blocking, before `pnpm check`, and excepts nothing on its command line;
  * - `ci.yml`'s gate runs `pnpm test:coverage` after `pnpm check`, failing below the floor, its summary on the run page and
  *   `coverage/` uploaded;
@@ -45,13 +47,15 @@ const stepsOf = (wf: Workflow): Array<{ job: string; step: Step }> =>
 const ALLOWED_WRITES: Record<string, Record<string, string>> = {
   'codeql.yml:analyze': { 'security-events': 'write' },
   'release.yml:draft': { contents: 'write' },
+  'release.yml:publish': { contents: 'write' },
+  'release-publish.yml:publish': { contents: 'write' },
 };
 /** The workflows whose every job's grant this test reads. */
-const GRANTING = ['ci.yml', 'codeql.yml', 'release.yml'];
+const GRANTING = ['ci.yml', 'codeql.yml', 'release.yml', 'release-publish.yml'];
 
 describe('.github/workflows', () => {
   it('holds the workflows this test knows', () => {
-    expect(files).toEqual(expect.arrayContaining(['ci.yml', 'codeql.yml', 'release.yml']));
+    expect(files).toEqual(expect.arrayContaining(['ci.yml', 'codeql.yml', 'release.yml', 'release-publish.yml']));
   });
 
   it.each(files)('%s pins every action by a full commit SHA', (file) => {
@@ -77,8 +81,9 @@ describe('.github/workflows', () => {
     for (const file of ['ci.yml', 'codeql.yml']) expect(workflow(file).permissions, file).toEqual({ contents: 'read' });
   });
 
-  it('gives release.yml no permission at the top, each job granting only what it uses', () => {
+  it('gives release.yml and release-publish.yml no permission at the top, each job granting only what it uses', () => {
     expect(workflow('release.yml').permissions).toEqual({});
+    expect(workflow('release-publish.yml').permissions).toEqual({});
   });
 
   it('grants no write a job of ci.yml, codeql.yml or release.yml is not listed for', () => {
@@ -264,5 +269,50 @@ describe('release.yml — the SBOM, published beside the artifacts (R-091; PD-ST
     expect(signs).toBeGreaterThan(manifest);
     expect(jobSteps('draft').some((s) => /gh release create "\$TAG" "\$\{flags\[@\]\}" release-assets\/\*/.test(s.run ?? ''))).toBe(true);
     expect(text('release.yml')).toMatch(/PD-STARTUP-012/);
+  });
+});
+
+describe('release.yml — dispatched on main, the tag made after signing (PD-STARTUP-015, R-145)', () => {
+  const release = workflow('release.yml');
+  const publish = workflow('release-publish.yml');
+  const runs = (wf: Workflow, job: string): string[] => (wf.jobs[job]?.steps ?? []).map((s) => s.run ?? '');
+
+  it('is started by a dispatch naming the tag, and by no pushed tag', () => {
+    expect(Object.keys(release.on).sort()).toEqual(['pull_request', 'workflow_dispatch']);
+    const inputs = (release.on['workflow_dispatch'] as { inputs: Record<string, { type: string; required?: boolean }> }).inputs;
+    expect(inputs['tag']).toMatchObject({ type: 'string', required: true });
+    expect(inputs['publish']).toMatchObject({ type: 'boolean' });
+  });
+
+  it('guards the ref and the tag before any build', () => {
+    const guard = runs(release, 'guard').join('\n');
+    expect(guard).toContain('pnpm release:guard "$TAG"');
+    expect(guard).toContain('refs/heads/main');
+    expect(guard).toContain('git ls-remote --exit-code --tags origin "refs/tags/$TAG"');
+  });
+
+  it('makes the tag in the draft job, after verifying again and before the draft is created', () => {
+    const draft = runs(release, 'draft');
+    const verify = draft.findIndex((r) => r.includes('cli.mjs verify release-assets'));
+    const tag = draft.findIndex((r) => r.includes('git/refs') && r.includes('sha="$GITHUB_SHA"'));
+    const create = draft.findIndex((r) => r.includes('gh release create'));
+    expect(verify).toBeGreaterThanOrEqual(0);
+    expect(tag).toBeGreaterThan(verify);
+    expect(create).toBeGreaterThan(tag);
+  });
+
+  it('publishes only when the dispatch asked, through release-publish.yml, and counts a skip as a pass only then', () => {
+    const job = release.jobs['publish'] as Job & { uses?: string; if?: string; needs?: unknown };
+    expect(job.uses).toBe('./.github/workflows/release-publish.yml');
+    expect(job.if).toContain('inputs.publish');
+    expect(job.needs).toBe('draft');
+    expect(runs(release, 'status').join('\n')).toContain('process.env.PUBLISH !== "true"');
+    expect(Object.keys(publish.on).sort()).toEqual(['workflow_call', 'workflow_dispatch']);
+    expect(runs(publish, 'publish').join('\n')).toContain('node tools/release-owner/cli.mjs publish-draft "$TAG"');
+  });
+
+  it.each(['release.yml', 'release-publish.yml'])('%s interpolates no input into a script', (file) => {
+    const interpolated = stepsOf(workflow(file)).filter(({ step }) => /\$\{\{[^}]*inputs\./.test(step.run ?? ''));
+    expect(interpolated).toEqual([]);
   });
 });

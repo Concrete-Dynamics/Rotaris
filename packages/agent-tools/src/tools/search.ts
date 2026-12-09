@@ -1,5 +1,5 @@
 import { existsSync, statSync, type Dirent } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, stat } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { globToRegExp } from '@rotaris/kernel';
@@ -107,7 +107,8 @@ export const SEARCH_READ_BATCH = 64;
  * Every file that passes the filters, as workspace-relative POSIX paths, in directory order. Beneath an explicit base the
  * walk returns exactly what the whole-workspace walk returns beneath it (REQ-TOOLS-139, OQ-219): a base the root-down walk
  * would have pruned is pruned here too, so it yields nothing. With `read`, each file's bytes are read in the same batch as
- * its status and handed over with it; a file that cannot be read meanwhile (removed, locked) is passed over.
+ * its size through one open handle (`readSearchable`) and handed over with it; a file that cannot be read meanwhile
+ * (removed, locked) is passed over.
  *
  * Asynchronous: every listing, status and read goes through `node:fs/promises`, `SEARCH_READ_BATCH` at a time, so the run
  * host's event loop moves while the walk runs. The reason, kept beside it: until 2026-12-09 the walk read with `readdirSync`,
@@ -151,9 +152,12 @@ export async function walkFiles(o: WalkOptions, onFile: (relPosix: string, abs: 
     }
   };
   const load = async (f: Found): Promise<(Found & { readonly bytes: Buffer | null }) | null> => {
+    if (o.read === true) {
+      const bytes = await readSearchable(f.abs);
+      return bytes === null ? null : { ...f, bytes };
+    }
     try {
-      if ((await stat(f.abs)).size > MAX_FILE_BYTES) return null;
-      return { ...f, bytes: o.read === true ? await readFile(f.abs) : null };
+      return (await stat(f.abs)).size > MAX_FILE_BYTES ? null : { ...f, bytes: null };
     } catch {
       return null;
     }
@@ -171,6 +175,27 @@ export async function walkFiles(o: WalkOptions, onFile: (relPosix: string, abs: 
     batch = [];
   }
   await handOver(batch);
+}
+
+/**
+ * A file's bytes when it is a regular file of at most `MAX_FILE_BYTES` (REQ-TOOLS-139), else null; null too when it cannot be
+ * opened or read (removed or locked meanwhile). The size is read from the open handle and the bytes from the same handle, at
+ * most that size, so a file swapped or grown between the check and the read is never read past the bound.
+ */
+export async function readSearchable(abs: string): Promise<Buffer | null> {
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(abs, 'r');
+    const st = await handle.stat();
+    if (!st.isFile() || st.size > MAX_FILE_BYTES) return null;
+    const bytes = Buffer.alloc(st.size);
+    const { bytesRead } = await handle.read(bytes, 0, st.size, 0);
+    return bytes.subarray(0, bytesRead);
+  } catch {
+    return null;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
 }
 
 function probablyBinary(bytes: Buffer): boolean {
@@ -233,8 +258,8 @@ export function grepTool(fence: FenceConfig): ToolExecutor<z.infer<typeof grepSc
            * would search it. Its parent's subtree is not walked to find it, and no case-folded comparison can take a
            * sibling that differs only in case.
            */
-          if (!scanExcludes(rules, v.rel, false) && st.size <= MAX_FILE_BYTES) {
-            const bytes = await readFile(v.resolved).catch(() => null);
+          if (!scanExcludes(rules, v.rel, false)) {
+            const bytes = await readSearchable(v.resolved);
             if (bytes !== null) search(v.rel, bytes);
           }
         }

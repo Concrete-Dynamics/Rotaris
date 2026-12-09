@@ -168,6 +168,9 @@ identical whether or not it is present. The search tools filter by workspace-rel
 (`scanExcludes`, `walkFiles`): an explicit `grep` path or `glob` base, or a named file, inside a hard-coded ignore component
 (REQ-TOOLS-140, the code-intelligence marker's directory among them since `PD-TOOLS-012`) or under a directory the
 `.gitignore` prunes yields nothing, exactly what the whole-workspace scan returns beneath it (REQ-TOOLS-139, OQ-219). The
+walk is asynchronous since 2026-12-09 (R-144): each listing, status and file read goes through `node:fs/promises`, one file at
+a time, so a whole-workspace `grep` or `glob` no longer holds the run host's event loop, and with it main's `session.resume`
+(answered within 10 s) and every other session's stream, as the synchronous walk did for up to 49 s. The
 reader answers in git's order (`ignoredBy`, `packages/config/src/init/gitignore.ts`): what lies beneath an ignored
 directory is ignored, otherwise the last rule matching the path itself decides, so `gen/*` then `!gen/keep/` keeps
 `gen/keep/` and what it holds; the pruning walks ask only an entry's own verdict (`ignoredHere`); `read_file`

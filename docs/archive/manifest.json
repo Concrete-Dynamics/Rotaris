@@ -872,6 +872,7 @@
     "defects/a-workspace-opened-timeout-is-an-unhandled-main-rejection.md": "9ffd748f67ba4d964862d1e7ae95c1cc9cdc957821dee5f49939aba81bb29a18",
     "defects/a-workspace-path-that-is-not-a-directory-is-reported-as-an-unreadable-identifier.md": "ee2cdd30779715a33e3c34ac3ccc3ce4812ba3c353fd94a001dda50b69f952de",
     "defects/a-workspace-switch-never-cancels-the-outgoing-initialization-run.md": "3a33b0362df82d04c7210d7e115770f96a905889ba6a6c1d985f5155051a089a",
+    "defects/a-workspace-wide-grep-blocks-the-run-hosts-event-loop.md": "66d245f60962ca0c050312afc8238262b0cfe8931c6d382d7903b4a86ab40a68",
     "defects/a-worktree-storage-subpath-inside-the-requirement-checkout-directory-is-not-rejected-at-load.md": "2c5c0f80757a720313d75ec9712a26a676edce3d0078cb6991c7c4b8bc45024e",
     "defects/a-write-file-edit-at-match-level-2-on-a-crlf-file-writes-lf-lines-among-crlf-ones.md": "7df7d377f6c4e34717899a940a701fccd909631fd9cff51cac8000961fe9be2c",
     "defects/a-write-file-insert-writes-lf-lines-into-a-crlf-file.md": "f53b19c85e01ffb3a083265832d7f2616da2bae136059e3ee22eb85b414f07af",

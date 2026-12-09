@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync, type Dirent } from 'node:fs';
+import { existsSync, statSync, type Dirent } from 'node:fs';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { globToRegExp } from '@rotaris/kernel';
@@ -98,16 +99,28 @@ export function scanExcludes(rules: readonly IgnoreRule[], relPosix: string, isD
  * Every file that passes the filters, as workspace-relative POSIX paths, in directory order. Beneath an explicit base the
  * walk returns exactly what the whole-workspace walk returns beneath it (REQ-TOOLS-139, OQ-219): a base the root-down walk
  * would have pruned is pruned here too, so it yields nothing.
+ *
+ * Asynchronous: every directory listing and every file's status is read through `node:fs/promises`, and `onFile` is awaited
+ * file by file, so the run host's event loop moves between reads — the replies main waits on (`session.resume` within
+ * 10 s), other agents' model streams and the events the window draws are not held behind a workspace-wide scan. The reason,
+ * kept beside it: until 2026-12-09 the walk read with `readdirSync` and `statSync` and `grep` read each file with
+ * `readFileSync`, so a `grep` with no `paths` held the run host for 36 and 49 s on the owner's machine and opening a session
+ * answered "no reply to session.resume within 10000 ms"
+ * (docs/archive/defects/a-workspace-wide-grep-blocks-the-run-hosts-event-loop.md). `snapshotTree` (observe.ts) had the same
+ * repair for the same reason.
  */
-export function walkFiles(o: WalkOptions, onFile: (relPosix: string, abs: string) => boolean | void): void {
+export async function walkFiles(
+  o: WalkOptions,
+  onFile: (relPosix: string, abs: string) => boolean | void | Promise<boolean | void>,
+): Promise<void> {
   const rootReal = realPathOf(o.root);
   const rel = (abs: string) => relative(rootReal, abs).split(sep).join('/');
   const baseReal = realPathOf(o.base);
   if (isInside(rootReal, baseReal) && scanExcludes(o.rules, rel(baseReal), true)) return;
-  const visit = (dir: string): boolean => {
+  const visit = async (dir: string): Promise<boolean> => {
     let entries: Dirent[];
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
+      entries = await readdir(dir, { withFileTypes: true });
     } catch {
       return true;
     }
@@ -119,20 +132,20 @@ export function walkFiles(o: WalkOptions, onFile: (relPosix: string, abs: string
       if (e.isDirectory()) {
         // The walk reached this entry through kept directories only, so its own verdict decides.
         if (ignoredHere(o.rules, r, true)) continue;
-        if (!visit(abs)) return false;
+        if (!(await visit(abs))) return false;
         continue;
       }
       if (!e.isFile()) continue;
       if (ignoredHere(o.rules, r, false)) continue;
       if (!isInside(rootReal, abs)) continue;
       let size: number;
-      try { size = statSync(abs).size; } catch { continue; }
+      try { size = (await stat(abs)).size; } catch { continue; }
       if (size > MAX_FILE_BYTES) continue;
-      if (onFile(r, abs) === false) return false;
+      if ((await onFile(r, abs)) === false) return false;
     }
     return true;
   };
-  visit(o.base);
+  await visit(o.base);
 }
 
 function probablyBinary(bytes: Buffer): boolean {
@@ -171,8 +184,9 @@ export function grepTool(fence: FenceConfig): ToolExecutor<z.infer<typeof grepSc
       const roots = (Array.isArray(a.paths) ? a.paths : a.paths ? [a.paths] : a.path ? [a.path] : ['.']);
       const rules = loadRules(fence.workspaceRoot);
       const out: string[] = [];
-      const search = (rel: string, abs: string): boolean | undefined => {
-        const bytes = readFileSync(abs);
+      const search = async (rel: string, abs: string): Promise<boolean | undefined> => {
+        let bytes: Buffer;
+        try { bytes = await readFile(abs); } catch { return undefined; }
         if (probablyBinary(bytes)) return undefined;
         const lines = bytes.toString('utf8').split('\n');
         for (let i = 0; i < lines.length; i += 1) {
@@ -189,14 +203,14 @@ export function grepTool(fence: FenceConfig): ToolExecutor<z.infer<typeof grepSc
         if (!v.ok || !existsSync(v.resolved)) continue;
         const st = statSync(v.resolved);
         if (st.isDirectory()) {
-          walkFiles({ root: fence.workspaceRoot, rules, base: v.resolved }, search);
+          await walkFiles({ root: fence.workspaceRoot, rules, base: v.resolved }, search);
         } else if (st.isFile()) {
           /*
            * A named file is searched directly, under the scan's own filters (OQ-219): only when the whole-workspace scan
            * would search it. Its parent's subtree is not walked to find it, and no case-folded comparison can take a
            * sibling that differs only in case.
            */
-          if (!scanExcludes(rules, v.rel, false) && st.size <= MAX_FILE_BYTES) search(v.rel, v.resolved);
+          if (!scanExcludes(rules, v.rel, false) && st.size <= MAX_FILE_BYTES) await search(v.rel, v.resolved);
         }
         if (out.length >= a.max_matches) break;
       }
@@ -248,7 +262,7 @@ export function globTool(fence: FenceConfig): ToolExecutor<z.infer<typeof globSc
       const baseRel = relative(rootReal, base).split(sep).join('/');
       const rules = loadRules(fence.workspaceRoot);
       const found = new Set<string>();
-      walkFiles({ root: fence.workspaceRoot, rules, base }, (rel) => {
+      await walkFiles({ root: fence.workspaceRoot, rules, base }, (rel) => {
         const underBase = baseRel === '' ? rel : rel.startsWith(`${baseRel}/`) ? rel.slice(baseRel.length + 1) : null;
         if (underBase !== null && re.test(underBase)) found.add(rel);
       });

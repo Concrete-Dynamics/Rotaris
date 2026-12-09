@@ -12,6 +12,10 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
+Last reconciled with the code: **2026-12-09**
+
+**The search walk yields to the run host's event loop (R-144; [the note](../../archive/defects/a-workspace-wide-grep-blocks-the-run-hosts-event-loop.md); 2026-12-09).** `03-runtime-view/04-3-inside-a-turn-runturn-one-agent-conversation.md`: `walkFiles` reads through `node:fs/promises`, so a whole-workspace `grep` or `glob` no longer holds `session.resume` and every other session's stream behind it. No command, channel, store column or process moves.
+
 Last reconciled with the code: **2026-12-08**
 
 **New session opens at once, and the lead agent moves into a worktree or starts a session of its own (R-143; [`PD-SHELL-019`](../../product/directives/pd-shell-019.md#pd-shell-019), [`PD-GIT-004`](../../product/directives/pd-git-004.md#pd-git-004), [`PD-ORCH-025`](../../product/directives/pd-orch-025.md#pd-orch-025); 2026-12-08).** `04-seams/04-4-a-tool.md`: `enter_worktree`, `exit_worktree` and `start_session` join the entry agent's tools beside `switch_workspace`, with the mode's ruling. `02-process-view/05-message-families-5.md`: the asks `worktree.agentEnter/agentExit` (answered `worktree.agentHeld`) and `session.agentStart` (answered `session.agentStarted`), and main's request `session.rebindWorktree`. `05-state-ownership/01-volatile.md`: main's held worktree moves and agent-started sessions. The start-session dialog is gone; `/new worktree [branch]` is the typed isolated start.

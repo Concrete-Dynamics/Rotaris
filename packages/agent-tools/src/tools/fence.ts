@@ -113,7 +113,11 @@ export const PLATFORM_PATH_RULE: PathRule = pathRuleFor(process.platform);
 /** One spelling per file under `rule`: separators as `/`, no trailing one, case and normalisation folded where it folds them. */
 export function pathKey(p: string, rule: PathRule = PLATFORM_PATH_RULE): string {
   let k = rule.backslashSeparates ? p.replace(/\\/g, '/') : p;
-  k = k.replace(/\/+$/, '');
+  // Trailing separators trimmed by a scan from the end: the pattern `/\/+$/` it replaces backtracks quadratically over a
+  // long run of `/` that is not at the end (CodeQL js/polynomial-redos).
+  let end = k.length;
+  while (end > 0 && k.charCodeAt(end - 1) === 0x2f) end -= 1;
+  k = k.slice(0, end);
   if (rule.foldsUnicode) k = k.normalize('NFC');
   if (rule.foldsCase) k = k.toLowerCase();
   return k;

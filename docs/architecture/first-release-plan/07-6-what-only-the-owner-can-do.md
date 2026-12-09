@@ -73,6 +73,12 @@ published `0.1.0rc1` on 2026-10-23. The steps stay written as the record of what
    `pnpm release:owner publish <tag>` makes the draft public with the channel's prerelease flag and reads it back.
    Neither needs the web interface; both stay the owner's acts. An agent asked for a release takes every step through
    the draft, on that ask, by the `cut-release` skill (`.agents/skills/cut-release/SKILL.md`).
+   *Dispatched since 2026-12-09 ([R-145](../../product/requests.md#r-145),
+   [`PD-STARTUP-015`](../../product/directives/pd-startup-015.md#pd-startup-015)):* the paragraph above is history.
+   After the version and the row land on `main`, `pnpm release:owner cut <tag> --publish` dispatches `release.yml` on
+   `main`; the pipeline creates the tag after signing and publishes in the same run. Step 3 changes with it: the
+   `release` environment has **no required reviewer** and admits deployments from the branch `main` alone (the `v*` tag
+   rule removed). An agent asked for a release takes every step, publication included, by the `cut-release` skill.
 
 **Rotating and withdrawing** follow REQ-STARTUP-168 and change nothing above. To rotate, add the incoming public key
 beside the outgoing one in `RELEASE_SIGNING_KEYS` and keep signing with the outgoing key until every recorded release

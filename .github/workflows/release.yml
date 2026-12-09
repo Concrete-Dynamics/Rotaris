@@ -1,8 +1,12 @@
-# The tag workflow — docs/architecture/first-release-plan.md §4.2 (R-080, docs/product/requests.md#r-080).
+# The release workflow — docs/architecture/first-release-plan.md §4.2 (R-080, docs/product/requests.md#r-080), dispatched
+# since PD-STARTUP-015 (R-145, docs/product/directives/pd-startup-015.md).
 #
-# Triggered ONLY by a tag of REQ-STARTUP-027's grammar: v<major>.<minor>.<patch>, optionally a<N>, b<N> or rc<N>. The
-# filter below admits that shape; the guard parses it exactly (canonical decimals, OQ-70) and refuses anything else with
-# the tag named. Pull requests run only the isolated macOS source-build probe below.
+# Started ONLY by a dispatch on `main` naming the tag (`pnpm release:owner cut <tag> [--publish]`), the owner's act on
+# the owner's ask. The tag is an input, of REQ-STARTUP-027's grammar: the guard parses it exactly (canonical decimals,
+# OQ-70) and refuses anything else with the tag named, refuses a dispatch on any other ref, and refuses a tag that
+# already exists. The tag itself is created by the `draft` job, at the commit that was built, signed and verified, so a
+# release that fails before then costs no version. Pushing a tag starts nothing. Pull requests run only the isolated
+# macOS source-build probe below.
 #
 # The stages, each failing the release on its own (§4.2):
 #
@@ -19,15 +23,20 @@
 #             (O-2), and §5's pipeline checks: every digest matches, the signature verifies through the updater's own
 #             verifier against the keys the build carries, and that key is carried by every recorded release this one may
 #             be offered to (REQ-STARTUP-038, 167, 168 (b)).
-#   draft     the body and the name (REQ-STARTUP-033..035, PD-STARTUP-001) and a DRAFT GitHub release holding exactly
+#   draft     the tag, created at the built commit (PD-STARTUP-015; a tag already there is accepted only when it names
+#             that commit, so a re-run of a failed draft job takes it again), then
+#             the body and the name (REQ-STARTUP-033..035, PD-STARTUP-001) and a DRAFT GitHub release holding exactly
 #             the verified directory, flagged prerelease=true for an a/b/rc tag and prerelease=false for a plain one
 #             (REQ-STARTUP-029, REQ-STARTUP-034), then read back from the release host and refused when it disagrees.
-#             Never published here: a draft becomes public only when §5's gate passes on the gate machine (O-6), by the
-#             owner's own act. Publishing keeps the flag only if the act does: `gh release edit <tag> --draft=false`
+#   publish   only when the dispatch asked for it (`publish: true`): release-publish.yml, called, makes the draft public
+#             with the channel's flag passed both ways and reads it back (PD-STARTUP-015: the owner's ask for a release is
+#             the publication act). Without it the draft waits, and `pnpm release:owner publish <tag>` dispatches
+#             release-publish.yml alone. Publishing keeps the flag only if the act does: `gh release edit <tag> --draft=false`
 #             changes nothing else, and `release-state <out> <view> published` checks the result. v0.1.0rc1's draft
 #             was created flagged prerelease (run 39962292417's draft log: `body: "Rotaris 0.1.0rc1", prerelease`) and
 #             the published release reads prerelease=false — the flag was lost at publication, outside this file.
-#   status    REQ-STARTUP-030's separate overall status: red when any stage of any platform failed.
+#   status    REQ-STARTUP-030's separate overall status: red when any stage of any platform failed, or when a publication
+#             that was asked for did not happen.
 #
 # State as read on 2026-10-24, when the list of blockers that stood here was found to be stale. The stages below have
 # since run end to end: the tag v0.1.0rc1 passed guard, build, sign and draft on 2026-10-23 (run 39962292417) and
@@ -48,29 +57,40 @@
 #
 # Hardening, as in ci.yml: actions pinned by full commit SHA (the tag in the comment); no permission at the top, each
 # job granted only what it uses; checkout without persisted credentials. The signing key reaches one job, `sign`, which
-# runs in the `release` environment (whose protection rules are the owner's), holds a read-only token and installs NO
-# dependency — it runs tools/release-pipeline with bare Node. The one job with a write token, `draft`, holds no secret.
+# runs in the `release` environment (whose protection rules are the owner's: since PD-STARTUP-015 it admits deployments
+# from `main` alone, so only code that reached `main` through a pull request ever runs beside the key), holds a read-only
+# token and installs NO dependency — it runs tools/release-pipeline with bare Node. The jobs with a write token, `draft`
+# and `publish`, hold no secret. The tag input reaches every script through the environment (`TAG`), never by
+# expression interpolation into a script.
 name: Release
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Release {0}', inputs.tag) || format('Release source build probe ({0})', github.ref_name) }}
 
 on:
   pull_request:
     paths:
       - .github/workflows/release.yml
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+a[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+b[0-9]+'
-      - 'v[0-9]+.[0-9]+.[0-9]+rc[0-9]+'
+      - .github/workflows/release-publish.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The tag to release, of REQ-STARTUP-027''s grammar (v<major>.<minor>.<patch>, optionally a<N>, b<N> or rc<N>)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish the draft at the end (the owner''s ask for a release is the publication act, PD-STARTUP-015)'
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
+# One release at a time; a probe per pull request.
 concurrency:
-  group: release-${{ github.ref }}
+  group: ${{ github.event_name == 'workflow_dispatch' && 'release' || format('release-probe-{0}', github.ref) }}
   cancel-in-progress: false
 
 env:
-  TAG: ${{ github.ref_name }}
+  TAG: ${{ inputs.tag }}
   GIT_TERMINAL_PROMPT: '0'
 
 jobs:
@@ -109,7 +129,7 @@ jobs:
         run: pnpm build
 
   guard:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'workflow_dispatch'
     name: guard (REQ-STARTUP-028, key set and key record)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -139,6 +159,19 @@ jobs:
 
       - name: pnpm release:guard
         run: pnpm release:guard "$TAG"
+
+      # PD-STARTUP-015: a release is cut from `main` (the `release` environment admits no other ref, and would stop the
+      # run at `sign`, an hour later), and a tag is never moved, so a tag that already exists stops it here.
+      - name: Dispatched on main, for a tag that does not exist yet
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "error: a release is dispatched on main, not on $GITHUB_REF (PD-STARTUP-015)" >&2
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "error: the tag $TAG already exists, and a pushed tag is never moved: take the next version" >&2
+            exit 1
+          fi
 
       - name: The verification key and the key record
         run: pnpm release:pipeline preflight "$TAG"
@@ -198,7 +231,7 @@ jobs:
         run: pnpm code-intel:bundle --target=win32-x64
 
       # The notices step runs first inside it and fails the platform's release while validation refuses
-      # (REQ-STARTUP-037); ROTARIS_PACKAGE_WITHOUT_NOTICES is refused on a tag, so no development package can be made here.
+      # (REQ-STARTUP-037); ROTARIS_PACKAGE_WITHOUT_NOTICES is refused on the release path, so no development package can be made here.
       - name: pnpm package
         run: pnpm package
 
@@ -404,6 +437,22 @@ jobs:
       - name: Verify again
         run: node tools/release-pipeline/cli.mjs verify release-assets "$TAG"
 
+      # PD-STARTUP-015: the tag is made here, after signing, at the commit every platform built. GITHUB_TOKEN creates
+      # it, so it starts no workflow. A tag already there is taken only when it names this commit (a re-run of this job);
+      # one naming any other commit is never moved. The local tag gives the changelog its range (REQ-STARTUP-033).
+      - name: The tag, at the built commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          existing="$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1)"
+          if [ -z "$existing" ]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" > /dev/null
+          elif [ "$existing" != "$GITHUB_SHA" ]; then
+            echo "error: the tag $TAG names $existing, not the built commit $GITHUB_SHA; a pushed tag is never moved" >&2
+            exit 1
+          fi
+          git tag --force "$TAG" "$GITHUB_SHA"
+
       - name: The body and the name
         run: node tools/release-pipeline/cli.mjs body release-assets "$TAG" release-meta
 
@@ -426,20 +475,34 @@ jobs:
           gh release view "$TAG" --json tagName,name,isDraft,isPrerelease > release-meta/release-view.json
           node tools/release-pipeline/cli.mjs release-state release-meta release-meta/release-view.json draft
 
+  # PD-STARTUP-015: the owner's ask for a release is the publication act; the dispatch carries it as `publish`.
+  publish:
+    name: publish (PD-STARTUP-015)
+    needs: draft
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-publish.yml
+    with:
+      tag: ${{ inputs.tag }}
+
   status:
     name: overall status (REQ-STARTUP-030)
-    needs: [guard, build, build-linux, sign, draft]
-    if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: [guard, build, build-linux, sign, draft, publish]
+    if: always() && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions: {}
     steps:
+      # `publish` is skipped when the dispatch did not ask for it, and only then is a skip a pass.
       - name: Every stage passed
         env:
           RESULTS: ${{ toJSON(needs) }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
           echo "$RESULTS" | node -e '
             const needs = JSON.parse(require("fs").readFileSync(0, "utf8"));
-            const failed = Object.entries(needs).filter(([, v]) => v.result !== "success");
+            const passed = (job, v) => v.result === "success" || (job === "publish" && v.result === "skipped" && process.env.PUBLISH !== "true");
+            const failed = Object.entries(needs).filter(([job, v]) => !passed(job, v));
             for (const [job, v] of Object.entries(needs)) console.log(`${job}: ${v.result}`);
             if (failed.length > 0) { console.error(`the release failed at ${failed.map(([j]) => j).join(", ")}`); process.exit(1); }
           '

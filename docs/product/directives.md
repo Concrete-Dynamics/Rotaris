@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and sixty-four.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and sixty-five.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -226,6 +226,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-STARTUP-012](directives/pd-startup-012.md) | a release publishes its SBOM beside its artifacts, signed with them |
 | [PD-STARTUP-013](directives/pd-startup-013.md) | a release publishes for Linux x86_64 beside Windows: an AppImage and a Debian package |
 | [PD-STARTUP-014](directives/pd-startup-014.md) | a packaged build that cannot update itself says a newer release exists and links to it |
+| [PD-STARTUP-015](directives/pd-startup-015.md) | a release is dispatched on `main` and runs to publication without a hand on it |
 
 ### TOOLS
 

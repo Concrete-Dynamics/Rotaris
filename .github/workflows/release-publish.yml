@@ -1,0 +1,61 @@
+# Publication of a release's draft — PD-STARTUP-015 (R-145, docs/product/directives/pd-startup-015.md).
+#
+# Two ways in, one act:
+#   - called by release.yml's `publish` job, when the owner's ask for a release was dispatched with `publish: true`;
+#   - dispatched on `main` alone (`pnpm release:owner publish <tag>`), for a draft a release left behind.
+#
+# The act is `pnpm release:owner publish-draft <tag>` (tools/release-owner/cli.mjs): it refuses a draft the pipeline did
+# not make, makes it public with the channel's prerelease flag passed both ways (REQ-STARTUP-034; `--draft=false` alone
+# lost the flag once, v0.1.0rc1) and reads the release back. It runs with bare Node, installs nothing, and holds no
+# secret: the one write it needs is `contents: write` on its token.
+#
+# Hardening, as in release.yml: actions pinned by full commit SHA, no permission at the top, checkout without persisted
+# credentials, the tag reaching the script through the environment alone.
+name: Publish release
+run-name: ${{ format('Publish {0}', inputs.tag) }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The tag whose draft to publish'
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  publish:
+    name: publish the draft (REQ-STARTUP-034)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Dispatched on main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "error: a release is published from main, not from $GITHUB_REF (PD-STARTUP-015)" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Publish, with the channel's flag, and read it back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node tools/release-owner/cli.mjs publish-draft "$TAG"

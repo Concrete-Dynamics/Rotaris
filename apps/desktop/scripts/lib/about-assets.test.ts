@@ -124,6 +124,14 @@ describe('REQ-STARTUP-143 / first-release-plan.md §4.4: what `pnpm package` doe
     expect(afterNoticesStep({ code: 1, env: { [WITHOUT_NOTICES]: '1', GITHUB_REF_TYPE: 'branch', GITHUB_REF: 'refs/heads/main' } }).proceed).toBe(true);
   });
 
+  it('the release workflow dispatched on main refuses the flag too (PD-STARTUP-015: its tag comes after signing)', () => {
+    const onMain = { GITHUB_REF_TYPE: 'branch', GITHUB_REF: 'refs/heads/main' };
+    const release = { ...onMain, GITHUB_WORKFLOW_REF: 'Concrete-Dynamics/Rotaris/.github/workflows/release.yml@refs/heads/main' };
+    const ci = { ...onMain, GITHUB_WORKFLOW_REF: 'Concrete-Dynamics/Rotaris/.github/workflows/ci.yml@refs/heads/main' };
+    expect(afterNoticesStep({ code: 1, env: { [WITHOUT_NOTICES]: '1', ...release } }).proceed).toBe(false);
+    expect(afterNoticesStep({ code: 1, env: { [WITHOUT_NOTICES]: '1', ...ci } }).proceed).toBe(true);
+  });
+
   it('a usage error or a signal is never passed over; exit 1 cannot be told from a crash, so it is not asked to be', () => {
     expect(afterNoticesStep({ code: 2, env: { [WITHOUT_NOTICES]: '1' } }).proceed).toBe(false);
     expect(afterNoticesStep({ code: null, env: { [WITHOUT_NOTICES]: '1' } }).proceed).toBe(false);

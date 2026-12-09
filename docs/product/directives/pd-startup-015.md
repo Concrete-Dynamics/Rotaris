@@ -25,7 +25,8 @@ README's status section, as R-103 began. This case is disjoint from the narrowin
 [`PD-STARTUP-001`](pd-startup-001.md#pd-startup-001) and [`PD-STARTUP-013`](pd-startup-013.md#pd-startup-013), which
 name the platform keys the gate exercises: they decide what the launch check covers, this one when publication waits on it.
 
-**What is unchanged.** The grammar and the refusal message of REQ-STARTUP-027, the guards of REQ-STARTUP-028, the
+**What is unchanged.** The grammar and the refusal message of REQ-STARTUP-027, which still decide which tags may be
+named (REQ-STARTUP-027 is narrowed in its one case, what starts a release), the guards of REQ-STARTUP-028, the
 platforms, the manifest, the signature and its key record, the body, and every other member of REQ-STARTUP-156's set,
 each decided inside the pipeline before anything is published. Who may start a release: an account with write access to
 the repository, on the owner's ask (first-release-plan §6.1); an agent starts, publishes or retries none unasked.
@@ -41,7 +42,6 @@ gone, so the key is guarded by `main`'s protection (a pull request for every cha
 by a person's approval of each run; a release can be published without the gate machine's launch check, as rc2 to rc12
 were; and a tag pushed by hand no longer releases anything.
 
-> **Supersedes:** REQ-STARTUP-027
-> **Narrows:** REQ-STARTUP-034, REQ-STARTUP-156
+> **Narrows:** REQ-STARTUP-027, REQ-STARTUP-034, REQ-STARTUP-156
 
 *Raised by the owner, 2026-12-09; logged as [R-145](../requests.md#r-145).*

@@ -12,6 +12,10 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
+Last reconciled with the code: **2026-12-10**
+
+**The Claude Code client forwards a tool call's streamed arguments (REQ-ORCH-089, REQ-NOTIFY-112, REQ-CHAT-164 unchanged; #170; 2026-12-10).** `03-runtime-view/04-3-inside-a-turn-runturn-one-agent-conversation.md`: `ClaudeCliModelClient.stream` yields a `tool-input` part per `input_json_delta` piece, as the HTTP adapter has since 2026-10-07, so a long `write_file` on `claude-code/*` is no longer reported stalled (`docs/archive/defects/the-claude-code-client-drops-a-tool-calls-streamed-arguments.md`). No process, message, store column or owner of a fact changed.
+
 Last reconciled with the code: **2026-12-09**
 
 **A whole-workspace `grep` no longer holds the run host (REQ-TOOLS-138..141 unchanged; 2026-12-09).** `03-runtime-view/04-3-inside-a-turn-runturn-one-agent-conversation.md`: `walkFiles` reads through `node:fs/promises` in batches, so `grep` and `glob` leave the loop free for the other sessions and for main's requests; a 49.5 s walk had failed a session switch with "no reply to session.resume within 10000 ms" (`docs/archive/defects/a-whole-workspace-grep-blocks-the-run-hosts-event-loop.md`).

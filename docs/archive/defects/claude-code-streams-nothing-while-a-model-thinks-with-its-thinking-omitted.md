@@ -4,7 +4,7 @@ On the newest models (Claude Opus 4.7 and later, Opus 5, Sonnet 5, among them `c
 thinking display is `omitted`: a thinking block streams no thinking text, only its signature when it ends (public
 documentation: "Adaptive thinking" and "Streaming messages", platform.claude.com). The Claude Code client
 (PD-PROVIDER-002) started the external tool with `--output-format stream-json --include-partial-messages` and named no
-display. Claude Code's print mode then keeps `omitted`. While the model thinks — minutes at a high effort over a long
+display. Claude Code's print mode then keeps `omitted` (publicly reported in anthropics/claude-code#82896). While the model thinks — minutes at a high effort over a long
 context — the stream carried no event the client could yield, the stall watch read the agent as silent, and the run
 warned `agent appears stalled` at every repeat, though the model was working.
 
@@ -13,7 +13,7 @@ orchestrator on `claude-code/claude-opus-5` over about 55k tokens of context too
 `token_samples` flat and stall warnings from 91 s to 541 s; the same personas on other providers do not stall. Read in the
 code at `146adc874`. Nothing in it is particular to Windows.
 
-**What Claude Code offers, as observed on the installed 2.1.337 (black-box: its command line and its behaviour).**
+**What Claude Code offers (public reports, and the installed 2.1.337's command line and behaviour).**
 - `--thinking-display summarized|omitted|highlights` names the display for the session. Claude Code's `--help` does not list
   it, and the public CLI reference does not document it. It is publicly reported as the remedy for this exact shape in
   anthropics/claude-code#82896 ("headless force-omits it") and anthropics/claude-agent-sdk-python#831, which shows the flag
@@ -21,11 +21,9 @@ code at `146adc874`. Nothing in it is particular to Windows.
   `summarized` with the rest of this client's arguments starts the session. A tool without the flag refuses it with
   `error: unknown option '--thinking-display'` and exit code 1, before it says anything.
 - The setting `showThinkingSummaries` is publicly documented (code.claude.com, settings reference) for the interactive
-  view. It is **no remedy here**, for two reasons. This client starts the tool with `--setting-sources ''`, so no settings
-  file is read. And in print mode the tool keeps `omitted` unless the display is named for the session; the setting's
-  value does not count as naming it (read from the 2.1.337 bundle). Before 2026-12-10 this note did not mention the
-  setting. The commit that recorded the note says the hidden flag is "the only remedy". For print mode that stands; the
-  note now says why the setting is not one.
+  view. It is no remedy here: this client starts the tool with `--setting-sources ''`, so no settings file is read, and
+  reading the user's would bring back the settings PD-PROVIDER-002 keeps out. Whether it would take effect in print mode
+  at all is not established.
 
 **A second cause with the same shape.** Claude Code retries a failed API call inside the process (a 429 from a subscription
 limit among them) and announces each retry as a `system` line with subtype `api_retry` (public documentation: headless

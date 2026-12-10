@@ -126,16 +126,18 @@ describe('panelGeometry: what the Workspace draws and how far each divider goes 
     const dragging = panelGeometry([280, 560], [true, true], 1168, { which: 'run', size: 368 });
     expect(dragging.drawn).toEqual([368, 320]);
     expect(1168 - dragging.drawn[0] - dragging.drawn[1]).toBe(WORK_COLUMN_MIN);
-    // Released: the Run panel keeps what it was dragged to, the inspector keeps giving way.
-    expect(panelGeometry([368, 560], [true, true], 1168, null, 'run').drawn).toEqual([368, 320]);
+    // Released, WorkspaceView stores both as drawn at the commit ([368, 320]); drawn from that store, nothing moves.
+    expect(panelGeometry([368, 320], [true, true], 1168).drawn).toEqual([368, 320]);
   });
 
   it('the mirror case: the inspector dragged wide beside a wide Run panel keeps its width after release (round 2)', () => {
     expect(panelGeometry([480, 320], [true, true], 1168).inspectorBounds).toEqual({ ...INSPECTOR_BOUNDS, max: 408 });
     expect(panelGeometry([480, 320], [true, true], 1168, { which: 'inspector', size: 408 }).drawn).toEqual([280, 408]);
-    expect(panelGeometry([480, 408], [true, true], 1168, null, 'inspector').drawn).toEqual([280, 408]);
-    // A keyboard step from there is drawn, not swallowed.
-    expect(panelGeometry([480, 336], [true, true], 1168, null, 'inspector').drawn).toEqual([352, 336]);
+    // Stored as drawn at the commit ([280, 408]), the next mount — a view switch, a restart — draws the same.
+    expect(panelGeometry([280, 408], [true, true], 1168).drawn).toEqual([280, 408]);
+    // A keyboard step from there is drawn, not swallowed, and leaves the Run panel where it stood.
+    expect(panelGeometry([280, 408], [true, true], 1168, { which: 'inspector', size: 392 }).drawn).toEqual([280, 392]);
+    expect(panelGeometry([280, 392], [true, true], 1168).drawn).toEqual([280, 392]);
   });
 
   it('with no drag in flight the stored widths are drawn again once the window has room (a cancelled drag leaves no width behind)', () => {

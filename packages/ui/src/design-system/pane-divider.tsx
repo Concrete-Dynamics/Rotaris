@@ -64,6 +64,12 @@ export interface PaneDividerProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   readonly side: 'before' | 'after';
   /** The width while a drag is in flight; not stored. */
   readonly onPreview?: ((size: number) => void) | undefined;
+  /**
+   * A drag that ends with nothing to store — a press without a move, a cancelled pointer, a lost capture: the caller drops
+   * its preview and draws what it stored. (Re-sending the start width instead left a panel drawn narrower than stored
+   * pinned at that width; the first review of PD-SHELL-020.)
+   */
+  readonly onCancel?: (() => void) | undefined;
   /** The width the user settled on; the caller stores it. */
   readonly onCommit: (size: number) => void;
   readonly testId?: string | undefined;
@@ -74,7 +80,7 @@ export function paneDividerTitle(label: string): string {
   return `${label}: drag, or use the arrow keys. Home or a double-click restores the default width.`;
 }
 
-export const PaneDivider = forwardRef<HTMLDivElement, PaneDividerProps>(function PaneDivider({ label, size, bounds, side, onPreview, onCommit, testId, className, ...rest }, ref) {
+export const PaneDivider = forwardRef<HTMLDivElement, PaneDividerProps>(function PaneDivider({ label, size, bounds, side, onPreview, onCancel, onCommit, testId, className, ...rest }, ref) {
   const drag = useRef<{ readonly x: number; readonly start: number; last: number } | null>(null);
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -85,18 +91,20 @@ export const PaneDivider = forwardRef<HTMLDivElement, PaneDividerProps>(function
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
+    // A move with no button held is a drag whose release this element never saw: it ends, and stores nothing.
+    if (e.buttons === 0) { end(e, false); return; }
     const next = paneSizeForDrag(d.start, e.clientX - d.x, side, bounds);
     if (next !== d.last) { d.last = next; onPreview?.(next); }
   };
-  const end = (e: ReactPointerEvent<HTMLDivElement>, commit: boolean) => {
+  function end(e: ReactPointerEvent<HTMLDivElement>, commit: boolean): void {
     const d = drag.current;
     if (!d) return;
     drag.current = null;
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     const next = paneSizeForDrag(d.start, e.clientX - d.x, side, bounds);
     if (commit && next !== d.start) onCommit(next);
-    else onPreview?.(d.start);
-  };
+    else onCancel?.();
+  }
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const next = paneSizeForKey(e.key, size, side, bounds);
     if (next === null) return;
@@ -123,6 +131,7 @@ export const PaneDivider = forwardRef<HTMLDivElement, PaneDividerProps>(function
       onPointerMove={onPointerMove}
       onPointerUp={(e) => end(e, true)}
       onPointerCancel={(e) => end(e, false)}
+      onLostPointerCapture={(e) => end(e, false)}
       onDoubleClick={() => onCommit(clampPaneSize(bounds.defaultSize, bounds))}
       onKeyDown={onKeyDown}
     />

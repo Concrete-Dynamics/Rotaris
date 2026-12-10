@@ -328,6 +328,10 @@ export class ClaudeCliModelClient implements ModelClient {
             const delta = at(e, 'delta');
             if (at(delta, 'type') === 'text_delta' && typeof at(delta, 'text') === 'string') yield ok<StreamPart>({ kind: 'text', delta: at(delta, 'text') as string });
             else if (at(delta, 'type') === 'thinking_delta' && typeof at(delta, 'thinking') === 'string') yield ok<StreamPart>({ kind: 'reasoning', delta: at(delta, 'thinking') as string });
+            // A piece of a tool call's arguments is a model event and output (REQ-ORCH-089, REQ-NOTIFY-112, REQ-CHAT-164), as
+            // the HTTP adapter has yielded it since 2026-10-07; without it a long `write_file` read as minutes of silence (issue 170).
+            // The arguments themselves arrive whole through the bridge, so nothing is assembled from the piece.
+            else if (at(delta, 'type') === 'input_json_delta' && asked.length > 0) yield ok<StreamPart>({ kind: 'tool-input', callId: asked[asked.length - 1]!.id });
           } else if (type === 'message_delta') {
             const u = usageOf(at(e, 'usage'));
             if (u) current.usage = { input: Math.max(current.usage?.input ?? 0, u.input), output: Math.max(current.usage?.output ?? 0, u.output) };

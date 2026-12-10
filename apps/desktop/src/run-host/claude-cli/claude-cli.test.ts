@@ -136,6 +136,31 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
   });
   const answered: { text: string; isError: boolean }[] = [];
 
+  it('REQ-ORCH-089 / REQ-NOTIFY-112 / REQ-CHAT-164: each piece of a tool call\'s streamed arguments is a `tool-input` part, so a long call is not silent (issue 170)', async () => {
+    const w = world();
+    const pieces = ['{"pa', 'th":', '"pack', 'age.json"}'];
+    const first = await step(w.client.stream(request([sys, user('read it')])), async () => {
+      w.launches[0]!.process.say(
+        se({ type: 'message_start', message: { usage: { input_tokens: 5 } } }),
+        se({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'toolu_1', name: 'mcp__rotaris__read_file', input: {} } }),
+        ...pieces.map((partial_json) => se({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json } })),
+        se({ type: 'content_block_stop', index: 0 }),
+        se({ type: 'message_delta', usage: { input_tokens: 5, output_tokens: 20 } }),
+        se({ type: 'message_stop' }),
+      );
+      void w.sessions[0]!.call({ callId: 'toolu_1', name: 'read_file', args: { path: 'package.json' } });
+    });
+    expect(first.error).toBeNull();
+    // One part when the call starts and one per piece; the call itself still arrives once, whole.
+    expect(first.parts).toEqual([
+      ...Array.from({ length: 1 + pieces.length }, () => ({ kind: 'tool-input', callId: 'toolu_1' })),
+      { kind: 'tool-call', callId: 'toolu_1', name: 'read_file', argsDelta: '{"path":"package.json"}' },
+      { kind: 'usage', usage: { input: 5, output: 20 } },
+      { kind: 'finish', reason: 'stop' },
+    ]);
+    w.client.shutdown();
+  });
+
   it('starts anew with the conversation as text when no process waits for the results a step carries, and gives up a waiting one at its idle bound', async () => {
     const w = world();
     await step(w.client.stream(request([sys, user('read it')])), async () => {

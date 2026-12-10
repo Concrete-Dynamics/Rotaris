@@ -188,9 +188,35 @@ export function failureOf(text: string, status: unknown): ModelError {
   return modelError({ code: 'unknown', headline: 'Claude Code ended the turn with an error', providerMessage: message });
 }
 
+/**
+ * The thinking display this client asks for (issue 170). On the newest models the Messages API's default display is
+ * `omitted`, and Claude Code's print mode keeps it so unless the display is named on its command line: a thinking block
+ * then streams no text, and a model thinking for minutes reads, to the stall watch, as minutes with no model event.
+ * Asked for `summarized`, the tool streams the summary as `thinking_delta` events, which reach the run as reasoning.
+ */
+export const THINKING_DISPLAY_ARGS = ['--thinking-display', 'summarized'] as const;
+
+/** Whether a process that ended before it said anything refused the display argument (a Claude Code without it). */
+export function refusedThinkingDisplay(stderr: string): boolean {
+  return /thinking-display/i.test(stderr) && /unknown option|invalid|not allowed|unrecognized/i.test(stderr);
+}
+
+/** The one line a retry inside the external tool is logged as: the run sees no event while the tool waits it out. */
+export function apiRetryLine(m: Record<string, unknown>): string {
+  const n = (k: string): string | null => (typeof m[k] === 'number' && Number.isFinite(m[k]) ? String(m[k]) : null);
+  const attempt = n('attempt');
+  const max = n('max_retries');
+  const status = n('error_status');
+  const delay = n('retry_delay_ms');
+  const error = typeof m['error'] === 'string' ? m['error'] : null;
+  return `claude code: the tool is retrying its API call${attempt === null ? '' : ` (attempt ${attempt}${max === null ? '' : ` of ${max}`})`}${status === null ? '' : `, status ${status}`}${error === null ? '' : `, ${error}`}${delay === null ? '' : `, next in ${delay} ms`}; no model event reaches the run meanwhile`;
+}
+
 export class ClaudeCliModelClient implements ModelClient {
   private readonly waiting = new Set<Session>();
   private readonly all = new Set<Session>();
+  /** False once an installed tool refused the display argument; this client then starts its processes without it. */
+  private askDisplay = true;
 
   constructor(private readonly opts: ClaudeCliOptions) {}
 
@@ -242,6 +268,7 @@ export class ClaudeCliModelClient implements ModelClient {
       '--tools', '', '--strict-mcp-config', '--mcp-config', session.files[1]!, '--allowedTools', `mcp__${BRIDGE_SERVER_NAME}`,
       '--setting-sources', '', '--no-session-persistence', '--system-prompt-file', session.files[0]!, '--model', req.model.modelId,
       ...(req.thinking === 'unset' || req.thinking === 'off' ? [] : ['--effort', req.thinking]),
+      ...(this.askDisplay ? THINKING_DISPLAY_ARGS : []),
     ];
     // The process authenticates itself. Nothing of this product's is put into its environment as a credential, and the
     // two variables that would tell it that it runs inside another Claude Code session are not passed on.
@@ -275,6 +302,8 @@ export class ClaudeCliModelClient implements ModelClient {
 
     let session: Session;
     const resumed = this.waitingFor(req.messages);
+    /** Whether the process has said anything: one that ends before it does may have refused the display argument. */
+    let heard = resumed !== null;
     if (resumed) {
       session = resumed.session;
       this.waiting.delete(session);
@@ -306,16 +335,30 @@ export class ClaudeCliModelClient implements ModelClient {
         const event = await session.next();
         if (event.kind === 'aborted') { yield err(modelError({ code: 'aborted', headline: 'the call was aborted', transient: false })); return; }
         if (event.kind === 'idle') { yield err(modelError({ code: 'timeout', headline: `no stream activity for ${req.timeoutMs} ms` })); return; }
+        if (event.kind === 'exit' && !heard && this.askDisplay && refusedThinkingDisplay(event.stderr)) {
+          // An installed tool older than the display argument refuses it and ends at once: start again without it,
+          // once for this client's life, so the provider works as it did before and only the thinking stays unseen.
+          this.askDisplay = false;
+          this.opts.warn('claude code: the installed tool does not accept --thinking-display; its turns run without streamed thinking, and a long thinking step may be reported stalled');
+          this.end(session);
+          const again = await this.start(req);
+          if (!again.ok) { yield again; return; }
+          session = again.value;
+          rearm();
+          continue;
+        }
         if (event.kind === 'exit') {
           yield err(event.code === null && event.stderr === '' ? modelError({ code: 'connection', headline: 'Claude Code could not be started', providerMessage: `The ${this.opts.executable ?? CLAUDE_CLI_EXECUTABLE} executable was not found or ended at once. Install Claude Code and sign in to it.`, transient: false }) : failureOf(event.stderr || `Claude Code ended with exit code ${String(event.code)} before it answered.`, null));
           return;
         }
+        heard = true;
         rearm();
         if (event.kind === 'tool-arrived') {
           if (closing && asked.every((a) => session.pending.has(a.id))) break;
           continue;
         }
         const m = event.value;
+        if (m['type'] === 'system' && m['subtype'] === 'api_retry') { this.opts.warn(apiRetryLine(m)); continue; }
         if (m['type'] === 'stream_event') {
           const e = m['event'];
           const type = at(e, 'type');

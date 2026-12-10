@@ -37,7 +37,11 @@ stream parts, one per piece of a call's streamed arguments, beside the call itse
 [`a-child-streaming-a-long-tool-call-is-reported-stalled.md`](../../../archive/defects/a-child-streaming-a-long-tool-call-is-reported-stalled.md)).
 The Claude Code client (PD-PROVIDER-002) yields the same: a `tool-input` when a `tool_use` block starts and one per
 `input_json_delta` piece (since 2026-12-10, #170 —
-[`the-claude-code-client-drops-a-tool-calls-streamed-arguments.md`](../../../archive/defects/the-claude-code-client-drops-a-tool-calls-streamed-arguments.md)). After the step: the supervisor observes the
+[`the-claude-code-client-drops-a-tool-calls-streamed-arguments.md`](../../../archive/defects/the-claude-code-client-drops-a-tool-calls-streamed-arguments.md)).
+It also starts the tool with `--thinking-display summarized`, so a model whose thinking the API would omit streams its
+summary as reasoning; a tool that refuses the argument is started again without it, and a retry inside the tool is logged
+(since 2026-12-10, issue 170 —
+[`claude-code-streams-nothing-while-a-model-thinks-with-its-thinking-omitted.md`](../../../archive/defects/claude-code-streams-nothing-while-a-model-thinks-with-its-thinking-omitted.md)). After the step: the supervisor observes the
 message; each tool call is observed, written as a running `tool` row, dispatched through the **gate** (policy →
 approval when needed — resolved at once under the headless policy while the run treats the user as **away**,
 `PD-TOOLS-005`, §5 → executor; hooks in its two slots), settled with its outcome (and a `diff` row for an

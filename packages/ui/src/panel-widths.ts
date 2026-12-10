@@ -62,9 +62,32 @@ export function fitPanelWidths(
 
 /**
  * The widest a docked panel may be dragged to inside the Workspace: its own maximum, or what the work column's minimum and
- * the other panel, if shown, leave — never below its minimum.
+ * the other panel leave — never below its minimum. The Workspace passes the other panel's MINIMUM (or 0 when it is not
+ * docked), since that panel gives way to the drag (`fitPanelWidths`); passing its drawn width froze a divider at its
+ * minimum beside a wide neighbour (the first review of PD-SHELL-020).
  */
 export function panelBoundsIn(bounds: PaneBounds, containerWidth: number, other: number): PaneBounds {
   if (!(containerWidth > 0)) return bounds;
   return { ...bounds, max: Math.max(bounds.min, Math.min(bounds.max, containerWidth - WORK_COLUMN_MIN - other)) };
+}
+
+/** What the Workspace draws: each docked panel's width, and how far each divider may be dragged (PD-SHELL-020 clause 2). */
+export interface PanelGeometry {
+  readonly drawn: readonly [number, number];
+  readonly runBounds: PaneBounds;
+  readonly inspectorBounds: PaneBounds;
+}
+
+export function panelGeometry(
+  stored: readonly [number, number],
+  docked: readonly [boolean, boolean],
+  containerWidth: number,
+  drag: { readonly which: 'run' | 'inspector'; readonly size: number } | null = null,
+): PanelGeometry {
+  const wanted: readonly [number, number] = [drag?.which === 'run' ? drag.size : stored[0], drag?.which === 'inspector' ? drag.size : stored[1]];
+  return {
+    drawn: fitPanelWidths(wanted, docked, containerWidth, drag?.which ?? null),
+    runBounds: panelBoundsIn(RUN_PANEL_BOUNDS, containerWidth, docked[1] ? INSPECTOR_BOUNDS.min : 0),
+    inspectorBounds: panelBoundsIn(INSPECTOR_BOUNDS, containerWidth, docked[0] ? RUN_PANEL_BOUNDS.min : 0),
+  };
 }

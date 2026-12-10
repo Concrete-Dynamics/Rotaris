@@ -42,7 +42,7 @@ import { QuestionForm } from './QuestionStepper.js';
 import './attachments.css';
 import { AgentCancelConfirm } from './AgentCancelConfirm.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { fitPanelWidths, INSPECTOR_BOUNDS, INSPECTOR_DIVIDER_NAME, panelBoundsIn, RUN_PANEL_BOUNDS, RUN_PANEL_DIVIDER_NAME, storedPaneWidth } from './panel-widths.js';
+import { INSPECTOR_BOUNDS, INSPECTOR_DIVIDER_NAME, panelGeometry, RUN_PANEL_BOUNDS, RUN_PANEL_DIVIDER_NAME, storedPaneWidth } from './panel-widths.js';
 import { Button as DesignButton, Input as DesignInput, PaneDivider, PopoverMenu, SearchableSelect as DesignSearchableSelect, SendPill as DesignSendPill, StripActionButton, TextArea as DesignTextArea, layoutContractAttributes, type SearchableOption, type UiLayoutContract } from './design-system/index.js';
 
 // Part AA: the row helpers moved to `transcript/Row.tsx`, the ONE row renderer, and are exported from the package
@@ -1490,12 +1490,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   const [panelDrag, setPanelDrag] = useState<{ readonly which: 'run' | 'inspector'; readonly size: number } | null>(null);
   const runDocked = !narrow && runShown;
   const inspectorDocked = !inspectorDrawer && inspectorShown;
-  const drawnPanels = fitPanelWidths(
-    [panelDrag?.which === 'run' ? panelDrag.size : panelSize[0], panelDrag?.which === 'inspector' ? panelDrag.size : panelSize[1]],
-    [runDocked, inspectorDocked], boxWidth, panelDrag?.which ?? null,
-  );
-  const runBounds = panelBoundsIn(RUN_PANEL_BOUNDS, boxWidth, inspectorDocked ? drawnPanels[1] : 0);
-  const inspectorBounds = panelBoundsIn(INSPECTOR_BOUNDS, boxWidth, runDocked ? drawnPanels[0] : 0);
+  const { drawn: drawnPanels, runBounds, inspectorBounds } = panelGeometry(panelSize, [runDocked, inspectorDocked], boxWidth, panelDrag);
   const commitPanel = (which: 'run' | 'inspector', size: number) => {
     setPanelDrag(null);
     setPanels(wide, which === 'run' ? [size, panelSize[1]] : [panelSize[0], size]);
@@ -1651,13 +1646,13 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
       {/* Below 1180 px the drawer stands over the work: a press on what it covers closes it, as Escape does. */}
       {inspectorDrawer && drawer !== null && <div className="run-panel__scrim" aria-hidden="true" onClick={() => setDrawer(null)} />}
       {inspectorShown && inspector}
-      {inspectorDocked && (
-        <PaneDivider className="workspace__divider--inspector" label={INSPECTOR_DIVIDER_NAME} size={drawnPanels[1]} bounds={inspectorBounds} side="after" testId="inspector-divider"
-          onPreview={(size) => setPanelDrag(size === panelSize[1] ? null : { which: 'inspector', size })} onCommit={(size) => commitPanel('inspector', size)} />
-      )}
       {runDocked && (
         <PaneDivider className="workspace__divider--run" label={RUN_PANEL_DIVIDER_NAME} size={drawnPanels[0]} bounds={runBounds} side="before" testId="run-panel-divider"
-          onPreview={(size) => setPanelDrag(size === panelSize[0] ? null : { which: 'run', size })} onCommit={(size) => commitPanel('run', size)} />
+          onPreview={(size) => setPanelDrag({ which: 'run', size })} onCancel={() => setPanelDrag(null)} onCommit={(size) => commitPanel('run', size)} />
+      )}
+      {inspectorDocked && (
+        <PaneDivider className="workspace__divider--inspector" label={INSPECTOR_DIVIDER_NAME} size={drawnPanels[1]} bounds={inspectorBounds} side="after" testId="inspector-divider"
+          onPreview={(size) => setPanelDrag({ which: 'inspector', size })} onCancel={() => setPanelDrag(null)} onCommit={(size) => commitPanel('inspector', size)} />
       )}
       {runShown && (
         <aside className={`run-panel${narrow ? ' run-panel--drawer' : ''}`} aria-label="Run panel" data-testid="run-panel" {...layoutContractAttributes(RUN_PANEL_LAYOUT)}>

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
-import { PRIMARY_VIEWS, VIEW_GROUPS, type Notice, type NoticeAction, type ViewId } from '@rotaris/contracts';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { PRIMARY_VIEWS, VIEW_GROUPS, type Notice, type NoticeAction, type PaneLayout, type ViewId } from '@rotaris/contracts';
 import type { AcknowledgementStore } from '@rotaris/ui-core';
 import { NavRail, type NavRailSessions } from './NavRail.js';
 import { WorkspaceChip } from './WorkspaceChip.js';
@@ -14,7 +14,8 @@ import { CommandPalette } from './commands/CommandPalette.js';
 import { KeyboardHelp } from './commands/KeyboardHelp.js';
 import { commandById, detectPlatform, type CommandContext } from './commands/registry.js';
 import { useCommandShortcuts } from './commands/useCommandShortcuts.js';
-import { Button as DesignButton, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js';
+import { Button as DesignButton, PaneDivider, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js';
+import { SIDEBAR_DIVIDER_NAME, SIDEBAR_WIDTH, storedPaneWidth } from './panel-widths.js';
 import type { StripItem } from './composer.js';
 
 const SHELL_LAYOUT = {
@@ -90,6 +91,13 @@ export interface AppShellProps {
    * the view's top corner while it is open.
    */
   readonly windowDialog?: ReactNode;
+  /**
+   * PD-SHELL-020 clause 1: the open sidebar's width as stored per user — a one-pane layout under `panels/sidebar/state`
+   * (REQ-SHELL-069 as the directive extends it) — and the layout the user settled on, to be stored. Absent, the sidebar
+   * stands at its declared default and has no divider.
+   */
+  readonly sidebarLayout?: PaneLayout | undefined;
+  readonly onSidebarLayout?: ((layout: PaneLayout) => void) | undefined;
   /** PD-SHELL-003: the main window's product-drawn frame. */
   readonly windowControls?: {
     readonly maximized: boolean;
@@ -156,13 +164,18 @@ export function useCommandContext(): CommandContext {
   }), [activeView]);
 }
 
-export function AppShell({ version, workspacePath, home, generalWorkspace, sessionName, onChooseWorkspace, statusItems, views = {}, notice = null, onAcknowledge, onAction, acknowledgements, onOpenSessions, sidebarSessions, onModality, windowControls, windowDialog }: AppShellProps) {
+export function AppShell({ version, workspacePath, home, generalWorkspace, sessionName, onChooseWorkspace, statusItems, views = {}, notice = null, onAcknowledge, onAction, acknowledgements, onOpenSessions, sidebarSessions, onModality, windowControls, windowDialog, sidebarLayout, onSidebarLayout }: AppShellProps) {
   const activeView = useShellState((s) => s.activeView);
   const switchView = useShellState((s) => s.switchView);
   const sidebarFolded = useShellState((s) => s.sidebarFolded);
   const toggleSidebar = useShellState((s) => s.toggleSidebar);
   const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, () => false);
   const folded = sidebarFolded ?? narrow;
+  // PD-SHELL-020 clause 1: the open sidebar's width, the user's; the drag's width while one is in flight.
+  const stored = storedPaneWidth(sidebarLayout?.sizes[0], SIDEBAR_WIDTH);
+  const onLayout = onSidebarLayout;
+  const [dragged, setDragged] = useState<number | null>(null);
+  const width = dragged ?? stored;
   const paletteOpen = useShellState((s) => s.paletteOpen);
   const helpOpen = useShellState((s) => s.helpOpen);
   const improvementAnalysis = useShellState((s) => s.improvementAnalysis);
@@ -209,8 +222,12 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
       <div className="notice-slot" aria-live="polite">
         {notice && <NoticeBanner notice={notice} onAcknowledge={onAcknowledge} onAction={onAction} />}
       </div>
-      <div className="body" {...layoutContractAttributes(SHELL_LAYOUT.body)}>
+      <div className="body" style={{ ['--rt-sidebar-width' as string]: `${width}px` }} {...layoutContractAttributes(SHELL_LAYOUT.body)}>
         <NavRail items={railItems} groups={VIEW_GROUPS} active={activeView} onSelect={(id: ViewId) => switchView(id)} platform={platform} sessions={sidebarSessions} folded={folded} onToggleFold={toggleSidebar} />
+        {!folded && onLayout && (
+          <PaneDivider className="sidebar-divider" label={SIDEBAR_DIVIDER_NAME} size={width} bounds={SIDEBAR_WIDTH} side="before" testId="sidebar-divider"
+            onPreview={(size) => setDragged(size === stored ? null : size)} onCommit={(size) => { setDragged(null); onLayout({ version: 1, panes: 1, sizes: [size] }); }} />
+        )}
         <main className="view" aria-label={active.label} {...layoutContractAttributes(SHELL_LAYOUT.view)}>
           {body ?? (
             <div className="view__empty">

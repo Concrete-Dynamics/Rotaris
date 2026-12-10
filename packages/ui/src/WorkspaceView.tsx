@@ -42,7 +42,8 @@ import { QuestionForm } from './QuestionStepper.js';
 import './attachments.css';
 import { AgentCancelConfirm } from './AgentCancelConfirm.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { Button as DesignButton, Input as DesignInput, PopoverMenu, SearchableSelect as DesignSearchableSelect, SendPill as DesignSendPill, StripActionButton, TextArea as DesignTextArea, layoutContractAttributes, type SearchableOption, type UiLayoutContract } from './design-system/index.js';
+import { fitPanelWidths, INSPECTOR_BOUNDS, INSPECTOR_DIVIDER_NAME, panelBoundsIn, RUN_PANEL_BOUNDS, RUN_PANEL_DIVIDER_NAME, storedPaneWidth } from './panel-widths.js';
+import { Button as DesignButton, Input as DesignInput, PaneDivider, PopoverMenu, SearchableSelect as DesignSearchableSelect, SendPill as DesignSendPill, StripActionButton, TextArea as DesignTextArea, layoutContractAttributes, type SearchableOption, type UiLayoutContract } from './design-system/index.js';
 
 // Part AA: the row helpers moved to `transcript/Row.tsx`, the ONE row renderer, and are exported from the package
 // root through that module alone (`TranscriptRows.tsx` is deleted). Re-exporting them here as well would make the
@@ -338,8 +339,8 @@ export function adoptDraft(current: string, loaded: string | null, draft: string
 const NARROW_QUERY = '(max-width: 1179px)';
 
 /** PD-SHELL-017 revision 2: the widths the two panels are stored under (`--rt-run-panel-width`, `--rt-inspector-width`); a stored 0 is a folded panel. */
-export const RUN_PANEL_WIDTH = 280;
-export const INSPECTOR_WIDTH = 320;
+export const RUN_PANEL_WIDTH = RUN_PANEL_BOUNDS.defaultSize;
+export const INSPECTOR_WIDTH = INSPECTOR_BOUNDS.defaultSize;
 /**
  * PD-SHELL-017 revision 2, clause 5: below this window width the two panels do not both stand beside the work — with
  * both docked the work column fell to 480 px at 1180 (the first review of the revision). The Run panel docks and the
@@ -1345,13 +1346,22 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   // what the reader chose is remembered per user with the view's other pane sizes (REQ-SHELL-069): a width of 0 is a
   // folded panel. Below 1180 px each is a drawer, one open at a time, and nothing is remembered about a drawer.
   const [wide, setWide] = useState<readonly [boolean, boolean]>(() => [(panelWidths?.[0] ?? RUN_PANEL_WIDTH) > 0, (panelWidths?.[1] ?? INSPECTOR_WIDTH) > 0]);
+  // PD-SHELL-020: the two panels' widths are the user's, dragged at their inner edges; a folded panel (stored 0) keeps the
+  // width it unfolds to for the window's life, and the declared default after a restart.
+  const [panelSize, setPanelSize] = useState<readonly [number, number]>(() => [storedPaneWidth(panelWidths?.[0], RUN_PANEL_BOUNDS), storedPaneWidth(panelWidths?.[1], INSPECTOR_BOUNDS)]);
   const [seenPanels, setSeenPanels] = useState(panelWidths);
-  if (seenPanels !== panelWidths) { setSeenPanels(panelWidths); if (panelWidths !== undefined) setWide([panelWidths[0] > 0, panelWidths[1] > 0]); }
+  if (seenPanels !== panelWidths) {
+    setSeenPanels(panelWidths);
+    if (panelWidths !== undefined) {
+      setWide([panelWidths[0] > 0, panelWidths[1] > 0]);
+      setPanelSize([panelWidths[0] > 0 ? storedPaneWidth(panelWidths[0], RUN_PANEL_BOUNDS) : panelSize[0], panelWidths[1] > 0 ? storedPaneWidth(panelWidths[1], INSPECTOR_BOUNDS) : panelSize[1]]);
+    }
+  }
   const tight = useNarrow(BOTH_DOCKED_QUERY);
   const inspectorDrawer = narrow || tight;
   const runShown = narrow ? drawer === 'run' : wide[0];
   const inspectorShown = inspectorDrawer ? drawer === 'inspector' : wide[1];
-  const setPanels = (next: readonly [boolean, boolean]) => { setWide(next); onPanelWidths?.([next[0] ? RUN_PANEL_WIDTH : 0, next[1] ? INSPECTOR_WIDTH : 0]); };
+  const setPanels = (next: readonly [boolean, boolean], sizes: readonly [number, number] = panelSize) => { setWide(next); setPanelSize(sizes); onPanelWidths?.([next[0] ? sizes[0] : 0, next[1] ? sizes[1] : 0]); };
   const toggleRun = () => { if (narrow) setDrawer(drawer === 'run' ? null : 'run'); else setPanels([!wide[0], wide[1]]); };
   const toggleInspector = () => { if (inspectorDrawer) setDrawer(drawer === 'inspector' ? null : 'inspector'); else setPanels([wide[0], !wide[1]]); };
   // REQ-SHELL-049/050 (Part W): Ctrl+Return is the window-wide fallback submit — the registration says whether the send control is enabled.
@@ -1464,6 +1474,32 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, []);
+  // PD-SHELL-020: the Workspace's own width, which the two panels' dividers leave `WORK_COLUMN_MIN` of. Observed rather
+  // than read on a window resize, since the sidebar's divider changes it with no resize of the window.
+  const [boxWidth, setBoxWidth] = useState(0);
+  useEffect(() => {
+    const el = shell.current;
+    if (!el) return;
+    const read = () => setBoxWidth(el.clientWidth);
+    read();
+    if (typeof ResizeObserver !== 'function') { window.addEventListener('resize', read); return () => window.removeEventListener('resize', read); }
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const [panelDrag, setPanelDrag] = useState<{ readonly which: 'run' | 'inspector'; readonly size: number } | null>(null);
+  const runDocked = !narrow && runShown;
+  const inspectorDocked = !inspectorDrawer && inspectorShown;
+  const drawnPanels = fitPanelWidths(
+    [panelDrag?.which === 'run' ? panelDrag.size : panelSize[0], panelDrag?.which === 'inspector' ? panelDrag.size : panelSize[1]],
+    [runDocked, inspectorDocked], boxWidth, panelDrag?.which ?? null,
+  );
+  const runBounds = panelBoundsIn(RUN_PANEL_BOUNDS, boxWidth, inspectorDocked ? drawnPanels[1] : 0);
+  const inspectorBounds = panelBoundsIn(INSPECTOR_BOUNDS, boxWidth, runDocked ? drawnPanels[0] : 0);
+  const commitPanel = (which: 'run' | 'inspector', size: number) => {
+    setPanelDrag(null);
+    setPanels(wide, which === 'run' ? [size, panelSize[1]] : [panelSize[0], size]);
+  };
   const commitHeight = useCallback((value: number) => {
     const container = shell.current?.clientHeight ?? 720;
     const next = clampComposerHeight(value, container);
@@ -1494,7 +1530,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     else if (e.key === 'End') { e.preventDefault(); commitHeight(COMPOSER_MIN_HEIGHT); }
   };
   return (
-    <div ref={shell} style={{ ['--rt-composer-height' as string]: `${height}px` }} className={`workspace workspace--run-panel${narrow ? ' workspace--narrow' : ''}${tight && !narrow ? ' workspace--tight' : ''}`} data-run-panel={runShown ? 'open' : 'closed'} data-inspector={inspectorShown ? 'open' : 'closed'} data-drawer={drawer ?? ''} data-plan-gate={planGate ? '1' : ''} data-plan-gate-collapsed={planGate && planCollapsed ? '1' : ''}>
+    <div ref={shell} style={{ ['--rt-composer-height' as string]: `${height}px`, ['--rt-run-panel-width' as string]: `${drawnPanels[0]}px`, ['--rt-inspector-width' as string]: `${drawnPanels[1]}px` }} className={`workspace workspace--run-panel${narrow ? ' workspace--narrow' : ''}${tight && !narrow ? ' workspace--tight' : ''}`} data-run-panel={runShown ? 'open' : 'closed'} data-inspector={inspectorShown ? 'open' : 'closed'} data-drawer={drawer ?? ''} data-plan-gate={planGate ? '1' : ''} data-plan-gate-collapsed={planGate && planCollapsed ? '1' : ''}>
       {/*
         * Part AB's run header, extracted to `RunHeader.tsx` by Part AN (no behaviour change): REQ-CHAT-008's run-state
         * label, REQ-CHAT-158's timing indicator, and REQ-CHAT-078's live-run selectors, which are the run header's own
@@ -1615,6 +1651,14 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
       {/* Below 1180 px the drawer stands over the work: a press on what it covers closes it, as Escape does. */}
       {inspectorDrawer && drawer !== null && <div className="run-panel__scrim" aria-hidden="true" onClick={() => setDrawer(null)} />}
       {inspectorShown && inspector}
+      {inspectorDocked && (
+        <PaneDivider className="workspace__divider--inspector" label={INSPECTOR_DIVIDER_NAME} size={drawnPanels[1]} bounds={inspectorBounds} side="after" testId="inspector-divider"
+          onPreview={(size) => setPanelDrag(size === panelSize[1] ? null : { which: 'inspector', size })} onCommit={(size) => commitPanel('inspector', size)} />
+      )}
+      {runDocked && (
+        <PaneDivider className="workspace__divider--run" label={RUN_PANEL_DIVIDER_NAME} size={drawnPanels[0]} bounds={runBounds} side="before" testId="run-panel-divider"
+          onPreview={(size) => setPanelDrag(size === panelSize[0] ? null : { which: 'run', size })} onCommit={(size) => commitPanel('run', size)} />
+      )}
       {runShown && (
         <aside className={`run-panel${narrow ? ' run-panel--drawer' : ''}`} aria-label="Run panel" data-testid="run-panel" {...layoutContractAttributes(RUN_PANEL_LAYOUT)}>
           <div className="run-panel__head">

@@ -805,7 +805,7 @@
       ]
     },
     "SHELL": {
-      "uncited": 25,
+      "uncited": 23,
       "requirements": [
         "REQ-SHELL-007",
         "REQ-SHELL-008",
@@ -824,8 +824,6 @@
         "REQ-SHELL-063",
         "REQ-SHELL-064",
         "REQ-SHELL-065",
-        "REQ-SHELL-066",
-        "REQ-SHELL-067",
         "REQ-SHELL-070",
         "REQ-SHELL-117",
         "REQ-SHELL-120",

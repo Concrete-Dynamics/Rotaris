@@ -1255,7 +1255,7 @@ function dispatchNoticeAction(action: NoticeAction): void {
   }
 }
 
-function App({ initialThemeChosen, initialOnboarding, version, workspace, home, generalWorkspace, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialPopOut }: { generalWorkspace: boolean; initialThemeChosen: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean }) {
+function App({ initialThemeChosen, initialOnboarding, version, workspace, home, generalWorkspace, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialSidebarLayout, initialPopOut }: { generalWorkspace: boolean; initialThemeChosen: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; initialSidebarLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean }) {
   // REQ-SHELL-073: the "agent pop-out" preference, persisted through the preference command; default off.
   const [popOut, setPopOut] = useState(initialPopOut);
   // REQ-CHAT-067 (Part Z): the tool-grouping display preference, default ON, in the desktop preference store;
@@ -1286,6 +1286,9 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
   // Part AB — REQ-CHAT-010 / REQ-SHELL-069: the Workspace's transcript/composer divider, keyed `workspace`, per user.
   const [workspaceLayout, setWorkspaceLayout] = useState<PaneLayout | undefined>(initialWorkspaceLayout);
   const onWorkspaceLayout = useCallback((l: PaneLayout) => { setWorkspaceLayout(l); void bridge.command({ kind: 'prefs.set', key: 'panels/workspace/state', value: l }); }, []);
+  // PD-SHELL-020 clause 1: the open sidebar's width, keyed `sidebar`, per user (REQ-SHELL-069 as the directive extends it).
+  const [sidebarLayout, setSidebarLayout] = useState<PaneLayout | undefined>(initialSidebarLayout);
+  const onSidebarLayout = useCallback((l: PaneLayout) => { setSidebarLayout(l); void bridge.command({ kind: 'prefs.set', key: 'panels/sidebar/state', value: l }); }, []);
   // Part X: the saved prompts, above every view (REQ-LIBRARY-105), and the stash dialog they open (REQ-LIBRARY-141).
   const prompts = usePrompts(workspace);
   /*
@@ -1706,6 +1709,8 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
        * only when the user asks — from the Workspace sidebar's Project section or from Settings › Project
        * (REQ-WORKSPACE-113). The shell's `windowDialog` slot stands it below the title bar and the notice slot.
        */
+      sidebarLayout={sidebarLayout}
+      onSidebarLayout={onSidebarLayout}
       windowDialog={projectSetup !== null && initialization.state !== null
         ? <ProjectSetupDialog state={initialization.state} auto={projectSetup === 'auto'} onInitialize={initialization.onInitialize} onSkip={initialization.onSkip} onClose={closeProjectSetup} />
         : undefined}
@@ -1936,7 +1941,7 @@ function useDictationCredential(): DictationCredentialFieldProps {
 }
 
 async function boot(): Promise<void> {
-  const [chosenReply, themeReply, motionReply, categoryReply, layoutReply, gitLayoutReply, libraryLayoutReply, popOutReply, workspaceLayoutReply] = await Promise.all([
+  const [chosenReply, themeReply, motionReply, categoryReply, layoutReply, gitLayoutReply, libraryLayoutReply, popOutReply, workspaceLayoutReply, sidebarLayoutReply] = await Promise.all([
     bridge.command({ kind: 'prefs.get', key: 'appearance/themeChosen' }),
     bridge.command({ kind: 'theme.get' }),
     bridge.command({ kind: 'prefs.get', key: 'ui/reduced_motion' }),
@@ -1946,6 +1951,7 @@ async function boot(): Promise<void> {
     bridge.command({ kind: 'prefs.get', key: 'panels/library/state' }),
     bridge.command({ kind: 'prefs.get', key: 'interface/agentPopout' }),
     bridge.command({ kind: 'prefs.get', key: 'panels/workspace/state' }),
+    bridge.command({ kind: 'prefs.get', key: 'panels/sidebar/state' }),
   ]);
   const initialThemeChosen = chosenReply.ok ? (chosenReply.value as { value?: boolean }).value === true : true;
   const initialPopOut = popOutReply.ok ? (popOutReply.value as { value?: boolean }).value === true : false;
@@ -1954,6 +1960,8 @@ async function boot(): Promise<void> {
   const initialLibraryLayout = libraryLayoutReply.ok ? ((libraryLayoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
   // Part AB — REQ-CHAT-010 / REQ-SHELL-069: the Workspace's transcript/composer split, read before the first paint.
   const initialWorkspaceLayout = workspaceLayoutReply.ok ? ((workspaceLayoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
+  // PD-SHELL-020: the open sidebar's width, read before the first paint so the sidebar never jumps.
+  const initialSidebarLayout = sidebarLayoutReply.ok ? ((sidebarLayoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
   const bootTheme = windowTheme.adopt(themeReply.ok ? (themeReply.value as { name?: string }).name : undefined);
   const motionSetting = motionReply.ok ? (motionReply.value as { value?: boolean }).value : undefined;
   setStoredMotionPreference(motionSetting);
@@ -1987,7 +1995,7 @@ async function boot(): Promise<void> {
   createReportingRoot(document.getElementById('root')!, 'main', bridge.command, reloadThisWindow).render(
     <StrictMode>
       {__ROTARIS_SEAMS__ ? <RenderFaultSeam /> : null}
-      <App initialThemeChosen={initialThemeChosen} initialOnboarding={initialOnboarding} version={info.version} workspace={info.workspace} home={info.home} generalWorkspace={info.general === true} initialTheme={bootTheme} initialReducedMotion={motionSetting} initialLayout={initialLayout} initialGitLayout={initialGitLayout} initialLibraryLayout={initialLibraryLayout} initialWorkspaceLayout={initialWorkspaceLayout} settingsCategory={settingsCategory} circuitBreakerAtBoot={info.circuitBreakerArmed} circuitBreakerHostOff={info.circuitBreakerHostOff} initialPopOut={initialPopOut} />
+      <App initialThemeChosen={initialThemeChosen} initialOnboarding={initialOnboarding} version={info.version} workspace={info.workspace} home={info.home} generalWorkspace={info.general === true} initialTheme={bootTheme} initialReducedMotion={motionSetting} initialLayout={initialLayout} initialGitLayout={initialGitLayout} initialLibraryLayout={initialLibraryLayout} initialWorkspaceLayout={initialWorkspaceLayout} initialSidebarLayout={initialSidebarLayout} settingsCategory={settingsCategory} circuitBreakerAtBoot={info.circuitBreakerArmed} circuitBreakerHostOff={info.circuitBreakerHostOff} initialPopOut={initialPopOut} />
     </StrictMode>,
   );
 }

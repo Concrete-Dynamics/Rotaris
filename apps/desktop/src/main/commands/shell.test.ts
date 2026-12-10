@@ -127,6 +127,7 @@ describe('each view\'s layout writer states the pane count PANE_LAYOUT_PANES dec
     git: 'packages/ui/src/GitView.tsx',
     library: 'packages/ui/src/library/PromptsTab.tsx',
     workspace: 'apps/desktop/src/renderer/main.tsx',
+    sidebar: 'packages/ui/src/AppShell.tsx',
   };
   it('names one writer per view, and each writes its view\'s count and no other', () => {
     expect(Object.keys(writers).sort()).toEqual([...PANE_LAYOUT_VIEWS].sort());
@@ -162,7 +163,7 @@ describe('prefs.get reads a pane layout against its own view\'s pane count — R
   };
 
   it('answers every view\'s stored layout at the pane count it declares: two, and four for the Workspace (PD-SHELL-017 revision 2)', async () => {
-    expect(declared).toEqual({ overview: 2, git: 2, library: 2, workspace: 4 });
+    expect(declared).toEqual({ overview: 2, git: 2, library: 2, workspace: 4, sidebar: 1 });
     const { store, get } = withStore();
     const layoutOf = (view: (typeof PANE_LAYOUT_VIEWS)[number]) => ({ version: 1 as const, panes: declared[view] ?? 2, sizes: [600, 300, 280, 0].slice(0, declared[view] ?? 2) });
     for (const view of PANE_LAYOUT_VIEWS) await store.writeLayout(view, layoutOf(view));

@@ -10,4 +10,5 @@ export * from './navigation.js';
 export * from './patterns.js';
 export * from './overlays.js';
 export * from './panel-placement.js';
+export * from './pane-divider.js';
 export * from './origin.js';

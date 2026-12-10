@@ -14,6 +14,10 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-10**
 
+**The sidebar, the Run panel and the inspector are widened by dragging their inner edge (R-147; [`PD-SHELL-020`](../../product/directives/pd-shell-020.md#pd-shell-020); #171; 2026-12-10).** `02-process-view/02-message-families.md`: `prefs.get/set` carries one more pane layout, `panels/sidebar/state` (one pane, the open sidebar's width, under the key `sidebar`, which names no view), and the stale "two for every view today" is dropped: `PANE_LAYOUT_PANES` holds four for the Workspace and one for the sidebar (the file stands at its 32 KiB budget). No process, message family or owner changes: the widths travel by `prefs.set` like every layout, the renderer draws them (`AppShell`, `WorkspaceView`), and the three dividers are the design system's new `PaneDivider` (`packages/ui/src/design-system/pane-divider.tsx`).
+
+Last reconciled with the code: **2026-12-10**
+
 **The Claude Code client forwards a tool call's streamed arguments (REQ-ORCH-089, REQ-NOTIFY-112, REQ-CHAT-164 unchanged; #170; 2026-12-10).** `03-runtime-view/04-3-inside-a-turn-runturn-one-agent-conversation.md`: `ClaudeCliModelClient.stream` yields a `tool-input` part per `input_json_delta` piece, as the HTTP adapter has since 2026-10-07, so a long `write_file` on `claude-code/*` is no longer reported stalled (`docs/archive/defects/the-claude-code-client-drops-a-tool-calls-streamed-arguments.md`). No process, message, store column or owner of a fact changed.
 
 Last reconciled with the code: **2026-12-09**

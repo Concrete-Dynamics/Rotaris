@@ -1487,15 +1487,16 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const [lastSized, setLastSized] = useState<'run' | 'inspector' | null>(null);
   const [panelDrag, setPanelDrag] = useState<{ readonly which: 'run' | 'inspector'; readonly size: number } | null>(null);
   const runDocked = !narrow && runShown;
   const inspectorDocked = !inspectorDrawer && inspectorShown;
-  const { drawn: drawnPanels, runBounds, inspectorBounds } = panelGeometry(panelSize, [runDocked, inspectorDocked], boxWidth, panelDrag, lastSized);
+  const { drawn: drawnPanels, runBounds, inspectorBounds } = panelGeometry(panelSize, [runDocked, inspectorDocked], boxWidth, panelDrag);
   const commitPanel = (which: 'run' | 'inspector', size: number) => {
     setPanelDrag(null);
-    setLastSized(which);
-    setPanels(wide, which === 'run' ? [size, panelSize[1]] : [panelSize[0], size]);
+    // PD-SHELL-020 clause 2: both panels are stored as they are drawn once this one stands at `size` — the other keeps the
+    // width it gave way to, after a view switch and a restart alike (the third review).
+    const [run, inspector] = panelGeometry(panelSize, [runDocked, inspectorDocked], boxWidth, { which, size }).drawn;
+    setPanels(wide, [which === 'run' ? size : runDocked ? run : panelSize[0], which === 'inspector' ? size : inspectorDocked ? inspector : panelSize[1]]);
   };
   const commitHeight = useCallback((value: number) => {
     const container = shell.current?.clientHeight ?? 720;

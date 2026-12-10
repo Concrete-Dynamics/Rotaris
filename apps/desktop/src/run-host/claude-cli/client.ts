@@ -101,6 +101,8 @@ class Session {
   registration: BridgeRegistration | null = null;
   process: CliProcess | null = null;
   ended = false;
+  /** Whether this process was started with the display argument (issue 170). */
+  askedDisplay = false;
   reaper: TimerHandle | null = null;
   readonly files: string[] = [];
   removeFile: (path: string) => void = () => undefined;
@@ -270,6 +272,7 @@ export class ClaudeCliModelClient implements ModelClient {
       ...(req.thinking === 'unset' || req.thinking === 'off' ? [] : ['--effort', req.thinking]),
       ...(this.askDisplay ? THINKING_DISPLAY_ARGS : []),
     ];
+    session.askedDisplay = this.askDisplay;
     // The process authenticates itself. Nothing of this product's is put into its environment as a credential, and the
     // two variables that would tell it that it runs inside another Claude Code session are not passed on.
     const env: Record<string, string | undefined> = { ...this.opts.env, MCP_TOOL_TIMEOUT: String(TOOL_CALL_BOUND_MS), CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined };
@@ -335,15 +338,18 @@ export class ClaudeCliModelClient implements ModelClient {
         const event = await session.next();
         if (event.kind === 'aborted') { yield err(modelError({ code: 'aborted', headline: 'the call was aborted', transient: false })); return; }
         if (event.kind === 'idle') { yield err(modelError({ code: 'timeout', headline: `no stream activity for ${req.timeoutMs} ms` })); return; }
-        if (event.kind === 'exit' && !heard && this.askDisplay && refusedThinkingDisplay(event.stderr)) {
+        if (event.kind === 'exit' && !heard && session.askedDisplay && refusedThinkingDisplay(event.stderr)) {
           // An installed tool older than the display argument refuses it and ends at once: start again without it,
           // once for this client's life, so the provider works as it did before and only the thinking stays unseen.
+          const first = this.askDisplay;
           this.askDisplay = false;
-          this.opts.warn('claude code: the installed tool does not accept --thinking-display; its turns run without streamed thinking, and a long thinking step may be reported stalled');
+          if (first) this.opts.warn('claude code: the installed tool does not accept --thinking-display; its turns run without streamed thinking, and a long thinking step may be reported stalled');
           this.end(session);
           const again = await this.start(req);
           if (!again.ok) { yield again; return; }
           session = again.value;
+          // An abort that came while the new process started was pushed to the old one: it is this step's all the same.
+          if (req.signal.aborted) { yield err(modelError({ code: 'aborted', headline: 'the call was aborted', transient: false })); this.end(session); return; }
           rearm();
           continue;
         }

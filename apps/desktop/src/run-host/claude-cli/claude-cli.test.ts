@@ -178,6 +178,25 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
     expect(w.launches).toHaveLength(4);
   });
 
+  it('two first turns on a tool that refuses the display argument are both started again without it, with one warning (issue 170)', async () => {
+    const w = world();
+    const a = step(w.client.stream(request([sys, user('a')])), () => undefined);
+    const b = step(w.client.stream(request([sys, user('b')])), () => undefined);
+    await new Promise((r) => setImmediate(r));
+    expect(w.launches).toHaveLength(2);
+    w.launches[0]!.process.end(1, "error: unknown option '--thinking-display'");
+    w.launches[1]!.process.end(1, "error: unknown option '--thinking-display'");
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    expect(w.launches).toHaveLength(4);
+    w.launches[2]!.process.say(...textTurn('A'));
+    w.launches[3]!.process.say(...textTurn('B'));
+    const [ra, rb] = await Promise.all([a, b]);
+    expect([ra.error, rb.error]).toEqual([null, null]);
+    expect(w.launches.slice(2).every((l) => !l.args.includes('--thinking-display'))).toBe(true);
+    expect(w.warns).toHaveLength(1);
+  });
+
   it('a retry inside the tool is logged with its status and delay, and yields no part (issue 170)', async () => {
     const w = world();
     const { parts } = await step(w.client.stream(request([sys, user('hi')])), () => w.launches[0]!.process.say(

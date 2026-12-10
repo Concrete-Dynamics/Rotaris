@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { availabilitySentence, copilotRoute, discoverCodex, isAvailable } from './discovery-strategies.js';
+import { availabilitySentence, CODEX_CLIENT_VERSION, copilotRoute, discoverCodex, isAvailable } from './discovery-strategies.js';
+import type { FetchLike } from './discovery.js';
 
 describe('Copilot route selection (REQ-PROVIDER-074)', () => {
   it('normalizes the advertised endpoints and chooses the route', () => {
@@ -40,7 +41,7 @@ describe('the codex subscription catalogue (REQ-PROVIDER-076)', () => {
       { slug: 'gpt-hidden', visibility: 'hide' },
       { slug: 'gpt-internal', supported_in_api: false },
     ] }, 200, seen);
-    expect(seen.url).toBe('https://chatgpt.com/backend-api/codex/models?client_version=0.144.6');
+    expect(seen.url).toBe('https://chatgpt.com/backend-api/codex/models?client_version=0.175.0');
     expect(seen.headers?.get('authorization')).toBe('Bearer at');
     expect(seen.headers?.get('originator')).toBe('codex_cli_rs');
     expect(seen.headers?.get('openai-beta')).toBe('responses=experimental');
@@ -58,6 +59,86 @@ describe('the codex subscription catalogue (REQ-PROVIDER-076)', () => {
     expect(await run('not json')).toMatchObject({ ok: false, error: { kind: 'format' } });
     expect(await run({ nope: 1 })).toMatchObject({ ok: false, error: { message: 'Invalid response format: expected data list' } });
     expect(await run({ models: [{ id: 'no-slug' }] })).toMatchObject({ ok: false, error: { message: 'Invalid response format: expected model slug' } });
+  });
+});
+
+describe('the client version the codex catalogue is asked as (PD-PROVIDER-005, GitHub issue 169)', () => {
+  // A stand-in for the backend: it returns only the models whose `minimal_client_version` is at or below the
+  // `client_version` asked with. Slugs and visibility as GitHub issue 169 reported them; the gates are chosen so the
+  // stand-in reproduces the issue's measured table (the test below holds it). Where the issue brackets a gate rather than
+  // naming it (the 0.153.0–0.172.0 band), the value inside the band is this stand-in's choice, not a measurement. No secret.
+  const CATALOGUE = [
+    { slug: 'gpt-6.2-sol', visibility: 'list', minimal_client_version: '0.166.0' },
+    { slug: 'gpt-6.2-astra', visibility: 'list', minimal_client_version: '0.166.0' },
+    { slug: 'gpt-6.1-terra', visibility: 'list', minimal_client_version: '0.155.0' },
+    { slug: 'gpt-reserve', visibility: 'hide', minimal_client_version: '0.144.0' },
+    { slug: 'gpt-6.1-sol', visibility: 'list', minimal_client_version: '0.155.0' },
+    { slug: 'gpt-6-astra', visibility: 'list', minimal_client_version: '0.153.0' },
+    { slug: 'gpt-6-sol', visibility: 'list', minimal_client_version: '0.155.0' },
+    { slug: 'gpt-6-luna', visibility: 'list', minimal_client_version: '0.155.0' },
+    { slug: 'gpt-5.6-sol', visibility: 'hide', minimal_client_version: '0.144.0' },
+    { slug: 'gpt-5.6-terra', visibility: 'hide', minimal_client_version: '0.144.0' },
+    { slug: 'gpt-5.6-luna', visibility: 'list', minimal_client_version: '0.144.0' },
+    { slug: 'codex-auto-review', visibility: 'hide', minimal_client_version: '0.98.0' },
+  ];
+  const parts = (v: string): number[] => v.split('.').map(Number);
+  const atOrBelow = (gate: string, asked: string): boolean => {
+    const [g, a] = [parts(gate), parts(asked)];
+    for (let i = 0; i < 3; i += 1) if ((g[i] ?? 0) !== (a[i] ?? 0)) return (g[i] ?? 0) < (a[i] ?? 0);
+    return true;
+  };
+  const backend: FetchLike = async (url) => {
+    const asked = new URL(url).searchParams.get('client_version') ?? '0.0.0';
+    return new Response(JSON.stringify({ models: CATALOGUE.filter((m) => atOrBelow(m.minimal_client_version, asked)) }), { status: 200 });
+  };
+  /** The same backend asked as another client: the query's value is replaced before it reaches it. */
+  const askedAs = (version: string): FetchLike => async (url, init) => {
+    const u = new URL(url);
+    u.searchParams.set('client_version', version);
+    return backend(u.toString(), init);
+  };
+  const discover = (fetchImpl: FetchLike, log?: (m: string) => void) => discoverCodex({
+    providerId: 'codex', displayName: 'OpenAI Codex', token: 'at', accountId: null, modelsUrl: 'https://chatgpt.com/backend-api/codex/models', fetch: fetchImpl, ...(log ? { log } : {}),
+  });
+  const slugs = (r: Awaited<ReturnType<typeof discover>>): string[] => (r.ok ? r.value.map((m) => m.id) : []);
+
+  it('reproduces the table GitHub issue 169 measured: models returned and models listed per client version', async () => {
+    const returned = async (v: string): Promise<number> => ((await (await askedAs(v)(`https://chatgpt.com/backend-api/codex/models?client_version=${v}`)).json()) as { models: unknown[] }).models.length;
+    const measured: [string, number, string[]][] = [
+      ['0.144.0', 5, ['gpt-5.6-luna']],
+      ['0.150.0', 5, ['gpt-5.6-luna']],
+      ['0.152.0', 5, ['gpt-5.6-luna']],
+      ['0.153.0', 6, ['gpt-6-astra', 'gpt-5.6-luna']],
+      ['0.172.0', 12, ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-luna']],
+    ];
+    for (const [v, count, listed] of measured) {
+      expect(await returned(v)).toBe(count);
+      expect(slugs(await discover(askedAs(v)))).toEqual(listed);
+    }
+  });
+
+  it('is a release-shaped version (major.minor.patch), at or above every gate the stand-in lists — that it is a published release is checked by hand, not here', () => {
+    expect(CODEX_CLIENT_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
+    for (const m of CATALOGUE) expect(atOrBelow(m.minimal_client_version, CODEX_CLIENT_VERSION)).toBe(true);
+  });
+
+  it('lists more models than the specification\'s 0.144.6 did — the eight the account is given, not one', async () => {
+    const now = slugs(await discover(backend));
+    const before = slugs(await discover(askedAs('0.144.6')));
+    expect(before).toEqual(['gpt-5.6-luna']);
+    expect(now).toEqual(['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-luna']);
+    expect(now.length).toBeGreaterThan(before.length);
+  });
+
+  it('logs the client version it asked with beside what came back, and never the credential', async () => {
+    const lines: string[] = [];
+    await discover(backend, (m) => lines.push(m));
+    await discover(async () => new Response('', { status: 401 }), (m) => lines.push(m));
+    expect(lines).toEqual([
+      'OpenAI Codex catalog asked with client_version 0.175.0: 8 models listed.',
+      'OpenAI Codex catalog asked with client_version 0.175.0: Authentication failed for OpenAI Codex: 401',
+    ]);
+    expect(lines.join('\n')).not.toContain('Bearer');
   });
 });
 

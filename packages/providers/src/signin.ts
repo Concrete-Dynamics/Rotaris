@@ -219,7 +219,7 @@ export class ProviderService {
     if (id === 'concrete-cloud' && baseUrl === null) baseUrl = this.cloudApiBase(cred);
     const url = this.discoveryUrl(id, baseUrl);
     const common = { providerId: id, displayName, token, knownLimits: KNOWN_LIMITS, ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) };
-    if (id === 'codex' && url !== null) return discoverCodex({ ...common, modelsUrl: url, accountId: cred?.account_id ?? null });
+    if (id === 'codex' && url !== null) return discoverCodex({ ...common, modelsUrl: url, accountId: cred?.account_id ?? null, log: this.deps.log });
     if (id === 'copilot' && url !== null) return discoverCopilot({ ...common, modelsUrl: url, apiBase: cred?.extra['api_base'] ?? null });
     if (url === null) return err({ kind: 'refused', status: null, message: `${displayName} declares no catalog endpoint.` });
     return discover({ providerId: id, displayName, modelsUrl: url, token, knownLimits: KNOWN_LIMITS, ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) });

@@ -15,7 +15,7 @@ import type * as HostModule from './terminal/host.js';
 vi.mock('./terminal/host.js', async (importOriginal) => ({ ...(await importOriginal<typeof HostModule>()), TerminalToolbarControl: () => null }));
 
 /**
- * PD-SHELL-020 (R-146, the GitHub issue numbered 171): the sidebar, the Run panel and the inspector are widened by dragging the divider at
+ * PD-SHELL-020 (R-147, the GitHub issue numbered 171): the sidebar, the Run panel and the inspector are widened by dragging the divider at
  * their inner edge, or by the keyboard on it, within their bounds, and the width survives a restart (REQ-SHELL-069). What a
  * unit test proves here is the arithmetic — the clamp, the drag, the keys, the fit against the window, the stored value read
  * back — and the markup each surface draws from a stored layout. The pointer and the focus are driven against the built

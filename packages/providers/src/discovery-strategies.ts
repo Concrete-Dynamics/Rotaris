@@ -122,10 +122,29 @@ export async function discoverCopilot(opts: StrategyOptions & { readonly modelsU
   return ok(kept);
 }
 
-export const CODEX_CLIENT_VERSION = '0.144.6';
+/**
+ * PD-PROVIDER-005, narrowing REQ-PROVIDER-076's `client_version=0.144.6`: the published Codex CLI release the codex catalogue
+ * is asked as. The backend lists only the models whose `minimal_client_version` is at or below it, so a stale value hides
+ * newer models without an error (GitHub issue 169: 1 model of 8 at 0.144.6). This is the one place the value is kept; it is
+ * raised to a newer published release by a revision of the directive, never to a version no release carries.
+ */
+export const CODEX_CLIENT_VERSION = '0.175.0';
 
-/** REQ-PROVIDER-076. */
-export async function discoverCodex(opts: StrategyOptions & { readonly modelsUrl: string; readonly accountId: string | null }): Promise<Result<DiscoveredModel[], DiscoveryError>> {
+type CodexOptions = StrategyOptions & { readonly modelsUrl: string; readonly accountId: string | null; readonly log?: (message: string) => void };
+
+/**
+ * REQ-PROVIDER-076, PD-PROVIDER-005. Every outcome is logged with the `client_version` it was asked with, so a narrow
+ * catalogue reads as the client version it is and not as a limit of the account (PD-PROVIDER-005 clause 2).
+ */
+export async function discoverCodex(opts: CodexOptions): Promise<Result<DiscoveredModel[], DiscoveryError>> {
+  const found = await askCodexCatalog(opts);
+  opts.log?.(found.ok
+    ? `${opts.displayName} catalog asked with client_version ${CODEX_CLIENT_VERSION}: ${found.value.length} ${found.value.length === 1 ? 'model' : 'models'} listed.`
+    : `${opts.displayName} catalog asked with client_version ${CODEX_CLIENT_VERSION}: ${found.error.message}`);
+  return found;
+}
+
+async function askCodexCatalog(opts: CodexOptions): Promise<Result<DiscoveredModel[], DiscoveryError>> {
   const fetchImpl = opts.fetch ?? ((input, init) => fetch(input, init));
   const headers: Record<string, string> = { Authorization: `Bearer ${opts.token}`, originator: CODEX_ORIGINATOR, 'OpenAI-Beta': 'responses=experimental', 'User-Agent': DISCOVERY_USER_AGENT, Accept: 'application/json' };
   if (opts.accountId) headers['chatgpt-account-id'] = opts.accountId;

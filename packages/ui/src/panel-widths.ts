@@ -1,7 +1,7 @@
 import { clampPaneSize, type PaneBounds } from './design-system/index.js';
 
 /**
- * PD-SHELL-020 (R-146, the GitHub issue numbered 171): the widths of the main window's three side columns — the sidebar, the
+ * PD-SHELL-020 (R-147, the GitHub issue numbered 171): the widths of the main window's three side columns — the sidebar, the
  * Workspace's Run panel and its inspector — are the user's, set by dragging the divider at the column's inner edge or by
  * the keyboard on it, and remembered per user (REQ-SHELL-069).
  *

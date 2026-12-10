@@ -382,6 +382,20 @@ describe('the interactive sign-in, refresh and the lease (R-111; REQ-PROVIDER-02
     expect(credentials.load('codex')).toMatchObject({ access_token: 'at-2', refresh_token: 'rt-2', expires_at: NOW + 3600, account_id: 'acct-9' });
     expect(svc.status('codex')).toBe('authenticated');
   });
+
+  it('hands its application log to codex discovery, which names the client version it asked with (PD-PROVIDER-005 clause 2)', async () => {
+    const asked: string[] = [];
+    const { svc, credentials } = service(async (url) => {
+      asked.push(url);
+      return url.startsWith('https://chatgpt.com/backend-api/codex/models') ? json({ models: [{ slug: 'gpt-5.6-luna', visibility: 'list' }] }) : new Response('', { status: 404 });
+    });
+    await credentials.save('codex', { access_token: 'at-1', refresh_token: 'rt-1', expires_at: NOW + 86_400, account_id: 'acct-9', extra: { auth_mode: 'chatgpt' } });
+    expect((await svc.validate('codex')).ok).toBe(true);
+    expect(asked).toEqual(['https://chatgpt.com/backend-api/codex/models?client_version=0.175.0']);
+    expect(log).toContain('log:OpenAI Codex catalog asked with client_version 0.175.0: 1 model listed.');
+    expect(JSON.stringify(log)).not.toContain('acct-9');
+    expect(JSON.stringify(log)).not.toContain('at-1');
+  });
 });
 
 describe('Claude Code is connected through the tool installed on this machine (PD-PROVIDER-002)', () => {

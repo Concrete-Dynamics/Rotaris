@@ -35,6 +35,9 @@ export const PREFERENCE_KEYS = {
   'panels/library/panes': { type: 'number', default: undefined, owner: 'REQ-SHELL-069', coerce: (value: unknown) => tolerantInteger(value) },
   'panels/workspace/state': { type: 'object', default: undefined, owner: 'REQ-SHELL-069', coerce: (value: unknown) => paneSizes(value) },
   'panels/workspace/panes': { type: 'number', default: undefined, owner: 'REQ-SHELL-069', coerce: (value: unknown) => tolerantInteger(value) },
+  // PD-SHELL-020 clause 1: the open sidebar's width, one pane, keyed `sidebar` — the one key that names no view.
+  'panels/sidebar/state': { type: 'object', default: undefined, owner: 'PD-SHELL-020', coerce: (value: unknown) => paneSizes(value) },
+  'panels/sidebar/panes': { type: 'number', default: undefined, owner: 'PD-SHELL-020', coerce: (value: unknown) => tolerantInteger(value) },
   /**
    * REQ-SHELL-073 / REQ-MONITOR-072: "agent pop-out" — an ordinary agent click opens the persona window; default off; persists
    * across windows and restarts. The key and default are REQ-CONFIG-405's and REQ-SHELL-006's table's; until 2026-10-14 it was
@@ -212,8 +215,12 @@ function paneSizes(value: unknown): readonly number[] | undefined {
   return sizes.every((n) => Number.isFinite(n)) ? sizes : undefined;
 }
 
-/** The views whose pane layout this build stores (REQ-SHELL-069's lower-cased view names of REQ-SHELL-023). */
-export const PANE_LAYOUT_VIEWS = ['overview', 'git', 'library', 'workspace'] as const;
+/**
+ * The views whose pane layout this build stores (REQ-SHELL-069's lower-cased view names of REQ-SHELL-023), and since
+ * PD-SHELL-020 the sidebar's, keyed `sidebar`: the sidebar stands beside every view and belongs to none, so its width is
+ * one layout of one pane, the open sidebar's width, and not a part of any view's.
+ */
+export const PANE_LAYOUT_VIEWS = ['overview', 'git', 'library', 'workspace', 'sidebar'] as const;
 export type PaneLayoutView = (typeof PANE_LAYOUT_VIEWS)[number];
 /**
  * REQ-SHELL-069: each view's current pane count, the figure a stored `panels/{view-key}/panes` is compared against before
@@ -222,11 +229,12 @@ export type PaneLayoutView = (typeof PANE_LAYOUT_VIEWS)[number];
  * (REQ-LIBRARY-106) and the Workspace's transcript/composer divider (REQ-CHAT-010). A view that gains a pane changes its
  * figure here, beside the component that draws it, so a layout written for the old count is refused rather than applied.
  * The Workspace has four since PD-SHELL-017 revision 2 (2026-11-18): the two heights, then the Run panel's and the
- * inspector's widths, 0 for a folded panel.
+ * inspector's widths, 0 for a folded panel — since PD-SHELL-020 the width the user dragged each to. The sidebar has one
+ * (PD-SHELL-020): the open sidebar's width.
  * Until 2026-10-14 main read every view against a literal 2
  * (`docs/archive/defects/the-pane-layout-read-assumes-two-panes-for-every-view.md`).
  */
-export const PANE_LAYOUT_PANES: Readonly<Record<PaneLayoutView, number>> = { overview: 2, git: 2, library: 2, workspace: 4 };
+export const PANE_LAYOUT_PANES: Readonly<Record<PaneLayoutView, number>> = { overview: 2, git: 2, library: 2, workspace: 4, sidebar: 1 };
 /** The schema-version stamp REQ-SHELL-069 fixes for every stored layout. */
 export const PANE_LAYOUT_VERSION_KEY = 'panels/version' as const;
 export function paneLayoutKeys(view: PaneLayoutView): { readonly state: `panels/${PaneLayoutView}/state`; readonly panes: `panels/${PaneLayoutView}/panes` } {

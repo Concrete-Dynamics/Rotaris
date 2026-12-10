@@ -16,8 +16,11 @@ import { PANE_LAYOUT_PANES, PANE_LAYOUT_VIEWS, PREFERENCE_KEYS, PreferenceStore,
 const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/spec/12-desktop-shell-windows.md');
 /** The domain's parts, in order: since 2026-10-26 its file is an index (docs/README.md, "The document budget"). */
 const SPEC_PARTS = SPEC.replace(/\.md$/, '');
-/** REQ-SHELL-069's per-view key strings as PD-SHELL-015 narrows them (no `mission` key), the values `{view-key}` takes. */
-const VIEW_KEYS = ['overview', 'workspace', 'requirements', 'git', 'library', 'settings'];
+/**
+ * REQ-SHELL-069's per-view key strings as PD-SHELL-015 narrows them (no `mission` key) and PD-SHELL-020 extends them (the
+ * `sidebar` key, the open sidebar's width, which names no view), the values `{view-key}` takes.
+ */
+const VIEW_KEYS = ['overview', 'workspace', 'requirements', 'git', 'library', 'settings', 'sidebar'];
 
 /** Every literal key the table's rows name, braces expanded and `{view-key}` taken over REQ-SHELL-069's views. */
 function registeredKeys(): Set<string> {
@@ -80,9 +83,9 @@ describe('the preference registry is REQ-SHELL-006\'s table (OQ-302)', () => {
 describe('a pane layout is stored under `panels/version`, `panels/{view-key}/state` and `panels/{view-key}/panes` (REQ-SHELL-069)', () => {
   it('writes the three registered keys, one version stamp for every layout, and reads the layout back', async () => {
     const store = new PreferenceStore(join(dir, 'preferences'));
-    expect(PANE_LAYOUT_VIEWS).toEqual(['overview', 'git', 'library', 'workspace']);
+    expect(PANE_LAYOUT_VIEWS).toEqual(['overview', 'git', 'library', 'workspace', 'sidebar']);
     // Each view's current pane count, the figure its stored count is compared against: one per view, none beside them.
-    expect(PANE_LAYOUT_PANES).toEqual({ overview: 2, git: 2, library: 2, workspace: 4 });
+    expect(PANE_LAYOUT_PANES).toEqual({ overview: 2, git: 2, library: 2, workspace: 4, sidebar: 1 });
     expect(paneLayoutKeys('git')).toEqual({ state: 'panels/git/state', panes: 'panels/git/panes' });
     expect(store.readLayout('overview', 2)).toBeUndefined();
     await store.writeLayout('overview', { version: 1, panes: 2, sizes: [700, 340] });

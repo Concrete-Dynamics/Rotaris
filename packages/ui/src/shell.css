@@ -3811,3 +3811,17 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .pchat__composer { display: flex; align-items: flex-end; gap: var(--rt-space-2); }
 /* The adopted `textarea.input` rule outranks a lone class (its floor and `resize: vertical`), so the composer's two-row box names the element too. */
 .pchat textarea.pchat__input { flex: 1 1 auto; min-width: 0; min-height: calc(var(--rt-space-5) * 3); resize: none; }
+
+/* ── Pane dividers (PD-SHELL-020; REQ-SHELL-066/068) ──
+ * The design system's `PaneDivider`: a grab area of one and a half `--rt-space-1` (6 px) astride the sized pane's inner
+ * edge, painting a hairline in the strong border while hovered or dragged and the focus colour while focused. The pane's own
+ * border stays the edge at rest, so an untouched window draws exactly what it drew before the dividers. */
+.pane-divider { position: relative; z-index: 2; width: calc(1.5 * var(--rt-space-1)); align-self: stretch; cursor: col-resize; touch-action: none; outline: none; }
+.pane-divider::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: var(--rt-hairline-width); transform: translateX(-50%); background: transparent; }
+.pane-divider:hover::after, .pane-divider:active::after { background: var(--rt-border-strong); }
+.pane-divider:focus-visible::after { width: var(--rt-focus-ring-width); background: var(--rt-focus); }
+/* The Workspace's two: each shares its panel's grid area and stands at the panel's inner edge (PD-SHELL-020 clause 2). */
+.workspace > .workspace__divider--run { grid-area: panel; justify-self: end; margin-right: calc(-0.75 * var(--rt-space-1)); }
+.workspace > .workspace__divider--inspector { grid-area: inspector; justify-self: start; margin-left: calc(-0.75 * var(--rt-space-1)); }
+/* The sidebar's: over the body, at the open sidebar's right edge (PD-SHELL-020 clause 1). */
+.body > .sidebar-divider { position: absolute; top: 0; bottom: 0; left: calc(var(--rt-sidebar-width) - 0.75 * var(--rt-space-1)); z-index: 3; }

@@ -63,8 +63,9 @@ export const REQUIREMENT_FOLDS_PREFERENCE_KEY = 'workspaces/{workspace}/requirem
  * `panels/{view-key}/state` key, and main reads and writes it whole across the table's three keys — that state, the view's
  * `panels/{view-key}/panes` and the one `panels/version` stamp (`PreferenceStore.readLayout` / `writeLayout`). Until
  * 2026-10-14 the record was named `panels/<view>` and stored as one object under that name, which the table does not list.
+ * PD-SHELL-020 adds `panels/sidebar/state`, the open sidebar's width: one pane, keyed `sidebar`, a key that names no view.
  */
-export const PANE_LAYOUT_PREFERENCE_KEYS = ['panels/overview/state', 'panels/git/state', 'panels/library/state', 'panels/workspace/state'] as const;
+export const PANE_LAYOUT_PREFERENCE_KEYS = ['panels/overview/state', 'panels/git/state', 'panels/library/state', 'panels/workspace/state', 'panels/sidebar/state'] as const;
 export const REQUIREMENTS_PREFERENCE_KEYS = ['requirements/filter/text', 'requirements/filter/epic', 'requirements/filter/source', 'requirements/filter/lifecycle', 'requirements/filter/health', 'requirements/filter/priority', 'requirements/sort', 'requirements/blocked_column', 'requirements/axis', 'requirements/fullPermissionRuns', 'requirements/fullPermissionNoticeSuppressed', 'requirements/answerWaitSeconds', REQUIREMENT_FOLDS_PREFERENCE_KEY] as const;
 const PREFERENCE_COMMAND_KEYS = ['ui/reduced_motion', 'appearance/themeChosen', 'interface/settingsTab', ...PANE_LAYOUT_PREFERENCE_KEYS, 'interface/agentPopout', 'display/groupToolCalls', 'display/showReasoning', 'display/autoCollapseTools', ...REQUIREMENTS_PREFERENCE_KEYS] as const;
 

@@ -18,6 +18,8 @@ Last reconciled with the code: **2026-12-11**
 
 Last reconciled with the code: **2026-12-10**
 
+**The Claude Code client asks for summarized thinking and logs the tool's retries (REQ-ORCH-089, REQ-MONITOR-117..119, REQ-CHAT-163 unchanged; issue 170; 2026-12-10).** `03-runtime-view/04-3-inside-a-turn-runturn-one-agent-conversation.md`: `ClaudeCliModelClient` starts the tool with `--thinking-display summarized`, starts it again without the argument when an older tool refuses it, and logs each `api_retry` line as a warning (`docs/archive/defects/claude-code-streams-nothing-while-a-model-thinks-with-its-thinking-omitted.md`). No process, message, store column or owner of a fact changed.
+
 **The Claude Code client forwards a tool call's streamed arguments (REQ-ORCH-089, REQ-NOTIFY-112, REQ-CHAT-164 unchanged; #170; 2026-12-10).** `03-runtime-view/04-3-inside-a-turn-runturn-one-agent-conversation.md`: `ClaudeCliModelClient.stream` yields a `tool-input` part per `input_json_delta` piece, as the HTTP adapter has since 2026-10-07, so a long `write_file` on `claude-code/*` is no longer reported stalled (`docs/archive/defects/the-claude-code-client-drops-a-tool-calls-streamed-arguments.md`). No process, message, store column or owner of a fact changed.
 
 Last reconciled with the code: **2026-12-09**

@@ -42,6 +42,7 @@ function world(over: { env?: Record<string, string | undefined>; settings?: stri
   const sessions: BridgeSessionHandlers[] = [];
   const released: number[] = [];
   const files = new Map<string, string>();
+  const warns: string[] = [];
   const bridge: ToolBridge = {
     register: async (handlers) => { const i = sessions.push(handlers) - 1; return { config: { mcpServers: { rotaris: { type: 'http', url: `http://127.0.0.1:1/mcp/${i}`, headers: { Authorization: 'Bearer b' } } } }, release: () => { released.push(i); } }; },
     close: async () => undefined,
@@ -50,9 +51,9 @@ function world(over: { env?: Record<string, string | undefined>; settings?: stri
     timers: clock, bridge, env: over.env ?? { PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'x' }, cwd: '/nowhere', readUserSettings: () => over.settings ?? null,
     launch: (l) => { const process = new FakeProcess(); launches.push({ ...l, process }); return process; },
     writeSessionFile: (kind, text) => { const path = `/files/${kind}-${files.size}`; files.set(path, text); return path; }, removeFile: (path) => { files.delete(path); },
-    log: () => undefined, warn: () => undefined,
+    log: () => undefined, warn: (m) => { warns.push(m); },
   });
-  return { clock, client, launches, sessions, released, files };
+  return { clock, client, launches, sessions, released, files, warns };
 }
 
 const tools: ToolSpec[] = [{ name: 'read_file', description: 'Reads a file', parameters: { type: 'object', properties: { path: { type: 'string' } } } }];
@@ -135,6 +136,57 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
     expect(w.launches[0]!.process.killed).toBe(true);
   });
   const answered: { text: string; isError: boolean }[] = [];
+
+  it('REQ-ORCH-089 / REQ-CHAT-163: the tool is asked for summarized thinking, which reaches the run as reasoning while the model thinks (issue 170)', async () => {
+    const w = world();
+    const { parts, error } = await step(w.client.stream(request([sys, user('think')])), () => w.launches[0]!.process.say(
+      se({ type: 'message_start', message: { usage: { input_tokens: 2 } } }),
+      se({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }),
+      se({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Weighing ' } }),
+      se({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'the options.' } }),
+      se({ type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig' } }),
+      ...textTurn('Done').slice(1),
+    ));
+    expect(error).toBeNull();
+    const l = w.launches[0]!;
+    expect(l.args[l.args.indexOf('--thinking-display') + 1]).toBe('summarized');
+    expect(parts.filter((p) => p.kind === 'reasoning')).toEqual([{ kind: 'reasoning', delta: 'Weighing ' }, { kind: 'reasoning', delta: 'the options.' }]);
+    expect(w.warns).toEqual([]);
+  });
+
+  it('a tool that refuses the display argument is started again without it, once, and the turn is answered (issue 170)', async () => {
+    const w = world();
+    const first = await step(w.client.stream(request([sys, user('hi')])), async () => {
+      w.launches[0]!.process.end(1, "error: unknown option '--thinking-display'");
+      await new Promise((r) => setImmediate(r));
+      w.launches[1]!.process.say(...textTurn('Hello'));
+    });
+    expect(first.error).toBeNull();
+    expect(first.parts.at(0)).toEqual({ kind: 'text', delta: 'Hello' });
+    expect(w.launches).toHaveLength(2);
+    expect(w.launches[0]!.args).toContain('--thinking-display');
+    expect(w.launches[1]!.args).not.toContain('--thinking-display');
+    expect(w.launches[0]!.process.killed).toBe(true);
+    expect(w.warns).toEqual([expect.stringMatching(/does not accept --thinking-display/)]);
+    // Later turns start without it and are not warned about again.
+    await step(w.client.stream(request([sys, user('again')])), () => w.launches[2]!.process.say(...textTurn('x')));
+    expect(w.launches[2]!.args).not.toContain('--thinking-display');
+    expect(w.warns).toHaveLength(1);
+    // Any other early end is still the failure it was, never a silent restart.
+    const failed = await step(w.client.stream(request([sys, user('once more')])), () => w.launches[3]!.process.end(1, 'Not logged in · Please run /login'));
+    expect(failed.error?.status).toBe(401);
+    expect(w.launches).toHaveLength(4);
+  });
+
+  it('a retry inside the tool is logged with its status and delay, and yields no part (issue 170)', async () => {
+    const w = world();
+    const { parts } = await step(w.client.stream(request([sys, user('hi')])), () => w.launches[0]!.process.say(
+      { type: 'system', subtype: 'api_retry', attempt: 2, max_retries: 10, retry_delay_ms: 30000, error_status: 429, error: 'rate_limit' },
+      ...textTurn('Hello'),
+    ));
+    expect(parts.at(0)).toEqual({ kind: 'text', delta: 'Hello' });
+    expect(w.warns).toEqual(['claude code: the tool is retrying its API call (attempt 2 of 10), status 429, rate_limit, next in 30000 ms; no model event reaches the run meanwhile']);
+  });
 
   it('REQ-ORCH-089 / REQ-NOTIFY-112 / REQ-CHAT-164: each piece of a tool call\'s streamed arguments is a `tool-input` part, so a long call is not silent (issue 170)', async () => {
     const w = world();

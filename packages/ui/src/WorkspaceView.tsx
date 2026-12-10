@@ -1487,12 +1487,14 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  const [lastSized, setLastSized] = useState<'run' | 'inspector' | null>(null);
   const [panelDrag, setPanelDrag] = useState<{ readonly which: 'run' | 'inspector'; readonly size: number } | null>(null);
   const runDocked = !narrow && runShown;
   const inspectorDocked = !inspectorDrawer && inspectorShown;
-  const { drawn: drawnPanels, runBounds, inspectorBounds } = panelGeometry(panelSize, [runDocked, inspectorDocked], boxWidth, panelDrag);
+  const { drawn: drawnPanels, runBounds, inspectorBounds } = panelGeometry(panelSize, [runDocked, inspectorDocked], boxWidth, panelDrag, lastSized);
   const commitPanel = (which: 'run' | 'inspector', size: number) => {
     setPanelDrag(null);
+    setLastSized(which);
     setPanels(wide, which === 'run' ? [size, panelSize[1]] : [panelSize[0], size]);
   };
   const commitHeight = useCallback((value: number) => {

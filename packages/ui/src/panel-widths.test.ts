@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AppShell } from './AppShell.js';
 import { clampPaneSize, PANE_DIVIDER_STEP, PaneDivider, paneSizeForDrag, paneSizeForKey, type PaneBounds } from './design-system/index.js';
 import {
-  fitPanelWidths, INSPECTOR_BOUNDS, INSPECTOR_DIVIDER_NAME, panelBoundsIn, RUN_PANEL_BOUNDS, RUN_PANEL_DIVIDER_NAME, SIDEBAR_DIVIDER_NAME, SIDEBAR_WIDTH,
+  fitPanelWidths, INSPECTOR_BOUNDS, panelGeometry, INSPECTOR_DIVIDER_NAME, panelBoundsIn, RUN_PANEL_BOUNDS, RUN_PANEL_DIVIDER_NAME, SIDEBAR_DIVIDER_NAME, SIDEBAR_WIDTH,
   storedPaneWidth, WORK_COLUMN_MIN,
 } from './panel-widths.js';
 import { WorkspaceView } from './WorkspaceView.js';
@@ -114,6 +114,42 @@ describe('fitPanelWidths keeps the work column readable at every window width (P
     expect(panelBoundsIn(RUN_PANEL_BOUNDS, 1200, 320)).toEqual({ ...RUN_PANEL_BOUNDS, max: 400 });
     expect(panelBoundsIn(RUN_PANEL_BOUNDS, 900, 320)).toEqual({ ...RUN_PANEL_BOUNDS, max: 280 });
     expect(panelBoundsIn(RUN_PANEL_BOUNDS, 0, 320)).toEqual(RUN_PANEL_BOUNDS);
+  });
+});
+
+describe('panelGeometry: what the Workspace draws and how far each divider goes (PD-SHELL-020 clause 2; review rounds 1 and 2)', () => {
+  it('a divider beside a wide neighbour is not frozen: its bound counts the neighbour at its minimum, and the neighbour gives way', () => {
+    // 1168 px Workspace, inspector stored at 560: round 1's bound (from the drawn inspector) was 280–280.
+    const still = panelGeometry([280, 560], [true, true], 1168);
+    expect(still.drawn).toEqual([280, 408]);
+    expect(still.runBounds).toEqual({ ...RUN_PANEL_BOUNDS, max: 368 });
+    const dragging = panelGeometry([280, 560], [true, true], 1168, { which: 'run', size: 368 });
+    expect(dragging.drawn).toEqual([368, 320]);
+    expect(1168 - dragging.drawn[0] - dragging.drawn[1]).toBe(WORK_COLUMN_MIN);
+    // Released: the Run panel keeps what it was dragged to, the inspector keeps giving way.
+    expect(panelGeometry([368, 560], [true, true], 1168, null, 'run').drawn).toEqual([368, 320]);
+  });
+
+  it('the mirror case: the inspector dragged wide beside a wide Run panel keeps its width after release (round 2)', () => {
+    expect(panelGeometry([480, 320], [true, true], 1168).inspectorBounds).toEqual({ ...INSPECTOR_BOUNDS, max: 408 });
+    expect(panelGeometry([480, 320], [true, true], 1168, { which: 'inspector', size: 408 }).drawn).toEqual([280, 408]);
+    expect(panelGeometry([480, 408], [true, true], 1168, null, 'inspector').drawn).toEqual([280, 408]);
+    // A keyboard step from there is drawn, not swallowed.
+    expect(panelGeometry([480, 336], [true, true], 1168, null, 'inspector').drawn).toEqual([352, 336]);
+  });
+
+  it('with no drag in flight the stored widths are drawn again once the window has room (a cancelled drag leaves no width behind)', () => {
+    expect(panelGeometry([280, 560], [true, true], 1168).drawn).toEqual([280, 408]);
+    expect(panelGeometry([280, 560], [true, true], 1600).drawn).toEqual([280, 560]);
+  });
+
+  it('a panel that is not docked bounds nothing and takes nothing', () => {
+    const g = panelGeometry([480, 560], [true, false], 1000);
+    expect(g.drawn).toEqual([480, 560]);
+    expect(g.runBounds.max).toBe(480);
+    // An undocked inspector still reports a bound; at 1000 px what is left (240) is under its minimum, so the minimum stands.
+    expect(g.inspectorBounds.max).toBe(INSPECTOR_BOUNDS.min);
+    expect(panelGeometry([480, 560], [true, false], 1200).inspectorBounds.max).toBe(1200 - WORK_COLUMN_MIN - RUN_PANEL_BOUNDS.min);
   });
 });
 

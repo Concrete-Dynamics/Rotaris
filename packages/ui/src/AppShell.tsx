@@ -226,7 +226,7 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
         <NavRail items={railItems} groups={VIEW_GROUPS} active={activeView} onSelect={(id: ViewId) => switchView(id)} platform={platform} sessions={sidebarSessions} folded={folded} onToggleFold={toggleSidebar} />
         {!folded && onLayout && (
           <PaneDivider className="sidebar-divider" label={SIDEBAR_DIVIDER_NAME} size={width} bounds={SIDEBAR_WIDTH} side="before" testId="sidebar-divider"
-            onPreview={(size) => setDragged(size === stored ? null : size)} onCommit={(size) => { setDragged(null); onLayout({ version: 1, panes: 1, sizes: [size] }); }} />
+            onPreview={setDragged} onCancel={() => setDragged(null)} onCommit={(size) => { setDragged(null); onLayout({ version: 1, panes: 1, sizes: [size] }); }} />
         )}
         <main className="view" aria-label={active.label} {...layoutContractAttributes(SHELL_LAYOUT.view)}>
           {body ?? (

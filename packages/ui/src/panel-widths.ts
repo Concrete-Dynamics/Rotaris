@@ -83,10 +83,12 @@ export function panelGeometry(
   docked: readonly [boolean, boolean],
   containerWidth: number,
   drag: { readonly which: 'run' | 'inspector'; readonly size: number } | null = null,
+  /** The panel the user sized last in this window: once released it keeps its width, and the other gives way. */
+  lastSized: 'run' | 'inspector' | null = null,
 ): PanelGeometry {
   const wanted: readonly [number, number] = [drag?.which === 'run' ? drag.size : stored[0], drag?.which === 'inspector' ? drag.size : stored[1]];
   return {
-    drawn: fitPanelWidths(wanted, docked, containerWidth, drag?.which ?? null),
+    drawn: fitPanelWidths(wanted, docked, containerWidth, drag?.which ?? lastSized),
     runBounds: panelBoundsIn(RUN_PANEL_BOUNDS, containerWidth, docked[1] ? INSPECTOR_BOUNDS.min : 0),
     inspectorBounds: panelBoundsIn(INSPECTOR_BOUNDS, containerWidth, docked[0] ? RUN_PANEL_BOUNDS.min : 0),
   };

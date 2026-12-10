@@ -1347,7 +1347,8 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   // folded panel. Below 1180 px each is a drawer, one open at a time, and nothing is remembered about a drawer.
   const [wide, setWide] = useState<readonly [boolean, boolean]>(() => [(panelWidths?.[0] ?? RUN_PANEL_WIDTH) > 0, (panelWidths?.[1] ?? INSPECTOR_WIDTH) > 0]);
   // PD-SHELL-020: the two panels' widths are the user's, dragged at their inner edges; a folded panel (stored 0) keeps the
-  // width it unfolds to for the window's life, and the declared default after a restart.
+  // width it unfolds to while the Workspace stays mounted, and the declared default after a view switch or a restart
+  // (PD-SHELL-020 clause 2).
   const [panelSize, setPanelSize] = useState<readonly [number, number]>(() => [storedPaneWidth(panelWidths?.[0], RUN_PANEL_BOUNDS), storedPaneWidth(panelWidths?.[1], INSPECTOR_BOUNDS)]);
   const [seenPanels, setSeenPanels] = useState(panelWidths);
   if (seenPanels !== panelWidths) {

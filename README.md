@@ -126,7 +126,7 @@ Rotaris is **pre-release**. The version it declares is `0.1.0rc14` (`apps/deskto
 executable — and **Linux x86_64** — an AppImage and a Debian package
 ([`PD-STARTUP-013`](docs/product/directives/pd-startup-013.md#pd-startup-013)) — with a CycloneDX SBOM for each platform,
 `SHA256SUMS.txt` and its signature, built, signed and drafted by the tag workflow (`.github/workflows/release.yml`). It
-follows `v0.1.0rc13` of 2026-12-11. It carries no further change; nothing has merged to `main` since.
+follows `v0.1.0rc13` of 2026-12-11. It carries five information-architecture directions for choosing a model and a persona in the settings, as built HTML/CSS mocks with rendered screenshots at 1440x900; the Master/Detail direction is the favoured one.
 
 Three things a reader should know about it:
 

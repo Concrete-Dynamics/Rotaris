@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Rotaris Settings — 05 Command-Palette (Model &amp; Persona)</title>
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Title Bar -->
+    <header class="title-bar">
+      <div class="title-bar__brand">
+        <img class="title-bar__mark" src="../../assets/rotaris-mark.svg" alt="Rotaris">
+        <span class="title-bar__name">Rotaris</span>
+        <span class="title-bar__version">v0.2.0</span>
+      </div>
+      <div class="title-bar__workspace-slot">
+        <span class="title-bar__workspace">
+          <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h4l1.5 1.5H14v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>
+          <span>~/dev/Rotaris</span>
+        </span>
+      </div>
+      <div class="title-bar__right">
+        <span class="title-bar__concept-pill">05 · Command-Palette</span>
+        <button type="button" class="btn btn-secondary btn-compact">Sessions</button>
+        <div class="window-controls" aria-hidden="true">
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.2"/></svg></span>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell-body">
+      <nav class="nav-rail" aria-label="Primary views">
+        <div class="nav-rail__action" title="New session">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 8l2.5 2L7 12M11 12h2.5"/></svg>
+          <span>Workspace</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg>
+          <span>Overview</span>
+        </div>
+        <div class="nav-rail__sep"></div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12M4 10h9M4 15h6"/><circle cx="15.5" cy="14" r="2"/></svg>
+          <span>Reqs</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="14" cy="10" r="2"/><path d="M6 7v6M8 5.5c3 0 6 1 6 2.5"/></svg>
+          <span>Git</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4v12H4zM8 4h4v12H8zM12 5l4 1v10l-4-1z"/></svg>
+          <span>Library</span>
+        </div>
+        <div class="nav-rail__foot">
+          <div class="nav-item is-active" aria-current="page">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.7"/><path d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1"/></svg>
+            <span>Settings</span>
+          </div>
+        </div>
+      </nav>
+
+      <div class="settings-view">
+        <aside class="settings-nav" aria-label="Settings categories">
+          <div class="settings-find">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+            <input class="input" type="search" placeholder="Find" aria-label="Find a setting">
+          </div>
+          <ul class="settings-nav__list">
+            <li class="settings-nav__item">Setup</li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">Before a run</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item is-selected"><span>Models &amp; Personas</span></li>
+                <li class="settings-nav__item">Instructions</li>
+                <li class="settings-nav__item">Initialization</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">While it runs</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Delegation</li>
+                <li class="settings-nav__item">Permissions</li>
+                <li class="settings-nav__item">Tools</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">After it ends</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Review</li>
+                <li class="settings-nav__item">Session store</li>
+                <li class="settings-nav__item">Traceability</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">This application</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Appearance</li>
+                <li class="settings-nav__item">About</li>
+              </ul>
+            </li>
+          </ul>
+        </aside>
+
+        <!-- Settings Main: Dense Single-Line List + Open Ctrl+K Palette -->
+        <main class="settings-main">
+          <header class="settings-head">
+            <h1 class="settings-title">Models &amp; Personas</h1>
+            <span class="settings-subtitle">Dense overview — press Strg+K on any row to set model, thinking, or duplicate</span>
+            <div class="save-bar">
+              <span class="save-bar__status">All changes saved</span>
+              <button type="button" class="btn btn-secondary btn-compact" style="gap: 8px;">
+                <span>Commands</span>
+                <span class="kbd-seq"><span class="kbd">Strg</span><span class="kbd">K</span></span>
+              </button>
+            </div>
+          </header>
+
+          <div class="sub-bar">
+            <div class="sub-bar__left">
+              <div class="scope-inline">
+                <span>Edit scope</span>
+                <div class="seg" role="radiogroup" aria-label="Edit scope">
+                  <span class="seg-opt is-active">workspace</span>
+                  <span class="seg-opt">global</span>
+                </div>
+              </div>
+              <span class="field-code" style="color: var(--rt-text-tertiary);">14 personas · 4 overridden in workspace</span>
+            </div>
+            <div class="sub-bar__right">
+              <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">↑↓ select row · Strg+K open palette</span>
+            </div>
+          </div>
+
+          <div class="cp-stage">
+            <!-- Dense Single-Line Persona List -->
+            <div class="cp-dense-list" aria-label="Personas single-line list">
+              <div class="cp-row cp-row--head">
+                <span>name</span>
+                <span>purpose</span>
+                <span>model</span>
+                <span>thinking</span>
+                <span>fallback / summary</span>
+                <span>scope</span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--claude"></span>orchestrator</span>
+                <span class="cp-row__purpose">Coordinates task runs and delegates to specialist roles</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--claude"></span>claude-opus-4</span></span>
+                <span><span class="thinking-pill thinking-pill--xhigh">xhigh</span></span>
+                <span class="cp-row__aux">sonnet-4 · haiku-4-5</span>
+                <span><span class="origin-pill origin-pill--workspace">workspace</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--tier"></span>architect</span>
+                <span class="cp-row__purpose">Designs interfaces, boundaries, and migration plans</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--tier"></span>large_model</span></span>
+                <span><span class="thinking-pill thinking-pill--high">high</span></span>
+                <span class="cp-row__aux">o3 · inherit</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--tier"></span>planner</span>
+                <span class="cp-row__purpose">Produces staged execution plans prior to workspace edits</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--tier"></span>large_model</span></span>
+                <span><span class="thinking-pill thinking-pill--high">high</span></span>
+                <span class="cp-row__aux">— · inherit</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+
+              <!-- Targeted row behind the open palette -->
+              <div class="cp-row is-targeted">
+                <span class="cp-row__name" style="color: var(--rt-accent-100);"><span class="provider-dot provider-dot--claude"></span>coding-agent</span>
+                <span class="cp-row__purpose" style="color: var(--rt-text-secondary);">Implements code changes, runs tests, and fixes build failures</span>
+                <span><span class="model-chip model-chip--accent"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span></span>
+                <span><span class="thinking-pill thinking-pill--high">high</span></span>
+                <span class="cp-row__aux">gpt-4.1 · haiku-4-5</span>
+                <span><span class="origin-pill origin-pill--workspace">workspace</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--codex"></span>codebase-analyst</span>
+                <span class="cp-row__purpose">Maps call graphs, traces defects, and reads repository state</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--codex"></span>gpt-4.1</span></span>
+                <span><span class="thinking-pill thinking-pill--medium">medium</span></span>
+                <span class="cp-row__aux">small · gpt-4.1-mini</span>
+                <span><span class="origin-pill origin-pill--global">global</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--deepseek"></span>verifier</span>
+                <span class="cp-row__purpose">Checks implementation diffs against specs and runs proof suites</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--deepseek"></span>deepseek-reasoner</span></span>
+                <span><span class="thinking-pill thinking-pill--high">high</span></span>
+                <span class="cp-row__aux">sonnet-4 · ds-chat</span>
+                <span><span class="origin-pill origin-pill--workspace">workspace</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--codex"></span>tester</span>
+                <span class="cp-row__purpose">Authors and runs unit and integration test suites</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--codex"></span>o4-mini</span></span>
+                <span><span class="thinking-pill thinking-pill--medium">medium</span></span>
+                <span class="cp-row__aux">— · inherit</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--claude"></span>ui-verifier</span>
+                <span class="cp-row__purpose">Drives built UI surfaces and audits rendered geometry</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span></span>
+                <span><span class="thinking-pill thinking-pill--medium">medium</span></span>
+                <span class="cp-row__aux">gpt-4o · inherit</span>
+                <span><span class="origin-pill origin-pill--global">global</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--tier"></span>requirements-engineer</span>
+                <span class="cp-row__purpose">Decomposes requirements, traces impact, validates coverage</span>
+                <span><span class="model-chip model-chip--inherited"><span class="provider-dot provider-dot--tier"></span>medium_model</span></span>
+                <span><span class="thinking-pill thinking-pill--default">default</span></span>
+                <span class="cp-row__aux">— · inherit</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--tier"></span>refactorer</span>
+                <span class="cp-row__purpose">Restructures modules while preserving behavior and tests</span>
+                <span><span class="model-chip model-chip--inherited"><span class="provider-dot provider-dot--tier"></span>medium_model</span></span>
+                <span><span class="thinking-pill thinking-pill--default">default</span></span>
+                <span class="cp-row__aux">— · inherit</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--tier"></span>docs-writer</span>
+                <span class="cp-row__purpose">Maintains architecture views and specification links</span>
+                <span><span class="model-chip model-chip--inherited"><span class="provider-dot provider-dot--tier"></span>medium_model</span></span>
+                <span><span class="thinking-pill thinking-pill--default">default</span></span>
+                <span class="cp-row__aux">— · inherit</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+
+              <!-- Quiet inherited / empty override row -->
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--tier"></span>librarian</span>
+                <span class="cp-row__purpose">Searches specs, architecture records, and workspace docs</span>
+                <span><span class="model-chip model-chip--inherited"><span class="provider-dot provider-dot--tier"></span>medium_model</span></span>
+                <span><span class="thinking-pill thinking-pill--default">default</span></span>
+                <span class="cp-row__aux">— unset · inherit</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--codex"></span>gatekeeper</span>
+                <span class="cp-row__purpose">Authors verification gates (reserved non-delegation role)</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--codex"></span>o4-mini</span></span>
+                <span><span class="thinking-pill thinking-pill--medium">medium</span></span>
+                <span class="cp-row__aux">— · inherit</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+
+              <div class="cp-row">
+                <span class="cp-row__name"><span class="provider-dot provider-dot--claude"></span>intent-classifier</span>
+                <span class="cp-row__purpose">Classifies incoming requests prior to orchestrator dispatch</span>
+                <span><span class="model-chip"><span class="provider-dot provider-dot--claude"></span>claude-haiku-4-5</span></span>
+                <span><span class="thinking-pill thinking-pill--off">off</span></span>
+                <span class="cp-row__aux">— · —</span>
+                <span><span class="origin-pill">default</span></span>
+              </div>
+            </div>
+
+            <!-- Open Strg+K Command Palette -->
+            <div class="cp-overlay" role="dialog" aria-label="Persona and model command palette">
+              <div class="cp-palette">
+                <div class="cmdk-head">
+                  <svg class="icon-sm" style="color: var(--rt-text-tertiary);" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+                  <span class="cp-palette__context">coding-agent</span>
+                  <div class="cmdk-input mono" style="font-size: var(--rt-text-sm);">set model <span class="md-dropdown-caret"></span></div>
+                  <span class="kbd">Esc</span>
+                </div>
+
+                <div class="cmdk-list">
+                  <div class="cmdk-group">Recent models (last 3)</div>
+                  <div class="cmdk-item is-active" role="option" aria-selected="true">
+                    <span class="provider-dot provider-dot--claude"></span>
+                    <span class="mono" style="font-weight: 500;">claude-sonnet-4</span>
+                    <span class="cp-palette__meta">
+                      <span>claude-code · chat</span>
+                      <span>200,000 tok</span>
+                      <span>0.000003/tok</span>
+                      <span class="kbd">↵</span>
+                    </span>
+                  </div>
+                  <div class="cmdk-item" role="option">
+                    <span class="provider-dot provider-dot--codex"></span>
+                    <span class="mono">gpt-4.1</span>
+                    <span class="cp-palette__meta">
+                      <span>codex · responses</span>
+                      <span>1,047,576 tok</span>
+                      <span>0.000002/tok</span>
+                    </span>
+                  </div>
+                  <div class="cmdk-item" role="option">
+                    <span class="provider-dot provider-dot--deepseek"></span>
+                    <span class="mono">deepseek-reasoner</span>
+                    <span class="cp-palette__meta">
+                      <span>deepseek · chat</span>
+                      <span>131,072 tok</span>
+                      <span>0.00000055/tok</span>
+                    </span>
+                  </div>
+
+                  <div class="cmdk-group">Persona commands</div>
+                  <div class="cmdk-item" role="option">
+                    <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+                    <span>Set <span class="mono" style="color:var(--rt-text);">fallback_model</span> for coding-agent…</span>
+                    <span class="cmdk-item-hint mono">currently: gpt-4.1</span>
+                  </div>
+                  <div class="cmdk-item" role="option">
+                    <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+                    <span>Set <span class="mono" style="color:var(--rt-text);">summary_model</span> for coding-agent…</span>
+                    <span class="cmdk-item-hint mono">currently: claude-haiku-4-5</span>
+                  </div>
+                  <div class="cmdk-item" role="option">
+                    <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5"/><path d="M8 5.5v3l2 1"/></svg>
+                    <span>Set <span class="mono" style="color:var(--rt-text);">thinking</span> level (reasoning_effort)…</span>
+                    <span class="cmdk-item-hint mono">high → xhigh / medium / off</span>
+                  </div>
+                  <div class="cmdk-item" role="option">
+                    <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="8" height="8" rx="1.2"/><path d="M3 11V3.8A.8.8 0 0 1 3.8 3H11"/></svg>
+                    <span>Duplicate persona <span class="mono" style="color:var(--rt-text);">coding-agent</span>…</span>
+                    <span class="cmdk-item-hint"><span class="kbd-seq"><span class="kbd">Shift</span><span class="kbd">D</span></span></span>
+                  </div>
+
+                  <div class="cmdk-group">Model search (catalogue &amp; tier aliases)</div>
+                  <div class="cmdk-item" role="option">
+                    <span class="provider-dot provider-dot--claude"></span>
+                    <span class="mono">claude-opus-4</span>
+                    <span class="cp-palette__meta">
+                      <span>claude-code · chat</span>
+                      <span>200,000 tok</span>
+                      <span>0.000015/tok</span>
+                    </span>
+                  </div>
+                  <div class="cmdk-item" role="option">
+                    <span class="provider-dot provider-dot--codex"></span>
+                    <span class="mono">o4-mini</span>
+                    <span class="cp-palette__meta">
+                      <span>codex · responses</span>
+                      <span>200,000 tok</span>
+                      <span>0.0000011/tok</span>
+                    </span>
+                  </div>
+                  <div class="cmdk-item" role="option">
+                    <span class="provider-dot provider-dot--tier"></span>
+                    <span class="mono">medium_model</span>
+                    <span class="cp-palette__meta">
+                      <span>tier alias → claude-sonnet-4</span>
+                      <span>inherit</span>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="cmdk-foot">
+                  <span><span class="kbd">↑</span><span class="kbd">↓</span> Navigate</span>
+                  <span><span class="kbd">↵</span> Bind to workspace</span>
+                  <span><span class="kbd">Tab</span> Switch field</span>
+                  <span style="margin-left:auto;"><span class="kbd">Strg</span><span class="kbd">K</span> Close</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <footer class="status-strip">
+      <span class="status-strip__item status-strip__strong">Rotaris</span>
+      <span class="status-strip__item mono">design/model-persona-mocks</span>
+      <span class="status-strip__item"><span class="status-dot" style="background: var(--rt-ok);"></span>restricted</span>
+      <span class="status-strip__spacer"></span>
+      <span class="status-strip__item mono">Strg+K palette active · target: coding-agent</span>
+      <span class="status-strip__item mono">$0.42</span>
+    </footer>
+  </div>
+</body>
+</html>

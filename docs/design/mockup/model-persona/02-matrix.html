@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Rotaris Settings — 02 Matrix (Model &amp; Persona)</title>
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Title Bar -->
+    <header class="title-bar">
+      <div class="title-bar__brand">
+        <img class="title-bar__mark" src="../../assets/rotaris-mark.svg" alt="Rotaris">
+        <span class="title-bar__name">Rotaris</span>
+        <span class="title-bar__version">v0.2.0</span>
+      </div>
+      <div class="title-bar__workspace-slot">
+        <span class="title-bar__workspace">
+          <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h4l1.5 1.5H14v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>
+          <span>~/dev/Rotaris</span>
+        </span>
+      </div>
+      <div class="title-bar__right">
+        <span class="title-bar__concept-pill">02 · Matrix</span>
+        <button type="button" class="btn btn-secondary btn-compact">Sessions</button>
+        <div class="window-controls" aria-hidden="true">
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.2"/></svg></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Shell Body -->
+    <div class="shell-body">
+      <nav class="nav-rail" aria-label="Primary views">
+        <div class="nav-rail__action" title="New session">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 8l2.5 2L7 12M11 12h2.5"/></svg>
+          <span>Workspace</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg>
+          <span>Overview</span>
+        </div>
+        <div class="nav-rail__sep"></div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12M4 10h9M4 15h6"/><circle cx="15.5" cy="14" r="2"/></svg>
+          <span>Reqs</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="14" cy="10" r="2"/><path d="M6 7v6M8 5.5c3 0 6 1 6 2.5"/></svg>
+          <span>Git</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4v12H4zM8 4h4v12H8zM12 5l4 1v10l-4-1z"/></svg>
+          <span>Library</span>
+        </div>
+        <div class="nav-rail__foot">
+          <div class="nav-item is-active" aria-current="page">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.7"/><path d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1"/></svg>
+            <span>Settings</span>
+          </div>
+        </div>
+      </nav>
+
+      <!-- Settings View -->
+      <div class="settings-view">
+        <aside class="settings-nav" aria-label="Settings categories">
+          <div class="settings-find">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+            <input class="input" type="search" placeholder="Find" aria-label="Find a setting">
+          </div>
+          <ul class="settings-nav__list">
+            <li class="settings-nav__item">Setup</li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">Before a run</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item is-selected"><span>Models &amp; Personas</span></li>
+                <li class="settings-nav__item">Instructions</li>
+                <li class="settings-nav__item">Initialization</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">While it runs</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Delegation</li>
+                <li class="settings-nav__item">Permissions</li>
+                <li class="settings-nav__item">Tools</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">After it ends</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Review</li>
+                <li class="settings-nav__item">Session store</li>
+                <li class="settings-nav__item">Traceability</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">This application</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Appearance</li>
+                <li class="settings-nav__item">About</li>
+              </ul>
+            </li>
+          </ul>
+        </aside>
+
+        <!-- Settings Main: Assignment Matrix -->
+        <main class="settings-main">
+          <header class="settings-head">
+            <h1 class="settings-title">Models &amp; Personas</h1>
+            <span class="settings-subtitle">Click any cell to bind model, summary_model, fallback_model, or thinking</span>
+            <div class="save-bar">
+              <span class="save-bar__status is-dirty"><span class="save-bar__dot"></span>Unsaved changes (2)</span>
+              <button type="button" class="btn btn-primary btn-compact">Save</button>
+              <button type="button" class="btn btn-secondary btn-compact">Discard</button>
+            </div>
+          </header>
+
+          <div class="sub-bar">
+            <div class="sub-bar__left">
+              <div class="scope-inline">
+                <span>Edit scope</span>
+                <div class="seg" role="radiogroup" aria-label="Edit scope">
+                  <span class="seg-opt is-active">workspace</span>
+                  <span class="seg-opt">global</span>
+                </div>
+              </div>
+              <div class="seg" role="group" aria-label="Row filter">
+                <span class="seg-opt is-active">All personas (11)</span>
+                <span class="seg-opt">Overridden (5)</span>
+                <span class="seg-opt">Unset fallback (4)</span>
+              </div>
+            </div>
+            <div class="sub-bar__right">
+              <span class="field-code" style="color: var(--rt-text-tertiary);">Tiers: large=claude-opus-4 · medium=claude-sonnet-4 · small=claude-haiku-4-5</span>
+            </div>
+          </div>
+
+          <!-- Matrix Table + Inline Popover -->
+          <div class="matrix-wrap">
+            <table class="matrix-table" aria-label="Persona model assignment matrix">
+              <colgroup>
+                <col style="width: 24%;">
+                <col style="width: 22%;">
+                <col style="width: 20%;">
+                <col style="width: 21%;">
+                <col style="width: 13%;">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>Persona <span class="th-field">name · purpose</span></th>
+                  <th>Haupt <span class="th-field">model</span></th>
+                  <th>Zusammenfassung <span class="th-field">summary_model</span></th>
+                  <th>Fallback <span class="th-field">fallback_model</span></th>
+                  <th>Thinking <span class="th-field">thinking</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">orchestrator <span class="origin-pill origin-pill--workspace">ws</span></span>
+                      <span class="matrix-persona__purpose">Coordinates run and delegates to specialists</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--claude"></span>claude-opus-4</span></div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--claude"></span>claude-haiku-4-5</span></div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span></div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--xhigh">xhigh</span></div></td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">architect</span>
+                      <span class="matrix-persona__purpose">Designs interfaces and module boundaries</span>
+                    </div>
+                  </td>
+                  <!-- Hover state -->
+                  <td>
+                    <div class="matrix-cell is-hover">
+                      <span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--tier"></span>large_model</span>
+                      <svg class="icon-xs" style="color:var(--rt-text-tertiary);" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell matrix-cell--empty">— inherit (small_model)</div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--codex"></span>o3</span></div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--high">high</span></div></td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">planner</span>
+                      <span class="matrix-persona__purpose">Produces staged execution plans before edits</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--tier"></span>large_model</span></div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— inherit (small_model)</div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— unset</div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--high">high</span></div></td>
+                </tr>
+
+                <!-- Active row with OPEN Inline Popover on fallback_model cell -->
+                <tr style="background: color-mix(in oklch, var(--rt-accent-500) 5%, transparent);">
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name" style="color: var(--rt-accent-100);">coding-agent <span class="origin-pill origin-pill--workspace">ws</span></span>
+                      <span class="matrix-persona__purpose">Implements code changes and runs test suites</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span></div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--claude"></span>claude-haiku-4-5</span></div></td>
+                  <td>
+                    <div class="matrix-cell is-open focus-ring" aria-expanded="true">
+                      <span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--codex"></span>gpt-4.1</span>
+                      <svg class="icon-xs" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--high">high</span></div></td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">codebase-analyst <span class="origin-pill origin-pill--global">gl</span></span>
+                      <span class="matrix-persona__purpose">Maps call graphs and reads repository context</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--codex"></span>gpt-4.1</span></div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--codex"></span>gpt-4.1-mini</span></div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--tier"></span>small_model</span></div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--medium">medium</span></div></td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">verifier <span class="origin-pill origin-pill--workspace">ws</span></span>
+                      <span class="matrix-persona__purpose">Verifies diffs against requirements and proofs</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--deepseek"></span>deepseek-reasoner</span></div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--deepseek"></span>deepseek-chat</span></div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span></div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--high">high</span></div></td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">tester</span>
+                      <span class="matrix-persona__purpose">Authors and runs unit and integration tests</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell matrix-cell--empty"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--tier"></span>medium_model</span></div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— inherit (small_model)</div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— unset</div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--default">default</span></div></td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">ui-verifier <span class="origin-pill origin-pill--global">gl</span></span>
+                      <span class="matrix-persona__purpose">Inspects rendered UI geometry and contrast</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span></div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— inherit (small_model)</div></td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--openai"></span>gpt-4o</span></div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--medium">medium</span></div></td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">requirements-engineer</span>
+                      <span class="matrix-persona__purpose">Decomposes requirements and traces impact</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell matrix-cell--empty"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--tier"></span>medium_model</span></div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— inherit (small_model)</div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— unset</div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--default">default</span></div></td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">gatekeeper</span>
+                      <span class="matrix-persona__purpose">Authors verification gates (non-delegatable)</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--codex"></span>o4-mini</span></div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— inherit (small_model)</div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— unset</div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--medium">medium</span></div></td>
+                </tr>
+
+                <!-- Empty / unset row demonstration -->
+                <tr>
+                  <td>
+                    <div class="matrix-persona">
+                      <span class="matrix-persona__name">intent-classifier</span>
+                      <span class="matrix-persona__purpose">Routes request intent before run dispatch</span>
+                    </div>
+                  </td>
+                  <td><div class="matrix-cell"><span style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--tier"></span>small_model</span></div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— none (unset)</div></td>
+                  <td><div class="matrix-cell matrix-cell--empty">— none (unset)</div></td>
+                  <td><div class="matrix-cell"><span class="thinking-pill thinking-pill--off">off</span></div></td>
+                </tr>
+              </tbody>
+            </table>
+
+            <!-- Inline Popover with Provider Groups anchored to coding-agent × fallback_model -->
+            <div class="matrix-popover" role="dialog" aria-label="Select fallback_model for coding-agent">
+              <div class="matrix-popover__head">
+                <span class="matrix-popover__title">coding-agent · fallback_model</span>
+                <span class="origin-pill origin-pill--workspace">workspace</span>
+              </div>
+              <div class="md-dropdown-search" style="background: var(--rt-bg);">
+                <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+                <span style="color: var(--rt-text-tertiary);">Filter by provider or model_id…</span>
+              </div>
+              <div class="matrix-popover__body">
+                <div class="md-dropdown-group">codex · direct</div>
+                <div class="md-dropdown-opt is-focused">
+                  <span class="provider-dot provider-dot--codex"></span>
+                  <span class="mono" style="color: var(--rt-text); font-weight: 500;">gpt-4.1</span>
+                  <span class="md-dropdown-opt__specs">
+                    <span>responses</span>
+                    <span>1,047,576 tok</span>
+                    <span>0.000002/tok</span>
+                  </span>
+                </div>
+                <div class="md-dropdown-opt">
+                  <span class="provider-dot provider-dot--codex"></span>
+                  <span class="mono">o4-mini</span>
+                  <span class="md-dropdown-opt__specs">
+                    <span>responses</span>
+                    <span>200,000 tok</span>
+                    <span>0.0000011/tok</span>
+                  </span>
+                </div>
+
+                <div class="md-dropdown-group">claude-code · local-sdk</div>
+                <div class="md-dropdown-opt">
+                  <span class="provider-dot provider-dot--claude"></span>
+                  <span class="mono">claude-opus-4</span>
+                  <span class="md-dropdown-opt__specs">
+                    <span>chat</span>
+                    <span>200,000 tok</span>
+                    <span>0.000015/tok</span>
+                  </span>
+                </div>
+                <div class="md-dropdown-opt">
+                  <span class="provider-dot provider-dot--claude"></span>
+                  <span class="mono">claude-haiku-4-5</span>
+                  <span class="md-dropdown-opt__specs">
+                    <span>chat</span>
+                    <span>200,000 tok</span>
+                    <span>0.0000008/tok</span>
+                  </span>
+                </div>
+
+                <div class="md-dropdown-group">deepseek · direct</div>
+                <div class="md-dropdown-opt">
+                  <span class="provider-dot provider-dot--deepseek"></span>
+                  <span class="mono">deepseek-reasoner</span>
+                  <span class="md-dropdown-opt__specs">
+                    <span>chat</span>
+                    <span>131,072 tok</span>
+                    <span>0.00000055/tok</span>
+                  </span>
+                </div>
+
+                <div class="md-dropdown-group">Tier aliases</div>
+                <div class="md-dropdown-opt">
+                  <span class="provider-dot provider-dot--tier"></span>
+                  <span class="mono">small_model</span>
+                  <span class="md-dropdown-opt__specs"><span>→ claude-haiku-4-5</span></span>
+                </div>
+              </div>
+              <div class="matrix-popover__foot">
+                <button type="button" class="btn btn-link btn-compact">Clear fallback_model (unset)</button>
+                <span class="kbd-seq"><span class="kbd">↵</span> apply <span class="kbd">Esc</span></span>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- Status Strip -->
+    <footer class="status-strip">
+      <span class="status-strip__item status-strip__strong">Rotaris</span>
+      <span class="status-strip__item mono">design/model-persona-mocks</span>
+      <span class="status-strip__item"><span class="status-dot" style="background: var(--rt-ok);"></span>restricted</span>
+      <span class="status-strip__spacer"></span>
+      <span class="status-strip__item mono">4 providers · 11 personas</span>
+      <span class="status-strip__item mono">$0.42</span>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Rotaris Settings — 01 Master/Detail (Model &amp; Persona)</title>
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Title Bar -->
+    <header class="title-bar">
+      <div class="title-bar__brand">
+        <img class="title-bar__mark" src="../../assets/rotaris-mark.svg" alt="Rotaris">
+        <span class="title-bar__name">Rotaris</span>
+        <span class="title-bar__version">v0.2.0</span>
+      </div>
+      <div class="title-bar__workspace-slot">
+        <span class="title-bar__workspace">
+          <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h4l1.5 1.5H14v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>
+          <span>~/dev/Rotaris</span>
+        </span>
+      </div>
+      <div class="title-bar__right">
+        <span class="title-bar__concept-pill">01 · Master / Detail</span>
+        <button type="button" class="btn btn-secondary btn-compact">Sessions</button>
+        <div class="window-controls" aria-hidden="true">
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.2"/></svg></span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Shell Body -->
+    <div class="shell-body">
+      <!-- Folded Nav Rail (PD-SHELL-016, 1440px < 1600px) -->
+      <nav class="nav-rail" aria-label="Primary views">
+        <div class="nav-rail__action" title="New session">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 8l2.5 2L7 12M11 12h2.5"/></svg>
+          <span>Workspace</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg>
+          <span>Overview</span>
+        </div>
+        <div class="nav-rail__sep"></div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12M4 10h9M4 15h6"/><circle cx="15.5" cy="14" r="2"/></svg>
+          <span>Reqs</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="14" cy="10" r="2"/><path d="M6 7v6M8 5.5c3 0 6 1 6 2.5"/></svg>
+          <span>Git</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4v12H4zM8 4h4v12H8zM12 5l4 1v10l-4-1z"/></svg>
+          <span>Library</span>
+        </div>
+        <div class="nav-rail__foot">
+          <div class="nav-item is-active" aria-current="page">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.7"/><path d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1"/></svg>
+            <span>Settings</span>
+          </div>
+        </div>
+      </nav>
+
+      <!-- Settings View -->
+      <div class="settings-view">
+        <!-- Settings Categories (PD-CONFIG-012: Models & Personas separated) -->
+        <aside class="settings-nav" aria-label="Settings categories">
+          <div class="settings-find">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+            <input class="input" type="search" placeholder="Find" aria-label="Find a setting">
+          </div>
+          <ul class="settings-nav__list">
+            <li class="settings-nav__item">Setup</li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">Before a run</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item"><span>Models</span><span class="settings-nav__count">8</span></li>
+                <li class="settings-nav__item is-selected"><span>Personas</span><span class="settings-nav__count">14</span></li>
+                <li class="settings-nav__item">Instructions</li>
+                <li class="settings-nav__item">Initialization</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">While it runs</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Delegation</li>
+                <li class="settings-nav__item">Permissions</li>
+                <li class="settings-nav__item">Tools</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">After it ends</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Review</li>
+                <li class="settings-nav__item">Session store</li>
+                <li class="settings-nav__item">Traceability</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">This application</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Appearance</li>
+                <li class="settings-nav__item">About</li>
+              </ul>
+            </li>
+          </ul>
+        </aside>
+
+        <!-- Settings Main: Separated Sections + Master/Detail -->
+        <main class="settings-main">
+          <header class="settings-head">
+            <h1 class="settings-title">Personas</h1>
+            <span class="settings-subtitle">Separate from Models · assign model entries and reasoning per role</span>
+            <div class="save-bar">
+              <span class="save-bar__status is-dirty"><span class="save-bar__dot"></span>Unsaved changes (1)</span>
+              <button type="button" class="btn btn-primary btn-compact">Save</button>
+              <button type="button" class="btn btn-secondary btn-compact">Discard</button>
+            </div>
+          </header>
+
+          <!-- Sub-toolbar: Section switcher + Edit scope -->
+          <div class="sub-bar">
+            <div class="sub-bar__left">
+              <div class="tabs" style="border-bottom: none; margin: -8px 0;">
+                <span class="tab is-active">Personas (14)</span>
+                <span class="tab">Models &amp; Slots (8)</span>
+              </div>
+            </div>
+            <div class="sub-bar__right">
+              <div class="scope-inline">
+                <span>Edit scope</span>
+                <div class="seg" role="radiogroup" aria-label="Edit scope">
+                  <span class="seg-opt is-active">workspace</span>
+                  <span class="seg-opt">global</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-compact">New persona</button>
+            </div>
+          </div>
+
+          <!-- Master / Detail Split -->
+          <div class="md-split">
+            <!-- Left Master List -->
+            <section class="md-master" aria-label="Persona list">
+              <div class="md-master__search">
+                <input class="input" type="search" placeholder="Filter personas by name or tool…" style="min-height: 28px; font-size: var(--rt-text-xs);">
+              </div>
+              <div class="md-list">
+                <div class="md-row">
+                  <div class="md-row__top">
+                    <span class="md-row__name">orchestrator</span>
+                    <span class="model-chip"><span class="provider-dot provider-dot--claude"></span>claude-opus-4</span>
+                  </div>
+                  <div class="md-row__purpose">Coordinates task runs and delegates to specialist roles</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--xhigh">thinking: xhigh</span>
+                    <span class="origin-pill origin-pill--workspace">workspace</span>
+                  </div>
+                </div>
+
+                <div class="md-row">
+                  <div class="md-row__top">
+                    <span class="md-row__name">architect</span>
+                    <span class="model-chip"><span class="provider-dot provider-dot--tier"></span>large_model</span>
+                  </div>
+                  <div class="md-row__purpose">Designs interfaces, module boundaries, and migration plans</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--high">thinking: high</span>
+                    <span class="origin-pill">default</span>
+                  </div>
+                </div>
+
+                <div class="md-row is-selected">
+                  <div class="md-row__top">
+                    <span class="md-row__name">coding-agent</span>
+                    <span class="model-chip model-chip--accent"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span>
+                  </div>
+                  <div class="md-row__purpose">Implements code changes, runs tests, and fixes build failures</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--high">thinking: high</span>
+                    <span class="origin-pill origin-pill--workspace">workspace</span>
+                    <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); margin-left: auto;">selected</span>
+                  </div>
+                </div>
+
+                <!-- Hover state demonstration -->
+                <div class="md-row is-hover">
+                  <div class="md-row__top">
+                    <span class="md-row__name">codebase-analyst</span>
+                    <span class="model-chip"><span class="provider-dot provider-dot--codex"></span>gpt-4.1</span>
+                  </div>
+                  <div class="md-row__purpose">Maps call graphs, traces defects, and reads repository state</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--medium">thinking: medium</span>
+                    <span class="origin-pill origin-pill--global">global</span>
+                    <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); margin-left: auto;">hover</span>
+                  </div>
+                </div>
+
+                <div class="md-row">
+                  <div class="md-row__top">
+                    <span class="md-row__name">verifier</span>
+                    <span class="model-chip"><span class="provider-dot provider-dot--deepseek"></span>deepseek-reasoner</span>
+                  </div>
+                  <div class="md-row__purpose">Checks implementation diffs against specs and runs proof suites</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--high">thinking: high</span>
+                    <span class="origin-pill origin-pill--workspace">workspace</span>
+                  </div>
+                </div>
+
+                <div class="md-row">
+                  <div class="md-row__top">
+                    <span class="md-row__name">tester</span>
+                    <span class="model-chip model-chip--inherited"><span class="provider-dot provider-dot--tier"></span>medium_model</span>
+                  </div>
+                  <div class="md-row__purpose">Writes and executes unit and integration test suites</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--default">thinking: default</span>
+                    <span class="origin-pill">inherited</span>
+                  </div>
+                </div>
+
+                <div class="md-row">
+                  <div class="md-row__top">
+                    <span class="md-row__name">ui-verifier</span>
+                    <span class="model-chip"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span>
+                  </div>
+                  <div class="md-row__purpose">Drives built UI surfaces and inspects layout and contrast</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--medium">thinking: medium</span>
+                    <span class="origin-pill origin-pill--global">global</span>
+                  </div>
+                </div>
+
+                <div class="md-row">
+                  <div class="md-row__top">
+                    <span class="md-row__name">requirements-engineer</span>
+                    <span class="model-chip model-chip--inherited"><span class="provider-dot provider-dot--tier"></span>medium_model</span>
+                  </div>
+                  <div class="md-row__purpose">Decomposes requirements, traces impact, and validates coverage</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--default">thinking: default</span>
+                    <span class="origin-pill">default</span>
+                  </div>
+                </div>
+
+                <div class="md-row">
+                  <div class="md-row__top">
+                    <span class="md-row__name">intent-classifier</span>
+                    <span class="model-chip"><span class="provider-dot provider-dot--claude"></span>claude-haiku-4-5</span>
+                  </div>
+                  <div class="md-row__purpose">Classifies incoming requests before orchestrator dispatch</div>
+                  <div class="md-row__meta">
+                    <span class="thinking-pill thinking-pill--off">thinking: off</span>
+                    <span class="origin-pill">default</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Right Detail Panel with focused Model Dropdown + Search -->
+            <section class="md-detail" aria-label="Persona details">
+              <div class="md-detail__head">
+                <div>
+                  <h2 class="md-detail__title">coding-agent</h2>
+                  <div style="font-size: var(--rt-text-xs); color: var(--rt-text-secondary);">Implements code changes, runs tests, and fixes build failures</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span class="origin-pill origin-pill--workspace">workspace override</span>
+                  <button type="button" class="btn btn-link btn-compact">Unset all</button>
+                </div>
+              </div>
+
+              <div class="md-form-grid">
+                <!-- model field with OPEN, FOCUSED searchable dropdown -->
+                <div class="md-form-label">
+                  <span class="md-form-label__key">model</span>
+                  <span class="md-form-label__desc">Primary model or tier alias</span>
+                </div>
+                <div class="md-dropdown-wrap">
+                  <div class="md-dropdown-trigger focus-ring" role="combobox" aria-expanded="true">
+                    <span style="display: inline-flex; align-items: center; gap: 8px;">
+                      <span class="provider-dot provider-dot--claude"></span>
+                      <span>claude-sonnet-4</span>
+                      <span style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">claude-code · chat</span>
+                    </span>
+                    <svg class="icon-xs" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 7.5L6 4l3.5 3.5"/></svg>
+                  </div>
+
+                  <!-- Open Dropdown with live Search -->
+                  <div class="md-dropdown-menu" role="listbox" aria-label="Model search results">
+                    <div class="md-dropdown-search">
+                      <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+                      <span class="mono">sonn<span class="md-dropdown-caret"></span></span>
+                      <span style="margin-left: auto; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">2 matches · tier + catalogue</span>
+                    </div>
+
+                    <div class="md-dropdown-group">claude-code (local-sdk)</div>
+                    <div class="md-dropdown-opt is-focused" role="option" aria-selected="true">
+                      <span class="provider-dot provider-dot--claude"></span>
+                      <span class="mono" style="color: var(--rt-text); font-weight: 500;">claude-sonnet-4</span>
+                      <span class="md-dropdown-opt__specs">
+                        <span>api_mode: chat</span>
+                        <span>200,000 tok</span>
+                        <span>0.000003/tok</span>
+                      </span>
+                    </div>
+                    <div class="md-dropdown-opt" role="option">
+                      <span class="provider-dot provider-dot--claude"></span>
+                      <span class="mono">claude-3-5-sonnet</span>
+                      <span class="md-dropdown-opt__specs">
+                        <span>api_mode: chat</span>
+                        <span>200,000 tok</span>
+                        <span>0.000003/tok</span>
+                      </span>
+                    </div>
+
+                    <div class="md-dropdown-group">Tier aliases (always shown)</div>
+                    <div class="md-dropdown-opt" role="option">
+                      <span class="provider-dot provider-dot--tier"></span>
+                      <span class="mono">medium_model</span>
+                      <span class="md-dropdown-opt__specs">
+                        <span>→ claude-sonnet-4</span>
+                        <span>inherited</span>
+                      </span>
+                    </div>
+                    <div class="md-dropdown-opt" role="option">
+                      <span class="provider-dot provider-dot--tier"></span>
+                      <span class="mono">large_model</span>
+                      <span class="md-dropdown-opt__specs">
+                        <span>→ claude-opus-4</span>
+                        <span>200,000 tok</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Below dropdown (visible under floating menu, showing complete form structure) -->
+                <div class="md-form-label" style="margin-top: 198px;">
+                  <span class="md-form-label__key">summary_model</span>
+                  <span class="md-form-label__desc">Context compression</span>
+                </div>
+                <div style="margin-top: 198px; display: flex; align-items: center; gap: 10px;">
+                  <div class="input select" style="max-width: 280px; display: flex; align-items: center; gap: 8px; font-family: var(--rt-font-mono); font-size: var(--rt-text-xs);">
+                    <span class="provider-dot provider-dot--tier"></span>
+                    <span>small_model</span>
+                    <span style="color: var(--rt-text-tertiary);">(claude-haiku-4-5)</span>
+                  </div>
+                  <span class="origin-pill">default</span>
+                </div>
+
+                <div class="md-form-label">
+                  <span class="md-form-label__key">fallback_model</span>
+                  <span class="md-form-label__desc">On rate-limit or error</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <div class="input select" style="max-width: 280px; display: flex; align-items: center; gap: 8px; font-family: var(--rt-font-mono); font-size: var(--rt-text-xs);">
+                    <span class="provider-dot provider-dot--codex"></span>
+                    <span>gpt-4.1</span>
+                    <span style="color: var(--rt-text-tertiary);">codex · responses</span>
+                  </div>
+                  <span class="origin-pill origin-pill--workspace">workspace</span>
+                </div>
+
+                <div class="md-form-label">
+                  <span class="md-form-label__key">thinking</span>
+                  <span class="md-form-label__desc">reasoning_effort: high</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                  <div class="seg" role="radiogroup" aria-label="thinking level">
+                    <span class="seg-opt">default</span>
+                    <span class="seg-opt">off</span>
+                    <span class="seg-opt">low</span>
+                    <span class="seg-opt">medium</span>
+                    <span class="seg-opt is-active">high</span>
+                    <span class="seg-opt">xhigh</span>
+                  </div>
+                </div>
+
+                <div class="md-form-label">
+                  <span class="md-form-label__key">permission_mode</span>
+                  <span class="md-form-label__desc">Per-role floor</span>
+                </div>
+                <div>
+                  <div class="seg" role="radiogroup" aria-label="permission_mode">
+                    <span class="seg-opt">restricted</span>
+                    <span class="seg-opt is-active">supervised</span>
+                    <span class="seg-opt">autonomous</span>
+                  </div>
+                </div>
+
+                <div class="md-form-label">
+                  <span class="md-form-label__key">tools &amp; mcp_servers</span>
+                  <span class="md-form-label__desc">Declared capabilities</span>
+                </div>
+                <div class="md-tags-wrap">
+                  <span class="tag tag-neutral mono">read_file</span>
+                  <span class="tag tag-neutral mono">haet_read</span>
+                  <span class="tag tag-neutral mono">write_file</span>
+                  <span class="tag tag-neutral mono">haet_edit</span>
+                  <span class="tag tag-neutral mono">terminal</span>
+                  <span class="tag tag-neutral mono">todo</span>
+                  <span class="tag tag-accent mono">mcp: code_intelligence</span>
+                </div>
+
+                <div class="md-form-label">
+                  <span class="md-form-label__key">delegates_to</span>
+                  <span class="md-form-label__desc">Allowed child roles</span>
+                </div>
+                <div class="md-empty-note">Empty — leaf implementer (no child delegation configured).</div>
+              </div>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <!-- Status Strip -->
+    <footer class="status-strip">
+      <span class="status-strip__item status-strip__strong">Rotaris</span>
+      <span class="status-strip__item mono">design/model-persona-mocks</span>
+      <span class="status-strip__item"><span class="status-dot" style="background: var(--rt-ok);"></span>restricted</span>
+      <span class="status-strip__spacer"></span>
+      <span class="status-strip__item mono">claude-code · codex · deepseek</span>
+      <span class="status-strip__item mono">$0.42</span>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Rotaris Settings — 03 Karten + Modell-Regal (Model &amp; Persona)</title>
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Title Bar -->
+    <header class="title-bar">
+      <div class="title-bar__brand">
+        <img class="title-bar__mark" src="../../assets/rotaris-mark.svg" alt="Rotaris">
+        <span class="title-bar__name">Rotaris</span>
+        <span class="title-bar__version">v0.2.0</span>
+      </div>
+      <div class="title-bar__workspace-slot">
+        <span class="title-bar__workspace">
+          <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h4l1.5 1.5H14v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>
+          <span>~/dev/Rotaris</span>
+        </span>
+      </div>
+      <div class="title-bar__right">
+        <span class="title-bar__concept-pill">03 · Karten + Modell-Regal</span>
+        <button type="button" class="btn btn-secondary btn-compact">Sessions</button>
+        <div class="window-controls" aria-hidden="true">
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.2"/></svg></span>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell-body">
+      <nav class="nav-rail" aria-label="Primary views">
+        <div class="nav-rail__action" title="New session">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 8l2.5 2L7 12M11 12h2.5"/></svg>
+          <span>Workspace</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg>
+          <span>Overview</span>
+        </div>
+        <div class="nav-rail__sep"></div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12M4 10h9M4 15h6"/><circle cx="15.5" cy="14" r="2"/></svg>
+          <span>Reqs</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="14" cy="10" r="2"/><path d="M6 7v6M8 5.5c3 0 6 1 6 2.5"/></svg>
+          <span>Git</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4v12H4zM8 4h4v12H8zM12 5l4 1v10l-4-1z"/></svg>
+          <span>Library</span>
+        </div>
+        <div class="nav-rail__foot">
+          <div class="nav-item is-active" aria-current="page">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.7"/><path d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1"/></svg>
+            <span>Settings</span>
+          </div>
+        </div>
+      </nav>
+
+      <div class="settings-view">
+        <aside class="settings-nav" aria-label="Settings categories">
+          <div class="settings-find">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+            <input class="input" type="search" placeholder="Find" aria-label="Find a setting">
+          </div>
+          <ul class="settings-nav__list">
+            <li class="settings-nav__item">Setup</li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">Before a run</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item is-selected"><span>Models &amp; Personas</span></li>
+                <li class="settings-nav__item">Instructions</li>
+                <li class="settings-nav__item">Initialization</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">While it runs</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Delegation</li>
+                <li class="settings-nav__item">Permissions</li>
+                <li class="settings-nav__item">Tools</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">After it ends</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Review</li>
+                <li class="settings-nav__item">Session store</li>
+                <li class="settings-nav__item">Traceability</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">This application</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Appearance</li>
+                <li class="settings-nav__item">About</li>
+              </ul>
+            </li>
+          </ul>
+        </aside>
+
+        <!-- Settings Main: Persona Cards + Model Shelf -->
+        <main class="settings-main">
+          <header class="settings-head">
+            <h1 class="settings-title">Models &amp; Personas</h1>
+            <span class="settings-subtitle">Drag any model from the shelf onto a persona card to bind model or fallback_model</span>
+            <div class="save-bar">
+              <span class="save-bar__status is-dirty"><span class="save-bar__dot"></span>Unsaved changes (1)</span>
+              <button type="button" class="btn btn-primary btn-compact">Save</button>
+              <button type="button" class="btn btn-secondary btn-compact">Discard</button>
+            </div>
+          </header>
+
+          <div class="sub-bar">
+            <div class="sub-bar__left">
+              <div class="scope-inline">
+                <span>Edit scope</span>
+                <div class="seg" role="radiogroup" aria-label="Edit scope">
+                  <span class="seg-opt is-active">workspace</span>
+                  <span class="seg-opt">global</span>
+                </div>
+              </div>
+              <div class="scope-inline">
+                <span>Drop target</span>
+                <div class="seg" role="radiogroup" aria-label="Drop binding target">
+                  <span class="seg-opt is-active">model</span>
+                  <span class="seg-opt">fallback_model</span>
+                  <span class="seg-opt">summary_model</span>
+                </div>
+              </div>
+            </div>
+            <div class="sub-bar__right">
+              <span class="state-badge"><span class="status-dot" style="background: var(--rt-accent-400);"></span>dragging: deepseek-reasoner → verifier.model</span>
+            </div>
+          </div>
+
+          <div class="cs-split">
+            <!-- Left: Persona Cards Grid -->
+            <section class="cs-cards-grid" aria-label="Persona cards">
+              <!-- Card 1: orchestrator -->
+              <article class="persona-card">
+                <div class="persona-card__head">
+                  <div class="role-avatar role-avatar--z">OR</div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span class="persona-card__name">orchestrator</span>
+                      <span class="origin-pill origin-pill--workspace">workspace</span>
+                    </div>
+                    <div class="persona-card__purpose">Coordinates run execution and delegates to specialist roles</div>
+                  </div>
+                </div>
+                <div class="persona-card__bindings">
+                  <span class="model-chip model-chip--accent"><span class="provider-dot provider-dot--claude"></span>claude-opus-4</span>
+                  <span class="thinking-pill thinking-pill--xhigh">thinking: xhigh</span>
+                </div>
+                <div class="persona-card__sub">
+                  <span>fallback: claude-sonnet-4</span>
+                  <span>delegates_to: 6</span>
+                </div>
+              </article>
+
+              <!-- Card 2: architect -->
+              <article class="persona-card">
+                <div class="persona-card__head">
+                  <div class="role-avatar role-avatar--z">AR</div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span class="persona-card__name">architect</span>
+                      <span class="origin-pill">default</span>
+                    </div>
+                    <div class="persona-card__purpose">Designs interfaces, boundaries, and migration steps</div>
+                  </div>
+                </div>
+                <div class="persona-card__bindings">
+                  <span class="model-chip"><span class="provider-dot provider-dot--tier"></span>large_model</span>
+                  <span class="thinking-pill thinking-pill--high">thinking: high</span>
+                </div>
+                <div class="persona-card__sub">
+                  <span>fallback: o3</span>
+                  <span>read_only · 7 tools</span>
+                </div>
+              </article>
+
+              <!-- Card 3: coding-agent -->
+              <article class="persona-card">
+                <div class="persona-card__head">
+                  <div class="role-avatar role-avatar--y">CA</div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span class="persona-card__name">coding-agent</span>
+                      <span class="origin-pill origin-pill--workspace">workspace</span>
+                    </div>
+                    <div class="persona-card__purpose">Implements code changes, edits files, and runs tests</div>
+                  </div>
+                </div>
+                <div class="persona-card__bindings">
+                  <span class="model-chip"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span>
+                  <span class="thinking-pill thinking-pill--high">thinking: high</span>
+                </div>
+                <div class="persona-card__sub">
+                  <span>fallback: gpt-4.1</span>
+                  <span>mcp: code_intelligence</span>
+                </div>
+              </article>
+
+              <!-- Card 4: codebase-analyst -->
+              <article class="persona-card">
+                <div class="persona-card__head">
+                  <div class="role-avatar role-avatar--x">AN</div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span class="persona-card__name">codebase-analyst</span>
+                      <span class="origin-pill origin-pill--global">global</span>
+                    </div>
+                    <div class="persona-card__purpose">Maps call graphs, traces defects, and reads repository state</div>
+                  </div>
+                </div>
+                <div class="persona-card__bindings">
+                  <span class="model-chip"><span class="provider-dot provider-dot--codex"></span>gpt-4.1</span>
+                  <span class="thinking-pill thinking-pill--medium">thinking: medium</span>
+                </div>
+                <div class="persona-card__sub">
+                  <span>summary: gpt-4.1-mini</span>
+                  <span>mcp: code_intelligence</span>
+                </div>
+              </article>
+
+              <!-- Card 5: verifier — ACTIVE DROP TARGET STATE -->
+              <article class="persona-card persona-card--drop-target" aria-dropeffect="link">
+                <div class="persona-card__head">
+                  <div class="role-avatar role-avatar--x">VF</div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span class="persona-card__name" style="color: var(--rt-accent-100);">verifier</span>
+                      <span class="tag tag-accent mono">drop target</span>
+                    </div>
+                    <div class="persona-card__purpose">Checks diffs against specs and runs proof suites</div>
+                  </div>
+                </div>
+                <div class="drop-banner">
+                  <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3v10M4 9l4 4 4-4"/></svg>
+                  <span>Bind model → deepseek-reasoner (thinking: high)</span>
+                </div>
+                <div class="persona-card__sub">
+                  <span>was: medium_model</span>
+                  <span>permission: restricted</span>
+                </div>
+              </article>
+
+              <!-- Card 6: tester -->
+              <article class="persona-card">
+                <div class="persona-card__head">
+                  <div class="role-avatar role-avatar--y">TS</div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span class="persona-card__name">tester</span>
+                      <span class="origin-pill">default</span>
+                    </div>
+                    <div class="persona-card__purpose">Writes and executes unit and integration test suites</div>
+                  </div>
+                </div>
+                <div class="persona-card__bindings">
+                  <span class="model-chip"><span class="provider-dot provider-dot--codex"></span>o4-mini</span>
+                  <span class="thinking-pill thinking-pill--medium">thinking: medium</span>
+                </div>
+                <div class="persona-card__sub">
+                  <span>fallback: unset</span>
+                  <span>11 tools</span>
+                </div>
+              </article>
+
+              <!-- Card 7: ui-verifier -->
+              <article class="persona-card">
+                <div class="persona-card__head">
+                  <div class="role-avatar role-avatar--x">UI</div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span class="persona-card__name">ui-verifier</span>
+                      <span class="origin-pill origin-pill--global">global</span>
+                    </div>
+                    <div class="persona-card__purpose">Drives built UI surfaces and audits geometry and contrast</div>
+                  </div>
+                </div>
+                <div class="persona-card__bindings">
+                  <span class="model-chip"><span class="provider-dot provider-dot--claude"></span>claude-sonnet-4</span>
+                  <span class="thinking-pill thinking-pill--medium">thinking: medium</span>
+                </div>
+                <div class="persona-card__sub">
+                  <span>fallback: gpt-4o</span>
+                  <span>mcp: browser</span>
+                </div>
+              </article>
+
+              <!-- Card 8: docs-writer — EMPTY / INHERITED STATE -->
+              <article class="persona-card persona-card--empty">
+                <div class="persona-card__head">
+                  <div class="role-avatar role-avatar--n">DW</div>
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                      <span class="persona-card__name">docs-writer</span>
+                      <span class="origin-pill">inherited</span>
+                    </div>
+                    <div class="persona-card__purpose">Maintains architecture views and specification links</div>
+                  </div>
+                </div>
+                <div class="persona-card__bindings">
+                  <span class="model-chip model-chip--inherited"><span class="provider-dot provider-dot--tier"></span>medium_model (default)</span>
+                  <span class="thinking-pill thinking-pill--default">thinking: default</span>
+                </div>
+                <div class="persona-card__sub">
+                  <span>Drop a model to override</span>
+                  <span>fallback: unset</span>
+                </div>
+              </article>
+            </section>
+
+            <!-- Right: Model Library Shelf grouped by Provider -->
+            <aside class="cs-shelf" aria-label="Model library shelf">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <h2 class="section-heading">Model library</h2>
+                <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">8 entries · 4 providers</span>
+              </div>
+              <input class="input" type="search" placeholder="Search model_id or provider…" style="min-height: 28px; font-size: var(--rt-text-xs);">
+
+              <!-- Provider Group: claude-code -->
+              <div class="shelf-group">
+                <div class="shelf-group__head">
+                  <span class="kicker" style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--claude"></span>claude-code · local-sdk</span>
+                  <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">max_parallel: 2</span>
+                </div>
+                <div class="shelf-item">
+                  <svg class="icon-xs" style="color:var(--rt-text-tertiary);" viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>
+                  <div class="shelf-item__body">
+                    <div class="shelf-item__top">
+                      <span class="shelf-item__id">claude-opus-4</span>
+                      <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">chat · 200k</span>
+                    </div>
+                    <div class="shelf-item__badges">
+                      <span class="metric-chip">$15.00/1M in</span>
+                      <span class="metric-chip">~1.4s TTFT</span>
+                      <span class="thinking-pill thinking-pill--xhigh">xhigh</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="shelf-item">
+                  <svg class="icon-xs" style="color:var(--rt-text-tertiary);" viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>
+                  <div class="shelf-item__body">
+                    <div class="shelf-item__top">
+                      <span class="shelf-item__id">claude-sonnet-4</span>
+                      <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">chat · 200k</span>
+                    </div>
+                    <div class="shelf-item__badges">
+                      <span class="metric-chip">$3.00/1M in</span>
+                      <span class="metric-chip">~0.7s TTFT</span>
+                      <span class="thinking-pill thinking-pill--high">high</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="shelf-item">
+                  <svg class="icon-xs" style="color:var(--rt-text-tertiary);" viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>
+                  <div class="shelf-item__body">
+                    <div class="shelf-item__top">
+                      <span class="shelf-item__id">claude-haiku-4-5</span>
+                      <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">chat · 200k</span>
+                    </div>
+                    <div class="shelf-item__badges">
+                      <span class="metric-chip">$0.80/1M in</span>
+                      <span class="metric-chip">~0.3s TTFT</span>
+                      <span class="thinking-pill thinking-pill--off">fast</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Provider Group: codex -->
+              <div class="shelf-group">
+                <div class="shelf-group__head">
+                  <span class="kicker" style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--codex"></span>codex · direct</span>
+                  <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">responses</span>
+                </div>
+                <div class="shelf-item">
+                  <svg class="icon-xs" style="color:var(--rt-text-tertiary);" viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>
+                  <div class="shelf-item__body">
+                    <div class="shelf-item__top">
+                      <span class="shelf-item__id">gpt-4.1</span>
+                      <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">responses · 1.05M</span>
+                    </div>
+                    <div class="shelf-item__badges">
+                      <span class="metric-chip">$2.00/1M in</span>
+                      <span class="metric-chip">~0.6s TTFT</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="shelf-item">
+                  <svg class="icon-xs" style="color:var(--rt-text-tertiary);" viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>
+                  <div class="shelf-item__body">
+                    <div class="shelf-item__top">
+                      <span class="shelf-item__id">o4-mini</span>
+                      <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">responses · 200k</span>
+                    </div>
+                    <div class="shelf-item__badges">
+                      <span class="metric-chip">$1.10/1M in</span>
+                      <span class="metric-chip">~0.9s TTFT</span>
+                      <span class="thinking-pill thinking-pill--medium">medium</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Provider Group: deepseek (source item LIFTED for drag) -->
+              <div class="shelf-group">
+                <div class="shelf-group__head">
+                  <span class="kicker" style="display:inline-flex;align-items:center;gap:6px;"><span class="provider-dot provider-dot--deepseek"></span>deepseek · direct</span>
+                  <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">max_parallel: 3</span>
+                </div>
+                <div class="shelf-item shelf-item--lifted">
+                  <svg class="icon-xs" style="color:var(--rt-text-tertiary);" viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>
+                  <div class="shelf-item__body">
+                    <div class="shelf-item__top">
+                      <span class="shelf-item__id">deepseek-reasoner</span>
+                      <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">dragging…</span>
+                    </div>
+                    <div class="shelf-item__badges">
+                      <span class="metric-chip">$0.55/1M in</span>
+                      <span class="metric-chip">~1.8s TTFT</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="shelf-item">
+                  <svg class="icon-xs" style="color:var(--rt-text-tertiary);" viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>
+                  <div class="shelf-item__body">
+                    <div class="shelf-item__top">
+                      <span class="shelf-item__id">deepseek-chat</span>
+                      <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);">chat · 131k</span>
+                    </div>
+                    <div class="shelf-item__badges">
+                      <span class="metric-chip">$0.27/1M in</span>
+                      <span class="metric-chip">~0.5s TTFT</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </aside>
+
+            <!-- Floating Drag Ghost hovering over verifier card -->
+            <div class="drag-ghost" aria-label="Dragging deepseek-reasoner">
+              <span class="provider-dot provider-dot--deepseek"></span>
+              <div class="shelf-item__body">
+                <div class="shelf-item__top">
+                  <span class="shelf-item__id" style="color: var(--rt-accent-100);">deepseek-reasoner</span>
+                  <span class="field-code" style="font-size: var(--rt-text-2xs); color: var(--rt-text-secondary);">deepseek · 131k</span>
+                </div>
+                <div class="shelf-item__badges">
+                  <span class="metric-chip">input_cost: 0.00000055</span>
+                  <span class="metric-chip">~1.8s TTFT</span>
+                  <span class="thinking-pill thinking-pill--high">high</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <footer class="status-strip">
+      <span class="status-strip__item status-strip__strong">Rotaris</span>
+      <span class="status-strip__item mono">design/model-persona-mocks</span>
+      <span class="status-strip__item"><span class="status-dot" style="background: var(--rt-ok);"></span>restricted</span>
+      <span class="status-strip__spacer"></span>
+      <span class="status-strip__item mono">Drag model onto card · Alt+drag for fallback_model</span>
+      <span class="status-strip__item mono">$0.42</span>
+    </footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Rotaris Settings — 04 Rollenfluss Canvas (Model &amp; Persona)</title>
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Title Bar -->
+    <header class="title-bar">
+      <div class="title-bar__brand">
+        <img class="title-bar__mark" src="../../assets/rotaris-mark.svg" alt="Rotaris">
+        <span class="title-bar__name">Rotaris</span>
+        <span class="title-bar__version">v0.2.0</span>
+      </div>
+      <div class="title-bar__workspace-slot">
+        <span class="title-bar__workspace">
+          <svg class="icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5h4l1.5 1.5H14v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>
+          <span>~/dev/Rotaris</span>
+        </span>
+      </div>
+      <div class="title-bar__right">
+        <span class="title-bar__concept-pill">04 · Rollenfluss (Canvas)</span>
+        <button type="button" class="btn btn-secondary btn-compact">Sessions</button>
+        <div class="window-controls" aria-hidden="true">
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>
+          <span class="window-control"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.2"/></svg></span>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell-body">
+      <nav class="nav-rail" aria-label="Primary views">
+        <div class="nav-rail__action" title="New session">
+          <svg class="icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M7 8l2.5 2L7 12M11 12h2.5"/></svg>
+          <span>Workspace</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="11" y="3" width="6" height="6" rx="1"/><rect x="3" y="11" width="6" height="6" rx="1"/><rect x="11" y="11" width="6" height="6" rx="1"/></svg>
+          <span>Overview</span>
+        </div>
+        <div class="nav-rail__sep"></div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h12M4 10h9M4 15h6"/><circle cx="15.5" cy="14" r="2"/></svg>
+          <span>Reqs</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="15" r="2"/><circle cx="14" cy="10" r="2"/><path d="M6 7v6M8 5.5c3 0 6 1 6 2.5"/></svg>
+          <span>Git</span>
+        </div>
+        <div class="nav-item">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h4v12H4zM8 4h4v12H8zM12 5l4 1v10l-4-1z"/></svg>
+          <span>Library</span>
+        </div>
+        <div class="nav-rail__foot">
+          <div class="nav-item is-active" aria-current="page">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="2.7"/><path d="M10 3.2v1.6M10 15.2v1.6M3.2 10h1.6M15.2 10h1.6M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1"/></svg>
+            <span>Settings</span>
+          </div>
+        </div>
+      </nav>
+
+      <div class="settings-view">
+        <aside class="settings-nav" aria-label="Settings categories">
+          <div class="settings-find">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+            <input class="input" type="search" placeholder="Find" aria-label="Find a setting">
+          </div>
+          <ul class="settings-nav__list">
+            <li class="settings-nav__item">Setup</li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">Before a run</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item is-selected"><span>Role flow &amp; Models</span></li>
+                <li class="settings-nav__item">Instructions</li>
+                <li class="settings-nav__item">Initialization</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">While it runs</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Delegation</li>
+                <li class="settings-nav__item">Permissions</li>
+                <li class="settings-nav__item">Tools</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">After it ends</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Review</li>
+                <li class="settings-nav__item">Session store</li>
+                <li class="settings-nav__item">Traceability</li>
+              </ul>
+            </li>
+            <li class="settings-nav__group">
+              <div class="settings-nav__heading">This application</div>
+              <ul class="settings-nav__list">
+                <li class="settings-nav__item">Appearance</li>
+                <li class="settings-nav__item">About</li>
+              </ul>
+            </li>
+          </ul>
+        </aside>
+
+        <!-- Settings Main: Role-Flow Canvas + Selected Node Inspector -->
+        <main class="settings-main">
+          <header class="settings-head">
+            <h1 class="settings-title">Role flow &amp; Models</h1>
+            <span class="settings-subtitle">Delegation graph from orchestrator to workers, summary_model, and fallback_model</span>
+            <div class="save-bar">
+              <span class="save-bar__status is-dirty"><span class="save-bar__dot"></span>Unsaved changes (1)</span>
+              <button type="button" class="btn btn-primary btn-compact">Save</button>
+              <button type="button" class="btn btn-secondary btn-compact">Discard</button>
+            </div>
+          </header>
+
+          <div class="sub-bar">
+            <div class="sub-bar__left">
+              <div class="scope-inline">
+                <span>Edit scope</span>
+                <div class="seg" role="radiogroup" aria-label="Edit scope">
+                  <span class="seg-opt is-active">workspace</span>
+                  <span class="seg-opt">global</span>
+                </div>
+              </div>
+              <span class="field-code" style="color: var(--rt-text-tertiary);">strategy: orchestrator · max_depth: 2</span>
+            </div>
+            <div class="sub-bar__right">
+              <button type="button" class="btn btn-secondary btn-compact">Auto-layout</button>
+              <button type="button" class="btn btn-secondary btn-compact">Add role node</button>
+            </div>
+          </div>
+
+          <div class="rf-split">
+            <!-- Left: Role Flow Graph Canvas -->
+            <section class="rf-canvas" aria-label="Run role flow graph">
+              <!-- SVG Edges (coords match exact node positions in 764×676 canvas) -->
+              <svg class="rf-edges" viewBox="0 0 764 676" preserveAspectRatio="none">
+                <defs>
+                  <marker id="arrow-del" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1.5L7 4L1 6.5" fill="none" stroke="oklch(72% 0.135 292)" stroke-width="1.4"/>
+                  </marker>
+                  <marker id="arrow-sum" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1.5L7 4L1 6.5" fill="none" stroke="oklch(72% 0.172 165)" stroke-width="1.4"/>
+                  </marker>
+                  <marker id="arrow-fb" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                    <path d="M1 1.5L7 4L1 6.5" fill="none" stroke="oklch(74% 0.168 87)" stroke-width="1.4"/>
+                  </marker>
+                </defs>
+
+                <!-- delegates_to edges: orchestrator (right x=232, y=268) -> workers (left x=290) -->
+                <path d="M232 252 C262 252, 260 92, 288 92" fill="none" stroke="oklch(72% 0.135 292 / 0.65)" stroke-width="1.5" marker-end="url(#arrow-del)"/>
+                <path d="M232 264 C262 264, 260 226, 288 226" fill="none" stroke="oklch(83% 0.100 292)" stroke-width="2.2" marker-end="url(#arrow-del)"/>
+                <path d="M232 276 C262 276, 260 364, 288 364" fill="none" stroke="oklch(72% 0.135 292 / 0.65)" stroke-width="1.5" marker-end="url(#arrow-del)"/>
+                <path d="M232 288 C262 288, 260 500, 288 500" fill="none" stroke="oklch(72% 0.135 292 / 0.65)" stroke-width="1.5" marker-end="url(#arrow-del)"/>
+
+                <!-- summary_model edges: workers (right x=494) -> summary_model node (left x=554, y=206) -->
+                <path d="M494 92 C526 92, 526 188, 552 188" fill="none" stroke="oklch(72% 0.172 165 / 0.65)" stroke-width="1.5" marker-end="url(#arrow-sum)"/>
+                <path d="M494 226 C524 226, 524 206, 552 206" fill="none" stroke="oklch(72% 0.172 165)" stroke-width="1.9" marker-end="url(#arrow-sum)"/>
+                <path d="M494 364 C528 364, 526 224, 552 224" fill="none" stroke="oklch(72% 0.172 165 / 0.55)" stroke-width="1.4" marker-end="url(#arrow-sum)"/>
+
+                <!-- fallback_model DASHED edges: orchestrator & coding-agent -> fallback_model node (x=554, y=428) -->
+                <path d="M130 326 C130 598, 514 598, 552 454" fill="none" stroke="oklch(74% 0.168 87 / 0.68)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-fb)"/>
+                <path d="M494 248 C532 248, 514 422, 552 422" fill="none" stroke="oklch(74% 0.168 87)" stroke-width="1.9" stroke-dasharray="5 4" marker-end="url(#arrow-fb)"/>
+                <path d="M494 500 C526 500, 526 442, 552 442" fill="none" stroke="oklch(74% 0.168 87 / 0.62)" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow-fb)"/>
+              </svg>
+
+              <!-- Column labels on canvas -->
+              <div class="kicker" style="position:absolute;top:14px;left:28px;">Entry coordinator</div>
+              <div class="kicker" style="position:absolute;top:14px;left:290px;">Delegated workers</div>
+              <div class="kicker" style="position:absolute;top:14px;left:554px;">Summary &amp; Fallback</div>
+
+              <!-- Node 1: Entry Coordinator (orchestrator) -->
+              <div class="rf-node" style="left: 28px; top: 214px;">
+                <div class="rf-node__head">
+                  <span class="rf-node__name">orchestrator</span>
+                  <span class="tag tag-accent mono">entry</span>
+                </div>
+                <div class="rf-node__model">
+                  <span class="provider-dot provider-dot--claude" style="display:inline-block;margin-right:5px;"></span>claude-opus-4
+                </div>
+                <div class="rf-node__meta">
+                  <span>thinking: xhigh</span>
+                  <span>delegates: 4</span>
+                </div>
+              </div>
+
+              <!-- Node 2: Worker — architect -->
+              <div class="rf-node" style="left: 290px; top: 44px;">
+                <div class="rf-node__head">
+                  <span class="rf-node__name">architect</span>
+                  <span class="origin-pill">default</span>
+                </div>
+                <div class="rf-node__model">
+                  <span class="provider-dot provider-dot--tier" style="display:inline-block;margin-right:5px;"></span>large_model
+                </div>
+                <div class="rf-node__meta">
+                  <span>thinking: high</span>
+                  <span>read_only</span>
+                </div>
+              </div>
+
+              <!-- Node 3: Worker — coding-agent (SELECTED STATE) -->
+              <div class="rf-node rf-node--selected" style="left: 290px; top: 180px;">
+                <div class="rf-node__head">
+                  <span class="rf-node__name" style="color: var(--rt-accent-100);">coding-agent</span>
+                  <span class="origin-pill origin-pill--workspace">selected</span>
+                </div>
+                <div class="rf-node__model">
+                  <span class="provider-dot provider-dot--claude" style="display:inline-block;margin-right:5px;"></span>claude-sonnet-4
+                </div>
+                <div class="rf-node__meta">
+                  <span>thinking: high</span>
+                  <span>supervised</span>
+                </div>
+              </div>
+
+              <!-- Node 4: Worker — codebase-analyst (HOVER STATE) -->
+              <div class="rf-node rf-node--hover" style="left: 290px; top: 318px;">
+                <div class="rf-node__head">
+                  <span class="rf-node__name">codebase-analyst</span>
+                  <span class="origin-pill origin-pill--global">hover</span>
+                </div>
+                <div class="rf-node__model">
+                  <span class="provider-dot provider-dot--codex" style="display:inline-block;margin-right:5px;"></span>gpt-4.1
+                </div>
+                <div class="rf-node__meta">
+                  <span>thinking: medium</span>
+                  <span>1.05M tok</span>
+                </div>
+              </div>
+
+              <!-- Node 5: Worker — verifier -->
+              <div class="rf-node" style="left: 290px; top: 454px;">
+                <div class="rf-node__head">
+                  <span class="rf-node__name">verifier</span>
+                  <span class="origin-pill origin-pill--workspace">ws</span>
+                </div>
+                <div class="rf-node__model">
+                  <span class="provider-dot provider-dot--deepseek" style="display:inline-block;margin-right:5px;"></span>deepseek-reasoner
+                </div>
+                <div class="rf-node__meta">
+                  <span>thinking: high</span>
+                  <span>restricted</span>
+                </div>
+              </div>
+
+              <!-- Aux Node: summary_model -->
+              <div class="rf-node rf-node--aux" style="left: 554px; top: 158px;">
+                <div class="rf-node__head">
+                  <span class="rf-node__name">summary_model</span>
+                  <span class="tag tag-run mono">sink</span>
+                </div>
+                <div class="rf-node__model" style="color: var(--rt-axis-y-200);">
+                  <span class="provider-dot provider-dot--claude" style="display:inline-block;margin-right:5px;"></span>claude-haiku-4-5
+                </div>
+                <div class="rf-node__meta">
+                  <span>slot: small_model</span>
+                  <span>thinking: off</span>
+                </div>
+              </div>
+
+              <!-- Aux Node: fallback_model -->
+              <div class="rf-node rf-node--aux" style="left: 554px; top: 382px;">
+                <div class="rf-node__head">
+                  <span class="rf-node__name">fallback_model</span>
+                  <span class="tag tag-wait mono">failover</span>
+                </div>
+                <div class="rf-node__model" style="color: var(--rt-axis-x-200);">
+                  <span class="provider-dot provider-dot--codex" style="display:inline-block;margin-right:5px;"></span>gpt-4.1-mini
+                </div>
+                <div class="rf-node__meta">
+                  <span>api_mode: responses</span>
+                  <span>1.05M tok</span>
+                </div>
+              </div>
+
+              <!-- Canvas Legend & Zoom -->
+              <div class="rf-legend">
+                <span class="rf-legend__item">
+                  <svg width="20" height="8"><line x1="0" y1="4" x2="20" y2="4" stroke="oklch(72% 0.135 292)" stroke-width="1.6"/></svg>
+                  delegates_to
+                </span>
+                <span class="rf-legend__item">
+                  <svg width="20" height="8"><line x1="0" y1="4" x2="20" y2="4" stroke="oklch(72% 0.172 165)" stroke-width="1.6"/></svg>
+                  summary_model
+                </span>
+                <span class="rf-legend__item">
+                  <svg width="20" height="8"><line x1="0" y1="4" x2="20" y2="4" stroke="oklch(74% 0.168 87)" stroke-width="1.6" stroke-dasharray="4 3"/></svg>
+                  fallback_model (dashed)
+                </span>
+              </div>
+              <div class="rf-zoom">
+                <span>−</span>
+                <span style="padding: 0 6px; color: var(--rt-text);">100%</span>
+                <span>+</span>
+              </div>
+            </section>
+
+            <!-- Right: Selected Node Inspector -->
+            <aside class="rf-inspector" aria-label="Selected node model settings">
+              <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid var(--rt-divider);">
+                <div>
+                  <div class="kicker">Selected node</div>
+                  <div class="mono" style="font-size: var(--rt-h5); font-weight: 500; color: var(--rt-text);">coding-agent</div>
+                </div>
+                <span class="origin-pill origin-pill--workspace">workspace</span>
+              </div>
+
+              <div style="font-size: var(--rt-text-xs); color: var(--rt-text-secondary);">
+                <span class="field-code" style="color: var(--rt-text-tertiary);">purpose:</span> Implements code changes, runs tests, and fixes build failures
+              </div>
+
+              <div class="field">
+                <label class="field-label mono">model</label>
+                <div class="input select" style="display:flex;align-items:center;gap:7px;font-family:var(--rt-font-mono);font-size:var(--rt-text-xs);">
+                  <span class="provider-dot provider-dot--claude"></span>
+                  <span>claude-sonnet-4</span>
+                </div>
+              </div>
+
+              <!-- Read-only ModelEntry specs -->
+              <div class="rf-spec-grid">
+                <div class="rf-spec-item">
+                  <span class="rf-spec-item__k">provider</span>
+                  <span class="rf-spec-item__v">claude-code</span>
+                </div>
+                <div class="rf-spec-item">
+                  <span class="rf-spec-item__k">api_mode</span>
+                  <span class="rf-spec-item__v">chat</span>
+                </div>
+                <div class="rf-spec-item">
+                  <span class="rf-spec-item__k">max_input_tokens</span>
+                  <span class="rf-spec-item__v">200,000</span>
+                </div>
+                <div class="rf-spec-item">
+                  <span class="rf-spec-item__k">input_cost_per_token</span>
+                  <span class="rf-spec-item__v">0.000003</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label mono">thinking <span style="color:var(--rt-text-tertiary);font-weight:400;">(reasoning_effort: high)</span></label>
+                <div class="seg" role="radiogroup" aria-label="thinking">
+                  <span class="seg-opt">off</span>
+                  <span class="seg-opt">low</span>
+                  <span class="seg-opt">med</span>
+                  <span class="seg-opt is-active">high</span>
+                  <span class="seg-opt">xhigh</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label mono">summary_model</label>
+                <div class="input select" style="display:flex;align-items:center;gap:7px;font-family:var(--rt-font-mono);font-size:var(--rt-text-xs);">
+                  <span class="provider-dot provider-dot--claude"></span>
+                  <span>claude-haiku-4-5</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label mono">fallback_model</label>
+                <div class="input select" style="display:flex;align-items:center;gap:7px;font-family:var(--rt-font-mono);font-size:var(--rt-text-xs);">
+                  <span class="provider-dot provider-dot--codex"></span>
+                  <span>gpt-4.1-mini</span>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label mono">permission_mode</label>
+                <div class="seg" role="radiogroup" aria-label="permission_mode">
+                  <span class="seg-opt">restricted</span>
+                  <span class="seg-opt is-active">supervised</span>
+                  <span class="seg-opt">autonomous</span>
+                </div>
+              </div>
+
+              <div style="padding-top: 8px; border-top: 1px solid var(--rt-divider); display:flex; flex-direction:column; gap:6px;">
+                <span class="field-label mono">delegates_to</span>
+                <span style="font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); font-style: italic;">Empty — leaf worker (no outgoing delegation edges).</span>
+                <span class="field-label mono" style="margin-top:4px;">mcp_servers</span>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <span class="tag tag-accent mono">code_intelligence</span>
+                  <span class="tag tag-neutral mono">12 tools</span>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <footer class="status-strip">
+      <span class="status-strip__item status-strip__strong">Rotaris</span>
+      <span class="status-strip__item mono">design/model-persona-mocks</span>
+      <span class="status-strip__item"><span class="status-dot" style="background: var(--rt-ok);"></span>restricted</span>
+      <span class="status-strip__spacer"></span>
+      <span class="status-strip__item mono">5 role nodes · 10 bindings</span>
+      <span class="status-strip__item mono">$0.42</span>
+    </footer>
+  </div>
+</body>
+</html>

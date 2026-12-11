@@ -52,6 +52,7 @@ export const INBOUND_FAMILY_LEDGER = {
   notice: withheld('REQ-MCP-123', DESKTOP_ONLY),
   onboarding: withheld('REQ-MCP-123', DESKTOP_ONLY),
   projectInit: withheld('REQ-MCP-123', DESKTOP_ONLY),
+  // PD-SHELL-020 (R-147), evaluated: `update.about` and `diagnostics.capture` stay desktop-only (`withheld`, REQ-MCP-123).
   update: withheld('REQ-MCP-123', DESKTOP_ONLY),
   diagnostics: withheld('REQ-MCP-123', DESKTOP_ONLY),
   confinement: withheld('REQ-MCP-124', 'the sandbox is the open desktop session’s, and a caller neither sets nor inspects it'),

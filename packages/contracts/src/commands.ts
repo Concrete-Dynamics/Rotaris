@@ -259,6 +259,12 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    */
   z.object({ kind: z.literal('update.state') }),
   /**
+   * PD-SHELL-020 (R-147): the updater's already-held local state for Settings › About's Updates region (channel,
+   * latest version seen, check policy, last checked instant, status and available action). Makes zero network requests
+   * (REQ-SHELL-139).
+   */
+  z.object({ kind: z.literal('update.about') }),
+  /**
    * PD-STARTUP-014, PD-SHELL-018 revision 2 (OQ-556; R-117): the link-only offer's `open-release-page` action. It carries
    * nothing: main holds the page beside the offer, checks it at the press and opens it in the default browser, so no address
    * crosses from a renderer. A press with no such offer held is a log line and nothing else.

@@ -623,6 +623,26 @@ export type UpdateStatePublish = z.infer<typeof UpdateStatePublishSchema>;
 /** The phase at rest: no download runs and no verified update waits. */
 export const UPDATE_STATE_NONE: UpdateState = Object.freeze({ phase: 'none', noticeId: null });
 
+/**
+ * PD-SHELL-020 (R-147): the updater's already-held local state for Settings › About's Updates region (`update.about`).
+ * Read exclusively from main's memory — zero network requests (REQ-SHELL-139) and no URL or credential crosses.
+ */
+export const UPDATE_ABOUT_STATUSES = ['not-updatable', 'unchecked', 'up-to-date', 'available', 'link-available', 'downloading', 'ready', 'handed-off', 'failed'] as const;
+export type UpdateAboutStatus = (typeof UPDATE_ABOUT_STATUSES)[number];
+export const UpdateAboutStateSchema = z.object({
+  channel: z.string().max(NAME_MAX).min(1),
+  policy: z.enum(['activation', 'none']),
+  latestVersion: z.string().max(NAME_MAX).min(1).nullable(),
+  checkedAt: z.string().max(NAME_MAX).min(1).nullable(),
+  status: z.enum(UPDATE_ABOUT_STATUSES),
+  version: z.string().max(NAME_MAX).min(1).nullable(),
+  measured: z.string().max(NAME_MAX).min(1).nullable(),
+  inPlace: z.boolean(),
+  canRetry: z.boolean(),
+  canOpenReleasePage: z.boolean(),
+});
+export type UpdateAboutState = z.infer<typeof UpdateAboutStateSchema>;
+
 /** Channel 12 (Part AS, ADR-0064): the whole initialization state, whichever view a window is showing. */
 export const InitializationStatePublishSchema = InitializationStateSchema.extend({ v: schemaVersion });
 export type InitializationStatePublish = z.infer<typeof InitializationStatePublishSchema>;

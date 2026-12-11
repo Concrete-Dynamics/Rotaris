@@ -116,6 +116,10 @@ Part 4 of 7 of [domain 12](../12-desktop-shell-windows.md), which indexes every 
 ### About & Legal
 
 - **REQ-SHELL-138**: The Settings view has an "About" tab that opens with no workspace or provider configured, and the command palette carries a shortcut-less "About & Legal" entry that opens Settings on that tab.
+  > **Extended by [`PD-SHELL-020`](../../product/directives/pd-shell-020.md#pd-shell-020), 2026-12-11.** The About page
+  > renders six ruled regions on a twelve-column raster field — Product, Updates, Legal documents, Licensing,
+  > Diagnostics, and Network activity — with the Updates region showing the updater's already-held local state and
+  > update actions without network requests at render time. Everything above still governs in full.
 - **REQ-SHELL-139**: The About page renders exclusively from local data — zero network requests at render time.
 - **REQ-SHELL-140**: The Product card shows rows Version (`v{version}`), Build (a build identifier, or an em dash when absent), Installation, Publisher, and Security contact. Values are text-selectable and announce "{name}: {value}". Fixed values: publisher "Concrete Dynamics UG (haftungsbeschränkt)", security contact "security@concrete-dynamics.com", product license "GPL-3.0-only". Installation reads "Standalone build" for frozen/standalone builds and "Package installation" otherwise; the build identifier is read from a bundled text asset and treated as absent when missing or unreadable.
 - **REQ-SHELL-141**: The Legal documents card offers one link-style button per document, in order: Privacy Policy, EULA, Terms / AGB, Acceptable Use Policy, Withdrawal / Widerrufsbelehrung, resolving to the paths `/privacy`, `/eula`, `/terms`, `/acceptable-use`, `/widerruf` under the base `https://rotaris.ai`. Each button's text is the document name, its accessible name "Open {name}", its description "Opens {url} in the system browser". Activation opens the URL in the default browser; a failed open shows a small red caption "Could not open a browser for {name} ({url})." and the page stays usable; a subsequent success hides any prior error.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CommandRequestSchema, UpdateStateSchema } from '@rotaris/contracts';
+import { CommandRequestSchema, UpdateAboutStateSchema, UpdateStateSchema } from '@rotaris/contracts';
 import type { CommandAt } from './context.js';
 import { updateCommands } from './update.js';
 import type { Updater } from '../updater/updater.js';
@@ -40,5 +40,26 @@ describe('the update commands — REQ-STARTUP-116, REQ-STARTUP-120, REQ-STARTUP-
     // The member has no field a window could name a page with: an address sent beside it is dropped by the schema.
     const parsed = CommandRequestSchema.parse({ kind: 'update.openReleasePage', url: 'https://evil.example/' });
     expect(parsed).toEqual({ kind: 'update.openReleasePage' });
+  });
+});
+
+describe('PD-SHELL-020: `update.about`', () => {
+  it('answers with the updater\'s already-held local state and parses against `UpdateAboutStateSchema`', async () => {
+    const about = {
+      channel: 'GitHub Releases · Concrete-Dynamics/Rotaris',
+      policy: 'activation' as const,
+      latestVersion: '0.2.0',
+      checkedAt: '2026-12-11T14:02:00.000Z',
+      status: 'ready' as const,
+      version: '0.2.0',
+      measured: null,
+      inPlace: true,
+      canRetry: false,
+      canOpenReleasePage: false,
+    };
+    const updater = { about: () => about } as unknown as Updater;
+    const handlers = updateCommands({ updater });
+    expect(await handlers['update.about']({ kind: 'update.about' }, at)).toEqual({ ok: true, value: about });
+    expect(UpdateAboutStateSchema.safeParse(about).success).toBe(true);
   });
 });

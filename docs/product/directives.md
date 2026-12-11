@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and sixty-six.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and sixty-seven.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -208,6 +208,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-SHELL-017](directives/pd-shell-017.md) | the Workspace is one header band and the transcript, between a Run panel and the inspector |
 | [PD-SHELL-018](directives/pd-shell-018.md) | the title bar carries the update's progress and its ready state; the banner can open a release page |
 | [PD-SHELL-019](directives/pd-shell-019.md) | "New session" opens no dialog; the next message starts the session |
+| [PD-SHELL-020](directives/pd-shell-020.md) | the About page is a raster of six ruled regions, carries the Updates status and offers on-demand diagnostics capture |
 
 ### STARTUP
 

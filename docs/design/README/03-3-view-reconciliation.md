@@ -78,6 +78,8 @@ Tools, Project and About (`REQ-SHELL-138` – `REQ-SHELL-143`) have no design. T
 does serve `REQ-CONFIG-270`, which requires Save, Discard and the save-status indicator to be visible
 and operable from every category.
 
+*Added 2026-12-11 ([R-147](../../product/requests.md#r-147), [`PD-SHELL-020`](../../product/directives/pd-shell-020.md#pd-shell-020)); the paragraph above is kept as written.* Settings › About now implements the owner-approved twelve-column raster layout of six ruled regions on the ground (Product, Updates, Legal documents, Licensing, Diagnostics with segmented Off/Light/Deep and immediate `Capture diagnostics`, and Network activity), drawn in the adopted theme tokens and `@rotaris/ui/design-system` controls (`packages/ui/src/settings/About.tsx`, `DiagnosticsCard.tsx`, `packages/ui/src/shell.css`).
+
 **Library — the tab set is wrong and the search field is missing.** `REQ-LIBRARY-103` fixes exactly
 three tabs in order — **Prompts, Artifacts, Improvement proposals** — addressable by the stable names
 `prompts`, `artifacts`, `proposals`, plus a single search field (placeholder "Search prompts,

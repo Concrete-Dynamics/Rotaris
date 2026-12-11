@@ -63,7 +63,7 @@ export const SETTINGS_INDEX: readonly { readonly label: string; readonly page: S
   { label: 'Back up session store', page: 'store' }, { label: 'Restore session store', page: 'store' },
   { label: 'Requirement traceability', page: 'traceability' },
   { label: 'Theme', page: 'appearance' }, { label: 'Reduce motion', page: 'appearance' }, { label: 'Agent pop-out', page: 'appearance' }, { label: 'Reset panel sizes', page: 'appearance' }, { label: 'Auto-collapse older tool outputs', page: 'appearance' }, { label: 'Group consecutive tool calls', page: 'appearance' }, { label: 'Show reasoning bodies', page: 'appearance' }, { label: 'Show tool results', page: 'appearance' }, { label: 'Result lines', page: 'appearance' }, { label: 'Show tool inputs', page: 'appearance' },
-  { label: 'Version', page: 'about' }, { label: 'Legal documents', page: 'about' }, { label: 'Licensing', page: 'about' }, { label: 'Diagnostics', page: 'about' }, { label: 'Capture level', page: 'about' },
+  { label: 'Version', page: 'about' }, { label: 'Updates', page: 'about' }, { label: 'Legal documents', page: 'about' }, { label: 'Licensing', page: 'about' }, { label: 'Diagnostics', page: 'about' }, { label: 'Capture level', page: 'about' }, { label: 'Capture diagnostics', page: 'about' }, { label: 'Network activity', page: 'about' },
 ];
 
 /** The settings whose name holds every word typed, in the index's order; nothing for an empty query. At most eight. */

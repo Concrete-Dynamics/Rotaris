@@ -2817,12 +2817,12 @@ strong { font-weight: var(--rt-weight-medium); }
 
 /* Part AG — REQ-SHELL-140/142: About's rows and its licence line are selectable text, since a user copies a
    version, a build identifier or a security address out of them. Tokens by name (docs/design/system). */
-.about__value { user-select: text; color: var(--rt-text); font-size: var(--rt-text-sm, 13px); }
+.about__value { user-select: text; color: var(--rt-text); font-size: var(--rt-text-sm); overflow-wrap: anywhere; }
 /* REQ-SHELL-142's caption: the licence line's own type token (`.about__value`'s), in the secondary ink — never the browser's
    default size; no literal fallback, since the lint's literal-debt ratchet counts one. Its margins are the base rhythm's (`p` in base.css). */
 .about__caption { color: var(--rt-text-secondary); font-size: var(--rt-text-sm); }
 /* REQ-SHELL-141: the five documents read as one row of links, in the order the requirement gives them. */
-.about__links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-4, 16px); margin-top: var(--rt-space-2, 8px); }
+.about__links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--rt-space-1) var(--rt-space-6); }
 .about__links .btn-link { padding: 0; }
 
 /* Part AM — the terminal grid, the pop-out window and the transcript preview (ADR-0047 B over ADR-0021's frames;
@@ -3811,3 +3811,166 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .pchat__composer { display: flex; align-items: flex-end; gap: var(--rt-space-2); }
 /* The adopted `textarea.input` rule outranks a lone class (its floor and `resize: vertical`), so the composer's two-row box names the element too. */
 .pchat textarea.pchat__input { flex: 1 1 auto; min-width: 0; min-height: calc(var(--rt-space-5) * 3); resize: none; }
+
+/* PD-SHELL-020 (R-147): Settings › About as a twelve-column raster of six ruled regions on the ground — no card boxes
+   (docs/design/README/08 R3/R4). Every metric and colour is a theme token; container queries collapse cleanly so Settings
+   never scrolls sideways at REQ-SHELL-022's 1000×680 minimum. */
+.about { container-type: inline-size; }
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--rt-space-5) var(--rt-space-6);
+  margin-top: var(--rt-space-4);
+}
+.about__sect {
+  min-width: 0;
+  border-top: var(--rt-hairline-width) solid var(--rt-divider);
+  padding-top: var(--rt-space-4);
+}
+.about__sect--5 { grid-column: span 5; }
+.about__sect--7 { grid-column: span 7; }
+.about__sect--12 { grid-column: 1 / -1; }
+.about__sect-h {
+  display: flex;
+  align-items: center;
+  gap: var(--rt-space-2);
+  margin: 0 0 var(--rt-space-3);
+  font-family: var(--rt-font-body);
+  font-size: var(--rt-text-sm);
+  font-weight: var(--rt-weight-medium);
+  color: var(--rt-text);
+}
+.about__sect-h > .ph {
+  flex: none;
+  color: var(--rt-text-tertiary);
+  font-size: var(--rt-text-sm);
+}
+.about__facts {
+  display: grid;
+  gap: var(--rt-space-3) var(--rt-space-6);
+}
+.about__facts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.about__fact {
+  display: grid;
+  grid-template-columns: var(--rt-label-column) minmax(0, 1fr);
+  gap: var(--rt-space-2) var(--rt-space-3);
+  align-items: baseline;
+  min-width: 0;
+}
+.about__fact-k {
+  font-size: var(--rt-text-sm);
+  color: var(--rt-text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.about__fact-v {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rt-space-1) var(--rt-space-2);
+  min-width: 0;
+}
+.about__fact-v > .settings__info { margin-left: 0; }
+.about__fact-v > .settings__hint { flex: 1 0 100%; max-width: var(--rt-prose-measure); }
+.about__value--mono { font-family: var(--rt-font-mono); }
+.about__note {
+  margin: var(--rt-space-3) 0 0;
+  font-size: var(--rt-text-xs);
+  color: var(--rt-text-tertiary);
+  line-height: var(--rt-leading-body);
+  max-width: var(--rt-prose-measure);
+  overflow-wrap: anywhere;
+}
+.about__licence-statement {
+  margin: var(--rt-space-3) 0 0;
+  max-width: var(--rt-prose-measure);
+}
+.about__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rt-space-2) var(--rt-space-3);
+  margin-top: var(--rt-space-4);
+}
+.about__act-end { margin-left: auto; }
+.about__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--rt-space-2);
+  font-size: var(--rt-text-xs);
+  color: var(--rt-text-secondary);
+}
+.about__links .btn-link {
+  justify-content: flex-start;
+  padding: var(--rt-space-1) 0;
+  font-size: var(--rt-text-sm);
+  min-height: var(--rt-control-height-compact);
+}
+.about__links .btn-link > .ph { color: var(--rt-text-tertiary); }
+.about__links .btn-link:hover > .ph { color: var(--rt-accent-300); }
+.about__seg-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rt-space-2) var(--rt-space-3);
+}
+.about__seg-row > .about__fact-k { flex: 0 0 var(--rt-label-column); }
+.about__seg-row > .settings__info { margin-left: 0; }
+.about__seg-row > .settings__hint { flex: 1 0 100%; max-width: var(--rt-prose-measure); }
+.about__seg { width: max-content; max-width: 100%; }
+.about__diag-facts { margin-top: var(--rt-space-3); }
+.about__folder-input {
+  flex: 1 1 var(--rt-field-min);
+  width: 100%;
+  min-width: 0;
+  font-family: var(--rt-font-mono);
+  font-size: var(--rt-text-xs);
+  text-overflow: ellipsis;
+}
+.about__diag-status { margin: var(--rt-space-3) 0 0; }
+.about__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.about__net-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--rt-space-4);
+  padding: var(--rt-space-2) 0;
+  border-bottom: var(--rt-hairline-width) solid var(--rt-divider);
+}
+.about__net-row:last-child { border-bottom: 0; }
+.about__net-k {
+  flex: 0 0 var(--rt-label-column);
+  font-size: var(--rt-text-sm);
+  color: var(--rt-text-secondary);
+}
+.about__net-v {
+  margin-left: auto;
+  font-size: var(--rt-text-sm);
+  color: var(--rt-text-tertiary);
+  text-align: right;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.about__disclosure-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-2);
+  margin-top: var(--rt-space-3);
+}
+.about__disclosure-notes > .about__value {
+  margin: 0;
+  color: var(--rt-text-tertiary);
+  line-height: var(--rt-leading-body);
+  max-width: calc(2 * var(--rt-prose-measure));
+}
+@container (max-width: 56rem) {
+  .about__facts--2 { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 46rem) {
+  .about-grid { grid-template-columns: minmax(0, 1fr); }
+  .about__sect--5, .about__sect--7, .about__sect--12 { grid-column: 1 / -1; }
+  .about__links { grid-template-columns: minmax(0, 1fr); }
+}

@@ -2,10 +2,9 @@ import { captureSupport, startCapture } from './dictation-capture.js';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
 import { useStore } from 'zustand';
-import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure } from '@rotaris/contracts';
+import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
-import { defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateStateSchema, validateBranchName } from '@rotaris/contracts';
 import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
 import { pressMcpToggle } from './mcp-toggle.js';
 // Part AO — the prompt roots' reader (REQ-CHAT-160) the composer's binder calls (`bindPromptRootsReader`, in the `@rotaris/ui` import above), and the shape it answers.
@@ -960,6 +959,33 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
     return { ok: true };
   }, []);
   useEffect(() => { queueMicrotask(() => { void diagnosticsCommand({ kind: 'diagnostics.state' }); }); }, [diagnosticsCommand]);
+  /**
+   * PD-SHELL-020 (R-147): Settings › About's Updates region reads the updater's already-held local state from main
+   * (`update.about`, zero network requests per REQ-SHELL-139) at mount and whenever channel 17 moves.
+   */
+  const shellUpdateState = useShellState((s) => s.updateState);
+  const [updateAbout, setUpdateAbout] = useState<UpdateAboutState | null>(null);
+  const refreshUpdateAbout = useCallback(() => {
+    void bridge.command({ kind: 'update.about' }).then((r) => {
+      if (!r.ok) return;
+      const parsed = UpdateAboutStateSchema.safeParse(r.value);
+      if (parsed.success) setUpdateAbout(parsed.data);
+    });
+  }, []);
+  useEffect(() => { queueMicrotask(refreshUpdateAbout); }, [refreshUpdateAbout, shellUpdateState]);
+  const updateAction = useCallback(async (kind: 'update.restart' | 'update.install' | 'update.cancel' | 'update.openReleasePage'): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    const r = await bridge.command({ kind });
+    refreshUpdateAbout();
+    return r.ok ? { ok: true } : { ok: false, reason: r.detail ?? r.headline };
+  }, [refreshUpdateAbout]);
+  const shownUpdateAbout: UpdateAboutState | null = useMemo(() => {
+    if (updateAbout === null) return null;
+    if (updateAbout.status === 'ready' || updateAbout.status === 'downloading' || shellUpdateState.phase === 'none') return updateAbout;
+    if (shellUpdateState.phase === 'ready') {
+      return { ...updateAbout, status: 'ready', version: shellUpdateState.version ?? updateAbout.version, latestVersion: shellUpdateState.version ?? updateAbout.latestVersion, inPlace: shellUpdateState.inPlace === true };
+    }
+    return { ...updateAbout, status: 'downloading', version: shellUpdateState.version ?? updateAbout.version, latestVersion: shellUpdateState.version ?? updateAbout.latestVersion, measured: shellUpdateState.measured ?? updateAbout.measured };
+  }, [updateAbout, shellUpdateState]);
   // ADR-0015: the Hooks category's data — re-read from the sources on every refresh (REQ-CONFIG-014); the tab starts no hook.
   const [summary, setSummary] = useState<HooksSummary | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1116,10 +1142,18 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
       }}
       about={{
         info: about, onOpenExternal: openExternal, onOpenThirdPartyLicenses: openThirdPartyLicenses,
+        updates: {
+          state: shownUpdateAbout,
+          onRestart: () => updateAction('update.restart'),
+          onInstall: () => updateAction('update.install'),
+          onCancel: () => updateAction('update.cancel'),
+          onOpenReleasePage: () => updateAction('update.openReleasePage'),
+        },
         diagnostics: {
           state: diagnosticsCard,
           onLevel: (level) => diagnosticsCommand({ kind: 'diagnostics.setLevel', level }),
           onChooseFolder: () => diagnosticsCommand({ kind: 'diagnostics.chooseOutputDir' }),
+          onCapture: () => diagnosticsCommand({ kind: 'diagnostics.capture' }),
           onOpenRunDirectory: () => diagnosticsCommand({ kind: 'diagnostics.openRunDirectory' }),
         },
       }}

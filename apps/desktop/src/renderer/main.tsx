@@ -1086,7 +1086,22 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
   }), [workspace]);
   // Part AS — REQ-WORKSPACE-114/115: the Project category's initialization card and its two controls.
   const init = useInitialization();
-  const projectInit = useMemo(() => ({ state: init.state, onInitialize: init.onInitialize, onRefresh: init.onRefresh, onCheckAgain: init.onCheckAgain }), [init.state, init.onInitialize, init.onRefresh, init.onCheckAgain]);
+  /*
+   * PD-WORKSPACE-013 (R-152): the readiness raster drawn below that card reads the same nine values and the
+   * code-intelligence setup's own status (`mcp.setup` with `action: 'status'`, the reading the Tools category
+   * makes), and its one row action starts that same setup — the press Settings › Tools shows as "Set up again".
+   * It is `mcp.setup` and not `initialization.start`: REQ-WORKSPACE-113 fixes the two surfaces of the manual
+   * re-initialization and their one dialog, and a row action that opened it would be a third.
+   */
+  const { setup: setupStatus, onSetupStart } = mcp;
+  const setUpAgain = useCallback(async () => {
+    const r = await onSetupStart();
+    return r.ok ? { ok: true as const } : { ok: false as const, message: r.message };
+  }, [onSetupStart]);
+  const projectInit = useMemo(() => ({
+    state: init.state, onInitialize: init.onInitialize, onRefresh: init.onRefresh, onCheckAgain: init.onCheckAgain,
+    setup: setupStatus, onSetUpAgain: setUpAgain,
+  }), [init.state, init.onInitialize, init.onRefresh, init.onCheckAgain, setupStatus, setUpAgain]);
   /*
    * ADR-0063 — the Skills category. The catalog is the run host's (`skills.read`); the POLICY is configuration
    * and joins the pending settings like every other destination-1 value, so Save writes it through Tier A

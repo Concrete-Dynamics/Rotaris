@@ -14,8 +14,8 @@ import { Fatal, ImprovementRows, type ConfigSettingsProps } from './ConfigSettin
  * duplicates none of them. The only controls here are the improvement loop's, which were already the page's
  * (PD-CONFIG-012 clause 1) and which write through the runtime save.
  *
- * **What it deliberately does not draw.** Calibrating the gate is NOT BUILT — there is no probe runner
- * (REQ-TOOLS-159), no writer of the gate's state and no event for it — so the page draws no calibration action, no
+ * **What it deliberately does not draw.** Calibrating the gate is NOT BUILT — there is no probe runner, no writer of
+ * the gate's state and no event for it — so the page draws no calibration action, no
  * header of coverage figures, no gap count in the navigation and no "not covered" status: every one of those would
  * be a claim nothing in the build writes. What a calibration would be is named in words instead, beside the value
  * it would set.
@@ -44,8 +44,8 @@ export function suiteBudgetWords(suiteTimeout: number | null): string {
 /**
  * One check's working directory and failure pattern, as the row's own explanation (PD-CONFIG-012 clause 4).
  *
- * The failure-pattern sentence hangs on the row it is true of. REQ-ORCH-123 honours a declared pattern for a check of
- * role `test` and for no other role, so a row of any other role — or of none — says what is true of that row instead
+ * The failure-pattern sentence hangs on the row it is true of. A declared pattern is honoured for a check of role
+ * `test` and for no other role, so a row of any other role — or of none — says what is true of that row instead
  * of repeating a rule about `test`: a sentence that needs a parenthesis to take itself back is drawn where it holds
  * and nowhere else.
  */
@@ -73,8 +73,8 @@ export function gateRows(view: VerifierView): readonly GateRow[] {
     },
     {
       id: 'suite-timeout', label: 'Suite budget', value: suiteBudgetWords(view.suiteTimeout),
-      // REQ-CONFIG-141 reads a skipped check as never blocking completion; REQ-ORCH-116 and REQ-ORCH-124 have a
-      // blocking check skipped for an exhausted budget leave the gate unsatisfied. Both are live and no ruling
+      // REQ-CONFIG-141 reads a skipped check as never blocking completion; under REQ-ORCH-124 a blocking check skipped
+      // for an exhausted budget leaves the gate unsatisfied. Both are live and no ruling
       // settles them, so the row names the disagreement it is rather than repeating the weaker side as fact. The
       // pair is raised as OQ-558 (docs/architecture/open-questions/71-spikes-and-later-questions-38.md), which asks
       // which of the two governs; nothing in this build runs a suite, so no reading is built into behaviour here.

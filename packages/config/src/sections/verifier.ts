@@ -32,7 +32,7 @@ export function readVerifierSection(value: unknown, sink: ProblemSink): Verifier
   return {
     checks: readChecks(map['checks'], sink),
     // REQ-CONFIG-139: three-valued. A file that states an empty list says the suite is empty; one that states no
-    // `checks` at all says nothing, and REQ-ORCH-116's `exempt` decision distinguishes the two.
+    // `checks` at all says nothing, and the completion gate's `exempt` decision distinguishes the two.
     suiteDeclared: Object.prototype.hasOwnProperty.call(map, 'checks'),
     gateCompletion: reader.bool('gate_completion', d.gateCompletion),
     // REQ-CONFIG-141: 900 s is the default and `null` the value a file states to mean NO budget, so the two are told

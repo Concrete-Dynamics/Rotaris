@@ -15,8 +15,8 @@ import type { ConfigSettingsProps } from './ConfigSettings.js';
  * "not covered" status.
  *
  * Two sentences that once stood on every row and held for one are held here as well: a failure pattern declared by a
- * role that does not read it (REQ-ORCH-123), and the skipped check two live rules disagree about — which the page names
- * as a disagreement and not as a fact — beside the sentence saying no suite runs yet.
+ * role that does not read it, and the skipped check two live rules disagree about — which the page names as a
+ * disagreement and not as a fact — beside the sentence saying no suite runs yet.
  */
 const snapshotWith = (verifier?: VerifierView): ConfigSnapshot => ({
   workspaceRoot: '/ws', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
@@ -79,7 +79,7 @@ describe('PD-CONFIG-018 — Settings › Review draws the checks the configurati
     expect(unstated).toContain('>Unstated</td>');
     expect(unstated).not.toContain('>Other</td>');
     expect(checkRoleWords(null)).toBe('Unstated');
-    // REQ-ORCH-123 honours a declared pattern for a check of role `test` and for no other role, so the sentence stands
+    // A declared pattern is honoured for a check of role `test` and for no other role, so the sentence stands
     // on the row it is true of and nowhere else: the lint row declares a pattern the run will not read, and says so.
     expect(html).toContain('Runs in packages/ui, relative to the workspace root. Declares the failure pattern warning, which a run honours for a check of role test and for no other role; this row is recorded on its exit status alone.');
     expect(html).not.toContain('(a check of role test)');
@@ -99,8 +99,8 @@ describe('PD-CONFIG-018 — Settings › Review draws the checks the configurati
     expect(html).toContain('data-testid="review-no-runner"');
     expect(html).toContain('No suite runs yet');
     expect(html).toContain('nothing in this build executes a check or puts a gate to a run');
-    // REQ-CONFIG-141 reads a skipped check as withholding nothing; REQ-ORCH-116 and REQ-ORCH-124 have a blocking check
-    // skipped for an exhausted budget leave the gate unsatisfied. The row names the disagreement and takes no side.
+    // REQ-CONFIG-141 reads a skipped check as withholding nothing; under REQ-ORCH-124 a blocking check skipped for an
+    // exhausted budget leaves the gate unsatisfied. The row names the disagreement and takes no side.
     expect(html).toContain('is not settled between two rules that both stand');
     expect(html).toContain('leave the gate unsatisfied, since it never answered its question');
     expect(html).toContain('reads a skipped check as withholding completion from nothing');

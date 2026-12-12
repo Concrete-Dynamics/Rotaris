@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { toIsoUtc, type Instant } from '@rotaris/kernel';
-import type { DiagnosticsCapture, DiagnosticsLevel } from '@rotaris/contracts';
+import type { DiagnosticsCapture, DiagnosticsLevel, DiagnosticsManualCapture } from '@rotaris/contracts';
 import type { AppLogRecord } from './app-log.js';
 
 /**
@@ -64,6 +64,9 @@ export const DIAGNOSTICS_BOUNDS = {
 export const APP_LOG_STREAM = 'app-log';
 export const MANIFEST_FILE = 'manifest.json';
 export const MANIFEST_SCHEMA = 3;
+/** REQ-STARTUP-131/132 / PD-SHELL-020: the snapshot subdirectory and manual-capture reason slug. */
+export const SNAPSHOTS_DIR = 'snapshots';
+export const MANUAL_CAPTURE_REASON = 'manual-capture';
 
 /** REQ-STARTUP-131's default base for a window's workspace. */
 export function defaultDiagnosticsBase(workspace: string): string {
@@ -117,7 +120,8 @@ export interface ManifestInput {
   readonly createdAt: Instant;
   readonly platform: { readonly os: string; readonly arch: string; readonly runtime: string };
   readonly pid: number;
-  readonly level: Exclude<DiagnosticsLevel, 'off'>;
+  readonly level: DiagnosticsLevel;
+  readonly captured?: readonly string[];
   readonly outputBase: string;
   readonly outputBaseChosen: boolean;
   readonly runDirectory: string;
@@ -147,7 +151,7 @@ export function diagnosticsManifest(input: ManifestInput): Record<string, unknow
       triggers: DIAGNOSTICS_BOUNDS.triggers,
       deep: DIAGNOSTICS_BOUNDS.deep,
       // What this build writes into the run directory, so a reader knows an absent stream is unbuilt, not lost.
-      captured: [APP_LOG_STREAM],
+      captured: input.captured ? [...input.captured] : [APP_LOG_STREAM],
     },
   };
   return { ...body, checksum: createHash('sha256').update(canonicalJson(body)).digest('hex') };
@@ -319,6 +323,8 @@ export interface DiagnosticsCapturesDeps {
   /** A line for the application log, at `info`: a capture that started, naming its directory. */
   readonly info: (message: string) => void;
   readonly bounds?: SegmentBounds;
+  /** REQ-STARTUP-133: total byte budget for `snapshots/` inside one run directory (default 16 MiB). */
+  readonly snapshotBudgetBytes?: number;
 }
 
 interface Running { readonly level: Exclude<DiagnosticsLevel, 'off'>; readonly runDirectory: string; readonly stream: SegmentedJsonLines }
@@ -339,6 +345,8 @@ export class DiagnosticsCaptures {
    * `off` stays zero work in REQ-STARTUP-130's sense.
    */
   readonly #builtWith = new Map<number, { readonly base: string; readonly fallback: DiagnosticsFallback | undefined }>();
+  /** PD-SHELL-020: the latest explicit on-demand snapshot written for each window. */
+  readonly #lastCapture = new Map<number, DiagnosticsManualCapture>();
 
   constructor(private readonly deps: DiagnosticsCapturesDeps) {}
 
@@ -388,10 +396,10 @@ export class DiagnosticsCaptures {
   }
 
   /** The window's run directory under `base` with its manifest, or the errno (else the message) that stopped it. */
-  #create(base: string, chosen: boolean, level: Exclude<DiagnosticsLevel, 'off'>, started: Instant): { readonly ok: true; readonly runDirectory: string } | { readonly ok: false; readonly cause: string } {
+  #create(base: string, chosen: boolean, level: DiagnosticsLevel, started: Instant, captured?: readonly string[]): { readonly ok: true; readonly runDirectory: string } | { readonly ok: false; readonly cause: string } {
     try {
       const runDirectory = createRunDirectory(base, runDirectoryStamp(started), this.deps.pid);
-      const manifest = diagnosticsManifest({ app: this.deps.app(), createdAt: started, platform: this.deps.platform, pid: this.deps.pid, level, outputBase: base, outputBaseChosen: chosen, runDirectory });
+      const manifest = diagnosticsManifest({ app: this.deps.app(), createdAt: started, platform: this.deps.platform, pid: this.deps.pid, level, outputBase: base, outputBaseChosen: chosen, runDirectory, ...(captured ? { captured } : {}) });
       writeFileSync(join(runDirectory, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' });
       return { ok: true, runDirectory };
     } catch (cause) {
@@ -422,6 +430,7 @@ export class DiagnosticsCaptures {
     this.#running.delete(windowId);
     this.#inactive.delete(windowId);
     this.#builtWith.delete(windowId);
+    this.#lastCapture.delete(windowId);
   }
 
   /**
@@ -447,6 +456,149 @@ export class DiagnosticsCaptures {
   }
 
   /** The capture of `windowId` as the card shows it. */
+  /** The latest on-demand snapshot captured for `windowId`, or undefined (PD-SHELL-020). */
+  lastCaptureOf(windowId: number): DiagnosticsManualCapture | undefined {
+    return this.#lastCapture.get(windowId);
+  }
+
+  /**
+   * The run directory `diagnostics.openRunDirectory` opens for `windowId` (REQ-SHELL-163, PD-SHELL-020): the window's
+   * active continuous capture directory if running, else its latest on-demand capture directory, else null.
+   */
+  openableDirectoryOf(windowId: number): string | null {
+    return this.#running.get(windowId)?.runDirectory ?? this.#lastCapture.get(windowId)?.runDirectory ?? null;
+  }
+
+  /**
+   * PD-SHELL-020: write a bounded, content-free point-in-time runtime snapshot (`snapshots/NNNN-manual-capture.json`,
+   * REQ-STARTUP-132/133/134) immediately. Into this window's active run directory when continuous capture is running
+   * (never disturbing the running stream, REQ-SHELL-163), or into a fresh exclusive run directory under the window's
+   * effective base (PD-STARTUP-011 revision 2) when inactive or off (REQ-STARTUP-130 narrowed by PD-SHELL-020).
+   */
+  captureSnapshot(
+    windowId: number,
+    choice: DiagnosticsChoice,
+  ): { readonly ok: true; readonly capture: DiagnosticsManualCapture } | { readonly ok: false; readonly reason: string } {
+    const started = this.deps.now();
+    const capturedAt = toIsoUtc(started);
+    const running = this.#running.get(windowId);
+    let runDirectory: string;
+    let outputBase: string;
+    let outputBaseChosen: boolean;
+
+    if (running !== undefined) {
+      runDirectory = running.runDirectory;
+      outputBase = this.folderFor(windowId, choice.outputDir, choice.workspace);
+      outputBaseChosen = choice.outputDir !== undefined;
+    } else if (choice.outputDir !== undefined) {
+      outputBase = choice.outputDir;
+      outputBaseChosen = true;
+      const made = this.#create(choice.outputDir, true, choice.level, started, ['snapshot']);
+      if (!made.ok) {
+        const reason = `Diagnostics could not create a run directory in ${choice.outputDir}: ${made.cause}.`;
+        this.deps.warn(`diagnostics: window ${windowId}: ${reason}`);
+        return { ok: false, reason };
+      }
+      runDirectory = made.runDirectory;
+    } else {
+      outputBaseChosen = false;
+      const perUser = perUserDiagnosticsBase(this.deps.perUserData);
+      let resolvedDir: string | null = null;
+      let resolvedBase = perUser;
+      let fallback: DiagnosticsFallback | undefined;
+      if (choice.workspace !== null) {
+        const workspaceBase = defaultDiagnosticsBase(choice.workspace);
+        if (this.deps.isDirectory(choice.workspace)) {
+          const made = this.#create(workspaceBase, false, choice.level, started, ['snapshot']);
+          if (made.ok) {
+            resolvedDir = made.runDirectory;
+            resolvedBase = workspaceBase;
+          } else {
+            fallback = { from: workspaceBase, cause: made.cause };
+          }
+        } else {
+          fallback = { from: workspaceBase, cause: `${choice.workspace} is not an existing folder` };
+        }
+      }
+      if (resolvedDir === null) {
+        const made = this.#create(perUser, false, choice.level, started, ['snapshot']);
+        if (!made.ok) {
+          const before = fallback === undefined ? '' : `, after the workspace's own folder ${fallback.from} could not be written (${fallback.cause})`;
+          const reason = `Diagnostics could not create a run directory in ${perUser}: ${made.cause}${before}.`;
+          this.deps.warn(`diagnostics: window ${windowId}: ${reason}`);
+          return { ok: false, reason };
+        }
+        resolvedDir = made.runDirectory;
+        resolvedBase = perUser;
+      }
+      runDirectory = resolvedDir;
+      outputBase = resolvedBase;
+    }
+
+    const snapshotsDir = join(runDirectory, SNAPSHOTS_DIR);
+    try {
+      mkdirSync(snapshotsDir, { recursive: true });
+      const entries = readdirSync(snapshotsDir);
+      let usedBytes = 0;
+      let highest = 0;
+      for (const entry of entries) {
+        const numbered = /^(\d{4})-/.exec(entry);
+        if (numbered) highest = Math.max(highest, Number(numbered[1]));
+        try {
+          const st = statSync(join(snapshotsDir, entry));
+          if (st.isFile()) usedBytes += st.size;
+        } catch { /* vanished entry */ }
+      }
+      const next = String(highest + 1).padStart(4, '0');
+      const snapshotFile = join(snapshotsDir, `${next}-${MANUAL_CAPTURE_REASON}.json`);
+      const mem = process.memoryUsage();
+      const cpu = process.cpuUsage();
+      // REQ-STARTUP-134: strictly content-free — no transcript, prompt text, model/tool output, file contents or credentials.
+      const snapshot = {
+        schema: MANIFEST_SCHEMA,
+        reason: MANUAL_CAPTURE_REASON,
+        capturedAt,
+        app: this.deps.app(),
+        platform: { triple: `${this.deps.platform.os}-${this.deps.platform.arch}-${this.deps.platform.runtime}`, ...this.deps.platform },
+        pid: this.deps.pid,
+        diagnostics: {
+          configuredLevel: choice.level,
+          captureState: this.stateOf(windowId).state,
+          outputBase,
+          outputBaseChosen,
+          runDirectory,
+        },
+        process: {
+          uptimeMs: Math.round(process.uptime() * 1000),
+          memoryBytes: {
+            rss: mem.rss,
+            heapTotal: mem.heapTotal,
+            heapUsed: mem.heapUsed,
+            external: mem.external,
+            arrayBuffers: mem.arrayBuffers,
+          },
+          cpuMicros: { user: cpu.user, system: cpu.system },
+        },
+      };
+      const text = `${JSON.stringify(snapshot, null, 2)}\n`;
+      const budget = this.deps.snapshotBudgetBytes ?? DIAGNOSTICS_BOUNDS.snapshotBudgetBytes;
+      if (usedBytes + Buffer.byteLength(text) > budget) {
+        const reason = `Diagnostics snapshot budget (${budget} bytes) for ${runDirectory} is exhausted.`;
+        this.deps.warn(`diagnostics: window ${windowId}: ${reason}`);
+        return { ok: false, reason };
+      }
+      writeFileSync(snapshotFile, text, { flag: 'wx' });
+      const record: DiagnosticsManualCapture = { runDirectory, snapshotFile, capturedAt };
+      this.#lastCapture.set(windowId, record);
+      this.deps.info(`diagnostics: window ${windowId} captured manual snapshot ${snapshotFile}`);
+      return { ok: true, capture: record };
+    } catch (cause) {
+      const reason = `Diagnostics could not write a snapshot in ${snapshotsDir}: ${(cause as NodeJS.ErrnoException).code ?? String(cause)}.`;
+      this.deps.warn(`diagnostics: window ${windowId}: ${reason}`);
+      return { ok: false, reason };
+    }
+  }
+
   stateOf(windowId: number): DiagnosticsCapture {
     const running = this.#running.get(windowId);
     if (running) return { state: 'active', level: running.level, runDirectory: running.runDirectory };

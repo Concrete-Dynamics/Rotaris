@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { bootstrapConfigFile, saveDesktop, starterDocument, writeConfigFields, writeModelPreferences, writeVerifierSection } from './writers.js';
 import { loadConfiguration } from './load.js';
 import { liveStateProblems, overlayLiveState, TIER_B_RUNTIME_KEYS } from './tiers.js';
-import { DESKTOP_SAVE_RUNTIME_KEYS } from '@rotaris/contracts';
+import { DESKTOP_SAVE_RUNTIME_KEYS, RoleFieldEditsSchema } from '@rotaris/contracts';
 import { rolePreferences, slotPreferences, followRawSlot } from './preferences.js';
 
 const dirs: string[] = [];
@@ -501,5 +501,208 @@ describe('REQ-CONFIG-175/472 — the display round trip is a contract', () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.value.display).toEqual({ show_tool_results: false, show_tool_inputs: true, tool_result_lines: 20, tool_input_lines: null });
+  });
+});
+
+
+describe('PD-SESSION-006 — per-scope session store save through DesktopSave.store (REQ-CONFIG-256/259/260)', () => {
+  it('writes workspace and global store fields while preserving comments and reloads them cleanly', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, FIXTURE);
+    writeFileSync(s.gFile, '# global config header\ndefault_persona: orchestrator\n');
+    const r = await saveDesktop(
+      { workspace: s.wsFile, global: s.gFile },
+      {
+        store: {
+          workspace: {
+            checkpointsEnabled: true,
+            checkpointsMaxPerSession: 40,
+            checkpointsIncludeUntracked: false,
+            worktreeStorageSubpath: 'trees',
+            eventRetentionPerSession: 50000,
+          },
+          global: {
+            checkpointsEnabled: null,
+            sessionLogLevel: 'DEBUG',
+          },
+        },
+      },
+    );
+    expect(r.ok).toBe(true);
+    const wsText = readFileSync(s.wsFile, 'utf8');
+    expect(wsText).toContain('# my workspace configuration\n# keep this header');
+    expect(wsText).toContain('future_feature:\n  nested: true');
+    expect(wsText).toContain('checkpoints:\n  enabled: true\n  max_per_session: 40\n  include_untracked: false\n');
+    expect(wsText).toContain('worktree_storage_subpath: trees\n');
+    expect(wsText).toContain('event_retention_per_session: 50000\n');
+    const gText = readFileSync(s.gFile, 'utf8');
+    expect(gText).toContain('# global config header');
+    expect(gText).toContain('checkpoints:\n  enabled: null\n');
+    expect(gText).toContain('runtime:\n  session_log_level: DEBUG\n');
+
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(loaded.value.checkpoints).toEqual({ enabled: true, max_per_session: 40, include_untracked: false });
+    expect(loaded.value.worktreeStorageSubpath).toBe('trees');
+    expect(loaded.value.runtime.event_retention_per_session).toBe(50000);
+    expect(loaded.value.runtime.session_log_level).toBe('DEBUG');
+  });
+
+  it('unsets store keys cleanly and prunes emptied checkpoints and runtime sections', async () => {
+    const s = scope();
+    writeFileSync(
+      s.wsFile,
+      [
+        '# workspace header',
+        'worktree_storage_subpath: custom-wt',
+        'checkpoints:',
+        '  enabled: false',
+        '  max_per_session: 12',
+        '  include_untracked: false',
+        'runtime:',
+        '  event_retention_per_session: 1000',
+        '  session_log_level: ERROR',
+        '',
+      ].join('\n'),
+    );
+    const r = await saveDesktop(
+      { workspace: s.wsFile, global: s.gFile },
+      {
+        store: {
+          workspace: {
+            unsetCheckpointsEnabled: true,
+            unsetCheckpointsMaxPerSession: true,
+            unsetCheckpointsIncludeUntracked: true,
+            unsetWorktreeStorageSubpath: true,
+            unsetEventRetentionPerSession: true,
+            unsetSessionLogLevel: true,
+          },
+        },
+      },
+    );
+    expect(r.ok).toBe(true);
+    const wsText = readFileSync(s.wsFile, 'utf8');
+    expect(wsText).toContain('# workspace header');
+    expect(wsText).not.toContain('checkpoints:');
+    expect(wsText).not.toContain('runtime:');
+    expect(wsText).not.toContain('worktree_storage_subpath');
+    expect(existsSync(s.gFile)).toBe(false);
+  });
+
+  it('validates store edits before touching any file (REQ-CONFIG-260, REQ-GIT-005, REQ-GIT-138)', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, FIXTURE);
+    const badMax = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { workspace: { checkpointsMaxPerSession: 0 } } });
+    expect(!badMax.ok && badMax.error.code).toBe('invalid');
+    const badPath = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { workspace: { worktreeStorageSubpath: '../escape' } } });
+    expect(!badPath.ok && badPath.error.code).toBe('invalid');
+    const badCollision = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { workspace: { worktreeStorageSubpath: 'requirements/worktrees' } } });
+    expect(!badCollision.ok && badCollision.error.code).toBe('invalid');
+    const badEvents = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { global: { eventRetentionPerSession: -1 } } });
+    expect(!badEvents.ok && badEvents.error.code).toBe('invalid');
+    const badLevel = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { global: { sessionLogLevel: '   ' } } });
+    expect(!badLevel.ok && badLevel.error.code).toBe('invalid');
+    expect(readFileSync(s.wsFile, 'utf8')).toBe(FIXTURE);
+    expect(existsSync(s.gFile)).toBe(false);
+  });
+});
+describe('PD-CONFIG-016 (R-151) — a persona’s delegates_to and tools are written whole, and read back', () => {
+  it('writes both lists through the workspace role edit, states them in plain sight, and the role view reads them back', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'personas:\n  tester:\n    model: gpt-4o\n    # the delegation list, kept where its comment is\n    delegates_to: [codebase-analyst]\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, {
+      roles: { tester: { workspace: { delegatesTo: ['codebase-analyst', 'coding-agent'], tools: ['read_file', 'grep', 'delegate'] } } },
+    });
+    expect(r.ok).toBe(true);
+    const text = readFileSync(s.wsFile, 'utf8');
+    // A capability list is replaced wholesale (REQ-CONFIG-101): the second target stands, nothing is appended twice.
+    expect(text).toContain('delegates_to:');
+    expect(text).toContain('- codebase-analyst');
+    expect(text).toContain('- coding-agent');
+    expect(text).toContain('tools:');
+    expect(text).toContain('- delegate');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const role = rolePreferences(loaded.value).find((p) => p.role === 'tester');
+    expect(role?.delegatesTo).toEqual(['codebase-analyst', 'coding-agent']);
+    expect(role?.tools).toEqual(['read_file', 'grep', 'delegate']);
+  });
+  it('states an empty list as an empty list rather than removing the key, and the role then narrows nothing', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'personas:\n  tester:\n    model: gpt-4o\n    delegates_to: [coding-agent]\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { roles: { tester: { workspace: { delegatesTo: [] } } } });
+    expect(r.ok).toBe(true);
+    expect(readFileSync(s.wsFile, 'utf8')).toContain('delegates_to: []');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    // OQ-229: the list is stated and empty, which narrows nothing — the matrix draws every target as open.
+    expect(rolePreferences(loaded.value).find((p) => p.role === 'tester')?.delegatesTo).toEqual([]);
+  });
+});
+
+
+describe('PD-CONFIG-017 (R-154) - a role prompt is written, read back and removed', () => {
+  it('writes the inline prompt, the prompt-file path and the variants map, and the role view reads all three back', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'personas:\n  orchestrator:\n    model: gpt-4o\n    system_prompt: the old inline prompt\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, {
+      roles: { orchestrator: { workspace: {
+        systemPrompt: 'Split every request into checkable slices.',
+        systemPromptFile: '.rotaris/prompts/orchestrator.md',
+        modelFamilyVariants: { claude: '.rotaris/prompts/orchestrator-claude.md' },
+      } } },
+    });
+    expect(r.ok).toBe(true);
+    const text = readFileSync(s.wsFile, 'utf8');
+    expect(text).toContain('system_prompt: Split every request into checkable slices.');
+    expect(text).toContain('system_prompt_file: .rotaris/prompts/orchestrator.md');
+    expect(text).toContain('model_family_variants:');
+    expect(text).toContain('claude: .rotaris/prompts/orchestrator-claude.md');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const role = rolePreferences(loaded.value).find((p) => p.role === 'orchestrator');
+    expect(role?.systemPrompt).toBe('Split every request into checkable slices.');
+    expect(role?.systemPromptFile).toBe('.rotaris/prompts/orchestrator.md');
+    expect(role?.modelFamilyVariants).toEqual({ claude: '.rotaris/prompts/orchestrator-claude.md' });
+  });
+
+  it('removes a key with an unset, and states no map where the screen means to state none', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'personas:\n  orchestrator:\n    model: gpt-4o\n    system_prompt: inline\n    system_prompt_file: a.md\n    model_family_variants:\n      claude: c.md\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, {
+      roles: { orchestrator: { workspace: { unsetSystemPrompt: true, unsetModelFamilyVariants: true } } },
+    });
+    expect(r.ok).toBe(true);
+    const text = readFileSync(s.wsFile, 'utf8');
+    // REQ-CONFIG-100 / REQ-CONFIG-258 sparse rule: the removed key is gone, the file other field stands.
+    expect(text).not.toContain('system_prompt: inline');
+    expect(text).not.toContain('model_family_variants');
+    expect(text).toContain('system_prompt_file: a.md');
+  });
+
+  it('a stated EMPTY map is written as one, because a map is replaced wholesale and clears the lower layer', async () => {
+    const s = scope();
+    writeFileSync(s.gFile, 'personas:\n  orchestrator:\n    model: gpt-4o\n    model_family_variants:\n      claude: global.md\n');
+    writeFileSync(s.wsFile, 'personas:\n  orchestrator:\n    model: gpt-4o\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { roles: { orchestrator: { workspace: { modelFamilyVariants: {} } } } });
+    expect(r.ok).toBe(true);
+    expect(readFileSync(s.wsFile, 'utf8')).toContain('model_family_variants: {}');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(rolePreferences(loaded.value).find((p) => p.role === 'orchestrator')?.modelFamilyVariants).toEqual({});
+  });
+
+  it('REQ-CONFIG-100 with the run host rule: the payload refuses an EMPTY inline prompt rather than storing one', () => {
+    // The run host reads a falsy system_prompt as unstated and falls through to the file, so a stored empty string
+    // would make the screen say Inline while the agent received the file. The schema is where that is refused.
+    expect(RoleFieldEditsSchema.safeParse({ systemPrompt: '' }).success).toBe(false);
+    expect(RoleFieldEditsSchema.safeParse({ systemPrompt: 'text' }).success).toBe(true);
+    expect(RoleFieldEditsSchema.safeParse({ unsetSystemPrompt: true }).success).toBe(true);
+    expect(RoleFieldEditsSchema.safeParse({ systemPromptFile: '' }).success).toBe(false);
   });
 });

@@ -4,12 +4,12 @@ import type { LibraryTabProps } from './types.js';
 import { Button as DesignButton, EmptyState as DesignEmptyState, Table as DesignTable } from '../design-system/index.js';
 
 /**
- * REQ-LIBRARY-108 / REQ-LIBRARY-136 — the Library's Artifacts tab: one accented card holding a flat table of
- * the loaded session's artifacts, and the primary control that opens the inspector for the selected row.
+ * REQ-LIBRARY-108 / REQ-LIBRARY-136 — the Library's Artifacts tab: one ruled section holding a dense flat
+ * table of the loaded session's artifacts, and the primary control that opens the inspector for the selected row.
  *
- * Structure is `docs/spec`'s (the card's title and note, the six columns, the empty label and the button
- * label are the requirement's words); craft is the adopted design language's — the `card`, `ov-card__head`,
- * `table` and `empty-state` patterns every other view already draws, tokens by name and never a literal.
+ * Structure is `docs/spec`'s (the title and note, the six columns, the empty label and the button label are the
+ * requirement's words); craft is the adopted List/Rules design language — ruled section head, dense rule table
+ * with primary/secondary/tertiary ink hierarchy, right-aligned tabular timestamp, 2 px accent selection tick.
  */
 
 export interface ArtifactsTabProps extends LibraryTabProps {
@@ -17,6 +17,8 @@ export interface ArtifactsTabProps extends LibraryTabProps {
   readonly onRead: () => Promise<{ ok: true; sessionId: string | null; artifacts: readonly ArtifactRowPayload[]; warnings: readonly string[] } | { ok: false; reason: string }>;
   /** REQ-LIBRARY-108: "Inspect / edit selected" and a double-click both request the inspector for that artifact. */
   readonly onInspect: (id: string) => void;
+  /** Optional observer so the shell's live tab-count cache (PD-LIBRARY-006) reuses what this tab already read. */
+  readonly onLoaded?: ((artifacts: readonly ArtifactRowPayload[]) => void) | undefined;
 }
 
 /**
@@ -33,7 +35,7 @@ export function statusCell(row: ArtifactRowPayload): string {
   return row.edited ? `${row.status} · edited` : row.status;
 }
 
-export function ArtifactsTab({ query, revision, onRead, onInspect }: ArtifactsTabProps) {
+export function ArtifactsTab({ query, revision, onRead, onInspect, onLoaded }: ArtifactsTabProps) {
   const [rows, setRows] = useState<readonly ArtifactRowPayload[]>([]);
   const [warnings, setWarnings] = useState<readonly string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -51,9 +53,10 @@ export function ArtifactsTab({ query, revision, onRead, onInspect }: ArtifactsTa
       setError(null);
       setRows(r.artifacts);
       setWarnings(r.warnings);
+      onLoaded?.(r.artifacts);
     });
     return () => { live = false; };
-  }, [onRead, revision]);
+  }, [onRead, onLoaded, revision]);
 
   const visible = useMemo(() => rows.filter((r) => artifactMatches(r, query)), [rows, query]);
   // REQ-LIBRARY-111's discipline applied here: a selection that survived the refresh is kept; one that did not is dropped.
@@ -61,8 +64,8 @@ export function ArtifactsTab({ query, revision, onRead, onInspect }: ArtifactsTa
 
   return (
     <section className="card card--accent library-artifacts" aria-label="Session artifacts" data-testid="library-artifacts" data-artifact-count={String(visible.length)} data-loaded={loaded ? 'yes' : 'no'}>
-      <div className="ov-card__head">
-        <span className="card-kicker">Session artifacts</span>
+      <div className="ov-card__head library-sect__head">
+        <h2 className="card-kicker library-sect__title">Session artifacts</h2>
         <span className="card-meta">Everything agents published or reported in the loaded session.</span>
       </div>
       {error !== null && <div className="composer__error" role="alert" data-testid="library-artifacts-error">{error}</div>}
@@ -70,7 +73,7 @@ export function ArtifactsTab({ query, revision, onRead, onInspect }: ArtifactsTa
       {warnings.map((w, i) => <div key={i} className="composer__hint" role="status" data-testid="library-artifacts-warning">{w}</div>)}
       {visible.length === 0
         ? (
-          <DesignEmptyState className="empty-state" data-testid="library-artifacts-empty">
+          <DesignEmptyState className="empty-state library__empty" data-testid="library-artifacts-empty">
             <span className="empty-state-title">No artifacts have been published in this session.</span>
             <span className="empty-state-hint">An agent publishes one with the artifact_write tool, and every child report is recorded here when its task ends.</span>
           </DesignEmptyState>
@@ -78,27 +81,29 @@ export function ArtifactsTab({ query, revision, onRead, onInspect }: ArtifactsTa
         : (
           // REQ-LIBRARY-108: columns auto-size to contents on every refresh — `table-layout: auto` is that rule,
           // and it re-applies on each render because the widths are the browser's function of the cells.
-          <DesignTable className="table library-artifacts__table" aria-label="Session artifacts">
-            <thead>
-              <tr><th>Title</th><th>Producer</th><th>Persona</th><th>Kind</th><th>Status</th><th>Created</th></tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => (
-                <tr key={row.id} className={`library-artifacts__row${row.id === selected ? ' is-selected' : ''}`}
-                  data-artifact-id={row.id} data-artifact-slug={row.slug} data-artifact-importance={row.importance}
-                  aria-selected={row.id === selected}
-                  onClick={() => setSelected(row.id)}
-                  onDoubleClick={() => onInspect(row.id)}>
-                  <td className="library-artifacts__title" title={row.summary}>{row.title}</td>
-                  <td className="library-artifacts__producer mono">{row.producer || '—'}</td>
-                  <td className="library-artifacts__persona">{row.persona || '—'}</td>
-                  <td className="library-artifacts__kind">{row.kind}</td>
-                  <td className="library-artifacts__status" data-status={row.status} data-edited={row.edited ? 'yes' : 'no'}>{statusCell(row)}</td>
-                  <td className="library-artifacts__created mono" title={row.createdAt}>{row.createdLabel}</td>
-                </tr>
-              ))}
-            </tbody>
-          </DesignTable>
+          <div className="library-table-scroll">
+            <DesignTable className="table library-artifacts__table" aria-label="Session artifacts">
+              <thead>
+                <tr><th>Title</th><th>Producer</th><th>Persona</th><th>Kind</th><th>Status</th><th className="library-table__num">Created</th></tr>
+              </thead>
+              <tbody>
+                {visible.map((row) => (
+                  <tr key={row.id} className={`library-artifacts__row${row.id === selected ? ' is-selected' : ''}`}
+                    data-artifact-id={row.id} data-artifact-slug={row.slug} data-artifact-importance={row.importance}
+                    aria-selected={row.id === selected}
+                    onClick={() => setSelected(row.id)}
+                    onDoubleClick={() => onInspect(row.id)}>
+                    <td className="library-artifacts__title" title={row.summary}>{row.title}</td>
+                    <td className="library-artifacts__producer mono text-secondary">{row.producer || '—'}</td>
+                    <td className="library-artifacts__persona text-secondary">{row.persona || '—'}</td>
+                    <td className="library-artifacts__kind text-secondary">{row.kind}</td>
+                    <td className="library-artifacts__status text-secondary" data-status={row.status} data-edited={row.edited ? 'yes' : 'no'}>{statusCell(row)}</td>
+                    <td className="library-artifacts__created mono text-tertiary library-table__num" title={row.createdAt}>{row.createdLabel}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </DesignTable>
+          </div>
         )}
       <div className="library-artifacts__actions">
         <DesignButton type="button" className="btn btn-primary" data-testid="library-artifacts-inspect" disabled={selectedRow === null}

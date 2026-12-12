@@ -15,7 +15,7 @@ import type * as HostModule from './terminal/host.js';
 vi.mock('./terminal/host.js', async (importOriginal) => ({ ...(await importOriginal<typeof HostModule>()), TerminalToolbarControl: () => null }));
 
 /**
- * PD-SHELL-020 (R-147, the GitHub issue numbered 171): the sidebar, the Run panel and the inspector are widened by dragging the divider at
+ * PD-SHELL-022 (R-156, the GitHub issue numbered 171): the sidebar, the Run panel and the inspector are widened by dragging the divider at
  * their inner edge, or by the keyboard on it, within their bounds, and the width survives a restart (REQ-SHELL-069). What a
  * unit test proves here is the arithmetic — the clamp, the drag, the keys, the fit against the window, the stored value read
  * back — and the markup each surface draws from a stored layout. The pointer and the focus are driven against the built
@@ -66,7 +66,7 @@ describe('PaneDivider arithmetic (REQ-SHELL-066/068)', () => {
   });
 });
 
-describe('the three columns\' bounds and the stored width read back (PD-SHELL-020, REQ-SHELL-069)', () => {
+describe('the three columns\' bounds and the stored width read back (PD-SHELL-022, REQ-SHELL-069)', () => {
   it('declares each column\'s default as its minimum, and names every divider "Resize …"', () => {
     expect(SIDEBAR_WIDTH).toEqual({ min: 232, max: 400, defaultSize: 232 });
     expect(RUN_PANEL_BOUNDS).toEqual({ min: 280, max: 480, defaultSize: 280 });
@@ -83,7 +83,7 @@ describe('the three columns\' bounds and the stored width read back (PD-SHELL-02
   });
 });
 
-describe('fitPanelWidths keeps the work column readable at every window width (PD-SHELL-020 clause 2)', () => {
+describe('fitPanelWidths keeps the work column readable at every window width (PD-SHELL-022 clause 2)', () => {
   it('leaves stored widths alone where they fit, and before the Workspace is measured', () => {
     expect(fitPanelWidths([400, 500], [true, true], 1600)).toEqual([400, 500]);
     expect(fitPanelWidths([400, 500], [true, true], 0)).toEqual([400, 500]);
@@ -117,7 +117,7 @@ describe('fitPanelWidths keeps the work column readable at every window width (P
   });
 });
 
-describe('panelGeometry: what the Workspace draws and how far each divider goes (PD-SHELL-020 clause 2; review rounds 1 and 2)', () => {
+describe('panelGeometry: what the Workspace draws and how far each divider goes (PD-SHELL-022 clause 2; review rounds 1 and 2)', () => {
   it('a divider beside a wide neighbour is not frozen: its bound counts the neighbour at its minimum, and the neighbour gives way', () => {
     // 1168 px Workspace, inspector stored at 560: round 1's bound (from the drawn inspector) was 280–280.
     const still = panelGeometry([280, 560], [true, true], 1168);
@@ -159,7 +159,7 @@ const ok = async () => ({ ok: true as const });
 const workspace = (panelWidths?: readonly [number, number]) => renderToStaticMarkup(createElement(WorkspaceView, { session: null, rows: [], onSubmit: ok, onStop: ok, ...(panelWidths ? { panelWidths } : {}) }));
 const shell = (over: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(AppShell, { version: '0.0.0', workspacePath: '/w', home: '/h', sessionName: null, onChooseWorkspace: () => undefined, statusItems: [], ...over }));
 
-describe('the Workspace draws its panels at the stored widths, each with its divider (PD-SHELL-020 clause 2)', () => {
+describe('the Workspace draws its panels at the stored widths, each with its divider (PD-SHELL-022 clause 2)', () => {
   it('applies the stored widths and draws both dividers', () => {
     const html = workspace([400, 480]);
     expect(html).toContain('--rt-run-panel-width:400px');
@@ -184,7 +184,7 @@ describe('the Workspace draws its panels at the stored widths, each with its div
   });
 });
 
-describe('the open sidebar takes its stored width and offers its divider (PD-SHELL-020 clause 1)', () => {
+describe('the open sidebar takes its stored width and offers its divider (PD-SHELL-022 clause 1)', () => {
   // A static render reads the shell state's initial snapshot, the open sidebar; the folded rail drawing no divider is
   // AppShell's `!folded` guard, driven in the built application.
   it('applies a stored width and draws the divider only where a store receives the result', () => {

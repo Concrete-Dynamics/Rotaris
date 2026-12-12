@@ -17,7 +17,7 @@ const SPEC = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/spe
 /** The domain's parts, in order: since 2026-10-26 its file is an index (docs/README.md, "The document budget"). */
 const SPEC_PARTS = SPEC.replace(/\.md$/, '');
 /**
- * REQ-SHELL-069's per-view key strings as PD-SHELL-015 narrows them (no `mission` key) and PD-SHELL-020 extends them (the
+ * REQ-SHELL-069's per-view key strings as PD-SHELL-015 narrows them (no `mission` key) and PD-SHELL-022 extends them (the
  * `sidebar` key, the open sidebar's width, which names no view), the values `{view-key}` takes.
  */
 const VIEW_KEYS = ['overview', 'workspace', 'requirements', 'git', 'library', 'settings', 'sidebar'];

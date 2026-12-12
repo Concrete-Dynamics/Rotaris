@@ -1346,9 +1346,9 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   // what the reader chose is remembered per user with the view's other pane sizes (REQ-SHELL-069): a width of 0 is a
   // folded panel. Below 1180 px each is a drawer, one open at a time, and nothing is remembered about a drawer.
   const [wide, setWide] = useState<readonly [boolean, boolean]>(() => [(panelWidths?.[0] ?? RUN_PANEL_WIDTH) > 0, (panelWidths?.[1] ?? INSPECTOR_WIDTH) > 0]);
-  // PD-SHELL-020: the two panels' widths are the user's, dragged at their inner edges; a folded panel (stored 0) keeps the
+  // PD-SHELL-022: the two panels' widths are the user's, dragged at their inner edges; a folded panel (stored 0) keeps the
   // width it unfolds to while the Workspace stays mounted, and the declared default after a view switch or a restart
-  // (PD-SHELL-020 clause 2).
+  // (PD-SHELL-022 clause 2).
   const [panelSize, setPanelSize] = useState<readonly [number, number]>(() => [storedPaneWidth(panelWidths?.[0], RUN_PANEL_BOUNDS), storedPaneWidth(panelWidths?.[1], INSPECTOR_BOUNDS)]);
   const [seenPanels, setSeenPanels] = useState(panelWidths);
   if (seenPanels !== panelWidths) {
@@ -1475,7 +1475,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, []);
-  // PD-SHELL-020: the Workspace's own width, which the two panels' dividers leave `WORK_COLUMN_MIN` of. Observed rather
+  // PD-SHELL-022: the Workspace's own width, which the two panels' dividers leave `WORK_COLUMN_MIN` of. Observed rather
   // than read on a window resize, since the sidebar's divider changes it with no resize of the window.
   const [boxWidth, setBoxWidth] = useState(0);
   useEffect(() => {
@@ -1494,7 +1494,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   const { drawn: drawnPanels, runBounds, inspectorBounds } = panelGeometry(panelSize, [runDocked, inspectorDocked], boxWidth, panelDrag);
   const commitPanel = (which: 'run' | 'inspector', size: number) => {
     setPanelDrag(null);
-    // PD-SHELL-020 clause 2: both panels are stored as they are drawn once this one stands at `size` — the other keeps the
+    // PD-SHELL-022 clause 2: both panels are stored as they are drawn once this one stands at `size` — the other keeps the
     // width it gave way to, after a view switch and a restart alike (the third review).
     const [run, inspector] = panelGeometry(panelSize, [runDocked, inspectorDocked], boxWidth, { which, size }).drawn;
     setPanels(wide, [which === 'run' ? size : runDocked ? run : panelSize[0], which === 'inspector' ? size : inspectorDocked ? inspector : panelSize[1]]);

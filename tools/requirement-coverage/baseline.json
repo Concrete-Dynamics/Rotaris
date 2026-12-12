@@ -12,7 +12,7 @@
       ]
     },
     "CONFIG": {
-      "uncited": 166,
+      "uncited": 165,
       "requirements": [
         "REQ-CONFIG-002",
         "REQ-CONFIG-003",
@@ -146,7 +146,6 @@
         "REQ-CONFIG-396",
         "REQ-CONFIG-397",
         "REQ-CONFIG-399",
-        "REQ-CONFIG-400",
         "REQ-CONFIG-401",
         "REQ-CONFIG-402",
         "REQ-CONFIG-404",
@@ -697,7 +696,7 @@
       ]
     },
     "SANDBOX": {
-      "uncited": 33,
+      "uncited": 31,
       "requirements": [
         "REQ-SANDBOX-003",
         "REQ-SANDBOX-005",
@@ -729,9 +728,7 @@
         "REQ-SANDBOX-103",
         "REQ-SANDBOX-108",
         "REQ-SANDBOX-109",
-        "REQ-SANDBOX-112",
-        "REQ-SANDBOX-124",
-        "REQ-SANDBOX-125"
+        "REQ-SANDBOX-112"
       ]
     },
     "SESSION": {
@@ -805,7 +802,7 @@
       ]
     },
     "SHELL": {
-      "uncited": 23,
+      "uncited": 22,
       "requirements": [
         "REQ-SHELL-007",
         "REQ-SHELL-008",
@@ -824,7 +821,6 @@
         "REQ-SHELL-063",
         "REQ-SHELL-064",
         "REQ-SHELL-065",
-        "REQ-SHELL-070",
         "REQ-SHELL-117",
         "REQ-SHELL-120",
         "REQ-SHELL-123",

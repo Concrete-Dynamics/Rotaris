@@ -94,3 +94,6 @@ apps/desktop/launcher/target/
 
 # `pnpm test:coverage` writes its lcov report here (R-091, hardening F1); git never holds it.
 coverage/
+
+# The runtime writes its compile cache and temp files here; never commit them.
+/.openclaw/

@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { declaredToolsOf, DICTATION_CONFIG_DEFAULT, INSTRUCTIONS_CONFIG_DEFAULT, SKILLS_CONFIG_DEFAULT, type ConfigSnapshot, type DesktopSavePayload, type RoleFieldEditsPayload } from '@rotaris/contracts';
+import { declaredToolsOf, DICTATION_CONFIG_DEFAULT, INSTRUCTIONS_CONFIG_DEFAULT, SKILLS_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT, type ConfigSnapshot, type DesktopSavePayload, type RoleFieldEditsPayload, type StoreConfigScope } from '@rotaris/contracts';
 import type { Timers } from '@rotaris/kernel';
 import { PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX } from './keys.js';
 import { isPlainMap, type PlainMap } from './merge.js';
@@ -7,7 +7,7 @@ import { capabilityLevelsForEntry } from './project-settings.js';
 import { offeredReasoningLevels } from './sections/models.js';
 import { loadConfiguration, scopeFiles, type LoadedConfiguration } from './load.js';
 import { rolePreferences, slotPreferences } from './preferences.js';
-import { RUNTIME_DEFAULTS } from './sections/runtime.js';
+import { RUNTIME_DEFAULTS, runtimePermissionModeFallbackOf } from './sections/runtime.js';
 import { DISPLAY_DEFAULTS } from './display-section.js';
 import { CIRCUIT_BREAKER_DEFAULTS } from './circuit-breaker-section.js';
 import { ADVISOR_DEFAULTS } from './sections/advisor.js';
@@ -59,6 +59,34 @@ export function instructionEnabled(master: boolean, overrides: Readonly<Record<s
   return master && (overrides[id] ?? 'on') === 'on';
 }
 
+/** PD-SESSION-006: read one scope's raw stated values for the six Settings › Session store keys. */
+function rawStoreScopeOf(raw: PlainMap | null): StoreConfigScope {
+  if (!raw) return {};
+  const out: {
+    checkpointsEnabled?: boolean | null;
+    checkpointsMaxPerSession?: number;
+    checkpointsIncludeUntracked?: boolean;
+    worktreeStorageSubpath?: string;
+    eventRetentionPerSession?: number;
+    sessionLogLevel?: string;
+  } = {};
+  if (isPlainMap(raw['checkpoints'])) {
+    const cp = raw['checkpoints'];
+    if (Object.hasOwn(cp, 'enabled') && (typeof cp['enabled'] === 'boolean' || cp['enabled'] === null)) out.checkpointsEnabled = cp['enabled'];
+    if (typeof cp['max_per_session'] === 'number' && Number.isInteger(cp['max_per_session']) && cp['max_per_session'] >= 1) out.checkpointsMaxPerSession = cp['max_per_session'];
+    if (typeof cp['include_untracked'] === 'boolean') out.checkpointsIncludeUntracked = cp['include_untracked'];
+  }
+  if (typeof raw['worktree_storage_subpath'] === 'string' && raw['worktree_storage_subpath'].trim() !== '') {
+    out.worktreeStorageSubpath = raw['worktree_storage_subpath'].trim();
+  }
+  if (isPlainMap(raw['runtime'])) {
+    const rt = raw['runtime'];
+    if (typeof rt['event_retention_per_session'] === 'number' && Number.isInteger(rt['event_retention_per_session']) && rt['event_retention_per_session'] >= 0) out.eventRetentionPerSession = rt['event_retention_per_session'];
+    if (typeof rt['session_log_level'] === 'string' && rt['session_log_level'].trim() !== '') out.sessionLogLevel = rt['session_log_level'];
+  }
+  return out;
+}
+
 export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv = {}): ConfigSnapshot {
   const rawRuntimeOf = (raw: PlainMap | null): Record<string, unknown> | null => (raw && isPlainMap(raw['runtime']) ? (raw['runtime']) : null);
   const discovered = instructionFiles(cfg.workspaceRoot, { ...env, globalDir: env.globalDir ?? cfg.files.global.dir });
@@ -77,10 +105,26 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     models: modelKeys,
     imageInputModels: modelKeys.filter((name) => cfg.models[name]!.accepts_image_input),
     modelReasoning: Object.fromEntries(modelKeys.map((key) => [key, [...offeredReasoningLevels(cfg.models[key]!, capabilityLevelsForEntry(key, cfg.models[key]!, cfg.snapshotCapabilities))]])),
-    roles: rolePreferences(cfg).map((r) => ({ role: r.role, rawModel: r.rawModel, modelOrigin: r.modelOrigin, effectiveModel: r.effectiveModel, inherited: r.inherited, builtInDefault: r.builtInDefault, rawThinking: r.rawThinking, thinkingOrigin: r.thinkingOrigin, tier: r.tier, tools: [...r.tools], declaredTools: [...declaredToolsOf(r.role, r.tools)] })),
+    // PD-CONFIG-016: the Delegation matrix reads four more facts of each role than the Personas table does — the two
+    // lists it writes (`delegatesTo`, `tools`), the per-child narrowing it marks (`toolRestrictions`) and the posture it
+    // states beside an edge. All four are the loader's own reading; the surface composes none of them itself.
+    roles: rolePreferences(cfg).map((r) => ({
+      role: r.role, rawModel: r.rawModel, modelOrigin: r.modelOrigin, effectiveModel: r.effectiveModel, inherited: r.inherited, builtInDefault: r.builtInDefault,
+      rawThinking: r.rawThinking, thinkingOrigin: r.thinkingOrigin, tier: r.tier, tools: [...r.tools], declaredTools: [...declaredToolsOf(r.role, r.tools)],
+      permissionMode: r.permissionMode, permissionModeOrigin: r.permissionModeOrigin, permissionModeFallback: r.permissionModeFallback,
+      readOnly: r.readOnly, readOnlyOrigin: r.readOnlyOrigin, canPublishArtifacts: r.canPublishArtifacts, canPublishArtifactsOrigin: r.canPublishArtifactsOrigin,
+      toolRestrictions: r.toolRestrictions ? Object.fromEntries(Object.entries(r.toolRestrictions).map(([k, v]) => [k, [...v]])) : null, toolRestrictionsOrigin: r.toolRestrictionsOrigin, purpose: r.purpose,
+      delegatesTo: [...r.delegatesTo], coordinatorOnly: r.coordinatorOnly,
+      // PD-CONFIG-017: the three prompt fields (REQ-CONFIG-100) the Instructions flow draws and writes. The variants
+      // map is copied so a surface cannot hold the loader's own record.
+      systemPrompt: r.systemPrompt, systemPromptFile: r.systemPromptFile,
+      modelFamilyVariants: r.modelFamilyVariants === null ? null : { ...r.modelFamilyVariants },
+    })),
+
     runtime: {
       max_depth: cfg.runtime.max_depth, max_active_children: cfg.runtime.max_active_children, child_timeout: cfg.runtime.child_timeout, max_iterations: cfg.runtime.max_iterations,
       allow_outside_workspace: cfg.runtime.allow_outside_workspace, permission_mode: cfg.runtime.permission_mode,
+      permissionModeFallback: runtimePermissionModeFallbackOf(isPlainMap(cfg.merged['runtime']) ? cfg.merged['runtime']['permission_mode'] : undefined),
       improvement_collector_enabled: cfg.runtime.improvement_collector_enabled, improvement_collector_timeout: cfg.runtime.improvement_collector_timeout, retrospective_timeout: cfg.runtime.retrospective_timeout, keep_going: cfg.runtime.keep_going, run_start_mode: cfg.runtime.run_start_mode,
       memory_diagnostics_enabled: cfg.runtime.memory_diagnostics_enabled,
       // REQ-SANDBOX-113 (Part AR): all six, so the runtime section can edit them.
@@ -113,6 +157,18 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     injectAgentsMd: cfg.injectAgentsMd,
     // REQ-GIT-073 / REQ-CONFIG-068: main sends it on an isolated start's `worktree.create` (REQ-GIT-005).
     worktreeStorageSubpath: cfg.worktreeStorageSubpath,
+    storeConfig: {
+      resolved: {
+        checkpointsEnabled: cfg.checkpoints.enabled,
+        checkpointsMaxPerSession: cfg.checkpoints.max_per_session,
+        checkpointsIncludeUntracked: cfg.checkpoints.include_untracked,
+        worktreeStorageSubpath: cfg.worktreeStorageSubpath,
+        eventRetentionPerSession: cfg.runtime.event_retention_per_session,
+        sessionLogLevel: cfg.runtime.session_log_level,
+      },
+      workspace: rawStoreScopeOf(cfg.raw.workspace.agents),
+      global: rawStoreScopeOf(cfg.raw.global.agents),
+    },
     delegationStrategy: cfg.delegationStrategy,
     // PD-ORCH-021: the default stop, and the levers the composer's preview resolves a stop over.
     moneySlider: { stop: cfg.moneySlider.stop, origin: cfg.moneySlider.origin },
@@ -134,7 +190,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
     slots: [], models: [], imageInputModels: [], modelReasoning: {}, roles: [],
     runtime: {
       max_depth: RUNTIME_DEFAULTS.max_depth, max_active_children: RUNTIME_DEFAULTS.max_active_children, child_timeout: RUNTIME_DEFAULTS.child_timeout, max_iterations: RUNTIME_DEFAULTS.max_iterations,
-      allow_outside_workspace: RUNTIME_DEFAULTS.allow_outside_workspace, permission_mode: RUNTIME_DEFAULTS.permission_mode,
+      allow_outside_workspace: RUNTIME_DEFAULTS.allow_outside_workspace, permission_mode: RUNTIME_DEFAULTS.permission_mode, permissionModeFallback: null,
       improvement_collector_enabled: RUNTIME_DEFAULTS.improvement_collector_enabled, improvement_collector_timeout: RUNTIME_DEFAULTS.improvement_collector_timeout, retrospective_timeout: RUNTIME_DEFAULTS.retrospective_timeout, keep_going: RUNTIME_DEFAULTS.keep_going, run_start_mode: RUNTIME_DEFAULTS.run_start_mode,
       memory_diagnostics_enabled: RUNTIME_DEFAULTS.memory_diagnostics_enabled,
       sandbox_mode: RUNTIME_DEFAULTS.sandbox_mode, sandbox_writable_roots: [...RUNTIME_DEFAULTS.sandbox_writable_roots],
@@ -148,7 +204,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
       review_interval_messages: CIRCUIT_BREAKER_DEFAULTS.review_interval_messages, escalation: CIRCUIT_BREAKER_DEFAULTS.escalation, model: CIRCUIT_BREAKER_DEFAULTS.model,
     },
     advisor: { ...ADVISOR_DEFAULTS },
-    compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], warnings: [],
+    compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', storeConfig: { resolved: { ...STORE_CONFIG_DEFAULT }, workspace: {}, global: {} }, delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], warnings: [],
     // The instruction files exist or do not whatever the configuration says, so the inventory stands in a fatal snapshot too.
     instructions: instructionFiles(workspaceRoot, { ...env, globalDir: env.globalDir ?? globalDir }).map((f) => ({ ...f, enabled: true })),
     files: { workspace: files.workspace.agents, global: files.global.agents },
@@ -175,7 +231,28 @@ export function readSnapshot(globalDir: string, workspaceRoot: string, now?: () 
 function toDesktopSave(save: DesktopSavePayload): DesktopSave {
   const roles: Record<string, RoleEdit> = {};
   // REQ-CONFIG-259/341: each field's edit keeps the scope it was made at through to the writer.
-  const fields = (f: RoleFieldEditsPayload | undefined): RoleFieldEdits | undefined => (f === undefined ? undefined : { ...(f.model !== undefined ? { model: f.model } : {}), ...(f.unsetModel ? { unsetModel: true } : {}), ...(f.thinking !== undefined ? { thinking: f.thinking } : {}), ...(f.unsetThinking ? { unsetThinking: true } : {}) });
+  const fields = (f: RoleFieldEditsPayload | undefined): RoleFieldEdits | undefined => (f === undefined ? undefined : {
+    ...(f.model !== undefined ? { model: f.model } : {}),
+    ...(f.unsetModel ? { unsetModel: true } : {}),
+    ...(f.thinking !== undefined ? { thinking: f.thinking } : {}),
+    ...(f.unsetThinking ? { unsetThinking: true } : {}),
+    ...(f.permissionMode !== undefined ? { permissionMode: f.permissionMode } : {}),
+    ...(f.unsetPermissionMode ? { unsetPermissionMode: true } : {}),
+    ...(f.readOnly !== undefined ? { readOnly: f.readOnly } : {}),
+    ...(f.unsetReadOnly ? { unsetReadOnly: true } : {}),
+    ...(f.canPublishArtifacts !== undefined ? { canPublishArtifacts: f.canPublishArtifacts } : {}),
+    ...(f.unsetCanPublishArtifacts ? { unsetCanPublishArtifacts: true } : {}),
+    ...(f.delegatesTo !== undefined ? { delegatesTo: f.delegatesTo } : {}),
+    ...(f.tools !== undefined ? { tools: f.tools } : {}),
+    // PD-CONFIG-017: the three prompt fields (REQ-CONFIG-100) — the map written whole, the two strings sparse.
+    ...(f.systemPrompt !== undefined ? { systemPrompt: f.systemPrompt } : {}),
+    ...(f.unsetSystemPrompt ? { unsetSystemPrompt: true } : {}),
+    ...(f.systemPromptFile !== undefined ? { systemPromptFile: f.systemPromptFile } : {}),
+    ...(f.unsetSystemPromptFile ? { unsetSystemPromptFile: true } : {}),
+    ...(f.modelFamilyVariants !== undefined ? { modelFamilyVariants: f.modelFamilyVariants } : {}),
+    ...(f.unsetModelFamilyVariants ? { unsetModelFamilyVariants: true } : {}),
+  });
+
   for (const [role, edit] of Object.entries(save.roles ?? {})) { const w = fields(edit.workspace); const g = fields(edit.global); roles[role] = { ...(w === undefined ? {} : { workspace: w }), ...(g === undefined ? {} : { global: g }) }; }
   return {
     ...(save.slots ? { slots: save.slots } : {}),
@@ -195,6 +272,7 @@ function toDesktopSave(save: DesktopSavePayload): DesktopSave {
     ...(save.instructions && Object.keys(save.instructions).length > 0 ? { instructions: save.instructions } : {}),
     // OQ-457: the changed `dictation:` keys; a null value removes a key.
     ...(save.dictation && Object.keys(save.dictation).length > 0 ? { dictation: save.dictation } : {}),
+    ...(save.store ? { store: save.store } : {}),
     ...(Object.keys(roles).length > 0 ? { roles } : {}),
   };
 }

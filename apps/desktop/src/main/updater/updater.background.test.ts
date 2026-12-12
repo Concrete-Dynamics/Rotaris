@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { UpdateStateSchema, type UpdateState } from '@rotaris/contracts';
+import { UpdateAboutStateSchema, UpdateStateSchema, type UpdateState } from '@rotaris/contracts';
 import { FakeClock } from '@rotaris/kernel';
 import { formatChecksumManifest } from '@rotaris/release-naming';
 import { createNoticeStore } from '../notices.js';
@@ -426,5 +426,47 @@ describe('"Updated to" — UD-7, PD-SHELL-018 "The acknowledgement"', () => {
     const none = harness({ running: '0.2.0' });
     await none.updater.activate({ windowId: 1 });
     expect(none.acknowledged).toEqual([]);
+  });
+});
+
+describe('PD-SHELL-020: `updater.about()` local state for Settings › About', () => {
+  it('reports unchecked before a check, ready with checkedAt and version after background apply, and up-to-date when current', async () => {
+    const h = harness();
+    expect(h.updater.about()).toMatchObject({
+      channel: 'GitHub Releases · Concrete-Dynamics/Rotaris',
+      policy: 'activation',
+      latestVersion: null,
+      checkedAt: null,
+      status: 'unchecked',
+    });
+    await h.updater.activate({ windowId: 1 });
+    const ready = h.updater.about();
+    expect(UpdateAboutStateSchema.safeParse(ready).success).toBe(true);
+    expect(ready).toMatchObject({
+      policy: 'activation',
+      latestVersion: '0.2.0',
+      status: 'ready',
+      version: '0.2.0',
+      inPlace: true,
+    });
+    expect(ready.checkedAt).not.toBeNull();
+
+    const current = harness({ running: '0.2.0' });
+    await current.updater.activate({ windowId: 1 });
+    expect(current.updater.about()).toMatchObject({
+      policy: 'activation',
+      latestVersion: '0.2.0',
+      status: 'up-to-date',
+      version: null,
+    });
+  });
+
+  it('reports `available` on metered skip and `not-updatable` for development builds without making a network request', async () => {
+    const metered = harness({ cost: 'metered' });
+    await metered.updater.activate({ windowId: 1 });
+    expect(metered.updater.about()).toMatchObject({ status: 'available', version: '0.2.0', latestVersion: '0.2.0' });
+
+    const dev = harness({ classification: { updatable: false, notifiable: false, reason: 'development build' } });
+    expect(dev.updater.about()).toMatchObject({ policy: 'none', status: 'not-updatable', latestVersion: null, checkedAt: null });
   });
 });

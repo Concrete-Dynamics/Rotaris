@@ -1,7 +1,7 @@
 import { clampPaneSize, type PaneBounds } from './design-system/index.js';
 
 /**
- * PD-SHELL-020 (R-147, the GitHub issue numbered 171): the widths of the main window's three side columns — the sidebar, the
+ * PD-SHELL-022 (R-156, the GitHub issue numbered 171): the widths of the main window's three side columns — the sidebar, the
  * Workspace's Run panel and its inspector — are the user's, set by dragging the divider at the column's inner edge or by
  * the keyboard on it, and remembered per user (REQ-SHELL-069).
  *
@@ -14,7 +14,7 @@ import { clampPaneSize, type PaneBounds } from './design-system/index.js';
 export const SIDEBAR_WIDTH: PaneBounds = { min: 232, max: 400, defaultSize: 232 };
 export const RUN_PANEL_BOUNDS: PaneBounds = { min: 280, max: 480, defaultSize: 280 };
 export const INSPECTOR_BOUNDS: PaneBounds = { min: 320, max: 560, defaultSize: 320 };
-/** The narrowest the Workspace's work column is left by the two panels' dividers (PD-SHELL-020 clause 2). */
+/** The narrowest the Workspace's work column is left by the two panels' dividers (PD-SHELL-022 clause 2). */
 export const WORK_COLUMN_MIN = 480;
 
 /** The dividers' accessible names; REQ-SHELL-068 has each begin with "Resize ". */
@@ -64,14 +64,14 @@ export function fitPanelWidths(
  * The widest a docked panel may be dragged to inside the Workspace: its own maximum, or what the work column's minimum and
  * the other panel leave — never below its minimum. The Workspace passes the other panel's MINIMUM (or 0 when it is not
  * docked), since that panel gives way to the drag (`fitPanelWidths`); passing its drawn width froze a divider at its
- * minimum beside a wide neighbour (the first review of PD-SHELL-020).
+ * minimum beside a wide neighbour (the first review of PD-SHELL-022).
  */
 export function panelBoundsIn(bounds: PaneBounds, containerWidth: number, other: number): PaneBounds {
   if (!(containerWidth > 0)) return bounds;
   return { ...bounds, max: Math.max(bounds.min, Math.min(bounds.max, containerWidth - WORK_COLUMN_MIN - other)) };
 }
 
-/** What the Workspace draws: each docked panel's width, and how far each divider may be dragged (PD-SHELL-020 clause 2). */
+/** What the Workspace draws: each docked panel's width, and how far each divider may be dragged (PD-SHELL-022 clause 2). */
 export interface PanelGeometry {
   readonly drawn: readonly [number, number];
   readonly runBounds: PaneBounds;

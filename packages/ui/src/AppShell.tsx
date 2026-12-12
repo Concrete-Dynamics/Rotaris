@@ -92,7 +92,7 @@ export interface AppShellProps {
    */
   readonly windowDialog?: ReactNode;
   /**
-   * PD-SHELL-020 clause 1: the open sidebar's width as stored per user — a one-pane layout under `panels/sidebar/state`
+   * PD-SHELL-022 clause 1: the open sidebar's width as stored per user — a one-pane layout under `panels/sidebar/state`
    * (REQ-SHELL-069 as the directive extends it) — and the layout the user settled on, to be stored. Absent, the sidebar
    * stands at its declared default and has no divider.
    */
@@ -171,7 +171,7 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
   const toggleSidebar = useShellState((s) => s.toggleSidebar);
   const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, () => false);
   const folded = sidebarFolded ?? narrow;
-  // PD-SHELL-020 clause 1: the open sidebar's width, the user's; the drag's width while one is in flight.
+  // PD-SHELL-022 clause 1: the open sidebar's width, the user's; the drag's width while one is in flight.
   const stored = storedPaneWidth(sidebarLayout?.sizes[0], SIDEBAR_WIDTH);
   const onLayout = onSidebarLayout;
   const [dragged, setDragged] = useState<number | null>(null);

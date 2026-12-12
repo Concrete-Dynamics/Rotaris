@@ -96,6 +96,8 @@ export interface ProposalsTabProps extends LibraryTabProps {
   readonly focusedProposalId?: string | null;
   readonly onConsumeFocusedProposal?: () => void;
   readonly onRead: () => Promise<{ ok: true; records: readonly ImprovementArtifactRecord[] } | { ok: false; reason: string }>;
+  /** Optional observer so the shell's live tab-count cache (PD-LIBRARY-006) reuses what this tab already read. */
+  readonly onLoaded?: ((records: readonly ImprovementArtifactRecord[]) => void) | undefined;
   readonly onHistory: (artifactId: string) => Promise<{ ok: true; history: ImprovementHistoryPayload } | { ok: false; reason: string }>;
   readonly onReview: (artifactId: string, proposalId: string, status: ProposalStatus, expectedVersionsDue: number) => Promise<{ ok: true; result: ProposalReviewResult } | { ok: false; reason: string }>;
   readonly onEdit: (artifactId: string, proposalId: string, summary: string, recommendedAction: string, expectedVersionsDue: number) => Promise<{ ok: true; result: ProposalMutationResult } | { ok: false; reason: string }>;
@@ -131,6 +133,23 @@ export function proposalMatches(row: ProposalRow, query: string): boolean {
   if (query === '') return true;
   const proposal = row.proposal;
   return `${proposal.summary} ${proposal.category} ${proposal.status} ${proposal.recommended_action}`.toLowerCase().includes(query);
+}
+
+/** REQ-LIBRARY-166: an improvement-artifact row matches the folded search query on its artifact id. */
+export function improvementArtifactMatches(record: ImprovementArtifactRecord, query: string): boolean {
+  if (query === '') return true;
+  return record.artifact.artifact_id.toLowerCase().includes(query);
+}
+
+/**
+ * PD-LIBRARY-006: exact count for the Improvement proposals tab while a query applies — improvement-artifact
+ * rows matched on their id (REQ-LIBRARY-166) plus proposal rows matched under REQ-LIBRARY-104, counted
+ * independent of any artifact selection.
+ */
+export function countProposalMatches(records: readonly ImprovementArtifactRecord[], query: string): number {
+  const artifactCount = records.filter((record) => improvementArtifactMatches(record, query)).length;
+  const proposalCount = proposalRows(records).filter((row) => proposalMatches(row, query)).length;
+  return artifactCount + proposalCount;
 }
 
 export function artifactCounts(record: ImprovementArtifactRecord): string {
@@ -231,7 +250,7 @@ function RollbackDialog({ preview, busy, onConfirm, onCancel }: { preview: Impro
 }
 
 export function ProposalsTab(props: ProposalsTabProps) {
-  const { focusedProposalId, onConsumeFocusedProposal, onHistory, onRead, revision } = props;
+  const { focusedProposalId, onConsumeFocusedProposal, onHistory, onLoaded, onRead, revision } = props;
   const [records, setRecords] = useState<readonly ImprovementArtifactRecord[]>([]);
   const [selectedArtifact, setSelectedArtifact] = useState<string | null>(null);
   const [selectedProposal, setSelectedProposal] = useState<string | null>(null);
@@ -250,12 +269,14 @@ export function ProposalsTab(props: ProposalsTabProps) {
     if (!result.ok) { setRecords([]); setError(result.reason); return; }
     setError(null);
     setRecords(result.records);
+    onLoaded?.(result.records);
     setSelectedArtifact((current) => current !== null && result.records.some((record) => record.artifact.artifact_id === current)
       ? current : result.records[0]?.artifact.artifact_id ?? null);
   };
 
-  useEffect(() => { let live = true; void onRead().then((result) => { if (!live) return; if (!result.ok) { setRecords([]); setError(result.reason); return; } setError(null); setRecords(result.records); setSelectedArtifact((current) => current !== null && result.records.some((record) => record.artifact.artifact_id === current) ? current : result.records[0]?.artifact.artifact_id ?? null); }); return () => { live = false; }; }, [onRead, revision]);
+  useEffect(() => { let live = true; void onRead().then((result) => { if (!live) return; if (!result.ok) { setRecords([]); setError(result.reason); return; } setError(null); setRecords(result.records); onLoaded?.(result.records); setSelectedArtifact((current) => current !== null && result.records.some((record) => record.artifact.artifact_id === current) ? current : result.records[0]?.artifact.artifact_id ?? null); }); return () => { live = false; }; }, [onLoaded, onRead, revision]);
 
+  const visibleArtifacts = useMemo(() => records.filter((record) => improvementArtifactMatches(record, props.query)), [records, props.query]);
   const allRows = useMemo(() => proposalRows(records), [records]);
   const visibleRows = useMemo(() => allRows.filter((row) => (selectedArtifact === null || row.artifactId === selectedArtifact) && proposalMatches(row, props.query)), [allRows, props.query, selectedArtifact]);
   const chosenRow = visibleRows.find((row) => row.proposal.id === selectedProposal) ?? visibleRows[0] ?? null;
@@ -319,40 +340,73 @@ export function ProposalsTab(props: ProposalsTabProps) {
     <section className="library-proposals" aria-label="Improvement proposals" data-testid="library-proposals" {...layoutContractAttributes(PROPOSALS_LAYOUT)}>
       <div className="library-proposals__toolbar">
         <span className="card-meta">Workspace-scoped review records stay available across sessions.</span>
-        <RetrospectiveGesture className="btn btn-secondary btn-compact" testId="library-retrospective" />
-        <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy} onClick={() => { void props.onExport(); }}>Export all</DesignButton>
+        <div className="library-proposals__toolbar-actions">
+          <RetrospectiveGesture className="btn btn-secondary btn-compact" testId="library-retrospective" />
+          <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy} onClick={() => { void props.onExport(); }}>Export all</DesignButton>
+        </div>
       </div>
       {error && <div className="composer__error" role="alert" data-testid="library-proposals-error">{error}</div>}
       {records.length === 0 ? (
-        <DesignEmptyState className="empty-state library__empty" data-testid="library-improvements-empty">
-          <span className="empty-state-title">No improvement artifacts exist yet.</span>
-          <span className="empty-state-hint">Finishing a task run produces them when the improvement collector finds reviewable suggestions, and a retrospective produces them from this workspace&rsquo;s own history.</span>
-        </DesignEmptyState>
+        <section className="card library-proposals__empty-sect" aria-label="Improvement proposals">
+          <div className="ov-card__head library-sect__head">
+            <h2 className="card-kicker library-sect__title">Improvement proposals</h2>
+            <span className="card-meta mono">0</span>
+          </div>
+          <DesignEmptyState className="empty-state library__empty" data-testid="library-improvements-empty">
+            <span className="empty-state-title">No improvement artifacts exist yet.</span>
+            <span className="empty-state-hint">Finishing a task run produces them when the improvement collector finds reviewable suggestions, and a retrospective produces them from this workspace&rsquo;s own history.</span>
+          </DesignEmptyState>
+        </section>
       ) : (
         <div className="library-proposals__grid">
           <section className="card card--accent library-proposals__artifacts" aria-label="Improvement artifacts" data-ui="library-proposal-artifacts">
-            <div className="ov-card__head"><span className="card-kicker">Improvement artifacts</span><DesignButton type="button" className="btn btn-link btn-compact" onClick={() => setSelectedArtifact(null)}>Show all proposals</DesignButton></div>
-            <div className="library-proposals__table-wrap">
-              <DesignTable className="table library-proposals__table" aria-label="Improvement artifacts">
-                <thead><tr><th>Artifact</th><th>Generated</th><th>Rollback</th><th>Proposal counts</th></tr></thead>
-                <tbody>{records.map((record) => {
-                  const id = record.artifact.artifact_id;
-                  return <tr key={id} className={selectedArtifact === id ? 'is-selected' : ''} aria-selected={selectedArtifact === id} onClick={() => setSelectedArtifact(id)}>
-                    <td className="mono">{id}</td><td className="mono">{new Date(record.artifact.generated_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })}</td><td>{rollbackLabel(record)}</td><td>{artifactCounts(record)}</td>
-                  </tr>;
-                })}</tbody>
-              </DesignTable>
+            <div className="ov-card__head library-sect__head">
+              <h2 className="card-kicker library-sect__title">Improvement artifacts</h2>
+              <span className="card-meta library-sect__meta">
+                <span className="mono">{visibleArtifacts.length}</span>
+                <DesignButton type="button" className="btn btn-link btn-compact" onClick={() => setSelectedArtifact(null)}>Show all proposals</DesignButton>
+              </span>
             </div>
+            {visibleArtifacts.length === 0 ? (
+              <DesignEmptyState className="empty-state library__empty">
+                <span className="empty-state-hint">No improvement artifacts match the current filter.</span>
+              </DesignEmptyState>
+            ) : (
+              <div className="library-proposals__table-wrap">
+                <DesignTable className="table library-proposals__table" aria-label="Improvement artifacts">
+                  <thead><tr><th>Artifact</th><th>Generated</th><th>Rollback</th><th className="library-table__num">Proposal counts</th></tr></thead>
+                  <tbody>{visibleArtifacts.map((record) => {
+                    const id = record.artifact.artifact_id;
+                    return <tr key={id} className={selectedArtifact === id ? 'is-selected' : ''} aria-selected={selectedArtifact === id} onClick={() => setSelectedArtifact(id)}>
+                      <td className="mono">{id}</td>
+                      <td className="mono text-secondary">{new Date(record.artifact.generated_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })}</td>
+                      <td className="text-secondary">{rollbackLabel(record)}</td>
+                      <td className="text-secondary library-table__num">{artifactCounts(record)}</td>
+                    </tr>;
+                  })}</tbody>
+                </DesignTable>
+              </div>
+            )}
           </section>
 
           <section className="card card--accent library-proposals__proposals" aria-label="Improvement proposals" data-ui="library-proposal-table">
-            <div className="ov-card__head"><span><span className="card-kicker">Improvement proposals</span><span className="card-meta library-proposals__note">{PROPOSALS_NOTE}</span></span><span className="card-meta">{visibleRows.length} shown</span></div>
+            <div className="ov-card__head library-sect__head">
+              <span>
+                <h2 className="card-kicker library-sect__title">Improvement proposals</h2>
+                <span className="card-meta library-proposals__note">{PROPOSALS_NOTE}</span>
+              </span>
+              <span className="card-meta"><span className="mono">{visibleRows.length}</span> shown</span>
+            </div>
             {visibleRows.length === 0 ? <DesignEmptyState className="empty-state library__empty"><span className="empty-state-title">{PROPOSALS_EMPTY_LABEL}</span></DesignEmptyState> : (
               <div className="library-proposals__table-wrap">
                 <DesignTable className="table library-proposals__table" aria-label="Improvement proposals">
-                  <thead><tr><th>Summary</th><th>Category</th><th>Risk</th><th>Status</th><th>Created</th></tr></thead>
+                  <thead><tr><th>Summary</th><th>Category</th><th>Risk</th><th>Status</th><th className="library-table__num">Created</th></tr></thead>
                   <tbody>{visibleRows.map((row) => <tr key={`${row.artifactId}:${row.proposal.id}`} ref={row.proposal.id === chosenRow?.proposal.id ? selectedRowRef : undefined} className={row.proposal.id === chosenRow?.proposal.id ? 'is-selected' : ''} aria-selected={row.proposal.id === chosenRow?.proposal.id} onClick={() => setSelectedProposal(row.proposal.id)} onDoubleClick={() => setEditing(true)}>
-                    <td title={row.proposal.recommended_action}>{row.proposal.summary}</td><td>{categoryLabel(row.proposal.category)}</td><td><DesignTag kind={row.proposal.risk === 'high' ? 'fail' : row.proposal.risk === 'medium' ? 'outline' : 'neutral'}>{row.proposal.risk}</DesignTag></td><td>{statusLabel(row.proposal.status)}</td><td className="mono">{relativeCreatedLabel(row.proposal.created_at)}</td>
+                    <td title={row.proposal.recommended_action}>{row.proposal.summary}</td>
+                    <td className="text-secondary">{categoryLabel(row.proposal.category)}</td>
+                    <td><DesignTag kind={row.proposal.risk === 'high' ? 'fail' : row.proposal.risk === 'medium' ? 'outline' : 'neutral'}>{row.proposal.risk}</DesignTag></td>
+                    <td className="text-secondary">{statusLabel(row.proposal.status)}</td>
+                    <td className="mono text-tertiary library-table__num">{relativeCreatedLabel(row.proposal.created_at)}</td>
                   </tr>)}</tbody>
                 </DesignTable>
               </div>
@@ -367,7 +421,7 @@ export function ProposalsTab(props: ProposalsTabProps) {
           </section>
 
           {chosenRecord && <section className="card library-proposals__detail" aria-label={`Improvement artifact ${chosenRecord.artifact.artifact_id}`} data-ui="library-proposal-detail">
-            <div className="ov-card__head"><span className="card-kicker">Artifact detail</span><span className="mono card-meta">{chosenRecord.artifact.artifact_id}</span></div>
+            <div className="ov-card__head library-sect__head"><h2 className="card-kicker library-sect__title">Artifact detail</h2><span className="mono card-meta">{chosenRecord.artifact.artifact_id}</span></div>
             <dl className="library-proposals__facts">
               <div><dt>Generated</dt><dd>{new Date(chosenRecord.artifact.generated_at).toLocaleString()}</dd></div>{/* PD-LIBRARY-002: a retrospective belongs to no session, so the cell says what it DOES belong to — an empty
                   cell would read as a session the record failed to name rather than as a pass that never had one. */}

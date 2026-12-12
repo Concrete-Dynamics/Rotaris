@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload } from './config-state.js';
-import { DICTATION_CONFIG_DEFAULT } from '@rotaris/contracts';
+import { applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
+import { DICTATION_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 
 const snapshot: ConfigSnapshot = {
   workspaceRoot: 'C:/ws', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
@@ -10,7 +10,8 @@ const snapshot: ConfigSnapshot = {
     { slot: 'small_model', value: 'gpt-4o-mini', origin: 'workspace', thinking: 'auto' },
   ],
   models: ['gpt-4o', 'gpt-4o-mini'], imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'medium', 'high', 'max'], 'gpt-4o-mini': ['low', 'medium', 'high', 'max'] },
-  roles: [{ role: 'tester', rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model', rawThinking: null, thinkingOrigin: 'default', tier: 'medium_model', tools: ['read_file'], declaredTools: ['read_file'] }],
+  roles: [{ role: 'tester', rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model', rawThinking: null, thinkingOrigin: 'default', tier: 'medium_model', tools: ['read_file'], declaredTools: ['read_file'], permissionMode: null, permissionModeOrigin: 'default', permissionModeFallback: null, readOnly: false, readOnlyOrigin: 'default', canPublishArtifacts: false, canPublishArtifactsOrigin: 'default', toolRestrictions: null, toolRestrictionsOrigin: 'default', purpose: null, delegatesTo: [], coordinatorOnly: false, systemPrompt: null, systemPromptFile: null, modelFamilyVariants: null }],
+
   runtime: { max_depth: 3, max_active_children: 6, child_timeout: 1200, max_iterations: 20, allow_outside_workspace: false, permission_mode: 'ask', improvement_collector_enabled: true, improvement_collector_timeout: 60, retrospective_timeout: 120, keep_going: false, run_start_mode: 'auto', memory_diagnostics_enabled: false, sandbox_mode: 'off', sandbox_writable_roots: [], sandbox_allow_network: false, network_egress_policy: 'ask', network_allowed_hosts: [], network_denied_hosts: [] },
   rawRuntime: { workspace: { max_depth: 3 }, global: null },
   circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, escalation: 'pause', model: 'small_model' }, advisor: { enabled: true, max_uses: 3 }, compressorThresholdPercentage: 60, display: { show_tool_results: true, show_tool_inputs: true, tool_result_lines: 10, tool_input_lines: 2 },
@@ -302,6 +303,21 @@ describe('REQ-CONFIG-259/341 — each field of a role\'s pending edit keeps the 
   });
 });
 
+describe('PD-CONFIG-016 — the Delegation matrix\'s two lists travel with the role edit that carries them', () => {
+  it('a promotion sends the role\'s whole declaration, and a cell press sends the whole target list', () => {
+    const saved = pendingFrom(snapshot);
+    let pending = applyChange(saved, { kind: 'role', role: 'tester', scope: 'workspace', tools: ['read_file', 'delegate'] });
+    pending = applyChange(pending, { kind: 'role', role: 'tester', scope: 'workspace', delegatesTo: ['codebase-analyst'] });
+    expect(savePayload(saved, pending).roles).toEqual({ tester: { workspace: { tools: ['read_file', 'delegate'], delegatesTo: ['codebase-analyst'] } } });
+  });
+  it('a screen the user has not touched sends no role edit, and a repopulated form holds none', () => {
+    const saved = pendingFrom(snapshot);
+    expect(savePayload(saved, saved).roles).toBeUndefined();
+    // Discard restores the saved pending state, which holds no role edits at all — the matrix then draws the file again.
+    expect(pendingFrom(snapshot).roles).toEqual({});
+  });
+});
+
 describe('OQ-457 — the dictation keys on the screen', () => {
   const off = pendingFrom(snapshot);
   it('dirties on a change, is equal-guarded, and saves only what changed', () => {
@@ -337,4 +353,152 @@ describe('OQ-457 — the dictation keys on the screen', () => {
     expect(moved.circuitBreakerReview).toMatchObject({ review_mode: 'periodic', review_interval_tool_calls: 5, escalation: 'abort' });
   });
 
+});
+
+
+describe('PD-CONFIG-015 — per-role permission posture in the pending state', () => {
+  it('is equality-guarded, clears dirty when toggled back, and saves sparsely into workspace roles (REQ-CONFIG-053, REQ-CONFIG-256)', () => {
+    const saved = pendingFrom(snapshot);
+    expect(applyChange(saved, { kind: 'rolePermission', role: 'tester', permissionMode: null })).toBe(saved);
+    expect(applyChange(saved, { kind: 'rolePermission', role: 'tester', readOnly: false })).toBe(saved);
+
+    let pending = applyChange(saved, { kind: 'rolePermission', role: 'tester', permissionMode: 'restricted', readOnly: true, canPublishArtifacts: true });
+    expect(isDirty(saved, pending)).toBe(true);
+    expect(savePayload(saved, pending).roles).toEqual({
+      tester: { workspace: { permissionMode: 'restricted', readOnly: true, canPublishArtifacts: true } },
+    });
+
+    pending = applyChange(pending, { kind: 'rolePermission', role: 'tester', permissionMode: null, readOnly: false, canPublishArtifacts: false });
+    expect(isDirty(saved, pending)).toBe(false);
+    expect(savePayload(saved, pending).roles).toBeUndefined();
+  });
+
+  it('clears a workspace override with unset* and clears a global override/fallback with explicit null/false (REQ-CONFIG-053)', () => {
+    const wsRole = { ...snapshot.roles[0]!, permissionMode: 'autonomous' as const, permissionModeOrigin: 'workspace' as const, readOnly: true, readOnlyOrigin: 'workspace' as const };
+    const wsSaved = pendingFrom({ ...snapshot, roles: [wsRole] });
+    const wsCleared = applyChange(wsSaved, { kind: 'rolePermission', role: 'tester', permissionMode: null, readOnly: false });
+    expect(savePayload(wsSaved, wsCleared).roles).toEqual({
+      tester: { workspace: { unsetPermissionMode: true, unsetReadOnly: true } },
+    });
+
+    const globalFallback = { ...snapshot.roles[0]!, permissionMode: 'restricted' as const, permissionModeOrigin: 'global' as const, permissionModeFallback: 'turbo', readOnly: true, readOnlyOrigin: 'global' as const };
+    const gSaved = pendingFrom({ ...snapshot, roles: [globalFallback] });
+    const gReset = applyChange(gSaved, { kind: 'rolePermission', role: 'tester', clearFallback: true, readOnly: false });
+    expect(gReset.rolePermissions['tester']?.permissionModeFallback).toBeNull();
+    expect(savePayload(gSaved, gReset).roles).toEqual({
+      tester: { workspace: { permissionMode: null, readOnly: false } },
+    });
+
+    // Confirming `restricted` explicitly over a fallback marks dirty and writes `restricted`.
+    const gConfirmed = applyChange(gSaved, { kind: 'rolePermission', role: 'tester', permissionMode: 'restricted' });
+    expect(isDirty(gSaved, gConfirmed)).toBe(true);
+    expect(savePayload(gSaved, gConfirmed).roles).toEqual({
+      tester: { workspace: { permissionMode: 'restricted' } },
+    });
+  });
+
+  it('merges role permission edits with PersonasSettings role edits on the same role and rebases per field', () => {
+    const saved = pendingFrom(snapshot);
+    let pending = applyChange(saved, { kind: 'role', role: 'tester', scope: 'workspace', model: 'large_model' });
+    pending = applyChange(pending, { kind: 'rolePermission', role: 'tester', permissionMode: 'ask', readOnly: true });
+    expect(savePayload(saved, pending).roles).toEqual({
+      tester: { workspace: { model: 'large_model', permissionMode: 'ask', readOnly: true } },
+    });
+
+    const fresh = pendingFrom({
+      ...snapshot,
+      roles: [{ ...snapshot.roles[0]!, canPublishArtifacts: true, canPublishArtifactsOrigin: 'workspace' }],
+    });
+    const rebased = rebasePending(saved, pending, fresh);
+    expect(rebased.rolePermissions['tester']).toMatchObject({
+      permissionMode: 'ask',
+      readOnly: true,
+      canPublishArtifacts: true,
+    });
+  });
+
+  it('clears runtime permission_mode fallback when choosing any preset, including confirming restricted', () => {
+    const fallbackSnap: ConfigSnapshot = {
+      ...snapshot,
+      runtime: { ...snapshot.runtime, permission_mode: 'restricted', permissionModeFallback: 'yolo' },
+    };
+    const saved = pendingFrom(fallbackSnap);
+    expect(saved.runtimePermissionModeFallback).toBe('yolo');
+    const confirmed = applyChange(saved, { kind: 'runtime', key: 'permission_mode', value: 'restricted' });
+    expect(confirmed.runtimePermissionModeFallback).toBeNull();
+    expect(isDirty(saved, confirmed)).toBe(true);
+    expect(savePayload(saved, confirmed).runtime).toEqual({ permission_mode: 'restricted' });
+  });
+});
+describe('PD-SESSION-006 — session store per-scope pending edits', () => {
+  const layeredSnapshot: ConfigSnapshot = {
+    ...snapshot,
+    storeConfig: {
+      resolved: {
+        ...STORE_CONFIG_DEFAULT,
+        checkpointsMaxPerSession: 48,
+        sessionLogLevel: 'DEBUG',
+      },
+      workspace: { checkpointsMaxPerSession: 48 },
+      global: { sessionLogLevel: 'DEBUG' },
+    },
+  };
+
+  it('tracks workspace and global overrides, unsets when returning to inherited/default, and clears dirty when reverted to disk', () => {
+    const saved = pendingFrom(layeredSnapshot);
+    expect(savePayload(saved, saved).store).toBeUndefined();
+
+    // Workspace override returning to built-in default (50) produces an explicit unset instead of writing 50.
+    const unsetMax = storeFieldUpdate(layeredSnapshot, saved, 'workspace', 'checkpointsMaxPerSession', 50);
+    expect(unsetMax).toEqual({ unsetCheckpointsMaxPerSession: true });
+    let pending = applyChange(saved, { kind: 'store', scope: 'workspace', fields: unsetMax });
+    expect(isDirty(saved, pending)).toBe(true);
+    expect(storeEffectiveState(layeredSnapshot, pending).origins.checkpointsMaxPerSession).toBe('default');
+
+    // Reverting workspace back to its on-disk value (48) clears the edit cleanly.
+    const reverted = storeFieldUpdate(layeredSnapshot, pending, 'workspace', 'checkpointsMaxPerSession', 48);
+    expect(reverted).toEqual({});
+    pending = applyChange(pending, { kind: 'store', scope: 'workspace', fields: reverted });
+    expect(isDirty(saved, pending)).toBe(false);
+
+    // Editing both workspace and global carries both branches in savePayload.store.
+    const wsSubpath = storeFieldUpdate(layeredSnapshot, pending, 'workspace', 'worktreeStorageSubpath', 'trees');
+    pending = applyChange(pending, { kind: 'store', scope: 'workspace', fields: wsSubpath });
+    const glEvents = storeFieldUpdate(layeredSnapshot, pending, 'global', 'eventRetentionPerSession', 50000);
+    pending = applyChange(pending, { kind: 'store', scope: 'global', fields: glEvents });
+    expect(savePayload(saved, pending).store).toEqual({
+      workspace: { worktreeStorageSubpath: 'trees' },
+      global: { eventRetentionPerSession: 50000 },
+    });
+    expect(storePendingDiffs(layeredSnapshot, pending)).toEqual([
+      { key: 'worktreeStorageSubpath', label: 'Worktree storage folder', before: 'worktrees', after: 'trees' },
+      { key: 'eventRetentionPerSession', label: 'Events per session', before: '20000', after: '50000' },
+    ]);
+  });
+
+  it('resets one scope without disturbing the other and survives rebasePending across reloads', () => {
+    const saved = pendingFrom(layeredSnapshot);
+    const resetWs = storeResetScopeFields(layeredSnapshot, saved, 'workspace');
+    expect(resetWs).toEqual({ unsetCheckpointsMaxPerSession: true });
+    const pending = applyChange(saved, { kind: 'store', scope: 'workspace', fields: resetWs });
+    const eff = storeEffectiveState(layeredSnapshot, pending);
+    expect(eff.resolved.checkpointsMaxPerSession).toBe(50);
+    expect(eff.origins.checkpointsMaxPerSession).toBe('default');
+    expect(eff.resolved.sessionLogLevel).toBe('DEBUG');
+    expect(eff.origins.sessionLogLevel).toBe('global');
+
+    const fresh = pendingFrom({ ...layeredSnapshot, circuitBreakerEnabled: false });
+    const rebased = rebasePending(saved, pending, fresh);
+    expect(rebased.storeEdits).toEqual(pending.storeEdits);
+    expect(rebased.circuitBreakerEnabled).toBe(false);
+  });
+
+  it('refuses invalid pending store values before Save sends anything (REQ-CONFIG-260)', () => {
+    const saved = pendingFrom(layeredSnapshot);
+    expect(storeSaveProblem(saved)).toBeNull();
+    expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'workspace', fields: { worktreeStorageSubpath: '../escape' } }))).toMatch(/Worktree storage folder/);
+    expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'workspace', fields: { checkpointsMaxPerSession: 0 } }))).toMatch(/at least 1/);
+    expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'global', fields: { eventRetentionPerSession: -5 } }))).toMatch(/0 or greater/);
+    expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'global', fields: { sessionLogLevel: '   ' } }))).toMatch(/must not be blank/);
+  });
 });

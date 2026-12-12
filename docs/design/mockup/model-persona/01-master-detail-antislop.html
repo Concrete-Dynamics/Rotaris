@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rotaris Settings — Personas (Master / Detail)</title>
+  <link rel="stylesheet" href="../../system/tokens/colors.css">
+  <link rel="stylesheet" href="../../system/tokens/typography.css">
+  <link rel="stylesheet" href="../../system/tokens/spacing.css">
+  <link rel="stylesheet" href="../../system/tokens/effects.css">
+  <link rel="stylesheet" href="../../system/base.css">
+  <link rel="stylesheet" href="../../system/components.css">
+  <style>
+    @font-face{font-family:'JetBrains Mono';src:url('../../assets/d961a407.woff2') format('woff2-variations');font-weight:100 800;font-display:swap}
+    @font-face{font-family:'JetBrains Mono';src:url('../../assets/4a0312df.woff2') format('woff2-variations');font-weight:100 800;font-style:italic;font-display:swap}
+
+    /* Size tokens from packages/contracts/src/theme/themes.ts */
+    :root {
+      --rt-sidebar-width: 232px;
+      --rt-status-dot-size: 6px;
+      --rt-focus-ring-width: 2px;
+      --rt-hairline-width: 1px;
+      --rt-title-bar-height: 44px;
+      --rt-status-bar-height: 26px;
+      --rt-control-height: 32px;
+      --rt-control-height-compact: 24px;
+      --rt-prose-measure: 340px;
+      --rt-label-column: 120px;
+      --rt-field-min: 140px;
+      --rt-popover-panel-width: 436px;
+      --rt-primary-hover: oklch(46% 0.140 292);
+      color-scheme: dark;
+    }
+
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+    html, body { width: 1440px; height: 900px; overflow: hidden; background: var(--rt-bg); color: var(--rt-text); font-family: var(--rt-font-body); font-size: var(--rt-text-base); font-weight: var(--rt-weight-body); line-height: 1.45; }
+    button { font: inherit; color: inherit; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    :focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: 2px; }
+
+    /* Shell — R1: chrome (18%) recedes behind lit content ground (21%) */
+    .app-shell { display: grid; grid-template-rows: var(--rt-title-bar-height) 1fr var(--rt-status-bar-height); width: 1440px; height: 900px; background: var(--rt-bg); overflow: hidden; }
+
+    /* Title bar with quiet horizontal primary nav (replaces generic 68px icon-nav-rail) */
+    .title-bar { display: flex; align-items: center; gap: var(--rt-space-3); padding: 0 var(--rt-space-4); height: var(--rt-title-bar-height); background: var(--rt-chrome); border-bottom: var(--rt-hairline-width) solid var(--rt-border); user-select: none; }
+    .title-bar__brand { display: inline-flex; align-items: center; gap: var(--rt-space-2); flex: none; }
+    .title-bar__mark { width: 16px; height: 18px; flex: none; }
+    .title-bar__name { font-family: var(--rt-font-body); font-weight: var(--rt-weight-medium); font-size: var(--rt-text-base); letter-spacing: var(--rt-tracking-tight); color: var(--rt-text); }
+    .title-bar__sep { width: var(--rt-hairline-width); height: var(--rt-space-4); background: var(--rt-divider); flex: none; }
+
+    .primary-nav { display: flex; align-items: stretch; gap: var(--rt-space-1); height: 100%; }
+    .primary-nav__item { position: relative; display: inline-flex; align-items: center; padding: 0 var(--rt-space-3); border: 0; background: transparent; color: var(--rt-text-tertiary); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); cursor: pointer; transition: color var(--rt-duration-fast) var(--rt-ease-out); }
+    .primary-nav__item:hover { color: var(--rt-text-secondary); }
+    .primary-nav__item[aria-current="page"] { color: var(--rt-text); }
+    .primary-nav__item[aria-current="page"]::after { content: ''; position: absolute; left: var(--rt-space-3); right: var(--rt-space-3); bottom: 0; height: var(--rt-focus-ring-width); background: var(--rt-accent-400); }
+    .primary-nav__item:focus-visible { outline-offset: calc(-1 * var(--rt-focus-ring-width)); }
+
+    .title-bar__right { margin-left: auto; display: inline-flex; align-items: center; gap: var(--rt-space-2); flex: none; }
+    .title-bar__workspace, .title-bar__action { display: inline-flex; align-items: center; gap: var(--rt-space-2); height: var(--rt-control-height-compact); padding: 0 var(--rt-space-2); border: 0; border-radius: var(--rt-radius-sm); background: transparent; color: var(--rt-text-secondary); font-size: var(--rt-text-sm); cursor: pointer; transition: background var(--rt-duration-fast) var(--rt-ease-out), color var(--rt-duration-fast) var(--rt-ease-out); }
+    .title-bar__workspace { font-family: var(--rt-font-mono); }
+    .title-bar__action { font-weight: var(--rt-weight-medium); }
+    .title-bar__workspace:hover, .title-bar__action:hover { background: var(--rt-hover); color: var(--rt-text); }
+
+    .window-controls { display: flex; align-items: center; height: var(--rt-title-bar-height); margin-right: calc(-1 * var(--rt-space-4)); margin-left: var(--rt-space-1); }
+    .window-control { width: var(--rt-title-bar-height); height: 100%; display: grid; place-items: center; border: 0; background: transparent; color: var(--rt-text-tertiary); cursor: default; }
+    .window-control:hover { background: var(--rt-hover); color: var(--rt-text); }
+    .window-control--close:hover { color: var(--rt-danger-300); }
+
+    /* Single quiet Settings Sidebar (chrome) + Lit Settings Workspace (bg) */
+    .settings-shell { display: grid; grid-template-columns: 204px 1fr; min-height: 0; overflow: hidden; }
+    .settings-sidebar { display: flex; flex-direction: column; gap: var(--rt-space-4); padding: var(--rt-space-4) var(--rt-space-3); background: var(--rt-chrome); border-right: var(--rt-hairline-width) solid var(--rt-border); overflow-y: auto; min-height: 0; }
+
+    .search-box { position: relative; display: flex; align-items: center; }
+    .search-box__icon { position: absolute; left: var(--rt-space-2); width: 14px; height: 14px; color: var(--rt-text-tertiary); pointer-events: none; }
+    .search-box__input { width: 100%; height: var(--rt-control-height); padding: 0 var(--rt-space-2) 0 calc(var(--rt-space-6) + var(--rt-space-1)); border: var(--rt-hairline-width) solid var(--rt-border); border-radius: var(--rt-radius-sm); background: var(--rt-bg); color: var(--rt-text); caret-color: var(--rt-accent-300); font-family: var(--rt-font-body); font-size: var(--rt-text-sm); transition: border-color var(--rt-duration-fast) var(--rt-ease-out); }
+    .search-box__input--surface { background: var(--rt-surface); }
+    .search-box__input::placeholder { color: var(--rt-text-tertiary); }
+    .search-box__input:hover { border-color: var(--rt-border-strong); }
+    .search-box__input:focus-visible { border-color: var(--rt-accent-400); outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: 1px; }
+
+    .cat-groups { display: flex; flex-direction: column; gap: var(--rt-space-4); }
+    .cat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+    .cat-group__label { padding: 0 var(--rt-space-2) var(--rt-space-1); font-size: var(--rt-text-xs); font-weight: var(--rt-weight-medium); letter-spacing: var(--rt-tracking-wide); text-transform: uppercase; color: var(--rt-text-tertiary); }
+    .cat-item { display: flex; align-items: center; justify-content: space-between; width: 100%; height: var(--rt-control-height); padding: 0 var(--rt-space-2); border: 0; border-radius: var(--rt-radius-sm); background: transparent; color: var(--rt-text-secondary); font-size: var(--rt-text-sm); text-align: left; cursor: pointer; transition: background var(--rt-duration-fast) var(--rt-ease-out), color var(--rt-duration-fast) var(--rt-ease-out); }
+    .cat-item:hover { background: var(--rt-hover); color: var(--rt-text); }
+    .cat-item[aria-current="true"] { background: var(--rt-accent-tint-10); color: var(--rt-text); font-weight: var(--rt-weight-medium); }
+    .cat-item__count { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
+    .cat-item[aria-current="true"] .cat-item__count { color: var(--rt-accent-200); }
+
+    /* Settings Main (Lit plane, inset once — R7) */
+    .settings-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: var(--rt-space-5) var(--rt-space-6) 0; background: var(--rt-bg); overflow: hidden; }
+    .view-header { display: flex; align-items: center; justify-content: space-between; gap: var(--rt-space-4); padding-bottom: var(--rt-space-4); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); flex: none; }
+    .view-header__left { display: flex; align-items: center; gap: var(--rt-space-4); min-width: 0; }
+    .view-title-group { display: inline-flex; align-items: baseline; gap: var(--rt-space-2); }
+    .view-title { margin: 0; font-family: var(--rt-font-body); font-size: var(--rt-h4); font-weight: var(--rt-weight-medium); line-height: var(--rt-leading-tight); letter-spacing: var(--rt-tracking-tight); color: var(--rt-text); }
+    .view-count { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
+    .scope-control { display: inline-flex; align-items: center; gap: var(--rt-space-2); padding-left: var(--rt-space-4); border-left: var(--rt-hairline-width) solid var(--rt-divider); }
+    .scope-control__label { font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
+    .view-header__right { display: inline-flex; align-items: center; gap: var(--rt-space-3); flex: none; }
+    .commit-status { font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text-tertiary); }
+    .commit-status.is-dirty { color: var(--rt-axis-x-300); }
+
+    /* Controls — strict 32px / 24px heights, --rt-radius-sm (5px) */
+    .btn { height: var(--rt-control-height); padding: 0 var(--rt-space-3); border-radius: var(--rt-radius-sm); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); }
+    .btn-primary:hover:not(:disabled) { background: var(--rt-primary-hover); }
+    .btn-quiet { background: transparent; border: var(--rt-hairline-width) solid transparent; color: var(--rt-text-secondary); padding: 0 var(--rt-space-2); }
+    .btn-quiet:hover:not(:disabled) { background: var(--rt-hover); color: var(--rt-text); }
+    .btn-text { height: auto; padding: 0; border: 0; background: transparent; color: var(--rt-accent-300); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); text-underline-offset: 3px; cursor: pointer; }
+    .btn-text:hover { color: var(--rt-accent-200); text-decoration: underline; }
+    .btn-text--muted { color: var(--rt-text-tertiary); }
+    .btn-text--muted:hover { color: var(--rt-text); }
+
+    /* Hairline segmented radio group (mirrors components.css .seg, clean internal rhythm) */
+    .seg-group { display: inline-flex; border: var(--rt-hairline-width) solid var(--rt-border-strong); border-radius: var(--rt-radius-sm); overflow: hidden; background: transparent; }
+    .seg-group__btn { display: inline-flex; align-items: center; justify-content: center; height: calc(var(--rt-control-height) - 2px); padding: 0 var(--rt-space-3); border: 0; background: transparent; color: var(--rt-text-secondary); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); white-space: nowrap; cursor: pointer; transition: background var(--rt-duration-fast) var(--rt-ease-out), color var(--rt-duration-fast) var(--rt-ease-out); }
+    .seg-group__btn + .seg-group__btn { border-left: var(--rt-hairline-width) solid var(--rt-border); }
+    .seg-group__btn:hover:not([aria-checked="true"]) { color: var(--rt-text); background: color-mix(in oklch, var(--rt-text) 5%, transparent); }
+    .seg-group__btn[aria-checked="true"] { background: var(--rt-surface-2); color: var(--rt-accent-200); }
+    .seg-group--compact .seg-group__btn { height: var(--rt-control-height-compact); padding: 0 var(--rt-space-3); }
+    .seg-group--mono .seg-group__btn { font-family: var(--rt-font-mono); min-width: 58px; }
+
+    /* Master / Detail Split */
+    .md-split { display: grid; grid-template-columns: 376px minmax(0, 1fr); flex: 1 1 0; min-height: 0; }
+    .md-master { display: flex; flex-direction: column; border-right: var(--rt-hairline-width) solid var(--rt-divider); padding: var(--rt-space-3) var(--rt-space-4) 0 0; min-height: 0; }
+    .master-controls { display: flex; align-items: center; gap: var(--rt-space-2); margin-bottom: var(--rt-space-2); flex: none; }
+    .master-controls .search-box { flex: 1 1 0; min-width: 0; }
+    .master-subhead { display: flex; align-items: center; justify-content: space-between; padding: var(--rt-space-1) var(--rt-space-2) var(--rt-space-2); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); flex: none; }
+    .filter-links { display: inline-flex; align-items: center; gap: var(--rt-space-3); }
+    .filter-link { border: 0; padding: 0; background: transparent; font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text-tertiary); cursor: pointer; }
+    .filter-link:hover { color: var(--rt-text-secondary); }
+    .filter-link[aria-pressed="true"] { color: var(--rt-text); }
+    .master-col-hint { font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
+
+    .persona-list { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: var(--rt-space-4); }
+    .persona-row { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: var(--rt-space-2) var(--rt-space-2); border: 0; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); border-radius: 0; background: transparent; text-align: left; cursor: pointer; transition: background var(--rt-duration-fast) var(--rt-ease-out); }
+    .persona-row:hover { background: var(--rt-surface); }
+    .persona-row[aria-selected="true"] { background: var(--rt-accent-tint-10); }
+    .persona-row:focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: calc(-1 * var(--rt-focus-ring-width)); }
+    .persona-row__line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--rt-space-3); min-width: 0; }
+    .persona-row__name-wrap { display: inline-flex; align-items: center; gap: var(--rt-space-2); min-width: 0; }
+    .persona-row__name { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .persona-row[aria-selected="true"] .persona-row__name { color: var(--rt-accent-100); }
+    .persona-row__dirty-dot { width: var(--rt-status-dot-size); height: var(--rt-status-dot-size); border-radius: 50%; background: var(--rt-wait); flex: none; }
+    .persona-row__model { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-secondary); white-space: nowrap; flex: none; }
+    .persona-row__model--inherited { color: var(--rt-text-tertiary); }
+    .persona-row[aria-selected="true"] .persona-row__model { color: var(--rt-accent-200); }
+    .persona-row__purpose { font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .persona-row__meta { display: inline-flex; align-items: baseline; gap: var(--rt-space-1); font-family: var(--rt-font-mono); font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); white-space: nowrap; flex: none; }
+    .persona-row__scope--workspace { color: var(--rt-accent-300); }
+    .persona-row__scope--global { color: var(--rt-text-secondary); }
+    .list-empty { padding: var(--rt-space-8) var(--rt-space-2); display: flex; flex-direction: column; align-items: flex-start; gap: var(--rt-space-2); }
+    .list-empty__title { margin: 0; font-size: var(--rt-text-base); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+    .list-empty__hint { margin: 0; font-size: var(--rt-text-sm); color: var(--rt-text-secondary); max-width: var(--rt-prose-measure); }
+
+    /* Right Detail Panel — ruled sections (R3/R4), generous separation */
+    .md-detail { padding: var(--rt-space-5) 0 var(--rt-space-6) var(--rt-space-6); overflow-y: auto; min-height: 0; min-width: 0; }
+    .detail-inner { max-width: 720px; display: flex; flex-direction: column; }
+    .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--rt-space-4); padding-bottom: var(--rt-space-4); }
+    .detail-title { margin: 0 0 var(--rt-space-1); font-family: var(--rt-font-mono); font-size: var(--rt-h5); font-weight: var(--rt-weight-medium); line-height: var(--rt-leading-tight); letter-spacing: var(--rt-tracking-tight); color: var(--rt-text); }
+    .detail-purpose { margin: 0; font-size: var(--rt-text-sm); color: var(--rt-text-secondary); max-width: 58ch; }
+    .detail-head__actions { display: inline-flex; align-items: baseline; gap: var(--rt-space-3); flex: none; padding-top: 2px; }
+    .detail-origin { font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text-tertiary); }
+    .detail-origin--workspace { color: var(--rt-accent-300); }
+    .detail-origin--global { color: var(--rt-text-secondary); }
+
+    .detail-section { border-top: var(--rt-hairline-width) solid var(--rt-divider); padding-top: var(--rt-space-4); margin-top: var(--rt-space-5); }
+    .detail-section:first-of-type { margin-top: 0; }
+    .detail-section__heading { margin: 0 0 var(--rt-space-4); font-family: var(--rt-font-body); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); letter-spacing: 0; color: var(--rt-text); }
+
+    .form-grid { display: grid; grid-template-columns: calc(var(--rt-label-column) * 1.45) minmax(0, 1fr); row-gap: var(--rt-space-4); column-gap: var(--rt-space-5); align-items: start; }
+    .field-key-col { display: flex; flex-direction: column; gap: 2px; padding-top: 5px; }
+    .field-key-col--flat { padding-top: 1px; }
+    .field-key { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text-secondary); }
+    .field-desc { font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); line-height: 1.35; }
+    .field-val-col { display: flex; flex-direction: column; gap: var(--rt-space-1); min-width: 0; }
+    .control-row { display: flex; align-items: center; gap: var(--rt-space-3); min-width: 0; }
+
+    .combo-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--rt-space-3); width: 340px; max-width: 100%; height: var(--rt-control-height); padding: 0 var(--rt-space-3); border: var(--rt-hairline-width) solid var(--rt-border-strong); border-radius: var(--rt-radius-sm); background: var(--rt-surface); color: var(--rt-text); font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); text-align: left; cursor: pointer; transition: border-color var(--rt-duration-fast) var(--rt-ease-out), background var(--rt-duration-fast) var(--rt-ease-out); }
+    .combo-trigger:hover { background: var(--rt-surface-2); }
+    .combo-trigger.is-focused, .combo-trigger:focus-visible { border-color: var(--rt-accent-400); outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: 1px; }
+    .combo-trigger__value { display: inline-flex; align-items: baseline; gap: var(--rt-space-2); min-width: 0; overflow: hidden; }
+    .combo-trigger__name { color: var(--rt-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .combo-trigger__sub { font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .combo-trigger__chev { width: 12px; height: 12px; color: var(--rt-text-tertiary); flex: none; }
+
+    .field-origin { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); white-space: nowrap; }
+    .field-origin--workspace { color: var(--rt-accent-300); }
+    .field-origin--dirty { color: var(--rt-axis-x-300); }
+    .model-specs { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--rt-space-2); font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); margin-top: 2px; }
+    .model-specs__sep { color: var(--rt-border-strong); user-select: none; }
+    .field-hint { font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
+
+    .num-field { display: inline-flex; align-items: center; height: var(--rt-control-height); width: 112px; border: var(--rt-hairline-width) solid var(--rt-border-strong); border-radius: var(--rt-radius-sm); background: var(--rt-surface); padding: 0 var(--rt-space-2); gap: var(--rt-space-1); }
+    .num-field:focus-within { border-color: var(--rt-accent-400); outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: 1px; }
+    .num-field__input { width: 100%; border: 0; background: transparent; color: var(--rt-text); caret-color: var(--rt-accent-300); font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); font-variant-numeric: tabular-nums; outline: none; }
+    .num-field__unit { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); flex: none; }
+
+    .cap-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--rt-space-4); padding-top: 1px; }
+    .cap-list { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); line-height: 1.7; color: var(--rt-text-secondary); margin: 0; }
+    .cap-list strong { font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+    .cap-list__sep { color: var(--rt-border-strong); margin: 0 var(--rt-space-1); user-select: none; }
+    .cap-meta { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); white-space: nowrap; flex: none; }
+
+    .inline-empty { display: flex; align-items: baseline; justify-content: space-between; gap: var(--rt-space-4); padding-top: 1px; }
+    .inline-empty__copy { display: flex; flex-direction: column; gap: 2px; }
+    .inline-empty__lead { font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
+    .inline-empty__hint { font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
+
+    /* Body-level floating combobox popover (never clipped by overflow:hidden) */
+    .model-popover { position: fixed; z-index: 80; width: var(--rt-popover-panel-width); background: var(--rt-surface); border-radius: var(--rt-radius-md); box-shadow: var(--rt-shadow-lg); overflow: hidden; display: none; flex-direction: column; }
+    .model-popover.is-open { display: flex; }
+    .model-popover__search { display: flex; align-items: center; gap: var(--rt-space-2); padding: var(--rt-space-2) var(--rt-space-3); background: var(--rt-surface-2); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+    .model-popover__input { flex: 1 1 0; min-width: 0; border: 0; background: transparent; color: var(--rt-text); caret-color: var(--rt-accent-300); font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); outline: none; }
+    .model-popover__input::placeholder { color: var(--rt-text-tertiary); }
+    .model-popover__count { font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); flex: none; }
+    .model-popover__list { max-height: 296px; overflow-y: auto; padding: var(--rt-space-1) 0; }
+    .model-popover__group { padding: var(--rt-space-2) var(--rt-space-3) var(--rt-space-1); font-size: var(--rt-text-xs); font-weight: var(--rt-weight-medium); letter-spacing: var(--rt-tracking-wide); text-transform: uppercase; color: var(--rt-text-tertiary); }
+    .model-popover__opt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--rt-space-3); width: 100%; padding: var(--rt-space-2) var(--rt-space-3); border: 0; background: transparent; text-align: left; cursor: pointer; font-family: var(--rt-font-mono); font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
+    .model-popover__opt:hover { background: var(--rt-accent-tint-10); color: var(--rt-text); }
+    .model-popover__opt[aria-selected="true"] .model-popover__id { color: var(--rt-accent-200); font-weight: var(--rt-weight-medium); }
+    .model-popover__specs { display: inline-flex; align-items: baseline; gap: var(--rt-space-3); color: var(--rt-text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    /* Status strip */
+    .status-strip { display: flex; align-items: center; gap: var(--rt-space-4); height: var(--rt-status-bar-height); padding: 0 var(--rt-space-4); background: var(--rt-chrome); border-top: var(--rt-hairline-width) solid var(--rt-border); font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); user-select: none; }
+    .status-strip__item { display: inline-flex; align-items: center; gap: var(--rt-space-2); }
+    .status-strip__strong { color: var(--rt-text-secondary); font-weight: var(--rt-weight-medium); }
+    .status-strip__spacer { flex: 1 1 0; }
+    .status-dot--ok { background: var(--rt-ok); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="title-bar">
+      <div class="title-bar__brand">
+        <img class="title-bar__mark" src="../../assets/rotaris-mark.svg" alt="Rotaris">
+        <span class="title-bar__name">Rotaris</span>
+      </div>
+      <span class="title-bar__sep" aria-hidden="true"></span>
+      <nav class="primary-nav" aria-label="Primary views">
+        <button type="button" class="primary-nav__item">Workspace</button>
+        <button type="button" class="primary-nav__item">Overview</button>
+        <button type="button" class="primary-nav__item">Requirements</button>
+        <button type="button" class="primary-nav__item">Git</button>
+        <button type="button" class="primary-nav__item">Library</button>
+        <button type="button" class="primary-nav__item" aria-current="page">Settings</button>
+      </nav>
+      <div class="title-bar__right">
+        <button type="button" class="title-bar__workspace" aria-label="Switch workspace">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v6.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>
+          <span>~/dev/Rotaris</span>
+        </button>
+        <button type="button" class="title-bar__action">Sessions</button>
+        <div class="window-controls">
+          <button type="button" class="window-control" aria-label="Minimize window"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+          <button type="button" class="window-control" aria-label="Maximize window"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
+          <button type="button" class="window-control window-control--close" aria-label="Close window"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7m0-7l-7 7" stroke="currentColor" stroke-width="1.2"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="settings-shell">
+      <aside class="settings-sidebar" aria-label="Settings categories">
+        <div class="search-box">
+          <label for="settings-find" class="sr-only">Find a setting</label>
+          <svg class="search-box__icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+          <input id="settings-find" class="search-box__input" type="search" placeholder="Find setting…">
+        </div>
+        <nav class="cat-groups" aria-label="Settings sections">
+          <ul class="cat-list"><li><button type="button" class="cat-item"><span>Setup</span></button></li></ul>
+          <div role="group" aria-labelledby="cat-before">
+            <div id="cat-before" class="cat-group__label">Before a run</div>
+            <ul class="cat-list">
+              <li><button type="button" class="cat-item"><span>Models</span><span class="cat-item__count tabular">8</span></button></li>
+              <li><button type="button" class="cat-item" aria-current="true"><span>Personas</span><span class="cat-item__count tabular">14</span></button></li>
+              <li><button type="button" class="cat-item"><span>Instructions</span></button></li>
+              <li><button type="button" class="cat-item"><span>Initialization</span></button></li>
+            </ul>
+          </div>
+          <div role="group" aria-labelledby="cat-while">
+            <div id="cat-while" class="cat-group__label">While it runs</div>
+            <ul class="cat-list">
+              <li><button type="button" class="cat-item"><span>Delegation</span></button></li>
+              <li><button type="button" class="cat-item"><span>Permissions</span></button></li>
+              <li><button type="button" class="cat-item"><span>Tools</span></button></li>
+            </ul>
+          </div>
+          <div role="group" aria-labelledby="cat-after">
+            <div id="cat-after" class="cat-group__label">After it ends</div>
+            <ul class="cat-list">
+              <li><button type="button" class="cat-item"><span>Review</span></button></li>
+              <li><button type="button" class="cat-item"><span>Session store</span></button></li>
+              <li><button type="button" class="cat-item"><span>Traceability</span></button></li>
+            </ul>
+          </div>
+          <div role="group" aria-labelledby="cat-app">
+            <div id="cat-app" class="cat-group__label">This application</div>
+            <ul class="cat-list">
+              <li><button type="button" class="cat-item"><span>Appearance</span></button></li>
+              <li><button type="button" class="cat-item"><span>About</span></button></li>
+            </ul>
+          </div>
+        </nav>
+      </aside>
+
+      <main class="settings-main">
+        <header class="view-header">
+          <div class="view-header__left">
+            <div class="view-title-group">
+              <h1 class="view-title">Personas</h1>
+              <span class="view-count tabular" id="persona-total">14</span>
+            </div>
+            <div class="scope-control">
+              <span class="scope-control__label" id="scope-label">Scope</span>
+              <div class="seg-group seg-group--compact" role="radiogroup" aria-labelledby="scope-label" id="scope-radios">
+                <button type="button" class="seg-group__btn" role="radio" aria-checked="true" data-scope="workspace">workspace</button>
+                <button type="button" class="seg-group__btn" role="radio" aria-checked="false" data-scope="global">global</button>
+              </div>
+            </div>
+          </div>
+          <div class="view-header__right">
+            <span class="commit-status is-dirty" id="commit-status" role="status" aria-live="polite">1 unsaved change</span>
+            <button type="button" class="btn btn-quiet" id="btn-discard">Discard</button>
+            <button type="button" class="btn btn-primary" id="btn-save">Save</button>
+          </div>
+        </header>
+
+        <div class="md-split">
+          <section class="md-master" aria-label="Persona list">
+            <div class="master-controls">
+              <div class="search-box">
+                <label for="persona-filter" class="sr-only">Filter personas by name, model, or tool</label>
+                <svg class="search-box__icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+                <input id="persona-filter" class="search-box__input search-box__input--surface" type="search" placeholder="Filter personas…">
+              </div>
+              <button type="button" class="btn btn-secondary" id="btn-new-persona">New</button>
+            </div>
+            <div class="master-subhead">
+              <div class="filter-links" role="group" aria-label="Filter by override status">
+                <button type="button" class="filter-link" aria-pressed="true" data-filter="all">All</button>
+                <button type="button" class="filter-link" aria-pressed="false" data-filter="overridden">Overridden (<span class="tabular" id="overridden-count">6</span>)</button>
+              </div>
+              <span class="master-col-hint">Model</span>
+            </div>
+            <div class="persona-list" role="listbox" aria-label="Personas" id="persona-list">
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="orchestrator">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">orchestrator</span></span><span class="persona-row__model">claude-opus-4</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Coordinates task runs and delegates to specialist roles</span><span class="persona-row__meta"><span>xhigh</span><span aria-hidden="true">·</span><span class="persona-row__scope--workspace">workspace</span></span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="architect">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">architect</span></span><span class="persona-row__model persona-row__model--inherited">↳ large_model</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Designs interfaces, module boundaries, and migration plans</span><span class="persona-row__meta"><span>high</span></span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="true" data-persona="coding-agent">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">coding-agent</span><span class="persona-row__dirty-dot" title="Unsaved change"></span></span><span class="persona-row__model">claude-sonnet-4</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Implements code changes, runs tests, and fixes build failures</span><span class="persona-row__meta"><span>high</span><span aria-hidden="true">·</span><span class="persona-row__scope--workspace">workspace</span></span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="codebase-analyst">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">codebase-analyst</span></span><span class="persona-row__model">gpt-4.1</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Maps call graphs, traces defects, and reads repository state</span><span class="persona-row__meta"><span>medium</span><span aria-hidden="true">·</span><span class="persona-row__scope--global">global</span></span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="verifier">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">verifier</span></span><span class="persona-row__model">deepseek-reasoner</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Checks implementation diffs against specs and runs proof suites</span><span class="persona-row__meta"><span>high</span><span aria-hidden="true">·</span><span class="persona-row__scope--workspace">workspace</span></span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="tester">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">tester</span></span><span class="persona-row__model persona-row__model--inherited">↳ medium_model</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Writes and executes unit and integration test suites</span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="ui-verifier">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">ui-verifier</span></span><span class="persona-row__model">claude-sonnet-4</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Drives built UI surfaces and inspects layout and contrast</span><span class="persona-row__meta"><span>medium</span><span aria-hidden="true">·</span><span class="persona-row__scope--global">global</span></span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="requirements-engineer">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">requirements-engineer</span></span><span class="persona-row__model persona-row__model--inherited">↳ medium_model</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Decomposes requirements, traces impact, and validates coverage</span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="intent-classifier">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">intent-classifier</span></span><span class="persona-row__model">claude-haiku-4-5</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Classifies incoming requests before orchestrator dispatch</span><span class="persona-row__meta"><span>off</span></span></div>
+              </button>
+              <button type="button" class="persona-row" role="option" aria-selected="false" data-persona="release-auditor">
+                <div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">release-auditor</span></span><span class="persona-row__model persona-row__model--inherited">↳ large_model</span></div>
+                <div class="persona-row__line"><span class="persona-row__purpose">Audits release manifests, signatures, and proof records</span><span class="persona-row__meta"><span>high</span><span aria-hidden="true">·</span><span class="persona-row__scope--global">global</span></span></div>
+              </button>
+            </div>
+          </section>
+
+          <section class="md-detail" aria-label="Persona configuration">
+            <div class="detail-inner">
+              <header class="detail-head">
+                <div>
+                  <h2 class="detail-title" id="detail-name">coding-agent</h2>
+                  <p class="detail-purpose" id="detail-purpose">Implements code changes, runs tests, and fixes build failures</p>
+                </div>
+                <div class="detail-head__actions">
+                  <span class="detail-origin detail-origin--workspace" id="detail-origin">Workspace override</span>
+                  <button type="button" class="btn-text btn-text--muted" id="btn-reset-persona">Reset to default</button>
+                </div>
+              </header>
+
+              <section class="detail-section" aria-labelledby="sec-routing">
+                <h3 class="detail-section__heading" id="sec-routing">Model routing</h3>
+                <div class="form-grid">
+                  <div class="field-key-col"><label for="field-model" class="field-key">model</label><span class="field-desc">Primary model or tier alias</span></div>
+                  <div class="field-val-col">
+                    <div class="control-row">
+                      <button type="button" id="field-model" class="combo-trigger is-focused" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-controls="model-popover" data-field="model">
+                        <span class="combo-trigger__value"><span class="combo-trigger__name" id="val-model">claude-sonnet-4</span><span class="combo-trigger__sub" id="sub-model">claude-code</span></span>
+                        <svg class="combo-trigger__chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5l3-3"/></svg>
+                      </button>
+                      <span class="field-origin field-origin--dirty" id="origin-model">workspace · modified</span>
+                    </div>
+                    <div class="model-specs tabular" id="model-specs"><span>api_mode: chat</span><span class="model-specs__sep" aria-hidden="true">·</span><span>max_input_tokens: 200,000</span><span class="model-specs__sep" aria-hidden="true">·</span><span>input_cost_per_token: 0.000003</span><span class="model-specs__sep" aria-hidden="true">·</span><span>max_parallel: 4</span></div>
+                  </div>
+
+                  <div class="field-key-col"><label for="field-summary-model" class="field-key">summary_model</label><span class="field-desc">Context compression</span></div>
+                  <div class="field-val-col">
+                    <div class="control-row">
+                      <button type="button" id="field-summary-model" class="combo-trigger" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-controls="model-popover" data-field="summary_model">
+                        <span class="combo-trigger__value"><span class="combo-trigger__name" id="val-summary-model">small_model</span><span class="combo-trigger__sub" id="sub-summary-model">→ claude-haiku-4-5</span></span>
+                        <svg class="combo-trigger__chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5l3-3"/></svg>
+                      </button>
+                      <span class="field-origin" id="origin-summary-model"></span>
+                    </div>
+                  </div>
+
+                  <div class="field-key-col"><label for="field-fallback-model" class="field-key">fallback_model</label><span class="field-desc">On rate-limit or error</span></div>
+                  <div class="field-val-col">
+                    <div class="control-row">
+                      <button type="button" id="field-fallback-model" class="combo-trigger" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-controls="model-popover" data-field="fallback_model">
+                        <span class="combo-trigger__value"><span class="combo-trigger__name" id="val-fallback-model">gpt-4.1</span><span class="combo-trigger__sub" id="sub-fallback-model">codex · responses</span></span>
+                        <svg class="combo-trigger__chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5L6 7.5l3-3"/></svg>
+                      </button>
+                      <span class="field-origin field-origin--workspace" id="origin-fallback-model">workspace</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="detail-section" aria-labelledby="sec-reasoning">
+                <h3 class="detail-section__heading" id="sec-reasoning">Reasoning and permissions</h3>
+                <div class="form-grid">
+                  <div class="field-key-col"><span class="field-key" id="label-thinking">thinking</span><span class="field-desc">Per-role reasoning level</span></div>
+                  <div class="field-val-col">
+                    <div class="seg-group seg-group--mono" role="radiogroup" aria-labelledby="label-thinking" id="thinking-radios">
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="false" data-thinking="default">default</button>
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="false" data-thinking="off">off</button>
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="false" data-thinking="low">low</button>
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="false" data-thinking="medium">medium</button>
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="true" data-thinking="high">high</button>
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="false" data-thinking="xhigh">xhigh</button>
+                    </div>
+                    <span class="field-hint" id="thinking-hint">Sends reasoning_effort: high to claude-code.</span>
+                  </div>
+
+                  <div class="field-key-col"><span class="field-key" id="label-permission">permission_mode</span><span class="field-desc">Minimum approval floor</span></div>
+                  <div class="field-val-col">
+                    <div class="seg-group" role="radiogroup" aria-labelledby="label-permission" id="permission-radios">
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="false" data-perm="restricted">restricted</button>
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="true" data-perm="supervised">supervised</button>
+                      <button type="button" class="seg-group__btn" role="radio" aria-checked="false" data-perm="autonomous">autonomous</button>
+                    </div>
+                  </div>
+
+                  <div class="field-key-col"><label for="field-stall-timeout" class="field-key">stall_timeout</label><span class="field-desc">Seconds before stall check</span></div>
+                  <div class="field-val-col">
+                    <div class="control-row">
+                      <div class="num-field"><input id="field-stall-timeout" class="num-field__input" type="number" min="1" step="10" value="120"><span class="num-field__unit">s</span></div>
+                      <span class="field-hint">Default 120 s</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="detail-section" aria-labelledby="sec-capabilities">
+                <h3 class="detail-section__heading" id="sec-capabilities">Capabilities</h3>
+                <div class="form-grid">
+                  <div class="field-key-col field-key-col--flat"><span class="field-key">tools</span><span class="field-desc">Declared tool grants</span></div>
+                  <div class="field-val-col"><div class="cap-line"><p class="cap-list" id="val-tools"><span>read_file</span><span class="cap-list__sep" aria-hidden="true">·</span><span>haet_read</span><span class="cap-list__sep" aria-hidden="true">·</span><span>write_file</span><span class="cap-list__sep" aria-hidden="true">·</span><span>haet_edit</span><span class="cap-list__sep" aria-hidden="true">·</span><span>terminal</span><span class="cap-list__sep" aria-hidden="true">·</span><span>todo</span></p><span class="cap-meta tabular" id="count-tools">6 granted</span></div></div>
+
+                  <div class="field-key-col field-key-col--flat"><span class="field-key">mcp_servers</span><span class="field-desc">Attached MCP servers</span></div>
+                  <div class="field-val-col"><div class="cap-line"><p class="cap-list" id="val-mcp"><strong>code_intelligence</strong></p><span class="cap-meta" id="origin-mcp">workspace</span></div></div>
+
+                  <div class="field-key-col field-key-col--flat"><span class="field-key">delegates_to</span><span class="field-desc">Allowed child roles</span></div>
+                  <div class="field-val-col" id="val-delegates">
+                    <div class="inline-empty">
+                      <div class="inline-empty__copy"><span class="inline-empty__lead">None — runs as a leaf role.</span><span class="inline-empty__hint">Child delegation is disabled for coding-agent.</span></div>
+                      <button type="button" class="btn-text" id="btn-allow-delegate">Allow child roles</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <footer class="status-strip">
+      <span class="status-strip__item status-strip__strong">Rotaris</span>
+      <span class="status-strip__item mono">design/model-persona-mocks</span>
+      <span class="status-strip__item"><span class="status-dot status-dot--ok" aria-hidden="true"></span>restricted</span>
+      <span class="status-strip__spacer"></span>
+      <span class="status-strip__item mono">claude-code · codex · deepseek</span>
+      <span class="status-strip__item mono tabular">$0.42</span>
+    </footer>
+  </div>
+
+  <!-- Body-level floating combobox popover (outside overflow:hidden containers) -->
+  <div class="model-popover" id="model-popover" role="dialog" aria-label="Choose model or tier alias">
+    <div class="model-popover__search">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+      <label for="model-popover-input" class="sr-only">Filter models</label>
+      <input id="model-popover-input" class="model-popover__input" type="search" placeholder="Filter models or tier aliases…">
+      <span class="model-popover__count tabular" id="model-popover-count">9 entries</span>
+    </div>
+    <div class="model-popover__list" role="listbox" id="model-popover-list" aria-label="Models and tier aliases"></div>
+  </div>
+  <script>
+    (() => {
+      const M = {
+        'claude-opus-4': { provider: 'claude-code', api_mode: 'chat', max_input_tokens: 200000, input_cost_per_token: '0.000015', max_parallel: 2 },
+        'claude-sonnet-4': { provider: 'claude-code', api_mode: 'chat', max_input_tokens: 200000, input_cost_per_token: '0.000003', max_parallel: 4 },
+        'claude-3-5-sonnet': { provider: 'claude-code', api_mode: 'chat', max_input_tokens: 200000, input_cost_per_token: '0.000003', max_parallel: 4 },
+        'claude-haiku-4-5': { provider: 'claude-code', api_mode: 'chat', max_input_tokens: 200000, input_cost_per_token: '0.000001', max_parallel: 8 },
+        'gpt-4.1': { provider: 'codex', api_mode: 'responses', max_input_tokens: 128000, input_cost_per_token: '0.000002', max_parallel: 6 },
+        'deepseek-reasoner': { provider: 'deepseek', api_mode: 'chat', max_input_tokens: 128000, input_cost_per_token: '0.00000055', max_parallel: 4 },
+        'small_model': { provider: 'tier alias', resolvesTo: 'claude-haiku-4-5', api_mode: 'chat', max_input_tokens: 200000, input_cost_per_token: '0.000001', max_parallel: 8, tier: true },
+        'medium_model': { provider: 'tier alias', resolvesTo: 'claude-sonnet-4', api_mode: 'chat', max_input_tokens: 200000, input_cost_per_token: '0.000003', max_parallel: 4, tier: true },
+        'large_model': { provider: 'tier alias', resolvesTo: 'claude-opus-4', api_mode: 'chat', max_input_tokens: 200000, input_cost_per_token: '0.000015', max_parallel: 2, tier: true },
+      };
+      const INIT = [
+        { name: 'orchestrator', model: 'claude-opus-4', summary_model: 'small_model', fallback_model: 'gpt-4.1', thinking: 'xhigh', permission_mode: 'supervised', stall_timeout: 180, scope: 'workspace', purpose: 'Coordinates task runs and delegates to specialist roles', tools: ['read_file', 'haet_read', 'todo', 'delegate'], mcp_servers: ['code_intelligence'], delegates_to: ['architect', 'coding-agent', 'codebase-analyst', 'verifier', 'tester', 'ui-verifier'], dirty: false },
+        { name: 'architect', model: 'large_model', summary_model: 'small_model', fallback_model: 'claude-sonnet-4', thinking: 'high', permission_mode: 'restricted', stall_timeout: 180, scope: 'default', purpose: 'Designs interfaces, module boundaries, and migration plans', tools: ['read_file', 'haet_read', 'todo'], mcp_servers: ['code_intelligence'], delegates_to: ['codebase-analyst'], dirty: false },
+        { name: 'coding-agent', model: 'claude-sonnet-4', summary_model: 'small_model', fallback_model: 'gpt-4.1', thinking: 'high', permission_mode: 'supervised', stall_timeout: 120, scope: 'workspace', purpose: 'Implements code changes, runs tests, and fixes build failures', tools: ['read_file', 'haet_read', 'write_file', 'haet_edit', 'terminal', 'todo'], mcp_servers: ['code_intelligence'], delegates_to: [], dirty: true },
+        { name: 'codebase-analyst', model: 'gpt-4.1', summary_model: 'small_model', fallback_model: 'claude-sonnet-4', thinking: 'medium', permission_mode: 'restricted', stall_timeout: 120, scope: 'global', purpose: 'Maps call graphs, traces defects, and reads repository state', tools: ['read_file', 'haet_read', 'search_files'], mcp_servers: ['code_intelligence'], delegates_to: [], dirty: false },
+        { name: 'verifier', model: 'deepseek-reasoner', summary_model: 'small_model', fallback_model: 'claude-sonnet-4', thinking: 'high', permission_mode: 'restricted', stall_timeout: 150, scope: 'workspace', purpose: 'Checks implementation diffs against specs and runs proof suites', tools: ['read_file', 'haet_read', 'terminal'], mcp_servers: ['code_intelligence'], delegates_to: [], dirty: false },
+        { name: 'tester', model: 'medium_model', summary_model: 'small_model', fallback_model: 'gpt-4.1', thinking: 'default', permission_mode: 'supervised', stall_timeout: 120, scope: 'default', purpose: 'Writes and executes unit and integration test suites', tools: ['read_file', 'write_file', 'haet_edit', 'terminal'], mcp_servers: [], delegates_to: [], dirty: false },
+        { name: 'ui-verifier', model: 'claude-sonnet-4', summary_model: 'small_model', fallback_model: 'gpt-4.1', thinking: 'medium', permission_mode: 'restricted', stall_timeout: 150, scope: 'global', purpose: 'Drives built UI surfaces and inspects layout and contrast', tools: ['read_file', 'terminal'], mcp_servers: [], delegates_to: [], dirty: false },
+        { name: 'requirements-engineer', model: 'medium_model', summary_model: 'small_model', fallback_model: 'gpt-4.1', thinking: 'default', permission_mode: 'restricted', stall_timeout: 120, scope: 'default', purpose: 'Decomposes requirements, traces impact, and validates coverage', tools: ['read_file', 'haet_read', 'todo'], mcp_servers: ['code_intelligence'], delegates_to: [], dirty: false },
+        { name: 'intent-classifier', model: 'claude-haiku-4-5', summary_model: 'small_model', fallback_model: 'gpt-4.1', thinking: 'off', permission_mode: 'restricted', stall_timeout: 60, scope: 'default', purpose: 'Classifies incoming requests before orchestrator dispatch', tools: ['read_file'], mcp_servers: [], delegates_to: [], dirty: false },
+        { name: 'release-auditor', model: 'large_model', summary_model: 'small_model', fallback_model: 'claude-sonnet-4', thinking: 'high', permission_mode: 'restricted', stall_timeout: 180, scope: 'global', purpose: 'Audits release manifests, signatures, and proof records', tools: ['read_file', 'haet_read', 'terminal'], mcp_servers: [], delegates_to: [], dirty: false },
+      ];
+      let personas = INIT.map((p) => ({ ...p })), selected = 'coding-agent', query = '', filterMode = 'all', scope = 'workspace', dirtyCount = 1, popField = null, popTrigger = null;
+      const $ = (id) => document.getElementById(id);
+      const listEl = $('persona-list'), filterInput = $('persona-filter'), statusEl = $('commit-status');
+      const discardBtn = $('btn-discard'), saveBtn = $('btn-save'), popover = $('model-popover');
+      const popInput = $('model-popover-input'), popList = $('model-popover-list'), popCount = $('model-popover-count');
+      const cur = () => personas.find((p) => p.name === selected) || personas[0];
+      const clearDemo = () => document.querySelectorAll('.combo-trigger.is-focused').forEach((el) => el.classList.remove('is-focused'));
+      const fmtSub = (m) => { const e = M[m]; return !e ? '' : e.tier ? `→ ${e.resolvesTo}` : `${e.provider} · ${e.api_mode}`; };
+
+      function syncCommit() {
+        statusEl.textContent = dirtyCount > 0 ? (dirtyCount === 1 ? '1 unsaved change' : `${dirtyCount} unsaved changes`) : 'All changes saved';
+        statusEl.classList.toggle('is-dirty', dirtyCount > 0);
+        discardBtn.disabled = dirtyCount === 0; saveBtn.disabled = dirtyCount === 0;
+      }
+      function markDirty(p) { p.scope = scope; if (!p.dirty) { p.dirty = true; dirtyCount += 1; } syncCommit(); }
+
+      function renderList() {
+        const q = query.trim().toLowerCase();
+        const rows = personas.filter((p) => (filterMode === 'all' || p.scope !== 'default') && (!q || p.name.includes(q) || p.model.includes(q) || p.purpose.toLowerCase().includes(q) || p.tools.some((t) => t.includes(q))));
+        $('overridden-count').textContent = String(personas.filter((p) => p.scope !== 'default').length);
+        listEl.innerHTML = '';
+        if (!rows.length) {
+          listEl.innerHTML = `<div class="list-empty"><p class="list-empty__title">No personas match “${query.replace(/</g, '&lt;')}”</p><p class="list-empty__hint">Filter matches persona names, assigned models, and granted tools.</p><button type="button" class="btn-text" id="btn-clear-filter">Clear filter</button></div>`;
+          $('btn-clear-filter').addEventListener('click', () => { query = ''; filterInput.value = ''; filterMode = 'all'; document.querySelectorAll('.filter-link').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === 'all'))); renderList(); filterInput.focus(); });
+          return;
+        }
+        for (const p of rows) {
+          const isTier = Boolean(M[p.model]?.tier), meta = [];
+          if (p.thinking !== 'default') meta.push(`<span>${p.thinking}</span>`);
+          if (p.scope === 'workspace') meta.push('<span class="persona-row__scope--workspace">workspace</span>');
+          else if (p.scope === 'global') meta.push('<span class="persona-row__scope--global">global</span>');
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'persona-row'; b.setAttribute('role', 'option'); b.setAttribute('aria-selected', String(p.name === selected)); b.dataset.persona = p.name;
+          b.innerHTML = `<div class="persona-row__line"><span class="persona-row__name-wrap"><span class="persona-row__name">${p.name}</span>${p.dirty ? '<span class="persona-row__dirty-dot" title="Unsaved change"></span>' : ''}</span><span class="persona-row__model ${isTier ? 'persona-row__model--inherited' : ''}">${isTier ? '↳ ' : ''}${p.model}</span></div><div class="persona-row__line"><span class="persona-row__purpose">${p.purpose}</span>${meta.length ? `<span class="persona-row__meta">${meta.join('<span aria-hidden="true">·</span>')}</span>` : ''}</div>`;
+          b.addEventListener('click', () => { selected = p.name; clearDemo(); renderList(); renderDetail(); });
+          listEl.appendChild(b);
+        }
+      }
+
+      function renderDetail() {
+        const p = cur(); if (!p) return;
+        const mi = M[p.model] || M['claude-sonnet-4'], r = mi.tier ? M[mi.resolvesTo] : mi;
+        $('detail-name').textContent = p.name; $('detail-purpose').textContent = p.purpose;
+        const o = $('detail-origin');
+        o.className = 'detail-origin' + (p.scope === 'workspace' ? ' detail-origin--workspace' : p.scope === 'global' ? ' detail-origin--global' : '');
+        o.textContent = p.scope === 'workspace' ? 'Workspace override' : p.scope === 'global' ? 'Global override' : 'Inherited default';
+        $('btn-reset-persona').style.visibility = p.scope === 'default' ? 'hidden' : 'visible';
+        $('val-model').textContent = p.model; $('sub-model').textContent = mi.tier ? `→ ${mi.resolvesTo}` : mi.provider;
+        const om = $('origin-model'); om.className = 'field-origin' + (p.dirty ? ' field-origin--dirty' : p.scope === 'workspace' ? ' field-origin--workspace' : ''); om.textContent = p.dirty ? `${p.scope} · modified` : p.scope === 'default' ? '' : p.scope;
+        $('model-specs').innerHTML = `<span>api_mode: ${r.api_mode}</span><span class="model-specs__sep" aria-hidden="true">·</span><span>max_input_tokens: ${r.max_input_tokens.toLocaleString('en-US')}</span><span class="model-specs__sep" aria-hidden="true">·</span><span>input_cost_per_token: ${r.input_cost_per_token}</span><span class="model-specs__sep" aria-hidden="true">·</span><span>max_parallel: ${r.max_parallel}</span>`;
+        $('val-summary-model').textContent = p.summary_model; $('sub-summary-model').textContent = fmtSub(p.summary_model);
+        $('val-fallback-model').textContent = p.fallback_model; $('sub-fallback-model').textContent = fmtSub(p.fallback_model);
+        const fb = $('origin-fallback-model'); fb.className = 'field-origin' + (p.scope === 'workspace' ? ' field-origin--workspace' : ''); fb.textContent = p.scope === 'workspace' ? 'workspace' : '';
+        document.querySelectorAll('#thinking-radios .seg-group__btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.thinking === p.thinking)));
+        $('thinking-hint').textContent = p.thinking === 'default' ? `Inherits reasoning_effort from ${p.model}.` : p.thinking === 'off' ? `Omits reasoning_effort when calling ${r.provider}.` : `Sends reasoning_effort: ${p.thinking} to ${r.provider}.`;
+        document.querySelectorAll('#permission-radios .seg-group__btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.perm === p.permission_mode)));
+        $('field-stall-timeout').value = String(p.stall_timeout);
+        $('val-tools').innerHTML = p.tools.map((t) => `<span>${t}</span>`).join('<span class="cap-list__sep" aria-hidden="true">·</span>');
+        $('count-tools').textContent = `${p.tools.length} granted`;
+        $('val-mcp').innerHTML = p.mcp_servers.length ? p.mcp_servers.map((s) => `<strong>${s}</strong>`).join('<span class="cap-list__sep" aria-hidden="true">·</span>') : '<span>None attached</span>';
+        $('origin-mcp').textContent = p.mcp_servers.length ? (p.scope === 'default' ? 'inherited' : p.scope) : '';
+        $('val-delegates').innerHTML = p.delegates_to.length
+          ? `<div class="cap-line"><p class="cap-list">${p.delegates_to.map((d) => `<span>${d}</span>`).join('<span class="cap-list__sep" aria-hidden="true">·</span>')}</p><span class="cap-meta tabular">${p.delegates_to.length} roles</span></div>`
+          : `<div class="inline-empty"><div class="inline-empty__copy"><span class="inline-empty__lead">None — runs as a leaf role.</span><span class="inline-empty__hint">Child delegation is disabled for ${p.name}.</span></div><button type="button" class="btn-text">Allow child roles</button></div>`;
+      }
+
+      function renderPop(q) {
+        const lq = q.trim().toLowerCase(), p = cur(), c = p ? p[popField] : '';
+        const list = Object.entries(M).filter(([n, i]) => !lq || n.toLowerCase().includes(lq) || i.provider.toLowerCase().includes(lq));
+        popCount.textContent = `${list.length} ${list.length === 1 ? 'entry' : 'entries'}`; popList.innerHTML = '';
+        for (const [label, items] of [['Model entries', list.filter(([, i]) => !i.tier)], ['Tier aliases', list.filter(([, i]) => i.tier)]]) {
+          if (!items.length) continue;
+          const g = document.createElement('div'); g.className = 'model-popover__group'; g.textContent = label; popList.appendChild(g);
+          for (const [name, info] of items) {
+            const o = document.createElement('button');
+            o.type = 'button'; o.className = 'model-popover__opt'; o.setAttribute('role', 'option'); o.setAttribute('aria-selected', String(name === c));
+            o.innerHTML = `<span class="model-popover__id">${name}</span><span class="model-popover__specs"><span>${info.tier ? `→ ${info.resolvesTo}` : `${info.provider} · ${info.api_mode}`}</span><span>${info.max_input_tokens.toLocaleString('en-US')}</span></span>`;
+            o.addEventListener('click', () => { if (p && popField) { p[popField] = name; markDirty(p); renderList(); renderDetail(); } closePop(); });
+            popList.appendChild(o);
+          }
+        }
+      }
+      function closePop() { if (!popover.classList.contains('is-open')) return; popover.classList.remove('is-open'); if (popTrigger) { popTrigger.setAttribute('aria-expanded', 'false'); popTrigger.focus(); } popField = null; popTrigger = null; }
+
+      document.querySelectorAll('.combo-trigger').forEach((btn) => btn.addEventListener('click', () => {
+        if (popover.classList.contains('is-open') && popTrigger === btn) return closePop();
+        clearDemo(); popField = btn.dataset.field; popTrigger = btn;
+        const r = btn.getBoundingClientRect();
+        popover.style.left = `${Math.min(r.left, 988)}px`; popover.style.top = `${r.bottom + 6}px`;
+        popover.classList.add('is-open'); btn.setAttribute('aria-expanded', 'true'); popInput.value = ''; renderPop(''); popInput.focus();
+      }));
+      popInput.addEventListener('input', (e) => renderPop(e.target.value));
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
+      document.addEventListener('click', (e) => { if (popover.classList.contains('is-open') && !popover.contains(e.target) && popTrigger && !popTrigger.contains(e.target)) closePop(); });
+      filterInput.addEventListener('input', (e) => { query = e.target.value; renderList(); });
+      document.querySelectorAll('.filter-link').forEach((b) => b.addEventListener('click', () => { filterMode = b.dataset.filter; document.querySelectorAll('.filter-link').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); renderList(); }));
+      document.querySelectorAll('#scope-radios .seg-group__btn').forEach((b) => b.addEventListener('click', () => { scope = b.dataset.scope; document.querySelectorAll('#scope-radios .seg-group__btn').forEach((x) => x.setAttribute('aria-checked', String(x === b))); }));
+      document.querySelectorAll('#thinking-radios .seg-group__btn').forEach((b) => b.addEventListener('click', () => { const p = cur(); p.thinking = b.dataset.thinking; clearDemo(); markDirty(p); renderList(); renderDetail(); }));
+      document.querySelectorAll('#permission-radios .seg-group__btn').forEach((b) => b.addEventListener('click', () => { const p = cur(); p.permission_mode = b.dataset.perm; clearDemo(); markDirty(p); renderList(); renderDetail(); }));
+      $('field-stall-timeout').addEventListener('change', (e) => { const p = cur(); const v = Number(e.target.value); if (v >= 1) { p.stall_timeout = v; markDirty(p); renderList(); } });
+      saveBtn.addEventListener('click', () => { personas.forEach((p) => { p.dirty = false; }); dirtyCount = 0; syncCommit(); renderList(); renderDetail(); });
+      discardBtn.addEventListener('click', () => { personas = INIT.map((p) => ({ ...p, dirty: false })); dirtyCount = 0; syncCommit(); renderList(); renderDetail(); });
+      listEl.addEventListener('keydown', (e) => {
+        const rows = Array.from(listEl.querySelectorAll('.persona-row')), i = rows.findIndex((r) => r.dataset.persona === selected);
+        const n = e.key === 'ArrowDown' ? Math.min(rows.length - 1, i + 1) : e.key === 'ArrowUp' ? Math.max(0, i - 1) : e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : -1;
+        if (n < 0) return;
+        e.preventDefault(); selected = rows[n].dataset.persona; clearDemo(); renderList(); renderDetail();
+        listEl.querySelector(`.persona-row[data-persona="${selected}"]`)?.focus();
+      });
+      renderList(); syncCommit();
+    })();
+  </script>
+</body>
+</html>

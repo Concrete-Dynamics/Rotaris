@@ -22,6 +22,23 @@ Part 7 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
   > written keys also include `runtime.child_timeout`, in seconds, from the per-agent timeout control, and (revision 2)
   > `runtime.improvement_collector_timeout`, in seconds, from the improvement analysis timeout control; the runtime keys are
   > a closed list, and a save naming any other is refused.
+  >
+  > **Narrowed by [`PD-CONFIG-015`](../../product/directives/pd-config-015.md#pd-config-015), 2026-12-12.** Workspace-scoped role edits also include `personas.<role>.permission_mode`, `read_only` and `can_publish_artifacts` (set, cleared or unset sparsely). Disjoint from `PD-WORKSPACE-002` and `PD-CONFIG-003`.
+  > **Narrowed by [`PD-SESSION-006`](../../product/directives/pd-session-006.md#pd-session-006), 2026-12-12.** The desktop
+  > save additionally writes `checkpoints.enabled`, `checkpoints.max_per_session`, `checkpoints.include_untracked`,
+  > `worktree_storage_subpath`, `runtime.event_retention_per_session`, and `runtime.session_log_level` through
+  > `DesktopSave.store` (per scope, disjoint from `PD-WORKSPACE-002` and `PD-CONFIG-003`). Everything outside all three
+  > narrowings still governs.
+  > **Extended by [`PD-CONFIG-016`](../../product/directives/pd-config-016.md#pd-config-016), 2026-12-12.** The written keys also
+  > include `personas.<role>.delegates_to` and `personas.<role>.tools` — each written WHOLE, because a capability list is
+  > replaced wholesale (REQ-CONFIG-101) — from the Delegation matrix: `tools` from a leaf row's checkbox and
+  > `delegates_to` from the inspector's one edge control. This still governs in full.
+  > **Extended by [`PD-CONFIG-017`](../../product/directives/pd-config-017.md#pd-config-017), 2026-12-12.** The written keys also
+  > include `personas.<role>.system_prompt`, `personas.<role>.system_prompt_file` and `personas.<role>.model_family_variants`
+  > (`REQ-CONFIG-100`) from Settings › Instructions' stage 1 — the first two sparse (a stated value writes the key, an emptied
+  > one removes it) and the map written WHOLE, because a map a configuration replaces wholesale would otherwise state a set
+  > neither the file nor the screen meant. This still governs in full.
+
 - **REQ-CONFIG-257** — A pre-existing non-mapping value at any of the sections the desktop save writes into is **silently replaced with a fresh mapping** rather than raising.
 - **REQ-CONFIG-258** — Skill maps are written **sparsely**: only skills whose load mode differs from `name-only` land in the load-override map, and only skills whose invocation mode differs from `default` land in the invocation-override map. Skill names are normalized on write. `name-only` and `default` are the implicit baselines that are never persisted — **except where a lower layer states a policy for that skill**, in which case the baseline is written out explicitly so that the choice the user made in the higher scope is what the merge produces. Omitting it there would silently leave the lower layer's override winning and make returning one skill to the baseline impossible from the screen (REQ-CONFIG-169).
   > **Extended by [`PD-WORKSPACE-002`](../../product/directives/pd-workspace-002.md#pd-workspace-002), 2026-09-21.** The same
@@ -29,8 +46,14 @@ Part 7 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
   > an `on` that returns a file to its baseline removes that file's key — except where a lower layer states a
   > policy for that file, in which case the baseline is written explicitly.
 - **REQ-CONFIG-259** — Role edits carry a per-field scope of `workspace` or `global`. The desktop save always writes the workspace file, and **additionally** writes the global `agents.yaml` when any role value or unset is scoped global. The global file is likewise refused when it is not a mapping, with an error that identifies it as the global file. After writing, the configuration is reloaded, pending unsets are cleared, and change notifications are emitted.
+  > **Narrowed by [`PD-SESSION-006`](../../product/directives/pd-session-006.md#pd-session-006), 2026-12-12.** The desktop
+  > save also writes the global `agents.yaml` under the same mapping refusal, validation-before-write, and reload rules
+  > when `DesktopSave.store.global` carries any session-store field edit or unset.
 - **REQ-CONFIG-260** — A save is validated before any file is touched. Where the schema rejects any of the six confinement/egress values, nothing is written and the user is shown a single sentence carrying the first complaint, with framework prefixes and multi-line detail stripped out. A rejected save leaves the workspace file exactly as it was and still loadable (REQ-CONFIG-458).
 - **REQ-CONFIG-463** — **Default write scope.** Where an editing surface writes configuration and the user has not chosen a scope, it writes the **workspace** scope. This holds for the desktop save (REQ-CONFIG-256), the startup model-preference path (REQ-CONFIG-248) and the scoped per-field write path (REQ-CONFIG-441). Only three things are written user-wide without asking, each because it describes the machine or the account rather than the project: desktop preferences (REQ-CONFIG-405), provider credentials and the provider catalog including endpoints added from the Models category (REQ-CONFIG-329), and theme and reduced motion (REQ-CONFIG-406). A surface that offers a scope choice — the role edit scope (REQ-CONFIG-259) and the tool-server secrets surface (REQ-MCP-110) — opens on `workspace` and writes global only when global is chosen.
+  > **Extended by [`PD-SESSION-006`](../../product/directives/pd-session-006.md#pd-session-006), 2026-12-12.** Everything
+  > above governs in full. Settings › Session store offers the same `workspace` / `global` scope choice, opens on
+  > `workspace`, and writes global only when global is chosen.
 
 ### When a change takes effect
 

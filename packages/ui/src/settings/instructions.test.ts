@@ -34,16 +34,21 @@ const draw = (s: ConfigSnapshot | null, pending?: Record<string, 'on' | 'off'>) 
 describe('the Instructions category (PD-WORKSPACE-002)', () => {
   it('lists every present file with its source and absolute path, each row carrying a switch', () => {
     const html = draw(snapshot());
+    expect(html).toContain('<th>Name</th><th>Source</th><th>Path</th><th class="settings__col-toggle">Enabled</th>');
     expect(html).toContain('data-id="workspace:AGENTS.md"');
     expect(html).toContain('data-id="global:CLAUDE.md"');
     expect(html).toContain('C:/cfg/CLAUDE.md');
     expect((html.match(/data-testid="instruction-toggle"/g) ?? []).length).toBe(2);
+    expect(html).toContain('data-testid="instructions-count"');
+    expect(html).toContain('active');
+    expect(html).toContain('instructions.overrides');
   });
 
   it('a switch shows the per-file policy, and a pending choice wins over the saved one', () => {
     const off = draw(snapshot({ instructionsPolicy: { overrides: { 'global:CLAUDE.md': 'off' } } }));
     expect(off).toContain('data-id="global:CLAUDE.md" data-on="false"');
     expect(off).toContain('data-id="workspace:AGENTS.md" data-on="true"');
+    expect(off).toContain('<span class="mono">1</span> of <span class="mono">2</span> off');
     const pending = draw(snapshot(), { 'workspace:AGENTS.md': 'off' });
     expect(pending).toContain('data-id="workspace:AGENTS.md" data-on="false"');
   });

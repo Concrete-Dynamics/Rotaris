@@ -52,6 +52,7 @@ export const INBOUND_FAMILY_LEDGER = {
   notice: withheld('REQ-MCP-123', DESKTOP_ONLY),
   onboarding: withheld('REQ-MCP-123', DESKTOP_ONLY),
   projectInit: withheld('REQ-MCP-123', DESKTOP_ONLY),
+  // PD-SHELL-020 (R-147), evaluated: `update.about` and `diagnostics.capture` stay desktop-only (`withheld`, REQ-MCP-123).
   update: withheld('REQ-MCP-123', DESKTOP_ONLY),
   diagnostics: withheld('REQ-MCP-123', DESKTOP_ONLY),
   confinement: withheld('REQ-MCP-124', 'the sandbox is the open desktop session’s, and a caller neither sets nor inspects it'),
@@ -64,7 +65,9 @@ export const INBOUND_FAMILY_LEDGER = {
   checkpoints: withheld('REQ-MCP-130', NO_CAPABILITY),
   terminal: withheld('REQ-MCP-130', NO_CAPABILITY),
   // PD-WORKSPACE-012 (R-140), evaluated: a run the surface started holds `switch_workspace` like any run, and the person at the desktop approves each call; the caller names no folder.
+  // PD-SESSION-006 (R-149), evaluated: `workspace.storeStatus` stays desktop-only (`withheld`, REQ-MCP-124).
   workspace: withheld('REQ-MCP-124', 'the workspace is the open one, and a caller cannot choose, back up or restore one'),
+  // PD-CONFIG-015 (R-148), evaluated: no command family is added; per-role permission edits travel through the existing desktop `config.save` command, which stays withheld (REQ-MCP-124).
   config: withheld('REQ-MCP-124', 'configuration decides a run’s permissions and models, which a caller never sets'),
   hooks: withheld('REQ-MCP-124', 'a hook decision changes what a run may execute'),
   playbooks: withheld('REQ-MCP-123', DESKTOP_ONLY),
@@ -78,6 +81,7 @@ export const INBOUND_FAMILY_LEDGER = {
   reauth: withheld('REQ-MCP-130', NO_CAPABILITY),
   authRecovery: withheld('REQ-MCP-130', NO_CAPABILITY),
   dictation: withheld('REQ-MCP-130', NO_CAPABILITY),
+  // PD-WORKSPACE-013 (R-152), evaluated: no command is added; the raster's one row action presses the existing `mcp.setup`, which this row already withholds.
   mcp: withheld('REQ-MCP-130', NO_CAPABILITY),
   // PD-ORCH-024 clause 7: the chat's two commands are its two tools, `projectChat.post` and `projectChat.read`.
   projectChat: { disposition: 'served', via: 'rotaris_project_chat_post' },

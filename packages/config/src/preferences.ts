@@ -1,9 +1,10 @@
-import type { CONFIG_ORIGINS } from '@rotaris/contracts';
-import { isPlainMap, type PlainMap } from './merge.js';
+import type { CONFIG_ORIGINS, PermissionPreset } from '@rotaris/contracts';
+import { canonicaliseRoles, isPlainMap, type PlainMap } from './merge.js';
 import { MODEL_SLOTS, PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX, thinkingKeyOf, type ModelSlot } from './keys.js';
 import type { LoadedConfiguration } from './load.js';
 import { BUILT_IN_ROLE_TIERS } from './defaults.js';
 import { syntheticOriginOf } from './slots.js';
+import { permissionModeFallbackOf } from './sections/personas.js';
 
 /**
  * What an editor reads back (REQ-CONFIG-253..255): a slot from the RAW file first — a raw string naming
@@ -88,6 +89,29 @@ export interface RolePreference {
   /** REQ-CONFIG-071: the tier the role referenced before substitution, if any. */
   readonly tier: string | null;
   readonly tools: readonly string[];
+  /** PD-CONFIG-015: per-role permission posture and origins for Settings › Permissions. */
+  readonly permissionMode: PermissionPreset | null;
+  readonly permissionModeOrigin: Origin;
+  readonly permissionModeFallback: string | null;
+  readonly readOnly: boolean;
+  readonly readOnlyOrigin: Origin;
+  readonly canPublishArtifacts: boolean;
+  readonly canPublishArtifactsOrigin: Origin;
+  /** PD-CONFIG-015/PD-CONFIG-016 (REQ-CONFIG-103): the per-child narrowing, null when neither file states one. */
+  readonly toolRestrictions: Readonly<Record<string, readonly string[]>> | null;
+  readonly toolRestrictionsOrigin: Origin;
+  readonly purpose: string | null;
+  /** PD-CONFIG-016: the role's `delegates_to` as the files state it; empty narrows nothing (OQ-229). */
+  readonly delegatesTo: readonly string[];
+  /** PD-CONFIG-016 (REQ-CONFIG-104/106/109): the posture stated beside the role, for the Delegation matrix's inspector. */
+  readonly coordinatorOnly: boolean;
+  /** PD-CONFIG-017 (REQ-CONFIG-100): the role's inline `system_prompt` as the files resolve it, null when none states one. */
+  readonly systemPrompt: string | null;
+  /** PD-CONFIG-017 (REQ-CONFIG-100): the role's `system_prompt_file` as a PATH VALUE, null when no file states one. */
+  readonly systemPromptFile: string | null;
+  /** PD-CONFIG-017 (REQ-CONFIG-100): the role's `model_family_variants` map, null when no file states one. */
+  readonly modelFamilyVariants: Readonly<Record<string, string>> | null;
+
 }
 
 function rawRoleField(raw: PlainMap | null, role: string, field: string): string | null | undefined {
@@ -99,9 +123,21 @@ function rawRoleField(raw: PlainMap | null, role: string, field: string): string
   return typeof v === 'string' ? v : null;
 }
 
+function hasRoleField(raw: PlainMap | null, role: string, field: string): boolean {
+  const personas = raw?.['personas'];
+  if (!isPlainMap(personas)) return false;
+  const entry = personas[role];
+  return isPlainMap(entry) && Object.prototype.hasOwnProperty.call(entry, field);
+}
+
+function originOfRoleField(ws: PlainMap | null, g: PlainMap | null, role: string, field: string): Origin {
+  return hasRoleField(ws, role, field) ? 'workspace' : hasRoleField(g, role, field) ? 'global' : 'default';
+}
+
 export function rolePreferences(config: LoadedConfiguration): readonly RolePreference[] {
-  const ws = config.raw.workspace.agents;
-  const g = config.raw.global.agents;
+  const ws = config.raw.workspace.agents ? canonicaliseRoles(config.raw.workspace.agents) : null;
+  const g = config.raw.global.agents ? canonicaliseRoles(config.raw.global.agents) : null;
+  const mergedPersonas = isPlainMap(config.merged['personas']) ? config.merged['personas'] : null;
   return Object.entries(config.personas).map(([role, persona]) => {
     const wsModel = rawRoleField(ws, role, 'model');
     const gModel = wsModel === undefined ? rawRoleField(g, role, 'model') : undefined;
@@ -110,6 +146,7 @@ export function rolePreferences(config: LoadedConfiguration): readonly RolePrefe
     // REQ-CONFIG-255: the role-level synthetic unwrapped to the key it was copied from, as the slot read-back does.
     const effective = persona.model.startsWith(PERSONA_SYNTHETIC_PREFIX) ? syntheticOriginOf(persona.model, config.syntheticOrigins) : persona.model;
     const builtIn = (BUILT_IN_ROLE_TIERS as Readonly<Record<string, string>>)[role] ?? null;
+    const mergedEntry = mergedPersonas && isPlainMap(mergedPersonas[role]) ? mergedPersonas[role] : null;
     return {
       role,
       rawModel: wsModel !== undefined ? wsModel : gModel !== undefined ? gModel : null,
@@ -121,6 +158,22 @@ export function rolePreferences(config: LoadedConfiguration): readonly RolePrefe
       thinkingOrigin: wsThinking !== undefined ? 'workspace' : gThinking !== undefined ? 'global' : 'default',
       tier: config.resolvedPersonaModelTiers[role] ?? null,
       tools: persona.tools,
+      permissionMode: persona.permission_mode,
+      permissionModeOrigin: originOfRoleField(ws, g, role, 'permission_mode'),
+      permissionModeFallback: permissionModeFallbackOf(mergedEntry?.['permission_mode']),
+      readOnly: persona.read_only,
+      readOnlyOrigin: originOfRoleField(ws, g, role, 'read_only'),
+      canPublishArtifacts: persona.can_publish_artifacts,
+      canPublishArtifactsOrigin: originOfRoleField(ws, g, role, 'can_publish_artifacts'),
+      toolRestrictions: persona.tool_restrictions,
+      toolRestrictionsOrigin: originOfRoleField(ws, g, role, 'tool_restrictions'),
+      purpose: persona.purpose,
+      delegatesTo: persona.delegates_to,
+      coordinatorOnly: persona.coordinator_only,
+      systemPrompt: persona.system_prompt,
+      systemPromptFile: persona.system_prompt_file,
+      modelFamilyVariants: persona.model_family_variants,
+
     };
   });
 }

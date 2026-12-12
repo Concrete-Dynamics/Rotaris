@@ -4,6 +4,7 @@ import type { ConfigSnapshot, InboundExposure, McpHealth, McpListing, McpProvisi
 import { Button as DesignButton, Card as DesignCard, Input as DesignInput, Select as DesignSelect, Table as DesignTable } from '../design-system/index.js';
 import { Confirm } from './Confirm.js';
 import { Fatal } from './ConfigSettings.js';
+import { setUpActionLabel, stepElapsed } from './mcp-setup.js';
 import {
   deletedKeySentence, webSearchFileLine, webSearchHost, webSearchKeyApplies, webSearchOtherTransport, webSearchPreset, webSearchProbeBasis,
   webSearchProbeSentence, webSearchPressFailure, webSearchProviderOf, webSearchRowSetupVisible, webSearchSituation, webSearchStanza, webSearchStatus,
@@ -255,7 +256,7 @@ function SetupCard({ setup, onStart, onCancel }: { setup: McpSetupStatus | null;
         <div className="providers-card__actions">
           {running
             ? <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void onCancel(); }} data-action="setup-cancel">Cancel</DesignButton>
-            : <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={setup === null} onClick={() => { void start(); }} data-action="setup-start">{setup?.state === 'finished' ? 'Set up again' : 'Set up code intelligence for this workspace'}</DesignButton>}
+            : <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={setup === null} onClick={() => { void start(); }} data-action="setup-start">{setUpActionLabel(setup)}</DesignButton>}
         </div>
       </div>
       <p className="text-secondary settings__lede">Creates the bundled runtime's project for this workspace, indexes it and initialises its project memories — three steps, in order, each bounded; a workspace without code gets the project only. Runs in the background; you can cancel between steps or while a step is running.</p>
@@ -267,7 +268,7 @@ function SetupCard({ setup, onStart, onCancel }: { setup: McpSetupStatus | null;
             {setup.steps.map((s) => (
               <li key={s.id} data-setup-step={s.id} data-step-status={s.status}>
                 <span className="mcp__dot" data-state={s.status === 'running' ? 'checking' : s.status === 'succeeded' ? 'healthy' : s.status === 'failed' ? 'unreachable' : 'unknown'} aria-hidden="true" />
-                <span>{s.label}: </span><span data-step-text>{STEP_TEXT[s.status]}{s.elapsedMs !== null && s.status === 'succeeded' && s.elapsedMs > 0 ? ` (${(s.elapsedMs / 1000).toFixed(1)} s)` : ''}</span>
+                <span>{s.label}: </span><span data-step-text>{STEP_TEXT[s.status]}{stepElapsed(s) === '' ? '' : ` (${stepElapsed(s)})`}</span>
                 {s.detail ? <div className="text-tertiary settings__hint mono" data-step-detail>{s.detail}</div> : null}
               </li>
             ))}

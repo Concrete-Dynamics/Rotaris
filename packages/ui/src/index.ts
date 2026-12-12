@@ -30,6 +30,7 @@ export * from './auth-recovery.js';
 export * from './PlanGate.js';
 export * from './settings/config-state.js';
 export * from './settings/ConfigSettings.js';
+export * from './settings/PermissionsSettings.js';
 export * from './settings/DictationSettings.js';
 export * from './settings/Providers.js';
 export * from './settings/McpSettings.js';
@@ -52,14 +53,20 @@ export * from './agents.js';
 export * from './cancel-overlay.js';
 export * from './ContextRing.js';
 export * from './Inspector.js';
+export * from './DiffBlock.js';
+export * from './agent-changes.js';
 export * from './AgentTable.js';
 export * from './DelegationCards.js';
 export * from './PersonaWindow.js';
 export * from './markdown/index.js';
 export * from './library/index.js'; export * from './transcript/index.js';
 export * from './settings/DisplaySettings.js';
+export * from './settings/AppearanceSettings.js';
+export * from './pane-defaults.js';
+export * from './settings/appearance-figures.js';
 export * from './settings/Inventories.js';
 export * from './settings/About.js';
+export * from './settings/SessionStoreSettings.js';
 // Part AM
 export * from './terminal/index.js';
 // Part AK2
@@ -76,6 +83,7 @@ export * from './FirstRunSetup.js';
 export * from './ReauthPrompt.js'; // REQ-NOTIFY-071/078
 export { InPlaceSignIn, IN_PLACE_SIGN_IN_CANCEL, inPlaceSignInLabel, type InPlaceSignInHost } from './sign-in-prompt.js'; // REQ-NOTIFY-076
 export * from './settings/project-init.js';
+export * from './settings/InitGrid.js';
 export * from './settings/ProjectSettings.js';
 // REQ-SHELL-128..160: shared adopted-language primitives use explicit aliases
 // where the behavior-rich Shell component already owns the inventory name.
@@ -106,6 +114,6 @@ export {
   RENDER_FAILURE_WORDS,
 } from './design-system/index.js';
 export type { UiLayoutContract, UiLayoutRelation } from './design-system/index.js';
-export { dictationSaveProblem } from './settings/config-state.js';
+export { dictationSaveProblem, storeSaveProblem } from './settings/config-state.js';
 export { DictationControl, type DictationCapture, type DictationHost } from './DictationControl.js';
 export { captureRefusal, captureUnavailable, insertTranscript } from './dictation.js';

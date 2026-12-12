@@ -1,15 +1,25 @@
 import { useId, useState, type ReactNode } from 'react';
 import { LIBRARY_TABS } from '@rotaris/contracts';
+import { countNoun } from '@rotaris/kernel';
 import { useShellState } from '../shell-state.js';
-import { Button as DesignButton, Input as DesignInput, PageHeader as DesignPageHeader } from '../design-system/index.js';
+import {
+  Input as DesignInput,
+  PageHeader as DesignPageHeader,
+  Tabs as DesignTabs,
+  layoutContractAttributes,
+  type TabItem,
+  type UiLayoutContract,
+} from '../design-system/index.js';
 
 /**
- * REQ-SHELL-023's sixth primary view, and Part X's half of it: the page title, the one search field and the
- * three tabs. Structure from the specification — REQ-LIBRARY-102 (the view, its label, the deep link),
- * REQ-LIBRARY-103 (the title, the field's placeholder and accessible name, live filtering, the three tabs in
- * order, addressed by stable name, an unknown name ignored) and REQ-LIBRARY-104 (case-insensitive substring
- * matching, one query across all three tabs). Language from docs/design/system: page header, Tabs, Card; every
- * value a token.
+ * REQ-SHELL-023's fifth primary view (PD-SHELL-015), and Part X's half of it: the page title, the one search
+ * field and the three tabs. Structure from the specification — REQ-LIBRARY-102 (the view, its label, the deep
+ * link), REQ-LIBRARY-103 (the title, the field's placeholder and accessible name, live filtering, the three
+ * tabs in order, addressed by stable name, an unknown name ignored), REQ-LIBRARY-104 (case-insensitive
+ * substring matching, one query across all three tabs) and PD-LIBRARY-006 (exact mono match count beside each
+ * tab label while the query is non-empty, carried to assistive technology as accessible description rather than
+ * name). Language from docs/design/system (adopted 2026-11-14 ruled-section List/Rules view): page header with
+ * search icon, Tabs, ruled sections, dense rule tables; every value a token.
  *
  * The three tab BODIES arrive as nodes, and the query is the CALLER's state rather than this component's. That
  * is deliberate and it is what REQ-LIBRARY-105 asks for: "Updates MUST NOT disturb work in progress: text being
@@ -17,18 +27,28 @@ import { Button as DesignButton, Input as DesignInput, PageHeader as DesignPageH
  * sits above the refresh where nothing the refresh does can reach it. The field itself is still the Library's,
  * as REQ-LIBRARY-103 requires — it is drawn here and nowhere else, and the tabs never draw one of their own.
  *
- * This file is also the seam between the Library's parts: it owns the shell, `PromptsTab` is Part X's and
- * `ArtifactsTab` is Part Y's, each built against `LibraryTabProps`, and the Proposals tab will be a third built the
- * same way. NO tab appears in this file by name — that is what lets a tab be built and merged without touching it.
+ * This file is also the seam between the Library's parts: it owns the shell, `PromptsTab` is Part X's,
+ * `ArtifactsTab` is Part Y's, and `ProposalsTab` is the third, each built against `LibraryTabProps`.
  */
 export const LIBRARY_TITLE = 'Library';
 export const LIBRARY_SEARCH_PLACEHOLDER = 'Search prompts, artifacts, and proposals…';
 export const LIBRARY_SEARCH_NAME = 'Search Library';
 
+/** The Library shell stays contained in the primary view and never scrolls the window horizontally. */
+export const LIBRARY_LAYOUT: UiLayoutContract = {
+  id: 'library-view',
+  relations: [{ kind: 'containment', target: 'shell-primary-view' }, { kind: 'viewport-scroll', axis: 'x', expected: false }],
+};
+
 export type LibraryTab = (typeof LIBRARY_TABS)[number];
 
 /** REQ-LIBRARY-103's three labels, keyed by the stable names that requirement closes the set to. */
 export const LIBRARY_TAB_LABELS: Readonly<Record<LibraryTab, string>> = { prompts: 'Prompts', artifacts: 'Artifacts', proposals: 'Improvement proposals' };
+
+/** PD-LIBRARY-006: accessible description for a tab's exact match count while a search query applies. */
+export function libraryTabMatchDescription(count: number): string {
+  return countNoun(count, 'matching row');
+}
 
 /** REQ-LIBRARY-103: tabs are addressed by stable name; activating an unknown name is ignored. */
 export function isLibraryTab(name: string): name is LibraryTab {
@@ -54,12 +74,14 @@ export interface LibraryViewProps {
   /** The raw text in the field, held by the caller so no refresh can clear it (REQ-LIBRARY-105). */
   readonly query: string;
   readonly onQuery: (query: string) => void;
+  /** PD-LIBRARY-006: exact matching-row count per tab while `query` is non-empty; ignored when `query` is empty. */
+  readonly counts?: Readonly<Record<LibraryTab, number>> | undefined;
   readonly prompts: ReactNode;
   readonly artifacts: ReactNode;
   readonly proposals: ReactNode;
 }
 
-export function LibraryView({ query, onQuery, prompts, artifacts, proposals }: LibraryViewProps) {
+export function LibraryView({ query, onQuery, counts, prompts, artifacts, proposals }: LibraryViewProps) {
   const searchId = useId();
   const [chosen, setChosen] = useState<LibraryTab>('prompts');
   // A tab a notice action asked for (REQ-SHELL-115, REQ-LIBRARY-102) selects itself until the user picks another —
@@ -69,17 +91,30 @@ export function LibraryView({ query, onQuery, prompts, artifacts, proposals }: L
   const active: LibraryTab = wanted !== null && isLibraryTab(wanted) ? wanted : chosen;
   const choose = (tab: LibraryTab) => { take(); setChosen(tab); };
   const bodies: Readonly<Record<LibraryTab, ReactNode>> = { prompts, artifacts, proposals };
+  const showCounts = query !== '' && counts !== undefined;
+  const tabs: readonly TabItem[] = LIBRARY_TABS.map((tab) => ({
+    value: tab,
+    label: LIBRARY_TAB_LABELS[tab],
+    dataTab: tab,
+    testId: 'library-tab',
+    ...(showCounts ? {
+      count: counts[tab],
+      accessibleName: LIBRARY_TAB_LABELS[tab],
+      description: libraryTabMatchDescription(counts[tab]),
+    } : {}),
+  }));
 
   return (
-    <div className="library" data-testid="library" data-tab={active}>
+    <div className="library" data-testid="library" data-tab={active} {...layoutContractAttributes(LIBRARY_LAYOUT)}>
       <DesignPageHeader className="library__header page-header">
         <h1 className="display library__title">{LIBRARY_TITLE}</h1>
         <span className="library__spacer" />
         <div className="field library__search">
           <label className="visually-hidden" htmlFor={searchId}>{LIBRARY_SEARCH_NAME}</label>
+          <i className="ph ph-magnifying-glass library__search-icon" aria-hidden="true" />
           <DesignInput
             id={searchId}
-            className="input"
+            className="input library__search-input"
             type="search"
             aria-label={LIBRARY_SEARCH_NAME}
             placeholder={LIBRARY_SEARCH_PLACEHOLDER}
@@ -89,20 +124,13 @@ export function LibraryView({ query, onQuery, prompts, artifacts, proposals }: L
           />
         </div>
       </DesignPageHeader>
-      <div className="tabs library__tabs" role="tablist" aria-label="Library sections">
-        {LIBRARY_TABS.map((tab) => (
-          <DesignButton
-            key={tab}
-            type="button"
-            role="tab"
-            className={`tab${active === tab ? ' is-active' : ''}`}
-            aria-selected={active === tab}
-            data-tab={tab}
-            data-testid="library-tab"
-            onClick={() => choose(tab)}
-          >{LIBRARY_TAB_LABELS[tab]}</DesignButton>
-        ))}
-      </div>
+      <DesignTabs
+        className="library__tabs"
+        label="Library sections"
+        tabs={tabs}
+        value={active}
+        onChange={(next) => { if (isLibraryTab(next)) choose(next); }}
+      />
       <div className="library__body" data-testid="library-body">{bodies[active]}</div>
     </div>
   );

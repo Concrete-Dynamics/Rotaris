@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and sixty-seven.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and seventy-five.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -70,6 +70,10 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-CONFIG-012](directives/pd-config-012.md) | the Settings view is Setup and twelve pages in run order, and a page is a ledger: explanations behind a control, origin as a glyph, a setting found by name |
 | [PD-CONFIG-013](directives/pd-config-013.md) | the web search panel writes the provider it is pointed at: `mcp_servers.web_search.url`, that field alone |
 | [PD-CONFIG-014](directives/pd-config-014.md) | an agent changes Rotaris's own configuration through one `configure` tool: typed keys, the scoped per-field writer, authority keys always asked, the file tools closed to `.rotaris/` and `.git/` |
+| [PD-CONFIG-015](directives/pd-config-015.md) | the Permissions page presents the run posture and a roles-by-permissions matrix with inline per-role permission editing |
+| [PD-CONFIG-016](directives/pd-config-016.md) | Settings › Delegation draws the delegation graph as a matrix, sets a leaf role's `tools` and writes its `delegates_to` from its inspector |
+| [PD-CONFIG-017](directives/pd-config-017.md) | Settings › Instructions draws the prompt assembly as a six-stage flow and edits a role's `system_prompt`, its `system_prompt_file` path and its `model_family_variants` from stage 1 |
+
 
 ### EVENTS
 
@@ -128,6 +132,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-MONITOR-008](directives/pd-monitor-008.md) | Workspace compact mode's 1180 px is the view's own width, not the viewport's |
 | [PD-MONITOR-009](directives/pd-monitor-009.md) | the Overview is the one monitoring view: it holds the delegation graph, its run controls and the agent activity table, and the two delegation settings leave monitoring |
 | [PD-MONITOR-010](directives/pd-monitor-010.md) | the Overview's figures stand in one ruled band, and its regions are sections on the ground |
+| [PD-MONITOR-011](directives/pd-monitor-011.md) | the inspector names the changes its agent made, and draws them as a diff |
 
 ### NOTIFY
 
@@ -184,6 +189,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-SESSION-003](directives/pd-session-003.md) | an error-path tool record's arguments keep their shape, and what is never cut stays whole past 2,000 characters |
 | [PD-SESSION-004](directives/pd-session-004.md) | the session log holds at most 32 MiB as one file, its oldest lines dropped |
 | [PD-SESSION-005](directives/pd-session-005.md) | an unreadable restore target's lock records are reported as unreadable, not counted |
+| [PD-SESSION-006](directives/pd-session-006.md) | Settings › Session store is a rules ledger editing checkpoints, retention and worktree storage per scope beside read-only store status |
 
 ### SHELL
 
@@ -208,7 +214,9 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-SHELL-017](directives/pd-shell-017.md) | the Workspace is one header band and the transcript, between a Run panel and the inspector |
 | [PD-SHELL-018](directives/pd-shell-018.md) | the title bar carries the update's progress and its ready state; the banner can open a release page |
 | [PD-SHELL-019](directives/pd-shell-019.md) | "New session" opens no dialog; the next message starts the session |
-| [PD-SHELL-020](directives/pd-shell-020.md) | the sidebar, the Run panel and the inspector are widened by dragging their inner edge, and the width is remembered |
+| [PD-SHELL-020](directives/pd-shell-020.md) | the About page is a raster of six ruled regions, carries the Updates status and offers on-demand diagnostics capture |
+| [PD-SHELL-021](directives/pd-shell-021.md) | Appearance is a band of theme plates above four bands of reach, and its panel reset is real |
+| [PD-SHELL-022](directives/pd-shell-022.md) | the sidebar, the Run panel and the inspector are widened by dragging their inner edge, and the width is remembered |
 
 ### STARTUP
 
@@ -280,6 +288,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-WORKSPACE-010](directives/pd-workspace-010.md) | a first launch opens on a setup of three steps that ends in the first prompt |
 | [PD-WORKSPACE-011](directives/pd-workspace-011.md) | a launch with no folder opens on the product's own general workspace |
 | [PD-WORKSPACE-012](directives/pd-workspace-012.md) | the entry agent may ask for another folder as the workspace, and the user approves it |
+| [PD-WORKSPACE-013](directives/pd-workspace-013.md) | Initialization carries a readiness raster beside the card, with one action on the row this build can start again |
 
 ---
 <!--

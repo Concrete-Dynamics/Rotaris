@@ -1,4 +1,5 @@
 import { shell } from 'electron';
+import { EMPTY_STORE_STATUS } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
 import { millis } from '@rotaris/kernel';
 import { openFolder } from '../open-folder.js';
@@ -10,9 +11,9 @@ import { refusal, type CommandContext, type CommandHandlers } from './context.js
  * command surface over it.
  */
 export function workspaceCommands(
-  ctx: Pick<CommandContext, 'capturing' | 'chooseSave' | 'clocks' | 'establishFlow' | 'log' | 'mainWindows' | 'raiseNotice' | 'restoreFlow' | 'runHost' | 'services'>,
-): Pick<CommandHandlers, 'workspace.backup' | 'workspace.restore' | 'workspace.establishStore' | 'workspace.choose' | 'workspace.openFolder' | 'workspace.usage'> {
-  const { capturing, chooseSave, clocks, establishFlow, log, mainWindows, raiseNotice, restoreFlow, runHost, services } = ctx;
+  ctx: Pick<CommandContext, 'capturing' | 'chooseSave' | 'clocks' | 'establishFlow' | 'log' | 'mainWindows' | 'raiseNotice' | 'restoreFlow' | 'runHost' | 'services' | 'storeRefusal'>,
+): Pick<CommandHandlers, 'workspace.backup' | 'workspace.restore' | 'workspace.establishStore' | 'workspace.choose' | 'workspace.openFolder' | 'workspace.usage' | 'workspace.storeStatus'> {
+  const { capturing, chooseSave, clocks, establishFlow, log, mainWindows, raiseNotice, restoreFlow, runHost, services, storeRefusal } = ctx;
   return {
     /**
      * REQ-SHELL-040 / REQ-WORKSPACE-019: the strip's workspace-path link — the folder of the window that asked, in the OS
@@ -38,6 +39,41 @@ export function workspaceCommands(
       if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'No workspace is open' };
       const r = await runHost.request({ kind: 'workspace.usage', workspaceId: w.workspaceId }, millis(5_000));
       return r.kind === 'workspace.usage' ? { ok: true, value: { tokens: r.tokens, cost: r.cost } } : refusal(r, 'The workspace usage could not be read');
+    },
+    /** PD-SESSION-006 (R-149): read-only observed facts of the window's session store for Settings › Session store. */
+    'workspace.storeStatus': async (_req, { w, awaitWorkspace }) => {
+      await awaitWorkspace();
+      if (w.workspace === '(no workspace)') return { ok: true, value: EMPTY_STORE_STATUS };
+      const root = canonicalPath(w.workspace);
+      const refusalCode = storeRefusal?.(root)?.code;
+      const held: 'missing' | 'corrupt' | undefined = refusalCode === 'workspace.store-missing' ? 'missing' : refusalCode === 'workspace.store-corrupt' ? 'corrupt' : undefined;
+      const svc = services.get(root);
+      if (!svc) {
+        return {
+          ok: true,
+          value: {
+            ...EMPTY_STORE_STATUS,
+            workspaceId: w.workspaceId ?? null,
+            storeHealth: held ?? 'unopened',
+          },
+        };
+      }
+      const r = await svc.link.request({ kind: 'workspace.storeStatus', workspaceRoot: root }, millis(5_000));
+      if (r.kind !== 'workspace.storeStatus') return refusal(r, 'The session store status could not be read');
+      let activeRuns = 0;
+      if (w.workspaceId) {
+        const runs = await runHost.request({ kind: 'runs.active', workspaceId: w.workspaceId }, millis(5_000)).catch(() => null);
+        if (runs?.kind === 'runs.count') activeRuns = runs.count;
+      }
+      const storeHealth = held ?? r.status.storeHealth;
+      return {
+        ok: true,
+        value: {
+          ...r.status,
+          storeHealth,
+          activeRuns,
+        },
+      };
     },
     'workspace.backup': async (_req, { w }) => {
       // REQ-SESSION-201: the destination is a file the user chooses; nothing is written until then.

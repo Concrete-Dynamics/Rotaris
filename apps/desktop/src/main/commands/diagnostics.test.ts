@@ -102,3 +102,29 @@ describe('REQ-SHELL-163: the diagnostics card', () => {
     f.diagnostics.close(5);
   });
 });
+
+describe('PD-SHELL-020: on-demand diagnostics capture command', () => {
+  it('captures a manual snapshot, reports it on the card and makes `diagnostics.openRunDirectory` succeed', async () => {
+    const chosen = join(dir, 'manual');
+    const f = facet(chosen);
+    await f.handlers['diagnostics.chooseOutputDir']({ kind: 'diagnostics.chooseOutputDir' }, f.at);
+    const captured = await f.handlers['diagnostics.capture']({ kind: 'diagnostics.capture' }, f.at);
+    expect(captured.ok).toBe(true);
+    if (!captured.ok) return;
+    const state = captured.value as { lastCapture?: { runDirectory: string; snapshotFile: string } };
+    expect(state.lastCapture?.runDirectory).toContain(chosen);
+    expect(state.lastCapture?.snapshotFile).toMatch(/0001-manual-capture\.json$/);
+    const opened = await f.handlers['diagnostics.openRunDirectory']({ kind: 'diagnostics.openRunDirectory' }, f.at);
+    expect(opened).toEqual({ ok: true, value: { path: state.lastCapture?.runDirectory } });
+    f.diagnostics.close(5);
+  });
+
+  it('returns `diagnostics.capture-failed` when the chosen output folder is not writable', async () => {
+    const file = join(dir, 'blocked');
+    writeFileSync(file, 'not a dir');
+    const f = facet(file);
+    await f.handlers['diagnostics.chooseOutputDir']({ kind: 'diagnostics.chooseOutputDir' }, f.at);
+    const captured = await f.handlers['diagnostics.capture']({ kind: 'diagnostics.capture' }, f.at);
+    expect(captured).toMatchObject({ ok: false, code: 'diagnostics.capture-failed' });
+  });
+});

@@ -63,11 +63,11 @@ export const REQUIREMENT_FOLDS_PREFERENCE_KEY = 'workspaces/{workspace}/requirem
  * `panels/{view-key}/state` key, and main reads and writes it whole across the table's three keys — that state, the view's
  * `panels/{view-key}/panes` and the one `panels/version` stamp (`PreferenceStore.readLayout` / `writeLayout`). Until
  * 2026-10-14 the record was named `panels/<view>` and stored as one object under that name, which the table does not list.
- * PD-SHELL-020 adds `panels/sidebar/state`, the open sidebar's width: one pane, keyed `sidebar`, a key that names no view.
+ * PD-SHELL-022 adds `panels/sidebar/state`, the open sidebar's width: one pane, keyed `sidebar`, a key that names no view.
  */
 export const PANE_LAYOUT_PREFERENCE_KEYS = ['panels/overview/state', 'panels/git/state', 'panels/library/state', 'panels/workspace/state', 'panels/sidebar/state'] as const;
 export const REQUIREMENTS_PREFERENCE_KEYS = ['requirements/filter/text', 'requirements/filter/epic', 'requirements/filter/source', 'requirements/filter/lifecycle', 'requirements/filter/health', 'requirements/filter/priority', 'requirements/sort', 'requirements/blocked_column', 'requirements/axis', 'requirements/fullPermissionRuns', 'requirements/fullPermissionNoticeSuppressed', 'requirements/answerWaitSeconds', REQUIREMENT_FOLDS_PREFERENCE_KEY] as const;
-const PREFERENCE_COMMAND_KEYS = ['ui/reduced_motion', 'appearance/themeChosen', 'interface/settingsTab', ...PANE_LAYOUT_PREFERENCE_KEYS, 'interface/agentPopout', 'display/groupToolCalls', 'display/showReasoning', 'display/autoCollapseTools', ...REQUIREMENTS_PREFERENCE_KEYS] as const;
+const PREFERENCE_COMMAND_KEYS = ['ui/reduced_motion', 'appearance/themeChosen', 'interface/settingsTab', ...PANE_LAYOUT_PREFERENCE_KEYS, 'interface/agentPopout', 'interface/terminalPopout', 'interface/worktreeCleanupPrompt', 'display/groupToolCalls', 'display/showReasoning', 'display/autoCollapseTools', ...REQUIREMENTS_PREFERENCE_KEYS] as const;
 
 /**
  * Channel 5: request/response. Every command returns an explicit outcome
@@ -260,6 +260,12 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    */
   z.object({ kind: z.literal('update.state') }),
   /**
+   * PD-SHELL-020 (R-147): the updater's already-held local state for Settings › About's Updates region (channel,
+   * latest version seen, check policy, last checked instant, status and available action). Makes zero network requests
+   * (REQ-SHELL-139).
+   */
+  z.object({ kind: z.literal('update.about') }),
+  /**
    * PD-STARTUP-014, PD-SHELL-018 revision 2 (OQ-556; R-117): the link-only offer's `open-release-page` action. It carries
    * nothing: main holds the page beside the offer, checks it at the press and opens it in the default browser, so no address
    * crosses from a renderer. A press with no such offer held is a log line and nothing else.
@@ -297,6 +303,8 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace.openFolder') }),
   /** REQ-SHELL-044/045: the status strip's tokens and cost — this workspace's runs so far (OQ-190's build reading, confirmed 2026-10-06 by R-071). */
   z.object({ kind: z.literal('workspace.usage') }),
+  /** PD-SESSION-006 (R-149): read-only observed session-store metrics for Settings › Session store; main resolves the window's workspace. */
+  z.object({ kind: z.literal('workspace.storeStatus') }),
   /**
    * Part AA — REQ-CHAT-076: an `http(s)` link in transcript text opens in the SYSTEM BROWSER. The renderer is
    * sandboxed and must never navigate (ADR-0051), so a link is an element that asks for this command; main is

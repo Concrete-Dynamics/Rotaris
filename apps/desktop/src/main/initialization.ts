@@ -1,7 +1,7 @@
 import { millis, toIsoUtc, type Clocks, type TimerHandle } from '@rotaris/kernel';
 import {
   BACKGROUND_BROKE_DOWN, BACKGROUND_FAILED_ACTION_LABEL, BACKGROUND_FAILED_FALLBACK, BACKGROUND_FAILED_HEADLINE,
-  EMPTY_INITIALIZATION_VIEW, EMPTY_RUN_REPORT, NEEDS_PROVIDER_DETAIL, NEEDS_PROVIDER_HEADLINE,
+  CODE_INTELLIGENCE_SETUP_TASK_ID, EMPTY_INITIALIZATION_VIEW, EMPTY_RUN_REPORT, NEEDS_PROVIDER_DETAIL, NEEDS_PROVIDER_HEADLINE,
   NOTHING_LEFT, RESOLUTION_FAILED_ACTION_LABEL, RESOLUTION_FAILED_DETAIL, RESOLUTION_FAILED_HEADLINE,
   type InitializationStateView, type InitRunReport, type McpSetupStatus, type NoticeAction,
 } from '@rotaris/contracts';
@@ -27,8 +27,13 @@ import { namedBanner } from './project-name.js';
  * lets a task write its own outcome (REQ-WORKSPACE-085).
  */
 
-/** REQ-WORKSPACE-088: id, label and description, stated once — the display label every surface shows. */
-export const CODE_INTELLIGENCE_TASK_ID = 'code-intelligence-setup';
+/**
+ * REQ-WORKSPACE-088: id, label and description — the display label every surface shows. The id itself is
+ * `contracts`' `CODE_INTELLIGENCE_SETUP_TASK_ID` since PD-WORKSPACE-013 (R-152), because the Settings ›
+ * Initialization raster must know which task this build can start again without importing main; the name here
+ * is kept so every existing reader of this module goes on reading one thing.
+ */
+export const CODE_INTELLIGENCE_TASK_ID = CODE_INTELLIGENCE_SETUP_TASK_ID;
 export const CODE_INTELLIGENCE_TASK_LABEL = 'Code intelligence project setup';
 export const CODE_INTELLIGENCE_TASK_DESCRIPTION = "Index this project's symbols so coding personas can search symbols and references without re-reading the tree.";
 

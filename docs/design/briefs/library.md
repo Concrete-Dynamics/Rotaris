@@ -82,3 +82,21 @@ The critique is the independent, report-only `review-ui` reading of the pack `94
 | Finding | Severity | What it read | Outcome |
 |---|---|---|---|
 | UIR-005 | medium | the first build's empty states took 56.1 % of the view at 1400×900 (438×473 and 698×473 px) to hold one sentence each, 2.9 % before | implemented: the actions are pinned instead and the empty state is message-sized again |
+
+
+## List/Rules view implementation — 2026-12-11
+
+**Status:** implemented on `feat/ui-library` (uncommitted in sandbox; unit-tested, typechecked, linted, and desktop-built; live Electron shots owed on a host with Electron and display).
+**Reference:** owner-approved List/Rules direction (`docs/design/mockup/library/03-listen.html`, `03-listen.png`, `library.css`).
+
+### Structure boundary kept (specification governs)
+- `REQ-LIBRARY-103` and `LIBRARY_TABS` close the Library view to three tabs in fixed order (`Prompts`, `Artifacts`, `Improvement proposals`), and `REQ-LIBRARY-105` excludes configuration changes from library changes.
+- `PD-CONFIG-012`, `PD-WORKSPACE-002` and `REQ-WORKSPACE-067` house **Instruction files** and **Portable skills** under **Settings › Instructions**, governed by the single `SaveBar` (`REQ-CONFIG-270`).
+- Accordingly, the Library keeps its three closed tabs rather than adding Skills and Instructions tabs, and all five surfaces are built in the approved List/Rules dense rule-table aesthetic in their canonical homes.
+
+### What changed
+- **Library shell (`LibraryView.tsx`, `design-system/navigation.tsx`, `apps/desktop/src/renderer/main.tsx`):** centered header with inline magnifying-glass icon in the search field; `LIBRARY_LAYOUT` contract published via `layoutContractAttributes`; `PD-LIBRARY-006` live per-tab mono match counts rendered while a query is non-empty (exact count including `0`, `aria-hidden` beside fixed tab labels, exposed via `aria-description` with no live region).
+- **Prompts tab (`PromptsTab.tsx`):** ruled section heads with right-aligned mono counts, hairline-separated dense prompt rows with 2 px `--rt-tick-width` accent selection rule, quiet hairline divider between the persisted resizable split, and hairline-ruled action footers.
+- **Artifacts tab (`ArtifactsTab.tsx`):** ruled section head with stated note, dense rule table on the ground plane with primary/secondary/tertiary ink hierarchy, right-aligned tabular `Created` column, 2 px accent selection rule, and right-aligned `"Inspect / edit selected"` primary button.
+- **Improvement proposals tab (`ProposalsTab.tsx`):** unboxed dense rule tables on the ground plane, `REQ-LIBRARY-166` artifact-id query filtering, right-aligned counts and tabular ages, 2 px accent selection rule, and quiet ruled empty state with mono `0`.
+- **Settings › Instructions (`SkillsSettings.tsx`, `Inventories.tsx`):** dense uppercase-tracked rule tables; Skills header carries discovered/skipped mono counts, compact inline mono name + single-line description lead with elided `SKILL.md` path beneath and compact `--rt-control-height-compact` Invocation/Load selects; Instruction files carries `Name`, `Source`, `Path` (mono tertiary, elided), right-aligned `Enabled` switches, mono active/off count, and `Hint` disclosure naming `instructions.overrides` and `inject_agents_md`.

@@ -35,9 +35,9 @@ export const PREFERENCE_KEYS = {
   'panels/library/panes': { type: 'number', default: undefined, owner: 'REQ-SHELL-069', coerce: (value: unknown) => tolerantInteger(value) },
   'panels/workspace/state': { type: 'object', default: undefined, owner: 'REQ-SHELL-069', coerce: (value: unknown) => paneSizes(value) },
   'panels/workspace/panes': { type: 'number', default: undefined, owner: 'REQ-SHELL-069', coerce: (value: unknown) => tolerantInteger(value) },
-  // PD-SHELL-020 clause 1: the open sidebar's width, one pane, keyed `sidebar` — the one key that names no view.
-  'panels/sidebar/state': { type: 'object', default: undefined, owner: 'PD-SHELL-020', coerce: (value: unknown) => paneSizes(value) },
-  'panels/sidebar/panes': { type: 'number', default: undefined, owner: 'PD-SHELL-020', coerce: (value: unknown) => tolerantInteger(value) },
+  // PD-SHELL-022 clause 1: the open sidebar's width, one pane, keyed `sidebar` — the one key that names no view.
+  'panels/sidebar/state': { type: 'object', default: undefined, owner: 'PD-SHELL-022', coerce: (value: unknown) => paneSizes(value) },
+  'panels/sidebar/panes': { type: 'number', default: undefined, owner: 'PD-SHELL-022', coerce: (value: unknown) => tolerantInteger(value) },
   /**
    * REQ-SHELL-073 / REQ-MONITOR-072: "agent pop-out" — an ordinary agent click opens the persona window; default off; persists
    * across windows and restarts. The key and default are REQ-CONFIG-405's and REQ-SHELL-006's table's; until 2026-10-14 it was
@@ -99,6 +99,16 @@ export const PREFERENCE_KEYS = {
    * over once (`RENAMED_KEYS`).
    */
   'interface/terminalPopout': { type: 'boolean', default: false, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => value === true || value === 'true' },
+  /**
+   * REQ-CONFIG-405 / REQ-GIT-153: whether the post-merge worktree cleanup prompt of REQ-GIT-135 is offered, default **on**.
+   * The ONE key naming that behaviour — the prompt's own "Don't ask again" affordance and the Interface control of
+   * REQ-CONFIG-400 write the same key, and no second key names it anywhere in the product (REQ-CONFIG-405's last sentence).
+   * It is user-scoped and never YAML (REQ-GIT-153): what the prompt offers does not change what any run does. Registered
+   * here because REQ-SHELL-006 makes this table the only place a key exists, and REQ-GIT-153 has this domain mint none.
+   * The prompt itself is owed: REQ-GIT-135 is not built, so an absent value reads as the declared default **on**, which is
+   * what that requirement relies on.
+   */
+  'interface/worktreeCleanupPrompt': { type: 'boolean', default: true, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => value !== false && value !== 'false' },
   /**
    * Stage B — REQ-STARTUP-146 owns this key and REQ-SHELL-006 makes this table the only place it exists. It is
    * the one key here that decides what a launch OPENS (REQ-SHELL-010 (b)), and the reason REQ-SHELL-006 keeps
@@ -217,7 +227,7 @@ function paneSizes(value: unknown): readonly number[] | undefined {
 
 /**
  * The views whose pane layout this build stores (REQ-SHELL-069's lower-cased view names of REQ-SHELL-023), and since
- * PD-SHELL-020 the sidebar's, keyed `sidebar`: the sidebar stands beside every view and belongs to none, so its width is
+ * PD-SHELL-022 the sidebar's, keyed `sidebar`: the sidebar stands beside every view and belongs to none, so its width is
  * one layout of one pane, the open sidebar's width, and not a part of any view's.
  */
 export const PANE_LAYOUT_VIEWS = ['overview', 'git', 'library', 'workspace', 'sidebar'] as const;
@@ -229,8 +239,8 @@ export type PaneLayoutView = (typeof PANE_LAYOUT_VIEWS)[number];
  * (REQ-LIBRARY-106) and the Workspace's transcript/composer divider (REQ-CHAT-010). A view that gains a pane changes its
  * figure here, beside the component that draws it, so a layout written for the old count is refused rather than applied.
  * The Workspace has four since PD-SHELL-017 revision 2 (2026-11-18): the two heights, then the Run panel's and the
- * inspector's widths, 0 for a folded panel — since PD-SHELL-020 the width the user dragged each to. The sidebar has one
- * (PD-SHELL-020): the open sidebar's width.
+ * inspector's widths, 0 for a folded panel — since PD-SHELL-022 the width the user dragged each to. The sidebar has one
+ * (PD-SHELL-022): the open sidebar's width.
  * Until 2026-10-14 main read every view against a literal 2
  * (`docs/archive/defects/the-pane-layout-read-assumes-two-panes-for-every-view.md`).
  */

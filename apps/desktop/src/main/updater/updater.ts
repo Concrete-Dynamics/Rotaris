@@ -1,4 +1,4 @@
-import { UPDATE_STATE_NONE, type CommandOutcome, type Notice, type NoticeSeverity, type UpdateState } from '@rotaris/contracts';
+import { UPDATE_STATE_NONE, type CommandOutcome, type Notice, type NoticeSeverity, type UpdateAboutState, type UpdateState } from '@rotaris/contracts';
 import { isStrictlyNewer } from '@rotaris/release-naming';
 import { millis, toIsoUtc, type Millis, type TimerHandle, type Timers, type WallClock } from '@rotaris/kernel';
 import type { AppLogLevel } from '../app-log.js';
@@ -6,7 +6,7 @@ import type { NoticePatch, NoticeStore } from '../notices.js';
 import { isLinkOnly, type Classification, type LinkOnly } from './classify.js';
 import { measuredLabel, messageOf, type DownloadProgress } from './download.js';
 import type { ConnectionCost } from './metered.js';
-import { checkReleasePage, FEED_ACCEPT, FEED_ENDPOINT, FEED_TIMEOUT_MS, parseLatestRelease, selectLinkOffer, selectOffer, SUMMARY_FALLBACK, type FeedParse, type LinkOffer, type Offer } from './feed.js';
+import { checkReleasePage, FEED_ACCEPT, FEED_ENDPOINT, FEED_REPOSITORY, FEED_TIMEOUT_MS, parseLatestRelease, selectLinkOffer, selectOffer, SUMMARY_FALLBACK, type FeedParse, type LinkOffer, type Offer } from './feed.js';
 import { removeHandedOffStaging, runInstall, type HandOffRecordFile, type UpdateNetwork } from './install.js';
 import { discardPending, loadPending, settleAtLaunch, yieldToFeed, type LaunchSettlement, type UpdatesArea } from './pending.js';
 import type { StrategyFiles, StrategySpawn } from './strategies.js';
@@ -315,6 +315,8 @@ export interface Updater {
   noticeDismissed(noticeId: number): Promise<void>;
   /** Channel 17's payload as it stands, for `update.state` (a window that mounts later). */
   updateState(): UpdateState;
+  /** PD-SHELL-020 (R-147): the updater's already-held local state for Settings › About's Updates region. */
+  about(): UpdateAboutState;
   /** REQ-STARTUP-046 / REQ-SHELL-121: wait at most `bound` for in-flight work, then abandon a download and its partial file. */
   quiesce(bound: Millis): Promise<void>;
   inFlight(): boolean;
@@ -412,6 +414,25 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   /** REQ-STARTUP-170: the running download's end, and whether a cancel asked for it. */
   let downloadEnded: Promise<void> | null = null;
   let cancelAsked = false;
+  /** PD-SHELL-020: last completed feed read's UTC timestamp and version, held in memory for About's Updates region. */
+  let lastCheckedAt: string | null = null;
+  let lastFeedVersion: string | null = null;
+
+  /** PD-SHELL-020: the updater's local view for Settings › About — zero network work (REQ-SHELL-139). */
+  const aboutOf = (): UpdateAboutState => {
+    const channel = `GitHub Releases · ${FEED_REPOSITORY.owner}/${FEED_REPOSITORY.repo}`;
+    const policy: UpdateAboutState['policy'] = classification.updatable || isLinkOnly(classification) ? 'activation' : 'none';
+    const offerVersion = state.kind === 'idle' ? null : state.offer.version;
+    const latestVersion = offerVersion ?? lastFeedVersion;
+    if (state.kind === 'applied') return { channel, policy, latestVersion, checkedAt: lastCheckedAt, status: 'ready', version: state.offer.version, measured: null, inPlace: true, canRetry: false, canOpenReleasePage: false };
+    if (state.kind === 'downloading') return { channel, policy, latestVersion, checkedAt: lastCheckedAt, status: 'downloading', version: state.offer.version, measured: state.measured, inPlace: false, canRetry: false, canOpenReleasePage: false };
+    if (state.kind === 'offered') return { channel, policy, latestVersion, checkedAt: lastCheckedAt, status: 'available', version: state.offer.version, measured: null, inPlace: false, canRetry: false, canOpenReleasePage: false };
+    if (state.kind === 'link-offered') return { channel, policy, latestVersion, checkedAt: lastCheckedAt, status: 'link-available', version: state.offer.version, measured: null, inPlace: false, canRetry: false, canOpenReleasePage: checkReleasePage(state.offer.page).ok };
+    if (state.kind === 'handed-off') return { channel, policy, latestVersion, checkedAt: lastCheckedAt, status: 'handed-off', version: state.offer.version, measured: null, inPlace: false, canRetry: false, canOpenReleasePage: false };
+    if (state.kind === 'failed') return { channel, policy, latestVersion, checkedAt: lastCheckedAt, status: 'failed', version: state.offer.version, measured: null, inPlace: false, canRetry: !refusedReleases.has(state.offer.version), canOpenReleasePage: false };
+    const status: UpdateAboutState['status'] = policy === 'none' ? 'not-updatable' : lastCheckedAt !== null ? 'up-to-date' : 'unchecked';
+    return { channel, policy, latestVersion, checkedAt: lastCheckedAt, status, version: null, measured: null, inPlace: false, canRetry: false, canOpenReleasePage: false };
+  };
 
   /** Channel 17's payload for the state as it stands (PD-SHELL-018). */
   const stateOf = (): UpdateState => {
@@ -484,7 +505,12 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     } catch (cause) {
       return { ok: false, reason: messageOf(cause) };
     }
-    return parseLatestRelease(body);
+    const parsed = parseLatestRelease(body);
+    if (parsed.ok) {
+      lastCheckedAt = toIsoUtc(deps.wall.instant());
+      lastFeedVersion = parsed.release.version;
+    }
+    return parsed;
   };
 
   /**
@@ -965,5 +991,6 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     inFlight: () => busy !== null,
     state: () => state,
     updateState: () => stateOf(),
+    about: () => aboutOf(),
   };
 }

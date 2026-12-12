@@ -18,6 +18,13 @@ export type DiagnosticsCapture =
   | { readonly state: 'inactive'; readonly level: Exclude<DiagnosticsLevel, 'off'>; readonly reason: string };
 
 /** REQ-SHELL-163's card, as `diagnostics.state` answers it for the window that asked. */
+/** PD-SHELL-020: an explicit on-demand diagnostics snapshot captured for this window (`diagnostics.capture`). */
+export interface DiagnosticsManualCapture {
+  readonly runDirectory: string;
+  readonly snapshotFile: string;
+  readonly capturedAt: string;
+}
+
 export interface DiagnosticsCardState {
   /** The stored level: what windows built from now on capture at (REQ-STARTUP-129). */
   readonly level: DiagnosticsLevel;
@@ -36,7 +43,10 @@ export interface DiagnosticsCardState {
    */
   readonly fallback?: { readonly from: string; readonly cause: string };
   /** This window's own capture, fixed when the window was built: a later choice never alters it (REQ-SHELL-163). */
+  /** This window's own capture, fixed when the window was built: a later choice never alters it (REQ-SHELL-163). */
   readonly capture: DiagnosticsCapture;
+  /** PD-SHELL-020: the latest on-demand snapshot written for this window, if any. */
+  readonly lastCapture?: DiagnosticsManualCapture;
 }
 
 /**
@@ -49,5 +59,6 @@ export const DIAGNOSTICS_COMMAND_SCHEMAS = [
   z.object({ kind: z.literal('diagnostics.state') }),
   z.object({ kind: z.literal('diagnostics.setLevel'), level: z.enum(DIAGNOSTICS_LEVELS) }),
   z.object({ kind: z.literal('diagnostics.chooseOutputDir') }),
+  z.object({ kind: z.literal('diagnostics.capture') }),
   z.object({ kind: z.literal('diagnostics.openRunDirectory') }),
 ] as const;

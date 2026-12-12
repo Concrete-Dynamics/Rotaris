@@ -11,6 +11,8 @@ import {
   DiagnosticsCaptures,
   DIAGNOSTICS_BOUNDS,
   MANIFEST_FILE,
+  MANUAL_CAPTURE_REASON,
+  SNAPSHOTS_DIR,
   SegmentedJsonLines,
   createRunDirectory,
   defaultDiagnosticsBase,
@@ -496,5 +498,80 @@ describe('REQ-STARTUP-138: a crash-truncated final line stays readable', () => {
 
   it('records the stream bound the requirement fixes', () => {
     expect(DIAGNOSTICS_BOUNDS.streamSegmentBytes * DIAGNOSTICS_BOUNDS.streamSegments).toBe(32 * 1024 * 1024);
+  });
+});
+
+describe('PD-SHELL-020: on-demand diagnostics capture (`captureSnapshot`)', () => {
+  it('writes an exclusive run directory with a checksummed schema-3 manifest and content-free snapshot when capture is off', () => {
+    const workspace = join(dir, 'ws');
+    mkdirSync(workspace);
+    const { registry, infos } = captures();
+    registry.open(1, { level: 'off', outputDir: undefined, workspace });
+    expect(registry.openableDirectoryOf(1)).toBeNull();
+    const res = registry.captureSnapshot(1, { level: 'off', outputDir: undefined, workspace });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.capture.runDirectory).toBe(join(defaultDiagnosticsBase(workspace), `20261103T101112Z-${PID}`));
+    expect(res.capture.snapshotFile).toBe(join(res.capture.runDirectory, SNAPSHOTS_DIR, `0001-${MANUAL_CAPTURE_REASON}.json`));
+    const manifest = JSON.parse(readFileSync(join(res.capture.runDirectory, MANIFEST_FILE), 'utf8')) as Record<string, unknown>;
+    expect(manifestChecksumHolds(manifest)).toBe(true);
+    const snapshot = JSON.parse(readFileSync(res.capture.snapshotFile, 'utf8')) as Record<string, unknown>;
+    expect(snapshot).toMatchObject({
+      schema: 3,
+      reason: MANUAL_CAPTURE_REASON,
+      pid: PID,
+      diagnostics: { configuredLevel: 'off', captureState: 'off', outputBaseChosen: false },
+    });
+    expect(registry.openableDirectoryOf(1)).toBe(res.capture.runDirectory);
+    expect(registry.lastCaptureOf(1)).toEqual(res.capture);
+    expect(registry.stateOf(1)).toEqual({ state: 'off' });
+    expect(infos.some((m) => m.includes('manual snapshot'))).toBe(true);
+    registry.close(1);
+    expect(registry.openableDirectoryOf(1)).toBeNull();
+    expect(registry.lastCaptureOf(1)).toBeUndefined();
+  });
+
+  it('appends numbered snapshots into the active run directory without disturbing the running log stream', () => {
+    const out = join(dir, 'out');
+    const { registry } = captures();
+    const active = registry.open(2, { level: 'light', outputDir: out, workspace: null });
+    if (active.state !== 'active') throw new Error('expected active');
+    registry.record(line(1));
+    const first = registry.captureSnapshot(2, { level: 'light', outputDir: out, workspace: null });
+    const second = registry.captureSnapshot(2, { level: 'light', outputDir: out, workspace: null });
+    expect(first.ok && second.ok).toBe(true);
+    if (!first.ok || !second.ok) return;
+    expect(first.capture.runDirectory).toBe(active.runDirectory);
+    expect(second.capture.runDirectory).toBe(active.runDirectory);
+    expect(readdirSync(join(active.runDirectory, SNAPSHOTS_DIR)).sort()).toEqual([
+      `0001-${MANUAL_CAPTURE_REASON}.json`,
+      `0002-${MANUAL_CAPTURE_REASON}.json`,
+    ]);
+    registry.record(line(2));
+    registry.close(2);
+    expect(readStream(active.runDirectory, APP_LOG_STREAM).records).toEqual([line(1), line(2)]);
+  });
+
+  it('falls back to the per-user base when workspace is missing, and never redirects an unwritable chosen folder', () => {
+    const { registry } = captures();
+    const missing = join(dir, 'absent-ws');
+    const res = registry.captureSnapshot(3, { level: 'off', outputDir: undefined, workspace: missing });
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.capture.runDirectory.startsWith(perUserDiagnosticsBase(join(dir, 'per-user-data')))).toBe(true);
+    expect(existsSync(missing)).toBe(false);
+
+    const file = join(dir, 'not-a-dir');
+    writeFileSync(file, 'x');
+    const refused = registry.captureSnapshot(4, { level: 'off', outputDir: file, workspace: null });
+    expect(refused.ok).toBe(false);
+  });
+
+  it('refuses a manual snapshot once REQ-STARTUP-133\'s snapshot budget is exhausted', () => {
+    const out = join(dir, 'tiny');
+    const { registry, warnings } = captures({ snapshotBudgetBytes: 64 });
+    const refused = registry.captureSnapshot(5, { level: 'off', outputDir: out, workspace: null });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.reason).toContain('budget');
+    expect(warnings.length).toBeGreaterThan(0);
   });
 });

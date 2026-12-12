@@ -8,7 +8,7 @@ import {
   bindReasoningPreference, displayPreferencePatch, REASONING_HIDDEN_BODY, REASONING_HIDDEN_TITLE, REASONING_NOT_CHANGED_TITLE, REASONING_SHOWN_BODY,
   REASONING_SHOWN_TITLE, toggleReasoningBodies, type PreferenceAnswer,
 } from '../display-host.js';
-import { DisplaySettings } from '../settings/DisplaySettings.js';
+import { TranscriptRows } from '../settings/DisplaySettings.js';
 import { useShellState } from '../shell-state.js';
 import { commandById, filterCommands, shortcutCommands } from './registry.js';
 
@@ -143,8 +143,8 @@ describe('"Toggle reasoning bodies" — REQ-CHAT-167, the one writer of display/
     await vi.waitFor(() => expect(stored).toBe(false));
   });
 
-  it('has a switch in Settings → Display, after REQ-CONFIG-403\'s two, drawn from the stored value', () => {
-    const draw = (showReasoning: boolean) => renderToStaticMarkup(createElement(DisplaySettings, {
+  it('has a switch in Settings → Appearance\'s transcript rows, after REQ-CONFIG-403\'s two, drawn from the stored value', () => {
+    const draw = (showReasoning: boolean) => renderToStaticMarkup(createElement(TranscriptRows, {
       autoCollapseTools: false, groupTools: true, showReasoning,
       onAutoCollapseTools: async () => ({ ok: true as const }), onGroupTools: async () => ({ ok: true as const }), onShowReasoning: async () => ({ ok: true as const }),
     }));

@@ -35,3 +35,45 @@ describe('the list before there is an answer about the catalogue (OQ-386 point 1
     expect(html).not.toContain(SKILLS_DISCOVERING_NOTE);
   });
 });
+
+describe('Skills List/Rules table (REQ-WORKSPACE-067, PD-CONFIG-011)', () => {
+  it('renders discovered/skipped counts, compact inline entry with path, and real Invocation/Load selects', () => {
+    const html = renderToStaticMarkup(createElement(SkillsSettings, {
+      workspace: '/repo',
+      home: '/home/u',
+      state: {
+        enabled: true,
+        skills: [{
+          name: 'code-review',
+          declaredName: 'code-review',
+          description: 'Independent review pass on the delivered head.',
+          path: '/repo/.agents/skills/code-review/SKILL.md',
+          directory: '/repo/.agents/skills/code-review',
+          scope: 'project',
+          triggers: ['review', 'pr'],
+          shadowed: [],
+          loadMode: 'name-only',
+          invocationMode: 'default',
+          forcedThisSession: false,
+          userInvocable: true,
+        }],
+        skipped: [{ path: '/repo/.agents/skills/legacy/SKILL.md', reason: 'missing description' }],
+      },
+      pending: { enabled: true, overrides: { 'code-review': 'on' }, invocationOverrides: { 'code-review': 'manual-only' } },
+      onLoadMode: () => undefined,
+      onInvocationMode: () => undefined,
+      onEnabled: () => undefined,
+      onRescan: async () => ({ ok: true as const, count: 1 }),
+      onLoadFile: async () => ({ ok: true as const, cancelled: true }),
+    }));
+    expect(html).toContain('data-testid="skills-count"');
+    expect(html).toContain('discovered');
+    expect(html).toContain('skipped');
+    expect(html).toContain('settings__skill-lead');
+    expect(html).toContain('aria-label="Invocation policy for code-review"');
+    expect(html).toContain('aria-label="Load policy for code-review"');
+    expect(html).toContain('data-load="on"');
+    expect(html).toContain('data-invocation="manual-only"');
+    expect(html).toContain('data-testid="skill-skipped"');
+  });
+});

@@ -89,6 +89,14 @@ export type McpSecretWriteOutcome = z.infer<typeof McpSecretWriteOutcomeSchema>;
  * `running` for a step not yet reached or in flight); one final outcome of REQ-MCP-112's three, `unavailable` for the
  * non-retryable "not a local launch" refusal of REQ-MCP-036/099. Every field is text a screen can show as text.
  */
+/**
+ * ADR-0064 (PD-WORKSPACE-013, R-152): the id of the one initialization task this build registers — the task
+ * `mcp.setup` performs, registered by main's coordinator and shown under
+ * `CODE_INTELLIGENCE_TASK_LABEL` ("Code intelligence project setup"). Stated here, beside the setup status,
+ * because every surface that shows the task decides from one id: the setup dialog, the Settings › Project card
+ * and its readiness raster. Nothing else may hard-code it.
+ */
+export const CODE_INTELLIGENCE_SETUP_TASK_ID = 'code-intelligence-setup';
 export const MCP_SETUP_STEP_IDS = ['create', 'index', 'memory'] as const;
 export const MCP_SETUP_STEP_STATUSES = ['pending', 'running', 'succeeded', 'failed', 'skipped-no-code', 'not-attempted'] as const;
 export const MCP_SETUP_OUTCOMES = ['completed', 'failed', 'cancelled', 'unavailable'] as const;

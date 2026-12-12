@@ -36,5 +36,5 @@ being read, beside the one at the block's start; the call itself still arrives o
 assembled from the pieces. Nothing above the client changed: `DefaultAgentBackend`, the stall watch and the step's sink
 already treat `tool-input` as a model event and as output. Pinned by `claude-cli.test.ts`, "REQ-ORCH-089 / REQ-NOTIFY-112 /
 REQ-CHAT-164: each piece of a tool call's streamed arguments is a `tool-input` part, so a long call is not silent (issue 170)".
-The other half of #170 — a turn on a model whose thinking the stream omits — stays open as
-[`claude-code-streams-nothing-while-a-model-thinks-with-its-thinking-omitted.md`](../../defects/claude-code-streams-nothing-while-a-model-thinks-with-its-thinking-omitted.md).
+The other half of #170 — a turn on a model whose thinking the stream omits — was repaired the same day:
+[`claude-code-streams-nothing-while-a-model-thinks-with-its-thinking-omitted.md`](claude-code-streams-nothing-while-a-model-thinks-with-its-thinking-omitted.md).

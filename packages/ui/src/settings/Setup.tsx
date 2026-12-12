@@ -45,6 +45,24 @@ export function setupAttention(input: {
     if (card.state === 'failed') out.push({ id: 'init', kind: 'waits', title: 'Project initialization did not finish', detail: card.headline, page: 'initialization', action: 'Open' });
     if (card.state === 'pending') out.push({ id: 'init', kind: 'waits', title: 'Project initialization has not run', detail: card.headline, page: 'initialization', action: 'Open' });
   }
+  if (snapshot !== null && snapshot.loadOk) {
+    const runtimeFallback = snapshot.runtime.permissionModeFallback ?? null;
+    const roleFallbacks = snapshot.roles.filter((r) => r.permissionModeFallback !== null);
+    const totalFallbacks = (runtimeFallback !== null ? 1 : 0) + roleFallbacks.length;
+    if (totalFallbacks > 0) {
+      const parts: string[] = [];
+      if (runtimeFallback !== null) parts.push(`run default "${runtimeFallback}"`);
+      for (const r of roleFallbacks) parts.push(`${r.role} "${r.permissionModeFallback}"`);
+      out.push({
+        id: 'permissions-fallback',
+        kind: 'waits',
+        title: totalFallbacks === 1 ? 'One permission mode fell back to restricted' : `${totalFallbacks} permission modes fell back to restricted`,
+        detail: `Unrecognised value (${parts.join(', ')}) fell back to restricted on load.`,
+        page: 'permissions',
+        action: 'Open Permissions',
+      });
+    }
+  }
   return out;
 }
 
@@ -57,12 +75,14 @@ const RUNTIME_LABELS: Readonly<Record<string, readonly [string, SettingsPageId]>
   egress_policy: ['Egress policy', 'permissions'], egress_allow: ['Allowed hosts', 'permissions'], egress_deny: ['Denied hosts', 'permissions'],
   improvement_collector_enabled: ['Improvement loop', 'review'], improvement_collector_timeout: ['Improvement analysis timeout', 'review'],
   memory_diagnostics_enabled: ['Memory diagnostics', 'delegation'],
+  event_retention_per_session: ['Events per session', 'store'],
+  session_log_level: ['Session log verbosity', 'store'],
 };
 const stated = (value: unknown): string => Array.isArray(value) ? `${value.length} ${value.length === 1 ? 'entry' : 'entries'}` : typeof value === 'boolean' ? (value ? 'on' : 'off') : String(value);
 
 export interface SetupChange { readonly label: string; readonly value: string; readonly scope: 'workspace' | 'global'; readonly page: SettingsPageId; readonly code: boolean }
 
-/** What a configuration file states in place of a built-in default: slots, roles and the runtime mapping, as the snapshot reports their origin. */
+/** What a configuration file states in place of a built-in default: slots, roles, runtime and store settings, as the snapshot reports their origin. */
 export function changedFromDefaults(snapshot: ConfigSnapshot | null): readonly SetupChange[] {
   if (snapshot === null || !snapshot.loadOk) return [];
   const out: SetupChange[] = [];
@@ -72,6 +92,10 @@ export function changedFromDefaults(snapshot: ConfigSnapshot | null): readonly S
   for (const role of snapshot.roles) {
     if ((role.modelOrigin === 'workspace' || role.modelOrigin === 'global') && role.rawModel !== null) out.push({ label: `${role.role}: model`, value: role.rawModel, scope: role.modelOrigin, page: 'personas', code: true });
     if ((role.thinkingOrigin === 'workspace' || role.thinkingOrigin === 'global') && role.rawThinking !== null) out.push({ label: `${role.role}: reasoning`, value: role.rawThinking, scope: role.thinkingOrigin, page: 'personas', code: true });
+    if (role.permissionModeOrigin === 'workspace' || role.permissionModeOrigin === 'global') out.push({ label: `${role.role}: permission mode`, value: role.permissionModeFallback !== null ? `${role.permissionModeFallback} → restricted` : (role.permissionMode ?? 'inherit'), scope: role.permissionModeOrigin, page: 'permissions', code: true });
+    if (role.readOnlyOrigin === 'workspace' || role.readOnlyOrigin === 'global') out.push({ label: `${role.role}: read-only`, value: role.readOnly ? 'on' : 'off', scope: role.readOnlyOrigin, page: 'permissions', code: true });
+    if (role.canPublishArtifactsOrigin === 'workspace' || role.canPublishArtifactsOrigin === 'global') out.push({ label: `${role.role}: publish artifacts`, value: role.canPublishArtifacts ? 'on' : 'off', scope: role.canPublishArtifactsOrigin, page: 'permissions', code: true });
+    if ((role.toolRestrictionsOrigin === 'workspace' || role.toolRestrictionsOrigin === 'global') && role.toolRestrictions !== null) out.push({ label: `${role.role}: tool restrictions`, value: Object.keys(role.toolRestrictions).join(', '), scope: role.toolRestrictionsOrigin, page: 'permissions', code: true });
   }
   for (const scope of ['workspace', 'global'] as const) {
     const raw = snapshot.rawRuntime[scope];
@@ -80,6 +104,24 @@ export function changedFromDefaults(snapshot: ConfigSnapshot | null): readonly S
       if (scope === 'global' && snapshot.rawRuntime.workspace !== null && key in snapshot.rawRuntime.workspace) continue;
       const named = RUNTIME_LABELS[key];
       out.push({ label: named?.[0] ?? key, value: stated(value), scope, page: named?.[1] ?? 'delegation', code: named === undefined });
+    }
+  }
+  if (snapshot.storeConfig !== undefined) {
+    const storeRows: readonly { readonly key: 'checkpointsEnabled' | 'checkpointsMaxPerSession' | 'checkpointsIncludeUntracked' | 'worktreeStorageSubpath'; readonly label: string }[] = [
+      { key: 'checkpointsEnabled', label: 'Automatic checkpoints' },
+      { key: 'checkpointsMaxPerSession', label: 'Checkpoints per session' },
+      { key: 'checkpointsIncludeUntracked', label: 'Include untracked files' },
+      { key: 'worktreeStorageSubpath', label: 'Worktree storage folder' },
+    ];
+    for (const scope of ['workspace', 'global'] as const) {
+      const scopeVals = snapshot.storeConfig[scope];
+      for (const { key, label } of storeRows) {
+        if (scopeVals[key] === undefined) continue;
+        if (scope === 'global' && snapshot.storeConfig.workspace[key] !== undefined) continue;
+        const val = scopeVals[key];
+        const formatted = key === 'checkpointsEnabled' ? (val === null ? 'Isolated' : val ? 'All' : 'Off') : stated(val);
+        out.push({ label, value: formatted, scope, page: 'store', code: false });
+      }
     }
   }
   return out;

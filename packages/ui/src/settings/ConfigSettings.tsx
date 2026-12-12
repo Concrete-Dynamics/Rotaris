@@ -3,6 +3,7 @@ import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, EDITABLE_SLOTS, PERMISSION_PRESETS, RUN_START_MODE_NAMES, type ConfigSnapshot, type ConfinementVerdict, type ModelSlotName } from '@rotaris/contracts';
 import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, offeredForModel, reasoningChoice, reasoningModelKey, roleReasoningOptions, scopeCellOf, slotModelPick, type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
+import { DelegationMatrix } from './DelegationMatrix.js'; // PD-CONFIG-016
 import { DictationSettings } from './DictationSettings.js';
 import { Button as DesignButton, Card as DesignCard, Input as DesignInput, SearchableSelect as DesignSearchableSelect, Select as DesignSelect, StepSlider as DesignStepSlider, Table as DesignTable } from '../design-system/index.js';
 import { Confirm } from './Confirm.js';
@@ -543,6 +544,10 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   if (part === 'delegation') return (
     <div className="settings__section">
       <SettingsTitle>Delegation</SettingsTitle>
+      {/* PD-CONFIG-016: the approved direction 1 draws the delegation graph above the page's limits; the limits below
+          are REQ-CONFIG-320/322/325 rows unchanged — depth, fan-out, the per-agent timeout, the iteration cap, the
+          compression threshold, the circuit breaker and the advanced runtime card. */}
+      <DelegationMatrix snapshot={snapshot} pending={pending} onChange={onChange} disabled={!props.serviceAvailable} />
       <h2 className="settings__heading">Starting</h2>
       {moneyRow}{strategyRow}{runStartRow}
       <h2 className="settings__heading">Limits</h2>

@@ -155,12 +155,22 @@ describe('the back-pointers in docs/spec agree with the directive register', () 
     // PD-SHELL-010 (OQ-297, HR1, R-072, 2026-10-14) narrows gate (1) as a third directive beside these two.
     expect(narrowed('REQ-SHELL-021')).toEqual(['PD-SHELL-001', 'PD-SHELL-009', 'PD-SHELL-010']);
     // PD-CONFIG-013 (R-119, 2026-11-21) narrows the tool-server half: one field of the web_search entry, disjoint from both.
-    expect(narrowed('REQ-CONFIG-464')).toEqual(['PD-CONFIG-001', 'PD-CONFIG-013', 'PD-WORKSPACE-002']);
-    expect(narrowed('REQ-CONFIG-256')).toEqual(['PD-CONFIG-003', 'PD-WORKSPACE-002']);
+    // PD-CONFIG-015 (R-148, 2026-12-12) narrows per-role permission_mode, read_only and can_publish_artifacts under destination 1.
+    // PD-CONFIG-016 (R-151, 2026-12-12) narrows a FOURTH, disjoint case: a persona's two capability lists - `tools`
+    // and `delegates_to` - become screen-edited through the same role-edit path, and the directive names that
+    // exception itself ("REQ-CONFIG-464's line has one more named exception").
+    // PD-CONFIG-017 (R-154, 2026-12-12) narrows a FIFTH, disjoint case: a persona's three prompt fields - REQ-CONFIG-100's
+    // `system_prompt`, `system_prompt_file` and `model_family_variants` - become screen-edited from Settings > Instructions.
+    // It extends REQ-CONFIG-256 and REQ-CONFIG-417, so neither moves here.
+    expect(narrowed('REQ-CONFIG-464')).toEqual(['PD-CONFIG-001', 'PD-CONFIG-013', 'PD-CONFIG-015', 'PD-CONFIG-016', 'PD-CONFIG-017', 'PD-WORKSPACE-002']);
+    // PD-SESSION-006 (R-149, 2026-12-12) narrows a THIRD, disjoint case: the six session-store keys, through
+    // `DesktopSave.store`, per scope — the runtime keys of PD-CONFIG-003 and the instruction-file switches of
+    // PD-WORKSPACE-002 are neither touched nor overlapped.
+    expect(narrowed('REQ-CONFIG-256')).toEqual(['PD-CONFIG-003', 'PD-CONFIG-015', 'PD-SESSION-006', 'PD-WORKSPACE-002']);
     // PD-CONFIG-006 (R-095, 2026-11-08) narrows a THIRD, disjoint case beside these two: an ON press on an available,
     // configured-off tool server writes `mcp_servers.<name>.enabled` — the Runtime timeouts (PD-CONFIG-003) and the
     // instruction-file switches (PD-WORKSPACE-002) are neither touched nor overlapped.
-    expect(narrowed('REQ-CONFIG-417')).toEqual(['PD-CONFIG-003', 'PD-CONFIG-006', 'PD-WORKSPACE-002']);
+    expect(narrowed('REQ-CONFIG-417')).toEqual(['PD-CONFIG-003', 'PD-CONFIG-006', 'PD-CONFIG-015', 'PD-WORKSPACE-002']);
     // The bounded re-read's own finds: a closed set widened is a narrowing (F15).
     expect(narrowed('REQ-TOOLS-152')).toEqual(['PD-ORCH-004', 'PD-TOOLS-006']);
     expect(narrowed('REQ-LIBRARY-099')).toEqual(['PD-LIBRARY-001', 'PD-LIBRARY-004']);

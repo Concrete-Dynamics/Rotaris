@@ -1,12 +1,13 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { isMap, isNode, isScalar, type Document, type Node, type YAMLMap } from 'yaml';
-import { LEGACY_ROLE_ALIASES, VerifierSectionSchema, type DesktopSaveRuntimeKey, type DictationConfigView, type MoneyStop } from '@rotaris/contracts';
+import { LEGACY_ROLE_ALIASES, VerifierSectionSchema, worktreeSubpathProblem, type DesktopSaveRuntimeKey, type DictationConfigView, type MoneyStop, type PermissionPreset, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
 import { err, millis, ok, type Result, type Timers } from '@rotaris/kernel';
 import { replaceDocument, replaceDocumentSync, type RetryLadder } from '@rotaris/platform';
 import { parseConfig, plainOf } from './document.js';
 import { overlaySection, type MapOps, type PlainMap } from './merge.js';
 import { MODEL_SLOTS, thinkingKeyOf, type ModelSlot, type ReasoningLevel, type RoleReasoning } from './keys.js';
 import { validateRuntimeField } from './sections/runtime.js';
+import { worktreeStorageCollision } from './sections/requirements.js';
 import type { DelegationStrategy } from './load.js';
 
 /**
@@ -273,6 +274,41 @@ export interface RoleFieldEdits {
   /** REQ-CONFIG-341: an unset removes the key at the edited scope. */
   readonly unsetModel?: boolean;
   readonly unsetThinking?: boolean;
+  /** PD-CONFIG-015: per-role permission overrides (`null` explicitly clears a lower layer; `unset*` removes the key). */
+  readonly permissionMode?: PermissionPreset | null;
+  readonly unsetPermissionMode?: boolean;
+  readonly readOnly?: boolean;
+  readonly unsetReadOnly?: boolean;
+  readonly canPublishArtifacts?: boolean;
+  readonly unsetCanPublishArtifacts?: boolean;
+  /**
+   * PD-CONFIG-016: the role's `delegates_to` written WHOLE — the list is a capability list REQ-CONFIG-101 replaces
+   * wholesale, so a partial overlay of it would state a set neither the file nor the screen meant. An empty array is
+   * written as the empty list, which is the state OQ-229 reads as "narrows nothing"; the screen only sends one where it
+   * means to state it.
+   */
+  readonly delegatesTo?: readonly string[];
+  /** PD-CONFIG-016: the role's `tools` written whole, the delegation tool among them when the row was promoted. */
+  readonly tools?: readonly string[];
+  /**
+   * PD-CONFIG-017: the role's three prompt fields (REQ-CONFIG-100). `systemPrompt` and `systemPromptFile` are sparse
+   * like the fields above — a stated value writes the key, `unset*` removes it — and a stated `systemPrompt` is never
+   * empty, which the schema refuses rather than the writer (an empty inline prompt makes the run host read the file
+   * anyway, so the screen removes the key instead of stating emptiness). `systemPromptFile` is a path VALUE: nothing
+   * here reads, creates or deletes a file.
+   */
+  readonly systemPrompt?: string;
+  readonly unsetSystemPrompt?: boolean;
+  readonly systemPromptFile?: string;
+  readonly unsetSystemPromptFile?: boolean;
+  /**
+   * PD-CONFIG-017: the role's `model_family_variants` written WHOLE — a map a configuration replaces wholesale, so a
+   * partial overlay would state a map neither the file nor the screen meant. An empty map replaces a lower layer's map
+   * with none; `unsetModelFamilyVariants` removes the key where the screen means to state no map at all.
+   */
+  readonly modelFamilyVariants?: Readonly<Record<string, string>>;
+  readonly unsetModelFamilyVariants?: boolean;
+
 }
 
 /**
@@ -289,12 +325,106 @@ export interface RoleEdit {
 }
 
 /** The part of a role edit made at `scope`, or undefined when no field was edited there. */
+/** PD-SESSION-006 (R-149): one scope's edits on Settings › Session store. */
+export type StoreFieldEdits = StoreFieldEditsPayload;
+export type StoreEdit = StoreSavePayload;
+
+function hasStoreEdits(edit: StoreFieldEdits | undefined): boolean {
+  if (edit === undefined) return false;
+  return edit.checkpointsEnabled !== undefined
+    || edit.unsetCheckpointsEnabled === true
+    || edit.checkpointsMaxPerSession !== undefined
+    || edit.unsetCheckpointsMaxPerSession === true
+    || edit.checkpointsIncludeUntracked !== undefined
+    || edit.unsetCheckpointsIncludeUntracked === true
+    || edit.worktreeStorageSubpath !== undefined
+    || edit.unsetWorktreeStorageSubpath === true
+    || edit.eventRetentionPerSession !== undefined
+    || edit.unsetEventRetentionPerSession === true
+    || edit.sessionLogLevel !== undefined
+    || edit.unsetSessionLogLevel === true;
+}
+
+function validateStoreEdits(file: string, edit: StoreFieldEdits | undefined): WriteRefusal | null {
+  if (edit === undefined) return null;
+  if (edit.checkpointsMaxPerSession !== undefined && (!Number.isInteger(edit.checkpointsMaxPerSession) || edit.checkpointsMaxPerSession < 1)) {
+    return { code: 'invalid', file, fault: 'checkpoints.max_per_session: must be an integer >= 1' };
+  }
+  if (edit.worktreeStorageSubpath !== undefined) {
+    const basic = worktreeSubpathProblem(edit.worktreeStorageSubpath, process.platform);
+    if (basic !== null) return { code: 'invalid', file, fault: `worktree_storage_subpath: ${basic}` };
+    const collision = worktreeStorageCollision(edit.worktreeStorageSubpath);
+    if (collision !== null) return { code: 'invalid', file, fault: `worktree_storage_subpath: ${collision}` };
+  }
+  if (edit.eventRetentionPerSession !== undefined) {
+    const problems = validateRuntimeField('event_retention_per_session', edit.eventRetentionPerSession);
+    if (problems.length > 0) return { code: 'invalid', file, fault: `${problems[0]!.path}: ${problems[0]!.message}` };
+  }
+  if (edit.sessionLogLevel !== undefined) {
+    if (edit.sessionLogLevel.trim() === '') return { code: 'invalid', file, fault: 'runtime.session_log_level: must not be blank' };
+    const problems = validateRuntimeField('session_log_level', edit.sessionLogLevel);
+    if (problems.length > 0) return { code: 'invalid', file, fault: `${problems[0]!.path}: ${problems[0]!.message}` };
+  }
+  return null;
+}
+
+function applyStoreEdit(doc: Document, root: YAMLMap, edit: StoreFieldEdits): void {
+  const writesCp = edit.checkpointsEnabled !== undefined || edit.checkpointsMaxPerSession !== undefined || edit.checkpointsIncludeUntracked !== undefined;
+  const unsetsCp = edit.unsetCheckpointsEnabled === true || edit.unsetCheckpointsMaxPerSession === true || edit.unsetCheckpointsIncludeUntracked === true;
+  if (writesCp || unsetsCp) {
+    const existingCp = root.get('checkpoints', true);
+    const cp = writesCp ? ensureMapping(root, 'checkpoints', doc) : (isMap(existingCp) ? existingCp : null);
+    if (cp !== null) {
+      if (edit.unsetCheckpointsEnabled) cp.delete('enabled');
+      else if (edit.checkpointsEnabled !== undefined) cp.set('enabled', doc.createNode(edit.checkpointsEnabled));
+      if (edit.unsetCheckpointsMaxPerSession) cp.delete('max_per_session');
+      else if (edit.checkpointsMaxPerSession !== undefined) cp.set('max_per_session', doc.createNode(edit.checkpointsMaxPerSession));
+      if (edit.unsetCheckpointsIncludeUntracked) cp.delete('include_untracked');
+      else if (edit.checkpointsIncludeUntracked !== undefined) cp.set('include_untracked', doc.createNode(edit.checkpointsIncludeUntracked));
+      if (cp.items.length === 0) root.delete('checkpoints');
+    }
+  }
+  if (edit.unsetWorktreeStorageSubpath) root.delete('worktree_storage_subpath');
+  else if (edit.worktreeStorageSubpath !== undefined) root.set('worktree_storage_subpath', doc.createNode(edit.worktreeStorageSubpath.trim()));
+
+  const writesRt = edit.eventRetentionPerSession !== undefined || edit.sessionLogLevel !== undefined;
+  const unsetsRt = edit.unsetEventRetentionPerSession === true || edit.unsetSessionLogLevel === true;
+  if (writesRt || unsetsRt) {
+    const existingRt = root.get('runtime', true);
+    const rt = writesRt ? ensureMapping(root, 'runtime', doc) : (isMap(existingRt) ? existingRt : null);
+    if (rt !== null) {
+      if (edit.unsetEventRetentionPerSession) rt.delete('event_retention_per_session');
+      else if (edit.eventRetentionPerSession !== undefined) rt.set('event_retention_per_session', doc.createNode(edit.eventRetentionPerSession));
+      if (edit.unsetSessionLogLevel) rt.delete('session_log_level');
+      else if (edit.sessionLogLevel !== undefined) rt.set('session_log_level', doc.createNode(edit.sessionLogLevel.trim()));
+      if (rt.items.length === 0) root.delete('runtime');
+    }
+  }
+}
+
+/**
+ * REQ-CONFIG-252: the comment a file opens with is held on the first pair of its mapping, so an edit that removes
+ * every key the file states would take the user's own header with them. It is read before the edits and carried
+ * onto the emptied document, which is where a reader still finds it.
+ */
+function leadingCommentOf(root: YAMLMap): string | null {
+  const first = root.items[0] as { key?: { commentBefore?: string | null } | null } | undefined;
+  const before = first?.key?.commentBefore ?? null;
+  return typeof before === 'string' && before.trim() !== '' ? before : null;
+}
+
 function roleEditAt(edit: RoleEdit, scope: RoleEditScope): RoleFieldEdits | undefined {
   const at = edit[scope];
   if (at === undefined) return undefined;
   const model = at.model !== undefined || at.unsetModel === true;
   const thinking = at.thinking !== undefined || at.unsetThinking === true;
-  return model || thinking ? at : undefined;
+  const permissions = at.permissionMode !== undefined || at.unsetPermissionMode === true || at.readOnly !== undefined || at.unsetReadOnly === true || at.canPublishArtifacts !== undefined || at.unsetCanPublishArtifacts === true;
+  // PD-CONFIG-016: the two delegation lists are edits too, and an entry holding one is an entry this scope writes.
+  const lists = at.delegatesTo !== undefined || at.tools !== undefined;
+  // PD-CONFIG-017: so are a persona's three prompt fields, each of which may state a value or remove a key.
+  const prompts = at.systemPrompt !== undefined || at.unsetSystemPrompt === true || at.systemPromptFile !== undefined || at.unsetSystemPromptFile === true || at.modelFamilyVariants !== undefined || at.unsetModelFamilyVariants === true;
+  return model || thinking || permissions || lists || prompts ? at : undefined;
+
 }
 
 export interface DesktopSave {
@@ -334,6 +464,8 @@ export interface DesktopSave {
   };
   /** OQ-457: the changed `dictation:` keys, into the WORKSPACE file only. A value of `null` removes that key. */
   readonly dictation?: { readonly [K in keyof DictationConfigView]?: string | null | undefined };
+  /** PD-SESSION-006 (R-149): per-scope edits for the six Settings › Session store rules. */
+  readonly store?: StoreEdit;
   readonly roles?: Readonly<Record<string, RoleEdit>>;
 }
 
@@ -367,6 +499,26 @@ function applyRoleEdit(doc: Document, root: YAMLMap, role: string, edit: RoleFie
   else if (edit.model !== undefined) entry.set('model', doc.createNode(edit.model));
   if (edit.unsetThinking) entry.delete('thinking');
   else if (edit.thinking !== undefined) entry.set('thinking', doc.createNode(edit.thinking));
+  if (edit.unsetPermissionMode) entry.delete('permission_mode');
+  else if (edit.permissionMode !== undefined) entry.set('permission_mode', doc.createNode(edit.permissionMode));
+  if (edit.unsetReadOnly) entry.delete('read_only');
+  else if (edit.readOnly !== undefined) entry.set('read_only', doc.createNode(edit.readOnly));
+  if (edit.unsetCanPublishArtifacts) entry.delete('can_publish_artifacts');
+  else if (edit.canPublishArtifacts !== undefined) entry.set('can_publish_artifacts', doc.createNode(edit.canPublishArtifacts));
+  // PD-CONFIG-016: the two capability lists, each set whole (REQ-CONFIG-101). `set` writes an explicit sequence node,
+  // so a stated empty list stands as `delegates_to: []` in the file rather than vanishing.
+  if (edit.delegatesTo !== undefined) entry.set('delegates_to', doc.createNode([...edit.delegatesTo]));
+  if (edit.tools !== undefined) entry.set('tools', doc.createNode([...edit.tools]));
+  // PD-CONFIG-017: the three prompt fields (REQ-CONFIG-100). The two strings are sparse — a value writes the key, an
+  // unset removes it — and the variants map is set whole, so a stated empty map stands as `model_family_variants: {}`
+  // (which replaces a lower layer's map with none) rather than vanishing.
+  if (edit.unsetSystemPrompt) entry.delete('system_prompt');
+  else if (edit.systemPrompt !== undefined) entry.set('system_prompt', doc.createNode(edit.systemPrompt));
+  if (edit.unsetSystemPromptFile) entry.delete('system_prompt_file');
+  else if (edit.systemPromptFile !== undefined) entry.set('system_prompt_file', doc.createNode(edit.systemPromptFile));
+  if (edit.unsetModelFamilyVariants) entry.delete('model_family_variants');
+  else if (edit.modelFamilyVariants !== undefined) entry.set('model_family_variants', doc.createNode({ ...edit.modelFamilyVariants }));
+
   if (entry.items.length === 0) personas.delete(canonical);
   if (personas.items.length === 0) root.delete('personas');
 }
@@ -385,21 +537,27 @@ export async function saveDesktop(files: { workspace: string; global: string }, 
   if (save.compressorThresholdPercentage !== undefined && (!Number.isInteger(save.compressorThresholdPercentage) || save.compressorThresholdPercentage < 1 || save.compressorThresholdPercentage > 100)) {
     return err({ code: 'invalid', file: files.workspace, fault: 'compressor.threshold_percentage: must be an integer between 1 and 100' });
   }
+  const wsStoreProblem = validateStoreEdits(files.workspace, save.store?.workspace);
+  if (wsStoreProblem !== null) return err(wsStoreProblem);
+  const globalStoreProblem = validateStoreEdits(files.global, save.store?.global);
+  if (globalStoreProblem !== null) return err(globalStoreProblem);
   const ws = openDocument(files.workspace);
   if (!ws.ok) return ws.error.code === 'not-a-mapping' ? err({ ...ws.error, fault: `the workspace agents.yaml is not a mapping (${ws.error.fault})` }) : ws;
   // REQ-CONFIG-259/341: each field at the layer it was edited at — the workspace's part of every role edit, then the global's.
   const atScope = (scope: RoleEditScope) => Object.entries(save.roles ?? {}).flatMap(([role, e]) => { const part = roleEditAt(e, scope); return part === undefined ? [] : [[role, part] as const]; });
   const workspaceEdits = atScope('workspace');
   const globalEdits = atScope('global');
-  let global: { doc: Document.Parsed } | null = null;
-  if (globalEdits.length > 0) {
+  let global: { doc: Document.Parsed; leadingComment: string | null } | null = null;
+  const hasGlobalStore = hasStoreEdits(save.store?.global);
+  if (globalEdits.length > 0 || hasGlobalStore) {
     const g = openDocument(files.global);
     if (!g.ok) return g.error.code === 'not-a-mapping' ? err({ ...g.error, fault: `the global agents.yaml is not a mapping (${g.error.fault})` }) : g;
-    global = { doc: g.value.doc };
+    global = { doc: g.value.doc, leadingComment: leadingCommentOf(rootOf(g.value.doc)) };
   }
 
   const doc = ws.value.doc;
   const root = rootOf(doc);
+  const wsLeadingComment = leadingCommentOf(root);
   for (const slot of MODEL_SLOTS) {
     const value = save.slots?.[slot];
     if (value !== undefined && value !== '') root.set(slot, doc.createNode(value));
@@ -473,8 +631,16 @@ export async function saveDesktop(files: { workspace: string; global: string }, 
     if (dictation.items.length === 0) root.delete('dictation');
   }
   for (const [role, edit] of workspaceEdits) applyRoleEdit(doc, root, role, edit);
-  if (global) for (const [role, edit] of globalEdits) applyRoleEdit(global.doc, rootOf(global.doc), role, edit);
+  if (hasStoreEdits(save.store?.workspace)) applyStoreEdit(doc, root, save.store!.workspace!);
+  if (global) {
+    const globalRoot = rootOf(global.doc);
+    for (const [role, edit] of globalEdits) applyRoleEdit(global.doc, globalRoot, role, edit);
+    if (hasGlobalStore) applyStoreEdit(global.doc, globalRoot, save.store!.global!);
+    if (globalRoot.items.length === 0 && global.leadingComment !== null) global.doc.commentBefore = global.leadingComment;
+  }
 
+  // REQ-CONFIG-252: an edit that unsets every key leaves the file's own leading comment where the user wrote it.
+  if (root.items.length === 0 && wsLeadingComment !== null) doc.commentBefore = wsLeadingComment;
   const wrote = await commit(files.workspace, doc, deps.timers);
   if (!wrote.ok) return wrote;
   let wroteGlobal: WriteOutcome | null = null;

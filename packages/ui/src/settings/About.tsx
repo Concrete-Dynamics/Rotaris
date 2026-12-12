@@ -1,33 +1,33 @@
 import { useState } from 'react';
-import { SettingsTitle } from './page.js';
-import { Button as DesignButton } from '../design-system/index.js';
+import type { UpdateAboutState } from '@rotaris/contracts';
+import { Hint, SettingsTitle } from './page.js';
+import { Button as DesignButton, StatusDot, layoutContractAttributes, type StatusDotState, type UiLayoutContract } from '../design-system/index.js';
 import { DiagnosticsCard, type DiagnosticsCardProps } from './DiagnosticsCard.js';
 
 /**
- * The About category (REQ-CONFIG-398, REQ-SHELL-138..143). It renders from **local data alone** — no network
- * request is made to draw it (REQ-SHELL-139) — and it opens with no workspace, no provider and no
- * authentication present, which is why the palette's shortcut-less "About & Legal" entry can reach it at any
- * time (REQ-SHELL-138, REQ-SHELL-049).
+ * The About page (REQ-CONFIG-398, REQ-SHELL-138..143, PD-SHELL-020). It renders from **local data alone** — no network
+ * request is made to draw it (REQ-SHELL-139) — and it opens with no workspace, no provider and no authentication present,
+ * which is why the palette's shortcut-less "About & Legal" entry can reach it at any time (REQ-SHELL-138, REQ-SHELL-049).
  *
- * Five sections: the product's identity, the legal documents, the licence, the network-activity disclosure
- * (REQ-STARTUP-160) and the diagnostics card (REQ-SHELL-163, `DiagnosticsCard.tsx`). The five fixed strings
- * REQ-SHELL-140 and REQ-SHELL-142 state — publisher, security contact, licence, the base URL and the five
- * document paths — are held here as constants because the requirement fixes them literally; nothing composes
- * them from configuration.
- *
- * **Two values read from bundled assets, each with the absent branch its requirement defines.** The build identifier is
- * read from `build-id.txt` and is "treated as absent when missing or unreadable" (REQ-SHELL-140); the third-party notices
- * bundle is `THIRD-PARTY-LICENSES.txt` (REQ-SHELL-142). `pnpm package` writes both (`pnpm build-id`, `pnpm notices`) and
- * `electron-builder.yml` carries both (first-release-plan.md §4.4, 2026-09-27; main's reader is `apps/desktop/src/main/about.ts`).
- * The em dash and the absent caption therefore appear only where a file is missing: a development package made without
- * notices, or a source tree nobody has written them into. (Until 2026-10-13 this said no build carried either asset and that
- * producing them was owed to the packaging part, ADR-0054; that stopped being true on 2026-09-27.)
+ * Six ruled regions laid on a twelve-column raster field without card boxes (PD-SHELL-020; docs/design/README/08 R3/R4):
+ *  - Product (span 7): Version, Installation, Build, Publisher, Security contact (REQ-SHELL-140);
+ *  - Updates (span 5): Version in channel, Channel, Check policy, Last checked, status dot + words, and the applicable
+ *    update action such as `Restart now` (PD-SHELL-020, PD-SHELL-018, REQ-STARTUP-111/114/121);
+ *  - Legal documents (span 7): the five document links in REQ-SHELL-141's order opening in the system browser;
+ *  - Licensing (span 5): Product license, the selectable license statement, component licenses note, `Open third-party
+ *    licenses` and REQ-SHELL-142's absent-bundle caption;
+ *  - Diagnostics (span 5): segmented Off/Light/Deep capture level, selectable output folder, `Capture diagnostics`,
+ *    `Choose folder`, `Open run directory` (REQ-SHELL-163, PD-STARTUP-011, PD-SHELL-020);
+ *  - Network activity (span 7): scannable ruled summary rows plus REQ-STARTUP-160 / PD-STARTUP-006 / REQ-STARTUP-180's
+ *    four static disclosure paragraphs, readable in place with zero hosts named.
  */
 
 /** REQ-SHELL-140: fixed values, stated by the requirement rather than configured. */
 export const PUBLISHER = 'Concrete Dynamics UG (haftungsbeschränkt)';
 export const SECURITY_CONTACT = 'security@concrete-dynamics.com';
 export const PRODUCT_LICENCE = 'GPL-3.0-only';
+/** PD-SHELL-020: fixed read-only display of the product's public GitHub release feed (REQ-STARTUP-105, REQ-STARTUP-111). */
+export const DEFAULT_UPDATE_CHANNEL = 'GitHub Releases · Concrete-Dynamics/Rotaris';
 /** REQ-SHELL-141: the five documents, in order, under one base. */
 export const LEGAL_BASE = 'https://rotaris.ai';
 export const LEGAL_DOCUMENTS: readonly { readonly name: string; readonly path: string }[] = [
@@ -72,6 +72,12 @@ export const NETWORK_DISCLOSURE = {
 /** REQ-SHELL-142: the caption when no notices file is bundled with the build. */
 export const NO_THIRD_PARTY_BUNDLE = 'This build does not carry a third-party license bundle.';
 
+/** PD-SHELL-020: containment contract evaluated by `pnpm ui-audit`. */
+const ABOUT_GRID_LAYOUT: UiLayoutContract = {
+  id: 'about-grid',
+  relations: [{ kind: 'containment', target: 'settings-body' }],
+};
+
 export interface AboutInfo {
   readonly version: string;
   /** REQ-SHELL-140: absent when the bundled asset is missing or unreadable. */
@@ -84,28 +90,96 @@ export interface AboutInfo {
 
 type Outcome = { ok: true } | { ok: false; reason: string };
 
+/** PD-SHELL-020: the Updates region's local state and callbacks, supplied by the renderer root. */
+export interface AboutUpdatesProps {
+  readonly state: UpdateAboutState | null;
+  readonly onRestart: () => Promise<Outcome>;
+  readonly onInstall: () => Promise<Outcome>;
+  readonly onCancel: () => Promise<Outcome>;
+  readonly onOpenReleasePage: () => Promise<Outcome>;
+}
+
 export interface AboutSettingsProps {
   readonly info: AboutInfo | null;
   readonly onOpenExternal: (url: string) => Promise<Outcome>;
   readonly onOpenThirdPartyLicenses: () => Promise<Outcome>;
-  /** REQ-SHELL-163: the diagnostics card; absent where the root that draws the page offers no capture. */
+  /** PD-SHELL-020: the Updates region; falls back to static local defaults when omitted (e.g. isolated tests). */
+  readonly updates?: AboutUpdatesProps | undefined;
+  /** REQ-SHELL-163 / PD-SHELL-020: the diagnostics region; absent where the root that draws the page offers no capture. */
   readonly diagnostics?: DiagnosticsCardProps | undefined;
 }
 
-function Row({ name, value }: { name: string; value: string }) {
+/** Formats an ISO-8601 UTC timestamp for the Updates "Last checked" row, or an em dash when absent/unparseable. */
+export function formatCheckedAt(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return '—';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '—';
+  const hh = String(parsed.getHours()).padStart(2, '0');
+  const mm = String(parsed.getMinutes()).padStart(2, '0');
+  const sameDay = parsed.getFullYear() === now.getFullYear()
+    && parsed.getMonth() === now.getMonth()
+    && parsed.getDate() === now.getDate();
+  if (sameDay) return `Today ${hh}:${mm}`;
+  const yyyy = parsed.getFullYear();
+  const mo = String(parsed.getMonth() + 1).padStart(2, '0');
+  const dd = String(parsed.getDate()).padStart(2, '0');
+  return `${yyyy}-${mo}-${dd} ${hh}:${mm}`;
+}
+
+/** PD-SHELL-020 + REQ-SHELL-149: status dot state and words for the Updates region (never colour alone). */
+export function updateStatusDisplay(state: UpdateAboutState): { readonly dot: StatusDotState; readonly label: string } {
+  switch (state.status) {
+    case 'ready':
+      return { dot: 'done', label: state.inPlace ? 'Ready to restart' : 'Ready to install' };
+    case 'downloading':
+      return { dot: 'run', label: state.measured ? `Downloading (${state.measured})` : 'Downloading' };
+    case 'available':
+    case 'link-available':
+      return { dot: 'wait', label: state.version ? `v${state.version} available` : 'Update available' };
+    case 'handed-off':
+      return { dot: 'done', label: 'Installer started' };
+    case 'failed':
+      return { dot: 'fail', label: 'Update not installed' };
+    case 'up-to-date':
+      return { dot: 'done', label: 'Up to date' };
+    case 'unchecked':
+      return { dot: 'idle', label: 'Waiting for check' };
+    case 'not-updatable':
+      return { dot: 'idle', label: 'Standalone builds only' };
+  }
+}
+
+function defaultUpdatesState(info: AboutInfo | null): UpdateAboutState {
+  const standalone = info?.standalone === true;
+  return {
+    channel: DEFAULT_UPDATE_CHANNEL,
+    policy: standalone ? 'activation' : 'none',
+    latestVersion: null,
+    checkedAt: null,
+    status: standalone ? 'unchecked' : 'not-updatable',
+    version: null,
+    measured: null,
+    inPlace: false,
+    canRetry: false,
+    canOpenReleasePage: false,
+  };
+}
+
+function ProductFact({ name, value, mono = false }: { readonly name: string; readonly value: string; readonly mono?: boolean }) {
   return (
-    <div className="settings__action" data-testid="about-row" data-name={name} data-value={value}>
-      <span>{name}</span>
+    <div className="about__fact" data-testid="about-row" data-name={name} data-value={value}>
+      <span className="about__fact-k">{name}</span>
       {/* REQ-SHELL-140: selectable, and announced as "{name}: {value}". */}
-      <span className="about__value" aria-label={`${name}: ${value}`}>{value}</span>
+      <span className={mono ? 'about__value about__value--mono' : 'about__value'} aria-label={`${name}: ${value}`}>{value}</span>
     </div>
   );
 }
 
-export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, diagnostics }: AboutSettingsProps) {
+export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, updates, diagnostics }: AboutSettingsProps) {
   // REQ-SHELL-141: one caption at a time, and a later success hides whatever the last failure said.
   const [linkError, setLinkError] = useState<string | null>(null);
   const [noticesError, setNoticesError] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const open = async (name: string, url: string) => {
     const r = await onOpenExternal(url);
@@ -115,71 +189,226 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
     const r = await onOpenThirdPartyLicenses();
     setNoticesError(r.ok ? null : 'Could not open the third-party license bundle.');
   };
+  const runUpdate = async (act: () => Promise<Outcome>) => {
+    const r = await act();
+    setUpdateError(r.ok ? null : r.reason);
+  };
+
+  const updateState = updates?.state ?? defaultUpdatesState(info);
+  const statusDisplay = updateStatusDisplay(updateState);
+  const channelVersion = updateState.latestVersion !== null ? `v${updateState.latestVersion}` : '—';
 
   return (
-    <div className="settings__section">
+    <div className="settings__section about">
       <SettingsTitle>About</SettingsTitle>
 
-      <h2 className="settings__heading">Product</h2>
-      <Row name="Version" value={info ? `v${info.version}` : 'v—'} />
-      {/* REQ-SHELL-140: an em dash where the bundled build asset is absent or unreadable. */}
-      <Row name="Build" value={info?.build ?? '—'} />
-      <Row name="Installation" value={info?.standalone ? 'Standalone build' : 'Package installation'} />
-      <Row name="Publisher" value={PUBLISHER} />
-      <Row name="Security contact" value={SECURITY_CONTACT} />
+      <div className="about-grid" {...layoutContractAttributes(ABOUT_GRID_LAYOUT)}>
+        {/* 1. Product (span 7) — REQ-SHELL-140 */}
+        <section className="about__sect about__sect--7" aria-labelledby="about-product-heading" data-testid="about-product">
+          <h2 className="about__sect-h" id="about-product-heading">
+            <i className="ph ph-cube" aria-hidden="true" />
+            Product
+          </h2>
+          <div className="about__facts about__facts--2">
+            <ProductFact name="Version" value={info ? `v${info.version}` : 'v—'} mono />
+            <ProductFact name="Installation" value={info?.standalone ? 'Standalone build' : 'Package installation'} />
+            {/* REQ-SHELL-140: an em dash where the bundled build asset is absent or unreadable. */}
+            <ProductFact name="Build" value={info?.build ?? '—'} mono />
+            <ProductFact name="Publisher" value={PUBLISHER} />
+            <ProductFact name="Security contact" value={SECURITY_CONTACT} mono />
+          </div>
+        </section>
 
-      <h2 className="settings__heading">Legal documents</h2>
-      <div className="about__links">
-        {LEGAL_DOCUMENTS.map(({ name, path }) => {
-          const url = `${LEGAL_BASE}${path}`;
-          return (
+        {/* 2. Updates (span 5) — PD-SHELL-020, REQ-STARTUP-111/114/121, PD-SHELL-018 */}
+        <section className="about__sect about__sect--5" aria-labelledby="about-updates-heading" data-testid="about-updates">
+          <h2 className="about__sect-h" id="about-updates-heading">
+            <i className="ph ph-arrows-clockwise" aria-hidden="true" />
+            Updates
+          </h2>
+          <div className="about__facts">
+            <div className="about__fact">
+              <span className="about__fact-k">Version in channel</span>
+              <span className="about__value about__value--mono" data-testid="about-update-version">{channelVersion}</span>
+            </div>
+            <div className="about__fact">
+              <span className="about__fact-k">Channel</span>
+              <span className="about__value" data-testid="about-update-channel">{updateState.channel}</span>
+            </div>
+            <div className="about__fact">
+              <span className="about__fact-k">Check</span>
+              <div className="about__fact-v">
+                <span className="about__value" data-testid="about-update-policy">
+                  {updateState.policy === 'activation' ? 'On each window activation' : 'Not checked in this build'}
+                </span>
+                <Hint about="Update check">
+                  A supported standalone build checks the release endpoint once per window activation; this cannot be turned off. Dismissed offers are kept in <code className="mono">updates/dismissedVersion</code>.
+                </Hint>
+              </div>
+            </div>
+            <div className="about__fact">
+              <span className="about__fact-k">Last checked</span>
+              <span className="about__value about__value--mono" data-testid="about-update-checked">{formatCheckedAt(updateState.checkedAt)}</span>
+            </div>
+          </div>
+          <div className="about__act">
+            <span className="about__status" data-testid="about-update-status" data-status={updateState.status}>
+              <StatusDot state={statusDisplay.dot} pulse={updateState.status === 'downloading'} />
+              <span>{statusDisplay.label}</span>
+            </span>
+            {updates !== undefined && updateState.status === 'ready' && (
+              <DesignButton
+                type="button"
+                variant="ghost"
+                size="compact"
+                className="about__act-end"
+                data-testid="about-update-restart"
+                onClick={() => { void runUpdate(updates.onRestart); }}
+              >
+                Restart now
+              </DesignButton>
+            )}
+            {updates !== undefined && updateState.status === 'downloading' && (
+              <DesignButton
+                type="button"
+                variant="ghost"
+                size="compact"
+                className="about__act-end"
+                data-testid="about-update-cancel"
+                onClick={() => { void runUpdate(updates.onCancel); }}
+              >
+                Cancel
+              </DesignButton>
+            )}
+            {updates !== undefined && (updateState.status === 'available' || (updateState.status === 'failed' && updateState.canRetry)) && (
+              <DesignButton
+                type="button"
+                variant="ghost"
+                size="compact"
+                className="about__act-end"
+                data-testid="about-update-install"
+                onClick={() => { void runUpdate(updates.onInstall); }}
+              >
+                {updateState.status === 'failed' ? 'Try again' : 'Update now'}
+              </DesignButton>
+            )}
+            {updates !== undefined && updateState.status === 'link-available' && updateState.canOpenReleasePage && (
+              <DesignButton
+                type="button"
+                variant="ghost"
+                size="compact"
+                iconRight="ph-arrow-square-out"
+                className="about__act-end"
+                data-testid="about-update-release-page"
+                onClick={() => { void runUpdate(updates.onOpenReleasePage); }}
+              >
+                Open release page
+              </DesignButton>
+            )}
+          </div>
+          {updateError && <p className="composer__error" role="alert" data-testid="about-update-error">{updateError}</p>}
+        </section>
+
+        {/* 3. Legal documents (span 7) — REQ-SHELL-141 */}
+        <section className="about__sect about__sect--7" aria-labelledby="about-legal-heading" data-testid="about-legal">
+          <h2 className="about__sect-h" id="about-legal-heading">
+            <i className="ph ph-scales" aria-hidden="true" />
+            Legal documents
+          </h2>
+          <div className="about__links">
+            {LEGAL_DOCUMENTS.map(({ name, path }) => {
+              const url = `${LEGAL_BASE}${path}`;
+              return (
+                <DesignButton
+                  key={path}
+                  type="button"
+                  variant="link"
+                  icon="ph-arrow-square-out"
+                  data-testid="legal-link"
+                  data-url={url}
+                  aria-label={`Open ${name}`}
+                  aria-description={`Opens ${url} in the system browser.`}
+                  title={`Opens ${url} in the system browser`}
+                  onClick={() => { void open(name, url); }}
+                >
+                  {name}
+                </DesignButton>
+              );
+            })}
+          </div>
+          <p className="about__note">Each document opens in the system browser.</p>
+          {linkError && <p className="composer__error" role="alert" data-testid="legal-error">{linkError}</p>}
+        </section>
+
+        {/* 4. Licensing (span 5) — REQ-SHELL-142 */}
+        <section className="about__sect about__sect--5" aria-labelledby="about-licensing-heading" data-testid="about-licensing">
+          <h2 className="about__sect-h" id="about-licensing-heading">
+            <i className="ph ph-certificate" aria-hidden="true" />
+            Licensing
+          </h2>
+          <div className="about__facts">
+            <div className="about__fact">
+              <span className="about__fact-k">Product license</span>
+              <span className="about__value about__value--mono">{PRODUCT_LICENCE}</span>
+            </div>
+          </div>
+          <p className="about__value about__licence-statement">Rotaris is licensed under the {PRODUCT_LICENCE} License.</p>
+          <p className="about__note">Bundled components carry MIT, Apache-2.0, MPL-2.0, ISC, BSD, and SIL OFL 1.1 (the font families).</p>
+          <div className="about__act">
             <DesignButton
-              key={path}
               type="button"
-              className="btn btn-link"
-              data-testid="legal-link"
-              data-url={url}
-              aria-label={`Open ${name}`}
-              aria-description={`Opens ${url} in the system browser.`}
-              onClick={() => { void open(name, url); }}
+              variant="secondary"
+              data-testid="licenses-open"
+              aria-label="Open third-party licenses"
+              aria-description="Opens the third-party license bundle shipped with this build."
+              title="Opens THIRD-PARTY-LICENSES.txt from this installation"
+              onClick={() => { void openNotices(); }}
             >
-              {name}
+              Open third-party licenses
             </DesignButton>
-          );
-        })}
+          </div>
+          {/* The control stays reachable whether or not a bundle exists (REQ-SHELL-143); the caption says which it is. It is
+              secondary text at the licence line's own scale (`.about__caption`, `--rt-text-sm`). */}
+          {info !== null && !info.thirdPartyLicenses && <p className="about__caption" data-testid="licenses-caption">{NO_THIRD_PARTY_BUNDLE}</p>}
+          {noticesError && <p className="composer__error" role="alert" data-testid="licenses-error">{noticesError}</p>}
+        </section>
+
+        {/* 5. Diagnostics (span 5) — REQ-SHELL-163, PD-STARTUP-011, PD-SHELL-020 */}
+        {diagnostics !== undefined && <DiagnosticsCard {...diagnostics} />}
+
+        {/* 6. Network activity (span 7) — REQ-STARTUP-160, PD-STARTUP-006, REQ-STARTUP-180.
+            Present as delivered and read in place — no modal, interstitial, checkbox, button, title or hidden attribute,
+            and it depends on no fact main supplies, so it draws before `info` arrives and with the network blocked. */}
+        <section
+          className={diagnostics !== undefined ? 'about__sect about__sect--7' : 'about__sect about__sect--12'}
+          aria-labelledby="about-network-heading"
+          data-testid="network-disclosure"
+        >
+          <h2 className="about__sect-h" id="about-network-heading">
+            <i className="ph ph-globe-hemisphere-west" aria-hidden="true" />
+            Network activity
+          </h2>
+          <ul className="about__rows">
+            <li className="about__net-row">
+              <span className="about__net-k">Tool provisioning</span>
+              <span className="about__net-v">Package registries · on first use</span>
+            </li>
+            <li className="about__net-row">
+              <span className="about__net-k">Updates</span>
+              <span className="about__net-v">Release endpoint · once per window activation</span>
+            </li>
+            <li className="about__net-row">
+              <span className="about__net-k">Never sent</span>
+              <span className="about__net-v">Project files · prompt text · provider credentials</span>
+            </li>
+          </ul>
+          <div className="about__disclosure-notes">
+            <p className="about__value" data-testid="network-disclosure-statement">{NETWORK_DISCLOSURE.setup}</p>
+            <p className="about__value" data-testid="network-disclosure-statement">{NETWORK_DISCLOSURE.updates}</p>
+            <p className="about__value" data-testid="network-disclosure-statement">{NETWORK_DISCLOSURE.download}</p>
+            <p className="about__value" data-testid="network-disclosure-statement">{NETWORK_DISCLOSURE.exposure}</p>
+          </div>
+        </section>
       </div>
-      {linkError && <p className="composer__error" role="alert" data-testid="legal-error">{linkError}</p>}
-
-      <h2 className="settings__heading">Licensing</h2>
-      <p className="about__value">Rotaris is licensed under the {PRODUCT_LICENCE} License.</p>
-      <DesignButton
-        type="button"
-        className="btn btn-secondary"
-        data-testid="licenses-open"
-        aria-label="Open third-party licenses"
-        aria-description="Opens the third-party license bundle shipped with this build."
-        onClick={() => { void openNotices(); }}
-      >
-        Open third-party licenses
-      </DesignButton>
-      {/* The control stays reachable whether or not a bundle exists (REQ-SHELL-143); the caption says which it is. It is
-          secondary text at the licence line's own scale (`.about__caption`): `text-secondary` alone sets a colour and left
-          it in the browser's default size, the largest text on the page (docs/design/README.md §2, §7; repaired 2026-09-28). */}
-      {info !== null && !info.thirdPartyLicenses && <p className="about__caption" data-testid="licenses-caption">{NO_THIRD_PARTY_BUNDLE}</p>}
-      {noticesError && <p className="composer__error" role="alert" data-testid="licenses-error">{noticesError}</p>}
-
-      {/* REQ-STARTUP-160: present as delivered and read in place — no modal, interstitial, checkbox or hover reveals it, and
-          it depends on no fact main supplies, so it draws before `info` arrives and with the network blocked. */}
-      <section aria-labelledby="about-network-heading" data-testid="network-disclosure">
-        <h2 className="settings__heading" id="about-network-heading">Network activity</h2>
-        <p className="about__value" data-testid="network-disclosure-statement">{NETWORK_DISCLOSURE.setup}</p>
-        <p className="about__value" data-testid="network-disclosure-statement">{NETWORK_DISCLOSURE.updates}</p>
-        <p className="about__value" data-testid="network-disclosure-statement">{NETWORK_DISCLOSURE.download}</p>
-        <p className="about__value" data-testid="network-disclosure-statement">{NETWORK_DISCLOSURE.exposure}</p>
-      </section>
-
-      {/* REQ-SHELL-163: diagnostics capture is reached here and from nowhere else (REQ-STARTUP-129). */}
-      {diagnostics !== undefined && <DiagnosticsCard {...diagnostics} />}
     </div>
   );
 }

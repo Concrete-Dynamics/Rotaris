@@ -12,3 +12,4 @@ export * from './improvements/index.js';
 export * from './establish.js';
 export * from './integrity.js';
 export * from './wal-checkpoint.js';
+export * from './status.js'; // PD-SESSION-006

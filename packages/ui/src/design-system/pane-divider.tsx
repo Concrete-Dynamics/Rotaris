@@ -2,19 +2,19 @@ import { forwardRef, useRef, type HTMLAttributes, type KeyboardEvent, type Point
 import { classes } from './shared.js';
 
 /**
- * The design system's one vertical pane divider (PD-SHELL-020, REQ-SHELL-066/067/068): a 6 px grab area painting a
+ * The design system's one vertical pane divider (PD-SHELL-022, REQ-SHELL-066/067/068): a 6 px grab area painting a
  * hairline, between a pane whose width the user sets and the work beside it.
  *
- * Until PD-SHELL-020 every divider in the product was written by hand in the view that drew it (the Overview's, the Git
+ * Until PD-SHELL-022 every divider in the product was written by hand in the view that drew it (the Overview's, the Git
  * view's, the Library's Prompts tab and the composer's), each with its own pointer and key handling. The three dividers
- * PD-SHELL-020 adds — the sidebar's, the Run panel's and the inspector's — share this one instead; the four older ones
+ * PD-SHELL-022 adds — the sidebar's, the Run panel's and the inspector's — share this one instead; the four older ones
  * keep theirs until a change to their view moves them here.
  *
  * - **Pointer:** press, drag, release. The pane follows the pointer while it moves (`onPreview`) and the size is committed,
  *   and so stored, once, on release (`onCommit`): REQ-SHELL-067's debounce taken at its limit, a drag writes once.
  * - **Keyboard (REQ-SHELL-068):** the divider takes focus; Left and Right move it by 16 px, clamped at the bounds; Home
  *   restores the pane's declared default and commits it.
- * - **Double-click:** restores the declared default, as Home does (PD-SHELL-020 clause 3).
+ * - **Double-click:** restores the declared default, as Home does (PD-SHELL-022 clause 3).
  *
  * `side` says on which side of the divider the sized pane stands: `'before'` (left of it — the sidebar, the Run panel),
  * where moving the divider right grows the pane, or `'after'` (right of it — the inspector), where moving it right shrinks
@@ -67,7 +67,7 @@ export interface PaneDividerProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   /**
    * A drag that ends with nothing to store — a press without a move, a cancelled pointer, a lost capture: the caller drops
    * its preview and draws what it stored. (Re-sending the start width instead left a panel drawn narrower than stored
-   * pinned at that width; the first review of PD-SHELL-020.)
+   * pinned at that width; the first review of PD-SHELL-022.)
    */
   readonly onCancel?: (() => void) | undefined;
   /** The width the user settled on; the caller stores it. */

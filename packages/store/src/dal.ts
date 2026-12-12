@@ -4,6 +4,23 @@ import type { LockRecord } from '@rotaris/platform';
 import type { StoreHandle } from './open.js';
 import { RELEASE_PAGE_SIZE } from './schema.js';
 
+/** PD-SESSION-006: read-only per-workspace aggregates for Settings › Session store. */
+export interface StoreMetrics {
+  readonly sessionCount: number;
+  readonly isolatedSessionCount: number;
+  readonly maxCheckpointsPerSession: number;
+  readonly maxEventsPerSession: number;
+}
+
+/** PD-SESSION-006: lightweight read-only metrics on an already-open store handle without preparing unrelated DAL statements. */
+export function readOpenStoreMetrics(db: StoreHandle): StoreMetrics {
+  const sessionCount = (db.prepare('SELECT count(*) AS c FROM sessions').get() as { c: number }).c;
+  const isolatedSessionCount = (db.prepare('SELECT count(*) AS c FROM sessions WHERE worktree IS NOT NULL').get() as { c: number }).c;
+  const maxCheckpointsPerSession = (db.prepare('SELECT coalesce(max(c), 0) AS m FROM (SELECT count(*) AS c FROM checkpoints GROUP BY session_id)').get() as { m: number }).m;
+  const maxEventsPerSession = (db.prepare('SELECT coalesce(max(c), 0) AS m FROM (SELECT count(*) AS c FROM events GROUP BY session_id)').get() as { m: number }).m;
+  return { sessionCount, isolatedSessionCount, maxCheckpointsPerSession, maxEventsPerSession };
+}
+
 /**
  * The one thin, statement-shaped data-access module (ADR-0058): every SQL
  * string in the product lives here, every statement is prepared once and
@@ -686,6 +703,9 @@ export class StoreDal {
 
       countAllRows: db.prepare('SELECT count(*) AS c FROM transcript_rows'),
       countAllSessions: db.prepare('SELECT count(*) AS c FROM sessions'),
+      countIsolatedSessions: db.prepare('SELECT count(*) AS c FROM sessions WHERE worktree IS NOT NULL'),
+      maxCheckpointsPerSession: db.prepare('SELECT coalesce(max(c), 0) AS m FROM (SELECT count(*) AS c FROM checkpoints GROUP BY session_id)'),
+      maxEventsPerSession: db.prepare('SELECT coalesce(max(c), 0) AS m FROM (SELECT count(*) AS c FROM events GROUP BY session_id)'),
 
       // ADR-0024: the rings. Exactly these statements exist per kind — insert, delete-oldest, read — plus the one
       // settling update the tool-call record alone permits.
@@ -1623,6 +1643,16 @@ export class StoreDal {
   }
   artifactCount(id: SessionId): number {
     return (this.stmts['countArtifacts']!.get(id) as { c: number }).c;
+  }
+
+  /** PD-SESSION-006: read-only per-workspace aggregates for Settings › Session store. */
+  storeMetrics(): StoreMetrics {
+    return {
+      sessionCount: (this.stmts['countAllSessions']!.get() as { c: number }).c,
+      isolatedSessionCount: (this.stmts['countIsolatedSessions']!.get() as { c: number }).c,
+      maxCheckpointsPerSession: (this.stmts['maxCheckpointsPerSession']!.get() as { m: number }).m,
+      maxEventsPerSession: (this.stmts['maxEventsPerSession']!.get() as { m: number }).m,
+    };
   }
 
   totals(): { sessions: number; rows: number } {

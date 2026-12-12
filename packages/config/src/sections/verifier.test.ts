@@ -76,6 +76,16 @@ describe('PD-CONFIG-018 — the verifier section is read (REQ-CONFIG-139..147)',
     readVerifierSection({ gate_completion: false, suite_timeout: null, author_gate: false, probe_timeout: 0, max_repair_attempts: -1 }, bounds);
     expect(paths(bounds.errors)).toEqual(['verifier.probe_timeout', 'verifier.max_repair_attempts']);
   });
+
+  it('holds a whole number to the safe range the snapshot schema already enforces (PD-CONFIG-018)', () => {
+    const s = sink();
+    readVerifierSection({ suite_timeout: 9007199254740992, probe_timeout: 9007199254740992, max_repair_attempts: 9007199254740992 }, s);
+    expect(paths(s.errors)).toEqual(['verifier.suite_timeout', 'verifier.probe_timeout', 'verifier.max_repair_attempts']);
+    expect(s.errors[0]!.message).toBe('must be an integer within the safe range, got 9007199254740992');
+    // The last value both predicates accept still reads: the boundary is `Number.isSafeInteger`, the set `z.number().int()` takes.
+    const boundary = readVerifierSection({ suite_timeout: Number.MAX_SAFE_INTEGER, probe_timeout: Number.MAX_SAFE_INTEGER, max_repair_attempts: Number.MAX_SAFE_INTEGER }, sink());
+    expect([boundary.suiteTimeout, boundary.probeTimeout, boundary.maxRepairAttempts]).toEqual([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]);
+  });
 });
 
 /** The projection: what Settings › Review draws is the resolved section, and the writer's own output is what it reads. */

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ChangeEntry, VerificationReport } from '@rotaris/contracts';
-import { OPERATION_LABEL, changeEntryLines, describeOperation, type OperationReply } from './ProjectSettings.js';
+import { OPERATION_LABEL, changeEntryLines, describeOperation, pressSetUpAgain, type OperationReply } from './ProjectSettings.js';
 
 /**
  * Part AJ2 — the Project category's traceability card states every distinct result spec 08 §1481 requires a surface
@@ -113,5 +113,29 @@ describe.skipIf(!processResults || !existsSync(processResults))('the workspace s
     expect(compare.tone).not.toBe('ok');
     const busy = (proc['boardBusy'] as unknown as { value: unknown }[]).map((r) => describeOperation('check', r.value));
     expect(busy.filter((b) => b.headline.startsWith('A check is already in flight for this workspace')).length).toBe(1);
+  });
+});
+
+/**
+ * PD-WORKSPACE-013 (R-152) — the readiness raster's press as the Project page performs it: the setup is started
+ * through the press the page was handed, and the record is read again once that press has landed — and never after a
+ * refusal, where there is nothing new to read and the raster draws the refusal's own words where the button stood.
+ */
+describe("the raster's press at the Project page (PD-WORKSPACE-013)", () => {
+  it('starts the setup through the press it was handed, and reads the record again once it has landed', async () => {
+    const press = vi.fn(async () => ({ ok: true as const }));
+    const reRead = vi.fn(async () => {});
+    await expect(pressSetUpAgain(press, reRead)).resolves.toEqual({ ok: true });
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(reRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a refusal on unchanged and reads nothing: a press that never happened leaves nothing to read', async () => {
+    const refusal = 'The code-intelligence setup is already running for this workspace; wait for it to finish or cancel it first.';
+    const press = vi.fn(async () => ({ ok: false as const, message: refusal }));
+    const reRead = vi.fn(async () => {});
+    await expect(pressSetUpAgain(press, reRead)).resolves.toEqual({ ok: false, message: refusal });
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(reRead).not.toHaveBeenCalled();
   });
 });

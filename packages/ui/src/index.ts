@@ -52,6 +52,8 @@ export * from './agents.js';
 export * from './cancel-overlay.js';
 export * from './ContextRing.js';
 export * from './Inspector.js';
+export * from './DiffBlock.js';
+export * from './agent-changes.js';
 export * from './AgentTable.js';
 export * from './DelegationCards.js';
 export * from './PersonaWindow.js';

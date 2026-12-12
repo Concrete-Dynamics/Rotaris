@@ -2223,6 +2223,31 @@
 /* Live-run finding K1 (REQ-MONITOR-052/068/069): an agent's artifact links — the mockup's inspector "Artifacts" line, a
  * link in the accent (`.btn-link`) with the metadata beside it in the tertiary text at the small scale. */
 .inspector__artifacts { display: flex; flex-direction: column; gap: var(--rt-space-1); }
+/* ── The diff, and the tokens it paints with (PD-MONITOR-011; docs/design/system/components.css, guidelines/diff-colors.html)
+   The adopted sheet draws the lines — `.diff-line`, `.diff-ln`, `.diff-op` and the add/del/meta forms — and the app
+   imports it, so nothing of it is copied here. What the application lacked is the pair those rules paint WITH:
+   `--rt-diff-*` stood in the design material alone (docs/design/mockup/rotaris-ui-mockup.dc.html) and in no sheet the
+   renderer loads, so a diff drawn in the product rendered colourless. The inks ride tokens every theme already carries
+   — axis Y for an add, danger for a remove, info for a meta line — and each wash is the axis's own 500 step at 10 %,
+   the figures the design material writes and the bound the design language states for a wash (docs/design/README,
+   "Diff"), so a syntax colour under it survives and a theme change carries the diff with it. Every value is a token or
+   a mix of one: no literal colour, no new measure. */
+:root {
+  --rt-diff-add: var(--rt-axis-y-300);
+  --rt-diff-add-bg: color-mix(in oklch, var(--rt-axis-y-500) 10%, transparent);
+  --rt-diff-del: var(--rt-danger-300);
+  --rt-diff-del-bg: color-mix(in oklch, var(--rt-danger-500) 10%, transparent);
+  --rt-diff-meta: var(--rt-info-300);
+}
+/* The block around the lines: the design material's own box (04-entwurf, `.diff`), tokens by name. */
+.diff { padding: var(--rt-space-2) 0; border: var(--rt-hairline-width) solid var(--rt-border-panel); border-radius: var(--rt-radius-sm); background: var(--rt-bg); font-family: var(--rt-font-mono); }
+/* The inspector's own column is 320 px wide (`--rt-inspector-width`), so a long line scrolls inside the block rather
+   than widening the panel
+   or wrapping a line of code the reader counts by its columns. */
+.inspector__diff .diff { overflow-x: auto; }
+/* PD-MONITOR-011: the section's disclosure, in the ink every in-row act takes (shell.css, `.row__more`). */
+.diff__more { align-self: flex-start; font-size: var(--rt-text-xs); }
+
 .artifact-groups { display: flex; flex-direction: column; gap: var(--rt-space-1); }
 .artifact-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--rt-space-2); }
 .artifact-group__label, .artifact-link__state { color: var(--rt-text-tertiary); font-size: var(--rt-text-2xs); }

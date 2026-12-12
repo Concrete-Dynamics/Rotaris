@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and seventy-two.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and seventy-three.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -131,6 +131,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-MONITOR-008](directives/pd-monitor-008.md) | Workspace compact mode's 1180 px is the view's own width, not the viewport's |
 | [PD-MONITOR-009](directives/pd-monitor-009.md) | the Overview is the one monitoring view: it holds the delegation graph, its run controls and the agent activity table, and the two delegation settings leave monitoring |
 | [PD-MONITOR-010](directives/pd-monitor-010.md) | the Overview's figures stand in one ruled band, and its regions are sections on the ground |
+| [PD-MONITOR-011](directives/pd-monitor-011.md) | the inspector names the changes its agent made, and draws them as a diff |
 
 ### NOTIFY
 

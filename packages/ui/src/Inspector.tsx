@@ -5,6 +5,8 @@ import { TimeoutLine } from './TimeoutLine.js';
 import { elapsedLabel, elapsedShown } from './AgentTree.js';
 import { AgentArtifactLinks } from './ArtifactLinks.js';
 import { ContextRing } from './ContextRing.js';
+import { DiffBlock } from './DiffBlock.js';
+import { NO_CHANGES_AGAINST, agentChanges } from './agent-changes.js';
 import { markMotionStart } from './motion.js';
 import { Button as DesignButton, SearchableSelect as DesignSearchableSelect, StatusDot as DesignStatusDot } from './design-system/index.js';
 import { PopoverMenu } from './design-system/overlays.js';
@@ -69,6 +71,8 @@ export const PER_PERSONA_NOTE = 'Model and reasoning are set per persona and edi
 export const NEXT_ITERATION_NOTE = 'Takes effect from the next iteration, for the rest of this run.';
 /** REQ-MONITOR-052 (live-run finding K1): the empty sentence — it said "this build has no artifact store", false since Part Y. */
 export const NO_ARTIFACTS = 'This agent has produced and received no artifacts yet.';
+/** PD-MONITOR-011: the changes section's named empty state — the one the design material and the adopted sheet state for neither. */
+export const NO_CHANGES = 'This agent has changed no file yet.';
 
 export function Inspector(props: InspectorProps) {
   const { session, rows, personas, runLevel, selectedAgentId, onSelect, models, modelReasoning = {}, withheldModels = [], compressionThresholdPercent, runActive, resting, nowIso, onSteer, onCancel, onPopOut, onSetModel, onSetReasoning, drawer = false, onClose, onOpenArtifact } = props;
@@ -94,6 +98,8 @@ export function Inspector(props: InspectorProps) {
   const chips = shown ? chipStates(resolvedTools(shown, persona?.tools ?? []), shown.calledTools, shown.activeTools) : [];
   const elapsed = shown && elapsedShown(shown) ? elapsedLabel(shown, nowIso) : null;
   const links = shown ? agentArtifacts(shown, session?.artifacts ?? [], session?.entryRoots) : { produced: [], received: [] };
+  // PD-MONITOR-011: the shown agent's own changes, from the diff rows its turns wrote (`ownRow`, REQ-MONITOR-071's one attribution rule).
+  const changes = useMemo(() => (shown ? agentChanges(rows, shown, session?.entryRoots) : NO_CHANGES_AGAINST), [shown, rows, session]);
   const currentModel = shown?.model ?? '';
   const modelOptions = useMemo(() => {
     // REQ-MONITOR-066: the current model is always an option, even when the catalogue no longer lists it.
@@ -222,6 +228,16 @@ export function Inspector(props: InspectorProps) {
             <span className="card-kicker">Artifacts</span>
             <AgentArtifactLinks produced={links.produced} received={links.received} empty={NO_ARTIFACTS} onOpen={onOpenArtifact} testId="inspector-artifacts" />
           </div>
+          {/*
+            * PD-MONITOR-011: the one section REQ-MONITOR-052's list does not name — the changes the shown agent made,
+            * drawn as a diff. Not REQ-TRACE-417: that requirement is a modified file opening as a difference view, which
+            * is the requirements board's surface and a link this section neither draws nor claims. The directive holds what
+            * the section adds and what it leaves out, and the panel's own form stays PD-SHELL-017's.
+            */}
+          <section className="inspector__section inspector__diff" aria-label="Changes" data-testid="inspector-changes" data-files={changes.files} data-added={changes.added} data-removed={changes.removed}>
+            <span className="card-kicker">Changes{changes.files > 0 && <span className="inspector__count mono" data-testid="inspector-changes-note"> {changes.note}</span>}</span>
+            <DiffBlock lines={changes.lines} empty={NO_CHANGES} label={`Changes by ${shown.name}`} testId="inspector-diff" />
+          </section>
           {error && <div className="composer__error" role="alert">{error}</div>}
         </div>
       ) : (

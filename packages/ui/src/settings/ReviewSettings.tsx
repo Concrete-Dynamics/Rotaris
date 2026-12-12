@@ -8,9 +8,11 @@ import { Fatal, ImprovementRows, type ConfigSettingsProps } from './ConfigSettin
  * kept to once it ends — the checks, the judgments and gates that decide against them, and the improvement loop.
  *
  * **What it reads, and what it writes.** The checks and the five judgments are a READOUT of the `verifier:`
- * section: the section is edited in the configuration file, and the one writer that touches it is the gate
- * application of REQ-LIBRARY-063, which this page does not duplicate. The only controls here are the improvement
- * loop's, which were already the page's (PD-CONFIG-012 clause 1) and which write through the runtime save.
+ * section: the section is edited in the configuration file, and this page writes none of it. The section's dedicated
+ * writer is the gate application of REQ-LIBRARY-063 (`writeVerifierSection`); `configure set`'s scoped per-field write
+ * and the desktop's `config.setField` patch write reach it as they reach every configuration key, and this page
+ * duplicates none of them. The only controls here are the improvement loop's, which were already the page's
+ * (PD-CONFIG-012 clause 1) and which write through the runtime save.
  *
  * **What it deliberately does not draw.** Calibrating the gate is NOT BUILT — there is no probe runner
  * (REQ-TOOLS-159), no writer of the gate's state and no event for it — so the page draws no calibration action, no
@@ -102,6 +104,15 @@ export function ReviewSettings(props: ConfigSettingsProps) {
   return (
     <div className="settings__section">
       <SettingsTitle>Review</SettingsTitle>
+      {/* The suite runner is not built: nothing in this build executes a check or puts a gate to a run, so this notice
+          stands over the checks table and the five rows below alike — each states the rule a run would be held to and
+          not a result a suite produced. Said in words rather than left to the reader, because a hint in the present
+          tense otherwise reads as a suite that has already run. */}
+      <p className="text-secondary review__no-runner" data-testid="review-no-runner">
+        No suite runs yet: nothing in this build executes a check or puts a gate to a run. Every row on this page —
+        the checks table and the five judgments and gates below — states the rule a run would be held to once one does,
+        read from the file as it stands and not from a result a suite produced.
+      </p>
       <h2 className="settings__heading">Checks</h2>
       {view.checks.length === 0 ? (
         <p className="text-secondary review__empty" data-testid="review-checks-empty">
@@ -129,13 +140,6 @@ export function ReviewSettings(props: ConfigSettingsProps) {
         </DesignTable>
       )}
       <h2 className="settings__heading">Judgments and gates</h2>
-      {/* REQ-ORCH-123/124's suite runner is not built: nothing in the build executes a check or puts a gate to a run, so
-          the five rows state the rule a run would be held to and not a result a suite produced. Named here rather than
-          left to the reader, because a hint in the present tense otherwise reads as a suite that has already run. */}
-      <p className="text-secondary review__no-runner" data-testid="review-no-runner">
-        No suite runs yet: nothing in this build executes a check or puts a gate to a run, so the five rows below state
-        the rule a run would be held to once one does, read from the file as it stands and not from a result.
-      </p>
       {gateRows(view).map((row) => (
         <div className="settings__action" key={row.id} data-testid={`review-${row.id}`}>
           <span>{row.label}</span>

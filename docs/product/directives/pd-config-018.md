@@ -24,8 +24,8 @@
    (REQ-CONFIG-140) and for the authoring switch (REQ-CONFIG-142); whole seconds, or **no suite budget** for
    REQ-CONFIG-141's stated `null`; whole seconds for the probe budget (REQ-CONFIG-143); and a whole number, zero
    included, for the repair passes (REQ-CONFIG-144). Each row carries its own explanation. The page SHALL draw no
-   control over any of them: they are the configuration file's (clause 6 states the one writer), and a control there
-   would be a second way to state a rule the gate lives by.
+   control over any of them: they are the configuration file's (clause 6 names the writers that reach the section),
+   and a control there would be a second way to state a rule the gate lives by.
 4. **The act a calibration would be.** *(Not built — clause 5. These sentences are fixed now so that the surface which
    eventually draws the act does not have to invent its rules.)* Calibrating the gate SHALL be an act of a **role**, not
    of a person: the probe is a capability a role holds and a run exercises, and a person pressing a control is not the
@@ -46,12 +46,19 @@
 6. **The section is read at last.** `@rotaris/config` SHALL read the `verifier:` section — REQ-CONFIG-139's
    three-valued suite, the five judgments of REQ-CONFIG-140..144 and every entry of REQ-CONFIG-145 — and project it into
    the snapshot Settings consumes (`ConfigSnapshot.verifier`), so the screen names a section and never a file
-   (REQ-CONFIG-279). Until this directive `SECTION_KEYS` **declared** the key and no load path read it: the one writer,
-   REQ-LIBRARY-063's gate application (`writeVerifierSection`), wrote a section that no reader, no screen and no run
-   host ever saw. **There is no second writer**, and this page writes none of it — the suite is authored by editing the
-   configuration file, and the empty state names that file (REQ-CONFIG-437). A fault in an entry SHALL be a load error
-   naming that entry (REQ-CONFIG-146/147), which is what those requirements already say and what nothing enforced while
-   nothing read the section.
+   (REQ-CONFIG-279). Until this directive `SECTION_KEYS` **declared** the key and no load path read it: REQ-LIBRARY-063's
+   gate application (`writeVerifierSection`) — the section's dedicated writer — wrote a section that no reader, no
+   screen and no run host ever saw. This directive adds no writer and this page writes none of it — the suite is
+   authored by editing the configuration file, and the empty state names that file (REQ-CONFIG-437). The section is
+   not sealed to that one writer: it is reached, as every configuration key is, by `configure set`'s scoped per-field
+   write (a `verifier:` key is an authority key and always asks the user, PD-CONFIG-014) and by the desktop's
+   `config.setField` patch write. A fault in an entry SHALL be a load error naming that entry (REQ-CONFIG-146/147),
+   which is what those requirements already say and what nothing enforced while nothing read the section.
+
+   > *Corrected before landing (the independent review of this slice, 2026-12-12): this clause read "**There is no
+   > second writer**" and named only `writeVerifierSection`. That was false of the runtime — the generic configuration
+   > writes reach every key, `verifier:` among them — and the sentence now names them. The page writes none of it
+   > either way, and its read path is unchanged.*
 7. **What this directive does not add.** No command family, no `session.*` command, no `session.start` field and no
    configuration key: evaluated under [R-135](../requests.md#r-135), the inbound MCP surface is untouched and `config`
    stays `withheld` in `packages/contracts/src/inbound-ledger.ts` (REQ-MCP-124). The two controls this page writes are

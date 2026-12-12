@@ -94,7 +94,8 @@ describe('PD-CONFIG-018 — Settings › Review draws the checks the configurati
 
   it('names the suite that does not run yet, and the one point where two live rules disagree about a skipped check', () => {
     const html = render(snapshotWith(SUITE));
-    // No runner: the five gate rows are a rule and not a result, said in words rather than left to the present tense.
+    // No runner: the checks table and the five gate rows are a rule and not a result, said in words rather than left
+    // to the present tense.
     expect(html).toContain('data-testid="review-no-runner"');
     expect(html).toContain('No suite runs yet');
     expect(html).toContain('nothing in this build executes a check or puts a gate to a run');
@@ -136,7 +137,8 @@ describe('PD-CONFIG-018 — Settings › Review draws the checks the configurati
     expect(html).toContain('Calibrate the gate');
     expect(html).toContain('>Not built</span>');
     expect(html).toContain('this page starts no calibration and reports no coverage');
-    // No filled action, and no act of editing the suite: the one writer of the section is REQ-LIBRARY-063's.
+    // No filled action, and no act of editing the suite: this page writes none of the section; its dedicated writer is
+    // REQ-LIBRARY-063's gate application, and the generic writes reach it as they reach every key.
     expect(html).not.toMatch(/btn-primary/);
     for (const forbidden of ['Add check', 'Edit check', 'Remove check', 'Not covered', 'Covered roles', 'Calibrate now']) expect(html).not.toContain(forbidden);
     expect(html).not.toMatch(/\d+ (of|\/) \d+ (roles|checks) covered/);

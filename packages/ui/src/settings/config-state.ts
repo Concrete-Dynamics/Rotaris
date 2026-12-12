@@ -203,12 +203,19 @@ export interface PendingRolePermissions {
   readonly canPublishArtifactsOrigin: ConfigSnapshot['roles'][number]['canPublishArtifactsOrigin'];
 }
 
-/** One role's pending edits at one scope: the model's and the reasoning's, each a value or an unset. */
+/**
+ * One role's pending edits at one scope: the model's and the reasoning's, each a value or an unset, and — PD-CONFIG-016,
+ * the Delegation matrix — the role's `delegates_to` and `tools`. The two lists are held WHOLE, as the file is to hold
+ * them, because REQ-CONFIG-101 replaces a capability list wholesale: a partial edit of one would state a set neither the
+ * file nor the screen meant.
+ */
 export interface PendingRoleFields {
   readonly model?: string | null;
   readonly unsetModel?: boolean;
   readonly thinking?: string | null;
   readonly unsetThinking?: boolean;
+  readonly delegatesTo?: readonly string[];
+  readonly tools?: readonly string[];
 }
 
 /** One role's pending edit (REQ-CONFIG-259/341): its field edits under the scope each was made at. */
@@ -444,9 +451,10 @@ export type PendingChange =
   | { readonly kind: 'skillInvocation'; readonly name: string; readonly value: SkillInvocationModeName }
   | { readonly kind: 'instructionToggle'; readonly id: string; readonly value: InstructionStateName }
   | { readonly kind: 'dictation'; readonly key: keyof DictationConfigView; readonly value: string | null }
-  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean }
+  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[]; readonly tools?: readonly string[] }
   | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean }
   | { readonly kind: 'store'; readonly scope: 'workspace' | 'global'; readonly fields: PendingStoreFields };
+
 
 /** Apply one change; returns the same object when nothing changed (the equality guard). */
 export function applyChange(pending: PendingSettings, change: PendingChange): PendingSettings {
@@ -531,6 +539,8 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
         ...(change.thinking !== undefined ? { thinking: change.thinking, unsetThinking: false } : {}),
         ...(change.unsetModel ? { unsetModel: true } : {}),
         ...(change.unsetThinking ? { unsetThinking: true } : {}),
+        ...(change.delegatesTo !== undefined ? { delegatesTo: change.delegatesTo } : {}),
+        ...(change.tools !== undefined ? { tools: change.tools } : {}),
       };
       const next: PendingRoleEdit = { ...current, [change.scope]: fields };
       if (sameValue(current, next)) return pending;
@@ -663,6 +673,9 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
       ...(e.unsetModel ? { unsetModel: true } : {}),
       ...(e.thinking !== undefined && !e.unsetThinking ? { thinking: e.thinking as 'default' } : {}),
       ...(e.unsetThinking ? { unsetThinking: true } : {}),
+      // PD-CONFIG-016: the two lists travel whole; an empty one is a stated empty list and is sent as one.
+      ...(e.delegatesTo !== undefined ? { delegatesTo: [...e.delegatesTo] } : {}),
+      ...(e.tools !== undefined ? { tools: [...e.tools] } : {}),
     });
     for (const [role, e] of Object.entries(pending.roles)) {
       const w = fieldsOf(e.workspace);

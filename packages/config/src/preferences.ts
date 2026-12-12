@@ -97,9 +97,15 @@ export interface RolePreference {
   readonly readOnlyOrigin: Origin;
   readonly canPublishArtifacts: boolean;
   readonly canPublishArtifactsOrigin: Origin;
+  /** PD-CONFIG-015/PD-CONFIG-016 (REQ-CONFIG-103): the per-child narrowing, null when neither file states one. */
   readonly toolRestrictions: Readonly<Record<string, readonly string[]>> | null;
   readonly toolRestrictionsOrigin: Origin;
   readonly purpose: string | null;
+  /** PD-CONFIG-016: the role's `delegates_to` as the files state it; empty narrows nothing (OQ-229). */
+  readonly delegatesTo: readonly string[];
+  /** PD-CONFIG-016 (REQ-CONFIG-104/106/109): the posture stated beside the role, for the Delegation matrix's inspector. */
+  readonly coordinatorOnly: boolean;
+
 }
 
 function rawRoleField(raw: PlainMap | null, role: string, field: string): string | null | undefined {
@@ -156,6 +162,9 @@ export function rolePreferences(config: LoadedConfiguration): readonly RolePrefe
       toolRestrictions: persona.tool_restrictions,
       toolRestrictionsOrigin: originOfRoleField(ws, g, role, 'tool_restrictions'),
       purpose: persona.purpose,
+      delegatesTo: persona.delegates_to,
+      coordinatorOnly: persona.coordinator_only,
+
     };
   });
 }

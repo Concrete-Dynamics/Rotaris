@@ -4561,3 +4561,63 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .appearance__figure { text-align: right; font-variant-numeric: tabular-nums; color: var(--rt-text-secondary); }
 .appearance__figures { display: flex; flex-direction: column; padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); }
 .appearance__figure-name, .appearance__plane-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ── PD-CONFIG-016: Settings › Delegation matrix (01-matrix-berechtigungsraster) ── */
+.del-workspace { display: grid; grid-template-columns: minmax(0, 1fr) var(--rt-inspector-width); gap: var(--rt-space-5); align-items: start; }
+.del-pane { min-width: 0; display: flex; flex-direction: column; gap: var(--rt-space-3); }
+.del-head { display: flex; align-items: baseline; gap: var(--rt-space-3); flex-wrap: wrap; }
+.del-counts { font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); white-space: nowrap; }
+.del-scroll { overflow: auto; border: var(--rt-hairline-width) solid var(--rt-border); border-radius: var(--rt-radius-md); background: var(--rt-surface); }
+.del-matrix { border-collapse: separate; border-spacing: 0; }
+.del-matrix th, .del-matrix td { padding: 0; font-weight: var(--rt-weight-body); }
+.del-corner { position: sticky; left: 0; z-index: 3; background: var(--rt-surface); text-align: left; vertical-align: bottom; white-space: nowrap; padding: var(--rt-space-2); font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-medium); letter-spacing: var(--rt-tracking-label); text-transform: uppercase; color: var(--rt-text-tertiary); }
+.del-col { position: sticky; top: 0; z-index: 2; background: var(--rt-surface); vertical-align: bottom; border-bottom: var(--rt-hairline-width) solid var(--rt-border); }
+.del-col-label { display: block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; overflow: hidden; max-height: var(--rt-space-24); padding: var(--rt-space-2) var(--rt-space-1); font-family: var(--rt-font-mono); font-size: var(--rt-text-2xs); color: var(--rt-text-secondary); }
+.del-col-label .ph { margin: 0 0 var(--rt-space-1); color: var(--rt-text-disabled); }
+.del-col.is-reserved .del-col-label { color: var(--rt-text-disabled); }
+.del-group td { padding: var(--rt-space-3) var(--rt-space-2) var(--rt-space-1); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-medium); letter-spacing: var(--rt-tracking-label); text-transform: uppercase; color: var(--rt-text-tertiary); }
+.del-group--first td { padding-top: var(--rt-space-2); }
+.del-row-head { position: sticky; left: 0; z-index: 1; background: var(--rt-surface); text-align: left; min-width: var(--rt-label-column); padding: var(--rt-space-1) var(--rt-space-2) var(--rt-space-1) 0; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+.del-row-name { display: flex; align-items: center; gap: var(--rt-space-1); width: 100%; padding: 0 var(--rt-space-1); text-align: left; font-size: var(--rt-text-xs); color: var(--rt-text); }
+.del-row-name .ph { flex: none; color: var(--rt-accent-300); }
+.del-row.is-leaf .del-row-name .ph { color: var(--rt-text-disabled); }
+.del-row-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.del-row-count { margin-left: auto; flex: none; font-family: var(--rt-font-mono); font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); font-variant-numeric: tabular-nums; }
+.del-row-mark { flex: none; color: var(--rt-accent-200); }
+.del-row-tool { margin: 0 var(--rt-space-1) 0 var(--rt-space-2); }
+.del-row:hover .del-row-head, .del-row.is-selected .del-row-head { background: var(--rt-hover); }
+.del-cell-wrap { text-align: center; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); border-left: var(--rt-hairline-width) solid var(--rt-divider); }
+.del-cell { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: var(--rt-control-height-compact); background: transparent; border: 0; border-radius: 0; color: var(--rt-text-disabled); }
+.del-cell.is-allowed { color: var(--rt-accent-200); }
+.del-cell.is-open { color: var(--rt-text-tertiary); }
+.del-cell-wrap.is-selected { background: var(--rt-accent-tint-10); }
+.del-cell-wrap.is-narrowed .del-cell { box-shadow: inset 0 calc(-1 * var(--rt-hairline-width)) 0 0 var(--rt-accent-400); }
+.del-cell-wrap.is-locked { background: color-mix(in oklch, var(--rt-bg) 60%, transparent); }
+.del-cell-mark { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: var(--rt-control-height-compact); color: var(--rt-text-disabled); }
+.del-legend { display: flex; flex-wrap: wrap; gap: var(--rt-space-2) var(--rt-space-4); list-style: none; margin: 0; padding: 0; }
+.del-legend-item { display: inline-flex; align-items: center; gap: var(--rt-space-1); font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
+.del-legend-mark { display: inline-flex; align-items: center; justify-content: center; min-width: var(--rt-space-4); color: var(--rt-text-secondary); }
+.del-legend-mark--allowed, .del-legend-mark--promoted { color: var(--rt-accent-200); }
+.del-legend-mark--narrowed { color: var(--rt-accent-400); }
+.del-legend-mark--open, .del-legend-mark--gap { color: var(--rt-text-tertiary); }
+.del-legend-mark--locked, .del-legend-mark--leaf { color: var(--rt-text-disabled); }
+.del-inspector { min-width: 0; display: flex; flex-direction: column; gap: var(--rt-space-3); padding: var(--rt-space-3); border: var(--rt-hairline-width) solid var(--rt-border-panel); border-radius: var(--rt-radius-md); background: var(--rt-surface); }
+.del-inspector-head { display: flex; flex-direction: column; gap: var(--rt-space-1); }
+.del-inspector-title { margin: 0; font-size: var(--rt-text-sm); color: var(--rt-text); overflow-wrap: anywhere; }
+.del-inspector-sub, .del-empty { font-size: var(--rt-text-xs); }
+.del-lock-notice { display: flex; align-items: flex-start; gap: var(--rt-space-2); padding: var(--rt-space-2); border: var(--rt-hairline-width) solid var(--rt-border-panel); border-radius: var(--rt-radius-sm); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.del-section { display: flex; flex-direction: column; gap: var(--rt-space-1); padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); }
+.del-section-label { margin: 0; font-size: var(--rt-text-2xs); letter-spacing: var(--rt-tracking-label); text-transform: uppercase; color: var(--rt-text-tertiary); }
+.del-prop { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--rt-space-1) var(--rt-space-2); font-size: var(--rt-text-xs); }
+.del-prop-label { display: inline-flex; align-items: center; gap: var(--rt-space-1); color: var(--rt-text-secondary); }
+.del-prop-value, .del-note { font-size: var(--rt-text-2xs); }
+@media (max-width: 68em) { .del-workspace { grid-template-columns: minmax(0, 1fr); } }
+
+/* PD-CONFIG-016: the leaf row's own control, the inspector's edge control and the page's status strip. */
+.del-row-tool { flex: none; font-size: var(--rt-text-2xs); }
+.del-edge { justify-self: end; }
+.del-refusal { margin: 0; }
+.del-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2) var(--rt-space-4); margin-top: var(--rt-space-4); padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
+.del-status-item { display: inline-flex; align-items: center; gap: var(--rt-space-1); }
+.del-status-spacer { flex: 1 1 auto; }
+.del-status-dot { width: var(--rt-space-1); height: var(--rt-space-1); border-radius: 50%; background: var(--rt-text-disabled); }
+.del-status-dot.is-valid { background: var(--rt-accent-300); }

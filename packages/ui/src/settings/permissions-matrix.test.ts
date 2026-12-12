@@ -35,6 +35,8 @@ function roleFixture(overrides: Partial<RoleView> & { readonly role: string }): 
     toolRestrictions: null,
     toolRestrictionsOrigin: 'default',
     purpose: null,
+    delegatesTo: [],
+    coordinatorOnly: false,
     ...overrides,
   };
 }

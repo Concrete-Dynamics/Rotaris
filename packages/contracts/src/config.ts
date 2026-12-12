@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { jsonBounded, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
+import { jsonBounded, LIST_MAX, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
 import { SKILL_INVOCATION_MODE_NAMES, SKILL_LOAD_MODE_NAMES } from './skills.js'; // ADR-0063
 import { MoneyLeversSchema, MONEY_STOPS } from './money-slider.js'; // PD-ORCH-021
 import { DELEGATION_STRATEGY_NAMES } from './delegation.js';
@@ -136,9 +136,19 @@ export const RoleViewSchema = z.object({
   readOnlyOrigin: z.enum(CONFIG_ORIGINS),
   canPublishArtifacts: z.boolean(),
   canPublishArtifactsOrigin: z.enum(CONFIG_ORIGINS),
+  /** PD-CONFIG-015/PD-CONFIG-016: the role's `tool_restrictions` map (REQ-CONFIG-103), which narrows the tools a named child gets; null when neither file states one. */
   toolRestrictions: z.record(z.string(), z.array(z.string())).nullable(),
   toolRestrictionsOrigin: z.enum(CONFIG_ORIGINS),
   purpose: z.string().nullable(),
+  /**
+   * PD-CONFIG-016: the role's `delegates_to` as the FILES state it — empty when neither file states one, which is the
+   * state OQ-229 reads as "narrows nothing" (the role may delegate to every target). The run host's persona resolver
+   * carries the same list (REQ-CONFIG-101), and the Settings › Delegation matrix is its one reader here.
+   */
+  delegatesTo: z.array(z.string()),
+  /** PD-CONFIG-016: the parent's own posture, stated beside the edge it governs. `null` for `permission_mode` is "inherits the run's". */
+  coordinatorOnly: z.boolean(),
+
 });
 /** The runtime keys the screen edits (REQ-CONFIG-256's set plus the diagnostics toggle), resolved. */
 export const RuntimeViewSchema = z.object({
@@ -450,7 +460,13 @@ export type SlotView = z.infer<typeof SlotViewSchema>;
 export type RoleView = z.infer<typeof RoleViewSchema>;
 export type RuntimeView = z.infer<typeof RuntimeViewSchema>;
 
-/** One role's field edits at one scope: a model (null is the baseline, removing the key) or its unset, a reasoning level or its unset. */
+/**
+ * One role's field edits at one scope: a model (null is the baseline, removing the key) or its unset, a reasoning level
+ * or its unset, and — PD-CONFIG-016, the Delegation matrix's two lists — the role's `delegates_to` and its `tools`,
+ * each written WHOLE because both are lists a configuration file replaces wholesale (REQ-CONFIG-101). Both are stated
+ * as the file should then hold them; neither is sparse. `tools` carries the delegation tool with the rest, so a
+ * promotion states the role's full declaration rather than the one name that moved.
+ */
 export const RoleFieldEditsSchema = z.object({
   model: z.string().max(NAME_MAX).nullable().optional(),
   unsetModel: z.boolean().optional(),
@@ -463,6 +479,9 @@ export const RoleFieldEditsSchema = z.object({
   unsetReadOnly: z.boolean().optional(),
   canPublishArtifacts: z.boolean().optional(),
   unsetCanPublishArtifacts: z.boolean().optional(),
+  delegatesTo: z.array(z.string().max(NAME_MAX)).max(LIST_MAX).optional(),
+  tools: z.array(z.string().max(NAME_MAX)).max(LIST_MAX).optional(),
+
 }).strict();
 export type RoleFieldEditsPayload = z.infer<typeof RoleFieldEditsSchema>;
 /**

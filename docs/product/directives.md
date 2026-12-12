@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and seventy-six.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and seventy-seven.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -90,6 +90,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-GIT-002](directives/pd-git-002.md) | the Git view is titled "Git" |
 | [PD-GIT-003](directives/pd-git-003.md) | the checkpoint picker names a session by its label |
 | [PD-GIT-004](directives/pd-git-004.md) | the entry agent moves its session into a Git worktree and out of it |
+| [PD-GIT-005](directives/pd-git-005.md) | the Git view draws the worktree flow and its band beside the table, and mints no reset |
 
 ### HOOKS
 

@@ -4812,3 +4812,50 @@ table, .mono { font-variant-numeric: tabular-nums; }
   .review__checks th:nth-child(3),
   .review__checks td:nth-child(3) { display: none; }
 }
+
+/* ── PD-GIT-005: the Git view's worktree flow and its metrics band (R-157, 2026-12-12) ──
+   The flow is a STRUCTURE, not a canvas: PD-GIT-005 clause 3 applies REQ-TRACE-328's rule here, so the nodes are
+   focusable controls laid out in named columns and the edges are an ordered textual list beneath them. Nothing in this
+   block positions a node, so no node's meaning depends on a pixel, and the legend names the merge vocabulary the nodes
+   carry. `.git-flow__band` and its tiles are the four named figures of clause 5, where a figure that has not been read
+   is the em dash of REQ-GIT-112. Every value is the token itself — the tokens are all defined, and a new rule that
+   restates one as a pixel literal is how `tools/check-ui-language.mjs`'s metric debt grows. No reserved prefix is
+   touched. */
+.git-flow { display: flex; flex-direction: column; gap: var(--rt-space-3); min-width: 0; }
+.git-flow__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--rt-space-2); flex-wrap: wrap; }
+.git-flow__cols { display: flex; flex: none; gap: var(--rt-space-4); align-items: flex-start; overflow-x: auto; }
+.git-flow__col { display: flex; flex-direction: column; gap: var(--rt-space-2); flex: 1 1 calc(var(--rt-space-8) * 6); min-width: calc(var(--rt-space-8) * 6); }
+.git-flow__node { display: flex; flex-direction: column; align-items: stretch; gap: var(--rt-space-2); min-width: 0;
+  background: var(--rt-surface); border: 1px solid var(--rt-border); border-radius: var(--rt-radius-md);
+  padding: var(--rt-space-2) var(--rt-space-3); }
+.git-flow__node.is-selected { background: var(--rt-accent-tint-10); border-color: var(--rt-accent-500, var(--rt-border-strong)); }
+.git-flow__node-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center;
+  gap: var(--rt-space-1) var(--rt-space-2); width: 100%; text-align: left; background: none; border: 0; padding: 0;
+  color: var(--rt-text); cursor: pointer; font: inherit; }
+.git-flow__branch { display: flex; align-items: center; gap: var(--rt-space-2); min-width: 0; }
+.git-flow__branch .tag { flex: 0 0 auto; }
+.git-flow__branch-name { min-width: 2ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.git-flow__path, .git-flow__session, .git-flow__files { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
+.git-flow__state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rt-text-xs); }
+.git-flow__merge { font-size: var(--rt-text-2xs); }
+.git-flow__actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--rt-space-1); }
+.git-flow__remove { min-height: var(--rt-control-height-compact); }
+.git-flow__edges { margin: 0; padding-left: var(--rt-space-5); display: flex; flex-direction: column; gap: var(--rt-space-1);
+  font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.git-flow__empty { margin: 0; }
+.git-flow__legend { display: flex; flex-wrap: wrap; gap: var(--rt-space-2) var(--rt-space-4); margin: 0; padding: 0;
+  list-style: none; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
+.git-flow__legend-item { display: flex; align-items: center; gap: var(--rt-space-1); }
+.git-flow__swatch { width: var(--rt-space-2); height: var(--rt-space-2); border-radius: 50%;
+  background: var(--rt-border-strong); flex: 0 0 auto; }
+.git-flow__legend-item[data-merge='integrating'] .git-flow__swatch { background: var(--rt-accent-500, var(--rt-accent)); }
+.git-flow__legend-item[data-merge='merged'] .git-flow__swatch { background: var(--rt-done, var(--rt-accent)); }
+.git-flow__legend-item[data-merge='merge_failed'] .git-flow__swatch { background: var(--rt-fail, var(--rt-danger)); }
+.git-flow__band { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--rt-space-8) * 6), 1fr));
+  gap: var(--rt-space-3); }
+.git-flow__tile { display: flex; flex-direction: column; gap: var(--rt-space-1); min-width: 0;
+  background: var(--rt-surface); border: 1px solid var(--rt-border); border-radius: var(--rt-radius-md);
+  padding: var(--rt-space-3); }
+.git-flow__tile-value { font-size: var(--rt-text-lg); color: var(--rt-text); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }

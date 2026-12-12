@@ -266,7 +266,7 @@
       ]
     },
     "GIT": {
-      "uncited": 16,
+      "uncited": 15,
       "requirements": [
         "REQ-GIT-002",
         "REQ-GIT-054",
@@ -278,7 +278,6 @@
         "REQ-GIT-145",
         "REQ-GIT-146",
         "REQ-GIT-147",
-        "REQ-GIT-148",
         "REQ-GIT-149",
         "REQ-GIT-150",
         "REQ-GIT-156",

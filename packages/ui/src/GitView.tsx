@@ -4,6 +4,7 @@ import { ConfirmDialog } from './ConfirmDialog.js';
 import { WorktreeDialog } from './WorktreeDialog.js';
 import { CheckpointProgressDialog, checkpointsEmptyText, RESTORE_CANCELLED, RestoreConfirmDialog, restoreDisabledReason, TREE_UNCHANGED, type ListingState } from './CheckpointDialogs.js';
 import { Button as DesignButton, EmptyState as DesignEmptyState, PageHeader as DesignPageHeader, Select as DesignSelect, Table as DesignTable, Tag as DesignTag } from './design-system/index.js';
+import { BAND_COUNT_NOTE, BAND_NAME, FLOW_COLUMN_BASE, FLOW_COLUMN_WORKTREES, FLOW_DESCRIPTION, FLOW_EDGES_DESCRIPTION, FLOW_EDGES_NAME, FLOW_LEGEND_NAME, FLOW_NO_BASE, FLOW_NODES_NAME, FLOW_NO_SESSION_CELL, FLOW_TITLE, flowBranch, flowNodeSentence, worktreeBand, worktreeFlow, type FlowBinding, type FlowNode } from './git-flow.js';
 
 /**
  * REQ-SHELL-023's fifth view. Structure from the specification — REQ-GIT-075 (the header row), 076 (two resizable
@@ -473,6 +474,51 @@ export function GitView(props: GitViewProps) {
   };
   const cancelRestore = () => { setFlow(null); setToast(RESTORE_CANCELLED); };
 
+  // ── PD-GIT-005: the worktree flow and the metrics band, from the same rows the table draws ──
+  const rowByPath = useMemo(() => new Map(rows.map((r) => [r.path, r] as const)), [rows]);
+  const flowBindings = useMemo(() => {
+    const out = new Map<string, FlowBinding>();
+    for (const row of rows) {
+      const b = join.get(pathKey(row.path));
+      if (b === undefined) continue;
+      const p = statePhrase(b);
+      out.set(row.path, { sessionId: b.sessionId, status: p.status, merge: p.merge });
+    }
+    return out;
+  }, [rows, join]);
+  const gitFlow = useMemo(() => worktreeFlow(rows, flowBindings), [rows, flowBindings]);
+  // REQ-GIT-086/088: the band's checkpoint figure is the listing the card below already holds, and nothing of its own.
+  const checkpointCount = listing.state === 'ready' && listing.sessionId === effectivePick ? listedRows.length : null;
+  const band = worktreeBand(state, checkpointCount, effectivePick);
+  /**
+   * PD-GIT-005 clause 3/4: a node is a control (a button, so it is reachable by keyboard and says what it is), and the
+   * actions beside it are the header's own disabled `Merge selected` (REQ-GIT-075/083) and the table's own removal, which
+   * opens the same two-step dialog. No control here resets, re-creates or merges anything (PD-GIT-005 clause 6).
+   */
+  const renderFlowNode = (n: FlowNode) => {
+    const row = rowByPath.get(n.path);
+    if (row === undefined) return null;
+    const isSelected = selected.has(n.path);
+    const eligibleHere = mergeEligible([row], new Set([n.path]), join).length > 0;
+    return (
+      <div key={n.path} className={isSelected ? 'git-flow__node is-selected' : 'git-flow__node'} data-testid="git-flow-node" data-path={n.path} data-branch={n.branch ?? ''} data-base={n.isBase ? '1' : '0'} data-active={n.isActive ? '1' : '0'}>
+        <DesignButton type="button" className="git-flow__node-main" data-testid="git-flow-node-select" aria-pressed={isSelected} aria-label={flowNodeSentence(n)} title={n.path} onClick={(e) => selectRow(e, n.path)}>
+          <span className="git-flow__branch mono"><span className="git-flow__branch-name" title={flowBranch(n)}>{flowBranch(n)}</span>{row.isBase && <DesignTag kind="outline" data-testid="git-flow-tag-base">base</DesignTag>}{row.isActive && <DesignTag kind="accent" data-testid="git-flow-tag-active">active</DesignTag>}</span>
+          <span className="git-flow__path mono">{n.path}</span>
+          <span className="git-flow__state">{n.status}<span className="git-flow__merge text-secondary"> · {n.merge}</span></span>
+          <span className="git-flow__session mono">{n.sessionId ?? FLOW_NO_SESSION_CELL}</span>
+          <span className="git-flow__files mono">{n.files}</span>
+        </DesignButton>
+        <span className="git-flow__actions">
+          <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="git-flow-integrate" disabled title={eligibleHere ? MERGE_ENABLED_TOOLTIP : MERGE_DISABLED_TOOLTIP} aria-label={`Merge selected — ${flowBranch(n)}`}>Merge selected</DesignButton>
+          {!row.isBase && !row.isActive && (
+            <DesignButton type="button" className="btn btn-danger btn-compact git-flow__remove" data-testid="git-flow-remove" aria-label={`Delete worktree ${flowBranch(n)}`} title="Delete this worktree" disabled={busy} onClick={(e) => { e.stopPropagation(); setDialog({ kind: 'confirm', row }); }}>Delete</DesignButton>
+          )}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <div className="git" data-testid="git">
       <DesignPageHeader className="git__header page-header">
@@ -486,8 +532,54 @@ export function GitView(props: GitViewProps) {
         {/* REQ-GIT-083: integration is owed (ADR-0039's neighbour); the button carries the disabled text in this build. */}
         <DesignButton type="button" className="btn btn-secondary" data-testid="git-merge" disabled title={eligible.length > 0 ? MERGE_ENABLED_TOOLTIP : MERGE_DISABLED_TOOLTIP}>Merge selected</DesignButton>
       </DesignPageHeader>
+      {/* PD-GIT-005 clause 5: the metrics band. Every figure is named, and one the build has not read is the em dash of REQ-GIT-112. */}
+      <div className="git-flow__band" role="group" aria-label={BAND_NAME} aria-description={BAND_COUNT_NOTE} data-testid="git-band">
+        {band.map((tile) => (
+          <div key={tile.key} className="git-flow__tile" data-testid="git-band-tile" data-tile={tile.key}>
+            <span className="card-kicker">{tile.label}</span>
+            <span className="git-flow__tile-value mono">{tile.value}</span>
+            <span className="card-meta">{tile.detail}</span>
+          </div>
+        ))}
+      </div>
       <div className="git__body" ref={bodyRef} style={{ gridTemplateColumns: `minmax(${GIT_PANE_MIN}px, 1fr) 8px ${right}px` }}>
         <div className="git__column git__left">
+          {/*
+            PD-GIT-005: the flow is an ADDITION beside the table, never a replacement of it. Nodes are focusable
+            controls in named columns (clause 3), the edges an ordered textual alternative under them, and the legend
+            names the merge vocabulary the nodes carry (REQ-GIT-083). Nothing here is positioned, and nothing here
+            promises an integration, a reset or a merge this build does not have (clauses 4 and 6).
+          */}
+          <section className="git-flow" role="region" aria-label={FLOW_TITLE} aria-description={FLOW_DESCRIPTION} data-testid="git-flow" data-nodes={gitFlow.nodes.length} data-has-base={gitFlow.hasBase ? '1' : '0'}>
+            <header className="git-flow__head">
+              <span className="card-kicker">{FLOW_TITLE}</span>
+              <span className="card-meta" data-testid="git-flow-summary">{gitFlow.summary}</span>
+            </header>
+            {gitFlow.nodes.length === 0 ? (
+              <DesignEmptyState className="empty-state git__empty" data-testid="git-flow-empty"><span className="empty-state-title">No Git worktrees found for this workspace.</span></DesignEmptyState>
+            ) : (
+              <>
+                <div className="git-flow__cols" role="group" aria-label={FLOW_NODES_NAME} data-testid="git-flow-nodes">
+                  <div className="git-flow__col" data-testid="git-flow-column" data-depth="0">
+                    <span className="card-kicker">{FLOW_COLUMN_BASE}</span>
+                    {gitFlow.nodes.filter((n) => n.isBase).map((n) => renderFlowNode(n))}
+                  </div>
+                  <div className="git-flow__col" data-testid="git-flow-column" data-depth="1">
+                    <span className="card-kicker">{FLOW_COLUMN_WORKTREES}</span>
+                    {gitFlow.nodes.filter((n) => !n.isBase).map((n) => renderFlowNode(n))}
+                  </div>
+                </div>
+                {/* REQ-TRACE-328's textual alternative, applied here: the same edges, in the same order, as sentences. */}
+                <ol className="git-flow__edges" data-testid="git-flow-edges" aria-label={FLOW_EDGES_NAME} aria-description={FLOW_EDGES_DESCRIPTION}>
+                  {gitFlow.edges.map((e) => <li key={`${e.from}|${e.relation}|${e.to}`} data-testid="git-flow-edge"><span className="mono">{e.relation}</span> — {e.sentence}</li>)}
+                </ol>
+                {gitFlow.edges.length === 0 && <p className="git-flow__empty card-meta" data-testid="git-flow-no-edges">{FLOW_NO_BASE}</p>}
+                <ul className="git-flow__legend" data-testid="git-flow-legend" aria-label={FLOW_LEGEND_NAME}>
+                  {gitFlow.legend.map((l) => <li key={l.key} className="git-flow__legend-item" data-merge={l.key}><span className="git-flow__swatch" aria-hidden="true" />{l.label}</li>)}
+                </ul>
+              </>
+            )}
+          </section>
           <Card kicker="Worktrees" className="table-card git-card--table" testId="git-worktrees" actions={<span className="card-meta">{rows.length} listed</span>}>
             {rows.length === 0 ? (
               <DesignEmptyState className="empty-state git__empty" data-testid="git-worktrees-empty"><span className="empty-state-title">No Git worktrees found for this workspace.</span></DesignEmptyState>

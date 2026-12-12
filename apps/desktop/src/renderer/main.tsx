@@ -5,7 +5,7 @@ import { useStore } from 'zustand';
 import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
-import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, storeSaveProblem, type SessionStoreDiscoverySummary, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
+import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, storeSaveProblem, type SessionStoreDiscoverySummary, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT, declaredPaneLayouts } from '@rotaris/ui';
 import { pressMcpToggle } from './mcp-toggle.js';
 // Part AO — the prompt roots' reader (REQ-CHAT-160) the composer's binder calls (`bindPromptRootsReader`, in the `@rotaris/ui` import above), and the shape it answers.
 // ADR-0063 — portable skills: the catalog reader (`askUntilDiscovered`, `bindSkillsReader`, `readWhileMounted`, in the `@rotaris/ui` import above), the Settings tab's props and the composer's commands.
@@ -741,6 +741,12 @@ interface AppearanceProps {
   readonly settingsCategory: string;
   readonly onTheme: (name: ThemeName) => Promise<{ ok: true } | { ok: false; reason: string }>;
   readonly onMotion: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** PD-SHELL-021 (R-150): the two Interface toggles of REQ-CONFIG-400 and REQ-SHELL-070's panel reset, for Settings › Appearance. */
+  readonly terminalPopout: boolean;
+  readonly onTerminalPopout: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  readonly worktreeCleanupPrompt: boolean;
+  readonly onWorktreeCleanupPrompt: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  readonly onResetPanels: () => Promise<{ ok: true } | { ok: false; reason: string }>;
 }
 
 /** ADR-0037: the pending settings state (destination 1), the save, the discard, the guard, and the live state handed to the run host. */
@@ -919,7 +925,7 @@ function useInitialization() {
   };
 }
 
-function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onTheme, onMotion, popOut, onPopOut }: { workspace: string | null; home: string | undefined; popOut: boolean; onPopOut: (value: boolean) => void } & AppearanceProps) {
+function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onTheme, onMotion, terminalPopout, onTerminalPopout, worktreeCleanupPrompt, onWorktreeCleanupPrompt, onResetPanels, popOut, onPopOut }: { workspace: string | null; home: string | undefined; popOut: boolean; onPopOut: (value: boolean) => void } & AppearanceProps) {
   const session = useStore(replica, (s) => s.session);
   const sessionId = useStore(replica, (s) => s.sessionId);
   const { config, guardDialog } = useConfiguration(workspace);
@@ -1183,13 +1189,28 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
       onEstablishStore={() => storeAction('workspace.establishStore')}
       hooks={hooks}
       playbooks={playbooks}
-      themes={THEMES}
-      activeTheme={theme.name}
-      reducedMotion={reducedMotion}
       initialCategory={initialCategory}
       providerSignedIn={providers.loading || providers.error !== null ? null : providers.rows.some((row) => row.authenticated)}
-      onTheme={onTheme}
-      onReducedMotion={onMotion}
+      /*
+       * PD-SHELL-021 (R-150): Settings › Appearance's own preferences, each owned here — the theme registry and the
+       * running theme (the palette and the first-launch dialog set the same state), the motion setting, the agent
+       * pop-out, the two Interface toggles and REQ-SHELL-070's reset, which acts on the four pane layouts this window
+       * holds beside their stored records.
+       */
+      appearance={{
+        themes: THEMES,
+        activeTheme: theme.name,
+        onTheme,
+        reducedMotion,
+        onReducedMotion: onMotion,
+        agentPopout: popOut,
+        onAgentPopout: onPopOut,
+        terminalPopout,
+        onTerminalPopout,
+        worktreeCleanupPrompt,
+        onWorktreeCleanupPrompt,
+        onResetPanels,
+      }}
       onCategory={(id) => { void bridge.command({ kind: 'prefs.set', key: 'interface/settingsTab', value: id }); }}
       config={{ ...config, providersCard, dictationCredential, confinement: confinement.verdict, onRecheckConfinement: confinement.onRecheck, planReleased: session?.planReleased === true }}
       mcp={{ ...mcp, ...(config.snapshot && !config.snapshot.loadOk ? { fatal: config.snapshot } : {}) }}
@@ -1218,7 +1239,6 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
           onOpenRunDirectory: () => diagnosticsCommand({ kind: 'diagnostics.openRunDirectory' }),
         },
       }}
-      interfaceExtras={<AgentPopOutToggle on={popOut} onChange={onPopOut} />}
       traceability={traceability /* Part AJ2 */}
       projectInit={projectInit /* Part AS */}
       skills={skills /* ADR-0063 */}
@@ -1350,13 +1370,31 @@ function dispatchNoticeAction(action: NoticeAction): void {
   }
 }
 
-function App({ initialThemeChosen, initialOnboarding, version, workspace, home, generalWorkspace, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialPopOut }: { generalWorkspace: boolean; initialThemeChosen: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean }) {
+/** REQ-SHELL-069's pane-layout keys, one per registered view: REQ-SHELL-070's reset (PD-SHELL-021) writes them by name. */
+const PANE_LAYOUT_KEYS = { overview: 'panels/overview/state', git: 'panels/git/state', library: 'panels/library/state', workspace: 'panels/workspace/state' } as const;
+
+function App({ initialThemeChosen, initialOnboarding, version, workspace, home, generalWorkspace, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialPopOut, initialTerminalPopout, initialWorktreeCleanupPrompt }: { generalWorkspace: boolean; initialThemeChosen: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean; initialTerminalPopout: boolean; initialWorktreeCleanupPrompt: boolean }) {
   // REQ-SHELL-073: the "agent pop-out" preference, persisted through the preference command; default off.
   const [popOut, setPopOut] = useState(initialPopOut);
   // REQ-CHAT-067 (Part Z): the tool-grouping display preference, default ON, in the desktop preference store;
   // owned by `displayPrefs` since Part AG, so the Display settings category and the transcript read one value.
   const groupTools = useStore(displayPrefs, (s) => s.groupTools);
   const changePopOut = useCallback((value: boolean) => { setPopOut(value); void bridge.command({ kind: 'prefs.set', key: 'interface/agentPopout', value }); }, []);
+  // PD-SHELL-021: REQ-SHELL-109's terminal auto-open and REQ-GIT-135's post-merge prompt, the two Interface toggles of
+  // REQ-CONFIG-400 that had no control before Settings › Appearance drew one. Each is written at once, outside Save
+  // (ADR-0042), and the outcome is handed back so the page can state a refusal.
+  const [terminalPopout, setTerminalPopout] = useState(initialTerminalPopout);
+  const changeTerminalPopout = useCallback(async (value: boolean) => {
+    setTerminalPopout(value);
+    const r = await bridge.command({ kind: 'prefs.set', key: 'interface/terminalPopout', value });
+    return r.ok ? { ok: true as const } : { ok: false as const, reason: r.detail ?? r.headline };
+  }, []);
+  const [worktreeCleanupPrompt, setWorktreeCleanupPrompt] = useState(initialWorktreeCleanupPrompt);
+  const changeWorktreeCleanupPrompt = useCallback(async (value: boolean) => {
+    setWorktreeCleanupPrompt(value);
+    const r = await bridge.command({ kind: 'prefs.set', key: 'interface/worktreeCleanupPrompt', value });
+    return r.ok ? { ok: true as const } : { ok: false as const, reason: r.detail ?? r.headline };
+  }, []);
   const session = useStore(replica, (s) => s.session);
   const notice = useStore(notices, (s) => s.current);
   const [theme, setTheme] = useState(initialTheme);
@@ -1381,6 +1419,33 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
   // Part AB — REQ-CHAT-010 / REQ-SHELL-069: the Workspace's transcript/composer divider, keyed `workspace`, per user.
   const [workspaceLayout, setWorkspaceLayout] = useState<PaneLayout | undefined>(initialWorkspaceLayout);
   const onWorkspaceLayout = useCallback((l: PaneLayout) => { setWorkspaceLayout(l); void bridge.command({ kind: 'prefs.set', key: 'panels/workspace/state', value: l }); }, []);
+  /**
+   * REQ-SHELL-070 (PD-SHELL-021): "Reset panel sizes" restores every registered divider to its declared default —
+   * including the views not on screen — and asks for no confirmation. `declaredPaneLayouts` holds the figures
+   * themselves (each view's own constant) and keeps a side panel that is collapsed collapsed, and its caller here is
+   * the STORE: the Workspace's record is read again at this press rather than taken from the boot copy above, because a
+   * boot whose read answered nothing would have the reset write declared widths over a stored collapsed panel's `0`.
+   * Where that read is refused the plan leaves the Workspace out and its view does not move: the reset cannot tell a
+   * collapsed panel from an open one, and either figure would take a state the user set away.
+   */
+  const onResetPanels = useCallback(async () => {
+    const stored = await bridge.command({ kind: 'prefs.get', key: PANE_LAYOUT_KEYS.workspace });
+    const plan = declaredPaneLayouts(stored.ok
+      ? { read: true as const, layout: (stored.value as { value?: PaneLayout }).value ?? undefined }
+      : { read: false as const });
+    // The four in-memory values move with the writes, so the views already mounted are at the declared defaults
+    // before the store's answer arrives. The setters are the four above (`workspace` last, as `PaneLayoutView` orders
+    // them); a view the plan leaves out does not move (above).
+    for (const { view, layout } of plan) {
+      if (view === 'overview') setLayout(layout);
+      else if (view === 'git') setGitLayout(layout);
+      else if (view === 'library') setLibraryLayout(layout);
+      else setWorkspaceLayout(layout);
+    }
+    const written = await Promise.all(plan.map(({ view, layout }) => bridge.command({ kind: 'prefs.set', key: PANE_LAYOUT_KEYS[view], value: layout })));
+    const refused = written.find((r) => !r.ok);
+    return refused === undefined ? { ok: true as const } : { ok: false as const, reason: refused.detail ?? refused.headline };
+  }, []);
   // Part X: the saved prompts, above every view (REQ-LIBRARY-105), and the stash dialog they open (REQ-LIBRARY-141).
   const prompts = usePrompts(workspace);
   /*
@@ -1780,7 +1845,7 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
         git: <Git workspace={workspace} git={git} layout={gitLayout} onLayout={onGitLayout} />,
         library: <Library prompts={prompts} layout={libraryLayout} onLayout={onLibraryLayout} />,
         requirements: <RequirementsBoard bridge={bridge} workspace={workspace} onOpenSession={openRequirementSession} />, // Part AK2 — the Requirements view, the third since PD-SHELL-015 (REQ-TRACE-230/381): the board over the bridge; the host lives in `ui/requirements/host.tsx`.
-        settings: <Settings workspace={workspace === '(no workspace)' ? null : workspace} home={home} theme={theme} reducedMotion={reducedMotion} settingsCategory={settingsCategory} onTheme={changeTheme} onMotion={changeMotion} popOut={popOut} onPopOut={changePopOut} />,
+        settings: <Settings workspace={workspace === '(no workspace)' ? null : workspace} home={home} theme={theme} reducedMotion={reducedMotion} settingsCategory={settingsCategory} onTheme={changeTheme} onMotion={changeMotion} terminalPopout={terminalPopout} onTerminalPopout={changeTerminalPopout} worktreeCleanupPrompt={worktreeCleanupPrompt} onWorktreeCleanupPrompt={changeWorktreeCleanupPrompt} onResetPanels={onResetPanels} popOut={popOut} onPopOut={changePopOut} />,
       }}
       notice={notice}
       onAcknowledge={(noticeId) => { void bridge.command({ kind: 'notice.acknowledge', noticeId }); }}
@@ -2037,7 +2102,7 @@ function useDictationCredential(): DictationCredentialFieldProps {
 }
 
 async function boot(): Promise<void> {
-  const [chosenReply, themeReply, motionReply, categoryReply, layoutReply, gitLayoutReply, libraryLayoutReply, popOutReply, workspaceLayoutReply] = await Promise.all([
+  const [chosenReply, themeReply, motionReply, categoryReply, layoutReply, gitLayoutReply, libraryLayoutReply, popOutReply, workspaceLayoutReply, terminalPopoutReply, worktreePromptReply] = await Promise.all([
     bridge.command({ kind: 'prefs.get', key: 'appearance/themeChosen' }),
     bridge.command({ kind: 'theme.get' }),
     bridge.command({ kind: 'prefs.get', key: 'ui/reduced_motion' }),
@@ -2047,9 +2112,15 @@ async function boot(): Promise<void> {
     bridge.command({ kind: 'prefs.get', key: 'panels/library/state' }),
     bridge.command({ kind: 'prefs.get', key: 'interface/agentPopout' }),
     bridge.command({ kind: 'prefs.get', key: 'panels/workspace/state' }),
+    bridge.command({ kind: 'prefs.get', key: 'interface/terminalPopout' }),
+    bridge.command({ kind: 'prefs.get', key: 'interface/worktreeCleanupPrompt' }),
   ]);
   const initialThemeChosen = chosenReply.ok ? (chosenReply.value as { value?: boolean }).value === true : true;
   const initialPopOut = popOutReply.ok ? (popOutReply.value as { value?: boolean }).value === true : false;
+  // PD-SHELL-021: the two Interface toggles' stored values, read before the first paint like every other Settings value.
+  // With nothing stored each answers its declared default (REQ-CONFIG-405), which is what `read` does in main.
+  const initialTerminalPopout = terminalPopoutReply.ok ? (terminalPopoutReply.value as { value?: boolean }).value === true : false;
+  const initialWorktreeCleanupPrompt = worktreePromptReply.ok ? (worktreePromptReply.value as { value?: boolean }).value !== false : true;
   const initialLayout = layoutReply.ok ? ((layoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
   const initialGitLayout = gitLayoutReply.ok ? ((gitLayoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
   const initialLibraryLayout = libraryLayoutReply.ok ? ((libraryLayoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
@@ -2088,7 +2159,7 @@ async function boot(): Promise<void> {
   createReportingRoot(document.getElementById('root')!, 'main', bridge.command, reloadThisWindow).render(
     <StrictMode>
       {__ROTARIS_SEAMS__ ? <RenderFaultSeam /> : null}
-      <App initialThemeChosen={initialThemeChosen} initialOnboarding={initialOnboarding} version={info.version} workspace={info.workspace} home={info.home} generalWorkspace={info.general === true} initialTheme={bootTheme} initialReducedMotion={motionSetting} initialLayout={initialLayout} initialGitLayout={initialGitLayout} initialLibraryLayout={initialLibraryLayout} initialWorkspaceLayout={initialWorkspaceLayout} settingsCategory={settingsCategory} circuitBreakerAtBoot={info.circuitBreakerArmed} circuitBreakerHostOff={info.circuitBreakerHostOff} initialPopOut={initialPopOut} />
+      <App initialThemeChosen={initialThemeChosen} initialOnboarding={initialOnboarding} version={info.version} workspace={info.workspace} home={info.home} generalWorkspace={info.general === true} initialTheme={bootTheme} initialReducedMotion={motionSetting} initialLayout={initialLayout} initialGitLayout={initialGitLayout} initialLibraryLayout={initialLibraryLayout} initialWorkspaceLayout={initialWorkspaceLayout} settingsCategory={settingsCategory} circuitBreakerAtBoot={info.circuitBreakerArmed} circuitBreakerHostOff={info.circuitBreakerHostOff} initialPopOut={initialPopOut} initialTerminalPopout={initialTerminalPopout} initialWorktreeCleanupPrompt={initialWorktreeCleanupPrompt} />
     </StrictMode>,
   );
 }

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Erscheinungsbild — Flusssicht</title>
+<link rel="stylesheet" href="appearance.css">
+</head>
+<body>
+<div class="win">
+  <header class="titlebar">
+    <span class="wordmark">Rotaris</span>
+    <span class="win-workspace"><i class="i i-workspace" aria-hidden="true"></i>Rotaris-crw <span class="mono">main</span></span>
+    <div class="win-controls">
+      <button type="button" aria-label="Minimieren"><i class="i i-min" aria-hidden="true"></i></button>
+      <button type="button" aria-label="Maximieren"><i class="i i-max" aria-hidden="true"></i></button>
+      <button type="button" aria-label="Schließen"><i class="i i-close" aria-hidden="true"></i></button>
+    </div>
+  </header>
+  <div class="win-body">
+    <nav class="sidebar" aria-label="Ansichten">
+      <a class="nav-item" href="#"><i class="i i-workspace" aria-hidden="true"></i>Arbeitsfläche</a>
+      <a class="nav-item" href="#"><i class="i i-overview" aria-hidden="true"></i>Überblick</a>
+      <span class="nav-group">Projekt</span>
+      <a class="nav-item" href="#"><i class="i i-requirements" aria-hidden="true"></i>Anforderungen</a>
+      <a class="nav-item" href="#"><i class="i i-git" aria-hidden="true"></i>Git</a>
+      <a class="nav-item" href="#"><i class="i i-library" aria-hidden="true"></i>Bibliothek</a>
+      <div class="nav-sessions">
+        <span class="nav-group">Sitzungen</span>
+        <div class="session-row is-followed"><span class="dot dot-run"></span>Erscheinungsbild prüfen<span class="when">läuft</span></div>
+        <div class="session-row"><span class="dot dot-wait"></span>Settings-Raster<span class="when">wartet</span></div>
+        <div class="session-row"><span class="dot dot-done"></span>Transkript-Zeilen<span class="when">fertig</span></div>
+        <div class="session-row"><span class="dot dot-fail"></span>Providers-Karte<span class="when">Fehler</span></div>
+      </div>
+      <a class="nav-item is-active" href="#" aria-current="page"><i class="i i-settings" aria-hidden="true"></i>Einstellungen</a>
+    </nav>
+    <main class="content">
+      <div class="page-head">
+        <h2 class="page-title">Erscheinungsbild</h2>
+        <div class="savebar" role="group" aria-label="Speicherleiste">
+          <span class="state">Nicht gespeichert: 1 Wert weicht ab</span>
+          <button type="button" class="btn btn-secondary btn-compact">Verwerfen</button>
+          <button type="button" class="btn btn-primary btn-compact">Speichern</button>
+        </div>
+      </div>
+
+      <div class="flow">
+        <div class="bands">
+          <section class="band">
+            <h3 class="band-head"><i class="i i-theme" aria-hidden="true"></i>Jedes Fenster <span class="reach">2 Einstellungen</span></h3>
+          <div class="row">
+            <span class="row-label">Theme</span>
+            <div class="control"><select class="input select" aria-label="Theme"><option selected>Rotaris Dim</option><option>Nocturne</option><option>High Contrast</option><option>Dusk Light</option></select></div>
+            <span class="effect">Farben, Flächen und Schrift jedes Fensters</span>
+            <button type="button" class="info" aria-label="Erklärung zu Theme"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Bewegung reduzieren</span>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Bewegung reduzieren"></button></div>
+            <span class="effect">Jede Animation endet sofort in ihrem Endzustand</span>
+            <button type="button" class="info" aria-label="Erklärung zu Bewegung reduzieren"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          </section>
+
+          <section class="band">
+            <h3 class="band-head"><i class="i i-controls" aria-hidden="true"></i>Dieses Fenster <span class="reach">4 Einstellungen</span></h3>
+          <div class="row">
+            <span class="row-label">Agent-Details in eigenem Fenster</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Agent-Details in eigenem Fenster"></button></div>
+            <span class="effect">Ein Klick auf einen Agenten öffnet sein eigenes Fenster</span>
+            <button type="button" class="info" aria-label="Erklärung zu Agent-Details in eigenem Fenster"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Terminalfenster beim Befehlsstart</span>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Terminalfenster beim Befehlsstart"></button></div>
+            <span class="effect">Die Ausgabe bleibt im Transkript; das Fenster lässt sich weiterhin öffnen</span>
+            <button type="button" class="info" aria-label="Erklärung zu Terminalfenster beim Befehlsstart"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Nach dem Merge nach Worktrees fragen</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Nach dem Merge nach Worktrees fragen"></button></div>
+            <span class="effect">Der Merge-Ablauf fragt nach dem Aufräumen</span>
+            <button type="button" class="info" aria-label="Erklärung zu Nach dem Merge nach Worktrees fragen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Panelgrößen zurücksetzen</span>
+            <div class="control"><button type="button" class="btn btn-secondary btn-compact">Auf Standardgrößen zurücksetzen</button></div>
+            <span class="effect">Jeder registrierte Trenner in jeder Ansicht, ohne Rückfrage</span>
+            <button type="button" class="info" aria-label="Erklärung zu Panelgrößen zurücksetzen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          </section>
+
+          <section class="band">
+            <h3 class="band-head"><i class="i i-rows" aria-hidden="true"></i>Transkript-Zeilen <span class="reach">3 Einstellungen</span></h3>
+          <div class="row">
+            <span class="row-label">Ältere Tool-Ausgaben einklappen</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Ältere Tool-Ausgaben einklappen"></button></div>
+            <span class="effect">Ältere Ausgaben stehen zugeklappt</span>
+            <button type="button" class="info" aria-label="Erklärung zu Ältere Tool-Ausgaben einklappen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Aufeinanderfolgende Tool-Aufrufe gruppieren</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Aufeinanderfolgende Tool-Aufrufe gruppieren"></button></div>
+            <span class="effect">Eine Zeile je Gruppe statt einer je Aufruf</span>
+            <button type="button" class="info" aria-label="Erklärung zu Aufeinanderfolgende Tool-Aufrufe gruppieren"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Reasoning-Körper zeigen</span>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Reasoning-Körper zeigen"></button></div>
+            <span class="effect">Denkschritte bleiben zugeklappt</span>
+            <button type="button" class="info" aria-label="Erklärung zu Reasoning-Körper zeigen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          </section>
+
+          <section class="band">
+            <h3 class="band-head"><i class="i i-terminal" aria-hidden="true"></i>Zeilen eines Tool-Aufrufs <span class="reach">4 Einstellungen</span></h3>
+          <div class="row">
+            <span class="row-label">Tool-Ergebnisse zeigen</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Tool-Ergebnisse zeigen"></button></div>
+            <span class="effect">Das Ergebnis steht auf der Zeile</span>
+            <button type="button" class="info" aria-label="Erklärung zu Tool-Ergebnisse zeigen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Ergebniszeilen</span>
+            <div class="control"><select class="input select" aria-label="Ergebniszeilen"><option>1 Zeile</option><option>2 Zeilen</option><option>5 Zeilen</option><option selected>10 Zeilen</option><option>20 Zeilen</option><option>50 Zeilen</option><option>Unbegrenzt</option></select></div>
+            <span class="effect">Weitere Zeilen werden gezählt, nicht gezeichnet</span>
+            <button type="button" class="info" aria-label="Erklärung zu Ergebniszeilen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Tool-Eingaben zeigen</span>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Tool-Eingaben zeigen"></button></div>
+            <span class="effect">Die Argumente stehen nicht auf der Zeile</span>
+            <button type="button" class="info" aria-label="Erklärung zu Tool-Eingaben zeigen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row is-disabled">
+            <span class="row-label">Eingabezeilen</span>
+            <div class="control"><select class="input select" aria-label="Eingabezeilen" disabled><option>1 Zeile</option><option selected>2 Zeilen</option><option>5 Zeilen</option><option>10 Zeilen</option><option>20 Zeilen</option><option>50 Zeilen</option><option>Unbegrenzt</option></select></div>
+            <span class="effect">Gesperrt, solange die Eingaben nicht gezeichnet werden</span>
+            <button type="button" class="info" aria-label="Erklärung zu Eingabezeilen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          </section>
+        </div>
+
+        <aside class="reachcol" aria-label="Wo es greift">
+          <h3 class="reach-head">Wo es greift</h3>
+          <div class="wire" aria-hidden="true">
+            <div class="wire-chrome"></div>
+            <div class="wire-body">
+              <div class="wire-rail"></div>
+              <div class="wire-main">
+                <span class="wire-line" style="width:64%"></span>
+                <span class="wire-line" style="width:88%"></span>
+                <span class="wire-line" style="width:46%"></span>
+                <span class="wire-line" style="width:74%"></span>
+              </div>
+              <div class="wire-pane"></div>
+            </div>
+          </div>
+          <ul class="legend">
+            <li class="zone"><span class="n">Jedes Fenster</span><span class="c">2</span></li>
+            <li class="zone"><span class="n">Dieses Fenster</span><span class="c">4</span></li>
+            <li class="zone"><span class="n">Transkript-Zeilen</span><span class="c">3</span></li>
+            <li class="zone"><span class="n">Tool-Zeile</span><span class="c">4</span></li>
+          </ul>
+          <p class="hint">Der Rahmen ist die Anwendung: Titelleiste, Seitenleiste, Transkript, Inspector-Fenster. Die Marken links benennen die Fläche, die eine Einstellung erreicht.</p>
+        </aside>
+      </div>
+
+      <div class="popover" role="tooltip" style="left:616px;top:432px">
+        <span class="pv-head"><i class="i i-info" aria-hidden="true"></i>Erklärung · Aufeinanderfolgende Tool-Aufrufe gruppieren</span>
+        <p>Zwei oder mehr Tool-Aufrufe hintereinander werden zu einer Zeile zusammengefasst. Zugeklappt nennt die Zeile ihre Anzahl; aufgeklappt steht jeder Aufruf darin.</p>
+        <span class="key">display/groupToolCalls · Standard: an</span>
+      </div>
+    </main>
+  </div>
+  <footer class="statusbar">
+    <span class="item"><span class="dot dot-done"></span>Rotaris-crw</span>
+    <span class="item mono">main</span>
+    <span class="item"><span class="dot dot-run"></span>1 Sitzung läuft</span>
+    <span class="item grow mono">0.1.0rc13</span>
+  </footer>
+</div>
+</body>
+</html>

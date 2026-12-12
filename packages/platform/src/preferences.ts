@@ -97,6 +97,16 @@ export const PREFERENCE_KEYS = {
    */
   'interface/terminalPopout': { type: 'boolean', default: false, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => value === true || value === 'true' },
   /**
+   * REQ-CONFIG-405 / REQ-GIT-153: whether the post-merge worktree cleanup prompt of REQ-GIT-135 is offered, default **on**.
+   * The ONE key naming that behaviour — the prompt's own "Don't ask again" affordance and the Interface control of
+   * REQ-CONFIG-400 write the same key, and no second key names it anywhere in the product (REQ-CONFIG-405's last sentence).
+   * It is user-scoped and never YAML (REQ-GIT-153): what the prompt offers does not change what any run does. Registered
+   * here because REQ-SHELL-006 makes this table the only place a key exists, and REQ-GIT-153 has this domain mint none.
+   * The prompt itself is owed: REQ-GIT-135 is not built, so an absent value reads as the declared default **on**, which is
+   * what that requirement relies on.
+   */
+  'interface/worktreeCleanupPrompt': { type: 'boolean', default: true, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => value !== false && value !== 'false' },
+  /**
    * Stage B — REQ-STARTUP-146 owns this key and REQ-SHELL-006 makes this table the only place it exists. It is
    * the one key here that decides what a launch OPENS (REQ-SHELL-010 (b)), and the reason REQ-SHELL-006 keeps
    * this store unreplicated: it holds a path that describes *this* machine.

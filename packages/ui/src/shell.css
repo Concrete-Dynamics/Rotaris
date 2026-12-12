@@ -4527,3 +4527,37 @@ table, .mono { font-variant-numeric: tabular-nums; }
 @container (max-width: 44rem) {
   .store-ledger__table { table-layout: auto; }
 }
+
+/* ── Settings › Appearance: theme plates and reach bands (04-entwurf; PD-SHELL-021) ──────────────────────────────────
+   The fourth drawn direction: a band of theme plates, then four bands of reach — every window, this window, transcript
+   rows, tool call rows. A plate states the theme's own planes and contrast (AppearanceSettings.tsx reads them from the
+   theme's tokens); a band's head is the ruled section label the Instructions page already uses, with its count at the
+   end of the line, and its introduction rides the row's own ⓘ (PD-CONFIG-012 clause 4). Tokens only; no literal colour
+   and no literal pixel value beyond a hairline's own width. */
+.settings__appearance { gap: var(--rt-space-2); }
+.settings__band { display: flex; flex-direction: column; padding-bottom: var(--rt-space-3); border-bottom: var(--rt-hairline-width) solid var(--rt-border); }
+.settings__band:last-child { border-bottom: 0; padding-bottom: 0; }
+.settings__band > .settings__sect-head { margin-top: 0; padding-bottom: var(--rt-space-1); }
+.settings__band .settings__action:last-child { border-bottom: 0; }
+.appearance__band-head { gap: var(--rt-space-2); }
+.appearance__band-title { font-family: var(--rt-font-display); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-display); letter-spacing: var(--rt-tracking-tight); color: var(--rt-text); }
+.appearance__band-head .settings__info { margin-left: 0; }
+.settings__band .settings__sect-count { margin-left: auto; }
+/* The plates: one column per registered theme, each a control of its own, the running one marked by its rule and a tick. */
+.appearance__plates { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(3 * var(--rt-label-column)), 1fr)); gap: var(--rt-space-3); align-items: start; }
+.appearance__plate { display: flex; flex-direction: column; gap: var(--rt-space-2); width: 100%; height: 100%; padding: var(--rt-space-2) var(--rt-space-3) var(--rt-space-3); text-align: left; background: var(--rt-bg); border: var(--rt-hairline-width) solid var(--rt-border); border-radius: var(--rt-radius-md); }
+.appearance__plate:hover { background: var(--rt-hover); }
+.appearance__plate.is-active { border-color: var(--rt-accent); }
+.appearance__plate-head { display: flex; align-items: baseline; gap: var(--rt-space-2); }
+.appearance__plate-name { font-family: var(--rt-font-display); font-size: var(--rt-text-base); font-weight: var(--rt-weight-display); letter-spacing: var(--rt-tracking-tight); color: var(--rt-text); }
+.appearance__plate-mode { margin-left: auto; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
+.appearance__plate-tick { color: var(--rt-accent-300); }
+.appearance__ladder { display: flex; flex-direction: column; }
+.appearance__ladder-row, .appearance__figure-row { display: grid; grid-template-columns: minmax(calc(var(--rt-label-column) / 2), 1fr) minmax(var(--rt-space-16), 2fr) var(--rt-space-8); align-items: center; gap: var(--rt-space-2); font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
+.appearance__bar { display: block; height: var(--rt-space-2); background: var(--rt-divider); border-radius: var(--rt-radius-sm); }
+.appearance__bar > i { display: block; height: var(--rt-space-2); background: var(--rt-surface-2); border-radius: var(--rt-radius-sm); }
+.appearance__bar--figure { height: var(--rt-space-1); background: none; }
+.appearance__bar--figure > i { height: var(--rt-space-1); background: var(--rt-accent-500); }
+.appearance__figure { text-align: right; font-variant-numeric: tabular-nums; color: var(--rt-text-secondary); }
+.appearance__figures { display: flex; flex-direction: column; padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); }
+.appearance__figure-name, .appearance__plane-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

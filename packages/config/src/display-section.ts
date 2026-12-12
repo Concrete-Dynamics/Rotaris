@@ -25,8 +25,9 @@ export { DISPLAY_LINE_CAP_CHOICES };
  * round-trips. The resolved view keeps its field names (`tool_result_lines`), since the requirement governs the
  * key in the document and not the shape carried between our own processes.
  *
- * The **Display settings category** of REQ-CONFIG-472 — the surface that offers these four controls — is Part AG's
- * `DisplaySettings`; this file remains the read path and the cap behaviour.
+ * The surface that offers these four controls is Part AG's, and since PD-SHELL-021 it is the **tool call rows** band of
+ * Settings › Appearance (`packages/ui/src/settings/DisplaySettings.tsx`, drawn by `AppearanceSettings.tsx`); this file
+ * remains the read path and the cap behaviour.
  */
 export interface DisplaySection {
   readonly show_tool_results: boolean;

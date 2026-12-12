@@ -64,6 +64,12 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
   > inspector of an agent cut off at its per-agent timeout shows one line giving the limit and naming
   > Settings › Runtime › Per-agent timeout.
 
+> **Narrowed by [`PD-MONITOR-011`](../../product/directives/pd-monitor-011.md#pd-monitor-011), 2026-12-12.** The list above is not
+> exhaustive of what the panel draws: below the artifact links the inspector carries one further section, the changes the
+> shown agent made, drawn as a diff — at most 50 changed lines, behind a preview with the count of what it holds back named in
+> words. The section adds a surface and changes nothing the sentences above state. It is not REQ-TRACE-417: a modified file
+> opening as a difference view is that requirement's, stands on the requirements board and is unbuilt.
+
 **REQ-MONITOR-053** — Given no agent is selected, the inspector must follow whichever known agent authored the latest transcript row, scanning backwards past user rows, intent rows, system rows, verifier rows, and rows with unknown authorship.
 
 **REQ-MONITOR-054** — Following is display-only: the transcript scope remains "all activity", a visible tag states in words that the panel is tracking whichever agent wrote last, picking an agent pins the panel to it, and dropping the selection returns the panel to tracking.

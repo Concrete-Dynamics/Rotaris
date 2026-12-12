@@ -32,7 +32,14 @@ export type BuiltInRoleName = (typeof BUILT_IN_ROLE_NAMES)[number];
  */
 const READ_TOOLS: readonly string[] = ['read_file', 'haet_read', 'grep', 'glob', 'git_read', 'artifact_read', 'artifact_list'];
 const WRITE_TOOLS: readonly string[] = ['write_file', 'haet_edit', 'haet'];
-const DELEGATION: readonly string[] = ['delegate', 'todo'];
+/**
+ * The tool a role must DECLARE to delegate at all — the one name the Settings › Delegation matrix reads to tell a
+ * delegating persona from a leaf (PD-CONFIG-016). `todo` travels with it but contributes nothing to that question.
+ */
+export const DELEGATION_TOOL = 'delegate';
+const DELEGATION: readonly string[] = [DELEGATION_TOOL, 'todo'];
+/** The one tool that publishes an artifact (REQ-LIBRARY-097's grant), read by the matrix's channel summary. */
+export const ARTIFACT_TOOL = 'artifact_write';
 /**
  * Part AC: `ask_questions` reaches the ORCHESTRATOR, and only it, for now.
  *
@@ -77,6 +84,30 @@ export const BUILT_IN_ROLE_TOOLS: Readonly<Record<BuiltInRoleName, readonly stri
   'ui-verifier': [...READ_TOOLS, 'terminal'],
   gatekeeper: READ_TOOLS,
 });
+
+/**
+ * PD-CONFIG-016: how many tools a role's DECLARED set holds of each channel the Delegation matrix reads — the four the
+ * mockup's cells and inspector state (Read, Write, Terminal, Artifacts) plus delegation. The groups are the same two
+ * constants the built-in table is composed from, so a channel figure cannot drift from the declaration it counts, and a
+ * role is not described by a second vocabulary written in a surface.
+ */
+export interface ToolChannels {
+  readonly read: number;
+  readonly write: number;
+  readonly terminal: number;
+  readonly delegate: number;
+  readonly artifacts: number;
+}
+
+export function toolChannelsOf(tools: readonly string[]): ToolChannels {
+  const count = (group: readonly string[]): number => tools.filter((t) => group.includes(t)).length;
+  return { read: count(READ_TOOLS), write: count(WRITE_TOOLS), terminal: count(['terminal']), delegate: count([DELEGATION_TOOL]), artifacts: count([ARTIFACT_TOOL]) };
+}
+
+/** PD-CONFIG-016: whether a role may delegate at all — its declared tools hold the delegation tool. */
+export function mayDelegate(tools: readonly string[]): boolean {
+  return tools.includes(DELEGATION_TOOL);
+}
 
 /**
  * REQ-TOOLS-002 (decision 3 of the plan: `personas:` overlaid on the built-in table): a role's declared tools — the

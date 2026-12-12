@@ -105,7 +105,18 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     models: modelKeys,
     imageInputModels: modelKeys.filter((name) => cfg.models[name]!.accepts_image_input),
     modelReasoning: Object.fromEntries(modelKeys.map((key) => [key, [...offeredReasoningLevels(cfg.models[key]!, capabilityLevelsForEntry(key, cfg.models[key]!, cfg.snapshotCapabilities))]])),
-    roles: rolePreferences(cfg).map((r) => ({ role: r.role, rawModel: r.rawModel, modelOrigin: r.modelOrigin, effectiveModel: r.effectiveModel, inherited: r.inherited, builtInDefault: r.builtInDefault, rawThinking: r.rawThinking, thinkingOrigin: r.thinkingOrigin, tier: r.tier, tools: [...r.tools], declaredTools: [...declaredToolsOf(r.role, r.tools)], permissionMode: r.permissionMode, permissionModeOrigin: r.permissionModeOrigin, permissionModeFallback: r.permissionModeFallback, readOnly: r.readOnly, readOnlyOrigin: r.readOnlyOrigin, canPublishArtifacts: r.canPublishArtifacts, canPublishArtifactsOrigin: r.canPublishArtifactsOrigin, toolRestrictions: r.toolRestrictions ? Object.fromEntries(Object.entries(r.toolRestrictions).map(([k, v]) => [k, [...v]])) : null, toolRestrictionsOrigin: r.toolRestrictionsOrigin, purpose: r.purpose })),
+    // PD-CONFIG-016: the Delegation matrix reads four more facts of each role than the Personas table does — the two
+    // lists it writes (`delegatesTo`, `tools`), the per-child narrowing it marks (`toolRestrictions`) and the posture it
+    // states beside an edge. All four are the loader's own reading; the surface composes none of them itself.
+    roles: rolePreferences(cfg).map((r) => ({
+      role: r.role, rawModel: r.rawModel, modelOrigin: r.modelOrigin, effectiveModel: r.effectiveModel, inherited: r.inherited, builtInDefault: r.builtInDefault,
+      rawThinking: r.rawThinking, thinkingOrigin: r.thinkingOrigin, tier: r.tier, tools: [...r.tools], declaredTools: [...declaredToolsOf(r.role, r.tools)],
+      permissionMode: r.permissionMode, permissionModeOrigin: r.permissionModeOrigin, permissionModeFallback: r.permissionModeFallback,
+      readOnly: r.readOnly, readOnlyOrigin: r.readOnlyOrigin, canPublishArtifacts: r.canPublishArtifacts, canPublishArtifactsOrigin: r.canPublishArtifactsOrigin,
+      toolRestrictions: r.toolRestrictions ? Object.fromEntries(Object.entries(r.toolRestrictions).map(([k, v]) => [k, [...v]])) : null, toolRestrictionsOrigin: r.toolRestrictionsOrigin, purpose: r.purpose,
+      delegatesTo: [...r.delegatesTo], coordinatorOnly: r.coordinatorOnly,
+    })),
+
     runtime: {
       max_depth: cfg.runtime.max_depth, max_active_children: cfg.runtime.max_active_children, child_timeout: cfg.runtime.child_timeout, max_iterations: cfg.runtime.max_iterations,
       allow_outside_workspace: cfg.runtime.allow_outside_workspace, permission_mode: cfg.runtime.permission_mode,
@@ -227,7 +238,10 @@ function toDesktopSave(save: DesktopSavePayload): DesktopSave {
     ...(f.unsetReadOnly ? { unsetReadOnly: true } : {}),
     ...(f.canPublishArtifacts !== undefined ? { canPublishArtifacts: f.canPublishArtifacts } : {}),
     ...(f.unsetCanPublishArtifacts ? { unsetCanPublishArtifacts: true } : {}),
+    ...(f.delegatesTo !== undefined ? { delegatesTo: f.delegatesTo } : {}),
+    ...(f.tools !== undefined ? { tools: f.tools } : {}),
   });
+
   for (const [role, edit] of Object.entries(save.roles ?? {})) { const w = fields(edit.workspace); const g = fields(edit.global); roles[role] = { ...(w === undefined ? {} : { workspace: w }), ...(g === undefined ? {} : { global: g }) }; }
   return {
     ...(save.slots ? { slots: save.slots } : {}),

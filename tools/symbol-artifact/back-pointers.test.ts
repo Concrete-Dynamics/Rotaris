@@ -156,7 +156,10 @@ describe('the back-pointers in docs/spec agree with the directive register', () 
     expect(narrowed('REQ-SHELL-021')).toEqual(['PD-SHELL-001', 'PD-SHELL-009', 'PD-SHELL-010']);
     // PD-CONFIG-013 (R-119, 2026-11-21) narrows the tool-server half: one field of the web_search entry, disjoint from both.
     // PD-CONFIG-015 (R-148, 2026-12-12) narrows per-role permission_mode, read_only and can_publish_artifacts under destination 1.
-    expect(narrowed('REQ-CONFIG-464')).toEqual(['PD-CONFIG-001', 'PD-CONFIG-013', 'PD-CONFIG-015', 'PD-WORKSPACE-002']);
+    // PD-CONFIG-016 (R-151, 2026-12-12) narrows a FOURTH, disjoint case: a persona's two capability lists - `tools`
+    // and `delegates_to` - become screen-edited through the same role-edit path, and the directive names that
+    // exception itself ("REQ-CONFIG-464's line has one more named exception").
+    expect(narrowed('REQ-CONFIG-464')).toEqual(['PD-CONFIG-001', 'PD-CONFIG-013', 'PD-CONFIG-015', 'PD-CONFIG-016', 'PD-WORKSPACE-002']);
     // PD-SESSION-006 (R-149, 2026-12-12) narrows a THIRD, disjoint case: the six session-store keys, through
     // `DesktopSave.store`, per scope — the runtime keys of PD-CONFIG-003 and the instruction-file switches of
     // PD-WORKSPACE-002 are neither touched nor overlapped.

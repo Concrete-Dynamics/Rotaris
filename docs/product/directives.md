@@ -14,7 +14,8 @@ that writes it.
 
 ## Count
 
-**One hundred and seventy.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and seventy-one.** The count here is the number of entries below, written nowhere else so that it cannot go
+
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -71,6 +72,8 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-CONFIG-013](directives/pd-config-013.md) | the web search panel writes the provider it is pointed at: `mcp_servers.web_search.url`, that field alone |
 | [PD-CONFIG-014](directives/pd-config-014.md) | an agent changes Rotaris's own configuration through one `configure` tool: typed keys, the scoped per-field writer, authority keys always asked, the file tools closed to `.rotaris/` and `.git/` |
 | [PD-CONFIG-015](directives/pd-config-015.md) | the Permissions page presents the run posture and a roles-by-permissions matrix with inline per-role permission editing |
+| [PD-CONFIG-016](directives/pd-config-016.md) | Settings › Delegation draws the delegation graph as a matrix, sets a leaf role's `tools` and writes its `delegates_to` from its inspector |
+
 
 ### EVENTS
 

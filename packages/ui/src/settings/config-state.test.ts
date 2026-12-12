@@ -10,7 +10,8 @@ const snapshot: ConfigSnapshot = {
     { slot: 'small_model', value: 'gpt-4o-mini', origin: 'workspace', thinking: 'auto' },
   ],
   models: ['gpt-4o', 'gpt-4o-mini'], imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'medium', 'high', 'max'], 'gpt-4o-mini': ['low', 'medium', 'high', 'max'] },
-  roles: [{ role: 'tester', rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model', rawThinking: null, thinkingOrigin: 'default', tier: 'medium_model', tools: ['read_file'], declaredTools: ['read_file'], permissionMode: null, permissionModeOrigin: 'default', permissionModeFallback: null, readOnly: false, readOnlyOrigin: 'default', canPublishArtifacts: false, canPublishArtifactsOrigin: 'default', toolRestrictions: null, toolRestrictionsOrigin: 'default', purpose: null }],
+  roles: [{ role: 'tester', rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model', rawThinking: null, thinkingOrigin: 'default', tier: 'medium_model', tools: ['read_file'], declaredTools: ['read_file'], permissionMode: null, permissionModeOrigin: 'default', permissionModeFallback: null, readOnly: false, readOnlyOrigin: 'default', canPublishArtifacts: false, canPublishArtifactsOrigin: 'default', toolRestrictions: null, toolRestrictionsOrigin: 'default', purpose: null, delegatesTo: [], coordinatorOnly: false }],
+
   runtime: { max_depth: 3, max_active_children: 6, child_timeout: 1200, max_iterations: 20, allow_outside_workspace: false, permission_mode: 'ask', improvement_collector_enabled: true, improvement_collector_timeout: 60, retrospective_timeout: 120, keep_going: false, run_start_mode: 'auto', memory_diagnostics_enabled: false, sandbox_mode: 'off', sandbox_writable_roots: [], sandbox_allow_network: false, network_egress_policy: 'ask', network_allowed_hosts: [], network_denied_hosts: [] },
   rawRuntime: { workspace: { max_depth: 3 }, global: null },
   circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, escalation: 'pause', model: 'small_model' }, advisor: { enabled: true, max_uses: 3 }, compressorThresholdPercentage: 60, display: { show_tool_results: true, show_tool_inputs: true, tool_result_lines: 10, tool_input_lines: 2 },
@@ -299,6 +300,21 @@ describe('REQ-CONFIG-259/341 — each field of a role\'s pending edit keeps the 
     pending = applyChange(pending, { kind: 'role', role: 'tester', scope: 'workspace', unsetModel: true });
     pending = applyChange(pending, { kind: 'role', role: 'tester', scope: 'global', model: 'gpt-4o-mini' });
     expect(savePayload(saved, pending).roles).toEqual({ tester: { workspace: { unsetModel: true, thinking: 'low' }, global: { model: 'gpt-4o-mini' } } });
+  });
+});
+
+describe('PD-CONFIG-016 — the Delegation matrix\'s two lists travel with the role edit that carries them', () => {
+  it('a promotion sends the role\'s whole declaration, and a cell press sends the whole target list', () => {
+    const saved = pendingFrom(snapshot);
+    let pending = applyChange(saved, { kind: 'role', role: 'tester', scope: 'workspace', tools: ['read_file', 'delegate'] });
+    pending = applyChange(pending, { kind: 'role', role: 'tester', scope: 'workspace', delegatesTo: ['codebase-analyst'] });
+    expect(savePayload(saved, pending).roles).toEqual({ tester: { workspace: { tools: ['read_file', 'delegate'], delegatesTo: ['codebase-analyst'] } } });
+  });
+  it('a screen the user has not touched sends no role edit, and a repopulated form holds none', () => {
+    const saved = pendingFrom(snapshot);
+    expect(savePayload(saved, saved).roles).toBeUndefined();
+    // Discard restores the saved pending state, which holds no role edits at all — the matrix then draws the file again.
+    expect(pendingFrom(snapshot).roles).toEqual({});
   });
 });
 

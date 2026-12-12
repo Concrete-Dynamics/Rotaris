@@ -39,6 +39,16 @@ Part 9 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
 
   > **Narrowed by [`PD-CONFIG-013`](../../product/directives/pd-config-013.md#pd-config-013), 2026-11-21.** "It never creates or removes a tool server" stands; the web search panel now writes the built-in `web_search` entry's `url` field into the selected scope, through the scoped per-field write path.
   > **Narrowed by [`PD-CONFIG-015`](../../product/directives/pd-config-015.md#pd-config-015), 2026-12-12.** Settings › Permissions edits per-role `permission_mode`, `read_only` and `can_publish_artifacts` inline under destination 1; roles are still never created, renamed or deleted. Disjoint from `PD-CONFIG-001`, `PD-WORKSPACE-002` and `PD-CONFIG-013`.
+  >
+  > **Narrowed by [`PD-CONFIG-016`](../../product/directives/pd-config-016.md#pd-config-016), 2026-12-12.** "It never edits a
+  > role's tool … lists" no longer reaches a persona's `tools` and `delegates_to`: Settings › Delegation's matrix states the
+  > delegation tool of a leaf persona, and its inspector states that persona's target list, each written WHOLE through
+  > destination 1.
+  > Everything else here governs verbatim — no role is created, duplicated, renamed or deleted, `custom_tools`, `mcp_servers`
+  > and `mcp_tools` stay file-edited, no tool server and no hook is authored, and the empty states still name the file to edit.
+  > This case is disjoint from `PD-CONFIG-001`'s (the MCP grant fields), `PD-CONFIG-013`'s (one tool server's address),
+  > `PD-CONFIG-015`'s (the per-role permission fields) and `PD-WORKSPACE-002`'s (the per-file instruction switches) above.
+
 - **REQ-CONFIG-351** — The category header offers a status probe whose accessible description states that it probes every configured server. It is enabled **only when a configuration service is available**.
 - **REQ-CONFIG-352** — The probe partitions servers before probing: a server that is **not available** is marked unreachable immediately with the detail that its command was not found on the executable search path, and **is never probed**; a server that is available and present in the configuration's server map is marked as checking and added to the probe set; a server that is available but absent from the map is left untouched. If the probe set ends up empty the action returns **without disabling the button**, so it stays usable when there is nothing to probe. A probe already in flight prevents a second one from starting, so repeated clicks cannot start two.
 - **REQ-CONFIG-353** — Per-server results map to healthy or unreachable with the error string as detail, and a discovered tool count carried through only when it is an integer (otherwise absent). When the probe finishes, the action is re-enabled if a service still exists. The observable health vocabulary is exactly `unknown`, `checking`, `healthy`, `unreachable`.

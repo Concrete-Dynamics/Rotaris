@@ -607,3 +607,39 @@ describe('PD-SESSION-006 — per-scope session store save through DesktopSave.st
     expect(existsSync(s.gFile)).toBe(false);
   });
 });
+describe('PD-CONFIG-016 (R-151) — a persona’s delegates_to and tools are written whole, and read back', () => {
+  it('writes both lists through the workspace role edit, states them in plain sight, and the role view reads them back', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'personas:\n  tester:\n    model: gpt-4o\n    # the delegation list, kept where its comment is\n    delegates_to: [codebase-analyst]\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, {
+      roles: { tester: { workspace: { delegatesTo: ['codebase-analyst', 'coding-agent'], tools: ['read_file', 'grep', 'delegate'] } } },
+    });
+    expect(r.ok).toBe(true);
+    const text = readFileSync(s.wsFile, 'utf8');
+    // A capability list is replaced wholesale (REQ-CONFIG-101): the second target stands, nothing is appended twice.
+    expect(text).toContain('delegates_to:');
+    expect(text).toContain('- codebase-analyst');
+    expect(text).toContain('- coding-agent');
+    expect(text).toContain('tools:');
+    expect(text).toContain('- delegate');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const role = rolePreferences(loaded.value).find((p) => p.role === 'tester');
+    expect(role?.delegatesTo).toEqual(['codebase-analyst', 'coding-agent']);
+    expect(role?.tools).toEqual(['read_file', 'grep', 'delegate']);
+  });
+  it('states an empty list as an empty list rather than removing the key, and the role then narrows nothing', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'personas:\n  tester:\n    model: gpt-4o\n    delegates_to: [coding-agent]\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { roles: { tester: { workspace: { delegatesTo: [] } } } });
+    expect(r.ok).toBe(true);
+    expect(readFileSync(s.wsFile, 'utf8')).toContain('delegates_to: []');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    // OQ-229: the list is stated and empty, which narrows nothing — the matrix draws every target as open.
+    expect(rolePreferences(loaded.value).find((p) => p.role === 'tester')?.delegatesTo).toEqual([]);
+  });
+});
+

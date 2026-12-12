@@ -281,6 +281,16 @@ export interface RoleFieldEdits {
   readonly unsetReadOnly?: boolean;
   readonly canPublishArtifacts?: boolean;
   readonly unsetCanPublishArtifacts?: boolean;
+  /**
+   * PD-CONFIG-016: the role's `delegates_to` written WHOLE — the list is a capability list REQ-CONFIG-101 replaces
+   * wholesale, so a partial overlay of it would state a set neither the file nor the screen meant. An empty array is
+   * written as the empty list, which is the state OQ-229 reads as "narrows nothing"; the screen only sends one where it
+   * means to state it.
+   */
+  readonly delegatesTo?: readonly string[];
+  /** PD-CONFIG-016: the role's `tools` written whole, the delegation tool among them when the row was promoted. */
+  readonly tools?: readonly string[];
+
 }
 
 /**
@@ -391,7 +401,10 @@ function roleEditAt(edit: RoleEdit, scope: RoleEditScope): RoleFieldEdits | unde
   const model = at.model !== undefined || at.unsetModel === true;
   const thinking = at.thinking !== undefined || at.unsetThinking === true;
   const permissions = at.permissionMode !== undefined || at.unsetPermissionMode === true || at.readOnly !== undefined || at.unsetReadOnly === true || at.canPublishArtifacts !== undefined || at.unsetCanPublishArtifacts === true;
-  return model || thinking || permissions ? at : undefined;
+  // PD-CONFIG-016: the two delegation lists are edits too, and an entry holding one is an entry this scope writes.
+  const lists = at.delegatesTo !== undefined || at.tools !== undefined;
+  return model || thinking || permissions || lists ? at : undefined;
+
 }
 
 export interface DesktopSave {
@@ -472,6 +485,11 @@ function applyRoleEdit(doc: Document, root: YAMLMap, role: string, edit: RoleFie
   else if (edit.readOnly !== undefined) entry.set('read_only', doc.createNode(edit.readOnly));
   if (edit.unsetCanPublishArtifacts) entry.delete('can_publish_artifacts');
   else if (edit.canPublishArtifacts !== undefined) entry.set('can_publish_artifacts', doc.createNode(edit.canPublishArtifacts));
+  // PD-CONFIG-016: the two capability lists, each set whole (REQ-CONFIG-101). `set` writes an explicit sequence node,
+  // so a stated empty list stands as `delegates_to: []` in the file rather than vanishing.
+  if (edit.delegatesTo !== undefined) entry.set('delegates_to', doc.createNode([...edit.delegatesTo]));
+  if (edit.tools !== undefined) entry.set('tools', doc.createNode([...edit.tools]));
+
   if (entry.items.length === 0) personas.delete(canonical);
   if (personas.items.length === 0) root.delete('personas');
 }

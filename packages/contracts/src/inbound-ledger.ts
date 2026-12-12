@@ -65,6 +65,7 @@ export const INBOUND_FAMILY_LEDGER = {
   checkpoints: withheld('REQ-MCP-130', NO_CAPABILITY),
   terminal: withheld('REQ-MCP-130', NO_CAPABILITY),
   // PD-WORKSPACE-012 (R-140), evaluated: a run the surface started holds `switch_workspace` like any run, and the person at the desktop approves each call; the caller names no folder.
+  // PD-SESSION-006 (R-149), evaluated: `workspace.storeStatus` stays desktop-only (`withheld`, REQ-MCP-124).
   workspace: withheld('REQ-MCP-124', 'the workspace is the open one, and a caller cannot choose, back up or restore one'),
   // PD-CONFIG-015 (R-148), evaluated: no command family is added; per-role permission edits travel through the existing desktop `config.save` command, which stays withheld (REQ-MCP-124).
   config: withheld('REQ-MCP-124', 'configuration decides a run’s permissions and models, which a caller never sets'),

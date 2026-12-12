@@ -75,12 +75,14 @@ const RUNTIME_LABELS: Readonly<Record<string, readonly [string, SettingsPageId]>
   egress_policy: ['Egress policy', 'permissions'], egress_allow: ['Allowed hosts', 'permissions'], egress_deny: ['Denied hosts', 'permissions'],
   improvement_collector_enabled: ['Improvement loop', 'review'], improvement_collector_timeout: ['Improvement analysis timeout', 'review'],
   memory_diagnostics_enabled: ['Memory diagnostics', 'delegation'],
+  event_retention_per_session: ['Events per session', 'store'],
+  session_log_level: ['Session log verbosity', 'store'],
 };
 const stated = (value: unknown): string => Array.isArray(value) ? `${value.length} ${value.length === 1 ? 'entry' : 'entries'}` : typeof value === 'boolean' ? (value ? 'on' : 'off') : String(value);
 
 export interface SetupChange { readonly label: string; readonly value: string; readonly scope: 'workspace' | 'global'; readonly page: SettingsPageId; readonly code: boolean }
 
-/** What a configuration file states in place of a built-in default: slots, roles and the runtime mapping, as the snapshot reports their origin. */
+/** What a configuration file states in place of a built-in default: slots, roles, runtime and store settings, as the snapshot reports their origin. */
 export function changedFromDefaults(snapshot: ConfigSnapshot | null): readonly SetupChange[] {
   if (snapshot === null || !snapshot.loadOk) return [];
   const out: SetupChange[] = [];
@@ -102,6 +104,24 @@ export function changedFromDefaults(snapshot: ConfigSnapshot | null): readonly S
       if (scope === 'global' && snapshot.rawRuntime.workspace !== null && key in snapshot.rawRuntime.workspace) continue;
       const named = RUNTIME_LABELS[key];
       out.push({ label: named?.[0] ?? key, value: stated(value), scope, page: named?.[1] ?? 'delegation', code: named === undefined });
+    }
+  }
+  if (snapshot.storeConfig !== undefined) {
+    const storeRows: readonly { readonly key: 'checkpointsEnabled' | 'checkpointsMaxPerSession' | 'checkpointsIncludeUntracked' | 'worktreeStorageSubpath'; readonly label: string }[] = [
+      { key: 'checkpointsEnabled', label: 'Automatic checkpoints' },
+      { key: 'checkpointsMaxPerSession', label: 'Checkpoints per session' },
+      { key: 'checkpointsIncludeUntracked', label: 'Include untracked files' },
+      { key: 'worktreeStorageSubpath', label: 'Worktree storage folder' },
+    ];
+    for (const scope of ['workspace', 'global'] as const) {
+      const scopeVals = snapshot.storeConfig[scope];
+      for (const { key, label } of storeRows) {
+        if (scopeVals[key] === undefined) continue;
+        if (scope === 'global' && snapshot.storeConfig.workspace[key] !== undefined) continue;
+        const val = scopeVals[key];
+        const formatted = key === 'checkpointsEnabled' ? (val === null ? 'Isolated' : val ? 'All' : 'Off') : stated(val);
+        out.push({ label, value: formatted, scope, page: 'store', code: false });
+      }
     }
   }
   return out;

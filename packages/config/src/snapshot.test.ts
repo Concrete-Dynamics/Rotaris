@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BUILT_IN_ROLE_TOOLS } from '@rotaris/contracts';
+import { BUILT_IN_ROLE_TOOLS, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 import type { Timers } from '@rotaris/kernel';
 import { commitDesktopSave, instructionFiles, INSTRUCTION_FILE_NAMES, readSnapshot } from './snapshot.js';
 // The machine-wide base follows the skills ladder's own predicate (REQ-WORKSPACE-051), imported from there.
@@ -260,5 +260,68 @@ describe('PD-CONFIG-015: per-role permission posture in the snapshot and desktop
     expect(coderAfter.permissionModeOrigin).toBe('default');
     expect(coderAfter.readOnly).toBe(false);
     expect(coderAfter.canPublishArtifacts).toBe(false);
+  });
+});
+/** PD-SESSION-006: the snapshot carries resolved and per-scope raw values for the six Session store rules. */
+describe('PD-SESSION-006: storeConfig reaches ConfigSnapshot per scope', () => {
+  it('falls back to STORE_CONFIG_DEFAULT with empty scope objects when neither file states session-store keys', () => {
+    const bare = dir('rotaris-store-cfg-bare-');
+    const snap = readSnapshot(dir('rotaris-store-cfg-global-'), bare, undefined, isolated());
+    expect(snap.storeConfig).toEqual({
+      resolved: { ...STORE_CONFIG_DEFAULT },
+      workspace: {},
+      global: {},
+    });
+  });
+
+  it('preserves raw global and workspace origins including explicit null checkpoints.enabled', () => {
+    const globalDir = dir('rotaris-store-cfg-g-');
+    const wsRoot = dir('rotaris-store-cfg-w-');
+    mkdirSync(join(wsRoot, '.rotaris'), { recursive: true });
+    writeFileSync(
+      join(globalDir, 'agents.yaml'),
+      [
+        'checkpoints:',
+        '  enabled: true',
+        '  max_per_session: 48',
+        'runtime:',
+        '  session_log_level: DEBUG',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(wsRoot, '.rotaris', 'agents.yaml'),
+      [
+        'worktree_storage_subpath: trees',
+        'checkpoints:',
+        '  enabled: null',
+        '  include_untracked: false',
+        'runtime:',
+        '  event_retention_per_session: 50000',
+        '',
+      ].join('\n'),
+    );
+    const snap = readSnapshot(globalDir, wsRoot, undefined, isolated());
+    expect(snap.storeConfig).toEqual({
+      resolved: {
+        checkpointsEnabled: null,
+        checkpointsMaxPerSession: 48,
+        checkpointsIncludeUntracked: false,
+        worktreeStorageSubpath: 'trees',
+        eventRetentionPerSession: 50000,
+        sessionLogLevel: 'DEBUG',
+      },
+      workspace: {
+        checkpointsEnabled: null,
+        checkpointsIncludeUntracked: false,
+        worktreeStorageSubpath: 'trees',
+        eventRetentionPerSession: 50000,
+      },
+      global: {
+        checkpointsEnabled: true,
+        checkpointsMaxPerSession: 48,
+        sessionLogLevel: 'DEBUG',
+      },
+    });
   });
 });

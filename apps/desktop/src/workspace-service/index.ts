@@ -1,7 +1,7 @@
 import { configKeyClass, configKeyClassSentence, configKeySegments, CONTRACT_SCHEMA_VERSION, ProcessRequestEnvelopeSchema, ServiceAnswerEnvelopeSchema, WorkspaceServiceRequestSchema, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope, type WorkspaceServiceRequest } from '@rotaris/contracts';
 import { countNoun, fileStamp, millis, toIsoUtc, type Millis, type WorkspaceId } from '@rotaris/kernel';
 import { dataLayout, nodeClocks, readOrMintMachineId, resolveUserDirs, holdMessagesFor, injectChildFault, superviseUtilityProcess } from '@rotaris/platform';
-import { walCheckpointBeforeClose, walCheckpoint, establishWorkspaceId, forgetSpelling, IDLE_WAL_CHECKPOINT_MS, IdleWalCheckpoint, readWorkspaceId, REFUSAL_LEASE_MS, workspaceIdFile, type WalCheckpointResult, type ResolvedStore, type RunHostControl } from '@rotaris/store';
+import { walCheckpointBeforeClose, walCheckpoint, establishWorkspaceId, forgetSpelling, IDLE_WAL_CHECKPOINT_MS, IdleWalCheckpoint, readStoreStatus, readWorkspaceId, REFUSAL_LEASE_MS, workspaceIdFile, type WalCheckpointResult, type ResolvedStore, type RunHostControl } from '@rotaris/store';
 import { assessRestore, backupWorkspace, capture as captureCheckpoint, checkAttach, createWorktree, deleteNamespace, deleteRefs, listRefs, performRestore, preview as previewCheckpoint, readGitView, readRepository, removeWorktree, restore as restoreCheckpoint, sessionWorktreePath, validateBranchName } from '@rotaris/workspace';
 import { bootstrapConfigFile, commitAgentConfigKey, commitConfigFields, commitDesktopSave, readSnapshot, scopeFiles } from '@rotaris/config';
 import { homedir } from 'node:os';
@@ -219,6 +219,19 @@ async function handle(req: WorkspaceServiceRequest): Promise<ProcessReply> {
     }
     // OQ-281 (ruled 2026-10-14 under R-072): the deliberate new store, in two phases like the restore (`store-establish.ts`);
     // OQ-477 (ruled 2026-11-04): `held: 'corrupt'` sets a damaged store aside the same way.
+    case 'workspace.storeStatus': {
+      // PD-SESSION-006 (R-149): read-only status from the already-open handle (never opening a held store).
+      const snap = readSnapshot(dirs.config, req.workspaceRoot, () => clocks.monotonic.now(), instructionEnv());
+      return {
+        kind: 'workspace.storeStatus',
+        status: readStoreStatus({
+          workspacesRoot: layout.workspaces,
+          workspaceRoot: req.workspaceRoot,
+          open,
+          worktreeStorageSubpath: snap.worktreeStorageSubpath,
+        }),
+      };
+    }
     case 'workspace.store.establish.assess':
       return assessEstablish({ workspacesRoot: layout.workspaces, workspaceRoot: req.workspaceRoot, readId: readWorkspaceId, restoreInFlight: restoreInFlight.active, stamp: fileStamp(clocks.wall.instant()), held: req.held });
     case 'workspace.store.establish.perform': {

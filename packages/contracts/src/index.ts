@@ -42,3 +42,4 @@ export * from './inbound-ledger.js'; // R-135: what the surface serves, withhold
 export * from './money-slider.js'; // PD-ORCH-021
 export * from './goal.js'; // PD-ORCH-023
 export * from './project-chat.js'; // PD-ORCH-024
+export * from './store-status.js'; // PD-SESSION-006

@@ -2,10 +2,10 @@ import { captureSupport, startCapture } from './dictation-capture.js';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
 import { useStore } from 'zustand';
-import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState } from '@rotaris/contracts';
+import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
-import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
+import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, storeSaveProblem, type SessionStoreDiscoverySummary, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
 import { pressMcpToggle } from './mcp-toggle.js';
 // Part AO — the prompt roots' reader (REQ-CHAT-160) the composer's binder calls (`bindPromptRootsReader`, in the `@rotaris/ui` import above), and the shape it answers.
 // ADR-0063 — portable skills: the catalog reader (`askUntilDiscovered`, `bindSkillsReader`, `readWhileMounted`, in the `@rotaris/ui` import above), the Settings tab's props and the composer's commands.
@@ -797,6 +797,8 @@ function useConfiguration(workspace: string | null) {
     // PD-CONFIG-005: said in the Save bar, where it is seen, rather than as the channel's unreadable request.
     const dictationProblem = dictationSaveProblem(current.pending);
     if (dictationProblem !== null) return { ok: false, reason: dictationProblem };
+    const storeProblem = storeSaveProblem(current.pending);
+    if (storeProblem !== null) return { ok: false, reason: storeProblem };
     const r = await bridge.command({ kind: 'config.save', save: savePayload(current.saved, current.pending) });
     if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
     adopt(r.value as ConfigSnapshot, false);
@@ -943,15 +945,41 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
    * resolves it. It decides whether "Start a new session store…" or "Set the damaged store aside and start a new one…" is offered.
    */
   const [storeHeld, setStoreHeld] = useState<'missing' | 'corrupt' | null>(null);
+  const [storeStatus, setStoreStatus] = useState<StoreStatus | null>(null);
+  const readStoreStatus = useCallback(() => {
+    void bridge.command({ kind: 'workspace.storeStatus' }).then((r) => {
+      if (!r.ok) return;
+      const parsed = StoreStatusSchema.safeParse(r.value);
+      if (parsed.success) setStoreStatus(parsed.data);
+    });
+  }, []);
+  useEffect(() => { queueMicrotask(readStoreStatus); }, [readStoreStatus, workspace, config.snapshot, session?.executionStatus]);
+  const discoverySummary: SessionStoreDiscoverySummary | null = useMemo(() => {
+    if (providers.loading || providers.error !== null) return null;
+    const signedIn = providers.rows.filter((row) => row.authenticated).length;
+    const snap = config.snapshot;
+    const models = snap !== null ? snap.models.length : 0;
+    const slots = snap !== null ? snap.slots : [];
+    const assignedSlots = slots.filter((slot) => slot.value !== null && slot.value !== '').length;
+    return { signedIn, models, assignedSlots, totalSlots: slots.length };
+  }, [providers.loading, providers.error, providers.rows, config.snapshot]);
   const readStoreHeld = useCallback(() => {
     void bridge.command({ kind: 'session.list' }).then((r) => setStoreHeld(r.ok ? null : r.code === 'workspace.store-missing' ? 'missing' : r.code === 'workspace.store-corrupt' ? 'corrupt' : null));
   }, []);
   useEffect(() => { queueMicrotask(readStoreHeld); }, [readStoreHeld]);
+  const storeBackup = useCallback(async (kind: 'workspace.backup') => {
+    const r = await workspaceAction(kind);
+    readStoreHeld();
+    readStoreStatus();
+
+    return r;
+  }, [readStoreHeld, readStoreStatus]);
   const storeAction = useCallback(async (kind: 'workspace.restore' | 'workspace.establishStore') => {
     const r = await workspaceAction(kind);
     readStoreHeld();
+    readStoreStatus();
     return r;
-  }, [readStoreHeld]);
+  }, [readStoreHeld, readStoreStatus]);
   useEffect(() => {
     queueMicrotask(() => {
       void bridge.command({ kind: 'shell.hello' }).then((r) => {
@@ -1139,9 +1167,19 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
     <SettingsView
       session={session}
       workspace={workspace}
-      onBackup={() => workspaceAction('workspace.backup')}
+      onBackup={() => storeBackup('workspace.backup')}
       onRestore={() => storeAction('workspace.restore')}
       storeHeld={storeHeld}
+      storeStatus={storeStatus}
+      discoverySummary={discoverySummary}
+
+
+
+
+
+
+
+
       onEstablishStore={() => storeAction('workspace.establishStore')}
       hooks={hooks}
       playbooks={playbooks}
@@ -1783,6 +1821,12 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
         onOpenLog={async (sessionId) => outcomeOf(await bridge.command({ kind: 'session.openLog', sessionId }))}
         onRevealFiles={async (sessionId) => outcomeOf(await bridge.command({ kind: 'session.revealFiles', sessionId }))}
         onBackup={() => workspaceAction('workspace.backup')}
+
+
+
+
+
+
         onRestore={() => workspaceAction('workspace.restore')}
       />
     )}

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -501,5 +501,109 @@ describe('REQ-CONFIG-175/472 — the display round trip is a contract', () => {
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
     expect(loaded.value.display).toEqual({ show_tool_results: false, show_tool_inputs: true, tool_result_lines: 20, tool_input_lines: null });
+  });
+});
+
+
+describe('PD-SESSION-006 — per-scope session store save through DesktopSave.store (REQ-CONFIG-256/259/260)', () => {
+  it('writes workspace and global store fields while preserving comments and reloads them cleanly', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, FIXTURE);
+    writeFileSync(s.gFile, '# global config header\ndefault_persona: orchestrator\n');
+    const r = await saveDesktop(
+      { workspace: s.wsFile, global: s.gFile },
+      {
+        store: {
+          workspace: {
+            checkpointsEnabled: true,
+            checkpointsMaxPerSession: 40,
+            checkpointsIncludeUntracked: false,
+            worktreeStorageSubpath: 'trees',
+            eventRetentionPerSession: 50000,
+          },
+          global: {
+            checkpointsEnabled: null,
+            sessionLogLevel: 'DEBUG',
+          },
+        },
+      },
+    );
+    expect(r.ok).toBe(true);
+    const wsText = readFileSync(s.wsFile, 'utf8');
+    expect(wsText).toContain('# my workspace configuration\n# keep this header');
+    expect(wsText).toContain('future_feature:\n  nested: true');
+    expect(wsText).toContain('checkpoints:\n  enabled: true\n  max_per_session: 40\n  include_untracked: false\n');
+    expect(wsText).toContain('worktree_storage_subpath: trees\n');
+    expect(wsText).toContain('event_retention_per_session: 50000\n');
+    const gText = readFileSync(s.gFile, 'utf8');
+    expect(gText).toContain('# global config header');
+    expect(gText).toContain('checkpoints:\n  enabled: null\n');
+    expect(gText).toContain('runtime:\n  session_log_level: DEBUG\n');
+
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(loaded.value.checkpoints).toEqual({ enabled: true, max_per_session: 40, include_untracked: false });
+    expect(loaded.value.worktreeStorageSubpath).toBe('trees');
+    expect(loaded.value.runtime.event_retention_per_session).toBe(50000);
+    expect(loaded.value.runtime.session_log_level).toBe('DEBUG');
+  });
+
+  it('unsets store keys cleanly and prunes emptied checkpoints and runtime sections', async () => {
+    const s = scope();
+    writeFileSync(
+      s.wsFile,
+      [
+        '# workspace header',
+        'worktree_storage_subpath: custom-wt',
+        'checkpoints:',
+        '  enabled: false',
+        '  max_per_session: 12',
+        '  include_untracked: false',
+        'runtime:',
+        '  event_retention_per_session: 1000',
+        '  session_log_level: ERROR',
+        '',
+      ].join('\n'),
+    );
+    const r = await saveDesktop(
+      { workspace: s.wsFile, global: s.gFile },
+      {
+        store: {
+          workspace: {
+            unsetCheckpointsEnabled: true,
+            unsetCheckpointsMaxPerSession: true,
+            unsetCheckpointsIncludeUntracked: true,
+            unsetWorktreeStorageSubpath: true,
+            unsetEventRetentionPerSession: true,
+            unsetSessionLogLevel: true,
+          },
+        },
+      },
+    );
+    expect(r.ok).toBe(true);
+    const wsText = readFileSync(s.wsFile, 'utf8');
+    expect(wsText).toContain('# workspace header');
+    expect(wsText).not.toContain('checkpoints:');
+    expect(wsText).not.toContain('runtime:');
+    expect(wsText).not.toContain('worktree_storage_subpath');
+    expect(existsSync(s.gFile)).toBe(false);
+  });
+
+  it('validates store edits before touching any file (REQ-CONFIG-260, REQ-GIT-005, REQ-GIT-138)', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, FIXTURE);
+    const badMax = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { workspace: { checkpointsMaxPerSession: 0 } } });
+    expect(!badMax.ok && badMax.error.code).toBe('invalid');
+    const badPath = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { workspace: { worktreeStorageSubpath: '../escape' } } });
+    expect(!badPath.ok && badPath.error.code).toBe('invalid');
+    const badCollision = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { workspace: { worktreeStorageSubpath: 'requirements/worktrees' } } });
+    expect(!badCollision.ok && badCollision.error.code).toBe('invalid');
+    const badEvents = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { global: { eventRetentionPerSession: -1 } } });
+    expect(!badEvents.ok && badEvents.error.code).toBe('invalid');
+    const badLevel = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { store: { global: { sessionLogLevel: '   ' } } });
+    expect(!badLevel.ok && badLevel.error.code).toBe('invalid');
+    expect(readFileSync(s.wsFile, 'utf8')).toBe(FIXTURE);
+    expect(existsSync(s.gFile)).toBe(false);
   });
 });

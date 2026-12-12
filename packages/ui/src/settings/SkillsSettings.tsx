@@ -9,21 +9,26 @@ import { Fatal } from './ConfigSettings.js';
 import { collapseHome, elideMiddle } from '../workspace-label.js';
 
 /**
- * The Settings **Skills** category (REQ-WORKSPACE-067, REQ-WORKSPACE-068, REQ-WORKSPACE-069,
- * REQ-WORKSPACE-151; ADR-0063). Structure from `docs/spec/`; the craft — a `TableCard` whose head carries
- * the kicker, the switch and the two actions, and compact per-row selects — from the mockup's Skills card,
- * read for craft and never for structure.
+ * The Settings **Skills** section (REQ-WORKSPACE-067, REQ-WORKSPACE-068, REQ-WORKSPACE-069,
+ * REQ-WORKSPACE-151; REQ-CONFIG-343; ADR-0063; PD-CONFIG-011; PD-CONFIG-012). Structure from `docs/spec/`; the
+ * craft — a ruled `TableCard` whose head carries the title, discovered/skipped count, switch and two actions,
+ * and dense rule-table rows with compact per-row selects — follows the adopted List/Rules design language.
  *
- * **Two things the mockup draws that the specification rejects, and they are not drawn here.** Its Scope
- * column offers `persona · coder` / `session-wide`: REQ-WORKSPACE-065 makes policy per workspace and **never
- * per persona**, and its resolution record rules that out with reasons. Its In-context dot and its composer
- * chip: REQ-WORKSPACE-067 says the tab "SHALL show no per-agent in-context indicator and SHALL offer no
- * composer chip". What the user needs to know — which skills reach an agent and how — is the Load column
- * together with the `manual` scope label.
+ * **Two things the earlier mockup drew that the specification rejects, and they are not drawn here.** A Scope
+ * column offering `persona · coder` / `session-wide`: REQ-WORKSPACE-065 makes policy per workspace and **never
+ * per persona**, and its resolution record rules that out with reasons. An In-context dot and composer chip:
+ * REQ-WORKSPACE-067 says the tab "SHALL show no per-agent in-context indicator and SHALL offer no composer chip".
+ * What the user needs to know — which skills reach an agent and how — is the Load column together with the
+ * `manual` scope label.
  *
- * **Seven columns, and why.** REQ-WORKSPACE-067 names six by adding Path and requires a per-row invocation
- * selector besides, drawn here as the mockup draws it. REQ-CONFIG-343 once said five; ESC-38 ruled for seven
- * on 2026-09-27 and REQ-CONFIG-343 now counts them.
+ * **Five columns carrying all seven fields (REQ-CONFIG-343, ESC-38, REQ-WORKSPACE-067; narrowed in column count
+ * by PD-CONFIG-011 clause 4).** REQ-CONFIG-343 once said five; ESC-38 ruled on 2026-09-27 for seven — Skill,
+ * Source, Path, Trigger, Invocation, Load, Description (REQ-WORKSPACE-067's columns with its per-row invocation
+ * selector drawn as a column) — and REQ-CONFIG-343 now counts those seven, together with the description tooltip
+ * and the empty state (`SKILLS_EMPTY`). PD-CONFIG-011 clause 4 folds Path and Description into the Skill cell so
+ * the rendered table has five columns in order — Skill (name, single-line description with tooltip, and elided
+ * `SKILL.md` path beneath), Source, Trigger, Invocation, Load — preserving every one of the seven fields, the
+ * description tooltip, and the empty state that REQ-CONFIG-343 requires.
  */
 export interface SkillsSettingsProps {
   readonly state: SkillsState | null;
@@ -95,13 +100,15 @@ function SkillRowView({ row, home, load, invocation, onLoadMode, onInvocationMod
   return (
     <tr data-testid="skill-row" data-name={row.name} data-scope={row.scope} data-load={load} data-invocation={invocation} data-saved-load={row.loadMode} data-forced={row.forcedThisSession ? 'yes' : 'no'}>
       {/*
-        * R-105: a skill is one entry — its name, what it does, where it was read from — and two policies. Description
-        * and path were columns of their own: seven columns needed 862 px of a 645 px body at the minimum window
-        * (REQ-SHELL-022), and at 1400x900 a description ran eight lines beside a two-line path cut mid-word.
+        * Dense rule-table entry (R-105 / List-Rules direction): mono identity and single-line description on one
+        * baseline row, with REQ-WORKSPACE-067's elided SKILL.md path quietly beneath. Hover or focus reveals the full
+        * description while keeping the cell's tooltip and accessible description intact.
         */}
       <td className="settings__skill-entry">
-        <span className="mono settings__skill-name">{row.name}</span>
-        <span className="settings__skill-description" title={row.description} aria-description={row.description}>{row.description}</span>
+        <span className="settings__skill-lead">
+          <span className="mono settings__skill-name">{row.name}</span>
+          <span className="settings__skill-description" title={row.description} aria-description={row.description}>{row.description}</span>
+        </span>
         <span className="mono text-tertiary settings__skill-path" title={full} aria-description={full}>{shown}</span>
       </td>
       <td className="text-secondary" title={shadowTitle} aria-description={shadowTitle}>
@@ -145,6 +152,7 @@ export function SkillsSettings({ state, workspace, home, pending, onLoadMode, on
   const [message, setMessage] = useState<string | null>(null);
   if (fatal !== undefined && !fatal.loadOk) return <Fatal snapshot={fatal} />;
   const skills = state?.skills ?? [];
+  const skippedCount = state?.skipped.length ?? 0;
   // The pending value where the screen holds one, else what the files resolved to.
   const enabled = pending?.enabled ?? state?.enabled ?? true;
   const noWorkspace = workspace === null;
@@ -177,6 +185,12 @@ export function SkillsSettings({ state, workspace, home, pending, onLoadMode, on
         data-testid="skills-card"
         actions={
           <>
+            {!noWorkspace && state !== null ? (
+              <span className="settings__sect-count" data-testid="skills-count">
+                <span className="mono">{skills.length}</span> discovered
+                {skippedCount > 0 ? <> · <span className="mono">{skippedCount}</span> skipped</> : null}
+              </span>
+            ) : null}
             <span className="text-secondary settings__hint">{ENABLE_SKILLS_LABEL}</span>
             <ToggleSwitch
               checked={enabled}
@@ -227,16 +241,16 @@ export function SkillsSettings({ state, workspace, home, pending, onLoadMode, on
         * REQ-WORKSPACE-053: a file that could not be read is never silently absent. The table lists what was
         * discovered; this lists what was not, with the reason, so a user who expected a skill can see why.
         */}
-      {(state?.skipped.length ?? 0) > 0 ? (
+      {skippedCount > 0 ? (
         <>
           <h2 className="settings__heading">Files that were skipped</h2>
-          <Table className="table settings__grid" aria-label="Skipped skill files">
+          <Table className="table settings__grid settings__skills-skipped" aria-label="Skipped skill files">
             <thead><tr><th>Path</th><th>Reason</th></tr></thead>
             <tbody>
               {state!.skipped.map((s) => (
                 <tr key={s.path} data-testid="skill-skipped" data-path={s.path}>
                   <td className="mono text-secondary settings__skill-path" title={s.path} aria-description={s.path}>{pathLabel(s.path, home)}</td>
-                  <td>{s.reason}</td>
+                  <td className="text-secondary">{s.reason}</td>
                 </tr>
               ))}
             </tbody>

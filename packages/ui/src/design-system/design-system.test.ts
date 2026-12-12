@@ -261,6 +261,19 @@ describe('production design-system layer', () => {
       expect(tabs).toContain('aria-selected="false"');
       expect((tabs.match(/aria-selected="true"/g) ?? []).length).toBe(1);
 
+      const counted = render(design.Tabs, {
+        tabs: [
+          { value: 'prompts', label: 'Prompts', count: 2, accessibleName: 'Prompts', description: '2 matching rows', dataTab: 'prompts', testId: 'library-tab' },
+          { value: 'artifacts', label: 'Artifacts', count: 0, accessibleName: 'Artifacts', description: '0 matching rows', dataTab: 'artifacts', testId: 'library-tab' },
+        ],
+        value: 'prompts', onChange: () => undefined, label: 'Library sections',
+      });
+      expect(counted).toContain('aria-label="Prompts"');
+      expect(counted).toContain('aria-description="2 matching rows"');
+      expect(counted).toContain('<span class="tab__count mono" aria-hidden="true">2</span>');
+      expect(counted).toContain('<span class="tab__count mono" aria-hidden="true">0</span>');
+      expect(counted).toContain('data-tab="prompts"');
+
       const rail = render(design.NavRail, {
         items: [{ id: 'overview', icon: 'ph-gauge', label: 'Overview' }, { id: 'workspace', icon: 'ph-terminal', label: 'Workspace' }],
         active: 'workspace', onChange: () => undefined,

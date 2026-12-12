@@ -3,7 +3,19 @@ import { Button } from './core.js';
 import { Input } from './forms.js';
 import { classes } from './shared.js';
 
-export interface TabItem { readonly value: string; readonly label: ReactNode; readonly disabled?: boolean }
+export interface TabItem {
+  readonly value: string;
+  readonly label: ReactNode;
+  readonly disabled?: boolean;
+  /** PD-LIBRARY-006: optional exact match count drawn beside the label in mono while a query applies; hidden from the accessible name. */
+  readonly count?: number | undefined;
+  /** Accessible name kept independent of `count` so a fixed tab name stays intact for assistive technology. */
+  readonly accessibleName?: string | undefined;
+  /** Accessible description carrying the count (or other secondary context) without altering the tab's name. */
+  readonly description?: string | undefined;
+  readonly dataTab?: string | undefined;
+  readonly testId?: string | undefined;
+}
 export interface TabsProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> {
   readonly tabs: readonly TabItem[];
   readonly value: string;
@@ -11,7 +23,27 @@ export interface TabsProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onChang
   readonly label: string;
 }
 export const Tabs = forwardRef<HTMLDivElement, TabsProps>(function Tabs({ tabs, value, onChange, label, className, ...rest }, ref) {
-  return <div ref={ref} className={classes('tabs', className)} role="tablist" aria-label={label} data-ui-component="Tabs" {...rest}>{tabs.map((tab) => <Button key={tab.value} className={classes('tab', tab.value === value && 'is-active')} role="tab" aria-selected={tab.value === value} disabled={tab.disabled} onClick={() => onChange(tab.value)}>{tab.label}</Button>)}</div>;
+  return (
+    <div ref={ref} className={classes('tabs', className)} role="tablist" aria-label={label} data-ui-component="Tabs" {...rest}>
+      {tabs.map((tab) => (
+        <Button
+          key={tab.value}
+          className={classes('tab', tab.value === value && 'is-active')}
+          role="tab"
+          aria-selected={tab.value === value}
+          aria-label={tab.accessibleName ?? (tab.count !== undefined && typeof tab.label === 'string' ? tab.label : undefined)}
+          aria-description={tab.description}
+          data-tab={tab.dataTab}
+          data-testid={tab.testId}
+          disabled={tab.disabled}
+          onClick={() => onChange(tab.value)}
+        >
+          {tab.label}
+          {tab.count === undefined ? null : <span className="tab__count mono" aria-hidden="true">{tab.count}</span>}
+        </Button>
+      ))}
+    </div>
+  );
 });
 
 export interface NavItem { readonly id: string; readonly icon: string; readonly label: string }

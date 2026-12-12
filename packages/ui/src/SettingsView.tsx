@@ -5,6 +5,7 @@ import { changedFromDefaults, setupAttention, SetupPage, workspaceCounts } from 
 import { isBusy, type PlaybookCatalogue, type SessionRecord, type Theme, type ThemeName } from '@rotaris/contracts';
 import { HooksSettings, type HooksSettingsProps } from './HooksSettings.js';
 import { ModelsSettings, PersonasSettings, RuntimeSettings, SaveBar, type ConfigSettingsProps } from './settings/ConfigSettings.js';
+import { PermissionsSettings } from './settings/PermissionsSettings.js';
 import { DisplaySettings, type DisplaySettingsProps } from './settings/DisplaySettings.js';
 import { InstructionsSettings, ToolsSettings, type InstructionsSettingsProps } from './settings/Inventories.js';
 import { AboutSettings, type AboutSettingsProps } from './settings/About.js';
@@ -284,7 +285,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         </>)
         : pageId === 'initialization' ? page('solo', <div className="settings__section">{projectInit ? <ProjectInitSettings {...projectInit} /> : <p className="text-secondary">Open a workspace first.</p>}</div>)
         : pageId === 'delegation' && config ? page('solo', <RuntimeSettings {...config} part="delegation" />)
-        : pageId === 'permissions' && config ? page('solo', <RuntimeSettings {...config} part="permissions" />)
+        : pageId === 'permissions' && config ? page('solo', <PermissionsSettings {...config} />)
         : pageId === 'tools' ? page('section', <>
           {mcp ? <McpSettings {...mcp} /> : null}
           {hooks ? <HooksSettings {...hooks} /> : null}

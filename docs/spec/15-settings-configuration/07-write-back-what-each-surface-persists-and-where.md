@@ -22,6 +22,8 @@ Part 7 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
   > written keys also include `runtime.child_timeout`, in seconds, from the per-agent timeout control, and (revision 2)
   > `runtime.improvement_collector_timeout`, in seconds, from the improvement analysis timeout control; the runtime keys are
   > a closed list, and a save naming any other is refused.
+  >
+  > **Narrowed by [`PD-CONFIG-015`](../../product/directives/pd-config-015.md#pd-config-015), 2026-12-12.** Workspace-scoped role edits also include `personas.<role>.permission_mode`, `read_only` and `can_publish_artifacts` (set, cleared or unset sparsely). Disjoint from `PD-WORKSPACE-002` and `PD-CONFIG-003`.
 - **REQ-CONFIG-257** — A pre-existing non-mapping value at any of the sections the desktop save writes into is **silently replaced with a fresh mapping** rather than raising.
 - **REQ-CONFIG-258** — Skill maps are written **sparsely**: only skills whose load mode differs from `name-only` land in the load-override map, and only skills whose invocation mode differs from `default` land in the invocation-override map. Skill names are normalized on write. `name-only` and `default` are the implicit baselines that are never persisted — **except where a lower layer states a policy for that skill**, in which case the baseline is written out explicitly so that the choice the user made in the higher scope is what the merge produces. Omitting it there would silently leave the lower layer's override winning and make returning one skill to the baseline impossible from the screen (REQ-CONFIG-169).
   > **Extended by [`PD-WORKSPACE-002`](../../product/directives/pd-workspace-002.md#pd-workspace-002), 2026-09-21.** The same

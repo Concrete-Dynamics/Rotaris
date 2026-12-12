@@ -15,6 +15,14 @@ export type EgressPolicy = (typeof EGRESS_POLICIES)[number];
 export const RUN_START_MODES = ['auto', 'plan'] as const;
 export type RunStartMode = (typeof RUN_START_MODES)[number];
 
+/** REQ-TOOLS-046 / PD-CONFIG-015: the unrecognised raw `runtime.permission_mode` value that falls back to `restricted`, or null. */
+export function runtimePermissionModeFallbackOf(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  const text = vocabularyString(raw);
+  if (text === null) return typeName(raw);
+  return resolvePreset(text).warned ? text : null;
+}
+
 export interface RuntimeSection {
   readonly max_children: number;
   readonly max_active_children: number;

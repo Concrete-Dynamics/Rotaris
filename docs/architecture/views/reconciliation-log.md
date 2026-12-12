@@ -12,6 +12,10 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
+Last reconciled with the code: **2026-12-12**
+
+**Settings › Permissions adopts the Posture Matrix (`01-posture-matrix`) with inline per-role editing (R-148; [`PD-CONFIG-015`](../../product/directives/pd-config-015.md#pd-config-015); 2026-12-12).** `04-seams/08-8-a-drawn-surface.md`: `PermissionsSettings.tsx` draws the run posture strip, roles × permissions matrix and inline row editor above run defaults and `SecurityPolicy`; `config.ts`, `preferences.ts`, `snapshot.ts`, `writers.ts` and `config-state.ts` carry per-role permission fields and fallback diagnostics through `config.save`. `inbound-ledger.ts` evaluated (withheld, REQ-MCP-124).
+
 Last reconciled with the code: **2026-12-11**
 
 **Library and Settings › Instructions adopt the List/Rules dense rule-table view and wire PD-LIBRARY-006 tab match counts (`REQ-LIBRARY-103..109`, `REQ-LIBRARY-166`, [`PD-LIBRARY-006`](../../product/directives/pd-library-006.md#pd-library-006), [`PD-CONFIG-011`](../../product/directives/pd-config-011.md#pd-config-011), [`PD-CONFIG-012`](../../product/directives/pd-config-012.md#pd-config-012), [`PD-WORKSPACE-002`](../../product/directives/pd-workspace-002.md#pd-workspace-002); 2026-12-11).** `packages/ui/src/design-system/navigation.tsx` (`Tabs` gains optional `count`, `accessibleName`, `description`, `dataTab`, `testId`), `packages/ui/src/library/{LibraryView,PromptsTab,ArtifactsTab,ProposalsTab}.tsx`, `packages/ui/src/settings/{SkillsSettings,Inventories}.tsx`, `packages/ui/src/shell.css`, and `apps/desktop/src/renderer/main.tsx` (`Library` reads per-tab counts while a query applies). Library retains `REQ-LIBRARY-103`'s three closed tabs and Skills/Instructions remain on Settings › Instructions (`PD-CONFIG-012`). No package, allowed edge, process, message kind, channel, command, store column or fact ownership changed; `docs/design/briefs/library.md` records the pass.

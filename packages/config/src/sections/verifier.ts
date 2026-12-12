@@ -1,0 +1,89 @@
+import { VERIFIER_CONFIG_DEFAULT, VerifierCheckSchema, type VerifierCheckView, type VerifierView } from '@rotaris/contracts';
+import { isPlainMap } from '../merge.js';
+import { FieldReader, sectionMap, typeName, type ProblemSink } from './field.js';
+
+/**
+ * `verifier:` — the verification suite and the completion gate (REQ-CONFIG-139..147), read into the one shape
+ * Settings › Review and the run host both take (PD-CONFIG-018, R-155).
+ *
+ * **The one schema.** The entries are validated with `VerifierCheckSchema` itself — the schema REQ-LIBRARY-009 (c)
+ * requires a gate proposal to validate against and REQ-LIBRARY-063 re-validates at application time. No second,
+ * improvement-specific gate schema exists and none is separately versioned (the resolution that fixes those two
+ * requirements), so this reader holds no copy of the check-entry rules; it says where a problem was found
+ * (REQ-CONFIG-146/147) and, for an unknown key inside an entry, warns instead of refusing the file
+ * (REQ-CONFIG-233, which governs a merged section).
+ *
+ * **Until PD-CONFIG-018 no load path read this section at all.** `writeVerifierSection` (REQ-LIBRARY-063's gate
+ * application) wrote it and nothing read it back: a proposal could be applied, the file would change, and no reader,
+ * screen or run host would ever see it. The section is read here now, and the write path stays the one writer.
+ */
+export const VERIFIER_SECTION_KEYS = ['checks', 'gate_completion', 'suite_timeout', 'author_gate', 'probe_timeout', 'max_repair_attempts'] as const;
+/** REQ-CONFIG-145: exactly the fields one check entry requires or accepts. */
+export const VERIFIER_CHECK_KEYS = ['name', 'command', 'timeout', 'severity', 'role', 'cwd', 'failure_pattern'] as const;
+
+export function readVerifierSection(value: unknown, sink: ProblemSink): VerifierView {
+  const map = sectionMap(value, 'verifier', sink);
+  const reader = new FieldReader(map, 'verifier', sink);
+  reader.warnUnknown(VERIFIER_SECTION_KEYS);
+  const d = VERIFIER_CONFIG_DEFAULT;
+  return {
+    checks: readChecks(map['checks'], sink),
+    // REQ-CONFIG-139: three-valued. A file that states an empty list says the suite is empty; one that states no
+    // `checks` at all says nothing, and REQ-ORCH-116's `exempt` decision distinguishes the two.
+    suiteDeclared: Object.prototype.hasOwnProperty.call(map, 'checks'),
+    gateCompletion: reader.bool('gate_completion', d.gateCompletion),
+    // REQ-CONFIG-141: 900 s is the default and `null` the value a file states to mean NO budget, so the two are told
+    // apart by whether the key is there at all — reading absence as `null` would turn every default into "no budget".
+    suiteTimeout: Object.prototype.hasOwnProperty.call(map, 'suite_timeout') ? reader.intOrNull('suite_timeout', { min: 1 }) : d.suiteTimeout,
+    authorGate: reader.bool('author_gate', d.authorGate),
+    probeTimeout: reader.int('probe_timeout', d.probeTimeout, { min: 1 }),
+    maxRepairAttempts: reader.int('max_repair_attempts', d.maxRepairAttempts, { min: 0 }),
+  };
+}
+
+/** REQ-CONFIG-145/146/147: every entry, in the file's order, each error naming the entry it came from. */
+function readChecks(raw: unknown, sink: ProblemSink): VerifierCheckView[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    sink.errors.push({ path: 'verifier.checks', message: 'must be a list of check entries, got ' + typeName(raw) });
+    return [];
+  }
+  const checks: VerifierCheckView[] = [];
+  const names = new Set<string>();
+  raw.forEach((entry, index) => {
+    const at = 'verifier.checks[' + String(index) + ']';
+    if (!isPlainMap(entry)) {
+      sink.errors.push({ path: at, message: 'must be a mapping, got ' + typeName(entry) });
+      return;
+    }
+    new FieldReader(entry, at, sink).warnUnknown(VERIFIER_CHECK_KEYS);
+    // The entry is held to REQ-CONFIG-145's own schema, with the keys this build does not know taken out first: an
+    // unknown key inside a merged section WARNS (REQ-CONFIG-233) and contributes nothing, while every other fault is
+    // REQ-CONFIG-146's load-time error naming this entry.
+    const known: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(entry)) if ((VERIFIER_CHECK_KEYS as readonly string[]).includes(key)) known[key] = value;
+    const parsed = VerifierCheckSchema.safeParse(known);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        sink.errors.push({ path: issue.path.length === 0 ? at : at + '.' + issue.path.join('.'), message: issue.message });
+      }
+      return;
+    }
+    const check = parsed.data;
+    if (names.has(check.name)) {
+      sink.errors.push({ path: at + '.name', message: 'duplicate check name: ' + check.name });
+      return;
+    }
+    names.add(check.name);
+    checks.push({
+      name: check.name,
+      command: check.command,
+      role: check.role ?? null,
+      severity: check.severity,
+      timeout: check.timeout,
+      cwd: check.cwd ?? null,
+      failurePattern: check.failure_pattern ?? null,
+    });
+  });
+  return checks;
+}

@@ -4,6 +4,7 @@ import { SKILL_INVOCATION_MODE_NAMES, SKILL_LOAD_MODE_NAMES } from './skills.js'
 import { MoneyLeversSchema, MONEY_STOPS } from './money-slider.js'; // PD-ORCH-021
 import { DELEGATION_STRATEGY_NAMES } from './delegation.js';
 import { PERMISSION_PRESETS } from './tools.js';
+import { VERIFIER_ROLES, VERIFIER_SEVERITIES } from './improvements.js'; // PD-CONFIG-018
 export * from './delegation.js';
 
 /**
@@ -316,6 +317,41 @@ export const AdvisorSaveSchema = z.object({ enabled: z.boolean().optional(), max
 export type AdvisorSavePayload = z.infer<typeof AdvisorSaveSchema>;
 
 /**
+ * PD-CONFIG-018 (R-155): the running `verifier:` section as Settings › Review reads it — REQ-CONFIG-139's `checks`
+ * and the five judgments and gates of REQ-CONFIG-140..144, each at its default where the files state none.
+ *
+ * This is a projection of the ONE gate schema (`VerifierSectionSchema`, REQ-LIBRARY-009 (c) and the resolution that
+ * fixes it: there is no second, improvement-specific gate schema and none that is separately versioned), never a
+ * second copy of a rule: the page states what a run would do with the section, and it does not run it.
+ */
+export const VerifierCheckViewSchema = z.object({
+  name: z.string(),
+  command: z.string(),
+  /** REQ-CONFIG-145: unset means deliberately unstated, so it reads as null and never as `other`. */
+  role: z.enum(VERIFIER_ROLES).nullable(),
+  severity: z.enum(VERIFIER_SEVERITIES),
+  timeout: z.number().int(),
+  cwd: z.string().nullable(),
+  failurePattern: z.string().nullable(),
+});
+export type VerifierCheckView = z.infer<typeof VerifierCheckViewSchema>;
+export const VerifierViewSchema = z.object({
+  checks: z.array(VerifierCheckViewSchema),
+  /** REQ-CONFIG-139: whether the merged configuration states `checks` at all — an explicit empty list is not an unstated one. */
+  suiteDeclared: z.boolean(),
+  gateCompletion: z.boolean(),
+  suiteTimeout: z.number().int().nullable(),
+  authorGate: z.boolean(),
+  probeTimeout: z.number().int(),
+  maxRepairAttempts: z.number().int(),
+});
+export type VerifierView = z.infer<typeof VerifierViewSchema>;
+/** REQ-CONFIG-140..144's defaults and REQ-CONFIG-145's per-check one: the state of a configuration stating no `verifier:`. */
+export const VERIFIER_CONFIG_DEFAULT: VerifierView = Object.freeze({
+  checks: [], suiteDeclared: false, gateCompletion: true, suiteTimeout: 900, authorGate: true, probeTimeout: 30, maxRepairAttempts: 2,
+});
+
+/**
  * PD-SESSION-006 (R-149): the six workspace/global rules edited on Settings › Session store — three `checkpoints:` keys
  * (REQ-GIT-070..072, REQ-CONFIG-159..161), `worktree_storage_subpath` (REQ-GIT-073, REQ-CONFIG-068), and two `runtime:`
  * retention/logging keys (`event_retention_per_session`, REQ-CONFIG-129; `session_log_level`, REQ-CONFIG-121).
@@ -412,6 +448,12 @@ export const ConfigSnapshotSchema = z.object({
   circuitBreakerReview: CircuitBreakerReviewViewSchema,
   /** PD-TOOLS-022 clause 8: the advisor's switch and cap, resolved. */
   advisor: AdvisorViewSchema,
+  /**
+   * PD-CONFIG-018 (R-155): the `verifier:` section, resolved. Until this directive no load path read the section
+   * at all: `writeVerifierSection` (REQ-LIBRARY-063's gate application) wrote it and nothing read it back.
+   * Optional because a snapshot that carries no workspace configuration at all is not a configuration error.
+   */
+  verifier: VerifierViewSchema.optional(),
   compressorThresholdPercentage: z.number().int(),
   /** REQ-CHAT-166 (Part Z): the transcript's four display caps, resolved. */
   display: DisplayViewSchema,

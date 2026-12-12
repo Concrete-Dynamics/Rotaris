@@ -12,7 +12,7 @@
       ]
     },
     "CONFIG": {
-      "uncited": 165,
+      "uncited": 163,
       "requirements": [
         "REQ-CONFIG-002",
         "REQ-CONFIG-003",
@@ -27,8 +27,6 @@
         "REQ-CONFIG-038",
         "REQ-CONFIG-039",
         "REQ-CONFIG-055",
-        "REQ-CONFIG-146",
-        "REQ-CONFIG-147",
         "REQ-CONFIG-162",
         "REQ-CONFIG-163",
         "REQ-CONFIG-164",
@@ -631,7 +629,7 @@
       ]
     },
     "ORCH": {
-      "uncited": 32,
+      "uncited": 30,
       "requirements": [
         "REQ-ORCH-002",
         "REQ-ORCH-003",
@@ -647,14 +645,12 @@
         "REQ-ORCH-094",
         "REQ-ORCH-113",
         "REQ-ORCH-114",
-        "REQ-ORCH-116",
         "REQ-ORCH-117",
         "REQ-ORCH-118",
         "REQ-ORCH-119",
         "REQ-ORCH-120",
         "REQ-ORCH-121",
         "REQ-ORCH-122",
-        "REQ-ORCH-123",
         "REQ-ORCH-125",
         "REQ-ORCH-127",
         "REQ-ORCH-128",
@@ -900,7 +896,7 @@
       ]
     },
     "TOOLS": {
-      "uncited": 35,
+      "uncited": 34,
       "requirements": [
         "REQ-TOOLS-003",
         "REQ-TOOLS-008",
@@ -921,7 +917,6 @@
         "REQ-TOOLS-143",
         "REQ-TOOLS-149",
         "REQ-TOOLS-151",
-        "REQ-TOOLS-159",
         "REQ-TOOLS-160",
         "REQ-TOOLS-162",
         "REQ-TOOLS-163",

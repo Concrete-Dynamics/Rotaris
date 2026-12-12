@@ -19,9 +19,16 @@ spacing, the rhythm, the proportions, the way a control is drawn beside its labe
   (`01-master-detail.html`) is the favoured one, with its anti-slop and information-density passes beside it.
 - **`appearance/`** — Settings › Appearance: four directions, of which the fourth (`04-entwurf.html`, the theme
   plates above the bands of reach) was approved and is what `PD-SHELL-021` builds.
+- **`settings-review/`** — Settings › Review: four directions, of which the fourth (`04-entwurf.html`, the checks
+  table beside the judgments and gates) was approved and is what `PD-CONFIG-018` builds; the three before it are the
+  directions the choice was made against — `01-coverage-matrix`, `02-run-pipeline` and `03-rules-workbench`, each of
+  which draws a figure nothing in the build writes. The one filled action the approved direction carries, "Gate
+  kalibrieren", is **not built**, and the page says so where the action would stand: no probe runner, no writer of the
+  gate's state and no event for it exist (REQ-TOOLS-159).
 - **A mockup is evidence of a choice, not a requirement.** The directive or requirement a direction became is cited
-  in the code that built it (`packages/ui/src/settings/AppearanceSettings.tsx` for `appearance/`); a direction that
-  became nothing says so here rather than being deleted.
+  in the code that built it (`packages/ui/src/settings/AppearanceSettings.tsx` for `appearance/`,
+  `packages/ui/src/settings/ReviewSettings.tsx` for `settings-review/`); a direction that became nothing says so here
+  rather than being deleted.
 
 ## Keep it traversable
 

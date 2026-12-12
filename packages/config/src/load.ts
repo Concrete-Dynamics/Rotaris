@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { LEGACY_ROLE_ALIASES, type DictationConfigView } from '@rotaris/contracts';
+import { LEGACY_ROLE_ALIASES, type DictationConfigView, type VerifierView } from '@rotaris/contracts';
 import { WORKSPACE_SCOPE_DIR } from '@rotaris/platform';
 import { err, ok, type Result } from '@rotaris/kernel';
 import { parseConfig, plainOf, triOf, asMap, vocabularyText, type ParsedConfig } from './document.js';
@@ -25,6 +25,7 @@ import { readDiscoveryFiles, resolveMcpConfiguration, type BuiltinLaunch, type D
 import { CODE_INTELLIGENCE_MARKER_SEGMENTS } from './mcp/code-intelligence.js';
 import { readCircuitBreakerSection, type CircuitBreakerSection } from './circuit-breaker-section.js';
 import { readAdvisorSection, type AdvisorSection } from './sections/advisor.js'; // PD-TOOLS-022
+import { readVerifierSection } from './sections/verifier.js'; // PD-CONFIG-018
 import { FieldReader, typeName, vocabularyString, type Problem, type ProblemSink } from './sections/field.js';
 import { resolveSlotsAndReasoning } from './slots.js';
 import { referentialMessages, renderProblems, type FatalLoadReport } from './validate.js';
@@ -74,6 +75,12 @@ export interface LoadedConfiguration {
   readonly circuitBreaker: CircuitBreakerSection;
   /** PD-TOOLS-022 clauses 6 and 8: the advisor's switch and its cap per agent. */
   readonly advisor: AdvisorSection;
+  /**
+   * PD-CONFIG-018 (R-155): the `verifier:` section — the checks and the five completion-gate judgments — read at
+   * last. Until this directive no reader stood behind the key `SECTION_KEYS` had declared since Part AG, so the one
+   * writer (REQ-LIBRARY-063's gate application) wrote a section no load path, screen or run host ever read.
+   */
+  readonly verifier: VerifierView;
   /** REQ-GIT-070..072 (Part P): the three checkpoint keys, `max_per_session` rejected at load below 1 (REQ-GIT-071). */
   readonly checkpoints: CheckpointsSection;
   /** REQ-CONFIG-183/190..198 (Part AP): the strict `requirements:` block — spec 08's queue, change and human-in-the-loop keys, and the run branch template. */
@@ -617,6 +624,7 @@ export function resolveMerged(top: PlainMap, ctx: ResolveContext): Result<Loaded
   const compressor = readCompressorSection(top['compressor'], sink);
   const circuitBreaker = readCircuitBreakerSection(top['circuit_breaker'], sink);
   const advisor = readAdvisorSection(top['advisor'], sink); // PD-TOOLS-022
+  const verifier = readVerifierSection(top['verifier'], sink); // PD-CONFIG-018
   const checkpoints = readCheckpointsSection(top['checkpoints'], sink);
   const requirements = readRequirementsSection(top['requirements'], sink); // Part AP
   const skills = readSkillsSection(top['skills'], sink); // ADR-0063
@@ -674,6 +682,7 @@ export function resolveMerged(top: PlainMap, ctx: ResolveContext): Result<Loaded
     compressor: { ...compressor, model: draft.compressorModel },
     circuitBreaker: { ...circuitBreaker, model: draft.circuitBreakerModel },
     advisor, // PD-TOOLS-022
+    verifier, // PD-CONFIG-018
     checkpoints,
     requirements, // Part AP
     skills, // ADR-0063

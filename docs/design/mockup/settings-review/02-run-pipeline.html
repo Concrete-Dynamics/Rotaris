@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1440, initial-scale=1.0">
+  <title>Rotaris · Einstellungen · Überprüfung — Lauf-Ablauf</title>
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <svg class="sr-only" aria-hidden="true">
+    <defs>
+      <symbol id="ic-back" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8 10 12.5"/></symbol>
+      <symbol id="ic-search" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
+      <symbol id="ic-folder" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5z"/></symbol>
+      <symbol id="ic-info" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 7.5V11"/><circle cx="8" cy="5.2" r="0.6" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="ic-lock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7.5" width="9" height="6" rx="1.5"/><path d="M5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2"/></symbol>
+      <symbol id="ic-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h9M9 4.5L12.5 8 9 11.5"/></symbol>
+      <symbol id="ic-ws" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h10v10H3z"/><path d="M3 6.5h10"/></symbol>
+      <symbol id="ic-globe" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5a8 8 0 0 1 0 11M8 2.5a8 8 0 0 0 0 11"/></symbol>
+      <symbol id="ic-min" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.5 8h9"/></symbol>
+      <symbol id="ic-max" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="8" height="8" rx="1"/></symbol>
+      <symbol id="ic-close" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app-shell">
+    <!-- Chrome title bar -->
+    <header class="title-bar">
+      <div class="title-bar__brand">
+        <span class="title-bar__mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="6" stroke="var(--rt-accent-300)" stroke-width="1.5"/>
+            <line x1="8" y1="8" x2="12.5" y2="5.5" stroke="var(--rt-axis-x-400)" stroke-width="1.5" stroke-linecap="round"/>
+            <line x1="8" y1="8" x2="4.5" y2="12" stroke="var(--rt-axis-y-400)" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="title-bar__name">Rotaris</span>
+        <span class="title-bar__version">0.1.0rc13</span>
+      </div>
+
+      <button type="button" class="title-bar__workspace" aria-label="Arbeitsbereich wechseln">
+        <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-folder"/></svg>
+        <span>~/dev/billing-ledger</span>
+        <span class="title-bar__workspace-branch">feat/invoice-idempotency</span>
+      </button>
+
+      <div class="title-bar__end">
+        <button type="button" class="btn btn-ghost btn-compact">Sitzungen</button>
+        <div class="window-controls" aria-label="Fenstersteuerung">
+          <button type="button" class="window-control" aria-label="Minimieren"><svg class="icon icon--xs"><use href="#ic-min"/></svg></button>
+          <button type="button" class="window-control" aria-label="Maximieren"><svg class="icon icon--xs"><use href="#ic-max"/></svg></button>
+          <button type="button" class="window-control window-control--close" aria-label="Schließen"><svg class="icon icon--xs"><use href="#ic-close"/></svg></button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Single-level Settings navigation + lit content ground -->
+    <div class="settings-shell">
+      <nav class="settings-nav" aria-label="Einstellungsseiten">
+        <a href="#workspace" class="settings-nav__back">
+          <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-back"/></svg>
+          <span>Zurück zum Arbeitsbereich</span>
+        </a>
+
+        <div class="settings-nav__find">
+          <svg class="icon icon--sm settings-nav__find-icon" aria-hidden="true"><use href="#ic-search"/></svg>
+          <input class="input" type="search" aria-label="Einstellung suchen" placeholder="Einstellung suchen">
+        </div>
+
+        <ul class="nav-list nav-list--grouped" role="listbox" aria-label="Einstellungsbereiche">
+          <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Einrichtung</span></button></li>
+
+          <li class="nav-list__group" role="group" aria-labelledby="g2-before">
+            <span id="g2-before" class="nav-list__heading">Vor einem Lauf</span>
+            <ul class="nav-list" role="presentation">
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Modelle</span></button></li>
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Personas</span></button></li>
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Anweisungen</span></button></li>
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Initialisierung</span></button></li>
+            </ul>
+          </li>
+
+          <li class="nav-list__group" role="group" aria-labelledby="g2-during">
+            <span id="g2-during" class="nav-list__heading">Während es läuft</span>
+            <ul class="nav-list" role="presentation">
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Delegation</span></button></li>
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Berechtigungen</span></button></li>
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Werkzeuge</span></button></li>
+            </ul>
+          </li>
+
+          <li class="nav-list__group" role="group" aria-labelledby="g2-after">
+            <span id="g2-after" class="nav-list__heading">Nach dem Ende</span>
+            <ul class="nav-list" role="presentation">
+              <li role="presentation">
+                <button type="button" class="nav-list__item" role="option" aria-selected="true">
+                  <span class="nav-list__label"><span class="nav-list__dot"></span>Überprüfung</span>
+                  <span class="nav-list__count">5 Stufen</span>
+                </button>
+              </li>
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Sitzungsspeicher</span></button></li>
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Nachvollziehbarkeit</span></button></li>
+            </ul>
+          </li>
+
+          <li class="nav-list__group" role="group" aria-labelledby="g2-app">
+            <span id="g2-app" class="nav-list__heading">Diese Anwendung</span>
+            <ul class="nav-list" role="presentation">
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Darstellung</span></button></li>
+              <li role="presentation"><button type="button" class="nav-list__item" role="option" aria-selected="false"><span class="nav-list__label"><span class="nav-list__dot"></span>Über</span></button></li>
+            </ul>
+          </li>
+        </ul>
+      </nav>
+
+      <!-- Lit content ground — Direction 2: Run Review Pipeline -->
+      <main class="settings-main" aria-label="Überprüfung">
+        <header class="settings-head">
+          <h1 class="settings-head__title">Überprüfung</h1>
+          <span class="settings-head__scope">
+            <span>Ablauf, nachdem eine Iteration Dateien geschrieben hat</span>
+          </span>
+          <div class="settings-head__actions">
+            <div class="save-bar" role="region" aria-label="Speichersteuerung">
+              <span class="save-bar__status" data-save-status data-initial-dirty="2">2 ungespeicherte Änderungen</span>
+              <button type="button" class="btn btn-ghost btn-compact" data-discard-btn>Verwerfen</button>
+              <button type="button" class="btn btn-primary btn-compact" data-save-btn>Speichern</button>
+            </div>
+          </div>
+        </header>
+
+        <div class="settings-scroll">
+          <!-- 1. Interactive 5-stage causal flow spine -->
+          <div class="pipeline-spine" role="tablist" aria-label="Stufen der Überprüfung">
+            <button type="button" class="stage-node" role="tab" aria-selected="false" data-stage-btn="verdict">
+              <span class="stage-node__top">
+                <span class="stage-node__index">1 · Einordnen</span>
+                <svg class="icon icon--xs text-tertiary" aria-hidden="true"><use href="#ic-arrow"/></svg>
+              </span>
+              <span class="stage-node__title">Modellurteil</span>
+              <span class="stage-node__value">Aktiv · 15 s</span>
+              <span class="stage-node__link">Wird von Stufe 2 überschrieben</span>
+            </button>
+
+            <!-- Focused stage node -->
+            <button type="button" class="stage-node is-focused" role="tab" aria-selected="true" data-stage-btn="gate">
+              <span class="stage-node__top">
+                <span class="stage-node__index">2 · Prüfen</span>
+                <svg class="icon icon--xs text-tertiary" aria-hidden="true"><use href="#ic-arrow"/></svg>
+              </span>
+              <span class="stage-node__title">Bestimmendes Gate</span>
+              <span class="stage-node__value">3 blockierend · 900 s</span>
+              <span class="stage-node__link">Speist bei Fehlschlag die Reparatur</span>
+            </button>
+
+            <button type="button" class="stage-node" role="tab" aria-selected="false" data-stage-btn="rework">
+              <span class="stage-node__top">
+                <span class="stage-node__index">3 · Nacharbeit</span>
+                <svg class="icon icon--xs text-tertiary" aria-hidden="true"><use href="#ic-arrow"/></svg>
+              </span>
+              <span class="stage-node__title">Reparieren und festhalten</span>
+              <span class="stage-node__value">2 Reparaturen · Weiterlaufen</span>
+              <span class="stage-node__link">Prüfung aus (gesperrt)</span>
+            </button>
+
+            <button type="button" class="stage-node" role="tab" aria-selected="false" data-stage-btn="accept">
+              <span class="stage-node__top">
+                <span class="stage-node__index">4 · Landen</span>
+                <svg class="icon icon--xs text-tertiary" aria-hidden="true"><use href="#ic-arrow"/></svg>
+              </span>
+              <span class="stage-node__title">Mensch und Zusammenführen</span>
+              <span class="stage-node__value">Überprüfung erforderlich</span>
+              <span class="stage-node__link">Merge-Prüfung leer</span>
+            </button>
+
+            <button type="button" class="stage-node" role="tab" aria-selected="false" data-stage-btn="postrun">
+              <span class="stage-node__top">
+                <span class="stage-node__index">5 · Lernen</span>
+                <span class="status-dot status-dot--done" aria-hidden="true"></span>
+              </span>
+              <span class="stage-node__title">Durchgang nach dem Lauf</span>
+              <span class="stage-node__value">90 s · Haiku 4.5</span>
+              <span class="stage-node__link">Asynchron · Warteschlange der Bibliothek</span>
+            </button>
+          </div>
+
+          <!-- 2. Two-column synchronized workspace: Stage controls + Effective Trace -->
+          <div class="pipeline-body">
+            <div>
+              <!-- Stage 1 -->
+              <section class="stage-group" data-stage-section="verdict" aria-label="Stufe 1: Modellurteil">
+                <div class="section-head section-head--first">
+                  <h2 class="section-head__title">1. Modellurteil zum Abschluss</h2>
+                  <span class="section-head__meta">Läuft bei erfolgreichen Arbeiter-Iterationen</span>
+                </div>
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-classify">Abschluss-Einordnung</label>
+                  <div class="rule-row__end">
+                    <button type="button" id="d2-classify" class="toggle" role="switch" aria-checked="true" aria-label="Abschluss-Einordnung"></button>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Abschluss-Einordnung"
+                      data-key="runtime.classify_completion"
+                      data-default="true"
+                      data-explain="Fragt das kleine Modell (Grenze 15 s), ob eine fertige Iteration abgeschlossen ist oder eine weitere Runde braucht. Wird bei Zusammenfassungen von Koordinatoren übersprungen; Fehler gelten als abgeschlossen.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Stage 2 (Highlighted / Focused) -->
+              <section class="stage-group is-highlighted" data-stage-section="gate" aria-label="Stufe 2: bestimmendes Gate">
+                <div class="section-head">
+                  <h2 class="section-head__title">2. Bestimmendes Abschluss-Gate</h2>
+                  <div class="section-head__meta">
+                    <span>Überschreibt Stufe 1</span>
+                    <button type="button" class="btn btn-secondary btn-compact">Prüfungen bearbeiten</button>
+                  </div>
+                </div>
+
+                <!-- Sequential suite budget allocation graphic -->
+                <div class="budget-strip" title="Prüfbudgets nacheinander: unit tests 420 s, typecheck 180 s, ledger:pytest 240 s innerhalb der Suite-Grenze von 900 s (60 s Luft)" data-value="420+180+240/900">
+                  <div class="budget-strip__bar" aria-hidden="true">
+                    <span class="budget-seg budget-seg--1"></span>
+                    <span class="budget-seg budget-seg--2"></span>
+                    <span class="budget-seg budget-seg--3"></span>
+                  </div>
+                  <div class="budget-strip__legend">
+                    <span class="budget-legend-item"><span class="status-dot status-dot--done" aria-hidden="true"></span><span>unit tests · 420 s</span></span>
+                    <span class="budget-legend-item"><span class="status-dot status-dot--ok" aria-hidden="true"></span><span>typecheck · 180 s</span></span>
+                    <span class="budget-legend-item"><span class="status-dot status-dot--warn" aria-hidden="true"></span><span>ledger:pytest · 240 s</span></span>
+                    <span class="text-tertiary mono">60 s Luft</span>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-gate">Abschluss am Gate bei blockierenden Prüfungen</label>
+                  <div class="rule-row__end">
+                    <button type="button" id="d2-gate" class="toggle" role="switch" aria-checked="true" aria-label="Abschluss am Gate bei blockierenden Prüfungen"></button>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Abschluss am Gate"
+                      data-key="verifier.gate_completion"
+                      data-default="true"
+                      data-explain="Blockierende Fehlschläge schreiben einen erfolgreichen Bericht auf teilweise um und lösen die Reparatur aus. Aus laufen die Prüfungen trotzdem als reiner Nachweis.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-suite">Zeitbudget der Prüfsuite</label>
+                  <div class="rule-row__end">
+                    <input id="d2-suite" class="input input--compact input--num" type="number" min="1" value="900">
+                    <span class="rule-row__unit">Sekunden</span>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Zeitbudget der Prüfsuite"
+                      data-key="verifier.suite_timeout"
+                      data-default="900"
+                      data-explain="Gesamte Laufzeitgrenze für alle Prüfungen nacheinander. Prüfungen, die beim Ablauf noch nicht begonnen haben, gelten als übersprungen.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-probe">Budget der Kalibrierungssonde</label>
+                  <div class="rule-row__end">
+                    <input id="d2-probe" class="input input--compact input--num" type="number" min="1" value="30">
+                    <span class="rule-row__unit">Sekunden</span>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Budget der Kalibrierungssonde"
+                      data-key="verifier.probe_timeout"
+                      data-default="30"
+                      data-explain="Eigene Grenze für die Kalibrierungssonden des Gates; wird nie vom Budget der Suite abgezogen.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-author">Gate automatisch schreiben</label>
+                  <div class="rule-row__end">
+                    <button type="button" id="d2-author" class="toggle" role="switch" aria-checked="true" aria-label="Gate automatisch schreiben"></button>
+                    <select id="d2-gk" class="select select--compact" aria-label="Gatekeeper-Modell">
+                      <option value="medium_model" selected>Mittlerer Modell-Slot</option>
+                      <option value="claude-haiku-4-5">claude-haiku-4-5</option>
+                      <option value="gpt-5.2">gpt-5.2</option>
+                    </select>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Gate automatisch schreiben und Modell"
+                      data-key="verifier.author_gate · gatekeeper_model"
+                      data-default="true · mittlerer Modell-Slot"
+                      data-explain="Der Gatekeeper im Hintergrund verfasst verifier.checks, sobald die Marker feststehen. Aus läuft jede Schreibung über Vorschläge mit menschlicher Freigabe.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Stage 3 -->
+              <section class="stage-group" data-stage-section="rework" aria-label="Stufe 3: Nacharbeit und Festhalten">
+                <div class="section-head">
+                  <h2 class="section-head__title">3. Schleife aus Reparatur und Festhalten</h2>
+                  <span class="section-head__meta">Greift, wenn Stufe 2 sperrt</span>
+                </div>
+
+                <div class="rule-row" data-depends-on="d2-gate">
+                  <label class="rule-row__label" for="d2-repairs">Reparaturversuche je Aufgabe</label>
+                  <div class="rule-row__end">
+                    <div class="pips" title="2 Reparaturversuche je Aufgabe" data-value="2">
+                      <span class="pip is-on"></span><span class="pip is-on"></span><span class="pip"></span><span class="pip"></span>
+                    </div>
+                    <input id="d2-repairs" class="input input--compact input--num" type="number" min="0" value="2">
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Reparaturversuche"
+                      data-key="verifier.max_repair_attempts"
+                      data-default="2"
+                      data-explain="Runden, denen die Ausgabe der fehlgeschlagenen Prüfung (bis 6.000 Zeichen) mitgegeben wird, bevor die Aufgabe eskaliert, ohne die Sitzung abzubrechen.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-keep">Weiterlaufen, solange Prüfungen scheitern</label>
+                  <div class="rule-row__end">
+                    <span class="origin-mark" title="Im Arbeitsbereich festgelegt"><svg class="icon icon--xs" aria-hidden="true"><use href="#ic-ws"/></svg></span>
+                    <button type="button" id="d2-keep" class="toggle" role="switch" aria-checked="true" aria-label="Weiterlaufen, solange Prüfungen scheitern"></button>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Weiterlaufen"
+                      data-key="runtime.keep_going"
+                      data-default="false"
+                      data-scope="Arbeitsbereich"
+                      data-explain="Verhindert das Stoppen wegen Abschluss, solange die letzte Suite noch eine fehlgeschlagene oder abgelaufene Prüfung hat.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-retry">Aufeinanderfolgende Aufgaben-Wiederholungen</label>
+                  <div class="rule-row__end">
+                    <input id="d2-retry" class="input input--compact input--num" type="number" min="1" value="3">
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Aufeinanderfolgende Aufgaben-Wiederholungen"
+                      data-key="runtime.task_consecutive_retry_limit"
+                      data-default="3"
+                      data-explain="Begrenzt aufeinanderfolgende Iterationen mit offenem Ergebnis für eine Aufgabe, bevor sie aufgegeben wird.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-relentless">Erfüllungsprüfung, wenn die Warteschlange leer ist</label>
+                  <div class="rule-row__end">
+                    <button type="button" id="d2-relentless" class="toggle" role="switch" aria-checked="false" aria-label="Erfüllungsprüfung"></button>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Erfüllungsprüfung"
+                      data-key="runtime.relentless"
+                      data-default="false"
+                      data-explain="Prüft die Lieferung gegen den ursprünglichen Auftrag, sobald die Aufgaben leer sind, und reiht Nacharbeitsrunden ein.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Locked children when Erfüllungsprüfung is off -->
+                <div class="rule-row rule-row--locked" data-depends-on="d2-relentless">
+                  <label class="rule-row__label" for="d2-rel-cyc">
+                    <svg class="icon icon--xs origin-mark--lock" aria-hidden="true"><use href="#ic-lock"/></svg>
+                    <span>Nacharbeitsschleifen und Grenze</span>
+                  </label>
+                  <div class="rule-row__end">
+                    <input id="d2-rel-cyc" class="input input--compact input--num" type="number" min="1" value="3" disabled aria-label="Höchstzahl Nacharbeitsschleifen">
+                    <span class="rule-row__unit">Schleifen ·</span>
+                    <input id="d2-rel-to" class="input input--compact input--num" type="number" min="1" value="60" disabled aria-label="Grenze der Erfüllungsprüfung">
+                    <span class="rule-row__unit">Sekunden</span>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Nacharbeitsschleifen und Grenze der Erfüllungsprüfung"
+                      data-key="runtime.relentless_max_cycles · runtime.relentless_audit_timeout"
+                      data-default="3 · 60 s"
+                      data-explain="Harte Obergrenze der Nacharbeitsschleifen und Laufzeitgrenze je Aufruf der Prüfung. Gesperrt, bis die Erfüllungsprüfung eingeschaltet ist.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Stage 4 -->
+              <section class="stage-group" data-stage-section="accept" aria-label="Stufe 4: menschliche Abnahme und Zusammenführung">
+                <div class="section-head">
+                  <h2 class="section-head__title">4. Menschliche Abnahme und Zusammenführung</h2>
+                  <span class="section-head__meta">Anforderungsboard und Worktree-Zusammenführung</span>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-req-rev">Überprüfung vor Erledigt verlangen</label>
+                  <div class="rule-row__end">
+                    <button type="button" id="d2-req-rev" class="toggle" role="switch" aria-checked="true" aria-label="Überprüfung vor Erledigt verlangen"></button>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Überprüfung vor Erledigt verlangen"
+                      data-key="requirements.human_in_the_loop.require_review_before_done"
+                      data-default="true"
+                      data-explain="Hält fertige Anforderungskarten in der Überprüfung, bis sie ausdrücklich angenommen sind.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-force">Erzwungenes Erledigt erlauben</label>
+                  <div class="rule-row__end">
+                    <button type="button" id="d2-force" class="toggle" role="switch" aria-checked="false" aria-label="Erzwungenes Erledigt erlauben"></button>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Erzwungenes Erledigt erlauben"
+                      data-key="requirements.human_in_the_loop.allow_force_done"
+                      data-default="false"
+                      data-explain="Erlaubt, die Überprüfung von Anforderungskarten zu umgehen. Standardmäßig aus.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-prop">Nachweisverlust weiterreichen</label>
+                  <div class="rule-row__end">
+                    <button type="button" id="d2-prop" class="toggle" role="switch" aria-checked="true" aria-label="Nachweisverlust weiterreichen"></button>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Nachweisverlust weiterreichen"
+                      data-key="requirements.change.propagate_evidence_loss"
+                      data-default="true"
+                      data-explain="Entwertet Nachweise nachgelagerter Anforderungen, wenn sich eine vorgelagerte Anforderung ändert.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Designed empty state for integration validation -->
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-int">Integrationsvalidierung</label>
+                  <div class="rule-row__end">
+                    <input id="d2-int" class="input input--compact input--mono" style="width:210px" type="text" placeholder="Kein Befehl — beim Zusammenführen übersprungen" aria-label="Befehl der Integrationsvalidierung">
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Integrationsvalidierung"
+                      data-key="integration.validation_command"
+                      data-default="null"
+                      data-explain="Optionaler eng gefasster Prüfbefehl, der beim Zusammenführen von Worktrees läuft. Bleibt er leer, läuft keine Merge-Prüfung.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Stage 5 -->
+              <section class="stage-group" data-stage-section="postrun" aria-label="Stufe 5: Lernen nach dem Lauf">
+                <div class="section-head">
+                  <h2 class="section-head__title">5. Verbesserung und Rückschau nach dem Lauf</h2>
+                  <span class="section-head__meta">Läuft außerhalb des kritischen Pfads</span>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-imp">Verbesserungsschleife</label>
+                  <div class="rule-row__end">
+                    <button type="button" id="d2-imp" class="toggle" role="switch" aria-checked="true" aria-label="Verbesserungsschleife"></button>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Verbesserungsschleife"
+                      data-key="runtime.improvement_collector_enabled"
+                      data-default="true"
+                      data-explain="Reiht nach jedem beendeten Aufgabenlauf eine Analyse im Hintergrund ein, die durch Nachweise belegte Verbesserungen für die Bibliothek vorschlägt.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row" data-depends-on="d2-imp">
+                  <label class="rule-row__label" for="d2-imp-to">Durchgang nach dem Lauf</label>
+                  <div class="rule-row__end">
+                    <span class="origin-mark" title="Im Arbeitsbereich festgelegt"><svg class="icon icon--xs" aria-hidden="true"><use href="#ic-ws"/></svg></span>
+                    <select id="d2-imp-m" class="select select--compact" aria-label="Modell der Verbesserungsanalyse">
+                      <option value="claude-haiku-4-5" selected>claude-haiku-4-5</option>
+                      <option value="medium_model">Mittlerer Modell-Slot</option>
+                    </select>
+                    <input id="d2-imp-to" class="input input--compact input--num" type="number" min="10" max="600" value="90" aria-label="Grenze der Verbesserungsanalyse">
+                    <span class="rule-row__unit">Sekunden</span>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Durchgang nach dem Lauf"
+                      data-key="improvement_collector_model · runtime.improvement_collector_timeout"
+                      data-default="mittlerer Modell-Slot · 60 s"
+                      data-scope="Arbeitsbereich"
+                      data-explain="Modell-Slot und Grenze (10–600 s) für die Verbesserungsanalyse je Lauf. Ändert den Arbeitsbereich nie direkt.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="rule-row">
+                  <label class="rule-row__label" for="d2-retro-to">Rückschau auf Anforderung</label>
+                  <div class="rule-row__end">
+                    <span class="origin-mark origin-mark--global" title="Global festgelegt"><svg class="icon icon--xs" aria-hidden="true"><use href="#ic-globe"/></svg></span>
+                    <select id="d2-retro-m" class="select select--compact" aria-label="Modell der Rückschau">
+                      <option value="medium_model" selected>Mittlerer Modell-Slot</option>
+                      <option value="gpt-5.2">gpt-5.2</option>
+                    </select>
+                    <input id="d2-retro-to" class="input input--compact input--num" type="number" min="1" value="180" aria-label="Grenze der Rückschau">
+                    <span class="rule-row__unit">Sekunden</span>
+                    <button type="button" class="info-btn" aria-label="Erläuterung: Rückschau"
+                      data-key="retrospective_model · runtime.retrospective_timeout"
+                      data-default="mittlerer Modell-Slot · 120 s"
+                      data-scope="Global"
+                      data-explain="Analyse des Arbeitsbereichs über Sitzungen hinweg, die nur durch eine ausdrückliche Handlung im Bereich Bibliothek oder Überblick startet.">
+                      <svg class="icon icon--sm" aria-hidden="true"><use href="#ic-info"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <!-- Right column: Effective Run Behaviour Trace -->
+            <aside class="trace-panel" aria-label="Wirksames Verhalten im nächsten Lauf">
+              <div class="section-head section-head--first">
+                <h2 class="section-head__title">Spur des nächsten Laufs</h2>
+                <span class="section-head__meta">Live abgeleitet</span>
+              </div>
+
+              <ol class="trace-list">
+                <li class="trace-step">
+                  <div class="trace-step__rail"><span class="status-dot status-dot--idle"></span><span class="trace-step__line"></span></div>
+                  <div>
+                    <div class="trace-step__head"><span>Arbeiter meldet Erfolg</span><span class="mono text-tertiary">15 s</span></div>
+                    <p class="trace-step__outcome">Das kleine Modell prüft den Abschluss. Berichte von Koordinatoren überspringen diesen Schritt.</p>
+                  </div>
+                </li>
+
+                <li class="trace-step">
+                  <div class="trace-step__rail"><span class="status-dot status-dot--ok"></span><span class="trace-step__line"></span></div>
+                  <div>
+                    <div class="trace-step__head"><span>Gate führt 3 Prüfungen aus</span><span class="mono text-tertiary">900 s</span></div>
+                    <p class="trace-step__outcome">Wurden Dateien geändert, überschreiben blockierende Prüfungen das Modellurteil. Lint hat keine Prüfung und bleibt unabgedeckt.</p>
+                  </div>
+                </li>
+
+                <li class="trace-step">
+                  <div class="trace-step__rail"><span class="status-dot status-dot--warn"></span><span class="trace-step__line"></span></div>
+                  <div>
+                    <div class="trace-step__head"><span>Bei Fehlschlag: Reparaturschleife</span><span class="mono text-tertiary">2×</span></div>
+                    <p class="trace-step__outcome">Reiht erneut ein, mit bis zu 6.000 Zeichen fehlgeschlagener Ausgabe. Weiterlaufen hält den Lauf offen; nach 2 Versuchen eskaliert die Aufgabe, ohne die Sitzung abzubrechen.</p>
+                  </div>
+                </li>
+
+                <li class="trace-step trace-step--muted">
+                  <div class="trace-step__rail"><span class="status-dot status-dot--muted"></span><span class="trace-step__line"></span></div>
+                  <div>
+                    <div class="trace-step__head"><span>Erfüllungsprüfung übersprungen</span><span class="mono">aus</span></div>
+                    <p class="trace-step__outcome">Schalte die Erfüllungsprüfung ein, um nach Leerlaufen der Warteschlange bis zu 3 Nacharbeitsschleifen freizuschalten.</p>
+                  </div>
+                </li>
+
+                <li class="trace-step trace-step--muted">
+                  <div class="trace-step__rail"><span class="status-dot status-dot--muted"></span><span class="trace-step__line"></span></div>
+                  <div>
+                    <div class="trace-step__head"><span>Merge-Prüfung übersprungen</span><span class="mono">leer</span></div>
+                    <p class="trace-step__outcome">Kein Befehl für die Integration hinterlegt. Anforderungskarten warten trotzdem in der Überprüfung, bis sie angenommen sind.</p>
+                  </div>
+                </li>
+
+                <li class="trace-step">
+                  <div class="trace-step__rail"><span class="status-dot status-dot--done"></span></div>
+                  <div>
+                    <div class="trace-step__head"><span>Analyse im Hintergrund wird eingereiht</span><span class="mono text-tertiary">90 s</span></div>
+                    <p class="trace-step__outcome">Läuft mit claude-haiku-4-5 nach dem Endzustand. Abgebrochene oder beendete Läufe überspringen die Analyse.</p>
+                  </div>
+                </li>
+              </ol>
+            </aside>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <footer class="status-strip">
+      <span class="status-strip__item"><span class="status-dot status-dot--ok" aria-hidden="true"></span><span>Arbeitsbereich bereit</span></span>
+      <span class="status-strip__item mono">.rotaris/agents.yaml</span>
+      <span class="status-strip__end">
+        <span>Ablauf: 5 Stufen (2 übersprungen)</span>
+        <span class="mono">claude-sonnet-4-6</span>
+      </span>
+    </footer>
+  </div>
+
+  <script src="shared.js"></script>
+</body>
+</html>

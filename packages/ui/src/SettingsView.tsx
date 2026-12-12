@@ -2,7 +2,7 @@ import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Hint, SettingsPageContext, SettingsTitle } from './settings/page.js';
 import { findSettings, SETTINGS_PAGE_GROUPS, SETTINGS_PAGES, SETTINGS_SETUP_PAGE, settingsPageFor, type SettingsPageId } from './settings/pages.js';
 import { changedFromDefaults, setupAttention, SetupPage, workspaceCounts } from './settings/Setup.js';
-import { isBusy, type PlaybookCatalogue, type SessionRecord, type Theme, type ThemeName } from '@rotaris/contracts';
+import { isBusy, type PlaybookCatalogue, type SessionRecord, type StoreStatus, type Theme, type ThemeName } from '@rotaris/contracts';
 import { HooksSettings, type HooksSettingsProps } from './HooksSettings.js';
 import { ModelsSettings, PersonasSettings, RuntimeSettings, SaveBar, type ConfigSettingsProps } from './settings/ConfigSettings.js';
 import { PermissionsSettings } from './settings/PermissionsSettings.js';
@@ -12,6 +12,7 @@ import { AboutSettings, type AboutSettingsProps } from './settings/About.js';
 import { McpSettings, type McpSettingsProps } from './settings/McpSettings.js';
 import { SkillsSettings, type SkillsSettingsProps } from './settings/SkillsSettings.js'; // ADR-0063
 import { ProjectInitSettings, TraceabilitySettings, type ProjectInitSettingsProps, type TraceabilitySettingsProps } from './settings/ProjectSettings.js'; // Part AJ2, Part AS
+import { SessionStoreSettings, type SessionStoreDiscoverySummary } from './settings/SessionStoreSettings.js'; // PD-SESSION-006
 import { useShellState } from './shell-state.js';
 import { RUNTIME_CATEGORY_LABEL } from './settings/config-state.js';
 import { Button as DesignButton, Input as DesignInput, SectionLabel as DesignSectionLabel, Select as DesignSelect, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js';
@@ -107,6 +108,10 @@ export interface SettingsViewProps {
    */
   readonly storeHeld?: 'missing' | 'corrupt' | null | undefined;
   readonly onEstablishStore?: (() => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
+  /** PD-SESSION-006 (R-149): observed session-store metrics for Settings › Session store. */
+  readonly storeStatus?: StoreStatus | null | undefined;
+  /** PD-SESSION-006 (R-149): provider and slot discovery summary for Settings › Session store. */
+  readonly discoverySummary?: SessionStoreDiscoverySummary | null | undefined;
   /** ADR-0015: the Hooks category's data and actions, owned by the renderer root. */
   readonly hooks?: HooksSettingsProps | undefined;
   /** REQ-ORCH-026: the built-in playbook catalogue — every slot, every variant, the text — listed under Personas. */
@@ -141,7 +146,7 @@ export interface SettingsViewProps {
   readonly projectInit?: ProjectInitSettingsProps | undefined;
 }
 
-export function SettingsView({ session, workspace, onBackup, onRestore, storeHeld = null, onEstablishStore, hooks, playbooks, themes = [], activeTheme, onTheme, reducedMotion = false, onReducedMotion, initialCategory = 'setup', onCategory, providerSignedIn = null, config, mcp, display, about, interfaceExtras, traceability /* Part AJ2 */, skills /* ADR-0063 */, instructions /* PD-WORKSPACE-002 */, projectInit /* Part AS */ }: SettingsViewProps) {
+export function SettingsView({ session, workspace, onBackup, onRestore, storeHeld = null, onEstablishStore, storeStatus = null, discoverySummary = null, hooks, playbooks, themes = [], activeTheme, onTheme, reducedMotion = false, onReducedMotion, initialCategory = 'setup', onCategory, providerSignedIn = null, config, mcp, display, about, interfaceExtras, traceability /* Part AJ2 */, skills /* ADR-0063 */, instructions /* PD-WORKSPACE-002 */, projectInit /* Part AS */ }: SettingsViewProps) {
   const [chosen, setChosen] = useState<SettingsPageId>(settingsPageFor(initialCategory) ?? 'setup');
   // A category a notice action asked for (REQ-NOTIFY-223) selects the page that holds it until the user picks another; no effect, no cascade.
   const wanted = useShellState((s) => s.settingsCategory);
@@ -157,8 +162,6 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
   // the first value for good, so a theme set from the palette left the control naming the old one.
   const shownTheme = activeTheme ?? selectedTheme;
   const runActive = session !== null && isBusy(session.executionStatus);
-  const noWorkspace = workspace === null;
-  const disabledReason = noWorkspace ? 'Open a workspace first.' : runActive ? 'Finish the active run first.' : null;
 
   const act = async (which: 'backup' | 'restore' | 'establish') => {
     setBusyAction(which);
@@ -298,53 +301,19 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         </>)
         : pageId === 'review' && config ? page('solo', <RuntimeSettings {...config} part="review" />)
         : pageId === 'store' ? page('solo', (
-          <div className="settings__section">
-            <SettingsTitle>Session store</SettingsTitle>
-            <p className="text-secondary settings__lede">
-              This workspace's sessions live in a store on this machine, found by the identifier in <code className="mono">.rotaris/workspace-id</code>.
-              Copying or syncing the workspace folder does not carry them; a backup does.
-            </p>
-            <div className="settings__actions">
-              <div className="settings__action">
-                <DesignButton type="button" className="btn btn-secondary" disabled={busyAction !== null || noWorkspace} title={noWorkspace ? disabledReason ?? undefined : undefined} onClick={() => { void act('backup'); }}>
-                  {busyAction === 'backup' ? 'Backing up…' : 'Back up session store…'}
-                </DesignButton>
-                <Hint always>One file, the whole store. Valid while a run is live.{noWorkspace ? ` ${disabledReason}` : ''}</Hint>
-              </div>
-              <div className="settings__action">
-                <DesignButton type="button" className="btn btn-secondary" disabled={busyAction !== null || disabledReason !== null} title={disabledReason ?? undefined} onClick={() => { void act('restore'); }}>
-                  {busyAction === 'restore' ? 'Restoring…' : 'Restore session store…'}
-                </DesignButton>
-                <Hint always>
-                  {storeHeld === 'missing'
-                    ? 'The store is not in its place. Restoring moves what is in that place aside, keeps it, and puts the backup\'s sessions there.'
-                    : storeHeld === 'corrupt'
-                      ? 'The store failed its integrity check. Restoring moves the damaged store aside unchanged, keeps it, and puts the backup\'s sessions in its place.'
-                      : 'Replaces this workspace\'s store with a backup; the previous store is kept. Refused while a run is live.'}
-                  {disabledReason ? ` ${disabledReason}` : ''}
-                </Hint>
-              </div>
-              {/* OQ-281: offered only while the open holds a place with no store; main asks first, Cancel the default. */}
-              {storeHeld === 'missing' && onEstablishStore ? (
-                <div className="settings__action" data-ui="settings-establish-store">
-                  <DesignButton type="button" className="btn btn-secondary" disabled={busyAction !== null} onClick={() => { void act('establish'); }}>
-                    {busyAction === 'establish' ? 'Starting…' : 'Start a new session store…'}
-                  </DesignButton>
-                  <Hint always>Starts an empty store in that place and recovers nothing that may have been there; what is in the place now is moved aside and kept.</Hint>
-                </div>
-              ) : null}
-              {/* OQ-477: offered only while the open holds a store that failed its integrity check; main asks first, Cancel the default. */}
-              {storeHeld === 'corrupt' && onEstablishStore ? (
-                <div className="settings__action" data-ui="settings-set-aside-store">
-                  <DesignButton type="button" className="btn btn-secondary" disabled={busyAction !== null} onClick={() => { void act('establish'); }}>
-                    {busyAction === 'establish' ? 'Setting aside…' : 'Set the damaged store aside and start a new one…'}
-                  </DesignButton>
-                  <Hint always>Moves the damaged store aside unchanged and keeps it, then starts an empty store. It recovers nothing: the sessions in it will no longer be listed.</Hint>
-                </div>
-              ) : null}
-            </div>
-            {message && <div className="composer__error" role="alert">{message}</div>}
-          </div>
+          <SessionStoreSettings
+            workspace={workspace}
+            config={config}
+            storeStatus={storeStatus}
+            discoverySummary={discoverySummary}
+            storeHeld={storeHeld}
+            runActive={runActive}
+            busyAction={busyAction}
+            message={message}
+            onBackup={() => { void act('backup'); }}
+            onRestore={() => { void act('restore'); }}
+            onEstablishStore={onEstablishStore ? () => { void act('establish'); } : undefined}
+          />
         ))
         : pageId === 'traceability' ? page('solo', <div className="settings__section">{traceability ? <TraceabilitySettings {...traceability} /> : <p className="text-secondary">Open a workspace first.</p>}</div>)
         : pageId === 'appearance' ? page('section', <>

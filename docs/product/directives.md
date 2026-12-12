@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and sixty-eight.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and sixty-nine.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -185,6 +185,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-SESSION-003](directives/pd-session-003.md) | an error-path tool record's arguments keep their shape, and what is never cut stays whole past 2,000 characters |
 | [PD-SESSION-004](directives/pd-session-004.md) | the session log holds at most 32 MiB as one file, its oldest lines dropped |
 | [PD-SESSION-005](directives/pd-session-005.md) | an unreadable restore target's lock records are reported as unreadable, not counted |
+| [PD-SESSION-006](directives/pd-session-006.md) | Settings › Session store is a rules ledger editing checkpoints, retention and worktree storage per scope beside read-only store status |
 
 ### SHELL
 

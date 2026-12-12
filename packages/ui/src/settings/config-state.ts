@@ -1,4 +1,4 @@
-import { dictationFieldProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type ConfigSnapshot, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload } from '@rotaris/contracts';
+import { dictationFieldProblem, STORE_CONFIG_DEFAULT, worktreeSubpathProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type ConfigSnapshot, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload, type StoreConfigResolved, type StoreConfigScope, type StoreConfigView, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
 
 /**
  * REQ-CONFIG-332 / REQ-CONFIG-093 / REQ-CONFIG-254: what a reasoning-strength control shows and does, derived from the
@@ -188,6 +188,8 @@ export interface PendingSettings {
   readonly runtimePermissionModeFallback: string | null;
   /** PD-CONFIG-015: per-role permission posture (`permission_mode`, `read_only`, `can_publish_artifacts`), deferred to Save. */
   readonly rolePermissions: Readonly<Record<string, PendingRolePermissions>>;
+  /** PD-SESSION-006 (R-149): per-scope pending edits on Settings › Session store. */
+  readonly storeEdits: PendingStoreEdit;
 }
 
 /** PD-CONFIG-015: one role's pending permission posture (saved sparsely into workspace `agents.yaml` on Save). */
@@ -213,6 +215,20 @@ export interface PendingRoleFields {
 export interface PendingRoleEdit {
   readonly workspace?: PendingRoleFields;
   readonly global?: PendingRoleFields;
+}
+
+/** PD-SESSION-006 (R-149): the six rules edited on Settings › Session store. */
+export type StoreRuleKey = keyof StoreConfigResolved;
+export type PendingStoreFields = StoreFieldEditsPayload;
+export interface PendingStoreEdit {
+  readonly workspace?: PendingStoreFields;
+  readonly global?: PendingStoreFields;
+}
+export interface StorePendingDiff {
+  readonly key: StoreRuleKey;
+  readonly label: string;
+  readonly before: string;
+  readonly after: string;
 }
 
 const SLOT_KEYS: readonly ModelSlotName[] = ['default_summary_model', 'improvement_collector_model', 'retrospective_model', 'gatekeeper_model', 'advisor_model', 'small_model', 'medium_model', 'large_model', 'fallback_model'];
@@ -257,6 +273,7 @@ export function pendingFrom(snapshot: ConfigSnapshot): PendingSettings {
       canPublishArtifacts: r.canPublishArtifacts,
       canPublishArtifactsOrigin: r.canPublishArtifactsOrigin,
     }])),
+    storeEdits: {},
   };
 }
 
@@ -381,6 +398,7 @@ export function rebasePending(previousSaved: PendingSettings, pending: PendingSe
         canPublishArtifacts: curRole.canPublishArtifacts !== prevRole.canPublishArtifacts ? curRole.canPublishArtifacts : freshRole.canPublishArtifacts,
       }];
     })),
+    storeEdits: pending.storeEdits,
   };
 }
 
@@ -427,11 +445,20 @@ export type PendingChange =
   | { readonly kind: 'instructionToggle'; readonly id: string; readonly value: InstructionStateName }
   | { readonly kind: 'dictation'; readonly key: keyof DictationConfigView; readonly value: string | null }
   | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean }
-  | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean };
+  | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean }
+  | { readonly kind: 'store'; readonly scope: 'workspace' | 'global'; readonly fields: PendingStoreFields };
 
 /** Apply one change; returns the same object when nothing changed (the equality guard). */
 export function applyChange(pending: PendingSettings, change: PendingChange): PendingSettings {
   switch (change.kind) {
+    case 'store': {
+      const cleaned = compactStoreFields(change.fields);
+      const next: PendingStoreEdit = { ...pending.storeEdits };
+      if (cleaned === undefined) delete (next as { workspace?: PendingStoreFields; global?: PendingStoreFields })[change.scope];
+      else (next as { workspace?: PendingStoreFields; global?: PendingStoreFields })[change.scope] = cleaned;
+      if (sameValue(pending.storeEdits, next)) return pending;
+      return { ...pending, storeEdits: next };
+    }
     case 'slot': {
       // REQ-CONFIG-334: a model change carries `clears` — the strength the move cleared, or null when it cleared
       // nothing (which drops a previous disclosure so the row never states a clearing it did not cause). A change that
@@ -620,6 +647,15 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
   for (const key of Object.keys(pending.dictation) as (keyof DictationConfigView)[]) if (pending.dictation[key] !== saved.dictation[key]) dictation[key] = pending.dictation[key];
   if (Object.keys(dictation).length > 0) out.dictation = dictation;
   const rolesOut: Record<string, { workspace?: RoleFieldEditsPayload; global?: RoleFieldEditsPayload }> = {};
+  const wsStore = compactStoreFields(pending.storeEdits.workspace);
+  const globalStore = compactStoreFields(pending.storeEdits.global);
+  if (wsStore !== undefined || globalStore !== undefined) {
+    const store: StoreSavePayload = {
+      ...(wsStore !== undefined ? { workspace: wsStore } : {}),
+      ...(globalStore !== undefined ? { global: globalStore } : {}),
+    };
+    out.store = store;
+  }
   if (Object.keys(pending.roles).length > 0) {
     // REQ-CONFIG-259/341: each field's edit travels under the scope it was made at, and the writer applies it at that layer.
     const fieldsOf = (e: PendingRoleFields | undefined): RoleFieldEditsPayload | undefined => (e === undefined ? undefined : {
@@ -806,6 +842,194 @@ export function improvementTimeoutEdit(raw: string): { readonly commit: number }
  */
 export function storedImprovementTimeoutNote(stored: number, pending: number = stored): string | null {
   return pending !== stored || improvementTimeoutForDisplay(stored) === stored ? null : storedSecondsLine(stored);
+}
+
+const STORE_RULE_META: readonly { readonly key: StoreRuleKey; readonly unsetKey: keyof PendingStoreFields; readonly label: string }[] = [
+  { key: 'checkpointsEnabled', unsetKey: 'unsetCheckpointsEnabled', label: 'Automatic checkpoints' },
+  { key: 'checkpointsMaxPerSession', unsetKey: 'unsetCheckpointsMaxPerSession', label: 'Checkpoints per session' },
+  { key: 'checkpointsIncludeUntracked', unsetKey: 'unsetCheckpointsIncludeUntracked', label: 'Include untracked files' },
+  { key: 'worktreeStorageSubpath', unsetKey: 'unsetWorktreeStorageSubpath', label: 'Worktree storage folder' },
+  { key: 'eventRetentionPerSession', unsetKey: 'unsetEventRetentionPerSession', label: 'Events per session' },
+  { key: 'sessionLogLevel', unsetKey: 'unsetSessionLogLevel', label: 'Session log verbosity' },
+];
+
+function compactStoreFields(fields: PendingStoreFields | undefined): PendingStoreFields | undefined {
+  if (fields === undefined) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === undefined) continue;
+    if (k.startsWith('unset') && v !== true) continue;
+    out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? (out) : undefined;
+}
+
+/** PD-SESSION-006: resolved and per-scope raw values for the six Settings › Session store rules, with defaults fallback. */
+export function storeConfigOf(snapshot: ConfigSnapshot | null): StoreConfigView {
+  if (snapshot?.storeConfig !== undefined) return snapshot.storeConfig;
+  return {
+    resolved: {
+      ...STORE_CONFIG_DEFAULT,
+      worktreeStorageSubpath: snapshot?.worktreeStorageSubpath ?? STORE_CONFIG_DEFAULT.worktreeStorageSubpath,
+    },
+    workspace: {},
+    global: {},
+  };
+}
+
+function applyScopeOverlay(base: StoreConfigScope, edit: PendingStoreFields | undefined): StoreConfigScope {
+  if (edit === undefined) return base;
+  const out: Record<string, unknown> = { ...base };
+  for (const { key, unsetKey } of STORE_RULE_META) {
+    if (edit[unsetKey] === true) delete out[key];
+    else if (edit[key] !== undefined) out[key] = edit[key];
+  }
+  return out;
+}
+
+export interface StoreEffectiveState {
+  readonly workspace: StoreConfigScope;
+  readonly global: StoreConfigScope;
+  readonly resolved: StoreConfigResolved;
+  readonly origins: Readonly<Record<StoreRuleKey, 'workspace' | 'global' | 'default'>>;
+  readonly pendingKeys: ReadonlySet<StoreRuleKey>;
+  readonly workspaceDirty: boolean;
+  readonly globalDirty: boolean;
+}
+
+/** PD-SESSION-006: effective store rule values, per-field origin, and dirty tracking across workspace and global scopes. */
+export function storeEffectiveState(snapshot: ConfigSnapshot | null, pending: PendingSettings | null): StoreEffectiveState {
+  const sc = storeConfigOf(snapshot);
+  const wsEdit = compactStoreFields(pending?.storeEdits.workspace);
+  const glEdit = compactStoreFields(pending?.storeEdits.global);
+  const workspace = applyScopeOverlay(sc.workspace, wsEdit);
+  const global = applyScopeOverlay(sc.global, glEdit);
+  const resolved = {} as Record<StoreRuleKey, unknown>;
+  const origins = {} as Record<StoreRuleKey, 'workspace' | 'global' | 'default'>;
+  const pendingKeys = new Set<StoreRuleKey>();
+  for (const { key, unsetKey } of STORE_RULE_META) {
+    if (workspace[key] !== undefined) {
+      resolved[key] = workspace[key];
+      origins[key] = 'workspace';
+    } else if (global[key] !== undefined) {
+      resolved[key] = global[key];
+      origins[key] = 'global';
+    } else {
+      resolved[key] = STORE_CONFIG_DEFAULT[key];
+      origins[key] = 'default';
+    }
+    if (wsEdit?.[key] !== undefined || wsEdit?.[unsetKey] === true || glEdit?.[key] !== undefined || glEdit?.[unsetKey] === true) {
+      pendingKeys.add(key);
+    }
+  }
+  return {
+    workspace,
+    global,
+    resolved: resolved as unknown as StoreConfigResolved,
+    origins,
+    pendingKeys,
+    workspaceDirty: wsEdit !== undefined,
+    globalDirty: glEdit !== undefined,
+  };
+}
+
+/** PD-SESSION-006: compute the next `PendingStoreFields` for one scope after editing one rule to `value`. */
+export function storeFieldUpdate<K extends StoreRuleKey>(
+  snapshot: ConfigSnapshot | null,
+  pending: PendingSettings,
+  scope: 'workspace' | 'global',
+  key: K,
+  value: StoreConfigResolved[K],
+): PendingStoreFields {
+  const sc = storeConfigOf(snapshot);
+  const meta = STORE_RULE_META.find((m) => m.key === key)!;
+  const origAtScope = sc[scope][key];
+  const effGlobal = applyScopeOverlay(sc.global, compactStoreFields(pending.storeEdits.global));
+  const belowValue = scope === 'workspace'
+    ? (effGlobal[key] !== undefined ? effGlobal[key] : STORE_CONFIG_DEFAULT[key])
+    : STORE_CONFIG_DEFAULT[key];
+  const next: Record<string, unknown> = { ...(pending.storeEdits[scope] ?? {}) };
+  delete next[meta.key];
+  delete next[meta.unsetKey];
+  if (origAtScope !== undefined && Object.is(value, origAtScope)) {
+    // Matches what this scope already holds on disk — no edit needed.
+  } else if (origAtScope === undefined && Object.is(value, belowValue)) {
+    // Scope does not state this key and value matches what is inherited from below.
+  } else if (origAtScope !== undefined && Object.is(value, belowValue)) {
+    // Removing this scope's override restores the inherited/default value cleanly.
+    next[meta.unsetKey] = true;
+  } else {
+    next[meta.key] = value;
+  }
+  return compactStoreFields(next) ?? {};
+}
+
+/** PD-SESSION-006: compute the `PendingStoreFields` that resets all six rules in `scope` back to built-in defaults. */
+export function storeResetScopeFields(
+  snapshot: ConfigSnapshot | null,
+  pending: PendingSettings,
+  scope: 'workspace' | 'global',
+): PendingStoreFields {
+  const sc = storeConfigOf(snapshot);
+  const effGlobal = applyScopeOverlay(sc.global, compactStoreFields(pending.storeEdits.global));
+  let working = pending;
+  let fields: PendingStoreFields = {};
+  for (const { key } of STORE_RULE_META) {
+    // Reset restores what the scope would hold if it stated nothing — the global configuration's value for the
+    // workspace scope, the built-in default for global — and not the built-in default unconditionally: pinning
+    // the default in the workspace scope would stop a global choice from applying to this workspace, which is a
+    // change the user did not ask for. storeFieldUpdate unsets an override that reaches the inherited value.
+    const inherited = scope === 'workspace'
+      ? (effGlobal[key] !== undefined ? effGlobal[key] : STORE_CONFIG_DEFAULT[key])
+      : STORE_CONFIG_DEFAULT[key];
+    fields = storeFieldUpdate(snapshot, working, scope, key, inherited);
+    working = applyChange(working, { kind: 'store', scope, fields });
+  }
+  return fields;
+}
+
+function formatStoreRuleValue(key: StoreRuleKey, value: StoreConfigResolved[StoreRuleKey]): string {
+  if (key === 'checkpointsEnabled') return value === null ? 'Isolated' : value === true ? 'All' : 'Off';
+  if (key === 'checkpointsIncludeUntracked') return value === true ? 'On' : 'Off';
+  if (key === 'eventRetentionPerSession') return value === 0 ? 'Unlimited' : String(value);
+  return String(value);
+}
+
+/** PD-SESSION-006: pending human-readable diffs for Settings › Session store's summary strip. */
+export function storePendingDiffs(snapshot: ConfigSnapshot | null, pending: PendingSettings | null): readonly StorePendingDiff[] {
+  if (pending === null) return [];
+  const sc = storeConfigOf(snapshot);
+  const eff = storeEffectiveState(snapshot, pending);
+  const out: StorePendingDiff[] = [];
+  for (const { key, label } of STORE_RULE_META) {
+    if (!eff.pendingKeys.has(key)) continue;
+    const before = formatStoreRuleValue(key, sc.resolved[key]);
+    const after = formatStoreRuleValue(key, eff.resolved[key]);
+    out.push({ key, label, before, after });
+  }
+  return out;
+}
+
+/** PD-SESSION-006: the sentence Save refuses with when a pending Session store value would fail the loader, or null. */
+export function storeSaveProblem(pending: PendingSettings): string | null {
+  for (const scope of ['workspace', 'global'] as const) {
+    const edit = pending.storeEdits[scope];
+    if (edit === undefined) continue;
+    if (edit.checkpointsMaxPerSession !== undefined && (!Number.isInteger(edit.checkpointsMaxPerSession) || edit.checkpointsMaxPerSession < 1)) {
+      return 'Checkpoints per session must be a whole number of at least 1.';
+    }
+    if (edit.worktreeStorageSubpath !== undefined) {
+      const problem = worktreeSubpathProblem(edit.worktreeStorageSubpath);
+      if (problem !== null) return `Worktree storage folder ${problem}.`;
+    }
+    if (edit.eventRetentionPerSession !== undefined && (!Number.isInteger(edit.eventRetentionPerSession) || edit.eventRetentionPerSession < 0)) {
+      return 'Events per session must be a whole number of 0 or greater.';
+    }
+    if (edit.sessionLogLevel !== undefined && edit.sessionLogLevel.trim() === '') {
+      return 'Session log verbosity must not be blank.';
+    }
+  }
+  return null;
 }
 
 /** PD-CONFIG-005: the sentence Save refuses with when a dictation value would fail the loader, or null. */

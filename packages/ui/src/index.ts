@@ -60,6 +60,7 @@ export * from './library/index.js'; export * from './transcript/index.js';
 export * from './settings/DisplaySettings.js';
 export * from './settings/Inventories.js';
 export * from './settings/About.js';
+export * from './settings/SessionStoreSettings.js';
 // Part AM
 export * from './terminal/index.js';
 // Part AK2
@@ -106,6 +107,6 @@ export {
   RENDER_FAILURE_WORDS,
 } from './design-system/index.js';
 export type { UiLayoutContract, UiLayoutRelation } from './design-system/index.js';
-export { dictationSaveProblem } from './settings/config-state.js';
+export { dictationSaveProblem, storeSaveProblem } from './settings/config-state.js';
 export { DictationControl, type DictationCapture, type DictationHost } from './DictationControl.js';
 export { captureRefusal, captureUnavailable, insertTranscript } from './dictation.js';

@@ -302,6 +302,8 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace.openFolder') }),
   /** REQ-SHELL-044/045: the status strip's tokens and cost — this workspace's runs so far (OQ-190's build reading, confirmed 2026-10-06 by R-071). */
   z.object({ kind: z.literal('workspace.usage') }),
+  /** PD-SESSION-006 (R-149): read-only observed session-store metrics for Settings › Session store; main resolves the window's workspace. */
+  z.object({ kind: z.literal('workspace.storeStatus') }),
   /**
    * Part AA — REQ-CHAT-076: an `http(s)` link in transcript text opens in the SYSTEM BROWSER. The renderer is
    * sandboxed and must never navigate (ADR-0051), so a link is an element that asks for this command; main is

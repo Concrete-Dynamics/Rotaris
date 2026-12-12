@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { declaredToolsOf, DICTATION_CONFIG_DEFAULT, INSTRUCTIONS_CONFIG_DEFAULT, SKILLS_CONFIG_DEFAULT, type ConfigSnapshot, type DesktopSavePayload, type RoleFieldEditsPayload } from '@rotaris/contracts';
+import { declaredToolsOf, DICTATION_CONFIG_DEFAULT, INSTRUCTIONS_CONFIG_DEFAULT, SKILLS_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT, type ConfigSnapshot, type DesktopSavePayload, type RoleFieldEditsPayload, type StoreConfigScope } from '@rotaris/contracts';
 import type { Timers } from '@rotaris/kernel';
 import { PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX } from './keys.js';
 import { isPlainMap, type PlainMap } from './merge.js';
@@ -59,6 +59,34 @@ export function instructionEnabled(master: boolean, overrides: Readonly<Record<s
   return master && (overrides[id] ?? 'on') === 'on';
 }
 
+/** PD-SESSION-006: read one scope's raw stated values for the six Settings › Session store keys. */
+function rawStoreScopeOf(raw: PlainMap | null): StoreConfigScope {
+  if (!raw) return {};
+  const out: {
+    checkpointsEnabled?: boolean | null;
+    checkpointsMaxPerSession?: number;
+    checkpointsIncludeUntracked?: boolean;
+    worktreeStorageSubpath?: string;
+    eventRetentionPerSession?: number;
+    sessionLogLevel?: string;
+  } = {};
+  if (isPlainMap(raw['checkpoints'])) {
+    const cp = raw['checkpoints'];
+    if (Object.hasOwn(cp, 'enabled') && (typeof cp['enabled'] === 'boolean' || cp['enabled'] === null)) out.checkpointsEnabled = cp['enabled'];
+    if (typeof cp['max_per_session'] === 'number' && Number.isInteger(cp['max_per_session']) && cp['max_per_session'] >= 1) out.checkpointsMaxPerSession = cp['max_per_session'];
+    if (typeof cp['include_untracked'] === 'boolean') out.checkpointsIncludeUntracked = cp['include_untracked'];
+  }
+  if (typeof raw['worktree_storage_subpath'] === 'string' && raw['worktree_storage_subpath'].trim() !== '') {
+    out.worktreeStorageSubpath = raw['worktree_storage_subpath'].trim();
+  }
+  if (isPlainMap(raw['runtime'])) {
+    const rt = raw['runtime'];
+    if (typeof rt['event_retention_per_session'] === 'number' && Number.isInteger(rt['event_retention_per_session']) && rt['event_retention_per_session'] >= 0) out.eventRetentionPerSession = rt['event_retention_per_session'];
+    if (typeof rt['session_log_level'] === 'string' && rt['session_log_level'].trim() !== '') out.sessionLogLevel = rt['session_log_level'];
+  }
+  return out;
+}
+
 export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv = {}): ConfigSnapshot {
   const rawRuntimeOf = (raw: PlainMap | null): Record<string, unknown> | null => (raw && isPlainMap(raw['runtime']) ? (raw['runtime']) : null);
   const discovered = instructionFiles(cfg.workspaceRoot, { ...env, globalDir: env.globalDir ?? cfg.files.global.dir });
@@ -114,6 +142,18 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     injectAgentsMd: cfg.injectAgentsMd,
     // REQ-GIT-073 / REQ-CONFIG-068: main sends it on an isolated start's `worktree.create` (REQ-GIT-005).
     worktreeStorageSubpath: cfg.worktreeStorageSubpath,
+    storeConfig: {
+      resolved: {
+        checkpointsEnabled: cfg.checkpoints.enabled,
+        checkpointsMaxPerSession: cfg.checkpoints.max_per_session,
+        checkpointsIncludeUntracked: cfg.checkpoints.include_untracked,
+        worktreeStorageSubpath: cfg.worktreeStorageSubpath,
+        eventRetentionPerSession: cfg.runtime.event_retention_per_session,
+        sessionLogLevel: cfg.runtime.session_log_level,
+      },
+      workspace: rawStoreScopeOf(cfg.raw.workspace.agents),
+      global: rawStoreScopeOf(cfg.raw.global.agents),
+    },
     delegationStrategy: cfg.delegationStrategy,
     // PD-ORCH-021: the default stop, and the levers the composer's preview resolves a stop over.
     moneySlider: { stop: cfg.moneySlider.stop, origin: cfg.moneySlider.origin },
@@ -149,7 +189,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
       review_interval_messages: CIRCUIT_BREAKER_DEFAULTS.review_interval_messages, escalation: CIRCUIT_BREAKER_DEFAULTS.escalation, model: CIRCUIT_BREAKER_DEFAULTS.model,
     },
     advisor: { ...ADVISOR_DEFAULTS },
-    compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], warnings: [],
+    compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', storeConfig: { resolved: { ...STORE_CONFIG_DEFAULT }, workspace: {}, global: {} }, delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], warnings: [],
     // The instruction files exist or do not whatever the configuration says, so the inventory stands in a fatal snapshot too.
     instructions: instructionFiles(workspaceRoot, { ...env, globalDir: env.globalDir ?? globalDir }).map((f) => ({ ...f, enabled: true })),
     files: { workspace: files.workspace.agents, global: files.global.agents },
@@ -207,6 +247,7 @@ function toDesktopSave(save: DesktopSavePayload): DesktopSave {
     ...(save.instructions && Object.keys(save.instructions).length > 0 ? { instructions: save.instructions } : {}),
     // OQ-457: the changed `dictation:` keys; a null value removes a key.
     ...(save.dictation && Object.keys(save.dictation).length > 0 ? { dictation: save.dictation } : {}),
+    ...(save.store ? { store: save.store } : {}),
     ...(Object.keys(roles).length > 0 ? { roles } : {}),
   };
 }

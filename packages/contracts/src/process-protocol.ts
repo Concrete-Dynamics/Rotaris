@@ -23,6 +23,7 @@ import { ActorSchema, ProgressReportSchema, RequirementsCommandSchema, STANDING_
 import { PromptsRootsResultSchema } from './slash.js'; // Part AO
 import { SkillsStateSchema } from './skills.js'; // ADR-0063
 import { ImprovementAnalysisJobSchema, ImprovementArtifactSchema, ImprovementCommandSchema, RunTypeSchema } from './improvements.js';
+import { StoreStatusSchema } from './store-status.js'; // PD-SESSION-006
 
 /**
  * The message protocols between main and its two utility processes
@@ -446,6 +447,8 @@ export const WorkspaceServiceRequestSchema = z.discriminatedUnion('kind', [
   /** Only the workspace service resolves an identifier (W-18): it opens the store read-write once, migrates, and answers with the resolved path. */
   z.object({ kind: z.literal('workspace.open'), workspaceRoot: z.string() }),
   z.object({ kind: z.literal('workspace.close'), workspaceRoot: z.string() }),
+  /** PD-SESSION-006 (R-149): read-only observed facts of the store (schema, journal, sizes, counts); never opens a held missing/corrupt store. */
+  z.object({ kind: z.literal('workspace.storeStatus'), workspaceRoot: z.string() }),
   /** REQ-SESSION-201: the whole-store backup, taken here (ADR-0002); main supplied the destination through the save dialog and nothing else. */
   z.object({ kind: z.literal('workspace.backup'), workspaceRoot: z.string(), destination: z.string() }),
   /** Two phases, so every confirmation is asked before any mutation (REQ-SESSION-201 "before anything is changed"). */
@@ -659,6 +662,8 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace.store.establishable'), place: z.string(), kept: z.string(), stamp: z.string(), report: z.array(z.string()).optional() }),
   /** OQ-281: the new store is in place; what was in the place is kept at `kept`. */
   z.object({ kind: z.literal('workspace.store.established'), place: z.string(), kept: z.string() }),
+  /** PD-SESSION-006 (R-149): read-only observed facts of the workspace's session store. */
+  z.object({ kind: z.literal('workspace.storeStatus'), status: StoreStatusSchema }),
   z.object({ kind: z.literal('repository.state'), state: RepositoryStateSchema }),
   z.object({ kind: z.literal('git.state'), state: GitViewStateSchema }),
   /** REQ-GIT-008: the tree exists at the path on the (possibly suffixed, REQ-GIT-010) branch; the base facts feed the binding. */

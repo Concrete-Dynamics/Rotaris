@@ -296,6 +296,65 @@ export type AdvisorView = z.infer<typeof AdvisorViewSchema>;
 export const AdvisorSaveSchema = z.object({ enabled: z.boolean().optional(), max_uses: z.number().int().min(0).max(ADVISOR_MAX_USES_BOUND).optional() }).strict();
 export type AdvisorSavePayload = z.infer<typeof AdvisorSaveSchema>;
 
+/**
+ * PD-SESSION-006 (R-149): the six workspace/global rules edited on Settings › Session store — three `checkpoints:` keys
+ * (REQ-GIT-070..072, REQ-CONFIG-159..161), `worktree_storage_subpath` (REQ-GIT-073, REQ-CONFIG-068), and two `runtime:`
+ * retention/logging keys (`event_retention_per_session`, REQ-CONFIG-129; `session_log_level`, REQ-CONFIG-121).
+ */
+export const SESSION_LOG_LEVEL_NAMES = ['ERROR', 'WARNING', 'INFO', 'DEBUG'] as const;
+export type SessionLogLevelName = (typeof SESSION_LOG_LEVEL_NAMES)[number];
+export const StoreConfigResolvedSchema = z.object({
+  checkpointsEnabled: z.boolean().nullable(),
+  checkpointsMaxPerSession: z.number().int().min(1),
+  checkpointsIncludeUntracked: z.boolean(),
+  worktreeStorageSubpath: z.string(),
+  eventRetentionPerSession: z.number().int().min(0),
+  sessionLogLevel: z.string(),
+});
+export type StoreConfigResolved = z.infer<typeof StoreConfigResolvedSchema>;
+export const StoreConfigScopeSchema = z.object({
+  checkpointsEnabled: z.boolean().nullable().optional(),
+  checkpointsMaxPerSession: z.number().int().min(1).optional(),
+  checkpointsIncludeUntracked: z.boolean().optional(),
+  worktreeStorageSubpath: z.string().optional(),
+  eventRetentionPerSession: z.number().int().min(0).optional(),
+  sessionLogLevel: z.string().optional(),
+});
+export type StoreConfigScope = z.infer<typeof StoreConfigScopeSchema>;
+export const StoreConfigViewSchema = z.object({
+  resolved: StoreConfigResolvedSchema,
+  workspace: StoreConfigScopeSchema,
+  global: StoreConfigScopeSchema,
+});
+export type StoreConfigView = z.infer<typeof StoreConfigViewSchema>;
+export const STORE_CONFIG_DEFAULT: StoreConfigResolved = Object.freeze({
+  checkpointsEnabled: null,
+  checkpointsMaxPerSession: 50,
+  checkpointsIncludeUntracked: true,
+  worktreeStorageSubpath: 'worktrees',
+  eventRetentionPerSession: 20_000,
+  sessionLogLevel: 'WARNING',
+});
+
+/**
+ * REQ-GIT-005 / REQ-GIT-138: what is wrong with one `worktree_storage_subpath` value, or null.
+ * Shared by the desktop save writer and the Settings › Session store field so both enforce one rule.
+ */
+export function worktreeSubpathProblem(value: string, platform?: string): string | null {
+  const trimmed = value.trim();
+  if (trimmed === '') return 'must not be blank';
+  if (/^[\\/]/.test(trimmed) || /^[A-Za-z]:/.test(trimmed)) return 'must be a relative path inside .rotaris';
+  const rawParts = trimmed.split(/[\\/]/);
+  if (rawParts.includes('..')) return 'must stay inside .rotaris without .. segments';
+  const segments = rawParts.filter((part) => part !== '' && part !== '.');
+  if (segments.length === 0) return 'must name a folder inside .rotaris';
+  const fold = (s: string) => (platform === 'win32' ? s.toLowerCase() : s);
+  if (segments.length >= 2 && fold(segments[0]!) === 'requirements' && fold(segments[1]!) === 'worktrees') {
+    return 'must not resolve to or inside .rotaris/requirements/worktrees (REQ-GIT-138)';
+  }
+  return null;
+}
+
 export const ConfigSnapshotSchema = z.object({
   workspaceRoot: z.string(),
   /** False when the files could not be loaded; `fatal` then carries REQ-CONFIG-478's report and every other field is the built-in default. */
@@ -374,6 +433,8 @@ export const ConfigSnapshotSchema = z.object({
    * fatal snapshot, where main refuses the isolated start instead of creating anything (REQ-GIT-071).
    */
   worktreeStorageSubpath: z.string(),
+  /** PD-SESSION-006: resolved and per-scope raw values for the six Settings › Session store rules. */
+  storeConfig: StoreConfigViewSchema.optional(),
   delegationStrategy: z.enum(DELEGATION_STRATEGY_NAMES),
   /** PD-ORCH-021 clause 1: the default money-slider stop and the scope that states it (`default`: the shipped `regular`). */
   moneySlider: z.object({ stop: z.enum(MONEY_STOPS), origin: z.enum(['default', 'global', 'workspace']) }),
@@ -489,6 +550,31 @@ export const DictationSaveSchema = z.object({
 });
 export type DictationSavePayload = z.infer<typeof DictationSaveSchema>;
 
+/**
+ * PD-SESSION-006 (R-149): one scope's edits on Settings › Session store. Each `unset*` removes that key from the
+ * scope file (allowing Reset to defaults or inheriting from a lower scope).
+ */
+export const StoreFieldEditsSchema = z.object({
+  checkpointsEnabled: z.boolean().nullable().optional(),
+  unsetCheckpointsEnabled: z.boolean().optional(),
+  checkpointsMaxPerSession: z.number().int().min(1).optional(),
+  unsetCheckpointsMaxPerSession: z.boolean().optional(),
+  checkpointsIncludeUntracked: z.boolean().optional(),
+  unsetCheckpointsIncludeUntracked: z.boolean().optional(),
+  worktreeStorageSubpath: z.string().max(PATH_MAX).optional(),
+  unsetWorktreeStorageSubpath: z.boolean().optional(),
+  eventRetentionPerSession: z.number().int().min(0).optional(),
+  unsetEventRetentionPerSession: z.boolean().optional(),
+  sessionLogLevel: z.string().max(NAME_MAX).optional(),
+  unsetSessionLogLevel: z.boolean().optional(),
+}).strict();
+export type StoreFieldEditsPayload = z.infer<typeof StoreFieldEditsSchema>;
+export const StoreSaveSchema = z.object({
+  workspace: StoreFieldEditsSchema.optional(),
+  global: StoreFieldEditsSchema.optional(),
+}).strict();
+export type StoreSavePayload = z.infer<typeof StoreSaveSchema>;
+
 export const DesktopSaveSchema = z.object({
   slots: z.partialRecord(z.enum(MODEL_SLOT_NAMES), z.string().max(NAME_MAX).nullable()).optional(),
   slotThinking: z.partialRecord(z.enum(MODEL_SLOT_NAMES), z.enum(REASONING_LEVEL_NAMES).nullable()).optional(),
@@ -512,6 +598,8 @@ export const DesktopSaveSchema = z.object({
   instructions: InstructionsSaveSchema.optional(),
   /** OQ-457: the `dictation:` keys. */
   dictation: DictationSaveSchema.optional(),
+  /** PD-SESSION-006: per-scope edits for the six Settings › Session store rules. */
+  store: StoreSaveSchema.optional(),
 });
 export type DesktopSavePayload = z.infer<typeof DesktopSaveSchema>;
 

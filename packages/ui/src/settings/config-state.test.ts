@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload } from './config-state.js';
-import { DICTATION_CONFIG_DEFAULT } from '@rotaris/contracts';
+import { applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
+import { DICTATION_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 
 const snapshot: ConfigSnapshot = {
   workspaceRoot: 'C:/ws', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
@@ -412,5 +412,77 @@ describe('PD-CONFIG-015 — per-role permission posture in the pending state', (
     expect(confirmed.runtimePermissionModeFallback).toBeNull();
     expect(isDirty(saved, confirmed)).toBe(true);
     expect(savePayload(saved, confirmed).runtime).toEqual({ permission_mode: 'restricted' });
+  });
+});
+describe('PD-SESSION-006 — session store per-scope pending edits', () => {
+  const layeredSnapshot: ConfigSnapshot = {
+    ...snapshot,
+    storeConfig: {
+      resolved: {
+        ...STORE_CONFIG_DEFAULT,
+        checkpointsMaxPerSession: 48,
+        sessionLogLevel: 'DEBUG',
+      },
+      workspace: { checkpointsMaxPerSession: 48 },
+      global: { sessionLogLevel: 'DEBUG' },
+    },
+  };
+
+  it('tracks workspace and global overrides, unsets when returning to inherited/default, and clears dirty when reverted to disk', () => {
+    const saved = pendingFrom(layeredSnapshot);
+    expect(savePayload(saved, saved).store).toBeUndefined();
+
+    // Workspace override returning to built-in default (50) produces an explicit unset instead of writing 50.
+    const unsetMax = storeFieldUpdate(layeredSnapshot, saved, 'workspace', 'checkpointsMaxPerSession', 50);
+    expect(unsetMax).toEqual({ unsetCheckpointsMaxPerSession: true });
+    let pending = applyChange(saved, { kind: 'store', scope: 'workspace', fields: unsetMax });
+    expect(isDirty(saved, pending)).toBe(true);
+    expect(storeEffectiveState(layeredSnapshot, pending).origins.checkpointsMaxPerSession).toBe('default');
+
+    // Reverting workspace back to its on-disk value (48) clears the edit cleanly.
+    const reverted = storeFieldUpdate(layeredSnapshot, pending, 'workspace', 'checkpointsMaxPerSession', 48);
+    expect(reverted).toEqual({});
+    pending = applyChange(pending, { kind: 'store', scope: 'workspace', fields: reverted });
+    expect(isDirty(saved, pending)).toBe(false);
+
+    // Editing both workspace and global carries both branches in savePayload.store.
+    const wsSubpath = storeFieldUpdate(layeredSnapshot, pending, 'workspace', 'worktreeStorageSubpath', 'trees');
+    pending = applyChange(pending, { kind: 'store', scope: 'workspace', fields: wsSubpath });
+    const glEvents = storeFieldUpdate(layeredSnapshot, pending, 'global', 'eventRetentionPerSession', 50000);
+    pending = applyChange(pending, { kind: 'store', scope: 'global', fields: glEvents });
+    expect(savePayload(saved, pending).store).toEqual({
+      workspace: { worktreeStorageSubpath: 'trees' },
+      global: { eventRetentionPerSession: 50000 },
+    });
+    expect(storePendingDiffs(layeredSnapshot, pending)).toEqual([
+      { key: 'worktreeStorageSubpath', label: 'Worktree storage folder', before: 'worktrees', after: 'trees' },
+      { key: 'eventRetentionPerSession', label: 'Events per session', before: '20000', after: '50000' },
+    ]);
+  });
+
+  it('resets one scope without disturbing the other and survives rebasePending across reloads', () => {
+    const saved = pendingFrom(layeredSnapshot);
+    const resetWs = storeResetScopeFields(layeredSnapshot, saved, 'workspace');
+    expect(resetWs).toEqual({ unsetCheckpointsMaxPerSession: true });
+    const pending = applyChange(saved, { kind: 'store', scope: 'workspace', fields: resetWs });
+    const eff = storeEffectiveState(layeredSnapshot, pending);
+    expect(eff.resolved.checkpointsMaxPerSession).toBe(50);
+    expect(eff.origins.checkpointsMaxPerSession).toBe('default');
+    expect(eff.resolved.sessionLogLevel).toBe('DEBUG');
+    expect(eff.origins.sessionLogLevel).toBe('global');
+
+    const fresh = pendingFrom({ ...layeredSnapshot, circuitBreakerEnabled: false });
+    const rebased = rebasePending(saved, pending, fresh);
+    expect(rebased.storeEdits).toEqual(pending.storeEdits);
+    expect(rebased.circuitBreakerEnabled).toBe(false);
+  });
+
+  it('refuses invalid pending store values before Save sends anything (REQ-CONFIG-260)', () => {
+    const saved = pendingFrom(layeredSnapshot);
+    expect(storeSaveProblem(saved)).toBeNull();
+    expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'workspace', fields: { worktreeStorageSubpath: '../escape' } }))).toMatch(/Worktree storage folder/);
+    expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'workspace', fields: { checkpointsMaxPerSession: 0 } }))).toMatch(/at least 1/);
+    expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'global', fields: { eventRetentionPerSession: -5 } }))).toMatch(/0 or greater/);
+    expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'global', fields: { sessionLogLevel: '   ' } }))).toMatch(/must not be blank/);
   });
 });

@@ -30,6 +30,7 @@ Part 4 of 7 of [domain 16](../16-mcp-integration.md), which indexes every part. 
   > **Narrowed by [`PD-MCP-003`](../../product/directives/pd-mcp-003.md#pd-mcp-003), 2026-10-06.** A stopped step is given 2 seconds to
   > exit, not 5, at every stop — an exhausted budget, a cancellation and the application's close alike — and is then
   > force-killed. Everything else above still holds.
+  > **Extended by [`PD-WORKSPACE-013`](../../product/directives/pd-workspace-013.md#pd-workspace-013), 2026-12-12.** The setup's three steps and their status vocabulary are read on a second surface: Settings › Initialization's readiness raster draws one row per step, from the same setup status, and carries the setup's restart on the initialization task's row — the same `mcp.setup` start the category's own control sends. The budgets, the skip rules, the create-never-overwrites rule and the one-run-at-a-time rule hold unchanged; REQ-MCP-108 is narrowed in the same directive for that one action.
 
 - **REQ-MCP-100** — The auxiliary per-agent pop-out window SHALL list the agent's granted MCP tools compactly: one muted line per server in the form "{server}: tool, tool, …", sourced from the run's recorded grant evidence (REQ-MCP-065).
 

@@ -4621,3 +4621,67 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .del-status-spacer { flex: 1 1 auto; }
 .del-status-dot { width: var(--rt-space-1); height: var(--rt-space-1); border-radius: 50%; background: var(--rt-text-disabled); }
 .del-status-dot.is-valid { background: var(--rt-accent-300); }
+
+/* Settings › Initialization: the readiness raster drawn below REQ-WORKSPACE-114's card (PD-WORKSPACE-013, R-152).
+   A rule table on the ground — no card, no box — with one ruled group per source of facts, the state word in the
+   middle column carried by the adopted StatusDot, and one compact action in the right-hand column where this build
+   has a command for the unit. Type, space, ink and rules come from the theme's tokens: no metric is written here,
+   and a row that records no state draws no dot and no colour of its own (REQ-MCP-118). Widths collapse to the
+   three columns that carry a fact under the shell's own narrow breakpoint. */
+.init-grid { margin: var(--rt-space-4) 0 0; }
+.init-grid__lede { margin: 0 0 var(--rt-space-3); color: var(--rt-text-secondary); }
+.init-grid__table { width: 100%; border-collapse: collapse; table-layout: auto; }
+.init-grid__table th {
+  text-align: left;
+  font-size: var(--rt-text-2xs);
+  font-weight: var(--rt-weight-medium);
+  letter-spacing: var(--rt-tracking-label);
+  text-transform: uppercase;
+  color: var(--rt-text-tertiary);
+  padding: var(--rt-space-2);
+  border-bottom: var(--rt-hairline-width) solid var(--rt-border);
+  white-space: nowrap;
+}
+.init-grid__table th:first-child,
+.init-grid__table td:first-child { padding-left: 0; }
+.init-grid__table th:last-child,
+.init-grid__table td:last-child { padding-right: 0; }
+.init-grid__table th.init-grid__group {
+  padding-top: var(--rt-space-5);
+  white-space: normal;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.init-grid__group-title {
+  display: block;
+  font-size: var(--rt-text-xs);
+  font-weight: var(--rt-weight-medium);
+  letter-spacing: var(--rt-tracking-label);
+  text-transform: uppercase;
+  color: var(--rt-text-secondary);
+}
+.init-grid__row { border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+.init-grid__row td { padding: var(--rt-space-2); vertical-align: middle; font-size: var(--rt-text-sm); }
+.init-grid__unit-cell { max-width: calc(2 * var(--rt-prose-measure)); }
+.init-grid__unit { display: block; color: var(--rt-text); font-weight: var(--rt-weight-medium); overflow-wrap: anywhere; }
+.init-grid__note {
+  display: block;
+  margin-top: var(--rt-space-1);
+  max-width: calc(2 * var(--rt-prose-measure));
+  font-size: var(--rt-text-2xs);
+  font-weight: var(--rt-weight-body);
+  color: var(--rt-text-tertiary);
+  line-height: var(--rt-leading-body);
+  overflow-wrap: anywhere;
+}
+.init-grid__state-cell { white-space: nowrap; }
+.init-grid__state { display: inline-flex; align-items: center; gap: var(--rt-space-1); color: var(--rt-text-secondary); }
+.init-grid__measure { color: var(--rt-text-tertiary); font-variant-numeric: tabular-nums; }
+.init-grid__origin { color: var(--rt-text-secondary); overflow-wrap: anywhere; }
+.init-grid__none { color: var(--rt-text-disabled); }
+.init-grid__action-cell { text-align: right; white-space: nowrap; }
+.init-grid__action-cell .btn { vertical-align: middle; }
+@media (width < 48rem) {
+  .init-grid__table th:nth-child(3),
+  .init-grid__origin { display: none; }
+}

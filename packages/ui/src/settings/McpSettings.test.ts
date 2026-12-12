@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { McpListing, McpServerRow } from '@rotaris/contracts';
+import type { McpListing, McpServerRow, McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
 import { McpSettings, type McpSettingsProps } from './McpSettings.js';
 
 /**
@@ -18,11 +18,13 @@ const listing = (over: Partial<McpServerRow> = {}): McpListing => ({
   }],
 });
 
-const render = (rows: McpListing) => renderToStaticMarkup(createElement(McpSettings, {
+const render = (rows: McpListing, setup: McpSetupStatus | null = null) => renderToStaticMarkup(createElement(McpSettings, {
+  setup,
+
   listing: rows, loading: false, error: null, health: {}, probing: false,
   onRefresh: () => undefined, onProbeAll: async () => undefined,
   onToggle: async () => ({ ok: true, message: '' }),
-  secrets: null, webSearchSecrets: null, onSecretsServer: () => undefined, setup: null,
+  secrets: null, webSearchSecrets: null, onSecretsServer: () => undefined,
   onSetupStart: async () => ({ ok: true, message: '' }), onSetupCancel: async () => undefined,
   // The web search panel: this file's cases are about the ROW's switch, so the presses it never makes are inert.
   webSearchSetup: {
@@ -56,5 +58,29 @@ describe('the configured-off, available row\'s switch (PD-CONFIG-006)', () => {
     expect(html).toContain('disabled');
     expect(html).toContain('the command was not found on the executable search path');
     expect(html).not.toContain('writes enabled: true');
+  });
+});
+
+/**
+ * PD-WORKSPACE-013 with REQ-MCP-099: the card's steps state their elapsed time from the one reading the Settings ›
+ * Initialization raster reads too (`mcp-setup.ts`), so the same status cannot be drawn with a duration on one surface
+ * and without one on the other — and a step that failed states its time, because it ran.
+ */
+describe("the code-intelligence card's step times (PD-WORKSPACE-013)", () => {
+  const step = (over: Partial<McpSetupStep> = {}): McpSetupStep => ({ id: 'create', label: 'Create the project', status: 'succeeded', detail: '', elapsedMs: 0, ...over });
+  const card = (steps: McpSetupStep[]): McpSetupStatus => ({
+    provisioning: { store: 'C:/store', servers: [] }, state: 'finished', steps, outcome: 'completed', message: '',
+    containsCode: true, invocation: '', startedAt: null, applicable: true,
+  });
+
+  it('shows the time of a step that ran, the failed one included, and none of a step that never started', () => {
+    const html = render(listing(), card([
+      step({ elapsedMs: 1_200 }),
+      step({ id: 'index', label: 'Index the project', status: 'failed', elapsedMs: 252_000 }),
+      step({ id: 'memory', label: 'Seed project memories', status: 'not-attempted', elapsedMs: null }),
+    ]));
+    expect(html).toContain('<span data-step-text="true">Succeeded (1.2 s)</span>');
+    expect(html).toContain('<span data-step-text="true">Failed (252.0 s)</span>');
+    expect(html).toContain('<span data-step-text="true">Not attempted</span>');
   });
 });

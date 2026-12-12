@@ -81,6 +81,7 @@ export const INBOUND_FAMILY_LEDGER = {
   reauth: withheld('REQ-MCP-130', NO_CAPABILITY),
   authRecovery: withheld('REQ-MCP-130', NO_CAPABILITY),
   dictation: withheld('REQ-MCP-130', NO_CAPABILITY),
+  // PD-WORKSPACE-013 (R-152), evaluated: no command is added; the raster's one row action presses the existing `mcp.setup`, which this row already withholds.
   mcp: withheld('REQ-MCP-130', NO_CAPABILITY),
   // PD-ORCH-024 clause 7: the chat's two commands are its two tools, `projectChat.post` and `projectChat.read`.
   projectChat: { disposition: 'served', via: 'rotaris_project_chat_post' },

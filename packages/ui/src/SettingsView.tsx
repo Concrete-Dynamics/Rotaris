@@ -8,7 +8,8 @@ import { ModelsSettings, PersonasSettings, RuntimeSettings, SaveBar, type Config
 import { PermissionsSettings } from './settings/PermissionsSettings.js';
 import { type DisplayRowsProps } from './settings/DisplaySettings.js';
 import { AppearanceSettings, type AppearanceSettingsProps } from './settings/AppearanceSettings.js';
-import { InstructionsSettings, ToolsSettings, type InstructionsSettingsProps } from './settings/Inventories.js';
+import { ToolsSettings } from './settings/Inventories.js';
+import { InstructionsFlow, type InstructionsFlowProps } from './settings/InstructionsFlow.js'; // PD-CONFIG-017
 import { AboutSettings, type AboutSettingsProps } from './settings/About.js';
 import { McpSettings, type McpSettingsProps } from './settings/McpSettings.js';
 import { SkillsSettings, type SkillsSettingsProps } from './settings/SkillsSettings.js'; // ADR-0063
@@ -140,8 +141,11 @@ export interface SettingsViewProps {
   readonly traceability?: TraceabilitySettingsProps | undefined;
   /** ADR-0063: the Skills category — the catalog the run host answered and the four things the tab can do. */
   readonly skills?: Omit<SkillsSettingsProps, 'workspace'> | undefined;
-  /** PD-WORKSPACE-002: the Instructions category — the pending per-file switches and their setter. */
-  readonly instructions?: Omit<InstructionsSettingsProps, 'snapshot' | 'workspace'> | undefined;
+  /**
+   * PD-WORKSPACE-002 / PD-CONFIG-017: the Instructions page — the pending per-file switches, their setter, and the
+   * role prompt edits the flow's stage 1 writes. The Skills part is supplied here (drawing it at its stage).
+   */
+  readonly instructions?: Omit<InstructionsFlowProps, 'snapshot' | 'workspace' | 'skills'> | undefined;
   /** Part AS: the Project category's initialization card (REQ-WORKSPACE-114/115). */
   readonly projectInit?: ProjectInitSettingsProps | undefined;
 }
@@ -268,10 +272,14 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
             )) : <p className="text-secondary">Reading the catalogue…</p>}
           </div>
         ))
-        : pageId === 'instructions' ? page('section', <>
-          <InstructionsSettings snapshot={config?.snapshot ?? null} workspace={workspace} {...instructions} />
-          {skills ? <SkillsSettings {...skills} workspace={workspace} /> : null}
-        </>)
+        : pageId === 'instructions' ? page('section',
+          <InstructionsFlow
+            snapshot={config?.snapshot ?? null}
+            workspace={workspace}
+            {...instructions}
+            skills={skills ? <SkillsSettings {...skills} workspace={workspace} /> : null}
+          />
+        )
         : pageId === 'initialization' ? page('solo', <div className="settings__section">{projectInit ? <ProjectInitSettings {...projectInit} /> : <p className="text-secondary">Open a workspace first.</p>}</div>)
         : pageId === 'delegation' && config ? page('solo', <RuntimeSettings {...config} part="delegation" />)
         : pageId === 'permissions' && config ? page('solo', <PermissionsSettings {...config} />)

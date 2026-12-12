@@ -33,6 +33,11 @@ Part 7 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
   > include `personas.<role>.delegates_to` and `personas.<role>.tools` — each written WHOLE, because a capability list is
   > replaced wholesale (REQ-CONFIG-101) — from the Delegation matrix: `tools` from a leaf row's checkbox and
   > `delegates_to` from the inspector's one edge control. This still governs in full.
+  > **Extended by [`PD-CONFIG-017`](../../product/directives/pd-config-017.md#pd-config-017), 2026-12-12.** The written keys also
+  > include `personas.<role>.system_prompt`, `personas.<role>.system_prompt_file` and `personas.<role>.model_family_variants`
+  > (`REQ-CONFIG-100`) from Settings › Instructions' stage 1 — the first two sparse (a stated value writes the key, an emptied
+  > one removes it) and the map written WHOLE, because a map a configuration replaces wholesale would otherwise state a set
+  > neither the file nor the screen meant. This still governs in full.
 
 - **REQ-CONFIG-257** — A pre-existing non-mapping value at any of the sections the desktop save writes into is **silently replaced with a fresh mapping** rather than raising.
 - **REQ-CONFIG-258** — Skill maps are written **sparsely**: only skills whose load mode differs from `name-only` land in the load-override map, and only skills whose invocation mode differs from `default` land in the invocation-override map. Skill names are normalized on write. `name-only` and `default` are the implicit baselines that are never persisted — **except where a lower layer states a policy for that skill**, in which case the baseline is written out explicitly so that the choice the user made in the higher scope is what the merge produces. Omitting it there would silently leave the lower layer's override winning and make returning one skill to the baseline impossible from the screen (REQ-CONFIG-169).

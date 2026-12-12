@@ -21,7 +21,7 @@ const runtime = { max_depth: 3, max_active_children: 6, child_timeout: 1200, max
 const role = (over: Partial<RoleView> & { readonly role: string }): RoleView => ({
   rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model',
   rawThinking: null, thinkingOrigin: 'default', tier: null, tools: [], declaredTools: [], delegatesTo: [], toolRestrictions: {},
-  coordinatorOnly: false, readOnly: false, permissionMode: null,
+  coordinatorOnly: false, readOnly: false, permissionMode: null, systemPrompt: null, systemPromptFile: null, modelFamilyVariants: null,
   permissionModeOrigin: 'default', permissionModeFallback: null, readOnlyOrigin: 'default', canPublishArtifacts: false,
   canPublishArtifactsOrigin: 'default', toolRestrictionsOrigin: 'default', purpose: null, ...over,
 });

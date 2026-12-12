@@ -159,7 +159,10 @@ describe('the back-pointers in docs/spec agree with the directive register', () 
     // PD-CONFIG-016 (R-151, 2026-12-12) narrows a FOURTH, disjoint case: a persona's two capability lists - `tools`
     // and `delegates_to` - become screen-edited through the same role-edit path, and the directive names that
     // exception itself ("REQ-CONFIG-464's line has one more named exception").
-    expect(narrowed('REQ-CONFIG-464')).toEqual(['PD-CONFIG-001', 'PD-CONFIG-013', 'PD-CONFIG-015', 'PD-CONFIG-016', 'PD-WORKSPACE-002']);
+    // PD-CONFIG-017 (R-154, 2026-12-12) narrows a FIFTH, disjoint case: a persona's three prompt fields - REQ-CONFIG-100's
+    // `system_prompt`, `system_prompt_file` and `model_family_variants` - become screen-edited from Settings > Instructions.
+    // It extends REQ-CONFIG-256 and REQ-CONFIG-417, so neither moves here.
+    expect(narrowed('REQ-CONFIG-464')).toEqual(['PD-CONFIG-001', 'PD-CONFIG-013', 'PD-CONFIG-015', 'PD-CONFIG-016', 'PD-CONFIG-017', 'PD-WORKSPACE-002']);
     // PD-SESSION-006 (R-149, 2026-12-12) narrows a THIRD, disjoint case: the six session-store keys, through
     // `DesktopSave.store`, per scope — the runtime keys of PD-CONFIG-003 and the instruction-file switches of
     // PD-WORKSPACE-002 are neither touched nor overlapped.

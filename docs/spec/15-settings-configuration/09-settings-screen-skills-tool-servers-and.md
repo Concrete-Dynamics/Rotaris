@@ -48,6 +48,11 @@ Part 9 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
   > and `mcp_tools` stay file-edited, no tool server and no hook is authored, and the empty states still name the file to edit.
   > This case is disjoint from `PD-CONFIG-001`'s (the MCP grant fields), `PD-CONFIG-013`'s (one tool server's address),
   > `PD-CONFIG-015`'s (the per-role permission fields) and `PD-WORKSPACE-002`'s (the per-file instruction switches) above.
+  >
+  > **Narrowed by [`PD-CONFIG-017`](../../product/directives/pd-config-017.md#pd-config-017), 2026-12-12.** A persona's
+  > `system_prompt`, `system_prompt_file` and `model_family_variants` (`REQ-CONFIG-100`) join the screen's scope from
+  > Settings › Instructions' stage 1, the inventory here being that page's third stage; every other exclusion stands verbatim.
+  > Disjoint from `PD-CONFIG-001`, `PD-CONFIG-013`, `PD-CONFIG-015`, `PD-CONFIG-016` and `PD-WORKSPACE-002`.
 
 - **REQ-CONFIG-351** — The category header offers a status probe whose accessible description states that it probes every configured server. It is enabled **only when a configuration service is available**.
 - **REQ-CONFIG-352** — The probe partitions servers before probing: a server that is **not available** is marked unreachable immediately with the detail that its command was not found on the executable search path, and **is never probed**; a server that is available and present in the configuration's server map is marked as checking and added to the probe set; a server that is available but absent from the map is left untouched. If the probe set ends up empty the action returns **without disabling the button**, so it stays usable when there is nothing to probe. A probe already in flight prevents a second one from starting, so repeated clicks cannot start two.

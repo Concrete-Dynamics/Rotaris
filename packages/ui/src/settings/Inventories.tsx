@@ -1,5 +1,5 @@
 import { PUBLIC_TOOL_NAMES, TOOL_IMPLEMENTATIONS, type ConfigSnapshot, type InstructionStateName } from '@rotaris/contracts';
-import { SettingsTitle } from './page.js';
+import { Hint, SettingsTitle } from './page.js';
 import { Table as DesignTable, ToggleSwitch } from '../design-system/index.js';
 
 /**
@@ -10,10 +10,11 @@ import { Table as DesignTable, ToggleSwitch } from '../design-system/index.js';
  * (REQ-SHELL-149).
  *
  * **Instructions is no longer one of the read-only ones** (`PD-WORKSPACE-002`, narrowing REQ-CONFIG-276 and
- * REQ-CONFIG-277): it renders a fourth column carrying a per-file switch, and draws its own table rather than
- * `InventoryTable` because the shared one is exactly the three-column read-only shape the requirement fixes
- * and widening it would quietly widen Plugins and Tools too. It still authors nothing — the switch edits a
- * policy over files it neither creates nor deletes, and the empty state still names the file to write.
+ * REQ-CONFIG-277): it renders a dense rule table with a fourth column carrying a per-file switch, and draws its
+ * own table rather than `InventoryTable` because the shared one is exactly the three-column read-only shape the
+ * requirement fixes and widening it would quietly widen Plugins and Tools too. It still authors nothing — the
+ * switch edits a policy over files it neither creates nor deletes, and the empty state still names the file to
+ * write.
  *
  * Two of the four inventories REQ-CONFIG-276 names are here. **Hooks** has its own surface already
  * (REQ-CONFIG-354). **Plugins** is not built: REQ-TOOLS-165 requires the tab to list exactly the files the host
@@ -78,10 +79,14 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
     ...f,
     switchedOn: pending?.[f.id] ?? policy[f.id] ?? 'on',
   }));
+  const offCount = rows.filter((row) => row.switchedOn === 'off').length;
+
   if (rows.length === 0) {
     return (
       <div className="settings__section">
-        <SettingsTitle section="Instruction files">Instructions</SettingsTitle>
+        <div className="settings__sect-head">
+          <SettingsTitle section="Instruction files">Instructions</SettingsTitle>
+        </div>
         <p className="text-secondary settings__lede">
           The instruction files reaching every agent built in this workspace. Switch a file off to keep it
           on disk while taking it out of what agents are given.
@@ -94,7 +99,19 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
   }
   return (
     <div className="settings__section">
-      <SettingsTitle section="Instruction files">Instructions</SettingsTitle>
+      <div className="settings__sect-head">
+        <SettingsTitle section="Instruction files">Instructions</SettingsTitle>
+        <Hint about="Instruction files">
+          Every file stays on until you switch it off; changes apply on Save.{' '}
+          <code className="mono">instructions.overrides</code>{' '}
+          <code className="mono">inject_agents_md</code>
+        </Hint>
+        <span className="settings__sect-count" data-testid="instructions-count">
+          {offCount > 0
+            ? <><span className="mono">{offCount}</span> of <span className="mono">{rows.length}</span> off</>
+            : <><span className="mono">{rows.length}</span> active</>}
+        </span>
+      </div>
       <p className="text-secondary settings__lede">
         The instruction files reaching every agent built in this workspace — this project's pair, the
         global pair, and your own and machine-wide files. Switch a file off to keep it on disk while
@@ -108,15 +125,15 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
           turn it back on.
         </p>
       )}
-      <DesignTable className="table settings__grid" aria-label="Instruction files">
-        <thead><tr><th>Name</th><th>Source</th><th>Description</th><th>Enabled</th></tr></thead>
+      <DesignTable className="table settings__grid settings__instructions" aria-label="Instruction files">
+        <thead><tr><th>Name</th><th>Source</th><th>Path</th><th className="settings__col-toggle">Enabled</th></tr></thead>
         <tbody>
           {rows.map((f) => (
             <tr key={f.id} data-testid="inventory-row" data-name={f.name} data-source={f.source}>
-              <td className="mono">{f.name}</td>
-              <td className="text-secondary">{f.source}</td>
-              <td title={f.path}>{f.path}</td>
-              <td>
+              <td className="mono settings__instruction-name">{f.name}</td>
+              <td className="text-secondary settings__instruction-source">{f.source}</td>
+              <td className="mono text-tertiary settings__instruction-path" title={f.path}>{f.path}</td>
+              <td className="settings__col-toggle">
                 <ToggleSwitch
                   checked={f.switchedOn === 'on'}
                   onChange={(value) => onToggle?.(f.id, value ? 'on' : 'off')}

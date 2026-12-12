@@ -5,10 +5,10 @@ import type { LibraryTabProps } from './types.js';
 import { Button as DesignButton, EmptyState as DesignEmptyState } from '../design-system/index.js';
 
 /**
- * REQ-LIBRARY-106's Prompts tab: two side-by-side cards in a drag-resizable split whose position persists across
- * restarts (REQ-SHELL-069's `panels/library/state`), the splitter's accessible name fixed by the requirement, minimum
- * column width 240 px. Left, accented, the stash with "Use" and "Use and remove"; right, the history with "Use
- * selected" and no removal at all (REQ-LIBRARY-107: "the stash is the column that can be emptied").
+ * REQ-LIBRARY-106's Prompts tab: two side-by-side ruled sections in a drag-resizable split whose position persists
+ * across restarts (REQ-SHELL-069's `panels/library/state`), the splitter's accessible name fixed by the requirement,
+ * minimum column width 240 px. Left, accented, the stash with "Use" and "Use and remove"; right, the history with
+ * "Use selected" and no removal at all (REQ-LIBRARY-107: "the stash is the column that can be emptied").
  *
  * Every action carries the entry's ORIGINAL index — its position in the whole list, newest first — so a filtered
  * view (REQ-LIBRARY-104) acts on the row the user chose and not on the row at that screen position
@@ -27,6 +27,11 @@ export interface PromptRow {
 }
 export function filterPrompts(entries: readonly string[], query: string): PromptRow[] {
   return entries.map((text, index) => ({ text, index })).filter((row) => matchesQuery(query, row.text));
+}
+
+/** PD-LIBRARY-006: exact count of matching stash and history rows for a folded query. */
+export function countPromptMatches(stash: readonly string[], history: readonly string[], query: string): number {
+  return filterPrompts(stash, query).length + filterPrompts(history, query).length;
 }
 
 /**
@@ -61,7 +66,7 @@ function EntryList({ rows, listName, emptyLabel, selected, onSelect, onUse, test
   return (
     <ul className="library-list" aria-label={listName} data-testid={testId}>
       {rows.map((row) => (
-        <li key={row.index}>
+        <li key={row.index} className="library-list__item">
           <DesignButton
             type="button"
             className={`library-list__row${selected === row.index ? ' is-selected' : ''}`}
@@ -125,8 +130,8 @@ export function PromptsTab({ query, history, stash, layout, onLayout, onUse }: P
     <div className="library-prompts" ref={bodyRef} data-testid="prompts-tab" style={{ gridTemplateColumns: `${left}px 8px minmax(${PROMPT_COLUMN_MIN}px, 1fr)` }}>
       <section className="card card-accented library-card" aria-label="Prompt stash">
         <div className="library-card__head">
-          <span className="card-kicker">Prompt stash</span>
-          <span className="card-meta" data-testid="stash-count">{stash.length}</span>
+          <h2 className="card-kicker library-sect__title">Prompt stash</h2>
+          <span className="card-meta library-card__count mono" data-testid="stash-count">{stash.length}</span>
         </div>
         <EntryList rows={stashRows} listName="Stashed prompts" emptyLabel={STASH_EMPTY} selected={stashRow} testId="library-stash"
           onSelect={setStashSelected} onUse={(index) => onUse('stash', index, false)} />
@@ -140,8 +145,8 @@ export function PromptsTab({ query, history, stash, layout, onLayout, onUse }: P
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onKeyDown={onDividerKey} />
       <section className="card library-card" aria-label="Prompt history">
         <div className="library-card__head">
-          <span className="card-kicker">Prompt history</span>
-          <span className="card-meta" data-testid="history-count">{history.length}</span>
+          <h2 className="card-kicker library-sect__title">Prompt history</h2>
+          <span className="card-meta library-card__count mono" data-testid="history-count">{history.length}</span>
         </div>
         <EntryList rows={historyRows} listName="Prompt history" emptyLabel={HISTORY_EMPTY} selected={historyRow} testId="library-history"
           onSelect={setHistorySelected} onUse={(index) => onUse('history', index, false)} />

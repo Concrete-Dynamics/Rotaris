@@ -5,7 +5,7 @@ import { useStore } from 'zustand';
 import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
-import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
+import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, AgentPopOutToggle, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT } from '@rotaris/ui';
 import { pressMcpToggle } from './mcp-toggle.js';
 // Part AO — the prompt roots' reader (REQ-CHAT-160) the composer's binder calls (`bindPromptRootsReader`, in the `@rotaris/ui` import above), and the shape it answers.
 // ADR-0063 — portable skills: the catalog reader (`askUntilDiscovered`, `bindSkillsReader`, `readWhileMounted`, in the `@rotaris/ui` import above), the Settings tab's props and the composer's commands.
@@ -541,6 +541,9 @@ function Overview({ workspace, popOut, layout, onLayout, reducedMotion, onListSe
 function Library({ prompts, layout, onLayout }: { prompts: PromptsApi; layout: PaneLayout | undefined; onLayout: (l: PaneLayout) => void }) {
   // REQ-LIBRARY-105: the query lives above the tabs, so a refresh replaces the lists and never the typed text.
   const [query, setQuery] = useState('');
+  // PD-LIBRARY-006: per-tab snapshots held for exact cross-tab match counts while a query applies.
+  const [countedArtifacts, setCountedArtifacts] = useState<readonly ArtifactRowPayload[] | null>(null);
+  const [countedImprovements, setCountedImprovements] = useState<readonly ImprovementArtifactRecord[] | null>(null);
   // REQ-LIBRARY-131: the open inspectors, per window. `raised` moves when an already-open id is opened again.
   const [open, setOpen] = useState<readonly { id: string; raised: number }[]>([]);
   const read = useCallback(async () => {
@@ -614,15 +617,35 @@ function Library({ prompts, layout, onLayout }: { prompts: PromptsApi; layout: P
     const result = await bridge.command({ kind: 'improvements.rollback', artifactId, force });
     return result.ok ? { ok: true as const, result: result.value as ImprovementRollbackResult } : { ok: false as const, reason: result.detail ?? result.headline };
   }, []);
+  // PD-LIBRARY-006: when a query applies, read the two unloaded lists too so all three tabs report exact match counts,
+  // and re-read whenever a settled library revision arrives (REQ-LIBRARY-105).
+  const hasQuery = query !== '';
+  useEffect(() => {
+    if (!hasQuery) return;
+    let live = true;
+    void read().then((r) => { if (live && r.ok) setCountedArtifacts(r.artifacts); });
+    void readImprovements().then((r) => { if (live && r.ok) setCountedImprovements(r.records); });
+    return () => { live = false; };
+  }, [hasQuery, prompts.revision, read, readImprovements]);
+  const foldedQuery = foldLibraryQuery(query);
+  const tabCounts = useMemo(() => {
+    if (foldedQuery === '' || countedArtifacts === null || countedImprovements === null) return undefined;
+    return {
+      prompts: countPromptMatches(prompts.stash, prompts.history, foldedQuery),
+      artifacts: countedArtifacts.filter((row) => artifactMatches(row, foldedQuery)).length,
+      proposals: countProposalMatches(countedImprovements, foldedQuery),
+    };
+  }, [foldedQuery, prompts.stash, prompts.history, countedArtifacts, countedImprovements]);
   return (<>
     <LibraryView
       query={query}
       onQuery={setQuery}
-      prompts={<PromptsTab query={foldLibraryQuery(query)} revision={prompts.revision} history={prompts.history} stash={prompts.stash} layout={layout} onLayout={onLayout}
+      counts={tabCounts}
+      prompts={<PromptsTab query={foldedQuery} revision={prompts.revision} history={prompts.history} stash={prompts.stash} layout={layout} onLayout={onLayout}
         onUse={(list, index, remove) => { void prompts.take(list, index, remove).then(loadIntoComposer); }} />}
-      artifacts={<ArtifactsTab query={foldLibraryQuery(query)} revision={prompts.revision} onRead={read} onInspect={inspect} />}
-      proposals={<ProposalsTab query={foldLibraryQuery(query)} revision={prompts.revision} focusedProposalId={focusedProposalId} onConsumeFocusedProposal={() => useShellState.getState().takeLibraryProposalId()}
-        onRead={readImprovements} onHistory={readImprovementHistory} onReview={reviewProposal} onEdit={editProposal} onDelete={deleteProposal} onExport={exportImprovements}
+      artifacts={<ArtifactsTab query={foldedQuery} revision={prompts.revision} onRead={read} onInspect={inspect} onLoaded={setCountedArtifacts} />}
+      proposals={<ProposalsTab query={foldedQuery} revision={prompts.revision} focusedProposalId={focusedProposalId} onConsumeFocusedProposal={() => useShellState.getState().takeLibraryProposalId()}
+        onRead={readImprovements} onLoaded={setCountedImprovements} onHistory={readImprovementHistory} onReview={reviewProposal} onEdit={editProposal} onDelete={deleteProposal} onExport={exportImprovements}
         onStart={startImprovement} onRollbackPreview={previewImprovementRollback} onRollback={rollbackImprovement} />}
     />
     {open.map((entry) => (

@@ -162,11 +162,17 @@ export function shellCommands(
       } else if (req.key === 'ui/reduced_motion' || req.key === 'appearance/themeChosen') {
         if (typeof req.value !== 'boolean') return { ok: false, code: 'preference.type', headline: 'Reduce motion requires a boolean value' };
         await preferences.write(req.key, req.value);
-      } else if (req.key === 'interface/agentPopout' || req.key === 'display/showReasoning' || req.key === 'display/autoCollapseTools') {
+      } else if (req.key === 'interface/agentPopout' || req.key === 'interface/terminalPopout' || req.key === 'interface/worktreeCleanupPrompt' || req.key === 'display/showReasoning' || req.key === 'display/autoCollapseTools') {
         // Part AA: REQ-CHAT-167's `display/showReasoning` and REQ-CHAT-067's `display/autoCollapseTools`, both booleans and both off by default.
+        // PD-SHELL-021: the Interface toggles of REQ-CONFIG-400 reached from Settings › Appearance — the agent pop-out
+        // (REQ-SHELL-073), the terminal auto-open (REQ-SHELL-109; the same ONE key the terminal window's own control writes
+        // through `window.terminalAutoOpen`, REQ-CONFIG-405) and the post-merge worktree prompt (REQ-GIT-135/153, default on).
         if (typeof req.value !== 'boolean') return { ok: false, code: 'preference.type', headline: 'This display preference requires a boolean value' };
         await preferences.write(req.key, req.value);
-        if (req.key !== 'interface/agentPopout') announceDisplayPreference(req.key, req.value);
+        // The three `display/` keys ride REQ-CHAT-167's announcement so every open window follows a change made in one of
+        // them; the `interface/` toggles are read where they act (a persona window's pop-out, main's frame observer), so
+        // none of them is announced and `displayPreferencePatch` keeps refusing a payload that names one.
+        if (req.key === 'display/showReasoning' || req.key === 'display/autoCollapseTools') announceDisplayPreference(req.key, req.value);
       } else if (req.key === 'display/groupToolCalls') {
         // REQ-CHAT-067 (Part Z): the tool-grouping switch, default on.
         if (typeof req.value !== 'boolean') return { ok: false, code: 'preference.type', headline: 'Tool grouping requires a boolean value' };

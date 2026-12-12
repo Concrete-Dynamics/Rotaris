@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Erscheinungsbild — Rastersicht</title>
+<link rel="stylesheet" href="appearance.css">
+</head>
+<body>
+<div class="win">
+  <header class="titlebar">
+    <span class="wordmark">Rotaris</span>
+    <span class="win-workspace"><i class="i i-workspace" aria-hidden="true"></i>Rotaris-crw <span class="mono">main</span></span>
+    <div class="win-controls">
+      <button type="button" aria-label="Minimieren"><i class="i i-min" aria-hidden="true"></i></button>
+      <button type="button" aria-label="Maximieren"><i class="i i-max" aria-hidden="true"></i></button>
+      <button type="button" aria-label="Schließen"><i class="i i-close" aria-hidden="true"></i></button>
+    </div>
+  </header>
+  <div class="win-body">
+    <nav class="sidebar" aria-label="Ansichten">
+      <a class="nav-item" href="#"><i class="i i-workspace" aria-hidden="true"></i>Arbeitsfläche</a>
+      <a class="nav-item" href="#"><i class="i i-overview" aria-hidden="true"></i>Überblick</a>
+      <span class="nav-group">Projekt</span>
+      <a class="nav-item" href="#"><i class="i i-requirements" aria-hidden="true"></i>Anforderungen</a>
+      <a class="nav-item" href="#"><i class="i i-git" aria-hidden="true"></i>Git</a>
+      <a class="nav-item" href="#"><i class="i i-library" aria-hidden="true"></i>Bibliothek</a>
+      <div class="nav-sessions">
+        <span class="nav-group">Sitzungen</span>
+        <div class="session-row is-followed"><span class="dot dot-run"></span>Erscheinungsbild prüfen<span class="when">läuft</span></div>
+        <div class="session-row"><span class="dot dot-wait"></span>Settings-Raster<span class="when">wartet</span></div>
+        <div class="session-row"><span class="dot dot-done"></span>Transkript-Zeilen<span class="when">fertig</span></div>
+        <div class="session-row"><span class="dot dot-fail"></span>Providers-Karte<span class="when">Fehler</span></div>
+      </div>
+      <a class="nav-item is-active" href="#" aria-current="page"><i class="i i-settings" aria-hidden="true"></i>Einstellungen</a>
+    </nav>
+    <main class="content">
+      <div class="page-head">
+        <h2 class="page-title">Erscheinungsbild</h2>
+        <div class="savebar" role="group" aria-label="Speicherleiste">
+          <span class="state">Nicht gespeichert: 1 Wert weicht ab</span>
+          <button type="button" class="btn btn-secondary btn-compact">Verwerfen</button>
+          <button type="button" class="btn btn-primary btn-compact">Speichern</button>
+        </div>
+      </div>
+
+      <section class="section">
+        <h3 class="section-head">Themes <span class="count">4 registriert · Kontrastachse 0–21:1</span>
+          <button type="button" class="info" aria-label="Erklärung zu Themes"><i class="i i-info" aria-hidden="true"></i></button>
+        </h3>
+        <div class="plates" role="radiogroup" aria-label="Theme">
+        <div class="plate t-dim is-active">
+          <div class="plate-head">
+            <label class="plate-pick">
+              <input type="radio" name="theme" value="rotaris-dim" checked aria-label="Rotaris Dim">
+              <span class="name">Rotaris Dim</span>
+              <span class="mode">dunkel</span>
+            </label>
+            <span class="tick" aria-hidden="true"><i class="i i-check"></i></span>
+            <button type="button" class="info" aria-label="Erklärung zu Rotaris Dim"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="mini" aria-hidden="true">
+            <div class="mini-bar"><span></span><span></span><span></span></div>
+            <div class="mini-body"><span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="chip"></span></div>
+          </div>
+          <div class="ladder">
+            <div class="ladder-row" title="--rt-chrome oklch(18% 0.006 275)"><span>Seitenleiste</span><span class="ladder-bar"><i style="--v:18%"></i></span><span>18%</span></div>
+            <div class="ladder-row" title="--rt-bg oklch(21% 0.006 275)"><span>Grund</span><span class="ladder-bar"><i style="--v:21%"></i></span><span>21%</span></div>
+            <div class="ladder-row" title="--rt-surface oklch(24.5% 0.007 275)"><span>Fläche</span><span class="ladder-bar"><i style="--v:24.5%"></i></span><span>24.5%</span></div>
+            <div class="ladder-row" title="--rt-surface-2 oklch(28% 0.008 275)"><span>Angehoben</span><span class="ladder-bar"><i style="--v:28%"></i></span><span>28%</span></div>
+          </div>
+          <div class="figures">
+            <div class="figure" title="--rt-text auf --rt-bg, gemessen 14.86:1"><span>Text / Grund</span><span class="fig-bar"><i style="--v:70.8%"></i></span><span class="num">14.86</span></div>
+            <div class="figure" title="--rt-text-secondary auf --rt-surface, gemessen 8.69:1"><span>Sekundär / Fläche</span><span class="fig-bar"><i style="--v:41.4%"></i></span><span class="num">8.69</span></div>
+            <div class="figure" title="--rt-text-tertiary auf --rt-bg, gemessen 6.15:1"><span>Tertiär / Grund</span><span class="fig-bar"><i style="--v:29.3%"></i></span><span class="num">6.15</span></div>
+          </div>
+        </div>
+        <div class="plate t-nocturne">
+          <div class="plate-head">
+            <label class="plate-pick">
+              <input type="radio" name="theme" value="nocturne" aria-label="Nocturne">
+              <span class="name">Nocturne</span>
+              <span class="mode">dunkel</span>
+            </label>
+            
+            <button type="button" class="info" aria-label="Erklärung zu Nocturne"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="mini" aria-hidden="true">
+            <div class="mini-bar"><span></span><span></span><span></span></div>
+            <div class="mini-body"><span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="chip"></span></div>
+          </div>
+          <div class="ladder">
+            <div class="ladder-row" title="--rt-chrome oklch(11% 0.005 275)"><span>Seitenleiste</span><span class="ladder-bar"><i style="--v:11%"></i></span><span>11%</span></div>
+            <div class="ladder-row" title="--rt-bg oklch(14% 0.006 275)"><span>Grund</span><span class="ladder-bar"><i style="--v:14%"></i></span><span>14%</span></div>
+            <div class="ladder-row" title="--rt-surface oklch(17.5% 0.007 275)"><span>Fläche</span><span class="ladder-bar"><i style="--v:17.5%"></i></span><span>17.5%</span></div>
+            <div class="ladder-row" title="--rt-surface-2 oklch(21.5% 0.008 275)"><span>Angehoben</span><span class="ladder-bar"><i style="--v:21.5%"></i></span><span>21.5%</span></div>
+          </div>
+          <div class="figures">
+            <div class="figure" title="--rt-text auf --rt-bg, gemessen 16.69:1"><span>Text / Grund</span><span class="fig-bar"><i style="--v:79.5%"></i></span><span class="num">16.69</span></div>
+            <div class="figure" title="--rt-text-secondary auf --rt-surface, gemessen 11.23:1"><span>Sekundär / Fläche</span><span class="fig-bar"><i style="--v:53.5%"></i></span><span class="num">11.23</span></div>
+            <div class="figure" title="--rt-text-tertiary auf --rt-bg, gemessen 6.91:1"><span>Tertiär / Grund</span><span class="fig-bar"><i style="--v:32.9%"></i></span><span class="num">6.91</span></div>
+          </div>
+        </div>
+        <div class="plate t-hc">
+          <div class="plate-head">
+            <label class="plate-pick">
+              <input type="radio" name="theme" value="high-contrast" aria-label="High Contrast">
+              <span class="name">High Contrast</span>
+              <span class="mode">dunkel</span>
+            </label>
+            
+            <button type="button" class="info" aria-label="Erklärung zu High Contrast"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="mini" aria-hidden="true">
+            <div class="mini-bar"><span></span><span></span><span></span></div>
+            <div class="mini-body"><span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="chip"></span></div>
+          </div>
+          <div class="ladder">
+            <div class="ladder-row" title="--rt-chrome oklch(5% 0 0)"><span>Seitenleiste</span><span class="ladder-bar"><i style="--v:5%"></i></span><span>5%</span></div>
+            <div class="ladder-row" title="--rt-bg oklch(8% 0 0)"><span>Grund</span><span class="ladder-bar"><i style="--v:8%"></i></span><span>8%</span></div>
+            <div class="ladder-row" title="--rt-surface oklch(12% 0 0)"><span>Fläche</span><span class="ladder-bar"><i style="--v:12%"></i></span><span>12%</span></div>
+            <div class="ladder-row" title="--rt-surface-2 oklch(17% 0 0)"><span>Angehoben</span><span class="ladder-bar"><i style="--v:17%"></i></span><span>17%</span></div>
+          </div>
+          <div class="figures">
+            <div class="figure" title="--rt-text auf --rt-bg, gemessen 20.2:1"><span>Text / Grund</span><span class="fig-bar"><i style="--v:96.2%"></i></span><span class="num">20.2</span></div>
+            <div class="figure" title="--rt-text-secondary auf --rt-surface, gemessen 16.02:1"><span>Sekundär / Fläche</span><span class="fig-bar"><i style="--v:76.3%"></i></span><span class="num">16.02</span></div>
+            <div class="figure" title="--rt-text-tertiary auf --rt-bg, gemessen 11.91:1"><span>Tertiär / Grund</span><span class="fig-bar"><i style="--v:56.7%"></i></span><span class="num">11.91</span></div>
+          </div>
+        </div>
+        <div class="plate t-dusk">
+          <div class="plate-head">
+            <label class="plate-pick">
+              <input type="radio" name="theme" value="dusk-light" aria-label="Dusk Light">
+              <span class="name">Dusk Light</span>
+              <span class="mode">hell</span>
+            </label>
+            
+            <button type="button" class="info" aria-label="Erklärung zu Dusk Light"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="mini" aria-hidden="true">
+            <div class="mini-bar"><span></span><span></span><span></span></div>
+            <div class="mini-body"><span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="chip"></span></div>
+          </div>
+          <div class="ladder">
+            <div class="ladder-row" title="--rt-chrome oklch(85% 0.011 275)"><span>Seitenleiste</span><span class="ladder-bar"><i style="--v:85%"></i></span><span>85%</span></div>
+            <div class="ladder-row" title="--rt-bg oklch(91% 0.008 275)"><span>Grund</span><span class="ladder-bar"><i style="--v:91%"></i></span><span>91%</span></div>
+            <div class="ladder-row" title="--rt-surface oklch(95.5% 0.006 275)"><span>Fläche</span><span class="ladder-bar"><i style="--v:95.5%"></i></span><span>95.5%</span></div>
+            <div class="ladder-row" title="--rt-surface-2 oklch(97.5% 0.005 275)"><span>Angehoben</span><span class="ladder-bar"><i style="--v:97.5%"></i></span><span>97.5%</span></div>
+          </div>
+          <div class="figures">
+            <div class="figure" title="--rt-text auf --rt-bg, gemessen 13.56:1"><span>Text / Grund</span><span class="fig-bar"><i style="--v:64.6%"></i></span><span class="num">13.56</span></div>
+            <div class="figure" title="--rt-text-secondary auf --rt-surface, gemessen 10.32:1"><span>Sekundär / Fläche</span><span class="fig-bar"><i style="--v:49.1%"></i></span><span class="num">10.32</span></div>
+            <div class="figure" title="--rt-text-tertiary auf --rt-bg, gemessen 6.76:1"><span>Tertiär / Grund</span><span class="fig-bar"><i style="--v:32.2%"></i></span><span class="num">6.76</span></div>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h3 class="section-head">Werte <span class="count">12 Einstellungen</span>
+          <button type="button" class="info" aria-label="Erklärung zu den Werten"><i class="i i-info" aria-hidden="true"></i></button>
+        </h3>
+        <div class="raster">
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Bewegung reduzieren</span><button type="button" class="info" aria-label="Erklärung zu Bewegung reduzieren"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Bewegung reduzieren"></button></div>
+            <div class="cell-value">geerbt vom System</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Agent-Details in eigenem Fenster</span><button type="button" class="info" aria-label="Erklärung zu Agent-Details in eigenem Fenster"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Agent-Details in eigenem Fenster"></button></div>
+            <div class="cell-value">sofort</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Terminalfenster beim Befehlsstart</span><button type="button" class="info" aria-label="Erklärung zu Terminalfenster beim Befehlsstart"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Terminalfenster beim Befehlsstart"></button></div>
+            <div class="cell-value">sofort</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Nach dem Merge nach Worktrees fragen</span><button type="button" class="info" aria-label="Erklärung zu Nach dem Merge nach Worktrees fragen"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Nach dem Merge nach Worktrees fragen"></button></div>
+            <div class="cell-value">sofort</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Panelgrößen zurücksetzen</span><button type="button" class="info" aria-label="Erklärung zu Panelgrößen zurücksetzen"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="btn btn-secondary btn-compact">Zurücksetzen</button></div>
+            <div class="cell-value">sofort, ohne Rückfrage</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Ältere Tool-Ausgaben einklappen</span><button type="button" class="info" aria-label="Erklärung zu Ältere Tool-Ausgaben einklappen"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Ältere Tool-Ausgaben einklappen"></button></div>
+            <div class="cell-value">sofort</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Aufeinanderfolgende Tool-Aufrufe gruppieren</span><button type="button" class="info" aria-label="Erklärung zu Aufeinanderfolgende Tool-Aufrufe gruppieren"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Aufeinanderfolgende Tool-Aufrufe gruppieren"></button></div>
+            <div class="cell-value">sofort</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Reasoning-Körper zeigen</span><button type="button" class="info" aria-label="Erklärung zu Reasoning-Körper zeigen"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Reasoning-Körper zeigen"></button></div>
+            <div class="cell-value">sofort</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Tool-Ergebnisse zeigen</span><button type="button" class="info" aria-label="Erklärung zu Tool-Ergebnisse zeigen"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Tool-Ergebnisse zeigen"></button></div>
+            <div class="cell-value">mit Speichern</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Ergebniszeilen</span><button type="button" class="info" aria-label="Erklärung zu Ergebniszeilen"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><select class="input select" aria-label="Ergebniszeilen"><option>1 Zeile</option><option>2 Zeilen</option><option>5 Zeilen</option><option>10 Zeilen</option><option selected>20 Zeilen</option><option>50 Zeilen</option><option>Unbegrenzt</option></select></div>
+            <div class="cell-value">20 Zeilen · Datei 10</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Tool-Eingaben zeigen</span><button type="button" class="info" aria-label="Erklärung zu Tool-Eingaben zeigen"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Tool-Eingaben zeigen"></button></div>
+            <div class="cell-value">mit Speichern</div>
+          </div>
+          <div class="cell">
+            <div class="cell-head"><span class="cell-label">Eingabezeilen</span><button type="button" class="info" aria-label="Erklärung zu Eingabezeilen"><i class="i i-info" aria-hidden="true"></i></button></div>
+            <div class="control"><select class="input select" aria-label="Eingabezeilen"><option>1 Zeile</option><option selected>2 Zeilen</option><option>5 Zeilen</option><option>10 Zeilen</option><option>20 Zeilen</option><option>50 Zeilen</option><option>Unbegrenzt</option></select></div>
+            <div class="cell-value">2 Zeilen</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <footer class="statusbar">
+    <span class="item"><span class="dot dot-done"></span>Rotaris-crw</span>
+    <span class="item mono">main</span>
+    <span class="item"><span class="dot dot-run"></span>1 Sitzung läuft</span>
+    <span class="item grow mono">0.1.0rc13</span>
+  </footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Erscheinungsbild — Listensicht</title>
+<link rel="stylesheet" href="appearance.css">
+</head>
+<body>
+<div class="win">
+  <header class="titlebar">
+    <span class="wordmark">Rotaris</span>
+    <span class="win-workspace"><i class="i i-workspace" aria-hidden="true"></i>Rotaris-crw <span class="mono">main</span></span>
+    <div class="win-controls">
+      <button type="button" aria-label="Minimieren"><i class="i i-min" aria-hidden="true"></i></button>
+      <button type="button" aria-label="Maximieren"><i class="i i-max" aria-hidden="true"></i></button>
+      <button type="button" aria-label="Schließen"><i class="i i-close" aria-hidden="true"></i></button>
+    </div>
+  </header>
+  <div class="win-body">
+    <nav class="sidebar" aria-label="Ansichten">
+      <a class="nav-item" href="#"><i class="i i-workspace" aria-hidden="true"></i>Arbeitsfläche</a>
+      <a class="nav-item" href="#"><i class="i i-overview" aria-hidden="true"></i>Überblick</a>
+      <span class="nav-group">Projekt</span>
+      <a class="nav-item" href="#"><i class="i i-requirements" aria-hidden="true"></i>Anforderungen</a>
+      <a class="nav-item" href="#"><i class="i i-git" aria-hidden="true"></i>Git</a>
+      <a class="nav-item" href="#"><i class="i i-library" aria-hidden="true"></i>Bibliothek</a>
+      <div class="nav-sessions">
+        <span class="nav-group">Sitzungen</span>
+        <div class="session-row is-followed"><span class="dot dot-run"></span>Erscheinungsbild prüfen<span class="when">läuft</span></div>
+        <div class="session-row"><span class="dot dot-wait"></span>Settings-Raster<span class="when">wartet</span></div>
+        <div class="session-row"><span class="dot dot-done"></span>Transkript-Zeilen<span class="when">fertig</span></div>
+        <div class="session-row"><span class="dot dot-fail"></span>Providers-Karte<span class="when">Fehler</span></div>
+      </div>
+      <a class="nav-item is-active" href="#" aria-current="page"><i class="i i-settings" aria-hidden="true"></i>Einstellungen</a>
+    </nav>
+    <main class="content">
+      <div class="page-head">
+        <h2 class="page-title">Erscheinungsbild</h2>
+        <div class="savebar" role="group" aria-label="Speicherleiste">
+          <span class="state">Nicht gespeichert: 1 Wert weicht ab</span>
+          <button type="button" class="btn btn-secondary btn-compact">Verwerfen</button>
+          <button type="button" class="btn btn-primary btn-compact">Speichern</button>
+        </div>
+      </div>
+
+      <div class="list">
+        <section class="section">
+          <h3 class="section-head">Darstellung <span class="count">gilt für jedes Fenster</span></h3>
+          <div class="row">
+            <span class="row-label">Theme</span>
+            <div class="control"><select class="input select" aria-label="Theme"><option selected>Rotaris Dim</option><option>Nocturne</option><option>High Contrast</option><option>Dusk Light</option></select></div>
+            <span class="value">Rotaris Dim</span>
+            <span class="geltung">sofort</span>
+            <button type="button" class="info" aria-label="Erklärung zu Theme"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row fact">
+            <span class="row-label">Kontrast Text / Grund</span>
+            <span class="value">14.86 : 1</span>
+            <span class="geltung">gemessen</span>
+            <button type="button" class="info" aria-label="Erklärung zu Kontrast Text / Grund"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3 class="section-head">Bewegung</h3>
+          <div class="row">
+            <span class="row-label">Bewegung reduzieren</span>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Bewegung reduzieren"></button></div>
+            <span class="value"></span>
+            <span class="geltung">geerbt</span>
+            <button type="button" class="info" aria-label="Erklärung zu Bewegung reduzieren"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3 class="section-head">Fenster und Eingaben</h3>
+          <div class="row">
+            <span class="row-label">Agent-Details in eigenem Fenster</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Agent-Details in eigenem Fenster"></button></div>
+            <span class="value"></span>
+            <span class="geltung">sofort</span>
+            <button type="button" class="info" aria-label="Erklärung zu Agent-Details in eigenem Fenster"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Terminalfenster beim Befehlsstart</span>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Terminalfenster beim Befehlsstart"></button></div>
+            <span class="value"></span>
+            <span class="geltung">sofort</span>
+            <button type="button" class="info" aria-label="Erklärung zu Terminalfenster beim Befehlsstart"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Nach dem Merge nach Worktrees fragen</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Nach dem Merge nach Worktrees fragen"></button></div>
+            <span class="value"></span>
+            <span class="geltung">sofort</span>
+            <button type="button" class="info" aria-label="Erklärung zu Nach dem Merge nach Worktrees fragen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Panelgrößen zurücksetzen</span>
+            <div class="control"><button type="button" class="btn btn-secondary btn-compact">Zurücksetzen</button></div>
+            <span class="value"></span>
+            <span class="geltung">sofort</span>
+            <button type="button" class="info" aria-label="Erklärung zu Panelgrößen zurücksetzen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3 class="section-head">Transkript-Zeilen <span class="count">4 Zeilenarten</span></h3>
+          <div class="row">
+            <span class="row-label">Ältere Tool-Ausgaben einklappen</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Ältere Tool-Ausgaben einklappen"></button></div>
+            <span class="value"></span>
+            <span class="geltung">sofort</span>
+            <button type="button" class="info" aria-label="Erklärung zu Ältere Tool-Ausgaben einklappen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Aufeinanderfolgende Tool-Aufrufe gruppieren</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Aufeinanderfolgende Tool-Aufrufe gruppieren"></button></div>
+            <span class="value"></span>
+            <span class="geltung">sofort</span>
+            <button type="button" class="info" aria-label="Erklärung zu Aufeinanderfolgende Tool-Aufrufe gruppieren"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Reasoning-Körper zeigen</span>
+            <div class="control"><button type="button" class="toggle" role="switch" aria-checked="false" aria-label="Reasoning-Körper zeigen"></button></div>
+            <span class="value"></span>
+            <span class="geltung">sofort</span>
+            <button type="button" class="info" aria-label="Erklärung zu Reasoning-Körper zeigen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Tool-Ergebnisse zeigen</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Tool-Ergebnisse zeigen"></button></div>
+            <span class="value"></span>
+            <span class="geltung">Speichern</span>
+            <button type="button" class="info" aria-label="Erklärung zu Tool-Ergebnisse zeigen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Ergebniszeilen</span>
+            <div class="control"><select class="input select" aria-label="Ergebniszeilen"><option>1 Zeile</option><option>2 Zeilen</option><option>5 Zeilen</option><option>10 Zeilen</option><option>20 Zeilen</option><option>50 Zeilen</option><option>Unbegrenzt</option><option selected>25 Zeilen (aus der Datei)</option></select></div>
+            <span class="value">25 Zeilen</span>
+            <span class="geltung"><span class="pill">aus der Datei</span></span>
+            <button type="button" class="info" aria-label="Erklärung zu Ergebniszeilen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Tool-Eingaben zeigen</span>
+            <div class="control"><button type="button" class="toggle is-on" role="switch" aria-checked="true" aria-label="Tool-Eingaben zeigen"></button></div>
+            <span class="value"></span>
+            <span class="geltung">Speichern</span>
+            <button type="button" class="info" aria-label="Erklärung zu Tool-Eingaben zeigen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+          <div class="row">
+            <span class="row-label">Eingabezeilen</span>
+            <div class="control"><select class="input select" aria-label="Eingabezeilen"><option>1 Zeile</option><option selected>2 Zeilen</option><option>5 Zeilen</option><option>10 Zeilen</option><option>20 Zeilen</option><option>50 Zeilen</option><option>Unbegrenzt</option></select></div>
+            <span class="value">2 Zeilen</span>
+            <span class="geltung">Speichern</span>
+            <button type="button" class="info" aria-label="Erklärung zu Eingabezeilen"><i class="i i-info" aria-hidden="true"></i></button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <footer class="statusbar">
+    <span class="item"><span class="dot dot-done"></span>Rotaris-crw</span>
+    <span class="item mono">main</span>
+    <span class="item"><span class="dot dot-run"></span>1 Sitzung läuft</span>
+    <span class="item grow mono">0.1.0rc13</span>
+  </footer>
+</div>
+</body>
+</html>

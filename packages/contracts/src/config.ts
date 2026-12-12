@@ -3,6 +3,7 @@ import { jsonBounded, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
 import { SKILL_INVOCATION_MODE_NAMES, SKILL_LOAD_MODE_NAMES } from './skills.js'; // ADR-0063
 import { MoneyLeversSchema, MONEY_STOPS } from './money-slider.js'; // PD-ORCH-021
 import { DELEGATION_STRATEGY_NAMES } from './delegation.js';
+import { PERMISSION_PRESETS } from './tools.js';
 export * from './delegation.js';
 
 /**
@@ -126,6 +127,18 @@ export const RoleViewSchema = z.object({
    * stands in on an agent surface where no resolved set is known.
    */
   declaredTools: z.array(z.string()),
+  /** PD-CONFIG-015: per-role permission posture read back for Settings › Permissions. */
+  permissionMode: z.enum(PERMISSION_PRESETS).nullable(),
+  permissionModeOrigin: z.enum(CONFIG_ORIGINS),
+  /** REQ-CONFIG-109 / PD-CONFIG-015: unrecognised value that fell back to `restricted` on load, or null. */
+  permissionModeFallback: z.string().nullable(),
+  readOnly: z.boolean(),
+  readOnlyOrigin: z.enum(CONFIG_ORIGINS),
+  canPublishArtifacts: z.boolean(),
+  canPublishArtifactsOrigin: z.enum(CONFIG_ORIGINS),
+  toolRestrictions: z.record(z.string(), z.array(z.string())).nullable(),
+  toolRestrictionsOrigin: z.enum(CONFIG_ORIGINS),
+  purpose: z.string().nullable(),
 });
 /** The runtime keys the screen edits (REQ-CONFIG-256's set plus the diagnostics toggle), resolved. */
 export const RuntimeViewSchema = z.object({
@@ -136,6 +149,8 @@ export const RuntimeViewSchema = z.object({
   max_iterations: z.number().int(),
   allow_outside_workspace: z.boolean(),
   permission_mode: z.string(),
+  /** REQ-TOOLS-046 / PD-CONFIG-015: unrecognised `runtime.permission_mode` value that fell back to `restricted` on load, or null. */
+  permissionModeFallback: z.string().nullable().optional(),
   improvement_collector_enabled: z.boolean(),
   improvement_collector_timeout: z.number().int().min(1),
   /** PD-LIBRARY-002: the retrospective's own bound, defaulting to 120 seconds. */
@@ -379,6 +394,13 @@ export const RoleFieldEditsSchema = z.object({
   unsetModel: z.boolean().optional(),
   thinking: z.enum(ROLE_REASONING_NAMES).nullable().optional(),
   unsetThinking: z.boolean().optional(),
+  /** PD-CONFIG-015: per-role permission edits committed by Save (`null` clears a lower-layer pin; `unset*` removes the key). */
+  permissionMode: z.enum(PERMISSION_PRESETS).nullable().optional(),
+  unsetPermissionMode: z.boolean().optional(),
+  readOnly: z.boolean().optional(),
+  unsetReadOnly: z.boolean().optional(),
+  canPublishArtifacts: z.boolean().optional(),
+  unsetCanPublishArtifacts: z.boolean().optional(),
 }).strict();
 export type RoleFieldEditsPayload = z.infer<typeof RoleFieldEditsSchema>;
 /**

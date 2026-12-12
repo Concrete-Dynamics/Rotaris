@@ -10,7 +10,7 @@ const snapshot: ConfigSnapshot = {
     { slot: 'small_model', value: 'gpt-4o-mini', origin: 'workspace', thinking: 'auto' },
   ],
   models: ['gpt-4o', 'gpt-4o-mini'], imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'medium', 'high', 'max'], 'gpt-4o-mini': ['low', 'medium', 'high', 'max'] },
-  roles: [{ role: 'tester', rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model', rawThinking: null, thinkingOrigin: 'default', tier: 'medium_model', tools: ['read_file'], declaredTools: ['read_file'] }],
+  roles: [{ role: 'tester', rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model', rawThinking: null, thinkingOrigin: 'default', tier: 'medium_model', tools: ['read_file'], declaredTools: ['read_file'], permissionMode: null, permissionModeOrigin: 'default', permissionModeFallback: null, readOnly: false, readOnlyOrigin: 'default', canPublishArtifacts: false, canPublishArtifactsOrigin: 'default', toolRestrictions: null, toolRestrictionsOrigin: 'default', purpose: null }],
   runtime: { max_depth: 3, max_active_children: 6, child_timeout: 1200, max_iterations: 20, allow_outside_workspace: false, permission_mode: 'ask', improvement_collector_enabled: true, improvement_collector_timeout: 60, retrospective_timeout: 120, keep_going: false, run_start_mode: 'auto', memory_diagnostics_enabled: false, sandbox_mode: 'off', sandbox_writable_roots: [], sandbox_allow_network: false, network_egress_policy: 'ask', network_allowed_hosts: [], network_denied_hosts: [] },
   rawRuntime: { workspace: { max_depth: 3 }, global: null },
   circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, escalation: 'pause', model: 'small_model' }, advisor: { enabled: true, max_uses: 3 }, compressorThresholdPercentage: 60, display: { show_tool_results: true, show_tool_inputs: true, tool_result_lines: 10, tool_input_lines: 2 },
@@ -337,4 +337,80 @@ describe('OQ-457 — the dictation keys on the screen', () => {
     expect(moved.circuitBreakerReview).toMatchObject({ review_mode: 'periodic', review_interval_tool_calls: 5, escalation: 'abort' });
   });
 
+});
+
+
+describe('PD-CONFIG-015 — per-role permission posture in the pending state', () => {
+  it('is equality-guarded, clears dirty when toggled back, and saves sparsely into workspace roles (REQ-CONFIG-053, REQ-CONFIG-256)', () => {
+    const saved = pendingFrom(snapshot);
+    expect(applyChange(saved, { kind: 'rolePermission', role: 'tester', permissionMode: null })).toBe(saved);
+    expect(applyChange(saved, { kind: 'rolePermission', role: 'tester', readOnly: false })).toBe(saved);
+
+    let pending = applyChange(saved, { kind: 'rolePermission', role: 'tester', permissionMode: 'restricted', readOnly: true, canPublishArtifacts: true });
+    expect(isDirty(saved, pending)).toBe(true);
+    expect(savePayload(saved, pending).roles).toEqual({
+      tester: { workspace: { permissionMode: 'restricted', readOnly: true, canPublishArtifacts: true } },
+    });
+
+    pending = applyChange(pending, { kind: 'rolePermission', role: 'tester', permissionMode: null, readOnly: false, canPublishArtifacts: false });
+    expect(isDirty(saved, pending)).toBe(false);
+    expect(savePayload(saved, pending).roles).toBeUndefined();
+  });
+
+  it('clears a workspace override with unset* and clears a global override/fallback with explicit null/false (REQ-CONFIG-053)', () => {
+    const wsRole = { ...snapshot.roles[0]!, permissionMode: 'autonomous' as const, permissionModeOrigin: 'workspace' as const, readOnly: true, readOnlyOrigin: 'workspace' as const };
+    const wsSaved = pendingFrom({ ...snapshot, roles: [wsRole] });
+    const wsCleared = applyChange(wsSaved, { kind: 'rolePermission', role: 'tester', permissionMode: null, readOnly: false });
+    expect(savePayload(wsSaved, wsCleared).roles).toEqual({
+      tester: { workspace: { unsetPermissionMode: true, unsetReadOnly: true } },
+    });
+
+    const globalFallback = { ...snapshot.roles[0]!, permissionMode: 'restricted' as const, permissionModeOrigin: 'global' as const, permissionModeFallback: 'turbo', readOnly: true, readOnlyOrigin: 'global' as const };
+    const gSaved = pendingFrom({ ...snapshot, roles: [globalFallback] });
+    const gReset = applyChange(gSaved, { kind: 'rolePermission', role: 'tester', clearFallback: true, readOnly: false });
+    expect(gReset.rolePermissions['tester']?.permissionModeFallback).toBeNull();
+    expect(savePayload(gSaved, gReset).roles).toEqual({
+      tester: { workspace: { permissionMode: null, readOnly: false } },
+    });
+
+    // Confirming `restricted` explicitly over a fallback marks dirty and writes `restricted`.
+    const gConfirmed = applyChange(gSaved, { kind: 'rolePermission', role: 'tester', permissionMode: 'restricted' });
+    expect(isDirty(gSaved, gConfirmed)).toBe(true);
+    expect(savePayload(gSaved, gConfirmed).roles).toEqual({
+      tester: { workspace: { permissionMode: 'restricted' } },
+    });
+  });
+
+  it('merges role permission edits with PersonasSettings role edits on the same role and rebases per field', () => {
+    const saved = pendingFrom(snapshot);
+    let pending = applyChange(saved, { kind: 'role', role: 'tester', scope: 'workspace', model: 'large_model' });
+    pending = applyChange(pending, { kind: 'rolePermission', role: 'tester', permissionMode: 'ask', readOnly: true });
+    expect(savePayload(saved, pending).roles).toEqual({
+      tester: { workspace: { model: 'large_model', permissionMode: 'ask', readOnly: true } },
+    });
+
+    const fresh = pendingFrom({
+      ...snapshot,
+      roles: [{ ...snapshot.roles[0]!, canPublishArtifacts: true, canPublishArtifactsOrigin: 'workspace' }],
+    });
+    const rebased = rebasePending(saved, pending, fresh);
+    expect(rebased.rolePermissions['tester']).toMatchObject({
+      permissionMode: 'ask',
+      readOnly: true,
+      canPublishArtifacts: true,
+    });
+  });
+
+  it('clears runtime permission_mode fallback when choosing any preset, including confirming restricted', () => {
+    const fallbackSnap: ConfigSnapshot = {
+      ...snapshot,
+      runtime: { ...snapshot.runtime, permission_mode: 'restricted', permissionModeFallback: 'yolo' },
+    };
+    const saved = pendingFrom(fallbackSnap);
+    expect(saved.runtimePermissionModeFallback).toBe('yolo');
+    const confirmed = applyChange(saved, { kind: 'runtime', key: 'permission_mode', value: 'restricted' });
+    expect(confirmed.runtimePermissionModeFallback).toBeNull();
+    expect(isDirty(saved, confirmed)).toBe(true);
+    expect(savePayload(saved, confirmed).runtime).toEqual({ permission_mode: 'restricted' });
+  });
 });

@@ -1,4 +1,4 @@
-import { dictationFieldProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type ConfigSnapshot, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type ReasoningLevelName, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload } from '@rotaris/contracts';
+import { dictationFieldProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type ConfigSnapshot, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload } from '@rotaris/contracts';
 
 /**
  * REQ-CONFIG-332 / REQ-CONFIG-093 / REQ-CONFIG-254: what a reasoning-strength control shows and does, derived from the
@@ -184,6 +184,21 @@ export interface PendingSettings {
    * `a-roles-pending-edits-at-two-scopes-save-at-the-last-scope-only.md`).
    */
   readonly roles: Readonly<Record<string, PendingRoleEdit>>;
+  /** PD-CONFIG-015: unresolved unrecognised `runtime.permission_mode` value that fell back to `restricted` on load, or null. */
+  readonly runtimePermissionModeFallback: string | null;
+  /** PD-CONFIG-015: per-role permission posture (`permission_mode`, `read_only`, `can_publish_artifacts`), deferred to Save. */
+  readonly rolePermissions: Readonly<Record<string, PendingRolePermissions>>;
+}
+
+/** PD-CONFIG-015: one role's pending permission posture (saved sparsely into workspace `agents.yaml` on Save). */
+export interface PendingRolePermissions {
+  readonly permissionMode: PermissionPreset | null;
+  readonly permissionModeFallback: string | null;
+  readonly permissionModeOrigin: ConfigSnapshot['roles'][number]['permissionModeOrigin'];
+  readonly readOnly: boolean;
+  readonly readOnlyOrigin: ConfigSnapshot['roles'][number]['readOnlyOrigin'];
+  readonly canPublishArtifacts: boolean;
+  readonly canPublishArtifactsOrigin: ConfigSnapshot['roles'][number]['canPublishArtifactsOrigin'];
 }
 
 /** One role's pending edits at one scope: the model's and the reasoning's, each a value or an unset. */
@@ -232,6 +247,16 @@ export function pendingFrom(snapshot: ConfigSnapshot): PendingSettings {
     instructions: { overrides: { ...snapshot.instructionsPolicy.overrides } },
     dictation: { ...snapshot.dictation },
     roles: {},
+    runtimePermissionModeFallback: snapshot.runtime.permissionModeFallback ?? null,
+    rolePermissions: Object.fromEntries(snapshot.roles.map((r) => [r.role, {
+      permissionMode: r.permissionMode,
+      permissionModeFallback: r.permissionModeFallback,
+      permissionModeOrigin: r.permissionModeOrigin,
+      readOnly: r.readOnly,
+      readOnlyOrigin: r.readOnlyOrigin,
+      canPublishArtifacts: r.canPublishArtifacts,
+      canPublishArtifactsOrigin: r.canPublishArtifactsOrigin,
+    }])),
   };
 }
 
@@ -339,6 +364,23 @@ export function rebasePending(previousSaved: PendingSettings, pending: PendingSe
     delegationStrategy: pending.delegationStrategy !== previousSaved.delegationStrategy ? pending.delegationStrategy : fresh.delegationStrategy,
     moneySlider: pending.moneySlider !== previousSaved.moneySlider ? pending.moneySlider : fresh.moneySlider,
     roles: pending.roles,
+    runtimePermissionModeFallback:
+      fresh.runtime.permission_mode !== previousSaved.runtime.permission_mode || fresh.runtimePermissionModeFallback !== previousSaved.runtimePermissionModeFallback
+        ? fresh.runtimePermissionModeFallback
+        : (pending.runtimePermissionModeFallback !== previousSaved.runtimePermissionModeFallback ? pending.runtimePermissionModeFallback : fresh.runtimePermissionModeFallback),
+    rolePermissions: Object.fromEntries(Object.entries(fresh.rolePermissions).map(([role, freshRole]) => {
+      const prevRole = previousSaved.rolePermissions[role];
+      const curRole = pending.rolePermissions[role];
+      if (prevRole === undefined || curRole === undefined) return [role, freshRole];
+      const modeEdited = curRole.permissionMode !== prevRole.permissionMode || curRole.permissionModeFallback !== prevRole.permissionModeFallback;
+      return [role, {
+        ...freshRole,
+        permissionMode: modeEdited ? curRole.permissionMode : freshRole.permissionMode,
+        permissionModeFallback: modeEdited ? curRole.permissionModeFallback : freshRole.permissionModeFallback,
+        readOnly: curRole.readOnly !== prevRole.readOnly ? curRole.readOnly : freshRole.readOnly,
+        canPublishArtifacts: curRole.canPublishArtifacts !== prevRole.canPublishArtifacts ? curRole.canPublishArtifacts : freshRole.canPublishArtifacts,
+      }];
+    })),
   };
 }
 
@@ -384,7 +426,8 @@ export type PendingChange =
   | { readonly kind: 'skillInvocation'; readonly name: string; readonly value: SkillInvocationModeName }
   | { readonly kind: 'instructionToggle'; readonly id: string; readonly value: InstructionStateName }
   | { readonly kind: 'dictation'; readonly key: keyof DictationConfigView; readonly value: string | null }
-  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean };
+  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean }
+  | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean };
 
 /** Apply one change; returns the same object when nothing changed (the equality guard). */
 export function applyChange(pending: PendingSettings, change: PendingChange): PendingSettings {
@@ -414,6 +457,10 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
       return { ...pending, slotThinking: { ...pending.slotThinking, [change.slot]: change.value }, clearedThinking };
     }
     case 'runtime':
+      if (change.key === 'permission_mode') {
+        if (pending.runtime.permission_mode === change.value && pending.runtimePermissionModeFallback === null) return pending;
+        return { ...pending, runtime: { ...pending.runtime, permission_mode: change.value as string }, runtimePermissionModeFallback: null };
+      }
       if (pending.runtime[change.key] === change.value) return pending;
       return { ...pending, runtime: { ...pending.runtime, [change.key]: change.value } };
     case 'circuitBreaker':
@@ -462,6 +509,20 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
       if (sameValue(current, next)) return pending;
       return { ...pending, roles: { ...pending.roles, [change.role]: next } };
     }
+    case 'rolePermission': {
+      // PD-CONFIG-015: per-role permission edits in the posture matrix, equality-guarded so re-selecting does not dirty.
+      const current = pending.rolePermissions[change.role];
+      if (current === undefined) return pending;
+      const next: PendingRolePermissions = {
+        ...current,
+        ...(change.permissionMode !== undefined ? { permissionMode: change.permissionMode, permissionModeFallback: null } : {}),
+        ...(change.clearFallback ? { permissionMode: null, permissionModeFallback: null } : {}),
+        ...(change.readOnly !== undefined ? { readOnly: change.readOnly } : {}),
+        ...(change.canPublishArtifacts !== undefined ? { canPublishArtifacts: change.canPublishArtifacts } : {}),
+      };
+      if (sameValue(current, next)) return pending;
+      return { ...pending, rolePermissions: { ...pending.rolePermissions, [change.role]: next } };
+    }
   }
 }
 
@@ -482,6 +543,7 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
   if (Object.keys(thinking).length > 0) out.slotThinking = thinking;
   const runtime: Record<string, unknown> = {};
   for (const key of Object.keys(pending.runtime) as (keyof PendingSettings['runtime'])[]) if (pending.runtime[key] !== saved.runtime[key]) runtime[key] = pending.runtime[key];
+  if (saved.runtimePermissionModeFallback !== null && pending.runtimePermissionModeFallback === null) runtime['permission_mode'] = pending.runtime.permission_mode;
   if (Object.keys(runtime).length > 0) out.runtime = runtime;
   if (pending.circuitBreakerEnabled !== saved.circuitBreakerEnabled) out.circuitBreakerEnabled = pending.circuitBreakerEnabled;
   // PD-ORCH-018 clause 9: sparse, under the file's own key names.
@@ -557,20 +619,50 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
   const dictation: Record<string, string | null> = {};
   for (const key of Object.keys(pending.dictation) as (keyof DictationConfigView)[]) if (pending.dictation[key] !== saved.dictation[key]) dictation[key] = pending.dictation[key];
   if (Object.keys(dictation).length > 0) out.dictation = dictation;
+  const rolesOut: Record<string, { workspace?: RoleFieldEditsPayload; global?: RoleFieldEditsPayload }> = {};
   if (Object.keys(pending.roles).length > 0) {
     // REQ-CONFIG-259/341: each field's edit travels under the scope it was made at, and the writer applies it at that layer.
-    const fieldsOf = (e: PendingRoleFields | undefined) => (e === undefined ? undefined : {
+    const fieldsOf = (e: PendingRoleFields | undefined): RoleFieldEditsPayload | undefined => (e === undefined ? undefined : {
       ...(e.model !== undefined && !e.unsetModel ? { model: e.model } : {}),
       ...(e.unsetModel ? { unsetModel: true } : {}),
       ...(e.thinking !== undefined && !e.unsetThinking ? { thinking: e.thinking as 'default' } : {}),
       ...(e.unsetThinking ? { unsetThinking: true } : {}),
     });
-    out.roles = Object.fromEntries(Object.entries(pending.roles).map(([role, e]) => {
+    for (const [role, e] of Object.entries(pending.roles)) {
       const w = fieldsOf(e.workspace);
       const g = fieldsOf(e.global);
-      return [role, { ...(w === undefined ? {} : { workspace: w }), ...(g === undefined ? {} : { global: g }) }];
-    }));
+      rolesOut[role] = { ...(w === undefined ? {} : { workspace: w }), ...(g === undefined ? {} : { global: g }) };
+    }
   }
+  // PD-CONFIG-015: per-role permission posture edits save sparsely into workspace `agents.yaml` (REQ-CONFIG-053 for global clears).
+  for (const [role, p] of Object.entries(pending.rolePermissions)) {
+    const s = saved.rolePermissions[role];
+    if (s === undefined) continue;
+    const perm: { -readonly [K in keyof RoleFieldEditsPayload]: RoleFieldEditsPayload[K] } = {};
+    if (p.permissionMode !== s.permissionMode || p.permissionModeFallback !== s.permissionModeFallback) {
+      if (p.permissionMode === null) {
+        if (s.permissionModeOrigin === 'global') perm.permissionMode = null;
+        else perm.unsetPermissionMode = true;
+      } else {
+        perm.permissionMode = p.permissionMode;
+      }
+    }
+    if (p.readOnly !== s.readOnly) {
+      if (p.readOnly) perm.readOnly = true;
+      else if (s.readOnlyOrigin === 'global') perm.readOnly = false;
+      else perm.unsetReadOnly = true;
+    }
+    if (p.canPublishArtifacts !== s.canPublishArtifacts) {
+      if (p.canPublishArtifacts) perm.canPublishArtifacts = true;
+      else if (s.canPublishArtifactsOrigin === 'global') perm.canPublishArtifacts = false;
+      else perm.unsetCanPublishArtifacts = true;
+    }
+    if (Object.keys(perm).length > 0) {
+      const existing = rolesOut[role] ?? {};
+      rolesOut[role] = { ...existing, workspace: { ...(existing.workspace ?? {}), ...perm } };
+    }
+  }
+  if (Object.keys(rolesOut).length > 0) out.roles = rolesOut;
   return out;
 }
 

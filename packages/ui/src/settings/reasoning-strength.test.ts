@@ -197,7 +197,7 @@ describe('REQ-CONFIG-334 — a model change clears a now-unoffered strength, dis
 
 describe('REQ-CONFIG-340 — the role reasoning column reads the same set through the slot map', () => {
   const roleSnapshot = snapshotWith({
-    roles: [{ role: 'tester', rawModel: 'large_model', modelOrigin: 'workspace', effectiveModel: 'ds41', inherited: false, builtInDefault: 'medium_model', rawThinking: 'high', thinkingOrigin: 'workspace', tier: null, tools: [], declaredTools: [] }],
+    roles: [{ role: 'tester', rawModel: 'large_model', modelOrigin: 'workspace', effectiveModel: 'ds41', inherited: false, builtInDefault: 'medium_model', rawThinking: 'high', thinkingOrigin: 'workspace', tier: null, tools: [], declaredTools: [], permissionMode: null, permissionModeOrigin: 'default', permissionModeFallback: null, readOnly: false, readOnlyOrigin: 'default', canPublishArtifacts: false, canPublishArtifactsOrigin: 'default', toolRestrictions: null, toolRestrictionsOrigin: 'default', purpose: null }],
     slots: [
       { slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: null },
       { slot: 'small_model', value: 'gpt-4o-mini', origin: 'default', thinking: null },

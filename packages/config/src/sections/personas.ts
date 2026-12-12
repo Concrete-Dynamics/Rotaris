@@ -39,6 +39,14 @@ export const PERSONA_ENTRY_KEYS = [
   'stall_timeout', 'permission_mode', 'fallback_model', 'summary_model', 'thinking',
 ] as const;
 
+/** REQ-CONFIG-109 / PD-CONFIG-015: the unrecognised raw `permission_mode` value that falls back to `restricted`, or null. */
+export function permissionModeFallbackOf(raw: unknown): string | null {
+  if (raw === undefined || raw === null) return null;
+  const text = vocabularyString(raw);
+  if (text !== null && (PERMISSION_PRESETS as readonly string[]).includes(text)) return null;
+  return text ?? typeName(raw);
+}
+
 export function readPersonaEntry(role: string, value: unknown, sink: ProblemSink): PersonaEntry | null {
   const base = `personas.${role}`;
   if (!isPlainMap(value)) { sink.errors.push({ path: base, message: `a personas entry must be a mapping, got ${typeName(value)}` }); return null; }
@@ -53,9 +61,9 @@ export function readPersonaEntry(role: string, value: unknown, sink: ProblemSink
   let permissionMode: PermissionPreset | null = null;
   const modeRaw = r.raw('permission_mode');
   if (modeRaw !== undefined && modeRaw !== null) {
-    const text = vocabularyString(modeRaw);
-    if (text !== null && (PERMISSION_PRESETS as readonly string[]).includes(text)) permissionMode = text as PermissionPreset;
-    else { permissionMode = 'restricted'; r.warn('permission_mode', `unrecognised permission mode '${text ?? typeName(modeRaw)}' for role ${role}; falling back to restricted (REQ-CONFIG-109)`); }
+    const fallback = permissionModeFallbackOf(modeRaw);
+    if (fallback === null) permissionMode = vocabularyString(modeRaw) as PermissionPreset;
+    else { permissionMode = 'restricted'; r.warn('permission_mode', `unrecognised permission mode '${fallback}' for role ${role}; falling back to restricted (REQ-CONFIG-109)`); }
   }
   const entry: PersonaEntry = {
     name: name ?? role,

@@ -1,6 +1,6 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { isMap, isNode, isScalar, type Document, type Node, type YAMLMap } from 'yaml';
-import { LEGACY_ROLE_ALIASES, VerifierSectionSchema, type DesktopSaveRuntimeKey, type DictationConfigView, type MoneyStop } from '@rotaris/contracts';
+import { LEGACY_ROLE_ALIASES, VerifierSectionSchema, type DesktopSaveRuntimeKey, type DictationConfigView, type MoneyStop, type PermissionPreset } from '@rotaris/contracts';
 import { err, millis, ok, type Result, type Timers } from '@rotaris/kernel';
 import { replaceDocument, replaceDocumentSync, type RetryLadder } from '@rotaris/platform';
 import { parseConfig, plainOf } from './document.js';
@@ -273,6 +273,13 @@ export interface RoleFieldEdits {
   /** REQ-CONFIG-341: an unset removes the key at the edited scope. */
   readonly unsetModel?: boolean;
   readonly unsetThinking?: boolean;
+  /** PD-CONFIG-015: per-role permission overrides (`null` explicitly clears a lower layer; `unset*` removes the key). */
+  readonly permissionMode?: PermissionPreset | null;
+  readonly unsetPermissionMode?: boolean;
+  readonly readOnly?: boolean;
+  readonly unsetReadOnly?: boolean;
+  readonly canPublishArtifacts?: boolean;
+  readonly unsetCanPublishArtifacts?: boolean;
 }
 
 /**
@@ -294,7 +301,8 @@ function roleEditAt(edit: RoleEdit, scope: RoleEditScope): RoleFieldEdits | unde
   if (at === undefined) return undefined;
   const model = at.model !== undefined || at.unsetModel === true;
   const thinking = at.thinking !== undefined || at.unsetThinking === true;
-  return model || thinking ? at : undefined;
+  const permissions = at.permissionMode !== undefined || at.unsetPermissionMode === true || at.readOnly !== undefined || at.unsetReadOnly === true || at.canPublishArtifacts !== undefined || at.unsetCanPublishArtifacts === true;
+  return model || thinking || permissions ? at : undefined;
 }
 
 export interface DesktopSave {
@@ -367,6 +375,12 @@ function applyRoleEdit(doc: Document, root: YAMLMap, role: string, edit: RoleFie
   else if (edit.model !== undefined) entry.set('model', doc.createNode(edit.model));
   if (edit.unsetThinking) entry.delete('thinking');
   else if (edit.thinking !== undefined) entry.set('thinking', doc.createNode(edit.thinking));
+  if (edit.unsetPermissionMode) entry.delete('permission_mode');
+  else if (edit.permissionMode !== undefined) entry.set('permission_mode', doc.createNode(edit.permissionMode));
+  if (edit.unsetReadOnly) entry.delete('read_only');
+  else if (edit.readOnly !== undefined) entry.set('read_only', doc.createNode(edit.readOnly));
+  if (edit.unsetCanPublishArtifacts) entry.delete('can_publish_artifacts');
+  else if (edit.canPublishArtifacts !== undefined) entry.set('can_publish_artifacts', doc.createNode(edit.canPublishArtifacts));
   if (entry.items.length === 0) personas.delete(canonical);
   if (personas.items.length === 0) root.delete('personas');
 }

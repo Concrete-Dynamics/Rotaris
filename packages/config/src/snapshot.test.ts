@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUILT_IN_ROLE_TOOLS } from '@rotaris/contracts';
-import { instructionFiles, INSTRUCTION_FILE_NAMES, readSnapshot } from './snapshot.js';
+import type { Timers } from '@rotaris/kernel';
+import { commitDesktopSave, instructionFiles, INSTRUCTION_FILE_NAMES, readSnapshot } from './snapshot.js';
 // The machine-wide base follows the skills ladder's own predicate (REQ-WORKSPACE-051), imported from there.
 import { hasEtcHierarchy } from './skills/roots.js';
 
@@ -148,5 +149,116 @@ describe('PD-ORCH-018: the review settings reach the snapshot', () => {
     mkdirSync(join(named, '.rotaris'), { recursive: true });
     writeFileSync(join(named, '.rotaris', 'agents.yaml'), 'circuit_breaker:\n  model: gpt-4o\n');
     expect(readSnapshot(dir('rotaris-review-global-'), named, undefined, isolated()).circuitBreakerReview).toEqual({ review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, escalation: 'pause', model: 'gpt-4o' });
+  });
+});
+
+
+/** PD-CONFIG-015: per-role permission posture read-back, unrecognised-mode fallback reporting, and desktop save round-trip. */
+describe('PD-CONFIG-015: per-role permission posture in the snapshot and desktop save', () => {
+  const immediateTimers = { after: (_ms: unknown, fn: () => void) => { fn(); return { cancel: () => {} }; } } as unknown as Timers;
+
+  it('surfaces per-role permission values, origins, tool restrictions, and unrecognised-mode fallbacks (REQ-CONFIG-105, REQ-CONFIG-106, REQ-CONFIG-109)', () => {
+    const globalDir = dir('rotaris-perm-global-');
+    const root = dir('rotaris-perm-ws-');
+    mkdirSync(join(root, '.rotaris'), { recursive: true });
+    writeFileSync(join(globalDir, 'agents.yaml'), [
+      'personas:',
+      '  coding-agent:',
+      '    permission_mode: autonomous',
+      '  tester:',
+      '    permission_mode: turbo',
+      '',
+    ].join('\n'));
+    writeFileSync(join(root, '.rotaris', 'agents.yaml'), [
+      'runtime:',
+      '  permission_mode: yolo',
+      'personas:',
+      '  verifier:',
+      '    purpose: Checks the diff before sign-off',
+      '    read_only: true',
+      '    can_publish_artifacts: true',
+      '    tool_restrictions:',
+      '      terminal: [rm]',
+      '',
+    ].join('\n'));
+
+    const snapshot = readSnapshot(globalDir, root, undefined, isolated());
+    expect(snapshot.loadOk).toBe(true);
+    expect(snapshot.runtime.permission_mode).toBe('restricted');
+    expect(snapshot.runtime.permissionModeFallback).toBe('yolo');
+
+    const coder = snapshot.roles.find((r) => r.role === 'coding-agent')!;
+    expect(coder.permissionMode).toBe('autonomous');
+    expect(coder.permissionModeOrigin).toBe('global');
+    expect(coder.permissionModeFallback).toBeNull();
+
+    const tester = snapshot.roles.find((r) => r.role === 'tester')!;
+    expect(tester.permissionMode).toBe('restricted');
+    expect(tester.permissionModeOrigin).toBe('global');
+    expect(tester.permissionModeFallback).toBe('turbo');
+
+    const reviewer = snapshot.roles.find((r) => r.role === 'verifier')!;
+    expect(reviewer.permissionMode).toBeNull();
+    expect(reviewer.permissionModeOrigin).toBe('default');
+    expect(reviewer.readOnly).toBe(true);
+    expect(reviewer.readOnlyOrigin).toBe('workspace');
+    expect(reviewer.canPublishArtifacts).toBe(true);
+    expect(reviewer.canPublishArtifactsOrigin).toBe('workspace');
+    expect(reviewer.toolRestrictions).toEqual({ terminal: ['rm'] });
+    expect(reviewer.toolRestrictionsOrigin).toBe('workspace');
+    expect(reviewer.purpose).toBe('Checks the diff before sign-off');
+  });
+
+  it('commits per-role permission edits to workspace agents.yaml preserving comments, unsets keys, and clears global fallbacks with explicit null (REQ-CONFIG-053, REQ-CONFIG-252)', async () => {
+    const globalDir = dir('rotaris-perm-save-g-');
+    const root = dir('rotaris-perm-save-ws-');
+    mkdirSync(join(root, '.rotaris'), { recursive: true });
+    writeFileSync(join(globalDir, 'agents.yaml'), 'personas:\n  tester:\n    permission_mode: bogus\n');
+    const wsFile = join(root, '.rotaris', 'agents.yaml');
+    writeFileSync(wsFile, '# keep this comment\npersonas:\n  coding-agent:\n    model: large_model\n');
+
+    const saved = await commitDesktopSave(globalDir, root, {
+      roles: {
+        'coding-agent': { workspace: { permissionMode: 'restricted', readOnly: true, canPublishArtifacts: true } },
+        tester: { workspace: { permissionMode: null } },
+      },
+    }, immediateTimers, isolated());
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    const yaml = readFileSync(wsFile, 'utf8');
+    expect(yaml).toContain('# keep this comment');
+    expect(yaml).toContain('model: large_model');
+    expect(yaml).toContain('permission_mode: restricted');
+    expect(yaml).toContain('read_only: true');
+    expect(yaml).toContain('can_publish_artifacts: true');
+    expect(yaml).toContain('permission_mode: null');
+
+    const coder = saved.snapshot.roles.find((r) => r.role === 'coding-agent')!;
+    expect(coder.permissionMode).toBe('restricted');
+    expect(coder.permissionModeOrigin).toBe('workspace');
+    expect(coder.readOnly).toBe(true);
+    expect(coder.canPublishArtifacts).toBe(true);
+
+    const tester = saved.snapshot.roles.find((r) => r.role === 'tester')!;
+    expect(tester.permissionMode).toBeNull();
+    expect(tester.permissionModeFallback).toBeNull();
+
+    const cleared = await commitDesktopSave(globalDir, root, {
+      roles: {
+        'coding-agent': { workspace: { unsetPermissionMode: true, unsetReadOnly: true, unsetCanPublishArtifacts: true } },
+      },
+    }, immediateTimers, isolated());
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+    const afterUnset = readFileSync(wsFile, 'utf8');
+    expect(afterUnset).not.toContain('permission_mode: restricted');
+    expect(afterUnset).not.toContain('read_only');
+    expect(afterUnset).not.toContain('can_publish_artifacts');
+    const coderAfter = cleared.snapshot.roles.find((r) => r.role === 'coding-agent')!;
+    expect(coderAfter.permissionMode).toBeNull();
+    expect(coderAfter.permissionModeOrigin).toBe('default');
+    expect(coderAfter.readOnly).toBe(false);
+    expect(coderAfter.canPublishArtifacts).toBe(false);
   });
 });

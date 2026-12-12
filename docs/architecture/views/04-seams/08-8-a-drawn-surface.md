@@ -89,7 +89,7 @@ and `settingsPageFor` resolves a page or a category identifier. A new setting is
 it. A row's explanation is a `Hint` and a part's title a `SettingsTitle` (`settings/page.tsx`), which read the page's
 context: a part alone on a page drops its title, a part beside others heads itself one level down, and a part mounted
 with no page keeps its first-level title and its explanations open. Setup's three lists are computed in
-`settings/Setup.tsx` from what the other pages already hold.
+`settings/Setup.tsx` from what the other pages already hold. Permissions (`settings/PermissionsSettings.tsx`, [`PD-CONFIG-015`](../../../product/directives/pd-config-015.md#pd-config-015)) draws the top run-posture strip and filterable roles × permissions matrix with single-row inline editing for per-role `permission_mode`, `read_only`, `can_publish_artifacts` and fallback reset, above the run defaults and `SecurityPolicy`.
 
 **A full-window surface over the shell** ([`PD-WORKSPACE-010`](../../../product/directives/pd-workspace-010.md#pd-workspace-010), 2026-11-21: the
 first-launch setup). `FirstRunSetup` (`packages/ui/src/FirstRunSetup.tsx`, styles in `first-run.css`) is mounted by the

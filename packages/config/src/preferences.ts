@@ -105,6 +105,12 @@ export interface RolePreference {
   readonly delegatesTo: readonly string[];
   /** PD-CONFIG-016 (REQ-CONFIG-104/106/109): the posture stated beside the role, for the Delegation matrix's inspector. */
   readonly coordinatorOnly: boolean;
+  /** PD-CONFIG-017 (REQ-CONFIG-100): the role's inline `system_prompt` as the files resolve it, null when none states one. */
+  readonly systemPrompt: string | null;
+  /** PD-CONFIG-017 (REQ-CONFIG-100): the role's `system_prompt_file` as a PATH VALUE, null when no file states one. */
+  readonly systemPromptFile: string | null;
+  /** PD-CONFIG-017 (REQ-CONFIG-100): the role's `model_family_variants` map, null when no file states one. */
+  readonly modelFamilyVariants: Readonly<Record<string, string>> | null;
 
 }
 
@@ -164,6 +170,9 @@ export function rolePreferences(config: LoadedConfiguration): readonly RolePrefe
       purpose: persona.purpose,
       delegatesTo: persona.delegates_to,
       coordinatorOnly: persona.coordinator_only,
+      systemPrompt: persona.system_prompt,
+      systemPromptFile: persona.system_prompt_file,
+      modelFamilyVariants: persona.model_family_variants,
 
     };
   });

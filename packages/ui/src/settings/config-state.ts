@@ -204,10 +204,15 @@ export interface PendingRolePermissions {
 }
 
 /**
- * One role's pending edits at one scope: the model's and the reasoning's, each a value or an unset, and — PD-CONFIG-016,
- * the Delegation matrix — the role's `delegates_to` and `tools`. The two lists are held WHOLE, as the file is to hold
- * them, because REQ-CONFIG-101 replaces a capability list wholesale: a partial edit of one would state a set neither the
- * file nor the screen meant.
+ * One role's pending edits at one scope: the model's and the reasoning's, each a value or an unset; — PD-CONFIG-016,
+ * the Delegation matrix — the role's `delegates_to` and `tools`, held WHOLE because REQ-CONFIG-101 replaces a
+ * capability list wholesale, so a partial edit of one would state a set neither the file nor the screen meant; and —
+ * PD-CONFIG-017, the Instructions flow — the role's three prompt fields (REQ-CONFIG-100).
+ *
+ * `systemPrompt` is a stated inline prompt or `null` (the sentence that removes the key), **never the empty string**:
+ * the run host reads a falsy `system_prompt` as unstated and falls through to the file, so a stored empty string would
+ * leave the screen drawing "inline" while the agent receives the file. `modelFamilyVariants` is the whole map or `null`
+ * for the same reason (a map a configuration replaces wholesale).
  */
 export interface PendingRoleFields {
   readonly model?: string | null;
@@ -216,6 +221,9 @@ export interface PendingRoleFields {
   readonly unsetThinking?: boolean;
   readonly delegatesTo?: readonly string[];
   readonly tools?: readonly string[];
+  readonly systemPrompt?: string | null;
+  readonly systemPromptFile?: string | null;
+  readonly modelFamilyVariants?: Readonly<Record<string, string>> | null;
 }
 
 /** One role's pending edit (REQ-CONFIG-259/341): its field edits under the scope each was made at. */
@@ -451,7 +459,7 @@ export type PendingChange =
   | { readonly kind: 'skillInvocation'; readonly name: string; readonly value: SkillInvocationModeName }
   | { readonly kind: 'instructionToggle'; readonly id: string; readonly value: InstructionStateName }
   | { readonly kind: 'dictation'; readonly key: keyof DictationConfigView; readonly value: string | null }
-  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[]; readonly tools?: readonly string[] }
+  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[]; readonly tools?: readonly string[]; /** PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields the Instructions flow writes; `null` removes a key. */ readonly systemPrompt?: string | null; readonly systemPromptFile?: string | null; readonly modelFamilyVariants?: Readonly<Record<string, string>> | null }
   | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean }
   | { readonly kind: 'store'; readonly scope: 'workspace' | 'global'; readonly fields: PendingStoreFields };
 
@@ -541,6 +549,10 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
         ...(change.unsetThinking ? { unsetThinking: true } : {}),
         ...(change.delegatesTo !== undefined ? { delegatesTo: change.delegatesTo } : {}),
         ...(change.tools !== undefined ? { tools: change.tools } : {}),
+        // PD-CONFIG-017: the three prompt fields, each held as the change states it (`null` = the key is removed).
+        ...(change.systemPrompt !== undefined ? { systemPrompt: change.systemPrompt === '' ? null : change.systemPrompt } : {}),
+        ...(change.systemPromptFile !== undefined ? { systemPromptFile: change.systemPromptFile === '' ? null : change.systemPromptFile } : {}),
+        ...(change.modelFamilyVariants !== undefined ? { modelFamilyVariants: change.modelFamilyVariants } : {}),
       };
       const next: PendingRoleEdit = { ...current, [change.scope]: fields };
       if (sameValue(current, next)) return pending;
@@ -676,6 +688,12 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
       // PD-CONFIG-016: the two lists travel whole; an empty one is a stated empty list and is sent as one.
       ...(e.delegatesTo !== undefined ? { delegatesTo: [...e.delegatesTo] } : {}),
       ...(e.tools !== undefined ? { tools: [...e.tools] } : {}),
+      // PD-CONFIG-017: `null` (or an emptied field, which the setter maps to `null`) removes the key; a stated string is
+      // never empty, so the payload's `.min(1)` holds. The map is sent whole, or removed where the screen means to state
+      // no map at all.
+      ...(e.systemPrompt !== undefined ? (e.systemPrompt === null || e.systemPrompt === '' ? { unsetSystemPrompt: true } : { systemPrompt: e.systemPrompt }) : {}),
+      ...(e.systemPromptFile !== undefined ? (e.systemPromptFile === null || e.systemPromptFile === '' ? { unsetSystemPromptFile: true } : { systemPromptFile: e.systemPromptFile }) : {}),
+      ...(e.modelFamilyVariants !== undefined ? (e.modelFamilyVariants === null ? { unsetModelFamilyVariants: true } : { modelFamilyVariants: { ...e.modelFamilyVariants } }) : {}),
     });
     for (const [role, e] of Object.entries(pending.roles)) {
       const w = fieldsOf(e.workspace);

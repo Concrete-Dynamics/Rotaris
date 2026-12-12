@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { bootstrapConfigFile, saveDesktop, starterDocument, writeConfigFields, writeModelPreferences, writeVerifierSection } from './writers.js';
 import { loadConfiguration } from './load.js';
 import { liveStateProblems, overlayLiveState, TIER_B_RUNTIME_KEYS } from './tiers.js';
-import { DESKTOP_SAVE_RUNTIME_KEYS } from '@rotaris/contracts';
+import { DESKTOP_SAVE_RUNTIME_KEYS, RoleFieldEditsSchema } from '@rotaris/contracts';
 import { rolePreferences, slotPreferences, followRawSlot } from './preferences.js';
 
 const dirs: string[] = [];
@@ -643,3 +643,66 @@ describe('PD-CONFIG-016 (R-151) — a persona’s delegates_to and tools are wri
   });
 });
 
+
+describe('PD-CONFIG-017 (R-154) - a role prompt is written, read back and removed', () => {
+  it('writes the inline prompt, the prompt-file path and the variants map, and the role view reads all three back', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'personas:\n  orchestrator:\n    model: gpt-4o\n    system_prompt: the old inline prompt\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, {
+      roles: { orchestrator: { workspace: {
+        systemPrompt: 'Split every request into checkable slices.',
+        systemPromptFile: '.rotaris/prompts/orchestrator.md',
+        modelFamilyVariants: { claude: '.rotaris/prompts/orchestrator-claude.md' },
+      } } },
+    });
+    expect(r.ok).toBe(true);
+    const text = readFileSync(s.wsFile, 'utf8');
+    expect(text).toContain('system_prompt: Split every request into checkable slices.');
+    expect(text).toContain('system_prompt_file: .rotaris/prompts/orchestrator.md');
+    expect(text).toContain('model_family_variants:');
+    expect(text).toContain('claude: .rotaris/prompts/orchestrator-claude.md');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const role = rolePreferences(loaded.value).find((p) => p.role === 'orchestrator');
+    expect(role?.systemPrompt).toBe('Split every request into checkable slices.');
+    expect(role?.systemPromptFile).toBe('.rotaris/prompts/orchestrator.md');
+    expect(role?.modelFamilyVariants).toEqual({ claude: '.rotaris/prompts/orchestrator-claude.md' });
+  });
+
+  it('removes a key with an unset, and states no map where the screen means to state none', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'personas:\n  orchestrator:\n    model: gpt-4o\n    system_prompt: inline\n    system_prompt_file: a.md\n    model_family_variants:\n      claude: c.md\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, {
+      roles: { orchestrator: { workspace: { unsetSystemPrompt: true, unsetModelFamilyVariants: true } } },
+    });
+    expect(r.ok).toBe(true);
+    const text = readFileSync(s.wsFile, 'utf8');
+    // REQ-CONFIG-100 / REQ-CONFIG-258 sparse rule: the removed key is gone, the file other field stands.
+    expect(text).not.toContain('system_prompt: inline');
+    expect(text).not.toContain('model_family_variants');
+    expect(text).toContain('system_prompt_file: a.md');
+  });
+
+  it('a stated EMPTY map is written as one, because a map is replaced wholesale and clears the lower layer', async () => {
+    const s = scope();
+    writeFileSync(s.gFile, 'personas:\n  orchestrator:\n    model: gpt-4o\n    model_family_variants:\n      claude: global.md\n');
+    writeFileSync(s.wsFile, 'personas:\n  orchestrator:\n    model: gpt-4o\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { roles: { orchestrator: { workspace: { modelFamilyVariants: {} } } } });
+    expect(r.ok).toBe(true);
+    expect(readFileSync(s.wsFile, 'utf8')).toContain('model_family_variants: {}');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot });
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    expect(rolePreferences(loaded.value).find((p) => p.role === 'orchestrator')?.modelFamilyVariants).toEqual({});
+  });
+
+  it('REQ-CONFIG-100 with the run host rule: the payload refuses an EMPTY inline prompt rather than storing one', () => {
+    // The run host reads a falsy system_prompt as unstated and falls through to the file, so a stored empty string
+    // would make the screen say Inline while the agent received the file. The schema is where that is refused.
+    expect(RoleFieldEditsSchema.safeParse({ systemPrompt: '' }).success).toBe(false);
+    expect(RoleFieldEditsSchema.safeParse({ systemPrompt: 'text' }).success).toBe(true);
+    expect(RoleFieldEditsSchema.safeParse({ unsetSystemPrompt: true }).success).toBe(true);
+    expect(RoleFieldEditsSchema.safeParse({ systemPromptFile: '' }).success).toBe(false);
+  });
+});

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { jsonBounded, LIST_MAX, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
+import { FREE_TEXT_MAX, jsonBounded, LIST_MAX, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
 import { SKILL_INVOCATION_MODE_NAMES, SKILL_LOAD_MODE_NAMES } from './skills.js'; // ADR-0063
 import { MoneyLeversSchema, MONEY_STOPS } from './money-slider.js'; // PD-ORCH-021
 import { DELEGATION_STRATEGY_NAMES } from './delegation.js';
@@ -148,6 +148,14 @@ export const RoleViewSchema = z.object({
   delegatesTo: z.array(z.string()),
   /** PD-CONFIG-016: the parent's own posture, stated beside the edge it governs. `null` for `permission_mode` is "inherits the run's". */
   coordinatorOnly: z.boolean(),
+  /**
+   * PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields as the FILES state them — the role's inline
+   * `system_prompt`, its `system_prompt_file` path and its `model_family_variants` map. Null where neither file states
+   * a value. Settings › Instructions is their one reader here, and it writes all three.
+   */
+  systemPrompt: z.string().nullable(),
+  systemPromptFile: z.string().nullable(),
+  modelFamilyVariants: z.record(z.string(), z.string()).nullable(),
 
 });
 /** The runtime keys the screen edits (REQ-CONFIG-256's set plus the diagnostics toggle), resolved. */
@@ -465,7 +473,9 @@ export type RuntimeView = z.infer<typeof RuntimeViewSchema>;
  * or its unset, and — PD-CONFIG-016, the Delegation matrix's two lists — the role's `delegates_to` and its `tools`,
  * each written WHOLE because both are lists a configuration file replaces wholesale (REQ-CONFIG-101). Both are stated
  * as the file should then hold them; neither is sparse. `tools` carries the delegation tool with the rest, so a
- * promotion states the role's full declaration rather than the one name that moved.
+ * promotion states the role's full declaration rather than the one name that moved. PD-CONFIG-017 adds a persona's
+ * three prompt fields (REQ-CONFIG-100) — its inline `system_prompt`, its `system_prompt_file` path and its
+ * `model_family_variants` map — the first two sparse (a key set or removed), the map written whole.
  */
 export const RoleFieldEditsSchema = z.object({
   model: z.string().max(NAME_MAX).nullable().optional(),
@@ -481,6 +491,20 @@ export const RoleFieldEditsSchema = z.object({
   unsetCanPublishArtifacts: z.boolean().optional(),
   delegatesTo: z.array(z.string().max(NAME_MAX)).max(LIST_MAX).optional(),
   tools: z.array(z.string().max(NAME_MAX)).max(LIST_MAX).optional(),
+  /**
+   * PD-CONFIG-017 (REQ-CONFIG-100): a persona's three prompt fields. A stated `systemPrompt` is **never empty** — the
+   * run host reads a falsy `system_prompt` as unstated and falls through to the file, so an empty inline prompt would
+   * leave the surface drawing "inline" while the agent receives the file; the surface that empties it removes the key
+   * (`unsetSystemPrompt`) and says so in words. `systemPromptFile` is a PATH VALUE and nothing here reads or writes a
+   * file. `modelFamilyVariants` is a map a configuration replaces wholesale, so it is written WHOLE, as the file is
+   * then to hold it; `unsetModelFamilyVariants` removes the key where the screen means to state no map at all.
+   */
+  systemPrompt: z.string().min(1).max(FREE_TEXT_MAX).optional(),
+  unsetSystemPrompt: z.boolean().optional(),
+  systemPromptFile: z.string().min(1).max(PATH_MAX).optional(),
+  unsetSystemPromptFile: z.boolean().optional(),
+  modelFamilyVariants: z.record(z.string().max(NAME_MAX), z.string().max(FREE_TEXT_MAX)).optional(),
+  unsetModelFamilyVariants: z.boolean().optional(),
 
 }).strict();
 export type RoleFieldEditsPayload = z.infer<typeof RoleFieldEditsSchema>;

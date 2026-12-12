@@ -37,6 +37,7 @@ function roleFixture(overrides: Partial<RoleView> & { readonly role: string }): 
     purpose: null,
     delegatesTo: [],
     coordinatorOnly: false,
+    systemPrompt: null, systemPromptFile: null, modelFamilyVariants: null,
     ...overrides,
   };
 }

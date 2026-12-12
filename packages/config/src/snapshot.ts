@@ -115,6 +115,10 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
       readOnly: r.readOnly, readOnlyOrigin: r.readOnlyOrigin, canPublishArtifacts: r.canPublishArtifacts, canPublishArtifactsOrigin: r.canPublishArtifactsOrigin,
       toolRestrictions: r.toolRestrictions ? Object.fromEntries(Object.entries(r.toolRestrictions).map(([k, v]) => [k, [...v]])) : null, toolRestrictionsOrigin: r.toolRestrictionsOrigin, purpose: r.purpose,
       delegatesTo: [...r.delegatesTo], coordinatorOnly: r.coordinatorOnly,
+      // PD-CONFIG-017: the three prompt fields (REQ-CONFIG-100) the Instructions flow draws and writes. The variants
+      // map is copied so a surface cannot hold the loader's own record.
+      systemPrompt: r.systemPrompt, systemPromptFile: r.systemPromptFile,
+      modelFamilyVariants: r.modelFamilyVariants === null ? null : { ...r.modelFamilyVariants },
     })),
 
     runtime: {
@@ -240,6 +244,13 @@ function toDesktopSave(save: DesktopSavePayload): DesktopSave {
     ...(f.unsetCanPublishArtifacts ? { unsetCanPublishArtifacts: true } : {}),
     ...(f.delegatesTo !== undefined ? { delegatesTo: f.delegatesTo } : {}),
     ...(f.tools !== undefined ? { tools: f.tools } : {}),
+    // PD-CONFIG-017: the three prompt fields (REQ-CONFIG-100) — the map written whole, the two strings sparse.
+    ...(f.systemPrompt !== undefined ? { systemPrompt: f.systemPrompt } : {}),
+    ...(f.unsetSystemPrompt ? { unsetSystemPrompt: true } : {}),
+    ...(f.systemPromptFile !== undefined ? { systemPromptFile: f.systemPromptFile } : {}),
+    ...(f.unsetSystemPromptFile ? { unsetSystemPromptFile: true } : {}),
+    ...(f.modelFamilyVariants !== undefined ? { modelFamilyVariants: f.modelFamilyVariants } : {}),
+    ...(f.unsetModelFamilyVariants ? { unsetModelFamilyVariants: true } : {}),
   });
 
   for (const [role, edit] of Object.entries(save.roles ?? {})) { const w = fields(edit.workspace); const g = fields(edit.global); roles[role] = { ...(w === undefined ? {} : { workspace: w }), ...(g === undefined ? {} : { global: g }) }; }

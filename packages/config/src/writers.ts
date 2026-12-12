@@ -290,6 +290,24 @@ export interface RoleFieldEdits {
   readonly delegatesTo?: readonly string[];
   /** PD-CONFIG-016: the role's `tools` written whole, the delegation tool among them when the row was promoted. */
   readonly tools?: readonly string[];
+  /**
+   * PD-CONFIG-017: the role's three prompt fields (REQ-CONFIG-100). `systemPrompt` and `systemPromptFile` are sparse
+   * like the fields above — a stated value writes the key, `unset*` removes it — and a stated `systemPrompt` is never
+   * empty, which the schema refuses rather than the writer (an empty inline prompt makes the run host read the file
+   * anyway, so the screen removes the key instead of stating emptiness). `systemPromptFile` is a path VALUE: nothing
+   * here reads, creates or deletes a file.
+   */
+  readonly systemPrompt?: string;
+  readonly unsetSystemPrompt?: boolean;
+  readonly systemPromptFile?: string;
+  readonly unsetSystemPromptFile?: boolean;
+  /**
+   * PD-CONFIG-017: the role's `model_family_variants` written WHOLE — a map a configuration replaces wholesale, so a
+   * partial overlay would state a map neither the file nor the screen meant. An empty map replaces a lower layer's map
+   * with none; `unsetModelFamilyVariants` removes the key where the screen means to state no map at all.
+   */
+  readonly modelFamilyVariants?: Readonly<Record<string, string>>;
+  readonly unsetModelFamilyVariants?: boolean;
 
 }
 
@@ -403,7 +421,9 @@ function roleEditAt(edit: RoleEdit, scope: RoleEditScope): RoleFieldEdits | unde
   const permissions = at.permissionMode !== undefined || at.unsetPermissionMode === true || at.readOnly !== undefined || at.unsetReadOnly === true || at.canPublishArtifacts !== undefined || at.unsetCanPublishArtifacts === true;
   // PD-CONFIG-016: the two delegation lists are edits too, and an entry holding one is an entry this scope writes.
   const lists = at.delegatesTo !== undefined || at.tools !== undefined;
-  return model || thinking || permissions || lists ? at : undefined;
+  // PD-CONFIG-017: so are a persona's three prompt fields, each of which may state a value or remove a key.
+  const prompts = at.systemPrompt !== undefined || at.unsetSystemPrompt === true || at.systemPromptFile !== undefined || at.unsetSystemPromptFile === true || at.modelFamilyVariants !== undefined || at.unsetModelFamilyVariants === true;
+  return model || thinking || permissions || lists || prompts ? at : undefined;
 
 }
 
@@ -489,6 +509,15 @@ function applyRoleEdit(doc: Document, root: YAMLMap, role: string, edit: RoleFie
   // so a stated empty list stands as `delegates_to: []` in the file rather than vanishing.
   if (edit.delegatesTo !== undefined) entry.set('delegates_to', doc.createNode([...edit.delegatesTo]));
   if (edit.tools !== undefined) entry.set('tools', doc.createNode([...edit.tools]));
+  // PD-CONFIG-017: the three prompt fields (REQ-CONFIG-100). The two strings are sparse — a value writes the key, an
+  // unset removes it — and the variants map is set whole, so a stated empty map stands as `model_family_variants: {}`
+  // (which replaces a lower layer's map with none) rather than vanishing.
+  if (edit.unsetSystemPrompt) entry.delete('system_prompt');
+  else if (edit.systemPrompt !== undefined) entry.set('system_prompt', doc.createNode(edit.systemPrompt));
+  if (edit.unsetSystemPromptFile) entry.delete('system_prompt_file');
+  else if (edit.systemPromptFile !== undefined) entry.set('system_prompt_file', doc.createNode(edit.systemPromptFile));
+  if (edit.unsetModelFamilyVariants) entry.delete('model_family_variants');
+  else if (edit.modelFamilyVariants !== undefined) entry.set('model_family_variants', doc.createNode({ ...edit.modelFamilyVariants }));
 
   if (entry.items.length === 0) personas.delete(canonical);
   if (personas.items.length === 0) root.delete('personas');

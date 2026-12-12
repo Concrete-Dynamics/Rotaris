@@ -1173,14 +1173,18 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
     },
   }), [skillsState, skillsListNote, home, config, skillsChanged]);
   /*
-   * PD-WORKSPACE-002 — the Instructions category. The inventory is the configuration snapshot's; the
-   * POLICY joins the pending settings like every other destination-1 value, so Save writes it through
-   * Tier A and the save bar governs it.
+   * PD-WORKSPACE-002 / PD-CONFIG-017 — the Instructions page. The inventory is the configuration snapshot's; the
+   * per-file POLICY and the role prompt fields both join the pending settings like every other destination-1 value, so
+   * Save writes them through Tier A and the save bar governs them. The role edits go through the page's own onChange,
+   * the same callback the Models, Personas and Runtime pages use (REQ-CONFIG-259/341).
    */
   const instructions = useMemo(() => ({
     // The switches show what the SCREEN holds, so an unsaved choice does not snap back.
-    ...(config.pending ? { pending: config.pending.instructions.overrides } : {}),
+    ...(config.pending ? { pending: config.pending.instructions.overrides, settings: config.pending } : {}),
     onToggle: (id: string, value: InstructionStateName) => config.onChange({ kind: 'instructionToggle', id, value }),
+    onChange: config.onChange,
+    // REQ-CONFIG-424: with no configuration service the flow's editor is drawn and disabled.
+    disabled: !config.serviceAvailable,
   }), [config]);
   // PD-CONFIG-012: the stored value is a page, or one of REQ-CONFIG-269's categories from before the pages, which opens the page that holds it.
   const initialCategory = settingsPageFor(settingsCategory) ?? 'setup';

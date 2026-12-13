@@ -58,11 +58,33 @@
    section. Every whole number the shared section reader reads SHALL be held to the safe range —
    `Number.isSafeInteger`, the predicate the snapshot schemas that carry these values themselves enforce
    (`z.number().int()`) — so a file stating a whole number past it fails the load, naming the key and the range,
-   `verifier:` not alone: for a field a snapshot schema carries (`verifier.probe_timeout`,
-   `checkpoints.max_per_session`, `runtime.max_children` — the second review round's measurement), the refusal moves
-   earlier than the snapshot schema's — the file used to load and the projection was refused — and the load now names
-   the key and the range in its own words; for `requirements.scheduling.queue_limit`, which no snapshot schema carries
-   yet, the load's refusal is new, and it is named here as one.
+   `verifier:` not alone. The third independent review round (2026-12-13) measured this over every key the reader
+   reads — 61: the `agents.yaml` sections' 53 and the 8 whole-number keys one `models.yml` entry carries — at the
+   base and at the head. At `2**53` the load refuses all 61, naming the key and the range; at `2**53 - 1` every key
+   without a smaller bound of its own still loads. At the base, 13 of the 61 were refused only later, at the
+   projection — the file loaded and the snapshot schema refused it — so for those the refusal now moves earlier and
+   the load names the key and the range in its own words: `checkpoints.max_per_session`; `runtime.max_children`,
+   `runtime.max_active_children`, `runtime.max_depth`, `runtime.max_iterations`, `runtime.child_timeout`,
+   `runtime.improvement_collector_timeout`, `runtime.retrospective_timeout`, `runtime.event_retention_per_session`;
+   `circuit_breaker.review_interval_tool_calls`, `circuit_breaker.review_interval_messages`;
+   `display.tool_result_max_lines`, `display.tool_input_max_lines`. For 42 more of the 61 the load's refusal is
+   **new** — the base's load accepted the value and its projection passed it — `verifier.probe_timeout` among them,
+   where the section had no reader and no projection at all before this directive, with `verifier.suite_timeout` and
+   `verifier.max_repair_attempts`; `requirements.scheduling.{max_concurrent_units, max_concurrent_requirements,
+   queue_limit}`, `requirements.human_in_the_loop.answer_timeout_minutes`,
+   `requirements.execution.{retry_limit, unit_timeout_minutes, decomposition.max_units}`;
+   `compressor.{timeout_seconds, default_threshold, chars_per_token, preserve_recent_turns}`;
+   `runtime.{message_limit, child_stall_timeout, llm_response_timeout, model_timeout, tool_call_timeout,
+   summary_timeout, shell_command_timeout, shell_background_timeout, auto_retries_transient, auto_retries_validation,
+   relentless_max_cycles, task_consecutive_retry_limit, relentless_audit_timeout}`;
+   `circuit_breaker.{tool_call_threshold, message_count_threshold, max_recent_events, max_transcript_chars,
+   repetition_threshold, cycle_threshold}`; `personas.<role>.stall_timeout`; and the 8 whole-number keys of a
+   `models.yml` entry (`max_input_tokens`, `max_output_tokens`, `context_compression_threshold`, `timeout`,
+   `num_retries`, `top_k`, `seed`, `max_parallel`). The remaining 6 refused `2**53` at the load before this
+   directive too, by their own upper bound — `compressor.threshold_percentage`, `advisor.max_uses`,
+   `runtime.shell_max_background_sessions`, `runtime.terminal_stream_interval_ms`,
+   `runtime.terminal_stream_buffer_kb`, `runtime.memory_diagnostics_top_frames` — and they refuse it still, the
+   message now naming the safe range.
 
    > *Corrected before landing (the independent review of this slice, 2026-12-12): this clause read "**There is no
    > second writer**" and named only `writeVerifierSection`. That was false of the runtime — the generic configuration
@@ -77,6 +99,16 @@
    > All now say so, and the clause also names the sharpening this slice gave the shared section reader: a whole number
    > past the safe range fails the load, moved earlier where a snapshot schema carries the field and a new refusal at
    > the load for `requirements.scheduling.queue_limit`, which none carries yet.*
+
+   > *Corrected before landing (the third independent review round of this slice, 2026-12-13): the clause's
+   > sharpening paragraph read `verifier.probe_timeout` as a field whose snapshot schema carried the value — "the
+   > file used to load and the projection was refused" — but the base projected no `verifier:` section at all, so
+   > nothing refused it then and its refusal, like `verifier.suite_timeout`'s and `verifier.max_repair_attempts`',
+   > is new. It named `requirements.scheduling.queue_limit` as the one new refusal, where the round's per-key
+   > measurement finds 42 — `requirements.scheduling.max_concurrent_units`, `compressor.timeout_seconds` and
+   > `runtime.model_timeout` among them — and three fields as moved, where it finds 13. The paragraph now carries
+   > the measurement, and the reading it replaced stays above it, as this record keeps a falsified reason beside
+   > its replacement.*
 7. **What this directive does not add.** No command family, no `session.*` command, no `session.start` field and no
    configuration key: evaluated under [R-135](../requests.md#r-135), the inbound MCP surface is untouched and `config`
    stays `withheld` in `packages/contracts/src/inbound-ledger.ts` (REQ-MCP-124). The two controls this page writes are

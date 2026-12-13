@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { declaredToolsOf, DICTATION_CONFIG_DEFAULT, INSTRUCTIONS_CONFIG_DEFAULT, SKILLS_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT, type ConfigSnapshot, type DesktopSavePayload, type RoleFieldEditsPayload, type StoreConfigScope } from '@rotaris/contracts';
+import { declaredToolsOf, DICTATION_CONFIG_DEFAULT, INSTRUCTIONS_CONFIG_DEFAULT, SKILLS_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT, VERIFIER_CONFIG_DEFAULT, type ConfigSnapshot, type DesktopSavePayload, type RoleFieldEditsPayload, type StoreConfigScope } from '@rotaris/contracts';
 import type { Timers } from '@rotaris/kernel';
 import { PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX } from './keys.js';
 import { isPlainMap, type PlainMap } from './merge.js';
@@ -141,6 +141,8 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     },
     // PD-TOOLS-022 clause 8.
     advisor: { ...cfg.advisor },
+    // PD-CONFIG-018: the `verifier:` section, resolved — the checks and the five judgments Settings › Review draws.
+    verifier: { ...cfg.verifier, checks: cfg.verifier.checks.map((c) => ({ ...c })) },
     compressorThresholdPercentage: cfg.compressor.threshold_percentage,
     // REQ-CHAT-166 (Part Z): the transcript reads its caps from the same snapshot the settings screen does.
     display: { ...cfg.display },
@@ -204,6 +206,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
       review_interval_messages: CIRCUIT_BREAKER_DEFAULTS.review_interval_messages, escalation: CIRCUIT_BREAKER_DEFAULTS.escalation, model: CIRCUIT_BREAKER_DEFAULTS.model,
     },
     advisor: { ...ADVISOR_DEFAULTS },
+    verifier: { ...VERIFIER_CONFIG_DEFAULT, checks: [] },
     compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', storeConfig: { resolved: { ...STORE_CONFIG_DEFAULT }, workspace: {}, global: {} }, delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], warnings: [],
     // The instruction files exist or do not whatever the configuration says, so the inventory stands in a fatal snapshot too.
     instructions: instructionFiles(workspaceRoot, { ...env, globalDir: env.globalDir ?? globalDir }).map((f) => ({ ...f, enabled: true })),

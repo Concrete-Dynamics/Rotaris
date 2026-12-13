@@ -53,6 +53,8 @@ Part 9 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
   > `system_prompt`, `system_prompt_file` and `model_family_variants` (`REQ-CONFIG-100`) join the screen's scope from
   > Settings › Instructions' stage 1, the inventory here being that page's third stage; every other exclusion stands verbatim.
   > Disjoint from `PD-CONFIG-001`, `PD-CONFIG-013`, `PD-CONFIG-015`, `PD-CONFIG-016` and `PD-WORKSPACE-002`.
+  >
+  > **Extended by [`PD-CONFIG-018`](../../product/directives/pd-config-018.md#pd-config-018), 2026-12-12:** `verifier:` joins what this screen declines to author; disjoint from the directives above.
 
 - **REQ-CONFIG-351** — The category header offers a status probe whose accessible description states that it probes every configured server. It is enabled **only when a configuration service is available**.
 - **REQ-CONFIG-352** — The probe partitions servers before probing: a server that is **not available** is marked unreachable immediately with the detail that its command was not found on the executable search path, and **is never probed**; a server that is available and present in the configuration's server map is marked as checking and added to the probe set; a server that is available but absent from the map is left untouched. If the probe set ends up empty the action returns **without disabling the button**, so it stays usable when there is nothing to probe. A probe already in flight prevents a second one from starting, so repeated clicks cannot start two.

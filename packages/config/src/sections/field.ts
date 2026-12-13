@@ -90,7 +90,14 @@ export class FieldReader {
     return this.integer(key, v, bounds);
   }
   private integer(key: string, v: unknown, bounds: { min?: number; max?: number }): number | null {
-    if (typeof v !== 'number' || !Number.isInteger(v)) { this.error(key, `must be an integer, got ${typeof v === 'number' ? String(v) : typeName(v)}`); return null; }
+    if (typeof v !== 'number' || !Number.isSafeInteger(v)) {
+      // PD-CONFIG-018 (R-155): `Number.isSafeInteger` is exactly the predicate `z.number().int()` enforces (zod v4's own
+      // check), so every whole number this reader accepts can cross the snapshot schemas that carry it to a screen.
+      // `Number.isInteger` alone read 2^53 and 1e21 as integers, which those schemas refuse.
+      const got = typeof v === 'number' && Number.isInteger(v) ? `must be an integer within the safe range, got ${String(v)}` : `must be an integer, got ${typeof v === 'number' ? String(v) : typeName(v)}`;
+      this.error(key, got);
+      return null;
+    }
     if (bounds.min !== undefined && v < bounds.min) { this.error(key, `must be at least ${bounds.min}, got ${v}`); return null; }
     if (bounds.max !== undefined && v > bounds.max) { this.error(key, `must be at most ${bounds.max}, got ${v}`); return null; }
     return v;

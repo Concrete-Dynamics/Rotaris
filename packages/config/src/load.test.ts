@@ -956,3 +956,87 @@ describe('REQ-CONFIG-225: the unresolved-placeholder warning names the file the 
     expect(absent.value.mcp.servers['web_search']!.availability).toMatchObject({ available: false, why: 'unresolved-url' });
   });
 });
+
+describe('PD-CONFIG-018: the shared reader holds every whole number to the safe range', () => {
+  // The second review round's measurement (2026-12-13): `2**53` loaded before the reader's predicate became
+  // `Number.isSafeInteger` — the snapshot schemas refused it later for the keys a schema carries, and for
+  // `requirements.scheduling.queue_limit`, which none carries, the refusal at the load is new. One rule, four keys.
+  it('2**53 fails the load naming the key, in verifier, runtime, checkpoints and requirements alike', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ['verifier.probe_timeout', 'verifier:\n  probe_timeout: 9007199254740992\n'],
+      ['runtime.max_children', 'runtime:\n  max_children: 9007199254740992\n'],
+      ['checkpoints.max_per_session', 'checkpoints:\n  max_per_session: 9007199254740992\n'],
+      ['requirements.scheduling.queue_limit', 'requirements:\n  scheduling:\n    queue_limit: 9007199254740992\n'],
+    ];
+    for (const [key, text] of cases) {
+      const r = loadConfiguration(scopes(null, text));
+      expect(r.ok, key).toBe(false);
+      if (r.ok) continue;
+      expect(r.error.path).toBe(key);
+      expect(renderFatal(r.error)).toContain('must be an integer within the safe range, got 9007199254740992');
+    }
+    // The last value both predicates accept still loads: the boundary is `Number.isSafeInteger`.
+    expect(loaded(null, 'checkpoints:\n  max_per_session: 9007199254740991\n').checkpoints.max_per_session).toBe(9007199254740991);
+  });
+});
+
+describe('PD-CONFIG-018: the verifier section alone reads its four non-nullable judgments strictly', () => {
+  // The fourth review round measured the divergence this closes: the global scope stated `false/false/45/0`, the
+  // workspace stated each `null`, and the load read `true/true/30/2`, while `VerifierSectionSchema` — the one gate
+  // schema (REQ-LIBRARY-009 (c)) — refuses the same block. The section is no named entry, so REQ-CONFIG-053 does not
+  // apply: these four stated nulls are REQ-CONFIG-229 typing faults, and only these four. The shared reader keeps its
+  // own rule everywhere else, and a named entry's stated `null` still clears (the guard below).
+  it('null fails the load naming the key, for the four judgments of verifier: and for no section field outside it', () => {
+    const cases: readonly (readonly [string, string, string])[] = [
+      ['verifier.gate_completion', 'verifier:\n  gate_completion: null\n', 'must be a boolean, got null'],
+      ['verifier.author_gate', 'verifier:\n  author_gate: null\n', 'must be a boolean, got null'],
+      ['verifier.probe_timeout', 'verifier:\n  probe_timeout: null\n', 'must be an integer, got null'],
+      ['verifier.max_repair_attempts', 'verifier:\n  max_repair_attempts: null\n', 'must be an integer, got null'],
+    ];
+    for (const [key, text, message] of cases) {
+      const r = loadConfiguration(scopes(null, text));
+      expect(r.ok, key).toBe(false);
+      if (r.ok) continue;
+      expect(r.error.path).toBe(key);
+      // The full report carries one line per problem (REQ-CONFIG-478), naming file, key and fault; the headline
+      // renders alone and carries REQ-CONFIG-478's remedy.
+      expect(r.error.lines.join('\n'), key).toContain(`${key}: ${message}`);
+      expect(renderFatal(r.error)).toContain('This build does not recognise it');
+    }
+    // The shared reader's rule stands outside this section: a section field's stated null reads as absence.
+    expect(loaded(null, 'runtime:\n  max_children: null\n').runtime.max_children).toBe(20);
+    expect(loaded(null, 'checkpoints:\n  include_untracked: null\n').checkpoints.include_untracked).toBe(true);
+    expect(loaded(null, 'requirements:\n  scheduling:\n    avoid_file_conflicts: null\n').requirements.scheduling.avoid_file_conflicts).toBe(true);
+  });
+
+  it("a stated null inside a named entry still clears the inherited value (REQ-CONFIG-053)", () => {
+    const doc = 'models:\n  m:\n    provider: openai\n    model_id: gpt-4o\n    disable_streaming: true\n';
+    expect(loaded(doc, null).models['m']!.disable_streaming).toBe(true);
+    const cleared = loaded(doc, 'models:\n  m:\n    disable_streaming: null\n');
+    expect(cleared.models['m']!.disable_streaming).toBe(false);
+  });
+
+  it("the reviewer's measurement itself: a workspace null over four inherited judgments is refused, not defaulted", () => {
+    const r = loadConfiguration(scopes(
+      'verifier:\n  gate_completion: false\n  author_gate: false\n  probe_timeout: 45\n  max_repair_attempts: 0\n',
+      'verifier:\n  gate_completion: null\n  author_gate: null\n  probe_timeout: null\n  max_repair_attempts: null\n',
+    ));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    // REQ-CONFIG-478: the fault is the workspace file's, which stated the null.
+    expect(r.error.scope).toBe('workspace');
+    expect(r.error.file.endsWith('agents.yaml')).toBe(true);
+    const lines = r.error.lines.join('\n');
+    expect(lines).toContain('verifier.gate_completion: must be a boolean, got null');
+    expect(lines).toContain('verifier.author_gate: must be a boolean, got null');
+    expect(lines).toContain('verifier.probe_timeout: must be an integer, got null');
+    expect(lines).toContain('verifier.max_repair_attempts: must be an integer, got null');
+  });
+
+  it("a stated null the field's own value space admits still reads: suite_timeout, message_limit and checkpoints.enabled", () => {
+    const c = loaded(null, 'verifier:\n  suite_timeout: null\nruntime:\n  message_limit: null\ncheckpoints:\n  enabled: null\n');
+    expect(c.verifier.suiteTimeout).toBeNull();
+    expect(c.runtime.message_limit).toBeNull();
+    expect(c.checkpoints.enabled).toBeNull();
+  });
+});

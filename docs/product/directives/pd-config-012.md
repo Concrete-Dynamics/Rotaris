@@ -33,4 +33,8 @@ The cases narrowed, stated exhaustively. REQ-CONFIG-268: that the thirteen categ
 
 *Raised by the owner, 2026-11-18, in conversation, over three drawn structures and a reviewer's scores; logged as [R-106](../requests.md#r-106). Minted by the agent that built it (`claude-fable-5-2`). The owner chose the structure and worded the requests; the agent worded this directive.*
 
+*Extended by [`PD-CONFIG-018`](pd-config-018.md#pd-config-018), 2026-12-12: clause 1's inventory for the Review page gains the
+verification suite and the judgments and gates decided against it, read off the `verifier:` section, with the improvement
+loop and its timeout standing where this clause put them. No other clause moves.*
+
 *Extended by [`PD-SHELL-021`](pd-shell-021.md#pd-shell-021), 2026-12-12: clause 1's inventory for the Appearance page gains REQ-SHELL-109's terminal auto-open, REQ-GIT-135's post-merge worktree prompt and REQ-SHELL-070's panel reset, and the page's rows stand in that directive's four bands of reach. No other clause moves; clause 4 governs the design material's third column there as everywhere.*

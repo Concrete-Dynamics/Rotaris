@@ -4710,6 +4710,7 @@ table, .mono { font-variant-numeric: tabular-nums; }
   .init-grid__table th:nth-child(3),
   .init-grid__origin { display: none; }
 }
+
 /* ── PD-CONFIG-017: Settings › Instructions draws the prompt assembly as a flow (04-entwurf) ── */
 .instr-flow { display: flex; flex-direction: column; gap: var(--rt-space-4); }
 .instr-flow__bar { display: flex; align-items: flex-end; gap: var(--rt-space-4); flex-wrap: wrap; padding-bottom: var(--rt-space-3); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
@@ -4764,3 +4765,50 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .workspace > .workspace__divider--inspector { grid-area: inspector; justify-self: start; margin-left: calc(-0.75 * var(--rt-space-1)); }
 /* The sidebar's: over the body, at the open sidebar's right edge (PD-SHELL-022 clause 1). */
 .body > .sidebar-divider { position: absolute; top: 0; bottom: 0; left: calc(var(--rt-sidebar-width) - 0.75 * var(--rt-space-1)); z-index: 3; }
+/* ── Settings › Review: the verification suite, and the judgments and gates decided against it (04-entwurf; PD-CONFIG-018) ──
+   The checks table follows the craft of a Settings page's own table (`.init-grid__table`): the row head is the
+   check's name, the four cells beside it are facts the configuration holds, and a check's working directory and
+   failure pattern stand behind the row's own control as its explanation (PD-CONFIG-012 clause 4). A value this page
+   only READS is drawn as a value and never as a control, so nothing here frames a figure that nothing writes.
+   Type, space, ink and rules come from the theme's tokens; no colour and no metric is written here. */
+.review__checks { width: 100%; border-collapse: collapse; table-layout: auto; margin: var(--rt-space-2) 0 0; }
+.review__checks th,
+.review__checks td {
+  padding: var(--rt-space-2);
+  border-bottom: var(--rt-hairline-width) solid var(--rt-divider);
+  font-size: var(--rt-text-sm);
+  font-weight: var(--rt-weight-body);
+  text-align: left;
+  vertical-align: middle;
+}
+.review__checks thead th {
+  font-size: var(--rt-text-2xs);
+  font-weight: var(--rt-weight-medium);
+  letter-spacing: var(--rt-tracking-label);
+  text-transform: uppercase;
+  color: var(--rt-text-tertiary);
+  border-bottom-color: var(--rt-border);
+  white-space: nowrap;
+}
+.review__checks th:first-child,
+.review__checks td:first-child { padding-left: 0; }
+.review__checks th:last-child,
+.review__checks td:last-child { padding-right: 0; }
+.review__checks tbody tr:last-child th,
+.review__checks tbody tr:last-child td { border-bottom: 0; }
+.review__check-name { font-weight: var(--rt-weight-medium); color: var(--rt-text); overflow-wrap: anywhere; }
+.review__command { color: var(--rt-text-secondary); overflow-wrap: anywhere; }
+.review__empty,
+.review__no-runner {
+  margin: var(--rt-space-2) 0 0;
+  max-width: var(--rt-prose-measure);
+  line-height: var(--rt-leading-body);
+  overflow-wrap: anywhere;
+}
+/* A figure this page reads off the files, never a field: tabular figures so two values of one row can be compared. */
+.review__value { font-variant-numeric: tabular-nums; }
+@media (width < 48rem) {
+  .review__checks { table-layout: fixed; }
+  .review__checks th:nth-child(3),
+  .review__checks td:nth-child(3) { display: none; }
+}

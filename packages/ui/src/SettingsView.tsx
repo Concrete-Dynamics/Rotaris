@@ -5,6 +5,7 @@ import { changedFromDefaults, setupAttention, SetupPage, workspaceCounts } from 
 import { isBusy, type PlaybookCatalogue, type SessionRecord, type StoreStatus } from '@rotaris/contracts';
 import { HooksSettings, type HooksSettingsProps } from './HooksSettings.js';
 import { ModelsSettings, PersonasSettings, RuntimeSettings, SaveBar, type ConfigSettingsProps } from './settings/ConfigSettings.js';
+import { ReviewSettings } from './settings/ReviewSettings.js'; // PD-CONFIG-018
 import { PermissionsSettings } from './settings/PermissionsSettings.js';
 import { type DisplayRowsProps } from './settings/DisplaySettings.js';
 import { AppearanceSettings, type AppearanceSettingsProps } from './settings/AppearanceSettings.js';
@@ -293,7 +294,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
             <p className="text-secondary settings__lede">This build loads no tool plugins yet. The inventory lists what the host process would load, so it appears with the plugin loader — a list of files nothing can load would say less than nothing.</p>
           </div>
         </>)
-        : pageId === 'review' && config ? page('solo', <RuntimeSettings {...config} part="review" />)
+        : pageId === 'review' && config ? page('solo', <ReviewSettings {...config} />)
         : pageId === 'store' ? page('solo', (
           <SessionStoreSettings
             workspace={workspace}

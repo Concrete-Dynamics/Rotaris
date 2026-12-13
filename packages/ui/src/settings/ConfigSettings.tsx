@@ -336,12 +336,44 @@ export const RUNTIME_CONFIRMATIONS = {
   },
 } as const;
 
+/** PD-CONFIG-012 clause 5: where a runtime value comes from, read off the two files' own mappings. */
+export function runtimeOriginOf(snapshot: ConfigSnapshot, key: string): ValueOrigin {
+  return snapshot.rawRuntime.workspace !== null && key in snapshot.rawRuntime.workspace ? 'workspace' : snapshot.rawRuntime.global !== null && key in snapshot.rawRuntime.global ? 'global' : 'default';
+}
+
+/**
+ * PD-CONFIG-012 clause 1 / PD-CONFIG-018 (R-155): the improvement loop and its analysis timeout — the two controls
+ * Settings › Review owns, drawn here so the page and the Runtime category's policy card show one rendering of them
+ * and never two that can drift. They write through the runtime save like every other row of that card.
+ */
+export function ImprovementRows(props: ConfigSettingsProps) {
+  const { snapshot, pending, onChange } = props;
+  if (!snapshot || !pending) return null;
+  const rt = pending.runtime;
+  // REQ-CONFIG-446 / REQ-CONFIG-419: what the timeout field states as stored is the saved configuration's value,
+  // never the pending edit, which reaches the file only on Save.
+  const stored = snapshot.runtime;
+  return (<>
+        <Toggle id="improvement" origin={runtimeOriginOf(snapshot, 'improvement_collector_enabled')} label="Improvement loop" hint="Runs one bounded background analysis after each completed task run and stores reviewable proposals in the Library." on={rt.improvement_collector_enabled} onChange={(v) => onChange({ kind: 'runtime', key: 'improvement_collector_enabled', value: v })} />
+        {/* PD-CONFIG-003 revision 2 (OQ-223): the improvement analysis timeout, directly after the toggle it qualifies, in whole
+            seconds clamped 10–600 over `runtime.improvement_collector_timeout`, drawn as the per-agent timeout is. A stored value
+            outside the range is shown clamped and stated beneath, never rewritten until the field is changed (REQ-CONFIG-446,
+            REQ-CONFIG-419). */}
+        <div className="settings__action">
+          <label htmlFor="improvement-timeout">Improvement analysis timeout</label>
+          <ClampedNumberField id="improvement-timeout" range={IMPROVEMENT_TIMEOUT_SECONDS} description={storedSecondsDescription(stored.improvement_collector_timeout)} shown={improvementTimeoutForDisplay(rt.improvement_collector_timeout)} onCommit={(value) => onChange({ kind: 'runtime', key: 'improvement_collector_timeout', value })} /><span className="text-secondary">seconds</span>
+          <Hint data-testid="improvement-timeout-hint">How long the background review of a finished run may take while the improvement loop is on; a review that runs longer ends with no proposals. It never holds up your work, and applies to runs started from now.</Hint>
+          {storedImprovementTimeoutNote(stored.improvement_collector_timeout, rt.improvement_collector_timeout) !== null && <span className="text-secondary settings__hint" data-testid="improvement-timeout-stored">{storedImprovementTimeoutNote(stored.improvement_collector_timeout, rt.improvement_collector_timeout)}</span>}
+        </div>
+  </>);
+}
+
 /**
  * REQ-CONFIG-320..328 and 471, in the order the requirement fixes, and the Security policy card (`SecurityPolicy.tsx`,
  * ADR-0022/0023, Part AR; REQ-SANDBOX-113). (Until 2026-10-13 this said the card was not built for want of a confinement
  * backend; both have existed since Part AR.)
  */
-export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: 'delegation' | 'permissions' | 'review' }) {
+export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: 'delegation' | 'permissions' }) {
   const { snapshot, pending, onChange, onSetField, part } = props;
   const [confirm, setConfirm] = useState<'outside' | 'autonomous' | null>(null);
   const [advancedScope, setAdvancedScope] = useState<'workspace' | 'global'>('workspace');
@@ -350,7 +382,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   const rt = pending.runtime;
   // PD-CONFIG-012 clause 5: where a runtime value comes from, read off the two files' own mappings.
-  const from = (key: string): ValueOrigin => snapshot.rawRuntime.workspace !== null && key in snapshot.rawRuntime.workspace ? 'workspace' : snapshot.rawRuntime.global !== null && key in snapshot.rawRuntime.global ? 'global' : 'default';
+  const from = (key: string): ValueOrigin => runtimeOriginOf(snapshot, key);
   // REQ-CONFIG-446 / REQ-CONFIG-419: what the two timeout fields state as stored is the saved configuration's value, never the
   // pending edit, which reaches the file only on Save.
   const stored = snapshot.runtime;
@@ -475,21 +507,6 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   const outsideRow = (<>
         <Toggle id="outside" origin={from('allow_outside_workspace')} label="Allow outside workspace" hint="Lets agents read and change files outside the chosen workspace." on={rt.allow_outside_workspace} onChange={(v) => { if (v) setConfirm('outside'); else onChange({ kind: 'runtime', key: 'allow_outside_workspace', value: false }); }} />
     </>);
-  const improvementRow = (<>
-        <Toggle id="improvement" origin={from('improvement_collector_enabled')} label="Improvement loop" hint="Runs one bounded background analysis after each completed task run and stores reviewable proposals in the Library." on={rt.improvement_collector_enabled} onChange={(v) => onChange({ kind: 'runtime', key: 'improvement_collector_enabled', value: v })} />
-    </>);
-  const improvementTimeoutRow = (<>
-        {/* PD-CONFIG-003 revision 2 (OQ-223): the improvement analysis timeout, directly after the toggle it qualifies, in whole
-            seconds clamped 10–600 over `runtime.improvement_collector_timeout`, drawn as the per-agent timeout is. A stored value
-            outside the range is shown clamped and stated beneath, never rewritten until the field is changed (REQ-CONFIG-446,
-            REQ-CONFIG-419). */}
-        <div className="settings__action">
-          <label htmlFor="improvement-timeout">Improvement analysis timeout</label>
-          <ClampedNumberField id="improvement-timeout" range={IMPROVEMENT_TIMEOUT_SECONDS} description={storedSecondsDescription(stored.improvement_collector_timeout)} shown={improvementTimeoutForDisplay(rt.improvement_collector_timeout)} onCommit={(value) => onChange({ kind: 'runtime', key: 'improvement_collector_timeout', value })} /><span className="text-secondary">seconds</span>
-          <Hint data-testid="improvement-timeout-hint">How long the background review of a finished run may take while the improvement loop is on; a review that runs longer ends with no proposals. It never holds up your work, and applies to runs started from now.</Hint>
-          {storedImprovementTimeoutNote(stored.improvement_collector_timeout, rt.improvement_collector_timeout) !== null && <span className="text-secondary settings__hint" data-testid="improvement-timeout-stored">{storedImprovementTimeoutNote(stored.improvement_collector_timeout, rt.improvement_collector_timeout)}</span>}
-        </div>
-    </>);
   const keepGoingRow = (<>
         <Toggle id="keep-going" origin={from('keep_going')} label="Keep going" hint="A run holds itself open while the last verification suite still has a failing or timed-out check; no budget is extended." on={rt.keep_going} onChange={(v) => onChange({ kind: 'runtime', key: 'keep_going', value: v })} />
     </>);
@@ -573,13 +590,6 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       {confirmations}
     </div>
   );
-  if (part === 'review') return (
-    <div className="settings__section">
-      <SettingsTitle>Review</SettingsTitle>
-      <h2 className="settings__heading">Improvement</h2>
-      {improvementRow}{improvementTimeoutRow}
-    </div>
-  );
   return (
     <div className="settings__section">
       <SettingsTitle>{RUNTIME_CATEGORY_LABEL}</SettingsTitle>
@@ -588,7 +598,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       {depthRow}{fanOutRow}{childTimeoutRow}
       <h2 className="settings__heading">Runtime policy</h2>
       <DesignCard className="card settings__card">
-        {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}{outsideRow}{improvementRow}{improvementTimeoutRow}{keepGoingRow}{permissionRow}{thresholdRow}{iterationRow}{redactionRow}
+        {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}{outsideRow}<ImprovementRows {...props} />{keepGoingRow}{permissionRow}{thresholdRow}{iterationRow}{redactionRow}
       </DesignCard>
       <h2 className="settings__heading">Security policy</h2>
       {securityPolicy}

@@ -98,4 +98,8 @@ Part 1 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
 - **REQ-CONFIG-054** — A bare section key (`verifier:`, `checkpoints:`, `initialization:`, `project_init:`, `hooks:` with no value) means "unset" and is coerced to an empty section rather than raising a type error.
 - **REQ-CONFIG-055** — `hooks: {entries: }` (a bare `entries` key) means the hook list is **unset** — inherit the lower layer's list. `hooks: {entries: []}` means an explicit empty list that **replaces** the inherited list. These two must stay distinguishable.
 - **REQ-CONFIG-056** — Three settings are deliberately three-valued and must stay distinguishable across the merge: `verifier.checks` (unset = auto-detect a suite; `[]` = this workspace explicitly runs no verification; a list = the stated suite), `checkpoints.enabled` (unset = on for isolated sessions only; `true` = always; `false` = never), and `hooks.entries` (unset vs. explicit empty).
+  > **Extended by [`PD-CONFIG-018`](../../product/directives/pd-config-018.md#pd-config-018), 2026-12-12.** The first of the
+  > three reaches a screen: Settings › Review draws the suite and tells `verifier.checks` unstated from an explicitly empty
+  > list in words, because the two say different things about what a run is held to. The requirement's own rule is unchanged.
+
 - **REQ-CONFIG-057** — A per-model `max_parallel` written explicitly as `null` is distinguishable from an omitted `max_parallel` and defeats the provider-conditional default of REQ-CONFIG-095.

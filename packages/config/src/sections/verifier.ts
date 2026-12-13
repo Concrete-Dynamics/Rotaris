@@ -4,7 +4,7 @@ import { FieldReader, sectionMap, typeName, type ProblemSink } from './field.js'
 
 /**
  * `verifier:` — the verification suite and the completion gate (REQ-CONFIG-139..147), read into the one shape
- * Settings › Review and the run host both take (PD-CONFIG-018, R-155).
+ * Settings › Review takes from the snapshot it draws (`ConfigSnapshot.verifier`; PD-CONFIG-018, R-155).
  *
  * **The one schema.** The entries are validated with `VerifierCheckSchema` itself — the schema REQ-LIBRARY-009 (c)
  * requires a gate proposal to validate against and REQ-LIBRARY-063 re-validates at application time. No second,
@@ -24,6 +24,8 @@ import { FieldReader, sectionMap, typeName, type ProblemSink } from './field.js'
 export const VERIFIER_SECTION_KEYS = ['checks', 'gate_completion', 'suite_timeout', 'author_gate', 'probe_timeout', 'max_repair_attempts'] as const;
 /** REQ-CONFIG-145: exactly the fields one check entry requires or accepts. */
 export const VERIFIER_CHECK_KEYS = ['name', 'command', 'timeout', 'severity', 'role', 'cwd', 'failure_pattern'] as const;
+/** REQ-CONFIG-146: the guidance a blank `cwd` carries — omit the key for the workspace root, the entry's default. */
+const BLANK_CWD = 'cwd must not be blank; omit the key to use the workspace root';
 
 export function readVerifierSection(value: unknown, sink: ProblemSink): VerifierView {
   const map = sectionMap(value, 'verifier', sink);
@@ -68,8 +70,12 @@ function readChecks(raw: unknown, sink: ProblemSink): VerifierCheckView[] {
     for (const [key, value] of Object.entries(entry)) if ((VERIFIER_CHECK_KEYS as readonly string[]).includes(key)) known[key] = value;
     const parsed = VerifierCheckSchema.safeParse(known);
     if (!parsed.success) {
+      // REQ-CONFIG-146: a blank `cwd` carries the requirement's guidance where the entry schema's own message
+      // ("too small") would not say what to do instead.
+      const blankCwd = typeof known['cwd'] === 'string' && known['cwd'].trim() === '';
       for (const issue of parsed.error.issues) {
-        sink.errors.push({ path: issue.path.length === 0 ? at : at + '.' + issue.path.join('.'), message: issue.message });
+        const message = blankCwd && issue.path.length === 1 && issue.path[0] === 'cwd' ? BLANK_CWD : issue.message;
+        sink.errors.push({ path: issue.path.length === 0 ? at : at + '.' + issue.path.join('.'), message });
       }
       return;
     }

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { VERIFIER_CONFIG_DEFAULT } from '@rotaris/contracts';
+import { VERIFIER_CONFIG_DEFAULT, VerifierSectionSchema } from '@rotaris/contracts';
 import type { Problem, ProblemSink } from './field.js';
 import { readVerifierSection } from './verifier.js';
 import { readSnapshot } from '../snapshot.js';
@@ -85,6 +85,25 @@ describe('PD-CONFIG-018 — the verifier section is read (REQ-CONFIG-139..147)',
     // The last value both predicates accept still reads: the boundary is `Number.isSafeInteger`, the set `z.number().int()` takes.
     const boundary = readVerifierSection({ suite_timeout: Number.MAX_SAFE_INTEGER, probe_timeout: Number.MAX_SAFE_INTEGER, max_repair_attempts: Number.MAX_SAFE_INTEGER }, sink());
     expect([boundary.suiteTimeout, boundary.probeTimeout, boundary.maxRepairAttempts]).toEqual([Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]);
+  });
+
+  it('refuses `null` for the four fields VerifierSectionSchema refuses it for, so the two read paths agree (PD-CONFIG-018; REQ-CONFIG-229)', () => {
+    const s = sink();
+    const view = readVerifierSection({ gate_completion: null, author_gate: null, probe_timeout: null, max_repair_attempts: null, suite_timeout: null }, s);
+    expect(paths(s.errors)).toEqual(['verifier.gate_completion', 'verifier.author_gate', 'verifier.probe_timeout', 'verifier.max_repair_attempts']);
+    expect(s.errors.map((e) => e.message)).toEqual(['must be a boolean, got null', 'must be a boolean, got null', 'must be an integer, got null', 'must be an integer, got null']);
+    // REQ-CONFIG-141: the one judgment whose stated space includes null keeps it.
+    expect(view.suiteTimeout).toBeNull();
+    // The one gate schema (REQ-LIBRARY-009 (c)) refuses the same block and admits `suite_timeout: null`, as the reader now does.
+    expect(VerifierSectionSchema.safeParse({ gate_completion: null, author_gate: null, probe_timeout: null, max_repair_attempts: null }).success).toBe(false);
+    expect(VerifierSectionSchema.safeParse({ suite_timeout: null }).success).toBe(true);
+  });
+
+  it("a blank cwd carries REQ-CONFIG-146's guidance: omit the key for the workspace root", () => {
+    const s = sink();
+    readVerifierSection({ checks: [{ name: 'suite', command: 'pnpm test', cwd: '   ' }] }, s);
+    expect(paths(s.errors)).toEqual(['verifier.checks[0].cwd']);
+    expect(s.errors[0]!.message).toBe('cwd must not be blank; omit the key to use the workspace root');
   });
 });
 

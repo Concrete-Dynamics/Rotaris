@@ -5,7 +5,7 @@
 ### PD-CONFIG-018 — Settings › Review is the one view of the verification suite and of what a run is kept to at the end: the checks, the judgments and gates, and the improvement loop
 
 1. **The page.** Settings › Review SHALL hold, in this order, the checks (clause 2), the judgments and gates (clause 3) and
-   the improvement loop with its analysis timeout (clause 4, unchanged). [PD-CONFIG-012](pd-config-012.md#pd-config-012)
+   the improvement loop with its analysis timeout (PD-CONFIG-012 clause 1, unchanged). [PD-CONFIG-012](pd-config-012.md#pd-config-012)
    clause 1's inventory for Review — "the improvement loop and its timeout" — is **extended and not displaced**: both
    controls stand as they stood, under their own heading, at the foot of the page. Review is neither the Requirements
    board's review pane (which reviews a RUN and its evidence) nor the Library's proposal list: it is the configuration a

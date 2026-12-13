@@ -50,15 +50,33 @@
    gate application (`writeVerifierSection`) — the section's dedicated writer — wrote a section that no reader, no
    screen and no run host ever saw. This directive adds no writer and this page writes none of it — the suite is
    authored by editing the configuration file, and the empty state names that file (REQ-CONFIG-437). The section is
-   not sealed to that one writer: it is reached, as every configuration key is, by `configure set`'s scoped per-field
-   write (a `verifier:` key is an authority key and always asks the user, PD-CONFIG-014) and by the desktop's
-   `config.setField` patch write. A fault in an entry SHALL be a load error naming that entry (REQ-CONFIG-146/147),
-   which is what those requirements already say and what nothing enforced while nothing read the section.
+   not sealed to that one writer: `configure set`'s scoped per-field write reaches it as it reaches every key the class
+   table admits — a `verifier:` key is an authority key, so where a user is present the set asks them and where none is
+   it is refused, and the `never` and `unknown` classes are refused in any case (PD-CONFIG-014) — and the desktop's
+   `config.setField` patch write reaches it too. A fault in an entry SHALL be a load error naming that entry
+   (REQ-CONFIG-146/147), which is what those requirements already say and what nothing enforced while nothing read the
+   section. Every whole number the shared section reader reads SHALL be held to the safe range —
+   `Number.isSafeInteger`, the predicate the snapshot schemas that carry these values themselves enforce
+   (`z.number().int()`) — so a file stating a whole number past it fails the load, naming the key and the range,
+   `verifier:` not alone: for a field a snapshot schema carries (`verifier.probe_timeout`,
+   `checkpoints.max_per_session`, `runtime.max_children` — the second review round's measurement), the refusal moves
+   earlier than the snapshot schema's — the file used to load and the projection was refused — and the load now names
+   the key and the range in its own words; for `requirements.scheduling.queue_limit`, which no snapshot schema carries
+   yet, the load's refusal is new, and it is named here as one.
 
    > *Corrected before landing (the independent review of this slice, 2026-12-12): this clause read "**There is no
    > second writer**" and named only `writeVerifierSection`. That was false of the runtime — the generic configuration
-   > writes reach every key, `verifier:` among them — and the sentence now names them. The page writes none of it
+   > writes reach the section too — and the sentence now names them. The page writes none of it
    > either way, and its read path is unchanged.*
+
+   > *Corrected before landing (the second independent review round of this slice, 2026-12-13): the correction above
+   > read "the generic configuration writes reach every key" — true only of the classes the write path admits, the
+   > `never` and `unknown` classes refused — and this clause read "as every configuration key is" and "(a `verifier:`
+   > key is an authority key and always asks the user, PD-CONFIG-014)" — the set asks only where a user is present and
+   > is refused where none is (`packages/agent-tools/src/policy.ts` decides `ask` on attendance and `deny` without it).
+   > All now say so, and the clause also names the sharpening this slice gave the shared section reader: a whole number
+   > past the safe range fails the load, moved earlier where a snapshot schema carries the field and a new refusal at
+   > the load for `requirements.scheduling.queue_limit`, which none carries yet.*
 7. **What this directive does not add.** No command family, no `session.*` command, no `session.start` field and no
    configuration key: evaluated under [R-135](../requests.md#r-135), the inbound MCP surface is untouched and `config`
    stays `withheld` in `packages/contracts/src/inbound-ledger.ts` (REQ-MCP-124). The two controls this page writes are
@@ -86,6 +104,17 @@ What it costs:
   stand that **no suite runs yet** — nothing in this build executes a check or puts a gate to a run — rather than
   leaving a present-tense rule to read as a suite that has already run, as clause 5 names the calibration that is not
   built.
+- **One requirement names one writer, and this build reaches the section by four paths.** REQ-TOOLS-160 gives the
+  verification-gate check set exactly one writer — a capability outside the public tool surface, taking the reason for
+  the change, declining in three named cases and recorded under REQ-TOOLS-190 — and this build has no such capability:
+  the section is written by the configuration file under the user's hand, by REQ-LIBRARY-063's gate application
+  (`writeVerifierSection`), by `configure set` and by the desktop's `config.setField` patch write, and none of the four
+  carries the capability's rules. The divergence is recorded as
+  [the defect note](../../defects/the-verification-gates-check-set-has-more-writers-than-its-one-capability.md), and
+  which writers the requirement governs — the capability's proposed writes alone, with the approved application and the
+  user's own edits outside it, or every one of the four — is raised as
+  [`OQ-559`](../../architecture/open-questions/71-spikes-and-later-questions-38.md#oq-559), which asks it and leaves the
+  ruling out of this directive.
 - **The section becomes load-bearing.** A malformed `verifier:` entry that a file has carried unread since the key was
   declared now **refuses the load**, because REQ-CONFIG-146's errors have a reader at last. The remedy is the one the
   fatal report prints: correct the named entry and load again.

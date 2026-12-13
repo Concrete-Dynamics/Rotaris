@@ -1221,6 +1221,7 @@
     "defects/the-git-table-clips-its-content-and-does-not-scroll.md": "d6a8c63e0b3ffe73af20b23c08e6324413881b2ef317b8047ea41f9dfdb4483d",
     "defects/the-git-views-base-row-hides-its-branch-name-behind-its-tags-at-the-minimum-window.md": "0e8b945a6765a8154040bf0711289a9a32ebda49dddb1cf2c3a8400f07ce4c54",
     "defects/the-git-views-column-fits-measure-detached-cells-when-a-rows-path-changes.md": "5e4f7f0233f7df2d098ab706d8046dad026fe8dcb7341193e8ffd995f524d2e3",
+    "defects/the-git-views-flow-block-writes-raw-pixel-borders-where-the-design-language-requires-the-hairline-token.md": "13b518954f512597ddfa28da900bb154995d8a2117ecdcf510be614d100e590d",
     "defects/the-git-views-state-cell-renders-the-raw-persisted-execution-status.md": "75daa179cd838e830c92808524c33f430af95d8fc72ec34d842db0195f9e1c60",
     "defects/the-git-views-worktree-state-cell-overruns-the-ahead-column.md": "ca7222d71edda2745467dc05df6a17e0ac70ee1de808cc64465dfab1a620604b",
     "defects/the-glossary-cites-the-wrong-requirement-for-platform-key.md": "8943b6f0da98a08ba747890f2114c258414ce04771e64eaa5377e2ebfa718a39",

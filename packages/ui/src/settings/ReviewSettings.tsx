@@ -10,7 +10,7 @@ import { Fatal, ImprovementRows, type ConfigSettingsProps } from './ConfigSettin
  * **What it reads, and what it writes.** The checks and the five judgments are a READOUT of the `verifier:`
  * section: the section is edited in the configuration file, and this page writes none of it. The section's dedicated
  * writer is the gate application of REQ-LIBRARY-063 (`writeVerifierSection`); `configure set`'s scoped per-field write
- * and the desktop's `config.setField` patch write reach it as they reach every configuration key, and this page
+ * and the desktop's `config.setField` patch write reach it too, and this page
  * duplicates none of them. The only controls here are the improvement loop's, which were already the page's
  * (PD-CONFIG-012 clause 1) and which write through the runtime save.
  *
@@ -81,7 +81,7 @@ export function gateRows(view: VerifierView): readonly GateRow[] {
       hint: 'Caps one full suite execution. A check runs under whichever is lower, its own limit or what remains of this budget, and a check the budget never let start is recorded skipped. Where a skipped check leaves the completion gate is not settled between two rules that both stand: the requirement that fixes the gate decision has a blocking check skipped for an exhausted budget leave the gate unsatisfied, since it never answered its question, while the checks requirement reads a skipped check as withholding completion from nothing. Neither reading is drawn here as the fact, so this row is the budget and no promise about the gate. No budget at all leaves the per-check limits alone.',
     },
     {
-      id: 'author-gate', label: 'Suite authored in this file', value: view.authorGate ? 'On' : 'Off',
+      id: 'author-gate', label: 'Suite authoring', value: view.authorGate ? 'On' : 'Off',
       hint: 'On: a designated role authors the suite once the technology stack settles and writes it into this section. Off: that write is a proposal that waits for approval. It stops mattering the moment the file states checks, because a suite that is already declared is not authored a second time.',
     },
     {
@@ -105,13 +105,13 @@ export function ReviewSettings(props: ConfigSettingsProps) {
     <div className="settings__section">
       <SettingsTitle>Review</SettingsTitle>
       {/* The suite runner is not built: nothing in this build executes a check or puts a gate to a run, so this notice
-          stands over the checks table and the five rows below alike — each states the rule a run would be held to and
+          stands over the checks table and the five judgments and gates alike — each states the rule a run would be held to and
           not a result a suite produced. Said in words rather than left to the reader, because a hint in the present
           tense otherwise reads as a suite that has already run. */}
       <p className="text-secondary review__no-runner" data-testid="review-no-runner">
-        No suite runs yet: nothing in this build executes a check or puts a gate to a run. Every row on this page —
-        the checks table and the five judgments and gates below — states the rule a run would be held to once one does,
-        read from the file as it stands and not from a result a suite produced.
+        No suite runs yet: nothing in this build executes a check or puts a gate to a run. Every row of the checks table
+        and of the five judgments and gates states the rule a run would be held to once one does, read from the file as
+        it stands and not from a result a suite produced.
       </p>
       <h2 className="settings__heading">Checks</h2>
       {view.checks.length === 0 ? (

@@ -956,3 +956,26 @@ describe('REQ-CONFIG-225: the unresolved-placeholder warning names the file the 
     expect(absent.value.mcp.servers['web_search']!.availability).toMatchObject({ available: false, why: 'unresolved-url' });
   });
 });
+
+describe('PD-CONFIG-018: the shared reader holds every whole number to the safe range', () => {
+  // The second review round's measurement (2026-12-13): `2**53` loaded before the reader's predicate became
+  // `Number.isSafeInteger` — the snapshot schemas refused it later for the keys a schema carries, and for
+  // `requirements.scheduling.queue_limit`, which none carries, the refusal at the load is new. One rule, four keys.
+  it('2**53 fails the load naming the key, in verifier, runtime, checkpoints and requirements alike', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      ['verifier.probe_timeout', 'verifier:\n  probe_timeout: 9007199254740992\n'],
+      ['runtime.max_children', 'runtime:\n  max_children: 9007199254740992\n'],
+      ['checkpoints.max_per_session', 'checkpoints:\n  max_per_session: 9007199254740992\n'],
+      ['requirements.scheduling.queue_limit', 'requirements:\n  scheduling:\n    queue_limit: 9007199254740992\n'],
+    ];
+    for (const [key, text] of cases) {
+      const r = loadConfiguration(scopes(null, text));
+      expect(r.ok, key).toBe(false);
+      if (r.ok) continue;
+      expect(r.error.path).toBe(key);
+      expect(renderFatal(r.error)).toContain('must be an integer within the safe range, got 9007199254740992');
+    }
+    // The last value both predicates accept still loads: the boundary is `Number.isSafeInteger`.
+    expect(loaded(null, 'checkpoints:\n  max_per_session: 9007199254740991\n').checkpoints.max_per_session).toBe(9007199254740991);
+  });
+});

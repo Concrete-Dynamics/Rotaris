@@ -17,8 +17,9 @@ import { FieldReader, sectionMap, typeName, type ProblemSink } from './field.js'
  * application) wrote it and nothing read it back: a proposal could be applied, the file would change, and no reader,
  * screen or run host would ever see it. The section is read here now. This reader writes nothing, and it does not seal
  * the section to one writer: `writeVerifierSection` is its dedicated writer, and the generic configuration writes reach
- * it as they reach every key — `configure set`'s scoped per-field write (a `verifier:` key is an authority key, so it
- * always asks the user; PD-CONFIG-014) and the desktop's `config.setField` patch write.
+ * it too — `configure set`'s scoped per-field write (the write path admits every key whose class is not `never` or
+ * `unknown`; a `verifier:` key is an authority key, so where a user is present its set asks them and where none is it is
+ * refused; PD-CONFIG-014) and the desktop's `config.setField` patch write.
  */
 export const VERIFIER_SECTION_KEYS = ['checks', 'gate_completion', 'suite_timeout', 'author_gate', 'probe_timeout', 'max_repair_attempts'] as const;
 /** REQ-CONFIG-145: exactly the fields one check entry requires or accepts. */

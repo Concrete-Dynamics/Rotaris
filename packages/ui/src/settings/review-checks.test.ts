@@ -99,6 +99,10 @@ describe('PD-CONFIG-018 — Settings › Review draws the checks the configurati
     expect(html).toContain('data-testid="review-no-runner"');
     expect(html).toContain('No suite runs yet');
     expect(html).toContain('nothing in this build executes a check or puts a gate to a run');
+    // The notice's scope is the two readouts: the improvement controls below it are not rows of a rule, so it says
+    // "every row of the checks table and of the five judgments and gates", never "every row on this page".
+    expect(html).toContain('Every row of the checks table and of the five judgments and gates');
+    expect(html).not.toContain('Every row on this page');
     // REQ-CONFIG-141 reads a skipped check as withholding nothing; under REQ-ORCH-124 a blocking check skipped for an
     // exhausted budget leaves the gate unsatisfied. The row names the disagreement and takes no side.
     expect(html).toContain('is not settled between two rules that both stand');
@@ -128,7 +132,7 @@ describe('PD-CONFIG-018 — Settings › Review draws the checks the configurati
     expect(html).toContain('>No suite budget</span>');
     expect(html).toContain('>45 s</span>');
     expect(html).toContain('>0</span>');
-    expect(gateRows(VERIFIER_CONFIG_DEFAULT).map((row) => `${row.label}=${row.value}`)).toEqual(['Completion gate=On', 'Suite budget=900 s', 'Suite authored in this file=On', 'Probe budget=30 s', 'Repair passes=2']);
+    expect(gateRows(VERIFIER_CONFIG_DEFAULT).map((row) => `${row.label}=${row.value}`)).toEqual(['Completion gate=On', 'Suite budget=900 s', 'Suite authoring=On', 'Probe budget=30 s', 'Repair passes=2']);
   });
 
   it('names the calibration and states that it is not built — and offers no action, no coverage figure, no gap count', () => {
@@ -138,7 +142,7 @@ describe('PD-CONFIG-018 — Settings › Review draws the checks the configurati
     expect(html).toContain('>Not built</span>');
     expect(html).toContain('this page starts no calibration and reports no coverage');
     // No filled action, and no act of editing the suite: this page writes none of the section; its dedicated writer is
-    // REQ-LIBRARY-063's gate application, and the generic writes reach it as they reach every key.
+    // REQ-LIBRARY-063's gate application, and the generic writes reach it too.
     expect(html).not.toMatch(/btn-primary/);
     for (const forbidden of ['Add check', 'Edit check', 'Remove check', 'Not covered', 'Covered roles', 'Calibrate now']) expect(html).not.toContain(forbidden);
     expect(html).not.toMatch(/\d+ (of|\/) \d+ (roles|checks) covered/);

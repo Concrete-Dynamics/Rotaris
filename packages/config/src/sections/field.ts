@@ -64,15 +64,9 @@ export class FieldReader {
     for (const key of Object.keys(this.value)) if (!known.includes(key)) this.error(key, `unknown key '${key}' is not recognised by this build`);
   }
 
-  /**
-   * REQ-CONFIG-229 (PD-CONFIG-018): a typing fault is fatal, and a stated `null` is one — `VerifierSectionSchema`,
-   * the one gate schema, and the snapshot schemas that carry these fields refuse it, so the reader names the key
-   * rather than reading a default. Absence alone reads as the default; a value space that admits null uses
-   * `boolOrNull`.
-   */
   bool(key: string, dflt: boolean): boolean {
     const v = this.value[key];
-    if (v === undefined) return dflt;
+    if (v === undefined || v === null) return dflt;
     if (typeof v === 'boolean') return v;
     this.error(key, `must be a boolean, got ${typeName(v)}`);
     return dflt;
@@ -84,10 +78,9 @@ export class FieldReader {
     this.error(key, `must be a boolean or null, got ${typeName(v)}`);
     return null;
   }
-  /** REQ-CONFIG-229 (PD-CONFIG-018), as `bool`: a stated `null` fails the load; absence reads as the default, and a value space that admits null uses `intOrNull`. */
   int(key: string, dflt: number, bounds: { min?: number; max?: number } = {}): number {
     const v = this.value[key];
-    if (v === undefined) return dflt;
+    if (v === undefined || v === null) return dflt;
     const n = this.integer(key, v, bounds);
     return n === null ? dflt : n;
   }

@@ -980,21 +980,18 @@ describe('PD-CONFIG-018: the shared reader holds every whole number to the safe 
   });
 });
 
-describe('PD-CONFIG-018: a stated null is a typing fault, not an absence', () => {
+describe('PD-CONFIG-018: the verifier section alone reads its four non-nullable judgments strictly', () => {
   // The fourth review round measured the divergence this closes: the global scope stated `false/false/45/0`, the
-  // workspace stated each `null`, and the load read `true/true/30/2` — the workspace's null discarded the inherited
-  // judgments — while `VerifierSectionSchema`, the one gate schema (REQ-LIBRARY-009 (c)), refuses the same block.
-  // REQ-CONFIG-229 makes a typing fault fatal, so the shared reader refuses null and names the key (PD-CONFIG-018).
-  it('null fails the load naming the key, in verifier, runtime, checkpoints and requirements alike', () => {
+  // workspace stated each `null`, and the load read `true/true/30/2`, while `VerifierSectionSchema` — the one gate
+  // schema (REQ-LIBRARY-009 (c)) — refuses the same block. The section is no named entry, so REQ-CONFIG-053 does not
+  // apply: these four stated nulls are REQ-CONFIG-229 typing faults, and only these four. The shared reader keeps its
+  // own rule everywhere else, and a named entry's stated `null` still clears (the guard below).
+  it('null fails the load naming the key, for the four judgments of verifier: and for no section field outside it', () => {
     const cases: readonly (readonly [string, string, string])[] = [
       ['verifier.gate_completion', 'verifier:\n  gate_completion: null\n', 'must be a boolean, got null'],
       ['verifier.author_gate', 'verifier:\n  author_gate: null\n', 'must be a boolean, got null'],
       ['verifier.probe_timeout', 'verifier:\n  probe_timeout: null\n', 'must be an integer, got null'],
       ['verifier.max_repair_attempts', 'verifier:\n  max_repair_attempts: null\n', 'must be an integer, got null'],
-      ['runtime.max_children', 'runtime:\n  max_children: null\n', 'must be an integer, got null'],
-      ['checkpoints.include_untracked', 'checkpoints:\n  include_untracked: null\n', 'must be a boolean, got null'],
-      ['requirements.scheduling.avoid_file_conflicts', 'requirements:\n  scheduling:\n    avoid_file_conflicts: null\n', 'must be a boolean, got null'],
-      ['requirements.execution.unit_timeout_minutes', 'requirements:\n  execution:\n    unit_timeout_minutes: null\n', 'must be an integer, got null'],
     ];
     for (const [key, text, message] of cases) {
       const r = loadConfiguration(scopes(null, text));
@@ -1006,6 +1003,17 @@ describe('PD-CONFIG-018: a stated null is a typing fault, not an absence', () =>
       expect(r.error.lines.join('\n'), key).toContain(`${key}: ${message}`);
       expect(renderFatal(r.error)).toContain('This build does not recognise it');
     }
+    // The shared reader's rule stands outside this section: a section field's stated null reads as absence.
+    expect(loaded(null, 'runtime:\n  max_children: null\n').runtime.max_children).toBe(20);
+    expect(loaded(null, 'checkpoints:\n  include_untracked: null\n').checkpoints.include_untracked).toBe(true);
+    expect(loaded(null, 'requirements:\n  scheduling:\n    avoid_file_conflicts: null\n').requirements.scheduling.avoid_file_conflicts).toBe(true);
+  });
+
+  it("a stated null inside a named entry still clears the inherited value (REQ-CONFIG-053)", () => {
+    const doc = 'models:\n  m:\n    provider: openai\n    model_id: gpt-4o\n    disable_streaming: true\n';
+    expect(loaded(doc, null).models['m']!.disable_streaming).toBe(true);
+    const cleared = loaded(doc, 'models:\n  m:\n    disable_streaming: null\n');
+    expect(cleared.models['m']!.disable_streaming).toBe(false);
   });
 
   it("the reviewer's measurement itself: a workspace null over four inherited judgments is refused, not defaulted", () => {

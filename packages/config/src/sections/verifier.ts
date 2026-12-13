@@ -37,14 +37,31 @@ export function readVerifierSection(value: unknown, sink: ProblemSink): Verifier
     // REQ-CONFIG-139: three-valued. A file that states an empty list says the suite is empty; one that states no
     // `checks` at all says nothing, and the completion gate's `exempt` decision distinguishes the two.
     suiteDeclared: Object.prototype.hasOwnProperty.call(map, 'checks'),
-    gateCompletion: reader.bool('gate_completion', d.gateCompletion),
+    gateCompletion: strictBool(reader, 'gate_completion', d.gateCompletion),
     // REQ-CONFIG-141: 900 s is the default and `null` the value a file states to mean NO budget, so the two are told
     // apart by whether the key is there at all — reading absence as `null` would turn every default into "no budget".
     suiteTimeout: Object.prototype.hasOwnProperty.call(map, 'suite_timeout') ? reader.intOrNull('suite_timeout', { min: 1 }) : d.suiteTimeout,
-    authorGate: reader.bool('author_gate', d.authorGate),
-    probeTimeout: reader.int('probe_timeout', d.probeTimeout, { min: 1 }),
-    maxRepairAttempts: reader.int('max_repair_attempts', d.maxRepairAttempts, { min: 0 }),
+    authorGate: strictBool(reader, 'author_gate', d.authorGate),
+    probeTimeout: strictInt(reader, 'probe_timeout', d.probeTimeout, { min: 1 }),
+    maxRepairAttempts: strictInt(reader, 'max_repair_attempts', d.maxRepairAttempts, { min: 0 }),
   };
+}
+
+/**
+ * The section's four judgments whose value spaces exclude `null` (REQ-CONFIG-140/142/143/144) are read strictly: this
+ * section is no named entry, so a stated `null` is not REQ-CONFIG-053's clear — it is the typing fault the one gate
+ * schema (`VerifierSectionSchema`) refuses for the same four fields, and the load path must not accept what the write
+ * path refuses (the fourth review round). Absence still takes the requirement's default, and `suite_timeout` keeps its
+ * stated `null` (REQ-CONFIG-141). The shared reader's own rule stands everywhere else, REQ-CONFIG-053's clearing
+ * among the named entries included (pinned by test).
+ */
+function strictBool(reader: FieldReader, key: string, dflt: boolean): boolean {
+  if (reader.has(key) && reader.raw(key) === null) { reader.error(key, 'must be a boolean, got null'); return dflt; }
+  return reader.bool(key, dflt);
+}
+function strictInt(reader: FieldReader, key: string, dflt: number, bounds: { min?: number; max?: number }): number {
+  if (reader.has(key) && reader.raw(key) === null) { reader.error(key, 'must be an integer, got null'); return dflt; }
+  return reader.int(key, dflt, bounds);
 }
 
 /** REQ-CONFIG-145/146/147: every entry, in the file's order, each error naming the entry it came from. */

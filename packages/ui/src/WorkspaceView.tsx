@@ -42,7 +42,7 @@ import { QuestionForm } from './QuestionStepper.js';
 import './attachments.css';
 import { AgentCancelConfirm } from './AgentCancelConfirm.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
-import { INSPECTOR_BOUNDS, INSPECTOR_DIVIDER_NAME, panelGeometry, RUN_PANEL_BOUNDS, RUN_PANEL_DIVIDER_NAME, storedPaneWidth } from './panel-widths.js';
+import { bothPanelsFit, INSPECTOR_BOUNDS, INSPECTOR_DIVIDER_NAME, panelGeometry, RUN_PANEL_BOUNDS, RUN_PANEL_DIVIDER_NAME, storedPaneWidth } from './panel-widths.js';
 import { Button as DesignButton, Input as DesignInput, PaneDivider, PopoverMenu, SearchableSelect as DesignSearchableSelect, SendPill as DesignSendPill, StripActionButton, TextArea as DesignTextArea, layoutContractAttributes, type SearchableOption, type UiLayoutContract } from './design-system/index.js';
 
 // Part AA: the row helpers moved to `transcript/Row.tsx`, the ONE row renderer, and are exported from the package
@@ -344,7 +344,9 @@ export const INSPECTOR_WIDTH = INSPECTOR_BOUNDS.defaultSize;
 /**
  * PD-SHELL-017 revision 2, clause 5: below this window width the two panels do not both stand beside the work — with
  * both docked the work column fell to 480 px at 1180 (the first review of the revision). The Run panel docks and the
- * inspector is the drawer on its side, until the window is this wide.
+ * inspector is the drawer on its side, until the window is this wide. The figure counts the sidebar at its minimum; a
+ * sidebar the user widened leaves the Workspace under `BOTH_DOCKED_MIN_WIDTH` at this width too, and `bothPanelsFit`
+ * keeps the inspector the drawer there (the review of PR 174).
  */
 export const BOTH_DOCKED_FROM = 1400;
 const BOTH_DOCKED_QUERY = `(max-width: ${BOTH_DOCKED_FROM - 1}px)`;
@@ -1358,8 +1360,27 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
       setPanelSize([panelWidths[0] > 0 ? storedPaneWidth(panelWidths[0], RUN_PANEL_BOUNDS) : panelSize[0], panelWidths[1] > 0 ? storedPaneWidth(panelWidths[1], INSPECTOR_BOUNDS) : panelSize[1]]);
     }
   }
+  /*
+   * PD-SHELL-022: the Workspace's own width, which the two panels' dividers leave `WORK_COLUMN_MIN` of. Observed rather
+   * than read on a window resize, since the sidebar's divider changes it with no resize of the window — and it is what
+   * says whether both panels may dock at all: under `BOTH_DOCKED_MIN_WIDTH` even both minima would break the floor.
+   */
+  const shell = useRef<HTMLDivElement | null>(null);
+  const [boxWidth, setBoxWidth] = useState(0);
+  useEffect(() => {
+    const el = shell.current;
+    if (!el) return;
+    const read = () => setBoxWidth(el.clientWidth);
+    read();
+    if (typeof ResizeObserver !== 'function') { window.addEventListener('resize', read); return () => window.removeEventListener('resize', read); }
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const tight = useNarrow(BOTH_DOCKED_QUERY);
-  const inspectorDrawer = narrow || tight;
+  // PD-SHELL-022 clause 2: wherever both minima and the work column's floor cannot be held together, the inspector is the
+  // drawer, as below `BOTH_DOCKED_FROM`; the run panel stays docked and gives the work its floor (the review of PR 174).
+  const inspectorDrawer = narrow || tight || !bothPanelsFit(boxWidth);
   const runShown = narrow ? drawer === 'run' : wide[0];
   const inspectorShown = inspectorDrawer ? drawer === 'inspector' : wide[1];
   const setPanels = (next: readonly [boolean, boolean], sizes: readonly [number, number] = panelSize) => { setWide(next); setPanelSize(sizes); onPanelWidths?.([next[0] ? sizes[0] : 0, next[1] ? sizes[1] : 0]); };
@@ -1464,7 +1485,6 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
    * `workspace` (`panels/workspace/state` and `/panes`, REQ-SHELL-006), and the declared defaults are the requirement's own figures — 150 px, never below 110 px,
    * and never so tall that the transcript falls below 180 px.
    */
-  const shell = useRef<HTMLDivElement | null>(null);
   const [box, setBox] = useState(720);
   const [height, setHeight] = useState(composerHeight ?? COMPOSER_DEFAULT_HEIGHT);
   const [seenHeight, setSeenHeight] = useState(composerHeight);
@@ -1474,19 +1494,6 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, []);
-  // PD-SHELL-022: the Workspace's own width, which the two panels' dividers leave `WORK_COLUMN_MIN` of. Observed rather
-  // than read on a window resize, since the sidebar's divider changes it with no resize of the window.
-  const [boxWidth, setBoxWidth] = useState(0);
-  useEffect(() => {
-    const el = shell.current;
-    if (!el) return;
-    const read = () => setBoxWidth(el.clientWidth);
-    read();
-    if (typeof ResizeObserver !== 'function') { window.addEventListener('resize', read); return () => window.removeEventListener('resize', read); }
-    const observer = new ResizeObserver(read);
-    observer.observe(el);
-    return () => observer.disconnect();
   }, []);
   const [panelDrag, setPanelDrag] = useState<{ readonly which: 'run' | 'inspector'; readonly size: number } | null>(null);
   const runDocked = !narrow && runShown;

@@ -5,7 +5,7 @@ import { AppShell } from './AppShell.js';
 import { clampPaneSize, PANE_DIVIDER_STEP, PaneDivider, paneSizeForDrag, paneSizeForKey, type PaneBounds } from './design-system/index.js';
 import {
   fitPanelWidths, INSPECTOR_BOUNDS, panelGeometry, INSPECTOR_DIVIDER_NAME, panelBoundsIn, RUN_PANEL_BOUNDS, RUN_PANEL_DIVIDER_NAME, SIDEBAR_DIVIDER_NAME, SIDEBAR_WIDTH,
-  storedPaneWidth, WORK_COLUMN_MIN,
+  BOTH_DOCKED_MIN_WIDTH, bothPanelsFit, storedPaneWidth, WORK_COLUMN_MIN,
 } from './panel-widths.js';
 import { WorkspaceView } from './WorkspaceView.js';
 import type * as HostModule from './terminal/host.js';
@@ -114,6 +114,26 @@ describe('fitPanelWidths keeps the work column readable at every window width (P
     expect(panelBoundsIn(RUN_PANEL_BOUNDS, 1200, 320)).toEqual({ ...RUN_PANEL_BOUNDS, max: 400 });
     expect(panelBoundsIn(RUN_PANEL_BOUNDS, 900, 320)).toEqual({ ...RUN_PANEL_BOUNDS, max: 280 });
     expect(panelBoundsIn(RUN_PANEL_BOUNDS, 0, 320)).toEqual(RUN_PANEL_BOUNDS);
+  });
+});
+
+describe('the two panels dock only where their minima and the work column\'s floor fit (PD-SHELL-022 clause 2; the review of PR 174)', () => {
+  it('a Workspace too narrow for both panels keeps the floor by making the inspector the drawer (the review case)', () => {
+    // The review's case: a 1400 px window — the width PD-SHELL-017 clause 5 docks both panels from — with the sidebar at
+    // its 400 px maximum leaves the Workspace about 1000 px. Both minima (280 + 320) would leave the work column 400 px,
+    // 80 under its floor, so the Workspace does not dock both: the inspector is the drawer as it is below 1400 px, and
+    // the docked run panel leaves the work its floor.
+    expect(fitPanelWidths([480, 560], [true, true], 1000)).toEqual([280, 320]);
+    expect(1000 - 280 - 320).toBe(400); // the work column under the floor, were both docked
+    expect(bothPanelsFit(1000)).toBe(false);
+    const [run] = fitPanelWidths([480, 560], [true, false], 1000);
+    expect(1000 - run).toBeGreaterThanOrEqual(WORK_COLUMN_MIN);
+    // The boundary is both minima and the floor together: 280 + 320 + 480. At it both dock and the work keeps 480.
+    expect(BOTH_DOCKED_MIN_WIDTH).toBe(1080);
+    expect(bothPanelsFit(BOTH_DOCKED_MIN_WIDTH)).toBe(true);
+    expect(bothPanelsFit(BOTH_DOCKED_MIN_WIDTH - 1)).toBe(false);
+    expect(bothPanelsFit(1168)).toBe(true); // 1400 px window with the sidebar at its minimum (232)
+    expect(bothPanelsFit(0)).toBe(true); // not yet measured
   });
 });
 

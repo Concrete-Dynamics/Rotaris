@@ -17,6 +17,23 @@ export const INSPECTOR_BOUNDS: PaneBounds = { min: 320, max: 560, defaultSize: 3
 /** The narrowest the Workspace's work column is left by the two panels' dividers (PD-SHELL-022 clause 2). */
 export const WORK_COLUMN_MIN = 480;
 
+/**
+ * The narrowest Workspace the two panels may both stand beside the work in: their declared minima and the work column's
+ * floor together (PD-SHELL-022 clause 2). The window figure both panels dock from — 1400 px, PD-SHELL-017 clause 5 —
+ * counts the sidebar at its minimum (232 px, so 1168 px of Workspace); a sidebar the user widened takes the difference
+ * from the Workspace, so the Workspace's measured width, not the window's, decides whether both panels may stand.
+ * Under this the inspector is the drawer, as it is below the window figure (the review of PR 174).
+ */
+export const BOTH_DOCKED_MIN_WIDTH = RUN_PANEL_BOUNDS.min + INSPECTOR_BOUNDS.min + WORK_COLUMN_MIN;
+
+/**
+ * Whether both panels may stand beside the work in a Workspace `containerWidth` px wide. An unmeasured Workspace (0)
+ * says yes, and the first measurement corrects it.
+ */
+export function bothPanelsFit(containerWidth: number): boolean {
+  return !(containerWidth > 0) || containerWidth >= BOTH_DOCKED_MIN_WIDTH;
+}
+
 /** The dividers' accessible names; REQ-SHELL-068 has each begin with "Resize ". */
 export const SIDEBAR_DIVIDER_NAME = 'Resize the sidebar';
 export const RUN_PANEL_DIVIDER_NAME = 'Resize the run panel';

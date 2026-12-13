@@ -1389,8 +1389,8 @@ function dispatchNoticeAction(action: NoticeAction): void {
   }
 }
 
-/** REQ-SHELL-069's pane-layout keys, one per registered view: REQ-SHELL-070's reset (PD-SHELL-021) writes them by name. */
-const PANE_LAYOUT_KEYS = { overview: 'panels/overview/state', git: 'panels/git/state', library: 'panels/library/state', workspace: 'panels/workspace/state' } as const;
+/** REQ-SHELL-069's pane-layout keys — one per registered view, and PD-SHELL-022's `sidebar` beside them: REQ-SHELL-070's reset (PD-SHELL-021) writes them by name. */
+const PANE_LAYOUT_KEYS = { overview: 'panels/overview/state', git: 'panels/git/state', library: 'panels/library/state', workspace: 'panels/workspace/state', sidebar: 'panels/sidebar/state' } as const;
 
 function App({ initialThemeChosen, initialOnboarding, version, workspace, home, generalWorkspace, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialSidebarLayout, initialPopOut, initialTerminalPopout, initialWorktreeCleanupPrompt }: { generalWorkspace: boolean; initialThemeChosen: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; initialSidebarLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean; initialTerminalPopout: boolean; initialWorktreeCleanupPrompt: boolean }) {
   // REQ-SHELL-073: the "agent pop-out" preference, persisted through the preference command; default off.
@@ -1444,24 +1444,27 @@ function App({ initialThemeChosen, initialOnboarding, version, workspace, home, 
   /**
    * REQ-SHELL-070 (PD-SHELL-021): "Reset panel sizes" restores every registered divider to its declared default —
    * including the views not on screen — and asks for no confirmation. `declaredPaneLayouts` holds the figures
-   * themselves (each view's own constant) and keeps a side panel that is collapsed collapsed, and its caller here is
-   * the STORE: the Workspace's record is read again at this press rather than taken from the boot copy above, because a
-   * boot whose read answered nothing would have the reset write declared widths over a stored collapsed panel's `0`.
-   * Where that read is refused the plan leaves the Workspace out and its view does not move: the reset cannot tell a
-   * collapsed panel from an open one, and either figure would take a state the user set away.
+   * themselves (each view's own constant, the sidebar's included) and keeps a side panel that is collapsed
+   * collapsed, and its caller here is the STORE: the Workspace's record is read again at this press rather than
+   * taken from the boot copy above, because a boot whose read answered nothing would have the reset write declared
+   * widths over a stored collapsed panel's `0`. Where that read is refused the plan leaves the Workspace out and its
+   * view does not move: the reset cannot tell a collapsed panel from an open one, and either figure would take a
+   * state the user set away. The sidebar carries no such state (PD-SHELL-022) and is written and moved with the
+   * other layouts.
    */
   const onResetPanels = useCallback(async () => {
     const stored = await bridge.command({ kind: 'prefs.get', key: PANE_LAYOUT_KEYS.workspace });
     const plan = declaredPaneLayouts(stored.ok
       ? { read: true as const, layout: (stored.value as { value?: PaneLayout }).value ?? undefined }
       : { read: false as const });
-    // The four in-memory values move with the writes, so the views already mounted are at the declared defaults
-    // before the store's answer arrives. The setters are the four above (`workspace` last, as `PaneLayoutView` orders
-    // them); a view the plan leaves out does not move (above).
+    // The five in-memory values move with the writes, so the views already mounted are at the declared defaults
+    // before the store's answer arrives. The setters are the five above (`workspace` last, as the plan orders the
+    // layouts); a view the plan leaves out does not move (above).
     for (const { view, layout } of plan) {
       if (view === 'overview') setLayout(layout);
       else if (view === 'git') setGitLayout(layout);
       else if (view === 'library') setLibraryLayout(layout);
+      else if (view === 'sidebar') setSidebarLayout(layout);
       else setWorkspaceLayout(layout);
     }
     const written = await Promise.all(plan.map(({ view, layout }) => bridge.command({ kind: 'prefs.set', key: PANE_LAYOUT_KEYS[view], value: layout })));

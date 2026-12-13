@@ -1302,6 +1302,7 @@
     "defects/the-palette-proof-counts-a-registry-that-moved-on.md": "c5dae4372dd78015f0d8d665d7d01aa4fab65474312eb6a01c0ba130697fb7c4",
     "defects/the-pane-layout-carry-over-stamps-every-layout-with-the-first-old-objects-version.md": "32bd7dc9e86d02f2681caa65ba7bb66f224195de409ca3e13433f650aedbb127",
     "defects/the-pane-layout-read-assumes-two-panes-for-every-view.md": "0ffcd8e6a0fbdd86259b8d742a1e9a05e14585904fd1be6cca3747047f98b366",
+    "defects/the-panel-reset-leaves-the-sidebars-stored-width-in-place.md": "5837bc9f1f0ebb44c5bd6aece48c66ea4d7a54e154b028a7a74a8471b83bee25",
     "defects/the-pause-control-stays-disabled-after-the-first-pause.md": "200499cc97f6826fa2b97280230ca17bf46e87a0c7c0a719e46ff5df65f81ff8",
     "defects/the-per-model-cap-counts-only-one-iterations-children.md": "f12a1c21127810849dd4eb431fe05273300c7dfc9f381f0148c8573affa23d5c",
     "defects/the-plan-gate-asks-for-a-plan-without-saying-so.md": "9cc7d00a5c1a10abff07869270d7a4d196d3265c61c4757ca62f7d6e2f4f9c1c",

@@ -77,8 +77,10 @@ export interface LoadedConfiguration {
   readonly advisor: AdvisorSection;
   /**
    * PD-CONFIG-018 (R-155): the `verifier:` section — the checks and the five completion-gate judgments — read at
-   * last. Until this directive no reader stood behind the key `SECTION_KEYS` had declared since Part AG, so the one
-   * writer (REQ-LIBRARY-063's gate application) wrote a section no load path, screen or run host ever read.
+   * last. Until this directive no reader stood behind the key `SECTION_KEYS` had declared since Part AG, so the
+   * section's dedicated writer — REQ-LIBRARY-063's gate application (`writeVerifierSection`) — wrote a section no load
+   * path, screen or run host ever read. It is not sealed to that writer: the generic configuration writes reach it too
+   * (`configure set`'s scoped per-field write and the desktop's `config.setField` patch write).
    */
   readonly verifier: VerifierView;
   /** REQ-GIT-070..072 (Part P): the three checkpoint keys, `max_per_session` rejected at load below 1 (REQ-GIT-071). */

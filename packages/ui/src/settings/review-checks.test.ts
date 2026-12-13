@@ -28,6 +28,7 @@ const snapshotWith = (verifier?: VerifierView): ConfigSnapshot => ({
     improvement_collector_enabled: true, improvement_collector_timeout: 60, retrospective_timeout: 120, keep_going: false, run_start_mode: 'auto',
     memory_diagnostics_enabled: false, sandbox_mode: 'off', sandbox_writable_roots: [], sandbox_allow_network: false,
     network_egress_policy: 'ask', network_allowed_hosts: [], network_denied_hosts: [],
+    additional_read_only_roots: [], tool_call_timeout: 30, approval_timeout_seconds: 300,
   },
   rawRuntime: { workspace: null, global: null },
   circuitBreakerEnabled: true,

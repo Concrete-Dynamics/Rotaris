@@ -22,6 +22,12 @@ This requirement fixes what a plugin file *is*, and every other requirement abou
   > writing the `instructions.overrides` policy. Plugins and Tools are untouched and stay read-only. The
   > text above states the behavioural target and is kept for that reason.
 
+  > **Extended by [`PD-CONFIG-019`](../../product/directives/pd-config-019.md#pd-config-019), 2026-12-13.** The **Tools**
+  > tab is drawn as the board's shelf of Settings › Tools: the same names, sorted, source `built-in`, the runtime target as
+  > description — the shelf remains read-only as an inventory and authors the chosen persona's `personas.<role>.tools` list
+  > beside it, never the catalogue. Each entry also states the chosen persona's state for that name. The Instructions tab
+  > stands on the Instructions page (PD-CONFIG-017) and Plugins is unchanged.
+
 ### 24. MCP Server Grants and Per-Persona Narrowing
 
 **REQ-TOOLS-166** — A persona names MCP servers (`mcp_servers`); an optional `mcp_tools` mapping narrows each server to an allow-list of original tool names. No entry (or the field unset) grants the whole server surface. A server's own disabled-tools list applies on top — a denial always wins over a grant.

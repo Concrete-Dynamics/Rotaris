@@ -131,6 +131,11 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
       sandbox_mode: cfg.runtime.sandbox_mode, sandbox_writable_roots: [...cfg.runtime.sandbox_writable_roots],
       sandbox_allow_network: cfg.runtime.sandbox_allow_network, network_egress_policy: cfg.runtime.network_egress_policy,
       network_allowed_hosts: [...cfg.runtime.network_allowed_hosts], network_denied_hosts: [...cfg.runtime.network_denied_hosts],
+      // PD-CONFIG-019 (R-157): the three READ fields Settings › Tools' board states as the run's — the roots a read
+      // outside the fence is allowed from (REQ-CONFIG-468), the per-call tool timeout (REQ-CONFIG-115) and the
+      // approval/question wait (REQ-CONFIG-126). The loader reads them; the desktop save does not write them.
+      additional_read_only_roots: [...cfg.runtime.additional_read_only_roots], tool_call_timeout: cfg.runtime.tool_call_timeout,
+      approval_timeout_seconds: cfg.runtime.approval_timeout_seconds,
     },
     rawRuntime: { workspace: rawRuntimeOf(cfg.raw.workspace.agents), global: rawRuntimeOf(cfg.raw.global.agents) },
     circuitBreakerEnabled: cfg.circuitBreaker.enabled,
@@ -198,6 +203,9 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
       sandbox_mode: RUNTIME_DEFAULTS.sandbox_mode, sandbox_writable_roots: [...RUNTIME_DEFAULTS.sandbox_writable_roots],
       sandbox_allow_network: RUNTIME_DEFAULTS.sandbox_allow_network, network_egress_policy: RUNTIME_DEFAULTS.network_egress_policy,
       network_allowed_hosts: [...RUNTIME_DEFAULTS.network_allowed_hosts], network_denied_hosts: [...RUNTIME_DEFAULTS.network_denied_hosts],
+      // PD-CONFIG-019: the three read fields, from the same defaults (a fatal snapshot still names the run's policy).
+      additional_read_only_roots: [...RUNTIME_DEFAULTS.additional_read_only_roots], tool_call_timeout: RUNTIME_DEFAULTS.tool_call_timeout,
+      approval_timeout_seconds: RUNTIME_DEFAULTS.approval_timeout_seconds,
     },
     rawRuntime: { workspace: null, global: null },
     circuitBreakerEnabled: true,

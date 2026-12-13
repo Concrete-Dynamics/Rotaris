@@ -23,6 +23,7 @@ beforeEach(() => {
     'docs/product/directives.md': '# Product directives\n',
     'docs/spec/01-domain.md': '# Domain\n\n- **REQ-Y-001** — *Withdrawn.* Defined here.\n',
     'docs/spec/01-domain/01-part.md': '# Domain — part\n\n- **REQ-Y-002** — Defined in a part.\n',
+    'docs/spec/01-domain/01-part/02-nested.md': '# Domain — part of a part\n\n- **REQ-Y-005** — Defined at a part of a part.\n',
     'docs/archive/spec/01-domain.md': '# Archived — Domain\n\n<a id="req-y-001"></a>\n\n### REQ-Y-001\n\nIts archived text.\n',
     'docs/archive/spec/01-domain/01-part.md': '# Archived — part\n\n### REQ-Y-003\n\n- **REQ-Y-004** — Text in the archive only.\n',
   };
@@ -41,15 +42,16 @@ afterEach(() => {
 });
 
 describe('pnpm symbols never reads docs/archive/', () => {
-  it('lists the domain files and their parts under docs/spec/, and nothing of the archive', () => {
-    expect(specFiles(join(root, 'docs', 'spec'))).toEqual(['01-domain.md', '01-domain/01-part.md']);
+  it('lists the domain files and their parts at every depth under docs/spec/, and nothing of the archive', () => {
+    expect(specFiles(join(root, 'docs', 'spec'))).toEqual(['01-domain.md', '01-domain/01-part.md', '01-domain/01-part/02-nested.md']);
   });
 
   it('writes an artifact that defines what docs/spec/ defines, and no identifier only the archive names', () => {
     execFileSync(process.execPath, [join(root, 'tools', 'symbol-artifact', 'generate.mjs')], { env: { ...process.env, SYMBOLS_QUIET: '1' } });
     const artifact = readFileSync(join(root, 'packages', 'kernel', 'src', 'generated', 'requirements.ts'), 'utf8');
-    expect([...artifact.matchAll(/^ {2}'(REQ-[A-Z]+-\d+)': \{/gm)].map((m) => m[1])).toEqual(['REQ-Y-001', 'REQ-Y-002']);
+    expect([...artifact.matchAll(/^ {2}'(REQ-[A-Z]+-\d+)': \{/gm)].map((m) => m[1])).toEqual(['REQ-Y-001', 'REQ-Y-002', 'REQ-Y-005']);
     expect(artifact).toContain("'REQ-Y-001': { id: 'REQ-Y-001', domain: 'Y', file: '01-domain.md', line: 3, withdrawn: true }");
+    expect(artifact).toContain("'REQ-Y-005': { id: 'REQ-Y-005', domain: 'Y', file: '01-domain/01-part/02-nested.md', line: 3, withdrawn: false }");
     expect(artifact).not.toContain('archive');
   });
 

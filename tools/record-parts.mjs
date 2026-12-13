@@ -1,6 +1,7 @@
 // A record over the document budget (`docs/README.md`, "The document budget") is split: its index keeps the
 // record's path, `<name>.md`, and its parts sit beside it in `<name>/`, each a Markdown file whose name sorts in
-// the record's order. A gate or a test that reads the record whole reads it here, so that the split changes what
+// the record's order; a part over the budget is split the same way, and these readers descend to every depth
+// (`partsDeepOf`). A gate or a test that reads the record whole reads it here, so that the split changes what
 // an agent loads and never what a checker sees.
 //
 // A part's ruled, closed and withdrawn entries move to the archive (`docs/README.md`, "The archive"; R-092):
@@ -28,12 +29,22 @@ export function partsOf(index) {
 }
 
 /**
- * The record whole: its index, then each part, joined by a newline.
+ * The parts of a split record, at every depth, in the document's order: each part, then the parts of that part,
+ * depth-first — a part over the budget is split the same way as the document holding it.
+ * @param {string} index absolute path of the record's index (`…/<name>.md`)
+ * @returns {string[]}
+ */
+export function partsDeepOf(index) {
+  return partsOf(index).flatMap((part) => [part, ...partsDeepOf(part)]);
+}
+
+/**
+ * The record whole: its index, then each part at every depth, joined by a newline.
  * @param {string} index absolute path of the record's index
  * @returns {string}
  */
 export function readRecord(index) {
-  return [index, ...partsOf(index)].map((file) => readFileSync(file, 'utf8')).join('\n');
+  return [index, ...partsDeepOf(index)].map((file) => readFileSync(file, 'utf8')).join('\n');
 }
 
 /** A continuation of an archived part: `<part>-continued-<k>.md`. */
@@ -93,5 +104,5 @@ export function archivePartsOf(index) {
  * @returns {string}
  */
 export function readRecordWithArchive(index) {
-  return [index, ...partsOf(index), ...archivePartsOf(index)].map((file) => readFileSync(file, 'utf8')).join('\n');
+  return [index, ...partsDeepOf(index), ...archivePartsOf(index)].map((file) => readFileSync(file, 'utf8')).join('\n');
 }

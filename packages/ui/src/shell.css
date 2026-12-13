@@ -4812,3 +4812,38 @@ table, .mono { font-variant-numeric: tabular-nums; }
   .review__checks th:nth-child(3),
   .review__checks td:nth-child(3) { display: none; }
 }
+/* ── Settings › Tools: the board — the chosen persona's tool list over the shelf it is drawn from (04-entwurf; PD-CONFIG-019) ──
+   Two columns at the page's own width, the shelf of declared names on the left and the persona's list on the right, each
+   card carrying the RUN's policy as a readout. A value this page only reads is drawn as a value and never as a control;
+   ink, type, space, rules and radii come from the theme's tokens, and no colour and no metric is written here. */
+.tools-board__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--rt-space-6); align-items: start; margin-top: var(--rt-space-3); }
+@media (width < 60rem) { .tools-board__grid { grid-template-columns: minmax(0, 1fr); } }
+.tools-board__entries { list-style: none; margin: var(--rt-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--rt-space-1); }
+.tools-board__entry {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: calc(var(--rt-space-1) / 2) var(--rt-space-2);
+  padding: var(--rt-space-1) var(--rt-space-2);
+  background: var(--rt-surface); border: var(--rt-hairline-width) solid var(--rt-border); border-radius: var(--rt-radius-sm);
+  min-width: 0;
+}
+.tools-board__entry--listed { background: var(--rt-bg); }
+.tools-board__entry--no-executor { background: var(--rt-bg); }
+.tools-board__entry--addable { cursor: grab; }
+.tools-board__grip { grid-row: 1 / span 2; width: calc(1.5 * var(--rt-space-1)); height: calc(4.5 * var(--rt-space-1)); border-left: var(--rt-hairline-width) solid var(--rt-divider); border-right: var(--rt-hairline-width) solid var(--rt-divider); }
+.tools-board__line { min-width: 0; overflow-wrap: anywhere; }
+.tools-board__name { overflow-wrap: anywhere; }
+.tools-board__state { font-size: var(--rt-text-2xs); color: var(--rt-text-secondary); white-space: nowrap; }
+.tools-board__runtime { grid-column: 2 / -1; font-size: var(--rt-text-2xs); overflow-wrap: anywhere; }
+.tools-board__list { min-width: 0; }
+.tools-board__card {
+  display: flex; flex-direction: column; gap: var(--rt-space-1);
+  margin-top: var(--rt-space-2); padding: var(--rt-space-2) var(--rt-space-3);
+  background: var(--rt-surface); border: var(--rt-hairline-width) solid var(--rt-border-strong); border-radius: var(--rt-radius-md);
+  min-width: 0;
+}
+.tools-board__entry-head { display: flex; align-items: center; gap: var(--rt-space-2); min-width: 0; }
+.tools-board__entry-head .tools-board__name { flex: 1 1 auto; font-weight: var(--rt-weight-medium); }
+.tools-board__facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--rt-space-3); margin: 0; font-size: var(--rt-text-2xs); color: var(--rt-text-secondary); }
+.tools-board__facts dt { color: var(--rt-text-tertiary); }
+.tools-board__facts dd { margin: 0; overflow-wrap: anywhere; }
+.tools-board__unsaved { list-style: none; margin: var(--rt-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--rt-space-1); }

@@ -347,6 +347,34 @@ try {
   check('1400 px: the label is recomputed when the width changes — longer than at 1180 px (REQ-WORKSPACE-149 rule 2)',
     widened.path !== null && p7 !== null && (widened.path.label ?? '').length > (p7.label ?? '').length && (widened.path.label ?? '').endsWith(FOLDER),
     `label at 1400 px "${widened.path?.label}" (box ${widened.path?.w} px) against "${p7?.label}" (box ${p7?.w} px) at 1180 px`);
+  // PD-ORCH-021: an upward-opening panel that follows the preview's height moves the
+  // hovered stop away from the pointer, which restores the old preview and repeats.
+  await d.click('[data-ui="money-chip"] button', { settle: true });
+  await d.waitFor('.money-panel .money-preview');
+  const money = JSON.parse(await d.eval(`(async () => {
+    const panel = document.querySelector('.money-panel');
+    const rail = panel.querySelector('.step-slider__rail');
+    await Promise.all(panel.getAnimations().map(a => a.finished));
+    const box = () => {
+      const { x, y, width, height } = panel.getBoundingClientRect();
+      return [x, y, width, height, rail.getBoundingClientRect().top];
+    };
+    const boxes = [box()];
+    const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    for (const stop of rail.querySelectorAll('[data-step-stop]')) {
+      stop.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      await frame();
+      if (!stop.classList.contains('is-pointed')) throw new Error('Stop not previewed: ' + stop.innerText);
+      boxes.push(box());
+      stop.click();
+      await frame();
+      if (!stop.classList.contains('is-chosen')) throw new Error('Stop not chosen: ' + stop.innerText);
+      boxes.push(box());
+    }
+    return JSON.stringify(boxes);
+  })()`));
+  check('Money slider: the panel and rail stay put across previews and choices (PD-ORCH-021)',
+    money.length === 11 && money.every(box => box.every((n, i) => Math.abs(n - money[0][i]) < 1)), JSON.stringify(money));
 } finally {
   await d.quit().catch(() => undefined);
   d.close();

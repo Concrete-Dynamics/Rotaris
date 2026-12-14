@@ -123,6 +123,11 @@ chip and popover rendered from their own components in Chromium at the five stop
 range at opening and no horizontal overflow. **Not run:** the built application, which would not start as root on the
 host this was built on, so the composer and settings proofs have not met the surface; a live run at any stop.
 
+**Popover geometry, 2026-12-14 ([R-159](../requests.md#r-159)).** Reserving two lines for the stop
+description did not keep the rail still: the preview below it changed the upward-opening panel's height
+from 497 px at Regular to 324 px at Money saver. Reserve space for the panel instead, subject to the
+viewport cap. A fixed-height trial held across five choices; the final token-based rule awaits a rendered check.
+
 > **Narrows:** REQ-ORCH-019, REQ-ORCH-024, REQ-ORCH-029, REQ-ORCH-046
 > **Extends:** REQ-ORCH-025, REQ-ORCH-027, REQ-CONFIG-263, REQ-CHAT-006
 

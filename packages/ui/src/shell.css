@@ -699,6 +699,9 @@
 .popover-panel__title { margin: 0; font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
 .popover-panel__aside { margin-left: auto; font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
 .popover-panel__link { font-size: var(--rt-text-xs); }
+/* PD-ORCH-021: reserve room for the full preview so a shorter one cannot move the rail
+   out from under the pointer. PopoverPanel caps this at the space above the chip. */
+.money-panel { height: calc(33 * var(--rt-text-xs) * var(--rt-leading-body)); }
 .money-panel > .money-slider { flex: 1 1 auto; min-height: 0; }
 .money-panel .money-preview { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; }
 .money-live { display: flex; gap: var(--rt-space-2); margin: 0; font-size: var(--rt-text-xs); line-height: var(--rt-leading-body); color: var(--rt-text-secondary); }

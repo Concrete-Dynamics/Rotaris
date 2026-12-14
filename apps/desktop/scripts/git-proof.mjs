@@ -1,7 +1,7 @@
 /**
  * The Git proof (Part O): the Git view and the worktrees, painted from what the workspace service reads and writes
  * (REQ-GIT-075..090, 102..112, 115..122, 158, 161; REQ-SHELL-125; ADR-0038's second execution). Scripted client,
- * scratch store, twelve launches against one scratch profile (7 with a store directory of its own) whose workspace is a
+ * scratch store, thirteen launches against one scratch profile (7 with a store directory of its own) whose workspace is a
  * repository with three commits, a local bare "remote" one commit behind (so `ahead 1` and one local-tinted row exist)
  * and `.rotaris/` ignored:
  *
@@ -48,6 +48,13 @@
  *   7. configured-subpath — a repository whose file sets `worktree_storage_subpath: trees/sessions`: an isolated session's
  *                  tree is bound, written and listed by Git at `.rotaris/trees/sessions/<sid>`, and no `.rotaris/worktrees/`
  *                  is created (REQ-GIT-073, REQ-CONFIG-068, REQ-GIT-005; `results.configuredSubpath`).
+ *   8. flow      — PD-GIT-005's worktree flow beside REQ-GIT-076/077's table and never in its place: `data-nodes="2"` with one
+ *                  node per worktree carrying the one branch checked out on it and its base/active markers (the base tree's
+ *                  `main`, the isolated session's `rotaris/session/<sid>`), the one edge as a sentence, the summary, and the
+ *                  metrics band's four named tiles with their figures (`2`, `1 / 0`, `+0 -0 / 0`, the checkpoints card's own
+ *                  count). Then the keyboard, at that program: the first node's control pressed with the pointer so it holds
+ *                  the window's focus and reads `aria-pressed="true"`, ONE real Tab moving that focus to the second node's
+ *                  control, and one real Return activating it — that node selected, the first released (`results.flow`).
  *
  * Evidence under `.proof/git-proof/`: one PNG and one log per launch, `results.json`. `--skip-build` skips the build.
  *
@@ -124,6 +131,13 @@ const STRIP_BRANCH_WORKTREE_NOTE = `[data-testid="strip-branch"][aria-descriptio
 const STRIP_BRANCH_WORKTREE_TITLE = '[data-testid="strip-branch"][title^="Branch this workspace is on: rotaris/session/"]';
 // The sentence the worktree branch carried until the acceptance repair (F8), for tooltip and description alike.
 const STRIP_BRANCH_OLD_WORKTREE_SENTENCE = '[data-testid="strip-branch"][title^="Branch this session\'s worktree is on"]';
+// PD-GIT-005's flow and its band: the region, the one focusable control per node, the edge sentences and the four tiles.
+const FLOW = '[data-testid="git-flow"]';
+const FLOW_SUMMARY = '[data-testid="git-flow-summary"]';
+const FLOW_NODE = '[data-testid="git-flow-node"]';
+const FLOW_SELECT = '[data-testid="git-flow-node-select"]';
+const FLOW_EDGE = '[data-testid="git-flow-edge"]';
+const BAND_TILE = '[data-testid="git-band-tile"]';
 const PROBES = [
   '.git__title', '[data-testid="git-branch"]', '[data-testid="git-sync"]', '[data-testid="git-worktrees"] tr.git__row', '[data-testid="git-tag-base"]', '[data-testid="git-tag-active"]',
   '[data-testid="git-worktrees-empty"]', '[data-testid="git-history"] tr.git__commit', '[data-testid="git-history-empty"]', '[data-testid="git-checkpoints-empty"]', '[data-testid="git-checkpoint-row"]',
@@ -132,6 +146,8 @@ const PROBES = [
   // REQ-SHELL-042 / REQ-WORKSPACE-020: the strip's branch icon, and the base checkout's tooltip sentence with its full stop.
   STRIP_BRANCH_ICON, STRIP_BRANCH_AHEAD_ONE, STRIP_BRANCH_MIDDLE,
   STRIP_BRANCH_WORKTREE_NOTE, STRIP_BRANCH_WORKTREE_TITLE, STRIP_BRANCH_OLD_WORKTREE_SENTENCE,
+  // PD-GIT-005: the flow, its nodes and their one control each, its edges and its summary, and the band's tiles.
+  FLOW, FLOW_SUMMARY, FLOW_NODE, FLOW_SELECT, FLOW_EDGE, BAND_TILE,
 ];
 
 async function launch(name, workspace, local, preferences, extra, timeoutMs = 120_000, moreProbes = []) {
@@ -160,6 +176,21 @@ const text = (probes, selector) => (probes[selector] ?? []).map((p) => p.text);
 const first = (probes, selector) => (probes[selector] ?? [])[0] ?? null;
 const rows = (probes) => probes['[data-testid="git-worktrees"] tr.git__row'] ?? [];
 const readLine = (log) => { const m = /git view: (\d+) reads in (\d+) ms/.exec(log); return m ? { reads: Number(m[1]), ms: Number(m[2]) } : null; };
+/**
+ * The inspector seam's line — `capture: inspect-at <ms> <selector> → {viewport, active, matches}`
+ * (`apps/desktop/src/main/capture/seams.ts`): the viewport, the element the window holds FOCUSED (`active`: its tag, its
+ * `aria-label`, its `data-testid`) and every match with its `rect`, all of its `attrs` and its `text`. `null` when the
+ * launch logged no reading for that instant: a reading that never happened is not an empty reading.
+ */
+const inspectedAt = (log, selector, at) => {
+  const marker = `capture: inspect-at ${at} ${selector} → `;
+  const line = log.split('\n').map((l) => l.replace(/\r$/, '')).find((l) => l.includes(marker));
+  if (!line) return null;
+  try {
+    const found = JSON.parse(line.slice(line.indexOf(marker) + marker.length));
+    return found && Array.isArray(found.matches) ? found : { viewport: null, active: null, matches: [], raw: found };
+  } catch { return null; }
+};
 const fold = (p) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
 const root = join(output, 'profile');
@@ -555,6 +586,69 @@ const subpathRun = await launch('configured-subpath', subpathWorkspace, subpathL
   if (!listed.includes(fold(expectedPath))) throw new Error(`configured-subpath: git worktree list does not report ${expectedPath}: ${JSON.stringify(listed)}`);
   if (!new RegExp(`worktree created: rotaris/session/${session.session_id} at .*trees.sessions.${session.session_id}`).test(subpathRun.log)) throw new Error('configured-subpath: the workspace service did not log the tree under trees/sessions');
   results.configuredSubpath = { sessionId: session.session_id, subpath: 'trees/sessions', worktreePath: binding.worktree_path, defaultDirectoryCreated: false, png: subpathRun.png };
+}
+
+// 8. PD-GIT-005's worktree flow and its metrics band, drawn BESIDE REQ-GIT-076/077's table and never in its place, and one of its
+// nodes reached and activated by the KEYBOARD ALONE at the built application: the first node's control is pressed with the pointer
+// only to give the keyboard a starting point, one real Tab then moves the window's own focus to the second node, and one real
+// Return activates it. Focus is read from `document.activeElement` by the inspector, never inferred from the DOM's shape; the
+// selection is read off the controls' `aria-pressed`. The band's checkpoint figure is the listing the card below already holds,
+// so the tile is held against the card's own rows.
+{
+  const sid = results.isolated.sessionId;
+  const worktreePath = join(workspace, '.rotaris', 'worktrees', sid);
+  const flowed = await launch('flow', workspace, local, preferences, {
+    ROTARIS_CAPTURE_VIEW: 'git',
+    // `@~` waits for the control to be painted: an appointment would race the view's first paint, and a proof that pressed
+    // nothing would then read like one that pressed something.
+    ROTARIS_CAPTURE_CLICKS: `${FLOW_SELECT}@~3600`,
+    ROTARIS_CAPTURE_KEYS: 'Tab@4300;;Return@5200',
+    ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '800', ROTARIS_CAPTURE_AFTER_MS: '6200',
+    ROTARIS_CAPTURE_INSPECT_AT: `${FLOW_SELECT}@3900;;${FLOW_SELECT}@4700;;${FLOW_SELECT}@5600`,
+  }, 120_000);
+  const p = flowed.probes;
+  // The flow is an addition beside the table, not a replacement of it: the table's own rows are painted in the same capture.
+  const tableRows = rows(p);
+  if (tableRows.length !== 2) throw new Error(`the worktrees table paints ${tableRows.length} row(s) beside the flow, expected 2 (PD-GIT-005)`);
+  const region = first(p, FLOW);
+  if (region?.data['data-nodes'] !== '2' || region?.data['data-has-base'] !== '1') throw new Error(`the flow region reads ${JSON.stringify(region?.data ?? null)}, expected data-nodes="2" and data-has-base="1" (PD-GIT-005)`);
+  const nodes = p[FLOW_NODE] ?? [];
+  const base = nodes.find((n) => n.data['data-base'] === '1');
+  const tree = nodes.find((n) => n.data['data-base'] === '0');
+  if (nodes.length !== 2 || base === undefined || tree === undefined) throw new Error(`the flow paints ${nodes.length} node(s) — ${JSON.stringify(nodes.map((n) => n.data))} — expected one per worktree row`);
+  if (base.data['data-branch'] !== 'main' || base.data['data-active'] !== '1') throw new Error(`the base node reads ${JSON.stringify(base.data)}, expected branch "main" and the active marker`);
+  if (tree.data['data-branch'] !== `rotaris/session/${sid}` || tree.data['data-active'] !== '0') throw new Error(`the worktree node reads ${JSON.stringify(tree.data)}, expected branch "rotaris/session/${sid}"`);
+  if (fold(base.data['data-path']) !== fold(workspace) || fold(tree.data['data-path']) !== fold(worktreePath)) throw new Error(`the nodes' paths are ${JSON.stringify(nodes.map((n) => n.data['data-path']))}`);
+  const edges = p[FLOW_EDGE] ?? [];
+  if (edges.length !== 1) throw new Error(`the flow lists ${edges.length} edge(s), expected one per non-base node`);
+  if (!edges[0].text.startsWith('based on — ') || !edges[0].text.includes(tree.data['data-path']) || !edges[0].text.includes(base.data['data-path'])) throw new Error(`the flow's edge reads "${edges[0].text}"`);
+  if (text(p, FLOW_SUMMARY)[0] !== 'One base tree on main, and 1 isolated worktree; 1 edge drawn.') throw new Error(`the flow's summary reads "${text(p, FLOW_SUMMARY)[0] ?? 'absent'}"`);
+  // The band: four named tiles, each read whole — its name, its figure and what that figure is measured against.
+  const tiles = p[BAND_TILE] ?? [];
+  if (tiles.length !== 4) throw new Error(`the band draws ${tiles.length} tile(s), expected 4`);
+  const byKey = new Map(tiles.map((t) => [t.data['data-tile'], t]));
+  const figure = (key, label, value, detail) => { const tile = byKey.get(key); const expected = `${label}${value}${detail}`; if (tile?.text !== expected) throw new Error(`the band's ${key} tile reads "${tile?.text ?? 'absent'}", expected "${expected}"`); };
+  figure('worktrees', 'Worktrees', '2', '1 base · 1 isolated');
+  figure('counts', 'Ahead / behind', '1 / 0', 'base checkout, against its upstream');
+  figure('changes', 'Changes in the working tree', '+0 -0 / 0', 'uncommitted, untracked included');
+  const ckptRows = (p['[data-testid="git-checkpoint-row"]'] ?? []).length;
+  if (ckptRows !== 1) throw new Error(`the checkpoints card lists ${ckptRows} row(s) for the one session, expected 1`);
+  figure('checkpoints', 'Checkpoints', String(ckptRows), `session ${sid}`);
+  // The keyboard: three readings of the inspector's `active` and of the two controls' `aria-pressed`.
+  const pressed = (reading, startsWith) => reading?.matches.find((m) => (m.attrs['aria-label'] ?? '').startsWith(startsWith))?.attrs['aria-pressed'] ?? null;
+  const focused = inspectedAt(flowed.log, FLOW_SELECT, 3900);
+  const tabbed = inspectedAt(flowed.log, FLOW_SELECT, 4700);
+  const activated = inspectedAt(flowed.log, FLOW_SELECT, 5600);
+  for (const [at, reading] of [[3900, focused], [4700, tabbed], [5600, activated]]) if (reading === null || reading.matches.length !== 2) throw new Error(`the focus reading at ${at} ms is ${JSON.stringify(reading)}, expected the two node controls and the element the window holds`);
+  // The pointer's press is only the keyboard's starting point: it takes the window's focus and reads pressed.
+  if (focused.active?.testId !== 'git-flow-node-select' || !(focused.active.label ?? '').startsWith('base tree at ')) throw new Error(`after the press the window holds ${JSON.stringify(focused.active)}, expected the base node's own control`);
+  if (pressed(focused, 'base tree at ') !== 'true') throw new Error(`the pressed controls read ${JSON.stringify(focused.matches.map((m) => m.attrs['aria-pressed']))}, expected the base node's control at aria-pressed="true"`);
+  // ONE real Tab: the window's own focus is now the second node's control, named for that worktree's branch.
+  if (tabbed.active?.testId !== 'git-flow-node-select' || !(tabbed.active.label ?? '').startsWith('worktree at ') || !(tabbed.active.label ?? '').includes(`branch rotaris/session/${sid}`)) throw new Error(`after one Tab the window holds ${JSON.stringify(tabbed.active)}, expected the worktree node's own control`);
+  // ONE real Return: it activates the control the keyboard reached — that node selected, the first released.
+  if (pressed(activated, 'worktree at ') !== 'true' || pressed(activated, 'base tree at ') !== 'false') throw new Error(`after Return the controls read ${JSON.stringify(activated.matches.map((m) => m.attrs['aria-pressed']))}, expected the worktree node pressed and the base node released`);
+  if (activated.active?.testId !== 'git-flow-node-select' || !(activated.active.label ?? '').startsWith('worktree at ')) throw new Error(`after Return the window holds ${JSON.stringify(activated.active)}, expected the control it activated`);
+  results.flow = { rows: tableRows.length, nodes: nodes.length, baseBranch: 'main', worktreeBranch: `rotaris/session/${sid}`, edges: edges.length, summary: text(p, FLOW_SUMMARY)[0], band: { worktrees: '2', counts: '1 / 0', changes: '+0 -0 / 0', checkpoints: ckptRows }, keyboard: { pressed: focused.active, afterTab: tabbed.active, afterReturn: activated.active, worktreePressed: true, baseReleased: true }, png: flowed.png };
 }
 
 writeFileSync(join(output, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);

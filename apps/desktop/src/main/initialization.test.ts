@@ -342,6 +342,28 @@ describe('resolution on workspace open', () => {
     expect(JSON.stringify(h.published)).not.toContain('marker file is present');
   });
 
+  it.each([
+    'csharp: Roslyn installation failed after retry.',
+    'csharp: Failed to download package roslyn-language-server.win-x64 version 5 from NuGet.org: Error extracting archive.',
+  ])('keeps the diagnostic in the report but leaves sessions available after %s', async (failure) => {
+    const h = harness();
+    const run = h.coordinator.resolve(h.root, true);
+    await new Promise((r) => setImmediate(r));
+    const output = `Traceback:\n${failure}`;
+    h.push(status({ state: 'finished', outcome: 'failed', containsCode: true,
+      steps: [RUN_HOST.markerPresent(), RUN_HOST.exited('index', 1, output), RUN_HOST.notAttempted('memory')] }));
+    await run;
+    await new Promise((r) => setImmediate(r));
+    const task = h.published.at(-1)!.report.tasks[0]!;
+    expect(task.steps[1]?.detail).toBe(output);
+    expect(task.retryable).toBe(true);
+    expect(task.error).toContain('NuGet.org');
+    expect(h.banners[0]?.detail).toContain('You can still start a session.');
+    expect(h.banners[0]?.detail).not.toContain('Traceback');
+    expect((await h.coordinator.read(h.root)).view.consentPending).toEqual([]);
+    expect(readInitializationState(h.agents).completed).toEqual([]);
+  });
+
   /** REQ-WORKSPACE-093 / REQ-WORKSPACE-103: a failed stage reports "{reason}: {detail}" and reaches a banner. */
   it('reports a failed stage with its own reason and raises the background banner', async () => {
     const h = harness();

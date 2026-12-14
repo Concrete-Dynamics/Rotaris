@@ -124,6 +124,13 @@ const stepDetail = (s: McpSetupStatus['steps'][number]): string => {
   return lastUtf8Bytes(s.output ?? '', STEP_DETAIL_BYTES);
 };
 
+const ROSLYN_RECOVERY = 'The C# language server could not be installed. Check your connection to NuGet.org and available disk space, then try again. You can still start a session.';
+
+function roslynInstallFailed(detail: string): boolean {
+  return detail.includes('Roslyn installation failed after retry.')
+    || /Failed to download package roslyn-language-server\.win-(?:x64|arm64) .+Error extracting archive\./.test(detail);
+}
+
 /**
  * REQ-NOTIFY-005/037: the technical text of a failed background run's banner — what REQ-WORKSPACE-093 reports ("{reason}:
  * {detail}") and, under it, each finished step with its own detail (the last 400 bytes of its output, REQ-WORKSPACE-092), so
@@ -131,7 +138,8 @@ const stepDetail = (s: McpSetupStatus['steps'][number]): string => {
  */
 export function failureDetail(failed: readonly { readonly error: string; readonly steps: readonly { readonly name: string; readonly status: string; readonly detail: string }[] }[]): string {
   return failed
-    .map((t) => [t.error, ...t.steps.map((s) => (s.detail === '' ? `${s.name}: ${s.status}` : `${s.name}: ${s.status} — ${s.detail}`))].filter((line) => line !== '').join('\n'))
+    .map((t) => t.error.endsWith(ROSLYN_RECOVERY) ? t.error
+      : [t.error, ...t.steps.map((s) => (s.detail === '' ? `${s.name}: ${s.status}` : `${s.name}: ${s.status} — ${s.detail}`))].filter((line) => line !== '').join('\n'))
     .filter((block) => block !== '')
     .join('\n\n');
 }
@@ -532,6 +540,10 @@ export class InitializationCoordinator {
     const bad = status.steps.find((s) => s.status === 'failed');
     const reason = bad ? STAGE_REASON[bad.id] ?? `Code intelligence could not complete ${bad.label}` : SETUP_REASON;
     const detail = bad !== undefined && stepDetail(bad) !== '' ? stepDetail(bad) : status.message;
+    // R-160: retain REQ-WORKSPACE-092's captured bytes in the step report, not in the recovery message.
+    if (bad?.id === 'index' && !bad.stopped && roslynInstallFailed(detail)) {
+      return this.failure(`${reason}: ${ROSLYN_RECOVERY}`, CODE_INTELLIGENCE_FAILED_SUMMARY, true, steps);
+    }
     return this.failure(`${reason}: ${detail}`, CODE_INTELLIGENCE_FAILED_SUMMARY, true, steps);
   }
 

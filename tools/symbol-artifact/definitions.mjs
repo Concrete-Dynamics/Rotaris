@@ -8,7 +8,7 @@
 // superseded requirements, which defines no identifier (`archive-not-read.test.ts`).
 import { readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { partsOf } from '../record-parts.mjs';
+import { partsDeepOf } from '../record-parts.mjs';
 
 // Three definition shapes the corpus uses, and only these — matching the registrar's mechanical count of 4,397
 // identifiers.
@@ -19,8 +19,9 @@ export const WITHDRAWN = /\*Withdrawn\.?\*/i;
 
 /**
  * The specification's files the generator reads, in order, relative to `specDir` with forward slashes: each domain's
- * file, then its parts. A domain over the document budget is an index at `NN-<domain>.md` and its parts in
- * `NN-<domain>/` (since 2026-10-26).
+ * file, then its parts at every depth. A domain over the document budget is an index at `NN-<domain>.md` and its
+ * parts in `NN-<domain>/` (since 2026-10-26); a part over the budget is split the same way and read at that depth
+ * (`tools/record-parts.mjs`, `partsDeepOf`).
  * @param {string} specDir absolute path of `docs/spec`
  * @returns {string[]}
  */
@@ -28,5 +29,5 @@ export function specFiles(specDir) {
   return readdirSync(specDir)
     .filter((f) => /^\d\d-.*\.md$/.test(f))
     .sort()
-    .flatMap((f) => [f, ...partsOf(join(specDir, f)).map((p) => relative(specDir, p).split(sep).join('/'))]);
+    .flatMap((f) => [f, ...partsDeepOf(join(specDir, f)).map((p) => relative(specDir, p).split(sep).join('/'))]);
 }

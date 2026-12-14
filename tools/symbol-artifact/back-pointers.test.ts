@@ -25,7 +25,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EXTENDED_BY, NARROWED_BY, SUPERSEDED_BY } from '@rotaris/kernel';
-import { partsOf } from '../record-parts.mjs';
+import { partsDeepOf } from '../record-parts.mjs';
 
 const repo = join(import.meta.dirname, '..', '..');
 const specDir = join(repo, 'docs', 'spec');
@@ -56,9 +56,9 @@ function backPointers(): BackPointer[] {
   const found: BackPointer[] = [];
   for (const domain of readdirSync(specDir).filter((f) => /^\d\d-.*\.md$/.test(f)).sort()) {
     let requirement: string | null = null;
-    // A split domain's index, then its parts (docs/README.md, "The document budget"): a note follows its requirement
-    // across them as it did in the single file.
-    for (const path of [join(specDir, domain), ...(partsOf(join(specDir, domain)))]) {
+    // A split domain's index, then its parts at every depth (docs/README.md, "The document budget"): a note
+    // follows its requirement across them as it did in the single file.
+    for (const path of [join(specDir, domain), ...partsDeepOf(join(specDir, domain))]) {
       const file = relative(specDir, path).split(sep).join('/');
       readFileSync(path, 'utf8')
         .split(/\r?\n/)
@@ -162,7 +162,9 @@ describe('the back-pointers in docs/spec agree with the directive register', () 
     // PD-CONFIG-017 (R-154, 2026-12-12) narrows a FIFTH, disjoint case: a persona's three prompt fields - REQ-CONFIG-100's
     // `system_prompt`, `system_prompt_file` and `model_family_variants` - become screen-edited from Settings > Instructions.
     // It extends REQ-CONFIG-256 and REQ-CONFIG-417, so neither moves here.
-    expect(narrowed('REQ-CONFIG-464')).toEqual(['PD-CONFIG-001', 'PD-CONFIG-013', 'PD-CONFIG-015', 'PD-CONFIG-016', 'PD-CONFIG-017', 'PD-WORKSPACE-002']);
+    // PD-CONFIG-019 (R-157, 2026-12-13) narrows a SIXTH, disjoint case: a persona's plain `tools` list becomes
+    // screen-edited from Settings > Tools' board - every public name but `delegate` - through the same role-edit path.
+    expect(narrowed('REQ-CONFIG-464')).toEqual(['PD-CONFIG-001', 'PD-CONFIG-013', 'PD-CONFIG-015', 'PD-CONFIG-016', 'PD-CONFIG-017', 'PD-CONFIG-019', 'PD-WORKSPACE-002']);
     // PD-SESSION-006 (R-149, 2026-12-12) narrows a THIRD, disjoint case: the six session-store keys, through
     // `DesktopSave.store`, per scope — the runtime keys of PD-CONFIG-003 and the instruction-file switches of
     // PD-WORKSPACE-002 are neither touched nor overlapped.

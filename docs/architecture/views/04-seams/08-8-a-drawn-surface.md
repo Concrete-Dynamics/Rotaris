@@ -18,6 +18,10 @@ The design language's pair — consult before, match after (`docs/design/README.
 Tokens alone are not compliance, and a plausible invention is not a third option where the design material
 decides.
 
+For the composer's Money slider (PD-ORCH-021), `shell.css` reserves the same panel height for every stop.
+`PopoverPanel` caps it at the available space; only the preview scrolls. `layout-proof` compares the
+panel and rail across hover and selection because a single frame cannot detect pointer feedback.
+
 **A fact one agent surface shows, all of them show** (worked example: PD-CONFIG-003 revision 3's per-agent timeout, OQ-234,
 2026-10-07). The fact rides on `AgentRecord` (`packages/contracts/src/children.ts`), filled by `toAgentRecord`
 (`packages/engine/src/sessions.ts`) from what the store already holds — here the stored report, through a parser that sits

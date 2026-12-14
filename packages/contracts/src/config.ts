@@ -191,6 +191,16 @@ export const RuntimeViewSchema = z.object({
   network_egress_policy: z.enum(['allow', 'ask', 'deny']),
   network_allowed_hosts: z.array(z.string()),
   network_denied_hosts: z.array(z.string()),
+  /**
+   * PD-CONFIG-019 (R-157): the three fields Settings › Tools' board reads as the RUN's policy and writes none of —
+   * the additional read-only roots (REQ-CONFIG-468), the per-call tool timeout (REQ-CONFIG-115) and the
+   * approval/question wait (REQ-CONFIG-126; `0` means the wait never expires by itself). They are **read fields**:
+   * REQ-CONFIG-256's written-key list (`DESKTOP_SAVE_RUNTIME_KEYS`) is untouched, so no key here becomes
+   * screen-writable through the desktop save, and the board draws no control over any of them.
+   */
+  additional_read_only_roots: z.array(z.string()),
+  tool_call_timeout: z.number().int().min(1),
+  approval_timeout_seconds: z.number().min(0),
 });
 /**
  * REQ-CHAT-166's four display caps as the transcript reads them — workspace configuration, written to and read back

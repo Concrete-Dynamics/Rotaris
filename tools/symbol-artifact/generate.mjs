@@ -43,7 +43,8 @@ const outFile = join(outDir, 'requirements.ts');
 /** @type {Map<string, {domain: string, file: string, line: number, withdrawn: boolean}>} */
 const ids = new Map();
 // A domain over the document budget is an index at `NN-<domain>.md` and its parts in `NN-<domain>/` (since 2026-10-26,
-// tools/record-parts.mjs); each is read in order, and `file` names the one that defines the identifier. Nothing under
+// tools/record-parts.mjs; a part over the budget is split the same way and read at that depth); each is read in order,
+// and `file` names the one that defines the identifier. Nothing under
 // docs/archive/ is read: the archive defines no identifier (definitions.mjs).
 const specFiles = specFilesOf(specDir);
 for (const file of specFiles) {

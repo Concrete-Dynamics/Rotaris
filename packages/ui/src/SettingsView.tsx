@@ -9,7 +9,7 @@ import { ReviewSettings } from './settings/ReviewSettings.js'; // PD-CONFIG-018
 import { PermissionsSettings } from './settings/PermissionsSettings.js';
 import { type DisplayRowsProps } from './settings/DisplaySettings.js';
 import { AppearanceSettings, type AppearanceSettingsProps } from './settings/AppearanceSettings.js';
-import { ToolsSettings } from './settings/Inventories.js';
+import { ToolsBoard } from './settings/ToolsBoard.js'; // PD-CONFIG-019
 import { InstructionsFlow, type InstructionsFlowProps } from './settings/InstructionsFlow.js'; // PD-CONFIG-017
 import { AboutSettings, type AboutSettingsProps } from './settings/About.js';
 import { McpSettings, type McpSettingsProps } from './settings/McpSettings.js';
@@ -285,9 +285,12 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         : pageId === 'delegation' && config ? page('solo', <RuntimeSettings {...config} part="delegation" />)
         : pageId === 'permissions' && config ? page('solo', <PermissionsSettings {...config} />)
         : pageId === 'tools' ? page('section', <>
+          {/* PD-CONFIG-019 (R-157): the board opens the page — the chosen persona's tool list over the shelf of public
+              names, the one add/remove act through the pending store, and the run's policy read at every card. The
+              page's own surfaces stand beneath it, unmoved. */}
+          {config ? <ToolsBoard snapshot={config.snapshot} pending={config.pending} onChange={config.onChange} serverNames={mcp ? (mcp.listing?.rows.map((row) => row.name) ?? null) : null} /> : null}
           {mcp ? <McpSettings {...mcp} /> : null}
           {hooks ? <HooksSettings {...hooks} /> : null}
-          <ToolsSettings />
           <div className="settings__section">
             <SettingsTitle>Plugins</SettingsTitle>
             {/* Plugins says what it is waiting for, because it is not waiting to be drawn. */}

@@ -37,7 +37,7 @@
    that puts a worktree back on its base: this build has no such operation, no requirement states one, and a term the
    specification does not have is not invented (REQ-GIT-002's principle — a worktree this domain created disappears
    only by a confirmed action). The semantics such an operation would have, and the confirmation it would owe, are
-   asked as [OQ-560](../../architecture/open-questions.md); nothing is built for it.
+   asked as [OQ-561](../../architecture/open-questions.md); nothing is built for it.
 7. **What is not changed.** No requirement is superseded: the table's columns, its multi-selection and its per-row
    delete keep their texts and their behaviour, the view stays two columns under `panels/git/state` (REQ-GIT-153), and
    no process, message command, store column or preference key is minted.
@@ -54,4 +54,4 @@ built from the one model; and a longer left column, which the card's own scroll 
 
 > **Narrows:** REQ-GIT-076, REQ-GIT-077
 
-*Asked by the owner on 2026-12-12 ([R-157](../requests.md#r-157)).*
+*Asked by the owner on 2026-12-12 ([R-158](../requests.md#r-158)).*

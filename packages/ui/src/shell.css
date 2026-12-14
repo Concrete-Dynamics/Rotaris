@@ -4848,7 +4848,7 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .tools-board__facts dd { margin: 0; overflow-wrap: anywhere; }
 .tools-board__unsaved { list-style: none; margin: var(--rt-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--rt-space-1); }
 
-/* ── PD-GIT-005: the Git view's worktree flow and its metrics band (R-157, 2026-12-12) ──
+/* ── PD-GIT-005: the Git view's worktree flow and its metrics band (R-158, 2026-12-12) ──
    The flow is a STRUCTURE, not a canvas: PD-GIT-005 clause 3 applies REQ-TRACE-328's rule here, so the nodes are
    focusable controls laid out in named columns and the edges are an ordered textual list beneath them. Nothing in this
    block positions a node, so no node's meaning depends on a pixel, and the legend names the merge vocabulary the nodes

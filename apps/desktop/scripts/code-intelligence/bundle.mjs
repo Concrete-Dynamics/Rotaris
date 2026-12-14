@@ -56,7 +56,7 @@ const RUNTIME = join(TARGET, 'runtime');
 const MARKER = join(TARGET, 'bundle.json');
 const CACHE = join(APP, '.cache', 'code-intelligence');
 /** Bumped when the recipe below changes in a way that must rebuild an existing tree. */
-const RECIPE = 5;
+const RECIPE = process.platform === 'win32' ? 6 : 5;
 const PINS = JSON.parse(readFileSync(join(HERE, 'pins.json'), 'utf8'));
 const LOCK = join(HERE, 'closure.lock');
 const BUILD_LOCK = join(HERE, 'closure-build.lock');
@@ -256,6 +256,25 @@ try {
   fail(`${e.message}\nThe build fetches the interpreter and the wheels; the product never does. Is the network reachable?`);
 }
 
+const sitePackages = findSitePackages(RUNTIME);
+if (!sitePackages) fail(`site-packages not found under ${RUNTIME}`);
+if (process.platform === 'win32') {
+  // R-160: adapt only the verified provider. A pin change must re-evaluate the upstream staging logic.
+  const provider = join(sitePackages, 'solidlsp', 'language_servers', 'csharp_language_server.py');
+  const source = readFileSync(provider, 'utf8');
+  if (createHash('sha256').update(source).digest('hex') !== 'c719160d222ca72be7236813d59c937c86b16612abddea75610367f9438b6265') {
+    fail('The pinned C# provider changed. Review Windows Roslyn staging before packaging.');
+  }
+  const start = source.indexOf('            if server_dll.exists():');
+  const end = source.indexOf('        @staticmethod', start);
+  if (start < 0 || end < 0) fail('Cannot locate the Roslyn installation block');
+  const install = readFileSync(join(HERE, 'roslyn-install.py'), 'utf8').trimEnd();
+  writeFileSync(provider, source.slice(0, start) + '            from .rotaris_roslyn import install\n'
+    + '            return install(self, lang_server_dep, server_dir, server_dll)\n\n' + source.slice(end));
+  writeFileSync(join(dirname(provider), 'rotaris_roslyn.py'), `${install}\n`);
+  run(python(), ['-I', join(HERE, 'roslyn-install.test.py')]);
+}
+
 const untrimmed = sizeOf(RUNTIME);
 const trimmed = [];
 for (const rel of TRIM) { const p = join(RUNTIME, ...rel.split('/')); if (existsSync(p)) { rmSync(p, { recursive: true, force: true }); trimmed.push(rel); } }
@@ -286,8 +305,6 @@ if (answers.distribution !== PINS.version) fail(`the tree answers ${PINS.distrib
 // REQ-STARTUP-015 / REQ-STARTUP-142: exactly one copy of the bundled tool server's licence text inside the bundle. This
 // tree's copy is the one the notices generator reads and reproduces in THIRD-PARTY-LICENSES.txt; the artifact carries
 // that one and leaves this file out (electron-builder.yml's filter; afterPack's "assets" rule counts; plan §4.4).
-const sitePackages = findSitePackages(RUNTIME);
-if (!sitePackages) fail(`site-packages not found under ${RUNTIME}`);
 const distInfo = readdirSync(sitePackages).find((n) => n.startsWith('serena_agent-') && n.endsWith('.dist-info'));
 const fullLicense = distInfo ? join(sitePackages, distInfo, 'licenses', 'LICENSE') : null;
 const licenseFile = fullLicense && existsSync(fullLicense) ? relative(RUNTIME, fullLicense) : null;

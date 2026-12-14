@@ -146,7 +146,10 @@ runtime **synchronously with the parent's own pipes** (`stdio: 'inherit'`), exit
 window, no instance claim, no store, nothing of main's body evaluated. Under it the runtime (`python.exe`) and, at
 first use of a language, the language server it provisions (`npm`/`uvx` children; IC-7, adopted under ESC-32 — the packages declared
 in the binding manifest and disclosed on the MCP category, `REQ-MCP-118`; the status carries `provisioning`). It lives under the run host
-like every other MCP child: one per session, one transient per discovery or probe, killed by `terminateTree` (the
+like every other MCP child. On Windows these children share a Roslyn install lock: the bundled provider stages
+under `.rs` in the C# cache, retries once in a clean directory and publishes by rename (R-160). Main reports
+installation guidance without repeating the traceback in the notice; the step retains its diagnostic tail.
+There is one child per session, one transient per discovery or probe, killed by `terminateTree` (the
 `/T` reaches the runtime below the sentinel while both live; on stdin's end the runtime exits by itself). The
 `--` is Electron's, not ours: a scheme-looking positional followed by another positional exits the binary before any
 JavaScript (spike `code-intelligence-branch.md`). The transport tolerates the one CR LF Electron writes to standard

@@ -1484,6 +1484,7 @@
     "defects/window-level-escape-skips-the-open-transcript-search-panel.md": "3b9db2156e1b6d550282f801bbbdaabae665510237534d4c5292182683a842bc",
     "defects/windows-checks-outside-packaging-still-name-ic-3-as-their-reason.md": "0cc1fea4bce29a8693f9e5be78fadbb1c8b6f078ad4aa7a93fdce027e153c534",
     "defects/windows-packaging-checks-are-tagged-ic-3-which-binds-linux-and-macos.md": "bd6aee280bb2b6563bee98cbfbd9552b3519452fc43387e67de4a6c0d3b13d5a",
+    "defects/windows-roslyn-extraction-exceeds-the-path-limit.md": "e633d26fd763702999b64190f3e772f399f24ecfae4bb9600c17da71d08b1c01",
     "defects/workspace-proof-and-updater-proof-launches-with-no-workspace-argument-open-the-checkout.md": "9213f1981c151d57c57ad5c14dc5e28cab0174cd650fe6925f9f98af4a222362",
     "defects/workspace-proof-reds-on-chromiums-profile-under-a-relative-xdg-on-this-host.md": "a9a212a708e0092c12d9a0c6c516ba2dd835d737262c53bb39839925eacf5390",
     "defects/workspace-proofs-unanswered-setup-start-ends-as-the-run-host-stopping-on-this-host.md": "d3d4ff50678ad3c851b9ee01e76dbdd43bc8f669f5876753ddc2f36bed547cfe",

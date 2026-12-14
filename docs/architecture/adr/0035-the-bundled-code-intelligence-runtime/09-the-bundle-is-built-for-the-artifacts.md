@@ -18,3 +18,13 @@ shipped, so this is build provenance, never acceptance evidence. The packaging g
 rule). First run on Linux x64, recorded in [first-executions](../../first-executions.md) (the row of 2026-10-15, "The
 bundle's target architecture and the packaging guard"): the full key installed `cpython-3.13.15-linux-x86_64-gnu` and
 the tree answered as before; the first run on an ARM64 host is owed to its first `pnpm package`.
+
+### Windows Roslyn staging (R-160, 2026-12-14)
+
+The original provider shortened paths only if a selected filename would overflow. Nested build-host files exceeded
+that estimate. Windows recipe 6 verifies the pinned provider's source hash before adapting installation, leaving URL,
+host restrictions, digest verification and server selection with the runtime. An interprocess lock protects a short
+staging directory and the publish-by-rename step. One clean retry stays inside the original setup budget.
+First execution on Windows x64 with long paths disabled: the real package installed 470 payload files including
+the missing build host under a 106-character cache root. A second lookup reused it. Offline build checks cover
+interruption and exhausted retry; no registry changes were needed.

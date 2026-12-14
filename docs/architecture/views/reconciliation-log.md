@@ -16,6 +16,9 @@ Last reconciled with the code: **2026-12-14**
 
 **Money slider (R-159, PD-ORCH-021).** The composer reserves the popover height across stops. The shared panel still limits it to available space. No command, state ownership or inbound MCP change.
 
+**Windows Roslyn provisioning (R-160, 2026-12-14).** The process view records the bundled provider's
+short staging directory, serialized retry and publication. No new setup step, run gate or inbound command.
+
 **The panel reset also writes the sidebar's declared layout (R-156; [`PD-SHELL-022`](../../product/directives/pd-shell-022.md#pd-shell-022) revision 2; `REQ-SHELL-070` extended; 2026-12-13).** Nothing in the views disagrees: the key `panels/sidebar/state` was already registered in `platform`'s `PREFERENCE_KEYS`, `PANE_LAYOUT_VIEWS` and the contracts' pane-layout allow-list, and the sidebar's own drag already wrote it (PD-SHELL-022 clause 1, 2026-12-10), so the reset reaches it through the same `prefs.set` it already used. `packages/ui/src/pane-defaults.ts` now declares the sidebar's one-pane layout (`SIDEBAR_WIDTH.defaultSize`, the constant its own `PaneDivider` reads) and writes it beside the four views' layouts — the Workspace's refused-read rule untouched, since the sidebar carries no collapsed state — and `apps/desktop/src/renderer/main.tsx` adds `panels/sidebar/state` to `PANE_LAYOUT_KEYS` and moves the mounted sidebar with the other in-memory setters. No package, allowed edge, process, message kind, channel, command, store column or owner of a fact changed; the inbound surface is unchanged (`prefs` stays `withheld`, `REQ-MCP-123`). PD-SHELL-022 revision 2 corrects its cost paragraph in place, with the replaced sentence quoted beside its replacement, and `REQ-SHELL-070`'s back-pointer gains the extension.
 
 Last reconciled with the code: **2026-12-12**

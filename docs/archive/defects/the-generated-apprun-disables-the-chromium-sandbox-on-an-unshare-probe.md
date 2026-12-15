@@ -58,5 +58,8 @@ What the repair does not do, and what is not shown:
   `/opt/Rotaris/rotaris`) does not pass through the AppRun; an explicit `--no-sandbox` there is the
   operator's, and OQ-82's inheritance in `chromium-switches.ts` is unchanged. An operator running the AppImage as root
   is refused by Chromium, which requires `--no-sandbox` as root, and the launcher refuses that switch.
-- **The renderer's OS sandbox is still not measured** by any proof; the static check shows what the image will start,
-  not the kernel's state of a renderer.
+- **The renderer's OS sandbox has a criterion, not yet a reading.** `linux-acceptance-proof` now requires
+  `renderer-sandbox`: the first launch's renderers read from `/proc` (a seccomp filter beyond the browser's,
+  no_new_privs, a PID namespace below the browser's, no disabling switch), as evidence and not a guarantee. It has not
+  run: the real evidence is owed from an isolated test machine. The static check shows what the image will start, not
+  the kernel's state of a renderer.

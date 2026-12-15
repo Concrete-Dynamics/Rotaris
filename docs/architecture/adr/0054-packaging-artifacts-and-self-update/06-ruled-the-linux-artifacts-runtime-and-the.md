@@ -51,9 +51,10 @@ The two sentences that say the static runtime "disables it only when the namespa
 as written and **no longer hold**. The runtime does not decide the sandbox; the AppRun app-builder-lib 26.18.0 writes
 into the image does, and it added `--no-sandbox` whenever `unshare -Ur true` failed or `unshare` was missing — a
 generic probe that does not exercise the product's executable, so on a host restricting unprivileged user namespaces
-per executable its failure says nothing of Chromium and the renderer started unsandboxed: the "different product" this
-ruling refused. Read from rc14's image as data and from inert images built with the unpatched generator; nothing was
-started.
+per executable its failure says nothing of Chromium. The launcher then starts the executable with the switch Electron
+documents as running renderer and helper processes unsandboxed: by its arguments, the "different product" this ruling
+refused. That is read from the launcher's text — rc14's image read as data, and inert images built with the unpatched
+generator — and not observed: nothing was started, and no renderer's sandbox state was measured.
 
 ESC-11's choice of runtime stands: the static runtime, which needs no `libfuse.so.2`. What changes is the launcher.
 Since this date a version-bound patch (`patches/app-builder-lib@26.18.0.patch`) makes the generator write one that

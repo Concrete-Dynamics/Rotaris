@@ -382,7 +382,11 @@ function runRegisters(/** @type {string} */ root, /** @type {string} */ command,
   }
   const [verb, ...rest] = words;
   if (verb === 'new') {
-    const need = (/** @type {string} */ name, /** @type {string} */ hint) => flags.get(name) ?? die(`request new needs --${name}: ${hint}`);
+    const need = (/** @type {string} */ name, /** @type {string} */ hint) => {
+      const value = flags.get(name);
+      if (value === undefined) die(`request new needs --${name}: ${hint}`);
+      return value;
+    };
     const classification = need('class', CLASSES.join(', '));
     const created = createRecord(root, {
       title: need('title', 'what was asked, in a line'),
@@ -403,7 +407,8 @@ function runRegisters(/** @type {string} */ root, /** @type {string} */ command,
       console.log(`${result.entries.length} of ${result.total} shown${result.total > result.entries.length ? ' (--limit=N for more)' : ''}`);
     }
   } else if (verb === 'show') {
-    const want = (rest[0] ?? die('request show needs an identifier')).toUpperCase();
+    if (rest[0] === undefined) die('request show needs an identifier');
+    const want = rest[0].toUpperCase();
     if (REQUEST_ID.test(want)) {
       if (!existsSync(join(root, RECORD_DIR, fileNameOf(want)))) die(`${want} has no record in ${RECORD_DIR}/`);
       process.stdout.write(readRecord(root, fileNameOf(want)));
@@ -449,7 +454,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const mode = command ?? (ID_FORM.test(first.toUpperCase()) ? 'show' : /[\\/]/.test(first) || spec.scanned(first.replace(/\\/g, '/')) ? 'path' : 'find');
     const print = (/** @type {unknown} */ data, /** @type {string} */ text) => console.log(flags.has('json') ? JSON.stringify(data, null, 2) : text);
     if (mode === 'show') {
-      const data = spec.show(first.toUpperCase()) ?? die(`${first.toUpperCase()} is not defined. \`spec find <words>\` searches the text.`);
+      const data = spec.show(first.toUpperCase());
+      if (data === undefined) die(`${first.toUpperCase()} is not defined. \`spec find <words>\` searches the text.`);
       print(data, showText(data, { all: flags.has('all') }));
     } else if (mode === 'path') {
       const data = spec.forPath(first, { limit });

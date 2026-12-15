@@ -33,23 +33,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FROZEN_THROUGH, readRecord, recordFiles, RECORD_DIR, validateRecord } from './request-records.mjs';
+import { FROZEN_THROUGH, readRecord, recordFiles, RECORD_DIR, uncommented, validateRecord } from './request-records.mjs';
 
 // An optional first argument names another checkout's root: `check-request-log.test.ts` runs the gate over a fixture.
 const root = process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url));
 const logPath = join(root, 'docs', 'product', 'requests.md');
-
-/**
- * An HTML comment does not render, so a row inside one is not a row and an anchor
- * inside one is not an anchor. The log ends with a commented `Row shape:` block
- * carrying three example rows with real-looking ids; on this gate's first run it
- * reported them as duplicates of R-001..R-003, which is the shape of wrongness
- * that gets a check switched off. Newlines survive so that line numbers still
- * point at the file.
- * @param {string} text
- */
-const uncommented = (text) =>
-  text.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '));
 
 const source = uncommented(readFileSync(logPath, 'utf8'));
 

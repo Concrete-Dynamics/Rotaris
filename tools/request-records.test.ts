@@ -81,6 +81,13 @@ const LOG = [
 ].join('\n');
 
 describe('the frozen log, read back', () => {
+  it('does not join text around comments into new anchors or words', () => {
+    const row = '| <a id="r-001"></a>R-001 | 2026-09-12 | open<!-- note -->workspace | covered | none |';
+    expect(legacyRows(row)[0]?.request).toMatch(/^open\s+workspace$/);
+    expect(legacyRows(row.replace('r-001', 'r-0<!-- note -->01'))).toEqual([]);
+    expect(legacyRows(`<!--\n${row}\n-->\n${row}`)).toHaveLength(1);
+  });
+
   it('reads each row, unescapes a pipe, strips emphasis, ignores a commented row', () => {
     expect(legacyRows(LOG)).toEqual([
       { id: 'R-001', number: 1, date: '2026-09-12', request: '"open a workspace"', classification: 'covered', disposition: 'REQ-SHELL-010' },

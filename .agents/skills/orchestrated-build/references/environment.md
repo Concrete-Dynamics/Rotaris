@@ -109,13 +109,9 @@ proves false on your host, correct it (SKILL.md, "Improving this skill").
   "You've hit your weekly limit · resets Oct 19, 9pm (UTC)", was refused, and was never re-armed: nothing ran from the
   reset until the owner wrote at 07:18 UTC on 2026-10-20, about ten hours later. A recurring check-in (SKILL.md §3) is
   expected to fire again after a refused turn; record what the first limit it meets shows.
-- **A reviewer lost mid-landing** (a merge agent, before 2026-10-07) leaves its bundle branch rebased but unpushed
-  (the rebased head detached in its landing worktree, `<repo>-wt-integ-<id>-<short>`), or a rebase in progress in the
-  bundle worktree. Nothing is lost: the re-rendered review's landing step 0, which it runs first, finds a landing that
-  did happen (the rebased branch is part of origin/main); otherwise it aborts a rebase left in progress, reviews,
-  rebases again, gates the head and pushes. Before rebase landing (2026-10-04), the same limit left fin3's `c6e5d96`
-  and fin4's `bfc3f33`, merge commits unpushed in `<repo>-wt-integ-<id>`, and the re-rendered merge stages merged
-  again from origin/main.
+- **A reviewer lost before handoff** resumes at review. Check for existing PRs first. Never repeat a publication.
+  Keep verified branches local until the owner authorizes publication. `render --runs` checks integration via
+  Git and an authenticated `gh` CLI; a pending PR is not a failed build.
 
 ## Parallel plans
 
@@ -126,8 +122,8 @@ proves false on your host, correct it (SKILL.md, "Improving this skill").
   question, directive or request number from the same `origin/main`, and the second to land had to renumber its entry
   and every citation (four entries raised as OQ-240 or OQ-241 landed as OQ-247 to OQ-250, and one OQ-254 as OQ-255,
   2026-10-07 to 13). Assign every number a plan may need in its prompt, as a disjoint sub-range of open questions per
-  bundle (directive numbers are assigned exactly, since the register refuses a gap, and request rows are the
-  orchestrator's): fin41's seven bundles shared OQ-261 to OQ-270, and four of their questions were renumbered at landing
+  bundle (directive numbers are assigned exactly, since the register refuses a gap; new request records have no
+  shared counter): fin41's seven bundles shared OQ-261 to OQ-270, and four of their questions were renumbered at landing
   (`wf_b643b682-d3c`, journal lines 20 to 27). The one that lands second renumbers, as `references/repository.md` says.
 
 ## Pause and backup
@@ -137,8 +133,8 @@ proves false on your host, correct it (SKILL.md, "Improving this skill").
   orphaned `Xvfb`, and write the resume steps to `<scratchpad>/RESUME.md`: what stopped, each plan's render command with
   its reference worktree, what is unpushed. Resuming is SKILL.md §4's recovery, with the check-in re-armed.
 - **What lives only in the container**: unmerged branches, a builder's uncommitted edits, the journals and the
-  scratchpad. A reboot kept them; a reclaimed host would not. Offer to push them: pushing anything but `main` and the
-  session's designated branch needs the owner's word. Branches go under their own names; an uncommitted edit as a
+  scratchpad. A reboot kept them; a reclaimed host would not. Backup publication requires the owner's explicit
+  authorization and never targets `main`. Branches go under their own names; an uncommitted edit as a
   commit built through a temporary index, which leaves the builder's worktree and index untouched
   (`GIT_INDEX_FILE=<scratchpad>/x.index git read-tree HEAD`, then with the same variable `git add -A` and
   `git write-tree`, `git commit-tree <tree> -p HEAD -m …`, `git push origin <sha>:refs/heads/backup/<name>`); the

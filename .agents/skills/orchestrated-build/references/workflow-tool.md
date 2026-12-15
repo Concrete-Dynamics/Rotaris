@@ -23,8 +23,8 @@ template.
 
 `implement:<key>`, `implement:<key> (resumed)`, `review:<key>#<n>`, `fix:<key>#<n>`,
 `accept:sweep-1#<round>`, `accept:sweep-2#<round>`, `accept:live#<round>`, `accept:autopsy#<round>`. `deriveState`
-in `scripts/orchestration.mjs` reads them; change a label's shape only together with it and its self-test. Since
-2026-10-07 the `review:<key>#<n>` stage reviews a bundle, repairs in place and lands it; journals written before by
+in `scripts/orchestration.mjs` reads them; change a label's shape only together with it and its self-test.
+The `review:<key>#<n>` stage reviews a bundle, repairs in place and returns a local verification receipt. Old journals from
 the `verify:<key>#<n>` and `merge:<key>` stages still resume, in the new stages: a passed verification or an
 interrupted merge at `review`, a failed verification or a refused merge at `fix`.
 
@@ -83,11 +83,9 @@ it; the journal holds every agent's.
   such a bundle with ready ones is split: the ready bundles launch now, and the waiting one is its own later plan.
   No prompt or brief tells a builder to wait for, or poll, another plan's landing: fin33's builder held a cap slot
   about 3 h 35 min polling for fin29's (10:10 to 11:42 UTC on 2026-10-07, then 02:48 to 04:49 on 2026-10-13).
-- Reviews of different bundles run at once since 2026-10-07, each gating and pushing from its bundle's own landing
-  worktree (`<repo>-wt-integ-<id>-<short>`); before, one integration worktree per plan served one landing at a time
-  under a promise-chain lock. Proof sweeps are still serialized with such a lock. Reviewers of one run, two workflows,
-  or a workflow and you, coordinate through `origin/main`: a push that is not a fast-forward is rejected, and whoever is
-  rejected fetches, rebases, runs the gate again and pushes again. Never run two runs of one `RUNS.txt` at once.
+- Independent reviews may run concurrently in separate verification trees. Proof sweeps stay serialized.
+  A verified head waits locally for a PR. Resume only after integration, with `render --runs` checking the
+  merged PR and fetched main. Never run two runs of one `RUNS.txt` at once.
 
 ## A read-only survey
 

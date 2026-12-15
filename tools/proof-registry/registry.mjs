@@ -30,6 +30,14 @@
  *   platforms      the hosts it runs to its end on
  *   platformNotes  per-host clauses: a check asserted on one host, a reading cold on one platform only
  *   flags          the flags a runner may pass it, in the shell-shaped form the index prints
+ *   manual         optional: why the entry is never scheduled or run by a plan or by `pnpm proofs:run` (it spends
+ *                  money or needs an owner's decision); the planner's `NEVER_AUTOMATIC` and the runner's refusal both
+ *                  read this one field
+ *   smoke          optional: the scenarios of this entry `pnpm proofs:run --smoke` runs as the fast readiness check
+ *                  of the built desktop app; the entry's script must read `--only` and name each one
+ *
+ * The planner's grouping of proofs into the suites a path takes whole (`PLAN_GROUPS` below) lives here too, beside the
+ * records it groups, so `tools/verify-plan/map.mjs` holds paths and titles only and no proof id is written twice.
  */
 
 export const AREAS = [
@@ -46,6 +54,14 @@ export const AREAS = [
 export const HOSTS = ['win32', 'linux', 'darwin'];
 const ALL_HOSTS = Object.freeze([...HOSTS]);
 
+/**
+ * @typedef {{
+ *   id: string, area: string, summary: string, neighbours: string[], requires: string[],
+ *   platforms: readonly string[], platformNotes: string[], flags: string[], manual?: string, smoke?: string[],
+ * }} Proof
+ */
+
+/** @type {Proof[]} */
 export const PROOFS = [
   // --- The run -------------------------------------------------------------------------------------------------
   {
@@ -537,12 +553,13 @@ export const PROOFS = [
   {
     id: 'git-proof',
     area: 'Surfaces',
-    summary: 'the Git view, the worktrees, and the status strip\'s branch item',
+    summary: 'the Git view, the worktrees, the PD-GIT-005 flow and its keyboard path, and the status strip\'s branch item; each launch is a scenario `--only` selects and `--list` names',
     neighbours: ['checkpoint-proof', 'requirements-runs-proof', 'layout-proof'],
     requires: [],
     platforms: ALL_HOSTS,
     platformNotes: [],
-    flags: ['--skip-build'],
+    flags: ['--list', '--only=<scenario>[,…]', '--skip-build'],
+    smoke: ['painted', 'isolated'],
   },
   {
     id: 'terminal-proof',
@@ -648,6 +665,7 @@ export const PROOFS = [
     requires: ['a registered endpoint with a stored key'],
     platforms: ALL_HOSTS,
     platformNotes: [],
+    manual: 'signs in and runs on a real model on live-run\'s terms (R-068)',
     flags: ['--endpoint=<name>', '--paste-key', '--from=<scenario>', '--resume', '--skip-build'],
   },
   {
@@ -688,6 +706,7 @@ export const PROOFS = [
     requires: ['code-intelligence bundle', 'a registered endpoint with a stored key'],
     platforms: ALL_HOSTS,
     platformNotes: [],
+    manual: 'spends the owner\'s money against a metered endpoint; never automatic (AGENTS.md, "The live run")',
     flags: [
       // The run, as `USAGE` states it.
       '--confirm', '--help', '--endpoint=<name>', '--model=<id>', '--no-discover-model', '--base-url=<url>', '--only=<scenario>[,…]',
@@ -711,3 +730,47 @@ export const recordPath = (/** @type {string} */ id) => `docs/proofs/${id}.md`;
 export const INDEX_PATH = 'docs/proofs/README.md';
 
 export const proofById = (/** @type {string} */ id) => PROOFS.find((proof) => proof.id === id);
+
+/** The entries no plan schedules and no runner starts: `live-run` and `slice-proof` today, by their `manual` field. */
+export const MANUAL_ONLY = Object.freeze(PROOFS.filter((proof) => proof.manual !== undefined).map((proof) => proof.id));
+
+/** The readiness smoke: each entry with the scenarios of it `pnpm proofs:run --smoke` runs. */
+export const SMOKE = Object.freeze(PROOFS.flatMap((proof) => (proof.smoke === undefined ? [] : [{ id: proof.id, only: proof.smoke }])));
+
+/**
+ * The proof suites a path takes whole, by the planner's area id (`tools/verify-plan/map.mjs` names the paths, the titles
+ * and the architecture views; this names the proofs). A proof may stand in several groups where it measures a mechanism
+ * of each; none stands in a group for a path that does not reach its mechanism. `registry.test.ts` holds it to the
+ * records: every `*-proof` entry that is not manual stands in at least one group, and no group names anything else.
+ */
+export const PLAN_GROUPS = Object.freeze({
+  run: [
+    'part-h-proof', 'part-j-proof', 'continuation-proof', 'plan-gate-proof',
+    'resilience-proof', 'compression-proof', 'checkpoint-proof', 'sessions-proof',
+    'restore-kill-proof', 'store-resolution-proof',
+  ],
+  tools: [
+    'fetch-proof', 'edits-proof', 'questions-proof', 'approvals-proof', 'todo-proof',
+    'attachments-proof', 'artifacts-proof', 'mcp-proof', 'code-intel-proof',
+    'skills-proof', 'injection-proof', 'sandbox-proof', 'terminal-stream-proof',
+    'tool-shapes-proof', 'delegation-proof',
+  ],
+  configStartup: [
+    'config-proof', 'init-proof', 'workspace-proof', 'settings-proof', 'onboarding-proof',
+    'updater-proof', 'exit-trace-proof', 'portable-proof', 'linux-acceptance-proof',
+  ],
+  transcript: ['transcript-proof', 'rows-proof', 'update-depth-proof'],
+  composer: ['composer-proof', 'slash-proof', 'chat-controls-proof', 'dictation-proof', 'mode-reset-proof', 'persona-chip-proof'],
+  palette: ['palette-proof'],
+  notice: ['notice-proof'],
+  library: ['library-proof', 'artifacts-proof', 'improvements-proof', 'retrospective-proof'],
+  mission: ['mission-proof'],
+  git: ['git-proof'],
+  terminal: ['terminal-proof', 'terminal-stream-proof'],
+  themeLayout: ['theme-proof', 'layout-proof'],
+  overview: ['overview-proof'],
+  requirements: ['requirements-proof', 'requirements-runs-proof', 'traceability-proof'],
+  record: ['directive-proof'],
+  driver: ['driver-proof'],
+  known: [],
+});

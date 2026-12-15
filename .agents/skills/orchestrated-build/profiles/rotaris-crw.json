@@ -1,6 +1,6 @@
 {
   "name": "rotaris-crw",
-  "about": "This repository's commands and places. {repo} is the primary checkout (git toplevel at render time); {id} is the plan id; agents read this skill from the orchestration's own detached reference worktree {repo}-wt-skillref-{id}; {node24} becomes the PATH export a host needs for Node 24, or a no-op where Node 24 is already the default; {node} becomes the Node 24 binary for a command that takes no shell prefix (the live runs: one absolute command each, since an agent's shell starts every command in the primary checkout and an allow rule matches only the command as sent). Session-specific values (trailers, extra push targets, model) come from the plan.",
+  "about": "Linux host. {repo} is the primary checkout, {id} is the plan ID, {node24} selects Node 24 on PATH and {node} is its absolute binary for live commands. The plan supplies trailers and model, never publication targets.",
   "run": {
     "repo": "{repo}",
     "skillDir": "{repo}-wt-skillref-{id}/.agents/skills/orchestrated-build",

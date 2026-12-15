@@ -1,19 +1,15 @@
 #!/usr/bin/env node
 // @ts-nocheck — a typecheck exception (tools/typecheck-exceptions.json, R-091): its types are owed, and the list only shrinks.
-// `pnpm worktree:land` — the landing sequence `docs/clean-room/agent-workflow.md` ("Rebase onto main, and
-// persevere") states, wrapped: fetch
-// origin/main, rebase onto it (a conflict aborts and hands back — never resolved by the tool), a landing
-// worktree at the rebased head, verify:plan read against origin/main, `pnpm check` on that exact head (a red
-// stops it; it is never retried), the affected proof suites, a fast-forward push of that head, and cleanup.
-// It never force-pushes, never merges, and never touches the remote before the push.
+// Verify a clean rebased head for a protected-branch PR. Never publish or merge.
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import { isMainModule, oneLine, seconds } from './exec.mjs';
 import * as git from './git.mjs';
 import { overlapWithMain } from './overlaps.mjs';
 import { defaultDeps, measured, needsSetup } from './steps.mjs';
 
-export const USAGE = `pnpm worktree:land [--skip-proofs] [--reviewed] [--keep] [--max-attempts=<n>] [--worktree=<path>]
+export const USAGE = `pnpm worktree:land [--reviewed [extra-proof …]] [--keep] [--max-attempts=<n>] [--worktree=<path>]
 
 The landing sequence of docs/clean-room/agent-workflow.md ("Rebase onto main, and persevere"), wrapped:
 
@@ -22,44 +18,41 @@ The landing sequence of docs/clean-room/agent-workflow.md ("Rebase onto main, an
   <a landing worktree at the rebased head, set up>
   pnpm verify:plan                       # read with --base=origin/main; --reviewed is required when it asks
   pnpm check                             # on that exact head; a red stops — it is never retried
-  pnpm <the affected proof suites>       # on the same head; --skip-proofs skips them loudly
-  git push origin HEAD:main              # fast-forward only, never a force, never a merge
-  <both worktrees removed and the branch deleted>
+  pnpm <the affected proof suites>       # mandatory, on the same head
+  git fetch origin main                  # recheck the base before handing back the branch
+
+The command never pushes, opens a PR or deletes the working branch. --keep retains the
+detached verification tree after success. Failure leaves it for inspection.
 
 Before the rebase the files origin/main has moved since the fork, in which this branch also works, are
 named — a rebase can merge textually while both sides have rewritten the same file. \`pnpm worktree:overlaps\`
 prints the same overlap across every worktree beside origin/main.
 
-origin/main moving under the push rebases, gates and pushes again, at most --max-attempts (3) times.
---keep leaves both trees and the branch in place. --worktree names the branch's tree when the command
-runs from elsewhere (on Windows nothing can remove a tree a shell is sitting in, so the removal is
-printed as the commands to run once out of it).
+If main moves, repeat from the new base (at most --max-attempts, default 3).
+--worktree names the branch tree when running from elsewhere.
 
-A run that lands — or finds the head already on origin/main — closes with the handoff of
-docs/clean-room/agent-workflow.md ("The handoff"): Zustand, Beweise, Offen, Nächster Schritt, one line each.
-
-Exit codes: 0 landed, or already on origin/main · 1 stopped, nothing pushed · 2 usage
+Exit codes: 0 verified for review, or already on origin/main · 1 stopped, nothing pushed · 2 usage
 `;
 
 /**
  * @param {string[]} args
- * @returns {{ skipProofs: boolean, reviewed: boolean, keep: boolean, maxAttempts: number | null, worktree: string | null, help: boolean, unknown: string[] }}
+ * @returns {{ extra: string[], reviewed: boolean, keep: boolean, maxAttempts: number | null, worktree: string | null, help: boolean, unknown: string[] }}
  */
 export function parseLandArgs(args) {
-  /** @type {{ skipProofs: boolean, reviewed: boolean, keep: boolean, maxAttempts: number | null, worktree: string | null, help: boolean, unknown: string[] }} */
-  const parsed = { skipProofs: false, reviewed: false, keep: false, maxAttempts: null, worktree: null, help: false, unknown: [] };
+  /** @type {ReturnType<typeof parseLandArgs>} */
+  const parsed = { extra: [], reviewed: false, keep: false, maxAttempts: null, worktree: null, help: false, unknown: [] };
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
     if (a === '--help' || a === '-h') {
       parsed.help = true;
       continue;
     }
-    if (a === '--skip-proofs') {
-      parsed.skipProofs = true;
-      continue;
-    }
     if (a === '--reviewed') {
       parsed.reviewed = true;
+      continue;
+    }
+    if (parsed.reviewed && /^[a-z0-9][a-z0-9-]*-proof$/.test(a)) {
+      parsed.extra.push(a);
       continue;
     }
     if (a === '--keep') {
@@ -112,7 +105,7 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
   }
   if (parsed.unknown.length > 0) {
     deps.error(
-      `worktree:land: unknown argument ${parsed.unknown.join(' ')} (known: --skip-proofs --reviewed --keep --max-attempts --worktree --help)`,
+      `worktree:land: unknown argument ${parsed.unknown.join(' ')} (known: --reviewed --keep --max-attempts --worktree --help)`,
     );
     return 2;
   }
@@ -159,21 +152,17 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     return 1;
   }
   if (!git.hasOrigin(root)) {
-    deps.error('worktree:land: this needs an `origin` remote — the push goes there');
+    deps.error('worktree:land: this needs an `origin` remote — to read the current base');
     return 1;
   }
 
-  const landDir = join(dirname(primary), `${basename(primary)}-wt-${git.slugFor(branch)}-land`);
-  const isRegistered = () => git.worktreePaths(primary).some((path) => git.samePath(path, landDir));
+  const preferred = join(dirname(primary), `${basename(primary)}-wt-${git.slugFor(branch)}-land`);
+  const landDir = existsSync(preferred) ? `${preferred}-${randomUUID().slice(0, 8)}` : preferred;
+  let verifiedTreeHead = null;
 
   /** The landing worktree at the rebased head, re-installed when it has no dependencies yet. */
   function ensureLandingTree(head) {
-    if (existsSync(landDir) && !isRegistered()) {
-      deps.error(`worktree:land: ${landDir} exists but is not a registered worktree — remove it, then run again`);
-      return false;
-    }
-    if (!existsSync(landDir)) {
-      git.git(['worktree', 'prune'], { cwd: primary });
+    if (verifiedTreeHead === null) {
       const add = git.git(['worktree', 'add', '--detach', landDir, head], { cwd: primary });
       if (add.status !== 0) {
         deps.error(`worktree:land: git worktree add failed: ${oneLine(add.stderr)}`);
@@ -181,7 +170,11 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
       }
       deps.log(`worktree:land: landing tree at ${landDir}`);
     } else {
-      const moved = git.git(['checkout', '--detach', '--force', head], { cwd: landDir });
+      if (git.revParse(landDir, 'HEAD') !== verifiedTreeHead || git.currentBranch(landDir) !== null || git.porcelain(landDir).trim()) {
+        deps.error(`worktree:land: refusing to overwrite a changed verification tree: ${landDir}`);
+        return false;
+      }
+      const moved = git.git(['checkout', '--detach', head], { cwd: landDir });
       if (moved.status !== 0) {
         deps.error(`worktree:land: cannot move the landing tree to ${head.slice(0, 7)}: ${oneLine(moved.stderr)}`);
         return false;
@@ -192,6 +185,7 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
       deps.error(`worktree:land: the landing tree is at ${at === null ? '?' : at.slice(0, 7)}, not ${head.slice(0, 7)}`);
       return false;
     }
+    verifiedTreeHead = head;
     if (needsSetup(landDir)) {
       deps.log(`worktree:land: setting up the landing tree (pnpm install --prefer-offline, electron's dist/)`);
       const setup = deps.setup(landDir);
@@ -203,13 +197,6 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     return true;
   }
 
-  /** Plain removal, then forced when the gate rewrote a tracked artifact, then handed back. */
-  function removeTree(dir) {
-    if (!existsSync(dir)) return true;
-    if (git.git(['worktree', 'remove', dir], { cwd: primary }).status === 0) return true;
-    return git.git(['worktree', 'remove', '--force', dir], { cwd: primary }).status === 0;
-  }
-
   /** The closing report `docs/clean-room/agent-workflow.md` ("The handoff") fixes: four labelled lines, never a
    * fifth field. */
   function handoff(state, beweis, open, next) {
@@ -218,100 +205,6 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     deps.log(`  Beweise: ${beweis}`);
     deps.log(`  Offen: ${open}`);
     deps.log(`  Nächster Schritt: ${next}`);
-  }
-
-  /** The one step most landings owe: moving a primary checkout that stands on main and behind the new head. */
-  function primaryHint(head) {
-    if (git.currentBranch(primary) !== 'main') return null;
-    const at = git.revParse(primary, 'HEAD');
-    if (at === null || at === head || !git.isAncestor(primary, at, 'origin/main')) return null;
-    return `fast-forward the primary checkout: git -C ${primary} merge --ff-only origin/main`;
-  }
-
-  /** Announced, then cleaned up unless --keep; cleanup failing never unmakes the landing. */
-  function finish(head, pushed, evidence) {
-    const sha = head.slice(0, 7);
-    const state = pushed ? `landed ${sha} on origin/main` : `HEAD ${sha} is already on origin/main — nothing pushed`;
-    const beweis = evidence !== '' ? evidence : 'none this run — nothing to push, so no gate ran';
-    const primaryStep = primaryHint(head);
-    // What exists, never what a call answers: a re-run that finds the head already on origin/main never made a
-    // landing tree — and removeTree() answers true for a directory that was never there (its idempotence).
-    const landDirExists = existsSync(landDir);
-    if (parsed.keep) {
-      if (landDirExists) {
-        handoff(
-          `${state}; both trees and branch ${branch} kept (--keep): ${root} and ${landDir}`,
-          beweis,
-          `the kept trees and branch ${branch} — run again without --keep to remove them`,
-          primaryStep ?? 'nothing',
-        );
-      } else {
-        handoff(
-          `${state}; the branch worktree and branch ${branch} kept (--keep): ${root}`,
-          beweis,
-          `the kept branch worktree and branch ${branch} — run again without --keep to remove them`,
-          primaryStep ?? 'nothing',
-        );
-      }
-      return 0;
-    }
-    const open = [];
-    const steps = [];
-    const landGone = landDirExists ? removeTree(landDir) : true;
-    if (!landGone) {
-      open.push(`the landing worktree ${landDir}`);
-      steps.push(`git -C ${primary} worktree remove --force ${landDir}`);
-    }
-    let here = null;
-    try {
-      here = process.cwd();
-    } catch {
-      // The tree may already be gone; nothing to step out of.
-    }
-    if (here !== null && (git.samePath(here, root) || git.isInside(here, root))) {
-      try {
-        process.chdir(primary);
-      } catch {
-        // The printed command remains the way out.
-      }
-    }
-    const rootGone = removeTree(root);
-    if (!rootGone) {
-      steps.unshift(`git -C ${primary} worktree remove ${root}`, `git -C ${primary} branch -D ${branch}`);
-      open.push(`the branch worktree ${root}`);
-      handoff(
-        `${state}; ${landDirExists && landGone ? 'the landing worktree removed; ' : ''}the branch worktree stays (a shell or an editor is sitting in it)`,
-        beweis,
-        open.join('; '),
-        [primaryStep, ...steps].filter(Boolean).join('; ') || 'nothing',
-      );
-      return 0;
-    }
-    let branchClause = null;
-    const tip = git.revParse(primary, branch);
-    if (tip === null || !git.isAncestor(primary, tip, 'origin/main')) {
-      open.push(`branch ${branch} — not an ancestor of origin/main, kept`);
-      steps.push(`git -C ${primary} branch -D ${branch} once its extra commits are decided`);
-    } else {
-      const deleted = git.git(['branch', '-D', branch], { cwd: primary });
-      if (deleted.status === 0) branchClause = `branch ${branch} deleted`;
-      else open.push(`branch ${branch} — git branch -D refused: ${oneLine(deleted.stderr)}`);
-    }
-    const worked = [
-      landGone
-        ? landDirExists
-          ? 'both worktrees removed'
-          : 'the branch worktree removed'
-        : `the branch worktree removed; the landing worktree ${landDir} stays`,
-    ];
-    if (branchClause !== null) worked.push(branchClause);
-    handoff(
-      `${state}; ${worked.join(', ')}`,
-      beweis,
-      open.join('; ') || 'nothing',
-      [primaryStep, ...steps].filter(Boolean).join('; ') || 'nothing',
-    );
-    return 0;
   }
 
   let evidence = '';
@@ -331,7 +224,9 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
         deps.error('worktree:land: cannot read HEAD');
         return 1;
       }
-      return finish(head, false, evidence);
+      handoff(`HEAD ${head.slice(0, 7)} is already on origin/main — nothing pushed`,
+        'no gate needed', 'local branch and worktree kept', 'nothing');
+      return 0;
     }
 
     const overlap = overlapWithMain(root);
@@ -369,17 +264,20 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
       return 1;
     }
 
-    if (!ensureLandingTree(head)) return 1;
-
     let plan;
     try {
-      plan = deps.plan(landDir);
+      plan = deps.plan(root);
     } catch (err) {
       deps.error(`worktree:land: the verification plan was not readable — ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
-    const proofs = Array.isArray(plan.proofs) ? plan.proofs : [];
-    const review = Array.isArray(plan.review) ? plan.review : [];
+    if (!Array.isArray(plan?.proofs) || !Array.isArray(plan.review) ||
+        plan.proofs.some((id) => typeof id !== 'string' || !/^[a-z0-9-]+-proof$/.test(id))) {
+      deps.error('worktree:land: invalid verification plan — cannot determine required suites');
+      return 1;
+    }
+    const { review } = plan;
+    const proofs = [...new Set([...plan.proofs, ...parsed.extra])];
     if (review.length > 0 && !parsed.reviewed) {
       deps.error('worktree:land: verify:plan asks for explicit review of these paths — read the plan, then re-run with --reviewed:');
       for (const item of review) deps.error(`  ${item.path} — ${item.reason}`);
@@ -391,6 +289,7 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
         : 'worktree:land: verify:plan names no proof suite for this diff',
     );
 
+    if (!ensureLandingTree(head)) return 1;
     deps.log(`worktree:land: pnpm check on ${head.slice(0, 7)} (in ${landDir})`);
     const started = Date.now();
     const gate = deps.gate(landDir);
@@ -405,50 +304,44 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     evidence = `gate green on ${head.slice(0, 7)} (${seconds(gateMs)})`;
 
     if (proofs.length > 0) {
-      if (parsed.skipProofs) {
-        deps.log(`worktree:land: WARNING — --skip-proofs: ${proofs.join(', ')} have NOT run against ${head.slice(0, 7)}`);
-        evidence += `; --skip-proofs: ${proofs.join(', ')} have NOT run`;
-      } else {
-        const pre = deps.preflight(landDir, proofs);
-        if (!pre.ok) {
-          deps.error('worktree:land: preflight is red for the named proofs — nothing pushed');
-          return 1;
-        }
-        const startedProofs = Date.now();
-        const ran = deps.proofs(landDir, proofs);
-        if (!ran.ok) {
-          deps.error(
-            `worktree:land: ${ran.failed ?? 'a proof suite'} is red on the rebased head — nothing pushed. Its evidence is under ${join(landDir, '.proof')}`,
-          );
-          return 1;
-        }
-        evidence += `; proofs ${proofs.join(', ')} green (${seconds(Date.now() - startedProofs)})`;
-        deps.log(`worktree:land: ${proofs.join(', ')} green (${seconds(Date.now() - startedProofs)})`);
+      const startedProofs = Date.now();
+      const ran = deps.proofs(landDir, proofs);
+      if (!ran.ok) {
+        deps.error(
+          `worktree:land: ${ran.failed ?? 'a proof suite'} is red on the rebased head — nothing pushed. Its evidence is under ${join(landDir, '.proof')}`,
+        );
+        return 1;
       }
+      evidence += `; proofs ${proofs.join(', ')} green (${seconds(Date.now() - startedProofs)})`;
+      deps.log(`worktree:land: ${proofs.join(', ')} green (${seconds(Date.now() - startedProofs)})`);
     } else {
       evidence += '; no proof suite named for this diff';
     }
 
-    deps.log('worktree:land: pushing HEAD:main (fast-forward only, never a force)');
-    const push = measured({ kind: 'other', label: 'push', command: 'git push origin HEAD:main', cwd: landDir, via: 'worktree:land' }, () =>
-      git.git(['push', 'origin', 'HEAD:main'], { cwd: landDir }),
-    );
-    if (push.status === 0) return finish(head, true, evidence);
-
-    measured({ kind: 'other', label: 'fetch', command: 'git fetch origin main', cwd: root, via: 'worktree:land' }, () =>
+    const refresh = measured({ kind: 'other', label: 'fetch', command: 'git fetch origin main', cwd: root, via: 'worktree:land' }, () =>
       git.git(['fetch', 'origin', 'main'], { cwd: root }),
     );
-    if (!git.isAncestor(root, 'HEAD', 'origin/main')) {
-      if (attempt < maxAttempts) {
-        deps.log(`worktree:land: origin/main moved under the push — rebasing, gating and pushing again (attempt ${attempt + 1} of ${maxAttempts})`);
-        continue;
-      }
-      deps.error(`worktree:land: origin/main moved under ${maxAttempts} attempt(s) — nothing pushed; run again`);
+    if (refresh.status !== 0) {
+      deps.error(`worktree:land: cannot recheck origin/main: ${oneLine(refresh.stderr)}`);
       return 1;
     }
-    deps.error(`worktree:land: the push was refused and origin/main has not moved: ${oneLine(push.stderr)}`);
-    return 1;
+    if (git.currentBranch(root) !== branch || git.revParse(root, 'HEAD') !== head ||
+        git.revParse(landDir, 'HEAD') !== head || git.currentBranch(landDir) !== null ||
+        git.porcelain(root).trim() || git.porcelain(landDir).trim()) {
+      deps.error('worktree:land: verification inputs changed — inspect the trees and run again');
+      return 1;
+    }
+    if (!git.isAncestor(root, 'origin/main', head)) {
+      deps.log(`worktree:land: origin/main moved under verification (attempt ${attempt} of ${maxAttempts})`);
+      continue;
+    }
+    const kept = parsed.keep || git.git(['worktree', 'remove', landDir], { cwd: primary }).status !== 0;
+    handoff(`verified ${branch} at ${head} for review; nothing pushed`, evidence,
+      kept ? `verification tree kept at ${landDir}` : 'PR review and integration',
+      'Review the diff, then publish the verified branch for a PR to main. Reverify if either side changes.');
+    return 0;
   }
+  deps.error(`worktree:land: origin/main moved under ${maxAttempts} attempt(s) — run again`);
   return 1; // every attempt returns; this is for the reader, not the machine
 }
 

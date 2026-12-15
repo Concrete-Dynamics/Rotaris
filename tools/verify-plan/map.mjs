@@ -5,14 +5,19 @@
 // **complete** suite, not the one script named after the file. An unmapped path is not "no proofs" —
 // the planner requires explicit review (AGENTS.md, "run the whole suite a part touches").
 //
+// This file holds paths, titles and architecture views. WHICH proofs form an area's suite, and which
+// proofs are never scheduled, is the proof registry's (`tools/proof-registry/registry.mjs`:
+// `PLAN_GROUPS`, `MANUAL_ONLY`), so no proof id is written here.
+//
 // Longest matching `paths` entry wins. A proof-script filename still adds that
-// one proof on top. `live-run` and `slice-proof` are listed so they cannot be
-// forgotten, and the planner never schedules them automatically.
+// one proof on top. `live-run` and `slice-proof` carry a `manual` field in the registry, and the
+// planner never schedules them automatically.
+import { MANUAL_ONLY, PLAN_GROUPS } from '../proof-registry/registry.mjs';
 
 /**
  * @typedef {{
  *   title: string,
- *   proofs: string[],
+ *   proofs: readonly string[],
  *   views: string[],
  *   neighbors?: string[],
  * }} Area
@@ -33,11 +38,7 @@
 export const AREAS = Object.freeze({
   run: {
     title: 'The run',
-    proofs: [
-      'part-h-proof', 'part-j-proof', 'continuation-proof', 'plan-gate-proof',
-      'resilience-proof', 'compression-proof', 'checkpoint-proof', 'sessions-proof',
-      'restore-kill-proof', 'store-resolution-proof',
-    ],
+    proofs: PLAN_GROUPS.run,
     views: [
       'docs/architecture/views/03-runtime-view.md',
       'docs/architecture/views/05-state-ownership.md',
@@ -45,12 +46,7 @@ export const AREAS = Object.freeze({
   },
   tools: {
     title: 'Tools',
-    proofs: [
-      'fetch-proof', 'edits-proof', 'questions-proof', 'approvals-proof', 'todo-proof',
-      'attachments-proof', 'artifacts-proof', 'mcp-proof', 'code-intel-proof',
-      'skills-proof', 'injection-proof', 'sandbox-proof', 'terminal-stream-proof',
-      'tool-shapes-proof', 'delegation-proof',
-    ],
+    proofs: PLAN_GROUPS.tools,
     views: [
       'docs/architecture/views/04-seams.md',
       'docs/architecture/views/02-process-view.md',
@@ -58,10 +54,7 @@ export const AREAS = Object.freeze({
   },
   configStartup: {
     title: 'Configuration and startup',
-    proofs: [
-      'config-proof', 'init-proof', 'workspace-proof', 'settings-proof', 'onboarding-proof',
-      'updater-proof', 'exit-trace-proof', 'portable-proof', 'linux-acceptance-proof',
-    ],
+    proofs: PLAN_GROUPS.configStartup,
     views: [
       'docs/architecture/views/06-sequences.md',
       'docs/architecture/views/04-seams.md',
@@ -69,48 +62,48 @@ export const AREAS = Object.freeze({
   },
   transcript: {
     title: 'Transcript',
-    proofs: ['transcript-proof', 'rows-proof', 'update-depth-proof'],
+    proofs: PLAN_GROUPS.transcript,
     views: ['docs/architecture/views/04-seams.md'],
   },
   composer: {
     title: 'Composer',
-    proofs: ['composer-proof', 'slash-proof', 'chat-controls-proof', 'dictation-proof', 'mode-reset-proof', 'persona-chip-proof'],
+    proofs: PLAN_GROUPS.composer,
     views: ['docs/architecture/views/04-seams.md'],
   },
   palette: {
     title: 'Command palette',
-    proofs: ['palette-proof'],
+    proofs: PLAN_GROUPS.palette,
     views: ['docs/architecture/views/04-seams.md'],
   },
   notice: {
     title: 'Notices',
-    proofs: ['notice-proof'],
+    proofs: PLAN_GROUPS.notice,
     views: ['docs/architecture/views/04-seams.md'],
   },
   library: {
     title: 'Library',
-    proofs: ['library-proof', 'artifacts-proof', 'improvements-proof', 'retrospective-proof'],
+    proofs: PLAN_GROUPS.library,
     views: ['docs/architecture/views/04-seams.md'],
   },
   // PD-MONITOR-009: the area keeps its name, the proof's; what it measures stands on the Overview since PD-SHELL-015.
   mission: {
     title: 'Delegation graph and agent table (the Overview\'s cards, the Mission view\'s until PD-SHELL-015)',
-    proofs: ['mission-proof'],
+    proofs: PLAN_GROUPS.mission,
     views: ['docs/architecture/views/04-seams.md'],
   },
   git: {
     title: 'Git view',
-    proofs: ['git-proof'],
+    proofs: PLAN_GROUPS.git,
     views: ['docs/architecture/views/04-seams.md'],
   },
   terminal: {
     title: 'Terminal',
-    proofs: ['terminal-proof', 'terminal-stream-proof'],
+    proofs: PLAN_GROUPS.terminal,
     views: ['docs/architecture/views/04-seams.md'],
   },
   themeLayout: {
     title: 'Theme and layout',
-    proofs: ['theme-proof', 'layout-proof'],
+    proofs: PLAN_GROUPS.themeLayout,
     views: [
       'docs/architecture/views/04-seams.md',
       'docs/design/README.md',
@@ -118,33 +111,33 @@ export const AREAS = Object.freeze({
   },
   overview: {
     title: 'Overview',
-    proofs: ['overview-proof'],
+    proofs: PLAN_GROUPS.overview,
     views: ['docs/architecture/views/04-seams.md'],
   },
   requirements: {
     title: 'Requirements',
-    proofs: ['requirements-proof', 'requirements-runs-proof', 'traceability-proof'],
+    proofs: PLAN_GROUPS.requirements,
     views: ['docs/architecture/views/06-sequences.md'],
   },
   record: {
     title: 'The record itself',
-    proofs: ['directive-proof'],
+    proofs: PLAN_GROUPS.record,
     views: [],
   },
   driver: {
     title: 'Driver seam',
-    proofs: ['driver-proof'],
+    proofs: PLAN_GROUPS.driver,
     views: [],
   },
   known: {
     title: 'Known, no proof suite',
-    proofs: [],
+    proofs: PLAN_GROUPS.known,
     views: [],
   },
 });
 
-/** Never scheduled by the planner. AGENTS.md: live-run is never automatic. */
-export const NEVER_AUTOMATIC = Object.freeze(['live-run', 'slice-proof']);
+/** Never scheduled by the planner: the registry's `manual` entries. AGENTS.md: live-run is never automatic. */
+export const NEVER_AUTOMATIC = MANUAL_ONLY;
 
 /**
  * Longest `paths` match wins. `review` means the path is classified and still
@@ -324,6 +317,9 @@ export const RULES = Object.freeze([
     'packages/ui/src/Inspector', 'packages/ui/src/PersonaWindow', 'packages/ui/src/TimeoutLine',
     'packages/ui/src/agents', 'packages/ui/src/agent-', 'packages/ui/src/cancel-'], areas: ['mission'] },
   { paths: ['packages/ui/src/GitView', 'packages/ui/src/WorktreeDialog'], areas: ['git'] },
+  // PD-GIT-005's flow model (`git-flow.ts`, pure) and its test: the Git view's suite, whose `flow` scenario holds the keyboard path.
+  { paths: ['packages/ui/src/git-flow'], areas: ['git'],
+    notes: ['the worktree flow (PD-GIT-005): git-proof\'s `flow` scenario is its built-app reading (`pnpm git-proof --only=flow` while iterating; the whole suite before landing)'] },
   { paths: ['packages/ui/src/StatusStripItem'], areas: ['git', 'themeLayout'] },
   { paths: ['packages/ui/src/terminal/'], areas: ['terminal'] },
   { paths: ['packages/ui/src/theme', 'packages/ui/src/fonts.css', 'packages/ui/src/shell.css', 'packages/ui/src/motion'],
@@ -356,6 +352,7 @@ export const RULES = Object.freeze([
   { paths: ['packages/ui-core/'], areas: ['transcript'] },
 
   // --- desktop scripts / resources ---
+  { paths: ['apps/desktop/scripts/lib/scenario-select'], areas: ['git'] },
   { paths: ['apps/desktop/scripts/lib/'],
     review: 'shared proof harness — name the suites that import the helper' },
   { paths: ['apps/desktop/scripts/live-run.mjs'],

@@ -77,14 +77,35 @@ export function readEvents(runIds, root) {
 }
 
 // ------------------------------------------------------------------------------------------------ where each bundle stands
-const MOVED_ON = (main) => 'If `git log HEAD..origin/' + main + '` is not empty (other bundles merged since this branch last took origin/' + main + '), first `git fetch origin ' + main + ' && git merge origin/' + main + '` into the branch, resolving conflicts as repository.md (Merge conflicts) says, and commit the merge with the trailers. '
+const MOVED_ON = (main) => 'If the base moved, rebase only this unpublished branch with `git fetch origin ' + main + ' && git rebase origin/' + main + '`, resolving conflicts as repository.md (Merge conflicts) says. Never rewrite a published branch. '
 const INTERRUPTED = (who) => 'An earlier ' + who + ' of this bundle was stopped by a restart and may have committed part of its work or left an uncommitted edit. Read `git log` and `git status` first, decide what it already did and whether it is sound (keep an uncommitted edit only if it is right), then finish the rest. '
-const REVIEWER_INTERRUPTED = 'An earlier reviewer of this bundle (or, before 2026-10-07, its verifier or merge agent) was stopped by a restart, possibly in the middle of reverting a hunk to watch a test fail, a repair, a rebase or a landing. Part C\'s step 0 comes first, as always: it finds a landing that did happen. Otherwise, in the bundle worktree, abort a rebase or merge it left in progress (`git rebase --abort`, `git merge --abort`). Commits the report does not list are its repairs: review them like the rest. The builder reports its work as committed, so anything `git status` shows uncommitted in the worktree is that agent\'s probe or unfinished repair: save it (`git diff > <scratchpad>/interrupted-probe.diff`), restore with `git checkout -- .` and `git clean -fd` for files the probe created (never a file a commit added), and say so in your evidence. '
-const PUSH_FAILED = (problem) => 'An earlier review of this bundle found it ready and its gate green on the rebased head, but the push failed (' + (problem || 'no reason given') + '). Review it as always, then land it: step 0 first, since the push may have gone through after all. '
+const REVIEWER_INTERRUPTED = 'An earlier reviewer was stopped by a restart, possibly while reverting a hunk, repairing or rebasing. Part C\'s step 0 comes first: check for an existing PR. Preserve unfinished work; abort only the interrupted agent\'s own operation (`git rebase --abort` or `git merge --abort`). Review any extra commits as repairs. Save the interrupted probe with `git diff --binary HEAD > <scratchpad>/interrupted-probe.diff`, preserve any untracked files separately, restore only confirmed probe paths to the committed state and report what you restored. Stop on uncertain ownership. Never publish or infer integration. '
+const PUSH_FAILED = (problem) => 'A legacy push failed (' + (problem || 'no reason given') + '). Check for an existing integration first. Never retry a push; follow the local handoff rules. '
 const STUBBORN = 'This bundle already spent a full repair budget and these findings survived it: find the ROOT cause of each (a finding that recurs in a new shape means an earlier repair treated a symptom), and prove each repair with a test that fails without it. '
 
 /** A landing on main: a review (or, in journals before 2026-10-07, a merge agent) that pushed its bundle. */
-const LANDED = (e) => (e.stage === 'review' || e.stage === 'merge') && e.result && e.result.merged && e.result.pushed
+const LANDED = (e) => (e.stage === 'review' || e.stage === 'merge') && e.result && !('verifiedHead' in e.result) && e.result.merged && e.result.pushed
+
+// Only the renderer confirms integration. GitHub rebase merges rewrite commit IDs,
+// so compare the PR head with the receipt and the integrated tree with the tested tree.
+function confirmPRs(state, repo, main, run = (file, args) => execFileSync(file, args, { cwd: repo, encoding: 'utf8', timeout: 60_000 }).trim()) {
+  const pending = Object.values(state.seed).filter((s) => s.status === 'awaiting-pr')
+  if (!pending.length) return
+  run('git', ['fetch', 'origin', main])
+  for (const item of pending) {
+    const { branch, verifiedHead } = item
+    const prs = JSON.parse(run('gh', ['pr', 'list', '--state', 'merged', '--base', main, '--head', branch, '--json', 'number,state,baseRefName,headRefName,headRefOid,isCrossRepository,mergeCommit']))
+    const pr = prs.find((p) => p.state === 'MERGED' && p.isCrossRepository === false && p.baseRefName === main && p.headRefName === branch && p.headRefOid === verifiedHead)
+    const sha = pr?.mergeCommit?.oid
+    if (!/^[a-f0-9]{40}$/.test(sha)) throw new UsageError(`${item.key}: awaiting a merged PR for ${branch} at ${verifiedHead}; do not rebuild or publish automatically`)
+    run('git', ['merge-base', '--is-ancestor', sha, `origin/${main}`])
+    if (run('git', ['rev-list', '--parents', '-1', sha]).split(' ').length !== 2 ||
+        run('git', ['rev-parse', `${sha}^{tree}`]) !== run('git', ['rev-parse', `${verifiedHead}^{tree}`])) {
+      throw new UsageError(`${item.key}: PR #${pr.number} is not a linear integration of the verified tree; stop for reconciliation`)
+    }
+    Object.assign(item, { status: 'merged', mainCommit: sha, pr: pr.number })
+  }
+}
 
 /**
  * The blocking findings an agent's result hands a repairer, or null: a review that did not land (its unrepaired
@@ -97,7 +118,7 @@ function findingsOf(e, mainBranch) {
   const red = () => [{ title: 'The gate is red on the bundle rebased onto origin/' + mainBranch, detail: r.problem || r.checkOnMain }]
   if (e.stage === 'verify') return r.pass ? null : r
   if (e.stage === 'merge') return r.merged ? null : { pass: false, blocking: red(), optional: [] }
-  if (e.stage === 'review') return r.merged ? null : { ...r, pass: false, blocking: r.blocking && r.blocking.length ? r.blocking : red() }
+  if (e.stage === 'review') return r.merged && !('verifiedHead' in r) ? null : { ...r, pass: false, blocking: r.blocking && r.blocking.length ? r.blocking : red() }
   return null
 }
 
@@ -134,6 +155,12 @@ export function deriveState(events, { mainBranch = 'main', maxFixRounds = DEFAUL
       continue
     }
     const last = evs[evs.length - 1]
+    if (last.stage === 'review' && last.result?.pass && last.result.blocking?.length === 0 &&
+        /^[a-f0-9]{40}$/.test(last.result.verifiedHead) && report?.branch) {
+      seed[key] = { key, status: 'awaiting-pr', branch: report.branch, verifiedHead: last.result.verifiedHead,
+        evidence: last.result.checkOnMain, notesMoved: report.notesMoved, notesRecorded: report.notesRecorded, questionsRaised: report.questionsRaised, repaired }
+      continue
+    }
     const failedAt = done.filter((e) => findingsOf(e, mainBranch)).pop()
     const failedVerdict = failedAt ? findingsOf(failedAt, mainBranch) : undefined
     const fixes = done.filter((e) => e.stage === 'fix').length
@@ -258,7 +285,7 @@ export function resolveProfile(profile, plan, repo) {
   for (const k of ['gate', 'quickGate', 'tests']) if (!run[k]) throw new UsageError('the profile names no `' + k + '` command (profiles/<repo>.json, run.' + k + ')')
   if (!plan.trailers) throw new UsageError('the plan names no commit trailers (copy them from this session\'s attribution instructions)')
   run.trailers = plan.trailers
-  run.pushTargets = [run.mainBranch, ...(plan.extraPushTargets || [])]
+  if (plan.extraPushTargets?.length) throw new UsageError('remove extraPushTargets: workflows stop at local PR review')
   if (plan.model) run.model = plan.model
   // A live run renders only with the owner's authorization, quoted, in the plan.
   const live = plan.live
@@ -320,7 +347,7 @@ export function buildArgs(plan, profile, state = { seed: {}, resume: {}, cache: 
   const lanes = orderLanes(Object.keys(laneKeys).sort().map((l) => laneKeys[l]), bundles, { seed: state.seed, resume: state.resume, pins: plan.pins || [] })
   return {
     run: { ...profile.run, planId: plan.id, brief: plan.brief || '' },
-    bundles, lanes, seed: state.seed, resume: state.resume,
+    bundles, lanes, pins: plan.pins || [], seed: state.seed, resume: state.resume,
     acceptance: { rounds, cache },
   }
 }
@@ -359,11 +386,11 @@ function compile(script) {
 /**
  * Runs a rendered script against stub agents. A bundle's first `failReview[key]` reviews hand back a blocking finding
  * they did not repair (beside one they did); its next `landRefuse[key]` find the gate red on the rebased head;
- * `landUnpushed` keys' pushes fail; `landWithBlocking` keys land while listing a blocking finding; `block` keys report blocked; `lose` labels (or every label, with `loseAll`) come
+ * `pendingPR` keys wait at handoff; the other successful PRs are simulated for planning. `block` keys report blocked; `lose` labels (or every label, with `loseAll`) come
  * back empty; `liveRefused` has the permission system refuse the live-runner's first launch (`'second'`: its second,
  * the first judged). Each agent's schema is kept beside its prompt.
  */
-export async function dryRun(script, { failReview = {}, landRefuse = {}, landUnpushed = [], landWithBlocking = [], findings = [], block = [], lose = [], loseAll = false, liveRefused = false, quiet = true } = {}) {
+export async function dryRun(script, { failReview = {}, landRefuse = {}, pendingPR = [], firstReview = {}, findings = [], block = [], lose = [], loseAll = false, liveRefused = false, quiet = true } = {}) {
   const calls = [], prompts = {}, schemas = {}, logs = []
   let active = 0, peak = 0, activeLandings = 0, peakLandings = 0
   const counts = {}
@@ -379,12 +406,10 @@ export async function dryRun(script, { failReview = {}, landRefuse = {}, landUnp
     const n = (counts[stage + key] = (counts[stage + key] || 0) + 1)
     if (stage === 'implement' || stage === 'fix') return { worktree: '/wt/' + key, branch: key, commits: ['c'], summary: 's', verified: 'v', notVerified: '', blocked: block.includes(key), blockedReason: block.includes(key) ? 'stub' : undefined }
     if (stage === 'review') {
-      const reviewed = { blocking: [], repaired: [], evidence: 'e', optional: ['opt'] }
-      if (n <= (failReview[key] || 0)) return { ...reviewed, pass: false, blocking: [{ title: 'stub finding ' + n, detail: 'd' }], repaired: [{ finding: 'stub repair ' + n, commit: 'r' + n }], merged: false, pushed: false, checkOnMain: 'not run: a blocking finding remains' }
-      if (n <= (failReview[key] || 0) + (landRefuse[key] || 0)) return { ...reviewed, pass: true, merged: false, pushed: false, checkOnMain: 'red', problem: 'rebased gate red' }
-      if (landUnpushed.includes(key)) return { ...reviewed, pass: true, merged: true, pushed: false, checkOnMain: 'green', problem: 'push rejected' }
-      if (landWithBlocking.includes(key)) return { ...reviewed, pass: false, blocking: [{ title: 'UNREPAIRED', detail: 'd' }], merged: true, pushed: true, mainCommit: 'm-' + key, checkOnMain: 'green' }
-      return { ...reviewed, pass: true, merged: true, pushed: true, mainCommit: 'm-' + key, checkOnMain: 'green' }
+      const reviewed = { blocking: [], repaired: [], evidence: 'e', optional: ['opt'], verifiedHead: '' }
+      if (n <= (failReview[key] || 0)) return { ...reviewed, pass: false, blocking: [{ title: 'stub finding ' + n, detail: 'd' }], repaired: [{ finding: 'stub repair ' + n, commit: 'r' + n }], checkOnMain: 'not run: a blocking finding remains' }
+      if (n <= (failReview[key] || 0) + (landRefuse[key] || 0)) return { ...reviewed, pass: false, checkOnMain: 'red', problem: 'rebased gate red' }
+      return { ...reviewed, pass: true, verifiedHead: 'a'.repeat(40), checkOnMain: 'green', ...(n === 1 ? firstReview[key] : {}) }
     }
     if (rest.startsWith('sweep')) return { head: 'h', gate: 'green', results: [{ proof: 'p', status: 'pass', summary: '', evidence: '' }] }
     if (rest.startsWith('live')) {
@@ -402,7 +427,10 @@ export async function dryRun(script, { failReview = {}, landRefuse = {}, landUnp
   const log = (m) => { logs.push(m); if (!quiet) console.log('LOG', m) }
   let timer
   const stalled = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('the dry run never finished: a bundle waits on one that never settles (last calls: ' + calls.slice(-3).join(', ') + ')')), 15000) })
-  try { return { result: await Promise.race([compile(script)(agent, parallel, log, () => {}, undefined), stalled]), calls, prompts, schemas, logs, peak, peakLandings } } finally { clearTimeout(timer) }
+  // The dry run alone simulates the external PR boundary. No stub or switch is written to the rendered workflow.
+  const simulate = (handoff) => pendingPR.includes(handoff.key) ? handoff : { ...handoff, status: 'merged', mainCommit: 'm-' + handoff.key }
+  const stub = script.replace('const handBack = /*@@PR_HANDOFF@@*/ (result) => result', 'const handBack = args')
+  try { return { result: await Promise.race([compile(stub)(agent, parallel, log, () => {}, simulate), stalled]), calls, prompts, schemas, logs, peak, peakLandings } } finally { clearTimeout(timer) }
 }
 
 // ------------------------------------------------------------------------------------------------ status
@@ -410,7 +438,7 @@ export function status(runIds, root) {
   const events = readEvents(runIds, root)
   const { seed, resume, cache } = deriveState(events)
   const rows = []
-  for (const [k, s] of Object.entries(seed)) rows.push([k, s.status, (s.mainCommit || s.blockedReason || s.reason || '') + (s.landedWithBlocking ? ' LANDED WITH ' + s.lastBlocking.length + ' BLOCKING FINDING(S): record each one' : '')])
+  for (const [k, s] of Object.entries(seed)) rows.push([k, s.status, (s.verifiedHead ? `${s.branch} ${s.verifiedHead}` : s.mainCommit || s.blockedReason || s.reason || '') + (s.landedWithBlocking ? ' LANDED WITH ' + s.lastBlocking.length + ' BLOCKING FINDING(S): record each one' : '')])
   for (const [k, r] of Object.entries(resume)) rows.push([k, 'next: ' + r.stage, r.verdict && !r.verdict.pass ? r.verdict.blocking.length + ' blocking' : ''])
   // A live launch the permission system refused is the orchestrator's to run (SKILL.md §5): a check-in sees it here.
   const handoff = events.filter((e) => e.label.startsWith('accept:live#') && e.result).flatMap((e) => (e.result.runs || []).filter((x) => x.refused).map((x) => e.label + ' (head ' + e.result.head + '): ' + (x.command || x.what)))
@@ -425,13 +453,13 @@ export async function selfTest({ quiet = false } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-'))
   try {
     const rawProfile = JSON.parse(fs.readFileSync(path.join(SKILL, 'profiles', 'rotaris-crw.json'), 'utf8'))
-    const session = { id: 'st', trailers: 'Co-Authored-By: A <a@example.com>\nSession: S', extraPushTargets: ['session-branch'] }
+    const session = { id: 'st', trailers: 'Co-Authored-By: A <a@example.com>\nSession: S' }
     const profile = resolveProfile(rawProfile, session, '/srv/repo')
     const liveProfile = resolveProfile(rawProfile, { ...session, live: { authorized: true, ownerWords: 'run it as much as you want' } }, '/srv/repo')
     assert.equal(profile.run.integ, '/srv/repo-wt-integ-st', 'the {repo} and {id} tokens resolve')
     assert.notEqual(resolveProfile(rawProfile, { ...session, id: 'st2' }, '/srv/repo').run.integ, profile.run.integ, 'two plans merge in two integration worktrees, so they can run at once')
     assert.equal(profile.run.skillDir, '/srv/repo-wt-skillref-st/.agents/skills/orchestrated-build', 'agents read this orchestration\'s own reference worktree, never the owner\'s checkout')
-    assert.deepEqual(profile.run.pushTargets, ['main', 'session-branch'])
+    assert.throws(() => resolveProfile(rawProfile, { ...session, extraPushTargets: ['session-branch'] }, '/srv/repo'), /remove extraPushTargets/)
     assert.equal(profile.run.live, undefined, 'no live run renders without the owner\'s quoted authorization')
     assert.equal(liveProfile.run.live.ownerWords, 'run it as much as you want')
     assert.throws(() => resolveProfile(rawProfile, {}, '/srv/repo'), /trailers/, 'a plan without trailers is refused')
@@ -508,45 +536,49 @@ export async function selfTest({ quiet = false } = {}) {
     assert.ok(run.prompts['review:a1#1'].includes('own landing worktree `' + landOf('a1') + '`') && landOf('a1') !== profile.run.worktreePrefix + args.bundles.a1.short && !run.prompts['review:a1#1'].includes('own landing worktree `/wt/a1`'), 'each reviewer gates in its own landing tree, never the one the bundle was built in')
     assert.ok(run.prompts['review:b1#1'].includes('own landing worktree `' + landOf('b1') + '`') && landOf('a1') !== landOf('b1'), 'two bundles land from two trees')
     const twoLanes = await dryRun(render(buildArgs({ id: 'st', bundles: [{ key: 'l1', lane: 'A', tasks: [task('x')] }, { key: 'l2', lane: 'B', tasks: [task('x')] }], acceptance: { rounds: 0 } }, profile)), {})
-    assert.equal(twoLanes.peakLandings, 2, 'two lanes\' reviews may run at once: origin/main orders their pushes')
+    assert.equal(twoLanes.peakLandings, 2, 'two lanes can prepare independent PRs at once')
     assert.ok(run.calls.includes('fix:a1#2 [high]') && run.calls.includes('review:a1#3 [high]'), 'a bundle handed back is repaired and reviewed again')
     assert.match(run.prompts['review:a1#2'], /previous round's BLOCKING findings[\s\S]*stub finding 1/, 'a reviewer sees the findings the repair answered')
     for (const label of ['implement:a1', 'review:a1#1', 'fix:a1#1']) assert.match(run.prompts[label], /Co-Authored-By: A/, label + ' sees the trailers it writes and checks')
     assert.ok(run.calls.includes('fix:b3#1 [high]') && run.calls.includes('review:b3#2 [high]'), 'a red gate on the rebased head the reviewer could not repair goes back to repair')
     assert.match(run.prompts['fix:b3#1'], /The gate is red on the bundle rebased onto origin\/main[\s\S]*rebased gate red/, 'the repairer is told what was red on the rebased head')
-    assert.match(run.prompts['review:b3#1'], /Red: do not push\. A red you can repair [^\n]*repeat this step; any other red: report it in `blocking` with `merged: false`/, 'the reviewer is told how to report a red rebased head')
-    // The owner, 2026-10-04: "please always use rebase instead of a merge commit for main." A bundle lands as a rebase in
-    // its own worktree, the gate on that exact head in the bundle's own landing worktree, and a fast-forward push from there.
+    assert.match(run.prompts['review:b3#1'], /Red: do not push\. A red you can repair [^\n]*repeat this step; any other red: report it in `blocking` with `verifiedHead` empty/, 'a red cannot produce a receipt')
     const landing = run.prompts['review:a1#1']
-    assert.match(landing, /2\. Gate the exact rebased head in this bundle's own landing worktree `\/srv\/repo-wt-integ-st-st-a1` \(detached HEAD; a tree other than the one the bundle was built in\)[^\n]*`git status --short` clean\. `git fetch origin main && git checkout -q --detach a1`, and `git merge-base --is-ancestor origin\/main HEAD` must succeed/, 'the gate runs on the exact rebased head, in a clean tree other than the one it was built in')
+    assert.match(landing, /2\. Gate the exact rebased head in this bundle's own landing worktree `\/srv\/repo-wt-integ-st-st-a1` \(detached HEAD; a tree other than the one the bundle was built in\)[^\n]*worktree add --detach \/srv\/repo-wt-integ-st-st-a1 a1[^\n]*`git status --short` clean\. `git merge-base --is-ancestor origin\/main HEAD` must succeed/, 'the gate runs on the exact rebased head in a clean, separate tree')
     assert.match(landing, /1\. [^\n]*in progress is aborted \(`git rebase --abort`, `git merge --abort`\)[^\n]*`git fetch origin main && git rebase origin\/main`: the branch's own merges/, 'the reviewer rebases the bundle onto origin/main')
-    assert.match(landing, /Push the head the gate passed on, from \/srv\/repo-wt-integ-st-st-a1, as a fast-forward: `git push origin HEAD:main`/, 'the reviewer pushes the rebased head as a fast-forward')
-    assert.match(landing, /4\. [^\n]*`git -C \/srv\/repo worktree remove \/srv\/repo-wt-integ-st-st-a1`/, 'the landing tree is removed with the bundle worktree after the landing')
-    assert.match(landing, /rejected because origin\/main moved: step 1 again \(`git fetch origin main && git rebase origin\/main` in the bundle worktree\), step 2 again, then push again/, 'a rejected push is rebased again and gated again before it is pushed again')
+    assert.doesNotMatch(landing, /git push|gh pr (create|merge)|git .*worktree remove/, 'no reviewer publication, merge or cleanup')
+    assert.match(landing, /4\. Stop for local review\. Never push, open or merge a PR, or remove the branch or either tree/)
+    assert.match(landing, /If origin\/main moved, repeat steps 1 and 2/, 'a moving base requires fresh rebase and verification')
     assert.ok(!/merge --no-ff|Merge branch '[^']*': </.test(landing), 'the reviewer makes no merge commit')
     assert.match(landing, /Never force or reset, and never rewrite a branch but this bundle's own, unlanded one, by its rebase onto origin\/main\./, 'the reviewer forces nothing, resets nothing, and rewrites only its own unlanded branch')
-    assert.match(landing, /0\. [^\n]*merge-base --is-ancestor a1 origin\/main[^\n]*`git -C \/srv\/repo rev-parse a1`[^\n]*by its subject/, 'the landed test needs no merge commit: the rebased branch is part of main, or its commits are found by subject')
+    assert.match(landing, /0\. [^\n]*check for an existing PR for `a1`[^\n]*local branch exists, is unpublished and has no PR[^\n]*Never infer a merge from a missing branch or commit subject/)
     assert.match(landing, /First do Part C's step 0/, 'a reviewer looks for an earlier landing before anything else')
-    assert.match(landing, /0\. [^\n]*already landed it[^\n]*report `merged: true, pushed: true, pass: true, blocking: \[\]`/, 'an earlier landing is reported with no blocking finding')
+    assert.match(landing, /Confirm both trees are clean at the same full SHA/)
     assert.match(landing, /2\. [^\n]*a test that fails without the repair, listed in `repaired`/, 'a repair made on the rebased head is listed too')
-    assert.match(run.schemas['review:a1#1'].properties.pushed.description, /rebased head is on origin\/main, pushed as a fast-forward/, 'the review schema reports the rebased head')
+    assert.match(run.schemas['review:a1#1'].properties.verifiedHead.description, /Full commit SHA verified locally/)
     // The owner, 2026-10-07: one reviewer per bundle, which did not build it, reviews it, repairs in place what it can,
-    // and lands it with the full gate run once, on the exact head it pushes; the builder runs the quick checks.
+    // and verifies it with the full gate on the exact head it hands back; the builder runs the quick checks.
     assert.match(landing, /You did not build it\. Try to FAIL it/, 'the reviewer never built what it reviews')
     for (const step of [/1\. [^\n]*the FULL `git diff origin\/main\.\.\.HEAD`/, /2\. Read the requirement, directive and note texts yourself and check every clause/, /3\. [^\n]*revert one hunk, watch the test fail, restore\. Missing or vacuous tests are BLOCKING/, /5\. Record obligations[^\n]*BLOCKING/, /6\. Boundaries[^\n]*BLOCKING/, /7\. Adversarially/, /`ownerBlocked` is judged on its raise and its record/, /Pass \(`pass: true`\) ONLY with zero blocking findings across all tasks/]) assert.match(landing, step, 'the reviewer keeps every step of the verifier\'s checklist: ' + step)
-    assert.match(landing, /Part B — Repair in place\n[^\n]*repair at its ROOT[^\n]*in your own commits[^\n]*each with a test beside the unit that fails without the repair[^\n]*list it in `repaired`[\s\S]*you do NOT repair: report it in `blocking` and do not land \(`merged: false`/, 'the reviewer repairs what it can in place, in its own tested commits, and hands the rest back unlanded')
-    assert.match(landing, /Part C — Land, only with zero blocking findings remaining\n/, 'the reviewer lands only with zero blocking findings remaining')
-    assert.ok(landing.includes('`' + profile.run.gate + '` (re-run a timing red once alone first)'), 'the reviewer runs the full gate on the rebased head')
-    assert.match(landing, /The gate does not run here: it runs once, in Part C, on the exact head you push/, 'the full gate runs once per landing')
+    assert.match(landing, /Part B — Repair in place\n[^\n]*repair at its ROOT[^\n]*in your own commits[^\n]*each with a test beside the unit that fails without the repair[^\n]*list it in `repaired`[\s\S]*you do NOT repair: report it in `blocking` and leave `verifiedHead` empty/, 'the reviewer repairs what it can and hands the rest back unverified')
+    assert.match(landing, /Part C — Local PR handoff, only with zero blocking findings remaining\n/)
+    assert.ok(landing.includes('`' + profile.run.gate + '` and all affected suites'), 'the reviewer runs the full gate and all affected suites')
+    assert.match(landing, /The gate does not run here: it runs once, in Part C, on the exact head you hand back/)
     for (const label of ['implement:a1', 'fix:a1#1']) {
       const rule5 = /^5\. .*$/m.exec(run.prompts[label])[0]
       assert.ok(rule5.includes('`' + profile.run.quickGate + '`') && rule5.includes('`' + profile.run.tests + '`'), label + ' runs the quick checks and the tests beside every unit it changed')
       assert.ok(rule5.includes('The full gate (`' + profile.run.gate + '`) runs once, on the rebased head') && !rule5.includes('`' + profile.run.gate + '` fully green'), label + ' leaves the full gate to the landing')
     }
-    assert.ok(['pass', 'blocking', 'repaired', 'merged', 'pushed'].every((k) => run.schemas['review:a1#1'].required.includes(k)), 'a reviewer reports what it repaired and whether it landed')
-    const unpushed = await dryRun(script, { landUnpushed: ['b3'] })
-    assert.equal(settledStatus(unpushed, 'b3'), 'merge-failed', 'a landing whose push failed ends merge-failed, never sent to repair')
-    assert.ok(!unpushed.calls.includes('fix:b3#1 [high]'))
+    assert.ok(['pass', 'blocking', 'repaired', 'verifiedHead', 'checkOnMain'].every((k) => run.schemas['review:a1#1'].required.includes(k)))
+    const waiting = await dryRun(script, { pendingPR: ['b1'] })
+    assert.equal(settledStatus(waiting, 'b1'), 'awaiting-pr')
+    assert.equal(settledStatus(waiting, 'b2'), 'waiting-for-pr')
+    assert.equal(settledStatus(waiting, 'a3'), 'waiting-for-pr')
+    assert.equal(waiting.result.status, 'incomplete')
+    assert.ok(!waiting.calls.some((c) => /^(accept:|fix:b1|implement:b2|implement:a3)/.test(c)))
+    const pinned = await dryRun(script, { pendingPR: ['p1'] })
+    assert.equal(settledStatus(pinned, 'p2'), 'waiting-for-pr')
+    assert.ok(!pinned.calls.some((c) => c.startsWith('implement:p2')))
     assert.match(run.prompts['implement:a1'], /Live runs are NOT authorised/, 'without authorization agents are told not to launch live runs')
     assert.match(run.prompts['implement:a1'], /Bash tool's own `timeout` parameter/, 'agents give a long background job an explicit timeout')
     assert.match(run.prompts['review:a1#1'], /completion notice or the Monitor tool/, 'agents wait on a long job without a sleep loop of their own')
@@ -564,11 +596,9 @@ export async function selfTest({ quiet = false } = {}) {
     assert.match(pair.prompts['review:solo#2'], /previous round's BLOCKING findings[\s\S]*stub finding 1/, 'the fresh review checks the previous findings first')
     assert.deepEqual(pair.result.bundles[0].repaired, [{ finding: 'stub repair 1', commit: 'r1' }], 'the completion result lists what reviewers repaired in place')
     assert.equal(pair.result.bundles[0].landedWithBlocking, false)
-    // A reviewer that lands a bundle while listing blocking findings: on main, but flagged, its findings kept and logged.
-    const sloppy = await dryRun(solo, { landWithBlocking: ['solo'] })
-    assert.equal(settledStatus(sloppy, 'solo'), 'merged')
-    assert.ok(sloppy.result.bundles[0].landedWithBlocking === true && sloppy.result.bundles[0].lastBlocking[0].title === 'UNREPAIRED', 'a bundle landed with a blocking finding keeps it, flagged for the orchestrator')
-    assert.ok(sloppy.logs.some((l) => /^WARNING solo: LANDED WITH 1 BLOCKING FINDING/.test(l)), 'and the run says so loudly')
+    const pendingRepair = await dryRun(script, { findings: [{ area: 'pkg/a/x.ts' }], pendingPR: ['accept1-1'] })
+    assert.equal(pendingRepair.result.status, 'incomplete')
+    assert.equal(pendingRepair.result.acceptance.length, 1, 'a repair PR must integrate before the next acceptance round')
     // The review stage lands bundles: a plan never lowers its effort below high; an old plan's `verify` effort is read as `review`.
     const effortOf = async (efforts) => (await dryRun(render(buildArgs({ id: 'st', bundles: [{ key: 'e', efforts, tasks: [task('x')] }], acceptance: { rounds: 0 } }, profile)), {})).calls.find((c) => c.startsWith('review:'))
     assert.equal(await effortOf({ review: 'low' }), 'review:e#1 [high]', 'a plan never lowers the review stage below high')
@@ -633,6 +663,60 @@ export async function selfTest({ quiet = false } = {}) {
       fs.writeFileSync(path.join(jroot, id, 'journal.jsonl'), lines.join('\n') + '\n')
     }
     const rep = (k) => ({ worktree: '/wt/' + k, branch: 'st-' + k, commits: ['c'], summary: 's', verified: 'v', notVerified: '', blocked: false })
+    const verifiedHead = 'a'.repeat(40), integrated = 'b'.repeat(40)
+    const receipt = { pass: true, blocking: [], verifiedHead, checkOnMain: 'green', evidence: 'proofs passed' }
+    const blocking = [{ title: 'UNREPAIRED', detail: 'still failing' }]
+    for (const invalid of [{ pass: false }, { blocking }, { verifiedHead: 'abc' }, { blocking, merged: true, pushed: true }]) {
+      const rejected = await dryRun(solo, { firstReview: { solo: invalid } })
+      assert.ok(rejected.calls.includes('fix:solo#1 [high]'), 'a bad receipt goes to repair even with a SHA')
+      journal('wf_rejected', [['implement:solo', rep('solo')], ['review:solo#1', { ...receipt, ...invalid }]])
+      const rejectedState = deriveState(readEvents(['wf_rejected'], jroot))
+      assert.equal(rejectedState.resume.solo.stage, 'fix')
+      if (invalid.blocking) {
+        assert.match(rejected.prompts['fix:solo#1'], /UNREPAIRED/)
+        assert.deepEqual(rejectedState.resume.solo.verdict.blocking, blocking)
+      }
+    }
+    journal('wf_handoff', [['implement:b1', rep('b1')], ['review:b1#1', receipt]])
+    const handed = deriveState(readEvents(['wf_handoff'], jroot))
+    assert.deepEqual(status(['wf_handoff'], jroot).rows, [['b1', 'awaiting-pr', 'st-b1 ' + verifiedHead]])
+    assert.deepEqual(handed.resume, {}, 'waiting for a PR never starts a repair or another reviewer')
+    const mergedPR = { number: 1, state: 'MERGED', isCrossRepository: false, headRefName: 'st-b1', baseRefName: 'main', headRefOid: verifiedHead, mergeCommit: { oid: integrated } }
+    const confirm = (pr, fault) => confirmPRs(handed, tmp, 'main', (file, args) => {
+      if (file === 'gh') {
+        assert.deepEqual(args.slice(0, 8), ['pr', 'list', '--state', 'merged', '--base', 'main', '--head', 'st-b1'])
+        return JSON.stringify([pr])
+      }
+      if (args[0] === 'fetch') {
+        assert.deepEqual(args, ['fetch', 'origin', 'main'])
+        if (fault === 'fetch') throw new Error('fetch failed')
+        return ''
+      }
+      if (args[0] === 'merge-base') {
+        assert.deepEqual(args, ['merge-base', '--is-ancestor', integrated, 'origin/main'])
+        if (fault === 'unreachable') throw new Error('not on main')
+        return ''
+      }
+      if (args[0] === 'rev-list') return integrated + (fault === 'merge' ? ' parent1 parent2' : ' parent')
+      assert.equal(args[0], 'rev-parse')
+      return fault === 'tree' ? args[1] : 'same tree'
+    })
+    for (const mismatch of [{ state: 'OPEN' }, { headRefOid: integrated }, { isCrossRepository: true }, { baseRefName: 'other' }]) {
+      assert.throws(() => confirm({ ...mergedPR, ...mismatch }), /awaiting a merged PR/)
+    }
+    assert.throws(() => confirm(mergedPR, 'tree'), /not a linear integration/)
+    assert.throws(() => confirm(mergedPR, 'merge'), /not a linear integration/)
+    assert.throws(() => confirm(mergedPR, 'unreachable'), /not on main/)
+    assert.throws(() => confirm(mergedPR, 'fetch'), /fetch failed/)
+    const runs = path.join(tmp, 'pending.txt'), pendingPlan = path.join(tmp, 'pending.json')
+    fs.writeFileSync(runs, 'wf_handoff\n')
+    fs.writeFileSync(pendingPlan, JSON.stringify({ ...plan, ...session }))
+    await assert.rejects(main(['render', '--plan', pendingPlan, '--runs', runs, '--journal-root', jroot,
+      '--repo', tmp, '--profile', path.join(SKILL, 'profiles', BASE_PROFILE), '--out', path.join(tmp, 'pending.js')],
+      () => { throw new Error('render must confirm integration') }), /render must confirm integration/)
+    confirm(mergedPR)
+    assert.equal(handed.seed.b1.mainCommit, integrated)
+    assert.equal(handed.seed.b1.status, 'merged')
     const fail = (t = 't') => ({ pass: false, blocking: [{ title: t, detail: 'd' }], evidence: 'e' })
     const pass = { pass: true, blocking: [], evidence: 'e' }
     const merged = (c) => ({ merged: true, pushed: true, mainCommit: c, checkOnMain: 'g' })
@@ -714,6 +798,8 @@ export async function selfTest({ quiet = false } = {}) {
     assert.equal(st7.resume.b1.stage, 'fix'); assert.match(st7.resume.b1.note, /stopped by a restart/); assert.equal(st7.resume.b1.verdict.blocking[0].title, 't')
     assert.deepEqual(st7.resume.b1.repaired, [{ finding: 'earlier', commit: 'e1' }], 'repairs a reviewer made before a restart travel in the resume state')
     assert.equal(st7.resume.a2.stage, 'review', 'a lost reviewer is retried'); assert.match(st7.resume.a2.note, /reverting a hunk[\s\S]*step 0 comes first[\s\S]*`git rebase --abort`/, 'the retried reviewer is told what a lost one may have left')
+    assert.match(st7.resume.a2.note, /interrupted-probe\.diff.*restore only confirmed probe paths/)
+    assert.match(st.resume.b1.note, /git fetch origin main && git rebase origin\/main/)
     assert.equal(st7.resume.b3.stage, 'implement')
     assert.equal(st7.resume.p2.stage, 'review'); assert.equal(st7.resume.p2.previous.blocking[0].title, 'first', 'a resumed reviewer sees what the repair answered')
     assert.equal(st7.resume.a3.stage, 'fix', 'a red rebased head resumes as a repair'); assert.match(st7.resume.a3.verdict.blocking[0].detail, /tests red/)
@@ -824,8 +910,8 @@ function gitTop() {
   }
 }
 
-async function main() {
-  const [cmd, ...rest] = process.argv.slice(2)
+async function main(argv = process.argv.slice(2), run) {
+  const [cmd, ...rest] = argv
   const o = opts(rest)
   const root = one(o, 'journal-root')
   if (cmd === 'render') {
@@ -838,6 +924,7 @@ async function main() {
       : undefined
     const repo = one(o, 'repo') || gitTop()
     if (!state) checkPlanIdFresh(repo, plan.id)
+    else confirmPRs(state, repo, profile.run.mainBranch, run)
     const args = buildArgs(plan, profile, state)
     for (const k of oldEfforts(plan)) console.log('bundle ' + k + ': `efforts.verify` is read as `efforts.review` and `efforts.merge` is dropped (the review stage replaced both on 2026-10-07)')
     checkSkillDir(args.run.skillDir)

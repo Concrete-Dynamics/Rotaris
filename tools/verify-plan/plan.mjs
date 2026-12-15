@@ -151,6 +151,7 @@ export function proofsInMap(areas = AREAS, rules = RULES) {
  *   path: string,
  *   areas: string[],
  *   proofs: string[],
+ *   manual: string[],
  *   views: string[],
  *   review: string | null,
  *   notes: string[],
@@ -172,22 +173,26 @@ export function classifyPath(path) {
   const views = new Set();
   /** @type {Set<string>} */
   const notes = new Set();
+  /** @type {Set<string>} */
+  const manual = new Set();
   /** @type {string[]} */
   const reviews = [];
   let unknown = false;
 
   if (skipped(p)) {
-    return { path: p, areas: [], proofs: [], views: [], review: null, notes: ['skipped'], unknown: false };
+    return { path: p, areas: [], proofs: [], manual: [], views: [], review: null, notes: ['skipped'], unknown: false };
   }
 
   if (GLOSSARY.test(p)) {
-    return { path: p, areas: ['known'], proofs: [], views: [], review: null, notes: [], unknown: false };
+    return { path: p, areas: ['known'], proofs: [], manual: [], views: [], review: null, notes: [], unknown: false };
   }
 
   const script = proofScriptOf(p);
   if (script) {
-    if (NEVER_AUTOMATIC.includes(script)) notes.add(`${script} is never automatic (AGENTS.md)`);
-    else proofs.add(script);
+    if (NEVER_AUTOMATIC.includes(script)) {
+      manual.add(script);
+      notes.add(`${script} is never automatic (AGENTS.md)`);
+    } else proofs.add(script);
   }
 
   const rules = matchingRules(p);
@@ -218,6 +223,7 @@ export function classifyPath(path) {
   for (const proof of [...proofs]) {
     if (NEVER_AUTOMATIC.includes(proof)) {
       proofs.delete(proof);
+      manual.add(proof);
       notes.add(`${proof} is never automatic (AGENTS.md)`);
     }
   }
@@ -226,6 +232,7 @@ export function classifyPath(path) {
     path: p,
     areas: [...areas].sort(),
     proofs: [...proofs].sort(),
+    manual: [...manual].sort(),
     views: [...views].sort(),
     review: reviews.length ? reviews.join('; ') : null,
     notes: [...notes],
@@ -239,6 +246,7 @@ export function classifyPath(path) {
  *   gate: string[],
  *   tests: string[],
  *   proofs: string[],
+ *   manual: string[],
  *   views: string[],
  *   areas: string[],
  *   review: Array<{ path: string, reason: string }>,
@@ -257,6 +265,8 @@ export function planFor(files, opts = {}) {
   /** @type {Set<string>} */
   const proofs = new Set();
   /** @type {Set<string>} */
+  const manual = new Set();
+  /** @type {Set<string>} */
   const views = new Set();
   /** @type {Set<string>} */
   const areas = new Set();
@@ -269,6 +279,7 @@ export function planFor(files, opts = {}) {
 
   for (const row of paths) {
     for (const p of row.proofs) proofs.add(p);
+    for (const p of row.manual) manual.add(p);
     for (const v of row.views) views.add(v);
     for (const a of row.areas) if (a !== 'known') areas.add(a);
     for (const n of row.notes) notes.add(n);
@@ -283,6 +294,7 @@ export function planFor(files, opts = {}) {
     gate,
     tests: narrowTests(files, opts.exists),
     proofs: [...proofs].sort(),
+    manual: [...manual].sort(),
     views: [...views].sort(),
     areas: [...areas].sort(),
     review,
@@ -413,6 +425,16 @@ export function formatPlan(plan, meta = {}) {
     lines.push('  pnpm build');
     lines.push('    proofs measure the built app');
     for (const p of plan.proofs) lines.push(`  pnpm ${p}`);
+    lines.push(`  pnpm proofs:run --plan${needsReview ? ' --reviewed' : ''}`);
+    lines.push(needsReview
+      ? '    all of the above side by side; refuses until the Review required paths below are read (--reviewed, naming any extra proofs)'
+      : '    all of the above, one build, side by side');
+  }
+
+  if (plan.manual.length > 0) {
+    lines.push('');
+    lines.push('Manual (never automatic; pnpm proofs:run refuses them)');
+    for (const p of plan.manual) lines.push(`  ${p}`);
   }
 
   lines.push('');

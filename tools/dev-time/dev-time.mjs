@@ -56,7 +56,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { REDIRECTING } from '../build-id/build-id.mjs';
@@ -73,8 +73,10 @@ export const GATE_STAGES = Object.freeze(['symbols', 'typecheck', 'lint', 'test'
 /** The environment variable that overrides the store directory (the tests' seam, and a machine's choice). */
 export const HOME_ENV = 'ROTARIS_DEV_TIME_HOME';
 
-/** The one file records are appended to, under the store directory. */
+/** Keep the active generation and its predecessor. Evidence packs are separate. */
 export const STORE_FILE = 'log.jsonl';
+const PREVIOUS = 'log.previous.jsonl';
+const ROTATE_BYTES = 8 * 1024 * 1024;
 
 /** The environment variable naming the context a wrapped command ran in (`check` inside a gate; `worktree:land` inside the landing). */
 export const VIA_ENV = 'ROTARIS_DEV_TIME_VIA';
@@ -226,14 +228,16 @@ export function readRecords(storeDir) {
   const skips = { unreadable: [], unknownSchema: [], malformed: [] };
   /** @type {any[]} */
   const records = [];
-  let text;
-  try {
-    text = readFileSync(storePath(storeDir), 'utf8');
-  } catch (error) {
-    if (/** @type {NodeJS.ErrnoException} */ (error).code === 'ENOENT') return { records, skips, missing: true };
-    throw error;
+  const generations = [];
+  for (const name of [PREVIOUS, STORE_FILE]) {
+    try {
+      generations.push(readFileSync(join(storeDir, name), 'utf8').replace(/\n$/, ''));
+    } catch (error) {
+      if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
+    }
   }
-  const lines = text.split('\n');
+  if (!generations.length) return { records, skips, missing: true };
+  const lines = generations.join('\n').split('\n');
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? '';
     if (line.trim() === '') continue;
@@ -253,13 +257,27 @@ export function readRecords(storeDir) {
 }
 
 /**
- * Append one record as one JSONL line. The directory is made when it is absent; nothing else is ever written to.
+ * Only the rotator takes a lock. Concurrent appends go to either generation; never
+ * copy/truncate a live log, which would discard records from parallel proofs.
  * @param {string} storeDir @param {Record<string, unknown>} record
  * @returns {string} the file appended to
  */
 export function appendRecord(storeDir, record) {
   mkdirSync(storeDir, { recursive: true });
   const file = storePath(storeDir);
+  const full = () => (statSync(file, { throwIfNoEntry: false })?.size ?? 0) >= ROTATE_BYTES;
+  if (full()) {
+    const lock = join(storeDir, 'rotate.lock');
+    const held = statSync(lock, { throwIfNoEntry: false });
+    if (held && Date.now() - held.mtimeMs > 60_000) rmdirSync(lock);
+    if (mkdirSync(lock, { recursive: true }) !== undefined) {
+      try {
+        if (full()) renameSync(file, join(storeDir, PREVIOUS));
+      } finally {
+        rmdirSync(lock);
+      }
+    }
+  }
   appendFileSync(file, `${JSON.stringify(record)}\n`, 'utf8');
   return file;
 }
@@ -926,7 +944,7 @@ export function formatReport({ aggregate: totals, store, missing, skips, days, p
     if (skips.unknownSchema.length > 0) parts.push(`${skips.unknownSchema.length} of an unknown schema`);
     if (skips.malformed.length > 0) parts.push(`${skips.malformed.length} malformed`);
     const numbers = [...skips.unreadable, ...skips.unknownSchema, ...skips.malformed].sort((a, b) => a - b);
-    lines.push(`  ! ${skipped} line${skipped === 1 ? '' : 's'} skipped: ${parts.join(', ')} (${STORE_FILE} lines ${numbers.join(', ')})`);
+    lines.push(`  ! ${skipped} line${skipped === 1 ? '' : 's'} skipped: ${parts.join(', ')} (retained log lines ${numbers.join(', ')})`);
   }
   if (pending.length > 0) {
     const named = pending.map((entry) => (entry.span === null ? 'an unreadable pending file' : `${entry.span.kind}:${entry.span.label} (since ${entry.span.startedAt})`)).join('; ');

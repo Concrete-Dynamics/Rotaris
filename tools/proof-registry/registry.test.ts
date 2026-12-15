@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 import { flagsRead } from './flags.mjs';
 import { firstDifferingLine } from './generate.mjs';
 
-import { AREAS, HOSTS, PROOFS, recordPath, scriptPath } from './registry.mjs';
+import { AREAS, HOSTS, MANUAL_ONLY, PLAN_GROUPS, PROOFS, SMOKE, recordPath, scriptPath } from './registry.mjs';
 
 const repo = join(import.meta.dirname, '..', '..');
 const scriptsDir = join(repo, 'apps', 'desktop', 'scripts');
@@ -140,6 +140,23 @@ describe('the proof registry covers the suite and holds its own shape', () => {
     expect(firstDifferingLine('a\nb\n', 'a\nc\n')).toBe(2);
     expect(firstDifferingLine('a\n', 'a\nb\n')).toBe(2);
     expect(firstDifferingLine('a\nb\n', 'a\nb')).toBe(3);
+  });
+
+  it('holds the planner\'s grouping, the manual entries and the smoke to the records, so no proof id is written twice', () => {
+    const grouped = new Set(Object.values(PLAN_GROUPS).flat());
+    for (const id of grouped) {
+      expect(byId.has(id), `${id} is grouped but is no entry`).toBe(true);
+      expect(MANUAL_ONLY, `${id} is manual and must not stand in a plan group`).not.toContain(id);
+    }
+    for (const id of ids.filter((entry) => entry.endsWith('-proof') && !MANUAL_ONLY.includes(entry))) {
+      expect(grouped.has(id), `${id} stands in no plan group, so no diff would schedule it`).toBe(true);
+    }
+    expect(MANUAL_ONLY).toEqual(['slice-proof', 'live-run']);
+    for (const { id, only } of SMOKE) {
+      const script = readFileSync(join(repo, scriptPath(id)), 'utf8');
+      expect(PROOFS.find((proof: { id: string }) => proof.id === id)?.flags.some((flag: string) => flag.startsWith('--only=')), `${id} smoke needs --only`).toBe(true);
+      for (const scenario of only) expect(script, `${id} smoke names ${scenario}`).toContain(`name: '${scenario}'`);
+    }
   });
 
   it('uses every area, so an area heading never renders empty', () => {

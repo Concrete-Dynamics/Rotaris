@@ -32,8 +32,8 @@ Skip this step when `main` already declares the version and carries its row.
 6. `pnpm notices` (needs `node node_modules/electron/install.js` and `pnpm code-intel:bundle --target=linux-x64`):
    green, or stop and report. The builds run it on both platforms and fail on it; v0.1.0rc11 built nothing because a
    dependency bump had moved six packages past `tools/notices/reviewed-exceptions.json`.
-7. Commit `release: <version>` and land it: `pnpm worktree:land` where the account may push `main`; otherwise push
-   the branch, open a pull request and merge it once CI is green. `main` must declare the version before step 2.
+7. Commit `release: <version>` and verify it with `pnpm worktree:land`. Publish the verified branch and use a
+   reviewed pull request after CI passes. `main` must declare the version before step 2.
 
 ## 2. The dispatch
 

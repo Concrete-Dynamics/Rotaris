@@ -282,7 +282,7 @@ export async function readTree(root) {
   const mod = await import(pathToFileURL(artifact).href);
   /** @type {Requirement[]} */
   const requirements = Object.values(mod.REQ);
-  /** @type {Directive[]} */
+  /** @type {Array<Directive & Requirement>} */
   const directives = Object.values(mod.PD);
   // Tracked and untracked-but-not-ignored: a new file cites as it will once committed, so `--check` before `git add`
   // reads what the commit will hold (`--since` reads the untracked the same way).

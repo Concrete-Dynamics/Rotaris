@@ -387,7 +387,16 @@ describe('R-075: the git and host facts a record carries', () => {
   });
 });
 
-describe('R-075: the store is append-only JSONL that never silently shrinks', () => {
+describe('R-075: bounded JSONL history', () => {
+  it('keeps the previous generation in order and expires only older timings', () => {
+    const large = 'x'.repeat(8 * 1024 * 1024);
+    appendRecord(store, sampleRecord({ label: 'old', command: large }));
+    appendRecord(store, sampleRecord({ label: 'previous', command: large }));
+    expect(readRecords(store).records.map((r) => r.label)).toEqual(['old', 'previous']);
+    appendRecord(store, sampleRecord({ label: 'current' }));
+    expect(readRecords(store).records.map((r) => r.label)).toEqual(['previous', 'current']);
+  });
+
   it('readRecords keeps the order, skips what it cannot read, and counts every skip by line', () => {
     const first = sampleRecord({ label: 'first' });
     const last = sampleRecord({ label: 'last' });
@@ -787,7 +796,7 @@ describe('R-075: the report, from the records alone', () => {
     expect(report).toContain('KIND');
     expect(report).toContain('gate');
     expect(report).toContain('test');
-    expect(report).toContain('3 lines skipped: 1 unreadable, 1 of an unknown schema, 1 malformed (log.jsonl lines 2, 4, 5)');
+    expect(report).toContain('3 lines skipped: 1 unreadable, 1 of an unknown schema, 1 malformed (retained log lines 2, 4, 5)');
     expect(report).toContain('1 span still open: repair:flaky');
   });
 
@@ -916,6 +925,14 @@ describe('R-075: the CLI, end to end', () => {
     expect(dropped.status).toBe(0);
     expect(dropped.stdout).toContain('nothing was recorded');
     expect(readRecords(store).records).toHaveLength(1);
+  });
+
+  it('reports only proof attempts without counting unrelated work as expired', async () => {
+    appendRecord(store, sampleRecord({ kind: 'build' }));
+    appendRecord(store, sampleRecord({ kind: 'proof', exitCode: 1 }));
+    const result = await cli(store, bare, ['report', '--proofs', '--json']);
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ count: 1, failures: 1, outsideWindow: 0 });
   });
 
   it('reports and logs in both voices, and counts a torn line rather than losing it', async () => {

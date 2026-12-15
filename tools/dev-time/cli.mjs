@@ -10,9 +10,11 @@
 // Exit codes (the build-id convention): 0 the command ran — a measured command's own code is passed through; 1 a
 // handled error, said as one `error: …` line; 2 a usage error, with a pointer at the usage.
 
-import { readFileSync } from 'node:fs';
+import { execFile, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import {
   DISABLE_ENV,
   GATE_STAGES,
@@ -38,7 +40,8 @@ import {
   storePath,
 } from './dev-time.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// ROTARIS_DEV_TIME_ROOT moves the root `proof`, `parallel` and `fast` work in: the tests' seam.
+const ROOT = process.env.ROTARIS_DEV_TIME_ROOT ?? resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const USAGE = `pnpm dev-time — where development time goes (R-075). Records append to ~/.rotaris/dev-time/log.jsonl;
 ROTARIS_DEV_TIME_HOME moves that directory. The tool measures; it gates nothing.
@@ -46,9 +49,12 @@ ROTARIS_DEV_TIME_HOME moves that directory. The tool measures; it gates nothing.
   run [--quiet] [--shell] <kind>:<label> -- <command…>   measure one command
   gate [--stage=<name>]… [--keep-going]   the four pnpm check stages; each records itself, the run as gate:check
   proof <script> [args…]                  a pnpm script by name (a proof script, the live run)
+  parallel <script>…                      independent pnpm scripts side by side, each one's output printed whole as it ends
+  fast                                    \`pnpm check:fast\`: symbols; incremental tsc, record and UI checks and eslint on the
+                                          changed files side by side; then adjacent tests — never the gate
   start <kind>:<label>                    open a span around work no single command covers
   stop | cancel | pending                 close it, drop it, or list what is open
-  report [--days=N] [--json]              aggregate by kind and label, and the reds their next greens closed
+  report [--proofs] [--days=N] [--json]   aggregate timings and failures; --proofs counts proof attempts only
   log [--tail=N] [--all] [--json]         the recent records
 
 The gate's four stages (pnpm symbols, typecheck, lint, test), pnpm build, every script that drives the
@@ -118,6 +124,61 @@ function nearestScript(what, candidates) {
     }
   }
   return best;
+}
+
+/**
+ * Jobs `[name, command]` side by side, each one's output kept whole and printed as it ends, every job run to its end.
+ * @param {Array<[string, { file: string, args: string[], shell?: boolean }]>} jobs
+ * @returns {Promise<number>} the first failure's code in the order named, else 0
+ */
+async function sideBySide(jobs) {
+  const codes = await Promise.all(
+    jobs.map(async ([name, { file, args, shell }]) => {
+      const done = await promisify(execFile)(file, args, { cwd: ROOT, shell: shell ?? false, windowsHide: true, maxBuffer: 1 << 28 }).then(
+        (out) => ({ code: 0, ...out }),
+        (error) => ({ code: typeof error.code === 'number' ? error.code : 1, stdout: error.stdout ?? '', stderr: error.stderr ?? error.message }),
+      );
+      process.stdout.write(`\n── ${name}: ${done.code === 0 ? 'ok' : `FAILED (exit ${done.code})`} ──\n${done.stdout}${done.stderr}`);
+      return done.code;
+    }),
+  );
+  return codes.find((code) => code !== 0) ?? 0;
+}
+
+/**
+ * `pnpm check:fast`, a quick look and never the gate: symbols, then an incremental `tsc -b`, the record and UI checks
+ * and eslint on files changed since the merge-base, side by side, then changed and adjacent tests.
+ * @returns {Promise<number>}
+ */
+async function fast() {
+  const { collectGitPaths, narrowTests } = await import('../verify-plan/plan.mjs');
+  const remote = spawnSync('git', ['rev-parse', '--verify', 'origin/main'], { cwd: ROOT, stdio: 'ignore' });
+  const { files } = collectGitPaths(ROOT, remote.status === 0 ? 'origin/main' : 'main');
+  const linted = files.filter((file) => /\.(?:[cm]?[jt]s|tsx)$/.test(file) && existsSync(join(ROOT, file)));
+  const bin = (/** @type {string} */ path) => join(ROOT, 'node_modules', path);
+  const symbols = await sideBySide([['symbols', pnpmCommand('symbols')]]);
+  if (symbols !== 0) return symbols;
+  /** @type {Parameters<typeof sideBySide>[0]} */
+  const checks = [
+    ['types', { file: process.execPath, args: [bin('typescript-native/bin/tsc'), '-b', 'tsconfig.json'] }],
+    ['lint:records', pnpmCommand('lint:records')],
+    ['lint:ui', pnpmCommand('lint:ui')],
+  ];
+  // Bound the Windows command line even with long filenames.
+  if (linted.length > 0) checks.push(['eslint', { file: process.execPath, args: ['--max-old-space-size=8192', bin('eslint/bin/eslint.js'), '--max-warnings', '0', '--no-warn-ignored', '--', ...(linted.join(' ').length > 24000 ? ['.'] : linted)] }]);
+  const failed = await sideBySide(checks);
+  if (failed !== 0) return failed;
+  // The tests start after the checks have ended: the real-process suites read a host doing nothing else.
+  const present = (/** @type {string} */ file) => existsSync(join(ROOT, file));
+  const targets = narrowTests(linted, present).filter(present);
+  if (!targets.length) {
+    process.stdout.write('[fast] Static checks passed. No adjacent tests found; no tests ran. Run pnpm check before committing.\n');
+    return 0;
+  }
+  const tests = spawnSync(process.execPath, [bin('vitest/vitest.mjs'), 'run', ...targets], { cwd: ROOT, stdio: 'inherit' });
+  if (tests.error) throw tests.error;
+  process.stderr.write(`[fast] ${tests.status === 0 ? 'green' : 'red'} — a quick look, not the gate: \`pnpm check\` is what a commit needs\n`);
+  return tests.status ?? 1;
 }
 
 const [command, ...rest] = process.argv.slice(2);
@@ -205,6 +266,18 @@ switch (command) {
     break;
   }
 
+  case 'parallel': {
+    if (rest.length === 0) usageError('parallel needs script names: `pnpm dev-time parallel lint:records lint:ui lint:eslint`');
+    process.exitCode = await sideBySide(rest.map((script) => [script, pnpmCommand(script)]));
+    break;
+  }
+
+  case 'fast': {
+    if (rest.length > 0) usageError('fast takes no arguments');
+    process.exitCode = await fast();
+    break;
+  }
+
   case 'start': {
     if (rest.length !== 1) usageError('start takes one <kind>:<label>: `pnpm dev-time start repair:flaky-windows-test`');
     const parsed = parseKindLabel(rest[0] ?? '');
@@ -251,10 +324,15 @@ switch (command) {
   }
 
   case 'report': {
+    let proofsOnly = false;
     /** @type {number | null} */
     let days = null;
     let json = false;
     for (const arg of rest) {
+      if (arg === '--proofs') {
+        proofsOnly = true;
+        continue;
+      }
       if (arg === '--json') {
         json = true;
         continue;
@@ -266,14 +344,15 @@ switch (command) {
         days = n;
         continue;
       }
-      usageError(`"${arg}" is not understood by \`report\`; it takes [--days=N] and [--json]`);
+      usageError(`"${arg}" is not understood by \`report\`; it takes [--proofs], [--days=N] and [--json]`);
     }
     const { records, skips, missing } = readRecords(storeDir);
-    const kept = filterByDays(records, days);
+    const selected = proofsOnly ? records.filter((record) => record.kind === 'proof') : records;
+    const kept = filterByDays(selected, days);
     const totals = aggregate(kept);
     const reds = redsClosed(kept);
-    const pending = listPending(storeDir);
-    const outsideWindow = records.length - kept.length;
+    const pending = listPending(storeDir).filter(({ span }) => !proofsOnly || !span || span.kind === 'proof');
+    const outsideWindow = selected.length - kept.length;
     if (json) {
       const document = {
         store: storePath(storeDir),

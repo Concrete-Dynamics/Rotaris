@@ -16,8 +16,8 @@ touches. Where this page and an authority disagree, the authority governs and th
   workflow's builder or reviewer, which raise it at the number the brief assigns and leave it open. *(This read "ruling
   an open question or an escalation"; R-072 delegates open questions only, `docs/architecture/open-questions.md`
   OQ-214.)* **Not for workflow agents:** editing
-  `docs/product/requests.md` (the orchestrator logs the owner's requests there, before a run) unless the
-  orchestrator's notes authorize one named row. Also the owner's: downgrading or removing an implementation condition
+  owner request records unless the orchestrator's notes authorize a specific record. The historical request log
+  is frozen. Also the owner's: downgrading or removing an implementation condition
   (`docs/architecture/implementation-conditions.md`: discharging one means recording its result where its entry
   says, pass or fail, and that is the work's to do); a macOS release artifact (IC-3) or the Linux one (ADR-0066 authorises building it; accepting and publishing it are not a workflow's), signing and release
   workflows; granting permissions or spending. Raise; never decide.
@@ -27,18 +27,17 @@ touches. Where this page and an authority disagree, the authority governs and th
 
 ## Owner requests — `AGENTS.md`, `docs/product/README.md`
 
-A request that would change what the product does is classified before code and logged in
-`docs/product/requests.md` (covered, OQ, ESC, defect found by building, or a directive). The orchestrator does this
-for the owner's requests and rulings before a run, on a docs-only branch; agents cite the ids. A row is appended at
-the next free `R-NNN`, and the log's `## Count` line is advanced to it **in the same commit**: `pnpm lint` runs
-`tools/check-request-log.mjs`, which refuses a declared count that is not the count ("the Count section declares
-R-001 to R-067, but the highest row is R-068", 2026-10-02).
+The orchestrator logs product requests when made and classifies them before code, including refusals.
+Use `pnpm spec request new` per `docs/product/request-records/README.md` on a docs-only branch before the
+run. Cite the resulting stable record. Never append to `docs/product/requests.md` or change its count.
+`pnpm spec request list` includes both eras. `pnpm spec next pd <DOMAIN>` and `pnpm spec next oq` advise,
+not reserve. Keep the classification, disposition and precedence rules of `docs/product/README.md`.
 
 ## Another writer on main
 
 The owner or another session may land on `main` while a plan runs (2026-10-02: the owner's Codex-built branch,
 head `d367280`, landed request R-069 with code, test and record edits while fin4 and fin5 ran). At each check-in, list
-what landed since the last head this session pushed, with the session trailer, since every Claude session authors
+what landed since the last confirmed integration, with the session trailer, since every Claude session authors
 as "Claude" and a trailer-less commit by the owner is theirs:
 
 ```bash
@@ -62,14 +61,13 @@ commit, never reset it).
 ## Worktrees and branches — `docs/clean-room/agent-workflow.md`, "Work on a temporary branch in a temporary worktree"
 
 One temporary branch in one temporary worktree per bundle (`<repo>-wt-<short>`), cut from `origin/main`. The primary
-checkout is not a place to write. **Main's history is linear**: a reviewed bundle lands by a rebase onto `origin/main`
-in its own worktree, the gate on that exact head checked out detached in the bundle's own landing worktree
-(`<repo>-wt-integ-<id>-<short>`, a tree other than the one it was built in), and a fast-forward push of it from there;
-never a merge commit, never a force (the owner, 2026-10-04: "please always use rebase instead of a merge commit for
-main."). A push rejected because main moved is rebased, gated and pushed again. Merging `origin/main` into a bundle
-branch while it is built and repaired is fine: the rule is about main, and the rebase at landing drops those merges.
-After the landing the bundle and landing worktrees are removed and the branch deleted (`git branch -d`). Stage paths
-by name, never `git add -A`; LF line endings.
+checkout is not a place to write. Rebase the unpublished bundle onto `origin/main`, gate that exact head in
+its own detached verification worktree and keep it local. No workflow agent publishes, merges or deletes it.
+Show the owner the branch, SHA, diff and results before publication. When authorized, use a PR from that
+branch to protected main. Reverify changed inputs before integration. Use rebase, never a merge commit or force.
+`render --runs` uses `gh` to confirm the merged PR's branch, base and verified SHA, then Git to confirm a
+single-parent integration on fetched main with the verified tree. Only after confirmation preserve evidence
+and remove the worktrees and branch. Stage paths by name, never `git add -A`; LF line endings.
 
 **Never `git stash`**: `refs/stash` lives in the common git directory, one stash for every worktree, so a `pop` takes
 whatever entry is on top, another agent's included. On 2026-10-03 at about 07:04 UTC the builders of finacc's
@@ -89,9 +87,12 @@ owns, or when an entry point it names moves.
 ## The gate
 
 `pnpm check` (symbols, typecheck, lint, tests, and this skill's self-test) fully green under Node 24 on the rebased
-head before every push: the reviewer runs it once per landing. Before handing over, a builder runs the quick checks
+head before handoff: the reviewer runs it once per candidate. Before handing over, a builder runs the quick checks
 (`pnpm symbols && pnpm typecheck && pnpm lint`) and the tests beside every unit it changed (`pnpm vitest run <paths>`).
-`pnpm build` before any proof or live run. The proof registry — which entry measures what, its neighbours, what it
+Run `pnpm verify:plan --base=origin/main` and `pnpm proofs:run --plan --base=origin/main` in the verification
+tree. Resolve shared paths in writing; `--reviewed` with extra proof IDs adds to the plan. The runner builds
+once. A failed or incomplete plan blocks handoff. `--smoke` is feedback only. Build before individual proofs
+and authorized live runs. The proof registry — which entry measures what, its neighbours, what it
 needs and its flags — is `docs/proofs/README.md`, rendered from `tools/proof-registry/registry.mjs`.
 
 ## Records
@@ -133,12 +134,12 @@ a store migration appended, never edited.
 
 The same shapes hold for a merge of `origin/main` into a bundle branch and for each commit a rebase replays.
 
-- Numbering collisions (open questions, escalations, requests): `origin/main` keeps its number; the branch takes the
+- Numbering collisions (open questions, escalations, directives): `origin/main` keeps its number; the branch takes the
   next free one, says so in its own entry, and renumbers its citations. Defect notes are named: two notes with one
   name describing one defect become one note; describing two, the branch's is renamed and its links follow.
 - `first-executions.md` rows: keep both, in date order. The views' reconciled date: the later one.
-- `docs/architecture/views/reconciliation-log.md`: keep both entries, newest first (the file's own rule). R-072's row in
-  `docs/product/requests.md`: keep every ruling clause either side appended, in date order.
+- `docs/architecture/views/reconciliation-log.md`: keep both entries, newest first (the file's own rule).
+  Keep independent request records separate. Do not edit historical R-072 to log new rulings.
   `docs/product/directives.md`'s Count: recompute it from the entries below it, never take either side's. The proof
   registry: keep both sides' entries in `tools/proof-registry/registry.mjs` and both `docs/proofs/<id>.md` records;
   never merge the generated `docs/proofs/README.md` by hand, regenerate it (`pnpm proofs:index`).

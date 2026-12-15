@@ -3,6 +3,17 @@
 Every change to this skill, newest first: the date, what prompted it (with evidence), what changed, how it was
 verified. An entry that turns out wrong is corrected by a new entry, never edited away.
 
+## 2026-12-15 — verified local handoff, not a direct push
+
+The owner approved replacing the direct-push rule and its matching self-tests on 2026-12-15.
+`docs/clean-room/agent-workflow.md` requires PRs; the old self-test required `git push origin HEAD:main`.
+Both profiles now stop after independent review, the exact-head gate and affected suites. The renderer
+checks the merged PR and its tree before dependent work or acceptance. `pnpm spec request new` replaces
+shared request numbering. Self-test fixtures cover pending and mismatched PRs, dependent work, acceptance
+repairs, pinned bundles and a rebase with a different SHA but identical tree. Verification: Windows and
+Linux `orchestration.mjs self-test`, independent mutation checks and `pnpm check` in the Linux review
+fixture. No live workflow was published or launched.
+
 ## 2026-11-24 — builders inherit the agent advisor, and a hook-stopped one is a lost one
 
 **Prompted by** the owner's request of 2026-11-24 for "some sort of advisor that runs every X tool calls or every X

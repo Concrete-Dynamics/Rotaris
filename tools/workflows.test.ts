@@ -8,8 +8,12 @@
  *   release workflow grants anything at the top, and the one secret reaches release.yml's `sign` job alone;
  * - the release is dispatched on `main`, never started by a pushed tag; its tag is made after signing, and its inputs
  *   reach scripts through the environment alone (PD-STARTUP-015);
- * - `ci.yml`'s gate audits the production tree, blocking, before `pnpm check`, and excepts nothing on its command line;
- * - `ci.yml`'s gate runs `pnpm test:coverage` after `pnpm check`, failing below the floor, its summary on the run page and
+ * - `ci.yml`'s gate audits the production tree, blocking, before its stages, and excepts nothing on its command line;
+ * - `ci.yml` runs on pull requests, on pushes to `main` and by hand, and on no other branch push (a branch with a pull
+ *   request would otherwise run twice); it runs the gate's four stages — symbols, then typecheck and lint side by side,
+ *   then the tests — with the tests measured for coverage in that one run, so Vitest runs once, and neither `pnpm check`
+ *   nor a plain `pnpm test` runs a second time;
+ * - `ci.yml`'s gate runs `pnpm test:coverage` after the static checks, failing below the floor, its summary on the run page and
  *   `coverage/` uploaded;
  * - `codeql.yml` analyses `javascript-typescript` with `security-and-quality`, on push to main, pull requests and a
  *   schedule, a superseded run cancelled;
@@ -126,14 +130,14 @@ describe('ci.yml — the dependency audit', () => {
     expect(scripts['deps:audit']).toBe('pnpm audit --prod --audit-level=high');
   });
 
-  it('runs it in the gate job, blocking, after the install and before pnpm check', () => {
+  it('runs it in the gate job, blocking, after the install and before the gate stages', () => {
     const runs = (ci.jobs['gate']?.steps ?? []).map((s) => ({ run: s.run?.trim(), soft: s['continue-on-error'] === true }));
     const install = runs.findIndex((s) => s.run === 'pnpm install --frozen-lockfile');
     const audit = runs.findIndex((s) => s.run === 'pnpm deps:audit');
-    const check = runs.findIndex((s) => s.run === 'pnpm check');
+    const stages = runs.findIndex((s) => s.run === 'pnpm symbols');
     expect(install).toBeGreaterThanOrEqual(0);
     expect(audit).toBeGreaterThan(install);
-    expect(check).toBeGreaterThan(audit);
+    expect(stages).toBeGreaterThan(audit);
     expect(runs[audit]?.soft).toBe(false);
   });
 
@@ -171,6 +175,50 @@ describe('ci.yml — the dependency audit', () => {
   });
 });
 
+describe('ci.yml — the gate runs once per head, each stage once', () => {
+  const ci = workflow('ci.yml');
+  const gate = ci.jobs['gate']?.steps ?? [];
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+  const at = (run: string): number => gate.findIndex((s) => s.run?.trim() === run);
+
+  it('starts on a pull request, a push to main and a manual dispatch, and on no other branch push', () => {
+    expect(Object.keys(ci.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch']);
+    expect(ci.on['push']).toEqual({ branches: ['main'] });
+  });
+
+  it('cancels a superseded run of the same pull request or ref', () => {
+    expect(ci.concurrency?.['cancel-in-progress']).toBe(true);
+    expect(ci.concurrency?.group).toContain('github.ref');
+  });
+
+  it('builds the development packages on a push to main or a manual dispatch only', () => {
+    for (const job of ['package', 'package-linux']) {
+      const condition = (ci.jobs[job] as Job & { if?: string }).if ?? '';
+      expect(condition, job).toContain("github.event_name == 'workflow_dispatch'");
+      expect(condition, job).toContain("github.ref == 'refs/heads/main'");
+      expect(condition, job).not.toContain('pull_request');
+    }
+  });
+
+  it('runs symbols, then typecheck and lint side by side, then the tests — and never pnpm check or a plain pnpm test', () => {
+    const symbols = at('pnpm symbols');
+    const sideBySide = at('pnpm dev-time parallel typecheck lint');
+    const tests = gate.findIndex((s) => /^pnpm test:coverage\b/m.test(s.run ?? ''));
+    expect(symbols).toBeGreaterThanOrEqual(0);
+    expect(sideBySide).toBeGreaterThan(symbols);
+    expect(tests).toBeGreaterThan(sideBySide);
+    expect(gate.filter((s) => /^pnpm (check|test)\s*$/m.test(s.run ?? ''))).toEqual([]);
+    expect(gate.filter((s) => /\bvitest\b|pnpm test\b/.test(s.run ?? ''))).toHaveLength(1);
+  });
+
+  it('lays out the stages `pnpm check` runs: the same four scripts, and the test stage is vitest over the same files', () => {
+    expect(pkg.scripts['check']).toBe('node tools/dev-time/cli.mjs gate');
+    for (const stage of ['symbols', 'typecheck', 'lint', 'test']) expect(pkg.scripts[stage], stage).toBeTypeOf('string');
+    expect(pkg.scripts['test']).toMatch(/-- vitest run$/);
+    expect(pkg.scripts['test:coverage']).toMatch(/-- vitest run --coverage$/);
+  });
+});
+
 describe('ci.yml — coverage (R-091; hardening F1 measures, G2 runs it in CI)', () => {
   const gate = workflow('ci.yml').jobs['gate']?.steps ?? [];
   const scripts = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
@@ -178,13 +226,13 @@ describe('ci.yml — coverage (R-091; hardening F1 measures, G2 runs it in CI)',
   const uploads = (s: Step): boolean =>
     s.uses?.startsWith('actions/upload-artifact@') === true && String(s.with?.['path']).replace(/\/$/, '') === 'coverage';
 
-  it('runs pnpm test:coverage, the script F1 defines, in the gate job after pnpm check, failing the job below the floor', () => {
+  it('runs pnpm test:coverage, the script F1 defines, in the gate job after the static checks, failing the job below the floor', () => {
     expect(scripts['test:coverage']).toMatch(/vitest run --coverage/);
-    const check = gate.findIndex((s) => s.run?.trim() === 'pnpm check');
+    const staticChecks = gate.findIndex((s) => s.run?.trim() === 'pnpm dev-time parallel typecheck lint');
     const at = gate.findIndex(measures);
     expect(gate.filter(measures)).toHaveLength(1);
-    expect(at).toBeGreaterThan(check);
-    expect(check).toBeGreaterThanOrEqual(0);
+    expect(at).toBeGreaterThan(staticChecks);
+    expect(staticChecks).toBeGreaterThanOrEqual(0);
     expect(gate[at]?.['continue-on-error']).not.toBe(true);
     expect(gate[at]?.run).toMatch(/\$code = \$LASTEXITCODE/);
     expect(gate[at]?.run).toMatch(/exit \$code\s*$/);

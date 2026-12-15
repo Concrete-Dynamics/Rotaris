@@ -327,7 +327,9 @@ describe('Linux hook wiring — REQ-STARTUP-024/025', () => {
     const declared = (appRequire('./package.json') as { version: string }).version;
     const produced = artifactName(declared, 'appimage');
     const context = (file: string) => ({ file, packager: { platform: { nodeName: 'linux' } } });
-    await expect(linux.artifactBuildCompleted(context(produced))).resolves.toBeUndefined();
+    // The name passes; then the launcher check reads the AppImage itself, and a name with no file behind it has no
+    // launcher to read (RQ-20261215-F05A3Q; lib/appimage-launcher.test.ts holds the check).
+    await expect(linux.artifactBuildCompleted(context(produced))).rejects.toThrow(/^launcher: .*not a regular file the check can read/);
     for (const file of ['other.AppImage', produced.toLowerCase(), `${produced}.blockmap`]) {
       await expect(linux.artifactBuildCompleted(context(file))).rejects.toThrow(/REQ-STARTUP-031/);
     }

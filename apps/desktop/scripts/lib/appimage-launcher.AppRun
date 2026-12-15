@@ -1,0 +1,38 @@
+#!/bin/sh
+# Rotaris AppImage launcher, written by app-builder-lib 26.18.0 as patches/app-builder-lib@26.18.0.patch has it. The
+# build hook and linux-acceptance-proof compare it byte for byte with apps/desktop/scripts/lib/appimage-launcher.AppRun.
+# It never disables Chromium's sandbox: it probes nothing and adds no switch, so where the host offers no usable
+# sandbox Chromium refuses to start, and that refusal stands. A start asking for a switch Chromium defines to disable a
+# sandbox is refused here. Any other start runs the application with its arguments unchanged.
+set -e
+
+if [ -z "${APPDIR:-}" ]; then
+  # Not started by the AppImage runtime, which sets APPDIR: the directory holding this launcher.
+  APPDIR=$(dirname -- "$(readlink -f -- "$0")")
+fi
+
+for arg do
+  case $arg in
+    --*) name=${arg#--} ;;
+    -*) name=${arg#-} ;;
+    *) continue ;;
+  esac
+  case ${name%%=*} in
+    no-sandbox | disable-setuid-sandbox | disable-namespace-sandbox | disable-seccomp-filter-sandbox | disable-gpu-sandbox | disable-webnn-compiler-sandbox)
+      printf 'Rotaris: start refused: %s would disable a Chromium sandbox, and this AppImage never starts without it.\n' "$arg" >&2
+      exit 64
+      ;;
+  esac
+done
+
+# A desktop integrator sets this to prepare the image without starting the application.
+if [ -n "${APPIMAGE_EXIT_AFTER_INSTALL:-}" ]; then
+  exit 0
+fi
+
+export PATH="${APPDIR}:${APPDIR}/usr/sbin${PATH:+:${PATH}}"
+export XDG_DATA_DIRS="${APPDIR}/usr/share/${XDG_DATA_DIRS:+:${XDG_DATA_DIRS}}:/usr/share/gnome:/usr/local/share/:/usr/share/"
+export LD_LIBRARY_PATH="${APPDIR}/usr/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+export GSETTINGS_SCHEMA_DIR="${APPDIR}/usr/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:${GSETTINGS_SCHEMA_DIR}}"
+
+exec "$APPDIR/rotaris" "$@"

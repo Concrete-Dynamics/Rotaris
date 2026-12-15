@@ -10,7 +10,8 @@
  *    prebuild-skip is overridden (force_build=1 reaches node-gyp as -Dforce_build=1 through
  *    npm_config_force_build), and the moment is stamped as the rebuild marker.
  *  artifactBuildCompleted — REQ-STARTUP-031: each produced file carries the name the DECLARED version renders
- *    (`lib/artifact-names.mjs`), never electron-builder's normalised one.
+ *    (`lib/artifact-names.mjs`), never electron-builder's normalised one. An AppImage's launcher is then read as data
+ *    and compared with the approved bytes (`checkLauncher`, `lib/appimage-launcher.mjs`; RQ-20261215-F05A3Q).
  *  artifactBuildStarted — R-091 (Electron security checklist 19; ADR-0054, ADR-0056 rule 4): the fuses electron-builder
  *    flipped in the packed Rotaris.exe after afterPack (electron-builder.yml's `electronFuses`), read back from the binary's
  *    own fuse wire and compared with `FUSES`; any difference refuses the build before the installer is made from it.
@@ -271,7 +272,8 @@ function configuredArtifactNames(ctx) {
 /**
  * electron-builder: called for each file an artifact build produced, before the build ends. The file's name is compared
  * against the declared version's name — the installer exactly, or its block map — so a name composed anywhere but the
- * authority refuses the build after the fact as well as before it (REQ-STARTUP-031, REQ-STARTUP-152).
+ * authority refuses the build after the fact as well as before it (REQ-STARTUP-031, REQ-STARTUP-152). An AppImage's
+ * launcher is then checked (`checkLauncher`), and its verdict joins the package report.
  */
 async function artifactBuildCompleted(ctx) {
   const { declaredProductVersion, packagingArtifactNames, producedNameProblem } = await artifactNames();
@@ -282,6 +284,32 @@ async function artifactBuildCompleted(ctx) {
     throw new Error(problem);
   }
   console.log(`[ic6] naming: produced ${path.basename(ctx.file)}, the declared version's name`);
+  if (!/\.AppImage$/.test(ctx.file)) return;
+  const verdict = await checkLauncher(ctx.file);
+  if (existsSync(REPORT)) {
+    const report = JSON.parse(readFileSync(REPORT, 'utf8'));
+    report.launcher = { file: path.basename(ctx.file), sha256: verdict.sha256, appRun: verdict.appRunSha256, desktopEntry: verdict.desktopSha256, compressor: verdict.compressor };
+    writeFileSync(REPORT, JSON.stringify(report, null, 2));
+  }
+}
+
+/**
+ * RQ-20261215-F05A3Q (ADR-0054 part 6's note of 2026-12-15): a produced AppImage's launcher, read as data and never run
+ * — its static runtime, its one AppRun and its one desktop entry against the approved bytes (`lib/appimage-launcher.mjs`).
+ * The unpatched generator's AppRun disables Chromium's sandbox when an `unshare` probe fails, so a launcher that is not
+ * the approved one, or an image that cannot be read, refuses the build. The Debian package carries no AppRun and is not
+ * checked here. `verify` is the check's own but in the tests.
+ */
+async function checkLauncher(file, verify) {
+  const { verifyAppImageLauncher } = await import(pathToFileURL(path.join(__dirname, 'lib', 'appimage-launcher.mjs')).href);
+  const verdict = (verify ?? verifyAppImageLauncher)(file);
+  if (!verdict.ok) {
+    const message = `launcher: ${path.basename(file)} (sha256 ${verdict.sha256 ?? 'unread'}) — ${verdict.problems.join('; ')}`;
+    console.error(`[ic6] BUILD REFUSED — ${message}`);
+    throw new Error(message);
+  }
+  console.log(`[ic6] launcher: ${path.basename(file)} (sha256 ${verdict.sha256}) carries the approved launcher and desktop entry, read from its ${verdict.compressor} squashfs`);
+  return verdict;
 }
 
 /** The PE/COFF machine values a Windows artifact's interpreter can carry, by the `process.arch` name electron-builder uses. */
@@ -531,4 +559,4 @@ async function artifactBuildStarted(ctx) {
   }
 }
 
-module.exports = { platformOf, elfArchOf, beforeBuild, afterPack, artifactBuildStarted, artifactBuildCompleted, FUSES, fuseConfiguration, fuseProblems, checkFuses, unpackedDirFor, peArchOf, checkRuntime, BINDINGS, checkRule1a, checkRule4, checkNaming, configuredArtifactNames, checkAssets, MARKER, REPORT };
+module.exports = { platformOf, elfArchOf, beforeBuild, afterPack, artifactBuildStarted, artifactBuildCompleted, checkLauncher, FUSES, fuseConfiguration, fuseProblems, checkFuses, unpackedDirFor, peArchOf, checkRuntime, BINDINGS, checkRule1a, checkRule4, checkNaming, configuredArtifactNames, checkAssets, MARKER, REPORT };

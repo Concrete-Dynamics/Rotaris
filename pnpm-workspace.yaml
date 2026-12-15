@@ -94,6 +94,13 @@ overrides:
   # @modelcontextprotocol/client@2.4.0 (`^7.0.5`).
   cross-spawn: ^7.1.1
 
+# patchedDependencies — app-builder-lib's AppImage generator writes the launcher that never disables Chromium's sandbox
+# (RQ-20261215-F05A3Q; ADR-0054 part 6's note of 2026-12-15) in place of the one that adds `--no-sandbox` when an
+# `unshare -Ur true` probe fails. The key names one exact version, so a later app-builder-lib installs unpatched, and the
+# build hook refuses the AppImage its unpatched generator writes (apps/desktop/scripts/lib/appimage-launcher.mjs).
+patchedDependencies:
+  app-builder-lib@26.18.0: patches/app-builder-lib@26.18.0.patch
+
 # auditConfig — an advisory that has been read and cannot yet be answered by an update. Each id stands in a reading
 # under docs/architecture/dependency-alerts/ (tools/workflows.test.ts holds that), and each goes when its reading says.
 auditConfig:

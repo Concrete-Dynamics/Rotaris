@@ -110,6 +110,20 @@ the status remains awaiting its first execution. Publication and macOS remain un
 
 *Status: built, and accepted. AC-1, AC-3 and AC-4 as read above. On AC-2 the owner ruled, 2026-11-18, shown both readings and the 7.5 s figure and asked whether it counts as passed for publishing: "Yes, publish" — the bound is held on physical hardware and on the median, and the slow reading is a first launch on a shared virtual machine under a virtual display; the figure stays in the record as measured. Publication is [`PD-STARTUP-013`](../../product/directives/pd-startup-013.md#pd-startup-013)'s.*
 
+*2026-12-15 — the launcher changed, and the readings above do not carry over
+([RQ-20261215-F05A3Q](../../product/request-records/rq-20261215-f05a3q.md); ADR-0054 part 6's note of this date).* The
+images measured on 2026-11-17 carried the AppRun that added `--no-sandbox` where `unshare -Ur true` failed; an image
+built since carries one that never disables Chromium's sandbox, and where no sandbox is usable Chromium refuses to
+start. For such an image **AC-1, AC-2 and AC-4 are owed**: none has been measured, and the table above says nothing of
+it. AC-3 is the build's own and does not turn on the launcher, but it too is read from the image it built. What was
+shown on 2026-12-15, without a launch: the patched generator writes the approved launcher byte for byte; an inert
+AppImage it built around a text payload with the pinned static runtime passes the build hook's check, and the
+unpatched generator's is refused; the launcher, run under a POSIX shell against an inert double, refuses each
+sandbox-disabling switch and otherwise hands its arguments on unchanged. None of that is evidence of a start, of first
+paint or of a sandboxed renderer. The status line above describes the 2026-11-17 artifacts. The measurement is owed
+in an isolated test machine on `REQ-STARTUP-024`'s unmodified baseline, never on a developer's host, and a red there is
+read under "Revisit if" below — not answered by loosening the host, the guest or the launcher.
+
 ## Consequences
 
 1. `CLAUDE.md`'s bound, `docs/architecture/README.md`'s status line and every current-word statement that "no Linux
@@ -133,3 +147,7 @@ The triggers below remain unchanged.*
   published.
 - The owner directs a Linux-only publication: `PD-STARTUP-001` is revised or withdrawn for `linux-x86_64`, and this
   ADR's point 4 is amended to say under what IC-8 standing.
+- *2026-12-15:* AC-1 fails for an image whose launcher never disables the sandbox, because Chromium finds no usable
+  sandbox on the unmodified baseline and refuses to start: `REQ-STARTUP-024`'s baseline and ADR-0002's sandboxed
+  renderer cannot both hold there, and which gives way is the owner's decision. Until it is made, neither the
+  launcher nor the acceptance host is relaxed.

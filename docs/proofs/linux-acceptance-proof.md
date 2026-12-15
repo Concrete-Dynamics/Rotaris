@@ -20,5 +20,12 @@ Every launch runs against a scratch profile under `.proof/linux-acceptance-proof
 desktop's AppImage integrator is bypassed (`APPIMAGELAUNCHER_DISABLE=1`): behind one, a launch waits on a dialog. The
 first instance is ended at its bound by design. AC-3 is `pnpm package`'s own and is not measured here.
 
+Before the scratch profile and before the first launch, the image is read as data
+(`apps/desktop/scripts/lib/appimage-launcher.mjs`, [RQ-20261215-F05A3Q](../product/request-records/rq-20261215-f05a3q.md)):
+its runtime must be the pinned static runtime, its `AppRun` the approved launcher, which never disables Chromium's
+sandbox, and its desktop entry's one Exec `AppRun %U`. Any other image is not measured and nothing is started. The
+launches pass no sandbox switch, so on a host with no usable sandbox Chromium refuses to start and AC-1 reads as
+failed. The report carries the launcher's verdict, and a run whose image changed while it was measured fails.
+
 It needs a built AppImage: `pnpm package` on a Linux host writes one under `apps/desktop/release/`. CI's
 `package (linux-x86_64, development)` job runs it on Ubuntu 24.04 and prints the report on the run's page.

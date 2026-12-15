@@ -1217,7 +1217,7 @@
     "defects/the-gate-passes-a-committed-merge-conflict-marker.md": "43c1b1118f170e6c1dc250f106d1637ea30cb5cd93d177e7992b797ef5653ff1",
     "defects/the-gate-wraps-an-object-in-an-array-where-the-schema-does-not-expect-one.md": "b9029b17c11daa629a8ae1d942e4d3e1b6c1bbc0c10835657801633997b55a0e",
     "defects/the-gates-spike-ruling-still-says-the-board-is-unmeasured-and-spike-6s-live-half-owed.md": "7fc466c6ea60c243ef49660c40bfd4b91b15c44ed7fa59fb41d43f0208e5d418",
-    "defects/the-generated-apprun-disables-the-chromium-sandbox-on-an-unshare-probe.md": "7d67f7d492b1641cc7f92e7de2a0d4f3fa9274ad4ee15f4048a0c4b302d2d8ae",
+    "defects/the-generated-apprun-disables-the-chromium-sandbox-on-an-unshare-probe.md": "f510983375cbfebd51d7c8c2de63f06063743761fb01b2d12ff25cf7286f8f8a",
     "defects/the-geometry-stage-catches-its-live-line-in-one-sample-or-none.md": "a4ded452aac81b611c8086fd99cabe269d67fa244e0e0fb42d6568cabc9f3e9b",
     "defects/the-git-table-clips-its-content-and-does-not-scroll.md": "d6a8c63e0b3ffe73af20b23c08e6324413881b2ef317b8047ea41f9dfdb4483d",
     "defects/the-git-views-base-row-hides-its-branch-name-behind-its-tags-at-the-minimum-window.md": "0e8b945a6765a8154040bf0711289a9a32ebda49dddb1cf2c3a8400f07ce4c54",

@@ -66,21 +66,54 @@ export function parseCmdline(raw) {
   return parts;
 }
 
+/** A read that failed because the process is gone (`ENOENT`, `ESRCH`), not because it could not be read. @param {unknown} e */
+const vanished = (e) => ['ENOENT', 'ESRCH'].includes(/** @type {{ code?: string }} */ (e)?.code ?? '');
+
 /**
- * Every process `/proc` lists, read as data. A process gone between the listing and the read is passed over; a field
- * that cannot be read otherwise is `null`, which the evidence counts against the tree. `root` is `/proc` but in the tests.
+ * @typedef {{ entries: ProcEntry[], unreadable: { pid: number | null, reason: string }[] }} ProcReading
+ */
+
+/**
+ * Every process `/proc` lists, read as data. Only a process gone between the listing and the read is passed over. A
+ * stat that cannot be read or parsed for any other reason leaves that process's parent unknown, so whether it belongs
+ * to the launch is unknown: it is listed in `unreadable`, which fails the evidence, and so does a `/proc` that cannot be
+ * listed. Another field that cannot be read is `null`, which the evidence counts against a process of the tree.
+ * `root` is `/proc` but in the tests.
  * @param {string} [root]
- * @returns {ProcEntry[]}
+ * @returns {ProcReading}
  */
 export function readProcEntries(root = '/proc') {
-  /** @type {ProcEntry[]} */
-  const entries = [];
-  for (const name of readdirSync(root).filter((n) => /^\d+$/.test(n))) {
+  /** @type {ProcReading} */
+  const reading = { entries: [], unreadable: [] };
+  let names;
+  try {
+    names = readdirSync(root).filter((n) => /^\d+$/.test(n));
+  } catch (e) {
+    reading.unreadable.push({ pid: null, reason: `${root} cannot be listed: ${/** @type {Error} */ (e).message}` });
+    return reading;
+  }
+  for (const name of names) {
     const dir = join(root, name);
+    let text;
+    try {
+      text = readFileSync(join(dir, 'stat'), 'utf8');
+    } catch (e) {
+      if (!vanished(e)) reading.unreadable.push({ pid: Number(name), reason: `its stat cannot be read: ${/** @type {Error} */ (e).message}` });
+      continue;
+    }
     let stat;
-    try { stat = parseStat(readFileSync(join(dir, 'stat'), 'utf8')); } catch { continue; }
+    try {
+      stat = parseStat(text);
+    } catch (e) {
+      reading.unreadable.push({ pid: Number(name), reason: /** @type {Error} */ (e).message });
+      continue;
+    }
+    if (stat.pid !== Number(name)) {
+      reading.unreadable.push({ pid: Number(name), reason: `its stat names pid ${stat.pid}` });
+      continue;
+    }
     const attempt = (/** @type {() => any} */ read) => { try { return read(); } catch { return null; } };
-    entries.push({
+    reading.entries.push({
       pid: stat.pid,
       ppid: stat.ppid,
       argv: attempt(() => parseCmdline(readFileSync(join(dir, 'cmdline')))),
@@ -88,7 +121,7 @@ export function readProcEntries(root = '/proc') {
       pidNs: attempt(() => readlinkSync(join(dir, 'ns', 'pid'))),
     });
   }
-  return entries;
+  return reading;
 }
 
 /** `root` and every process descending from it by parent pid. @param {readonly ProcEntry[]} entries @param {number} root */
@@ -112,13 +145,14 @@ const typeOf = (/** @type {string[]} */ argv) => argv.find((a) => a.startsWith('
 const summary = (/** @type {ProcEntry} */ e) => ({ pid: e.pid, type: e.argv === null ? null : typeOf(e.argv), ...(e.status ?? {}), pidNs: e.pidNs });
 
 /**
- * The renderer-sandbox evidence of the tree a launch started at `root`.
- * @param {readonly ProcEntry[]} entries
+ * The renderer-sandbox evidence of the tree a launch started at `root`. A process whose stat could not be read leaves
+ * the tree's extent unknown and fails it, whatever the rest shows.
+ * @param {{ entries: readonly ProcEntry[], unreadable?: readonly { pid: number | null, reason: string }[] }} reading
  * @param {number | null} root the spawned process's pid, or null when it was never known
  */
-export function rendererSandboxEvidence(entries, root) {
+export function rendererSandboxEvidence({ entries, unreadable = [] }, root) {
   /** @type {string[]} */
-  const problems = [];
+  const problems = unreadable.map((u) => `${u.pid === null ? '/proc' : `process ${u.pid}`}: ${u.reason}; whether it belongs to the launch is unknown`);
   const tree = root === null ? [] : launchedTree(entries, root);
   const result = (/** @type {object} */ extra) => ({ held: problems.length === 0, problems, root, processes: tree.length, ...extra, limits: LIMITS });
   if (tree.length === 0) {

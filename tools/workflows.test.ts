@@ -246,7 +246,7 @@ function eventFindings(wf: Workflow): string[] {
 }
 
 /** The runner labels GitHub hosts. A public repository's pull request never reaches a self-hosted machine. */
-const GITHUB_HOSTED = ['ubuntu-24.04', 'ubuntu-latest', 'windows-latest', 'windows-2025'];
+const GITHUB_HOSTED = ['ubuntu-22.04', 'ubuntu-24.04', 'ubuntu-latest', 'windows-latest', 'windows-2025'];
 const IDENTITY_STEP = 'node tools/proof-run/ci.mjs identity';
 /** What the pull request's proof job must hold. */
 function proofJobFindings(wf: Workflow): string[] {
@@ -272,8 +272,7 @@ function proofJobFindings(wf: Workflow): string[] {
   const preflight = at((s) => /apps\/desktop\/scripts\/preflight\.mjs \$IDS$/.test(s.run?.trim() ?? ''));
   const proofs = at((s) => /node tools\/proof-run\/run\.mjs --no-build \$IDS$/.test(s.run?.trim() ?? ''));
   const runtime = at((s) => s.run?.includes('node node_modules/electron/install.js') === true);
-  const sandbox = at((s) => s.run?.includes('ln -sf /opt/google/chrome/chrome-sandbox node_modules/electron/dist/chrome-sandbox') === true);
-  if (runtime < 0 || sandbox < runtime || sandbox >= preflight || /--no-sandbox|sudo |chmod /.test(said)) findings.push('Electron needs the runner’s installed Chrome sandbox before preflight');
+  if (runtime < 0 || runtime >= preflight || /--no-sandbox|sudo |chmod |chrome-sandbox/.test(said)) findings.push('Electron must run with its normal sandbox, without privileged setup');
   const order = [checkout, identity, plan, build, preflight, proofs];
   if (order.some((i) => i < 0) || order.some((i, n) => n > 0 && i <= (order[n - 1] ?? -1))) findings.push(`its steps are not checkout, identity, plan, build, preflight, proofs in that order: ${order.join(', ')}`);
   for (const i of [build, preflight, proofs]) {
@@ -680,7 +679,7 @@ describe('ci.yml — the pull request\'s proof job (the owner, 2026-12-15; P05, 
     expect(variant((steps) => { results(steps).if = 'steps.plan.outputs.ids != \'\''; })).toEqual(['the results are not held to the planned ids after the run, red or green']);
     expect(variant((steps) => { upload(steps).with!['if-no-files-found'] = 'warn'; })).toEqual(['the proof evidence may be missing where a proof was planned']);
     expect(variant((steps) => { delete upload(steps).with!['include-hidden-files']; })).toEqual(['upload-artifact ignores the hidden .proof directory']);
-    expect(variant((steps) => { steps.find((s) => s.run?.includes('node node_modules/electron/install.js'))!.run = 'node node_modules/electron/install.js'; })).toContain('Electron needs the runner’s installed Chrome sandbox before preflight');
+    expect(variant((steps) => { steps.find((s) => s.run?.includes('node node_modules/electron/install.js'))!.run += ' --no-sandbox'; })).toContain('Electron must run with its normal sandbox, without privileged setup');
   });
 });
 

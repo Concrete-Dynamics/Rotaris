@@ -218,7 +218,9 @@ jobs:
   proofs:
     name: proofs (affected suites, linux-x86_64)
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    # Electron's unprivileged namespace sandbox works here without changing host policy or
+    # elevating a binary from the PR. Migrate before the March 2027 brownouts (actions/runner-images#14254).
+    runs-on: ubuntu-22.04
     # One proof at a time on the runner's four cores (`defaultJobs`); every launch inside is bounded by its own harness.
     timeout-minutes: 180
     steps:
@@ -258,13 +260,7 @@ jobs:
 
       - name: Electron runtime
         if: steps.plan.outputs.ids != ''
-        # Electron's unpacked helper is not set up for Ubuntu 24.04. Use Chrome's system-installed
-        # sandbox on the hosted image instead of changing permissions or disabling sandboxing.
-        run: |
-          node node_modules/electron/install.js
-          test -x /opt/google/chrome/chrome-sandbox
-          test -u /opt/google/chrome/chrome-sandbox
-          ln -sf /opt/google/chrome/chrome-sandbox node_modules/electron/dist/chrome-sandbox
+        run: node node_modules/electron/install.js
 
       - name: Code-intelligence runtime (linux-x64)
         if: steps.plan.outputs.bundle == 'true'

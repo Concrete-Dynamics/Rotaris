@@ -29,11 +29,14 @@ collected by `vitest.config.ts` — `*.test.ts` only, so a `.tsx` suffix collect
   its green licenses nothing a green `pnpm check` does. Never report green from a piped command (`cmd | tail` reports
   tail's status, and that has produced a false green here): redirect to a file and read the status.
 - **A proof script is evidence, not a test of the harness.** It launches the *built* app against a scratch profile; a red
-  is a product defect until the harness is shown wrong. Run every suite a change touches: a moved seam breaks a neighbour.
-- **A first execution reports back into the record that decided it**, in place, even when it found nothing, and appends
-  a row to `docs/architecture/first-executions.md`.
+  is a product defect until the harness is shown wrong. Every suite a change touches is owed, since a moved seam breaks a
+  neighbour: CI's `proofs (affected suites, linux-x86_64)` runs the plan's suites on the pull request's test merge, and
+  a local run (`--smoke`, a scenario, `--plan`) is diagnosis, never that evidence (`docs/clean-room/agent-workflow.md`).
+- **A first execution that found a defect or disproved a reason reports back into the record that decided it**, in
+  place, the old reason kept beside the new, and appends a row to `docs/architecture/first-executions.md`; since
+  2026-12-15 one that found nothing needs neither.
 - `pnpm live-run` spends the owner's money. It is never automatic; an agent asks first.
-- **A landing that cites a requirement for the first time lowers the baseline** in the same commit:
+- **A change that cites a requirement for the first time lowers the baseline** in the same commit:
   `pnpm req-coverage --write-baseline` rewrites `tools/requirement-coverage/baseline.json`, which `pnpm lint` holds.
 
 The index of which proof covers what is `docs/proofs/README.md`, rendered from `tools/proof-registry/registry.mjs`

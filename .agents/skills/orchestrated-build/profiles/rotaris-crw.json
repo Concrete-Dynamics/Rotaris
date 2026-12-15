@@ -13,6 +13,9 @@
     "gate": "pnpm check",
     "quickGate": "pnpm symbols && pnpm typecheck && pnpm lint",
     "tests": "pnpm vitest run <paths>",
+    "plan": "pnpm verify:plan --strict --base=origin/main",
+    "prChecks": ["gate (pnpm check)", "proofs (affected suites, linux-x86_64)"],
+    "prEvidence": "tools/worktree/pr.mjs",
     "build": "pnpm symbols && pnpm build",
     "afterMerge": "pnpm install --prefer-offline (only if pnpm-lock.yaml changed) && pnpm symbols",
     "defectsDir": "docs/defects/",
@@ -21,7 +24,7 @@
     "maxFixRounds": 3,
     "repairPool": 3,
     "proofs": {
-      "list": "ls apps/desktop/scripts/*-proof.mjs | sort",
+      "list": "node -e \"import('./tools/proof-registry/registry.mjs').then((r) => console.log(r.PROOFS.filter((p) => p.id.endsWith('-proof') && r.MANUAL_ONLY.includes(p.id) === false).map((p) => p.id).join('\\n')))\"",
       "run": "timeout 1500 xvfb-run -a -s \"-screen 0 1600x1000x24\" node apps/desktop/scripts/<name>.mjs --skip-build (drop --skip-build only where the script's header says it takes none; docs/proofs/README.md says what each needs)"
     },
     "live": {

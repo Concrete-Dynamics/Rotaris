@@ -112,6 +112,42 @@ export function revParse(cwd, ref) {
   return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
 }
 
+/** A configuration value as written — never `insteadOf`-rewritten — or null when unset. @param {string} cwd @param {string} key */
+export function configValue(cwd, key) {
+  const r = git(['config', '--get', key], { cwd });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+
+/**
+ * One ref as `origin` holds it now — a read of the remote that writes nothing here. `ok: false` when origin did not
+ * answer; `sha: null` when it answered without the ref.
+ * @param {string} cwd @param {string} ref a full ref name
+ * @returns {{ ok: boolean, sha: string | null }}
+ */
+export function lsRemote(cwd, ref) {
+  const r = git(['ls-remote', '--refs', 'origin', ref], { cwd });
+  if (r.status !== 0) return { ok: false, sha: null };
+  const line = r.stdout.split('\n').find((entry) => entry.endsWith(`\t${ref}`));
+  return { ok: true, sha: line === undefined ? null : line.slice(0, line.indexOf('\t')) };
+}
+
+/** @param {string} cwd @param {string} sha */
+export function hasCommit(cwd, sha) {
+  return git(['cat-file', '-e', `${sha}^{commit}`], { cwd }).status === 0;
+}
+
+/** A commit's parents in order, or null when the commit is not here. @param {string} cwd @param {string} rev */
+export function commitParents(cwd, rev) {
+  const r = git(['rev-list', '--parents', '-n', '1', rev, '--'], { cwd });
+  if (r.status !== 0 || r.stdout.trim() === '') return null;
+  return r.stdout.trim().split(/\s+/).slice(1);
+}
+
+/** @param {string} cwd @param {string} rev */
+export function treeOf(cwd, rev) {
+  return revParse(cwd, `${rev}^{tree}`);
+}
+
 /** A branch name as a directory component: every run of anything else becomes `-`. @param {string} name */
 export function slugFor(name) {
   return (

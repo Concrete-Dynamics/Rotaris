@@ -7,13 +7,17 @@ Part 4 of 4 of [the component view](../01-component-view.md), which indexes ever
 `tools/worktree/` is a **process tool** with no `package.json`. `new.mjs` and `land.mjs` wrap the two halves of
 `docs/clean-room/agent-workflow.md`: a branch in a fresh worktree beside the primary checkout, cut from
 `origin/main` (fetch, `git worktree add -b`, `pnpm install --prefer-offline`, electron's `install.js` and
-`pnpm preflight`), and the landing sequence — fetch, `git rebase origin/main` (a conflict aborts the rebase and
-hands back; the tool never resolves one), `tools/verify-plan` against `origin/main` (its `review` list
-demands `--reviewed`; extra suites are additive), a fresh **verification worktree** at the rebased head, `pnpm check` then
-the named proof suites on that exact head (through `tools/proof-run`'s `pnpm proofs:run` since 2026-11-20: one build,
-all affected suites mandatory). A second fetch detects a moving base; a changed branch or dirty tree blocks
+`pnpm preflight`), and the local verification before a pull request — fetch, `git rebase origin/main` (a conflict
+aborts the rebase and hands back; the tool never resolves one), a fresh **verification worktree** at the rebased head
+and `pnpm check` on that exact head. Since 2026-12-15 it runs no proof suite: the suites `tools/verify-plan` names are
+the pull request's remote check, CI's `proofs (affected suites, linux-x86_64)` on the test merge beside
+`gate (pnpm check)`. A second fetch detects a moving base; a changed branch or dirty tree blocks
 the handoff. Only the clean verification tree is removed on success unless `--keep` is set. The working
 branch stays local for review and publication through a PR. No push or merge occurs in this command.
+With `--pr <n>`, `pr.mjs` reads the published pull request through `gh api --method GET` alone: its head, base and
+test merge (parents B and the head, tree T), and that merge's CI run with both jobs once and green, plus a manual
+dispatch's `package (linux-x86_64, development)` when the plan names `linux-acceptance-proof`. The owner integrates by
+rebase ([the workflow](../../../clean-room/agent-workflow.md#rebase-onto-main-and-persevere)).
 `orchestrated-build` applies the same boundary per bundle. The reviewer journals the verified SHA.
 On resume the renderer checks the merged PR's head and target, linear integration on fetched main and
 tree equality. A local handoff alone does not unlock dependent bundles or acceptance.

@@ -22,8 +22,8 @@ docs/clean-room/agent-workflow.md ("Work on a temporary branch in a temporary wo
 
 <dir> defaults to <primary>-wt-<branch as a slug> beside the primary checkout; --dir places it
 elsewhere and it must not exist yet. The branch is refused when it already exists, when it is
-\`main\`, or when the directory is taken. Without an \`origin\` remote the command refuses: the landing
-sequence pushes there.
+\`main\`, or when the directory is taken. Without an \`origin\` remote the command refuses: the base is
+read there and the branch's pull request is opened there.
 
 Exit codes: 0 created · 1 refused, or a step failed (the worktree stays, named) · 2 usage
 `;
@@ -98,7 +98,7 @@ export function runNew({ argv, cwd = process.cwd(), deps = defaultDeps({ via: 'w
     return 1;
   }
   if (!git.hasOrigin(root)) {
-    deps.error('worktree:new: this needs an `origin` remote — the landing sequence pushes to it');
+    deps.error('worktree:new: this needs an `origin` remote — the base is read there and the pull request opened there');
     return 1;
   }
   if (!git.validBranchName(root, branch)) {

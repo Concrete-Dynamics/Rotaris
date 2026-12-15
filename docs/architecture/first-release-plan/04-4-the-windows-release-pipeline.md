@@ -96,7 +96,9 @@ script: `pnpm symbols`; `pnpm typecheck` and `pnpm lint` side by side (`pnpm dev
 Vitest's whole suite once with the coverage measured in that run, so the suite no longer runs twice. `pnpm check` itself is
 unchanged and is still what a commit needs; `pnpm lint` runs its `lint:records`, `lint:ui` and `lint:eslint` groups side by
 side, and `pnpm check:fast` is the quick, incremental look before it, never a replacement. The audits, the summaries, the
-coverage artifact and the package jobs stand as above.*
+coverage artifact and the package jobs stand as above. A pull request's run also holds
+`proofs (affected suites, linux-x86_64)`: the suites `pnpm verify:plan` names for its test merge, run there rather than on
+a developer's machine, and read with the gate by `pnpm worktree:land --pr <n>` ([the workflow](../../clean-room/agent-workflow.md#rebase-onto-main-and-persevere)).*
 
 **4.2 The tag workflow.** `.github/workflows/release.yml` does not exist yet. It is triggered only by tags
 matching REQ-STARTUP-027's grammar. Channel classification follows REQ-STARTUP-029. The stages, each failing

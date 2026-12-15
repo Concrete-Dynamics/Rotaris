@@ -14,7 +14,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 
@@ -86,22 +86,90 @@ const STUBBORN = 'This bundle already spent a full repair budget and these findi
 /** A landing on main: a review (or, in journals before 2026-10-07, a merge agent) that pushed its bundle. */
 const LANDED = (e) => (e.stage === 'review' || e.stage === 'merge') && e.result && !('verifiedHead' in e.result) && e.result.merged && e.result.pushed
 
-// Only the renderer confirms integration. GitHub rebase merges rewrite commit IDs,
-// so compare the PR head with the receipt and the integrated tree with the tested tree.
-function confirmPRs(state, repo, main, run = (file, args) => execFileSync(file, args, { cwd: repo, encoding: 'utf8', timeout: 60_000 }).trim()) {
+/**
+ * The pull request's checks on its head as `gh` rolls them up (`statusCheckRollup`): each of the profile's `prChecks`
+ * completed green at least once, and nothing red, neutral or pending beside them; a skip passes (a package job on a pull
+ * request, a dispatch's proofs job), a missing rollup does not. Since 2026-12-15 the suites a change owes run there, not
+ * on the builder's host, so a merge without them confirms nothing.
+ */
+export function remoteCheckProblems(rollup, required) {
+  if (!Array.isArray(rollup)) return ['no check rollup was read']
+  const problems = []
+  for (const name of required) if (!rollup.some((c) => c && c.name === name && c.status === 'COMPLETED' && c.conclusion === 'SUCCESS')) problems.push(name + ' never concluded green')
+  for (const c of rollup) {
+    if (!c) continue
+    if (c.__typename === 'StatusContext' || (c.name === undefined && c.context !== undefined)) { if (c.state !== 'SUCCESS') problems.push('status ' + c.context + ' is ' + c.state); continue }
+    if (c.status !== 'COMPLETED') problems.push(c.name + ' is ' + c.status)
+    else if (!['SUCCESS', 'SKIPPED'].includes(c.conclusion)) problems.push(c.name + ' concluded ' + c.conclusion)
+  }
+  return problems
+}
+
+/**
+ * The trees of `count` linear commits ending at `tip`, their base's first: each walked along the first parent must have
+ * exactly one parent. Null when the walk meets a merge, a root or too few commits.
+ */
+function linearTrees(run, tip, count) {
+  const lines = count === 0 ? [] : run('git', ['rev-list', '--first-parent', '--parents', '-n', String(count), tip]).split('\n').map((l) => l.trim().split(/\s+/)).filter((l) => l[0])
+  if (lines.length !== count || lines.some((l) => l.length !== 2)) return null
+  const commits = [count === 0 ? tip : lines[count - 1][1], ...lines.map((l) => l[0]).reverse()]
+  return { base: commits[0], trees: commits.map((c) => run('git', ['rev-parse', c + '^{tree}'])) }
+}
+
+/**
+ * The profile's `prEvidence` module (the repository's own reader of a pull request's GitHub evidence), loaded once a
+ * receipt owes any proof: the id of the proof a manual dispatch carries, its step, and that dispatch's evidence at a head.
+ */
+export async function loadPrEvidence(file, run) {
+  if (!fs.existsSync(file)) throw new UsageError('the profile\'s prEvidence module ' + file + ' is missing: the dispatch evidence cannot be read, so nothing that owes it is confirmed')
+  const m = await import(pathToFileURL(file).href)
+  const gh = (args) => { try { return { status: 0, stdout: run('gh', args), stderr: '' } } catch (e) { return { status: 1, stdout: '', stderr: String(e?.stderr || e?.message || e) } } }
+  return {
+    proof: m.DISPATCH_PROOF, step: m.ACCEPTANCE_STEP,
+    evidence(at) {
+      const repo = m.githubRepoOf(run('git', ['config', '--get', 'remote.origin.url']))
+      if (!repo) return { problems: ['origin names no GitHub repository'], run: null }
+      return m.dispatchEvidence(m.ghReader(gh), { repo, ...at })
+    },
+  }
+}
+
+/**
+ * Only the renderer confirms integration, and only what the receipt and GitHub both show: a merged PR of this repository
+ * at the verified head, its `prChecks` green; when the receipt owes the dispatched proof (an AppImage's acceptance), a
+ * green manual dispatch at that head, whose report stays the owner's to judge; and a linear rebase of the reviewed
+ * commits on fetched main — GitHub's rebase rewrites their ids, so the sequence of trees (base included) is compared, which
+ * no squash or merge commit of a multi-commit branch matches. A receipt without `owedProofs` confirms nothing.
+ */
+export async function confirmPRs(state, { repo, main, prChecks, prEvidence }, run = (file, args) => execFileSync(file, args, { cwd: repo, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] }).trim(), loadDispatch = () => loadPrEvidence(prEvidence, run)) {
   const pending = Object.values(state.seed).filter((s) => s.status === 'awaiting-pr')
   if (!pending.length) return
   run('git', ['fetch', 'origin', main])
+  let dispatch = null
   for (const item of pending) {
-    const { branch, verifiedHead } = item
-    const prs = JSON.parse(run('gh', ['pr', 'list', '--state', 'merged', '--base', main, '--head', branch, '--json', 'number,state,baseRefName,headRefName,headRefOid,isCrossRepository,mergeCommit']))
+    const { branch, verifiedHead, owedProofs } = item
+    if (!Array.isArray(owedProofs) || owedProofs.some((id) => typeof id !== 'string' || !/^[a-z0-9-]+-proof$/.test(id))) {
+      throw new UsageError(`${item.key}: the review receipt names no owed proofs (owedProofs), so what the PR owed cannot be checked; a fresh review of ${verifiedHead} records them — stop for reconciliation`)
+    }
+    const prs = JSON.parse(run('gh', ['pr', 'list', '--state', 'merged', '--base', main, '--head', branch, '--json', 'number,state,baseRefName,headRefName,headRefOid,isCrossRepository,mergeCommit,statusCheckRollup']))
     const pr = prs.find((p) => p.state === 'MERGED' && p.isCrossRepository === false && p.baseRefName === main && p.headRefName === branch && p.headRefOid === verifiedHead)
     const sha = pr?.mergeCommit?.oid
     if (!/^[a-f0-9]{40}$/.test(sha)) throw new UsageError(`${item.key}: awaiting a merged PR for ${branch} at ${verifiedHead}; do not rebuild or publish automatically`)
+    const remote = remoteCheckProblems(pr.statusCheckRollup, prChecks)
+    if (remote.length) throw new UsageError(`${item.key}: PR #${pr.number}'s remote checks on ${verifiedHead} are not all green (${remote.join('; ')}); stop for reconciliation`)
+    if (owedProofs.length) dispatch ??= await loadDispatch()
+    if (dispatch && owedProofs.includes(dispatch.proof)) {
+      const got = dispatch.evidence({ branch, head: verifiedHead })
+      if (got.problems.length || !got.run) throw new UsageError(`${item.key}: ${dispatch.proof} is owed and no green manual dispatch at ${verifiedHead} shows it (${got.problems.join('; ') || 'no run'}); a person dispatches it and judges its report — stop for reconciliation`)
+      item.dispatch = { proof: dispatch.proof, step: dispatch.step, url: got.run.html_url }
+    }
     run('git', ['merge-base', '--is-ancestor', sha, `origin/${main}`])
-    if (run('git', ['rev-list', '--parents', '-1', sha]).split(' ').length !== 2 ||
-        run('git', ['rev-parse', `${sha}^{tree}`]) !== run('git', ['rev-parse', `${verifiedHead}^{tree}`])) {
-      throw new UsageError(`${item.key}: PR #${pr.number} is not a linear integration of the verified tree; stop for reconciliation`)
+    const base = run('git', ['merge-base', verifiedHead, `origin/${main}`])
+    const count = Number(run('git', ['rev-list', '--count', `${base}..${verifiedHead}`]))
+    const reviewed = linearTrees(run, verifiedHead, count)
+    const integrated = linearTrees(run, sha, count)
+    if (!reviewed || !integrated || reviewed.base !== base || (count === 0 && sha !== verifiedHead) || reviewed.trees.join() !== integrated.trees.join()) {
+      throw new UsageError(`${item.key}: PR #${pr.number} is not a linear integration of the ${count} reviewed commit(s) and their trees (a squash or a merge commit is not); stop for reconciliation`)
     }
     Object.assign(item, { status: 'merged', mainCommit: sha, pr: pr.number })
   }
@@ -158,7 +226,7 @@ export function deriveState(events, { mainBranch = 'main', maxFixRounds = DEFAUL
     if (last.stage === 'review' && last.result?.pass && last.result.blocking?.length === 0 &&
         /^[a-f0-9]{40}$/.test(last.result.verifiedHead) && report?.branch) {
       seed[key] = { key, status: 'awaiting-pr', branch: report.branch, verifiedHead: last.result.verifiedHead,
-        evidence: last.result.checkOnMain, notesMoved: report.notesMoved, notesRecorded: report.notesRecorded, questionsRaised: report.questionsRaised, repaired }
+        evidence: last.result.checkOnMain, owedProofs: last.result.owedProofs, manualItems: last.result.manualItems, notesMoved: report.notesMoved, notesRecorded: report.notesRecorded, questionsRaised: report.questionsRaised, repaired }
       continue
     }
     const failedAt = done.filter((e) => findingsOf(e, mainBranch)).pop()
@@ -281,8 +349,11 @@ export function resolveProfile(profile, plan, repo) {
   const sub = (v) => (typeof v === 'string' ? v.replaceAll('{repo}', repo).replaceAll('{id}', plan.id || 'noid').replaceAll('{node24}', node24Prefix()).replaceAll('{node}', node24Bin())
     : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v)
   const run = Object.fromEntries(Object.entries(profile.run).map(([k, v]) => [k, sub(v)]))
-  // The builder runs `quickGate` and `tests`; the reviewer runs `gate` on the head it lands.
-  for (const k of ['gate', 'quickGate', 'tests']) if (!run[k]) throw new UsageError('the profile names no `' + k + '` command (profiles/<repo>.json, run.' + k + ')')
+  // The builder runs `quickGate` and `tests`; the reviewer runs `gate` on the head it lands and `plan` for the suites
+  // the pull request's checks (`prChecks`, which render --runs requires green) owe.
+  for (const k of ['gate', 'quickGate', 'tests', 'plan']) if (!run[k]) throw new UsageError('the profile names no `' + k + '` command (profiles/<repo>.json, run.' + k + ')')
+  if (!Array.isArray(run.prChecks) || run.prChecks.length === 0 || run.prChecks.some((x) => typeof x !== 'string' || !x)) throw new UsageError('the profile names no `prChecks`, the pull request\'s required checks (profiles/<repo>.json, run.prChecks)')
+  if (typeof run.prEvidence !== 'string' || !run.prEvidence) throw new UsageError('the profile names no `prEvidence`, the module that reads a dispatch\'s evidence (profiles/<repo>.json, run.prEvidence)')
   if (!plan.trailers) throw new UsageError('the plan names no commit trailers (copy them from this session\'s attribution instructions)')
   run.trailers = plan.trailers
   if (plan.extraPushTargets?.length) throw new UsageError('remove extraPushTargets: workflows stop at local PR review')
@@ -409,7 +480,7 @@ export async function dryRun(script, { failReview = {}, landRefuse = {}, pending
       const reviewed = { blocking: [], repaired: [], evidence: 'e', optional: ['opt'], verifiedHead: '' }
       if (n <= (failReview[key] || 0)) return { ...reviewed, pass: false, blocking: [{ title: 'stub finding ' + n, detail: 'd' }], repaired: [{ finding: 'stub repair ' + n, commit: 'r' + n }], checkOnMain: 'not run: a blocking finding remains' }
       if (n <= (failReview[key] || 0) + (landRefuse[key] || 0)) return { ...reviewed, pass: false, checkOnMain: 'red', problem: 'rebased gate red' }
-      return { ...reviewed, pass: true, verifiedHead: 'a'.repeat(40), checkOnMain: 'green', ...(n === 1 ? firstReview[key] : {}) }
+      return { ...reviewed, pass: true, verifiedHead: 'a'.repeat(40), checkOnMain: 'green', owedProofs: ['git-proof'], manualItems: [], ...(n === 1 ? firstReview[key] : {}) }
     }
     if (rest.startsWith('sweep')) return { head: 'h', gate: 'green', results: [{ proof: 'p', status: 'pass', summary: '', evidence: '' }] }
     if (rest.startsWith('live')) {
@@ -463,7 +534,20 @@ export async function selfTest({ quiet = false } = {}) {
     assert.equal(profile.run.live, undefined, 'no live run renders without the owner\'s quoted authorization')
     assert.equal(liveProfile.run.live.ownerWords, 'run it as much as you want')
     assert.throws(() => resolveProfile(rawProfile, {}, '/srv/repo'), /trailers/, 'a plan without trailers is refused')
-    for (const k of ['quickGate', 'tests']) assert.throws(() => resolveProfile({ ...rawProfile, run: { ...rawProfile.run, [k]: undefined } }, session, '/srv/repo'), new RegExp('no `' + k + '`'), 'a profile without `' + k + '` is refused: the builder runs it')
+    for (const k of ['quickGate', 'tests', 'plan']) assert.throws(() => resolveProfile({ ...rawProfile, run: { ...rawProfile.run, [k]: undefined } }, session, '/srv/repo'), new RegExp('no `' + k + '`'), 'a profile without `' + k + '` is refused: the builder and the reviewer run it')
+    for (const bad of [undefined, [], [''], 'gate']) assert.throws(() => resolveProfile({ ...rawProfile, run: { ...rawProfile.run, prChecks: bad } }, session, '/srv/repo'), /no `prChecks`/, 'a profile without the pull request\'s required checks is refused: render --runs requires them green')
+    assert.match(profile.run.plan, /verify:plan --strict --base=origin\/main/, 'the reviewer\'s plan is strict against origin/main, as the pull request\'s proofs job reads it')
+    assert.deepEqual(profile.run.prChecks, ['gate (pnpm check)', 'proofs (affected suites, linux-x86_64)'], 'the remote checks are the CI gate and the affected proof suites, by their exact job names')
+    assert.throws(() => resolveProfile({ ...rawProfile, run: { ...rawProfile.run, prEvidence: undefined } }, session, '/srv/repo'), /no `prEvidence`/, 'a profile that cannot read a dispatch\'s evidence is refused')
+    // The acceptance sweep lists the proof registry's entries a runner may start, never a glob: `slice-proof` and
+    // `live-run` (the registry's `manual` entries) are never swept on either host.
+    const checkout = path.resolve(SKILL, '..', '..', '..')
+    const registry = await import(pathToFileURL(path.join(checkout, 'tools', 'proof-registry', 'registry.mjs')).href)
+    const listCode = /^node -e "([^"]+)"$/.exec(rawProfile.run.proofs.list)
+    assert.ok(listCode && !rawProfile.run.proofs.list.includes('*'), 'the sweep list is one node command reading the registry, no glob')
+    const swept = execFileSync(process.execPath, ['-e', listCode[1]], { cwd: checkout, encoding: 'utf8' }).trim().split('\n')
+    assert.deepEqual(swept, registry.PROOFS.filter((p) => p.id.endsWith('-proof') && !registry.MANUAL_ONLY.includes(p.id)).map((p) => p.id), 'the sweep lists every non-manual proof of the registry')
+    assert.ok(registry.MANUAL_ONLY.includes('slice-proof') && registry.MANUAL_ONLY.includes('live-run') && !swept.includes('slice-proof') && !swept.includes('live-run') && swept.includes('git-proof'), 'slice-proof and live-run are never swept')
     assert.throws(() => resolveProfile(rawProfile, { ...session, live: { authorized: true, ownerWords: '<the owner\'s authorization, quoted>' } }, '/srv/repo'), /placeholder/, 'a placeholder never authorizes a live run')
     // A host profile (profiles/<repo>-<host>.json) differs from its repository's base (profiles/<repo>.json) by host
     // facts alone: it never narrows the gate, lowers the repair budget or changes the review's model, and runs no less
@@ -474,7 +558,8 @@ export async function selfTest({ quiet = false } = {}) {
       const host = JSON.parse(fs.readFileSync(path.join(SKILL, 'profiles', f), 'utf8')).run
       const base = rawProfile.run
       assert.deepEqual(Object.keys(host).sort(), Object.keys(base).sort(), f + ' names the base profile\'s keys')
-      for (const k of ['gate', 'quickGate', 'tests', 'model', 'mainBranch', 'defectsDir', 'repairedDefectsDir']) assert.equal(host[k], base[k], f + ' keeps the base profile\'s `' + k + '`')
+      for (const k of ['gate', 'quickGate', 'tests', 'plan', 'prEvidence', 'model', 'mainBranch', 'defectsDir', 'repairedDefectsDir']) assert.equal(host[k], base[k], f + ' keeps the base profile\'s `' + k + '`')
+      assert.deepEqual(host.prChecks, base.prChecks, f + ' requires the base profile\'s remote checks')
       assert.ok(host.maxFixRounds >= base.maxFixRounds, f + ' never lowers the repair budget')
       assert.equal(host.proofs.list, base.proofs.list, f + ' sweeps every proof the base sweeps')
       assert.equal(host.autopsy.method, base.autopsy.method, f + ' autopsies as the base does')
@@ -562,16 +647,33 @@ export async function selfTest({ quiet = false } = {}) {
     for (const step of [/1\. [^\n]*the FULL `git diff origin\/main\.\.\.HEAD`/, /2\. Read the requirement, directive and note texts yourself and check every clause/, /3\. [^\n]*revert one hunk, watch the test fail, restore\. Missing or vacuous tests are BLOCKING/, /5\. Record obligations[^\n]*BLOCKING/, /6\. Boundaries[^\n]*BLOCKING/, /7\. Adversarially/, /`ownerBlocked` is judged on its raise and its record/, /Pass \(`pass: true`\) ONLY with zero blocking findings across all tasks/]) assert.match(landing, step, 'the reviewer keeps every step of the verifier\'s checklist: ' + step)
     assert.match(landing, /Part B — Repair in place\n[^\n]*repair at its ROOT[^\n]*in your own commits[^\n]*each with a test beside the unit that fails without the repair[^\n]*list it in `repaired`[\s\S]*you do NOT repair: report it in `blocking` and leave `verifiedHead` empty/, 'the reviewer repairs what it can and hands the rest back unverified')
     assert.match(landing, /Part C — Local PR handoff, only with zero blocking findings remaining\n/)
-    assert.ok(landing.includes('`' + profile.run.gate + '` and all affected suites'), 'the reviewer runs the full gate and all affected suites')
+    // The owner, 2026-12-15 (relayed for David): remote proofs instead of routine local proof runs. The reviewer still runs
+    // the full gate on the exact head; the strict plan's suites are recorded as owed by the pull request's checks.
+    assert.ok(landing.includes('Run `' + profile.run.gate + '` there, then `' + profile.run.plan + '`: return every proof id it names in `owedProofs`, owed remotely by the pull request\'s checks (repository.md, The gate), and launch none of them; a review, an unmapped path, or a non-manual proof a task names that it does not name is a blocking finding.'), 'the reviewer runs the full gate on the exact head and records the strict plan\'s suites as owed remotely')
+    // CI runs only what the strict plan names: a task's extra proof is mapped into the plan, never promised remotely; a manual one stays explicit.
+    assert.match(landing, /4\. [^\n]*Compare every proof the tasks name with the ones it names: a manual one \(repository\.md, The gate\) is an explicit manual item for `manualItems`; any other it does not name is BLOCKING until the plan names it, because CI runs only what the plan names/, 'the reviewer blocks a task proof the plan does not name')
+    for (const label of ['implement:a1', 'fix:a1#1']) assert.match(/^5\. .*$/m.exec(run.prompts[label])[0], /Compare every proof your tasks name with the ones it names: a manual one \(repository\.md, The gate\) is an explicit manual item you report; any other it does not name is missing from the plan, and CI runs only what the plan names, so supply its mapping in this bundle[^\n]*never report it as covered remotely/, label + ' maps a task proof the plan misses and never promises it remotely')
+    for (const k of ['owedProofs', 'manualItems']) assert.ok(run.schemas['review:a1#1'].required.includes(k), 'the receipt carries ' + k)
+    assert.match(landing, /4\. Run `pnpm verify:plan --strict --base=origin\/main`: a review or an unmapped path it reports is BLOCKING/, 'the reviewer holds the plan strictly')
+    assert.match(landing, /A claim you cannot reproduce with a test, a diagnostic or an authorised live scenario, and that no remote suite owes, is BLOCKING/, 'a claim no test shows and no remote suite owes still blocks')
+    assert.match(run.schemas['review:a1#1'].properties.checkOnMain.description, /owes remotely/)
+    for (const label of ['implement:a1', 'review:a1#1', 'fix:a1#1']) {
+      assert.doesNotMatch(run.prompts[label], /all affected suites|every task proof|proofs:run|run the proofs|every proof \(and, if authorised|every proof the tasks name\. Return/, label + ' launches no routine local proof')
+      assert.match(run.prompts[label], /only as an optional, focused diagnostic/, label + ' allows a proof only as an optional, focused diagnostic')
+    }
+    assert.ok(run.prompts['accept:sweep-1#1'].includes(profile.run.proofs.list) && run.prompts['accept:sweep-1#1'].includes(profile.run.proofs.run), 'acceptance keeps its full local proof sweep on merged main')
+    assert.match(run.prompts['implement:accept1-1'], /pin it with a test that fails without the repair, name the proof[^\n]*owed remotely and the next acceptance round runs it again/, 'an acceptance repair is pinned by a test and its proof is owed remotely and re-swept')
     assert.match(landing, /The gate does not run here: it runs once, in Part C, on the exact head you hand back/)
     for (const label of ['implement:a1', 'fix:a1#1']) {
       const rule5 = /^5\. .*$/m.exec(run.prompts[label])[0]
       assert.ok(rule5.includes('`' + profile.run.quickGate + '`') && rule5.includes('`' + profile.run.tests + '`'), label + ' runs the quick checks and the tests beside every unit it changed')
       assert.ok(rule5.includes('The full gate (`' + profile.run.gate + '`) runs once, on the rebased head') && !rule5.includes('`' + profile.run.gate + '` fully green'), label + ' leaves the full gate to the landing')
+      assert.ok(rule5.includes('`' + profile.run.plan + '`: every suite it names is owed REMOTELY'), label + ' reads the strict plan and owes its suites remotely')
     }
     assert.ok(['pass', 'blocking', 'repaired', 'verifiedHead', 'checkOnMain'].every((k) => run.schemas['review:a1#1'].required.includes(k)))
     const waiting = await dryRun(script, { pendingPR: ['b1'] })
     assert.equal(settledStatus(waiting, 'b1'), 'awaiting-pr')
+    assert.deepEqual(waiting.result.bundles.find((b) => b.key === 'b1').owedProofs, ['git-proof'], 'a bundle awaiting its PR reports what the PR owes')
     assert.equal(settledStatus(waiting, 'b2'), 'waiting-for-pr')
     assert.equal(settledStatus(waiting, 'a3'), 'waiting-for-pr')
     assert.equal(waiting.result.status, 'incomplete')
@@ -663,8 +765,8 @@ export async function selfTest({ quiet = false } = {}) {
       fs.writeFileSync(path.join(jroot, id, 'journal.jsonl'), lines.join('\n') + '\n')
     }
     const rep = (k) => ({ worktree: '/wt/' + k, branch: 'st-' + k, commits: ['c'], summary: 's', verified: 'v', notVerified: '', blocked: false })
-    const verifiedHead = 'a'.repeat(40), integrated = 'b'.repeat(40)
-    const receipt = { pass: true, blocking: [], verifiedHead, checkOnMain: 'green', evidence: 'proofs passed' }
+    const verifiedHead = 'a'.repeat(40)
+    const receipt = { pass: true, blocking: [], verifiedHead, checkOnMain: 'green', evidence: 'proofs passed', owedProofs: ['git-proof'], manualItems: ['live-run: the owner'] }
     const blocking = [{ title: 'UNREPAIRED', detail: 'still failing' }]
     for (const invalid of [{ pass: false }, { blocking }, { verifiedHead: 'abc' }, { blocking, merged: true, pushed: true }]) {
       const rejected = await dryRun(solo, { firstReview: { solo: invalid } })
@@ -681,42 +783,82 @@ export async function selfTest({ quiet = false } = {}) {
     const handed = deriveState(readEvents(['wf_handoff'], jroot))
     assert.deepEqual(status(['wf_handoff'], jroot).rows, [['b1', 'awaiting-pr', 'st-b1 ' + verifiedHead]])
     assert.deepEqual(handed.resume, {}, 'waiting for a PR never starts a repair or another reviewer')
-    const mergedPR = { number: 1, state: 'MERGED', isCrossRepository: false, headRefName: 'st-b1', baseRefName: 'main', headRefOid: verifiedHead, mergeCommit: { oid: integrated } }
-    const confirm = (pr, fault) => confirmPRs(handed, tmp, 'main', (file, args) => {
-      if (file === 'gh') {
-        assert.deepEqual(args.slice(0, 8), ['pr', 'list', '--state', 'merged', '--base', 'main', '--head', 'st-b1'])
-        return JSON.stringify([pr])
-      }
-      if (args[0] === 'fetch') {
-        assert.deepEqual(args, ['fetch', 'origin', 'main'])
-        if (fault === 'fetch') throw new Error('fetch failed')
-        return ''
-      }
-      if (args[0] === 'merge-base') {
-        assert.deepEqual(args, ['merge-base', '--is-ancestor', integrated, 'origin/main'])
-        if (fault === 'unreachable') throw new Error('not on main')
-        return ''
-      }
-      if (args[0] === 'rev-list') return integrated + (fault === 'merge' ? ' parent1 parent2' : ' parent')
-      assert.equal(args[0], 'rev-parse')
-      return fault === 'tree' ? args[1] : 'same tree'
-    })
-    for (const mismatch of [{ state: 'OPEN' }, { headRefOid: integrated }, { isCrossRepository: true }, { baseRefName: 'other' }]) {
-      assert.throws(() => confirm({ ...mergedPR, ...mismatch }), /awaiting a merged PR/)
+    assert.deepEqual([handed.seed.b1.owedProofs, handed.seed.b1.manualItems], [['git-proof'], ['live-run: the owner']], 'the receipt\'s obligations travel in the journal')
+
+    // render --runs against a real repository: GitHub answered by a fake `gh`, integration simulated in a bare origin.
+    const gitIn = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    const originDir = path.join(tmp, 'origin.git'), work = path.join(tmp, 'work')
+    gitIn(tmp, 'init', '-q', '--bare', '-b', 'main', originDir)
+    gitIn(tmp, 'clone', '-q', originDir, work)
+    const commitFile = (name, text) => { fs.writeFileSync(path.join(work, name), text); gitIn(work, 'add', name); gitIn(work, 'commit', '-q', '-m', name); return gitIn(work, 'rev-parse', 'HEAD') }
+    commitFile('a.txt', '0\n')
+    const B = commitFile('a.txt', '1\n')
+    gitIn(work, 'push', '-q', 'origin', 'HEAD:main')
+    gitIn(work, 'checkout', '-q', '-b', 'st-b1')
+    const c1 = commitFile('b.txt', 'b\n'), H = commitFile('c.txt', 'c\n')
+    const treeOf = (c) => gitIn(work, 'rev-parse', c + '^{tree}')
+    const commitTree = (tree, ...parents) => gitIn(work, 'commit-tree', tree, ...parents.flatMap((x) => ['-p', x]), '-m', 'integrated')
+    const i1 = commitTree(treeOf(c1), B), rebased = commitTree(treeOf(H), i1) // GitHub's rebase: new ids, the same trees in order
+    const squash = commitTree(treeOf(H), B), mergeCommit = commitTree(treeOf(H), B, H)
+    const resequenced = commitTree(treeOf(H), commitTree(treeOf(B), B)) // two commits, the tip's tree, another sequence
+    const otherTree = commitTree(treeOf(c1), i1)
+    const checkRun = (name, conclusion = 'SUCCESS', status = 'COMPLETED') => ({ __typename: 'CheckRun', name, status, conclusion, workflowName: 'CI' })
+    const greenRollup = [checkRun('gate (pnpm check)'), checkRun('proofs (affected suites, linux-x86_64)'), checkRun('package (windows-x64, development)', 'SKIPPED'), checkRun('proofs (affected suites, linux-x86_64)', 'SKIPPED'), { __typename: 'StatusContext', context: 'ext', state: 'SUCCESS' }]
+    const mergedPR = (oid) => ({ number: 1, state: 'MERGED', isCrossRepository: false, headRefName: 'st-b1', baseRefName: 'main', headRefOid: H, mergeCommit: { oid }, statusCheckRollup: greenRollup })
+    const dispatched = []
+    const greenDispatch = async () => ({ proof: 'linux-acceptance-proof', step: 'the step', evidence: (at) => { dispatched.push(at); return { problems: [], run: { html_url: 'https://dispatch/1' } } } })
+    /** One awaiting bundle at H, main moved to `tip` in the origin, and GitHub's answer `pr`; resolves to the bundle's seed. */
+    const confirm = async (tip, { pr = mergedPR(tip), owed = ['git-proof'], fault = null, loadDispatch = greenDispatch } = {}) => {
+      gitIn(work, 'push', '-q', '--force', 'origin', tip + ':refs/heads/main') // the scratch origin only: integration simulated
+      const state = { seed: { b1: { key: 'b1', status: 'awaiting-pr', branch: 'st-b1', verifiedHead: H, ...(owed === 'absent' ? {} : { owedProofs: owed }) } } }
+      await confirmPRs(state, { repo: work, main: 'main', prChecks: profile.run.prChecks, prEvidence: '/nonexistent' }, (file, args) => {
+        if (file === 'gh') {
+          assert.deepEqual(args.slice(0, 8), ['pr', 'list', '--state', 'merged', '--base', 'main', '--head', 'st-b1'])
+          assert.ok(args[9].split(',').includes('statusCheckRollup'), 'render --runs reads the remote checks with the merged PR')
+          return JSON.stringify([pr])
+        }
+        if (args[0] === 'fetch' && fault === 'fetch') throw new Error('fetch failed')
+        return execFileSync(file, args, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+      }, loadDispatch)
+      return state.seed.b1
     }
-    assert.throws(() => confirm(mergedPR, 'tree'), /not a linear integration/)
-    assert.throws(() => confirm(mergedPR, 'merge'), /not a linear integration/)
-    assert.throws(() => confirm(mergedPR, 'unreachable'), /not on main/)
-    assert.throws(() => confirm(mergedPR, 'fetch'), /fetch failed/)
+    for (const mismatch of [{ state: 'OPEN' }, { headRefOid: rebased }, { isCrossRepository: true }, { baseRefName: 'other' }]) {
+      await assert.rejects(confirm(rebased, { pr: { ...mergedPR(rebased), ...mismatch } }), /awaiting a merged PR/)
+    }
+    // A merged PR whose remote gate or proofs never went green on the verified head confirms nothing.
+    for (const rollup of [undefined, greenRollup.filter((c) => c.name !== 'proofs (affected suites, linux-x86_64)'), [...greenRollup, checkRun('gate (pnpm check)', 'FAILURE')], [...greenRollup, checkRun('CodeQL', 'NEUTRAL')], [...greenRollup, checkRun('late', null, 'IN_PROGRESS')], [...greenRollup, { __typename: 'StatusContext', context: 'ext', state: 'FAILURE' }], greenRollup.map((c) => (c.name === 'gate (pnpm check)' ? { ...c, conclusion: 'SKIPPED' } : c))]) {
+      await assert.rejects(confirm(rebased, { pr: { ...mergedPR(rebased), statusCheckRollup: rollup } }), new RegExp('remote checks on ' + H + ' are not all green'))
+    }
+    assert.deepEqual(remoteCheckProblems(greenRollup, profile.run.prChecks), [], 'a skipped package or a dispatch\'s skipped proofs job beside green required checks passes')
+    // A receipt that never said what the PR owed confirms nothing; a missing evidence reader confirms nothing that owes it.
+    for (const owed of ['absent', null, ['not a proof id']]) await assert.rejects(confirm(rebased, { owed }), /names no owed proofs/)
+    await assert.rejects(confirm(rebased, { loadDispatch: () => loadPrEvidence(path.join(tmp, 'missing.mjs'), () => '') }), /prEvidence module .* is missing/)
+    // The AppImage's acceptance, owed, needs a green dispatch at the verified head; its report stays the owner's.
+    await assert.rejects(confirm(rebased, { owed: ['linux-acceptance-proof'], loadDispatch: async () => ({ proof: 'linux-acceptance-proof', step: 's', evidence: () => ({ problems: ['no manual dispatch of ci.yml'], run: null }) }) }), /linux-acceptance-proof is owed and no green manual dispatch at [0-9a-f]{40} shows it \(no manual dispatch of ci\.yml\); a person dispatches it and judges its report/)
+    const accepted = await confirm(rebased, { owed: ['git-proof', 'linux-acceptance-proof'] })
+    assert.deepEqual([accepted.status, accepted.dispatch.url, dispatched.at(-1)], ['merged', 'https://dispatch/1', { branch: 'st-b1', head: H }], 'a green dispatch at the verified head is read for the owed AppImage acceptance')
+    dispatched.length = 0
+    assert.equal((await confirm(rebased)).dispatch, undefined)
+    assert.deepEqual(dispatched, [], 'no dispatch is read when none is owed')
+    // The repository's own reader, through the profile's module: a dispatch it cannot find is no evidence.
+    const prModule = path.join(checkout, rawProfile.run.prEvidence)
+    const ghAnswer = (answers) => (file, args) => (file === 'git' ? 'https://github.com/Concrete-Dynamics/Rotaris.git' : JSON.stringify(answers(args[3])))
+    const reader = await loadPrEvidence(prModule, ghAnswer(() => ({ total_count: 0, workflow_runs: [] })))
+    assert.equal(reader.proof, 'linux-acceptance-proof', 'the dispatched proof is the evidence module\'s own')
+    assert.match(reader.evidence({ branch: 'st-b1', head: H }).problems.join('\n'), /no manual dispatch/)
+    // Linear rebase only: the reviewed commits' trees, base included, in order — never a squash, a merge or another sequence.
+    for (const tip of [squash, resequenced, otherTree]) await assert.rejects(confirm(tip), /not a linear integration of the 2 reviewed commit\(s\)/)
+    await assert.rejects(confirm(mergeCommit), /not a linear integration/, 'a merge commit bringing in the reviewed head confirms nothing')
+    await assert.rejects(confirm(rebased, { pr: mergedPR(squash) }), /merge-base --is-ancestor/, 'an integration that is not on main confirms nothing')
+    await assert.rejects(confirm(rebased, { fault: 'fetch' }), /fetch failed/)
     const runs = path.join(tmp, 'pending.txt'), pendingPlan = path.join(tmp, 'pending.json')
     fs.writeFileSync(runs, 'wf_handoff\n')
     fs.writeFileSync(pendingPlan, JSON.stringify({ ...plan, ...session }))
     await assert.rejects(main(['render', '--plan', pendingPlan, '--runs', runs, '--journal-root', jroot,
       '--repo', tmp, '--profile', path.join(SKILL, 'profiles', BASE_PROFILE), '--out', path.join(tmp, 'pending.js')],
       () => { throw new Error('render must confirm integration') }), /render must confirm integration/)
-    confirm(mergedPR)
-    assert.equal(handed.seed.b1.mainCommit, integrated)
-    assert.equal(handed.seed.b1.status, 'merged')
+    const landedSeed = await confirm(rebased)
+    assert.deepEqual([landedSeed.status, landedSeed.mainCommit], ['merged', rebased], 'a rebase of the reviewed commits, trees in order, confirms')
     const fail = (t = 't') => ({ pass: false, blocking: [{ title: t, detail: 'd' }], evidence: 'e' })
     const pass = { pass: true, blocking: [], evidence: 'e' }
     const merged = (c) => ({ merged: true, pushed: true, mainCommit: c, checkOnMain: 'g' })
@@ -924,7 +1066,7 @@ async function main(argv = process.argv.slice(2), run) {
       : undefined
     const repo = one(o, 'repo') || gitTop()
     if (!state) checkPlanIdFresh(repo, plan.id)
-    else confirmPRs(state, repo, profile.run.mainBranch, run)
+    else await confirmPRs(state, { repo, main: profile.run.mainBranch, prChecks: profile.run.prChecks, prEvidence: path.resolve(SKILL, '..', '..', '..', profile.run.prEvidence) }, run)
     const args = buildArgs(plan, profile, state)
     for (const k of oldEfforts(plan)) console.log('bundle ' + k + ': `efforts.verify` is read as `efforts.review` and `efforts.merge` is dropped (the review stage replaced both on 2026-10-07)')
     checkSkillDir(args.run.skillDir)
@@ -938,6 +1080,7 @@ async function main(argv = process.argv.slice(2), run) {
     console.log('live runs: ' + (profile.run.live ? 'authorised ("' + profile.run.live.ownerWords + '")' : 'not authorised'))
     if (state) {
       console.log('settled: ' + (Object.entries(state.seed).map(([k, s]) => k + '(' + s.status + ')').join(', ') || 'none'))
+      for (const s of Object.values(state.seed)) if (s.dispatch) console.log(s.key + ': ' + s.dispatch.proof + ' — dispatch ' + s.dispatch.url + ' passed "' + s.dispatch.step + '" at ' + s.verifiedHead + '; its report is the owner\'s to judge, never this tool\'s')
       console.log('resuming: ' + (Object.entries(state.resume).map(([k, r]) => k + '@' + r.stage).join(', ') || 'none'))
       console.log('acceptance replayed: ' + (Object.keys(state.cache).join(', ') || 'none'))
     }

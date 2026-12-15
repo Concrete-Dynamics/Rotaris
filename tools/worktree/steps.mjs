@@ -1,14 +1,17 @@
-// The heavy steps `pnpm worktree:new` and `pnpm worktree:land` take, gathered as seams: the tests run the
-// wrappers end to end against a scratch repository with git real and only these replaced. Each answers
-// `{ ok }` (the plan throws), so the wrappers decide and the seams only run and report.
+// The heavy steps `pnpm worktree:new` and `pnpm worktree:land` take, and the one read `worktree:land --pr` makes of
+// GitHub, gathered as seams: the tests run the wrappers end to end against a scratch repository with git real and
+// only these replaced. Each step answers `{ ok }` (the plan throws), so the wrappers decide and the seams only run
+// and report.
 //
 // Each step also records itself in the development-time store (R-075): the owner asked for "time spent on setup…
-// and repeated rebases", and these are that time wherever a wrapper ran them. The gate and the proof scripts are
-// the exception — they record themselves through `tools/dev-time/` (the wrapped `pnpm check`, the harness
-// libraries a proof imports), so measuring them here would count the same span twice.
-import { existsSync, readFileSync } from 'node:fs';
+// and repeated rebases", and these are that time wherever a wrapper ran them. The gate is the exception — it records
+// itself through `tools/dev-time/` (the wrapped `pnpm check`), so measuring it here would count the same span twice.
+//
+// No seam runs a proof suite: since 2026-12-15 the suites a change owes are its pull request's remote checks
+// (docs/clean-room/agent-workflow.md), and `worktree:land --pr` only reads whether they ran green.
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { VIA_ENV, recordSpan } from '../dev-time/dev-time.mjs';
+import { recordSpan } from '../dev-time/dev-time.mjs';
 import { run, runPnpm } from './exec.mjs';
 import { cleanEnv } from './git.mjs';
 
@@ -37,8 +40,14 @@ export function needsSetup(dir) {
  * @property {(dir: string) => StepResult} setup
  * @property {(dir: string) => StepResult} gate
  * @property {(dir: string, ids: string[]) => StepResult} preflight
- * @property {(dir: string) => { proofs: string[], review: Array<{ path: string, reason: string }> }} plan
- * @property {(dir: string, ids: string[]) => StepResult & { failed?: string }} proofs
+ * @property {(dir: string) => Plan} plan
+ * @property {(args: string[]) => import('./exec.mjs').RunResult} gh
+ */
+
+/**
+ * What `worktree:land` reads of verify:plan's answer: the suites a diff owes, what asks for review, what is unmapped,
+ * and what is never automatic.
+ * @typedef {{ proofs: string[], review: Array<{ path: string, reason: string }>, unknown: string[], manual?: string[] }} Plan
  */
 
 /**
@@ -108,7 +117,9 @@ export function defaultDeps({ via = null } = {}) {
     },
     plan(dir) {
       // verify:plan's own tree, read against the ref the rebase landed on; its git calls get the clean
-      // environment too, so a hook's GIT_DIR cannot point it at another repository.
+      // environment too, so a hook's GIT_DIR cannot point it at another repository. Read as JSON without `--strict`
+      // so a review or an unmapped path comes back named; `worktree:land` holds it strictly, as the pull request's
+      // proofs job does (`tools/proof-run/ci.mjs plan`).
       const r = measured(
         { kind: 'other', label: 'plan', command: 'node tools/verify-plan/plan.mjs --json --base=origin/main', cwd: dir, via },
         () =>
@@ -120,22 +131,10 @@ export function defaultDeps({ via = null } = {}) {
       if (r.status !== 0) throw new Error(`verify:plan exited ${r.status}: ${(r.stderr || r.stdout).trim()}`);
       return JSON.parse(r.stdout);
     },
-    proofs(dir, ids) {
-      // One build, then the suites side by side (`pnpm proofs:run`); every proof runs to its end, so a red names all
-      // of them. Each proof records itself (its harness arms the clock); `VIA_ENV` says a landing asked for it.
-      const env = via === null ? process.env : { ...process.env, [VIA_ENV]: via };
-      const ran = run(process.execPath, [join(dir, 'tools', 'proof-run', 'run.mjs'), ...ids], { cwd: dir, stdio: 'inherit', env });
-      if (ran.status === 0) return { ok: true };
-      if (ran.status === 2) return { ok: false, failed: 'proof preflight or selection' };
-      /** @type {string | undefined} */
-      let failed;
-      try {
-        const { results } = JSON.parse(readFileSync(join(dir, '.proof', 'proofs-run', 'results.json'), 'utf8'));
-        failed = results.filter((/** @type {{ status: number | null, alone?: { status: number | null } }} */ r) => r.status !== 0 && r.alone?.status !== 0).map((/** @type {{ id: string }} */ r) => r.id).join(', ') || undefined;
-      } catch {
-        failed = undefined;
-      }
-      return { ok: false, failed };
+    gh(args) {
+      // Captured, never inherited: the answer is JSON for the reader. `pr.mjs`'s `ghReader` is the only caller, and
+      // it passes nothing but `api --method GET repos/…`.
+      return run('gh', args);
     },
   };
 }

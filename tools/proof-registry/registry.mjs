@@ -35,6 +35,8 @@
  *                  read this one field
  *   smoke          optional: the scenarios of this entry `pnpm proofs:run --smoke` runs as the fast readiness check
  *                  of the built desktop app; the entry's script must read `--only` and name each one
+ *   exclusive      optional: why the entry rewrites the tree it runs in, so `pnpm proofs:run` never runs it beside
+ *                  another proof: it runs last, alone, once (`EXCLUSIVE` below)
  *
  * The planner's grouping of proofs into the suites a path takes whole (`PLAN_GROUPS` below) lives here too, beside the
  * records it groups, so `tools/verify-plan/map.mjs` holds paths and titles only and no proof id is written twice.
@@ -58,6 +60,7 @@ const ALL_HOSTS = Object.freeze([...HOSTS]);
  * @typedef {{
  *   id: string, area: string, summary: string, neighbours: string[], requires: string[],
  *   platforms: readonly string[], platformNotes: string[], flags: string[], manual?: string, smoke?: string[],
+ *   exclusive?: string,
  * }} Proof
  */
 
@@ -654,6 +657,7 @@ export const PROOFS = [
     platforms: ALL_HOSTS,
     platformNotes: [],
     flags: [],
+    exclusive: 'moves the directive register\'s entries aside for its fixtures and regenerates the symbols in the tree',
   },
 
   // --- Whole product -------------------------------------------------------------------------------------------
@@ -737,6 +741,9 @@ export const MANUAL_ONLY = Object.freeze(PROOFS.filter((proof) => proof.manual !
 /** The readiness smoke: each entry with the scenarios of it `pnpm proofs:run --smoke` runs. */
 export const SMOKE = Object.freeze(PROOFS.flatMap((proof) => (proof.smoke === undefined ? [] : [{ id: proof.id, only: proof.smoke }])));
 
+/** The entries that rewrite the tree they run in, by their `exclusive` field: `pnpm proofs:run` runs each last, alone, once. */
+export const EXCLUSIVE = Object.freeze(PROOFS.filter((proof) => proof.exclusive !== undefined).map((proof) => proof.id));
+
 /**
  * The proof suites a path takes whole, by the planner's area id (`tools/verify-plan/map.mjs` names the paths, the titles
  * and the architecture views; this names the proofs). A proof may stand in several groups where it measures a mechanism
@@ -772,5 +779,9 @@ export const PLAN_GROUPS = Object.freeze({
   requirements: ['requirements-proof', 'requirements-runs-proof', 'traceability-proof'],
   record: ['directive-proof'],
   driver: ['driver-proof'],
+  // The planner, this registry, the proof runner and CI's workflow: one real proof planned, built, launched and read by
+  // the path that changed, whole (never a scenario selection). git-proof runs on every host with nothing beyond the
+  // harness, so the pull request's Linux proof job can always run it.
+  tooling: ['git-proof'],
   known: [],
 });

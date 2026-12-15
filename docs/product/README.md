@@ -1,5 +1,10 @@
 # Product directives — the layer that governs over the specification
 
+> **Since 2026-12-15** Rotaris is developed as a product, not reconstructed (the owner; the workflow is
+> [`../clean-room/agent-workflow.md`](../clean-room/agent-workflow.md)). The specification stays the historical
+> foundation, never edited in place, and this page's classification, records and back-pointers still govern a change
+> to what the product does.
+
 `docs/spec/` states behaviour that was **derived**: an isolated agent read a reference, a gateway
 converted its sealed findings into requirements, and every round since has corrected, narrowed or
 minted against that origin. Its authority comes from that derivation, and so does its value as
@@ -240,10 +245,12 @@ to change form for a machine.
   back-pointer in `docs/spec/` to the register's dispositions, and the tests beside the code a change touched do not reach it
   (fin44's builder that minted `PD-SHELL-010` ran only those, and its reviewer found the gap; noted by fin45).
   `pnpm check` runs it with every other test.
-- **First execution still reports back.** A directive is a mechanism decided on paper like any other.
-  The first time one is built, `AGENTS.md`'s standing policy applies: report back into this record,
-  in place, including when it found nothing, and append a row to
-  [`../architecture/first-executions.md`](../architecture/first-executions.md).
+- **A first execution reports its findings.** A directive is a mechanism decided on paper like any other.
+  When building one for the first time finds a defect or disproves its reason, report back into this record, in
+  place, the old reason kept beside the new, and append a row to
+  [`../architecture/first-executions.md`](../architecture/first-executions.md); a disproved requirement follows the
+  table above. Since 2026-12-15 a first build that found nothing owes neither: its tests and proofs suffice
+  (`AGENTS.md`). Until then the report was owed even when it found nothing.
 
 ## First execution, 2026-09-12 — the check refused a directive that displaces nothing
 

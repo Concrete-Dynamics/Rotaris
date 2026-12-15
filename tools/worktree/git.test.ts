@@ -4,11 +4,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import {
   branchExists,
+  commitParents,
+  configValue,
   currentBranch,
   git,
+  hasCommit,
   hasOrigin,
   isAncestor,
   isInside,
+  lsRemote,
   operationInProgress,
   porcelain,
   primaryRoot,
@@ -16,6 +20,7 @@ import {
   revParse,
   samePath,
   slugFor,
+  treeOf,
   validBranchName,
   worktreePaths,
 } from './git.mjs';
@@ -66,6 +71,26 @@ describe('the git reads', () => {
     expect(revParse(repo.primary, 'origin/main')).toBe(repo.sha('main'));
     expect(isAncestor(repo.primary, repo.sha('main'), branchHead)).toBe(true);
     expect(isAncestor(repo.primary, branchHead, repo.sha('main'))).toBe(false);
+  });
+
+  it('reads what a pull request is judged by: remote refs, parents, trees and the configured remote', () => {
+    repo = scratchRepo();
+    const tree = join(repo.base, 'wt');
+    addWorktree(repo, 'tool/x', tree);
+    const head = repo.commit(tree, 'the branch work', { 'b.txt': 'b\n' });
+    const base = repo.sha('main');
+    expect(configValue(tree, 'remote.origin.url')).toBe(repo.origin);
+    expect(configValue(tree, 'remote.nowhere.url')).toBeNull();
+    expect(lsRemote(tree, 'refs/heads/main')).toEqual({ ok: true, sha: base });
+    expect(lsRemote(tree, 'refs/heads/tool/x')).toEqual({ ok: true, sha: null });
+    expect(lsRemote(join(repo.base, 'nowhere'), 'refs/heads/main').ok).toBe(false);
+    expect(commitParents(tree, head)).toEqual([base]);
+    expect(commitParents(tree, 'f'.repeat(40))).toBeNull();
+    expect(treeOf(tree, head)).toBe(gitOk(tree, 'rev-parse', `${head}^{tree}`));
+    expect(hasCommit(tree, head)).toBe(true);
+    expect(hasCommit(tree, 'f'.repeat(40))).toBe(false);
+    // Reads only: no ref, index or file changed.
+    expect(porcelain(tree).trim()).toBe('');
   });
 
   it('names a rebase in progress', () => {

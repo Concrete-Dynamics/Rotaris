@@ -3,6 +3,43 @@
 Every change to this skill, newest first: the date, what prompted it (with evidence), what changed, how it was
 verified. An entry that turns out wrong is corrected by a new entry, never edited away.
 
+## 2026-12-15 — the suites a change owes run in the PR's remote checks, not on the builder's host
+
+**Prompted by** the owner (David), relayed with this change on 2026-12-15: remote proofs instead of routine local proof
+runs, with PR #200's pull-request checks brought into this skill's active, verified local handoff (PR #201); then an
+independent review of that change (four findings: an owed AppImage dispatch unchecked on resume, task proofs the planner
+does not name promised to CI, `slice-proof` in the acceptance sweep's glob, a squash read as a rebase). Until now
+builder rule 5, the reviewer's Part A step 4 and Part C step 2 ran every proof the tasks name and "all affected suites"
+on the rebased head, and the self-test pinned that. **Changed** with the owner's approval:
+- `scripts/workflow.template.js`: builder and reviewer read the profile's new `plan`
+  (`pnpm verify:plan --strict --base=origin/main`); a review or an unmapped path blocks, and so does a non-manual proof a
+  task names that the plan does not name — CI runs only the plan's ids, so its mapping is supplied in the bundle and never
+  promised remotely; a manual one stays explicit. The receipt gains `owedProofs` (the plan's ids) and `manualItems`,
+  both required and journaled into `awaiting-pr`. No proof is launched as a routine step; one may run only as an
+  optional, focused diagnostic. The full gate still runs once, on the exact rebased head, in the reviewer's own tree.
+- `scripts/orchestration.mjs`: `resolveProfile` requires `plan`, `prChecks` and `prEvidence`. `render --runs` refuses a
+  receipt without `owedProofs`; reads the merged PR's `statusCheckRollup` and refuses one whose `prChecks` never went
+  green or with anything red, neutral or pending; where `owedProofs` hold the dispatched proof, requires a green manual
+  dispatch at the verified head through the repository's `tools/worktree/pr.mjs` (`dispatchEvidence`) and prints that
+  its report is the owner's to judge; and compares the reviewed commits' tree sequence, base included, with the
+  single-parent commits on fetched main, so a squash or merge commit of a multi-commit branch no longer confirms.
+- Profiles: `plan`, `prChecks`, `prEvidence`; the acceptance sweep lists the proof registry's non-manual entries
+  (never `slice-proof` or `live-run`) instead of a `*-proof.mjs` glob, on both hosts.
+- SKILL.md, `references/repository.md` (Worktrees and branches; The gate), `references/environment.md` and
+  `references/workflow-tool.md` say the same.
+
+**Unchanged:** independent review, `awaiting-pr` with `verifiedHead`, PR-only rebase integration, the acceptance sweep
+(local), live-run authorization, the repair budget and every other invariant. **Self-test:** the assertion "the
+reviewer runs the full gate and all affected suites" is replaced by one requiring the gate on the exact head and the
+plan's ids returned as `owedProofs`; new assertions pin the strict plan, the task-proof comparison, no routine local proof
+in builder, reviewer and repairer prompts, the receipt's fields, the registry-built sweep list (run against the
+registry), the profile keys, and `render --runs` against a real scratch repository (rebase confirmed; squash, merge
+commit, another tree sequence and an unreachable integration refused; red, neutral or pending checks, a receipt without
+`owedProofs`, an owed dispatch missing or a missing evidence module refused). **Verified:** `orchestration.mjs
+self-test` green under Node 24; reverting the tree-sequence check, the dispatch check, the receipt check, the reviewer's
+task-proof comparison or the registry list each turns it red. **Owed:** the independent skill review ("Improving this
+skill", step 4) of the final diff and `pnpm check`, which this change's session (no subagents, no full gate) did not run.
+
 ## 2026-12-15 — verified local handoff, not a direct push
 
 The owner approved replacing the direct-push rule and its matching self-tests on 2026-12-15.

@@ -129,6 +129,12 @@ export const AREAS = Object.freeze({
     proofs: PLAN_GROUPS.driver,
     views: [],
   },
+  // The verification path itself: a change to it is measured by the very path that changed, end to end.
+  tooling: {
+    title: 'Proof tooling (the planner, the registry, the runner and CI\'s workflow)',
+    proofs: PLAN_GROUPS.tooling,
+    views: ['docs/architecture/views/01-component-view.md'],
+  },
   known: {
     title: 'Known, no proof suite',
     proofs: PLAN_GROUPS.known,
@@ -378,7 +384,8 @@ export const RULES = Object.freeze([
 
   // --- tools / docs / repo meta ---
   { paths: ['tools/symbol-artifact/', 'tools/check-directive-register', 'tools/record-parts.mjs'], areas: ['record'] },
-  { paths: ['tools/verify-plan/'], areas: ['known'] },
+  { paths: ['tools/verify-plan/', 'tools/proof-run/', 'tools/proof-registry/', '.github/workflows/ci.yml'], areas: ['tooling'],
+    notes: ['the planner, the registry, the proof runner or CI\'s workflow changed: the whole git-proof runs as their end-to-end smoke'] },
   { paths: ['tools/'], areas: ['known'] },
   { paths: ['docs/spec/', 'docs/product/directives.md', 'docs/product/directives/'], areas: ['record'] },
   { paths: ['docs/design/'], areas: ['themeLayout'] },
@@ -388,10 +395,12 @@ export const RULES = Object.freeze([
   { paths: ['eslint.config.js'],
     views: ['docs/architecture/views/01-component-view.md'],
     review: 'the allowed-edge matrix is this file verbatim' },
+  // A diff the planner can read against its base passes `manifest-guard.mjs` first: the root's development scripts alone,
+  // or the reviewed better-sqlite3 install policy alone, take the tooling suite; every other change stays this review.
   { paths: ['package.json', 'pnpm-workspace.yaml'],
     views: ['docs/architecture/views/01-component-view.md'],
     review: 'workspace scripts or pins — name the proofs a new script belongs to' },
   { paths: ['.agents/', '.claude/', '.github/'], areas: ['known'] },
-  { paths: ['AGENTS.md', 'CONTEXT-MAP.md', 'pnpm-lock.yaml',
+  { paths: ['AGENTS.md', 'CONTEXT-MAP.md', 'README.md', 'SECURITY.md', 'pnpm-lock.yaml',
     '.gitattributes', '.gitignore', 'tsconfig', 'vitest.config.ts'], areas: ['known'] },
 ]);

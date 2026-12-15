@@ -19,21 +19,81 @@
  *   start and would be a second, silent route to the rules — the shape measured and dropped on 2026-10-27, and not
  *   kept;
  * - every path-scoped rule is named in `AGENTS.md`'s index, for the harnesses that do not load them;
- * - `AGENTS.md` stays under 8 KiB so task manuals stay out of the always-loaded rules;
+ * - `AGENTS.md` stays under 8 KiB in UTF-8 bytes so task manuals stay out of the always-loaded rules (until 2026-12-15
+ *   the bound was the 32 KiB Codex reads), and no second root rules file (`.claude/CLAUDE.md`, `CLAUDE.local.md`,
+ *   `AGENTS.override.md`) stands beside it;
+ * - the protected sources survive every shortening: `AGENTS.md` and each Copilot agent name every one of them, and
+ *   `AGENTS.md` still says the clean-room process ended as the development model on 2026-12-15 while the protection,
+ *   the provenance evidence and the implementation conditions did not;
+ * - the workflow has one copy, `docs/clean-room/agent-workflow.md`: `AGENTS.md` routes a change through a pull request
+ *   the owner integrates by rebase, the local gate before committing, `pnpm worktree:land` without a proof suite, and
+ *   the affected suites as the pull request's remote checks — each named exactly as `.github/workflows/ci.yml` names
+ *   its job — and keeps the orchestrated build's local stop and confirmed resume;
+ * - no active guide (outside a `## History` section and a skill's `CHANGELOG.md`) instructs a direct push to `main`,
+ *   lets an agent merge a pull request, or sends a reader to a clean-room record removed on 2026-10-26;
+ * - every repository path `AGENTS.md` and the workflow name, as a link or as inline code, exists;
  * - `.claude/settings.json` is tracked and wires the agent advisor (`tools/agent-advisor/`, R-126) to the four events
  *   it needs: a call that succeeded, a call that failed, a call about to run (where a stop earned on a failure is
  *   delivered), and a user prompt, which starts the nudge series over.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { checkFile } from './check-record-links.mjs';
 
 const root = join(import.meta.dirname, '..');
 const portable = join(root, '.agents', 'skills');
 const routers = join(root, '.claude', 'skills');
 const rules = join(root, '.claude', 'rules');
 const agentsMd = join(root, 'AGENTS.md');
+const workflowMd = join(root, 'docs', 'clean-room', 'agent-workflow.md');
+const copilotAgents = join(root, '.github', 'agents');
+const ciYml = join(root, '.github', 'workflows', 'ci.yml');
+
+/** The sources `AGENTS.md` protects; each stays named wherever the boundary is stated. */
+const PROTECTED = [
+  'https://github.com/Concrete-Dynamics/Rotaris-legacy',
+  'https://github.com/theUpsider/Rotaris',
+  'e7093dda',
+  'D:\\Development\\Apps\\Rotaris-cleanroom-sealed\\',
+];
+
+/** Prose with its line breaks folded, so a wrapped sentence reads whole. */
+const folded = (file: string): string => readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+
+/** Markdown files under `dir`, recursively. */
+const markdownUnder = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+        d.isDirectory() ? markdownUnder(join(dir, d.name)) : d.name.endsWith('.md') ? [join(dir, d.name)] : [],
+      )
+    : [];
+
+/** The guides an agent acts on: the rules, the workflow, every skill file but its `CHANGELOG.md`, the scoped rules and Copilot's agents. */
+const activeGuides = (): string[] => [
+  agentsMd,
+  workflowMd,
+  ...markdownUnder(portable).filter((f) => !f.endsWith('CHANGELOG.md')),
+  ...markdownUnder(routers),
+  ...markdownUnder(rules),
+  ...markdownUnder(copilotAgents),
+];
+
+/** The text before a file's `## History` section, which may say what was. */
+const beforeHistory = (text: string): string => text.split(/^##\s+History\b/m)[0] ?? text;
+
+/** Each active guide whose text before its history matches `pattern`, as a repository path. */
+const guidesMatching = (pattern: RegExp): string[] =>
+  activeGuides()
+    .filter((file) => pattern.test(beforeHistory(readFileSync(file, 'utf8')).replace(/\s+/g, ' ')))
+    .map((file) => file.slice(root.length + 1));
+
+/** Repository paths written as inline code: a span with a slash, no placeholder, glob or URL, ending in an extension or a slash. */
+const inlinePaths = (text: string): string[] =>
+  [...text.matchAll(/`([^`\n]+)`/g)]
+    .map((m) => m[1] ?? '')
+    .filter((span) => /\/[^/]/.test(span) && !/[<>{}*\s:~|]/.test(span) && !span.startsWith('-') && /(?:\.[A-Za-z]{1,5}|\/)$/.test(span));
 
 const frontmatter = (file: string): { fields: Record<string, string>; body: string } => {
   const text = readFileSync(file, 'utf8');
@@ -88,7 +148,31 @@ describe('the rules have one home', () => {
   });
 
   it('keeps mandatory context under 8 KiB', () => {
-    expect(statSync(agentsMd).size).toBeLessThan(8 * 1024);
+    expect(Buffer.byteLength(readFileSync(agentsMd, 'utf8'), 'utf8')).toBeLessThan(8 * 1024);
+  });
+
+  it.each(['.claude/CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.override.md'])('has no second root rules file: %s', (file) => {
+    expect(existsSync(join(root, file)), `${file} would be read beside or instead of AGENTS.md`).toBe(false);
+  });
+
+  it('keeps every protected source in AGENTS.md, and the instruction for a task that seems to need one', () => {
+    const text = readFileSync(agentsMd, 'utf8');
+    for (const source of PROTECTED) expect(text, `AGENTS.md no longer protects ${source}`).toContain(source);
+    expect(text).toContain('any transcript, scratchpad, or report produced by an agent that read the above');
+    expect(folded(agentsMd)).toContain('If a task seems to require one of those sources, it does not. Raise the gap as an open question');
+  });
+
+  it.each(readdirSync(copilotAgents).filter((f) => f.endsWith('.agent.md')))('%s keeps every protected source and defers to AGENTS.md', (file) => {
+    const text = readFileSync(join(copilotAgents, file), 'utf8');
+    for (const source of PROTECTED) expect(text, `${file} no longer protects ${source}`).toContain(source);
+    expect(text).toContain('AGENTS.md');
+  });
+
+  it('states the product model and that the protection, the provenance and the conditions did not end', () => {
+    // The owner, 2026-12-15: product development, not a reconstruction of the earlier implementation.
+    const text = folded(agentsMd);
+    expect(text).toContain('Since 2026-12-15 (the owner) Rotaris is developed as a product');
+    expect(text).toContain('Source protection, provenance evidence, history and the implementation conditions did not end.');
   });
 
   it('indexes every path-scoped rule in AGENTS.md', () => {
@@ -105,6 +189,72 @@ describe('the rules have one home', () => {
       expect(/^---\n[\s\S]*?\n---\n/.test(text), `.claude/rules/${file} carries no frontmatter`).toBe(true);
       expect(text, `.claude/rules/${file} has no paths: frontmatter, so it would load eagerly`).toContain('paths:');
     }
+  });
+});
+
+describe('the workflow has one copy and the evidence is remote', () => {
+  const agents = folded(agentsMd);
+  const workflow = folded(workflowMd);
+
+  it('keeps the workflow at docs/clean-room/agent-workflow.md, with no second copy', () => {
+    expect(existsSync(join(root, 'docs', 'development')), 'a second workflow beside agent-workflow.md').toBe(false);
+    expect(agents).toContain('[the workflow](docs/clean-room/agent-workflow.md)');
+    expect(workflow).toMatch(/^# Agent workflow/);
+  });
+
+  it('routes a change through a pull request the owner integrates by rebase, never through an agent\'s push or merge', () => {
+    expect(agents).toContain('The owner integrates by rebase: linear history, never a merge commit or force push; no agent merges or pushes `main`.');
+    expect(workflow).toContain('The owner integrates them by rebase for linear history: never a merge commit, never a force push. No agent merges a pull request or pushes `main`.');
+  });
+
+  it('keeps the local gate before committing and takes the proof suites off the local path', () => {
+    expect(agents).toContain('Run `pnpm check` before committing');
+    expect(agents).toContain('`pnpm worktree:land` rebases onto `origin/main` and runs the full gate on that exact head; it runs no proof suite and never pushes.');
+    expect(agents).toContain('`pnpm proofs:run --smoke`, a scenario or `--plan` is optional diagnosis, never merge evidence');
+    expect(workflow).toContain('Local proof runs are diagnosis, never the evidence a merge relies on');
+  });
+
+  it('names the remote checks exactly as ci.yml names its jobs, and the dispatch a planned AppImage acceptance needs', () => {
+    const jobs = [...readFileSync(ciYml, 'utf8').matchAll(/^ {4}name: (.+)$/gm)].map((m) => m[1]!.trim());
+    for (const job of ['gate (pnpm check)', 'proofs (affected suites, linux-x86_64)', 'package (linux-x86_64, development)']) {
+      expect(agents, `AGENTS.md does not name ${job}`).toContain(`\`${job}\``);
+      expect(workflow, `the workflow does not name ${job}`).toContain(`\`${job}\``);
+      expect(jobs, `ci.yml has no job named ${job}`).toContain(job);
+    }
+    expect(agents).toContain('`pnpm worktree:land --pr <n>` reads that evidence for the current test merge; missing, pending or red evidence blocks.');
+    expect(agents).toContain('explicit PR items a person judges, never a model');
+    expect(workflow).toContain("The AppImage's acceptance criteria (ADR-0066)");
+    expect(readFileSync(ciYml, 'utf8')).toContain("name: The AppImage's acceptance criteria (ADR-0066)");
+  });
+
+  it('keeps the orchestrated build active: it stops locally and resumes only on a confirmed integration', () => {
+    expect(agents).toContain('`orchestrated-build` stops at `awaiting-pr` with independent review: `render --runs` must confirm the merged PR before dependent work or acceptance.');
+  });
+
+  it('keeps the historical provenance apart from the day-to-day workflow', () => {
+    const text = readFileSync(workflowMd, 'utf8');
+    expect(text).toMatch(/^## Product development, and what stays from the clean room$/m);
+    expect(text).toMatch(/^## History$/m);
+    expect(beforeHistory(text), 'the clean-room landing is history, not a step').not.toMatch(/fast-forward push|HEAD:main\b/);
+  });
+
+  it('has no active guide that instructs a direct push to main', () => {
+    expect(guidesMatching(/HEAD:main\b|git push(?: [-\w]+)* origin main\b|fast-forward push|may push `?main\b/i)).toEqual([]);
+  });
+
+  it('has no active guide that lets an agent merge a pull request', () => {
+    expect(guidesMatching(/open and merge a pull request|\bgh pr merge\b|\b(?:and|then) (?:squash-|rebase-)?merge (?:it|the pull request)\b/i)).toEqual([]);
+  });
+
+  it('sends no reader to a clean-room record removed on 2026-10-26', () => {
+    expect(guidesMatching(/specification-gate\.md|architecture-gate\.md|reference-record\.md|zone-policy\.md|clean-room\/provenance\.md/)).toEqual([]);
+  });
+
+  it.each([agentsMd, workflowMd].map((f) => [f.slice(root.length + 1), f]))('%s names only paths that exist, as links and as inline code', (_name, file) => {
+    expect(checkFile(file), 'a dangling link').toEqual([]);
+    const text = readFileSync(file, 'utf8').replace(/```[\s\S]*?```/g, '');
+    const missing = inlinePaths(text).filter((p) => !existsSync(join(root, p)) && !existsSync(join(dirname(file), p)));
+    expect(missing, 'an inline path that names nothing').toEqual([]);
   });
 });
 

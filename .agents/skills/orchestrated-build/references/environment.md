@@ -110,8 +110,8 @@ proves false on your host, correct it (SKILL.md, "Improving this skill").
   reset until the owner wrote at 07:18 UTC on 2026-10-20, about ten hours later. A recurring check-in (SKILL.md §3) is
   expected to fire again after a refused turn; record what the first limit it meets shows.
 - **A reviewer lost before handoff** resumes at review. Check for existing PRs first. Never repeat a publication.
-  Keep verified branches local until the owner authorizes publication. `render --runs` checks integration via
-  Git and an authenticated `gh` CLI; a pending PR is not a failed build.
+  Keep verified branches local until the owner authorizes publication. `render --runs` checks integration, the PR's
+  remote checks and an owed dispatch via Git and an authenticated `gh` CLI; a pending PR or check is not a failed build.
 
 ## Parallel plans
 

@@ -17,6 +17,11 @@ export function worktrees(cwd: string): Array<{ path: string, branch: string | n
 export function worktreePaths(cwd: string): string[];
 export function isAncestor(cwd: string, ancestor: string, descendant: string): boolean;
 export function revParse(cwd: string, ref: string): string | null;
+export function configValue(cwd: string, key: string): string | null;
+export function lsRemote(cwd: string, ref: string): { ok: boolean; sha: string | null };
+export function hasCommit(cwd: string, sha: string): boolean;
+export function commitParents(cwd: string, rev: string): string[] | null;
+export function treeOf(cwd: string, rev: string): string | null;
 export function slugFor(name: string): string;
 export function samePath(a: string, b: string): boolean;
 export function isInside(child: string, parent: string): boolean;

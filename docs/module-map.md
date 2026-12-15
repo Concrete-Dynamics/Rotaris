@@ -92,10 +92,12 @@ check`, `pnpm build`, the wrapped stage scripts, the proof harness libraries and
 themselves; open `dev-time.mjs` and `cli.mjs`; tests in `dev-time.test.ts`), `tools/worktree/` (since 2026-10-19 the
 wrappers behind `pnpm worktree:new` and
 `pnpm worktree:land` — a branch in a worktree beside the checkout with its dependencies, electron's `dist/` and a
-preflight; and the landing sequence: rebase onto `origin/main`, the gate and the affected proof suites on the
-rebased head in a landing worktree of its own, a fast-forward push, cleanup — and the report behind
+preflight; and the local verification that hands a branch over for a pull request: rebase onto `origin/main` and
+the gate on that exact head in a detached tree, pushing and merging nothing and running no proof suite, and with
+`--pr <n>` a read of the pull request's remote checks (`docs/clean-room/agent-workflow.md`) — and the report behind
 `pnpm worktree:overlaps`: every branch worktree's files against its fork from `origin/main`, the files two
-branches share, and where `origin/main` moved too; open `new.mjs`, `land.mjs` and `overlaps.mjs`, tests
+branches share, and where `origin/main` moved too; open `new.mjs`, `land.mjs` (with `pr.mjs` for `--pr`) and
+`overlaps.mjs`, tests
 in `new.test.ts`, `land.test.ts` and `overlaps.test.ts`), `tools/archive/` (since 2026-11-01 the migration behind
 `pnpm archive:migrate`, R-092 — moves each settled open question, each ruling the specification carries, each ADR's
 history, each repaired defect note and a withdrawn or superseded requirement's text beyond its definition to `docs/archive/` and repoints their links; `--check` in `pnpm lint` from the
@@ -154,7 +156,7 @@ Each of these was decided; the authority is in brackets, and none of them is saf
   is `node apps/desktop/scripts/<id>.mjs`, because a proof launches the built application
   (`apps/desktop/out`), and `tools/proof-registry/registry.test.ts` and `tools/verify-plan/plan.test.ts` pin
   every proof id as a root script by name. `pnpm <id>` is how `pnpm verify:plan` and
-  `tools/dev-time/` reach them, and `pnpm proofs:run` (and through it `pnpm worktree:land`) reads the script each id
+  `tools/dev-time/` reach them, and `pnpm proofs:run` reads the script each id
   names, so the entries do not move without those.
 
 ## The largest files, and what they are

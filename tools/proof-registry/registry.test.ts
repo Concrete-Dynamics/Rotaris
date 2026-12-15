@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 import { flagsRead } from './flags.mjs';
 import { firstDifferingLine } from './generate.mjs';
 
-import { AREAS, HOSTS, MANUAL_ONLY, PLAN_GROUPS, PROOFS, SMOKE, recordPath, scriptPath } from './registry.mjs';
+import { AREAS, EXCLUSIVE, HOSTS, MANUAL_ONLY, PLAN_GROUPS, PROOFS, SMOKE, recordPath, scriptPath } from './registry.mjs';
 
 const repo = join(import.meta.dirname, '..', '..');
 const scriptsDir = join(repo, 'apps', 'desktop', 'scripts');
@@ -152,10 +152,24 @@ describe('the proof registry covers the suite and holds its own shape', () => {
       expect(grouped.has(id), `${id} stands in no plan group, so no diff would schedule it`).toBe(true);
     }
     expect(MANUAL_ONLY).toEqual(['slice-proof', 'live-run']);
+    // The tooling smoke is a whole proof the pull request's Linux job can run with nothing beyond the harness.
+    for (const id of PLAN_GROUPS.tooling) {
+      const record = PROOFS.find((proof) => proof.id === id);
+      expect(record?.platforms, id).toContain('linux');
+      expect(record?.requires, id).toEqual([]);
+    }
     for (const { id, only } of SMOKE) {
       const script = readFileSync(join(repo, scriptPath(id)), 'utf8');
       expect(PROOFS.find((proof: { id: string }) => proof.id === id)?.flags.some((flag: string) => flag.startsWith('--only=')), `${id} smoke needs --only`).toBe(true);
       for (const scenario of only) expect(script, `${id} smoke names ${scenario}`).toContain(`name: '${scenario}'`);
+    }
+  });
+
+  it('names the proofs that rewrite their tree by the `exclusive` field: directive-proof, a proof no runner skips', () => {
+    expect(EXCLUSIVE).toEqual(['directive-proof']);
+    for (const id of EXCLUSIVE) {
+      expect(MANUAL_ONLY, id).not.toContain(id);
+      expect(typeof PROOFS.find((proof) => proof.id === id)?.exclusive, id).toBe('string');
     }
   });
 

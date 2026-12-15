@@ -28,11 +28,20 @@
  * The first launch is ended at its bound by design — it is the instance the second is handed to — so its `overran` is
  * expected and is not a failure. Nothing here is product code. Exit 0 when every criterion measured held, 1 otherwise;
  * the report is written either way.
+ *
+ * Before the scratch profile and before the first launch, the AppImage — discovered or named by `--appimage` — is read as
+ * data (`lib/appimage-launcher.mjs`, RQ-20261215-F05A3Q): an image whose launcher is not the approved one, which never
+ * disables Chromium's sandbox, is not measured and nothing is started. The launcher adds no switch and the launches pass
+ * none, so on a host without a usable sandbox Chromium refuses to start and AC-1 reads as failed; nothing retries without
+ * the sandbox. The report carries the verdict, and the image's digest is read again after the last launch: bytes that
+ * changed in between are not the image that was checked, and fail the run.
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyAppImageLauncher } from './lib/appimage-launcher.mjs';
 import { spawnBounded } from './lib/bounded-launch.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -59,6 +68,13 @@ const found = existsSync(release) ? readdirSync(release).filter((f) => /^Rotaris
 const appImage = resolve(arg('appimage') ?? (found.length === 1 ? join(release, /** @type {string} */ (found[0])) : ''));
 if (!existsSync(appImage) || appImage === resolve('')) {
   process.stderr.write(`no AppImage to measure: pass --appimage=<path>, or run pnpm package first (found ${found.length} under ${release})\n`);
+  process.exit(1);
+}
+
+// ── The launcher, read as data before the scratch profile and before any launch ──────────────────────────────────────
+const launcher = verifyAppImageLauncher(appImage);
+if (!launcher.ok) {
+  process.stderr.write(`${appImage} (sha256 ${launcher.sha256 ?? 'unread'}) is not measured, its launcher is not the approved one: ${launcher.problems.join('; ')}. Nothing was started.\n`);
   process.exit(1);
 }
 
@@ -159,10 +175,13 @@ const criteria = {
     firstLoggedTheHandOver: handedOver,
   },
 };
+const measuredBytes = readFileSync(appImage);
+const unchanged = createHash('sha256').update(measuredBytes).digest('hex') === launcher.sha256;
 const report = {
   at: new Date(startedAt).toISOString(),
   appImage,
-  bytes: readFileSync(appImage).length,
+  bytes: measuredBytes.length,
+  launcher: { sha256: launcher.sha256, appRun: launcher.appRunSha256, desktopEntry: launcher.desktopSha256, compressor: launcher.compressor, unchangedAfterLaunches: unchanged },
   host: { os: `${osRelease['PRETTY_NAME'] ?? 'unknown'}`, versionId: osRelease['VERSION_ID'] ?? null, arch: process.arch, display: process.env['DISPLAY'] ?? null, kernel: read('uname', ['-r']).text },
   fuse2: { loaderLists: loaderHasFuse2, dpkgKnows: dpkgKnown, neverHad: neverHadFuse2 },
   criteria,
@@ -173,5 +192,6 @@ mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, `${JSON.stringify(report, null, 2)}\n`);
 
 for (const [id, c] of Object.entries(criteria)) process.stdout.write(`${c.held ? 'PASS' : 'FAIL'}  ${id}  ${JSON.stringify(c)}\n`);
+if (!unchanged) process.stdout.write(`FAIL  launcher  ${appImage} changed while it was measured: the image measured is not the image checked (sha256 ${launcher.sha256})\n`);
 process.stdout.write(`${neverHadFuse2 ? 'AC-1 is discharged by this host' : 'AC-1 is NOT discharged by this host (it has or had the legacy FUSE library)'} — report at ${out}\n`);
-process.exit(Object.values(criteria).every((c) => c.held) ? 0 : 1);
+process.exit(unchanged && Object.values(criteria).every((c) => c.held) ? 0 : 1);

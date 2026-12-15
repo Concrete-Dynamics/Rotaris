@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Rotaris
+Exec=AppRun %U
+Terminal=false
+Type=Application
+Icon=rotaris
+StartupWMClass=Rotaris
+X-AppImage-Version=0.1.0-rc14
+Categories=Development;IDE;
+MimeType=inode/directory;
+Comment=A desktop application that carries a task through to a result in your project folder with a team of AI agents you can watch, steer and stop.

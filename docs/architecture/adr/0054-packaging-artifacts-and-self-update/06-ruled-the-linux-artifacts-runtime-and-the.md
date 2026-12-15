@@ -43,3 +43,22 @@ building, testing or development, requires no separately installed component of 
 outbound network, and requires a check whose conditions cannot be established to be **recorded as not
 performed and to fail the gate**. The complaint is discharged; what remains is consequence 4's
 operational form of it — the gate machine must never have had the legacy library installed.
+
+*2026-12-15 — the premise above, read against the built artifact
+([RQ-20261215-F05A3Q](../../../product/request-records/rq-20261215-f05a3q.md);
+[the defect note](../../../archive/defects/the-generated-apprun-disables-the-chromium-sandbox-on-an-unshare-probe.md)).*
+The two sentences that say the static runtime "disables it only when the namespaces are genuinely unavailable" are kept
+as written and **no longer hold**. The runtime does not decide the sandbox; the AppRun app-builder-lib 26.18.0 writes
+into the image does, and it added `--no-sandbox` whenever `unshare -Ur true` failed or `unshare` was missing — a
+generic probe that does not exercise the product's executable, so on a host restricting unprivileged user namespaces
+per executable its failure says nothing of Chromium and the renderer started unsandboxed: the "different product" this
+ruling refused. Read from rc14's image as data and from inert images built with the unpatched generator; nothing was
+started.
+
+ESC-11's choice of runtime stands: the static runtime, which needs no `libfuse.so.2`. What changes is the launcher.
+Since this date a version-bound patch (`patches/app-builder-lib@26.18.0.patch`) makes the generator write one that
+never disables the sandbox: no probe, no added switch, a start carrying a switch Chromium defines to disable a sandbox
+refused, any other start made with its arguments unchanged — so where no sandbox is usable Chromium refuses to start,
+and nothing retries without it. The build hook and `linux-acceptance-proof` read the packaged image and refuse any
+other launcher. Whether `REQ-STARTUP-024` holds on its unmodified baseline under that launcher is ADR-0066's AC-1,
+owed: the readings of 2026-11-17 were taken with the old one.

@@ -156,6 +156,12 @@ export function recordFiles(root) {
 /** @param {string} root @param {string} fileName */
 export const readRecord = (root, fileName) => readFileSync(join(root, RECORD_DIR, fileName), 'utf8');
 
+/** Mask example rows without joining adjacent Markdown tokens or changing line numbers.
+ * @param {string} text
+ */
+export const uncommented = (text) =>
+  text.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ' '));
+
 /**
  * The frozen log's rows, read from the table.
  * @param {string} text the text of `docs/product/requests.md`
@@ -163,7 +169,7 @@ export const readRecord = (root, fileName) => readFileSync(join(root, RECORD_DIR
  */
 export function legacyRows(text) {
   const rows = [];
-  for (const line of text.replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
+  for (const line of uncommented(text).split('\n')) {
     const m = /^\|\s*<a id="r-(\d+)"><\/a>\s*R-\d+\s*\|(.*)$/.exec(line);
     if (m === null) continue;
     const cells = (m[2] ?? '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));

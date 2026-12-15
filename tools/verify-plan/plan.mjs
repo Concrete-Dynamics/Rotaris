@@ -394,7 +394,7 @@ export function formatPlan(plan, meta = {}) {
   lines.push('Gate');
   for (const g of plan.gate) {
     lines.push(`  ${g}`);
-    lines.push('    symbols, typecheck, lint, tests — green before each commit');
+    lines.push('    remote pull request checks: symbols, typecheck, lint and one test run with coverage');
   }
 
   if (plan.tests.length > 0) {
@@ -410,6 +410,8 @@ export function formatPlan(plan, meta = {}) {
   } else {
     const titles = plan.areas.map((id) => AREAS[id]?.title ?? id);
     lines.push(titles.length > 0 ? `Proofs  (complete suites: ${titles.join(', ')})` : 'Proofs');
+    lines.push('  Remote proof suites (local commands for diagnosis only):');
+    if (plan.proofs.includes('linux-acceptance-proof')) lines.push('  AppImage acceptance requires a separate CI dispatch before merge (docs/development/workflow.md).');
     lines.push('  pnpm build');
     lines.push('    proofs measure the built app');
     for (const p of plan.proofs) lines.push(`  pnpm ${p}`);
@@ -422,7 +424,7 @@ export function formatPlan(plan, meta = {}) {
   } else {
     for (const v of plan.views) {
       lines.push(`  ${v}`);
-      lines.push('    consult before modifying; maintain after in the same commit');
+      lines.push('    consult before modifying; update in the same pull request when the view changes');
     }
   }
 

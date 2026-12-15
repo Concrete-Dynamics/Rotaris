@@ -288,6 +288,9 @@ describe('verification planner — architecture and tests', () => {
     const text = formatPlan(planFor(['packages/engine/src/run/run.ts', 'no-such-area/mystery.ts']));
     expect(text).toMatch(/REVIEW REQUIRED/);
     expect(text).toMatch(/pnpm check/);
+    expect(text).toContain('remote pull request checks');
+    expect(text).toContain('local commands for diagnosis only');
+    expect(text).not.toContain('before each commit');
     expect(text).toMatch(/complete suites: The run/);
     expect(text).toMatch(/pnpm part-h-proof/);
     expect(text).toMatch(/docs\/architecture\/views\/03-runtime-view\.md/);

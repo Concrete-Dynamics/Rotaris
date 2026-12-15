@@ -606,7 +606,10 @@ const subpathRun = await launch('configured-subpath', subpathWorkspace, subpathL
     // `@~` waits for the control to be painted: an appointment would race the view's first paint, and a proof that pressed
     // nothing would then read like one that pressed something.
     ROTARIS_CAPTURE_CLICKS: `${FLOW_SELECT}@~3600`,
-    ROTARIS_CAPTURE_KEYS: 'Tab@4300;;Return@5200',
+    ROTARIS_CAPTURE_KEYS: 'Tab@4300',
+    // An empty TYPE submits one Return (down, char, up). KEYS sends only down/up, which
+    // moves focus on Tab but does not activate a native button on Linux Chromium.
+    ROTARIS_CAPTURE_TYPE: '@5200',
     ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '800', ROTARIS_CAPTURE_AFTER_MS: '6200',
     ROTARIS_CAPTURE_INSPECT_AT: `${FLOW_SELECT}@3900;;${FLOW_SELECT}@4700;;${FLOW_SELECT}@5600`,
   }, 120_000);

@@ -258,7 +258,13 @@ jobs:
 
       - name: Electron runtime
         if: steps.plan.outputs.ids != ''
-        run: node node_modules/electron/install.js
+        # Electron's unpacked helper is not set up for Ubuntu 24.04. Use Chrome's system-installed
+        # sandbox on the hosted image instead of changing permissions or disabling sandboxing.
+        run: |
+          node node_modules/electron/install.js
+          test -x /opt/google/chrome/chrome-sandbox
+          test -u /opt/google/chrome/chrome-sandbox
+          ln -sf /opt/google/chrome/chrome-sandbox node_modules/electron/dist/chrome-sandbox
 
       - name: Code-intelligence runtime (linux-x64)
         if: steps.plan.outputs.bundle == 'true'

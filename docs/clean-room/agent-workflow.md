@@ -1,7 +1,38 @@
-# Agent workflow — branch, worktree, rebase, line endings, the handoff
+# Agent workflow — branch, worktree, rebase, pull request, line endings, the handoff
 
-How changes land on `main` in this repository. `AGENTS.md` states the rule in one
-paragraph; this file holds the steps that are only needed while doing it.
+How a change reaches `main` in Rotaris product development. `AGENTS.md` states the rules; this file holds the steps
+that are only needed while doing them. It keeps its address under `docs/clean-room/` because the record cites it
+there; what it describes is day-to-day product development, not the clean-room process ([History](#history)).
+
+## Product development, and what stays from the clean room
+
+Since 2026-12-15 (the owner) Rotaris is developed as a product. Reconstructing the earlier implementation is no
+longer a goal, so a change owes no derivation round, gate narrative or routine bookkeeping for work that changes
+nothing the product does. What stays exactly as it was:
+
+- the protected sources in `AGENTS.md` stay closed; nothing here opens one or restores what was removed;
+- the provenance evidence, the gates' and rulings' records, `docs/archive/` and git history stay as written, never
+  deleted or rewritten;
+- the specification stays the historical foundation, never edited in place; directives govern over it per identifier;
+- the implementation conditions IC-1 to IC-8 bind as written, and no one doing the work downgrades one.
+
+## What a change needs
+
+| The change | What it carries | What it does not need |
+|---|---|---|
+| Refactoring, tooling, CI, documentation, no product change | the change and the tests it affects; the pull request states its purpose | a request record, a directive, an open question, a first-execution row, a reconciliation entry or date, an "unchanged" note |
+| A fix against behaviour already decided | a regression test and the fix, citing the existing `REQ` or `PD` | a new decision, an amendment round, a second record |
+| New or changed behaviour | a request record (`pnpm spec request new`) classified before code by [`docs/product/README.md`](../product/README.md); code, tests, commits and the pull request cite the `REQ`/`PD` they implement | — |
+| A genuine ambiguity | one open question for the unclear part only; other work goes on | a question raised pro forma and answered at once |
+| A changed responsibility, boundary, protocol, data model or entry point | the affected view ([router](../architecture/views/README.md)) with its reconciliation date and log entry, or [`docs/module-map.md`](../module-map.md), in the same commit; an ADR only for a lasting decision whose reasons need keeping | a date or log entry for a view that did not change |
+| A function operable from outside (R-135) | its evaluation for the inbound MCP surface; a new or changed exposure updates `packages/contracts/src/inbound-ledger.ts` with tests; serving something new is the owner's directive | a repeated description in the pull request, the ledger and a register |
+| A side finding | a defect note in `docs/defects/` ([its shape](../defects/README.md)), without asking first | a second note, an empty "found nothing" report |
+| A first execution that found a defect or disproved a reason, requirement or condition result | the finding in its deciding record, the old reason kept beside the new, and a row in [the register](../architecture/first-executions.md) | a row for a run that found nothing |
+
+Run evidence is the tools' own output (`pnpm proofs:run`, `pnpm evidence write|verify <dir>`, the CI run's page),
+never copied into a record by hand. **Who rules what:** an open question is ruled by the orchestrator's consortium
+under the owner's delegation ([R-072](../product/requests.md#r-072)); an escalation, and a clause the owner ruled
+personally, stay the owner's. Any other agent raises a question and never rules it.
 
 ## Work on a temporary branch in a temporary worktree
 
@@ -27,7 +58,7 @@ pnpm install --prefer-offline
 node node_modules/electron/install.js         # electron's dist/ is NOT installed into a worktree
 ```
 
-Branch names say what the work is (`part-<letter>-<topic>`, `fix-<topic>`). The worktree
+Branch names say what the work is (`fix-<topic>`, `feat-<topic>`). The worktree
 directory sits beside the checkout, never inside it.
 
 **Never `git stash` while another worktree is live.** Every worktree of the repository
@@ -42,29 +73,62 @@ removed after).
 
 ## Rebase onto main, and persevere
 
-Protected `main` takes pull requests. Use rebase integration for linear history, never a merge commit or force push.
-`pnpm worktree:land` prepares a **local** review candidate; it neither publishes nor integrates it.
+Protected `main` takes pull requests. The owner integrates them by rebase for linear history: never a merge commit,
+never a force push. No agent merges a pull request or pushes `main`. `pnpm worktree:land` prepares a **local** review
+candidate; it neither publishes nor integrates it.
 
 1. Commit on the temporary branch after `pnpm check`. Run `pnpm worktree:overlaps` to inspect shared work.
-2. From that tree run `pnpm worktree:land`. It fetches the current base, reports overlap, rebases and verifies
-   a detached copy of that exact head. A conflict aborts the rebase and names the paths; resolve manually.
-   Read the diff after even a clean rebase. Preserve the owner's changes.
-3. The planner compares the clean branch against `origin/main` before creating a verification tree.
-   For shared or unmapped paths, document the review and include extra suites on the command line,
-   e.g. `pnpm worktree:land --reviewed git-proof`. These add to the plan; they cannot narrow it.
-   The full gate, preflight and all affected suites must pass. A failure leaves the verification tree
-   for diagnosis. A new invocation never reuses a tree from an earlier one.
-4. The wrapper checks for changed inputs and fetches again. If main moved, it rebases and verifies again
-   (at most three attempts; `--max-attempts=N`). It removes only the clean detached tree on success unless
-   `--keep` is set. The working branch remains. `--worktree=<path>` selects it from another directory.
-5. Review the diff locally. When authorized, publish the verified branch and open a PR. Check that the PR
-   head matches the reported commit and the base is still current. If either changes, verify again before
-   integration. Never overwrite a published branch after a rebase: publish a fresh branch if necessary.
-   Only after confirming integration and preserving local work, remove the temporary trees and branch.
+2. From that tree run `pnpm worktree:land`. It fetches the current base and stops before rewriting published work.
+   If the published copy is ahead, fast-forward locally; if the branches diverged or published commits need a
+   rebase, use a fresh branch and a new pull request. The tool reports overlap, rebases, checks the plan strictly
+   and runs the full gate on a detached copy of that exact head. It runs no proof suite and never pushes. A conflict
+   aborts the rebase and names the paths; resolve manually. Read the diff even after a clean rebase.
+3. If `main` moved meanwhile it rebases and verifies again (at most three attempts; `--max-attempts=N`). It removes
+   only the clean detached tree on success unless `--keep` is set; the working branch remains, and
+   `--worktree=<path>` selects it from another directory.
+4. Review the diff locally. When authorized, publish the verified branch and open a pull request against `main`
+   stating its purpose, the `REQ`/`PD` ids it implements, the plan's suites and every manual item (step 7).
+   Never overwrite a published branch after a rebase: publish a fresh branch if necessary.
+5. **The remote checks** run on the pull request's merge ref (`refs/pull/<n>/merge`, GitHub's test merge of head H
+   into the current base B, tree T; `.github/workflows/ci.yml`):
+   - **`gate (pnpm check)`**, Windows: the identity of the test merge, the dependency audits, `pnpm symbols`, then
+     typecheck and lint side by side, then one Vitest run with coverage (`pnpm test:coverage`) — the local gate's
+     stages with the tests run once.
+   - **`proofs (affected suites, linux-x86_64)`**, Linux: the suites `pnpm verify:plan` names for the test merge
+     against B, read strictly, built once and each run to its end. A review request, an unmapped path, an unreadable
+     plan or a proof this runner cannot run unattended fails the job and names it; it stays red until the plan itself
+     resolves the path (the planner's map names the suites it needs, or records it as needing none). A written
+     reason belongs in the pull request but never turns a check green.
+   - **`linux-acceptance-proof`** is planned there and not run: it measures the AppImage, which a pull request never
+     builds. A person dispatches `.github/workflows/ci.yml` on the branch at H, which must contain B and have tree T;
+     its `package (linux-x86_64, development)` job runs "The AppImage's acceptance criteria (ADR-0066)".
+6. **`pnpm worktree:land --pr <n>`** reads GitHub without changing the pull request: open, not a draft, mergeable,
+   from this repository and branch against `main`, at the verified local head H. H must contain B. Test merge M
+   must have parents B and H in that order and the same tree T as H. The tool checks the plan strictly at H,
+   requires this pull request's CI run with both checks once and green (only the two development package jobs may
+   be skipped) and, when the plan names `linux-acceptance-proof`, that dispatch green. Missing, unknown, pending,
+   neutral or red evidence blocks. A person compares B, H, M and T with "The commit under test" and reads any
+   AppImage report. Check again right before integration. A changed head or base needs fresh verification and
+   checks; if rebasing published commits would be necessary, use a fresh branch and a new pull request.
+7. **Manual, paid and platform-specific checks** stay explicit: a metered live run, `slice-proof`, a suite only one
+   platform or host can run, the owner's hardware checks, a release acceptance. Each is a named item in the pull
+   request with who runs it, judged by a person, never by a model. Whether GitHub enforces a check is a repository
+   setting no agent changes or relies on.
+8. **The owner integrates** after green. Integration writes new commits on `main`, so the identity that carries over
+   is the tree: `main`'s new head must have tree T. A difference stops dependent work and any release from it.
+   Only after confirming integration and preserving local work, remove the temporary trees and branch. A regression
+   is undone by a revert pull request, never by rewriting history.
+
+Local proof runs are diagnosis, never the evidence a merge relies on: `pnpm preflight <id>`, `pnpm proofs:run <id>`,
+a scenario (`pnpm proofs:run git-proof:flow`), `pnpm proofs:run --smoke` and `pnpm proofs:run --plan` stay available,
+and a partial selection is never a suite pass. `orchestrated-build` keeps its own boundary: each bundle is verified on
+its exact integration head and independently reviewed, waits at `awaiting-pr` with its verified head, and resumes only
+once `render --runs` confirms the merged pull request.
 
 New requests have independent [records](../product/README.md). Preserve historical IDs. For numbered registers,
 check the current base before integrating. If two entries claimed one number, keep the first and update
-the later entry and its citations together.
+the later entry and its citations together. A commit on `main` by the owner without a session trailer is theirs:
+surface a collision with it, never reset it.
 
 - **Resolve every conflict by reading both sides**, in a merge of `main` into your branch and
   in each commit a rebase replays (stage the paths, `git rebase --continue`;
@@ -92,12 +156,10 @@ the later entry and its citations together.
   preference keys, barrel re-exports, zod literal kinds, `case` labels, script names and
   ignore entries all duplicate silently; `tsc` finds in seconds what a regex misses.
 - **Verify the rebased head, never only the branch before it.** The rebased commit is the
-  one that lands; a gate green before the rebase judged a different tree. Proofs that reach
-  into per-workspace state have passed in the tree they were written in and failed in the
-  primary checkout on a directory name alone, so run them on the rebased head in another
-  tree: a detached worktree at that head (an orchestrated build's landing worktree is
-  one).
-- **Dependabot** follows the same protected-branch rules. Never merge an unverified update.
+  one that lands; a gate green before the rebase judged a different tree. `pnpm worktree:land`
+  runs the gate on that head in another tree, and the remote checks judge its test merge.
+- **Dependabot** follows the same protected-branch rules: its pull request takes the same remote checks and the
+  owner's integration. Never merge an unverified update.
 
 ## Line endings are LF
 
@@ -118,9 +180,20 @@ Use a heading and four lines for every closing report, including a verified `pnp
 ```
 **Übergabe**
 - Zustand: what is true now, including whether publication is pending
-- Beweise: gate, proof results, timings and evidence location
-- Offen: remaining work and blockers
+- Beweise: the local gate, the remote checks (run, B, H, T) or why they are pending, timings and evidence location
+- Offen: remaining work and blockers, including manual items
 - Nächster Schritt: one next action or nothing
 ```
 
 Keep the labels in order; write their contents in the report's language. A failed verification gives the repair step instead.
+
+## History
+
+Rotaris began as a clean-room reimplementation. The Specification Gate closed on 2026-08-31 and the Architecture Gate
+on 2026-09-03; their records, the reference record, the zone policy and the provenance record left `docs/clean-room/`
+on 2026-10-26 (`d5f11418b`) and stay in git history. Until 2026-12-15 this file's landing was a rebase onto
+`origin/main`, the gate and the affected proof suites on the rebased head in a landing worktree, and a fast-forward
+push of that head by the agent (the owner, 2026-10-04: "please always use rebase instead of a merge commit for
+main"; until then the section was "Merge back, and persevere"). Since 2026-12-15 protected `main` takes pull requests
+the owner integrates by rebase, and the proof suites run as the pull request's remote checks. Earlier rules and their
+reasons are in git history and `docs/archive/`, kept as written.

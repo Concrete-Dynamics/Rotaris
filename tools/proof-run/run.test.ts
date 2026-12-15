@@ -7,14 +7,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MANUAL_ONLY, PROOFS, SMOKE } from '../proof-registry/registry.mjs';
-import { boundedLog, commandFor, defaultJobs, failureSignature, gatePlan, hostSplit, hostSuite, isGreen, orderByDuration, parseArgs, runPool, splitSelector, summary, systemicReds } from './run.mjs';
+import {
+  EXCLUSIVE, NOT_UNATTENDED, UNFINISHED, boundedLog, commandFor, defaultJobs, failureSignature, gatePlan, hostSplit, hostSuite, hostSupport, isGreen,
+  orderByDuration, parseArgs, plannerCommand, readPlan, requirementRule, runAll, runPool, splitSelector, summary, systemicReds, verdict, verdictLines,
+} from './run.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 const scripts = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
 
 describe('proofs:run — arguments', () => {
   it('reads the proofs, the plan, the jobs and the build switch, and keeps what it does not know', () => {
-    expect(parseArgs(['mission-proof', 'todo-proof', '--jobs=4', '--no-build'])).toEqual({ ids: ['mission-proof', 'todo-proof'], plan: false, base: null, jobs: 4, build: false, smoke: false, full: false, reviewed: false, help: false, unknown: [] });
+    expect(parseArgs(['mission-proof', 'todo-proof', '--jobs=4', '--no-build'])).toEqual({ ids: ['mission-proof', 'todo-proof'], plan: false, base: null, jobs: 4, build: false, smoke: false, full: false, reviewed: false, dryRun: false, help: false, unknown: [] });
+    expect(parseArgs(['--plan', '--dry-run'])).toMatchObject({ plan: true, dryRun: true });
     expect(parseArgs(['--plan', '--base=origin/main'])).toMatchObject({ ids: [], plan: true, base: 'origin/main', jobs: null, build: true });
     expect(parseArgs(['--smoke', '--reviewed'])).toMatchObject({ smoke: true, reviewed: true });
     expect(parseArgs(['--jobs=0', '--fast']).unknown).toEqual(['--jobs=0', '--fast']);
@@ -60,6 +64,234 @@ describe('proofs:run — what may run, and what the plan owes first', () => {
     const plan = { proofs: ['git-proof'], manual: ['live-run'], review: [{ path: 'packages/contracts/src/index.ts', reason: 'shared seam' }], unknown: ['x/mystery.ts'] };
     expect(gatePlan(plan, false).problems).toEqual(['packages/contracts/src/index.ts: shared seam', 'x/mystery.ts: unmapped path']);
     expect(gatePlan(plan, true)).toEqual({ ids: ['git-proof'], problems: [], manual: ['live-run'] });
+  });
+});
+
+describe('proofs:run — reading the plan, which never turns a review into "no proof"', () => {
+  /** A plan as `node tools/verify-plan/plan.mjs --json --strict` prints it. */
+  const plan = (over: Record<string, unknown> = {}): string => JSON.stringify({
+    base: 'b'.repeat(40), paths: [], gate: ['pnpm check'], tests: [], proofs: [], manual: [], views: [], areas: [], review: [], notes: [], unknown: [],
+    citations: { unread: 'fixture' }, ...over,
+  });
+
+  it('plans with verify:plan as JSON, strict, against the base by its full id', () => {
+    const base = 'a'.repeat(40);
+    expect(plannerCommand(base)[0]).toMatch(/tools[\\/]verify-plan[\\/]plan\.mjs$/);
+    expect(plannerCommand(base).slice(1)).toEqual(['--json', '--strict', `--base=${base}`]);
+    expect(plannerCommand(null).slice(1)).toEqual(['--json', '--strict']);
+  });
+
+  it('takes the proofs of a plan with nothing to review, its base and the manual entries it named', () => {
+    expect(readPlan({ status: 0, stdout: plan({ proofs: ['git-proof'], manual: ['live-run'] }), stderr: '' }))
+      .toEqual({ ok: true, ids: ['git-proof'], base: 'b'.repeat(40), manual: ['live-run'] });
+    expect(readPlan({ status: 0, stdout: plan({ paths: [{ path: 'docs/README.md' }] }), stderr: '' })).toMatchObject({ ok: true, ids: [] });
+  });
+
+  it('refuses a plan asking for review, even beside the proofs it names, naming each path and its reason', () => {
+    const review = [{ path: 'packages/ui/src/git-flowish.ts', reason: 'ui package file with no specific rule' }];
+    for (const status of [0, 2]) {
+      const read = readPlan({ status, stdout: plan({ proofs: ['git-proof'], review }), stderr: '' });
+      expect(read).toMatchObject({ ok: false, reason: expect.stringContaining('packages/ui/src/git-flowish.ts: ui package file with no specific rule') });
+    }
+    const unmapped = readPlan({ status: 2, stdout: plan({ unknown: ['no-such-area/x.ts'], review: [{ path: 'no-such-area/x.ts', reason: 'unmapped path' }] }), stderr: '' });
+    expect(unmapped).toMatchObject({ ok: false, reason: expect.stringContaining('no-such-area/x.ts') });
+  });
+
+  it('a person who read the review may run the plan anyway, locally (--reviewed); the reading is the same otherwise', () => {
+    const review = [{ path: 'packages/contracts/src/index.ts', reason: 'shared seam' }];
+    expect(readPlan({ status: 2, stdout: plan({ proofs: ['git-proof'], review }), stderr: '' }, { reviewed: true })).toMatchObject({ ok: true, ids: ['git-proof'] });
+    expect(readPlan({ status: 2, stdout: plan({ proofs: ['no-such-proof'], review }), stderr: '' }, { reviewed: true })).toMatchObject({ ok: false });
+  });
+
+  it('refuses unreadable output, an incomplete plan, a planner that failed, and an exit 2 that says nothing', () => {
+    expect(readPlan({ status: 0, stdout: '{"proofs": [', stderr: '' })).toMatchObject({ ok: false, reason: expect.stringMatching(/unreadable/) });
+    expect(readPlan({ status: 0, stdout: JSON.stringify({ proofs: ['git-proof'] }), stderr: '' })).toMatchObject({ ok: false, reason: expect.stringMatching(/incomplete/) });
+    expect(readPlan({ status: 0, stdout: plan({ review: 'none' }), stderr: '' })).toMatchObject({ ok: false, reason: expect.stringMatching(/incomplete/) });
+    expect(readPlan({ status: 0, stdout: plan({ proofs: [7] }), stderr: '' })).toMatchObject({ ok: false, reason: expect.stringMatching(/incomplete/) });
+    expect(readPlan({ status: 1, stdout: '', stderr: 'verify-plan: no ref' })).toMatchObject({ ok: false, reason: expect.stringMatching(/exited 1: verify-plan: no ref/) });
+    expect(readPlan({ status: null, stdout: '', stderr: '' })).toMatchObject({ ok: false });
+    expect(readPlan({ status: 2, stdout: plan({ proofs: ['git-proof'] }), stderr: '' })).toMatchObject({ ok: false, reason: expect.stringMatching(/exited 2/) });
+  });
+
+  it('refuses a plan naming a proof the registry does not know, or one that is never run unattended', () => {
+    expect(readPlan({ status: 0, stdout: plan({ proofs: ['no-such-proof'] }), stderr: '' })).toMatchObject({ ok: false, reason: expect.stringMatching(/no-such-proof/) });
+    for (const id of ['live-run', 'slice-proof', 'ui-audit', 'ui-review']) {
+      expect(readPlan({ status: 0, stdout: plan({ proofs: [id] }), stderr: '' }), id).toMatchObject({ ok: false, reason: expect.stringContaining(id) });
+    }
+  });
+});
+
+describe('proofs:run — what an unattended run can do on this host (unsupported is never skipped)', () => {
+  it('git-proof runs on Linux with nothing to install', () => {
+    expect(hostSupport(['git-proof'], { platform: 'linux' })).toEqual({ prerequisites: [], unsupported: [] });
+  });
+
+  it('a proof needing the code-intelligence bundle names it as a prerequisite, once', () => {
+    expect(hostSupport(['code-intel-proof', 'init-proof'], { platform: 'linux' })).toEqual({ prerequisites: ['code-intelligence bundle'], unsupported: [] });
+  });
+
+  it('a proof for other hosts is unsupported here, with the hosts it runs on', () => {
+    const { unsupported } = hostSupport(['git-proof', 'portable-proof', 'linux-acceptance-proof'], { platform: 'win32' });
+    expect(unsupported.map((u: { id: string }) => u.id)).toEqual(['portable-proof', 'linux-acceptance-proof']);
+    expect(unsupported[0]!.reason).toMatch(/linux, darwin only, not win32/);
+  });
+
+  it('a proof that needs a built package is unsupported until one exists, since an unattended run builds none', () => {
+    expect(hostSupport(['linux-acceptance-proof'], { platform: 'linux', appImage: false }).unsupported[0]).toMatchObject({ id: 'linux-acceptance-proof', reason: expect.stringMatching(/AppImage/) });
+    expect(hostSupport(['linux-acceptance-proof'], { platform: 'linux', appImage: true }).unsupported).toEqual([]);
+  });
+
+  it('an endpoint, an id the registry does not know and a requirement no rule reads are unsupported', () => {
+    expect(hostSupport(['slice-proof'], { platform: 'linux' }).unsupported).toHaveLength(1);
+    expect(hostSupport(['no-such-proof'], { platform: 'linux' }).unsupported[0]!.reason).toMatch(/registry/);
+    const registry = [{ id: 'odd-proof', platforms: ['linux'], requires: ['a cup of tea'], flags: [] }];
+    expect(hostSupport(['odd-proof'], { platform: 'linux', registry }).unsupported[0]!.reason).toMatch(/no rule reads "a cup of tea"/);
+  });
+
+  it('every requirement the registry holds has a rule, so a new one cannot pass unread', () => {
+    expect(PROOFS.flatMap((p) => p.requires).filter((r) => requirementRule(r).kind === 'unknown')).toEqual([]);
+  });
+
+  it('what is never run unattended is the registry\'s: its manual entries and every entry that is no proof', () => {
+    expect([...NOT_UNATTENDED].sort()).toEqual(['live-run', 'slice-proof', 'ui-audit', 'ui-review']);
+    for (const id of MANUAL_ONLY) expect(NOT_UNATTENDED).toContain(id);
+  });
+});
+
+/** A start that records how many proofs were running when each began, and settles on the next turn. */
+const recorder = (reds: Record<string, number[]> = {}) => {
+  let running = 0;
+  const seen: Array<{ id: string; mode: string; beside: number }> = [];
+  const runs: Record<string, number> = {};
+  const start = (id: string, mode: string) => new Promise<{ status: number; signal: null }>((settle) => {
+    seen.push({ id, mode, beside: running });
+    running += 1;
+    const attempt = runs[id] ?? 0;
+    runs[id] = attempt + 1;
+    setImmediate(() => { running -= 1; settle({ status: reds[id]?.[attempt] ?? 0, signal: null }); });
+  });
+  return { seen, start };
+};
+
+describe('proofs:run — a proof that rewrites the tree runs alone, after every other', () => {
+  it('the registry names directive-proof exclusive: it moves the register aside and regenerates the symbols', () => {
+    expect(EXCLUSIVE).toEqual(['directive-proof']);
+  });
+
+  it('runs the others side by side, then the red again alone, then the exclusive one with nothing beside it', async () => {
+    const { seen, start } = recorder({ b: [1, 0] });
+    const results = await runAll({ ids: ['a', 'directive-proof', 'b', 'c'], jobs: 3, start });
+    expect(seen.map((s) => `${s.id}:${s.mode}`)).toEqual(['a:beside', 'b:beside', 'c:beside', 'b:alone', 'directive-proof:exclusive']);
+    expect(seen.filter((s) => s.mode !== 'beside').every((s) => s.beside === 0)).toBe(true);
+    expect(results.map((r) => r.id)).toEqual(['a', 'directive-proof', 'b', 'c']);
+    expect(results.find((r) => r.id === 'b')?.alone?.status).toBe(0);
+    expect(results.find((r) => r.id === 'directive-proof')).toMatchObject({ status: 0, exclusive: true });
+    expect(results.every(isGreen)).toBe(true);
+  });
+
+  it('a red exclusive proof is not run again — it already ran alone — and stays red', async () => {
+    const { seen, start } = recorder({ 'directive-proof': [1, 0] });
+    const results = await runAll({ ids: ['directive-proof', 'a'], jobs: 2, start });
+    expect(seen.filter((s) => s.id === 'directive-proof')).toHaveLength(1);
+    expect(isGreen(results[0]!)).toBe(false);
+    expect(summary(results, 1_000)).toContain('proofs:run: red: directive-proof');
+  });
+
+  it('with one job, or one proof beside nothing, the reds are not run a second time: they already ran alone', async () => {
+    const one = recorder({ a: [1, 0] });
+    expect(isGreen((await runAll({ ids: ['a', 'b'], jobs: 1, start: one.start }))[0]!)).toBe(false);
+    expect(one.seen.map((s) => `${s.id}:${s.mode}`)).toEqual(['a:beside', 'b:beside']);
+    const single = recorder({ a: [1, 0] });
+    await runAll({ ids: ['a', 'directive-proof'], jobs: 4, start: single.start });
+    expect(single.seen.map((s) => `${s.id}:${s.mode}`)).toEqual(['a:beside', 'directive-proof:exclusive']);
+  });
+
+  it('a systemic failure is not retried alone and stays red; the exclusive proof still runs, alone', async () => {
+    const { seen, start } = recorder({ a: [1, 0], b: [1, 0] });
+    let asked: { total: number; reds: string[] } | null = null;
+    const results = await runAll({ ids: ['a', 'b', 'c', 'directive-proof'], jobs: 3, start, systemic: (reds, total) => { asked = { total, reds: reds.map((r) => r.id) }; return true; } });
+    expect(asked).toEqual({ total: 3, reds: ['a', 'b'] });
+    expect(seen.map((s) => `${s.id}:${s.mode}`)).toEqual(['a:beside', 'b:beside', 'c:beside', 'directive-proof:exclusive']);
+    expect(results.filter((r) => r.systemic).map((r) => r.id)).toEqual(['a', 'b']);
+    expect(results.filter((r) => !isGreen(r)).map((r) => r.id)).toEqual(['a', 'b']);
+    expect(verdict({ planned: ['a', 'b', 'c', 'directive-proof'], results })).toMatchObject({ ok: false, red: ['a', 'b'] });
+    expect(summary(results, 1_000)).toContain('systemic: not re-run alone');
+  });
+
+  it('a stop asked for starts nothing more: not the next proof, not the second reading, not the exclusive one', async () => {
+    const { seen, start } = recorder({ a: [1, 0] });
+    let stop = false;
+    const results = await runAll({ ids: ['a', 'b', 'c', 'directive-proof'], jobs: 1, start: (id, mode) => { stop = true; return start(id, mode); }, stopped: () => stop });
+    expect(seen.map((s) => s.id)).toEqual(['a']);
+    expect(results.map((r) => r.id)).toEqual(['a']);
+  });
+});
+
+describe('proofs:run — the verdict: green only for every planned proof, once, well-formed and green, uninterrupted', () => {
+  const green = (id: string) => ({ id, status: 0, signal: null, durationMs: 1_000 });
+  const red = (id: string) => ({ id, status: 1, signal: null, durationMs: 1_000 });
+
+  it('every planned proof once and green is green — through the very phases the run uses', async () => {
+    const results = await runAll({ ids: ['git-proof', 'directive-proof'], jobs: 2, start: async () => ({ status: 0, signal: null }) });
+    const v = verdict({ planned: ['git-proof', 'directive-proof'], results });
+    expect(v).toEqual({ ok: true, interrupted: null, missing: [], repeated: [], unplanned: [], broken: [], red: [] });
+    expect(verdictLines(v)).toEqual([]);
+  });
+
+  it('red beside the others and green alone is green; red alone is not', () => {
+    expect(verdict({ planned: ['a'], results: [{ ...red('a'), alone: { status: 0, signal: null, durationMs: 1 } }] }).ok).toBe(true);
+    expect(verdict({ planned: ['a'], results: [{ ...red('a'), alone: { status: 1, signal: null, durationMs: 1 } }] })).toMatchObject({ ok: false, red: ['a'] });
+  });
+
+  it('interrupted: the exclusive proof never ran, the rest green — not green, and it says both', async () => {
+    let signalled = false;
+    const results = await runAll({ ids: ['git-proof', 'directive-proof'], jobs: 2, start: async () => { signalled = true; return { status: 0, signal: null }; }, stopped: () => signalled });
+    expect(results.map((r) => r.id)).toEqual(['git-proof']);
+    expect(results.every(isGreen)).toBe(true);
+    const v = verdict({ planned: ['git-proof', 'directive-proof'], results, interrupted: 'SIGTERM' });
+    expect(v).toMatchObject({ ok: false, interrupted: 'SIGTERM', missing: ['directive-proof'] });
+    expect(verdictLines(v).join('\n')).toMatch(/interrupted by SIGTERM[\s\S]*no result for directive-proof/);
+  });
+
+  it('a run that never reached its end (killed, its file written mid-run) is not green, however green its results', () => {
+    const v = verdict({ planned: ['a'], results: [green('a')], interrupted: UNFINISHED });
+    expect(v.ok).toBe(false);
+    expect(verdictLines(v)).toEqual([expect.stringMatching(/did not reach its end/)]);
+  });
+
+  it('interrupted before anything finished, or with every result green, is never green', () => {
+    expect(verdict({ planned: ['git-proof'], results: [], interrupted: 'SIGINT' })).toMatchObject({ ok: false, missing: ['git-proof'] });
+    expect(verdict({ planned: ['a'], results: [green('a')], interrupted: 'SIGTERM' }).ok).toBe(false);
+  });
+
+  it('a missing, a repeated, an unplanned result and a planned id named twice are not green', () => {
+    expect(verdict({ planned: ['a', 'b'], results: [green('a')] })).toMatchObject({ ok: false, missing: ['b'] });
+    expect(verdict({ planned: ['a'], results: [green('a'), green('a')] })).toMatchObject({ ok: false, repeated: ['a'] });
+    expect(verdict({ planned: ['a'], results: [green('a'), green('b')] })).toMatchObject({ ok: false, unplanned: ['b'] });
+    expect(verdict({ planned: ['a', 'a'], results: [green('a')] })).toMatchObject({ ok: false, repeated: ['a'] });
+  });
+
+  it('a malformed result is never green, however green it looks', () => {
+    const broken = [
+      { id: 'a', status: '0', signal: null, durationMs: 1 },
+      { id: 'a', status: 0, signal: null },
+      { id: 'a', status: 0, signal: 'SIGTERM', durationMs: 1 },
+      { id: 'a', status: 0, signal: null, durationMs: 1, alone: { status: 0 } },
+      { id: 'a', status: 0.5, signal: null, durationMs: 1 },
+      { id: 'a', status: 0, signal: null, durationMs: -1 },
+    ];
+    for (const r of broken) expect(verdict({ planned: ['a'], results: [r] }), JSON.stringify(r)).toMatchObject({ ok: false, broken: ['a'] });
+    expect(verdict({ planned: ['a'], results: [null, green('a')] })).toMatchObject({ ok: false, broken: ['result 1 (no id)'] });
+  });
+
+  it('a proof that could not be started (no status, no signal) is red, not broken; a signalled one is red', () => {
+    expect(verdict({ planned: ['a'], results: [{ id: 'a', status: null, signal: null, durationMs: 0 }] })).toMatchObject({ ok: false, red: ['a'], broken: [] });
+    expect(verdict({ planned: ['a'], results: [{ id: 'a', status: null, signal: 'SIGTERM', durationMs: 5 }] })).toMatchObject({ ok: false, red: ['a'] });
+  });
+
+  it('a plan of no proof with no result owed nothing, and is green', () => {
+    expect(verdict({ planned: [], results: [] }).ok).toBe(true);
+    expect(verdict({ planned: [], results: [green('a')] })).toMatchObject({ ok: false, unplanned: ['a'] });
   });
 });
 
@@ -183,5 +415,9 @@ describe('proofs:run — the summary', () => {
 
   it('says nothing of reds when there are none', () => {
     expect(summary([{ id: 'a-proof', status: 0, signal: null, durationMs: 1_000 }], 1_000)).not.toContain('red:');
+  });
+
+  it('names an exclusive proof as one that ran alone by design', () => {
+    expect(summary([{ id: 'directive-proof', status: 0, signal: null, durationMs: 9_000, exclusive: true }], 9_000)).toContain('green  directive-proof  9s  (exclusive, alone)');
   });
 });

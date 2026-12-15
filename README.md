@@ -354,7 +354,8 @@ pnpm <area>-proof                               # the built app measuring one me
 pnpm verify:plan                                # for a diff: the gate, the affected proof suites, the docs to consult
 pnpm proofs:run --smoke                         # partial desktop check, including a scripted tool call
 pnpm proofs:run git-proof:flow                  # iterate on one scenario with its prerequisites
-pnpm proofs:run --plan --base=origin/main       # all affected suites; resolve review requests first
+pnpm proofs:run --plan --base=origin/main       # affected suites locally, for diagnosis; a PR's CI runs them
+pnpm worktree:land [--pr <n>]                   # gate on the rebased head; --pr reads the PR's checks
 pnpm dev-time report --proofs                   # recent proof attempts and failures, not unique regressions
 pnpm app:drive start|shot|inspect|stop          # drive the built app, free, no provider
 pnpm live-run                                   # the built app against a real key — spends money; never automatic
@@ -388,14 +389,15 @@ One application, five composition roots in `apps/desktop/src/`. They are the onl
 | [`packages/`](packages/) | Fifteen TypeScript packages (`@rotaris/<name>`), cut along process boundaries rather than features, from `kernel` at the foundation to `ui`. [`docs/module-map.md`](docs/module-map.md) says what each owns and which file to open first. |
 | [`tools/`](tools/) | Build-time and lint-time code, not product code: the checks the gate runs, the symbol generator behind `pnpm symbols`, the release guard and pipeline, the notices and build-identifier generators, `pnpm verify:plan`, and the worktree and development-time tooling. |
 | [`docs/`](docs/) | The record: the specification, the product directives and the request log, the architecture and its decisions, the design language, the defect notes and the proof index. |
-| [`.github/workflows/`](.github/workflows/) | `ci.yml` (**CI**: the gate, and a development package on Windows x64 and on Linux x86_64, for every push and pull request) and `release.yml` (**Release**: the tag workflow). |
+| [`.github/workflows/`](.github/workflows/) | `ci.yml` (**CI**: on a pull request's test merge, the Windows gate and a Linux job with the planned proof suites; on `main` or a dispatch, the gate and the development packages) and `release.yml` (**Release**: the tag workflow). |
 
 All three of `apps/*`, `packages/*` and `tools/*` are workspace members (`pnpm-workspace.yaml`).
 
 ## Development
 
 Use `pnpm worktree:new` and [the PR workflow](docs/clean-room/agent-workflow.md). Run `pnpm check`
-before committing. `pnpm worktree:land` verifies the rebased branch without publishing.
+before committing. `pnpm worktree:land` runs the gate on the rebased branch without publishing. The proof suites
+run as the pull request's checks, and the owner integrates it by rebase.
 
 Before code, [record and classify product changes](docs/product/README.md) and read the
 [relevant views](docs/architecture/views/README.md). Cite governing IDs and update changed views in
@@ -414,13 +416,12 @@ the same commit. Follow the [design language](docs/design/README.md) and
 - **Proofs:** [`docs/proofs/README.md`](docs/proofs/README.md).
 - **Working in the repository:** [`AGENTS.md`](AGENTS.md) — the rules, for every agent and harness; the skills are under `.agents/skills/`.
 
-## The clean-room boundary binds every contribution
+## Protected sources bind every contribution
 
-Rotaris is a clean-room reimplementation. Its code is written only from approved behavioural specifications
-(`docs/spec/`), the owner's product directives (`docs/product/`), approved architecture decisions
-(`docs/architecture/`), public technical documentation and approved design material. The specifications were produced
-under a zone policy that kept the two sides apart: no agent that read the earlier implementation wrote a specification
-or any code in this repository, and no implementation agent reads it.
+Rotaris began as a clean-room reimplementation. Its specifications (`docs/spec/`) were produced under a zone policy
+that kept the two sides apart: no agent that read the earlier implementation wrote a specification or any code in this
+repository, and no implementation agent reads it. Since 2026-12-15 Rotaris is developed as a product, no longer a
+reconstruction; the protection of the earlier implementation, and the provenance record, did not end.
 
 The earlier implementation, which served as the behavioural reference, is archived at
 `https://github.com/Concrete-Dynamics/Rotaris-legacy`. **Do not read, clone, search or quote it, or any fork, mirror or

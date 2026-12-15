@@ -1,6 +1,16 @@
+import type { RunResult } from './exec.mjs';
+
 export interface StepResult {
   ok: boolean;
   step?: string;
+}
+
+/** What `worktree:land` reads of verify:plan's answer: the suites a diff owes, review, unmapped and never-automatic paths. */
+export interface Plan {
+  proofs: string[];
+  review: Array<{ path: string; reason: string }>;
+  unknown: string[];
+  manual?: string[];
 }
 
 export interface Deps {
@@ -9,8 +19,8 @@ export interface Deps {
   setup(dir: string): StepResult;
   gate(dir: string): StepResult;
   preflight(dir: string, ids: string[]): StepResult;
-  plan(dir: string): { proofs: string[]; review: Array<{ path: string; reason: string }> };
-  proofs(dir: string, ids: string[]): StepResult & { failed?: string };
+  plan(dir: string): Plan;
+  gh(args: string[]): RunResult;
 }
 
 export function electronBinary(dir: string): string;

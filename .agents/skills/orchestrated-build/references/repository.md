@@ -65,9 +65,17 @@ checkout is not a place to write. Rebase the unpublished bundle onto `origin/mai
 its own detached verification worktree and keep it local. No workflow agent publishes, merges or deletes it.
 Show the owner the branch, SHA, diff and results before publication. When authorized, use a PR from that
 branch to protected main. Reverify changed inputs before integration. Use rebase, never a merge commit or force.
-`render --runs` uses `gh` to confirm the merged PR's branch, base and verified SHA, then Git to confirm a
-single-parent integration on fetched main with the verified tree. Only after confirmation preserve evidence
-and remove the worktrees and branch. Stage paths by name, never `git add -A`; LF line endings.
+Before the owner integrates, `pnpm worktree:land --pr <n>` reads the PR read-only (gh GET, the test merge into no
+ref): same repository, open, this branch at the verified head, HEAD holding the current base so the test merge's tree
+is HEAD's, the CI run's `gate (pnpm check)` and `proofs (affected suites, linux-x86_64)` jobs green, and, where the
+plan names `linux-acceptance-proof`, a green manual dispatch whose AppImage report a person reads. A stale or
+conflicting PR is verified again on a fresh branch with a new PR; a published branch is never rewritten.
+`render --runs` uses `gh` to confirm the merged PR's branch, base and verified SHA and its `prChecks` green; where the
+receipt's `owedProofs` hold `linux-acceptance-proof`, a green dispatch at that head (`tools/worktree/pr.mjs`), whose
+report stays the owner's to judge. Then Git confirms the reviewed commits' trees, base included, recur in order as
+single-parent commits on fetched main: a squash or a merge commit does not. A receipt without `owedProofs` confirms
+nothing. Only after confirmation preserve evidence and remove the worktrees and branch. Stage paths by name, never
+`git add -A`; LF line endings.
 
 **Never `git stash`**: `refs/stash` lives in the common git directory, one stash for every worktree, so a `pop` takes
 whatever entry is on top, another agent's included. On 2026-10-03 at about 07:04 UTC the builders of finacc's
@@ -89,11 +97,19 @@ owns, or when an entry point it names moves.
 `pnpm check` (symbols, typecheck, lint, tests, and this skill's self-test) fully green under Node 24 on the rebased
 head before handoff: the reviewer runs it once per candidate. Before handing over, a builder runs the quick checks
 (`pnpm symbols && pnpm typecheck && pnpm lint`) and the tests beside every unit it changed (`pnpm vitest run <paths>`).
-Run `pnpm verify:plan --base=origin/main` and `pnpm proofs:run --plan --base=origin/main` in the verification
-tree. Resolve shared paths in writing; `--reviewed` with extra proof IDs adds to the plan. The runner builds
-once. A failed or incomplete plan blocks handoff. `--smoke` is feedback only. Build before individual proofs
-and authorized live runs. The proof registry — which entry measures what, its neighbours, what it
-needs and its flags — is `docs/proofs/README.md`, rendered from `tools/proof-registry/registry.mjs`.
+`pnpm verify:plan --strict --base=origin/main` names the proof suites a change owes. They run remotely, never as a
+routine local launch (the owner, 2026-12-15): the PR's `proofs (affected suites, linux-x86_64)` job on GitHub's test
+merge, beside the `gate (pnpm check)` job on Windows; `linux-acceptance-proof` only by a manual dispatch of
+`.github/workflows/ci.yml` on the published branch. The reviewer's receipt lists them in `owedProofs`. CI runs only
+the plan's ids: a proof a task names that the plan does not name, and a review or an unmapped path, are mapped in the
+bundle (`tools/verify-plan/map.mjs` for paths, `PLAN_GROUPS` in `tools/proof-registry/registry.mjs` for suites) until
+the plan names them; no flag or written reason stands in. **Manual** items are never planned for CI and stay explicit
+in `manualItems` for a person to judge on the PR: the registry's `manual` entries (`live-run`, `slice-proof`), a suite
+only another platform runs, the owner's hardware checks, a release acceptance. A proof may run locally after
+`pnpm build` only as an optional, focused diagnostic; `pnpm proofs:run --smoke` is feedback only. Authorized live runs
+and the acceptance sweep (the registry's non-manual proofs, never `slice-proof` or `live-run`) stay local. The proof
+registry — which entry measures what, its neighbours, what it needs and its flags — is `docs/proofs/README.md`,
+rendered from `tools/proof-registry/registry.mjs`.
 
 ## Records
 

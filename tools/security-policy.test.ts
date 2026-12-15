@@ -2,7 +2,8 @@
  * The repository's security policy and code owners (R-091; `docs/architecture/hardening.md` §3.5 row 10, the OpenSSF
  * Scorecard's Security-Policy check). `SECURITY.md` at the root is what GitHub shows a reporter; this holds the parts a
  * reporter acts on: the private route, the supported line, the answer window, the record it points at, and the
- * clean-room note. `.github/CODEOWNERS` names an owner GitHub can request a review from.
+ * protected-source note (the clean-room note until 2026-12-15). `.github/CODEOWNERS` names an owner GitHub can request a
+ * review from.
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,9 +38,11 @@ describe('SECURITY.md', () => {
     expect(statSync(join(root, 'docs/architecture/dependency-alerts')).isDirectory()).toBe(true);
   });
 
-  it('asks a reporter not to quote the implementation this one replaces (the clean-room boundary)', () => {
-    expect(policy).toMatch(/clean-room/);
-    expect(policy).toMatch(/must therefore \*\*not quote/);
+  it('asks a reporter not to quote the implementation this one replaces (the protected sources)', () => {
+    // The clean-room process ended as the development model on 2026-12-15 (`docs/clean-room/agent-workflow.md`); the
+    // protection did not, and the note must say so rather than read as if the boundary had lapsed with it.
+    expect(policy).toMatch(/must therefore \*\*not quote, attach or link source code, analysis or\s+transcripts of the earlier\s+implementation it replaces\*\*/);
+    expect(policy).toMatch(/did not\s+end/);
     expect(policy).toContain('AGENTS.md');
   });
 });

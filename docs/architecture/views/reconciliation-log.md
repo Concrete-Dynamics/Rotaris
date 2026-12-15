@@ -10,13 +10,15 @@ side; this one is the views' side of it.
 The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in `README.md` and moved here verbatim on
 2026-10-13 (fin41), less the navigation pass's closing line ("Everything reconciled before this date is in
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
-`README.md` (its maintenance rule, item 2).
+`README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
 Last reconciled with the code: **2026-12-15**
 
-**Repository infrastructure.** The component view records PR preparation without publication, full affected
-proofs, one CI coverage run and rotating local timings. Orchestrated bundles also stop locally and require
-confirmed PR integration before resuming. No product process, dependency or inbound MCP change.
+**Repository infrastructure.** The component view records local PR preparation (the gate on the rebased head, no
+proof suite, no publication), the affected proof suites as the pull request's remote check that `worktree:land --pr`
+reads, one CI coverage run and rotating local timings. Orchestrated bundles also stop locally and require confirmed
+PR integration before resuming. A change that leaves the views as they were writes no entry here. No product
+process, dependency or inbound MCP change.
 
 **Money slider (R-159, PD-ORCH-021).** The composer reserves the popover height across stops. The shared panel still limits it to available space. No command, state ownership or inbound MCP change.
 

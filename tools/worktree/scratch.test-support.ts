@@ -107,13 +107,17 @@ export interface TestCalls {
   gate: string[];
   preflight: Array<[string, string[]]>;
   plan: string[];
-  proofs: Array<[string, string[]]>;
+  gh: string[][];
 }
 
+/** The fixture's `gh` unless a test hands in its own: GitHub is never reached from here. */
+const unreachableGh: Deps['gh'] = () => ({ status: 1, stdout: '', stderr: 'gh is not reachable from the fixture' });
+
 /** The heavy steps stubbed: each one is recorded and succeeds, and `setup` leaves the electron marker so
- * `needsSetup` reads false on a second call — which is how the tests see the landing tree being reused. */
+ * `needsSetup` reads false on a second call — which is how the tests see the landing tree being reused. The planner
+ * names nothing; `gh` answers nothing at all — a test that reads GitHub hands in its own, and every call is recorded. */
 export function testDeps(overrides: Partial<Deps> = {}): { deps: Deps; calls: TestCalls; log: string[] } {
-  const calls: TestCalls = { setup: [], gate: [], preflight: [], plan: [], proofs: [] };
+  const calls: TestCalls = { setup: [], gate: [], preflight: [], plan: [], gh: [] };
   const log: string[] = [];
   const base: Deps = {
     log: (line) => {
@@ -138,12 +142,18 @@ export function testDeps(overrides: Partial<Deps> = {}): { deps: Deps; calls: Te
     },
     plan: (dir) => {
       calls.plan.push(dir);
-      return { proofs: [], review: [] };
+      return { proofs: [], review: [], unknown: [] };
     },
-    proofs: (dir, ids) => {
-      calls.proofs.push([dir, ids]);
-      return { ok: true };
+    gh: unreachableGh,
+  };
+  const answer = overrides.gh ?? unreachableGh;
+  const deps: Deps = {
+    ...base,
+    ...overrides,
+    gh: (args) => {
+      calls.gh.push(args);
+      return answer(args);
     },
   };
-  return { deps: { ...base, ...overrides }, calls, log };
+  return { deps, calls, log };
 }

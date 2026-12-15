@@ -275,10 +275,10 @@ One commit carries all of it: the directive, every back-pointer, the request rec
 pnpm symbols && node tools/check-request-log.mjs
 ```
 
-Then tell the owner what is still owed: **a directive is a mechanism decided on paper**, so the first
-time it is built, its first execution reports back into `docs/product/README.md` in place — including
-when it found nothing — and appends a row to `docs/architecture/first-executions.md`. This layer's own
-first three executions each held a defect: the check that refused a directive displacing nothing, the
+Then tell the owner what is still owed: **a directive is a mechanism decided on paper**, so when its
+first build finds a defect or disproves a reason, the finding reports back into `docs/product/README.md`
+in place and appends a row to `docs/architecture/first-executions.md` (since 2026-12-15 a first build
+that found nothing owes neither). This layer's own first three executions each held a defect: the check that refused a directive displacing nothing, the
 proof that assumed the register would stay empty, and a disposition that did not name everything it had
 to govern. Say so.
 
@@ -504,7 +504,8 @@ assumption or a non-critical open question. Then write the entry.
 # Where the work happens
 
 `AGENTS.md` binds this: **every change is built on a temporary branch in its own temporary worktree, and
-goes through a reviewed PR to protected `main`.** A directive touches three or more files, so it is
+goes through a reviewed PR to protected `main`, which the owner integrates by rebase — you never merge,
+push `main` or force-push.** A directive touches three or more files, so it is
 never an in-place edit in the primary checkout. Only a trivially reversible, single-file documentation
 edit may be made in place, and only when `git status` is clean.
 
@@ -545,8 +546,8 @@ Disposition:    Narrows REQ-CHAT-006; Extends REQ-CHAT-078
 Back-pointers:  docs/spec/03-conversation-composer-transcript.md (REQ-CHAT-006, REQ-CHAT-078)
 Also touched:   directives.md ## Count (12 → 13), packages/kernel/src/generated/requirements.ts
 Checks:         pnpm symbols ✓  check-request-log ✓
-Owed:           first execution reports back into docs/product/README.md + a row in
-                first-executions.md, when it is built
+Owed:           a first-build finding reports back into docs/product/README.md + a row in
+                first-executions.md, if building it finds one
 Open:           OQ-64 — whether the run header's own selector follows the same rule
 ```
 
@@ -575,5 +576,5 @@ on your own judgement. Do not paste the whole entry into chat unless asked — i
   build proceeds under, and let the ruling be made in writing.
 
 The objective is not more documentation. It is the **smallest set of precise, traceable entries** that
-makes what this product does readable from its identifiers — and keeps the clean-room argument worth
-having made.
+makes what this product does readable from its identifiers — and keeps the provenance of every decision
+readable.

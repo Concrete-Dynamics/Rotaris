@@ -1,5 +1,10 @@
 # First executions
 
+*Since 2026-12-15 a row records a first execution that found something: a defect, or a reason, requirement or
+condition result it disproved. A routine run, or one that found nothing, takes no row ([`AGENTS.md`](../../AGENTS.md),
+[what a change needs](../clean-room/agent-workflow.md#what-a-change-needs)). The rows before that date, the
+found-nothing rows among them, stay as written; the ratio below is read over them.*
+
 **What this register is for.** `AGENTS.md` carries a standing policy (in `CLAUDE.md` until 2026-10-26): *a mechanism's first execution reports
 back into the record that decided it, in place, including when it found nothing.* The policy is justified by a
 ratio — how many mechanisms have been executed for the first time, and how many of those held a defect no reading

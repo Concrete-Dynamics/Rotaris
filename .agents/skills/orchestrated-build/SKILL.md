@@ -6,15 +6,15 @@ argument-hint: '[scope, e.g. "every open defect and unimplemented feature except
 
 # Orchestrated build
 
-**Never publish from a workflow.** Each reviewer is independent of the builder. The gate, acceptance sweep
-and authorized live runs check its repairs (owner, 2026-10-07). Verify the rebased head and affected suites,
-then stop for local review. Only confirmed PR integration unlocks dependent or pinned work and acceptance.
+**Never publish from a workflow.** Each reviewer is independent of the builder. The gate, acceptance sweep and authorized
+live runs check its repairs (owner, 2026-10-07). Gate the rebased head; the plan's suites run in the PR's remote checks
+(owner, 2026-12-15). Stop for local review; only confirmed PR integration unlocks dependent or pinned work and acceptance.
 
 | File (relative to this skill) | What it holds |
 | --- | --- |
 | `scripts/workflow.template.js` | Build → independent review and repair → verified handoff → resume after integration → acceptance |
 | `scripts/orchestration.mjs` | `render` a plan (fresh, or resumed from journals), `status`, `dry-run`, `self-test` |
-| `profiles/<repo>.json` | One repository's commands and places (gate, setup, proofs, live runs, worktrees); `<repo>-windows.json` for a Windows host |
+| `profiles/<repo>.json` | One repository's commands and places (gate, strict plan, the PR's required checks, setup, acceptance proofs, live runs, worktrees); `<repo>-windows.json` for a Windows host |
 | `references/environment.md` | The host: toolchain, long jobs, load, restarts, limits, pause and backup, blocked shell forms |
 | `references/workflow-tool.md` | The Workflow tool as it behaves: journals, labels, resume, concurrency, surveys |
 | `references/live-runs.md` | Live runs: authorization, permission rules, refusals, running them |
@@ -120,7 +120,7 @@ PR is not an interruption. Otherwise end silently (`references/environment.md`, 
 | `blocked` | No task could proceed | Report it; or `reopen` it (below) |
 | `needs-owner` | Two repair budgets spent, findings survive | Report the last findings to the owner |
 | `unverified` | One budget spent | Re-render: it gets a fresh budget at `max` with a root-cause note |
-| `awaiting-pr` | Verified locally, not integrated | Show the branch, exact SHA and evidence. Wait for authorization before publishing. Resume with `--runs` after PR integration. |
+| `awaiting-pr` | Verified locally, not integrated | Show the branch, exact SHA, gate evidence and the suites owed remotely. Wait for authorization before publishing. The owner integrates only once `pnpm worktree:land --pr <n>` reads ready. Resume with `--runs` after. |
 | `waiting-for-pr` | A prerequisite is awaiting integration | Do not build it against an incomplete base. |
 | `*-lost`, `halted`, `error` | An agent came back empty, or three in a row did; a Claude Code agent inherits the agent advisor (`tools/agent-advisor/`), and one that hook stopped is handled like a lost one | Recover (below) |
 
@@ -128,9 +128,9 @@ The run's own `status`: `complete`; `incomplete` (a plan or repair bundle did no
 `halted` (lost agents: a usage limit or an outage); `acceptance-incomplete` (an acceptance agent was lost);
 `live-handoff` (acceptance ran, but the permission system refused the live launches: they are yours, §5).
 
-**PR pause.** Do not relaunch on a timer. `status` reports journaled handoffs; `render --runs` checks GitHub and
-the fetched base. A missing or changed PR, unavailable evidence or unverified integration stops the render.
-If a new head is necessary, keep the old work and use a fresh plan for the outstanding work. Never force-update.
+**PR pause.** Do not relaunch on a timer. `status` reports journaled handoffs; `render --runs` checks the merged PR at the
+verified head, its `prChecks` and any dispatch the receipt's `owedProofs` need green, and the reviewed trees recurring in
+order on fetched main; else it stops. A new head needed: keep the old work, use a fresh plan for the rest. Never force.
 
 **Recovering** from a restart, a usage limit or a halt:
 1. Make sure the previous run has stopped (a restart notice says so; otherwise stop it). Never run two runs of one
@@ -171,9 +171,9 @@ numbers first; no narration of routine steps.
 
 ## 5. Acceptance
 
-When every plan bundle has settled, the workflow runs acceptance on merged main: the full proof sweep in two
-serialized halves, the authorized live runs, then an autopsy listing what still does not work. Actionable findings,
-paired by area, go through the same loop; then the next round. A cached acceptance result is replayed only while
+When every plan bundle has settled, the workflow runs acceptance on merged main: the full proof sweep (the registry's
+non-manual proofs) in two serialized halves, the authorized live runs, then an autopsy listing what still does not
+work. Actionable findings, paired by area, go through the same loop; then the next round. A cached acceptance result is replayed only while
 nothing but its own repairs merged after it; `"acceptance": { "fresh": true }` forces a fresh round.
 
 - **Triage again before acceptance.** Builders keep recording defect notes (each bundle's `notesRecorded`), and the
@@ -235,9 +235,9 @@ answered; a statement in it proved false; a measured alternative proved better.
   removed or loosened;
 - the record obligations and boundaries `references/repository.md` states may be added to, or corrected toward
   their authorities, never dropped;
-- the owner approved PR-only integration on 2026-12-15. The workflow stops at a verified local handoff; only
-  confirmation of a merged PR on the verified head and matching tree counts. Rebase, never a merge commit
-  (the owner, 2026-10-04: "please always use rebase instead of a merge commit for main.").
+- the owner approved PR-only integration on 2026-12-15. The workflow stops at a verified local handoff; only confirmation
+  of a merged PR on the verified head and its tree sequence, the plan's suites green in its remote checks, counts. Rebase,
+  never a merge commit (the owner, 2026-10-04: "please always use rebase instead of a merge commit for main.").
   Nothing is forced or reset. Only an unpublished bundle branch may be rebased onto main;
 - the review stage's model and effort, the repair budget and the needs-owner cap are never lowered;
 - the acceptance sweep, the autopsy, the record-every-finding step and the Done criteria are never reduced; the

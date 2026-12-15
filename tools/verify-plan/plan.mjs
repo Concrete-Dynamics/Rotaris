@@ -23,12 +23,17 @@
 //   --strict            exit 2 when review is required
 //   --drift             also name the cited requirements that drifted (slower: it blames the specification)
 //
+// The root `package.json` and `pnpm-workspace.yaml` are read on both sides of the diff (`manifest-guard.mjs`): a change
+// already reviewed in shape takes the tooling suite, and anything else stays review; `--files` reads no side, so there
+// they stay review.
+//
 // Reads git; writes nothing. The pure classifier is exported for the test beside this file.
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AREAS, NEVER_AUTOMATIC, RULES } from './map.mjs';
+import { GUARDED, reviewManifest } from './manifest-guard.mjs';
 import { branchReport, buildReport, readDrift, readTree } from '../requirement-coverage/coverage.mjs';
 export { AREAS, NEVER_AUTOMATIC, RULES };
 
@@ -160,10 +165,15 @@ export function proofsInMap(areas = AREAS, rules = RULES) {
  */
 
 /**
+ * @typedef {{ before: string | null, after: string | null }} ManifestSides
+ */
+
+/**
  * @param {string} path
+ * @param {{ manifest?: ManifestSides }} [opts] both sides of a guarded manifest's diff, where they were read
  * @returns {PathClass}
  */
-export function classifyPath(path) {
+export function classifyPath(path, opts = {}) {
   const p = normalizePath(path);
   /** @type {Set<string>} */
   const areas = new Set();
@@ -195,7 +205,15 @@ export function classifyPath(path) {
     } else proofs.add(script);
   }
 
-  const rules = matchingRules(p);
+  let rules = matchingRules(p);
+  // A guarded manifest read on both sides: a reviewed shape takes the tooling suite in place of the review; any other
+  // keeps the review, with the reason the guard refused it.
+  if (opts.manifest !== undefined && GUARDED.includes(p)) {
+    const reading = reviewManifest(p, opts.manifest.before, opts.manifest.after);
+    rules = reading.reviewed
+      ? [{ paths: [p], areas: ['tooling'], notes: [reading.note] }]
+      : rules.map((rule) => (rule.review ? { ...rule, review: `${rule.review} (${reading.reason})` } : rule));
+  }
   if (rules.length === 0 && !script) {
     unknown = true;
     reviews.push('unmapped path; do not skip proofs by omission — name the suite this file belongs to');
@@ -257,11 +275,16 @@ export function classifyPath(path) {
 
 /**
  * @param {string[]} files
- * @param {{ exists?: (p: string) => boolean }} [opts]
+ * @param {{ exists?: (p: string) => boolean, manifests?: (p: string) => ManifestSides | null }} [opts] `manifests`
+ *   answers both sides of a guarded manifest's diff (`manifestReader`); it is asked for those paths alone
  * @returns {Plan}
  */
 export function planFor(files, opts = {}) {
-  const paths = files.map(classifyPath);
+  const paths = files.map((file) => {
+    const p = normalizePath(file);
+    const manifest = opts.manifests !== undefined && GUARDED.includes(p) ? opts.manifests(p) : null;
+    return classifyPath(file, manifest === null ? {} : { manifest });
+  });
   /** @type {Set<string>} */
   const proofs = new Set();
   /** @type {Set<string>} */
@@ -406,7 +429,7 @@ export function formatPlan(plan, meta = {}) {
   lines.push('Gate');
   for (const g of plan.gate) {
     lines.push(`  ${g}`);
-    lines.push('    symbols, typecheck, lint, tests — green before each commit');
+    lines.push('    symbols, typecheck, lint, tests — green before each commit; the pull request\'s gate runs it again remotely');
   }
 
   if (plan.tests.length > 0) {
@@ -422,13 +445,13 @@ export function formatPlan(plan, meta = {}) {
   } else {
     const titles = plan.areas.map((id) => AREAS[id]?.title ?? id);
     lines.push(titles.length > 0 ? `Proofs  (complete suites: ${titles.join(', ')})` : 'Proofs');
-    lines.push('  pnpm build');
-    lines.push('    proofs measure the built app');
+    lines.push('  the pull request\'s proofs job runs these complete suites on its Linux runner, on the test merge (ci.yml)');
     for (const p of plan.proofs) lines.push(`  pnpm ${p}`);
-    lines.push(`  pnpm proofs:run --plan${needsReview ? ' --reviewed' : ''}`);
-    lines.push(needsReview
-      ? '    all of the above side by side; refuses until the Review required paths below are read (--reviewed, naming any extra proofs)'
-      : '    all of the above, one build, side by side');
+    if (plan.proofs.includes('linux-acceptance-proof')) {
+      lines.push('    linux-acceptance-proof measures a package: a dispatch of CI on the branch runs it (package-linux) before the merge');
+    }
+    if (needsReview) lines.push('  the proofs job refuses while review is required: map the paths below, or name their suites');
+    lines.push(`  locally only to diagnose: pnpm proofs:run --plan${needsReview ? ' --reviewed' : ''} (one preflight, one build, side by side)`);
   }
 
   if (plan.manual.length > 0) {
@@ -563,7 +586,9 @@ function defaultGit(root) {
   /** @param {string[]} args */
   return (args) => {
     try {
-      return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+      const out = execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+      // A NUL-separated list is read as given: trimming it would cut a name's own leading space.
+      return args.includes('-z') ? out : out.trim();
     } catch (err) {
       const e = /** @type {Error & { stderr?: string }} */ (err);
       const detail = typeof e.stderr === 'string' && e.stderr.trim() ? e.stderr.trim() : e.message;
@@ -588,17 +613,44 @@ export function collectGitPaths(root, requested = 'main', opts = {}) {
   }
   /** @type {Set<string>} */
   const names = new Set();
+  // Every change git reports, unfiltered: a type change (a file become a symlink, `T`) and an unmerged path (`U`) are
+  // changes too, which a `--diff-filter` once left out. `--no-renames`: a rename is its deletion and its addition, so
+  // the path it left is planned as well as the one it took. `-z`: names arrive whole and unquoted, a space, a line break
+  // or a non-ASCII letter in one included.
   for (const args of [
-    ['diff', '--name-only', '--diff-filter=ACMRD', mergeBase],
-    ['diff', '--name-only', '--diff-filter=ACMRD'],
-    ['diff', '--name-only', '--cached', '--diff-filter=ACMRD'],
-    ['ls-files', '--others', '--exclude-standard'],
+    ['diff', '--name-only', '--no-renames', '-z', mergeBase],
+    ['diff', '--name-only', '--no-renames', '-z'],
+    ['diff', '--name-only', '--no-renames', '-z', '--cached'],
+    ['ls-files', '--others', '--exclude-standard', '-z'],
   ]) {
-    for (const line of git(args).split('\n')) {
-      if (line) names.add(normalizePath(line));
+    for (const name of git(args).split('\0')) {
+      if (name) names.add(normalizePath(name));
     }
   }
   return { base: mergeBase, compare, files: [...names].sort() };
+}
+
+/**
+ * Both sides of a guarded manifest's diff: the text at `base` (null where the base holds no such file, or git cannot
+ * show it) and the text in the working tree, which is what the plan covers (null where the change deletes it).
+ * @param {string} root
+ * @param {string} base the merge-base the paths were collected against
+ * @param {GitRun} [git]
+ * @returns {(path: string) => ManifestSides | null}
+ */
+export function manifestReader(root, base, git = defaultGit(root)) {
+  return (path) => {
+    if (!GUARDED.includes(path)) return null;
+    /** @type {string | null} */
+    let before = null;
+    try {
+      before = git(['show', `${base}:${path}`]);
+    } catch {
+      before = null;
+    }
+    const file = join(root, path);
+    return { before, after: existsSync(file) ? readFileSync(file, 'utf8') : null };
+  };
 }
 
 /**
@@ -629,6 +681,8 @@ if (isMainModule(process.argv[1])) {
     let against;
     /** @type {CitationsSection} */
     let citations;
+    /** @type {((p: string) => ManifestSides | null) | undefined} */
+    let manifests;
     if (parsed.files !== null) {
       files = parsed.files;
       against = undefined;
@@ -637,9 +691,10 @@ if (isMainModule(process.argv[1])) {
       const collected = collectGitPaths(root, parsed.base ?? 'main');
       files = collected.files;
       against = collected.base;
+      manifests = manifestReader(root, collected.base);
       citations = await readCitations(root, collected.compare, { drift: parsed.drift });
     }
-    const plan = planFor(files, { exists: (p) => existsSync(join(root, p)) });
+    const plan = planFor(files, { exists: (p) => existsSync(join(root, p)), ...(manifests === undefined ? {} : { manifests }) });
     if (parsed.json) {
       process.stdout.write(`${JSON.stringify({ base: against, ...plan, citations }, null, 2)}\n`);
     } else {

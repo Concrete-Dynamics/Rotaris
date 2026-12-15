@@ -9,10 +9,20 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AREAS, NEVER_AUTOMATIC, RULES, classifyPath, collectGitPaths, diffCitations, formatCitations, formatPlan, isMainModule, matchingRules, narrowTests, parseArgs, pathMatches, planFor, proofsInMap, proofScriptOf, readCitations, resolveCompareRef } from './plan.mjs';
+import { PLAN_GROUPS } from '../proof-registry/registry.mjs';
+import { AREAS, NEVER_AUTOMATIC, RULES, classifyPath, collectGitPaths, diffCitations, formatCitations, formatPlan, isMainModule, manifestReader, matchingRules, narrowTests, parseArgs, pathMatches, planFor, proofsInMap, proofScriptOf, readCitations, resolveCompareRef } from './plan.mjs';
 import { REDIRECTING } from '../build-id/build-id.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
+
+const FIXTURE_IDENTITY = ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@invalid', '-c', 'commit.gpgsign=false'];
+const FIXTURE_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !REDIRECTING.includes(k)));
+/** git in a fixture repository, as the planner's own runner answers: trimmed, except a NUL-separated list. */
+const fixtureGit = (repo: string) => (args: string[], input?: string): string => {
+  const r = spawnSync('git', ['-C', repo, ...FIXTURE_IDENTITY, ...args], { encoding: 'utf8', env: FIXTURE_ENV, ...(input === undefined ? {} : { input }) });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+  return args.includes('-z') ? r.stdout : r.stdout.trim();
+};
 
 const proofsOf = (files: string[]) => planFor(files).proofs;
 const reviewOf = (files: string[]) => planFor(files).review.map((r: { path: string }) => r.path);
@@ -129,6 +139,17 @@ describe('verification planner — review and unknown', () => {
     expect(plan.notes.join(' ')).toContain('--only=flow');
   });
 
+  it('a name that only begins like the flow model stays review and takes no Git suite; a Windows path reads the same', () => {
+    for (const file of ['packages/ui/src/git-flowish.ts', 'packages/ui/src/no-such-surface.tsx']) {
+      expect(proofsOf([file]), file).toEqual([]);
+      expect(reviewOf([file]), file).toEqual([file]);
+    }
+    expect(planFor(['packages\\ui\\src\\git-flow.ts']).proofs).toEqual(['git-proof']);
+    expect(planFor(['.\\packages\\ui\\src\\git-flow.test.ts']).proofs).toEqual(['git-proof']);
+    expect(planFor(['packages/ui/src/git-flow.ts', 'packages/ui/src/git-flowish.ts', 'docs/README.md']).review.map((r: { path: string }) => r.path))
+      .toEqual(['packages/ui/src/git-flowish.ts']);
+  });
+
   it('names a manual proof the diff touches instead of scheduling it', () => {
     const plan = planFor(['apps/desktop/scripts/slice-proof.mjs']);
     expect(plan.manual).toEqual(['slice-proof']);
@@ -190,6 +211,103 @@ describe('verification planner — review and unknown', () => {
   });
 });
 
+describe('verification planner — documentation, and the verification path itself', () => {
+  it('the root README.md and SECURITY.md are documentation: known, no proofs, no review', () => {
+    const plan = planFor(['README.md', 'SECURITY.md']);
+    expect(plan.unknown).toEqual([]);
+    expect(plan.proofs).toEqual([]);
+    expect(plan.review).toEqual([]);
+    // A file only named like one stays unmapped.
+    expect(planFor(['README.mdx']).unknown).toEqual(['README.mdx']);
+  });
+
+  it.each([
+    'tools/verify-plan/plan.mjs',
+    'tools/verify-plan/map.mjs',
+    'tools/verify-plan/manifest-guard.mjs',
+    'tools/proof-run/run.mjs',
+    'tools/proof-run/ci.mjs',
+    'tools/proof-registry/registry.mjs',
+    '.github/workflows/ci.yml',
+  ])('%s takes the whole git-proof, its end-to-end smoke, and asks for no review', (file) => {
+    const plan = planFor([file]);
+    expect(plan.proofs).toEqual(['git-proof']);
+    expect(plan.areas).toEqual(['tooling']);
+    expect(plan.review).toEqual([]);
+    expect(plan.unknown).toEqual([]);
+  });
+
+  it('the tooling suite is the registry\'s, and no other workflow or tool takes it', () => {
+    expect(AREAS.tooling?.proofs).toEqual(PLAN_GROUPS.tooling);
+    expect(proofsOf(['.github/workflows/release.yml'])).toEqual([]);
+    expect(proofsOf(['tools/dev-time/cli.mjs'])).toEqual([]);
+  });
+});
+
+describe('verification planner — the workspace manifests pass the guard or stay review', () => {
+  const pkg = (scripts: Record<string, string>, extra: Record<string, unknown> = {}): string =>
+    `${JSON.stringify({ name: 'fixture', private: true, scripts, ...extra }, null, 2)}\n`;
+  const base = { lint: 'node tools/check-a.mjs && node tools/check-b.mjs', build: 'pnpm --filter @rotaris/desktop build' };
+  const split = { ...base, lint: 'node tools/dev-time/cli.mjs parallel lint:a', 'lint:a': 'node tools/check-a.mjs', spec: 'node tools/spec.mjs' };
+
+  it('without both sides of the diff (--files) the manifests stay review', () => {
+    expect(reviewOf(['package.json', 'pnpm-workspace.yaml'])).toEqual(['package.json', 'pnpm-workspace.yaml']);
+  });
+
+  it('a reviewed change takes the tooling suite and names why; any other stays review and says why the guard refused', () => {
+    const cleared = classifyPath('package.json', { manifest: { before: pkg(base), after: pkg(split) } });
+    expect(cleared).toMatchObject({ areas: ['tooling'], proofs: ['git-proof'], review: null, unknown: false });
+    expect(cleared.notes.join(' ')).toMatch(/development scripts alone/);
+    const pinned = classifyPath('package.json', { manifest: { before: pkg(base), after: pkg(split, { devDependencies: { vitest: '9' } }) } });
+    expect(pinned.proofs).toEqual([]);
+    expect(pinned.review).toMatch(/workspace scripts or pins.*devDependencies/);
+  });
+
+  it('planFor reads each guarded path through the manifests it is handed, and no other path', () => {
+    const asked: string[] = [];
+    const plan = planFor(['package.json', 'docs/README.md'], {
+      manifests: (path: string) => { asked.push(path); return { before: pkg(base), after: pkg(split) }; },
+    });
+    expect(asked).toEqual(['package.json']);
+    expect(plan.proofs).toEqual(['git-proof']);
+    expect(plan.review).toEqual([]);
+  });
+
+  it('over a real repository both sides are read from git and the tree: the reviewed shapes clear, the rest refuse', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'rotaris-verify-plan-manifests-'));
+    const git = fixtureGit(repo);
+    const yaml = (sqlite: boolean, age = 10080) => `packages:\n  - packages/*\nallowBuilds:\n  better-sqlite3: ${sqlite}\n  electron: true\nminimumReleaseAge: ${age}\n`;
+    const plan = () => {
+      const collected = collectGitPaths(repo, 'base', { git });
+      return planFor(collected.files, { manifests: manifestReader(repo, collected.base, git) });
+    };
+    try {
+      git(['init', '-q', '-b', 'main']);
+      writeFileSync(join(repo, 'package.json'), pkg(base));
+      writeFileSync(join(repo, 'pnpm-workspace.yaml'), yaml(true));
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'base']);
+      git(['branch', 'base']);
+      writeFileSync(join(repo, 'package.json'), pkg(split));
+      writeFileSync(join(repo, 'pnpm-workspace.yaml'), yaml(false));
+      git(['commit', '-q', '-am', 'scripts and the install policy']);
+      expect(plan()).toMatchObject({ proofs: ['git-proof'], review: [], unknown: [], manual: [] });
+      // The working tree is what is planned: an uncommitted pin beside the policy is refused.
+      writeFileSync(join(repo, 'pnpm-workspace.yaml'), yaml(false, 0));
+      expect(plan().review).toEqual([{ path: 'pnpm-workspace.yaml', reason: expect.stringContaining('minimumReleaseAge') }]);
+      // A manifest the base does not hold is added, and never cleared.
+      git(['checkout', '-q', '--', 'pnpm-workspace.yaml']);
+      git(['rm', '-q', '--cached', 'package.json']);
+      git(['commit', '-q', '-m', 'untrack']);
+      git(['branch', '-f', 'base']);
+      git(['add', 'package.json']);
+      expect(plan().review).toEqual([{ path: 'package.json', reason: expect.stringContaining('added') }]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('verification planner — architecture and tests', () => {
   it('a run-loop change names the runtime and state-ownership views', () => {
     const plan = planFor(['packages/engine/src/run/run.ts']);
@@ -210,6 +328,9 @@ describe('verification planner — architecture and tests', () => {
     const text = formatPlan(planFor(['packages/engine/src/run/run.ts', 'no-such-area/mystery.ts']));
     expect(text).toMatch(/REVIEW REQUIRED/);
     expect(text).toMatch(/pnpm check/);
+    expect(text).toContain('the pull request\'s gate runs it again remotely');
+    expect(text).toContain('the pull request\'s proofs job runs these complete suites on its Linux runner');
+    expect(text).toContain('locally only to diagnose');
     expect(text).toMatch(/complete suites: The run/);
     expect(text).toMatch(/pnpm part-h-proof/);
     expect(text).toMatch(/docs\/architecture\/views\/03-runtime-view\.md/);
@@ -262,14 +383,75 @@ describe('verification planner — argv and git', () => {
       if (cmd === 'rev-parse --verify main') throw new Error('missing');
       if (cmd === 'rev-parse --verify origin/main') return 'aaa';
       if (cmd === 'merge-base HEAD origin/main') return 'deadbeef';
-      if (cmd.startsWith('diff --name-only --diff-filter=ACMRD deadbeef')) return 'packages/engine/src/run/run.ts';
-      if (cmd.startsWith('diff --name-only')) return '';
-      if (cmd.startsWith('ls-files')) return '';
+      if (cmd === 'diff --name-only --no-renames -z deadbeef') return 'packages/engine/src/run/run.ts\0';
+      if (cmd.startsWith('diff --name-only --no-renames -z')) return '';
+      if (cmd === 'ls-files --others --exclude-standard -z') return '';
       throw new Error(`unexpected git ${cmd}`);
     };
     const { base, files } = collectGitPaths('/repo', 'main', { git });
     expect(base).toBe('deadbeef');
     expect(files).toEqual(['packages/engine/src/run/run.ts']);
+  });
+
+  it('collectGitPaths names both sides of a rename and a deletion, over a real repository', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'rotaris-verify-plan-rename-'));
+    const git = fixtureGit(repo);
+    try {
+      git(['init', '-q']);
+      mkdirSync(join(repo, 'packages', 'ui', 'src'), { recursive: true });
+      writeFileSync(join(repo, 'packages', 'ui', 'src', 'git-flow.ts'), 'export const flow = 1;\n');
+      writeFileSync(join(repo, 'packages', 'ui', 'src', 'gone.ts'), 'export const gone = 1;\n');
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'base']);
+      git(['branch', 'base']);
+      git(['mv', 'packages/ui/src/git-flow.ts', 'packages/ui/src/renamed-flow.ts']);
+      git(['rm', '-q', 'packages/ui/src/gone.ts']);
+      git(['commit', '-q', '-m', 'rename and delete']);
+      const { files } = collectGitPaths(repo, 'base', { git });
+      // Without both sides a rename out of the Git suite's stem would plan no git-proof at all.
+      expect(files).toEqual(['packages/ui/src/git-flow.ts', 'packages/ui/src/gone.ts', 'packages/ui/src/renamed-flow.ts']);
+      expect(planFor(files).proofs).toContain('git-proof');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('collectGitPaths names a type change — git-flow.ts become a symlink — which --diff-filter=ACMRD never listed', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'rotaris-verify-plan-typechange-'));
+    const git = fixtureGit(repo);
+    try {
+      git(['init', '-q']);
+      mkdirSync(join(repo, 'packages', 'ui', 'src'), { recursive: true });
+      writeFileSync(join(repo, 'packages', 'ui', 'src', 'git-flow.ts'), 'export const flow = 1;\n');
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'base']);
+      git(['branch', 'base']);
+      // The type change is made in the index (mode 120000), so no host needs the right to create a symlink.
+      const blob = git(['hash-object', '-w', '--stdin'], 'elsewhere.ts').trim();
+      git(['update-index', '--cacheinfo', `120000,${blob},packages/ui/src/git-flow.ts`]);
+      git(['commit', '-q', '-m', 'type change']);
+      git(['checkout', 'HEAD', '--', 'packages/ui/src/git-flow.ts']);
+      // The counterexample: the filter the planner used until 2026-12-15 lists nothing here.
+      expect(git(['diff', '--name-only', '--no-renames', '--diff-filter=ACMRD', 'base', 'HEAD']).trim()).toBe('');
+      expect(git(['diff', '--name-status', '--no-renames', 'base', 'HEAD']).trim()).toBe('T\tpackages/ui/src/git-flow.ts');
+      const { files } = collectGitPaths(repo, 'base', { git });
+      expect(files).toEqual(['packages/ui/src/git-flow.ts']);
+      expect(planFor(files).proofs).toEqual(['git-proof']);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('collectGitPaths reads NUL-separated names whole: a space or a line break is part of the name', () => {
+    const git = (args: string[]) => {
+      const cmd = args.join(' ');
+      if (cmd === 'rev-parse --verify main') return 'aaa';
+      if (cmd === 'merge-base HEAD main') return 'deadbeef';
+      if (cmd === 'diff --name-only --no-renames -z deadbeef') return ' docs/a b.md\0docs/c\nd.md\0';
+      if (cmd.startsWith('diff --name-only --no-renames -z') || cmd === 'ls-files --others --exclude-standard -z') return '';
+      throw new Error(`unexpected git ${cmd}`);
+    };
+    expect(collectGitPaths('/repo', 'main', { git }).files).toEqual([' docs/a b.md', 'docs/c\nd.md']);
   });
 
   it('collectGitPaths throws when merge-base fails', () => {

@@ -85,7 +85,7 @@ it; the journal holds every agent's.
   about 3 h 35 min polling for fin29's (10:10 to 11:42 UTC on 2026-10-07, then 02:48 to 04:49 on 2026-10-13).
 - Independent reviews may run concurrently in separate verification trees. Proof sweeps stay serialized.
   A verified head waits locally for a PR. Resume only after integration, with `render --runs` checking the
-  merged PR and fetched main. Never run two runs of one `RUNS.txt` at once.
+  merged PR, its remote checks and fetched main. Never run two runs of one `RUNS.txt` at once.
 
 ## A read-only survey
 

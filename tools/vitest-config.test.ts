@@ -34,6 +34,33 @@ describe('mock hygiene between the tests of one file (vitest.config.ts)', () => 
 });
 
 /**
+ * CI's gate runs the suite once, as `pnpm test:coverage` (.github/workflows/ci.yml, 2026-12-15): that run stands for
+ * `pnpm check`'s test stage only while it is the same run with coverage on — the same wrapper, the same `vitest run`, no
+ * filter, no other flag — and while the floor it fails below is held where the plan of that day measured it. The floor
+ * only rises: a figure below these is a lowered gate.
+ */
+describe('the measured run is the test stage plus coverage (package.json, vitest.config.ts)', () => {
+  it('test:coverage is test with --coverage and nothing else', async () => {
+    const { readFileSync } = await import('node:fs');
+    const scripts = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { scripts: Record<string, string> }).scripts;
+    const test = /^node tools\/dev-time\/cli\.mjs run --quiet gate:test -- (vitest run)$/.exec(scripts['test'] ?? '');
+    const measured = /^node tools\/dev-time\/cli\.mjs run --quiet other:test-coverage -- (vitest run) --coverage$/.exec(scripts['test:coverage'] ?? '');
+    expect(test?.[1], scripts['test']).toBe('vitest run');
+    expect(measured?.[1], scripts['test:coverage']).toBe(test?.[1]);
+  });
+
+  it('the floor is at least lines 75, functions 64, branches 64, statements 71, and fails a run below it', async () => {
+    const { default: config } = await import('../vitest.config.js');
+    const thresholds = (config as { test?: { coverage?: { thresholds?: Record<string, unknown> } } }).test?.coverage?.thresholds ?? {};
+    expect(thresholds['lines']).toBeGreaterThanOrEqual(75);
+    expect(thresholds['functions']).toBeGreaterThanOrEqual(64);
+    expect(thresholds['branches']).toBeGreaterThanOrEqual(64);
+    expect(thresholds['statements']).toBeGreaterThanOrEqual(71);
+    expect(thresholds['perFile']).toBeUndefined();
+  });
+});
+
+/**
  * The real-process suites run as a project of their own, after every other file (`REAL_PROCESS_SUITES` in
  * `vitest.config.ts`): one file at a time on a host with fewer than eight cores, half the cores' worth above that
  * (`realProcessWorkers`). What is held here is the list and the split: a path that names no file

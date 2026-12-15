@@ -197,6 +197,10 @@ const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
 const preferences = join(root, 'preferences');
+// Like the packaged-app proof, start with the first-launch theme question answered. Its modal
+// otherwise takes the Git shortcuts, even when onboarding is off. Leave all pane settings unset.
+mkdirSync(preferences, { recursive: true });
+writeFileSync(join(preferences, 'preferences.json'), JSON.stringify({ 'appearance/themeChosen': true }));
 mkdirSync(workspace, { recursive: true });
 mkdirSync(local, { recursive: true });
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });

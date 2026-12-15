@@ -8,17 +8,20 @@ Part 4 of 4 of [the component view](../01-component-view.md), which indexes ever
 `docs/clean-room/agent-workflow.md`: a branch in a fresh worktree beside the primary checkout, cut from
 `origin/main` (fetch, `git worktree add -b`, `pnpm install --prefer-offline`, electron's `install.js` and
 `pnpm preflight`), and the landing sequence — fetch, `git rebase origin/main` (a conflict aborts the rebase and
-hands back; the tool never resolves one), a **landing worktree** detached at the rebased head and re-installed,
-`tools/verify-plan`'s plan read against `origin/main` (its `review` list demands `--reviewed`), `pnpm check` then
+hands back; the tool never resolves one), `tools/verify-plan` against `origin/main` (its `review` list
+demands `--reviewed`; extra suites are additive), a fresh **verification worktree** at the rebased head, `pnpm check` then
 the named proof suites on that exact head (through `tools/proof-run`'s `pnpm proofs:run` since 2026-11-20: one build,
-the suites side by side, every red named; `--skip-proofs` skips them loudly), `git push origin HEAD:main` —
-fast-forward only, re-rebasing while `main` moves under it — and the removal of both worktrees and the branch.
+all affected suites mandatory). A second fetch detects a moving base; a changed branch or dirty tree blocks
+the handoff. Only the clean verification tree is removed on success unless `--keep` is set. The working
+branch stays local for review and publication through a PR. No push or merge occurs in this command.
+`orchestrated-build` applies the same boundary per bundle. The reviewer journals the verified SHA.
+On resume the renderer checks the merged PR's head and target, linear integration on fetched main and
+tree equality. A local handoff alone does not unlock dependent bundles or acceptance.
 `overlaps.mjs` (`pnpm worktree:overlaps`) is the report beside them: every registered worktree's branch read
 against its fork from `origin/main` — the files it touches (committed, staged, unstaged and untracked), the
 files `origin/main` moved since the fork, and the files two or more branches both touch — and `land` prints
-the branch's own overlap with `origin/main` before the rebase. A run that lands closes with the handoff of
-`docs/clean-room/agent-workflow.md` — `Zustand`, `Beweise`, `Offen`, `Nächster Schritt` — and a run that stops before
-the push hands back its repair line instead. `exec.mjs` runs a command with its output inherited or captured and builds pnpm's own command line
+the branch's own overlap with `origin/main` before the rebase. A verified run closes with the handoff of
+`docs/clean-room/agent-workflow.md`; a failure names the repair instead. `exec.mjs` runs a command with its output inherited or captured and builds pnpm's own command line
 (`dev-time.mjs`'s `npm_execpath` pattern); `git.mjs` holds the git reads, with the git-hook variables cleared so a
 read cannot land in another repository; `steps.mjs` gathers the heavy steps as seams, which is how the tests run
 the wrappers end to end against a scratch repository with git real. **Edges unchanged**: `tools/**` is outside

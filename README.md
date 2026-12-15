@@ -344,10 +344,18 @@ pnpm dev                                        # the application through electr
 pnpm build                                      # the production build, into apps/desktop/out/
 pnpm exec electron apps/desktop/out/main/index.js   # runs that build
 pnpm check                                      # the gate: symbols, typecheck, lint and tests
+pnpm check:fast                                 # incremental feedback, not the gate
+pnpm spec show REQ-SHELL-023                    # original requirement, governing decisions and citations
+pnpm spec find sidebar                          # search requirements and directives
+pnpm spec path packages/ui/src/GitView.tsx      # locate identifiers cited by a file or folder
 pnpm package                                    # Windows only: the installer and the portable, with its load evidence
 pnpm preflight [proof-id …]                     # checks the machine before a proof launches; launches nothing
 pnpm <area>-proof                               # the built app measuring one mechanism
 pnpm verify:plan                                # for a diff: the gate, the affected proof suites, the docs to consult
+pnpm proofs:run --smoke                         # partial desktop check, including a scripted tool call
+pnpm proofs:run git-proof:flow                  # iterate on one scenario with its prerequisites
+pnpm proofs:run --plan --base=origin/main       # all affected suites; resolve review requests first
+pnpm dev-time report --proofs                   # recent proof attempts and failures, not unique regressions
 pnpm app:drive start|shot|inspect|stop          # drive the built app, free, no provider
 pnpm live-run                                   # the built app against a real key — spends money; never automatic
 pnpm notices                                    # the third-party notices a build ships
@@ -386,28 +394,18 @@ All three of `apps/*`, `packages/*` and `tools/*` are workspace members (`pnpm-w
 
 ## Development
 
-- **The gate.** `pnpm check` — symbols, typecheck, lint and tests — passes before a commit. `pnpm vitest run <path>`
-  is the narrowest check; tests sit beside the unit they cover.
-- **Where a change lands.** Every change is built on a temporary branch in its own worktree and reaches `main` by a
-  rebase onto `origin/main`, the gate on the rebased head, and a fast-forward push. `main`'s history is linear.
-  `pnpm worktree:new` and `pnpm worktree:land` wrap those steps, and [`docs/clean-room/agent-workflow.md`](docs/clean-room/agent-workflow.md) states the rules.
-- **A request that would change what the product does** is logged in
-  [`docs/product/requests.md`](docs/product/requests.md) and classified before any code is written, using the table in
-  [`docs/product/README.md`](docs/product/README.md). Work that implements behaviour cites the `REQ` and `PD`
-  identifiers it satisfies.
-- **A defect noticed along the way** is written up in `docs/defects/` in the shape
-  [`docs/defects/README.md`](docs/defects/README.md) gives, whether or not it is in scope to fix.
-- **The architecture views** in [`docs/architecture/views/`](docs/architecture/views/README.md) are read before an
-  edit and updated in the same commit as one.
-- **The design language** in [`docs/design/README.md`](docs/design/README.md) binds every drawn surface.
+Use `pnpm worktree:new` and [the PR workflow](docs/clean-room/agent-workflow.md). Run `pnpm check`
+before committing. `pnpm worktree:land` verifies the rebased branch without publishing.
+
+Before code, [record and classify product changes](docs/product/README.md) and read the
+[relevant views](docs/architecture/views/README.md). Cite governing IDs and update changed views in
+the same commit. Follow the [design language](docs/design/README.md) and
+[record incidental defects](docs/defects/README.md).
 
 ### Documentation
 
-- **Specification:** [`docs/spec/README.md`](docs/spec/README.md) — 3,973 requirement identifiers across 19 shipping
-  domains, 258 of them withdrawn in place, as that file counts them; two further domains, the terminal UI and the
-  command line, are retired.
-- **Product directives:** [`docs/product/directives.md`](docs/product/directives.md), and the request log
-  [`docs/product/requests.md`](docs/product/requests.md).
+- **Specification:** [derived requirements](docs/spec/README.md) and [product directives](docs/product/directives.md).
+  Use `pnpm req-coverage` for current counts and `pnpm spec request list` for new and historical decisions.
 - **Architecture:** [`docs/architecture/README.md`](docs/architecture/README.md), the
   [views](docs/architecture/views/README.md), the [decision records](docs/architecture/adr/), and
   [`codebase.md`](docs/architecture/codebase.md) for what landed and what is owed.

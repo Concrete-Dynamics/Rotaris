@@ -42,54 +42,30 @@ removed after).
 
 ## Rebase onto main, and persevere
 
-(Named "Merge back, and persevere" until 2026-10-04, when the owner wrote: "please always use
-rebase instead of a merge commit for main.")
+Protected `main` takes pull requests. Use rebase integration for linear history, never a merge commit or force push.
+`pnpm worktree:land` prepares a **local** review candidate; it neither publishes nor integrates it.
 
-`main`'s history is linear. A branch lands by a rebase onto `origin/main`, the gate on the
-rebased head, and a fast-forward push of that head (`git push origin HEAD:main`): never a
-merge commit, never a force. A push rejected because `main` moved is rebased again, gated
-again and pushed again. Merging `main` into your own branch while you work is fine: the rule
-is about `main`, and the rebase at landing drops those merges.
+1. Commit on the temporary branch after `pnpm check`. Run `pnpm worktree:overlaps` to inspect shared work.
+2. From that tree run `pnpm worktree:land`. It fetches the current base, reports overlap, rebases and verifies
+   a detached copy of that exact head. A conflict aborts the rebase and names the paths; resolve manually.
+   Read the diff after even a clean rebase. Preserve the owner's changes.
+3. The planner compares the clean branch against `origin/main` before creating a verification tree.
+   For shared or unmapped paths, document the review and include extra suites on the command line,
+   e.g. `pnpm worktree:land --reviewed git-proof`. These add to the plan; they cannot narrow it.
+   The full gate, preflight and all affected suites must pass. A failure leaves the verification tree
+   for diagnosis. A new invocation never reuses a tree from an earlier one.
+4. The wrapper checks for changed inputs and fetches again. If main moved, it rebases and verifies again
+   (at most three attempts; `--max-attempts=N`). It removes only the clean detached tree on success unless
+   `--keep` is set. The working branch remains. `--worktree=<path>` selects it from another directory.
+5. Review the diff locally. When authorized, publish the verified branch and open a PR. Check that the PR
+   head matches the reported commit and the base is still current. If either changes, verify again before
+   integration. Never overwrite a published branch after a rebase: publish a fresh branch if necessary.
+   Only after confirming integration and preserving local work, remove the temporary trees and branch.
 
-Work is done when `main` is green with the branch on it — not when the branch is green.
-Abandoning a branch because the rebase is hard is not an outcome an agent may choose.
+New requests have independent [records](../product/README.md). Preserve historical IDs. For numbered registers,
+check the current base before integrating. If two entries claimed one number, keep the first and update
+the later entry and its citations together.
 
-`pnpm worktree:land` runs that sequence. It fetches `origin/main`, rebases onto it — a conflict **aborts the
-rebase and hands back**, its files named; resolving is the person's or the agent's reading, never the tool's —
-puts up a **landing worktree** (a sibling `<checkout>-wt-<topic>-land`, detached at the rebased head, installed
-on first use) and runs the gate on that exact head; then the proof suites `pnpm verify:plan` names for the diff
-(run by `pnpm proofs:run` on the same head since 2026-11-20: one build, then the suites side by side, every one to its
-end, so a red names each red suite, and a suite red beside the others is run again alone, where its reading decides and
-the summary names it; `--skip-proofs` skips them with a warning that says so), then
-`git push origin HEAD:main` — fast-forward only, never a force — re-rebasing while `main` moves under it
-(`--max-attempts=`, 3 by default), and finally removes both worktrees and deletes the branch (`--keep` leaves
-them; on Windows the removal of a tree a shell sits in is printed as the commands to run once out of it). A red
-gate, a red proof, a plan asking for review (`--reviewed` says it was had), an unreadable plan or a dirty tree
-stops it with **nothing pushed**, naming the step to repair; the gate is never retried.
-
-Before the rebase it names the files `origin/main` has moved since the fork in which this branch also works —
-a rebase can merge those textually while both sides have rewritten them, and a conflict listing never shows
-it. `pnpm worktree:overlaps` reports the same overlap across every worktree beside `origin/main`, plus the
-files two branches both touch: parallel work knowing what it shares, before the rebase says it.
-
-The rest of the wrappers' surface (it stood in `AGENTS.md` until 2026-10-26): `pnpm worktree:new <branch>
-[--dir=<path>]` places the tree elsewhere; `pnpm worktree:land --worktree=<path>` names the branch's tree when the
-command runs from somewhere else; the landing obeys `pnpm verify:plan` against `origin/main`, and `pnpm preflight`
-runs before the proof suites it names. The overlap report counts committed, staged, unstaged and untracked files
-(an agent's in-flight edits count); both it and the landing's overlap line read `origin/main` as last fetched and are
-reports, never gates; `--json` is the machine form. Both wrappers and the report are exercised end to end against a
-scratch repository by `tools/worktree/`'s tests: real git, only the pnpm steps stubbed (`new.test.ts`, `land.test.ts`,
-`overlaps.test.ts`).
-
-- **Re-read `main` before rebasing.** It moves. A trailer-less commit on `main` authored by
-  the owner is theirs — surface a collision with it, never reset it.
-- **A register identifier you took while you worked may have been taken on `main` too.** The
-  request log, the open questions and the owner decisions have no allocator, and a worktree is
-  exactly where that bites. `tools/check-request-log.mjs` fails `pnpm lint` on a duplicate
-  `R-NNN`; the others are still read by hand. The settlement is the same either way: **the row
-  that reached `main` first keeps the number**, yours takes the next free one, keeps every word,
-  and says in its own cell that it moved — renumbering the documents that cite it in the same
-  commit. A collision caught before your row reaches `main` is renumbered, not logged as a defect.
 - **Resolve every conflict by reading both sides**, in a merge of `main` into your branch and
   in each commit a rebase replays (stage the paths, `git rebase --continue`;
   `git rebase --skip` only a commit the resolution left empty). The five shapes seen here: disjoint
@@ -121,11 +97,7 @@ scratch repository by `tools/worktree/`'s tests: real git, only the pnpm steps s
   primary checkout on a directory name alone, so run them on the rebased head in another
   tree: a detached worktree at that head (an orchestrated build's landing worktree is
   one).
-- **A Dependabot pull request lands the same way** (`.github/dependabot.yml`, since 2026-11-01): fetch its branch into a
-  worktree and land it with `pnpm worktree:land`, or an orchestrated build's reviewer lands it; never GitHub's merge
-  button, whose merge or squash commit is a head no gate judged.
-- **Remove the worktree once landed**: `pnpm worktree:land` does it (`--keep` leaves both trees and the
-  branch); by hand it is `git worktree remove ../Rotaris-crw-wt-<short>` and `git branch -d <topic>`.
+- **Dependabot** follows the same protected-branch rules. Never merge an unverified update.
 
 ## Line endings are LF
 
@@ -141,19 +113,14 @@ from the content.
 
 ## The handoff — one shape for every closing report
 
-Every handoff closes in the same shape: one heading, then four labelled lines — five in all, never past eight.
+Use a heading and four lines for every closing report, including a verified `pnpm worktree:land` run.
 
 ```
 **Übergabe**
-- Zustand: what is now true — what landed or changed, what was removed or kept
-- Beweise: what ran and what it said — the gate and its time, the proof suites, and the pack or file that holds the detail, when there is one
-- Offen: what remains, and why — a ruling, a platform, another lane; nothing, when nothing does
-- Nächster Schritt: the one action that follows, with the command (or commands) it needs; nothing, when none does
+- Zustand: what is true now, including whether publication is pending
+- Beweise: gate, proof results, timings and evidence location
+- Offen: remaining work and blockers
+- Nächster Schritt: one next action or nothing
 ```
 
-The four labels are fixed and keep their order — the owner's words — and the sentences after them are written in the
-report's own language. A handoff is a recital, not the record: detail that does not fit goes to the file that owns
-it — the `Beweise` line names that file when there is one. The same shape closes an agent's work to the owner, a
-lane's report to the next lane, and a `pnpm worktree:land` run that lands or finds its head already on `origin/main`
-— the tool prints it under `worktree:land: handoff`; a run stopped before the push keeps its repair line and prints
-no handoff.
+Keep the labels in order; write their contents in the report's language. A failed verification gives the repair step instead.

@@ -19,11 +19,14 @@ collected by `vitest.config.ts` — `*.test.ts` only, so a `.tsx` suffix collect
   its `seed` and `path`; a shape a property holds out is named by a predicate citing the note that records it.
 - **A few suites go red only under full-suite parallelism** — those driving a real PTY or child process. Re-run the file
   alone before believing a red from `pnpm test`.
-- **Coverage is measured outside the gate, by CI's gate job after `pnpm check` (since 2026-11-03, hardening G2), and
-  its floor only rises** —
+- **Coverage is measured outside the local gate, and CI runs it in place of the gate's plain test stage** (CI's gate job:
+  `pnpm symbols`, `pnpm typecheck` with `pnpm lint` side by side, then `pnpm test:coverage` — Vitest once; since 2026-12-15),
+  and its floor only rises —
   `pnpm test:coverage` fails below the four figures in `vitest.config.ts`, and a whole-suite run that measures more
   rewrites them, a rewrite committed with its change.
-- **`pnpm check` is the gate**, green before a commit. Never report green from a piped command (`cmd | tail` reports
+- **`pnpm check` is the gate**, green before a commit. **`pnpm check:fast`** is a quick look before it and never its
+  replacement: `tsc -b` incremental, `lint:records` and `lint:ui`, eslint on changed files, and changed and adjacent tests;
+  its green licenses nothing a green `pnpm check` does. Never report green from a piped command (`cmd | tail` reports
   tail's status, and that has produced a false green here): redirect to a file and read the status.
 - **A proof script is evidence, not a test of the harness.** It launches the *built* app against a scratch profile; a red
   is a product defect until the harness is shown wrong. Run every suite a change touches: a moved seam breaks a neighbour.

@@ -23,6 +23,16 @@ and answered differently, and nobody can see that it happened. The reason is par
   disposition. Sorting the table is not rewriting it, and neither is the merge-time renumbering above,
   which moves an identifier and not one word of what was asked.
 
+## Frozen, 2026-12-15
+
+**This log is closed at R-160 and nothing is appended to it.** Every row, number and anchor stays where it is, so
+every `requests.md#r-nnn` citation keeps resolving and the rows stay the historical evidence they are. The rule that
+kept rows from colliding — contiguous numbers taken in landing order — needed a writer one at a time, and it failed
+four times (R-016, R-018, R-152, R-155). A request made after this date is **one file under
+[`request-records/`](request-records/README.md)**, named `RQ-<YYYYMMDD>-<random>`, which needs no allocator;
+the listing is generated, not written here: `pnpm spec request list` (`show`, `new`).
+[`tools/check-request-log.mjs`](../../tools/check-request-log.mjs) refuses an R-161.
+
 ## Count
 
 **One hundred and sixty rows, R-001 to R-160.** One row, one identifier, and the numbering is a **landing order**, not an

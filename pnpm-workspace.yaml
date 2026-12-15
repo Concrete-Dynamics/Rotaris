@@ -4,11 +4,11 @@ packages:
   - tools/*
 
 # Which install scripts may run. Electron's downloads the runtime; esbuild's
-# places its binary; better-sqlite3's fetches the prebuild — which ADR-0056
-# rule 1a says is NOT evidence of anything for the packaged app: the desktop
-# build rebuilds and load-proves it itself.
+# places its binary. better-sqlite3 ships its native prebuilds in the package;
+# don't run pnpm's implicit node-gyp rebuild on a developer machine. The
+# packaged app still has its own rebuild and load proof (ADR-0056).
 allowBuilds:
-  better-sqlite3: true
+  better-sqlite3: false
   node-pty: true
   electron: true
   electron-winstaller: true

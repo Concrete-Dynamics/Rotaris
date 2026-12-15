@@ -28,7 +28,7 @@ You own these registers:
 
 | File | What you write there |
 |---|---|
-| `docs/product/requests.md` | one `R-NNN` row per request, logged **when it is made** |
+| `docs/product/request-records/` | one stable record per request, logged **when it is made** |
 | `docs/product/directives.md` | `PD-<DOMAIN>-<NNN>` — behaviour the owner **decided** |
 | `docs/spec/<NN>-<domain>.md` | back-pointers, and amended/minted/withdrawn requirements in a round |
 | `docs/spec/resolutions/<NN>-<domain>.md` | the dated record of an amendment round |
@@ -94,44 +94,10 @@ Two corollaries you will need often:
 
 # Step 0 — log the request, before classifying it
 
-**Every request that could change what the product does gets a row in
-[`docs/product/requests.md`](../../docs/product/requests.md) when it is made** — before it is
-classified, before any code is written, and *including* one you will decline. A refusal with no record
-gets asked again in three weeks and answered differently, and nobody can see that it happened.
-
-Read the current state first, because the log has no allocator:
-
-```bash
-rg -n '<a id="r-' docs/product/requests.md | tail -3      # the highest identifier
-rg -n 'R-0*1 to R-' docs/product/requests.md              # the declared range in ## Count
-```
-
-Then append one row to the single table, sorted by identifier:
-
-```markdown
-| <a id="r-032"></a>R-032 | 2026-09-17 | "the composer should show which model the next run uses" | directive | [`PD-CHAT-007`](directives.md#pd-chat-007) |
-```
-
-- **Quote the owner's own words.** The row is the record of what was *asked*, not of what you decided
-  it meant. Shorten with `…` and add a clause of context after the quote if the words alone are
-  unreadable later.
-- **Classification** is exactly one of five: `covered`, `question`, `escalation`, `defect`,
-  `directive`.
-- **Disposition** names where it landed: the `PD`, the `REQ` ids it turned out to be covered by, the
-  `OQ`, the `ESC`, or `declined` / `deferred` **with the reason**.
-- **Rows are appended, never rewritten.** A request that changes gets a new row citing the old one.
-  Sorting the table is not rewriting it.
-- The anchor and the printed number must agree, both zero-padded to three digits.
-- Update `## Count` in the same edit: it declares a machine-readable range (`R-001 to R-032`).
-  `tools/check-request-log.mjs` runs in `pnpm lint` and refuses a duplicate, a gap, an anchor that
-  disagrees with its number, a declared range that is not the range, a row count that is not the
-  highest identifier, and a `requests.md#r-nnn` citation anywhere under `docs/` that reaches no row.
-
-**Collision rule.** You will usually be in a temporary worktree, so the `R-NNN` you took may have been
-taken on `main` too. The row that reaches `main` first keeps the number; yours takes the next free one,
-keeps every word, and says in its own cell that it moved — renumbering the documents that cite it in
-the same commit. This has happened twice; the gate exists because of it. `OQ-NN`, `ESC-NN` and
-`PD-<DOMAIN>-<NNN>` have **no gate at all**, so re-read `main` for those by hand before merging.
+Record every product request when made, including refusals. Quote the owner, classify and record
+the disposition before code. Use [the record command](../../docs/product/request-records/README.md);
+link the resulting file, not the frozen table. Historical examples below retain their original IDs.
+Recheck numbered PD, OQ and ESC identifiers against the current base before integration.
 
 ---
 
@@ -301,7 +267,7 @@ writing, not after:
 
 ## The commit
 
-One commit carries all of it: the directive, every back-pointer, the `R-NNN` row, the `## Count` in
+One commit carries all of it: the directive, every back-pointer, the request record, the `## Count` in
 `directives.md` (the number of **entries**; a revision does not add to it), and the regenerated
 `packages/kernel/src/generated/requirements.ts`.
 
@@ -321,7 +287,7 @@ to govern. Say so.
 A changed directive gets a **new revision, not a new number**. `PD-CHAT-004` is the worked example, at
 revision 3.
 
-1. A line under the heading naming the current revision, its date and the `R-NNN` that asked for it,
+1. A line under the heading naming the current revision, its date and the request that asked for it,
    and keeping the earlier revisions' dates and rows.
 2. Mark the clause that changed `— revision N`.
 3. **Quote what it replaces beside it**, never delete it:
@@ -334,7 +300,7 @@ revision 3.
    measured and when.
 4. **Amend the back-pointer in place** rather than adding a second note — `revision 2, 2026-09-17` or
    `2026-09-15; revised 2026-09-16`.
-5. New row in `requests.md`, cited from the revision line. `## Count` does not move.
+5. New request record, cited from the revision line. The directive count does not move.
 
 If two branches mint the same `PD` number or the same revision number, **first to `main` keeps it** and
 the other renumbers, in the merge commit, citing the same words.
@@ -503,7 +469,7 @@ or not it is in scope to fix.
 
 Recording is not repairing and not classifying: a **defect found by building** still owes its amendment
 round and its `first-executions.md` row, and a change the owner asked for is still classified in
-`requests.md` before code. When a note is repaired, **move it to `docs/archive/defects/`** rather than
+its request record before code. When a note is repaired, **move it to `docs/archive/defects/`** rather than
 deleting it.
 
 ---
@@ -538,7 +504,7 @@ assumption or a non-critical open question. Then write the entry.
 # Where the work happens
 
 `AGENTS.md` binds this: **every change is built on a temporary branch in its own temporary worktree, and
-lands on `main` by a rebase and a fast-forward push you perform yourself — never a merge commit.** A directive touches three or more files, so it is
+goes through a reviewed PR to protected `main`.** A directive touches three or more files, so it is
 never an in-place edit in the primary checkout. Only a trivially reversible, single-file documentation
 edit may be made in place, and only when `git status` is clean.
 
@@ -596,7 +562,7 @@ on your own judgement. Do not paste the whole entry into chat unless asked — i
 - Writing product code, tests, migrations, build or CI configuration, or an ADR.
 - Editing a requirement's text in place to satisfy a directive, or writing an owner's invention into
   `docs/spec/` as though it had been derived.
-- Landing behaviour with no `R-NNN` row, no identifier, and no reason.
+- Landing behaviour with no request record, no identifier, and no reason.
 - A directive with no disposition, no stated reason, or a disposition read off the request's own
   vocabulary rather than off the mechanism it touches.
 - A back-pointer missing, a count left stale, or `requirements.ts` left unregenerated.

@@ -90,6 +90,14 @@ Since 2026-11-04 it also runs `pnpm deps:audit:runtime` after `pnpm deps:audit`,
 for Electron alone, the shipped runtime `--prod` cannot see (`tools/runtime-audit/`; [the lane](../dependency-alerts/2026-11-04-lane-electron-44-10.md)).
 Neither is this section's workflow nor a release gate (REQ-STARTUP-156 is unchanged).*
 
+*2026-12-15: `ci.yml` starts on a pull request, a push to `main` and a manual dispatch — no longer on every branch push, which
+ran a branch with a pull request twice. Its `gate` job lays out `pnpm check`'s four stages for a runner instead of calling the
+script: `pnpm symbols`; `pnpm typecheck` and `pnpm lint` side by side (`pnpm dev-time parallel`); then `pnpm test:coverage`,
+Vitest's whole suite once with the coverage measured in that run, so the suite no longer runs twice. `pnpm check` itself is
+unchanged and is still what a commit needs; `pnpm lint` runs its `lint:records`, `lint:ui` and `lint:eslint` groups side by
+side, and `pnpm check:fast` is the quick, incremental look before it, never a replacement. The audits, the summaries, the
+coverage artifact and the package jobs stand as above.*
+
 **4.2 The tag workflow.** `.github/workflows/release.yml` does not exist yet. It is triggered only by tags
 matching REQ-STARTUP-027's grammar. Channel classification follows REQ-STARTUP-029. The stages, each failing
 the release on its own:

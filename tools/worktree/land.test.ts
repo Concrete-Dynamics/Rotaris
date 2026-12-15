@@ -53,7 +53,7 @@ function expectHandoff(log: string[]): void {
 describe('worktree:land', () => {
   it('parses its arguments', () => {
     expect(parseLandArgs([])).toEqual({
-      skipProofs: false,
+      extra: [],
       reviewed: false,
       keep: false,
       maxAttempts: null,
@@ -61,8 +61,7 @@ describe('worktree:land', () => {
       help: false,
       unknown: [],
     });
-    expect(parseLandArgs(['--skip-proofs', '--reviewed', '--keep'])).toMatchObject({
-      skipProofs: true,
+    expect(parseLandArgs(['--reviewed', '--keep'])).toMatchObject({
       reviewed: true,
       keep: true,
     });
@@ -83,7 +82,7 @@ describe('worktree:land', () => {
     expect(runLand({ argv: ['--nope'], cwd: process.cwd(), deps })).toBe(2);
   });
 
-  it('rebases onto origin/main, gates the rebased head, pushes fast-forward and cleans up', () => {
+  it('rebases onto origin/main, gates the rebased head, keeps the verified branch and never publishes', () => {
     repo = scratchRepo();
     const tree = join(repo.base, 'wt');
     addWorktree(repo, 'feat/x', tree);
@@ -93,34 +92,24 @@ describe('worktree:land', () => {
     const landDir = join(repo.base, `primary-wt-${slugFor('feat/x')}-land`);
     const { deps, calls, log } = testDeps();
     expect(runLand({ argv: [], cwd: tree, deps })).toBe(0);
-    expect(repo.subjects('main')).toEqual(['the branch work', 'main moved', 'fixture']);
-    expect(repo.git(repo.origin, 'show', 'main:b.txt').stdout).toBe('b\n');
-    expect(repo.git(repo.origin, 'show', 'main:a.txt').stdout).toBe('one\ntwo\nthree\nfour\n');
+    expect(repo.subjects('main')).toEqual(['main moved', 'fixture']);
+    expect(repo.git(tree, 'show', 'HEAD:b.txt').stdout).toBe('b\n');
+    expect(repo.git(tree, 'show', 'HEAD:a.txt').stdout).toBe('one\ntwo\nthree\nfour\n');
     expect(calls.setup).toEqual([landDir]);
-    expect(calls.plan).toEqual([landDir]);
+    expect(calls.plan).toEqual([tree]);
     expect(calls.gate).toEqual([landDir]);
     expect(calls.preflight).toEqual([]);
     expect(calls.proofs).toEqual([]);
-    const tip = repo.sha('main');
+    const tip = repo.git(tree, 'rev-parse', 'HEAD').stdout.trim();
     const text = log.join('\n');
-    expect(text).toContain(`pnpm check on ${tip.slice(0, 7)}`);
-    expect(text).toContain(`the gate is green on ${tip.slice(0, 7)}`);
-    expect(text).toContain(`landed ${tip.slice(0, 7)} on origin/main`);
-    expect(text).toContain('worktree:land: handoff');
-    expect(text).toContain(
-      `Zustand: landed ${tip.slice(0, 7)} on origin/main; both worktrees removed, branch feat/x deleted`,
-    );
-    expect(text).toContain(`Beweise: gate green on ${tip.slice(0, 7)} (`);
+    expect(text).toContain(`verified feat/x at ${tip} for review; nothing pushed`);
     expect(text).toContain('; no proof suite named for this diff');
-    expect(text).toContain('Offen: nothing');
-    expect(text).toContain(
-      `Nächster Schritt: fast-forward the primary checkout: git -C ${repo.primary} merge --ff-only origin/main`,
-    );
+    expect(gitOk(repo.base, `--git-dir=${repo.origin}`, 'branch', '--list', 'feat/x')).toBe('');
     expectHandoff(log);
     expect(text).not.toContain('also moved since fork');
-    expect(existsSync(tree)).toBe(false);
+    expect(existsSync(tree)).toBe(true);
     expect(existsSync(landDir)).toBe(false);
-    expect(repo.git(repo.primary, 'branch', '--list', 'feat/x').stdout.trim()).toBe('');
+    expect(repo.git(repo.primary, 'branch', '--list', 'feat/x').stdout.trim()).not.toBe('');
     expect(repo.git(repo.primary, 'log', '--format=%s', '-1').stdout.trim()).toBe('main moved');
   });
 
@@ -137,36 +126,8 @@ describe('worktree:land', () => {
     expect(text).toContain('origin/main also moved since fork');
     expect(text).toContain('a.txt');
     expect(text.indexOf('origin/main also moved since fork')).toBeLessThan(text.indexOf('rebase onto origin/main'));
-    expect(repo.subjects('main')).toEqual(['the branch work', 'main moved', 'fixture']);
-    expect(repo.git(repo.origin, 'show', 'main:a.txt').stdout).toBe('ONE\ntwo\nTHREE\n');
-  });
-
-  it('removes the branch and its worktree when HEAD is already on origin/main', () => {
-    repo = scratchRepo();
-    const tree = join(repo.base, 'wt');
-    addWorktree(repo, 'feat/x', tree);
-    repo.commit(repo.primary, 'main moved', { 'c.txt': 'c\n' });
-    repo.push(repo.primary);
-    const landDir = join(repo.base, `primary-wt-${slugFor('feat/x')}-land`);
-    const tip = repo.git(tree, 'rev-parse', 'HEAD').stdout.trim();
-    const { deps, calls, log } = testDeps();
-    expect(runLand({ argv: [], cwd: tree, deps })).toBe(0);
-    const text = log.join('\n');
-    expect(text).toContain('already on origin/main');
-    expect(text).toContain('Beweise: none this run — nothing to push, so no gate ran');
-    expect(text).toContain(
-      `Zustand: HEAD ${tip.slice(0, 7)} is already on origin/main — nothing pushed; the branch worktree removed, branch feat/x deleted`,
-    );
-    // This run never made a landing tree: the block must not claim, name or remove one.
-    expect(text).not.toContain('both worktrees removed');
-    expect(text).not.toContain(landDir);
-    expect(calls.gate).toEqual([]);
-    expect(calls.plan).toEqual([]);
-    expect(existsSync(tree)).toBe(false);
-    expect(existsSync(landDir)).toBe(false);
-    expect(repo.git(repo.primary, 'branch', '--list', 'feat/x').stdout.trim()).toBe('');
     expect(repo.subjects('main')).toEqual(['main moved', 'fixture']);
-    expectHandoff(log);
+    expect(repo.git(tree, 'show', 'HEAD:a.txt').stdout).toBe('ONE\ntwo\nTHREE\n');
   });
 
   it('names only the worktree that exists when --keep re-runs on a head already on origin/main', () => {
@@ -180,10 +141,7 @@ describe('worktree:land', () => {
     const { deps, calls, log } = testDeps();
     expect(runLand({ argv: ['--keep'], cwd: tree, deps })).toBe(0);
     const text = log.join('\n');
-    expect(text).toContain(
-      `Zustand: HEAD ${tip.slice(0, 7)} is already on origin/main — nothing pushed; the branch worktree and branch feat/x kept (--keep): ${tree}`,
-    );
-    expect(text).toContain('Offen: the kept branch worktree and branch feat/x — run again without --keep to remove them');
+    expect(text).toContain(`HEAD ${tip.slice(0, 7)} is already on origin/main`);
     // There is no landing tree to keep and no path into nothing: the plural wording and the path are absent.
     expect(text).not.toContain('both trees');
     expect(text).not.toContain(landDir);
@@ -230,7 +188,7 @@ describe('worktree:land', () => {
     expect(repo.subjects('main')).toEqual(['our line', 'fixture']);
   });
 
-  it('re-rebases and gates again when origin/main moves under the push', () => {
+  it('re-rebases and gates again when origin/main moves under verification', () => {
     repo = scratchRepo();
     const tree = join(repo.base, 'wt');
     addWorktree(repo, 'tool/race', tree);
@@ -251,10 +209,10 @@ describe('worktree:land', () => {
     });
     expect(runLand({ argv: [], cwd: tree, deps })).toBe(0);
     expect(gateCalls).toHaveLength(2);
-    expect(repo.subjects('main')).toEqual(['the branch work', 'the race commit', 'main moved', 'fixture']);
-    expect(log.join('\n')).toContain('origin/main moved under the push');
+    expect(repo.subjects('main')).toEqual(['the race commit', 'main moved', 'fixture']);
+    expect(log.join('\n')).toContain('origin/main moved under verification');
     expect(calls.setup).toHaveLength(1);
-    expect(existsSync(tree)).toBe(false);
+    expect(existsSync(tree)).toBe(true);
   });
 
   it('stops when origin/main moved under every permitted attempt', () => {
@@ -287,7 +245,7 @@ describe('worktree:land', () => {
     addWorktree(repo, 'feat/x', tree);
     repo.commit(tree, 'the branch work', { 'b.txt': 'b\n' });
     const { deps, calls, log } = testDeps({
-      plan: () => ({ proofs: [], review: [{ path: 'package.json', reason: 'workspace scripts or pins' }] }),
+      plan: () => ({ proofs: ['layout-proof'], review: [{ path: 'package.json', reason: 'workspace scripts or pins' }] }),
     });
     expect(runLand({ argv: [], cwd: tree, deps })).toBe(1);
     expect(log.join('\n')).toContain('package.json');
@@ -295,12 +253,14 @@ describe('worktree:land', () => {
     expect(log.join('\n')).toContain('--reviewed');
     expect(calls.gate).toEqual([]);
     expect(repo.subjects('main')).toEqual(['fixture']);
-    expect(runLand({ argv: ['--reviewed'], cwd: tree, deps })).toBe(0);
+    expect(calls.setup).toEqual([]);
+    expect(runLand({ argv: ['--reviewed', 'git-proof', 'layout-proof'], cwd: tree, deps })).toBe(0);
+    expect(calls.proofs[0]?.[1]).toEqual(['layout-proof', 'git-proof']);
     expect(calls.gate).toHaveLength(1);
-    expect(repo.subjects('main')).toEqual(['the branch work', 'fixture']);
+    expect(repo.subjects('main')).toEqual(['fixture']);
   });
 
-  it('runs preflight and the proof suites the plan names, on the rebased head', () => {
+  it('passes the complete plan to the proof runner without duplicating its preflight', () => {
     repo = scratchRepo();
     const tree = join(repo.base, 'wt');
     addWorktree(repo, 'tool/proofs', tree);
@@ -308,25 +268,31 @@ describe('worktree:land', () => {
     const landDir = join(repo.base, `primary-wt-${slugFor('tool/proofs')}-land`);
     const { deps, calls, log } = testDeps({ plan: () => ({ proofs: ['layout-proof'], review: [] }) });
     expect(runLand({ argv: [], cwd: tree, deps })).toBe(0);
-    expect(calls.preflight).toEqual([[landDir, ['layout-proof']]]);
+    expect(calls.preflight).toEqual([]);
     expect(calls.proofs).toEqual([[landDir, ['layout-proof']]]);
     expect(log.join('\n')).toContain('verify:plan names layout-proof for this diff');
     expect(log.join('\n')).toContain('; proofs layout-proof green (');
-    expect(repo.subjects('main')).toEqual(['the branch work', 'fixture']);
+    expect(repo.subjects('main')).toEqual(['fixture']);
   });
 
-  it('skips the proofs when --skip-proofs says so, loudly', () => {
+  it('refuses the old bypass even before running the gate', () => {
+    const { deps, calls } = testDeps();
+    expect(runLand({ argv: ['--skip-proofs'], deps })).toBe(2);
+    expect(calls.gate).toEqual([]);
+  });
+
+  it('refuses a branch that changes while the detached verification tree is checked', () => {
     repo = scratchRepo();
     const tree = join(repo.base, 'wt');
-    addWorktree(repo, 'tool/proofs', tree);
+    addWorktree(repo, 'feat/x', tree);
     repo.commit(tree, 'the branch work', { 'b.txt': 'b\n' });
-    const { deps, calls, log } = testDeps({ plan: () => ({ proofs: ['layout-proof'], review: [] }) });
-    expect(runLand({ argv: ['--skip-proofs'], cwd: tree, deps })).toBe(0);
-    expect(calls.preflight).toEqual([]);
-    expect(calls.proofs).toEqual([]);
-    expect(log.join('\n')).toContain('have NOT run');
-    expect(log.join('\n')).toContain('; --skip-proofs: layout-proof have NOT run');
-    expect(repo.subjects('main')).toEqual(['the branch work', 'fixture']);
+    const { deps, log } = testDeps({ gate: () => {
+      writeFileSync(join(tree, 'in-progress.txt'), 'new work');
+      return { ok: true };
+    } });
+    expect(runLand({ argv: [], cwd: tree, deps })).toBe(1);
+    expect(log.join('\n')).toContain('verification inputs changed');
+    expect(existsSync(join(tree, 'in-progress.txt'))).toBe(true);
   });
 
   it('leaves everything unpushed when a proof suite is red', () => {
@@ -376,6 +342,19 @@ describe('worktree:land', () => {
     expect(repo.subjects('main')).toEqual(['fixture']);
   });
 
+  it('leaves an unrelated detached worktree at the preferred path untouched', () => {
+    repo = scratchRepo();
+    const tree = addWorktree(repo, 'feat/x', join(repo.base, 'wt'));
+    const other = join(repo.base, 'primary-wt-feat-x-land');
+    gitOk(repo.primary, 'worktree', 'add', '--detach', other, 'main');
+    const before = repo.commit(other, 'independent', { 'other.txt': 'keep me\n' });
+    repo.commit(tree, 'branch', { 'b.txt': 'b\n' });
+    const { deps, calls } = testDeps();
+    expect(runLand({ argv: [], cwd: tree, deps })).toBe(0);
+    expect(calls.gate[0]).not.toBe(other);
+    expect(gitOk(other, 'rev-parse', 'HEAD')).toBe(before);
+  });
+
   it('leaves both trees and the branch in place under --keep', () => {
     repo = scratchRepo();
     const tree = join(repo.base, 'wt');
@@ -384,16 +363,12 @@ describe('worktree:land', () => {
     const landDir = join(repo.base, `primary-wt-${slugFor('feat/x')}-land`);
     const { deps, log } = testDeps();
     expect(runLand({ argv: ['--keep'], cwd: tree, deps })).toBe(0);
-    expect(log.join('\n')).toContain('--keep');
-    expect(log.join('\n')).toContain('kept (--keep):');
-    expect(log.join('\n')).toContain(
-      'Offen: the kept trees and branch feat/x — run again without --keep to remove them',
-    );
+    expect(log.join('\n')).toContain(`verification tree kept at ${landDir}`);
     expectHandoff(log);
     expect(existsSync(tree)).toBe(true);
     expect(existsSync(landDir)).toBe(true);
     expect(repo.git(repo.primary, 'branch', '--list', 'feat/x').stdout.trim()).not.toBe('');
-    expect(repo.subjects('main')).toEqual(['the branch work', 'fixture']);
+    expect(repo.subjects('main')).toEqual(['fixture']);
   });
 
   it('takes --worktree when the command runs from somewhere else', () => {
@@ -404,9 +379,9 @@ describe('worktree:land', () => {
     repo.push(repo.primary);
     const { deps, calls } = testDeps();
     expect(runLand({ argv: [`--worktree=${tree}`], cwd: repo.primary, deps })).toBe(0);
-    expect(existsSync(tree)).toBe(false);
+    expect(existsSync(tree)).toBe(true);
     expect(calls.gate).toEqual([]);
-    expect(repo.git(repo.primary, 'branch', '--list', 'tool/elsewhere').stdout.trim()).toBe('');
+    expect(repo.git(repo.primary, 'branch', '--list', 'tool/elsewhere').stdout.trim()).not.toBe('');
   });
 
   it('refuses a detached head, the landing branch, and a rebase in progress', () => {
@@ -442,11 +417,11 @@ describe('worktree:land', () => {
       const { deps } = testDeps();
       expect(runLand({ argv: [], cwd: tree, deps })).toBe(0);
       const { records } = readRecords(store);
-      expect(records.map((record) => `${record.kind}:${record.label}`)).toEqual(['other:fetch', 'rebase:onto-main', 'other:push']);
+      expect(records.map((record) => `${record.kind}:${record.label}`)).toEqual(['other:fetch', 'rebase:onto-main', 'other:fetch']);
       expect(records.every((record) => record.via === 'worktree:land')).toBe(true);
       expect(records[0]).toMatchObject({ command: 'git fetch origin main', exitCode: 0 });
       expect(records[1]).toMatchObject({ command: 'git rebase origin/main', exitCode: 0 });
-      expect(records[2]).toMatchObject({ command: 'git push origin HEAD:main', exitCode: 0 });
+      expect(records[2]).toMatchObject({ command: 'git fetch origin main', exitCode: 0 });
       expect(records[2]?.durationMs).toBeGreaterThanOrEqual(0);
     } finally {
       if (priorHome === undefined) delete process.env[HOME_ENV];

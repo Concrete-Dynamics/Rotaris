@@ -118,6 +118,24 @@ describe('verification planner — review and unknown', () => {
     expect(plan.gate).toEqual(['pnpm check']);
   });
 
+  it('the scenario selector alone requires its consuming suite', () => {
+    expect(planFor(['apps/desktop/scripts/lib/scenario-select.mjs']).proofs).toEqual(['git-proof']);
+  });
+
+  it('the worktree flow model takes the Git view suite and names its scenario', () => {
+    const plan = planFor(['packages/ui/src/git-flow.ts', 'packages/ui/src/git-flow.test.ts']);
+    expect(plan.proofs).toEqual(['git-proof']);
+    expect(plan.review).toEqual([]);
+    expect(plan.notes.join(' ')).toContain('--only=flow');
+  });
+
+  it('names a manual proof the diff touches instead of scheduling it', () => {
+    const plan = planFor(['apps/desktop/scripts/slice-proof.mjs']);
+    expect(plan.manual).toEqual(['slice-proof']);
+    expect(plan.proofs).not.toContain('slice-proof');
+    expect(formatPlan(plan)).toContain('Manual (never automatic');
+  });
+
   it('live-run is never scheduled automatically', () => {
     const plan = planFor(['apps/desktop/scripts/live-run.mjs']);
     expect(plan.proofs).not.toContain('live-run');

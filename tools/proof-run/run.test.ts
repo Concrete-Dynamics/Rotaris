@@ -2,24 +2,99 @@
  * `pnpm proofs:run`: one build, then the proof suites several at a time. What is held here is the part that decides —
  * the arguments, the command a proof is run by, the pool and the summary; the launches themselves are the proofs' own.
  */
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PROOFS } from '../proof-registry/registry.mjs';
-import { commandFor, defaultJobs, isGreen, parseArgs, runPool, summary } from './run.mjs';
+import { MANUAL_ONLY, PROOFS, SMOKE } from '../proof-registry/registry.mjs';
+import { boundedLog, commandFor, defaultJobs, failureSignature, gatePlan, hostSplit, hostSuite, isGreen, orderByDuration, parseArgs, runPool, splitSelector, summary, systemicReds } from './run.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 const scripts = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
 
 describe('proofs:run — arguments', () => {
   it('reads the proofs, the plan, the jobs and the build switch, and keeps what it does not know', () => {
-    expect(parseArgs(['mission-proof', 'todo-proof', '--jobs=4', '--no-build'])).toEqual({ ids: ['mission-proof', 'todo-proof'], plan: false, base: null, jobs: 4, build: false, help: false, unknown: [] });
+    expect(parseArgs(['mission-proof', 'todo-proof', '--jobs=4', '--no-build'])).toEqual({ ids: ['mission-proof', 'todo-proof'], plan: false, base: null, jobs: 4, build: false, smoke: false, full: false, reviewed: false, help: false, unknown: [] });
     expect(parseArgs(['--plan', '--base=origin/main'])).toMatchObject({ ids: [], plan: true, base: 'origin/main', jobs: null, build: true });
+    expect(parseArgs(['--smoke', '--reviewed'])).toMatchObject({ smoke: true, reviewed: true });
     expect(parseArgs(['--jobs=0', '--fast']).unknown).toEqual(['--jobs=0', '--fast']);
+  });
+
+  it('keeps manual endpoints and foreign platforms out of a full host run', () => {
+    expect(hostSuite('linux')).toContain('linux-acceptance-proof');
+    expect(hostSuite('win32')).not.toContain('linux-acceptance-proof');
+    for (const host of ['linux', 'win32', 'darwin']) {
+      expect(hostSuite(host)).toContain('git-proof');
+      expect(hostSuite(host).filter((id) => MANUAL_ONLY.includes(id))).toEqual([]);
+    }
+  });
+
+  it('splits a scenario selector off an id, and passes it only to a proof whose registry flags read --only', () => {
+    expect(splitSelector('git-proof:flow,painted')).toEqual({ id: 'git-proof', only: 'flow,painted' });
+    expect(splitSelector('git-proof')).toEqual({ id: 'git-proof', only: null });
+    expect(commandFor('git-proof', scripts, PROOFS, 'flow')).toEqual({ file: 'apps/desktop/scripts/git-proof.mjs', args: ['--skip-build', '--only=flow'] });
+    expect(() => commandFor('mission-proof', scripts, PROOFS, 'x')).toThrow(/no scenarios to select/);
   });
 
   it('runs a third of the cores at once, and never none', () => {
     expect([1, 2, 4, 8, 24].map(defaultJobs)).toEqual([1, 1, 1, 2, 8]);
+  });
+});
+
+describe('proofs:run — what may run, and what the plan owes first', () => {
+  it('refuses nothing the registry calls automatic, and the smoke names a scenario the proof reads', () => {
+    expect(MANUAL_ONLY).toEqual(['slice-proof', 'live-run']);
+    expect(SMOKE).toEqual([{ id: 'git-proof', only: ['painted', 'isolated'] }]);
+    for (const s of SMOKE) expect(() => commandFor(s.id, scripts, PROOFS, s.only.join(','))).not.toThrow();
+  });
+
+  it('splits the ids this host runs from the ones another host owes, by the registry platforms', () => {
+    expect(hostSplit(['mission-proof', 'linux-acceptance-proof', 'portable-proof'], 'win32')).toEqual({
+      hosted: ['mission-proof'],
+      owed: [{ id: 'linux-acceptance-proof', platforms: ['linux'] }, { id: 'portable-proof', platforms: ['linux', 'darwin'] }],
+    });
+    expect(hostSplit(['portable-proof'], 'darwin').hosted).toEqual(['portable-proof']);
+  });
+
+  it('stops a plan that needs review, naming each path, until it is reviewed', () => {
+    const plan = { proofs: ['git-proof'], manual: ['live-run'], review: [{ path: 'packages/contracts/src/index.ts', reason: 'shared seam' }], unknown: ['x/mystery.ts'] };
+    expect(gatePlan(plan, false).problems).toEqual(['packages/contracts/src/index.ts: shared seam', 'x/mystery.ts: unmapped path']);
+    expect(gatePlan(plan, true)).toEqual({ ids: ['git-proof'], problems: [], manual: ['live-run'] });
+  });
+});
+
+describe('proofs:run — ordering, systemic reds and bounded logs', () => {
+  it('starts the longest known proof first and an unknown one before all, keeping the given order on a tie', () => {
+    expect(orderByDuration(['a', 'b', 'c', 'd'], { a: 10, b: 90, c: 10 })).toEqual(['d', 'b', 'a', 'c']);
+  });
+
+  it('reads one cause from two logs that differ in numbers and paths, and calls two alike reds, or all red, systemic', () => {
+    const one = failureSignature('start\nError: Electron executable is absent: C:\\a\\b\\electron.exe\n');
+    const two = failureSignature('Error: Electron executable is absent: D:\\x\\electron.exe\n');
+    expect(one).toBe(two);
+    expect(systemicReds(5, [{ id: 'a', signature: one }, { id: 'b', signature: two }])).toBe(true);
+    expect(systemicReds(5, [{ id: 'a', signature: 'x' }, { id: 'b', signature: 'y' }])).toBe(false);
+    expect(systemicReds(2, [{ id: 'a', signature: 'x' }, { id: 'b', signature: 'y' }])).toBe(true);
+    expect(systemicReds(3, [{ id: 'a', signature: 'x' }])).toBe(false);
+    expect(systemicReds(3, [{ id: 'a', signature: '' }, { id: 'b', signature: '' }])).toBe(false);
+  });
+
+  it('keeps the head and the tail of a long log, says what it left out, and keeps a short one whole', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'proof-run-'));
+    try {
+      const long = boundedLog(join(dir, 'long.log'), 10, 10);
+      for (let i = 0; i < 10; i += 1) long.write(`line-${i}\n`);
+      const text = long.end();
+      expect(text.startsWith('line-0\nlin')).toBe(true);
+      expect(text).toMatch(/bytes omitted/);
+      expect(text.endsWith('-8\nline-9\n')).toBe(true);
+      expect(readFileSync(join(dir, 'long.log'), 'utf8')).toBe(text);
+      const short = boundedLog(join(dir, 'short.log'));
+      short.write('only\n');
+      expect(short.end()).toBe('only\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -2,7 +2,7 @@ import type { Deps } from './steps.mjs';
 
 export const USAGE: string;
 export function parseLandArgs(args: string[]): {
-  skipProofs: boolean;
+  extra: string[];
   reviewed: boolean;
   keep: boolean;
   maxAttempts: number | null;

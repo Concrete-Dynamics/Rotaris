@@ -1,9 +1,9 @@
 export const meta = {
   name: 'orchestrated-build',
-  description: 'Bundles of tasks through a build and an independent review that repairs in place and lands, each bundle from its own landing worktree; then acceptance rounds (proof sweep, live run, autopsy) whose findings go back through the same loop',
+  description: 'Build, independent review, verified local PR handoff, then acceptance on confirmed main.',
   phases: [
     { title: 'Implement', detail: 'one worktree and branch per bundle', model: 'opus' },
-    { title: 'Review', detail: 'an independent reviewer tries to fail each bundle, repairs what it can in place, and lands it from its own landing worktree', model: 'opus' },
+    { title: 'Review', detail: 'independent review, repairs and verification for a PR, without publication', model: 'opus' },
     { title: 'Fix', detail: 'blocking findings the reviewer could not repair go back to a repairer', model: 'opus' },
     { title: 'Accept', detail: 'proof sweep, live run and autopsy on merged main', model: 'opus' },
     { title: 'Repair', detail: 'acceptance findings, paired by area, through the same loop', model: 'opus' },
@@ -21,6 +21,7 @@ const SEED = A.seed || {}
 const RESUME = A.resume || {}
 const ACCEPT_CACHE = (A.acceptance && A.acceptance.cache) || {}
 const SETTLED = ['merged', 'blocked', 'needs-owner']
+const handBack = /*@@PR_HANDOFF@@*/ (result) => result
 
 // ------------------------------------------------------------------------------------------------ schemas
 const IMPL_SCHEMA = {
@@ -43,11 +44,11 @@ const REVIEW_SCHEMA = {
     repaired: { type: 'array', description: 'each blocking finding you repaired in place, with its commit', items: { type: 'object', properties: { finding: { type: 'string' }, commit: { type: 'string' } }, required: ['finding', 'commit'] } },
     optional: { type: 'array', items: { type: 'string' } },
     evidence: { type: 'string' },
-    merged: { type: 'boolean', description: 'false when the bundle does not land: a blocking finding remains, or its own content keeps it off (a conflict you could not resolve, the gate or a proof red on the rebased head): it goes back to repair. true when the rebased head is green.' },
-    pushed: { type: 'boolean', description: 'true when the rebased head is on origin/' + R.mainBranch + ', pushed as a fast-forward. merged true with pushed false means only the push failed after its retries: the landing is tried again later.' },
-    mainCommit: { type: 'string' }, checkOnMain: { type: 'string' }, conflicts: { type: 'string' }, problem: { type: 'string' },
+    verifiedHead: { type: 'string', description: 'Full commit SHA verified locally, or empty on failure. Never push, merge or delete a branch.' },
+    checkOnMain: { type: 'string', description: 'Gate and affected suite evidence on the rebased head, or why verification failed.' },
+    conflicts: { type: 'string' }, problem: { type: 'string' },
   },
-  required: ['pass', 'blocking', 'repaired', 'evidence', 'merged', 'pushed', 'checkOnMain'],
+  required: ['pass', 'blocking', 'repaired', 'evidence', 'verifiedHead', 'checkOnMain'],
 }
 const SWEEP_SCHEMA = {
   type: 'object',
@@ -136,7 +137,7 @@ function builderRules(bundle, impl) {
     '3. Record obligations (repository.md, Records) land in the same commits as the code. A defect you notice outside your tasks is recorded, never fixed on the side. A question the specification leaves open is raised, never ruled by you.',
     '4. Commits: small, one task\'s commits never mixed with another\'s, citing the requirement ids, each ending with exactly these lines after a blank line:',
     trailerBlock(),
-    '5. Checks before you finish: run the narrowest tests while you work; then `' + R.quickGate + '` green in your worktree, the tests beside every unit you changed (`' + R.tests + '`), and, after `' + R.build + '`, every proof (and, if authorised, live scenario) your tasks name. The full gate (`' + R.gate + '`) runs once, on the rebased head, when the reviewer lands the bundle. Do NOT merge, push or remove the worktree: an independent reviewer checks your work and lands it.',
+    '5. Checks before you finish: run the narrowest tests while you work; then `' + R.quickGate + '` green in your worktree, the tests beside every unit you changed (`' + R.tests + '`), and, after `' + R.build + '`, every proof (and, if authorised, live scenario) your tasks name. The full gate (`' + R.gate + '`) runs once, on the rebased head, when the reviewer prepares the handoff. Do NOT merge, push or remove the worktree.',
     '6. A task only the owner can close (a ruling, a permission, a platform this host lacks): record it as repository.md says, list it in `ownerBlocked` with the reason and the record you made, and finish every other task. Set `blocked` only when NO task can proceed.',
     '7. Report faithfully, PER TASK: what you verified with the exact commands and outcomes, what you could not and why. A skipped step is stated as skipped.',
   ].join('\n')
@@ -150,22 +151,21 @@ function implementPrompt(bundle) {
   ].join('\n')
 }
 
-/** The worktree a bundle's reviewer gates and pushes its rebased head from: its own, never the one it was built in. */
+/** The reviewer's isolated verification tree, never the one the bundle was built in. */
 const landTree = (bundle) => R.integ + '-' + bundle.short
 
 function reviewPrompt(bundle, impl, round, ctx) {
   const previous = ctx && ctx.previous
-  const pushes = R.pushTargets.map((t) => '`git push origin HEAD:' + t + '`').join(', then ')
   const main = 'origin/' + R.mainBranch
   const land = landTree(bundle)
   return [
-    'You are the INDEPENDENT REVIEWER of one bundle of ' + bundle.tasks.length + ' task(s), and you land it. You did not build it. Try to FAIL it: every way it falls short of the requirement, the directive, the defect note, the repository\'s process or its own claims, for EACH task (Part A). Repair in place what you can (Part B). Land it only with zero blocking findings remaining and the gate green on the exact head you push (Part C). ' + OUTPUT_RULE,
+    'You are the INDEPENDENT REVIEWER of one bundle of ' + bundle.tasks.length + ' task(s). You did not build it. Try to FAIL it: every way it falls short of the requirement, the directive, the defect note, the repository\'s process or its own claims, for EACH task (Part A). Repair in place what you can (Part B). Verify locally for PR review (Part C). Never publish or integrate it. ' + OUTPUT_RULE,
     '', grounding(), '',
     '## What was asked', tasksText(bundle), '',
     '## What the builder reports (review round ' + round + '; branch `' + impl.branch + '`, worktree `' + impl.worktree + '`)', JSON.stringify(impl, null, 2), '',
     previous ? '## The previous round\'s BLOCKING findings\nCheck each one FIRST: repaired, or correctly rebutted (the report\'s `answers`)? One neither repaired nor rebutted with evidence is still blocking.\n' + JSON.stringify(previous.blocking, null, 2) + '\n' : '',
     ctx && ctx.note ? '## Orchestrator\'s note for this review\n' + ctx.note + '\n' : '',
-    'Never write in ' + R.repo + '. First do Part C\'s step 0: if the bundle already landed, report as it says and stop. Otherwise Parts A, B and C, in order.',
+    'Never write in ' + R.repo + '. First do Part C\'s step 0. Otherwise Parts A, B and C, in order.',
     '',
     '## Part A — Review in the builder\'s worktree (`cd ' + impl.worktree + '`; commit nothing in this part; restore exactly anything you touch)',
     '1. `git fetch origin ' + R.mainBranch + '`; read `git log origin/' + R.mainBranch + '..HEAD` and the FULL `git diff origin/' + R.mainBranch + '...HEAD`. Every commit ends with exactly these lines:',
@@ -173,7 +173,7 @@ function reviewPrompt(bundle, impl, round, ctx) {
     '   Every commit cites its ids and belongs to one task; nothing outside the tasks changes behaviour; nothing an agent never edits (repository.md) is edited unless the orchestrator\'s notes authorise it.',
     '2. Read the requirement, directive and note texts yourself and check every clause against the code. A clause misread or omitted is BLOCKING; so is a word the domain glossary lacks that the code minted.',
     '3. Each behaviour claim has a test beside the unit that fails without the change: read at least two per task, and where cheap revert one hunk, watch the test fail, restore. Missing or vacuous tests are BLOCKING; a weakened proof assertion is BLOCKING.',
-    '4. After `' + R.build + '`, run the proofs (and, if authorised, live scenarios) the tasks name and compare with the claims; a claim you cannot reproduce is BLOCKING. The gate does not run here: it runs once, in Part C, on the exact head you push.',
+    '4. After `' + R.build + '`, run the proofs (and, if authorised, live scenarios) the tasks name and compare with the claims; a claim you cannot reproduce is BLOCKING. The gate does not run here: it runs once, in Part C, on the exact head you hand back.',
     '5. Record obligations (repository.md, Records): each one missing, or a record statement no longer true of the branch, is BLOCKING; a note moved that is not actually repaired is BLOCKING.',
     '6. Boundaries (repository.md, Boundaries): every violation is BLOCKING.',
     '7. Adversarially: what input, platform, ordering, crash, restart, concurrent call or loaded host breaks it? Where a test can decide it, run one.',
@@ -182,16 +182,14 @@ function reviewPrompt(bundle, impl, round, ctx) {
     '',
     '## Part B — Repair in place',
     'Each blocking finding you can repair within the bundle\'s tasks, repair at its ROOT on branch `' + impl.branch + '` in `' + impl.worktree + '`, in your own commits (one finding\'s commits never mixed with another\'s, citing the ids, each ending with exactly the lines of Part A step 1), each with a test beside the unit that fails without the repair, and with the record obligations (repository.md, Records) in the same commits. Run that test and the tests beside every unit you changed (`' + R.tests + '`), check each repair against Part A steps 2 to 6 as you checked the builder\'s work, and list it in `repaired` (the finding, the commit).',
-    'A finding that needs a task rebuilt, a decision the record does not make, an owner ruling, or more than a contained repair, you do NOT repair: report it in `blocking` and do not land (`merged: false`, `pushed: false`); the bundle goes to a repairer, then to a fresh review. A defect you notice outside the tasks is recorded as repository.md says, never fixed on the side; never widen a task.',
+    'A finding that needs a task rebuilt, a decision the record does not make, an owner ruling, or more than a contained repair, you do NOT repair: report it in `blocking` and leave `verifiedHead` empty; the bundle goes to a repairer, then to a fresh review. A defect you notice outside the tasks is recorded as repository.md says, never fixed on the side; never widen a task.',
     '',
-    '## Part C — Land, only with zero blocking findings remaining',
-    'The bundle lands on ' + R.mainBranch + ' as a REBASE and a FAST-FORWARD push, never a merge commit: ' + R.mainBranch + '\'s history is linear. Other reviewers of this workflow, other workflows and other sessions may push to ' + main + ' at the same time, each from its own tree, so ' + main + ' is the coordination point.',
-    '0. `git -C ' + R.repo + ' fetch origin ' + R.mainBranch + '`. If `git -C ' + R.repo + ' merge-base --is-ancestor ' + impl.branch + ' ' + main + '` succeeds, an earlier reviewer or merge agent already landed it (the rebased branch is part of ' + main + '): report `merged: true, pushed: true, pass: true, blocking: []` with `mainCommit` the landed head (`git -C ' + R.repo + ' rev-parse ' + impl.branch + '`), do step 4, and stop. If the branch no longer exists, an earlier agent\'s step 4 deleted it after the landing: find the bundle\'s newest commit on ' + main + ' by its subject (`git -C ' + R.repo + ' log --format=\'%H %s\' ' + main + '`, the subjects in the report\'s commits; a landing older than rebasing is a merge commit `Merge branch \'' + impl.branch + '\'`), report it as `mainCommit` with `merged: true, pushed: true, pass: true, blocking: []`, and stop.',
-    '1. Rebase, in the bundle worktree `' + impl.worktree + '` (re-create it with `git -C ' + R.repo + ' worktree add ' + impl.worktree + ' ' + impl.branch + '` if it is gone). A rebase or merge an interrupted agent left in progress is aborted (`git rebase --abort`, `git merge --abort`); otherwise `git status` must be clean (else stop and report). `git fetch origin ' + R.mainBranch + ' && git rebase ' + main + '`: the branch\'s own merges of ' + main + ' drop out, and each replayed commit that conflicts is resolved by reading both sides, as repository.md (Merge conflicts) says, its paths staged by name, then `git rebase --continue`. `git rebase --skip` only a commit the resolution left empty. A conflict you cannot resolve: `git rebase --abort` and report it in `blocking` with `merged: false` and it in `problem`.',
-    '2. Gate the exact rebased head in this bundle\'s own landing worktree `' + land + '` (detached HEAD; a tree other than the one the bundle was built in): if it does not exist, `git -C ' + R.repo + ' worktree add --detach ' + land + ' ' + main + ' && cd ' + land + ' && ' + R.shellPrefix + ' && ' + R.setup + '`. `git status --short` clean. `git fetch origin ' + R.mainBranch + ' && git checkout -q --detach ' + impl.branch + '`, and `git merge-base --is-ancestor ' + main + ' HEAD` must succeed (else back to step 1). Then `' + R.afterMerge + '`, `' + R.gate + '` (re-run a timing red once alone first), and after `' + R.build + '` the proofs the tasks name. Red: do not push. A red you can repair (the rebase\'s own: a conflict resolution, or ' + main + '\'s new code meeting the bundle\'s; or a defect of the bundle\'s tasks, as Part B says) you repair in a new commit on the branch in the bundle worktree, with the trailers (and, for a defect, a test that fails without the repair, listed in `repaired`), and repeat this step; any other red: report it in `blocking` with `merged: false` and what failed in `problem` (the bundle goes back to repair).',
-    '3. Push the head the gate passed on, from ' + land + ', as a fast-forward: ' + pushes + ' (a later target rejected as non-fast-forward because someone else pushed it: fetch it and push only if HEAD contains it; not blocking). The push to ' + R.mainBranch + ' rejected because ' + main + ' moved: step 1 again (`git fetch origin ' + R.mainBranch + ' && git rebase ' + main + '` in the bundle worktree), step 2 again, then push again; a commit on ' + main + ' you did not make is someone else\'s, never undone. Retry network failures with backoff 2/4/8/16 s. Never force or reset, and never rewrite a branch but this bundle\'s own, unlanded one, by its rebase onto ' + main + '. If the push to ' + R.mainBranch + ' still fails, report `merged: true, pushed: false` with the push error in `problem`.',
-    '4. Only after the bundle is on ' + main + ': `git -C ' + R.repo + ' worktree remove ' + impl.worktree + '` and `git -C ' + R.repo + ' worktree remove ' + land + '`, each if it exists (`--force` only when the only untracked content is build output or evidence; say so), then `git -C ' + R.repo + ' branch -d ' + impl.branch + '`.',
-    'Report `pass` (true only when zero blocking findings remain after your repairs), `blocking` (the ones you did not repair), `repaired`, `optional` and `evidence`; the pushed head in `mainCommit`, whether pushed, the gate\'s summary line on that head in ' + land + ' in `checkOnMain` (or why it did not run), and every conflict and how you resolved it.',
+    '## Part C — Local PR handoff, only with zero blocking findings remaining',
+    '0. Fetch origin ' + R.mainBranch + ' and check for an existing PR for `' + impl.branch + '` with `gh pr list --head ' + impl.branch + ' --state all`. Proceed only if the local branch exists, is unpublished and has no PR. If the local branch is missing, exists on origin, has a PR, or the check fails, stop and report the blocker. Never infer a merge from a missing branch or commit subject.',
+    '1. Rebase, in the bundle worktree `' + impl.worktree + '` (re-create it with `git -C ' + R.repo + ' worktree add ' + impl.worktree + ' ' + impl.branch + '` if it is gone). A rebase or merge an interrupted agent left in progress is aborted (`git rebase --abort`, `git merge --abort`); otherwise `git status` must be clean (else stop and report). `git fetch origin ' + R.mainBranch + ' && git rebase ' + main + '`: the branch\'s own merges of ' + main + ' drop out, and each replayed commit that conflicts is resolved by reading both sides, as repository.md (Merge conflicts) says, its paths staged by name, then `git rebase --continue`. `git rebase --skip` only a commit the resolution left empty. A conflict you cannot resolve: `git rebase --abort` and report it in `blocking` with `verifiedHead` empty and it in `problem`.',
+    '2. Gate the exact rebased head in this bundle\'s own landing worktree `' + land + '` (detached HEAD; a tree other than the one the bundle was built in). Use a fresh sibling if occupied. `git -C ' + R.repo + ' worktree add --detach ' + land + ' ' + impl.branch + ' && cd ' + land + ' && ' + R.shellPrefix + ' && ' + R.setup + '`. `git status --short` clean. `git merge-base --is-ancestor ' + main + ' HEAD` must succeed. Run `' + R.gate + '` and all affected suites per repository.md (The gate), including every task proof. Red: do not push. A red you can repair under Part B needs a new commit in the bundle tree with trailers and a test that fails without the repair, listed in `repaired`; repeat this step; any other red: report it in `blocking` with `verifiedHead` empty.',
+    '3. Fetch again. If ' + main + ' moved, repeat steps 1 and 2. Never force or reset, and never rewrite a branch but this bundle\'s own, unlanded one, by its rebase onto ' + main + '. Confirm both trees are clean at the same full SHA. Return that SHA as `verifiedHead`, gate and proof results in `checkOnMain`, and conflict resolutions and actual verification path in `evidence`.',
+    '4. Stop for local review. Never push, open or merge a PR, or remove the branch or either tree. Only the orchestrator confirms a merged PR on resume.',
   ].join('\n')
 }
 
@@ -246,22 +244,15 @@ async function drive(bundle, resume) {
       impl = fixed
       pending = null
     }
-    // Reviews of different bundles run at once, each landing from its own tree; origin/main orders their pushes.
+    // Independent verification does not grant permission to publish.
     const n = base + round + 1
     const review = await call(reviewPrompt(bundle, impl, n, reviewCtx), { label: 'review:' + bundle.key + '#' + n, phase: 'Review', schema: REVIEW_SCHEMA, effort: reviewEffort, model: MODEL })
     if (!review) return lost('reviewer-lost', { impl })
     repaired.push(...(review.repaired || []))
-    if (review.merged && review.pushed) {
-      // A reviewer that landed a bundle while it still lists blocking findings broke its rule: the bundle is on main,
-      // so it is `merged`, but the findings are kept and flagged for the orchestrator to record (SKILL.md §4).
-      const left = review.blocking || []
-      if (left.length) log('WARNING ' + bundle.key + ': LANDED WITH ' + left.length + ' BLOCKING FINDING(S) its reviewer did not repair (' + left.map((f) => f.title).join('; ') + '): record each one')
-      else log(bundle.key + ': reviewed, ' + (review.repaired || []).length + ' finding(s) repaired in place, landed and pushed (' + review.mainCommit + ')')
-      return { key: bundle.key, status: 'merged', rounds: base + round, mainCommit: review.mainCommit, impl: summary(impl), optional: review.optional || [], repaired, ...(left.length ? { landedWithBlocking: true, lastBlocking: left } : {}) }
-    }
-    if (review.merged) {
-      log(bundle.key + ': merged but NOT pushed: ' + (review.problem || 'no reason given'))
-      return { key: bundle.key, status: 'merge-failed', rounds: base + round, impl, verdict: review, problem: review.problem, repaired }
+    if (review.pass && !review.blocking.length && /^[a-f0-9]{40}$/.test(review.verifiedHead)) {
+      const handoff = { key: bundle.key, status: 'awaiting-pr', verifiedHead: review.verifiedHead, branch: impl.branch, evidence: review.checkOnMain, rounds: base + round, impl: summary(impl), optional: review.optional || [], repaired }
+      log(bundle.key + ': verified locally at ' + review.verifiedHead + ' on ' + impl.branch + '; waiting for a merged PR')
+      return handBack(handoff)
     }
     // Blocking findings the reviewer did not repair, or a red gate on the rebased head, go back to repair, within the budget.
     const blocking = review.blocking && review.blocking.length ? review.blocking : [{ title: 'The gate is red on the bundle rebased onto origin/' + R.mainBranch, detail: review.problem || review.checkOnMain }]
@@ -284,10 +275,23 @@ async function runLane(keys, name) {
     if (HALTED) { done[key] = { key, status: 'halted' }; resolvers[key](done[key]); continue }
     let b = { key, ...A.bundles[key] }
     const res = RESUME[key]
+    // Pins share a lane: earlier members have already returned, even on a resumed run.
+    const waiting = (A.pins || []).some((set) => set.includes(key) &&
+      set.some((other) => ['awaiting-pr', 'waiting-for-pr'].includes(done[other]?.status)))
+    if (waiting) {
+      done[key] = { key, status: 'waiting-for-pr' }
+      resolvers[key](done[key])
+      continue
+    }
     // A resumed bundle's dependencies settled before the restart; waiting on them again could wait on itself.
     if (!res) {
       const unmet = []
       for (const d of b.after || []) { const out = promiseOf[d] ? await promiseOf[d] : null; if (out && out.status !== 'merged') unmet.push(d + ' ended ' + out.status) }
+      if (unmet.some((s) => / ended (awaiting-pr|waiting-for-pr)$/.test(s))) {
+        done[key] = { key, status: 'waiting-for-pr', reason: unmet.join('; ') }
+        resolvers[key](done[key])
+        continue
+      }
       if (unmet.length) b = { ...b, notes: (b.notes ? b.notes + '\n' : '') + 'Dependencies that did NOT land on ' + R.mainBranch + ': ' + unmet.join('; ') + '. Build on what is on origin/' + R.mainBranch + ', and say in your report what that changed.' }
     }
     log('lane ' + name + ': ' + key + (res ? ' resumes at ' + res.stage : ' starts'))
@@ -422,6 +426,7 @@ else {
     const repaired = await pool(R.repairPool || 3, bundles.filter((b) => !SEED[b.key]).map((b) => () => drive(b, RESUME[b.key]).catch((e) => ({ key: b.key, status: 'error', error: String(e) }))))
     for (const x of repaired) if (x) done[x.key] = x
     if (HALTED) { status = 'halted'; break }
+    if (repaired.some((x) => x && !SETTLED.includes(x.status))) { status = 'incomplete'; break }
   }
   // Done needs the authorized live runs passing: a run whose live launches went to the orchestrator never reads complete.
   if (status === 'complete' && liveRefused) status = 'live-handoff'
@@ -429,6 +434,6 @@ else {
 
 return {
   status,
-  bundles: Object.values(done).map((x) => ({ key: x.key, status: x.status, rounds: x.rounds, mainCommit: x.mainCommit || null, ownerBlocked: x.impl ? x.impl.ownerBlocked : null, notesMoved: x.impl ? x.impl.notesMoved : x.notesMoved, notesRecorded: x.impl ? x.impl.notesRecorded : x.notesRecorded, questionsRaised: x.impl ? x.impl.questionsRaised : x.questionsRaised, notVerified: x.impl ? x.impl.notVerified : null, optional: x.optional || null, repaired: x.repaired && x.repaired.length ? x.repaired : null, landedWithBlocking: x.landedWithBlocking || false, lastBlocking: x.verdict && !x.verdict.pass ? x.verdict.blocking : x.lastBlocking || null, blockedReason: x.impl ? x.impl.blockedReason : x.blockedReason, error: x.error || null })),
+  bundles: Object.values(done).map((x) => ({ key: x.key, status: x.status, branch: x.branch, verifiedHead: x.verifiedHead, evidence: x.evidence, rounds: x.rounds, mainCommit: x.mainCommit || null, ownerBlocked: x.impl ? x.impl.ownerBlocked : null, notesMoved: x.impl ? x.impl.notesMoved : x.notesMoved, notesRecorded: x.impl ? x.impl.notesRecorded : x.notesRecorded, questionsRaised: x.impl ? x.impl.questionsRaised : x.questionsRaised, notVerified: x.impl ? x.impl.notVerified : null, optional: x.optional || null, repaired: x.repaired && x.repaired.length ? x.repaired : null, landedWithBlocking: x.landedWithBlocking || false, lastBlocking: x.verdict && !x.verdict.pass ? x.verdict.blocking : x.lastBlocking || null, blockedReason: x.impl ? x.impl.blockedReason : x.blockedReason, error: x.error || null })),
   acceptance: acceptance.map((a) => ({ round: a.round, gate: a.sweeps.map((s) => s.gate), sweep: a.sweeps.map((s) => s.results.map((y) => y.proof + ':' + y.status).join(', ')), live: a.live, handoff: a.handoff, findings: a.findings, missing: a.missing, report: a.report })),
 }

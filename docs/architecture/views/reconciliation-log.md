@@ -12,7 +12,11 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2).
 
-Last reconciled with the code: **2026-12-14**
+Last reconciled with the code: **2026-12-15**
+
+**Repository infrastructure.** The component view records PR preparation without publication, full affected
+proofs, one CI coverage run and rotating local timings. Orchestrated bundles also stop locally and require
+confirmed PR integration before resuming. No product process, dependency or inbound MCP change.
 
 **Money slider (R-159, PD-ORCH-021).** The composer reserves the popover height across stops. The shared panel still limits it to available space. No command, state ownership or inbound MCP change.
 

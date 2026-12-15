@@ -10,21 +10,33 @@
 // choosing the same number — nothing can, short of a lock — but it makes the
 // second one fail `pnpm lint` on the merge instead of landing beside the first.
 //
-// It holds five things about `docs/product/requests.md`:
+// The log is frozen at R-160 (2026-12-15): new requests are one file each under
+// `docs/product/request-records/`, named `RQ-<YYYYMMDD>-<random>` so that no worktree has to
+// know what another took (`tools/request-records.mjs`). Rules 1 to 5 hold the frozen log
+// exactly as before; rule 6 refuses a row appended to it; rules 7 and 8 hold the records.
+//
+// It holds these about `docs/product/requests.md`:
 //   1. every row's anchor agrees with the identifier it prints;
 //   2. no identifier appears twice (the R-016 defect);
 //   3. the identifiers run contiguously from 1, with no gap;
 //   4. the Count section's declared range is the range that is actually there;
 //   5. every `requests.md#r-nnn` link anywhere in `docs/` resolves to a real row —
 //      the `PD` "Raised by" lines cite rows by anchor, and a duplicate anchor
-//      silently redirects one of them.
+//      silently redirects one of them;
+//   6. the log is frozen: no identifier above R-160 (the number of rows is not a licence to
+//      append, and a new request is a record in `request-records/`);
+//   7. every request record is sound: file name, heading, anchor and date agree, the
+//      classification is one of the known ones, the size is bounded, a `PD` it names exists;
+//   8. every `request-records/rq-….md` path written anywhere in `docs/` reaches a record.
 //
 // Runs as part of `pnpm lint`. Reads `docs/`; costs no subprocess.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FROZEN_THROUGH, readRecord, recordFiles, RECORD_DIR, validateRecord } from './request-records.mjs';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+// An optional first argument names another checkout's root: `check-request-log.test.ts` runs the gate over a fixture.
+const root = process.argv[2] ?? fileURLToPath(new URL('..', import.meta.url));
 const logPath = join(root, 'docs', 'product', 'requests.md');
 
 /**
@@ -116,6 +128,15 @@ if (missing.length > 0) {
   );
 }
 
+// 6 — frozen. A row above the freeze would be numbered by whoever read `main` last, which is the
+// allocator this log never had; the record folder is the replacement.
+if (highest > FROZEN_THROUGH) {
+  fail(
+    `the log is frozen at R-${FROZEN_THROUGH} and holds R-${String(highest).padStart(3, '0')}. ` +
+      `New requests are files in ${RECORD_DIR}/ (pnpm spec request new …), not rows here.`,
+  );
+}
+
 // 4 — the Count section states the range, and the range is what is there. Prose
 // counted in words is how "Sixteen. The count is the number of rows below" came
 // to sit above seventeen rows for a day.
@@ -184,20 +205,44 @@ for (const file of markdownUnder(join(root, 'docs'))) {
   }
 }
 
+// ------------------------------------------------------- the request records
+
+// 7 — each record is sound on its own. The folder is read whole: a record is bounded, so reading it is cheap.
+const recordNames = recordFiles(root);
+for (const name of recordNames) {
+  const issues = validateRecord(name, readRecord(root, name), (pd) =>
+    existsSync(join(root, 'docs', 'product', 'directives', `${pd.toLowerCase()}.md`)));
+  for (const issue of issues) fail(`${RECORD_DIR}/${name}: ${issue}.`);
+}
+
+// 8 — a path to a record reaches one. Only the full file name is read, so the folder README's `rq-….md` is not a link.
+const RECORD_PATH = /request-records\/(rq-\d{8}-[0-9a-z]{6})\.md/g;
+const recordSet = new Set(recordNames);
+for (const file of markdownUnder(join(root, 'docs'))) {
+  const text = uncommented(readFileSync(file, 'utf8'));
+  for (const match of text.matchAll(RECORD_PATH)) {
+    if (recordSet.has(`${match[1]}.md`)) continue;
+    const line = text.slice(0, match.index).split('\n').length;
+    fail(`${relative(root, file).split(sep).join('/')}:${line} cites ${(match[1] ?? '').toUpperCase()}, which has no record.`);
+  }
+}
+
 // ------------------------------------------------------------------- verdict
 
 if (problems.length > 0) {
-  console.error(`check-request-log: ${problems.length} problem(s) in docs/product/requests.md:`);
+  console.error(`check-request-log: ${problems.length} problem(s) in the request log or its records:`);
   for (const problem of problems) console.error(`  - ${problem}`);
   console.error('');
   console.error('The rules are docs/product/README.md §Identifiers and the log\'s own header:');
   console.error('  identifiers R-NNN, contiguous from 1, never renumbered and never reused;');
-  console.error('  a row is appended and never rewritten.');
+  console.error('  a row is appended and never rewritten; the log is frozen at R-160, and a new');
+  console.error('  request is a record in docs/product/request-records/ (pnpm spec request new …).');
   console.error('If you are merging and your number was taken while you worked, take the next free');
   console.error('one and say so in your row — the row that reached `main` first keeps the number.');
   process.exit(1);
 }
 
 console.log(
-  `check-request-log: ${rows.length} rows, R-001 to R-${String(highest).padStart(3, '0')}, no duplicate and no gap`,
+  `check-request-log: ${rows.length} rows, R-001 to R-${String(highest).padStart(3, '0')} (frozen), no duplicate and no gap; ` +
+    `${recordNames.length} request record(s)`,
 );

@@ -80,13 +80,13 @@ export function scratchRepo(): ScratchRepo {
       gitOk(cwd, 'push', '-q', 'origin', 'main');
     },
     sha(ref) {
-      return gitOk(origin, 'rev-parse', ref);
+      return gitOk(base, `--git-dir=${origin}`, 'rev-parse', ref);
     },
     subjects(ref) {
-      return gitOk(origin, 'log', '--format=%s', ref).split('\n');
+      return gitOk(base, `--git-dir=${origin}`, 'log', '--format=%s', ref).split('\n');
     },
   };
-  repo.commit(primary, 'fixture', { 'a.txt': 'one\ntwo\nthree\n' });
+  repo.commit(primary, 'fixture', { 'a.txt': 'one\ntwo\nthree\n', '.gitignore': 'node_modules/\n' });
   repo.push(primary);
   return repo;
 }

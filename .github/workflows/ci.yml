@@ -1,16 +1,22 @@
 # Continuous integration — R-079 (docs/product/requests.md#r-079).
 #
-# Every push and every pull request runs the `gate`; the development packages are built only where their cost is
-# owed — a push to `main` (and a manual dispatch) — never on a pull request or a branch push. The owner's ask of
-# 2026-11-24: the installer build sat in every pull request's run though its inputs are a release concern, and a
-# pull request now runs the checks alone. Development tooling no requirement governs (R-079: nothing is minted).
+# A pull request, a push to `main` and a manual dispatch run the `gate`; a branch push that is not `main` does not (a
+# branch with a pull request is that pull request's run; one without is checked by `pnpm check` where it was written).
+# The development packages are built only where their cost is owed — a push to `main` (and a manual dispatch) — never on
+# a pull request. The owner's ask of 2026-11-24: the installer build sat in every pull request's run though its inputs are
+# a release concern, and a pull request now runs the checks alone. Development tooling no requirement governs (R-079:
+# nothing is minted).
 #
 #   gate     `pnpm deps:audit` — `pnpm audit --prod --audit-level=high` over the production tree, blocking (R-091,
 #            docs/architecture/hardening.md §3.5); `pnpm deps:audit:runtime` — the shipped Electron's advisories at high and
-#            above, blocking; then `pnpm check` — symbols, typecheck, lint, tests: the commit gate
-#            of AGENTS.md; then `pnpm req-coverage`'s summary on the run's page (R-092); then `pnpm test:coverage`, failing
-#            below vitest.config.ts's floor, its summary on the run's page and coverage/ uploaded (R-091). Runs on every
-#            push and every pull request.
+#            above, blocking; then the four stages of `pnpm check` (AGENTS.md's commit gate; its script is unchanged and is
+#            what a person runs locally) laid out for a runner: `pnpm symbols`; `pnpm typecheck` and `pnpm lint` side by side
+#            (`pnpm dev-time parallel`: independent processes that write nothing the other reads; `pnpm lint` runs its own
+#            record, UI-language and eslint groups side by side, package.json); then `pnpm test:coverage` — the test stage,
+#            Vitest's whole suite ONCE with the coverage measured in the same run, failing a test or the floor of
+#            vitest.config.ts (R-091), its summary on the run's page and coverage/ uploaded. Beside them `pnpm req-coverage`'s
+#            summary on the run's page (R-092). The tests start only after the static checks have ended: the real-process
+#            suites read a host that is doing nothing else (vitest.config.ts).
 #   package  `pnpm package` — the code-intelligence runtime for win32-x64 (ADR-0035), the native bindings rebuilt and
 #            load-proved under the shipped Electron, the installer named by tools/release-naming (REQ-STARTUP-031), and
 #            the packaged app launched once against a loopback stub model (ADR-0056 rule 4 (b)); the installer is
@@ -50,7 +56,7 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -129,14 +135,21 @@ jobs:
       - name: Electron runtime
         run: node node_modules/electron/install.js
 
-      # `pnpm lint`'s eslint carries its own heap bound (`--max-old-space-size`, package.json): one type-aware `eslint .`
-      # needs about 3.9 GB, and at Node's default limit on this runner it died before the tests ran
-      # (docs/archive/defects/the-ci-gates-lint-runs-out-of-javascript-heap-at-nodes-default-heap-limit.md).
-      - name: pnpm check
-        run: pnpm check
+      # The gate's four stages, as `pnpm check` runs them (the script is unchanged; package.json), with the stages that
+      # need not follow one another run side by side and the test stage measured for coverage as it runs, once.
+      - name: Requirement symbols
+        run: pnpm symbols
+
+      # `pnpm lint`'s eslint carries its own heap bound (`--max-old-space-size`, `lint:eslint` in package.json): one type-aware
+      # `eslint .` needs about 3.9 GB, and at Node's default limit on this runner it died before the tests ran
+      # (docs/archive/defects/the-ci-gates-lint-runs-out-of-javascript-heap-at-nodes-default-heap-limit.md). Typecheck and
+      # lint are separate processes over the same sources that each write only their own output; each one's output is
+      # kept whole and printed as it ends, and both run to their end, so one run shows every red.
+      - name: Typecheck and lint, side by side
+        run: pnpm dev-time parallel typecheck lint
 
       # The requirement coverage summary on the run's page (R-092, docs/architecture/hardening.md §6): report-only.
-      # The ratchet on the uncited, `pnpm req-coverage --check`, already ran inside `pnpm check`'s lint.
+      # The ratchet on the uncited, `pnpm req-coverage --check`, already ran inside the lint stage.
       - name: Requirement coverage summary
         shell: pwsh
         run: |
@@ -147,11 +160,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "pnpm req-coverage exited $LASTEXITCODE" }
           '```' >> $env:GITHUB_STEP_SUMMARY
 
-      # R-091 (hardening.md §3.5 rows 6 and 10): the coverage measurement, outside `pnpm check` (vitest.config.ts says why).
-      # It fails the job below the floor vitest.config.ts holds; its text summary, and the floor's misses, go to the run's
-      # page, and the lcov report in coverage/ is uploaded beside it. A rise `autoUpdate` writes here is not committed:
-      # the floor rises only by a commit that measured it (.claude/rules/tests-and-proofs.md).
-      - name: Coverage
+      # The test stage of the gate, and R-091's coverage measurement (hardening.md §3.5 rows 6 and 10), in ONE Vitest run:
+      # `pnpm test:coverage` is `vitest run --coverage` over the same files `pnpm test` runs. It fails a red test, and the
+      # job below the floor vitest.config.ts holds; its text summary, and the floor's misses, go to the run's page, and the
+      # lcov report in coverage/ is uploaded beside it. A rise `autoUpdate` writes here is not committed: the floor rises
+      # only by a commit that measured it (.claude/rules/tests-and-proofs.md).
+      - name: Tests with coverage
         shell: pwsh
         run: |
           pnpm test:coverage *> coverage-run.log

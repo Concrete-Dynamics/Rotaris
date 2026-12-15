@@ -1,20 +1,18 @@
 ---
 name: orchestrated-build
-description: 'Drive a very large implementation (a release backlog, every open defect, a whole feature set) through a multi-agent workflow: bundles of two tasks per builder, an independent reviewer per bundle that repairs what it can in place and lands it from its own tree, repair rounds until it passes, then acceptance rounds (full proof sweep, live run against a real model, autopsy) whose findings go back through the same loop. Survives container restarts and usage limits by resuming from the workflow journals. Use when the owner asks to "fix everything before release", "do all open defects", "implement the whole backlog", "plan it and delegate with a workflow", or names this skill. The skill improves itself: read "Improving this skill" before finishing.'
+description: 'Drive a large implementation through builders, independent review, repairs and local PR handoff. Resume from journals after confirmed PR integration for acceptance (proof sweep, authorized live runs and autopsy). Use for a release backlog, all open defects, a whole feature set, or an explicit workflow request. Read "Improving this skill" before finishing.'
 argument-hint: '[scope, e.g. "every open defect and unimplemented feature except signing"]'
 ---
 
 # Orchestrated build
 
-You are the orchestrator. You plan, launch, watch, recover and report; agents build, review, repair, land and
-accept. Quality rests on two things you never trade away: **every bundle is checked by an agent that did not build
-it** (a reviewer's own repairs are checked by the gate, the acceptance sweep and the live runs, as the owner confirmed
-on 2026-10-07), and **nothing lands unless the repository's gate is green on the exact head that lands**. A bundle lands on main
-as a rebase and a fast-forward push, never a merge commit (`references/repository.md`, Worktrees and branches).
+**Never publish from a workflow.** Each reviewer is independent of the builder. The gate, acceptance sweep
+and authorized live runs check its repairs (owner, 2026-10-07). Verify the rebased head and affected suites,
+then stop for local review. Only confirmed PR integration unlocks dependent or pinned work and acceptance.
 
 | File (relative to this skill) | What it holds |
 | --- | --- |
-| `scripts/workflow.template.js` | The one workflow every run uses: lanes → build → review (repair in place, land) → repair, then acceptance |
+| `scripts/workflow.template.js` | Build → independent review and repair → verified handoff → resume after integration → acceptance |
 | `scripts/orchestration.mjs` | `render` a plan (fresh, or resumed from journals), `status`, `dry-run`, `self-test` |
 | `profiles/<repo>.json` | One repository's commands and places (gate, setup, proofs, live runs, worktrees); `<repo>-windows.json` for a Windows host |
 | `references/environment.md` | The host: toolchain, long jobs, load, restarts, limits, pause and backup, blocked shell forms |
@@ -58,7 +56,6 @@ Write `plan.json` in the scratchpad:
 {
   "id": "r3",
   "trailers": "<this session's commit attribution lines, verbatim>",
-  "extraPushTargets": ["<the session branch, if the session has one>"],
   "live": { "authorized": true, "ownerWords": "<the owner's authorization, quoted>" },
   "brief": "What every agent must know this round: rulings by id, evidence files, exclusions.",
   "pins": [["bundle-x", "bundle-y"]],
@@ -81,7 +78,7 @@ Write `plan.json` in the scratchpad:
   end of its lane, and balances lanes. A `pins` set (bundles editing the same file) must sit in one lane. A run
   executes at most min(16, CPUs − 2) agents at a time (two on four CPUs), so lanes past that queue; to go faster,
   split the bundles over two plans, within the ceiling `references/workflow-tool.md`, Concurrency, sets.
-- **Number ranges.** The brief gives each plan its own range of open-question numbers (and directive or request numbers
+- **Number ranges.** The brief gives each plan its own range of open-question numbers (and directive numbers
   it may need), and each bundle a disjoint sub-range of open questions, which its reviewer uses too; one landing on a
   number main holds takes the next free one (`references/environment.md`, Parallel plans; repository.md, Merge
   conflicts).
@@ -107,13 +104,11 @@ node $K/scripts/orchestration.mjs render --plan $S/plan.json --profile $K/profil
 authorization), checks that the reference worktree's copy of this skill matches the one rendering, embeds the plan
 in the template, and dry-runs the result against stub agents; it refuses to write a script
 that leaves a bundle unsettled. Launch with `Workflow({ scriptPath: "$S/run-1.js" })` and write the run id as the
-first line of `$S/RUNS.txt`. Each reviewer lands from its bundle's own landing worktree (`<integ>-<short>`: the profile's
-`integ`, a dash, the bundle's short name), which it creates when missing and removes after the landing.
+first line of `$S/RUNS.txt`. Each reviewer uses its own detached verification worktree, never the builder's.
 
-Schedule a recurring fallback check-in bound to this session (`create_trigger`, every two hours) whose message says:
-read the last run of `RUNS.txt`, run `status`, look for another writer on main (`references/repository.md`), recover if
-it stopped, remove landed worktrees, else end silently. It survives restarts and should outlast a turn a limit refused
-(`references/environment.md`, Limits); background tasks and a one-shot `send_later` do not.
+Schedule a recurring session check-in (`create_trigger`, every two hours) to read `RUNS.txt`, run `status`,
+check for another writer on main, recover interrupted runs and clean up confirmed integrations. A pending
+PR is not an interruption. Otherwise end silently (`references/environment.md`, Limits).
 
 ## 4. While it runs
 
@@ -125,12 +120,17 @@ it stopped, remove landed worktrees, else end silently. It survives restarts and
 | `blocked` | No task could proceed | Report it; or `reopen` it (below) |
 | `needs-owner` | Two repair budgets spent, findings survive | Report the last findings to the owner |
 | `unverified` | One budget spent | Re-render: it gets a fresh budget at `max` with a root-cause note |
-| `merge-failed` | The rebased head was green but the push failed | Re-render: a review retries the landing (its step 0 finds one that did happen) |
+| `awaiting-pr` | Verified locally, not integrated | Show the branch, exact SHA and evidence. Wait for authorization before publishing. Resume with `--runs` after PR integration. |
+| `waiting-for-pr` | A prerequisite is awaiting integration | Do not build it against an incomplete base. |
 | `*-lost`, `halted`, `error` | An agent came back empty, or three in a row did; a Claude Code agent inherits the agent advisor (`tools/agent-advisor/`), and one that hook stopped is handled like a lost one | Recover (below) |
 
-The run's own `status`: `complete`; `incomplete` (a plan bundle did not settle, so acceptance was skipped: re-render);
+The run's own `status`: `complete`; `incomplete` (a plan or repair bundle did not settle; acceptance pauses);
 `halted` (lost agents: a usage limit or an outage); `acceptance-incomplete` (an acceptance agent was lost);
 `live-handoff` (acceptance ran, but the permission system refused the live launches: they are yours, §5).
+
+**PR pause.** Do not relaunch on a timer. `status` reports journaled handoffs; `render --runs` checks GitHub and
+the fetched base. A missing or changed PR, unavailable evidence or unverified integration stops the render.
+If a new head is necessary, keep the old work and use a fresh plan for the outstanding work. Never force-update.
 
 **Recovering** from a restart, a usage limit or a halt:
 1. Make sure the previous run has stopped (a restart notice says so; otherwise stop it). Never run two runs of one
@@ -228,17 +228,17 @@ answered; a statement in it proved false; a measured alternative proved better.
 **Protected invariants**: an improvement never weakens them without the owner's explicit approval:
 - `AGENTS.md`'s hard boundary binds every agent the skill starts;
 - the reviewer never built what it reviews, reads the full diff and the requirement texts itself, may repair
-  blocking findings in place in its own commits, and lands only with zero blocking findings remaining and the gate,
-  which it runs itself, green on the exact head it pushes; the builder runs the quick checks, and the full gate runs
-  once per landing, on the pushed head (the owner, 2026-10-07: "Maybe one implementer, one fix, and then merge." and
+  blocking findings in place in its own commits, and hands back only with zero blocking findings remaining and the gate,
+  which it runs itself, green on the exact head it verifies; the builder runs the quick checks, and the full gate runs
+  once per candidate, on the rebased head (the owner, 2026-10-07: "Maybe one implementer, one fix, and then merge." and
   "Uh, yes, go ahead and make the change. I approve it."); no step of its checklist or of the builder's rules is
   removed or loosened;
 - the record obligations and boundaries `references/repository.md` states may be added to, or corrected toward
   their authorities, never dropped;
-- the gate runs on the exact head that is pushed, before every push; main's history stays linear, a rebase and a
-  fast-forward push and never a merge commit (the owner, 2026-10-04: "please always use rebase instead of a merge
-  commit for main."); nothing is forced or reset, and no branch is rewritten but a bundle's own unlanded one, by its
-  rebase onto main;
+- the owner approved PR-only integration on 2026-12-15. The workflow stops at a verified local handoff; only
+  confirmation of a merged PR on the verified head and matching tree counts. Rebase, never a merge commit
+  (the owner, 2026-10-04: "please always use rebase instead of a merge commit for main.").
+  Nothing is forced or reset. Only an unpublished bundle branch may be rebased onto main;
 - the review stage's model and effort, the repair budget and the needs-owner cap are never lowered;
 - the acceptance sweep, the autopsy, the record-every-finding step and the Done criteria are never reduced; the
   profile's `gate` is never narrowed;

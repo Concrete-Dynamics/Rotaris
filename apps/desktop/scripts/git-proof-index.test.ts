@@ -7,7 +7,7 @@
  * (`docs/archive/defects/agents-md-git-proof-row-omits-the-unborn-branch-launch.md`).
  *
  * The scan reads the script's text: each launch section is headed `// <label>. ` at column zero (`1`, `3b`, `6c`), and
- * its launch is the first `launch('<name>'` after that heading. It asserts that the header lists every section as
+ * its launch is the first `launch` or `drive` after that heading. It asserts that the header lists every section as
  * `<label>. <name>`, that the header's count is the number of launches, and that the record names every lettered
  * launch (the ones added after a numbered launch, and the ones an index forgets) as `launch <label>` and by its name.
  */
@@ -26,7 +26,7 @@ function sections(text: string): Section[] {
   const headings = [...text.matchAll(/^\/\/ (\d+[a-z]?)\. /gm)];
   return headings.map((h, i) => {
     const end = headings[i + 1]?.index ?? text.length;
-    const launch = /\blaunch\('([^']+)'/.exec(text.slice(h.index, end));
+    const launch = /\b(?:launch|drive)\('([^']+)'/.exec(text.slice(h.index, end));
     if (!launch) throw new Error(`section ${h[1]} of git-proof.mjs starts no launch`);
     return { label: h[1]!, name: launch[1]! };
   });
@@ -44,7 +44,9 @@ describe('git-proof\'s launches are listed where agents read them (REQ-WORKSPACE
   const found = sections(SCRIPT);
 
   it('reads every launch section of the script, 6c `unborn-branch` among them', () => {
-    expect(found.length).toBe([...SCRIPT.matchAll(/\blaunch\('([^']+)'/g)].length);
+    const names = found.map(({ name }) => name);
+    expect(names).toEqual([...SCRIPT.matchAll(/\b(?:launch|drive)\('([^']+)'/g)].map((match) => match[1]));
+    expect(names).toEqual([...SCRIPT.matchAll(/\bscenarios\.run\('([^']+)'/g)].map((match) => match[1]));
     expect(found).toContainEqual({ label: '6c', name: 'unborn-branch' });
   });
 

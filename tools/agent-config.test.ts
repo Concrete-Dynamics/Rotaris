@@ -19,7 +19,7 @@
  *   start and would be a second, silent route to the rules — the shape measured and dropped on 2026-10-27, and not
  *   kept;
  * - every path-scoped rule is named in `AGENTS.md`'s index, for the harnesses that do not load them;
- * - `AGENTS.md` stays under 32 KiB, the part of it Codex reads (`project_doc_max_bytes`'s default);
+ * - `AGENTS.md` stays under 8 KiB so task manuals stay out of the always-loaded rules;
  * - `.claude/settings.json` is tracked and wires the agent advisor (`tools/agent-advisor/`, R-126) to the four events
  *   it needs: a call that succeeded, a call that failed, a call about to run (where a stop earned on a failure is
  *   delivered), and a user prompt, which starts the nudge series over.
@@ -87,8 +87,8 @@ describe('the rules have one home', () => {
     expect(existsSync(join(root, 'CLAUDE.md')), 'the rules are AGENTS.md alone (the owner, 2026-10-27)').toBe(false);
   });
 
-  it('keeps AGENTS.md inside the 32 KiB Codex reads', () => {
-    expect(statSync(agentsMd).size).toBeLessThan(32 * 1024);
+  it('keeps mandatory context under 8 KiB', () => {
+    expect(statSync(agentsMd).size).toBeLessThan(8 * 1024);
   });
 
   it('indexes every path-scoped rule in AGENTS.md', () => {

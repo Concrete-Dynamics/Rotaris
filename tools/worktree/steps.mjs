@@ -126,6 +126,7 @@ export function defaultDeps({ via = null } = {}) {
       const env = via === null ? process.env : { ...process.env, [VIA_ENV]: via };
       const ran = run(process.execPath, [join(dir, 'tools', 'proof-run', 'run.mjs'), ...ids], { cwd: dir, stdio: 'inherit', env });
       if (ran.status === 0) return { ok: true };
+      if (ran.status === 2) return { ok: false, failed: 'proof preflight or selection' };
       /** @type {string | undefined} */
       let failed;
       try {

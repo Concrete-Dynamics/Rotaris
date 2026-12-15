@@ -73,7 +73,7 @@ specification's own, deliberately:
 - Identifiers are **stable and permanent**. Once assigned, never renumbered and never reused.
 - Numbering runs **contiguously from 1 within each domain**, with no gap and no duplicate.
 - A changed directive gets a **new revision**, not a new number. Written in place: a line under the
-  heading naming the current revision, its date and the `R-NNN` that asked for it; the clause it
+  heading naming the current revision, its date and the request that asked for it; the clause it
   changes marked `— revision N`; and the text it replaces **quoted beside it** in a blockquote reading
   *"Revision N−1 said, and no longer governs: …"*, which is the same discipline as a falsified reason
   kept beside its replacement. `PD-CHAT-004` is the first and is the worked example. The back-pointer
@@ -135,7 +135,8 @@ written exactly as shown.
    `NARROWED_BY` and `EXTENDED_BY` in the generated artifact hold a sorted list per requirement;
    `SUPERSEDED_BY` holds one directive.
 5. **Raised by** — who asked, when, and where. For a request made in conversation:
-   `*Raised by the owner, <YYYY-MM-DD>; logged as [R-NNN](requests.md#r-nnn).*`
+   `*Raised by the owner, <YYYY-MM-DD>; logged as [R-NNN](requests.md#r-nnn).*` For a request made after
+   2026-12-15: `logged as [RQ-<YYYYMMDD>-<XXXXXX>](request-records/rq-<yyyymmdd>-<xxxxxx>.md)`.
 
 ## The back-pointer, in place
 
@@ -172,10 +173,14 @@ able to reach the text it displaced. Both directions, or neither is trustworthy.
 
 ## Intake — every request leaves a mark
 
-[`requests.md`](requests.md) is the log. **A request is logged when it is made, before it is
+[`requests.md`](requests.md) is the log, **frozen at R-160 on 2026-12-15**: its rows and anchors are historical
+evidence and stay. A request made since is **one bounded file** in [`request-records/`](request-records/README.md),
+named `RQ-<YYYYMMDD>-<random>` so that no worktree needs an allocator; `pnpm spec request new|list|show` creates,
+lists and reads them (the listing is generated, there is no index to keep), and `tools/check-request-log.mjs` holds
+both. **A request is logged when it is made, before it is
 classified and before any code is written**, because the failure this whole mechanism exists to
 prevent is a request arriving in conversation and landing in the product as unsourced behaviour with
-no identifier against it.
+no identifier against it. Everything below about `R-NNN` numbering describes the frozen log.
 
 A request that is **declined** or **deferred** stays in the log with the reason. That is the point
 of logging refusals: without it the same request can be asked again in three weeks and get a
@@ -223,8 +228,8 @@ to change form for a machine.
   written. Work that implements a directive cites its `PD` ids the way other work cites `REQ` ids.
 - **Maintain after building.** A commit that adds, revises or withdraws a directive updates
   the directive's own file in [`directives/`](directives/) and its row in [`directives.md`](directives.md), the
-  back-pointer in `docs/spec/`, and the row in
-  [`requests.md`](requests.md) **in the same commit**. A directive whose back-pointer is missing is a
+  back-pointer in `docs/spec/`, and the [request record](request-records/README.md)
+  **in the same commit**. A directive whose back-pointer is missing is a
   defect of the change that wrote it, on the same terms as a stale architecture view.
 - **`pnpm check` enforces what it can.** `pnpm symbols` regenerates
   `packages/kernel/src/generated/requirements.ts`, which carries `PD` as typed symbols beside `REQ`,

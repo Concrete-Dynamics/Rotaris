@@ -374,7 +374,7 @@ export const PROOFS = [
   {
     id: 'linux-acceptance-proof',
     area: 'Configuration and startup',
-    summary: 'the Linux AppImage held to ADR-0066\'s acceptance criteria on the host it runs on: launched unextracted beside a reading of whether the host has or ever had libfuse.so.2 (AC-1), first paint inside five seconds (AC-2), and a second launch handed to the first (AC-4)',
+    summary: 'the Linux AppImage held to ADR-0066\'s acceptance criteria on the host it runs on: launched unextracted beside a reading of whether the host has or ever had libfuse.so.2 (AC-1), first paint inside five seconds (AC-2), a second launch handed to the first (AC-4), and the first launch\'s renderers sandboxed as /proc shows them (a seccomp filter beyond the browser\'s, no_new_privs, a deeper PID namespace, no disabling switch; evidence, not a guarantee), after the image\'s launcher was read as data',
     neighbours: ['updater-proof', 'portable-proof'],
     requires: ['a built AppImage under `apps/desktop/release/` (`pnpm package` on Linux), or `--appimage=<path>`'],
     platforms: Object.freeze(['linux']),

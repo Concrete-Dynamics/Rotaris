@@ -19,6 +19,12 @@
  *
  * AC-3, the load proof and D10's two counterfactuals, is `pnpm package`'s own and is not measured here.
  *
+ *   renderer-sandbox  (RQ-20261215-F05A3Q) while the first instance is up, just before the second launch, `/proc` is read
+ *         for the process the first launch spawned and every descendant of it (`lib/renderer-sandbox.mjs`): one browser,
+ *         at least one renderer, and every renderer with a seccomp filter beyond the browser's, no_new_privs and a PID
+ *         namespace below the browser's; no process of the tree carrying a sandbox-disabling switch. Read-only, and
+ *         evidence rather than a guarantee: the report carries what it does not show (`limits`).
+ *
  * Every launch runs against a scratch profile — `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` under
  * `.proof/linux-acceptance-proof/` — so nothing of the operator's own installation is read or written, and through
  * `spawnBounded`, so none outlives its bound. `APPIMAGELAUNCHER_DISABLE=1` is set: a desktop's AppImage integrator
@@ -43,6 +49,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyAppImageLauncher } from './lib/appimage-launcher.mjs';
 import { spawnBounded } from './lib/bounded-launch.mjs';
+import { readProcEntries, rendererSandboxEvidence } from './lib/renderer-sandbox.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const app = resolve(here, '..');
@@ -120,8 +127,12 @@ const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms)
 
 const firstLoad = { load1: Number(readFileSync('/proc/loadavg', 'utf8').split(' ')[0]) };
 const startedAt = Date.now();
-const first = spawnBounded(appImage, args, { timeoutMs: FIRST_INSTANCE_MS, env });
+/** @type {number | null} */
+let firstPid = null;
+const first = spawnBounded(appImage, args, { timeoutMs: FIRST_INSTANCE_MS, env, onSpawn: (child) => { firstPid = child.pid ?? null; } });
 await sleep(SECOND_LAUNCH_AT_MS);
+// The renderer sandbox, read from /proc for the first launch's own process tree while it is up (lib/renderer-sandbox.mjs).
+const rendererSandbox = rendererSandboxEvidence(readProcEntries(), firstPid);
 const secondStartedAt = Date.now();
 const second = await spawnBounded(appImage, args, { timeoutMs: 10_000, env });
 const one = await first;
@@ -174,6 +185,7 @@ const criteria = {
     secondClaimedAnInstance: secondClaimed,
     firstLoggedTheHandOver: handedOver,
   },
+  'renderer-sandbox': rendererSandbox,
 };
 const measuredBytes = readFileSync(appImage);
 const unchanged = createHash('sha256').update(measuredBytes).digest('hex') === launcher.sha256;

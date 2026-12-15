@@ -53,6 +53,19 @@ export const APPROVED_RUNTIME = Object.freeze({
  */
 export const SANDBOX_DISABLING_SWITCHES = Object.freeze(['no-sandbox', 'disable-setuid-sandbox', 'disable-namespace-sandbox', 'disable-seccomp-filter-sandbox', 'disable-gpu-sandbox', 'disable-webnn-compiler-sandbox']);
 
+/**
+ * The arguments of `argv` that are one of `SANDBOX_DISABLING_SWITCHES`, read as the launcher reads them: `--` or `-`,
+ * the name, an optional `=value`; anywhere in the vector, a `--` separator included. @param {readonly string[]} argv
+ */
+export function disablingSwitches(argv) {
+  return argv.filter((arg) => {
+    const name = arg.startsWith('--') ? arg.slice(2) : arg.startsWith('-') ? arg.slice(1) : null;
+    if (name === null) return false;
+    const at = name.indexOf('=');
+    return SANDBOX_DISABLING_SWITCHES.includes(at < 0 ? name : name.slice(0, at));
+  });
+}
+
 export const DESKTOP_FILE = 'rotaris.desktop';
 export const EXECUTABLE = 'rotaris';
 /** The desktop entry's one Exec line: the launcher, and the directory a file manager hands over (REQ-STARTUP-024). */

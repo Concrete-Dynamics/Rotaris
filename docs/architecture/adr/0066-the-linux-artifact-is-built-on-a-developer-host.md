@@ -124,6 +124,14 @@ paint or of a sandboxed renderer. The status line above describes the 2026-11-17
 in an isolated test machine on `REQ-STARTUP-024`'s unmodified baseline, never on a developer's host, and a red there is
 read under "Revisit if" below — not answered by loosening the host, the guest or the launcher.
 
+Beside AC-1, AC-2 and AC-4, `linux-acceptance-proof` now requires a **renderer-sandbox** reading of the first launch's
+own process tree from `/proc`: every renderer with a seccomp filter beyond the browser's, no_new_privs and a PID
+namespace below the browser's, and no process carrying a sandbox-disabling switch. It is evidence of those layers on
+the renderers present at that moment, not a guarantee of the sandbox, and it too is owed. AC-3 stays `pnpm package`'s:
+rules 1a and 4 run in every Linux package build, CI's dispatched `package (linux-x86_64, development)` among them, while
+D10's two counterfactuals take two further builds under `ROTARIS_IC6_COUNTERFACTUAL=no-force` and `=keep-prebuild`, each
+of which must fail at its rule; no CI step makes those, so they are owed on a Linux build host.
+
 ## Consequences
 
 1. `CLAUDE.md`'s bound, `docs/architecture/README.md`'s status line and every current-word statement that "no Linux

@@ -359,6 +359,14 @@ export const RULES = Object.freeze([
 
   // --- desktop scripts / resources ---
   { paths: ['apps/desktop/scripts/lib/scenario-select'], areas: ['git'] },
+  // RQ-20261215-F05A3Q: the AppImage launcher, the check that reads a packaged image, the renderer-sandbox reading and
+  // the generator's patch reach the Linux package and its acceptance alone. Exact files, so any other file beside them
+  // stays the review below; linux-acceptance-proof is the dispatch of CI's Linux package job.
+  { paths: ['apps/desktop/scripts/lib/appimage-launcher.AppRun', 'apps/desktop/scripts/lib/appimage-launcher.mjs',
+    'apps/desktop/scripts/lib/appimage-launcher.test.ts', 'apps/desktop/scripts/lib/renderer-sandbox.mjs',
+    'apps/desktop/scripts/lib/renderer-sandbox.test.ts', 'patches/app-builder-lib@26.18.0.patch'],
+    proofs: ['linux-acceptance-proof'],
+    notes: ['the AppImage launcher, its check, the renderer-sandbox reading or the generator patch: linux-acceptance-proof measures the package a dispatch of CI builds'] },
   { paths: ['apps/desktop/scripts/lib/'],
     review: 'shared proof harness — name the suites that import the helper' },
   { paths: ['apps/desktop/scripts/live-run.mjs'],
@@ -396,7 +404,8 @@ export const RULES = Object.freeze([
     views: ['docs/architecture/views/01-component-view.md'],
     review: 'the allowed-edge matrix is this file verbatim' },
   // A diff the planner can read against its base passes `manifest-guard.mjs` first: the root's development scripts alone,
-  // or the reviewed better-sqlite3 install policy alone, take the tooling suite; every other change stays this review.
+  // or the reviewed better-sqlite3 install policy and the reviewed generator patch alone, take the tooling suite (the
+  // patch linux-acceptance-proof as well); every other change stays this review.
   { paths: ['package.json', 'pnpm-workspace.yaml'],
     views: ['docs/architecture/views/01-component-view.md'],
     review: 'workspace scripts or pins — name the proofs a new script belongs to' },

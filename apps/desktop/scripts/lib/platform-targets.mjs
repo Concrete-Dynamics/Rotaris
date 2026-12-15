@@ -67,11 +67,8 @@ export const PREPARED_TARGETS = Object.freeze({
       // ESC-11, option (b): the stable line (app-builder-lib 26.15.3) admits `toolsets.appimage` "1.0.3", the static
       // runtime that needs no `libfuse.so.2`. Its default, "0.0.0", is the legacy FUSE 2 runtime, and with it the tool
       // writes `--no-sandbox` into the desktop entry's Exec line unconditionally (`AppImageTarget.js`); with "1.0.3" it
-      // writes none. The AppRun it generates added the switch wherever `unshare -Ur true` failed, which is not the
-      // behaviour ESC-11 chose (ADR-0054 part 6's note of 2026-12-15): `patches/app-builder-lib@26.18.0.patch` makes it
-      // write a launcher that never disables the sandbox, and the build hook refuses an image carrying any other
-      // (`lib/appimage-launcher.mjs`). 26.x labels "1.0.3" a beta; spike 12 measures it on a host that never had the
-      // legacy library (ADR-0066 AC-1).
+      // writes none, and the image's AppRun adds the switch only where `unshare -Ur true` fails — the behaviour ESC-11
+      // chose. 26.x labels "1.0.3" a beta; spike 12 measures it on a host that never had the legacy library (ADR-0066 AC-1).
       toolsets: { appimage: '1.0.3' },
       linux: {
         target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }],

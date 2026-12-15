@@ -136,6 +136,15 @@ describe.skipIf(process.platform === 'win32')('the launcher under a POSIX shell,
   it('reads as Chromium does: a different name, case or prefix is not the switch and is passed on unchanged', () => {
     for (const arg of ['--no-sandboxes', '---no-sandbox', 'no-sandbox', '--NO-SANDBOX', '/no-sandbox', '--enable-sandbox', '--disable-gpu']) {
       expect(run([arg]), arg).toMatchObject({ status: 0, calls: 1, argv: [arg] });
+      expect(check.disablingSwitches([arg]), arg).toEqual([]);
+    }
+  });
+  it('disablingSwitches, which the renderer-sandbox reading uses, refuses exactly what the launcher refuses', () => {
+    for (const name of check.SANDBOX_DISABLING_SWITCHES) {
+      for (const form of [`--${name}`, `-${name}`, `--${name}=1`, `-${name}=`]) {
+        expect(check.disablingSwitches(['/tmp/x', form, '--']), form).toEqual([form]);
+        expect(run([form]).status, form).toBe(64);
+      }
     }
   });
   it('finds its AppDir from its own path when the runtime set none', () => {
@@ -340,5 +349,16 @@ describe('where the check stands', () => {
     expect(first).toBeGreaterThan(call);
     expect(text.slice(0, call)).not.toMatch(/spawnBounded\(|rmSync\(|mkdirSync\(|writeFileSync\(/);
     expect(text).toMatch(/process\.exit\(unchanged && Object\.values\(criteria\)\.every/);
+  });
+  it('proof: the renderer sandbox is read for the first launch\'s own pid while it is up, before the second launch, and is a criterion', () => {
+    const text = readFileSync(join(SCRIPTS, 'linux-acceptance-proof.mjs'), 'utf8');
+    const spawned = text.search(/^const first = spawnBounded\(appImage, args, \{ .*onSpawn: .*firstPid = child\.pid/m);
+    const read = text.search(/^const rendererSandbox = rendererSandboxEvidence\(readProcEntries\(\), firstPid\);$/m);
+    const second = text.search(/^const second = await spawnBounded\(/m);
+    expect(spawned).toBeGreaterThan(0);
+    expect(read).toBeGreaterThan(spawned);
+    expect(second).toBeGreaterThan(read);
+    expect(text.slice(spawned, read)).not.toMatch(/await first/);
+    expect(text).toMatch(/^ {2}'renderer-sandbox': rendererSandbox,$/m);
   });
 });

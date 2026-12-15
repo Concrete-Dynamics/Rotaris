@@ -5,7 +5,7 @@
  * nobody reviewed, an unreadable side, an added or deleted manifest — stays the review it always was.
  */
 import { describe, expect, it } from 'vitest';
-import { GUARDED, REVIEWED_INSTALL_POLICY, reviewManifest } from './manifest-guard.mjs';
+import { GUARDED, REVIEWED_INSTALL_POLICY, REVIEWED_PATCHES, reviewManifest } from './manifest-guard.mjs';
 
 const pkg = (scripts: Record<string, string>, extra: Record<string, unknown> = {}): string =>
   `${JSON.stringify({ name: 'rotaris', private: true, scripts, devDependencies: { vitest: '^4.0.0' }, ...extra }, null, 2)}\n`;
@@ -131,5 +131,50 @@ describe('manifest guard — pnpm-workspace.yaml', () => {
     expect(reviewManifest('pnpm-workspace.yaml', workspace(BASE_BUILDS), 'allowBuilds: [\n')).toMatchObject({ reviewed: false, reason: expect.stringMatching(/unreadable/) });
     expect(reviewManifest('pnpm-workspace.yaml', null, workspace(BASE_BUILDS))).toMatchObject({ reviewed: false });
     expect(reviewManifest('pnpm-workspace.yaml', workspace(BASE_BUILDS), 'allowBuilds: false\n')).toMatchObject({ reviewed: false });
+  });
+});
+
+describe('manifest guard — pnpm-workspace.yaml, the reviewed generator patch (RQ-20261215-F05A3Q)', () => {
+  const PATCH = 'patchedDependencies:\n  app-builder-lib@26.18.0: patches/app-builder-lib@26.18.0.patch';
+  const TRUST = 'trustPolicy: no-downgrade\ntrustPolicyExclude:\n  - semver@5.7.2\nblockExoticSubdeps: true';
+  const base = workspace(BASE_BUILDS, TRUST);
+  const withPatch = (patch: string, trust = TRUST) => workspace(BASE_BUILDS, `${trust}\n${patch}`);
+  const read = (after: string, before = base) => reviewManifest('pnpm-workspace.yaml', before, after);
+
+  it('the reviewed patch is app-builder-lib 26.18.0 to its one file', () => {
+    expect(REVIEWED_PATCHES).toEqual({ 'app-builder-lib@26.18.0': 'patches/app-builder-lib@26.18.0.patch' });
+  });
+
+  it('clears that patch added alone, its comment beside it, and names linux-acceptance-proof beside the tooling suite', () => {
+    const cleared = read(withPatch(`# the launcher that never disables the sandbox\n${PATCH}`));
+    expect(cleared).toMatchObject({ reviewed: true, proofs: ['linux-acceptance-proof'] });
+    expect(cleared.reviewed && cleared.note).toMatch(/app-builder-lib@26\.18\.0.*linux-acceptance-proof/);
+    const both = reviewManifest('pnpm-workspace.yaml', base, workspace({ ...BASE_BUILDS, 'better-sqlite3': false }, `${TRUST}\n${PATCH}`));
+    expect(both).toMatchObject({ reviewed: true, proofs: ['linux-acceptance-proof'] });
+    expect(read(withPatch(PATCH), withPatch(PATCH))).toMatchObject({ reviewed: true });
+    expect((read(withPatch(PATCH), withPatch(PATCH)) as { proofs?: unknown }).proofs).toBeUndefined();
+  });
+
+  it('counterexample — another package, another version, another file, a second patch or the reviewed one removed stays review', () => {
+    for (const patch of [
+      'patchedDependencies:\n  electron-builder@26.18.0: patches/app-builder-lib@26.18.0.patch',
+      'patchedDependencies:\n  app-builder-lib@26.18.1: patches/app-builder-lib@26.18.0.patch',
+      'patchedDependencies:\n  app-builder-lib: patches/app-builder-lib@26.18.0.patch',
+      'patchedDependencies:\n  app-builder-lib@26.18.0: patches/other.patch',
+      `${PATCH}\n  builder-util@26.16.0: patches/builder-util@26.16.0.patch`,
+    ]) expect(read(withPatch(patch)), patch).toMatchObject({ reviewed: false, reason: expect.stringMatching(/dependency patch nobody reviewed/) });
+    expect(reviewManifest('pnpm-workspace.yaml', withPatch(PATCH), base)).toMatchObject({ reviewed: false, reason: expect.stringContaining('app-builder-lib@26.18.0') });
+  });
+
+  it('counterexample — the patch beside a trust setting, the release age, an override or a pin stays review', () => {
+    for (const [after, field] of [
+      [withPatch(PATCH, TRUST.replace('no-downgrade', 'off')), 'trustPolicy'],
+      [withPatch(PATCH, TRUST.replace('  - semver@5.7.2', '  - semver@5.7.2\n  - semver@6.3.1')), 'trustPolicyExclude'],
+      [withPatch(PATCH, TRUST.replace('blockExoticSubdeps: true', 'blockExoticSubdeps: false')), 'blockExoticSubdeps'],
+      [withPatch(PATCH).replace('10080', '0'), 'minimumReleaseAge'],
+      [withPatch(`${PATCH}\noverrides:\n  cross-spawn: ^7.1.1`), 'overrides'],
+      [withPatch(PATCH).replace('^13.2.0', '^14.0.0'), 'catalog'],
+    ] as const) expect(read(after), field).toMatchObject({ reviewed: false, reason: expect.stringContaining(field) });
+    expect(read(withPatch('patchedDependencies: [patches/app-builder-lib@26.18.0.patch]'))).toMatchObject({ reviewed: false, reason: expect.stringMatching(/not a map/) });
   });
 });

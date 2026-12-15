@@ -206,12 +206,12 @@ export function classifyPath(path, opts = {}) {
   }
 
   let rules = matchingRules(p);
-  // A guarded manifest read on both sides: a reviewed shape takes the tooling suite in place of the review; any other
-  // keeps the review, with the reason the guard refused it.
+  // A guarded manifest read on both sides: a reviewed shape takes the tooling suite, and any proof the guard names for
+  // it, in place of the review; any other keeps the review, with the reason the guard refused it.
   if (opts.manifest !== undefined && GUARDED.includes(p)) {
     const reading = reviewManifest(p, opts.manifest.before, opts.manifest.after);
     rules = reading.reviewed
-      ? [{ paths: [p], areas: ['tooling'], notes: [reading.note] }]
+      ? [{ paths: [p], areas: ['tooling'], proofs: [...(reading.proofs ?? [])], notes: [reading.note] }]
       : rules.map((rule) => (rule.review ? { ...rule, review: `${rule.review} (${reading.reason})` } : rule));
   }
   if (rules.length === 0 && !script) {

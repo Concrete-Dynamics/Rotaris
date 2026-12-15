@@ -8,12 +8,17 @@
 //                        `spec` — and each such script is `node` over a file under `tools/` or eslint, alone or in an
 //                        `&&` chain, with plain arguments. The gate runs the lint groups itself; the others are read by
 //                        a developer and by no build or proof. Every other field and every other script stays review.
-//   pnpm-workspace.yaml  only `allowBuilds` changes, and only to `REVIEWED_INSTALL_POLICY`: better-sqlite3's install
-//                        script no longer runs. The Windows gate's tests load the module under Node, and git-proof
-//                        under the built app and through its own store reader. Any other key, pin or policy stays review.
+//   pnpm-workspace.yaml  only `allowBuilds` and `patchedDependencies` change, the first only to
+//                        `REVIEWED_INSTALL_POLICY` — better-sqlite3's install script no longer runs; the Windows gate's
+//                        tests load the module under Node, and git-proof under the built app and through its own store
+//                        reader — and the second only to `REVIEWED_PATCHES` — app-builder-lib 26.18.0's generator writes
+//                        the AppImage launcher that never disables Chromium's sandbox (RQ-20261215-F05A3Q), which
+//                        linux-acceptance-proof measures. Any other key, pin, patch or policy (the trust settings among
+//                        them) stays review, and so does removing a reviewed patch.
 //
-// A cleared change takes the tooling suite (the whole git-proof, `PLAN_GROUPS.tooling`); a manifest added, deleted or
-// unreadable on either side is never cleared. Pure over the two texts.
+// A cleared change takes the tooling suite (the whole git-proof, `PLAN_GROUPS.tooling`), and a cleared patch
+// linux-acceptance-proof beside it (`proofs`); a manifest added, deleted or unreadable on either side is never cleared.
+// Pure over the two texts.
 import { parse } from 'yaml';
 
 /** The manifests this guard reads: the root's own, never a package's. */
@@ -22,13 +27,16 @@ export const GUARDED = Object.freeze(['package.json', 'pnpm-workspace.yaml']);
 /** The install policy the owner's review cleared: better-sqlite3's install script does not run on install. */
 export const REVIEWED_INSTALL_POLICY = Object.freeze({ 'better-sqlite3': false });
 
+/** The dependency patches the owner's review cleared, each to its exact file (RQ-20261215-F05A3Q). */
+export const REVIEWED_PATCHES = Object.freeze({ 'app-builder-lib@26.18.0': 'patches/app-builder-lib@26.18.0.patch' });
+
 /** The development scripts a change may touch: the lint stage and its groups, the quick look, the spec reader. */
 const DEV_SCRIPT = /^(?:lint(?::[a-z][a-z0-9-]*)?|check:fast|spec)$/;
 /** One command of such a script: node (with its own `--flag=value` options) over a tools/ module or eslint, plain arguments. */
 const DEV_COMMAND = /^node (?:--[a-z-]+=[\w.-]+ )*(?:tools\/[\w./-]+\.mjs|node_modules\/eslint\/bin\/eslint\.js)(?: [\w.:=/-]+)*$/;
 
 /**
- * @typedef {{ reviewed: true, note: string } | { reviewed: false, reason: string }} ManifestReading
+ * @typedef {{ reviewed: true, note: string, proofs?: readonly string[] } | { reviewed: false, reason: string }} ManifestReading
  */
 
 /** A value with its object keys sorted, so a reordering alone is no change. @param {unknown} value @returns {string} */
@@ -43,9 +51,9 @@ function canonical(value) {
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isMap = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** The top-level fields that differ, `except` the one the guard reads itself. @param {Record<string, unknown>} a @param {Record<string, unknown>} b @param {string} except */
+/** The top-level fields that differ, `except` those the guard reads itself. @param {Record<string, unknown>} a @param {Record<string, unknown>} b @param {readonly string[]} except */
 function otherChanges(a, b, except) {
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => k !== except && canonical(a[k]) !== canonical(b[k])).sort();
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !except.includes(k) && canonical(a[k]) !== canonical(b[k])).sort();
 }
 
 /** The keys of a map whose values differ between two sides. @param {Record<string, unknown>} a @param {Record<string, unknown>} b */
@@ -71,7 +79,7 @@ function packageJson(before, after) {
   }
   const [a, b] = sides;
   if (!isMap(a) || !isMap(b)) return { reviewed: false, reason: 'package.json holds no object on one side of the diff' };
-  const others = otherChanges(a, b, 'scripts');
+  const others = otherChanges(a, b, ['scripts']);
   if (others.length > 0) return { reviewed: false, reason: `package.json changes beyond its development scripts: ${others.join(', ')}` };
   const sa = a['scripts'] ?? {};
   const sb = b['scripts'] ?? {};
@@ -102,17 +110,29 @@ function workspaceYaml(before, after) {
   }
   const [a, b] = sides;
   if (!isMap(a) || !isMap(b)) return { reviewed: false, reason: 'pnpm-workspace.yaml holds no map on one side of the diff' };
-  const others = otherChanges(a, b, 'allowBuilds');
-  if (others.length > 0) return { reviewed: false, reason: `pnpm-workspace.yaml changes beyond the reviewed install policy: ${others.join(', ')}` };
+  const others = otherChanges(a, b, ['allowBuilds', 'patchedDependencies']);
+  if (others.length > 0) return { reviewed: false, reason: `pnpm-workspace.yaml changes beyond the reviewed install policy and patches: ${others.join(', ')}` };
   const ba = a['allowBuilds'] ?? {};
   const bb = b['allowBuilds'] ?? {};
   if (!isMap(ba) || !isMap(bb)) return { reviewed: false, reason: 'pnpm-workspace.yaml\'s allowBuilds is not a map on one side of the diff' };
   const policy = /** @type {Record<string, unknown>} */ (REVIEWED_INSTALL_POLICY);
   const unreviewed = changedKeys(ba, bb).filter((name) => !(name in policy) || canonical(bb[name]) !== canonical(policy[name]));
   if (unreviewed.length > 0) return { reviewed: false, reason: `pnpm-workspace.yaml changes an install policy nobody reviewed: ${unreviewed.join(', ')}` };
+  const pa = a['patchedDependencies'] ?? {};
+  const pb = b['patchedDependencies'] ?? {};
+  if (!isMap(pa) || !isMap(pb)) return { reviewed: false, reason: 'pnpm-workspace.yaml\'s patchedDependencies is not a map on one side of the diff' };
+  const reviewedPatches = /** @type {Record<string, unknown>} */ (REVIEWED_PATCHES);
+  const patched = changedKeys(pa, pb);
+  const unreviewedPatches = patched.filter((name) => !(name in reviewedPatches) || canonical(pb[name]) !== canonical(reviewedPatches[name]));
+  if (unreviewedPatches.length > 0) return { reviewed: false, reason: `pnpm-workspace.yaml changes a dependency patch nobody reviewed: ${unreviewedPatches.join(', ')}` };
+  /** @type {string[]} */
+  const notes = [];
+  if (changedKeys(ba, bb).length > 0) notes.push('the reviewed install policy (better-sqlite3\'s install script does not run) — the Windows gate\'s tests load it under Node, the whole git-proof under the built app');
+  if (patched.length > 0) notes.push(`the reviewed generator patch (${patched.join(', ')}: the AppImage launcher that never disables Chromium's sandbox) — linux-acceptance-proof measures the package a dispatch of CI builds`);
   return {
     reviewed: true,
-    note: 'pnpm-workspace.yaml: the reviewed install policy alone (better-sqlite3\'s install script does not run) — the Windows gate\'s tests load it under Node, the whole git-proof under the built app',
+    note: `pnpm-workspace.yaml: ${notes.length === 0 ? 'no declared field changed' : `${notes.join('; ')}, alone`}`,
+    ...(patched.length > 0 ? { proofs: Object.freeze(['linux-acceptance-proof']) } : {}),
   };
 }
 

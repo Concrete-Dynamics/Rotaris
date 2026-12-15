@@ -1,0 +1,158 @@
+// @ts-check
+/**
+ * The renderer sandbox as Linux's `/proc` shows it, for linux-acceptance-proof (RQ-20261215-F05A3Q). Read once while the
+ * first instance is up, from the processes that launch started: the spawned process and every descendant of it by
+ * parent pid. Nothing here writes to a process, signals one or reads its memory; `/proc/<pid>/{stat,status,cmdline}`
+ * and, where the kernel lets this user read it, `/proc/<pid>/ns/pid`.
+ *
+ * What it requires of the launched tree:
+ *
+ *   - exactly one browser process: the packaged executable (`rotaris`), no `--type=`;
+ *   - at least one renderer (`--type=renderer`), and of EVERY renderer read: `Seccomp: 2` (a seccomp filter) with more
+ *     filters than the browser carries (`Seccomp_filters`, so a filter a container put on everything does not count),
+ *     `NoNewPrivs: 1`, and a PID namespace below the browser's (`NSpid` one or more levels deeper; where both `ns/pid`
+ *     links can be read they must differ too);
+ *   - no process of the tree carrying a switch Chromium defines to disable a sandbox (`disablingSwitches`).
+ *
+ * A field that cannot be read is a failure, never a pass. And a pass is EVIDENCE, not a guarantee: it says what the
+ * kernel reported for the renderers present at that moment — the seccomp, no_new_privs and PID-namespace layers of
+ * Chromium's sandbox engaged on them — and nothing of a renderer started later, of what a filter permits, of the other
+ * namespaces, of the GPU or utility processes' sandboxes, or of the sandbox's correctness. `LIMITS` says so in the report.
+ */
+import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { EXECUTABLE, disablingSwitches } from './appimage-launcher.mjs';
+
+export const LIMITS = 'evidence read once from /proc while the first instance was up: the renderers present then carried a seccomp filter beyond the browser\'s, no_new_privs and a PID namespace below the browser\'s. It is not a guarantee: it says nothing of renderers started later, of what the filter permits, of the other namespaces, of the GPU or utility processes\' sandboxes, or of the sandbox\'s correctness.';
+
+/**
+ * @typedef {{ seccomp: number | null, seccompFilters: number | null, noNewPrivs: number | null, nspid: number[] | null }} Status
+ * @typedef {{ pid: number, ppid: number, argv: string[] | null, status: Status | null, pidNs: string | null }} ProcEntry
+ */
+
+/** `pid` and `ppid` of a `/proc/<pid>/stat` line; the command name may hold spaces and parentheses. @param {string} text */
+export function parseStat(text) {
+  const close = text.lastIndexOf(')');
+  const pid = Number(text.slice(0, text.indexOf(' ')));
+  const fields = close < 0 ? [] : text.slice(close + 2).split(' ');
+  const ppid = Number(fields[1]);
+  if (!Number.isInteger(pid) || pid <= 0 || !Number.isInteger(ppid) || ppid < 0) throw new Error(`an unreadable stat line: ${JSON.stringify(text.slice(0, 80))}`);
+  return { pid, ppid };
+}
+
+/** The four fields of `/proc/<pid>/status` this reading uses; an absent or malformed one is `null`. @param {string} text @returns {Status} */
+export function parseStatus(text) {
+  /** @type {Record<string, string>} */
+  const fields = {};
+  for (const line of text.split('\n')) {
+    const at = line.indexOf(':');
+    if (at > 0) fields[line.slice(0, at)] = line.slice(at + 1).trim();
+  }
+  const int = (/** @type {string} */ key) => (fields[key] !== undefined && /^\d+$/.test(fields[key]) ? Number(fields[key]) : null);
+  const nspid = fields['NSpid'];
+  return {
+    seccomp: int('Seccomp'),
+    seccompFilters: int('Seccomp_filters'),
+    noNewPrivs: int('NoNewPrivs'),
+    nspid: nspid !== undefined && /^\d+(?:\s+\d+)*$/.test(nspid) ? nspid.split(/\s+/).map(Number) : null,
+  };
+}
+
+/** `/proc/<pid>/cmdline` as its arguments. @param {Buffer | string} raw */
+export function parseCmdline(raw) {
+  const text = typeof raw === 'string' ? raw : raw.toString('utf8');
+  const parts = text.split('\0');
+  if (parts.at(-1) === '') parts.pop();
+  return parts;
+}
+
+/**
+ * Every process `/proc` lists, read as data. A process gone between the listing and the read is passed over; a field
+ * that cannot be read otherwise is `null`, which the evidence counts against the tree. `root` is `/proc` but in the tests.
+ * @param {string} [root]
+ * @returns {ProcEntry[]}
+ */
+export function readProcEntries(root = '/proc') {
+  /** @type {ProcEntry[]} */
+  const entries = [];
+  for (const name of readdirSync(root).filter((n) => /^\d+$/.test(n))) {
+    const dir = join(root, name);
+    let stat;
+    try { stat = parseStat(readFileSync(join(dir, 'stat'), 'utf8')); } catch { continue; }
+    const attempt = (/** @type {() => any} */ read) => { try { return read(); } catch { return null; } };
+    entries.push({
+      pid: stat.pid,
+      ppid: stat.ppid,
+      argv: attempt(() => parseCmdline(readFileSync(join(dir, 'cmdline')))),
+      status: attempt(() => parseStatus(readFileSync(join(dir, 'status'), 'utf8'))),
+      pidNs: attempt(() => readlinkSync(join(dir, 'ns', 'pid'))),
+    });
+  }
+  return entries;
+}
+
+/** `root` and every process descending from it by parent pid. @param {readonly ProcEntry[]} entries @param {number} root */
+export function launchedTree(entries, root) {
+  const children = new Map();
+  for (const e of entries) children.set(e.ppid, [...(children.get(e.ppid) ?? []), e]);
+  const tree = [];
+  const seen = new Set();
+  const queue = entries.filter((e) => e.pid === root);
+  while (queue.length > 0) {
+    const e = /** @type {ProcEntry} */ (queue.shift());
+    if (seen.has(e.pid)) continue;
+    seen.add(e.pid);
+    tree.push(e);
+    queue.push(...(children.get(e.pid) ?? []));
+  }
+  return tree;
+}
+
+const typeOf = (/** @type {string[]} */ argv) => argv.find((a) => a.startsWith('--type='))?.slice('--type='.length) ?? null;
+const summary = (/** @type {ProcEntry} */ e) => ({ pid: e.pid, type: e.argv === null ? null : typeOf(e.argv), ...(e.status ?? {}), pidNs: e.pidNs });
+
+/**
+ * The renderer-sandbox evidence of the tree a launch started at `root`.
+ * @param {readonly ProcEntry[]} entries
+ * @param {number | null} root the spawned process's pid, or null when it was never known
+ */
+export function rendererSandboxEvidence(entries, root) {
+  /** @type {string[]} */
+  const problems = [];
+  const tree = root === null ? [] : launchedTree(entries, root);
+  const result = (/** @type {object} */ extra) => ({ held: problems.length === 0, problems, root, processes: tree.length, ...extra, limits: LIMITS });
+  if (tree.length === 0) {
+    problems.push(root === null ? 'the launch\'s pid was never known' : `no process of the launch (pid ${root}) was alive to read`);
+    return result({ browser: null, renderers: [] });
+  }
+
+  for (const e of tree) {
+    if (e.argv === null) { problems.push(`process ${e.pid}'s command line cannot be read`); continue; }
+    const found = disablingSwitches(e.argv);
+    if (found.length > 0) problems.push(`process ${e.pid} (${typeOf(e.argv) ?? 'no --type'}) carries ${found.join(' ')}`);
+  }
+
+  const browsers = tree.filter((e) => e.argv !== null && typeOf(e.argv) === null && basename(e.argv[0] ?? '') === EXECUTABLE);
+  const renderers = tree.filter((e) => e.argv !== null && typeOf(e.argv) === 'renderer');
+  const [browser] = browsers;
+  if (browsers.length !== 1 || browser === undefined) {
+    problems.push(`the launch holds ${browsers.length} browser processes of ${EXECUTABLE}, not one`);
+    return result({ browser: null, renderers: renderers.map(summary) });
+  }
+  const b = browser.status;
+  if (b === null || b.seccompFilters === null || b.nspid === null) problems.push(`the browser ${browser.pid}'s Seccomp_filters or NSpid cannot be read`);
+  if (renderers.length === 0) problems.push('the launch holds no renderer process');
+
+  for (const r of renderers) {
+    const s = r.status;
+    if (s === null) { problems.push(`renderer ${r.pid}'s status cannot be read`); continue; }
+    if (s.seccomp !== 2) problems.push(`renderer ${r.pid}: Seccomp ${s.seccomp ?? 'unreadable'}, not 2 (a filter)`);
+    if (s.seccompFilters === null) problems.push(`renderer ${r.pid}: Seccomp_filters cannot be read`);
+    else if (b !== null && b.seccompFilters !== null && s.seccompFilters <= b.seccompFilters) problems.push(`renderer ${r.pid}: ${s.seccompFilters} seccomp filters, none beyond the browser's ${b.seccompFilters}`);
+    if (s.noNewPrivs !== 1) problems.push(`renderer ${r.pid}: NoNewPrivs ${s.noNewPrivs ?? 'unreadable'}, not 1`);
+    if (s.nspid === null) problems.push(`renderer ${r.pid}: NSpid cannot be read`);
+    else if (b !== null && b.nspid !== null && s.nspid.length <= b.nspid.length) problems.push(`renderer ${r.pid}: in the browser's PID namespace depth (NSpid ${s.nspid.join(' ')} beside ${b.nspid.join(' ')})`);
+    if (r.pidNs !== null && browser.pidNs !== null && r.pidNs === browser.pidNs) problems.push(`renderer ${r.pid}: the browser's PID namespace (${r.pidNs})`);
+  }
+  return result({ browser: summary(browser), renderers: renderers.map(summary) });
+}

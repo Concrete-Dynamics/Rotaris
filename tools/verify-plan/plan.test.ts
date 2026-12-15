@@ -128,6 +128,19 @@ describe('verification planner — review and unknown', () => {
     expect(plan.gate).toEqual(['pnpm check']);
   });
 
+  it('the AppImage launcher, its check, the renderer-sandbox reading and the generator patch owe linux-acceptance-proof, exact files alone', () => {
+    for (const file of ['apps/desktop/scripts/lib/appimage-launcher.AppRun', 'apps/desktop/scripts/lib/appimage-launcher.mjs',
+      'apps/desktop/scripts/lib/appimage-launcher.test.ts', 'apps/desktop/scripts/lib/renderer-sandbox.mjs',
+      'apps/desktop/scripts/lib/renderer-sandbox.test.ts', 'patches/app-builder-lib@26.18.0.patch']) {
+      const plan = planFor([file]);
+      expect(plan.proofs, file).toEqual(['linux-acceptance-proof']);
+      expect(plan.review, file).toEqual([]);
+    }
+    expect(reviewOf(['apps/desktop/scripts/lib/appimage-launcher-extra.mjs', 'apps/desktop/scripts/lib/renderer.mjs', 'apps/desktop/scripts/lib/bounded-launch.mjs']))
+      .toEqual(['apps/desktop/scripts/lib/appimage-launcher-extra.mjs', 'apps/desktop/scripts/lib/renderer.mjs', 'apps/desktop/scripts/lib/bounded-launch.mjs']);
+    expect(planFor(['patches/app-builder-lib@26.18.1.patch', 'patches/other.patch']).unknown).toEqual(['patches/app-builder-lib@26.18.1.patch', 'patches/other.patch']);
+  });
+
   it('the scenario selector alone requires its consuming suite', () => {
     expect(planFor(['apps/desktop/scripts/lib/scenario-select.mjs']).proofs).toEqual(['git-proof']);
   });
@@ -261,6 +274,16 @@ describe('verification planner — the workspace manifests pass the guard or sta
     const pinned = classifyPath('package.json', { manifest: { before: pkg(base), after: pkg(split, { devDependencies: { vitest: '9' } }) } });
     expect(pinned.proofs).toEqual([]);
     expect(pinned.review).toMatch(/workspace scripts or pins.*devDependencies/);
+  });
+
+  it('the reviewed generator patch takes linux-acceptance-proof beside the tooling suite; another patch stays review', () => {
+    const ws = (extra: string) => `packages:\n  - packages/*\ntrustPolicy: no-downgrade\n${extra}\n`;
+    const patched = classifyPath('pnpm-workspace.yaml', { manifest: { before: ws(''), after: ws('patchedDependencies:\n  app-builder-lib@26.18.0: patches/app-builder-lib@26.18.0.patch') } });
+    expect(patched).toMatchObject({ areas: ['tooling'], review: null, unknown: false });
+    expect([...patched.proofs].sort()).toEqual(['git-proof', 'linux-acceptance-proof']);
+    const other = classifyPath('pnpm-workspace.yaml', { manifest: { before: ws(''), after: ws('patchedDependencies:\n  app-builder-lib@26.18.0: patches/x.patch') } });
+    expect(other.proofs).toEqual([]);
+    expect(other.review).toMatch(/workspace scripts or pins.*dependency patch nobody reviewed/);
   });
 
   it('planFor reads each guarded path through the manifests it is handed, and no other path', () => {

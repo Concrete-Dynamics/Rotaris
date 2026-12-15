@@ -1,0 +1,153 @@
+/**
+ * RQ-20261215-F05A3Q — the renderer-sandbox reading linux-acceptance-proof makes of the first launch's process tree
+ * (`renderer-sandbox.mjs`): the parsers of `/proc/<pid>/{stat,status,cmdline}`, the tree by parent pid, and the evidence,
+ * every requirement of which fails on its own. Everything here reads written fixtures; the one real `/proc` read is this
+ * test process's own status.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SANDBOX_DISABLING_SWITCHES } from './appimage-launcher.mjs';
+import * as rs from './renderer-sandbox.mjs';
+
+type Entry = rs.ProcEntry;
+const status = (o: { seccomp?: number; filters?: number | null; nnp?: number; nspid?: string | null } = {}) => [
+  'Name:\trotaris',
+  `NoNewPrivs:\t${o.nnp ?? 0}`,
+  `Seccomp:\t${o.seccomp ?? 0}`,
+  ...(o.filters === null ? [] : [`Seccomp_filters:\t${o.filters ?? 0}`]),
+  ...(o.nspid === null ? [] : [`NSpid:\t${o.nspid ?? '100'}`]),
+  '',
+].join('\n');
+const APP = '/tmp/.mount_RotariAB12/rotaris';
+const entry = (pid: number, ppid: number, argv: string[] | null, text: string | null, pidNs: string | null = null): Entry =>
+  ({ pid, ppid, argv, status: text === null ? null : rs.parseStatus(text), pidNs });
+/** A launch as the sandbox leaves it: runtime → browser → zygote → renderer, beside a GPU process. */
+const sandboxed = (): Entry[] => [
+  entry(1, 0, ['/sbin/init'], status()),
+  entry(100, 1, ['/home/u/Rotaris.AppImage', '--enable-logging=stderr', '/w'], status({ nspid: '100' })),
+  entry(101, 100, [APP, '--enable-logging=stderr', '/w'], status({ nspid: '101' }), 'pid:[4026531836]'),
+  entry(102, 101, [APP, '--type=zygote'], status({ nspid: '102 1' }), null),
+  entry(103, 102, [APP, '--type=renderer', '--enable-sandbox'], status({ seccomp: 2, filters: 1, nnp: 1, nspid: '103 4' }), null),
+  entry(104, 101, [APP, '--type=gpu-process'], status({ seccomp: 2, filters: 1, nnp: 1, nspid: '104' })),
+];
+const replace = (entries: Entry[], pid: number, change: Partial<Entry>) => entries.map((e) => (e.pid === pid ? { ...e, ...change } : e));
+
+describe('the parsers', () => {
+  it('reads pid and ppid from a stat line whose command name holds spaces and parentheses, and refuses one it cannot read', () => {
+    expect(rs.parseStat('123 (a (b) c) S 45 123 123 0 -1')).toEqual({ pid: 123, ppid: 45 });
+    expect(rs.parseStat('1 (init) S 0 1 1')).toEqual({ pid: 1, ppid: 0 });
+    for (const bad of ['', 'garbage', '12 (x) S', 'x (y) S 4']) expect(() => rs.parseStat(bad), bad).toThrow(/unreadable stat/);
+  });
+  it('reads the four status fields, and leaves an absent or malformed one null', () => {
+    expect(rs.parseStatus(status({ seccomp: 2, filters: 3, nnp: 1, nspid: '200 7 1' }))).toEqual({ seccomp: 2, seccompFilters: 3, noNewPrivs: 1, nspid: [200, 7, 1] });
+    expect(rs.parseStatus(status({ filters: null, nspid: null }))).toMatchObject({ seccompFilters: null, nspid: null });
+    expect(rs.parseStatus('Seccomp:\ttwo\nNSpid:\t1 x\n')).toEqual({ seccomp: null, seccompFilters: null, noNewPrivs: null, nspid: null });
+  });
+  it.skipIf(process.platform !== 'linux')('reads this test process\'s own status as the kernel writes it', () => {
+    const own = rs.parseStatus(readFileSync('/proc/self/status', 'utf8'));
+    expect(own.seccomp).not.toBeNull();
+    expect(own.noNewPrivs).not.toBeNull();
+    expect(own.nspid?.length).toBeGreaterThan(0);
+  });
+  it('splits a command line on NUL and keeps an empty argument', () => {
+    expect(rs.parseCmdline(Buffer.from(`${APP}\0--type=renderer\0\0x\0`))).toEqual([APP, '--type=renderer', '', 'x']);
+    expect(rs.parseCmdline('')).toEqual([]);
+  });
+});
+
+describe('readProcEntries over a written /proc', () => {
+  const dirs: string[] = [];
+  afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+  it('reads every numeric entry, passes over one gone mid-read, and leaves an unreadable field null', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rotaris-proc-test-'));
+    dirs.push(root);
+    const proc = (pid: number, files: Record<string, string>, ns?: string) => {
+      const d = join(root, String(pid));
+      mkdirSync(d);
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(d, name), text);
+      if (ns !== undefined) { mkdirSync(join(d, 'ns')); symlinkSync(ns, join(d, 'ns', 'pid')); }
+    };
+    proc(7, { stat: '7 (rotaris) S 1 7 7', status: status({ nspid: '7' }), cmdline: `${APP}\0` }, 'pid:[42]');
+    proc(8, { stat: '8 (rotaris) S 7 7 7' });
+    proc(9, { status: status() });
+    mkdirSync(join(root, 'self'));
+    const entries = rs.readProcEntries(root).sort((a, b) => a.pid - b.pid);
+    expect(entries.map((e) => e.pid)).toEqual([7, 8]);
+    expect(entries[0]).toMatchObject({ ppid: 1, argv: [APP], pidNs: 'pid:[42]', status: { nspid: [7] } });
+    expect(entries[1]).toMatchObject({ ppid: 7, argv: null, status: null, pidNs: null });
+  });
+});
+
+describe('the launched tree', () => {
+  it('is the spawned process and its descendants, nothing beside them, and survives a parent loop', () => {
+    const entries = [...sandboxed(), entry(200, 1, [APP, '--type=renderer'], status())];
+    expect(rs.launchedTree(entries, 100).map((e) => e.pid).sort()).toEqual([100, 101, 102, 103, 104]);
+    expect(rs.launchedTree(entries, 999)).toEqual([]);
+    const loop = [entry(5, 6, ['a'], null), entry(6, 5, ['b'], null)];
+    expect(rs.launchedTree(loop, 5).map((e) => e.pid)).toEqual([5, 6]);
+  });
+});
+
+describe('the renderer-sandbox evidence', () => {
+  it('holds for a renderer with a filter beyond the browser\'s, no_new_privs and a deeper PID namespace, and says what it does not show', () => {
+    const evidence = rs.rendererSandboxEvidence(sandboxed(), 100);
+    expect(evidence.problems).toEqual([]);
+    expect(evidence).toMatchObject({ held: true, root: 100, processes: 5, browser: { pid: 101 }, renderers: [{ pid: 103, seccomp: 2, seccompFilters: 1, noNewPrivs: 1, nspid: [103, 4] }] });
+    expect(evidence.limits).toMatch(/not a guarantee/);
+  });
+  it('ignores a process outside the tree: another program\'s unsandboxed renderer neither fails nor passes it', () => {
+    const others = [...sandboxed(), entry(300, 1, [APP, '--type=renderer', '--no-sandbox'], status())];
+    expect(rs.rendererSandboxEvidence(others, 100).held).toBe(true);
+    const onlyOthers = [entry(1, 0, ['/sbin/init'], status()), entry(100, 1, ['/x.AppImage'], status()), entry(300, 1, [APP, '--type=renderer'], status({ seccomp: 2, filters: 1, nnp: 1, nspid: '300 2' }))];
+    expect(rs.rendererSandboxEvidence(onlyOthers, 100).held).toBe(false);
+  });
+  it('fails on each missing layer of a renderer, each alone', () => {
+    const cases: [string, Partial<Entry>, RegExp][] = [
+      ['no seccomp', { status: rs.parseStatus(status({ seccomp: 0, filters: 0, nnp: 1, nspid: '103 4' })) }, /Seccomp 0, not 2/],
+      ['a filter, but no more than the browser\'s', { status: rs.parseStatus(status({ seccomp: 2, filters: 0, nnp: 1, nspid: '103 4' })) }, /none beyond the browser's 0/],
+      ['no no_new_privs', { status: rs.parseStatus(status({ seccomp: 2, filters: 1, nnp: 0, nspid: '103 4' })) }, /NoNewPrivs 0/],
+      ['the browser\'s PID namespace depth', { status: rs.parseStatus(status({ seccomp: 2, filters: 1, nnp: 1, nspid: '103' })) }, /PID namespace depth/],
+      ['the browser\'s PID namespace link', { pidNs: 'pid:[4026531836]' }, /the browser's PID namespace \(pid/],
+      ['no Seccomp_filters line', { status: rs.parseStatus(status({ seccomp: 2, filters: null, nnp: 1, nspid: '103 4' })) }, /Seccomp_filters cannot be read/],
+      ['no NSpid line', { status: rs.parseStatus(status({ seccomp: 2, filters: 1, nnp: 1, nspid: null })) }, /NSpid cannot be read/],
+      ['an unreadable status', { status: null }, /status cannot be read/],
+    ];
+    for (const [name, change, problem] of cases) {
+      const evidence = rs.rendererSandboxEvidence(replace(sandboxed(), 103, change), 100);
+      expect(evidence.held, name).toBe(false);
+      expect(evidence.problems.join('; '), name).toMatch(problem);
+    }
+  });
+  it('a container\'s filter on every process does not count: the renderer needs one more than the browser has', () => {
+    const contained = sandboxed().map((e) => ({ ...e, status: e.status && { ...e.status, seccomp: 2, seccompFilters: (e.status.seccompFilters ?? 0) + 1 } }));
+    expect(rs.rendererSandboxEvidence(contained, 100).held).toBe(true);
+    const flat = contained.map((e) => (e.pid === 103 && e.status ? { ...e, status: { ...e.status, seccompFilters: 1 } } : e));
+    expect(rs.rendererSandboxEvidence(flat, 100).problems.join()).toMatch(/none beyond the browser's 1/);
+  });
+  it('fails on any sandbox-disabling switch anywhere in the tree, in every form', () => {
+    for (const name of SANDBOX_DISABLING_SWITCHES) {
+      for (const pid of [100, 101, 103, 104]) {
+        for (const form of [`--${name}`, `-${name}=1`]) {
+          const e = sandboxed().find((x) => x.pid === pid) as Entry;
+          const evidence = rs.rendererSandboxEvidence(replace(sandboxed(), pid, { argv: [...(e.argv ?? []), form] }), 100);
+          expect(evidence.held, `${pid} ${form}`).toBe(false);
+          expect(evidence.problems.join(), `${pid} ${form}`).toContain(`carries ${form}`);
+        }
+      }
+    }
+    expect(rs.rendererSandboxEvidence(replace(sandboxed(), 101, { argv: [APP, '--enable-sandbox', '--no-sandboxes'] }), 100).held).toBe(true);
+  });
+  it('fails with no renderer, no browser, two browsers, an unreadable command line, no live process or no pid', () => {
+    const noRenderer = sandboxed().filter((e) => e.pid !== 103);
+    expect(rs.rendererSandboxEvidence(noRenderer, 100).problems.join()).toMatch(/no renderer/);
+    expect(rs.rendererSandboxEvidence(replace(sandboxed(), 101, { argv: ['/usr/bin/other'] }), 100).problems.join()).toMatch(/0 browser processes/);
+    const twice = [...sandboxed(), entry(105, 100, [APP], status({ nspid: '105' }))];
+    expect(rs.rendererSandboxEvidence(twice, 100).problems.join()).toMatch(/2 browser processes/);
+    expect(rs.rendererSandboxEvidence(replace(sandboxed(), 104, { argv: null }), 100).problems.join()).toMatch(/104's command line cannot be read/);
+    expect(rs.rendererSandboxEvidence(replace(sandboxed(), 101, { status: null }), 100).problems.join()).toMatch(/browser 101's Seccomp_filters or NSpid cannot be read/);
+    expect(rs.rendererSandboxEvidence(sandboxed(), 999).problems.join()).toMatch(/no process of the launch \(pid 999\)/);
+    expect(rs.rendererSandboxEvidence(sandboxed(), null).problems.join()).toMatch(/pid was never known/);
+  });
+});

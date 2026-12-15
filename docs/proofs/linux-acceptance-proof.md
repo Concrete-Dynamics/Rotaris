@@ -27,5 +27,12 @@ sandbox, and its desktop entry's one Exec `AppRun %U`. Any other image is not me
 launches pass no sandbox switch, so on a host with no usable sandbox Chromium refuses to start and AC-1 reads as
 failed. The report carries the launcher's verdict, and a run whose image changed while it was measured fails.
 
+**renderer-sandbox** — while the first instance is up, just before the second launch, `/proc` is read for the process
+the first launch spawned and every descendant of it (`apps/desktop/scripts/lib/renderer-sandbox.mjs`): exactly one
+browser process, at least one renderer, and every renderer with a seccomp filter beyond the browser's
+(`Seccomp: 2`, more `Seccomp_filters`), `NoNewPrivs: 1` and a PID namespace below the browser's (`NSpid`); no process
+of the tree carries a sandbox-disabling switch. A field that cannot be read fails it. A pass is evidence of those
+layers on the renderers present then, not a guarantee of the sandbox: the report's `limits` says what it does not show.
+
 It needs a built AppImage: `pnpm package` on a Linux host writes one under `apps/desktop/release/`. CI's
 `package (linux-x86_64, development)` job runs it on Ubuntu 24.04 and prints the report on the run's page.

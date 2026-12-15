@@ -235,6 +235,18 @@ describe('the rules have one home', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('has no active guide that lets an agent merge a pull request: only the owner squash-merges', () => {
+    // cut-release read "squash-merged by the owner, or on the owner's word for it" and "the owner squash-merges it …, or
+    // tells you to" until 2026-12-15's review: a merge the owner may delegate is a merge an agent performs. The prose is
+    // read with its line breaks folded, so a wrapped sentence is read whole.
+    const merge = /on the owner's word|or tells you to\b|open and merge a pull request|\bgh pr merge\b|\b(?:and|then) (?:squash-)?merge (?:it|the pull request)\b/i;
+    const offenders = activeGuides()
+      .filter((file) => file !== redirectMd)
+      .filter((file) => merge.test(beforeHistory(activeText(file)).replace(/\s+/g, ' ')))
+      .map((file) => file.slice(root.length + 1));
+    expect(offenders).toEqual([]);
+  });
+
   it('sends no reader to a removed clean-room record or a local scratch file as a rule', () => {
     const offenders = activeGuides()
       .filter((file) => file !== redirectMd)

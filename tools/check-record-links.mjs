@@ -575,7 +575,7 @@ if (invokedDirectly) {
     console.error('A relative link in docs/, CONTEXT-MAP.md, AGENTS.md, README.md or a packages/**/CONTEXT.md must');
     console.error('reach an existing file or directory, and a `#fragment` must name a heading or an explicit anchor');
     console.error('in that file. A repaired defect note moved to docs/archive/defects/ takes every link to it along, in the');
-    console.error('same commit (AGENTS.md, "Defects noticed along the way"); `pnpm archive:migrate` moves it and repoints them.');
+    console.error('same commit (docs/defects/README.md); `pnpm archive:migrate` moves it and repoints them.');
   }
   if (code.problems.length > 0) {
     if (problems.length > 0) console.error('');

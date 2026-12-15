@@ -13,8 +13,7 @@ plan, schedule, hook or other agent starts a release or publishes one (first-rel
 Every act after step 1 runs on GitHub's runners: the release workflow is **dispatched on `main`**, and it guards, builds
 both platforms, signs, creates the tag at the commit it built, drafts and publishes. A pushed tag starts nothing. That
 is why the whole release works from a cloud container that may neither push a tag nor edit a release: it needs only to
-push a branch, open a pull request (squash-merged by the owner, or on the owner's word for it), and call
-`gh api …/dispatches`.
+push a branch, open a pull request (which only the owner squash-merges), and call `gh api …/dispatches`.
 
 The tag grammar is REQ-STARTUP-027's: `v<major>.<minor>.<patch>`, optionally `a<N>`, `b<N>` or `rc<N>`. "A new
 release" or "the next rc" is the highest tag's rc number plus one (`git fetch --tags origin`, then
@@ -33,9 +32,9 @@ Skip this step when `main` already declares the version and carries its row.
 6. `pnpm notices` (needs `node node_modules/electron/install.js` and `pnpm code-intel:bundle --target=linux-x64`):
    green, or stop and report. The builds run it on both platforms and fail on it; v0.1.0rc11 built nothing because a
    dependency bump had moved six packages past `tools/notices/reviewed-exceptions.json`.
-7. Commit `release: <version>`, push the branch and open a pull request; the owner squash-merges it once its checks
-   are green, or tells you to for that pull request (`docs/development/workflow.md`). `main` must declare the version
-   before step 2.
+7. Commit `release: <version>`, push the branch and open a pull request; only the owner squash-merges it, once its
+   checks are green, and no agent merges it (`docs/development/workflow.md`). `main` must declare the version before
+   step 2.
 
 ## 2. The dispatch
 

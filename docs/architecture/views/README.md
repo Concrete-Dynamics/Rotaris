@@ -38,19 +38,16 @@ change to the code (stated in `AGENTS.md`):
    chooses it.
 2. **Maintain after modifying.** When a change adds, removes or moves a package, an allowed edge, a process,
    a message kind, a channel, a command, a store table, a run-loop step, a control operation, a seam's edit
-   path or the ownership of a fact, update the view **in the same commit**, and the "last reconciled" line
-   below with it. What the change did to the views is written at the top of
-   [`reconciliation-log.md`](reconciliation-log.md), newest first, in the same commit; here only the date moves.
+   path or the ownership of a fact, update the view **in the same pull request**. A change that leaves what a view
+   describes as it was touches no view: no date line, no log entry.
    A view that disagrees with the code is a defect of the change that made it so.
-   *(Added 2026-10-13: from 2026-09-16 every change had written its entry here instead, about 350 of them, until
-   this file was 2,658 lines; they moved to the log verbatim, less one line: the navigation pass's closing "Everything
-   reconciled before this date is in reconciliation-log.md", which inside the log would point at itself.)*
 
 The diagrams are Mermaid; GitHub renders them. Names in the diagrams are the names in the code.
 
-## Last reconciled with the code: **2026-12-14**
+## History
 
-What each change did to the views, newest first, is in [`reconciliation-log.md`](reconciliation-log.md): every entry
-from the first change on, the ones written here between 2026-09-16 and 2026-10-13 included. Since 2026-10-26 the log
-holds the newest entries and indexes the older ones, archived verbatim in numbered parts under
-[`reconciliation-log/`](reconciliation-log/) ([the document budget](../../README.md#the-document-budget)).
+Until 2026-12-15 every change also moved a "Last reconciled with the code" date here (the last one read 2026-12-14)
+and wrote what it did to the views at the top of [`reconciliation-log.md`](reconciliation-log.md). The log is kept as
+historical evidence, its older entries archived verbatim under [`reconciliation-log/`](reconciliation-log/)
+([the document budget](../../README.md#the-document-budget)); it takes no routine entries
+([workflow](../../development/workflow.md#1-what-a-change-needs)).

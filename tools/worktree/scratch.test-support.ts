@@ -104,16 +104,19 @@ export function removeRepo(repo: ScratchRepo): void {
 
 export interface TestCalls {
   setup: string[];
-  gate: string[];
   preflight: Array<[string, string[]]>;
-  plan: string[];
-  proofs: Array<[string, string[]]>;
+  plan: string[][];
+  gh: string[][];
 }
 
+/** The fixture's `gh` unless a test hands in its own: GitHub is never reached from here. */
+const unreachableGh: Deps['gh'] = () => ({ status: 1, stdout: '', stderr: 'gh is not reachable from the fixture' });
+
 /** The heavy steps stubbed: each one is recorded and succeeds, and `setup` leaves the electron marker so
- * `needsSetup` reads false on a second call — which is how the tests see the landing tree being reused. */
+ * `needsSetup` reads false afterwards. The planner answers nothing to review; `gh` answers nothing at all — a test
+ * that reads GitHub hands in its own. */
 export function testDeps(overrides: Partial<Deps> = {}): { deps: Deps; calls: TestCalls; log: string[] } {
-  const calls: TestCalls = { setup: [], gate: [], preflight: [], plan: [], proofs: [] };
+  const calls: TestCalls = { setup: [], preflight: [], plan: [], gh: [] };
   const log: string[] = [];
   const base: Deps = {
     log: (line) => {
@@ -128,22 +131,24 @@ export function testDeps(overrides: Partial<Deps> = {}): { deps: Deps; calls: Te
       writeFileSync(electronBinary(dir), '');
       return { ok: true };
     },
-    gate: (dir) => {
-      calls.gate.push(dir);
-      return { ok: true };
-    },
     preflight: (dir, ids) => {
       calls.preflight.push([dir, ids]);
       return { ok: true };
     },
-    plan: (dir) => {
-      calls.plan.push(dir);
-      return { proofs: [], review: [] };
+    plan: (files) => {
+      calls.plan.push(files);
+      return { proofs: [], review: [], unknown: [] };
     },
-    proofs: (dir, ids) => {
-      calls.proofs.push([dir, ids]);
-      return { ok: true };
+    gh: unreachableGh,
+  };
+  const answer = overrides.gh ?? unreachableGh;
+  const deps: Deps = {
+    ...base,
+    ...overrides,
+    gh: (args) => {
+      calls.gh.push(args);
+      return answer(args);
     },
   };
-  return { deps: { ...base, ...overrides }, calls, log };
+  return { deps, calls, log };
 }

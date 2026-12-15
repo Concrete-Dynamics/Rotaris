@@ -3,6 +3,25 @@
 Every change to this skill, newest first: the date, what prompted it (with evidence), what changed, how it was
 verified. An entry that turns out wrong is corrected by a new entry, never edited away.
 
+## 2026-12-15 — inactive: the landing this skill scripts is incompatible with the repository's workflow
+
+**Prompted by** the repository's change of workflow on 2026-12-15 (`docs/development/workflow.md`): `main` changes only
+by a pull request a person squash-merges after its remote checks, and no agent pushes `main`. This skill's reviewers land
+by a direct push (`scripts/workflow.template.js`, pinned by the self-test), and its protected invariants ("Improving this
+skill") and `references/skill-review.md` still state that landing. **Changed** `SKILL.md`: a paragraph under the
+introduction marks the skill inactive and incompatible, so no run is launched (`render`, `dry-run`, `status` and
+`self-test` stay usable), and the introduction's sentence on landing by a push is gone; the handoff pointer moves to
+`docs/development/workflow.md`. `references/repository.md`: worktrees and branches, the gate, the records and the
+merge-conflict line follow the workflow; `references/environment.md`: the boundary's name. **Unchanged, on purpose:**
+the "Improving this skill" section and `references/skill-review.md`, word for word: they are protected, and rewriting
+the landing invariant toward pull requests is a proposal to the owner, not this entry's to make;
+`tools/agent-config.test.ts` pins both passages exactly and exempts only them from its direct-push scan, and
+`tools/orchestrated-build-skill.test.ts` requires the inactive paragraph while the template still pushes. No mechanism
+in `scripts/` changed and no self-test assertion moved. **Verified** by `pnpm vitest run
+tools/orchestrated-build-skill.test.ts tools/agent-config.test.ts`. **Owed:** the owner's ruling on that proposal,
+the template's landing converted to a pull-request handoff with its self-test assertions, and the independent review
+"Improving this skill" asks for, which the session making this change did not start.
+
 ## 2026-11-24 — builders inherit the agent advisor, and a hook-stopped one is a lost one
 
 **Prompted by** the owner's request of 2026-11-24 for "some sort of advisor that runs every X tool calls or every X

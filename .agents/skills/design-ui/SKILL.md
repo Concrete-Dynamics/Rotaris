@@ -59,6 +59,6 @@ Method and shape: [references/surface-audit.md](references/surface-audit.md).
 
 1. Every claim in the written file cites a REQ, PD, §, token, component, rubric row or guide section, and no line restates one.
 2. Nothing was written outside `docs/design/briefs/` (its `README.md` included), the surface's §7 row, `docs/architecture/open-questions.md` (and the part it names), `docs/product/requests.md` and `docs/defects/` (a defect noticed on the way, as `AGENTS.md` requires).
-3. The close is the handoff of `docs/clean-room/agent-workflow.md` ("The handoff") — Zustand, Beweise, Offen, Nächster Schritt — with every item and its number in the message: `.ui-review/` is ignored by git, and a later capture empties it.
+3. The close is the handoff of `docs/development/workflow.md` ("The handoff") — Zustand, Beweise, Offen, Nächster Schritt — with every item and its number in the message: `.ui-review/` is ignored by git, and a later capture empties it.
 
 A lesson a loop pays for goes into the step, rubric row or brief section it amends as a dated bold note; a step whose failure can no longer happen says why before it is dropped. The corpus index is `docs/research/design/README.md`; this file keeps no copy of it.

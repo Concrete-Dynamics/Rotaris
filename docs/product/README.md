@@ -1,5 +1,10 @@
 # Product directives — the layer that governs over the specification
 
+> **Since 2026-12-15** the clean-room process is history and the workflow is
+> [`../development/workflow.md`](../development/workflow.md). The specification stays the historical foundation, never
+> edited in place, and this page's classification, registers and back-pointers still govern a change to what the product
+> does until their replacement lands.
+
 `docs/spec/` states behaviour that was **derived**: an isolated agent read a reference, a gateway
 converted its sealed findings into requirements, and every round since has corrected, narrowed or
 minted against that origin. Its authority comes from that derivation, and so does its value as

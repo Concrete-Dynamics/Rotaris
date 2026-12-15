@@ -9,8 +9,13 @@ argument-hint: '[scope, e.g. "every open defect and unimplemented feature except
 You are the orchestrator. You plan, launch, watch, recover and report; agents build, review, repair, land and
 accept. Quality rests on two things you never trade away: **every bundle is checked by an agent that did not build
 it** (a reviewer's own repairs are checked by the gate, the acceptance sweep and the live runs, as the owner confirmed
-on 2026-10-07), and **nothing lands unless the repository's gate is green on the exact head that lands**. A bundle lands on main
-as a rebase and a fast-forward push, never a merge commit (`references/repository.md`, Worktrees and branches).
+on 2026-10-07), and **nothing lands unless the repository's gate is green on the exact head that lands**.
+
+**Inactive since 2026-12-15: incompatible with the repository's workflow.** Its reviewers land by a direct push to
+`main` (`scripts/workflow.template.js`, pinned by the self-test and by the invariants below); the repository admits a
+change only as a pull request a person squash-merges after its remote checks (`docs/development/workflow.md`). No run
+is launched; `render`, `dry-run`, `status` and `self-test` stay usable. Changing the landing touches protected
+invariants: a proposal to the owner.
 
 | File (relative to this skill) | What it holds |
 | --- | --- |
@@ -204,7 +209,7 @@ the report as proposals to the owner. Report what merged (counts, notable repair
 rulings, platform-bound, excluded), each decision waiting on the owner in one line, collisions the owner must know
 about, and where the evidence is. It names the acceptance run and round that met Done at the reported head (its sweep,
 live verdict and autopsy), or says plainly that Done is not met. That report is the handoff shape
-(`docs/clean-room/agent-workflow.md`, "The handoff"): what merged is its Zustand, the evidence's places its Beweise, what remains and
+(`docs/development/workflow.md`, "The handoff"): what merged is its Zustand, the evidence's places its Beweise, what remains and
 the decisions waiting on the owner its Offen, and the owner's first action its Nächster Schritt. Then remove the landing
 worktrees left by bundles that did not land (`<integ>-<short>`), the acceptance, live, survey and reference worktrees
 and the landed branches (`git branch -d`), stop leftover `Xvfb`, and delete the check-in.

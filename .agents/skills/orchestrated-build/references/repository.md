@@ -5,7 +5,7 @@ touches. Where this page and an authority disagree, the authority governs and th
 
 ## Boundaries that bind every step
 
-- `AGENTS.md`'s hard boundary (the clean-room sources) binds every command, file and search. A task that seems to
+- `AGENTS.md`'s protected sources bind every command, file and search. A task that seems to
   need a forbidden source does not; raise the gap as an open question.
 - **Never edited in place:** `docs/spec/` (a directive governs over a requirement it names, and the requirement
   gains a back-pointer in the same commit; `pnpm symbols` enforces the identifiers); a shipped store migration;
@@ -55,21 +55,19 @@ intermediate merge of theirs (`a46180d`, before they merged this session's work,
 reported to the owner and recorded as a defect note (`docs/defects/README.md`). When a docs-only change repairs it (a
 count line, a link a moved note left behind), the orchestrator repairs it forward on its own branch in its own
 worktree from origin/main, the note moved to `docs/archive/defects/` and registered by `pnpm archive:migrate` (Records) in
-the same commit, landed with the gate green before the next bundle's merge gate meets it; a red that needs code goes to the owner or into a plan. Their commit is never reverted
-(`docs/clean-room/agent-workflow.md`, "Rebase onto main, and persevere": surface a collision with the owner's
-commit, never reset it).
+the same change, handed over as a pull request; a red that needs code goes to the owner or into a plan. Their commit is
+never reverted (`docs/development/workflow.md`, "Conflicts": surface a collision with the owner's commit, never reset
+it).
 
-## Worktrees and branches — `docs/clean-room/agent-workflow.md`, "Work on a temporary branch in a temporary worktree"
+## Worktrees and branches — `docs/development/workflow.md`, "Work in a temporary worktree"
 
 One temporary branch in one temporary worktree per bundle (`<repo>-wt-<short>`), cut from `origin/main`. The primary
-checkout is not a place to write. **Main's history is linear**: a reviewed bundle lands by a rebase onto `origin/main`
-in its own worktree, the gate on that exact head checked out detached in the bundle's own landing worktree
-(`<repo>-wt-integ-<id>-<short>`, a tree other than the one it was built in), and a fast-forward push of it from there;
-never a merge commit, never a force (the owner, 2026-10-04: "please always use rebase instead of a merge commit for
-main."). A push rejected because main moved is rebased, gated and pushed again. Merging `origin/main` into a bundle
-branch while it is built and repaired is fine: the rule is about main, and the rebase at landing drops those merges.
-After the landing the bundle and landing worktrees are removed and the branch deleted (`git branch -d`). Stage paths
-by name, never `git add -A`; LF line endings.
+checkout is not a place to write. **`main` changes only by the owner's squash merge of a pull request** after green
+remote checks on its merge ref (the owner, 2026-12-15); no agent pushes `main`, merges or forces. Until 2026-12-15 a
+reviewed bundle landed by a rebase and a direct push from its landing worktree (`<repo>-wt-integ-<id>-<short>`); the
+workflow script still does, which makes the skill inactive and incompatible (SKILL.md): no run is launched. Merging
+`origin/main` into a bundle branch is fine; a published branch is never rewritten. Stage paths by name, never
+`git add -A`; LF line endings.
 
 **Never `git stash`**: `refs/stash` lives in the common git directory, one stash for every worktree, so a `pop` takes
 whatever entry is on top, another agent's included. On 2026-10-03 at about 07:04 UTC the builders of finacc's
@@ -88,21 +86,20 @@ owns, or when an entry point it names moves.
 
 ## The gate
 
-`pnpm check` (symbols, typecheck, lint, tests, and this skill's self-test) fully green under Node 24 on the rebased
-head before every push: the reviewer runs it once per landing. Before handing over, a builder runs the quick checks
+`pnpm check`'s stages (symbols, typecheck, lint, tests with this skill's self-test) green under Node 24: remotely, on the
+pull request's merge ref, as the static stages and one Vitest run with coverage, and the proof suites `pnpm verify:plan`
+names in a job of their own; missing, unknown or red evidence blocks (`docs/development/workflow.md`). Before handing over, a builder runs the quick checks
 (`pnpm symbols && pnpm typecheck && pnpm lint`) and the tests beside every unit it changed (`pnpm vitest run <paths>`).
 `pnpm build` before any proof or live run. The proof registry — which entry measures what, its neighbours, what it
 needs and its flags — is `docs/proofs/README.md`, rendered from `tools/proof-registry/registry.mjs`.
 
 ## Records
 
-The same commits as the code carry:
-- the affected architecture view and the "Last reconciled with the code" date in
-  `docs/architecture/views/README.md`, when a view's content changed, with the change's entry at the top of
-  `docs/architecture/views/reconciliation-log.md` (never in the README, since 2026-10-13);
-- a mechanism's first execution reported in place into the record that decided it, plus one row in
-  `docs/architecture/first-executions.md`; a falsified claim corrected in place with the old reason kept beside it, and
-  the same commit runs `pnpm archive:migrate` for an ADR correction or strike, a ruling the specification now carries,
+The same pull request as the code carries:
+- the affected architecture view, when a view's content changed (no date line and no reconciliation-log entry since
+  2026-12-15; both files are history);
+- a falsified claim corrected in place with the old reason kept beside it (no routine first-execution row since
+  2026-12-15; `docs/architecture/first-executions.md` is history), and the same change runs `pnpm archive:migrate` for an ADR correction or strike, a ruling the specification now carries,
   or a requirement withdrawn or superseded (`docs/README.md`, "The archive");
 - a repaired defect note: its outcome written on it (what changed, which test or proof pins it), `git mv` to
   `docs/archive/defects/` (`docs/defects/fixed/` is retired since 2026-11-01; `pnpm archive:migrate` moves a note left
@@ -136,7 +133,7 @@ The same shapes hold for a merge of `origin/main` into a bundle branch and for e
 - Numbering collisions (open questions, escalations, requests): `origin/main` keeps its number; the branch takes the
   next free one, says so in its own entry, and renumbers its citations. Defect notes are named: two notes with one
   name describing one defect become one note; describing two, the branch's is renamed and its links follow.
-- `first-executions.md` rows: keep both, in date order. The views' reconciled date: the later one.
+- `first-executions.md` rows (history, from older branches): keep both, in date order.
 - `docs/architecture/views/reconciliation-log.md`: keep both entries, newest first (the file's own rule). R-072's row in
   `docs/product/requests.md`: keep every ruling clause either side appended, in date order.
   `docs/product/directives.md`'s Count: recompute it from the entries below it, never take either side's. The proof

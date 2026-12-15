@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // `pnpm worktree:overlaps` — what parallel work shares. Every registered worktree's branch is read against its
 // fork point from `origin/main`: the files the branch touches (committed, staged, unstaged and untracked), the
-// files `origin/main` has moved since that fork, and the files two or more branches both touch. The landing
-// sequence prints the same overlap for the branch it lands, before the rebase — the case this makes visible is
-// a rebase that merges textually while both sides have rewritten the same file.
+// files `origin/main` has moved since that fork, and the files two or more branches both touch. `pnpm worktree:land`
+// prints the same overlap for a branch whose base is stale — the case this makes visible is a rebase or a merge
+// that succeeds textually while both sides have rewritten the same file.
 // A report: it never fetches, never blocks and never writes; `origin/main` is read as last fetched.
 import { isMainModule } from './exec.mjs';
 import * as git from './git.mjs';
@@ -217,7 +217,7 @@ export function runOverlaps({ argv, cwd = process.cwd(), deps = { log: (line) =>
   }
   const report = collectOverlaps(root);
   if (report === null) {
-    deps.error('worktree:overlaps: origin/main does not resolve — fetch it (a landing or a fetch does), then run again');
+    deps.error('worktree:overlaps: origin/main does not resolve — fetch it (`pnpm worktree:land` or a fetch does), then run again');
     return 1;
   }
   if (parsed.json) {

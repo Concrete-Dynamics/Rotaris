@@ -86,8 +86,10 @@ export default defineConfig({
     clearMocks: true,
     unstubEnvs: true,
     unstubGlobals: true,
-    // Coverage (R-091, hardening F1): measured by `pnpm test:coverage` (`vitest run --coverage`), never by `pnpm test` or
-    // the gate, whose time is the owner's budget; CI's gate job runs it after `pnpm check` (hardening G2). The floor only
+    // Coverage (R-091, hardening F1): measured by `pnpm test:coverage` (`vitest run --coverage`), never by `pnpm test` or a
+    // local `pnpm check`, whose time is the owner's budget. CI's gate job runs it as its one run of the suite, after
+    // `pnpm check`'s static stages (hardening G2; since 2026-12-15 instead of a second run beside `pnpm check`'s): the
+    // same `vitest run` over the same two projects, so a red test fails it as it fails `pnpm test`. The floor only
     // rises: `autoUpdate` rewrites the four figures below in this file, rounded down to the integer, whenever a whole-suite run
     // measures more, and that rewrite is committed with the change that earned it. A run below a figure fails.
     coverage: {

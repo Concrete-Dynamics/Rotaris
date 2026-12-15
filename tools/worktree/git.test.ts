@@ -4,11 +4,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import {
   branchExists,
+  changedPaths,
+  commitParents,
+  configValue,
   currentBranch,
   git,
+  hasCommit,
   hasOrigin,
   isAncestor,
   isInside,
+  lsRemote,
+  mergeTree,
   operationInProgress,
   porcelain,
   primaryRoot,
@@ -16,6 +22,8 @@ import {
   revParse,
   samePath,
   slugFor,
+  treeOf,
+  upstreamOf,
   validBranchName,
   worktreePaths,
 } from './git.mjs';
@@ -66,6 +74,44 @@ describe('the git reads', () => {
     expect(revParse(repo.primary, 'origin/main')).toBe(repo.sha('main'));
     expect(isAncestor(repo.primary, repo.sha('main'), branchHead)).toBe(true);
     expect(isAncestor(repo.primary, branchHead, repo.sha('main'))).toBe(false);
+  });
+
+  it('reads what a pull request is judged by: remote refs, parents, trees, a merge preview, both sides of a rename', () => {
+    repo = scratchRepo();
+    const tree = join(repo.base, 'wt');
+    addWorktree(repo, 'tool/x', tree);
+    gitOk(tree, 'mv', 'a.txt', 'moved.txt');
+    const head = repo.commit(tree, 'move and add', { 'b.txt': 'b\n' });
+    const base = repo.sha('main');
+    expect(changedPaths(tree, base, head)).toEqual(['a.txt', 'b.txt', 'moved.txt']);
+    expect(configValue(tree, 'remote.origin.url')).toBe(repo.origin);
+    expect(configValue(tree, 'remote.nowhere.url')).toBeNull();
+    expect(lsRemote(tree, 'refs/heads/main')).toEqual({ ok: true, sha: base });
+    expect(lsRemote(tree, 'refs/heads/tool/x')).toEqual({ ok: true, sha: null });
+    expect(lsRemote(join(repo.base, 'nowhere'), 'refs/heads/main').ok).toBe(false);
+    expect(commitParents(tree, head)).toEqual([base]);
+    expect(commitParents(tree, 'f'.repeat(40))).toBeNull();
+    expect(treeOf(tree, head)).toBe(gitOk(tree, 'rev-parse', `${head}^{tree}`));
+    expect(hasCommit(tree, head)).toBe(true);
+    expect(hasCommit(tree, 'f'.repeat(40))).toBe(false);
+    expect(upstreamOf(tree, 'tool/x')).toBeNull();
+    gitOk(tree, 'config', 'branch.tool/x.remote', 'origin');
+    gitOk(tree, 'config', 'branch.tool/x.merge', 'refs/heads/main');
+    expect(upstreamOf(tree, 'tool/x')).toBe('origin/main');
+
+    const clean = mergeTree(tree, base, head);
+    expect(clean).toEqual({ status: 'clean', tree: gitOk(tree, 'rev-parse', `${head}^{tree}`), conflicts: [], error: null });
+    const other = join(repo.base, 'other');
+    addWorktree(repo, 'tool/y', other);
+    const theirs = repo.commit(other, 'tool/y rewrites a.txt', { 'a.txt': 'uno\n' });
+    const ours = repo.commit(repo.primary, 'main rewrites a.txt', { 'a.txt': 'ONE\n' });
+    const conflict = mergeTree(tree, ours, theirs);
+    expect(conflict.status).toBe('conflict');
+    expect(conflict.conflicts).toEqual(['a.txt']);
+    expect(mergeTree(tree, base, 'f'.repeat(40)).status).toBe('error');
+    // The preview writes no ref, no index and no file.
+    expect(porcelain(tree).trim()).toBe('');
+    expect(porcelain(other).trim()).toBe('');
   });
 
   it('names a rebase in progress', () => {

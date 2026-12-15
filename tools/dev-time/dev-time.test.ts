@@ -469,6 +469,37 @@ describe('R-075: the gate runs four stages; each records itself, the run as gate
     expect(records[0]?.exitCode).toBe(1);
   });
 
+  // CI's gate runs this subset and the tests once, measured, after it (.github/workflows/ci.yml, 2026-12-15).
+  const STATIC = ['symbols', 'typecheck', 'lint'];
+
+  it('the static subset CI runs never runs the test stage, and records no gate:check', () => {
+    const { calls, spawn } = fakeSpawn(() => ({ status: 0, signal: null }));
+    const { code, total, saved } = runGate({ storeDir: store, cwd: root, env: FIXTURE_ENV, stages: STATIC, commandFor: stageCommand, spawn });
+    expect(code).toBe(0);
+    expect(calls.map((call) => call.file)).toEqual(STATIC);
+    expect(calls.map((call) => call.file)).not.toContain('test');
+    expect(total).toBeNull();
+    expect(saved).toBe(false);
+    expect(readRecords(store)).toMatchObject({ missing: true, records: [] });
+  });
+
+  it('a red stage in the subset stops it with that code, and still records no gate:check', () => {
+    for (const red of STATIC) {
+      const { calls, spawn } = fakeSpawn((file) => ({ status: file === red ? 3 : 0, signal: null }));
+      const { code, total } = runGate({ storeDir: store, cwd: root, env: FIXTURE_ENV, stages: STATIC, commandFor: stageCommand, spawn });
+      expect(code, red).toBe(3);
+      expect(calls.map((call) => call.file), red).toEqual(STATIC.slice(0, STATIC.indexOf(red) + 1));
+      expect(total, red).toBeNull();
+    }
+    expect(readRecords(store)).toMatchObject({ missing: true, records: [] });
+  });
+
+  it('a stage ended by a signal is a red of the subset, never a pass', () => {
+    const { spawn } = fakeSpawn((file) => ({ status: file === 'typecheck' ? null : 0, signal: file === 'typecheck' ? 'SIGTERM' : null }));
+    const { code } = runGate({ storeDir: store, cwd: root, env: FIXTURE_ENV, stages: STATIC, commandFor: stageCommand, spawn });
+    expect(code).not.toBe(0);
+  });
+
   it('a named subset runs alone and gets no gate:check total — a subset is not a check', () => {
     const { calls, spawn } = fakeSpawn(() => ({ status: 0, signal: null }));
     const { code, total, saved } = runGate({ storeDir: store, cwd: root, env: FIXTURE_ENV, stages: ['test'], commandFor: stageCommand, spawn });

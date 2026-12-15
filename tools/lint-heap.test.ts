@@ -9,7 +9,7 @@ import { join } from 'node:path';
  * One `eslint .` holds every type-aware program (`projectService`) and import-x/no-cycle's whole module graph at once:
  * measured 2026-11-04 at 3,945 MB after a mark-compact against Node's default limit of 4,192 MB on a 16 GB host, and on
  * CI's windows-latest runner it crossed that limit and died before a single test ran. The bound is set on the eslint
- * process itself, so the local gate and CI's `pnpm check` both carry it, and it is not left to an environment variable
+ * process itself, so the local gate and CI's gate (its lint stage) both carry it, and it is not left to an environment variable
  * a runner may or may not export.
  */
 const repo = fileURLToPath(new URL('..', import.meta.url));

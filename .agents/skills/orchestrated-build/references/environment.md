@@ -157,7 +157,7 @@ alone. It carries:
   written to the ledger too (OQ-400 to OQ-449 went to the Windows session);
 - the standing live-run authorization quoted word for word (R-068), which the other session's classifier may still
   refuse until the owner confirms it there (`references/live-runs.md`, Authorization), R-072 and how the consortium
-  rules, and the clean-room boundary, which every agent the other session starts inherits;
+  rules, and `AGENTS.md`'s protected sources, which every agent the other session starts inherits;
 - the open notes and unfinished plans by name, and what each other session owns, so no two repair one note;
 - that this file's figures (the two-agent cap, `/opt/node24/bin`, the disk allowance, the classifier's refusals, the
   `xvfb-run` wrapper) describe this container, for the other host to measure and correct;

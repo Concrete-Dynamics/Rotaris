@@ -380,17 +380,18 @@ One application, five composition roots in `apps/desktop/src/`. They are the onl
 | [`packages/`](packages/) | Fifteen TypeScript packages (`@rotaris/<name>`), cut along process boundaries rather than features, from `kernel` at the foundation to `ui`. [`docs/module-map.md`](docs/module-map.md) says what each owns and which file to open first. |
 | [`tools/`](tools/) | Build-time and lint-time code, not product code: the checks the gate runs, the symbol generator behind `pnpm symbols`, the release guard and pipeline, the notices and build-identifier generators, `pnpm verify:plan`, and the worktree and development-time tooling. |
 | [`docs/`](docs/) | The record: the specification, the product directives and the request log, the architecture and its decisions, the design language, the defect notes and the proof index. |
-| [`.github/workflows/`](.github/workflows/) | `ci.yml` (**CI**: the gate, and a development package on Windows x64 and on Linux x86_64, for every push and pull request) and `release.yml` (**Release**: the tag workflow). |
+| [`.github/workflows/`](.github/workflows/) | `ci.yml` (**CI**: a pull request runs the Windows gate, `pnpm check`'s static stages plus one Vitest run with coverage, and a Linux job with the planned proof suites; a push to `main` or a dispatch runs the gate and the Windows and Linux development packages; other pushes run nothing) and `release.yml` (**Release**: the tag workflow). |
 
 All three of `apps/*`, `packages/*` and `tools/*` are workspace members (`pnpm-workspace.yaml`).
 
 ## Development
 
-- **The gate.** `pnpm check` — symbols, typecheck, lint and tests — passes before a commit. `pnpm vitest run <path>`
-  is the narrowest check; tests sit beside the unit they cover.
-- **Where a change lands.** Every change is built on a temporary branch in its own worktree and reaches `main` by a
-  rebase onto `origin/main`, the gate on the rebased head, and a fast-forward push. `main`'s history is linear.
-  `pnpm worktree:new` and `pnpm worktree:land` wrap those steps, and [`docs/clean-room/agent-workflow.md`](docs/clean-room/agent-workflow.md) states the rules.
+- **The checks.** `pnpm check` — symbols, typecheck, lint and tests — and the proof suites `pnpm verify:plan` names run
+  as remote checks on a pull request; missing or red evidence blocks the merge. Locally, `pnpm vitest run <path>` is the
+  narrowest check; tests sit beside the unit they cover.
+- **Where a change lands.** Every change is built on a temporary branch in its own worktree (`pnpm worktree:new`) and
+  reaches `main` as a pull request the owner squash-merges once its checks are green.
+  [`docs/development/workflow.md`](docs/development/workflow.md) states the steps.
 - **A request that would change what the product does** is logged in
   [`docs/product/requests.md`](docs/product/requests.md) and classified before any code is written, using the table in
   [`docs/product/README.md`](docs/product/README.md). Work that implements behaviour cites the `REQ` and `PD`
@@ -398,7 +399,7 @@ All three of `apps/*`, `packages/*` and `tools/*` are workspace members (`pnpm-w
 - **A defect noticed along the way** is written up in `docs/defects/` in the shape
   [`docs/defects/README.md`](docs/defects/README.md) gives, whether or not it is in scope to fix.
 - **The architecture views** in [`docs/architecture/views/`](docs/architecture/views/README.md) are read before an
-  edit and updated in the same commit as one.
+  edit and updated in the same pull request when what they describe changes.
 - **The design language** in [`docs/design/README.md`](docs/design/README.md) binds every drawn surface.
 
 ### Documentation
@@ -416,13 +417,12 @@ All three of `apps/*`, `packages/*` and `tools/*` are workspace members (`pnpm-w
 - **Proofs:** [`docs/proofs/README.md`](docs/proofs/README.md).
 - **Working in the repository:** [`AGENTS.md`](AGENTS.md) — the rules, for every agent and harness; the skills are under `.agents/skills/`.
 
-## The clean-room boundary binds every contribution
+## Protected sources bind every contribution
 
-Rotaris is a clean-room reimplementation. Its code is written only from approved behavioural specifications
-(`docs/spec/`), the owner's product directives (`docs/product/`), approved architecture decisions
-(`docs/architecture/`), public technical documentation and approved design material. The specifications were produced
-under a zone policy that kept the two sides apart: no agent that read the earlier implementation wrote a specification
-or any code in this repository, and no implementation agent reads it.
+Rotaris began as a clean-room reimplementation. Its specifications (`docs/spec/`) were produced under a zone policy that
+kept the two sides apart: no agent that read the earlier implementation wrote a specification or any code in this
+repository, and no implementation agent reads it. Since 2026-12-15 reconstruction is no longer the development model;
+the protection of the earlier implementation, and the provenance record, did not end.
 
 The earlier implementation, which served as the behavioural reference, is archived at
 `https://github.com/Concrete-Dynamics/Rotaris-legacy`. **Do not read, clone, search or quote it, or any fork, mirror or

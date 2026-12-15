@@ -4,25 +4,35 @@ Part 4 of 4 of [the component view](../01-component-view.md), which indexes ever
 
 ### The worktree wrappers behind `pnpm worktree:new` / `pnpm worktree:land` (2026-10-19)
 
-`tools/worktree/` is a **process tool** with no `package.json`. `new.mjs` and `land.mjs` wrap the two halves of
-`docs/clean-room/agent-workflow.md`: a branch in a fresh worktree beside the primary checkout, cut from
-`origin/main` (fetch, `git worktree add -b`, `pnpm install --prefer-offline`, electron's `install.js` and
-`pnpm preflight`), and the landing sequence — fetch, `git rebase origin/main` (a conflict aborts the rebase and
-hands back; the tool never resolves one), a **landing worktree** detached at the rebased head and re-installed,
-`tools/verify-plan`'s plan read against `origin/main` (its `review` list demands `--reviewed`), `pnpm check` then
-the named proof suites on that exact head (through `tools/proof-run`'s `pnpm proofs:run` since 2026-11-20: one build,
-the suites side by side, every red named; `--skip-proofs` skips them loudly), `git push origin HEAD:main` —
-fast-forward only, re-rebasing while `main` moves under it — and the removal of both worktrees and the branch.
+`tools/worktree/` is a **process tool** with no `package.json`, around the two ends of
+[`docs/development/workflow.md`](../../../development/workflow.md). `new.mjs` puts a branch in a fresh worktree beside
+the primary checkout, cut from `origin/main` (fetch, `git worktree add -b`, `pnpm install --prefer-offline`, electron's
+`install.js` and `pnpm preflight`). **`land.mjs` lands nothing since 2026-12-15**: `main` changes only by a person's
+squash merge of a pull request after its remote checks, so the tool fetches `origin/main` and reads — it never pushes,
+rebases, merges or removes a worktree or a branch, and runs neither `pnpm check` nor a proof suite. Without `--pr` it
+judges the branch before publication: a clean tree on its own branch, `origin/main` (B) an ancestor of HEAD (a stale
+base stops, its conflicts named by `git merge-tree`), a published copy that is an ancestor of HEAD, and
+`tools/verify-plan`'s `planFor`, run in-process over B..HEAD and read strictly (a review or an unmapped path stops; the
+old `--reviewed`, `--skip-proofs`, `--keep` and `--max-attempts` are refused by name); ready, it prints the publication
+and `gh pr create`, never runs them. With `--pr <n>`, `pr.mjs` reads GitHub through `gh api --method GET repos/…`
+alone: the pull request (this repository on both sides — a fork's is not fetched —, open, against `main`, this branch
+at HEAD, mergeable), `refs/pull/<n>/merge` fetched into no ref (parents exactly B and HEAD; the squash preview
+`git merge-tree B HEAD`, computed in the object store without a checkout, equal to its tree T), the strict plan over
+B..merge, and the checks on HEAD: the run of `.github/workflows/ci.yml` — by its file, not its name — naming this
+pull request alone, begun after `main` reached B, with `gate (pnpm check)` and `proofs (affected suites,
+linux-x86_64)` each exactly once and green (a `package (…)` job skipped at most), and every other check settled. GitHub's
+records never name the test merge a run checked out, so the comparison of B, H, M and T with the run's own "The commit
+under test" (`tools/proof-run/ci.mjs identity`) is named in the handoff as the merging person's binding check.
 `overlaps.mjs` (`pnpm worktree:overlaps`) is the report beside them: every registered worktree's branch read
 against its fork from `origin/main` — the files it touches (committed, staged, unstaged and untracked), the
 files `origin/main` moved since the fork, and the files two or more branches both touch — and `land` prints
-the branch's own overlap with `origin/main` before the rebase. A run that lands closes with the handoff of
-`docs/clean-room/agent-workflow.md` — `Zustand`, `Beweise`, `Offen`, `Nächster Schritt` — and a run that stops before
-the push hands back its repair line instead. `exec.mjs` runs a command with its output inherited or captured and builds pnpm's own command line
-(`dev-time.mjs`'s `npm_execpath` pattern); `git.mjs` holds the git reads, with the git-hook variables cleared so a
-read cannot land in another repository; `steps.mjs` gathers the heavy steps as seams, which is how the tests run
-the wrappers end to end against a scratch repository with git real. **Edges unchanged**: `tools/**` is outside
-the boundary rule, nothing here imports the product, and no product code imports it.
+the branch's own overlap when its base is stale. A ready run closes with the handoff — `Zustand`, `Beweise`, `Offen`,
+`Nächster Schritt` —; a run that is not ready names each reason and its repair instead. `exec.mjs` runs a command with
+its output inherited or captured and builds pnpm's own command line (`dev-time.mjs`'s `npm_execpath` pattern); `git.mjs`
+holds the git reads, with the git-hook variables cleared so a read cannot land in another repository; `steps.mjs`
+gathers the setup steps, the planner and `gh` as seams, which is how the tests run the wrappers end to end against a
+scratch repository with git real and GitHub scripted. **Edges unchanged**: `tools/**` is outside the boundary rule,
+nothing here imports the product, and no product code imports it; `steps.mjs` imports `tools/verify-plan/plan.mjs`.
 
 ### The setup manifest and its schema (2026-09-28; `first-release-plan.md` §4.1, ADR-0054)
 

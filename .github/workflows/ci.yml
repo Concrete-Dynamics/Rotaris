@@ -1,16 +1,40 @@
-# Continuous integration — R-079 (docs/product/requests.md#r-079).
+# Continuous integration — R-079 (docs/product/requests.md#r-079); since 2026-12-15 the pull request's check (the owner:
+# the proofs a change owes move off the developer's machine into the pull request's checks, the merge a squash after
+# they are green, and the tests run once).
 #
-# Every push and every pull request runs the `gate`; the development packages are built only where their cost is
-# owed — a push to `main` (and a manual dispatch) — never on a pull request or a branch push. The owner's ask of
-# 2026-11-24: the installer build sat in every pull request's run though its inputs are a release concern, and a
-# pull request now runs the checks alone. Development tooling no requirement governs (R-079: nothing is minted).
+# A pull request (opened, updated, reopened) runs the `gate` and the `proofs` on GitHub's test merge of the pull request
+# into its base, `refs/pull/<n>/merge`; a push to `main` and a manual dispatch run the `gate` and build the development
+# packages, whose cost is owed there and never on a pull request (the owner's ask of 2026-11-24: the installer build sat
+# in every pull request's run though its inputs are a release concern). A push to any other branch runs nothing: its
+# pull request runs the same checks on the merged tree, and the push's own run was a second full gate beside it. A tag
+# runs nothing here. Development tooling no requirement governs (R-079: nothing is minted).
 #
-#   gate     `pnpm deps:audit` — `pnpm audit --prod --audit-level=high` over the production tree, blocking (R-091,
+#   gate     the commit under test on the run's page (`tools/proof-run/ci.mjs identity`: HEAD is the event's commit, the
+#            clone whole and the tree clean, and on a pull request HEAD is the test merge of exactly the event's base and
+#            head); `pnpm deps:audit` — `pnpm audit --prod --audit-level=high` over the production tree, blocking (R-091,
 #            docs/architecture/hardening.md §3.5); `pnpm deps:audit:runtime` — the shipped Electron's advisories at high and
-#            above, blocking; then `pnpm check` — symbols, typecheck, lint, tests: the commit gate
-#            of AGENTS.md; then `pnpm req-coverage`'s summary on the run's page (R-092); then `pnpm test:coverage`, failing
-#            below vitest.config.ts's floor, its summary on the run's page and coverage/ uploaded (R-091). Runs on every
-#            push and every pull request.
+#            above, blocking; then `pnpm check`'s static stages — symbols, typecheck, lint — through its own runner
+#            (`pnpm dev-time gate --stage=…`); then `pnpm req-coverage`'s summary on the run's page (R-092); then
+#            `pnpm test:coverage`, the job's one run of the whole vitest suite, failing on a red test and below
+#            vitest.config.ts's floor, its summary on the run's page and coverage/ uploaded (R-091). Until 2026-12-15 the
+#            gate ran `pnpm check` and then the measurement, so every test ran twice; the job keeps its name, the status
+#            check a branch rule may name. A local `pnpm check` is unchanged: all four stages.
+#   proofs   on a pull request alone: the proof suites `pnpm verify:plan` names for the test merge against the event's
+#            base, read strictly (`tools/proof-run/ci.mjs plan`) — a path that asks for review, an unmapped path, an
+#            unreadable plan or a proof this runner cannot run unattended (another platform, a package it would have to
+#            build, an endpoint) fails the job and names it; nothing is skipped by omission. Then Electron, the
+#            code-intelligence runtime where a planned proof needs it, `pnpm build`, `pnpm preflight` and
+#            `tools/proof-run/run.mjs` with the planned ids under a virtual display: one build, every proof to its end, a
+#            proof red beside another run again alone, directive-proof (which rewrites the tree) alone and last. The
+#            results go to the run's page and the evidence under .proof/ is uploaded. A change to the planner, the runner,
+#            the registry or this file plans git-proof as its smoke, so the path is exercised by its own change. A clean
+#            job on a GitHub-hosted Linux runner, read-only, with no secret: a fork's pull request runs here as safely as
+#            one from this repository. `live-run` and `slice-proof` never run here (AGENTS.md), and no package is built.
+#            One planned proof is set apart, and only that one: linux-acceptance-proof measures the AppImage a package
+#            build makes, so the plan step names it on the run's page as NOT checked here and owed before the merge — a
+#            dispatch of this workflow on the pull request's branch at head H whose tree is the test merge's tree T, whose
+#            `package-linux` job runs it ("The AppImage's acceptance criteria (ADR-0066)"), read by
+#            `pnpm worktree:land --pr <n>`. This job's green never stands for it.
 #   package  `pnpm package` — the code-intelligence runtime for win32-x64 (ADR-0035), the native bindings rebuilt and
 #            load-proved under the shipped Electron, the installer named by tools/release-naming (REQ-STARTUP-031), and
 #            the packaged app launched once against a loopback stub model (ADR-0056 rule 4 (b)); the installer is
@@ -26,17 +50,20 @@
 #     and OQ-74 keep `pnpm notices` refusing (REQ-STARTUP-037, REQ-STARTUP-143); its About page says it has no notices
 #     file. It carries no SHA256SUMS.txt and no signature (REQ-STARTUP-032, REQ-STARTUP-167, O-2).
 #   - not REQ-STARTUP-156's release gate: a hosted runner is a build machine with a toolchain and a network.
-#   - not a proof runner: R-079 put no proof suite in CI. `pnpm live-run` and `slice-proof` may never run here
-#     (AGENTS.md).
+#   - not the whole proof suite: the `proofs` job runs what the plan names for the pull request, on Linux. A proof the
+#     plan names that runs on other hosts only fails the job and is run where it can run; linux-acceptance-proof, which
+#     needs a package, is the `package-linux` job's on a dispatch (above).
+#     `pnpm live-run` and `slice-proof` may never run here (AGENTS.md).
 #
 # One platform key was windows-x64 (PD-STARTUP-001, OQ-400); a second key, linux-x86_64, is built for the release (R-104,
 # ADR-0066) and carries a development package here on the same terms as the Windows one. No arm64 runner, no macOS job
 # (IC-3).
 #
 # Hardening for a public repository: third-party actions pinned by full commit SHA (the tag in the comment), the token
-# read-only, `pull_request` and never `pull_request_target`, no secret referenced anywhere, checkout without persisted
-# credentials, and a superseded run of the same branch or pull request cancelled. tools/workflows.test.ts holds these
-# rules for every file in .github/workflows/.
+# read-only, `pull_request` and never `pull_request_target`, no secret referenced anywhere, checkout of the event's commit
+# (never a pull request's bare head) without persisted credentials, GitHub-hosted runners only, and a superseded run of
+# the same pull request cancelled — a run of `main` or a dispatch is never cancelled, so every landed commit keeps its
+# gate. tools/workflows.test.ts holds these rules, the event matrix and each job's shape, with a counterexample for each.
 #
 # Static analysis is codeql.yml's (R-091), not a job here. The audit's exceptions: a known advisory that has been read is
 # excepted by its GHSA id under `auditConfig.ignoreGhsas` in pnpm-workspace.yaml, each entry with a comment naming its
@@ -50,28 +77,34 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# One group per pull request, its superseded run cancelled; every other run a group of its own, never cancelled.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # The tests' git fixtures and electron-builder's caches stay inside the job.
+  # The tests' git fixtures stay inside the job. Electron's and electron-builder's caches are each job's own: a Windows
+  # path on the Windows jobs (their `env`), and on Linux under RUNNER_TEMP, outside the checkout (each Linux job's first
+  # step), where the Windows spelling would have named a directory with backslashes in its name.
   GIT_TERMINAL_PROMPT: '0'
-  ELECTRON_CACHE: ${{ github.workspace }}\.ci-cache\electron
-  ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.ci-cache\electron-builder
 
 jobs:
   gate:
+    # The name stays the status check's name while a branch rule may name it; what runs is `pnpm check`'s four stages,
+    # the tests among them measured (the header).
     name: gate (pnpm check)
     runs-on: windows-latest
     timeout-minutes: 90
+    env:
+      ELECTRON_CACHE: ${{ github.workspace }}\.ci-cache\electron
+      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.ci-cache\electron-builder
     steps:
       - name: Git settings for this tree
         shell: pwsh
@@ -99,6 +132,10 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+
+      # The commit, tree, base and head this job tests, on the run's page; a test merge that is not the event's fails here.
+      - name: The commit under test
+        run: node tools/proof-run/ci.mjs identity
 
       - name: Install
         run: pnpm install --frozen-lockfile
@@ -129,14 +166,16 @@ jobs:
       - name: Electron runtime
         run: node node_modules/electron/install.js
 
+      # `pnpm check` without its test stage: the stages run in its order by its own runner, the first red stops them, and
+      # a subset records no `gate:check` total (tools/dev-time). The tests are the Coverage step's one run below.
       # `pnpm lint`'s eslint carries its own heap bound (`--max-old-space-size`, package.json): one type-aware `eslint .`
       # needs about 3.9 GB, and at Node's default limit on this runner it died before the tests ran
       # (docs/archive/defects/the-ci-gates-lint-runs-out-of-javascript-heap-at-nodes-default-heap-limit.md).
-      - name: pnpm check
-        run: pnpm check
+      - name: pnpm check's static stages (symbols, typecheck, lint)
+        run: pnpm dev-time gate --stage=symbols --stage=typecheck --stage=lint
 
       # The requirement coverage summary on the run's page (R-092, docs/architecture/hardening.md §6): report-only.
-      # The ratchet on the uncited, `pnpm req-coverage --check`, already ran inside `pnpm check`'s lint.
+      # The ratchet on the uncited, `pnpm req-coverage --check`, already ran inside the lint stage.
       - name: Requirement coverage summary
         shell: pwsh
         run: |
@@ -147,10 +186,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "pnpm req-coverage exited $LASTEXITCODE" }
           '```' >> $env:GITHUB_STEP_SUMMARY
 
-      # R-091 (hardening.md §3.5 rows 6 and 10): the coverage measurement, outside `pnpm check` (vitest.config.ts says why).
-      # It fails the job below the floor vitest.config.ts holds; its text summary, and the floor's misses, go to the run's
-      # page, and the lcov report in coverage/ is uploaded beside it. A rise `autoUpdate` writes here is not committed:
-      # the floor rises only by a commit that measured it (.claude/rules/tests-and-proofs.md).
+      # R-091 (hardening.md §3.5 rows 6 and 10): the whole vitest suite, once, measured — `pnpm check`'s test stage and
+      # the coverage measurement in one run (the same `vitest run`, the same two projects, plus `--coverage`). A red test
+      # fails it, and so does a figure below the floor vitest.config.ts holds; its text summary, and the floor's misses, go
+      # to the run's page, and the lcov report in coverage/ is uploaded beside it. A rise `autoUpdate` writes into this
+      # throwaway checkout is not committed and feeds no later step: the floor rises only by a commit that measured it.
       - name: Coverage
         shell: pwsh
         run: |
@@ -173,6 +213,97 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # The proof suites the pull request's test merge owes (the header). Its own runner and checkout: nothing the gate's
+  # coverage run rewrites (vitest.config.ts's `autoUpdate`) reaches what is built or proved here.
+  proofs:
+    name: proofs (affected suites, linux-x86_64)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    # One proof at a time on the runner's four cores (`defaultJobs`); every launch inside is bounded by its own harness.
+    timeout-minutes: 180
+    steps:
+      - name: Git settings for this tree
+        run: |
+          git config --global user.name 'Rotaris CI'
+          git config --global user.email 'ci@rotaris.invalid'
+          git config --global init.defaultBranch main
+          # Electron's caches outside the checkout, which the plan step needs clean (the workflow's `env` says why).
+          echo "ELECTRON_CACHE=$RUNNER_TEMP/electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_CACHE=$RUNNER_TEMP/electron-builder" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The test merge with both its parents and the history behind them: the plan diffs it against the event's base.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: The commit under test
+        run: node tools/proof-run/ci.mjs identity
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # `pnpm verify:plan --json --strict` against the event's base on the clean tree; a review, an unmapped path or a
+      # proof this runner cannot run fails here, before anything is built. Its outputs: `ids`, and `bundle`.
+      - name: The proofs this test merge owes
+        id: plan
+        run: node tools/proof-run/ci.mjs plan
+
+      - name: Electron runtime
+        if: steps.plan.outputs.ids != ''
+        run: node node_modules/electron/install.js
+
+      - name: Code-intelligence runtime (linux-x64)
+        if: steps.plan.outputs.bundle == 'true'
+        run: pnpm code-intel:bundle --target=linux-x64
+
+      - name: Build
+        if: steps.plan.outputs.ids != ''
+        run: pnpm build
+
+      # The window is clamped below 1400 px wide, where the inspector is a closed drawer (PD-SHELL-017): the display is
+      # the one `pnpm preflight` names. It launches nothing; a red is this machine, not a proof result.
+      - name: Preflight
+        if: steps.plan.outputs.ids != ''
+        env:
+          IDS: ${{ steps.plan.outputs.ids }}
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' node apps/desktop/scripts/preflight.mjs $IDS
+
+      - name: The planned proofs
+        if: steps.plan.outputs.ids != ''
+        env:
+          IDS: ${{ steps.plan.outputs.ids }}
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' node tools/proof-run/run.mjs --no-build $IDS
+
+      # The run held to the ids the plan step named: no results, an interrupted run, a planned proof without exactly one
+      # well-formed green result, or a result nobody planned fails this step even where the run's own step did not.
+      - name: Proof results on the run's page
+        if: ${{ !cancelled() && steps.plan.outputs.ids != '' }}
+        env:
+          IDS: ${{ steps.plan.outputs.ids }}
+        run: node tools/proof-run/ci.mjs results $IDS
+
+      # Owed whenever a proof was planned: an upload that finds nothing fails the job.
+      - name: Upload the proof evidence
+        if: ${{ !cancelled() && steps.plan.outputs.ids != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-evidence
+          path: |
+            .proof/proofs-run/
+            .proof/*/results.json
+            .proof/**/*.png
+            .proof/**/*.log
+          if-no-files-found: error
+          retention-days: 14
+
   package:
     name: package (windows-x64, development)
     # (2026-11-24): a development package is built where its cost is owed — a push to `main` or a manual
@@ -183,6 +314,8 @@ jobs:
     env:
       # R-079: a development package until the notices inputs exist (see the header).
       ROTARIS_PACKAGE_WITHOUT_NOTICES: '1'
+      ELECTRON_CACHE: ${{ github.workspace }}\.ci-cache\electron
+      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.ci-cache\electron-builder
     steps:
       - name: Git settings for this tree
         shell: pwsh
@@ -299,6 +432,9 @@ jobs:
           git config --global user.name 'Rotaris CI'
           git config --global user.email 'ci@rotaris.invalid'
           git config --global init.defaultBranch main
+          # Electron's caches outside the checkout (the workflow's `env` says why).
+          echo "ELECTRON_CACHE=$RUNNER_TEMP/electron" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_CACHE=$RUNNER_TEMP/electron-builder" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -347,6 +483,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # ADR-0066 AC-1, AC-2 and AC-4 on this runner; the report says whether the runner's FUSE reading lets AC-1 count.
+      # This step is linux-acceptance-proof's run for a pull request too: the `proofs` job sets it apart, and a dispatch
+      # on the pull request's branch at head H with tree T is the evidence its merge waits for (tools/proof-run/ci.mjs).
       - name: The AppImage's acceptance criteria (ADR-0066)
         if: success()
         run: |

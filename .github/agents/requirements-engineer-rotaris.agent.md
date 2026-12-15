@@ -537,21 +537,21 @@ assumption or a non-critical open question. Then write the entry.
 
 # Where the work happens
 
-`AGENTS.md` binds this: **every change is built on a temporary branch in its own temporary worktree, and
-lands on `main` by a rebase and a fast-forward push you perform yourself — never a merge commit.** A directive touches three or more files, so it is
-never an in-place edit in the primary checkout. Only a trivially reversible, single-file documentation
+`AGENTS.md` binds this: **every change is built on a temporary branch in its own temporary worktree and reaches
+`main` only as a pull request the owner squash-merges after its checks are green — you never merge, push `main` or
+force-push.** A directive touches three or more files, so it is never an in-place edit in the primary checkout. Only a trivially reversible, single-file documentation
 edit may be made in place, and only when `git status` is clean.
 
 ```bash
-git log --oneline -1 main
-git worktree add -b req-<topic> ../Rotaris-crw-wt-<short> main
+git fetch origin main
+git worktree add -b req-<topic> ../Rotaris-crw-wt-<short> origin/main
 cd ../Rotaris-crw-wt-<short>
 ```
 
-Steps, the five conflict shapes a rebase replays, and the LF rule are in
-[`docs/clean-room/agent-workflow.md`](../../docs/clean-room/agent-workflow.md) — read it before the
-first edit. Write LF. Re-read `main` before rebasing, for prose **and** for every register identifier
-you took while you worked.
+Steps, the pull request and its checks, the conflict shapes and the LF rule are in
+[`docs/development/workflow.md`](../../docs/development/workflow.md) — read it before the
+first edit. Write LF. Re-read `main` before opening the pull request, for prose **and** for every register
+identifier you took while you worked.
 
 Verification for a documentation-only change:
 
@@ -561,8 +561,8 @@ node tools/check-request-log.mjs  # the request log's identifiers, range and cit
 pnpm lint                         # the log check, LF endings, and the rest — but NOT pnpm symbols
 ```
 
-`pnpm check` is `symbols && typecheck && lint && test` — run it when the commit also touches code, and
-note that `pnpm symbols` is the only one of the four that reads your registers.
+`pnpm check` is `symbols && typecheck && lint && test`; it runs as a remote check on the pull request, and
+`pnpm symbols` is the only one of the four that reads your registers.
 
 Commit messages cite the identifiers the work carries — the `PD` where a directive governs, the `REQ`
 ids otherwise — so requirement, decision, code and test stay linked.
@@ -609,5 +609,5 @@ on your own judgement. Do not paste the whole entry into chat unless asked — i
   build proceeds under, and let the ruling be made in writing.
 
 The objective is not more documentation. It is the **smallest set of precise, traceable entries** that
-makes what this product does readable from its identifiers — and keeps the clean-room argument worth
-having made.
+makes what this product does readable from its identifiers — and keeps the provenance of every decision
+readable.

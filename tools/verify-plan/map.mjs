@@ -147,6 +147,14 @@ export const AREAS = Object.freeze({
 export const NEVER_AUTOMATIC = Object.freeze(['live-run', 'slice-proof']);
 
 /**
+ * The proof a change to the planner, the proof runner, the proof registry or CI's workflow takes as its end-to-end
+ * smoke (2026-12-15): a real proof planned, built, launched and read by the very path that changed, on the pull
+ * request's runner. git-proof runs on every host with nothing beyond the harness, and the planner gap it was missing
+ * (`packages/ui/src/git-flow`) is what made the path's own regression visible.
+ */
+export const SMOKE_PROOF = 'git-proof';
+
+/**
  * Longest `paths` match wins. `review` means the path is classified and still
  * needs a person (or agent) to name the proofs — it is not unknown, and it is
  * not a licence to skip.
@@ -323,7 +331,8 @@ export const RULES = Object.freeze([
   { paths: ['packages/ui/src/DelegationCards', 'packages/ui/src/AgentTree', 'packages/ui/src/AgentTable',
     'packages/ui/src/Inspector', 'packages/ui/src/PersonaWindow', 'packages/ui/src/TimeoutLine',
     'packages/ui/src/agents', 'packages/ui/src/agent-', 'packages/ui/src/cancel-'], areas: ['mission'] },
-  { paths: ['packages/ui/src/GitView', 'packages/ui/src/WorktreeDialog'], areas: ['git'] },
+  // `git-flow` is a stem (git-flow.ts, git-flow.test.ts, git-flow/…), never a glob: `git-flowish.ts` stays review.
+  { paths: ['packages/ui/src/GitView', 'packages/ui/src/WorktreeDialog', 'packages/ui/src/git-flow'], areas: ['git'] },
   { paths: ['packages/ui/src/StatusStripItem'], areas: ['git', 'themeLayout'] },
   { paths: ['packages/ui/src/terminal/'], areas: ['terminal'] },
   { paths: ['packages/ui/src/theme', 'packages/ui/src/fonts.css', 'packages/ui/src/shell.css', 'packages/ui/src/motion'],
@@ -381,7 +390,9 @@ export const RULES = Object.freeze([
 
   // --- tools / docs / repo meta ---
   { paths: ['tools/symbol-artifact/', 'tools/check-directive-register', 'tools/record-parts.mjs'], areas: ['record'] },
-  { paths: ['tools/verify-plan/'], areas: ['known'] },
+  { paths: ['tools/verify-plan/', 'tools/proof-run/', 'tools/proof-registry/', '.github/workflows/ci.yml'], areas: ['known'],
+    proofs: [SMOKE_PROOF],
+    notes: ['the planner, the proof runner, the registry or CI\'s workflow changed: git-proof runs as their end-to-end smoke'] },
   { paths: ['tools/'], areas: ['known'] },
   { paths: ['docs/spec/', 'docs/product/directives.md', 'docs/product/directives/'], areas: ['record'] },
   { paths: ['docs/design/'], areas: ['themeLayout'] },
@@ -395,6 +406,6 @@ export const RULES = Object.freeze([
     views: ['docs/architecture/views/01-component-view.md'],
     review: 'workspace scripts or pins — name the proofs a new script belongs to' },
   { paths: ['.agents/', '.claude/', '.github/'], areas: ['known'] },
-  { paths: ['AGENTS.md', 'CONTEXT-MAP.md', 'pnpm-lock.yaml',
+  { paths: ['AGENTS.md', 'CONTEXT-MAP.md', 'README.md', 'SECURITY.md', 'pnpm-lock.yaml',
     '.gitattributes', '.gitignore', 'tsconfig', 'vitest.config.ts'], areas: ['known'] },
 ]);

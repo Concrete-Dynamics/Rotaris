@@ -19,18 +19,20 @@ collected by `vitest.config.ts` — `*.test.ts` only, so a `.tsx` suffix collect
   its `seed` and `path`; a shape a property holds out is named by a predicate citing the note that records it.
 - **A few suites go red only under full-suite parallelism** — those driving a real PTY or child process. Re-run the file
   alone before believing a red from `pnpm test`.
-- **Coverage is measured outside the gate, by CI's gate job after `pnpm check` (since 2026-11-03, hardening G2), and
+- **Coverage is measured outside the gate, by CI's gate job (`pnpm test:coverage`, since 2026-11-03, hardening G2), and
   its floor only rises** —
   `pnpm test:coverage` fails below the four figures in `vitest.config.ts`, and a whole-suite run that measures more
   rewrites them, a rewrite committed with its change.
-- **`pnpm check` is the gate**, green before a commit. Never report green from a piped command (`cmd | tail` reports
-  tail's status, and that has produced a false green here): redirect to a file and read the status.
+- **`pnpm check` is the gate.** On a pull request's merge ref CI runs its static stages and the tests once, with
+  coverage, and the planned proofs in a job of their own; the merge waits for both (`docs/development/workflow.md`).
+  Never report green from a piped command (`cmd | tail` reports tail's status, and that has produced a false green
+  here): redirect to a file and read the status.
 - **A proof script is evidence, not a test of the harness.** It launches the *built* app against a scratch profile; a red
   is a product defect until the harness is shown wrong. Run every suite a change touches: a moved seam breaks a neighbour.
-- **A first execution reports back into the record that decided it**, in place, even when it found nothing, and appends
-  a row to `docs/architecture/first-executions.md`.
+- **Run evidence is the runner's own output** (`pnpm proofs:run`, `pnpm evidence`), never copied into the record by hand;
+  a falsified ADR reason or condition result is corrected in its own record, the old reason kept beside it.
 - `pnpm live-run` spends the owner's money. It is never automatic; an agent asks first.
-- **A landing that cites a requirement for the first time lowers the baseline** in the same commit:
+- **A change that cites a requirement for the first time lowers the baseline** in the same pull request:
   `pnpm req-coverage --write-baseline` rewrites `tools/requirement-coverage/baseline.json`, which `pnpm lint` holds.
 
 The index of which proof covers what is `docs/proofs/README.md`, rendered from `tools/proof-registry/registry.mjs`

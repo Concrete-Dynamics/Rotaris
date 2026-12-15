@@ -92,8 +92,8 @@ check`, `pnpm build`, the wrapped stage scripts, the proof harness libraries and
 themselves; open `dev-time.mjs` and `cli.mjs`; tests in `dev-time.test.ts`), `tools/worktree/` (since 2026-10-19 the
 wrappers behind `pnpm worktree:new` and
 `pnpm worktree:land` — a branch in a worktree beside the checkout with its dependencies, electron's `dist/` and a
-preflight; and the landing sequence: rebase onto `origin/main`, the gate and the affected proof suites on the
-rebased head in a landing worktree of its own, a fast-forward push, cleanup — and the report behind
+preflight; and the local validation that hands a branch over for a pull request, pushing and merging nothing and
+running no proof suite (`docs/development/workflow.md`) — and the report behind
 `pnpm worktree:overlaps`: every branch worktree's files against its fork from `origin/main`, the files two
 branches share, and where `origin/main` moved too; open `new.mjs`, `land.mjs` and `overlaps.mjs`, tests
 in `new.test.ts`, `land.test.ts` and `overlaps.test.ts`), `tools/archive/` (since 2026-11-01 the migration behind

@@ -28,9 +28,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AREAS, NEVER_AUTOMATIC, RULES } from './map.mjs';
+import { AREAS, NEVER_AUTOMATIC, RULES, SMOKE_PROOF } from './map.mjs';
 import { branchReport, buildReport, readDrift, readTree } from '../requirement-coverage/coverage.mjs';
-export { AREAS, NEVER_AUTOMATIC, RULES };
+export { AREAS, NEVER_AUTOMATIC, RULES, SMOKE_PROOF };
 
 const USAGE = `pnpm verify:plan [flags]
   (none)              working tree + index + untracked against merge-base with main
@@ -541,7 +541,9 @@ function defaultGit(root) {
   /** @param {string[]} args */
   return (args) => {
     try {
-      return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim();
+      const out = execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+      // A NUL-separated list is read as given: trimming it would cut a name's own leading space.
+      return args.includes('-z') ? out : out.trim();
     } catch (err) {
       const e = /** @type {Error & { stderr?: string }} */ (err);
       const detail = typeof e.stderr === 'string' && e.stderr.trim() ? e.stderr.trim() : e.message;
@@ -566,14 +568,18 @@ export function collectGitPaths(root, requested = 'main', opts = {}) {
   }
   /** @type {Set<string>} */
   const names = new Set();
+  // Every change git reports, unfiltered: a type change (a file become a symlink, `T`) and an unmerged path (`U`) are
+  // changes too, which a `--diff-filter` once left out. `--no-renames`: a rename is its deletion and its addition, so
+  // the path it left is planned as well as the one it took. `-z`: names arrive whole and unquoted, a space, a line break
+  // or a non-ASCII letter in one included.
   for (const args of [
-    ['diff', '--name-only', '--diff-filter=ACMRD', mergeBase],
-    ['diff', '--name-only', '--diff-filter=ACMRD'],
-    ['diff', '--name-only', '--cached', '--diff-filter=ACMRD'],
-    ['ls-files', '--others', '--exclude-standard'],
+    ['diff', '--name-only', '--no-renames', '-z', mergeBase],
+    ['diff', '--name-only', '--no-renames', '-z'],
+    ['diff', '--name-only', '--no-renames', '-z', '--cached'],
+    ['ls-files', '--others', '--exclude-standard', '-z'],
   ]) {
-    for (const line of git(args).split('\n')) {
-      if (line) names.add(normalizePath(line));
+    for (const name of git(args).split('\0')) {
+      if (name) names.add(normalizePath(name));
     }
   }
   return { base: mergeBase, compare, files: [...names].sort() };

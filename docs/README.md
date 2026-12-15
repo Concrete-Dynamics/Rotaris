@@ -8,7 +8,8 @@ code is [`module-map.md`](module-map.md)'s question, not this file's.
 | [`product/`](product/) | The owner's requests and the directives that govern over the specification | [`product/README.md`](product/README.md) |
 | [`spec/`](spec/) | The approved behavioural requirements, one file per domain, and their resolutions | [`spec/README.md`](spec/README.md) |
 | [`architecture/`](architecture/) | ADRs, views, open questions, the build's own record | [`architecture/README.md`](architecture/README.md) |
-| `clean-room/` | Process, the gates, the provenance record | — |
+| [`development/`](development/) | The development workflow: worktree, pull request, remote checks, the handoff | [`development/workflow.md`](development/workflow.md) |
+| `clean-room/` | History: the clean-room process ended on 2026-12-15; only the old workflow address remains, pointing at `development/` | — |
 | [`design/`](design/) | The adopted design language, and the surface briefs under `briefs/` | [`design/README.md`](design/README.md) |
 | [`defects/`](defects/) | Defect notes, open and fixed | [`defects/README.md`](defects/README.md) |
 | [`proofs/`](proofs/) | One record per built-app proof | [`proofs/README.md`](proofs/README.md) |
@@ -84,8 +85,9 @@ listed file back within the budget fails until its line is removed.
 
 **Not split, and why** — each listed in `tools/doc-budget-baseline.json`:
 
-- `AGENTS.md` (724 lines, 83 KiB): a governance document, and the place agents look first; moving its live-run chapter
-  out is a restructuring for its owner to approve, not a verbatim split.
+- `AGENTS.md` (724 lines, 83 KiB at the split): a governance document, and the place agents look first; moving its
+  live-run chapter out was a restructuring for its owner to approve, not a verbatim split. *(Since 2026-12-15 it is a
+  page under 8 KiB, held there by `tools/agent-config.test.ts`; its steps are `development/workflow.md`.)*
 - `product/requests.md`: the request log is one table that `tools/check-request-log.mjs` reads and every change
   appends to; splitting it is a change to that gate and to every lane's habit, worth its own request.
 - `spec/17-terminal-ui.md` and `spec/18-cli-headless.md`: the retired domains. They stay single files so that their

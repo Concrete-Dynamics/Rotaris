@@ -11,16 +11,16 @@ AGENTS.md's rule is to **run the whole suite a part touches**, not the one scrip
 ```
 pnpm verify:plan
 pnpm verify:plan --files packages/engine/src/run/run.ts
-pnpm verify:plan --base=main --json
+pnpm verify:plan --base=origin/main --strict --json
 ```
 
 Default input is the working tree, index and untracked files against the merge-base with `main` (`origin/main` if `main` is missing). Git failures are errors, not an empty plan. Flags after `--files` stay flags.
 
 ## What to do with the output
 
-1. **Gate** — `pnpm check` before each commit. The narrow tests are the fastest loop while editing; they do not replace the gate.
-2. **Proofs** — run every listed `pnpm <area>-proof` after `pnpm build`. The planner already expanded to the complete suite. Do not drop a neighbour because the file's name matched a different script.
-3. **Architecture** — read the named views before changing code; update them in the same commit when the change adds, removes or moves what they describe (`docs/architecture/views/README.md`).
+1. **Gate** — `pnpm check` runs as a remote check on the pull request's merge ref. Locally, run the narrow tests beside what changed (`pnpm vitest run <paths>`); they are the fastest loop and do not replace the gate.
+2. **Proofs** — every listed suite is owed as a remote check on the pull request's merge ref; a suite with no remote result is missing evidence and blocks the merge. The planner already expanded to the complete suite: do not drop a neighbour because the file's name matched a different script. A suite the remote checks cannot run (a platform, a host, a metered endpoint) is an explicit item in the pull request, judged by a person (`docs/development/workflow.md`). A local `pnpm proofs:run <id>` is diagnosis, not that evidence.
+3. **Architecture** — read the named views before changing code; update them in the same pull request when the change adds, removes or moves what they describe (`docs/architecture/views/README.md`).
 4. **Review required** — stop guessing. An unmapped path, or a shared seam (contracts, run-host dispatch, design-system), is not "no proofs". Name the suites in writing before skipping any. `--strict` exits 2 when this section is present.
 5. **Notes** — `live-run` and `slice-proof` are never automatic. Do not add them because a path looked related.
 6. **Requirements this diff cites** — the identifiers the touched files newly cite and drop against the merge-base (`pnpm req-coverage --since`), and with `--drift` the drifted among all they cite: each new citation is a claim the diff's tests or proofs must carry, and a dropped live requirement marked "now cited nowhere" fails `pnpm lint`'s ratchet (`pnpm req-coverage --check`).

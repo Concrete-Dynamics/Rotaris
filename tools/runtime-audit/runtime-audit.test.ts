@@ -7,7 +7,7 @@
  * - the pin itself: `apps/desktop/package.json` and the lockfile hold one exact Electron, at or above the version that
  *   fixed every advisory the readings in `docs/architecture/dependency-alerts/` record against it (44.3.0 sat inside
  *   GHSA-jr5w-w6x2-84p9, high, `<44.9.1`, with the gate green, 2026-11-01);
- * - `ci.yml`'s gate runs it, blocking, after the install and before `pnpm check`.
+ * - `ci.yml`'s gate runs it, blocking, after the install and before `pnpm check`'s static stages.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -152,11 +152,11 @@ describe('ci.yml: the shipped runtime\'s audit', () => {
     expect(scripts['deps:audit:runtime']).toBe('pnpm audit --json | node tools/runtime-audit/cli.mjs');
   });
 
-  it('runs it in the gate job, blocking, after the install and before pnpm check', () => {
+  it('runs it in the gate job, blocking, after the install and before the gate\'s static stages', () => {
     const runs = (ci.jobs['gate']?.steps ?? []).map((s) => ({ run: s.run?.trim(), soft: s['continue-on-error'] === true }));
     const install = runs.findIndex((s) => s.run === 'pnpm install --frozen-lockfile');
     const audit = runs.findIndex((s) => s.run === 'pnpm deps:audit:runtime');
-    const check = runs.findIndex((s) => s.run === 'pnpm check');
+    const check = runs.findIndex((s) => s.run === 'pnpm dev-time gate --stage=symbols --stage=typecheck --stage=lint');
     expect(install).toBeGreaterThanOrEqual(0);
     expect(audit).toBeGreaterThan(install);
     expect(check).toBeGreaterThan(audit);

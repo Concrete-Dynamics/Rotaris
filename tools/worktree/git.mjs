@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { REDIRECTING } from '../build-id/build-id.mjs';
-import { run } from './exec.mjs';
+import { oneLine, run } from './exec.mjs';
 
 /** The environment without the variables an enclosing git process sets. @returns {NodeJS.ProcessEnv} */
 export function cleanEnv() {
@@ -110,6 +110,83 @@ export function isAncestor(cwd, ancestor, descendant) {
 export function revParse(cwd, ref) {
   const r = git(['rev-parse', '--verify', ref], { cwd });
   return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
+}
+
+/** A configuration value as written — never `insteadOf`-rewritten — or null when unset. @param {string} cwd @param {string} key */
+export function configValue(cwd, key) {
+  const r = git(['config', '--get', key], { cwd });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+
+/**
+ * The branch a local branch is configured to track (`origin/main`), or null when it tracks none. Read from the
+ * configuration, not `@{upstream}`, which does not resolve while the remote-tracking ref is missing.
+ * @param {string} cwd @param {string} branch
+ */
+export function upstreamOf(cwd, branch) {
+  const remote = configValue(cwd, `branch.${branch}.remote`);
+  const merge = configValue(cwd, `branch.${branch}.merge`);
+  if (remote === null || merge === null) return null;
+  return `${remote}/${merge.replace(/^refs\/heads\//, '')}`;
+}
+
+/**
+ * One ref as `origin` holds it now — a read of the remote that writes nothing here. `ok: false` when origin did not
+ * answer; `sha: null` when it answered without the ref.
+ * @param {string} cwd @param {string} ref a full ref name
+ * @returns {{ ok: boolean, sha: string | null }}
+ */
+export function lsRemote(cwd, ref) {
+  const r = git(['ls-remote', '--refs', 'origin', ref], { cwd });
+  if (r.status !== 0) return { ok: false, sha: null };
+  const line = r.stdout.split('\n').find((entry) => entry.endsWith(`\t${ref}`));
+  return { ok: true, sha: line === undefined ? null : line.slice(0, line.indexOf('\t')) };
+}
+
+/** @param {string} cwd @param {string} sha */
+export function hasCommit(cwd, sha) {
+  return git(['cat-file', '-e', `${sha}^{commit}`], { cwd }).status === 0;
+}
+
+/** A commit's parents in order, or null when the commit is not here. @param {string} cwd @param {string} rev */
+export function commitParents(cwd, rev) {
+  const r = git(['rev-list', '--parents', '-n', '1', rev, '--'], { cwd });
+  if (r.status !== 0 || r.stdout.trim() === '') return null;
+  return r.stdout.trim().split(/\s+/).slice(1);
+}
+
+/** @param {string} cwd @param {string} rev */
+export function treeOf(cwd, rev) {
+  return revParse(cwd, `${rev}^{tree}`);
+}
+
+/**
+ * The files two commits differ in, a rename or a copy named by both of its paths (`--no-renames`): a planner that saw
+ * only the new path would lose what the old one asked for.
+ * @param {string} cwd @param {string} from @param {string} to
+ */
+export function changedPaths(cwd, from, to) {
+  const r = git(['diff', '--name-only', '--no-renames', '-z', from, to, '--'], { cwd });
+  if (r.status !== 0) throw new Error(`git diff ${from.slice(0, 7)} ${to.slice(0, 7)} failed: ${r.stderr.trim()}`);
+  return [...new Set(r.stdout.split('\0').filter((path) => path !== ''))].sort();
+}
+
+/**
+ * The merge of two commits computed in the object store alone (`git merge-tree --write-tree`, git 2.38+): no
+ * worktree, no index, no checkout, no hook and no ref, so nothing either side holds runs or lands anywhere. Its
+ * tree is the tree a squash of `theirs` onto `ours` would commit.
+ * @param {string} cwd @param {string} ours @param {string} theirs
+ * @returns {{ status: 'clean' | 'conflict' | 'error', tree: string | null, conflicts: string[], error: string | null }}
+ */
+export function mergeTree(cwd, ours, theirs) {
+  const r = git(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', ours, theirs], { cwd });
+  const [tree = '', ...rest] = r.stdout.split('\0');
+  // Exit 1 is a conflict only with a tree written: an object it cannot merge exits 1 too, and writes none.
+  if ((r.status !== 0 && r.status !== 1) || !/^[0-9a-f]{40,64}$/.test(tree.trim())) {
+    return { status: 'error', tree: null, conflicts: [], error: oneLine(r.stderr) };
+  }
+  const conflicts = [...new Set(rest.filter((path) => path !== ''))].sort();
+  return { status: r.status === 0 ? 'clean' : 'conflict', tree: tree.trim(), conflicts, error: null };
 }
 
 /** A branch name as a directory component: every run of anything else becomes `-`. @param {string} name */

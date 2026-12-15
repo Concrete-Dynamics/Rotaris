@@ -28,8 +28,9 @@ Dependabot open version-update pull requests weekly: for npm in three groups (`e
 electron-builder and electron-vite together; `dev-tooling`; `production`), at most five open, each proposing only a
 version at least seven days old (its `cooldown`, matching `minimumReleaseAge` above, so `pnpm install` resolves it); and
 for the SHA-pinned actions in `.github/workflows/`, whose pin and version comment it moves together. Such a pull request
-is a branch, landed by the repository's workflow (rebase, gate green on the rebased head, fast-forward;
-[`agent-workflow.md`](../../clean-room/agent-workflow.md)), never by GitHub's merge button. It does not replace a triage
+is a pull request like any other: its remote checks run on the merge ref, and the owner squash-merges it once they are
+green ([`workflow.md`](../../development/workflow.md); until 2026-12-15 it was landed by a rebase and a direct push,
+never by GitHub's merge button). It does not replace a triage
 pass: an alert is still read here, to its resolved copy and its reach, and a version update that closes one is recorded
 by the next pass as the alert's disposition. `tools/dependabot.test.ts` holds the file's ecosystems, cooldown and groups.
 

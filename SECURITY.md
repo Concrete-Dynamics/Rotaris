@@ -43,12 +43,14 @@ There is **no bug bounty**: reports are welcome, and acknowledged in the advisor
   is still welcome, but is not news.
 - [`docs/architecture/dependency-alerts/`](docs/architecture/dependency-alerts/) holds the readings of the dependency
   advisories that have been triaged: what each one reaches in the shipped product, and why it was patched or excepted.
-- Continuous integration audits the production dependencies on every push and runs CodeQL's static analysis; each
-  release build writes a CycloneDX Software Bill of Materials of the production dependency tree.
+- Continuous integration audits the production dependencies on every pull request and every push to `main` and runs
+  CodeQL's static analysis; each release build writes a CycloneDX Software Bill of Materials of the production
+  dependency tree.
 
 ## A note on what a report may contain
 
-This repository is a clean-room reimplementation: everything in it must be traceable to its own specifications and
-public documentation (`AGENTS.md`). A report must therefore **not quote, attach or link source code, analysis or
-transcripts of the earlier implementation it replaces**, nor of any repository `AGENTS.md` lists as off-limits. Describe
-what this product does, observed from the outside or read from this repository, and that is all a report needs.
+This repository began as a clean-room reimplementation, and the protection of the implementation it replaces did not
+end when that process did: everything in it must stay traceable to its own specifications and public documentation
+(`AGENTS.md`). A report must therefore **not quote, attach or link source code, analysis or transcripts of the earlier
+implementation it replaces**, nor of any repository `AGENTS.md` lists as off-limits. Describe what this product does,
+observed from the outside or read from this repository, and that is all a report needs.

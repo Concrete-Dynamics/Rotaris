@@ -1,5 +1,8 @@
 # Reconciliation log — what each change did to the views
 
+*Since 2026-12-15 this log is history: no change writes an entry here or moves a date ([README](README.md#history);
+[the workflow](../../development/workflow.md#1-what-a-change-needs)). The instructions below say how it was kept.*
+
 The views themselves say what is true now. This file is the chain of *what changed when*, moved out of
 `README.md` on 2026-09-16 so that consulting a view before a change costs a page rather than a chapter.
 

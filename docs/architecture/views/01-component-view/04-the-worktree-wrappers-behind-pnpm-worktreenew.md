@@ -20,9 +20,15 @@ at HEAD, mergeable), `refs/pull/<n>/merge` fetched into no ref (parents exactly 
 `git merge-tree B HEAD`, computed in the object store without a checkout, equal to its tree T), the strict plan over
 B..merge, and the checks on HEAD: the run of `.github/workflows/ci.yml` — by its file, not its name — naming this
 pull request alone, begun after `main` reached B, with `gate (pnpm check)` and `proofs (affected suites,
-linux-x86_64)` each exactly once and green (a `package (…)` job skipped at most), and every other check settled. GitHub's
-records never name the test merge a run checked out, so the comparison of B, H, M and T with the run's own "The commit
-under test" (`tools/proof-run/ci.mjs identity`) is named in the handoff as the merging person's binding check.
+linux-x86_64)` each exactly once and green. Only `package (windows-x64, development)` and
+`package (linux-x86_64, development)` may be skipped in that run. On HEAD a skipped check must come from GitHub
+Actions and match one of those names or the exact proofs check id of a manual dispatch of that workflow on this
+branch at H. A neutral check blocks. When the plan names `linux-acceptance-proof`, H must contain B and have tree T,
+and the latest such dispatch, its Linux package job and its AppImage acceptance step must all be green. A person
+judges the report; `worktree:land` never dispatches ([workflow §4](../../../development/workflow.md#4-pull-request-and-remote-checks)).
+
+GitHub's records never name the test merge a run checked out. Before merging, the owner must compare B, H, M and T
+from the handoff with "The commit under test" (`tools/proof-run/ci.mjs identity`) in both required jobs.
 `overlaps.mjs` (`pnpm worktree:overlaps`) is the report beside them: every registered worktree's branch read
 against its fork from `origin/main` — the files it touches (committed, staged, unstaged and untracked), the
 files `origin/main` moved since the fork, and the files two or more branches both touch — and `land` prints

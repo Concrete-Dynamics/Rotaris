@@ -240,9 +240,10 @@ to change form for a machine.
   back-pointer in `docs/spec/` to the register's dispositions, and the tests beside the code a change touched do not reach it
   (fin44's builder that minted `PD-SHELL-010` ran only those, and its reviewer found the gap; noted by fin45).
   `pnpm check` runs it with every other test.
-- **First execution still reports back.** A directive is a mechanism decided on paper like any other.
-  The first time one is built, `AGENTS.md`'s standing policy applies: report back into this record,
-  in place, including when it found nothing, and append a row to
+- **Record findings, not routine reports.** Since 2026-12-15, tests and proofs suffice when implementing a
+  directive for the first time reveals no defect ([workflow §1](../development/workflow.md#1-what-a-change-needs)).
+  If implementation disproves a directive's rationale, record the finding here alongside the original reason.
+  If it disproves a requirement, follow the table above, including the row in
   [`../architecture/first-executions.md`](../architecture/first-executions.md).
 
 ## First execution, 2026-09-12 — the check refused a directive that displaces nothing

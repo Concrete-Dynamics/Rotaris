@@ -1,5 +1,9 @@
 # First executions
 
+*Since 2026-12-15 the instructions below are historical. A routine run or one that found nothing needs no row
+([workflow §1](../development/workflow.md#1-what-a-change-needs)). When building or measuring disproves a requirement,
+add a row as [the product rules](../product/README.md#what-is-a-directive-and-what-is-not) specify.*
+
 **What this register is for.** `AGENTS.md` carries a standing policy (in `CLAUDE.md` until 2026-10-26): *a mechanism's first execution reports
 back into the record that decided it, in place, including when it found nothing.* The policy is justified by a
 ratio — how many mechanisms have been executed for the first time, and how many of those held a defect no reading

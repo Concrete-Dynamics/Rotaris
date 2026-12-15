@@ -12,10 +12,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { artifactName } from '../../../../tools/release-naming/src/index.js';
 import * as check from './appimage-launcher.mjs';
 
@@ -312,6 +312,51 @@ describe.skipIf(!has('mksquashfs'))('verifyAppImageLauncher over real squashfs i
     expect(verify(link).problems.join()).toMatch(/not a regular file \(a symbolic link/);
     expect(verify(join(scratch(), 'absent.AppImage')).problems.join()).toMatch(/not a regular file the check can read/);
     expect(check.verifyAppImageLauncher(file).problems.join()).toMatch(/approved static runtime/);
+  });
+});
+
+describe('verifyAppImageLauncher reads the image through one descriptor it opened (CodeQL file race; RQ-20261215-F05A3Q)', () => {
+  const POSIX = process.platform !== 'win32';
+  const openFds = () => (process.platform === 'linux' ? readdirSync('/proc/self/fd').length : 0);
+  const prefix = Buffer.alloc(4096, 0x52);
+  const RUNTIME = { bytes: prefix.length, sha256: sha256(prefix) };
+
+  it('names the bytes of a regular file and leaves no descriptor open, refused or not', () => {
+    const file = join(scratch(), 'image.AppImage');
+    writeFileSync(file, Buffer.concat([prefix, Buffer.from('not a squashfs')]));
+    const before = openFds();
+    const verdict = check.verifyAppImageLauncher(file, { runtime: RUNTIME });
+    expect(verdict).toMatchObject({ ok: false, sha256: sha256(readFileSync(file)), bytes: prefix.length + 14 });
+    expect(check.verifyAppImageLauncher(join(scratch(), 'absent.AppImage')).ok).toBe(false);
+    expect(openFds()).toBe(before);
+  });
+  it('refuses a directory, reading nothing', () => {
+    const verdict = check.verifyAppImageLauncher(scratch(), { runtime: RUNTIME });
+    expect(verdict).toMatchObject({ ok: false, sha256: null });
+    expect(verdict.problems.join()).toMatch(/not a regular file/);
+  });
+  it.skipIf(!POSIX)('refuses a symbolic link to a regular image, and a dangling one, never following it', () => {
+    const d = scratch();
+    const target = join(d, 'image.AppImage');
+    writeFileSync(target, Buffer.concat([prefix, Buffer.from('hsqs')]));
+    symlinkSync(target, join(d, 'link.AppImage'));
+    symlinkSync(join(d, 'missing.AppImage'), join(d, 'dangling.AppImage'));
+    for (const name of ['link.AppImage', 'dangling.AppImage']) {
+      const verdict = check.verifyAppImageLauncher(join(d, name), { runtime: RUNTIME });
+      expect(verdict, name).toMatchObject({ ok: false, sha256: null });
+      expect(verdict.problems.join(), name).toMatch(/not a regular file \(a symbolic link/);
+    }
+  });
+  it.skipIf(!POSIX || !has('mkfifo'))('refuses a FIFO without waiting for a writer (in a bounded child)', () => {
+    const fifo = join(scratch(), 'image.AppImage');
+    expect(spawnSync('mkfifo', [fifo]).status).toBe(0);
+    const modulePath = join(LIB, 'appimage-launcher.mjs');
+    const script = `import(${JSON.stringify(pathToFileURL(modulePath).href)}).then((m) => console.log(JSON.stringify(m.verifyAppImageLauncher(${JSON.stringify(fifo)}))))`;
+    const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 10_000 });
+    expect(child.signal, 'the check waited on the FIFO until it was killed').toBeNull();
+    const verdict = JSON.parse(child.stdout) as check.Verdict;
+    expect(verdict).toMatchObject({ ok: false, sha256: null });
+    expect(verdict.problems.join()).toMatch(/not a regular file/);
   });
 });
 

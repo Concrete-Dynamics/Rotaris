@@ -8,7 +8,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -373,5 +374,59 @@ describe('Linux hook wiring — REQ-STARTUP-024/025', () => {
     const win = 'C:\\artifact\\resources\\app.asar.unpacked\\node_modules';
     const winFile = `${win}\\node-pty\\build\\Release\\pty.node`;
     expect(() => linux.checkRule4(probe(`\\\\?\\${winFile.toUpperCase()}`), bindings(winFile), win, { platform: 'win32', electronVersion: '44' })).not.toThrow();
+  });
+});
+
+describe('updateReport — the package report read and written through one descriptor (CodeQL file race; RQ-20261215-F05A3Q)', () => {
+  const report = appRequire('./scripts/build-hooks.cjs') as { updateReport: (file: string, mutate: (r: Record<string, unknown>) => void) => boolean };
+  const made: string[] = [];
+  afterEach(() => { for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true }); });
+  const dir = () => { const d = mkdtempSync(join(tmpdir(), 'rotaris-report-test-')); made.push(d); return d; };
+  const POSIX = process.platform !== 'win32';
+  const openFds = () => (process.platform === 'linux' ? readdirSync('/proc/self/fd').length : 0);
+
+  it('skips an absent report, its directory absent too, and creates nothing', () => {
+    const d = dir();
+    expect(report.updateReport(join(d, 'load-proof.afterpack.json'), () => { throw new Error('never called'); })).toBe(false);
+    expect(report.updateReport(join(d, 'release', 'load-proof.afterpack.json'), () => { throw new Error('never called'); })).toBe(false);
+    expect(readdirSync(d)).toEqual([]);
+  });
+  it('updates a regular report in place, keeps its other fields, leaves no stale tail and no open descriptor', () => {
+    const file = join(dir(), 'load-proof.afterpack.json');
+    writeFileSync(file, JSON.stringify({ naming: { declared: '0.1.0' }, padding: 'x'.repeat(4096) }, null, 2));
+    const before = openFds();
+    expect(report.updateReport(file, (r) => { delete r['padding']; r['launcher'] = { sha256: 'a'.repeat(64) }; })).toBe(true);
+    expect(openFds()).toBe(before);
+    expect(readFileSync(file, 'utf8')).toBe(JSON.stringify({ naming: { declared: '0.1.0' }, launcher: { sha256: 'a'.repeat(64) } }, null, 2));
+  });
+  it('refuses a report that is not JSON and leaves it as it was', () => {
+    const file = join(dir(), 'load-proof.afterpack.json');
+    writeFileSync(file, '{ not json');
+    expect(() => report.updateReport(file, () => {})).toThrow(/is not JSON/);
+    expect(readFileSync(file, 'utf8')).toBe('{ not json');
+  });
+  it('refuses a directory where the report should be', () => {
+    const file = join(dir(), 'load-proof.afterpack.json');
+    mkdirSync(file);
+    expect(() => report.updateReport(file, () => {})).toThrow(/cannot be opened|not a regular file/);
+  });
+  it.skipIf(!POSIX)('refuses a symbolic link in place of the report, a dangling one too, and leaves its target untouched', () => {
+    const d = dir();
+    const target = join(d, 'elsewhere.json');
+    writeFileSync(target, '{"kept":true}');
+    symlinkSync(target, join(d, 'load-proof.afterpack.json'));
+    expect(() => report.updateReport(join(d, 'load-proof.afterpack.json'), (r) => { r['launcher'] = 1; })).toThrow(/cannot be opened/);
+    expect(readFileSync(target, 'utf8')).toBe('{"kept":true}');
+    symlinkSync(join(d, 'missing.json'), join(d, 'dangling.json'));
+    expect(() => report.updateReport(join(d, 'dangling.json'), () => {})).toThrow(/cannot be opened/);
+    expect(existsSync(join(d, 'missing.json'))).toBe(false);
+  });
+  it.skipIf(!POSIX || spawnSync('sh', ['-c', 'command -v mkfifo']).status !== 0)('refuses a FIFO without waiting for a writer (in a bounded child)', () => {
+    const fifo = join(dir(), 'load-proof.afterpack.json');
+    expect(spawnSync('mkfifo', [fifo]).status).toBe(0);
+    const hooksPath = join(APP, 'scripts', 'build-hooks.cjs');
+    const child = spawnSync(process.execPath, ['-e', `try { require(${JSON.stringify(hooksPath)}).updateReport(${JSON.stringify(fifo)}, () => {}); console.log('UPDATED'); } catch (e) { console.log('REFUSED ' + e.message); }`], { encoding: 'utf8', timeout: 10_000 });
+    expect(child.signal, 'the update waited on the FIFO until it was killed').toBeNull();
+    expect(child.stdout).toMatch(/^REFUSED .*not a regular file/);
   });
 });

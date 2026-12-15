@@ -31,7 +31,7 @@
  * Under either the build MUST fail, at the named rule. That failing is the whole of what IC-6 asks.
  */
 const { createHash } = require('node:crypto');
-const { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } = require('node:fs');
+const { chmodSync, closeSync, constants: fsConstants, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
@@ -286,10 +286,38 @@ async function artifactBuildCompleted(ctx) {
   console.log(`[ic6] naming: produced ${path.basename(ctx.file)}, the declared version's name`);
   if (!/\.AppImage$/.test(ctx.file)) return;
   const verdict = await checkLauncher(ctx.file);
-  if (existsSync(REPORT)) {
-    const report = JSON.parse(readFileSync(REPORT, 'utf8'));
+  updateReport(REPORT, (report) => {
     report.launcher = { file: path.basename(ctx.file), sha256: verdict.sha256, appRun: verdict.appRunSha256, desktopEntry: verdict.desktopSha256, compressor: verdict.compressor };
-    writeFileSync(REPORT, JSON.stringify(report, null, 2));
+  });
+}
+
+/** The package report's open: read and write, never through a final symbolic link, never waiting on a FIFO (a flag the platform lacks, Windows's two, is 0). */
+const REPORT_OPEN = fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0);
+
+/**
+ * The package report `file` read, changed by `mutate` and written back through ONE descriptor, so the file whose
+ * bytes are read is the file written, whatever happens to its path meanwhile. An absent report is optional and is skipped
+ * (false). A link in its place, anything but a regular file, a report that cannot be opened or is not JSON throws.
+ */
+function updateReport(file, mutate) {
+  let fd;
+  try {
+    fd = openSync(file, REPORT_OPEN);
+  } catch (e) {
+    if (e.code === 'ENOENT') return false;
+    throw new Error(`the package report ${file} cannot be opened: ${e.message}`);
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`the package report ${file} is not a regular file`);
+    let report;
+    try { report = JSON.parse(readFileSync(fd, 'utf8')); } catch (e) { throw new Error(`the package report ${file} is not JSON: ${e.message}`); }
+    mutate(report);
+    const out = Buffer.from(JSON.stringify(report, null, 2));
+    for (let at = 0; at < out.length;) at += writeSync(fd, out, at, out.length - at, at);
+    ftruncateSync(fd, out.length);
+    return true;
+  } finally {
+    closeSync(fd);
   }
 }
 
@@ -559,4 +587,4 @@ async function artifactBuildStarted(ctx) {
   }
 }
 
-module.exports = { platformOf, elfArchOf, beforeBuild, afterPack, artifactBuildStarted, artifactBuildCompleted, checkLauncher, FUSES, fuseConfiguration, fuseProblems, checkFuses, unpackedDirFor, peArchOf, checkRuntime, BINDINGS, checkRule1a, checkRule4, checkNaming, configuredArtifactNames, checkAssets, MARKER, REPORT };
+module.exports = { platformOf, elfArchOf, beforeBuild, afterPack, artifactBuildStarted, artifactBuildCompleted, checkLauncher, updateReport, FUSES, fuseConfiguration, fuseProblems, checkFuses, unpackedDirFor, peArchOf, checkRuntime, BINDINGS, checkRule1a, checkRule4, checkNaming, configuredArtifactNames, checkAssets, MARKER, REPORT };

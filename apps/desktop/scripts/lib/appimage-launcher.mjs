@@ -20,7 +20,7 @@
  * and its first launch.
  */
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateSync, zstdDecompressSync } from 'node:zlib';
@@ -70,6 +70,12 @@ export const DESKTOP_FILE = 'rotaris.desktop';
 export const EXECUTABLE = 'rotaris';
 /** The desktop entry's one Exec line: the launcher, and the directory a file manager hands over (REQ-STARTUP-024). */
 export const DESKTOP_EXEC = 'Exec=AppRun %U';
+
+/**
+ * The image's open: read only, never through a final symbolic link (`ELOOP`), never waiting on a FIFO. A flag the platform
+ * lacks — Windows has neither, and checks no AppImage — is 0.
+ */
+const READ_NOFOLLOW = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
 /** @param {Buffer | string} b */
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');
@@ -307,12 +313,24 @@ export function verifyAppImageLauncher(file, { runtime = APPROVED_RUNTIME } = {}
   /** @type {Verdict} */
   const verdict = { ok: false, problems: [], file, sha256: null, bytes: null, compressor: null, appRunSha256: null, desktopSha256: null };
   const refuse = (/** @type {string[]} */ problems) => { verdict.problems.push(...problems); return verdict; };
+  const notRegular = `${file} is not a regular file (a symbolic link or another kind is refused, not followed)`;
+  const unreadable = (/** @type {unknown} */ e) => `${file} is not a regular file the check can read: ${/** @type {Error} */ (e).message}`;
+  // One descriptor, opened without following a final link and without waiting on a FIFO, is what is judged and read.
+  let fd;
+  try {
+    fd = openSync(file, READ_NOFOLLOW);
+  } catch (e) {
+    const code = /** @type {{ code?: string }} */ (e).code;
+    return refuse([code === 'ELOOP' || code === 'EMLINK' ? notRegular : unreadable(e)]);
+  }
   let bytes;
   try {
-    if (!lstatSync(file).isFile()) return refuse([`${file} is not a regular file (a symbolic link or another kind is refused, not followed)`]);
-    bytes = readFileSync(file);
+    if (!fstatSync(fd).isFile()) return refuse([notRegular]);
+    bytes = readFileSync(fd);
   } catch (e) {
-    return refuse([`${file} is not a regular file the check can read: ${/** @type {Error} */ (e).message}`]);
+    return refuse([unreadable(e)]);
+  } finally {
+    closeSync(fd);
   }
   verdict.sha256 = sha256(bytes);
   verdict.bytes = bytes.length;

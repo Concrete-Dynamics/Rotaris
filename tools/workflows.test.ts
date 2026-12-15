@@ -291,6 +291,7 @@ function proofJobFindings(wf: Workflow): string[] {
   const evidence = at((s) => s.uses?.startsWith('actions/upload-artifact@') === true);
   if (evidence < proofs || !(steps[evidence]?.if ?? '').includes('!cancelled()')) findings.push('the proof evidence is not uploaded after the run, red or green');
   if (evidence >= 0 && steps[evidence]?.with?.['if-no-files-found'] !== 'error') findings.push('the proof evidence may be missing where a proof was planned');
+  if (evidence >= 0 && steps[evidence]?.with?.['include-hidden-files'] !== true) findings.push('upload-artifact ignores the hidden .proof directory');
   return findings;
 }
 
@@ -675,6 +676,7 @@ describe('ci.yml — the pull request\'s proof job (the owner, 2026-12-15; P05, 
     expect(variant((steps) => { results(steps).run = 'node tools/proof-run/ci.mjs results'; })).toEqual(['the results are not held to the planned ids after the run, red or green']);
     expect(variant((steps) => { results(steps).if = 'steps.plan.outputs.ids != \'\''; })).toEqual(['the results are not held to the planned ids after the run, red or green']);
     expect(variant((steps) => { upload(steps).with!['if-no-files-found'] = 'warn'; })).toEqual(['the proof evidence may be missing where a proof was planned']);
+    expect(variant((steps) => { delete upload(steps).with!['include-hidden-files']; })).toEqual(['upload-artifact ignores the hidden .proof directory']);
   });
 });
 

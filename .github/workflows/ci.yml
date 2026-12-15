@@ -296,11 +296,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: proof-evidence
+          # .proof is hidden. Collect reports and top-level captures only, never the scratch profiles.
+          include-hidden-files: true
           path: |
-            .proof/proofs-run/
             .proof/*/results.json
-            .proof/**/*.png
-            .proof/**/*.log
+            .proof/*/*.png
+            .proof/*/*.log
           if-no-files-found: error
           retention-days: 14
 

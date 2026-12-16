@@ -12,7 +12,7 @@
  * a scenario stored there are kept, and a store that already holds the answer is left byte for byte as it is. A proof
  * that measures the first launch itself (`onboarding-proof`) does not call this.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const THEME_CHOSEN = 'appearance/themeChosen';
@@ -27,10 +27,32 @@ export const THEME_CHOSEN = 'appearance/themeChosen';
 export function answerThemeQuestion(preferences) {
   mkdirSync(preferences, { recursive: true });
   const file = join(preferences, 'preferences.json');
-  /** @type {Record<string, unknown>} */
-  const stored = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
-  // Answered as the product reads it: its coercion takes the string `'true'` for `true` (`packages/platform/src/preferences.ts`).
-  if (stored[THEME_CHOSEN] === true || stored[THEME_CHOSEN] === 'true') return file;
-  writeFileSync(file, `${JSON.stringify({ ...stored, [THEME_CHOSEN]: true }, null, 2)}\n`);
+  const answer = { [THEME_CHOSEN]: true };
+  // Create exclusively. For an existing profile, read and update the same open file before launching Electron.
+  try {
+    writeFileSync(file, `${JSON.stringify(answer, null, 2)}\n`, { flag: 'wx' });
+    return file;
+  } catch (error) {
+    if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'EEXIST') throw error;
+  }
+  let fd;
+  try {
+    fd = openSync(file, 'r+');
+  } catch (error) {
+    // A profile which already answered the question needs no write permission.
+    const chosen = JSON.parse(readFileSync(file, 'utf8'))[THEME_CHOSEN];
+    if (chosen === true || chosen === 'true') return file;
+    throw error;
+  }
+  try {
+    /** @type {Record<string, unknown>} */
+    const stored = JSON.parse(readFileSync(fd, 'utf8'));
+    if (stored[THEME_CHOSEN] === true || stored[THEME_CHOSEN] === 'true') return file;
+    const bytes = Buffer.from(`${JSON.stringify({ ...stored, ...answer }, null, 2)}\n`);
+    if (writeSync(fd, bytes, 0, bytes.length, 0) !== bytes.length) throw new Error('Incomplete proof preferences write');
+    ftruncateSync(fd, bytes.length);
+  } finally {
+    closeSync(fd);
+  }
   return file;
 }

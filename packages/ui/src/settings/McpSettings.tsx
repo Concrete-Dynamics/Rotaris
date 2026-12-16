@@ -1,10 +1,11 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { SettingsPageContext, SettingsTitle } from './page.js';
-import type { ConfigSnapshot, InboundExposure, McpHealth, McpListing, McpProvisioning, McpSecretsView, McpServerRow, McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
+import type { AcpSurfaceState, ConfigSnapshot, InboundExposure, McpHealth, McpListing, McpProvisioning, McpSecretsView, McpServerRow, McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
 import { Button as DesignButton, Card as DesignCard, Input as DesignInput, Select as DesignSelect, Table as DesignTable } from '../design-system/index.js';
 import { Confirm } from './Confirm.js';
 import { Fatal } from './ConfigSettings.js';
 import { setUpActionLabel, stepElapsed } from './mcp-setup.js';
+import { countNoun } from '@rotaris/kernel';
 import {
   deletedKeySentence, webSearchFileLine, webSearchHost, webSearchKeyApplies, webSearchOtherTransport, webSearchPreset, webSearchProbeBasis,
   webSearchProbeSentence, webSearchPressFailure, webSearchProviderOf, webSearchRowSetupVisible, webSearchSituation, webSearchStanza, webSearchStatus,
@@ -75,6 +76,8 @@ export interface McpSettingsProps {
    * the register of the per-server enable toggle and adds no configuration key (REQ-MCP-120).
    */
   readonly inbound?: InboundSurfaceProps | undefined;
+  /** PD-MCP-006 clause 2: the ACP surface's switch, beside the inbound surface's; persisted until switched off. */
+  readonly acp?: AcpSurfaceProps | undefined;
   /**
    * The row control's focus route: the panel REGISTERS a function that focuses its key field, and unregisters it when
    * it unmounts (`null`) — so the category's row can land the user there without knowing the panel's layout, and
@@ -97,6 +100,58 @@ export interface InboundSurfaceProps {
    * answers instead.
    */
   readonly onToggle: (enabled: boolean) => Promise<{ ok: boolean; message: string; exposure?: InboundExposure | undefined }>;
+}
+
+/**
+ * PD-MCP-006 clause 2 (ADR-0069 point 4): the ACP surface's control. `state` is what main holds; `onToggle` presses the
+ * switch, which main writes as a preference that lasts until it is switched off, and answers the fresh state.
+ */
+export interface AcpSurfaceProps {
+  readonly state: AcpSurfaceState | null;
+  readonly onToggle: (enabled: boolean) => Promise<{ ok: boolean; message: string; state?: AcpSurfaceState | undefined }>;
+}
+
+/**
+ * PD-MCP-006 / ADR-0069: the ACP surface's card, in the register of the inbound surface's card above it — one switch, what
+ * it opens and what it does not, and while it is on, how many hosts are connected and how many of the four sessions are
+ * active. Unlike the inbound surface it persists: an agent host spawns `rotaris --acp` whenever it needs it.
+ */
+export function AcpSurfaceCard({ acp }: { acp: AcpSurfaceProps }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<AcpSurfaceState | null>(null);
+  const state = fresh ?? acp.state;
+  const on = state?.enabled ?? false;
+  const toggle = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await acp.onToggle(!on);
+      if (!r.ok) { setMessage(r.message); return; }
+      setMessage(null);
+      setFresh(r.state ?? null);
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const problem = message ?? state?.problem ?? null;
+  return (
+    <DesignCard className="card settings__card" data-mcp-acp>
+      <div className="providers-card__head">
+        <div className="card-kicker">Agent Client Protocol (ACP)</div>
+        <div className="providers-card__actions">
+          <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-checked={on} aria-label={on ? 'Turn the ACP server off' : 'Turn the ACP server on'} disabled={busy} onClick={() => { void toggle(); }} data-acp-toggle />
+        </div>
+      </div>
+      <p className="text-secondary settings__lede">Lets an agent host on this computer — an editor, a coding agent, a script — start and drive sessions here over ACP. The host runs <code className="mono">rotaris --acp</code>, which speaks ACP on its standard streams and reaches this running instance through a private channel only your user can open; no network port is opened. A session works only in a project open here or in a worktree of it, four at most at once, under that project’s permissions: approvals still appear here, and the host may answer those of its own sessions first. The switch is remembered until you turn it off.</p>
+      {on && state?.listening === true ? (
+        <p className="text-secondary" data-acp-state><span className="card-kicker">Listening</span> {countNoun(state.connections, 'host')} connected · {state.active} of {state.max} sessions active</p>
+      ) : null}
+      {problem ? <p className="composer__error" role="alert">{problem}</p> : null}
+    </DesignCard>
+  );
 }
 
 const HEALTH_TEXT: Record<McpHealth['state'], string> = { unknown: 'Unknown', checking: 'Checking…', healthy: 'Healthy', unreachable: 'Unreachable' };
@@ -654,6 +709,8 @@ export function McpSettings(props: McpSettingsProps) {
       <WebSearchPanel {...props} onSetupFocusRoute={registerSetupFocus} />
       {/* ADR-0067 / REQ-MCP-120: the inbound surface's card — the one switch that exposes the product to external agents. */}
       {props.inbound ? <InboundSurfaceCard inbound={props.inbound} /> : null}
+      {/* PD-MCP-006 / ADR-0069: the ACP surface's card, beside the inbound surface's. */}
+      {props.acp ? <AcpSurfaceCard acp={props.acp} /> : null}
       <SetupCard setup={props.setup} onStart={props.onSetupStart} onCancel={props.onSetupCancel} />
       <DesignCard className="card settings__card" data-mcp-secrets>
         <div className="card-kicker">Stored secrets</div>

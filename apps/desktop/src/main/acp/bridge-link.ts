@@ -14,12 +14,14 @@ import type { BridgeConnect, BridgeLinkHandle } from './bridge-protocol.js';
  * go to the protocol engine; when the link ends, every request still waiting is answered `unavailable`.
  */
 
-export const ACP_SWITCHED_OFF = 'ACP is not switched on in a running Rotaris: start Rotaris and switch on Settings › MCP › Agent Client Protocol (ACP)';
+export const ACP_SWITCHED_OFF = 'ACP is not switched on in a running Rotaris: start Rotaris and switch on Settings › Tools › Agent Client Protocol (ACP)';
 
 export interface BridgeLinkDeps {
   readonly dataDir: string;
   readonly timers: Timers;
   readonly welcomeMs: Millis;
+  /** The longest a request waits for its reply (a start waits on the run host's credential lease, so minutes, not seconds). */
+  readonly requestMs: Millis;
   readonly log: (message: string) => void;
   /** Called once when the link ends for any reason after the welcome. */
   readonly onClosed: (reason: string) => void;
@@ -38,6 +40,8 @@ export function createBridgeConnect(deps: BridgeLinkDeps): BridgeConnect {
     const pending = new Map<number, (reply: AcpLinkReply) => void>();
     let nextId = 1;
     let closed = false;
+    /** Whether the welcome came: only a link that was open can be reported closed, so a refused initialize can be retried. */
+    let welcomed = false;
     type Welcome = { ok: true; maxSessions: number } | { ok: false; message: string; code: 'unavailable' | 'limit' | 'refused' | 'not-found' | 'invalid' | 'busy' };
     let settleWelcome: ((w: Welcome) => void) | null = null;
     const welcome = new Promise<Welcome>((resolve) => { settleWelcome = resolve; });
@@ -64,6 +68,7 @@ export function createBridgeConnect(deps: BridgeLinkDeps): BridgeConnect {
         const f = frame.data;
         if (f.kind === 'welcome') {
           if (f.v !== CONTRACT_SCHEMA_VERSION) { settleWelcome?.({ ok: false, code: 'unavailable', message: `The running Rotaris speaks link version ${f.v} and this bridge ${CONTRACT_SCHEMA_VERSION}: start the bridge from the same installation` }); socket.destroy(); return; }
+          welcomed = true;
           settleWelcome?.({ ok: true, maxSessions: f.maxSessions });
           settleWelcome = null;
           return;
@@ -77,7 +82,7 @@ export function createBridgeConnect(deps: BridgeLinkDeps): BridgeConnect {
     socket.on('data', (chunk: Buffer) => framer.push(chunk));
     socket.on('error', (cause: NodeJS.ErrnoException) => end(cause.code ?? cause.message));
     socket.on('close', () => {
-      const wasOpen = !closed;
+      const wasOpen = !closed && welcomed;
       end('the connection closed');
       if (wasOpen) deps.onClosed('the running Rotaris closed the ACP connection');
     });
@@ -94,7 +99,9 @@ export function createBridgeConnect(deps: BridgeLinkDeps): BridgeConnect {
         const id = nextId;
         nextId += 1;
         return new Promise<AcpLinkReply>((resolve) => {
-          pending.set(id, resolve);
+          // Bounded: a reply the instance never sends (one dropped for breaking the link schema) answers `unavailable`.
+          const timer = deps.timers.after(deps.requestMs, () => { pending.delete(id); resolve({ kind: 'refused', code: 'unavailable', message: `The running Rotaris did not answer ${request.kind} in time` }); });
+          pending.set(id, (reply) => { timer.cancel(); resolve(reply); });
           socket.write(`${JSON.stringify({ kind: 'request', id, request })}\n`);
         });
       },

@@ -36,6 +36,7 @@ export function runAcpBridge(deps: BridgeRuntimeDeps): Promise<number> {
         dataDir: deps.dataDir,
         timers: deps.timers,
         welcomeMs: millis(10_000),
+        requestMs: millis(300_000),
         log,
         onClosed: (reason) => { log(reason); protocol.onLinkClosed(reason); },
       }),

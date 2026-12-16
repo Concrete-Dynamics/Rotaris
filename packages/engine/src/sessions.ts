@@ -1679,6 +1679,7 @@ export class Sessions {
     // clause 8: an ACP client's chosen mode is the run's override from its first agent on.
     const modeOverride: { value: string | null } = { value: opts.permissionMode ?? null };
     live.modeOverride = modeOverride;
+    if (opts.permissionMode !== undefined) this.auditChosenMode(writer, sessionId, permission.effective, opts.permissionMode);
     // PD-TOOLS-005: one away holder per RUN, on the same terms — reached by every agent through `baseCtx`, discarded with the run.
     const presence = new UserPresence({ record: warn, writer });
     live.presence = presence;
@@ -1760,6 +1761,20 @@ export class Sessions {
    * the text alone (`docs/archive/defects/the-retry-action-reads-the-last-prompt-from-the-resident-window.md`,
    * `docs/archive/defects/the-retry-action-resubmits-a-prompt-without-its-images.md`).
    */
+  /**
+   * PD-MCP-006 clause 8 with REQ-TOOLS-076/082: a mode an ACP client chose for a run is a mode change, audited as every
+   * mode change is — the permission audit entry, source `user` (the client acts for the user at the desktop, whose main
+   * names it on the session's timeline), and the timeline's `permission_mode_changed` — before the run's first decision.
+   */
+  private auditChosenMode(writer: SessionWriter, sessionId: SessionId, previous: string, chosen: string): void {
+    if (chosen === previous) return;
+    writer.recordModeChange({
+      timestamp: toIsoUtc(this.deps.clocks.wall.instant()), event: 'permission_mode_change', session_id: sessionId, agent_id: 'user',
+      requested_mode: chosen, effective_mode: chosen, previous_mode: previous, source: 'user', reason: 'chosen for this run over ACP', skipped_personas: [],
+    });
+    writer.appendTimeline('permission_mode_changed', 'user', `Permission mode for this run is '${chosen}' (configured '${previous}'), chosen over ACP`, { requested_mode: chosen, effective_mode: chosen, previous_mode: previous });
+  }
+
   retry(sessionId: SessionId): Result<TranscriptRow, { code: string; reason: string }> {
     const s = this.live.get(sessionId);
     if (!s) return err({ code: 'not-live', reason: `${sessionId} is not a live session` });
@@ -1821,7 +1836,12 @@ export class Sessions {
     // PD-ORCH-005 clause 4: where an iteration is open, the new message is the resumed root's next message.
     // PD-MCP-006 clause 8: the launch below consumes what an ACP prompt chose, and nothing else ever sets it.
     s.launchChoices = choices ?? null;
-    this.launchContinuation(s, prompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, attachments.content, undefined, { message: [{ kind: 'text', text: prompt }, ...attachments.content] });
+    try {
+      this.launchContinuation(s, prompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, attachments.content, undefined, { message: [{ kind: 'text', text: prompt }, ...attachments.content] });
+    } finally {
+      // Consumed by the launch; never left for a later continue, plan decision or retry to inherit.
+      s.launchChoices = null;
+    }
     return ok(row.value);
   }
 
@@ -1986,6 +2006,7 @@ export class Sessions {
     s.launchChoices = null;
     const modeOverride: { value: string | null } = { value: choices?.permissionMode ?? null };
     s.modeOverride = modeOverride;
+    if (choices?.permissionMode !== undefined) this.auditChosenMode(s.writer, sessionId, permission.effective, choices.permissionMode);
     // PD-TOOLS-005: a continuation is a new run, so it starts with the user present — a previous run's away stretch is not inherited.
     const presence = new UserPresence({ record: warn, writer: s.writer });
     s.presence = presence;

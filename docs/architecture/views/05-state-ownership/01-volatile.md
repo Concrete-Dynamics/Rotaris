@@ -59,3 +59,6 @@ Part 1 of 2 of [the state-ownership view](../05-state-ownership.md), which holds
 | Live terminal streams and their emulators | run host | `run-host/terminal.ts` | run host; frames go out on channel 3 |
 | The workspace identifier; the open store handle | workspace service | `workspace-service/index.ts` | one service per open workspace |
 | The board projection, frozen per generation | workspace service | `workspace-service/delivery.ts` | the service's one transaction |
+| The ACP sessions: the four slots, which connection holds which session, each session's open turn, the approvals forwarded to its holder (`PD-MCP-006`; 2026-12-16) | main | `main/acp-sessions.ts` | main alone; the endpoint relays, the bridge translates, neither decides |
+| The ACP endpoint's socket, its token and its open connections | the ACP endpoint | `acp-endpoint/server.ts` | the endpoint alone; main asks it to bind, unbind, deliver and drop |
+| A bridge's ACP state: `initialize`, its open prompts, the requests it sent its client | the `rotaris --acp` bridge | `main/acp/bridge-protocol.ts` | the bridge alone, for its one client |

@@ -1,0 +1,138 @@
+# ACP server mode — driving Rotaris sessions from an agent host
+
+Rotaris can be driven by an **ACP client**: an editor, a coding agent CLI or a script that speaks the
+[Agent Client Protocol](https://agentclientprotocol.com) to the agents it spawns. The client starts `rotaris --acp`,
+talks ACP on that process's standard streams, and the process carries every request to the Rotaris that is already
+running on the desktop. Decided by [`PD-MCP-006`](product/directives/pd-mcp-006.md#pd-mcp-006) and
+[ADR-0069](architecture/adr/0069-the-acp-stdio-bridge-to-the-running-instance.md); issue #193.
+
+## Switch it on
+
+Settings › Tools › **Agent Client Protocol (ACP)**. The switch is off in every build, and Rotaris remembers it until
+you turn it off. While it is on, the card shows how many hosts are connected and how many of the four sessions are active.
+
+Rotaris must be running, with the project open in a window. `rotaris --acp` never starts a window of its own: with
+Rotaris not running, or ACP off, the client's `initialize` is answered with an error that says so.
+
+## What a client can reach, and what it cannot
+
+| A client can | A client cannot |
+|---|---|
+| open a session in the **root of a project open in Rotaris**, or in an **existing Git worktree** of such a project | work in any other directory; name `additionalDirectories` |
+| hold **four sessions at most**, counted across every client; a fifth is refused at once, never queued | reach a session another client holds, a session started at the desktop, or one the MCP surface started |
+| send prompts (text, and resource links as references), watch the agent's text, reasoning and tool calls stream back | send images or audio; ask Rotaris to use the client's file system, terminal or MCP servers |
+| answer the **approvals of its own sessions** with exactly the desktop's three answers — allow once, allow for this session, deny | write a permission rule or change a setting; approvals still appear at the desktop too |
+| answer a run's questions, when it advertised `elicitation.form` | — |
+| choose, per session, a **model the project configures** and a **permission mode no more permissive** than the project's | choose a model the project does not configure, or a more permissive mode; start a provider; read a credential |
+| give a session instructions (`systemPrompt`, append mode), which Rotaris holds as the session's goal | override the agent's own instructions |
+| cancel a turn (the desktop's Stop), close, list, load or resume the sessions ACP created | delete a session |
+
+A session's run is an ordinary run: the same permission gate, sandbox, workspace fence and forced isolation
+(`REQ-MONITOR-251`: a session in the project root while another run shares it is placed in a worktree of its own), and the
+same history. It appears in the desktop's session list, where you can watch, stop, answer or continue it. When the client
+goes away, its runs go on under the desktop's own policy: its approvals wait for you at the desktop, the configured
+approval timeout applies, and nothing is approved because a client left.
+
+## How the connection is made
+
+```
+ACP client ──stdio──▶ rotaris --acp (the bridge)
+                          │ reads <data>/acp/endpoint.json (owner-only)
+                          ▼
+                 owner-private socket or named pipe ──▶ the ACP endpoint (a utility process of the running Rotaris)
+                                                                   │ validated requests only
+                                                                   ▼
+                                                    main: the four sessions, ownership, the desktop's start/prompt/stop
+```
+
+Switching ACP on writes `<data>/acp/endpoint.json` (`<data>` is `~/.local/share/rotaris` on Linux,
+`%LOCALAPPDATA%\rotaris\data` on Windows), readable by your user alone, holding the address of a private socket or pipe
+and a fresh token. The bridge presents that token first; switching ACP off deletes the file and forgets the token. No TCP
+or HTTP port is opened, and no token is ever logged.
+
+Rotaris logs every connection and act with the client's self-declared name, and writes a session's start, a load or
+resume, and each approval its client answered to that session's timeline as a notice whose actor is `acp`.
+
+## The protocol
+
+**Version.** ACP protocol version **1**. A client asking for version 1 gets 1; a client asking for a newer one is answered
+1, as the v1 negotiation requires, and decides; a client asking for an older one is refused with `-32602`, naming 1.
+
+**Capabilities** answered at `initialize`: `loadSession: true`; `sessionCapabilities`: `list`, `resume`, `close`,
+`systemPrompt` (append); `promptCapabilities`: text only; `mcpCapabilities`: none; no `authMethods`. The `agentInfo` is
+`{ name: "rotaris", title: "Rotaris", version: <the product's version> }`.
+
+| Method | What Rotaris does |
+|---|---|
+| `initialize` | negotiates the version, connects to the running Rotaris |
+| `session/new` | holds a slot for a session in `cwd`; returns its id, its modes (presets no more permissive than the project's) and a `model` config option (the project's models) |
+| `session/prompt` | the first prompt starts the session's first run; a later one continues the session. Answered when the run ends: `end_turn`, `max_turn_requests` (an iteration, message or time limit), `cancelled`, or an error carrying the reason |
+| `session/cancel` | the desktop's Stop; the open prompt is answered `cancelled`. A run parked at the desktop (plan gate, message-limit pause) is cancelled through that park's own cancel |
+| `session/load` | takes a session ACP created that no client holds, replays its history (the rows the session keeps resident), then answers |
+| `session/resume` | the same, without the replay |
+| `session/close` | cancels an open turn, then gives the session up; a run still going keeps its slot until it ends |
+| `session/list` | the sessions ACP created that no other client holds |
+| `session/set_mode`, `session/set_config_option` (`model`) | the choice applies to the session's next run |
+| `session/update` (to the client) | `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `user_message_chunk` (replay), `current_mode_update` |
+| `session/request_permission` (to the client) | an approval of the session; the desktop presents it too, and the first answer wins. One the desktop answered first is withdrawn with `$/cancel_request` |
+| `elicitation/create` (to the client) | a run's question, as a form, when the client advertised `elicitation.form` |
+
+**Errors.**
+
+| Code | When |
+|---|---|
+| `-32700` | the line is not JSON |
+| `-32600` | not a JSON-RPC message, a request before `initialize`, or a line longer than 4 MiB (discarded) |
+| `-32601` | an unknown method (an unknown notification is ignored) |
+| `-32602` | bad parameters, an older protocol version, a mode more permissive than the project's, a model it does not configure |
+| `-32002` | a session this connection does not hold — unknown and someone else's answer alike |
+| `-32603` | the run failed; the message says why |
+| `-31001` | four ACP sessions are already active |
+| `-31002` | Rotaris refused the act and says why (a directory no open project holds, a start the run host refused) |
+| `-31003` | Rotaris is not running, ACP is off, or the connection to it ended |
+| `-31004` | a prompt turn is already open in this session |
+
+Nothing but ACP messages, one per line, is written to the bridge's standard output; diagnostics go to standard error.
+
+## A worked example: four worktrees
+
+A host keeps four worktrees of one repository and wants one Rotaris session in each. Open the repository in Rotaris,
+switch ACP on, then:
+
+```sh
+git worktree add ../app-t1 -b fix-1 && git worktree add ../app-t2 -b fix-2   # and t3, t4
+```
+
+```js
+// node four-worktrees.mjs — @agentclientprotocol/sdk 2.x
+import { spawn } from 'node:child_process';
+import { Readable, Writable } from 'node:stream';
+import { client, methods, ndJsonStream } from '@agentclientprotocol/sdk';
+
+const bridge = spawn('rotaris', ['--acp'], { stdio: ['pipe', 'pipe', 'inherit'] });
+const stream = ndJsonStream(Writable.toWeb(bridge.stdin), Readable.toWeb(bridge.stdout));
+const app = client({ name: 'four-worktrees' })
+  .onNotification(methods.client.session.update, ({ params }) => console.log(params.sessionId, params.update.sessionUpdate))
+  .onRequest(methods.client.session.requestPermission, () => ({ outcome: { outcome: 'selected', optionId: 'once' } }));
+const { agent } = app.connect(stream);
+
+await agent.request(methods.agent.initialize, { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'four-worktrees', version: '1.0.0' } });
+const trees = ['/work/app-t1', '/work/app-t2', '/work/app-t3', '/work/app-t4'];
+const sessions = await Promise.all(trees.map((cwd) => agent.request(methods.agent.session.new, { cwd, mcpServers: [] })));
+const ends = await Promise.all(sessions.map(({ sessionId }) =>
+  agent.request(methods.agent.session.prompt, { sessionId, prompt: [{ type: 'text', text: 'Fix the failing unit test in this worktree.' }] })));
+console.log(ends.map((e) => e.stopReason));   // [ 'end_turn', … ] — the diffs are in each worktree
+bridge.stdin.end();                            // the bridge ends with its input
+```
+
+An editor that configures agents by command takes `rotaris` with the argument `--acp` (in development:
+`electron apps/desktop/out/main/index.js --acp`). The Linux AppImage passes arguments through
+(`./Rotaris-…-linux-x86_64.AppImage --acp`). On Windows, use the installed `Rotaris.exe --acp`: the portable's launcher
+exits once it has started the application and cannot carry a client's standard streams. Windows is not yet measured.
+
+## Evidence
+
+[`pnpm acp-proof`](proofs/acp-proof.md) drives the built application with the official ACP client through real
+`rotaris --acp` bridges, against the scripted model: the four-worktree scenario, the fifth session refused, isolation, a
+streamed turn whose approval the client answers, cancel, a client that goes mid-approval, load and resume, and stdout that
+carries nothing but JSON-RPC.

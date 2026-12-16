@@ -103,5 +103,14 @@ The parts that are easy to get wrong:
   `unattended_reason`), and the decision `headless-policy` with a reason naming the timeout that expired. A session
   with no presenter is still reported as such, ahead of the away check. The first ask still waits the full timeout, a
   timeout of 0 never marks the user away, and every run starts with the user present.
+- **An ACP client may answer its own session's approval first (`PD-MCP-006` clause 7; ADR-0069 point 9; 2026-12-16).**
+  Nothing above changes for a session an ACP connection holds: `approval.present` is queued on the window as always and the
+  dialog is shown. Main's ACP coordinator also forwards the payload to the holding connection, whose bridge sends
+  `session/request_permission` with the dialog's three answers (once → `allow_once`, session → `allow_always` named "Allow
+  for this session", deny → `reject_once`) and the approval's id in `_meta`. The client's answer comes back as the desktop's
+  own `session.control answerApproval`, accepted only for an approval forwarded to that connection; `PendingApprovals`
+  settles the first answer, so whichever of the dialog and the client answers first wins and the other is refused as
+  undeliverable. `approval.close` closes the dialog as above and, for the client, becomes `$/cancel_request`. When the
+  connection ends its forwarded copies are dropped and the dialog, the timeout and the teardown govern alone.
 
 ---

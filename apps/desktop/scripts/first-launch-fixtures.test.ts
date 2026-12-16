@@ -46,11 +46,15 @@ describe('the proofs that measure the shell answer the first-launch theme questi
     for (const call of calls) expect(call).toMatch(/root: (s\d+)\.root/);
   });
 
-  it('settings-proof answers it in whichever store a launch names, before the launch', () => {
-    const launch = fn(script('settings-proof'), 'async function launch(');
-    expect(script('settings-proof')).toContain(IMPORT);
-    before(launch, 'answerThemeQuestion(preferences);', 'await spawnBounded(electron');
+  it('settings-proof seeds each profile once, never when reopening it', () => {
+    const source = script('settings-proof');
+    expect(source).toContain(IMPORT);
+    const launch = fn(source, 'async function launch(');
+    expect(launch).not.toContain('answerThemeQuestion(');
     expect(launch).toContain('proofIsolationEnv({ local, preferences })');
+    const profiles = [...source.matchAll(/const (\w*[pP]references) = join\(\w+, 'preferences'\);/g)];
+    expect(profiles).toHaveLength(6);
+    for (const [declaration, name] of profiles) expect(source).toContain(declaration + '\nanswerThemeQuestion(' + name + ');');
   });
 
   it('exit-trace-proof launches every scenario through the one start that answers it', () => {
@@ -62,12 +66,11 @@ describe('the proofs that measure the shell answer the first-launch theme questi
     expect((source.match(/await launch\(\{ root: /g) ?? []).length).toBeGreaterThanOrEqual(10);
   });
 
-  it('workspace-proof answers it after a scenario\'s own preferences are written, beside them', () => {
+  it('workspace-proof seeds the theme answer beside the scenario preferences in a single write', () => {
     const source = script('workspace-proof');
     expect(source).toContain(IMPORT);
     const launch = fn(source, 'async function launch(');
-    before(launch, 'writeFileSync(join(root, \'preferences\', \'preferences.json\')', 'answerThemeQuestion(join(root, \'preferences\'));');
-    before(launch, 'answerThemeQuestion(join(root, \'preferences\'));', 'await startApp({');
+    before(launch, "answerThemeQuestion(join(root, 'preferences'), preferences);", 'await startApp({');
     expect(source.match(/await startApp\(/g) ?? []).toHaveLength(1);
   });
 

@@ -147,10 +147,6 @@ async function launch(name, workspace, local, preferences, extra, timeoutMs = 12
   // `hostSwitches`: as root Chromium starts only with `--no-sandbox`; on every other host the list is empty.
   const args = [join(app, 'out', 'main', 'index.js'), ...hostSwitches];
   if (workspace !== null) args.push(workspace);
-  // Every profile here is a first launch at its first launch, and the theme dialog would take the Settings chord and stand
-  // over every page this proof reads; answered in the profile's own store, which keeps what a scenario stored there and is
-  // left untouched once it holds the answer (`lib/theme-answered.mjs`).
-  answerThemeQuestion(preferences);
   const result = await spawnBounded(electron, args, {
     // With no workspace argument the app opens its working directory (REQ-SHELL-010 (c)): the proof's own, never the checkout.
     cwd: workspace === null ? workingDirectory : app, timeoutMs, windowsHide: true,
@@ -189,6 +185,7 @@ const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 const home = join(root, 'home');
 const machine = join(root, 'machine-codex');
 // Where the launches with no workspace argument run, and so what they open: the proof's own, emptied before launch 1, in no
@@ -566,6 +563,7 @@ const runStart = join(output, 'run-start');
 const rsWorkspace = join(runStart, 'workspace');
 const rsLocal = join(runStart, 'local');
 const rsPreferences = join(runStart, 'preferences');
+answerThemeQuestion(rsPreferences);
 mkdirSync(join(rsWorkspace, '.rotaris'), { recursive: true });
 mkdirSync(rsLocal, { recursive: true });
 writeFileSync(join(rsWorkspace, 'README.md'), '# run-start hint workspace\n');
@@ -640,6 +638,7 @@ const personasRoot = join(output, 'personas');
 const pWorkspace = join(personasRoot, 'workspace');
 const pLocal = join(personasRoot, 'local');
 const pPreferences = join(personasRoot, 'preferences');
+answerThemeQuestion(pPreferences);
 mkdirSync(join(pWorkspace, '.rotaris'), { recursive: true });
 mkdirSync(pLocal, { recursive: true });
 writeFileSync(join(pWorkspace, '.rotaris', 'agents.yaml'), [
@@ -703,6 +702,7 @@ const twoRoot = join(output, 'personas-two-scopes');
 const tWorkspace = join(twoRoot, 'workspace');
 const tLocal = join(twoRoot, 'local');
 const tPreferences = join(twoRoot, 'preferences');
+answerThemeQuestion(tPreferences);
 // The global scope of a launch isolated at `tLocal`, by the harness's one rule for every platform (REQ-CONFIG-001).
 const tGlobalDir = configDirFor(tLocal);
 mkdirSync(join(tWorkspace, '.rotaris'), { recursive: true });
@@ -759,6 +759,7 @@ const sameRoot = join(output, 'personas-one-field-two-scopes');
 const sWorkspace = join(sameRoot, 'workspace');
 const sLocal = join(sameRoot, 'local');
 const sPreferences = join(sameRoot, 'preferences');
+answerThemeQuestion(sPreferences);
 const sGlobalDir = configDirFor(sLocal);
 mkdirSync(join(sWorkspace, '.rotaris'), { recursive: true });
 mkdirSync(sGlobalDir, { recursive: true });
@@ -810,6 +811,7 @@ const reloadRoot = join(output, 'reload-clean');
 const rWorkspace = join(reloadRoot, 'workspace');
 const rLocal = join(reloadRoot, 'local');
 const rPreferences = join(reloadRoot, 'preferences');
+answerThemeQuestion(rPreferences);
 mkdirSync(join(rWorkspace, '.rotaris'), { recursive: true });
 mkdirSync(rLocal, { recursive: true });
 const rConfig = join(rWorkspace, '.rotaris', 'agents.yaml');

@@ -219,11 +219,7 @@ async function launch(name, { workspace, folders = [], extra = {}, preferences, 
   // awaiting them Node took the unhandled rejection and killed the run after the sixteenth check.
   await closeAll();
   const root = join(output, `app-${name}`);
-  if (preferences) {
-    mkdirSync(join(root, 'preferences'), { recursive: true });
-    writeFileSync(join(root, 'preferences', 'preferences.json'), `${JSON.stringify(preferences, null, 2)}\n`);
-  }
-  answerThemeQuestion(join(root, 'preferences'));
+  answerThemeQuestion(join(root, 'preferences'), preferences);
   const started = await startApp({
     root,
     ...(workspace === undefined ? {} : { workspace }),

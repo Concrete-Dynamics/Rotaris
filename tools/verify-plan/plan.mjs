@@ -36,7 +36,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AREAS, NEVER_AUTOMATIC, RULES } from './map.mjs';
 import { GUARDED, reviewManifest } from './manifest-guard.mjs';
-import { SEAM_PATHS, parseTreeEntry, reviewSeam } from './seam-guard.mjs';
+import { DELETED, SEAM_PATHS, parseTreeEntry, reviewSeam } from './seam-guard.mjs';
 import { branchReport, buildReport, readDrift, readTree } from '../requirement-coverage/coverage.mjs';
 export { AREAS, NEVER_AUTOMATIC, RULES };
 
@@ -671,7 +671,8 @@ export function manifestReader(root, base, git = defaultGit(root)) {
 /**
  * A guarded seam's two identities: the mode and full blob id `base` holds (`git ls-tree`), and the mode and full blob id
  * of the file in the working tree, which is what the plan covers (`lstat`, and `git hash-object`, which applies the same
- * filters a commit would). A side git cannot give, or that is no regular file, is null.
+ * filters a commit would). A file that is absent is the deleted side (`DELETED`, as `git diff --raw` writes it); a side
+ * git cannot give, or that is no regular file, is null.
  * @param {string} root
  * @param {string} base the merge-base the paths were collected against
  * @param {{ run?: (args: string[]) => string, paths?: ReadonlySet<string> }} [opts] git, its output untrimmed; the seams
@@ -698,8 +699,9 @@ export function seamReader(root, base, opts = {}) {
         const blob = run(['hash-object', '--', path]).trim();
         after = { mode: (stat.mode & 0o111) === 0 ? '100644' : '100755', blob };
       }
-    } catch {
-      after = null;
+    } catch (e) {
+      // Absent is a reading (the deleted side); anything else — a permission, a git that failed — is no reading at all.
+      after = e instanceof Error && 'code' in e && e.code === 'ENOENT' ? DELETED : null;
     }
     return { before, after };
   };

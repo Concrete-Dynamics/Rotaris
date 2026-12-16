@@ -446,7 +446,7 @@ export const PROOFS = [
   {
     id: 'onboarding-proof',
     area: 'Configuration and startup',
-    summary: 'the first-launch setup (PD-WORKSPACE-010): shown at a launch with no project, the chooser and the notice held back, the window replaced on a chosen folder, resumed after a relaunch, ended by Skip',
+    summary: 'the first-launch setup (PD-WORKSPACE-010): shown at a launch with no project, the chooser and the notice held back, the window replaced on a chosen folder, resumed after a relaunch, ended by Skip; the theme chosen in its project step, and no theme dialog after it or at any launch',
     neighbours: ['workspace-proof'],
     requires: [],
     platforms: ALL_HOSTS,

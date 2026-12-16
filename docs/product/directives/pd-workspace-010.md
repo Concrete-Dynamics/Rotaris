@@ -4,6 +4,10 @@
 
 ### PD-WORKSPACE-010 — a first launch opens on a setup of three steps that ends in the first prompt
 
+*Revision 3 (2026-12-16, [RQ-20261216-82W3NY](../request-records/rq-20261216-82w3ny.md)) — **the theme is chosen in the
+setup**, clause 7 and at the foot. Revision 2 (2026-11-21, [R-113](../requests.md#r-113)) — the model step carries every
+sign-in, at the foot.*
+
 1. **When it is shown.** A launch that finds no project to open — the launch REQ-WORKSPACE-007 opens on the folder the
    application started in — SHALL open on the **first-launch setup**, unless the setup has already ended for this
    installation. Once begun, the setup is owed at every later launch, whatever that launch opens, until it ends. It ends
@@ -31,6 +35,16 @@
    miniature's pieces change state in place. At the end the miniature of the window grows to the window's bounds and the
    surface clears, in no more than three and a half times `--rt-duration-slow`. Each reads REQ-SHELL-135 at its start and
    is drawn at rest under reduced motion.
+7. **The theme — revision 3.** The project step SHALL offer every registered theme (REQ-SHELL-128's registry, each by
+   the label and description REQ-SHELL-133 gives it) as one radio group, keyboard-operable, with the running theme
+   checked. Choosing one applies it at once to every window and commits it to the preference store at that moment, by the
+   same path as Settings › Appearance (REQ-SHELL-130, REQ-SHELL-131), so a window the project step replaces opens in it.
+   Nothing is written until a theme is chosen: a stored theme stands as it was, and the step's own act asks for no theme.
+   Choosing the checked theme — by a press, Enter or Space — is a choice like any other and is stored, so the default chosen
+   over a stored name the registry no longer holds replaces that name.
+   **No theme surface SHALL open by itself outside the setup** — not when the setup is carried through, not on Skip setup,
+   not at a later launch, and not at a launch that never begins the setup. Afterwards the theme is changed in Settings ›
+   Appearance ([`PD-SHELL-021`](pd-shell-021.md#pd-shell-021)), which this clause leaves as it is.
 
 **As built.** `apps/desktop/src/main/onboarding.ts` (owed, begun, ended; the preference `onboarding/state`),
 `MainWindows.chooseForSetup` and `setupOwed` (`main-windows.ts`), the commands `onboarding.read`,
@@ -60,9 +74,25 @@ surfaces no longer hold two copies of it. The "dead ends" sentence below describ
 holds; a provider is still listed unavailable, with its reason, where it is (the hosted provider is not listed, and
 `claude-code` where its tool is not installed).
 
+**Revision 3 — 2026-12-16 ([RQ-20261216-82W3NY](../request-records/rq-20261216-82w3ny.md)): the theme is chosen in the
+setup, never in a dialog after it.** The owner: "das choose your theme soll in den onboarding dialog. nicht danach." Since
+`cbd3526db` (2026-11-24) a modal "Choose your theme" dialog opened over the shell once no setup was owed, the first time
+the preference `appearance/themeChosen` was false; no requirement or directive stood behind it. So a first launch went
+through the setup and then met one more modal, and so did every launch that never begins the setup — a launch naming its
+project, and every proof's fresh scratch profile, which the dialog stood over until each was seeded by hand. Clause 7
+moves the choice into the project step, the first screen a new user reads, and removes the dialog. Why the project step:
+it is the one step every setup shows first, and the window it is drawn in is the one the person is looking at, so the
+change is seen on the real surface. What it costs: a launch that never begins the setup is never asked for a theme, and
+finds it in Settings › Appearance; the project step grows by one group, so at the minimum window (REQ-SHELL-022) it
+scrolls under its own act, which stays in view. `appearance/themeChosen` is no longer read or written; it stays in
+REQ-SHELL-006's table so a profile that holds it, with either value, stays valid, and such a profile is shown nothing.
+**As built** (revision 3): `ThemeChoice`, `themeAfterKey`, `themeKeyOrigin` and `applyThemeChoice` in `packages/ui/src/FirstRunSetup.tsx`, given the registry, the running theme
+and the window's theme setter (`windowTheme.change`, the Settings page's own) by the `App` root; `ThemeChoiceDialog` and
+the root's boot read of `appearance/themeChosen` are removed.
+
 > **Narrows:** REQ-WORKSPACE-152, REQ-WORKSPACE-141, REQ-WORKSPACE-007
 >
-> **Extends:** REQ-WORKSPACE-135
+> **Extends:** REQ-WORKSPACE-135, REQ-SHELL-133
 
 *Asked by the owner on 2026-11-20 ([R-110](../requests.md#r-110)), who chose the full-window form, the autonomous default
 with its sentence, the slot choice as the optional tier and the prompt as the last step, and then the third of three

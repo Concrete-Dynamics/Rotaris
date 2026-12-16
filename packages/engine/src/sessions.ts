@@ -927,7 +927,6 @@ export interface StartOptions {
   readonly entryModel?: string | undefined;
 }
 
-/** PD-MCP-006 clause 8: what a follow-up prompt may choose for the run it launches; see `StartOptions`. */
 /**
  * PD-MCP-006 clause 8, held in the engine as well as in main: a chosen mode more permissive than the mode the run would
  * start in is never installed — the run takes its configured mode, as if nothing had been chosen.
@@ -937,6 +936,7 @@ function chosenWithin(chosen: string | undefined, configured: string): string | 
   return presetRank(chosen) <= presetRank(configured) ? chosen : undefined;
 }
 
+/** PD-MCP-006 clause 8: what a follow-up prompt may choose for the run it launches; see `StartOptions`. */
 export interface LaunchChoices {
   readonly permissionMode?: string | undefined;
   readonly entryModel?: string | undefined;

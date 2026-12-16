@@ -90,6 +90,16 @@ describe('REQ-MCP-124: the inbound start is the ordinary start, through the same
     const start = h.hostAsked.find((r) => r.kind === 'session.start');
     expect(start).toMatchObject({ sandboxMode: 'read-only' });
   });
+
+  it('PD-MCP-006 clause 8: an ACP client\'s mode and model ride the start, and an inbound start carries neither', async () => {
+    const h = harness();
+    await startSessionRun(h.deps, { workspaceId: 'ws-1', workspaceRoot: WORKSPACE, prompt: 'p', permissionMode: 'restricted', entryModel: 'small' });
+    await startSessionRun(h.deps, { workspaceId: 'ws-1', workspaceRoot: WORKSPACE, prompt: 'q' });
+    const starts = h.hostAsked.filter((r) => r.kind === 'session.start');
+    expect(starts[0]).toMatchObject({ permissionMode: 'restricted', entryModel: 'small' });
+    expect(starts[1]).not.toHaveProperty('permissionMode');
+    expect(starts[1]).not.toHaveProperty('entryModel');
+  });
 });
 
 describe('REQ-MCP-124: the shared fence re-reads the open workspace before admission', () => {

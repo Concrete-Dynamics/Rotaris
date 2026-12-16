@@ -1,0 +1,208 @@
+/**
+ * The planner's guard over the shared seams a reviewed change touched (`seam-guard.mjs`): a seam whose two sides are,
+ * by Git object identity, exactly a recorded change's takes the areas its review named; anything else — another base,
+ * another content (a line moved, reordered, added, removed or altered, a header-like line, the newline at the end),
+ * another mode, a side missing or unreadable, an abbreviated id — stays the review it always was. A reviewed deletion
+ * clears an absent file alone: never the file present, with any content, and never a file that could not be read.
+ *
+ * Taken from pull request #208's branch with the mechanism; the deletion and the recorded change are this copy's.
+ */
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AREAS } from './map.mjs';
+import { classifyPath, seamReader } from './plan.mjs';
+import { DELETED, REVIEWED_CHANGES, SEAM_PATHS, parseTreeEntry, reviewSeam, type ReviewedChange } from './seam-guard.mjs';
+
+const A = 'a'.repeat(40);
+const B = 'b'.repeat(40);
+const PATH = 'apps/desktop/src/run-host/dispatch.ts';
+const change = (path: string, before: { mode: string; blob: string }, after: { mode: string; blob: string }, areas = ['configStartup', 'run']): ReviewedChange[] =>
+  [{ id: 'test-change', note: 'a test change', seams: { [path]: { areas, before, after } } }];
+const RECORD = change(PATH, { mode: '100644', blob: A }, { mode: '100644', blob: B });
+
+describe('seam guard — identity', () => {
+  it('clears exactly the recorded base and file, to the areas the review named', () => {
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: B } }, RECORD))
+      .toEqual({ reviewed: true, areas: ['configStartup', 'run'], note: expect.stringContaining('a test change') });
+  });
+
+  it('counterexample — another file, another base, the two sides swapped, another mode', () => {
+    const c = 'c'.repeat(40);
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: c } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining(`the file is 100644 ${c}`) });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: c }, after: { mode: '100644', blob: B } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining(`the base holds 100644 ${c}`) });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: B }, after: { mode: '100644', blob: A } }, RECORD)).toMatchObject({ reviewed: false });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100755', blob: B } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('100755') });
+  });
+
+  it('counterexample — a side missing or unreadable, an abbreviated or malformed id, a link', () => {
+    expect(reviewSeam(PATH, null, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('either side') });
+    expect(reviewSeam(PATH, { before: null, after: { mode: '100644', blob: B } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('base holds no') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: null }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('could not be read') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: DELETED }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('the file is deleted') });
+    for (const after of [{ mode: '100644', blob: B.slice(0, 12) }, { mode: '100644', blob: B.toUpperCase() }, { mode: '120000', blob: B }, { mode: '160000', blob: B }]) {
+      expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after }, change(PATH, { mode: '100644', blob: A }, after)), JSON.stringify(after)).toMatchObject({ reviewed: false, reason: expect.stringContaining('full id') });
+    }
+  });
+
+  it('counterexample — a path no change names, a change naming an area the planner does not have', () => {
+    expect(reviewSeam('apps/desktop/src/main/sentinel.ts', { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: B } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('not a seam') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: B } }, change(PATH, { mode: '100644', blob: A }, { mode: '100644', blob: B }, ['configStartup', 'nowhere'])))
+      .toMatchObject({ reviewed: false, reason: expect.stringContaining('nowhere') });
+  });
+
+  it('reads a tree entry as a blob\'s mode and full id, and nothing else as one', () => {
+    expect(parseTreeEntry(`100644 blob ${A}\t${PATH}\0`, PATH)).toEqual({ mode: '100644', blob: A });
+    expect(parseTreeEntry(`040000 tree ${A}\t${PATH}\0`, PATH)).toBeNull();
+    expect(parseTreeEntry(`100644 blob ${A}\tother.ts\0`, PATH)).toBeNull();
+    expect(parseTreeEntry('', PATH)).toBeNull();
+  });
+});
+
+describe('seam guard — a reviewed deletion', () => {
+  const GONE = change(PATH, { mode: '100644', blob: A }, DELETED);
+  it('clears the file absent at the recorded base, as `git diff --raw` writes a deleted side', () => {
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: DELETED }, GONE)).toMatchObject({ reviewed: true, areas: ['configStartup', 'run'] });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '000000', blob: '0'.repeat(64) } }, GONE)).toMatchObject({ reviewed: true });
+  });
+
+  it('counterexample — the file still there, with the base content or any other, unreadable, or deleted from another base', () => {
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: A } }, GONE)).toMatchObject({ reviewed: false, reason: expect.stringContaining('not deleted') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: B } }, GONE)).toMatchObject({ reviewed: false, reason: expect.stringContaining('not deleted') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: null }, GONE)).toMatchObject({ reviewed: false, reason: expect.stringContaining('could not be read') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: B }, after: DELETED }, GONE)).toMatchObject({ reviewed: false, reason: expect.stringContaining('the base holds 100644') });
+    expect(reviewSeam(PATH, { before: null, after: DELETED }, GONE)).toMatchObject({ reviewed: false, reason: expect.stringContaining('base holds no') });
+  });
+
+  it('counterexample — a deleted side that is not exactly the null id, and a base recorded as deleted', () => {
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '000000', blob: '0'.repeat(39) + '1' } }, GONE)).toMatchObject({ reviewed: false, reason: expect.stringContaining('full id') });
+    expect(reviewSeam(PATH, { before: DELETED, after: DELETED }, GONE)).toMatchObject({ reviewed: false, reason: expect.stringContaining('at the base') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: DELETED }, change(PATH, DELETED, DELETED))).toMatchObject({ reviewed: false, reason: expect.stringContaining('no full id') });
+  });
+});
+
+/** A scratch repository, read through the planner's own reader: the review's counterexamples, measured on git itself. */
+describe('seam guard — through git, on a scratch repository', () => {
+  const dirs: string[] = [];
+  afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+  const git = (root: string, ...args: string[]): string => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...args], { encoding: 'utf8' });
+  const FILE = 'seam.ts';
+  const BASE = "import './sentinel.js';\nimport './acp-bridge.js';\nimport './other.js';\n\nexport const x = 1;\n";
+  const REVIEWED = "import './sentinel.js';\nimport './acp-bridge.js';\nimport './other.js';\nimport './acp-wiring.js';\n\nexport const x = 1;\n";
+
+  function scratch() {
+    const root = mkdtempSync(join(tmpdir(), 'seam-guard-'));
+    dirs.push(root);
+    git(root, 'init', '-q');
+    writeFileSync(join(root, FILE), BASE);
+    git(root, 'add', FILE);
+    git(root, 'commit', '-q', '-m', 'base');
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    writeFileSync(join(root, FILE), REVIEWED);
+    const record = change(FILE, parseTreeEntry(git(root, 'ls-tree', '-z', '--full-tree', base, '--', FILE), FILE)!, { mode: '100644', blob: git(root, 'hash-object', '--', FILE).trim() });
+    const read = (text: string | null, at = base) => {
+      if (text === null) unlinkSync(join(root, FILE)); else writeFileSync(join(root, FILE), text);
+      return reviewSeam(FILE, seamReader(root, at, { paths: new Set([FILE]) })(FILE), record);
+    };
+    return { root, base, record, read };
+  }
+
+  it('clears the reviewed file at the reviewed base', () => {
+    expect(scratch().read(REVIEWED)).toMatchObject({ reviewed: true, areas: ['configStartup', 'run'] });
+  });
+
+  it('counterexample — the mandatory second import moved below another, with every line kept', () => {
+    const moved = "import './sentinel.js';\nimport './other.js';\nimport './acp-bridge.js';\nimport './acp-wiring.js';\n\nexport const x = 1;\n";
+    expect(scratch().read(moved)).toMatchObject({ reviewed: false, reason: expect.stringContaining('the file is') });
+  });
+
+  it('counterexample — a content line that looks like a diff header, a line more, the newline at the end gone', () => {
+    const s = scratch();
+    expect(s.read(`${REVIEWED}--- a/x\n`)).toMatchObject({ reviewed: false });
+    expect(s.read(`${REVIEWED}+++ b/x\n`)).toMatchObject({ reviewed: false });
+    expect(s.read(`${REVIEWED}export const y = 2;\n`)).toMatchObject({ reviewed: false });
+    expect(s.read(REVIEWED.slice(0, -1))).toMatchObject({ reviewed: false });
+    expect(s.read(REVIEWED)).toMatchObject({ reviewed: true });
+  });
+
+  it('counterexample — the file deleted, or made executable', () => {
+    const s = scratch();
+    expect(s.read(null)).toMatchObject({ reviewed: false, reason: expect.stringContaining('deleted') });
+    if (process.platform !== 'win32') {
+      writeFileSync(join(s.root, FILE), REVIEWED);
+      chmodSync(join(s.root, FILE), 0o755);
+      const sides = seamReader(s.root, s.base, { paths: new Set([FILE]) })(FILE);
+      expect(sides?.after?.mode).toBe('100755');
+      expect(reviewSeam(FILE, sides, s.record)).toMatchObject({ reviewed: false, reason: expect.stringContaining('100755') });
+    }
+  });
+
+  it('a recorded deletion through git: clears the file once it is gone, and not while it is there or unreadable', () => {
+    const s = scratch();
+    const gone = change(FILE, s.record[0]!.seams[FILE]!.before, DELETED);
+    const read = () => reviewSeam(FILE, seamReader(s.root, s.base, { paths: new Set([FILE]) })(FILE), gone);
+    writeFileSync(join(s.root, FILE), BASE);
+    expect(read()).toMatchObject({ reviewed: false, reason: expect.stringContaining('not deleted') });
+    unlinkSync(join(s.root, FILE));
+    expect(seamReader(s.root, s.base, { paths: new Set([FILE]) })(FILE)?.after).toEqual(DELETED);
+    expect(read()).toMatchObject({ reviewed: true });
+    // A git that cannot answer for the file is no reading: the deletion is not cleared on it.
+    const failing = seamReader(s.root, s.base, { paths: new Set([FILE]), run: () => { throw new Error('git failed'); } })(FILE);
+    expect(failing).toEqual({ before: null, after: DELETED });
+    expect(reviewSeam(FILE, failing, gone)).toMatchObject({ reviewed: false });
+  });
+
+  it('counterexample — the base moved on: main changed the seam, so the review is owed again', () => {
+    const s = scratch();
+    writeFileSync(join(s.root, FILE), `${BASE}// main moved\n`);
+    git(s.root, 'commit', '-q', '-am', 'main moved');
+    const moved = git(s.root, 'rev-parse', 'HEAD').trim();
+    expect(s.read(REVIEWED, moved)).toMatchObject({ reviewed: false, reason: expect.stringContaining('the base holds') });
+  });
+});
+
+describe('seam guard — the planner', () => {
+  const ROOT = 'apps/desktop/src/renderer/main.tsx';
+  const seam = REVIEWED_CHANGES[0]!.seams[ROOT]!;
+  it('takes the cleared areas beside the rule\'s own views, in place of the review', () => {
+    const cleared = classifyPath(ROOT, { seam: { before: seam.before, after: seam.after } });
+    expect(cleared.review).toBeNull();
+    expect(cleared.areas).toEqual(expect.arrayContaining(['configStartup', 'themeLayout', 'composer', 'run', 'tools', 'driver']));
+    expect(cleared.proofs).toEqual(expect.arrayContaining(['onboarding-proof', 'theme-proof', 'resilience-proof']));
+    expect(cleared.views).toContain('docs/architecture/views/04-seams.md');
+    expect(cleared.notes.join(' ')).toMatch(/exactly the first-launch theme moved into the setup/);
+  });
+
+  it('keeps the review, with the guard\'s reason, for any other identity, and without a reading at all (`--files`)', () => {
+    const other = classifyPath(ROOT, { seam: { before: seam.before, after: { mode: '100644', blob: 'f'.repeat(40) } } });
+    expect(other.review).toMatch(/main window composition root.*not PD-WORKSPACE-010-r3's reviewed change/);
+    expect(classifyPath(ROOT).review).toMatch(/main window composition root/);
+  });
+
+  it('clears the dialog\'s deletion only as a deletion, and the barrel only at its recorded content', () => {
+    const dialog = REVIEWED_CHANGES[0]!.seams['packages/ui/src/ThemeChoiceDialog.tsx']!;
+    expect(classifyPath('packages/ui/src/ThemeChoiceDialog.tsx', { seam: { before: dialog.before, after: DELETED } }).review).toBeNull();
+    expect(classifyPath('packages/ui/src/ThemeChoiceDialog.tsx', { seam: { before: dialog.before, after: dialog.before } }).review).toMatch(/not deleted/);
+    const barrel = REVIEWED_CHANGES[0]!.seams['packages/ui/src/index.ts']!;
+    expect(classifyPath('packages/ui/src/index.ts', { seam: { before: barrel.before, after: barrel.after } }).review).toBeNull();
+    expect(classifyPath('packages/ui/src/index.ts', { seam: { before: barrel.before, after: barrel.before } }).review).toMatch(/ui package file with no specific rule/);
+  });
+});
+
+describe('seam guard — the recorded change', () => {
+  it('names each seam once, by full ids of regular files on both sides that differ, and areas the planner has', () => {
+    for (const recorded of REVIEWED_CHANGES) {
+      for (const [path, seam] of Object.entries(recorded.seams)) {
+        for (const side of seam.after === DELETED ? [seam.before] : [seam.before, seam.after]) {
+          expect(side.blob, path).toMatch(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
+          expect(['100644', '100755'], path).toContain(side.mode);
+        }
+        expect(seam.before.blob, path).not.toBe(seam.after.blob);
+        for (const area of seam.areas) expect(area in AREAS, `${path}: ${area}`).toBe(true);
+      }
+    }
+    expect([...SEAM_PATHS].sort()).toEqual(REVIEWED_CHANGES.flatMap((c) => Object.keys(c.seams)).sort());
+  });
+});

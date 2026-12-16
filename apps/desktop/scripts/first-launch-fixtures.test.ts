@@ -89,7 +89,13 @@ describe('onboarding-proof keeps the real first launch', () => {
 
   it('answers no first-launch question in its fixture', () => {
     expect(source).not.toContain('theme-answered');
-    expect(source).not.toContain('appearance/themeChosen');
+    // PD-WORKSPACE-010 revision 3: one seeded profile stands for a profile from before it, whose theme question was never
+    // answered, so the key appears there as `false` and only so; nothing seeds it answered, and the first launch's own
+    // profile is seeded with nothing at all.
+    expect(source).not.toMatch(/'appearance\/themeChosen': true/);
+    const seeds = [...source.matchAll(/'appearance\/themeChosen': (\w+)/g)].map((m) => m[1]);
+    expect(seeds).toEqual(['false']);
+    expect(source).not.toMatch(/seedPreferences\(profile\b/);
   });
 
   it('waits for the open\'s initialization decision before judging clause 6, never one read of the log', () => {

@@ -347,6 +347,10 @@ export const RULES = Object.freeze([
   { paths: ['packages/ui/src/ProjectSetupDialog', 'packages/ui/src/project-setup-', 'packages/ui/src/HookReviewDialog',
     'packages/ui/src/HooksSettings'], areas: ['configStartup', 'notice'] },
   { paths: ['packages/ui/src/ProviderDialog'], areas: ['configStartup'] },
+  // PD-WORKSPACE-010: the first-launch setup and its theme group (clause 7), which onboarding-proof alone measures — every
+  // other proof holds the setup off.
+  { paths: ['packages/ui/src/FirstRunSetup', 'packages/ui/src/first-run', 'apps/desktop/src/renderer/first-run-theme-wiring'],
+    areas: ['configStartup'] },
   { paths: ['packages/ui/src/attachments'], areas: ['tools'] },
   { paths: ['packages/ui/src/requirements/'], areas: ['requirements'] },
   { paths: ['packages/ui/src/TranscriptSurface'], areas: ['transcript'] },

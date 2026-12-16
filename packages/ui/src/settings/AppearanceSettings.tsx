@@ -19,7 +19,7 @@ import { CONTRAST_AXIS_MAX, contrastAxisPercent, contrastFigures, planeLadder } 
  * accessible description. What the plates add to the dropdown is what the theme IS — the dark/light word, the four
  * planes it stacks and the three contrast pairs it holds — and every figure is read from the theme's tokens
  * (`appearance-figures.ts`) rather than transcribed from the mockup, so a plate cannot outlive the theme it states.
- * A plate is ONE control, as the theme-choice dialog's cards are; the mockup's second Theme row beside the same
+ * A plate is ONE control, as the first-launch setup's theme rows are; the mockup's second Theme row beside the same
  * preference is not drawn, one control for one preference.
  *
  * **The reach bands** group REQ-CONFIG-400's Interface controls with REQ-CONFIG-403/472's display controls by what
@@ -63,7 +63,7 @@ const countWord = (n: number): string => `${n} ${n === 1 ? 'setting' : 'settings
 
 /**
  * One theme plate. It is ONE control — the design system's `Button` with `role="radio"` inside the band's
- * `radiogroup`, as the theme-choice dialog's cards are — and the ladder and the figures are its content, so a
+ * `radiogroup`, as the first-launch setup's theme rows are — and the ladder and the figures are its content, so a
  * keyboard user reaches each registered theme once. Its accessible name is the theme's label and its accessible
  * description is the theme's own description (REQ-SHELL-133's non-empty description) with the dark/light word the
  * plate draws.

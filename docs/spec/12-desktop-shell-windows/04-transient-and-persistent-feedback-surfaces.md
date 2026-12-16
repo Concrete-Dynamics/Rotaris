@@ -109,6 +109,10 @@ Part 4 of 7 of [domain 12](../12-desktop-shell-windows.md), which indexes every 
   > per registered theme in place of the dropdown, each plate stating its theme's own description as its accessible
   > description in place of the hint label beside it; each plate also states the theme's dark/light word, its four
   > planes and its three contrast pairs, read from the theme's own tokens. Everything else above governs in full.
+  >
+  > **Extended by [`PD-WORKSPACE-010`](../../product/directives/pd-workspace-010.md#pd-workspace-010), 2026-12-16.** The
+  > first-launch setup's project step offers the same registered themes, by the same labels and descriptions, as a second
+  > place to choose one (that directive's clause 7, revision 3). Everything above still governs in full.
 - **REQ-SHELL-134**: Derived colors (persona shades, chips) that miss their contrast floor on their actual background are corrected by raising perceptual lightness only — hue and saturation preserved, adjustment only upward, capped near-white — never by darkening.
 
 ### Motion and reduced motion

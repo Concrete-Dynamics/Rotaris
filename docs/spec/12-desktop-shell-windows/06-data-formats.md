@@ -38,7 +38,7 @@ This table is the registry REQ-SHELL-006 makes closed: every key the product may
 |---|---|---|
 | `workspace/lastOpened` | workspace path used by startup resolution | unset |
 | `appearance/theme` | active theme name; unknown values degrade to the default theme | unset → default |
-| `appearance/themeChosen` | the first-launch theme dialog was answered or dismissed; boolean | `false` |
+| `appearance/themeChosen` | the first-launch theme dialog was answered or dismissed; boolean. Since 2026-12-16 neither read nor written: the dialog is gone and the theme is chosen in the first-launch setup ([`PD-WORKSPACE-010`](../../product/directives/pd-workspace-010.md#pd-workspace-010) revision 3); kept so that a profile holding it stays valid | `false` |
 | `ui/reduced_motion` | reduced-motion override; boolean; absent means "user has not said" | unset |
 | `interface/agentPopout` | agent click opens the persona window | false |
 | `interface/terminalPopout` | auto-open the terminal window when a command starts | false |

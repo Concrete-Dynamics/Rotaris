@@ -86,6 +86,16 @@
 .first-run__choice-how { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rt-text-tertiary); }
 .first-run__choice:disabled .first-run__choice-how { color: var(--rt-text-disabled); }
 
+/* ── The theme (clause 7, revision 3): the same radio rows, a section of its own under the project step's act ── */
+.first-run__theme { margin-top: var(--rt-space-8); }
+.first-run__theme-head { margin: 0; font-family: inherit; font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+.first-run__theme-note { margin: var(--rt-space-1) 0 var(--rt-space-3); max-width: 30rem; font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
+.first-run__choice--theme { grid-template-columns: auto minmax(0, 9rem) minmax(0, 1fr); padding-block: var(--rt-space-2); }
+.first-run__choice--theme .first-run__choice-name { display: flex; align-items: baseline; gap: var(--rt-space-2); }
+.first-run__choice-mode { font-size: var(--rt-text-xs); font-weight: var(--rt-weight-body); color: var(--rt-text-tertiary); }
+/* A description is read whole: it wraps where a provider's line is cut. */
+.first-run__choice--theme .first-run__choice-how { white-space: normal; overflow: visible; }
+
 .first-run__fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--rt-space-3) var(--rt-space-4); margin-top: var(--rt-space-5); animation: first-run-arrive var(--rt-duration-slow) var(--rt-ease-out) both; }
 .first-run__field label { color: inherit; }
 .first-run__field { display: flex; flex-direction: column; gap: var(--rt-space-1); min-width: 0; font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }

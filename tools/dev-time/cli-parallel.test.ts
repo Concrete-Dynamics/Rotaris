@@ -28,7 +28,10 @@ beforeEach(() => {
   fixture = mkdtempSync(join(tmpdir(), 'rotaris-dev-time-parallel-'));
 });
 afterEach(() => {
-  rmSync(fixture, { recursive: true, force: true });
+  // Windows can still hold a handle in the directory for a moment after the CLI and its scripts have exited, and the
+  // removal answered EPERM there (the pull request's Windows gate, 2026-12-16). Node's own bounded retry on the recursive
+  // removal (EBUSY, EMFILE, ENFILE, ENOTEMPTY, EPERM; a linear backoff of `retryDelay` per try); a failure past it still throws.
+  rmSync(fixture, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 describe('pnpm dev-time parallel — scripts side by side', () => {

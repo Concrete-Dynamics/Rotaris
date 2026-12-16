@@ -40,9 +40,9 @@ describe('the proofs that measure the shell answer the first-launch theme questi
     expect(scenario).toMatch(/return \{[^}]*\bpreferences\b/);
     const launch = fn(source, 'async function launch(');
     expect(launch).toContain('proofIsolationEnv({ local: s.local, preferences: s.preferences })');
-    // config-proof's driven launch reads the same store: `startApp` names its root's `preferences`.
+    // config-proof's two driven launches (runtime-save, discard) read the same store: `startApp` names its root's `preferences`.
     const calls = source.match(/startApp\(\{[^}]*\}/g) ?? [];
-    expect(calls).toHaveLength(name === 'config-proof' ? 1 : 0);
+    expect(calls).toHaveLength(name === 'config-proof' ? 2 : 0);
     for (const call of calls) expect(call).toMatch(/root: (s\d+)\.root/);
   });
 

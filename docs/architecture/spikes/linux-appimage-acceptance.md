@@ -91,3 +91,12 @@ the installed Debian package is the supported route, and the AppImage is deferre
 a failure. The installed package's criteria ([ADR-0066](../adr/0066-the-linux-artifact-is-built-on-a-developer-host.md),
 its last note) are measured by `linux-acceptance-proof --deb` in CI's dispatched Linux package job, after that job
 installed exactly the package it built. **Not yet run**: this section carries no installed-package reading.
+
+## 2026-12-16, later still — the installed package's first CI run, refused before launch
+
+CI run `49816803884` (a dispatch at `824248848`) built, identified and installed rc14's package by its digest
+(sha256 `70ccce62a9168e8fcebd97b63d2a3ff41be8c50a759bd356210279ae8b80d51a`); `linux-acceptance-proof` then refused to
+measure and started nothing. Its reads had cut the package's `md5sums` and file list off at `spawnSync`'s 1 MiB default
+(repaired), and the hosted image's `/opt` was `0777` (the job now makes it `0755` first, on a hosted runner alone).
+**No installed-package reading exists yet.** [ADR-0066](../adr/0066-the-linux-artifact-is-built-on-a-developer-host.md)'s
+last note has the detail.

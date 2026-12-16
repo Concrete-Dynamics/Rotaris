@@ -32,7 +32,9 @@
  *   platform key, so the `sign` job's manifest lists it, the signature covers it and the draft attaches it
  *   (PD-STARTUP-012, ruled on OQ-487); no workflow artifact of its own is kept beside it.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -334,6 +336,19 @@ function dispatchAcceptanceFindings(wf: Workflow): string[] {
 /** The steps `installedPackageFindings` reads, by name. */
 const IDENTIFY_STEP = 'The Debian package under test';
 const INSTALL_STEP = 'Install the Debian package under test (this runner only)';
+/**
+ * The one change a Linux package job makes to its host (CI run 49816803884 found the hosted image's /opt 0777): group and
+ * other write off /opt itself, on a GitHub-hosted runner, where /opt is a real directory root owns — logged before and
+ * after, refused otherwise. Held to this exact text in ci.yml and release.yml alike.
+ */
+const SECURE_OPT_STEP = 'Make /opt as a stock Ubuntu has it (this hosted runner only)';
+const SECURE_OPT_RUN = [
+  'test "${RUNNER_ENVIRONMENT:-unset}" = github-hosted || { echo "refused: /opt is changed on a GitHub-hosted runner alone, not on \'${RUNNER_ENVIRONMENT:-unset}\'" >&2; exit 1; }',
+  'echo "before: $(stat -c \'%a %U:%G %F\' /opt)"',
+  'if [ -L /opt ] || [ ! -d /opt ] || [ "$(stat -c %u /opt)" != 0 ]; then echo \'refused: /opt is not a real directory root owns\' >&2; exit 1; fi',
+  'sudo chmod go-w /opt',
+  'echo "after: $(stat -c \'%a %U:%G %F\' /opt)"',
+].join('\n');
 /** What no step of the Linux package job may do: write the kernel's or AppArmor's policy, disable or bypass the sandbox. */
 const POLICY_OR_BYPASS = /sysctl\s+(-w|--write|-p|--load|\S+=)|(>|tee\s+(-a\s+)?)\s*\/proc\/sys|\/etc\/sysctl|apparmor_parser|aa-(complain|disable|enforce)|\/etc\/apparmor|setcap|chmod|chown|--no-sandbox|disable-setuid-sandbox|ELECTRON_DISABLE_SANDBOX|--no-zygote/;
 
@@ -341,8 +356,8 @@ const POLICY_OR_BYPASS = /sysctl\s+(-w|--write|-p|--load|\S+=)|(>|tee\s+(-a\s+)?
  * How `package-linux` measures the installed Debian package (PD-STARTUP-013 revision 2, RQ-20261216-K5ETNZ): it names
  * exactly the package it built (`installed-package.mjs identify`, step id `deb`) after `pnpm package`; it checks that
  * file's digest and installs it with the package manager, the one command run as root; and the acceptance step then
- * measures that file by path and digest, as the runner's own user. No step writes host policy, disables the sandbox or
- * hands the application a switch.
+ * measures that file by path and digest, as the runner's own user. Between the two, `SECURE_OPT_STEP` and nothing else
+ * changes the host. No other step writes host policy, disables the sandbox or hands the application a switch.
  */
 function installedPackageFindings(wf: Workflow, name = 'package-linux'): string[] {
   const job = wf.jobs[name];
@@ -366,17 +381,25 @@ function installedPackageFindings(wf: Workflow, name = 'package-linux'): string[
     const apt = installRun.search(/sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "\$DEB"/);
     if (check < 0 || apt < 0 || apt < check) findings.push('the install step does not check the digest before the package manager installs that file');
   }
+  const secure = at(SECURE_OPT_STEP);
+  if (secure < 0) findings.push(`${name} has no step "${SECURE_OPT_STEP}"`);
+  else {
+    if ((steps[secure]?.run ?? '').trim() !== SECURE_OPT_RUN) findings.push(`the /opt step of ${name} is not the reviewed one`);
+    if (secure < identify || (install >= 0 && install < secure)) findings.push(`the /opt step of ${name} does not stand between the identification and the install`);
+  }
   const acceptanceRun = steps[acceptance]?.run ?? '';
   if (acceptance >= 0) {
     if (acceptance < install) findings.push('the acceptance step runs before the package is installed');
     if (!fromIdentify(steps[acceptance]) || !acceptanceRun.includes('--deb="$DEB" --deb-sha256="$DEB_SHA256"')) findings.push('the acceptance step does not measure the identified package by path and digest');
   }
   for (const s of steps) {
+    const reviewed = s.name === SECURE_OPT_STEP && (s.run ?? '').trim() === SECURE_OPT_RUN;
     const text = `${s.run ?? ''}\n${JSON.stringify(s.env ?? {})}\n${JSON.stringify(s.with ?? {})}`;
-    if (POLICY_OR_BYPASS.test(text)) findings.push(`step "${s.name ?? s.uses}" writes host policy or disables the sandbox`);
+    if (!reviewed && POLICY_OR_BYPASS.test(text)) findings.push(`step "${s.name ?? s.uses}" writes host policy or disables the sandbox`);
     if (/--appimage/.test(s.run ?? '')) findings.push(`step "${s.name ?? s.uses}" measures an AppImage, deferred on this Ubuntu 24.04 runner`);
     for (const line of (s.run ?? '').split('\n')) {
-      if (/\bsudo\b/.test(line) && !/^\s*sudo (DEBIAN_FRONTEND=noninteractive )?apt-get (update|install -y --no-install-recommends "\$DEB")\s*$/.test(line)) findings.push(`step "${s.name ?? s.uses}" runs something other than the package manager as root: ${line.trim()}`);
+      const packageManager = /^\s*sudo (DEBIAN_FRONTEND=noninteractive )?apt-get (update|install -y --no-install-recommends "\$DEB")\s*$/.test(line);
+      if (/\bsudo\b/.test(line) && !packageManager && !(reviewed && line.trim() === 'sudo chmod go-w /opt')) findings.push(`step "${s.name ?? s.uses}" runs something other than the package manager as root: ${line.trim()}`);
     }
   }
   if (POLICY_OR_BYPASS.test(JSON.stringify(job.env ?? {}))) findings.push(`${name}'s environment disables the sandbox`);
@@ -855,6 +878,59 @@ describe('ci.yml — the installed Debian package: exactly the one built, instal
     expect(variant((steps) => { steps.splice(steps.findIndex((x) => x.name === INSTALL_STEP), 1); })).toEqual([`package-linux has no step "${INSTALL_STEP}"`]);
   });
 
+  it('counterexamples — the /opt step widened, moved after the install, made recursive or gone', () => {
+    const opt = (steps: Step[]) => named(steps, SECURE_OPT_STEP);
+    expect(variant((steps) => { opt(steps).run = SECURE_OPT_RUN.replace('sudo chmod go-w /opt', 'sudo chmod -R go-w /opt'); })).toEqual([
+      'the /opt step of package-linux is not the reviewed one',
+      `step "${SECURE_OPT_STEP}" writes host policy or disables the sandbox`,
+      `step "${SECURE_OPT_STEP}" runs something other than the package manager as root: sudo chmod -R go-w /opt`,
+    ]);
+    expect(variant((steps) => { opt(steps).run = SECURE_OPT_RUN.replace(/^test .*\n/, ''); }))
+      .toEqual(expect.arrayContaining(['the /opt step of package-linux is not the reviewed one']));
+    expect(variant((steps) => { const [s] = steps.splice(steps.findIndex((x) => x.name === SECURE_OPT_STEP), 1); steps.splice(steps.findIndex((x) => x.name === ACCEPTANCE_STEP), 0, s!); }))
+      .toEqual(['the /opt step of package-linux does not stand between the identification and the install']);
+    expect(variant((steps) => { steps.splice(steps.findIndex((x) => x.name === SECURE_OPT_STEP), 1); })).toEqual([`package-linux has no step "${SECURE_OPT_STEP}"`]);
+    expect(variant((steps) => { named(steps, INSTALL_STEP).run += '\nsudo chmod go-w /opt'; })).toHaveLength(2);
+  });
+
+  it.skipIf(process.platform === 'win32')('the /opt step, run as written over a stand-in /opt: refuses off a hosted runner, a link or another owner, and takes only group and other write off', () => {
+    const root = mkdtempSync(join(tmpdir(), 'rotaris-opt-step-'));
+    try {
+      const run = (opt: string, env: Record<string, string>, asRoot: boolean) => spawnSync('bash', ['-e', '-c', [
+        // No privilege: `sudo` runs the command as this user and says so; `stat` answers uid 0 only where the case says
+        // the stand-in is root's.
+        'sudo() { echo "SUDO $*"; "$@"; }',
+        asRoot ? 'stat() { if [ "$2" = "%u" ]; then echo 0; else command stat "$@"; fi; }' : '',
+        SECURE_OPT_RUN.replaceAll('/opt', opt),
+      ].join('\n')], { encoding: 'utf8', env: { PATH: process.env['PATH'] ?? '', ...env } });
+      const opt = join(root, 'opt');
+      mkdirSync(join(opt, 'hostedtoolcache'), { recursive: true });
+      chmodSync(opt, 0o777);
+      chmodSync(join(opt, 'hostedtoolcache'), 0o777);
+      const hosted = { RUNNER_ENVIRONMENT: 'github-hosted' };
+      const mode = (path: string) => (statSync(path).mode & 0o7777).toString(8);
+
+      const elsewhere = run(opt, { RUNNER_ENVIRONMENT: 'self-hosted' }, true);
+      expect([elsewhere.status, elsewhere.stderr]).toEqual([1, "refused: /opt is changed on a GitHub-hosted runner alone, not on 'self-hosted'\n".replace('/opt', opt)]);
+      expect(run(opt, {}, true).stderr).toContain("not on 'unset'");
+      const notRoot = run(opt, hosted, false);
+      expect([notRoot.status, notRoot.stdout.includes('SUDO')]).toEqual([1, false]);
+      expect(notRoot.stderr).toContain('is not a real directory root owns');
+      const link = join(root, 'link');
+      symlinkSync(opt, link);
+      expect(run(link, hosted, true)).toMatchObject({ status: 1, stderr: expect.stringContaining('is not a real directory root owns') });
+      expect(mode(opt)).toBe('777');
+
+      const done = run(opt, hosted, true);
+      expect(done.status, done.stderr).toBe(0);
+      expect(done.stdout.split('\n').filter(Boolean)).toEqual([expect.stringMatching(/^before: 777 /), `SUDO chmod go-w ${opt}`, expect.stringMatching(/^after: 755 /)]);
+      expect(mode(opt)).toBe('755');
+      expect(mode(join(opt, 'hostedtoolcache'))).toBe('777');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('counterexamples — a policy written, the sandbox switched off, or the application run as root', () => {
     expect(variant((steps) => { steps.splice(1, 0, { name: 'loosen', run: 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0' }); })).toEqual([
       'step "loosen" writes host policy or disables the sandbox',
@@ -876,7 +952,7 @@ describe('release.yml — build-linux measures and publishes the installed Debia
   const release = workflow('release.yml');
   const directory = (wf: Workflow) => (wf.jobs['build-linux']?.steps ?? []).find((s) => s.name === 'The release directory');
 
-  it('holds: the package identified, installed by digest and measured as in ci.yml; the release directory carries no AppImage', () => {
+  it('holds: the package identified, /opt made stock, installed by digest and measured as in ci.yml; the release directory carries no AppImage', () => {
     expect(installedPackageFindings(release, 'build-linux')).toEqual([]);
     expect(directory(release)?.run).toMatch(/cp "apps\/desktop\/release\/Rotaris-\$version-linux-x86_64\.deb" release-assets\//);
     expect(directory(release)?.run).not.toMatch(/AppImage/);

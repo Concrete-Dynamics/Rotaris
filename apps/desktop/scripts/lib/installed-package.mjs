@@ -175,16 +175,33 @@ export function freshDeb({ dir, files, loadProof, mtimeMs, head = null }) {
 }
 
 /**
- * @typedef {{ status: number | null, stdout: string, stderr: string }} Ran
+ * @typedef {{ status: number | null, stdout: string, stderr: string, error?: string | null }} Ran
  * @typedef {{ run: (command: string, args: string[]) => Ran, readText: (path: string) => string | null, meta: (path: string) => Meta | null }} Io
  */
 
+/**
+ * How much a read command may print before it is ended: the package's `md5sums` and `dpkg-query -L`'s list run past
+ * `spawnSync`'s default of 1 MiB (the failure mode seen in CI run 49816803884),
+ * and 64 MiB bounds them with room to spare. A command that passes it ends with ENOBUFS, and its output is not read.
+ */
+export const OUTPUT_LIMIT = 64 * 1024 * 1024;
+
+/**
+ * One read command on this host, its output bounded by `limit`. A command that could not run or was ended (ENOBUFS among
+ * them) answers `error`, whatever it printed before: a partial list is never an answer.
+ * @param {string} command @param {string[]} args @param {number} [limit]
+ * @returns {Ran}
+ */
+export function hostRun(command, args, limit = OUTPUT_LIMIT) {
+  const r = spawnSync(command, args, { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, maxBuffer: limit });
+  const code = /** @type {NodeJS.ErrnoException | undefined} */ (r.error)?.code;
+  const error = r.error ? `${r.error.message}${code === 'ENOBUFS' ? ` (its output passed the ${limit}-byte bound)` : ''}` : null;
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', error };
+}
+
 /** What a real host answers. @type {Io} */
 export const hostIo = {
-  run: (command, args) => {
-    const r = spawnSync(command, args, { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
-    return { status: r.status, stdout: r.stdout ?? '', stderr: `${r.stderr ?? ''}${r.error ? String(r.error) : ''}` };
-  },
+  run: (command, args) => hostRun(command, args),
   readText: (path) => { try { return readFileSync(path, 'utf8'); } catch { return null; } },
   meta: (path) => {
     try {
@@ -202,25 +219,29 @@ export const hostIo = {
 export function installedPackageEvidence({ deb, sha256, expectedSha256 = null, uid, io = hostIo }) {
   /** @type {string[]} */
   const problems = [];
-  const say = (/** @type {Ran} */ r) => `${r.stdout}${r.stderr}`.trim().split('\n').slice(0, 4).join(' | ');
+  /** A command that did not run to a clean exit: whatever it printed, whole or partial, is not read as an answer. */
+  const failed = (/** @type {Ran} */ r) => r.status !== 0 || (r.error ?? null) !== null;
+  const say = (/** @type {Ran} */ r) => ((r.error ?? null) !== null
+    ? `${r.error}; the ${r.stdout.length} characters it printed are not read as an answer`
+    : `${r.stdout}${r.stderr}`.trim().split('\n').slice(0, 4).join(' | '));
   if (uid === 0) problems.push('the proof runs as root: the installed entry is measured as an ordinary user, never with privileges');
   if (expectedSha256 !== null && expectedSha256 !== sha256) problems.push(`${deb} has sha256 ${sha256}, not the ${expectedSha256} read before it was installed`);
 
   const control = io.run('dpkg-deb', ['-f', deb, 'Package', 'Version', 'Architecture']);
-  const fields = control.status === 0 ? parseControl(control.stdout) : {};
-  if (control.status !== 0) problems.push(`dpkg-deb cannot read ${deb}'s control fields: ${say(control)}`);
+  const fields = failed(control) ? {} : parseControl(control.stdout);
+  if (failed(control)) problems.push(`dpkg-deb cannot read ${deb}'s control fields: ${say(control)}`);
   const pkg = fields['Package'] ?? null;
   const version = fields['Version'] ?? null;
   const architecture = fields['Architecture'] ?? null;
-  if (control.status === 0 && (pkg === null || version === null)) problems.push(`${deb} names no Package or Version`);
-  if (control.status === 0 && architecture !== 'amd64') problems.push(`${deb}'s Architecture is ${JSON.stringify(architecture)}, not amd64 (PD-STARTUP-013)`);
+  if (!failed(control) && (pkg === null || version === null)) problems.push(`${deb} names no Package or Version`);
+  if (!failed(control) && architecture !== 'amd64') problems.push(`${deb}'s Architecture is ${JSON.stringify(architecture)}, not amd64 (PD-STARTUP-013)`);
   const base = { package: pkg, version, architecture, sha256 };
   if (pkg === null) return { held: false, problems, ...base, installed: null, desktopEntry: null, executable: null, sandboxSetup: null };
 
   const query = io.run('dpkg-query', ['-W', '-f', '${db:Status-Abbrev}\t${Version}\t${Architecture}', pkg]);
   const [state = '', installedVersion = '', installedArch = ''] = query.stdout.split('\t').map((s) => s.trim());
   const installed = { state, version: installedVersion, architecture: installedArch };
-  if (query.status !== 0) problems.push(`the package manager has no record of ${pkg}: ${say(query)} — install the package in an isolated machine first; this proof never installs`);
+  if (failed(query)) problems.push(`the package manager has no record of ${pkg}: ${say(query)} — install the package in an isolated machine first; this proof never installs`);
   else {
     if (state !== 'ii') problems.push(`${pkg} is "${state}" in the package manager, not installed (ii)`);
     if (installedVersion !== version || installedArch !== architecture) problems.push(`the installed ${pkg} is ${installedVersion} ${installedArch}, not ${deb}'s ${version} ${architecture}`);
@@ -229,23 +250,25 @@ export function installedPackageEvidence({ deb, sha256, expectedSha256 = null, u
   // The database's md5sums is the package's own, and every installed file still matches it.
   const own = io.run('dpkg-deb', ['-I', deb, 'md5sums']);
   const where = io.run('dpkg-query', ['--control-path', pkg, 'md5sums']);
-  const recorded = where.status === 0 ? io.readText(where.stdout.trim()) : null;
+  const recorded = failed(where) ? null : io.readText(where.stdout.trim());
   const lines = (/** @type {string} */ t) => t.split('\n').map((l) => l.trim()).filter((l) => l !== '');
-  if (own.status !== 0 || lines(own.stdout).length === 0) problems.push(`${deb} carries no md5sums to compare the installed files with: ${say(own)}`);
+  if (failed(own)) problems.push(`the md5sums of ${deb} cannot be read whole: ${say(own)}`);
+  else if (lines(own.stdout).length === 0) problems.push(`${deb} carries no md5sums to compare the installed files with`);
   else if (recorded === null) problems.push(`the package manager's md5sums for ${pkg} cannot be read: ${say(where)}`);
   else if (lines(recorded).join('\n') !== lines(own.stdout).join('\n')) problems.push(`the installed ${pkg}'s md5sums is not ${deb}'s: another build of the package is installed`);
   const verify = io.run('dpkg', ['--verify', pkg]);
-  if (verify.status !== 0 || say(verify) !== '') problems.push(`dpkg --verify ${pkg} finds installed files that differ from the package: ${say(verify) || `exit ${verify.status}`}`);
+  if (failed(verify) || say(verify) !== '') problems.push(`dpkg --verify ${pkg} finds installed files that differ from the package: ${say(verify) || `exit ${verify.status}`}`);
 
   // The one desktop entry the package installs, its Exec, and the executable and directories it trusts.
   const listed = io.run('dpkg-query', ['-L', pkg]);
-  const files = listed.status === 0 ? lines(listed.stdout) : [];
-  if (listed.status !== 0) problems.push(`the package manager cannot list ${pkg}'s files: ${say(listed)}`);
+  const files = failed(listed) ? [] : lines(listed.stdout);
+  if (failed(listed)) problems.push(`the package manager cannot list ${pkg}'s files whole: ${say(listed)}`);
   const entries = files.filter((f) => /^\/usr\/share\/applications\/[^/]+\.desktop$/.test(f));
   /** @type {string | null} */
   let desktopEntry = null;
-  if (entries.length !== 1) problems.push(`${pkg} installs ${entries.length} desktop entries, not one`);
-  else {
+  // Without the whole list there is no count of its entries: the failure above is the problem.
+  if (!failed(listed) && entries.length !== 1) problems.push(`${pkg} installs ${entries.length} desktop entries, not one`);
+  else if (!failed(listed)) {
     desktopEntry = /** @type {string} */ (entries[0]);
     const text = io.readText(desktopEntry);
     if (text === null) problems.push(`${desktopEntry} cannot be read`);
@@ -253,7 +276,7 @@ export function installedPackageEvidence({ deb, sha256, expectedSha256 = null, u
     problems.push(...trustProblems(desktopEntry, io.meta(desktopEntry), 'file'));
   }
   const executable = `${INSTALL_ROOT}/${EXECUTABLE}`;
-  if (listed.status === 0 && !files.includes(executable)) problems.push(`${pkg} does not install ${executable}`);
+  if (!failed(listed) && !files.includes(executable)) problems.push(`${pkg} does not install ${executable}`);
   problems.push(...trustProblems(executable, io.meta(executable), 'executable'));
   for (const dir of directoriesAbove(executable)) problems.push(...trustProblems(dir, io.meta(dir), 'directory'));
 

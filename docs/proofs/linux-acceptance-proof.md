@@ -26,7 +26,9 @@ Before any scratch profile and any launch, read as data (`apps/desktop/scripts/l
 
 Any problem refuses the run: nothing is started and the report says why. **The proof installs nothing** and refuses to
 run as root. The package is installed by the package manager in an isolated machine first: CI's dispatched
-`package (linux-x86_64, development)` job, on its hosted Ubuntu 24.04 runner, never a developer's host. What the
+`package (linux-x86_64, development)` job, on its hosted Ubuntu 24.04 runner, never a developer's host. That job first
+takes group and other write off `/opt` itself, which the hosted image leaves 0777 (CI run `49816803884`), on a
+GitHub-hosted runner alone and where `/opt` is a real directory root owns; the proof's own reading of `/opt` is unchanged. What the
 installation did for the sandbox — `chrome-sandbox`'s mode, the AppArmor profile the package's `postinst` installs, the
 kernel's `apparmor_restrict_unprivileged_userns` — is in the report and decides nothing.
 

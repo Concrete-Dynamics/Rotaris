@@ -225,3 +225,24 @@ so a green there is evidence on the baseline's release, not on a stock desktop. 
 criteria has been measured**: the first dispatch that runs them is their first execution. The readings of 2026-11-17
 and the failure above stay as read for their artifacts. Publication follows `PD-STARTUP-013` revision 2: the Debian
 package once these criteria hold, no AppImage while it is deferred.
+
+*2026-12-16, later still — the installed package's first execution, refused before any launch (CI run `49816803884`, a
+dispatch at `824248848`, `package (linux-x86_64, development)` on hosted Ubuntu 24.04.5, kernel 7.0.0-1020-azure).*
+The job built rc14, named its package (`Rotaris-0.1.0rc14-linux-x86_64.deb`, sha256
+`70ccce62a9168e8fcebd97b63d2a3ff41be8c50a759bd356210279ae8b80d51a`), checked that digest and installed it with the package
+manager; the package manager recorded `rotaris` `0.1.0~rc14` `amd64` installed, `chrome-sandbox` stayed `0755` and
+root's, the package's AppArmor profile was present, and the kernel restricted unprivileged user namespaces (`1`). The
+AppImage beside it carried the approved launcher, read as data. Then `linux-acceptance-proof` **refused to measure**, and
+started nothing, on two findings:
+
+- **A defect of the proof.** Its reads ran under `spawnSync`'s default 1 MiB output bound; the package's `md5sums`
+  and `dpkg-query -L`'s list appeared truncated, so neither the installed
+  files nor the desktop entry could be read. Repaired: the reads are bounded at 64 MiB, a cut-off or failed read is
+  named with its error, and no partial list is read as an answer (`installed-package.mjs`, `hostRun`).
+- **The hosted runner's `/opt`** was `0777`, writable by everyone, where a stock Ubuntu has `0755`; the unchanged path
+  check refused it. The job now takes group and other write off `/opt` itself before the install — on a GitHub-hosted
+  runner alone, where `/opt` is a real directory root owns, logged before and after, nothing recursive and nothing
+  else — and the proof still reads `/opt` on its own.
+
+No criterion was measured: AC-1, AC-2, AC-4 and the renderer-sandbox reading of the installed package stay owed, and
+nothing here says they hold.

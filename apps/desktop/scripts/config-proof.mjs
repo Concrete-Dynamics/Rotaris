@@ -3,7 +3,6 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, configDirFor, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
-import { unpressedClicks } from './lib/capture-clicks.mjs';
 import { clickLanded, startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
@@ -129,40 +128,73 @@ async function launch(name, s, extra) {
   return log;
 }
 
-/**
- * Every click step read back from the launch's log (`lib/capture-clicks.mjs`). A step that found no control, or pressed
- * a point another element covered, fails HERE naming itself, rather than letting the launch carry on and the file
- * assertions below speak for a gesture nobody made.
- */
-/** @param {string} name @param {string} log @param {readonly string[]} whats */
-function clicked(name, log, whats) {
-  const missed = unpressedClicks(log, whats);
-  if (missed.length > 0) throw new Error(`${name}: ${missed.map((m) => `the step "${m.what}" was ${m.reason === 'covered' ? 'pressed on a point another element covers' : 'never pressed'}`).join('; ')}; see ${name}.log`);
-}
-
-// The Settings category, chosen by a step that WAITS for its item: the view seam's own category click is one attempt at
-// 800 ms and says nothing when it misses, and every step after it then waits on a control that category draws. The
-// deadlines below are deadlines, not appointments (`@~`): each step acts as soon as its control is on screen.
-// PD-CONFIG-012 (2026-11-18): the Runtime category's rows stand on three pages — Delegation, Permissions, Review.
-const RUNTIME_CATEGORY = '.settings__categories .nav-list__item>>Permissions@~6000';
-
 const results = {};
 
 // 1. Settings → Runtime: the outside-workspace toggle with its confirmation, then Save; bytes outside the written key unchanged.
+// Driven, not captured, for the reason Discard is (scenario 3): the capture seam matched Save at a box measured once, the
+// "No model provider is authenticated yet" notice filled the notice slot 23 ms later and moved the save bar down, and the
+// press 1 ms after that was logged as "clicked" while the file stayed unwritten (the pull request's Linux proof job,
+// 2026-12-16). Each press below is the driver's settled click, confirmed landed (`clickLanded`), and each step waits for the
+// state the one before it produced.
 const s1 = scenario('runtime-save');
-const log1 = await launch('runtime-save', s1, {
-  ROTARIS_CAPTURE_VIEW: 'settings', ROTARIS_CAPTURE_SETTINGS: 'Permissions',
-  ROTARIS_CAPTURE_CLICKS: `${RUNTIME_CATEGORY};;.toggle[aria-labelledby="outside-label"]@~7000;;.dialog-actions .btn-warning>>Yes@~8000;;.save-bar .btn-primary>>Save@~9000`,
-  ROTARIS_CAPTURE_AFTER_MS: '10500',
-});
-clicked('runtime-save', log1, ['Permissions', '.toggle[aria-labelledby="outside-label"]', 'Yes', 'Save']);
+const driven1 = await startApp({ root: s1.root, workspace: s1.workspace, timeoutMs: 90_000 });
+const d1 = driven1.driver;
+const OUTSIDE = '.toggle[aria-labelledby="outside-label"]';
+const SAVE = '.save-bar .btn-primary';
+const YES = '.dialog-actions .btn-warning';
+const readRuntime = () => d1.eval(`(() => {
+  const toggle = document.querySelector(${JSON.stringify(OUTSIDE)});
+  const save = [...document.querySelectorAll(${JSON.stringify(SAVE)})].find((b) => b.textContent.trim() === 'Save');
+  const yes = [...document.querySelectorAll(${JSON.stringify(YES)})].find((b) => b.textContent.trim() === 'Yes');
+  const slot = document.querySelector('.notice-slot');
+  const box = save ? save.getBoundingClientRect() : null;
+  return {
+    status: document.querySelector('.save-bar__status')?.textContent.trim() ?? null,
+    outside: toggle ? toggle.getAttribute('aria-checked') : null,
+    confirming: yes !== undefined,
+    save: box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null,
+    noticeSlotHeight: slot ? slot.getBoundingClientRect().height : null,
+  };
+})()`);
+let runtime1;
+let stopped1;
+try {
+  // PD-SHELL-015 (2026-11-11): Settings is the sixth view, Ctrl+6.
+  await d1.chord('Ctrl+6');
+  const category = await clickLanded(d1, '.settings__categories .nav-list__item', { text: 'Permissions', timeoutMs: 15_000 });
+  const before = await until(readRuntime, (r) => r?.outside === 'false', { timeoutMs: 15_000, what: 'the Allow outside workspace switch on Permissions, off' });
+  if (before.status !== 'All changes saved') throw new Error(`the Permissions page opened with the save status ${JSON.stringify(before.status)}, not settled`);
+  const toggle = await clickLanded(d1, OUTSIDE, { timeoutMs: 15_000 });
+  await until(readRuntime, (r) => r?.confirming === true, { timeoutMs: 15_000, what: 'the outside-workspace confirmation offering Yes' });
+  const yes = await clickLanded(d1, YES, { text: 'Yes', timeoutMs: 15_000 });
+  const changed = await until(readRuntime, (r) => r?.confirming === false && r?.outside === 'true' && r?.status === 'Unsaved changes' && r?.save !== null, { timeoutMs: 15_000, what: 'the switch on and the save bar offering Save' });
+  const save = await clickLanded(d1, SAVE, { text: 'Save', timeoutMs: 15_000 });
+  const after = await until(readRuntime, (r) => r?.status === 'All changes saved', { timeoutMs: 15_000, what: 'the save status settled after Save (REQ-CONFIG-280)' });
+  if (after.outside !== 'true') throw new Error(`Save left Allow outside workspace at ${after.outside}; it was turned on before the save`);
+  runtime1 = {
+    presses: { permissions: category, toggle, yes, save },
+    // What moved: the Save box when the save bar first offered it, and the notice slot then and at the end.
+    saveBoxFirstOffered: changed.save,
+    noticeSlotHeight: { whenOffered: changed.noticeSlotHeight, atEnd: after.noticeSlotHeight },
+  };
+} finally {
+  stopped1 = await stopApp(driven1, { screenshot: join(output, 'runtime-save.png') });
+  // The launch's log is the scenario's evidence whatever ended it, a failed step included.
+  writeFileSync(join(output, 'runtime-save.log'), readFileSync(driven1.logFile, 'utf8'));
+}
+const log1 = readFileSync(driven1.logFile, 'utf8');
+if (stopped1.overran) throw new Error(`${stopOverrunMessage('runtime-save', stopped1, log1)}\n(see runtime-save.log)`);
+if (stopped1.screenshot !== 'taken') throw new Error(`runtime-save produced no screenshot: ${stopped1.screenshot}`);
+for (const [step, receipt] of Object.entries(runtime1.presses)) {
+  if (receipt.landed !== true) throw new Error(`runtime-save: the press "${step}" was not confirmed landed (${JSON.stringify(receipt)}); see runtime-save.log`);
+}
 const ws1 = readFileSync(s1.workspaceFile, 'utf8');
 if (!ws1.includes('  allow_outside_workspace: true\n')) throw new Error(`the runtime save did not write allow_outside_workspace:\n${ws1}`);
 if (!ws1.includes('# workspace configuration\nruntime:\n  # the workspace states two keys and inherits the rest\n  permission_mode: ask\n  max_depth: 2\n')) throw new Error(`the runtime save disturbed the file's other lines:\n${ws1}`);
 if (!ws1.includes('rotaris:\n  delegation_strategy: single\n')) throw new Error('the separate key was lost');
 if (readFileSync(s1.globalFile, 'utf8') !== GLOBAL) throw new Error('the global file changed on a workspace save');
 if (!/configuration saved/.test(log1)) throw new Error('main did not log the save');
-results.runtimeSave = { workspaceFile: ws1, loadMs: /loaded in ([\d.]+) ms/.exec(log1)?.[1] ?? null };
+results.runtimeSave = { workspaceFile: ws1, loadMs: /loaded in ([\d.]+) ms/.exec(log1)?.[1] ?? null, ...runtime1 };
 
 // 2. Settings → Models: a slot chosen from the catalogue, then Save; the global comment header and unknown key survive a global-scoped read.
 const s2 = scenario('models-save');

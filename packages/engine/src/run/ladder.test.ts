@@ -101,6 +101,8 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
     triggerTokens?: Record<string, number>;
     /** REQ-MONITOR-080: a configured `compressor.model` (absent: the agent's own). */
     compressorModel?: ModelRef;
+    /** PD-MCP-006 clause 8: collects the mode override every agent is built with. */
+    seenModes?: (string | null | undefined)[];
   }
 
   function sessionsWith(script: (persona: string, turn: number, req: Parameters<ScriptedModelClient['stream']>[0]) => ScriptedCall, opts: Opts = {}) {
@@ -136,6 +138,7 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
         resilience: { catalogue, fallbackModel: opts.fallbackModel ?? null },
       } }),
       ...(opts.restingCatalogue ? { restingCatalogue: (root: string) => { restingReads.push(root); return opts.restingCatalogue!; } } : {}),
+      ...(opts.seenModes ? { tools: (ctx) => { opts.seenModes!.push(ctx.modeOverride); return { specs: () => [], dispatch: async () => ({ text: '', isError: true, status: 'failed', durationMs: 0, label: '', args: {} }), cancelPending: () => 0, setMode: () => ({ requested: 'ask', effective: 'ask', downgraded: false, reason: '', previous: 'ask' }), currentMode: () => 'ask', answerApproval: () => false }; } } : {}),
       ...(opts.delegation ? { tools: (ctx) => (ctx.delegation ? delegationPort(ctx.delegation, ctx.parentId ?? 'root', opts.tool) : { specs: () => [], dispatch: async () => ({ text: '', isError: true, status: 'failed', durationMs: 0, label: '', args: {} }), cancelPending: () => 0, setMode: () => ({ requested: 'ask', effective: 'ask', downgraded: false, reason: '', previous: 'ask' }), currentMode: () => 'ask', answerApproval: () => false }) } : {}),
     });
     return { sessions, client, pub, counts, results, configures: () => configured, restingReads, helpers };
@@ -423,6 +426,49 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
       expect(stallLines()).toEqual([expect.stringMatching(/^agent appears stalled: no model event or token for 90 seconds/)]);
       speak();
       expect((await sessions.running(sid)!).status).toBe('completed');
+    });
+  });
+
+  describe('PD-MCP-006 clause 8: the model and the permission mode an ACP client chose for a run', () => {
+    const catalogue = [entry('a1', 'a', A1, ['small_model']), entry('b1', 'b', B1, ['small_model'])];
+
+    it('a run started with an entry model makes its first call on that model', async () => {
+      const { sessions, client } = sessionsWith(() => answer('done'), { catalogue });
+      const sid = (sessions.start(dal, 'C:/ws', 'x', { entryModel: 'b1' }) as { value: SessionId }).value;
+      await sessions.running(sid);
+      expect(client.requests[0]?.model.modelId).toBe('b1');
+    });
+
+    it('a follow-up prompt with an entry model makes its first call on that model, and the next prompt without one does not', async () => {
+      const { sessions, client } = sessionsWith(() => answer('done'), { catalogue });
+      const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+      await sessions.running(sid);
+      expect(sessions.prompt(sid, 'again', [], { entryModel: 'b1' }).ok).toBe(true);
+      await sessions.running(sid);
+      expect(sessions.prompt(sid, 'and again').ok).toBe(true);
+      await sessions.running(sid);
+      expect(client.requests.map((r) => r.model.modelId)).toEqual(['a1', 'b1', 'a1']);
+    });
+
+    it('an unknown entry model is said and the run starts on the configured one', async () => {
+      const { sessions, client } = sessionsWith(() => answer('done'), { catalogue });
+      const sid = (sessions.start(dal, 'C:/ws', 'x', { entryModel: 'zz' }) as { value: SessionId }).value;
+      await sessions.running(sid);
+      expect(client.requests[0]?.model.modelId).toBe('a1');
+      expect(warnings.some((w) => w.includes('zz'))).toBe(true);
+    });
+
+    it('a run started with a permission mode builds every agent with it as its override, and a follow-up\'s choice holds for its own run only', async () => {
+      const seenModes: (string | null | undefined)[] = [];
+      const { sessions } = sessionsWith(() => answer('done'), { catalogue, seenModes });
+      const sid = (sessions.start(dal, 'C:/ws', 'x', { permissionMode: 'restricted' }) as { value: SessionId }).value;
+      await sessions.running(sid);
+      expect(seenModes.length).toBeGreaterThan(0);
+      expect(new Set(seenModes)).toEqual(new Set(['restricted']));
+      seenModes.length = 0;
+      sessions.prompt(sid, 'again');
+      await sessions.running(sid);
+      expect(new Set(seenModes)).toEqual(new Set([null]));
     });
   });
 

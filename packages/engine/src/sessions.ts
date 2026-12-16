@@ -513,6 +513,8 @@ interface Live {
    * the override at run end so a resumed session does not inherit a previous run's switch.
    */
   modeOverride: { value: string | null };
+  /** PD-MCP-006 clause 8: the choices the next continuation launched by `prompt` takes; consumed by that launch. */
+  launchChoices?: LaunchChoices | null;
   /** PD-TOOLS-005: the run's away state, on the same one-holder-per-run terms as `modeOverride`; the control arms clear it. */
   presence: UserPresence;
   /**
@@ -915,6 +917,20 @@ export interface StartOptions {
   readonly moneyStop?: MoneyStop | undefined;
   /** PD-ORCH-023 clause 3: the goal set before the session existed (`/goal` in an empty composer, or a caller's); recorded as the session's own. */
   readonly goal?: string | undefined;
+  /**
+   * PD-MCP-006 clause 8: the permission mode an ACP client chose for this run, installed as the run's session override
+   * before its first agent is built — the same holder `setPermissionMode` writes. Main admits only a mode no more
+   * permissive than the workspace's configured one.
+   */
+  readonly permissionMode?: string | undefined;
+  /** PD-MCP-006 clause 8: a configured model key an ACP client chose, made the run's entry model before its first turn. */
+  readonly entryModel?: string | undefined;
+}
+
+/** PD-MCP-006 clause 8: what a follow-up prompt may choose for the run it launches; see `StartOptions`. */
+export interface LaunchChoices {
+  readonly permissionMode?: string | undefined;
+  readonly entryModel?: string | undefined;
 }
 
 /** PD-ORCH-023 clause 5: what the goal check's host is handed — the three texts, and the run's own signal, log and counters. */
@@ -1659,8 +1675,9 @@ export class Sessions {
     // REQ-ORCH-005/016: the pre-flight's grant reaches the entry role's tool port; the ports are created after the pre-flight ran.
     const decided: { grant: IntentGrant; intent: IntentCategory | undefined } = { grant: 'none', intent: undefined };
     const artifacts = live.artifacts!;
-    // REQ-TOOLS-075: one override holder per RUN — installed here, read at every agent construction below.
-    const modeOverride: { value: string | null } = { value: null };
+    // REQ-TOOLS-075: one override holder per RUN — installed here, read at every agent construction below. PD-MCP-006
+    // clause 8: an ACP client's chosen mode is the run's override from its first agent on.
+    const modeOverride: { value: string | null } = { value: opts.permissionMode ?? null };
     live.modeOverride = modeOverride;
     // PD-TOOLS-005: one away holder per RUN, on the same terms — reached by every agent through `baseCtx`, discarded with the run.
     const presence = new UserPresence({ record: warn, writer });
@@ -1725,6 +1742,8 @@ export class Sessions {
       const onRunResult = this.deps.onRunResult;
       this.bus.attach(sessionId, { mode: 'blocking', deliver: (e) => { if (e.event === 'result' && run.outcome) onRunResult(sessionId, run.outcome, helperModel); } });
     }
+    // PD-MCP-006 clause 8: an ACP client's chosen entry model, switched as the desktop's own switch does, before the first turn.
+    if (opts.entryModel !== undefined && !run.setEntryModel(opts.entryModel)) warn(`The entry model ${opts.entryModel} chosen for this run is not one this workspace configures; the run starts on the configured model.`);
     // REQ-CONFIG-094: counted with every other session in this process (`modelSlotsFor`); its end settles what it held.
     live.running = run.start().finally(() => { this.settleModelSlots(sessionId, dal, runRef); delete entry.run; log?.info(`run ended ${run.outcome?.status ?? 'unknown'}`); log?.close(); });
     return ok(sessionId);
@@ -1753,10 +1772,10 @@ export class Sessions {
   }
 
   /** REQ-SESSION-114..116: append first, then continue through the ordinary Run lifecycle. */
-  prompt(sessionId: SessionId, prompt: string, inputs: readonly ImageAttachmentInput[] = []): Result<TranscriptRow, { code: string; reason: string }> {
+  prompt(sessionId: SessionId, prompt: string, inputs: readonly ImageAttachmentInput[] = [], choices?: LaunchChoices): Result<TranscriptRow, { code: string; reason: string }> {
     // ADR-0005: a lock the continue took is given back when it launches no run; a launched run's teardown releases it.
     const hold: HoldSlot = {};
-    const r = this.promptHeld(sessionId, prompt, inputs, hold);
+    const r = this.promptHeld(sessionId, prompt, inputs, hold, undefined, choices);
     if (!r.ok) hold.release?.();
     return r;
   }
@@ -1766,7 +1785,7 @@ export class Sessions {
    * just before the prompt's user row, so a row announcing the restart is written only when the run begins — never beside
    * a refusal.
    */
-  private promptHeld(sessionId: SessionId, prompt: string, inputs: readonly ImageAttachmentInput[], hold: HoldSlot, beginning?: () => void): Result<TranscriptRow, { code: string; reason: string }> {
+  private promptHeld(sessionId: SessionId, prompt: string, inputs: readonly ImageAttachmentInput[], hold: HoldSlot, beginning?: () => void, choices?: LaunchChoices): Result<TranscriptRow, { code: string; reason: string }> {
     const s = this.live.get(sessionId);
     if (!s) return err({ code: 'not-live', reason: `${sessionId} is not a live session` });
     const storeFailure = storeFailureOf(s.dal, s.writer);
@@ -1800,6 +1819,8 @@ export class Sessions {
     // run — re-planning a follow-up to a plan they just approved is the ceremony the directive was raised against.
     // What re-arms is explicit and never inferred: a new session (the column defaults to 0), or `planRearm`.
     // PD-ORCH-005 clause 4: where an iteration is open, the new message is the resumed root's next message.
+    // PD-MCP-006 clause 8: the launch below consumes what an ACP prompt chose, and nothing else ever sets it.
+    s.launchChoices = choices ?? null;
     this.launchContinuation(s, prompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, attachments.content, undefined, { message: [{ kind: 'text', text: prompt }, ...attachments.content] });
     return ok(row.value);
   }
@@ -1960,7 +1981,10 @@ export class Sessions {
     const artifacts = s.artifacts ?? this.newArtifactStore(s.dal, sessionId, () => s.writer, warn);
     s.artifacts = artifacts;
     // REQ-TOOLS-075: a continuation is a new run, so it starts with no override — a previous run's switch is not inherited.
-    const modeOverride: { value: string | null } = { value: null };
+    // PD-MCP-006 clause 8: the one exception is the mode the ACP prompt that launched it chose, consumed here.
+    const choices = s.launchChoices ?? null;
+    s.launchChoices = null;
+    const modeOverride: { value: string | null } = { value: choices?.permissionMode ?? null };
     s.modeOverride = modeOverride;
     // PD-TOOLS-005: a continuation is a new run, so it starts with the user present — a previous run's away stretch is not inherited.
     const presence = new UserPresence({ record: warn, writer: s.writer });
@@ -2099,6 +2123,8 @@ export class Sessions {
       const onRunResult = this.deps.onRunResult;
       this.bus.attach(sessionId, { mode: 'blocking', deliver: (event) => { if (event.event === 'result' && run.outcome) onRunResult(sessionId, run.outcome, helperModel); } });
     }
+    // PD-MCP-006 clause 8: the entry model the ACP prompt that launched this continuation chose, before its first turn.
+    if (choices?.entryModel !== undefined && !run.setEntryModel(choices.entryModel)) warn(`The entry model ${choices.entryModel} chosen for this run is not one this workspace configures; the run continues on the configured model.`);
     // REQ-CONFIG-094: counted with every other session in this process (`modelSlotsFor`); its end settles what it held.
     s.running = run.start().finally(() => { this.settleModelSlots(sessionId, s.dal, runRef); if (s.commitTarget) delete s.commitTarget.run; s.log?.info(`continued run ended ${run.outcome?.status ?? 'unknown'}`); s.log?.close(); });
   }

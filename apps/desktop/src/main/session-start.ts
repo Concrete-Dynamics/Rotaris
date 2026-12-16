@@ -1,4 +1,4 @@
-import { defaultSessionBranch, ISOLATION_REQUIRED_HINT, SANDBOX_MODE_NAMES, type CommandOutcome, type ImageAttachmentInput, type MoneyStop, type ProcessReply, type RunHostRequest, type SandboxModeName, type WorktreeBinding } from '@rotaris/contracts';
+import { defaultSessionBranch, ISOLATION_REQUIRED_HINT, SANDBOX_MODE_NAMES, type CommandOutcome, type PermissionPreset, type ImageAttachmentInput, type MoneyStop, type ProcessReply, type RunHostRequest, type SandboxModeName, type WorktreeBinding } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
 import { millis } from '@rotaris/kernel';
 import { randomUUID } from 'node:crypto';
@@ -76,6 +76,13 @@ export interface SessionStartInput {
    * inbound caller named (clause 8). Carried on the run host's `session.start` and recorded as the session's own.
    */
   readonly goal?: string | undefined;
+  /**
+   * PD-MCP-006 clause 8: an ACP client's permission mode for the run, already admitted by the ACP coordinator as no more
+   * permissive than the workspace's configured one; the desktop and the MCP surface state none.
+   */
+  readonly permissionMode?: PermissionPreset | undefined;
+  /** PD-MCP-006 clause 8: an ACP client's configured model key for the run's entry role; the desktop states none here. */
+  readonly entryModel?: string | undefined;
   /** The window the desktop start belongs to; absent for a start with no window (the surface's). */
   readonly window?: MainWindowState | undefined;
   /**
@@ -272,6 +279,8 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     ...(input.sandboxMode === undefined ? {} : { sandboxMode: input.sandboxMode }),
     ...(input.moneyStop === undefined ? {} : { moneyStop: input.moneyStop }),
     ...(input.goal === undefined ? {} : { goal: input.goal }),
+    ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),
+    ...(input.entryModel === undefined ? {} : { entryModel: input.entryModel }),
   };
   const r = await runHost.request(runHostRequest, input.hostStartBoundMs === undefined ? DEFAULT_START_BOUND_MS : (input.hostStartBoundMs as ReturnType<typeof millis>), input.onLateOutcome).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
   /*

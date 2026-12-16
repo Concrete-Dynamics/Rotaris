@@ -306,7 +306,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
             // REQ-WORKSPACE-060 (ADR-0063): the session's context units reach the launch as a getter, read at every
             // agent construction. REQ-WORKSPACE-050: the catalog from the BASE workspace, the context files from the
             // root the run EXECUTES in — the worktree's own `AGENTS.md` where the branch changed it.
-            const r = sessions.start(s.dal!, s.root, req.prompt, { setup: { ...setup, contextUnits: () => skills.contextUnits(s.root, sessionId, executionRoot) }, sessionId, runType: req.runType ?? 'task_run', ...(req.worktree === undefined ? {} : { worktree: req.worktree }), ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }), ...(req.attachments === undefined ? {} : { attachments: req.attachments }), ...(req.initialTodo === undefined ? {} : { initialTodo: req.initialTodo }), ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }), ...(req.goal === undefined ? {} : { goal: req.goal }) });
+            const r = sessions.start(s.dal!, s.root, req.prompt, { setup: { ...setup, contextUnits: () => skills.contextUnits(s.root, sessionId, executionRoot) }, sessionId, runType: req.runType ?? 'task_run', ...(req.worktree === undefined ? {} : { worktree: req.worktree }), ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }), ...(req.attachments === undefined ? {} : { attachments: req.attachments }), ...(req.initialTodo === undefined ? {} : { initialTodo: req.initialTodo }), ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }), ...(req.goal === undefined ? {} : { goal: req.goal }), ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }), ...(req.entryModel === undefined ? {} : { entryModel: req.entryModel }) });
             if (r.ok) log(`session ${r.value} started; row 0 recorded; the run is executing`);
             else restore();
             return r;
@@ -549,7 +549,8 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       // REQ-PROVIDER-066 (the continuation lease): a prompt on a resumed session launches a run — refresh first.
       const leaseRefusal = await settledContinuationLease(req.sessionId);
       if (leaseRefusal) return leaseRefusal;
-      const r = sessions.prompt(asSessionId(req.sessionId), req.prompt, req.attachments ?? []);
+      // PD-MCP-006 clause 8: an ACP client's model and mode for the run this prompt launches, when it chose them.
+      const r = sessions.prompt(asSessionId(req.sessionId), req.prompt, req.attachments ?? [], { ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }), ...(req.entryModel === undefined ? {} : { entryModel: req.entryModel }) });
       // REQ-SANDBOX-120 / REQ-NOTIFY-061: a refused confinement mode reads as a start's refusal does.
       if (!r.ok) return { kind: 'refused', code: `session.${r.error.code}`, headline: r.error.code === 'run-active' ? r.error.reason : r.error.code === 'confinement' ? 'The run was refused before it started' : 'The prompt could not be recorded', detail: r.error.reason };
       return { kind: 'ack' };

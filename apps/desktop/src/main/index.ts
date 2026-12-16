@@ -19,18 +19,19 @@ import { everyHandlerThrows, startDriver, type AuxiliaryWindow } from './driver.
 import { createFaceSeam } from './updater/face-seam.js';
 // Part AK2 — the fold key's placeholder and its resolution (see `requirementsPreferenceKey`, which reads the window's workspace).
 import { REQUIREMENT_FOLDS_PREFERENCE_KEY } from '@rotaris/contracts';
+import { mintAcpToken, placeAcpEndpoint, releaseAcpPlacement, removeAcpEndpointRecord, writeAcpEndpointRecord } from '@rotaris/platform'; // ADR-0069 point 3
 import { requirementColumnFoldsKey, type PreferenceKey, claimInstance, inheritInstance, dataLayout, takeArtifactVariables, inheritedChromiumSwitches, nodeClocks, readOrMintMachineId, resolveUserDirs, canonicalPath, samePath, PreferenceStore, resolvePreferenceRoot, createProtector, type HandOver, type InstanceRecord } from '@rotaris/platform';
 // Part AP — the board's run coordinator (spec 08 §Runs Started from the Board; ADR-0041).
 import { createRequirementsRuns } from './requirements-runs.js';
 import { createImprovementCoordinator } from './improvements.js';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { FrameDeliveryLimiter } from './terminal.js';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { millis, toIsoUtc } from '@rotaris/kernel';
-import { AUTH_RECOVERY_DIALOG_WIDTH, defaultSessionBranch, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
+import { ACP_ENABLED_PREFERENCE, ACP_ENDPOINT_SERVICE_NAME, PERMISSION_PRESETS, type PermissionPreset, AUTH_RECOVERY_DIALOG_WIDTH, defaultSessionBranch, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
 // The updater (first-release-plan.md §4.6, ADR-0054): the pure module, and the one file of it that touches Electron.
 import { createUpdater, updateCloseBox } from './updater/updater.js';
 import { createSuccessorWait } from './updater/successor.js';
@@ -76,6 +77,8 @@ import { createInboundStatusReader, stoppedSession } from './inbound-status.js';
 import { InboundExposure, InboundListenerLink, INBOUND_LISTENER_SERVICE_NAME, inboundListenerGoneRefusal, newInboundToken, portOfChild } from './inbound-exposure.js';
 import { createInboundEnableSequencer } from './inbound-enable.js';
 import { inboundCommands } from './commands/inbound.js';
+import { acpCommands } from './commands/acp.js'; // PD-MCP-006, ADR-0069
+import { createAcpSurface } from './acp-surface.js'; // PD-MCP-006, ADR-0069
 import { dictationCommands } from './commands/dictation.js';
 import type { DictationCredentialDeps } from './dictation/credential.js';
 import { installPermissionHandlers, type ApplicationPages, type PermissionSession } from './permissions.js';
@@ -2382,6 +2385,73 @@ async function main(): Promise<void> {
   });
   runHostChild.on('exit', () => { inboundRunHostExited(inboundRuns); });
 
+  /*
+   * PD-MCP-006 / ADR-0069 — the ACP surface: the persisted switch, the endpoint utility process (forked on the first
+   * switch-on), the owner-only endpoint record a `rotaris --acp` bridge reads, and the coordinator that holds every rule
+   * (`acp-surface.ts`, `acp-sessions.ts`). A first prompt is a background start for the window holding the session's
+   * workspace through the one start coordinator, as the project chat's is; every later act is the desktop's own request.
+   */
+  const acpRunHost = (request: RunHostRequest): Promise<ProcessReply> => {
+    const bound = request.kind === 'session.prompt' || request.kind === 'session.resume' ? INBOUND_START_BOUND_MS : 10_000;
+    return runHost.request(request, millis(bound)).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
+  };
+  const acpSurface = createAcpSurface({
+    log: (m, level) => log(m, level ?? 'info'),
+    timers: clocks.timers,
+    pid: process.pid,
+    now: () => toIsoUtc(clocks.wall.instant()),
+    preference: { get: () => preferences.read(ACP_ENABLED_PREFERENCE), set: (on) => { void preferences.write(ACP_ENABLED_PREFERENCE, on); } },
+    fork: () => {
+      const child = utilityProcess.fork(join(__dirname, 'acp-endpoint.js'), [], { serviceName: ACP_ENDPOINT_SERVICE_NAME });
+      child.once('spawn', () => log(`acp endpoint forked (pid ${child.pid ?? '?'}); ADR-0069 point 5`));
+      return { port: portOfChild(child), onExit: (fn) => { child.on('exit', fn); } };
+    },
+    place: () => placeAcpEndpoint({ platform: process.platform, pid: process.pid, dataDir: dirs.data, tempDir: tmpdir(), runtimeDir: process.env['XDG_RUNTIME_DIR'] }),
+    release: releaseAcpPlacement,
+    mintToken: () => mintAcpToken(),
+    writeRecord: (record, recordProtector) => writeAcpEndpointRecord(dirs.data, record, recordProtector),
+    removeRecord: () => { removeAcpEndpointRecord(dirs.data); },
+    protector,
+    coordinator: {
+      openWorkspaces: () => mainWindows.ordered().filter((view) => view.workspaceId !== undefined && view.workspace !== '(no workspace)').map((view) => ({ workspaceId: view.workspaceId!, root: canonicalPath(view.workspace), wcId: view.wcId })),
+      checkAttach: async (root, path) => {
+        const svc = services.get(root);
+        if (svc === undefined) return { ok: false, message: 'the workspace service is not running' };
+        const r = await svc.link.request({ kind: 'worktree.checkAttach', workspaceRoot: root, path }, millis(60_000)).catch((cause: Error) => ({ kind: 'refused' as const, code: 'link.unreachable', headline: cause.message }));
+        return r.kind === 'worktree.attachable' ? { ok: true, path: canonicalPath(r.path) } : { ok: false, message: r.kind === 'refused' ? r.headline : `unexpected reply ${r.kind}` };
+      },
+      choices: async (root) => {
+        const svc = services.get(root);
+        if (svc === undefined) return null;
+        const r = await svc.link.request({ kind: 'config.read', workspaceRoot: root }, millis(10_000)).catch(() => null);
+        if (r === null || r.kind !== 'config.snapshot') return null;
+        const snap = r.snapshot;
+        const mode = (PERMISSION_PRESETS as readonly string[]).includes(snap.runtime.permission_mode) ? (snap.runtime.permission_mode as PermissionPreset) : 'restricted';
+        return { models: snap.models, model: snap.roles.find((role) => role.role === snap.defaultPersona)?.effectiveModel ?? null, permissionMode: mode };
+      },
+      start: (input) => {
+        const view = mainWindows.forSender(input.wcId);
+        if (view === undefined || view.workspaceId !== input.workspaceId) return Promise.resolve({ ok: false, code: 'session.workspace-changed', headline: 'The workspace is no longer open in the window that held it, so nothing was started' });
+        return startSessionRun(runHostProjection, {
+          workspaceId: input.workspaceId, workspaceRoot: view.workspace, prompt: input.prompt, sessionId: input.sessionId, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS,
+          ...(input.attach === null ? {} : { attach: input.attach }),
+          ...(input.goal === null ? {} : { goal: input.goal }),
+          ...(input.permissionMode === null ? {} : { permissionMode: input.permissionMode }),
+          ...(input.entryModel === null ? {} : { entryModel: input.entryModel }),
+        });
+      },
+      runHost: acpRunHost,
+      timeline: (workspaceId, sessionId, message, metadata) => {
+        void runHost.request({ kind: 'timeline.append', workspaceId, sessionId, name: 'notice', actor: 'acp', message, severity: 'info', metadata }, millis(5_000)).catch(() => undefined);
+      },
+      mintSessionId: () => randomUUID(),
+      canonical: canonicalPath,
+    },
+  });
+  runHost.onEvent((e) => { acpSurface.observe(e); });
+  runHostChild.on('exit', () => { acpSurface.runHostExited(); });
+  void acpSurface.restore();
+
   /**
    * REQ-MCP-127/120/121: fork the listener at the first enable and answer the port it chose; the token is handed over on
    * the `enable` ask alone and never logged. MAJOR (2026-11-25): the two gestures share ONE serialized path (`createInboundEnableSequencer`).
@@ -2479,6 +2549,7 @@ async function main(): Promise<void> {
     ...requirementsCommands(commandContext),
     ...sessionCommands(commandContext),
     ...inboundCommands({ state: (includeToken) => inboundExposure.view(includeToken), enable: enableInbound, disable: disableInbound }),
+    ...acpCommands({ state: () => acpSurface.state(), enable: () => acpSurface.enable(), disable: () => acpSurface.disable() }),
     ...projectChatCommands(projectChat),
     ...shellCommands(commandContext),
     ...skillsCommands(commandContext),
@@ -2719,6 +2790,9 @@ async function main(): Promise<void> {
       // gets a `disable` (bounded) so it unbinds, then the process ends with the application; nothing of it persists a choice.
       inboundExposure.turnOff();
       if (inboundLink !== null) await inboundLink.request({ kind: 'inbound.disable' }, 5_000).catch(() => undefined);
+      // PD-MCP-006 / ADR-0069 point 3: quitting closes every ACP connection and deletes the endpoint record first, so no
+      // bridge finds an endpoint that is going; the switch itself persists for the next launch.
+      await acpSurface.quit();
     })();
     return shutdownRun;
   };

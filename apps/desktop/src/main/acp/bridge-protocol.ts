@@ -346,6 +346,8 @@ export class BridgeProtocol {
     const r = await link.request({ kind: 'session.prompt', sessionId: p.sessionId, prompt: text.text });
     if (r.kind === 'turn.started') return undefined; // answered by the turn's end
     if (held.prompt === open) held.prompt = null; else return undefined;
+    // ACP: once the client cancelled, the prompt is answered `cancelled`, whatever stopped it.
+    if (open.cancelled) return { stopReason: 'cancelled' };
     if (r.kind === 'refused') throw refusalError(r.code, r.message, p.sessionId);
     throw new RpcError(ACP_ERROR.internal, `unexpected reply ${r.kind}`);
   }

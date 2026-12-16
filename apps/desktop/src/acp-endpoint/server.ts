@@ -120,10 +120,9 @@ export function createAcpEndpointServer(deps: AcpEndpointServerDeps): AcpEndpoin
       token = null;
       const s = server;
       server = null;
-      for (const c of conns.values()) close(c, 'ACP was switched off');
+      // Destroyed, not ended: `close` waits for every connection, and a bridge that never closes its end must not hold it.
+      for (const c of conns.values()) { c.closing ??= 'ACP was switched off'; c.socket.destroy(); }
       if (s !== null) await new Promise<void>((resolve) => { s.close(() => resolve()); });
-      // `close` waits for every connection to end; an ended socket is destroyed if its peer lingers.
-      for (const c of conns.values()) c.socket.destroy();
     },
     deliver(connection: string, frame: AcpLinkDownFrame): void {
       const c = conns.get(connection);

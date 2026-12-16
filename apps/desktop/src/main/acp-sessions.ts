@@ -58,6 +58,8 @@ export interface AcpStartInput {
   readonly goal: string | null;
   readonly permissionMode: PermissionPreset | null;
   readonly entryModel: string | null;
+  /** The run host refused this start after its bound, definitely: no run exists, and the session's slot is freed. */
+  readonly lateRefusal: () => void;
 }
 
 export interface AcpSessionsDeps {
@@ -70,7 +72,8 @@ export interface AcpSessionsDeps {
   readonly start: (input: AcpStartInput) => Promise<CommandOutcome>;
   /** One run-host request, bounded by the caller. */
   readonly runHost: (request: RunHostRequest) => Promise<ProcessReply>;
-  readonly timeline: (workspaceId: string, sessionId: string, message: string, metadata: Record<string, unknown>) => void;
+  /** One act written to the session's timeline as a `notice` whose actor is `acp` (clause 9). */
+  readonly audit: (workspaceId: string, sessionId: string, message: string, metadata: Record<string, unknown>) => void;
   readonly mintSessionId: () => string;
   readonly canonical: (path: string) => string;
   /**
@@ -114,6 +117,9 @@ interface AcpSession {
   replaying: boolean;
   ceiling: PermissionPreset;
   mode: PermissionPreset;
+  /** Whether the client chose the mode or the model; an unchosen one follows the workspace's at every run. */
+  modeChosen: boolean;
+  modelChosen: boolean;
   configuredModel: string | null;
   model: string | null;
   models: readonly string[];
@@ -254,6 +260,7 @@ export class AcpSessions {
         if (presetRank(r.mode) > presetRank(s.ceiling)) throw new Refusal('invalid', `The mode ${r.mode} is more permissive than this workspace's configured mode (${s.ceiling})`);
         // ADR-0069 point 12: the choice applies to the session's next run; a run in flight keeps the mode it started with.
         s.mode = r.mode;
+        s.modeChosen = true;
         this.#deps.log(`acp: session ${s.sessionId} set to mode ${r.mode} by ${who(c.client)}`);
         return { kind: 'session.ready', session: this.#view(s, 0) };
       }
@@ -261,6 +268,7 @@ export class AcpSessions {
         const s = this.#held(c, r.sessionId);
         if (!s.models.includes(r.model)) throw new Refusal('invalid', `The model ${r.model} is not one this workspace configures`);
         s.model = r.model;
+        s.modelChosen = true;
         this.#deps.log(`acp: session ${s.sessionId} set to model ${r.model} by ${who(c.client)}`);
         return { kind: 'session.ready', session: this.#view(s, 0) };
       }
@@ -272,7 +280,7 @@ export class AcpSessions {
         s.approvals.delete(r.requestId);
         if (!done) throw new Refusal('refused', `The approval ${r.requestId} was already answered, withdrawn or timed out`);
         this.#deps.log(`acp: ${who(c.client)} answered approval ${r.requestId} of session ${s.sessionId}: ${r.option}`);
-        this.#deps.timeline(s.workspaceId, s.sessionId, `Approval answered over ACP by ${who(c.client)}: ${r.option} (${toolName})`, { actor: 'acp', client: c.client, requestId: r.requestId, option: r.option });
+        this.#deps.audit(s.workspaceId, s.sessionId, `Approval answered over ACP by ${who(c.client)}: ${r.option} (${toolName})`, { actor: 'acp', client: c.client, requestId: r.requestId, option: r.option });
         return { kind: 'ok' };
       }
       case 'question.answer':
@@ -310,10 +318,10 @@ export class AcpSessions {
     const open = this.#deps.openWorkspaces();
     const root = open.find((w) => w.root === cwd);
     if (root !== undefined) return { workspace: root, attach: null };
-    for (const w of open) {
-      const checked = await this.#deps.checkAttach(w.root, cwd);
-      if (checked.ok) return { workspace: w, attach: { path: checked.path } };
-    }
+    // Asked of every open workspace at once, so the answer is bounded by one check, not by their number.
+    const checks = await Promise.all(open.map(async (w) => ({ w, checked: await this.#deps.checkAttach(w.root, cwd).catch(() => ({ ok: false as const, message: 'unreadable' })) })));
+    const found = checks.find((x) => x.checked.ok);
+    if (found !== undefined && found.checked.ok) return { workspace: found.w, attach: { path: found.checked.path } };
     throw new Refusal('refused', `${cwd} is neither the root of a workspace open in Rotaris nor a worktree of one: open it in Rotaris first`);
   }
 
@@ -332,7 +340,7 @@ export class AcpSessions {
       const s: AcpSession = {
         sessionId, workspaceId: workspace.workspaceId, workspaceRoot: workspace.root, wcId: workspace.wcId, cwd, attach, goal,
         holder: c.id, born: false, runActive: false, turn: null, replaying: false,
-        ceiling: choices.permissionMode, mode: choices.permissionMode, configuredModel: choices.model, model: choices.model, models: choices.models,
+        ceiling: choices.permissionMode, mode: choices.permissionMode, modeChosen: false, modelChosen: false, configuredModel: choices.model, model: choices.model, models: choices.models,
         title: null, updatedAt: null, executionStatus: 'idle', lastRow: -1, approvals: new Map(), questions: [],
       };
       this.#sessions.set(sessionId, s);
@@ -375,7 +383,7 @@ export class AcpSessions {
       if (this.#connections.get(c.id) !== c || s.holder !== c.id) throw new Refusal('unavailable', 'The connection ended while the session was being loaded');
     }
     this.#deps.log(`acp: session ${sessionId} ${replay ? 'loaded' : 'resumed'} by ${who(c.client)}`);
-    if (s.born) this.#deps.timeline(s.workspaceId, sessionId, `${replay ? 'Loaded' : 'Resumed'} over ACP by ${who(c.client)}`, { actor: 'acp', client: c.client, connection: c.id });
+    if (s.born) this.#deps.audit(s.workspaceId, sessionId, `${replay ? 'Loaded' : 'Resumed'} over ACP by ${who(c.client)}`, { actor: 'acp', client: c.client, connection: c.id });
     return { kind: 'session.ready', session: this.#view(s, knownRows) };
   }
 
@@ -384,26 +392,37 @@ export class AcpSessions {
     // Clause 4: every prompt, not only the first, needs the workspace still open at the desktop.
     if (!this.#deps.openWorkspaces().some((w) => w.workspaceId === s.workspaceId)) throw new Refusal('refused', `The workspace ${s.workspaceRoot} is no longer open in Rotaris`);
     const turn: Turn = { phase: 'launching', cancelRequested: false, pending: null, parked: null };
+    // A run of an earlier launch whose start was never confirmed may still be running: a refusal of this one frees nothing.
+    const wasActive = s.runActive;
     s.turn = turn;
     s.runActive = true;
     s.title ??= prompt.slice(0, 80);
     // Clause 8: the ceiling and the configured models are read again for every run, so a workspace whose mode was
-    // lowered since the session opened is never exceeded, and a model it no longer configures is not asked for.
+    // lowered since the session opened is never exceeded, and a model it no longer configures is not asked for. When
+    // the workspace cannot be read, nothing is asked for: the run takes the workspace's own mode and model.
     const fresh = await this.#deps.choices(s.workspaceRoot).catch(() => null);
     if (fresh !== null) {
       s.ceiling = fresh.permissionMode;
       s.configuredModel = fresh.model;
       s.models = fresh.models;
-      if (presetRank(s.mode) > presetRank(s.ceiling)) s.mode = s.ceiling;
-      if (s.model !== null && !s.models.includes(s.model)) s.model = s.configuredModel;
+      if (!s.modeChosen || presetRank(s.mode) > presetRank(s.ceiling)) s.mode = s.ceiling;
+      if (!s.modelChosen || (s.model !== null && !s.models.includes(s.model))) s.model = s.configuredModel;
     }
-    const permissionMode = s.mode === s.ceiling ? null : s.mode;
-    const entryModel = s.model === s.configuredModel ? null : s.model;
+    const permissionMode = fresh === null || s.mode === s.ceiling ? null : s.mode;
+    const entryModel = fresh === null || s.model === s.configuredModel ? null : s.model;
+    // The read was a wait: the connection, the switch, the hold or the client's mind may have changed during it.
+    const restore = (): void => { s.runActive = wasActive; };
+    if (this.#connections.get(c.id) !== c || !this.#enabled || s.holder !== c.id || turn.cancelRequested) {
+      return this.#launchFailed(s, turn, true, turn.cancelRequested ? 'The prompt was cancelled before its run started' : 'The connection ended before the run started', restore, turn.cancelRequested ? 'refused' : 'unavailable');
+    }
     if (!s.born) {
       s.born = true;
       let outcome: CommandOutcome;
       try {
-        outcome = await this.#deps.start({ workspaceId: s.workspaceId, workspaceRoot: s.workspaceRoot, wcId: s.wcId, sessionId: s.sessionId, prompt, attach: s.attach, goal: s.goal, permissionMode, entryModel });
+        outcome = await this.#deps.start({
+          workspaceId: s.workspaceId, workspaceRoot: s.workspaceRoot, wcId: s.wcId, sessionId: s.sessionId, prompt, attach: s.attach, goal: s.goal, permissionMode, entryModel,
+          lateRefusal: () => { if (s.turn === null && s.runActive) { s.runActive = false; s.born = false; this.#deps.log(`acp: session ${s.sessionId}'s start was refused after its bound; its slot is free`); } },
+        });
       } catch (cause) {
         // A throw may come after the run started (`session-start.ts`): not a proof that no run exists.
         outcome = { ok: false, code: 'request.failed', headline: 'The session could not be started', detail: cause instanceof Error ? cause.message : String(cause) };
@@ -411,9 +430,9 @@ export class AcpSessions {
       if (!outcome.ok) {
         const definite = isDefiniteStartRefusal(outcome.code);
         if (!definite && turn.pending !== null) return this.#launched(s, turn, after);
-        return this.#launchFailed(s, turn, definite, `${outcome.headline}${outcome.detail === undefined ? '' : `: ${outcome.detail}`}`, () => { s.born = false; });
+        return this.#launchFailed(s, turn, definite, `${outcome.headline}${outcome.detail === undefined ? '' : `: ${outcome.detail}`}`, () => { s.born = false; restore(); });
       }
-      this.#deps.timeline(s.workspaceId, s.sessionId, `Started over ACP by ${who(c.client)}${chosen(permissionMode, entryModel)}`, { actor: 'acp', client: c.client, connection: c.id, cwd: s.cwd, permissionMode, entryModel });
+      this.#deps.audit(s.workspaceId, s.sessionId, `Started over ACP by ${who(c.client)}${chosen(permissionMode, entryModel)}`, { actor: 'acp', client: c.client, connection: c.id, cwd: s.cwd, permissionMode, entryModel });
       this.#deps.log(`acp: session ${s.sessionId} started by ${who(c.client)}`);
       return this.#launched(s, turn, after);
     }
@@ -424,20 +443,22 @@ export class AcpSessions {
       if (resumed.kind === 'session.resumed' || (resumed.kind === 'refused' && resumed.code === 'session.run-active')) r = await this.#deps.runHost(followUp);
     }
     if (r.kind === 'refused') {
-      if (r.code === 'session.run-active') return this.#launchFailed(s, turn, true, 'A run is already active in this session (started at the desktop)', () => undefined, 'busy');
+      if (r.code === 'session.run-active') return this.#launchFailed(s, turn, true, 'A run is already active in this session (started at the desktop)', restore, 'busy');
       const definite = isDefiniteFollowUpRefusal(r.code);
-      // A result already received is the proof the run ran: the prompt is answered by that end, not by the refusal.
-      if (!definite && turn.pending !== null) return this.#launched(s, turn, after);
-      return this.#launchFailed(s, turn, definite, `${r.headline}${r.detail === undefined ? '' : `: ${r.detail}`}`, () => undefined);
+      // A result already received is the proof the run ran — unless an earlier unconfirmed launch could have sent it.
+      if (!definite && turn.pending !== null && !wasActive) return this.#launched(s, turn, after);
+      return this.#launchFailed(s, turn, definite, `${r.headline}${r.detail === undefined ? '' : `: ${r.detail}`}`, restore);
     }
-    if (r.kind !== 'ack') return turn.pending !== null ? this.#launched(s, turn, after) : this.#launchFailed(s, turn, false, `unexpected reply ${r.kind}`, () => undefined);
+    if (r.kind !== 'ack') return turn.pending !== null && !wasActive ? this.#launched(s, turn, after) : this.#launchFailed(s, turn, false, `unexpected reply ${r.kind}`, restore);
     this.#deps.log(`acp: session ${s.sessionId} prompted by ${who(c.client)}`);
-    if (permissionMode !== null || entryModel !== null) this.#deps.timeline(s.workspaceId, s.sessionId, `Prompted over ACP by ${who(c.client)}${chosen(permissionMode, entryModel)}`, { actor: 'acp', client: c.client, connection: c.id, permissionMode, entryModel });
+    if (permissionMode !== null || entryModel !== null) this.#deps.audit(s.workspaceId, s.sessionId, `Prompted over ACP by ${who(c.client)}${chosen(permissionMode, entryModel)}`, { actor: 'acp', client: c.client, connection: c.id, permissionMode, entryModel });
     return this.#launched(s, turn, after);
   }
 
   #launched(s: AcpSession, turn: Turn, after: (() => void)[]): AcpLinkReply {
     if (s.turn === turn) turn.phase = 'running';
+    // A park seen while the launch was being confirmed is this run's: a desktop cancel of it must still end the turn.
+    if (s.executionStatus === 'awaiting_plan_decision' || s.executionStatus === 'paused_message_limit') turn.parked = s.executionStatus;
     // A result that came before the launch's confirmation is applied after the reply: the bridge reads the start first.
     after.push(() => {
       const pending = turn.pending;
@@ -450,6 +471,7 @@ export class AcpSessions {
 
   #launchFailed(s: AcpSession, turn: Turn, definite: boolean, message: string, undo: () => void, code: AcpRefusalCode = 'refused'): never {
     if (s.turn === turn) s.turn = null;
+    // `undo` puts back what the attempt changed, an earlier launch's unproven run among it.
     if (definite) { s.runActive = false; undo(); }
     // A no-reply is not a proof that no run exists: the slot is held until the run's own end says so (point 2).
     throw new Refusal(definite ? code : 'unavailable', definite ? message : `${message} (the run may still start; its end frees the session)`);

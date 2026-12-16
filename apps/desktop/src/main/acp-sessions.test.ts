@@ -15,7 +15,7 @@ interface World {
   readonly timeline: string[];
   hostReply: (r: RunHostRequest) => ProcessReply;
   startOutcome: (i: AcpStartInput) => CommandOutcome | Promise<CommandOutcome>;
-  choice: { models: string[]; model: string | null; permissionMode: 'restricted' | 'ask' | 'autonomous' };
+  choice: { models: string[]; model: string | null; permissionMode: 'restricted' | 'ask' | 'autonomous' } | null;
   attachGate: Promise<void> | null;
   open: { workspaceId: string; root: string; wcId: number }[];
   /** Sends one request and answers the reply main delivered for it. */
@@ -51,10 +51,10 @@ function world(options: { clientAnswersQuestions?: boolean } = {}): World {
     drop: (connection, reason) => w.dropped.push({ connection, reason }),
     openWorkspaces: () => w.open,
     checkAttach: async (root, path) => { if (w.attachGate) await w.attachGate; return root === ROOT && TREES.includes(path) ? { ok: true, path } : { ok: false, message: `${path} is not a worktree of ${root}` }; },
-    choices: async () => ({ ...w.choice }),
+    choices: async () => (w.choice === null ? null : { ...w.choice }),
     start: async (input) => { w.starts.push(input); return w.startOutcome(input); },
     runHost: async (r) => { w.host.push(r); return w.hostReply(r); },
-    timeline: (_ws, sessionId, message) => { w.timeline.push(`${sessionId}: ${message}`); },
+    audit: (_ws, sessionId, message) => { w.timeline.push(`${sessionId}: ${message}`); },
     mintSessionId: () => { const id = `s${nextSession}`; nextSession += 1; return id; },
     canonical: (p) => p.replace(/\/+$/, ''),
     ...(options.clientAnswersQuestions === undefined ? {} : { clientAnswersQuestions: options.clientAnswersQuestions }),
@@ -119,7 +119,7 @@ describe('AcpSessions — prompts and turns', () => {
     await opened(w);
     const s = ready(await w.ask('c1', { kind: 'session.new', cwd: TREES[0]!, goal: 'Keep the diff small.' }));
     expect(await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'fix the failing unit test' })).toEqual({ kind: 'turn.started', sessionId: s.sessionId });
-    expect(w.starts).toEqual([{ workspaceId: 'ws-1', workspaceRoot: ROOT, wcId: 7, sessionId: s.sessionId, prompt: 'fix the failing unit test', attach: { path: TREES[0] }, goal: 'Keep the diff small.', permissionMode: null, entryModel: null }]);
+    expect(w.starts).toEqual([{ workspaceId: 'ws-1', workspaceRoot: ROOT, wcId: 7, sessionId: s.sessionId, prompt: 'fix the failing unit test', attach: { path: TREES[0] }, goal: 'Keep the diff small.', permissionMode: null, entryModel: null, lateRefusal: expect.any(Function) }]);
     expect(w.timeline).toEqual([`${s.sessionId}: Started over ACP by host 1.0`]);
   });
 
@@ -526,5 +526,55 @@ describe('AcpSessions — the review\'s regressions', () => {
     ready(await w.ask('c1', { kind: 'session.setModel', sessionId: s.sessionId, model: 'small' }));
     await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
     expect(w.starts.at(-1)).toMatchObject({ permissionMode: null, entryModel: null });
+  });
+});
+
+describe('AcpSessions — the second review\'s regressions', () => {
+  it('asks for no mode or model when the workspace cannot be read: the run takes the workspace\'s own', async () => {
+    const w = world();
+    w.choice = { models: ['medium', 'small'], model: 'medium', permissionMode: 'autonomous' };
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    ready(await w.ask('c1', { kind: 'session.setMode', sessionId: s.sessionId, mode: 'ask' }));
+    ready(await w.ask('c1', { kind: 'session.setModel', sessionId: s.sessionId, model: 'small' }));
+    w.choice = null;
+    await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
+    expect(w.starts.at(-1)).toMatchObject({ permissionMode: null, entryModel: null });
+  });
+
+  it('keeps the slot of an earlier unconfirmed launch when a later prompt is refused because that run is active', async () => {
+    const w = world();
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    w.startOutcome = () => ({ ok: false, code: 'run-host.unreachable', headline: 'no reply' });
+    await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'one' });
+    w.hostReply = () => ({ kind: 'refused', code: 'session.run-active', headline: 'A run is already active.' });
+    expect(await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'two' })).toMatchObject({ kind: 'refused', code: 'busy' });
+    await w.ask('c1', { kind: 'session.close', sessionId: s.sessionId });
+    expect(w.acp.status().active).toBe(1);
+  });
+
+  it('frees the slot when the run host refuses a start definitely after its bound', async () => {
+    const w = world();
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    w.startOutcome = () => ({ ok: false, code: 'run-host.unreachable', headline: 'no reply' });
+    await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
+    await w.ask('c1', { kind: 'session.close', sessionId: s.sessionId });
+    expect(w.acp.status().active).toBe(1);
+    w.starts.at(-1)!.lateRefusal();
+    expect(w.acp.status().active).toBe(0);
+  });
+
+  it('does not launch a prompt cancelled while the workspace was read', async () => {
+    const w = world();
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    // The prompt is held at its first await (the workspace's choices) when the cancel arrives.
+    const prompting = w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
+    expect(await w.ask('c1', { kind: 'session.cancel', sessionId: s.sessionId })).toEqual({ kind: 'ok' });
+    expect(await prompting).toMatchObject({ kind: 'refused', code: 'refused' });
+    expect(w.starts).toEqual([]);
+    expect(w.acp.status().active).toBe(1);
   });
 });

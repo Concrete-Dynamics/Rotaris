@@ -467,13 +467,19 @@ describe.skipIf(!KEEP_PREBUILD_HOST)('the keep-prebuild counterfactual reaches t
     'db.close();',
     'process.stdout.write(JSON.stringify({ opened, sqlite }));',
   ].join('\n');
+  /**
+   * Windows hands `process.dlopen` the extended-length spelling of a path (`\\?\D:\…`): the loader runs in a child
+   * Node, so `opened` carries the prefix while `join` renders the plain path. `checkRule4` strips the same prefix before
+   * it compares, so the test reads the loader's files as production does, not as the raw spelling happens to be.
+   */
+  const loaderPath = (p: string) => (process.platform === 'win32' ? p.replace(/^\\\\\?\\/, '') : p);
   /** The installed loader over `root`'s copy, in its own Node process: the files `dlopen` was handed, in order. */
   const load = (root: string) => {
     const r = spawnSync(process.execPath, ['-e', LOADER, join(root, NAME)], { encoding: 'utf8', timeout: 60_000, windowsHide: true, env: { ...process.env, NODE_OPTIONS: '' } });
     expect(r.status, `${r.stderr}${r.error ? String(r.error) : ''}`).toBe(0);
     const out = JSON.parse(r.stdout) as { opened: string[]; sqlite: string };
     expect(out.sqlite).toMatch(/^3\.\d+\.\d+$/);
-    return out.opened;
+    return out.opened.map(loaderPath);
   };
   /** Rule 4 over what the loader opened, with build/Release as the compiled binary the artifact carries. */
   const rule4 = (root: string, opened: string[]) => cf.checkRule4(

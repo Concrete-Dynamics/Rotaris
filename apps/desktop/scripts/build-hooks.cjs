@@ -28,10 +28,14 @@
  *   from a config without the prebuild exclusions; rule 1's presence check looks away; rule 4 must catch it).
  *   Placing the file beside the unpacked tree was tried first and reaches nothing: Electron resolves through
  *   the asar index, and a file the index does not name does not exist to the loader (measured 2026-09-04).
+ *   Keeping it in prebuilds/ alone stopped reaching the loader too: better-sqlite3 13.2.0's loader opens its compiled
+ *   binary before a prebuild, and the build passed (Linux, 2026-12-15). So the prebuild is also put where the loader
+ *   looks first (each binding's `ahead`, `plantPrebuilds`), and afterPack refuses to call a build the counterfactual's
+ *   evidence when that copy did not reach the artifact.
  * Under either the build MUST fail, at the named rule. That failing is the whole of what IC-6 asks.
  */
 const { createHash } = require('node:crypto');
-const { chmodSync, closeSync, constants: fsConstants, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } = require('node:fs');
+const { chmodSync, closeSync, constants: fsConstants, copyFileSync, existsSync, fstatSync, ftruncateSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
@@ -45,18 +49,27 @@ const MARKER = path.join(RELEASE_DIR, 'rebuild-marker.json');
 const REPORT = path.join(RELEASE_DIR, 'load-proof.afterpack.json');
 const ARCH_NAMES = { 0: 'ia32', 1: 'x64', 2: 'armv7l', 3: 'arm64', 4: 'universal' };
 
-/** The set rule 1 is written over. A third binding joins here and inherits every rule. */
+/**
+ * The set rule 1 is written over. A third binding joins here and inherits every rule. `ahead` names the files the
+ * binding's own loader opens BEFORE its compiled one, read from the loader of the version the lockfile pins; the
+ * keep-prebuild counterfactual puts the prebuild there (`plantPrebuilds`), and build-hooks.test.ts runs the installed
+ * loader to hold the list to it.
+ */
 // node-pty/binding.gyp: pty on Linux; conpty targets only on Windows, spawn-helper only on macOS.
 const BINDINGS = [
   {
     name: 'better-sqlite3',
     built: { win32: ['build/Release/better_sqlite3.node'], linux: ['build/Release/better_sqlite3.node'] },
     prebuilds: (platform, arch) => [`prebuilds/${platform}-${arch}.node`],
+    // lib/binding.js (13.2.0): build/Debug, then build/Release, then prebuilds/ — a Debug binary outranks the compiled one.
+    ahead: { win32: ['build/Debug/better_sqlite3.node'], linux: ['build/Debug/better_sqlite3.node'] },
   },
   {
     name: 'node-pty',
     built: { win32: ['build/Release/pty.node', 'build/Release/conpty.node', 'build/Release/conpty_console_list.node'], linux: ['build/Release/pty.node'] },
     prebuilds: (platform, arch) => [`prebuilds/${platform}-${arch}`],
+    // lib/utils.js (1.1.0): build/Release first, then build/Debug, then prebuilds/ — nothing precedes the compiled file.
+    ahead: { win32: [], linux: [] },
   },
 ];
 
@@ -97,6 +110,63 @@ function bindingCopies(name) {
     }
   }
   return [...copies];
+}
+
+/**
+ * ROTARIS_IC6_COUNTERFACTUAL=keep-prebuild, after the rebuild: the binding's own prebuild for this platform and
+ * architecture copied to each place its loader opens before the compiled binary (`ahead`), in every copy the collector
+ * can pack; package.mjs's variant (`keepPrebuildVariant`) packs those places. A place with no prebuild to put there, or a
+ * set in which no binding has such a place, cannot construct the counterfactual and throws rather than build without it.
+ * `copiesOf` is `bindingCopies` but in the tests.
+ */
+function plantPrebuilds(platform, arch, copiesOf = bindingCopies) {
+  const planted = [];
+  for (const b of BINDINGS) {
+    for (const rel of b.ahead[platform] ?? []) {
+      for (const dir of copiesOf(b.name)) {
+        const from = b.prebuilds(platform, arch).map((p) => path.join(dir, p)).find((f) => existsSync(f) && statSync(f).isFile());
+        if (from === undefined) throw new Error(`keep-prebuild (${b.name}): no prebuild file for ${platform}-${arch} in ${dir} to put at ${rel}, where the loader looks before the compiled binary — the counterfactual cannot be constructed`);
+        const to = path.join(dir, rel);
+        mkdirSync(path.dirname(to), { recursive: true });
+        copyFileSync(from, to);
+        planted.push({ name: b.name, rel, from, to, sha256: sha256(to) });
+      }
+    }
+  }
+  if (planted.length === 0) throw new Error(`keep-prebuild: no binding's loader opens a file before its compiled binary on ${platform} (BINDINGS' ahead), so no prebuild can be put in its path — the counterfactual cannot be constructed`);
+  return planted;
+}
+
+/**
+ * keep-prebuild, for package.mjs: electron-builder.yml's text with each binding's `prebuilds/` no longer excluded, and
+ * each place its loader opens before the compiled binary (`ahead`, where `plantPrebuilds` puts the prebuild) packed
+ * right after that exclusion — electron-builder reads the node-module patterns in order, a later one overriding an
+ * earlier. A binding whose exclusion line is missing throws: the variant would not pack what it is meant to.
+ */
+function keepPrebuildVariant(base, platform, bindings = BINDINGS) {
+  let text = base;
+  for (const b of bindings) {
+    const name = b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exclusion = new RegExp(`^(\\s*- )"!\\*\\*/node_modules/${name}/\\{prebuilds,([^}]+)\\}/\\*\\*"$`, 'm');
+    if (!exclusion.test(text)) throw new Error(`keep-prebuild: the prebuild exclusion line for ${b.name} was not found in electron-builder.yml`);
+    text = text.replace(exclusion, (_, item, rest) => [`${item}"!**/node_modules/${b.name}/{${rest}}/**"`, ...(b.ahead[platform] ?? []).map((rel) => `${item}"**/node_modules/${b.name}/${rel}"`)].join('\n'));
+  }
+  return text;
+}
+
+/**
+ * keep-prebuild, at afterPack: each prebuild `plantPrebuilds` put ahead of the compiled binary is in the artifact where the
+ * loader reaches it — named by the asar index and unpacked — or the counterfactual was not constructed, rule 4 would test
+ * nothing, and the build stops saying so (never as rule 4's refusal).
+ */
+function checkPlanted(b, platform, unpackedRoot, asarEntries) {
+  return (b.ahead[platform] ?? []).map((rel) => {
+    const unpacked = path.join(unpackedRoot, b.name, rel);
+    const inAsar = asarEntries.includes(`node_modules/${b.name}/${rel}`);
+    const isUnpacked = existsSync(unpacked);
+    if (!inAsar || !isUnpacked) throw new Error(`keep-prebuild (${b.name}): the prebuild put at ${rel} is ${[inAsar ? null : 'not named by the asar index', isUnpacked ? null : `not unpacked at ${unpacked}`].filter(Boolean).join(' and ')} — the counterfactual was not constructed; this is not rule 4's refusal`);
+    return { rel, planted: true, sha256: sha256(unpacked), checkSkipped: 'COUNTERFACTUAL keep-prebuild' };
+  });
 }
 
 function platformOf(ctx) {
@@ -145,8 +215,10 @@ async function beforeBuild(ctx) {
     useCache: false,
   });
   marker.rebuildMs = Date.now() - t0;
+  if (cf === 'keep-prebuild') marker.planted = plantPrebuilds(platform, arch);
   writeFileSync(MARKER, JSON.stringify(marker, null, 2));
   console.log(`[ic6] beforeBuild: @electron/rebuild over ${BINDINGS.map((b) => b.name).join(', ')} returned after ${marker.rebuildMs} ms — which is not evidence of anything (rule 1a); afterPack decides`);
+  if (marker.planted) console.log(`[ic6] beforeBuild: COUNTERFACTUAL keep-prebuild put the prebuild where the loader looks before the compiled binary: ${marker.planted.map((p) => `${p.to} (${p.sha256.slice(0, 12)})`).join(', ')}`);
   // `true`: electron-builder keeps its own rebuild pass (a no-op over the .forge-meta this one wrote) AND its
   // node_modules collection — returning `false` declares node_modules "handled externally" and it then
   // packages none at all (measured: an asar of 28 entries and no node_modules).
@@ -184,6 +256,7 @@ function checkRule1a(b, platform, arch, marker, unpackedRoot, asarEntries) {
     if (hit) throw new Error(`rule 1 (${b.name}): a prebuilt binary is inside app.asar at ${hit}; the loader's existsSync would find it there`);
     prebuilds.push({ rel, absent: true });
   }
+  if (marker.counterfactual === 'keep-prebuild') prebuilds.push(...checkPlanted(b, platform, unpackedRoot, asarEntries));
   return { name: b.name, copies, files, prebuilds };
 }
 
@@ -442,6 +515,17 @@ async function afterPack(ctx) {
   const asarPath = path.join(appOutDir, 'resources', 'app.asar');
   const exe = path.join(appOutDir, platform === 'linux' ? ctx.packager.executableName : `${ctx.packager.appInfo.productFilename}.exe`);
   const report = { at: new Date().toISOString(), appOutDir, marker, counterfactual: marker.counterfactual, rule1a: [], rule4: null, naming: null, failed: null };
+  // The tree is packed: the prebuilds keep-prebuild put into node_modules for the collector leave the checkout again (the
+  // next beforeBuild's cold rebuild removes every build/ as well, should a build stop before this hook).
+  // Derive cleanup paths from the installed bindings, never from paths read out of a report.
+  if (counterfactual() === 'keep-prebuild' && marker.counterfactual === 'keep-prebuild') {
+    for (const b of BINDINGS) for (const rel of b.ahead[platform] ?? []) {
+      for (const dir of bindingCopies(b.name)) {
+        const file = path.join(dir, rel);
+        if (existsSync(file) && marker.planted?.some((p) => p.to === file && p.sha256 === sha256(file))) rmSync(file);
+      }
+    }
+  }
   const fail = (e) => {
     report.failed = String(e && e.message ? e.message : e);
     writeFileSync(REPORT, JSON.stringify(report, null, 2));
@@ -452,7 +536,7 @@ async function afterPack(ctx) {
     const asarEntries = listAsar(asarPath);
     report.asarEntries = asarEntries.length;
     for (const b of BINDINGS) report.rule1a.push(checkRule1a(b, platform, arch, marker, unpackedRoot, asarEntries));
-    console.log(`[ic6] rule 1a: ${report.rule1a.map((b) => `${b.name} ${b.files.map((f) => `${path.basename(f.rel)} ${f.size} B`).join(', ')}`).join('; ')} — all newer than the marker, byte-identical in the artifact, no prebuild`);
+    console.log(`[ic6] rule 1a: ${report.rule1a.map((b) => `${b.name} ${b.files.map((f) => `${path.basename(f.rel)} ${f.size} B`).join(', ')}`).join('; ')} — all newer than the marker, byte-identical in the artifact, ${marker.counterfactual === 'keep-prebuild' ? 'prebuild kept for rule 4' : 'no prebuild'}`);
     const { declaredProductVersion } = await artifactNames();
     report.naming = { normalised: ctx.packager.appInfo.version, ...(await checkNaming(declaredProductVersion(APP_DIR), configuredArtifactNames(ctx), platform)) };
     console.log(`[ic6] naming: declared ${report.naming.declared}, electron-builder's normalised ${report.naming.normalised}; configured to produce ${report.naming.rendered.join(', ')}`);
@@ -464,6 +548,7 @@ async function afterPack(ctx) {
     report.probe = { status: probe.status, stderr: probe.stderr };
     report.rule4 = checkRule4(probe, report.rule1a, unpackedRoot, marker);
     console.log(`[ic6] rule 4: Electron ${report.rule4.versions.electron} (node ${report.rule4.versions.node}, modules ${report.rule4.versions.modules}) loaded ${report.rule4.dlopen.length} file(s) from app.asar.unpacked; SQLite ${report.rule4.sqlite}, journal ${report.rule4.journal}; pty exit ${report.rule4.pty && report.rule4.pty.exitCode}`);
+    if (marker.counterfactual) console.error(`[ic6] COUNTERFACTUAL ${marker.counterfactual} was NOT refused — every rule passed, so the condition it constructs did not reach the rule that owns it, and this build is not its evidence`);
     writeFileSync(REPORT, JSON.stringify(report, null, 2));
   } catch (e) {
     fail(e);
@@ -587,4 +672,4 @@ async function artifactBuildStarted(ctx) {
   }
 }
 
-module.exports = { platformOf, elfArchOf, beforeBuild, afterPack, artifactBuildStarted, artifactBuildCompleted, checkLauncher, updateReport, FUSES, fuseConfiguration, fuseProblems, checkFuses, unpackedDirFor, peArchOf, checkRuntime, BINDINGS, checkRule1a, checkRule4, checkNaming, configuredArtifactNames, checkAssets, MARKER, REPORT };
+module.exports = { platformOf, elfArchOf, beforeBuild, afterPack, artifactBuildStarted, artifactBuildCompleted, checkLauncher, updateReport, FUSES, fuseConfiguration, fuseProblems, checkFuses, unpackedDirFor, peArchOf, checkRuntime, BINDINGS, plantPrebuilds, keepPrebuildVariant, checkPlanted, checkRule1a, checkRule4, checkNaming, configuredArtifactNames, checkAssets, MARKER, REPORT };

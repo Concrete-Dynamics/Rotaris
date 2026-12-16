@@ -212,18 +212,18 @@ try {
     if (offenders.length) throw new Error(`the preload requires packages a sandboxed preload cannot load: ${offenders.map((o) => `${o.specifier} (${o.file})`).join(', ')}`);
     return { preloadFiles: files.length, allowed: ALLOWED_EXTERNALS };
   });
-  // The keep-prebuild counterfactual packs from the same configuration minus the prebuild exclusions, so the
-  // prebuild is in the asar index where the binding's own loader looks first. Rule 4 has to refuse it.
+  // The keep-prebuild counterfactual packs from the same configuration minus the prebuild exclusions, and with each place
+  // a binding's loader opens before its compiled binary, where beforeBuild puts the prebuild (build-hooks.cjs,
+  // `keepPrebuildVariant`, `plantPrebuilds`): the prebuild is in the asar index where the binding's own loader looks first.
+  // Rule 4 has to refuse it.
   let config = 'electron-builder.yml';
   if (process.env['ROTARIS_IC6_COUNTERFACTUAL'] === 'keep-prebuild') {
     mkdirSync(RELEASE, { recursive: true });
-    const base = readFileSync(join(APP, 'electron-builder.yml'), 'utf8');
-    // The two "!…/{prebuilds,…}/**" lines lose their prebuilds member, so the prebuild directories are packed.
-    const variant = base.replace('better-sqlite3/{prebuilds,build,deps,src}/**', 'better-sqlite3/{build,deps,src}/**').replace('node-pty/{prebuilds,build,deps,src,third_party,scripts}/**', 'node-pty/{build,deps,src,third_party,scripts}/**');
-    if (variant === base) throw new Error('keep-prebuild: the exclusion lines were not found in electron-builder.yml');
+    const { BINDINGS, keepPrebuildVariant } = require(join(APP, 'scripts', 'build-hooks.cjs'));
+    const variant = keepPrebuildVariant(readFileSync(join(APP, 'electron-builder.yml'), 'utf8'), host.platform);
     config = join('release', 'electron-builder.keep-prebuild.yml');
     writeFileSync(join(APP, config), variant);
-    process.stdout.write(`[package] COUNTERFACTUAL keep-prebuild: packing from ${config} (no prebuild exclusions)\n`);
+    process.stdout.write(`[package] COUNTERFACTUAL keep-prebuild: packing from ${config} (no prebuild exclusions; ${BINDINGS.flatMap((b) => (b.ahead[host.platform] ?? []).map((rel) => `${b.name}/${rel}`)).join(', ') || 'no place'} packed ahead of the compiled binary)\n`);
   }
   // The file-descriptor gate (scripts/fd-gate.cjs): electron-builder's `pnpm list --depth Infinity` opens every package.json
   // at once and was refused with EMFILE on this tree (Part S's console spike, 2026-09-05). Every node process of THIS step

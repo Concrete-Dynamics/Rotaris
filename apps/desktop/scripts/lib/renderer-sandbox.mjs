@@ -63,6 +63,16 @@ export function parseCmdline(raw) {
   const text = typeof raw === 'string' ? raw : raw.toString('utf8');
   const parts = text.split('\0');
   if (parts.at(-1) === '') parts.pop();
+  // Electron 45 on Linux rewrites a child’s argv as one process title. Only recognise
+  // that complete form, never a space-containing argument of a normal launch. Keep
+  // all visible switches for the same disabling-switch check as NUL-separated argv.
+  const [title] = parts;
+  if (parts.length === 1 && title !== undefined) {
+    const at = title.indexOf(' -');
+    if (at > 0 && basename(title.slice(0, at)) === EXECUTABLE) {
+      return [title.slice(0, at), ...title.slice(at + 1).split(/\s+/)];
+    }
+  }
   return parts;
 }
 

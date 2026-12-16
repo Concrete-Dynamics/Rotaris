@@ -63,3 +63,9 @@ refused, any other start made with its arguments unchanged — so where no sandb
 and nothing retries without it. The build hook and `linux-acceptance-proof` read the packaged image and refuse any
 other launcher. Whether `REQ-STARTUP-024` holds on its unmodified baseline under that launcher is ADR-0066's AC-1,
 owed: the readings of 2026-11-17 were taken with the old one.
+
+*2026-12-16 — [first launch with the patched generator](../../spikes/linux-appimage-acceptance.md).*
+Chromium refused the AppImage in an Ubuntu 24.04.5 VM under the default user-namespace restriction.
+The installed Debian package started there. Its per-executable profile does not cover the portable
+image. Changing the FUSE runtime would not address the observed refusal. ADR-0066's owner decision
+remains open.

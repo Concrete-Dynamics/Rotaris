@@ -8,10 +8,10 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { artifactName } from '../../../tools/release-naming/src/index.js';
 
@@ -374,6 +374,182 @@ describe('Linux hook wiring — REQ-STARTUP-024/025', () => {
     const win = 'C:\\artifact\\resources\\app.asar.unpacked\\node_modules';
     const winFile = `${win}\\node-pty\\build\\Release\\pty.node`;
     expect(() => linux.checkRule4(probe(`\\\\?\\${winFile.toUpperCase()}`), bindings(winFile), win, { platform: 'win32', electronVersion: '44' })).not.toThrow();
+  });
+});
+
+/**
+ * D10's keep-prebuild counterfactual (ADR-0056 rule 4; ADR-0066 AC-3), driven without a build. On a Linux host on
+ * 2026-12-15 it was no longer refused: better-sqlite3 13.2.0's loader opens its compiled binary before a prebuild, so the
+ * prebuild the variant kept in `prebuilds/` was packed and never opened. Here: electron-builder's own node-module collector
+ * (the pinned app-builder-lib) over a scratch copy of the installed better-sqlite3, with the patterns of the configuration
+ * `pnpm package` packs from; the collected files laid out in one tree; the installed loader run over them in a child Node
+ * with `process.dlopen` wrapped as `native-load-probe.cjs` wraps it; and the hooks' own `checkRule4` over what it opened.
+ * Node, not the packaged Electron: what is read is the file the loader's own order reaches, while the asar index's
+ * redirection to the unpacked tree is rule 4's packaged half (measured 2026-09-04). The compiled binary is stood for by
+ * the host's prebuild copied to build/Release: rule 4 compares the paths opened, and the bytes there load.
+ */
+const KEEP_PREBUILD_HOST = process.platform === 'win32' || process.platform === 'linux';
+describe.skipIf(!KEEP_PREBUILD_HOST)('the keep-prebuild counterfactual reaches the loader (D10; ADR-0056 rule 4; ADR-0066 AC-3)', () => {
+  type Binding = { name: string; ahead: Record<string, string[]>; prebuilds: (platform: string, arch: string) => string[] };
+  type Planted = { name: string; rel: string; from: string; to: string; sha256: string };
+  const cf = appRequire('./scripts/build-hooks.cjs') as {
+    BINDINGS: Binding[];
+    plantPrebuilds: (platform: string, arch: string, copiesOf: (name: string) => string[]) => Planted[];
+    keepPrebuildVariant: (base: string, platform: string, bindings?: Binding[]) => string;
+    checkPlanted: (b: Binding, platform: string, unpackedRoot: string, asarEntries: string[]) => { rel: string; planted: boolean; sha256: string }[];
+    checkRule4: (probe: unknown, bindings: unknown[], root: string, marker: unknown) => unknown;
+  };
+  const builder = createRequire(appRequire.resolve('app-builder-lib/package.json'));
+  const { doMergeConfigs } = builder('./out/util/config/config.js') as { doMergeConfigs: (configs: unknown[]) => Record<string, unknown> };
+  const matchers = builder('./out/fileMatcher.js') as {
+    FileMatcher: new (from: string, to: string, expand: (s: string) => string, patterns: string[]) => unknown;
+    getNodeModuleFileMatcher: (appDir: string, destination: string, expand: (s: string) => string, options: unknown, packager: unknown) => { patterns: string[] };
+    excludedExts: string;
+  };
+  const { NodeModuleCopyHelper } = builder('./out/util/NodeModuleCopyHelper.js') as {
+    NodeModuleCopyHelper: new (matcher: unknown, packager: unknown) => { collectNodeModules: (dep: { dir: string; name: string }, excludedExts: string[], destination: string) => Promise<string[]> };
+  };
+  const yamlLoad = (builder('js-yaml') as { load: (text: string) => unknown }).load;
+  const PLATFORM = process.platform === 'win32' ? 'win32' : 'linux';
+  const ARCH = process.arch;
+  const NAME = 'better-sqlite3';
+  const BINDING = cf.BINDINGS.find((b) => b.name === NAME) as Binding;
+  const INSTALLED = dirname(appRequire.resolve(`${NAME}/package.json`));
+  const PREBUILD = BINDING.prebuilds(PLATFORM, ARCH)[0] as string;
+  const DEBUG = 'build/Debug/better_sqlite3.node';
+  const RELEASE = 'build/Release/better_sqlite3.node';
+  const BASE = readFileSync(join(APP, 'electron-builder.yml'), 'utf8');
+  const dirs: string[] = [];
+  afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
+  /** A scratch copy of the installed binding as the rebuild leaves it: its JavaScript, the host's prebuild, and a binary at build/Release. */
+  const scratch = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rotaris-keep-prebuild-'));
+    dirs.push(dir);
+    const dep = join(dir, 'source', NAME);
+    cpSync(join(INSTALLED, 'lib'), join(dep, 'lib'), { recursive: true });
+    copyFileSync(join(INSTALLED, 'package.json'), join(dep, 'package.json'));
+    for (const rel of [PREBUILD, RELEASE]) {
+      mkdirSync(dirname(join(dep, rel)), { recursive: true });
+      copyFileSync(join(INSTALLED, PREBUILD), join(dep, rel));
+    }
+    return { dir, dep };
+  };
+  /** What electron-builder's collector packs of `dep` under the configuration `text`, relative to `dep`, `/`-separated. */
+  const collected = async (text: string, dep: string) => {
+    const config = doMergeConfigs([yamlLoad(text)]);
+    const packager = { config, debugLogger: { isEnabled: false }, appInfo: { type: 'commonjs' }, getWorkspaceRoot: async () => APP };
+    const identity = (s: string) => s;
+    const destination = join(APP, 'release', 'app');
+    const { patterns } = matchers.getNodeModuleFileMatcher(APP, destination, identity, {}, packager);
+    const helper = new NodeModuleCopyHelper(new matchers.FileMatcher(dep, join(destination, 'node_modules', NAME), identity, patterns), packager);
+    // getNodeModuleExcludedExts, as app-builder-lib computes it for this host.
+    const excluded = ['.o', '.obj', ...matchers.excludedExts.split(',').map((e) => `.${e}`), '.pdb', ...(PLATFORM === 'win32' ? [] : ['.dll', '.exe'])];
+    const files = await helper.collectNodeModules({ dir: dep, name: NAME }, excluded, join('node_modules', NAME));
+    return files.filter((f) => statSync(f).isFile()).map((f) => relative(dep, f).split(sep).join('/')).sort();
+  };
+  /** The collected files laid out as one tree, `<root>/better-sqlite3/…`. */
+  const lay = (dir: string, dep: string, files: string[]) => {
+    const root = join(dir, 'packed', 'node_modules');
+    for (const rel of files) {
+      mkdirSync(dirname(join(root, NAME, rel)), { recursive: true });
+      copyFileSync(join(dep, rel), join(root, NAME, rel));
+    }
+    return root;
+  };
+  const LOADER = [
+    'const opened = [];',
+    'const dlopen = process.dlopen;',
+    'process.dlopen = function wrappedDlopen(module, filename, ...rest) { opened.push(filename); return dlopen.call(process, module, filename, ...rest); };',
+    'const Database = require(process.argv[1]);',
+    "const db = new Database(':memory:');",
+    "const sqlite = db.prepare('select sqlite_version() as v').get().v;",
+    'db.close();',
+    'process.stdout.write(JSON.stringify({ opened, sqlite }));',
+  ].join('\n');
+  /** The installed loader over `root`'s copy, in its own Node process: the files `dlopen` was handed, in order. */
+  const load = (root: string) => {
+    const r = spawnSync(process.execPath, ['-e', LOADER, join(root, NAME)], { encoding: 'utf8', timeout: 60_000, windowsHide: true, env: { ...process.env, NODE_OPTIONS: '' } });
+    expect(r.status, `${r.stderr}${r.error ? String(r.error) : ''}`).toBe(0);
+    const out = JSON.parse(r.stdout) as { opened: string[]; sqlite: string };
+    expect(out.sqlite).toMatch(/^3\.\d+\.\d+$/);
+    return out.opened;
+  };
+  /** Rule 4 over what the loader opened, with build/Release as the compiled binary the artifact carries. */
+  const rule4 = (root: string, opened: string[]) => cf.checkRule4(
+    { status: 0, report: { ok: true, versions: { electron: 'node' }, dlopen: opened, errors: [] } },
+    [{ name: NAME, files: [{ packaged: join(root, NAME, RELEASE) }] }],
+    root,
+    { platform: PLATFORM, electronVersion: 'node' },
+  );
+
+  it('the straight configuration packs the compiled binary alone; the loader opens it and rule 4 passes', async () => {
+    const { dir, dep } = scratch();
+    const files = await collected(BASE, dep);
+    expect(files.filter((f) => f.endsWith('.node'))).toEqual([RELEASE]);
+    const root = lay(dir, dep, files);
+    const opened = load(root);
+    expect(opened).toEqual([join(root, NAME, RELEASE)]);
+    expect(() => rule4(root, opened)).not.toThrow();
+  });
+
+  it('keep-prebuild puts the prebuild where the loader looks first; the collector packs it, the loader opens it, and rule 4 refuses it by name', async () => {
+    const { dir, dep } = scratch();
+    const planted = cf.plantPrebuilds(PLATFORM, ARCH, (name) => (name === NAME ? [dep] : expect.unreachable(`no other binding has a place ahead: ${name}`)));
+    expect(planted.map((p) => [p.name, p.rel, p.from, p.to])).toEqual([[NAME, DEBUG, join(dep, PREBUILD), join(dep, DEBUG)]]);
+    expect(readFileSync(join(dep, DEBUG)).equals(readFileSync(join(INSTALLED, PREBUILD)))).toBe(true);
+    const files = await collected(cf.keepPrebuildVariant(BASE, PLATFORM), dep);
+    expect(files.filter((f) => f.endsWith('.node'))).toEqual([DEBUG, RELEASE, PREBUILD].sort());
+    const root = lay(dir, dep, files);
+    expect(cf.checkPlanted(BINDING, PLATFORM, root, files.map((f) => `node_modules/${NAME}/${f}`))).toEqual([{ rel: DEBUG, planted: true, sha256: planted[0]?.sha256, checkSkipped: 'COUNTERFACTUAL keep-prebuild' }]);
+    const opened = load(root);
+    expect(opened).toEqual([join(root, NAME, DEBUG)]);
+    expect(() => rule4(root, opened)).toThrow(/^rule 4: the loader opened a file that is not the compiled binary the artifact carries:\n {2}.*build[\\/]Debug[\\/]better_sqlite3\.node\n/);
+  });
+
+  it('`ahead` is what the installed loader opens before the compiled binary — and a prebuild kept in prebuilds/ alone, the variant until 2026-12-15, is never reached', async () => {
+    const { dir, dep } = scratch();
+    cf.plantPrebuilds(PLATFORM, ARCH, () => [dep]);
+    const root = lay(dir, dep, await collected(cf.keepPrebuildVariant(BASE, PLATFORM), dep));
+    const order: string[] = [];
+    for (const rel of [...(BINDING.ahead[PLATFORM] ?? []), RELEASE]) {
+      const [first] = load(root);
+      order.push(relative(join(root, NAME), first as string).split(sep).join('/'));
+      rmSync(join(root, NAME, rel));
+    }
+    expect(order).toEqual([...(BINDING.ahead[PLATFORM] ?? []), RELEASE]);
+    // With every place ahead taken away and the compiled binary gone, the prebuild is what remains: the loader reaches
+    // prebuilds/ only behind build/Release, which is why the variant of the 2026-11-17 reading no longer bites.
+    expect(load(root)).toEqual([join(root, NAME, PREBUILD)]);
+  });
+
+  it('refuses to construct what it cannot, and refuses to read a build as its evidence when the prebuild did not reach the artifact', () => {
+    const { dir, dep } = scratch();
+    rmSync(join(dep, PREBUILD));
+    expect(() => cf.plantPrebuilds(PLATFORM, ARCH, () => [dep])).toThrow(/^keep-prebuild \(better-sqlite3\): no prebuild file for .* the counterfactual cannot be constructed$/);
+    expect(() => cf.plantPrebuilds('darwin', 'arm64', () => [dep])).toThrow(/no binding's loader opens a file before its compiled binary on darwin/);
+    const root = join(dir, 'packed', 'node_modules');
+    expect(() => cf.checkPlanted(BINDING, PLATFORM, root, [])).toThrow(/not named by the asar index and not unpacked .* this is not rule 4's refusal$/);
+    mkdirSync(dirname(join(root, NAME, DEBUG)), { recursive: true });
+    writeFileSync(join(root, NAME, DEBUG), 'planted');
+    expect(() => cf.checkPlanted(BINDING, PLATFORM, root, [])).toThrow(/is not named by the asar index — the counterfactual was not constructed/);
+    expect(() => cf.checkPlanted(BINDING, PLATFORM, root, [`node_modules/${NAME}/${DEBUG}`])).not.toThrow();
+    expect(cf.checkPlanted(cf.BINDINGS.find((b) => b.name === 'node-pty') as Binding, PLATFORM, root, [])).toEqual([]);
+  });
+
+  it('the variant keeps the prebuilds and packs each place ahead right after its binding\'s exclusion, moving nothing else', () => {
+    const files = (text: string) => (yamlLoad(text) as { files: string[] }).files;
+    for (const platform of ['win32', 'linux']) {
+      const variant = files(cf.keepPrebuildVariant(BASE, platform));
+      expect(variant.filter((p) => p.includes('{prebuilds'))).toEqual([]);
+      const exclusion = variant.indexOf(`!**/node_modules/${NAME}/{build,deps,src}/**`);
+      expect(exclusion).toBeGreaterThan(0);
+      expect(variant[exclusion + 1]).toBe(`**/node_modules/${NAME}/${DEBUG}`);
+      expect(variant).toContain('!**/node_modules/node-pty/{build,deps,src,third_party,scripts}/**');
+      const kept = (p: string) => !p.startsWith('!**/node_modules/') && !p.includes('/build/Debug/');
+      expect(variant.filter(kept)).toEqual(files(BASE).filter(kept));
+    }
+    expect(() => cf.keepPrebuildVariant(BASE.replace(`${NAME}/{prebuilds,build,deps,src}/**`, `${NAME}/{build,deps,src}/**`), 'linux')).toThrow(/exclusion line for better-sqlite3 was not found/);
   });
 });
 

@@ -28,8 +28,9 @@ files:
   - out/**
   - package.json
   # ADR-0056 rule 1: prebuilt binaries are refused. Excluded from the artifact so each binding's own
-  # loader falls through to the binary this build compiled (better-sqlite3 prefers prebuilds/ first;
-  # node-pty prefers build/Release first — both are checked by the hooks, not assumed).
+  # loader falls through to the binary this build compiled (better-sqlite3 13.2.0 tries build/Debug, then
+  # build/Release, then prebuilds/ — 13.0.3 tried prebuilds/ first; node-pty prefers build/Release first —
+  # both are checked by the hooks, not assumed: rule 4 reads the file the packaged loader opened).
   # Each binding's package is reduced to its JavaScript and the binaries this build compiled: no
   # prebuild, no sources, no intermediate objects. Later patterns override earlier ones.
   - "!**/node_modules/better-sqlite3/{prebuilds,build,deps,src}/**"

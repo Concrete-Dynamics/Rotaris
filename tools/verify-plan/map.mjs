@@ -414,6 +414,8 @@ export const RULES = Object.freeze([
     notes: ['the Windows artifact is assembled and launched by `pnpm package` on the Windows runner (ADR-0054 P4); `cargo test --release` in apps/desktop/launcher is the stub\'s unit gate'] },
   { paths: ['apps/desktop/electron-builder.yml'], areas: ['configStartup'],
     notes: ['the installer and the packaged tree are measured by `pnpm package` on the Windows runner'] },
+  { paths: ['apps/desktop/package.json'], areas: ['configStartup'],
+    notes: ['the desktop manifest pins Electron and its packaging scripts; the Configuration and startup suite measures installation, update and startup — the packaged artifact is measured by `pnpm package` on the Windows runner'] },
 
   // --- tools / docs / repo meta ---
   { paths: ['tools/symbol-artifact/', 'tools/check-directive-register', 'tools/record-parts.mjs'], areas: ['record'] },
@@ -429,10 +431,6 @@ export const RULES = Object.freeze([
   { paths: ['apps/desktop/electron.vite.config.ts'], areas: ['configStartup'],
     views: ['docs/architecture/views/02-process-view.md'],
     review: 'the build of every process — name the suites of the entries it changes' },
-  // The application's own manifest: a dependency or a pin reaches whatever imports it; a development dependency is never packaged.
-  { paths: ['apps/desktop/package.json'],
-    views: ['docs/architecture/views/01-component-view.md'],
-    review: 'the application\'s dependencies and pins — name the proofs a dependency reaches (a devDependency reaches its tests and proofs only)' },
   { paths: ['eslint.config.js'],
     views: ['docs/architecture/views/01-component-view.md'],
     review: 'the allowed-edge matrix is this file verbatim' },

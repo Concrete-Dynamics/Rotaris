@@ -3,7 +3,7 @@
  * request's Linux proof job (2026-12-16) found six proofs red behind the unanswered dialog; what each reads is the
  * product's own store, so the answer is read back here through `PreferenceStore`, as the launch reads it.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -47,6 +47,21 @@ describe('answerThemeQuestion — the first-launch theme question answered befor
     answerThemeQuestion(preferences);
     expect(readFileSync(file, 'utf8')).toBe(written);
     expect(statSync(file).mtimeMs).toBe(past.getTime());
+  });
+
+  it.skipIf(process.platform === 'win32')('accepts a read-only store when the question is already answered', () => {
+    const preferences = profile();
+    const file = join(preferences, 'preferences.json');
+    writeFileSync(file, JSON.stringify({ [THEME_CHOSEN]: true }), { mode: 0o400 });
+    expect(answerThemeQuestion(preferences)).toBe(file);
+  });
+
+  it.skipIf(process.platform === 'win32')('does not create a missing store through a dangling link', () => {
+    const preferences = profile();
+    const target = join(preferences, 'absent.json');
+    symlinkSync(target, join(preferences, 'preferences.json'));
+    expect(() => answerThemeQuestion(preferences)).toThrow();
+    expect(existsSync(target)).toBe(false);
   });
 
   it('refuses a store it cannot read, rather than replacing it with the answer alone', () => {

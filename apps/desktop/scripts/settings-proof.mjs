@@ -6,8 +6,10 @@
  * `display:` keys of REQ-CONFIG-172. Scripted client, scratch profile, nine launches — 1 is three of them:
  *
  *   1. no-workspace, tools, instructions-empty — Electron started with no workspace argument: About carries the
- *                     version, an em dash for Build and REQ-SHELL-142's caption; the Tools inventory is fully populated
- *                     (REQ-CONFIG-277 populates it unconditionally); Instructions is empty and names the file to create.
+ *                     version, an em dash for Build and REQ-SHELL-142's caption; the Tools board's shelf is fully populated
+ *                     (REQ-CONFIG-277 populates it unconditionally; PD-CONFIG-019 draws it as the shelf): the contract's
+ *                     public names sorted, each with its state for the default persona, whose list, counts and the run's
+ *                     four facts per card are read beside it; Instructions is empty and names the file to create.
  *                     A launch with no argument opens its working directory (REQ-SHELL-010 (c)), so every such launch
  *                     here runs in a directory of the proof's own, emptied before launch 1, in no repository, and is
  *                     asserted to have opened that and nothing else. It is empty for the first of them alone
@@ -94,6 +96,10 @@ import { produce, put, restore, stage } from './lib/staged-resources.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { assertOpenedGeneral, emptyWorkingDirectory } from './lib/working-directory.mjs';
 import { REDIRECTING } from '../../../tools/build-id/build-id.mjs';
+// PD-CONFIG-019 clause 2: the Tools board's expectations are the contract's own declarations, read from source as the release
+// tools read theirs (Node strips the types); a count or a name written here would be the literal the directive forbids.
+import { PUBLIC_TOOL_NAMES, TOOL_IMPLEMENTATIONS } from '../../../packages/contracts/src/tools.ts';
+import { DELEGATION_TOOL, declaredToolsOf } from '../../../packages/contracts/src/roles.ts';
 
 const repo = resolve(import.meta.dirname, '..', '..', '..');
 const app = join(repo, 'apps', 'desktop');
@@ -129,6 +135,11 @@ const PROBES = [
   '[data-testid="auto-collapse-tools"]', '[data-testid="group-tools"]', '[data-testid="show-reasoning"]',
   '.settings__body', '[data-testid="run-start-hint"]',
   '#about-network-heading', '[data-testid="network-disclosure-statement"]',
+];
+/** PD-CONFIG-019: what the Tools launch reads of the board — its shelf, its Add controls, the chosen list's cards and facts, the counts. */
+const TOOL_BOARD_PROBES = [
+  '[data-tools-persona]', '[data-tools-shelf-entry]', '[data-tools-add]', '[data-tools-card]', '[data-tools-run-fact]',
+  '[data-tools-count]', '[data-tools-unsaved]', '[data-tools-not-built]',
 ];
 
 async function launch(name, workspace, local, preferences, extra, timeoutMs = 120_000) {
@@ -348,21 +359,69 @@ for (const statement of disclosureOf(minimum.probes)) if (!flat(selected).includ
 if (JSON.stringify(disclosureOf(minimum.probes)) !== JSON.stringify(disclosure)) throw new Error('the disclosure at the minimum size differs from the one at the default size');
 results.networkDisclosure = { heading, statements: disclosure.length, minimumSize: `${resized[1]}×${resized[2]}`, selectedAtMinimum: flat(selected).length };
 
-// The Tools inventory with no workspace argument (the proof's working directory), and the empty Instructions, in the same
-// launch profile.
-const tools = await launch('tools', null, local, preferences, { ...openCategory('Tools'), ROTARIS_CAPTURE_AFTER_MS: '2600' });
-const toolRows = rows(tools.probes, '[data-testid="inventory-row"]');
-// REQ-CONFIG-277: populated unconditionally — here with nothing but the proof's working directory open, no configuration of
-// its own and no workspace argument.
-// REQ-TOOLS-001's nineteen, PD-CONFIG-014's `configure`, PD-TOOLS-022's `advisor` and PD-ORCH-019's `workflow`, the twenty-second.
-if (toolRows.length !== 22) throw new Error(`the Tools inventory listed ${toolRows.length} rows, not the twenty-two public names`);
-if (!toolRows.some((r) => r.data['data-name'] === 'configure')) throw new Error('the Tools inventory did not list configure (PD-CONFIG-014)');
-if (!toolRows.some((r) => r.data['data-name'] === 'advisor')) throw new Error('the Tools inventory did not list advisor (PD-TOOLS-022)');
-const toolNames = toolRows.map((r) => r.data['data-name']);
-if (JSON.stringify(toolNames) !== JSON.stringify([...toolNames].sort((a, b) => a.localeCompare(b)))) throw new Error(`the Tools inventory was not sorted: ${toolNames.join(', ')}`);
-if (toolRows.some((r) => r.data['data-source'] !== 'built-in')) throw new Error('a Tools row carried a source other than built-in');
-if (!toolRows.find((r) => r.data['data-name'] === 'git_commit')?.text.includes('no executor registered')) throw new Error('the row for the unimplemented name did not say so');
-results.tools = { rows: toolRows.length, sorted: true, source: 'built-in' };
+// The Tools page with no workspace argument (the general workspace), and the empty Instructions, in the same launch profile.
+// PD-CONFIG-019 (R-157): the board replaced the read-only inventory, whose Tools tab is now the board's shelf (clause 1). The
+// capture waits for the shelf and for the MCP listing's server count, a deadline rather than an appointment, and the board
+// is read once both are drawn.
+const tools = await launch('tools', null, local, preferences, {
+  ...openCategory('Tools'),
+  ROTARIS_CAPTURE_PROBE: [...PROBES, ...TOOL_BOARD_PROBES].join(';;'),
+  ROTARIS_CAPTURE_WAIT: `js:document.querySelector('[data-tools-shelf-entry]') !== null && /^\\d+$/.test(document.querySelector('[data-tools-count="servers"]')?.textContent?.trim() ?? '')`,
+  ROTARIS_CAPTURE_WAIT_MS: '30000',
+  ROTARIS_CAPTURE_AFTER_MS: '800',
+});
+if (!/capture: wait for js:.* satisfied after/.test(tools.log)) throw new Error('the Tools board never drew its shelf and its server count before the deadline (see tools.log)');
+// REQ-CONFIG-277: populated unconditionally — here with nothing but the general workspace open, no configuration of its own
+// and no workspace argument. Every expectation is the contract's, never a literal (PD-CONFIG-019 clause 2).
+const shelf = rows(tools.probes, '[data-tools-shelf-entry]').map((r) => ({ name: r.data['data-tools-shelf-entry'], state: r.data['data-tools-shelf-state'], text: r.text }));
+const shelfNames = shelf.map((e) => e.name);
+const publicNames = [...PUBLIC_TOOL_NAMES].sort((a, b) => a.localeCompare(b));
+// The names exactly, sorted: no name the contract does not declare and no server's discovered tool, which is what the
+// inventory's `source: built-in` held (clause 2: "SHALL add to it no source it cannot read").
+if (JSON.stringify(shelfNames) !== JSON.stringify(publicNames)) throw new Error(`the Tools shelf listed ${shelf.length} names, not the contract's ${publicNames.length} public names sorted: ${shelfNames.join(', ')}`);
+if (JSON.stringify(shelfNames) !== JSON.stringify([...shelfNames].sort((a, b) => a.localeCompare(b)))) throw new Error(`the Tools shelf was not sorted: ${shelfNames.join(', ')}`);
+// The persona the board draws: the configuration's default persona, the entry role. Its list is the built-in declaration,
+// since nothing this launch reads states a `tools:` list for it (REQ-TOOLS-002, `declaredToolsOf`).
+const persona = first(tools.probes, '[data-tools-persona]')?.value;
+if (persona !== 'orchestrator') throw new Error(`the Tools board drew the list of "${persona}", not the default persona orchestrator`);
+const declared = declaredToolsOf(persona, []);
+// PD-CONFIG-019 clause 4: each entry's state for the persona, read from the contract — the delegation tool is Delegation's,
+// a name with no executor is offered to nobody (REQ-TOOLS-004), and the rest are in the list or addable.
+const shelfStateOf = (name) => (name === DELEGATION_TOOL ? 'delegation' : TOOL_IMPLEMENTATIONS[name] === null ? 'no-executor' : declared.includes(name) ? 'listed' : 'addable');
+const wrongState = shelf.filter((e) => e.state !== shelfStateOf(e.name));
+if (wrongState.length > 0) throw new Error(`a shelf entry's state is not the contract's for ${persona}: ${wrongState.map((e) => `${e.name}=${e.state} (owed ${shelfStateOf(e.name)})`).join(', ')}`);
+// REQ-CONFIG-277's description: the runtime target behind the name, or the sentence that no executor is registered.
+const undescribed = shelf.filter((e) => !e.text.includes(TOOL_IMPLEMENTATIONS[e.name] ?? 'no executor registered in this build'));
+if (undescribed.length > 0) throw new Error(`a shelf entry did not carry its runtime target or the no-executor sentence: ${undescribed.map((e) => `${e.name}: "${e.text}"`).join('; ')}`);
+// PD-CONFIG-019 clause 8: every addable entry, and no other, carries its keyboard-reachable Add control.
+const addControls = rows(tools.probes, '[data-tools-add]').map((r) => r.data['data-tools-add']);
+const addable = shelf.filter((e) => e.state === 'addable').map((e) => e.name);
+if (JSON.stringify(addControls) !== JSON.stringify(addable)) throw new Error(`the Add controls were ${addControls.join(', ')}, not the addable entries ${addable.join(', ')}`);
+// The chosen persona's list, one card per declared name in its declared order, none of them an unsaved addition.
+const cards = rows(tools.probes, '[data-tools-card]').map((r) => ({ name: r.data['data-tools-card'], state: r.data['data-tools-card-state'], added: r.data['data-tools-card-added'] }));
+if (JSON.stringify(cards.map((c) => c.name)) !== JSON.stringify(declared)) throw new Error(`the ${persona} list drew ${cards.map((c) => c.name).join(', ')}, not its declaration ${declared.join(', ')}`);
+const cardStateOf = (name) => (name === DELEGATION_TOOL ? 'delegation' : TOOL_IMPLEMENTATIONS[name] === null ? 'no-executor' : 'listed');
+const wrongCard = cards.filter((c) => c.state !== cardStateOf(c.name) || c.added !== 'no');
+if (wrongCard.length > 0) throw new Error(`a card's state is not the contract's, or it reads as an unsaved addition: ${JSON.stringify(wrongCard)}`);
+if (rows(tools.probes, '[data-tools-unsaved]').length !== 0) throw new Error('the board named an unsaved tool-list change that nobody made');
+// PD-CONFIG-019 clause 3: each card states the run's four facts, each named as the run's in its own text.
+const RUN_FACTS = ['approval', 'egress', 'roots', 'limits'];
+const facts = rows(tools.probes, '[data-tools-run-fact]');
+if (JSON.stringify(facts.map((f) => f.data['data-tools-run-fact'])) !== JSON.stringify(cards.flatMap(() => RUN_FACTS))) throw new Error(`the cards did not each state the run's four facts: ${facts.map((f) => f.data['data-tools-run-fact']).join(', ')}`);
+if (facts.some((f) => !f.text.startsWith('The run’s '))) throw new Error(`a card's fact was not named as the run's: ${JSON.stringify(facts.map((f) => f.text))}`);
+// PD-CONFIG-019 clause 6: the four counts it can read — the persona's declared list, the contract's public names, the declared
+// names with no executor, and the configured servers (the MCP listing's rows, a number once it has arrived).
+const count = (kind) => rows(tools.probes, '[data-tools-count]').find((r) => r.data['data-tools-count'] === kind)?.text ?? '';
+const owedCounts = { declared: String(declared.length), public: String(PUBLIC_TOOL_NAMES.length), 'no-executor': String(declared.filter((name) => TOOL_IMPLEMENTATIONS[name] === null).length) };
+for (const [kind, owed] of Object.entries(owedCounts)) if (count(kind) !== owed) throw new Error(`the board counted ${count(kind)} ${kind}, not ${owed}`);
+if (!/^\d+$/.test(count('servers'))) throw new Error(`the board's server count read "${count('servers')}", not the MCP listing's rows`);
+// PD-CONFIG-019 clause 7: what is not built is said in words.
+if (rows(tools.probes, '[data-tools-not-built]').length !== 1) throw new Error('the board did not say which parts are not built');
+results.tools = {
+  shelf: shelf.length, sorted: true, source: 'the contract\'s public names alone', persona,
+  states: Object.fromEntries(['listed', 'addable', 'delegation', 'no-executor'].map((s) => [s, shelf.filter((e) => e.state === s).map((e) => e.name)])),
+  cards: cards.length, counts: { ...Object.fromEntries(Object.keys(owedCounts).map((k) => [k, count(k)])), servers: count('servers') },
+};
 
 const noFiles = await launch('instructions-empty', workspace, local, preferences, { ...openCategory('Instructions'), ROTARIS_CAPTURE_AFTER_MS: '2600' });
 if (rows(noFiles.probes, '[data-testid="inventory-row"]').length !== 0) throw new Error('the Instructions inventory listed a row before either file existed');

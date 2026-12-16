@@ -48,7 +48,7 @@ is where a reader looks first ([the note](../../defects/the-architecture-readmes
 | [0066](0066-the-linux-artifact-is-built-on-a-developer-host.md) | The Linux artifact is built on a developer host, and accepted against stated criteria | accepted (the owner, 2026-10-26); first executed 2026-11-17; amended 2026-12-16 (the owner): on Ubuntu 24.04 the criteria read the installed Debian package (unmeasured), the AppImage deferred there | — |
 | [0067](0067-the-loopback-mcp-server-for-external-agents.md) | The product opens one loopback MCP surface, off by default, that starts and watches runs and nothing else | accepted, 2026-11-10 (its amendment round landed); awaiting its first execution | — |
 | [0068](0068-workflow-scripts-run-in-a-quickjs-isolate-in-the-run-host.md) | An agent's workflow script runs in a QuickJS isolate inside the run host, and acts only through its agent's own port | accepted, 2026-11-24, with its first execution | — |
-| [0069](0069-the-acp-stdio-bridge-to-the-running-instance.md) | An ACP client drives up to four sessions of the running instance through a stdio bridge and an owner-private endpoint | accepted, 2026-12-16 (the owner), with its first execution | — |
+| [0069](0069-the-acp-stdio-bridge-to-the-running-instance.md) | An ACP client drives up to four sessions of the running instance through a stdio bridge and an owner-private endpoint | accepted, 2026-12-16 (design and departures approved by the owner), with its first execution | — |
 
 **Five things the numbering itself carries**, each stated in §7 as well: the records are numbered in dependency
 order, not in the order they were written; **two break that rule deliberately** (ADR-0057, found missing after the

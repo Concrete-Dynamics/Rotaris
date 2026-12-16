@@ -1,6 +1,6 @@
 # ADR-0069 — An ACP client drives up to four sessions of the running instance through a stdio bridge and an owner-private endpoint
 
-- **Status:** accepted, 2026-12-16 — the owner approved the design and both departures from ADR-0067 on 2026-12-16.
+- **Status:** accepted, 2026-12-16 — the owner approved the stdio-bridge design and the two departures from ADR-0067 that day; the design decisions listed under "What the owner ruled, and what the implementer decided" are the implementer's, open to the owner.
 - **Date:** 2026-12-16
 - **Origin:** issue #193; [RQ-20261216-S40P20](../../product/request-records/rq-20261216-s40p20.md), classified a
   directive before code: [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006).
@@ -73,7 +73,7 @@ deletes the record and revokes the token. The token is never logged and never wr
 an owner-only file is what proves the caller is the user; the token binds the connection to the exposure in force.
 
 **4. Off by default, switched on by the user, and the switch persists.** A preference, `acp/enabled` (default `false`,
-owner main), shown in Settings › MCP beside the inbound surface. Unlike ADR-0067's switch it persists across launches:
+owner main), shown in Settings › Tools, under the inbound surface's switch. Unlike ADR-0067's switch it persists across launches:
 issue #193 asks for a configuration switch, a host that spawns `rotaris --acp` per worktree must not depend on a click
 after every launch, and the endpoint is neither reachable from another machine nor from a browser. Nothing turns it on
 by itself.
@@ -86,8 +86,9 @@ store and no session. Main's coordinator (`main/acp-sessions.ts`) holds the four
 which session, and every act: a first prompt goes through `startSessionRun` (`session-start.ts`), the coordinator the
 desktop composer and the MCP surface share, so the workspace fence, the run-host admission and the forced isolation of
 `REQ-MONITOR-251` are the desktop's; a later prompt is the desktop's `session.prompt`; a cancel is the desktop's Stop.
-The run host keeps every lock and the only right to write a session (`REQ-EVENTS-098`, `REQ-SESSION-083`). This adds a
-**seventh process kind** to ADR-0002, as ADR-0067 added the sixth.
+The run host keeps every lock and the only right to write a session (`REQ-EVENTS-098`, `REQ-SESSION-083`). This adds one
+more process kind to ADR-0002, as ADR-0067 did (its decision counts each as an entry beside the four; the process view
+counts seven kinds with main and the renderers).
 
 **6. A session's directory is one the user already opened.** `session/new` and `session/load|resume` name a `cwd`. It
 must be the root of a workspace open in a desktop window, or an existing worktree of such a workspace's repository,
@@ -117,17 +118,20 @@ desktop dialog, `REQ-CONFIG-126`'s timeout and `REQ-TOOLS-177`'s teardown, uncha
 (ADR-0019) is unchanged too: a client is not a presenter. No approval is shortened, skipped or approved because a client
 is attached.
 
-**10. Questions reach the client as an elicitation when it can take one.** A pending `ask_questions` prompt of a held
-session is sent as `elicitation/create` in form mode when the client advertised `elicitation.form`, one enum or string
-field per step; an accepted form is the desktop's `answerQuestion`, a declined one `cancelQuestions`, a dismissed one
-leaves the question to the desktop. First settle wins, as for approvals. Without the capability the question is the
-desktop's alone.
+**10. Questions stay the desktop's until OQ-562 is ruled.** The owner's ruling reaches tool approvals; a run's questions
+(`ask_questions`) are `REQ-MCP-125`'s other half, and whether the client may answer them is
+[OQ-562](../open-questions/72-spikes-and-later-questions-39.md#oq-562). Until it is ruled, a held session's question is
+presented at the desktop as before, its client is told the run waits for an answer there, and a client's answer is
+refused. The client path is built and tested, switched off in main: a question as `elicitation/create` in form mode for a
+client that advertised `elicitation.form`, one enum or string field per step; an accepted form the desktop's
+`answerQuestion`, a declined one `cancelQuestions`; first settle wins.
 
 **11. Turns, streaming and cancellation.** The rows the run host already publishes are the stream: an `agent` row's
 growth becomes `agent_message_chunk` deltas, `thinking` becomes `agent_thought_chunk`, a `tool` row becomes
 `tool_call` then `tool_call_update` (`running` → `in_progress`, `ok` → `completed`, `failed`/`blocked` → `failed`), with
 the tool name, its raw input and its output; a `diff` row becomes diff content on its call. A prompt is answered when
-the run's end is proved: `end_turn` for a completed run, `max_turn_requests` for the message or iteration limit,
+the run's end is proved: `end_turn` for a completed run, `max_turn_requests` for the message, iteration or time limit or a
+repetition the run stopped on,
 `cancelled` after `session/cancel`, a JSON-RPC error carrying the reason for a failed run. `session/cancel` is the
 desktop's Stop; the session stays and takes the next prompt, which continues it (`PD-ORCH-005`). A park that waits for a
 person (the plan gate, the message-limit pause) keeps the prompt open and says so as a message.
@@ -135,21 +139,36 @@ person (the plan gate, the message-limit pause) keeps the prompt open and says s
 **12. Model, permission mode and instructions are chosen within the workspace's configuration.** The session's model is
 a `configOptions` select over the workspace's configured model keys; the permission mode is an ACP mode over the
 presets **no more permissive** than the workspace's configured one (`PRESET_RANK`, ADR-0017's own ordering); both are
-applied by the run host at the start of the next run of that session, never by writing configuration. The client's
+applied by the run host at the start of the session's next run (a run in flight keeps what it started with), read again
+against the workspace at every run so a lowered ceiling is never exceeded, and never written to configuration. A chosen
+mode is a mode change, audited as one (`REQ-TOOLS-076`, `REQ-TOOLS-082`). A relaunch the DESKTOP makes — a plan approved
+at its gate, a run continued past the message limit — is the desktop's act and takes the configured mode and model. The client's
 `systemPrompt` (append mode, text) becomes the session goal (`PD-ORCH-023`), the product's one per-session instruction.
 The client's `mcpServers` are not connected: the session uses the servers the workspace configured.
 
 **13. Every act is auditable.** Main logs each connection, session start, attach, prompt, cancel, close, approval answer
-and refusal with the client's self-declared name and version, never the token; each session an ACP client starts or
-attaches gets a timeline entry whose actor is `acp` and whose message names the client. The client's name is what the
+and refusal with the client's self-declared name and version, never the token. The session's timeline gets a `notice`
+whose actor is `acp`, naming the client, for its start, its load or resume, a prompt that carries a choice of point 12,
+and each approval its client answered — the vocabulary the product already writes, no new event type. The client's name is what the
 client says it is, and is recorded as that.
 
 **14. Errors, versions and bounds.** The bridge supports protocol version `1`, echoes it, answers `1` to a newer request
 as the v1 negotiation requires, and refuses an older one with `-32602` naming `1`. A request before `initialize` is
 `-32600`, an unknown method `-32601`, bad parameters `-32602`, an unknown or foreign session `-32002` (resource not
-found), an unreachable or switched-off instance `-32603` with the reason, a refusal of the coordinator `-32603` with its
-stated reason. A message is bounded at 4 MiB on stdin and on the link; a longer stdin line is answered with `-32600` and
+found), a failed run `-32603` with its reason. The product's own refusals take codes outside the ranges JSON-RPC and ACP
+reserve, each with its words: `-31001` four sessions are active, `-31002` the product refused the act, `-31003` the
+instance is unreachable or ACP is off, `-31004` a turn is already open. A message is bounded at 4 MiB on stdin and on the link; a longer stdin line is answered with `-32600` and
 discarded, a longer link frame ends the connection. An unknown notification is ignored.
+
+## What the owner ruled, and what the implementer decided
+
+The owner ruled on 2026-12-16, after the design was laid out: an attached ACP client may answer tool approval prompts
+within existing workspace rights, with the existing policy on disconnect (point 9); up to four concurrently active
+isolated ACP sessions in total (point 7); the existing desktop engine reused through a stdio bridge, no new network
+service, no bypass of and no change to the MCP surface's authority (points 1 to 6). The rest is the implementer's, inside
+the scope issue #193 asked for: the persisted switch (point 4), the model and mode choice and their ceiling, and
+instructions as the session goal (point 12), questions kept at the desktop pending OQ-562 (point 10), the audit's shape
+(point 13), the error codes and bounds (point 14).
 
 ## Alternatives considered and rejected
 
@@ -176,7 +195,7 @@ The exclusion of `REQ-EVENTS-178` is narrowed a second time, to this surface. Th
 endpoint, off until switched on, owner-private, token-bound, with four sessions at most and nothing beyond what a run
 of the user's own may do. Each `rotaris --acp` process is a full Electron browser process without a window; a host
 that opens four sessions over one connection pays for one. The Windows portable cannot be the bridge (its launcher
-exits); the installed `Rotaris.exe --acp` can. Nothing on the MCP surface changes: its slot, its tools and its
+exits); the installed `Rotaris.exe --acp` is expected to be, and is unmeasured. Nothing on the MCP surface changes: its slot, its tools and its
 desktop-only approvals stand.
 
 ## First execution, 2026-12-16
@@ -194,7 +213,7 @@ Electron's namespace sandbox; the proof ran with `--no-chromium-sandbox` there
 
 ## Revisit if
 
-- the owner changes the cap, the persistence of the switch, or who may answer;
+- the owner rules OQ-562, or changes the cap, the persistence of the switch, or who may answer;
 - ACP v2 leaves preview and a client needs it;
 - the product gains a per-session model or permission store, which would replace point 12's carriage;
 - a measurement contradicts the 100 ms budget, stdout's purity on a platform, or the endpoint's privacy.

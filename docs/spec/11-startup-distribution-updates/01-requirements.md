@@ -16,6 +16,7 @@ Part 1 of 10 of [domain 11](../11-startup-distribution-updates.md), which indexe
 > carries for its own process kinds — so what this requirement forbids stays forbidden and no installation makes a
 > second executable available. Read as "exactly one way in, and none besides", the closure would have forbidden every
 > inbound surface; it now admits this one non-executable, user-switched surface and nothing else.
+> *Added 2026-12-16:* and, since [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006) (below), the `rotaris --acp` mode of the same executable beside it.
 
 > **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** The entry-point closure admits one more mode of
 > the same executable, `rotaris --acp`, which bridges an ACP client to the running instance and is neither an instance

@@ -8,7 +8,7 @@
  *
  * The uses: `config.ts`'s `dictationFieldProblem` parses a URL (`URL`, `protocol`); `requirements.ts`'s `PassOptions`
  * carries a cancellation (`AbortSignal`, a type only); `terminal-keys.ts`'s `bytesFor` encodes a key's text
- * (`TextEncoder`).
+ * (`TextEncoder`); `kernel`'s `line-framer.ts` decodes a complete line of an ACP stream (`TextDecoder`, PD-MCP-006).
  */
 interface URL {
   readonly protocol: string;
@@ -23,3 +23,8 @@ interface TextEncoder {
   encode(input?: string): Uint8Array;
 }
 declare const TextEncoder: { prototype: TextEncoder; new (): TextEncoder };
+
+interface TextDecoder {
+  decode(input?: Uint8Array): string;
+}
+declare const TextDecoder: { prototype: TextDecoder; new (label?: string, options?: { fatal?: boolean }): TextDecoder };

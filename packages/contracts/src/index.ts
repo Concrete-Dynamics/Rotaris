@@ -39,6 +39,8 @@ export * from './configuration-keys.js'; // PD-CONFIG-014
 export * from './inbound.js'; // ADR-0067, REQ-MCP-119..130
 export * from './inbound-protocol.js'; // REQ-MCP-127: the listener's wire
 export * from './inbound-ledger.js'; // R-135: what the surface serves, withholds and has not ruled
+export * from './acp.js'; // PD-MCP-006, ADR-0069: the ACP v1 wire the bridge reads
+export * from './acp-link.js'; // PD-MCP-006, ADR-0069: the bridge ⇄ endpoint ⇄ main link
 export * from './money-slider.js'; // PD-ORCH-021
 export * from './goal.js'; // PD-ORCH-023
 export * from './project-chat.js'; // PD-ORCH-024

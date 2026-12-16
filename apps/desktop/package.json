@@ -29,6 +29,7 @@
     "zustand": "catalog:"
   },
   "devDependencies": {
+    "@agentclientprotocol/sdk": "2.13.2",
     "@electron/fuses": "^2.1.3",
     "@electron/rebuild": "^4.2.1",
     "@rotaris/agent-tools": "workspace:*",

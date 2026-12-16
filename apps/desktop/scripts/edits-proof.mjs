@@ -47,6 +47,7 @@ import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { BLANK_LINES, CHECK_LINES, GREET_LINES, LIST_LINES, RENDER_LINES, crlf, lineEndings, writeCrlfFixture } from './lib/crlf-fixture.mjs';
 import { nearMissReading } from './lib/near-miss-edits.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -70,7 +71,10 @@ if (!existsSync(electron)) throw new Error(`Electron executable is absent: ${ele
 const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
+// The first-launch theme question answered in the profile's own store, before the launch that reads it: its modal would
+// take the typed prompt (`lib/theme-answered.mjs`).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(local, { recursive: true });
 writeFileSync(join(workspace, 'README.md'), '# Edits proof workspace\n');

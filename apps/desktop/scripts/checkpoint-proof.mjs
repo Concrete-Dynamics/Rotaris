@@ -41,6 +41,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cleanEnvironment, configDirFor, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { describeLingeringHolder, lockHolderAfterExit } from './lib/lock-holder.mjs';
 
 const require = createRequire(import.meta.url);
@@ -110,7 +111,10 @@ const restoreLine = (log) => { const m = /checkpoint restore \S+\/(\d+): restore
 const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
+// Every launch below but hook-capture reads this one store; the first-launch theme question is answered in it once, before
+// the first: its modal would cover the Git view's rows and buttons the captures press (`lib/theme-answered.mjs`).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 mkdirSync(workspace, { recursive: true });
 mkdirSync(local, { recursive: true });
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
@@ -509,6 +513,7 @@ const disabled = await launch('disabled', workspace, local, preferences, {
   const hws = join(hroot, 'workspace');
   const hlocal = join(hroot, 'local');
   const hprefs = join(hroot, 'preferences');
+  answerThemeQuestion(hprefs);
   mkdirSync(join(hws, '.rotaris'), { recursive: true });
   mkdirSync(hlocal, { recursive: true });
   writeFileSync(join(hws, '.rotaris', 'agents.yaml'), agentsYaml(['checkpoints:', '  enabled: true']));

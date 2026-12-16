@@ -42,6 +42,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { backgroundSetupStarted, SETUP_ANSWERED } from './lib/initialization-marker.mjs';
 
 const require = createRequire(import.meta.url);
@@ -95,7 +96,9 @@ function scenario(name) {
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });
   mkdirSync(join(workspace, '.agents', 'prompts', 'nested'), { recursive: true });
   mkdirSync(local, { recursive: true });
-  mkdirSync(preferences, { recursive: true });
+  // The first-launch theme question answered in the scenario's own store: its modal would cover what the captures press
+  // (`lib/theme-answered.mjs`).
+  answerThemeQuestion(preferences);
   writeFileSync(join(workspace, 'README.md'), '# proof\n\nCHILD-SLICE-MARKER — a line only the delegated child reads.\n');
   writeFileSync(join(workspace, '.agents', 'prompts', 'Greet Me.md'), `---\ndescription: Greets someone\nargument-hint: <name> "<phrase>" NAME=value\n---\n${PROMPT_BODY}\n`);
   writeFileSync(join(workspace, '.agents', 'prompts', 'broken.md'), '---\ndescription: never closed\n');

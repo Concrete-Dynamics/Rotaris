@@ -57,6 +57,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { join, relative, resolve, sep } from 'node:path';
 import { cleanEnvironment, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { parseEvals, readEval } from './lib/capture-evals.mjs';
 import { spawn, spawnSync } from 'node:child_process'; // Part C2 — `spawn` writes a file WHILE a launch runs (`writeDuringLaunch`).
 
@@ -155,6 +156,10 @@ const workspace = join(root, 'alpha');
 const local = join(root, 'local');
 const preferences = join(root, 'preferences');
 for (const dir of [workspace, local, preferences]) mkdirSync(dir, { recursive: true });
+// The catalogue launch reads this store; the first-launch theme question is answered in it before that launch: its modal
+// would cover the chips the captures press and take the typed commands (`lib/theme-answered.mjs`). Each `scratch` profile
+// below answers it in its own.
+answerThemeQuestion(preferences);
 /** Two configured models, in THIS order: REQ-CHAT-032's "Available:" clause must name them in the catalogue's own order. */
 const AGENTS_YAML = [
   '# scratch configuration written by the proof script',
@@ -484,6 +489,7 @@ function scratch(name) {
   const base = join(output, name);
   const dirs = { workspace: join(base, 'workspace'), local: join(base, 'local'), preferences: join(base, 'preferences') };
   for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
+  answerThemeQuestion(dirs.preferences);
   mkdirSync(join(dirs.workspace, '.rotaris'), { recursive: true });
   mkdirSync(join(dirs.workspace, '.agents', 'prompts'), { recursive: true });
   writeFileSync(join(dirs.workspace, 'README.md'), `# slash proof workspace (${name})\n`);

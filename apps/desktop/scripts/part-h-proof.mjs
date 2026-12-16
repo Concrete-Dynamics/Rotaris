@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -50,7 +51,17 @@ function scratchAgentsYaml(workspace, strategy = 'single') {
   ].join('\n'));
 }
 
+/**
+ * The preference stores whose first-launch theme question is answered. Every scenario names a fresh profile, and its first
+ * launch answers it there, once: the dialog's modal would take the typed prompt. A profile launched again (`resume-after`)
+ * is reopened as it stands (`lib/theme-answered.mjs`).
+ */
+const answered = new Set();
 async function launch(name, workspace, local, preferences, extra) {
+  if (!answered.has(preferences)) {
+    answerThemeQuestion(preferences);
+    answered.add(preferences);
+  }
   const png = join(output, `${name}.png`);
   const result = await spawnBounded(electron, [join(app, 'out', 'main', 'index.js'), ...hostSwitches, workspace], {
     cwd: app,

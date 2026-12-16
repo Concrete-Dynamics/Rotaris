@@ -58,6 +58,7 @@ import { join } from 'node:path';
 import { buildDesktop, evidenceDirectory, oneDatabase } from './lib/harness.mjs';
 import { clickLanded, endLaunch, startApp, until } from './lib/driver.mjs';
 import { exitWithin } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -66,6 +67,17 @@ const output = evidenceDirectory('.driver-proof');
 rmSync(output, { recursive: true, force: true });
 mkdirSync(join(output, 'shots'), { recursive: true });
 if (!process.argv.includes('--skip-build')) buildDesktop(output);
+
+/**
+ * `startApp` on a profile whose first-launch theme question is answered in its own preference store (`startApp` names
+ * `root`'s): every launch here is a fresh profile, and the dialog's modal would hold the composer's focus and cover what
+ * the steps press (`lib/theme-answered.mjs`).
+ * @param {Parameters<typeof startApp>[0]} options
+ */
+function launch(options) {
+  answerThemeQuestion(join(options.root, 'preferences'));
+  return startApp(options);
+}
 
 const workspace = join(output, 'workspace');
 /**
@@ -133,7 +145,7 @@ const looseKeys = (prefs) => [
   ...(prefs?.enableBlinkFeatures === '' || prefs?.enableBlinkFeatures === null ? [] : [`enableBlinkFeatures=${JSON.stringify(prefs?.enableBlinkFeatures)}`]),
 ];
 
-const started = await startApp({ root: join(output, 'app'), workspace, timeoutMs: 90_000 });
+const started = await launch({ root: join(output, 'app'), workspace, timeoutMs: 90_000 });
 const d = started.driver;
 try {
   const pong = await d.ping();
@@ -356,7 +368,7 @@ writeFileSync(join(runWorkspace, '.rotaris', 'agents.yaml'), [
   'runtime:', '  permission_mode: ask', '  max_depth: 3', '  max_active_children: 4',
   'mcp_servers:', '  code_intelligence: { enabled: false }', '',
 ].join('\n'));
-const run = await startApp({
+const run = await launch({
   root: join(output, 'run-app'), workspace: runWorkspace, timeoutMs: 90_000,
   extra: { ROTARIS_SCRIPT: 'delegate:coding-agent:alpha,wait:120000,answer', ROTARIS_CHILD_SCRIPT: 'write,answer' },
 });
@@ -466,7 +478,7 @@ for (const root of [familyA, familyB]) {
     'mcp_servers:', '  code_intelligence: { enabled: false }', '',
   ].join('\n'));
 }
-const family = await startApp({
+const family = await launch({
   root: join(output, 'family-app'), workspace: familyA, timeoutMs: 90_000,
   extra: { ROTARIS_SCRIPT: 'delegate:coding-agent:alpha,wait:120000,answer', ROTARIS_CHILD_SCRIPT: 'answer', ROTARIS_CAPTURE_PROJECT_FOLDER: familyB },
 });
@@ -547,7 +559,7 @@ writeFileSync(join(cutWorkspace, '.rotaris', 'agents.yaml'), [
   'mcp_servers:', '  code_intelligence: { enabled: false }',
   'rotaris:', '  delegation_strategy: single', '',
 ].join('\n'));
-const cut = await startApp({
+const cut = await launch({
   root: join(output, 'cut-app'), workspace: cutWorkspace, timeoutMs: 90_000,
   extra: {
     ROTARIS_SCRIPT: 'terminal:wedge,answer', ROTARIS_INTENT_SCRIPT: 'explicit_trivial',

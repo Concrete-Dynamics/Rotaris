@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { fieldSaveReading, runtimeFieldSteps } from './lib/settings-runtime-field.mjs';
 import { TAG_EVAL, TAG_SELECTOR, tagReading, timeoutLine } from './lib/cut-off-reading.mjs';
 
@@ -73,7 +74,11 @@ function scenario(name) {
   mkdirSync(local, { recursive: true });
   writeFileSync(join(workspace, 'README.md'), '# continuation proof workspace\n');
   writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), agentsYaml(3));
-  return { root, workspace, local, preferences: join(root, 'preferences') };
+  // The first-launch theme question answered once in the scenario's own store, before the first of its launches: its modal
+  // would take the typed prompt (`lib/theme-answered.mjs`).
+  const preferences = join(root, 'preferences');
+  answerThemeQuestion(preferences);
+  return { root, workspace, local, preferences };
 }
 async function launch(name, s, extra, opts = {}) {
   const png = join(output, `${name}.png`);

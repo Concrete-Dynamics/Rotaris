@@ -27,6 +27,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -96,7 +97,10 @@ const controls = (log, op) => log.split('\n').filter((l) => new RegExp(`control 
 const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
+// Every launch reads this one store; the first-launch theme question is answered in it once, before the first: its modal
+// would take the typed prompt and cover the question card's presses (`lib/theme-answered.mjs`).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 mkdirSync(workspace, { recursive: true });
 mkdirSync(local, { recursive: true });
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });

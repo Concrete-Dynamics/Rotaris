@@ -43,6 +43,7 @@ import { spawnSync } from 'node:child_process';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { orderlyQuit } from './lib/orderly-quit.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -86,7 +87,10 @@ const stopServer = async () => { for (const res of held) { try { res.writeHead(2
 const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
+// Every launch reads this one store; the first-launch theme question is answered in it once, before the first: its modal
+// would take the typed prompt (`lib/theme-answered.mjs`).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 mkdirSync(workspace, { recursive: true });
 mkdirSync(local, { recursive: true });
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });

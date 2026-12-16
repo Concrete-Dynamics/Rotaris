@@ -75,6 +75,7 @@ import { dirname, join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { app, buildDesktop, configDirFor, electron, evidenceDirectory, homeSeams, hostSwitches, launchOptions, readProbes, repo } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { bindingVerdict } from './lib/code-intelligence-binding.mjs';
 import { checkoutOf } from './lib/checkout-text.mjs';
 
@@ -163,6 +164,9 @@ const profile = {
 const globalDir = configDirFor(profile.local, process.platform, profile.home);
 const workspace = join(scratch, 'workspace');
 for (const dir of [profile.local, profile.preferences, profile.home, profile.machine, globalDir, workspace]) mkdirSync(dir, { recursive: true });
+// Launches 1 to 4 read this one store; the first-launch theme question is answered in it once, before the first: its modal
+// would take the typed prompt (`lib/theme-answered.mjs`). The undecodable and latency profiles answer it in their own.
+answerThemeQuestion(profile.preferences);
 
 /** One file's text: a heading and one line naming the file and which copy it is. */
 const body = (id, copy) => `# ${id}\nINJECTION-PROOF ${id} (${copy})\n`;
@@ -370,6 +374,7 @@ const undecodable = join(output, 'undecodable');
 const uprofile = { local: join(undecodable, 'local'), preferences: join(undecodable, 'prefs'), home: join(undecodable, 'home'), machine: join(undecodable, 'machine-codex') };
 const uworkspace = join(undecodable, 'workspace');
 for (const dir of [uprofile.local, uprofile.preferences, uprofile.home, uprofile.machine, uworkspace]) mkdirSync(dir, { recursive: true });
+answerThemeQuestion(uprofile.preferences);
 write(join(uworkspace, '.rotaris', 'agents.yaml'), ['models:', '  scripted: { provider: scripted, model_id: scripted }', 'small_model: scripted', 'medium_model: scripted', 'large_model: scripted', 'runtime:', '  permission_mode: autonomous', ''].join('\n'));
 const badAgents = join(uworkspace, 'AGENTS.md');
 // `h i \n`, then 0xFF 0xFE (never UTF-8) and 0xC3 0x28 (a lead byte with no continuation): the note's eight bytes.
@@ -397,6 +402,8 @@ if (!skipLatency) {
   const lglobal = configDirFor(lprofile.local, process.platform, lprofile.home);
   const lworkspace = join(lat, 'workspace');
   for (const dir of [lprofile.local, lprofile.preferences, lprofile.home, lprofile.machine, lglobal, lworkspace]) mkdirSync(dir, { recursive: true });
+  // Seeded once: every cold latency run reopens this profile.
+  answerThemeQuestion(lprofile.preferences);
   write(join(lworkspace, '.rotaris', 'agents.yaml'), ['models:', '  scripted: { provider: scripted, model_id: scripted }', 'small_model: scripted', 'medium_model: scripted', 'large_model: scripted', ''].join('\n'));
 
   /*

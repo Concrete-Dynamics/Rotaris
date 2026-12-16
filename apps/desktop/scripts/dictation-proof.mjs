@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildDesktop, evidenceDirectory } from './lib/harness.mjs';
 import { startApp, stopApp, until } from './lib/driver.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const output = evidenceDirectory('dictation-proof');
 rmSync(output, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
@@ -58,6 +59,9 @@ const READ = `(() => {
 async function scenario(name, { dictation, extra = {}, electronArgs = FAKE_DEVICE }, body) {
   const workspace = scratchWorkspace(name, dictation);
   const root = join(output, name);
+  // The first-launch theme question answered in the store `startApp` names (`<root>/preferences`): its modal would cover
+  // the Workspace item clicked below and take the composer's keys (`lib/theme-answered.mjs`).
+  answerThemeQuestion(join(root, 'preferences'));
   const started = await startApp({ root, workspace, extra, electronArgs });
   const { driver } = started;
   try {
@@ -86,6 +90,8 @@ const CREDENTIAL = `(() => {
 async function settingsScenario(name, { dictation }, body) {
   const workspace = scratchWorkspace(name, dictation);
   const root = join(output, name);
+  // As `scenario` answers it: its modal would take the Settings chord (`lib/theme-answered.mjs`).
+  answerThemeQuestion(join(root, 'preferences'));
   const started = await startApp({ root, workspace });
   const { driver } = started;
   try {

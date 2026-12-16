@@ -32,6 +32,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { awayStretch, sessionScopedWrites, timeoutReason } from './lib/approval-readings.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -84,7 +85,11 @@ function profile(name, runtime, extra = []) {
   writeFileSync(join(workspace, '.gitignore'), '.rotaris/\n.serena/\n');
   git('add', 'README.md', '.gitignore');
   git('-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'first');
-  return { root, workspace, local, preferences: join(root, 'preferences') };
+  // The first-launch theme question answered in the profile's own store: its modal would take the typed prompt
+  // (`lib/theme-answered.mjs`).
+  const preferences = join(root, 'preferences');
+  answerThemeQuestion(preferences);
+  return { root, workspace, local, preferences };
 }
 
 async function launch(name, where, extra, timeoutMs = 240_000) {

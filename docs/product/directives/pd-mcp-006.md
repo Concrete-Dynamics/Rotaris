@@ -1,0 +1,64 @@
+[Product directives](../directives.md) › PD-MCP-006
+
+<a id="pd-mcp-006"></a>
+
+### PD-MCP-006 — an ACP client drives up to four sessions of its own through a stdio bridge to the running instance
+
+A second inbound surface, beside the loopback MCP surface of `REQ-MCP-119` and never instead of it: the **Agent Client
+Protocol** (ACP, protocol version 1) over the standard streams of a bridge the client spawns.
+
+1. **The bridge.** Started as `rotaris --acp`, the one shipped executable MUST act as a bridge to the running instance
+   and as nothing else: it MUST NOT become or hand over to an instance, MUST open no window, MUST write nothing to its
+   standard output but ACP messages, one per line, and MUST end when its standard input ends. It is neither of
+   `REQ-STARTUP-161`'s two outcomes and no second instance; `--acp` is the one argument it adds to the executable's
+   vocabulary (`REQ-STARTUP-015`), and the closure of `REQ-STARTUP-002` admits this mode beside the surface
+   [`PD-EVENTS-001`](pd-events-001.md#pd-events-001) admits, and nothing else. A launch the product starts itself stays
+   [`PD-STARTUP-002`](pd-startup-002.md#pd-startup-002)'s; the two cases do not meet.
+2. **Off until the user switches it on.** The surface MUST be off in every build until the user switches it on in
+   Settings, and MAY stay on across launches until switched off. While it is off, a bridge MUST answer every request
+   with an error that says how to switch it on.
+3. **A local, authenticated binding and no listener.** The running instance MUST serve the bridge on an endpoint only
+   the same user can reach — a Unix domain socket in a private directory or a named pipe — and on no TCP, UDP or HTTP
+   port. A connection MUST present the token of the current exposure first and is closed otherwise; the token MUST be
+   kept where only the user can read it and MUST be written to no log and no session record.
+4. **The user's directories and the desktop's run.** A session's working directory MUST be the root of a workspace open
+   in the desktop, or an existing worktree of its repository; any other is refused. A session's runs MUST be ordinary
+   runs of the one lifecycle (`REQ-SESSION-080`), started, prompted and stopped through the paths the desktop uses, under
+   the same gate, sandbox, workspace fence and forced isolation, and MUST leave the history every run leaves
+   (`REQ-EVENTS-081`). The surface MUST NOT write configuration, connect MCP servers the client names, read a credential
+   or reach a session it did not create.
+5. **Four sessions, never queued.** At most **four** ACP sessions MAY be active at once, across every connection. A
+   session is active from its creation or attachment until its connection no longer holds it **and** its run is proved
+   ended. A fifth request MUST be refused with a stated reason and MUST NOT be queued. `REQ-MCP-126`'s one-run slot keeps
+   governing the MCP surface; [`PD-ORCH-024`](pd-orch-024.md#pd-orch-024)'s project chat keeps its own clause 4; the three
+   cases do not meet.
+6. **Own sessions only.** A connection MUST reach only the sessions it holds. A session the ACP surface created MAY be
+   loaded or resumed by a later connection while no other connection holds it; a session started anywhere else MUST NOT
+   be reached.
+7. **The attached client may answer its own session's approvals.** While a connection holds a session, every approval
+   that session raises MUST still be presented at the desktop as `REQ-MCP-125` and `REQ-TOOLS-059` require, and MAY also
+   be answered by that client, with exactly the answers the desktop offers for it — once, for this session, deny — and
+   never with an answer that writes a rule or a setting. The first answer MUST win and every later one MUST be refused.
+   When the connection ends, the existing policy MUST apply unchanged: the desktop's dialog, the configured timeout and
+   the teardown. A question the session raises MAY reach the client the same way, as an elicitation, where the client
+   declared it can take one.
+8. **Within the workspace's configuration.** A client MAY choose, for its session, a model the workspace configures and
+   a permission mode no more permissive than the workspace's configured one, and MAY give the session instructions,
+   which the session holds as its goal. Nothing it chooses is written to configuration.
+9. **Auditable.** Every connection and every act on a session MUST be recorded in the application log and, for a
+   session's start and attachment, on the session's timeline, naming the client as it named itself.
+
+**Why, and what it costs.** Issue #193: someone who runs several coding agents in parallel cannot hand a task to a
+session from the agent that holds the context, and the MCP surface was built so that it could not be the answer — it
+starts one run, cannot answer what it started, and cannot be spawned. ACP is the protocol editors and agent hosts
+already speak to agents they spawn. The owner approved the two departures from ADR-0067 on 2026-12-16, after the design
+was laid out: the attached client answers its own approvals within the workspace's existing rights with the desktop's
+policy governing on disconnect, and up to four sessions at once. Everything else ADR-0067 protects stands. The costs:
+`REQ-MCP-119`'s "exactly one inbound surface" and its refusal of `stdio` no longer hold for this case; a client — a
+program, not a person — may now settle an approval, so the user trusts the host they connect; four runs may spend the
+user's model budget at once; and each bridge is a full browser process without a window. The decision is recorded in
+[ADR-0069](../../architecture/adr/0069-the-acp-stdio-bridge-to-the-running-instance.md).
+
+> **Narrows:** REQ-MCP-119, REQ-MCP-125, REQ-MCP-126, REQ-EVENTS-178, REQ-STARTUP-002, REQ-STARTUP-015, REQ-STARTUP-161, REQ-TOOLS-059
+
+*Raised by the owner, 2026-12-16; logged as [RQ-20261216-S40P20](../request-records/rq-20261216-s40p20.md).*

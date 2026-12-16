@@ -95,4 +95,9 @@ Three obligations attach to every export this requirement governs.
 > answered by a person at the desktop and never by the calling agent. `REQ-EVENTS-081` keeps its own words and needs no
 > note here: it spans every run through the shared lifecycle and does not close its enumeration.
 
+> **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** A second local surface is opened beside
+> `PD-EVENTS-001`'s: an ACP client the user's own host spawns as `rotaris --acp` may start and drive sessions in
+> workspaces the desktop has open, four at once at most, over an owner-private endpoint, off until the user switches
+> it on. Its runs carry the gates, sandbox and fences every run has, and the exclusion holds everywhere else.
+
 ---

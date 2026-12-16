@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and seventy-eight.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and seventy-nine.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -120,6 +120,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-MCP-003](directives/pd-mcp-003.md) | a code-intelligence setup step gets 2 seconds to exit at every stop |
 | [PD-MCP-004](directives/pd-mcp-004.md) | a code-intelligence symbol rename is preceded by a referencing-symbol search of the same symbol |
 | [PD-MCP-005](directives/pd-mcp-005.md) | a caller of the inbound surface follows up, stops and reads the answer of its own run |
+| [PD-MCP-006](directives/pd-mcp-006.md) | an ACP client drives up to four sessions of its own through a stdio bridge to the running instance |
 
 ### MONITOR
 

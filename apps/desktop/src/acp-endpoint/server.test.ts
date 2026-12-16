@@ -146,4 +146,17 @@ describe('the ACP endpoint server', () => {
     expect(closed.map((c) => c.reason).sort()).toEqual(['ACP was switched off', 'limit']);
     expect(server.state()).toEqual({ listening: false, connections: 0 });
   });
+
+  posixOnly('unbinds at once even when a bridge never closes its end', async () => {
+    const { server, address, opened } = setup();
+    await server.bind(address, TOKEN);
+    const socket = connect({ path: address, allowHalfOpen: true });
+    await new Promise<void>((resolve) => { socket.once('connect', () => resolve()); });
+    socket.write(`${JSON.stringify(hello())}\n`);
+    await until(() => opened.length === 1);
+    const started = Date.now();
+    await server.unbind();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    socket.destroy();
+  });
 });

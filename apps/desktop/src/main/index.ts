@@ -66,6 +66,7 @@ import { providersCommands } from './commands/providers.js';
 import { requirementsCommands } from './commands/requirements.js';
 import { sessionCommands, confinementRefusalNotice } from './commands/session.js';
 import { bindWorktree, startSessionRun, type SessionStartDeps } from './session-start.js';
+import { isDefiniteStartRefusal } from './start-refusal.js';
 import { createInboundProjectChat, inboundAskRouter } from './inbound-project-chat.js';
 import { createProjectChat } from './project-chat.js';
 import { createAgentWorkspaceSwitch, type AgentWorkspaceSwitch } from './agent-workspace-switch.js';
@@ -2438,10 +2439,12 @@ async function main(): Promise<void> {
           ...(input.goal === null ? {} : { goal: input.goal }),
           ...(input.permissionMode === null ? {} : { permissionMode: input.permissionMode }),
           ...(input.entryModel === null ? {} : { entryModel: input.entryModel }),
+          // A refusal the run host sent after the bound is still a proof that no run exists: it frees the session's slot.
+          onLateOutcome: (reply) => { if (reply.kind === 'refused' && isDefiniteStartRefusal(reply.code)) input.lateRefusal(); },
         });
       },
       runHost: acpRunHost,
-      timeline: (workspaceId, sessionId, message, metadata) => {
+      audit: (workspaceId, sessionId, message, metadata) => {
         void runHost.request({ kind: 'timeline.append', workspaceId, sessionId, name: 'notice', actor: 'acp', message, severity: 'info', metadata }, millis(5_000)).catch(() => undefined);
       },
       mintSessionId: () => randomUUID(),
@@ -2773,8 +2776,9 @@ async function main(): Promise<void> {
     improvementCoordinator.shutdown();
     shutdownRun = (async () => {
       // PD-MCP-006 / ADR-0069 point 3: first, every ACP connection is closed and the endpoint record deleted, so no bridge
-      // finds an endpoint that is going and no client starts work the quit would cut off; the switch persists.
-      await acpSurface.quit();
+      // finds an endpoint that is going and no client starts work the quit would cut off; the switch persists. The
+      // endpoint's unbind is awaited at the end, beside everything else, so it never delays stopping the runs.
+      const acpQuitting = acpSurface.quit();
       // REQ-STARTUP-046 / REQ-SHELL-121: an update check, download or install still in flight is waited for at most
       // 5000 ms; past that the download is abandoned and its partial file discarded, and the close completes.
       await updater.quiesce(millis(5_000));
@@ -2793,6 +2797,7 @@ async function main(): Promise<void> {
       // gets a `disable` (bounded) so it unbinds, then the process ends with the application; nothing of it persists a choice.
       inboundExposure.turnOff();
       if (inboundLink !== null) await inboundLink.request({ kind: 'inbound.disable' }, 5_000).catch(() => undefined);
+      await acpQuitting;
     })();
     return shutdownRun;
   };

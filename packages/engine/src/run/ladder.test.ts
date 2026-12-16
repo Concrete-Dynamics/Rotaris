@@ -467,6 +467,11 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
       expect(new Set(seenModes)).toEqual(new Set(['restricted']));
       // REQ-TOOLS-076/082: the chosen mode is a mode change, audited before the run's first decision.
       expect(timeline(sid)).toContain('permission_mode_changed');
+      // A mode more permissive than the configured one is never installed, whoever asked for it.
+      seenModes.length = 0;
+      const looser = (sessions.start(dal, 'C:/ws2', 'y', { permissionMode: 'autonomous' }) as { value: SessionId }).value;
+      await sessions.running(looser);
+      expect(new Set(seenModes)).toEqual(new Set([null]));
       seenModes.length = 0;
       sessions.prompt(sid, 'again');
       await sessions.running(sid);

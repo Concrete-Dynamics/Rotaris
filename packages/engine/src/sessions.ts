@@ -1,5 +1,5 @@
 import { asSessionId, type Clocks, countNoun, err, type MachineId, millis, type Millis, ok, type Result, type SessionId, toIsoUtc } from '@rotaris/kernel';
-import { normaliseGoal, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
+import { normaliseGoal, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
 import { existsSync, rmSync } from 'node:fs';
 import { pathKey } from '@rotaris/platform';
 import { type ChildRow, RELEASE_PAGE_SIZE, type CheckpointRow, type SessionRow, type StoreDal, type TimelineRow } from '@rotaris/store';
@@ -928,6 +928,15 @@ export interface StartOptions {
 }
 
 /** PD-MCP-006 clause 8: what a follow-up prompt may choose for the run it launches; see `StartOptions`. */
+/**
+ * PD-MCP-006 clause 8, held in the engine as well as in main: a chosen mode more permissive than the mode the run would
+ * start in is never installed — the run takes its configured mode, as if nothing had been chosen.
+ */
+function chosenWithin(chosen: string | undefined, configured: string): string | undefined {
+  if (chosen === undefined) return undefined;
+  return presetRank(chosen) <= presetRank(configured) ? chosen : undefined;
+}
+
 export interface LaunchChoices {
   readonly permissionMode?: string | undefined;
   readonly entryModel?: string | undefined;
@@ -1677,9 +1686,10 @@ export class Sessions {
     const artifacts = live.artifacts!;
     // REQ-TOOLS-075: one override holder per RUN — installed here, read at every agent construction below. PD-MCP-006
     // clause 8: an ACP client's chosen mode is the run's override from its first agent on.
-    const modeOverride: { value: string | null } = { value: opts.permissionMode ?? null };
+    const startMode = chosenWithin(opts.permissionMode, permission.effective);
+    const modeOverride: { value: string | null } = { value: startMode ?? null };
     live.modeOverride = modeOverride;
-    if (opts.permissionMode !== undefined) this.auditChosenMode(writer, sessionId, permission.effective, opts.permissionMode);
+    if (startMode !== undefined) this.auditChosenMode(writer, sessionId, permission.effective, startMode);
     // PD-TOOLS-005: one away holder per RUN, on the same terms — reached by every agent through `baseCtx`, discarded with the run.
     const presence = new UserPresence({ record: warn, writer });
     live.presence = presence;
@@ -2004,9 +2014,10 @@ export class Sessions {
     // PD-MCP-006 clause 8: the one exception is the mode the ACP prompt that launched it chose, consumed here.
     const choices = s.launchChoices ?? null;
     s.launchChoices = null;
-    const modeOverride: { value: string | null } = { value: choices?.permissionMode ?? null };
+    const continuationMode = chosenWithin(choices?.permissionMode, permission.effective);
+    const modeOverride: { value: string | null } = { value: continuationMode ?? null };
     s.modeOverride = modeOverride;
-    if (choices?.permissionMode !== undefined) this.auditChosenMode(s.writer, sessionId, permission.effective, choices.permissionMode);
+    if (continuationMode !== undefined) this.auditChosenMode(s.writer, sessionId, permission.effective, continuationMode);
     // PD-TOOLS-005: a continuation is a new run, so it starts with the user present — a previous run's away stretch is not inherited.
     const presence = new UserPresence({ record: warn, writer: s.writer });
     s.presence = presence;

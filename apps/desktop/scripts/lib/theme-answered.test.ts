@@ -26,16 +26,14 @@ describe('answerThemeQuestion — the first-launch theme question answered befor
 
   it('keeps what a scenario stored there, and stores nothing else', () => {
     const preferences = join(profile(), 'preferences');
-    mkdirSync(preferences, { recursive: true });
-    writeFileSync(join(preferences, 'preferences.json'), `${JSON.stringify({ 'workspace/lastOpened': '/scratch/a', [THEME_CHOSEN]: false }, null, 2)}\n`);
-    answerThemeQuestion(preferences);
+    answerThemeQuestion(preferences, { 'workspace/lastOpened': '/scratch/a', [THEME_CHOSEN]: false });
     expect(JSON.parse(readFileSync(join(preferences, 'preferences.json'), 'utf8'))).toEqual({ 'workspace/lastOpened': '/scratch/a', [THEME_CHOSEN]: true });
     const store = new PreferenceStore(preferences);
     expect(store.read('workspace/lastOpened')).toBe('/scratch/a');
     expect(store.read(THEME_CHOSEN)).toBe(true);
   });
 
-  it.each([true, 'true'])('leaves an answered store (%j) byte for byte as it is', (answer) => {
+  it.each([true, 'true'])('rejects a second initialization without touching the store (%j)', (answer) => {
     const preferences = join(profile(), 'preferences');
     mkdirSync(preferences, { recursive: true });
     const file = join(preferences, 'preferences.json');
@@ -44,16 +42,17 @@ describe('answerThemeQuestion — the first-launch theme question answered befor
     writeFileSync(file, written);
     const past = new Date('2026-01-01T00:00:00Z');
     utimesSync(file, past, past);
-    answerThemeQuestion(preferences);
+    expect(() => answerThemeQuestion(preferences)).toThrow();
     expect(readFileSync(file, 'utf8')).toBe(written);
     expect(statSync(file).mtimeMs).toBe(past.getTime());
   });
 
-  it.skipIf(process.platform === 'win32')('accepts a read-only store when the question is already answered', () => {
+  it.skipIf(process.platform === 'win32')('does not write through an existing read-only file', () => {
     const preferences = profile();
     const file = join(preferences, 'preferences.json');
     writeFileSync(file, JSON.stringify({ [THEME_CHOSEN]: true }), { mode: 0o400 });
-    expect(answerThemeQuestion(preferences)).toBe(file);
+    expect(() => answerThemeQuestion(preferences)).toThrow();
+    expect(readFileSync(file, 'utf8')).toBe(JSON.stringify({ [THEME_CHOSEN]: true }));
   });
 
   it.skipIf(process.platform === 'win32')('does not create a missing store through a dangling link', () => {
@@ -68,7 +67,7 @@ describe('answerThemeQuestion — the first-launch theme question answered befor
     const preferences = join(profile(), 'preferences');
     mkdirSync(preferences, { recursive: true });
     writeFileSync(join(preferences, 'preferences.json'), '{ not json');
-    expect(() => answerThemeQuestion(preferences)).toThrow(SyntaxError);
+    expect(() => answerThemeQuestion(preferences)).toThrow(/EEXIST/);
     expect(readFileSync(join(preferences, 'preferences.json'), 'utf8')).toBe('{ not json');
   });
 });

@@ -477,6 +477,22 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
       await sessions.running(sid);
       expect(new Set(seenModes)).toEqual(new Set([null]));
     });
+
+    it('a follow-up\'s chosen mode is held under the configured one: a stricter one is installed, a looser one never', async () => {
+      const seenModes: (string | null | undefined)[] = [];
+      const { sessions } = sessionsWith(() => answer('done'), { catalogue, seenModes });
+      const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+      await sessions.running(sid);
+      // The configured mode is `ask`; `autonomous` is looser and is dropped, so the run takes the configured mode.
+      seenModes.length = 0;
+      expect(sessions.prompt(sid, 'looser', [], { permissionMode: 'autonomous' }).ok).toBe(true);
+      await sessions.running(sid);
+      expect(new Set(seenModes)).toEqual(new Set([null]));
+      seenModes.length = 0;
+      expect(sessions.prompt(sid, 'stricter', [], { permissionMode: 'restricted' }).ok).toBe(true);
+      await sessions.running(sid);
+      expect(new Set(seenModes)).toEqual(new Set(['restricted']));
+    });
   });
 
   it('quota with a same-tier candidate on another provider: the pair is marked exhausted, the fallback is transparent, the run completes on the other model (REQ-ORCH-091 a/b, REQ-NOTIFY-082/088/090)', async () => {

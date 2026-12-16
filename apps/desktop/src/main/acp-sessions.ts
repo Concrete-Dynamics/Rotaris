@@ -12,10 +12,12 @@ import { isDefiniteFollowUpRefusal, isDefiniteStartRefusal } from './start-refus
  * 1. **The directory is one the user opened** (clause 4). A session's `cwd` is the root of a workspace open in a desktop
  *    window, or an existing worktree of its repository (`REQ-GIT-021`'s attach check); anything else is refused.
  * 2. **Four sessions, refused rather than queued, released only on proof** (clause 5). A session takes a slot when it is
- *    created or attached, synchronously, before any await, and keeps it while a connection holds it OR a run it launched
- *    has not been proved ended. The proofs are the run's own `run.result`, a definite refusal of the launch, a park
- *    cancelled with nothing relaunched, and the run host's exit — never a clock, never an empty reading
- *    (`inbound-runs.ts` records why, ten rounds deep).
+ *    created or attached, synchronously, before any await, and keeps it while a connection holds it OR its turn is open.
+ *    A turn is the ONE thing that may follow a run this surface launched, and it closes only on a proof: the run's own
+ *    `run.result`, a definite refusal of the launch (in time, or late), a park cancelled with nothing relaunched, and the
+ *    run host's exit — never a clock, never an empty reading (`inbound-runs.ts` records why, ten rounds deep). A launch
+ *    whose answer proves nothing answers the client's prompt with that, and its turn stays open, DETACHED, until a proof
+ *    closes it; the session takes no other prompt meanwhile, so no result can be read as the wrong launch's.
  * 3. **Own sessions only** (clause 6). A connection reaches the sessions it holds. A session this surface created and no
  *    connection holds may be loaded or resumed; a session started anywhere else answers as an unknown one does.
  * 4. **The desktop's paths** (clause 4). A first prompt goes through `startSessionRun`, the one start coordinator the
@@ -58,8 +60,8 @@ export interface AcpStartInput {
   readonly goal: string | null;
   readonly permissionMode: PermissionPreset | null;
   readonly entryModel: string | null;
-  /** The run host refused this start after its bound, definitely: no run exists, and the session's slot is freed. */
-  readonly lateRefusal: () => void;
+  /** The run host's reply to this start, when it came after the bound (`SessionStartInput.onLateOutcome`). */
+  readonly late: (reply: ProcessReply) => void;
 }
 
 export interface AcpSessionsDeps {
@@ -70,8 +72,8 @@ export interface AcpSessionsDeps {
   readonly checkAttach: (root: string, path: string) => Promise<{ readonly ok: true; readonly path: string } | { readonly ok: false; readonly message: string }>;
   readonly choices: (root: string) => Promise<AcpWorkspaceChoices | null>;
   readonly start: (input: AcpStartInput) => Promise<CommandOutcome>;
-  /** One run-host request, bounded by the caller. */
-  readonly runHost: (request: RunHostRequest) => Promise<ProcessReply>;
+  /** One run-host request, bounded by the caller; `late` receives the reply that came after the bound. */
+  readonly runHost: (request: RunHostRequest, late?: (reply: ProcessReply) => void) => Promise<ProcessReply>;
   /** One act written to the session's timeline as a `notice` whose actor is `acp` (clause 9). */
   readonly audit: (workspaceId: string, sessionId: string, message: string, metadata: Record<string, unknown>) => void;
   readonly mintSessionId: () => string;
@@ -93,7 +95,31 @@ interface Connection {
 
 interface Turn {
   phase: 'launching' | 'running';
+  /**
+   * The launch (the start, or the follow-up) has been sent. Every earlier turn of the session closed on a proof, so a
+   * result or a status main receives before this is not this surface's run (a desktop run of the same session, say).
+   * Main's send time is not the host's: a desktop run of the same session whose end is still in flight when the host
+   * takes the request cannot be told apart, for no reply or result names its run (ADR-0069 point 7's known limit).
+   */
+  sent: boolean;
+  /**
+   * The launch's answer proved nothing, and the client's prompt was answered with that: the turn holds the slot, silently,
+   * until a proof closes it (point 2). It ends with a notice rather than `turn.ended`; the prompt was answered already.
+   */
+  detached: boolean;
+  /**
+   * The launch's own answer has come, in time or late: nothing more will come from the launch itself. For a detached
+   * turn the run host's word that the session has no run, with no result and no park seen, is then a proof (`#probe`).
+   */
+  settled: boolean;
+  /** The probe on its way, which every chance to ask (`#probe`) joins rather than repeats. */
+  probing: Promise<void> | null;
   cancelRequested: boolean;
+  /**
+   * The stop on its way or sent: `cancel` (the desktop's Stop) or the park whose own cancel it was. The same stop is not
+   * sent twice; a run that parks after its Stop is cancelled at its park.
+   */
+  stopSent: string | null;
   /** A result that arrived before the launch was confirmed: applied once it is (the run host posts events before its reply). */
   pending: { readonly end: AcpTurnEnd; readonly stopReason: string | null; readonly message: string | null } | null;
   /** The park the run waits in at the desktop (`awaiting_plan_decision`, `paused_message_limit`), or null. */
@@ -111,15 +137,18 @@ interface AcpSession {
   holder: string | null;
   /** Whether the run host has (or may have) the session: its first prompt was handed to the start coordinator. */
   born: boolean;
-  /** A run this surface launched has not been proved ended (point 2). */
-  runActive: boolean;
+  /** The open turn: the client's prompt, or a detached launch not yet proved ended (point 2). */
   turn: Turn | null;
   replaying: boolean;
   ceiling: PermissionPreset;
+  /**
+   * What the client chose, kept as it chose it; null follows the workspace. The mode in force is the choice held under
+   * the ceiling read for that run, so a ceiling lowered and raised again gives back the client's choice, never more.
+   */
+  chosenMode: PermissionPreset | null;
+  chosenModel: string | null;
+  /** In force for the next run: derived from the choice and the last reading of the workspace. */
   mode: PermissionPreset;
-  /** Whether the client chose the mode or the model; an unchosen one follows the workspace's at every run. */
-  modeChosen: boolean;
-  modelChosen: boolean;
   configuredModel: string | null;
   model: string | null;
   models: readonly string[];
@@ -142,6 +171,11 @@ const chosen = (mode: string | null, model: string | null): string => {
   const parts = [...(mode === null ? [] : [`mode ${mode}`]), ...(model === null ? [] : [`model ${model}`])];
   return parts.length === 0 ? '' : `, with ${parts.join(' and ')} chosen for this run`;
 };
+
+/** What the client is told of a park the run waits in at the desktop, or null for a status that is not one. */
+const parkNotice = (status: string): string | null => (status === 'awaiting_plan_decision'
+  ? 'The run waits at the Rotaris desktop for a decision on its plan.'
+  : status === 'paused_message_limit' ? 'The run paused at its message limit; continue or stop it at the Rotaris desktop, or cancel it here.' : null);
 
 const who = (c: AcpClientIdentity): string => (c === null ? 'an unnamed ACP client' : `${c.title ?? c.name} ${c.version}`);
 
@@ -176,7 +210,7 @@ export class AcpSessions {
 
   #active(): number {
     let n = this.#reserving;
-    for (const s of this.#sessions.values()) if (s.holder !== null || s.runActive) n += 1;
+    for (const s of this.#sessions.values()) if (s.holder !== null || s.turn !== null) n += 1;
     return n;
   }
 
@@ -198,6 +232,7 @@ export class AcpSessions {
       s.holder = null;
       s.replaying = false;
       s.approvals.clear();
+      if (s.turn !== null) void this.#probe(s, s.turn);
       if (s.turn !== null && s.turn.phase === 'running') this.#deps.log(`acp: session ${id} is left running under the desktop's policy (its ACP client went: ${reason})`);
     }
     this.#deps.log(`acp: connection ${connection} of ${who(c.client)} closed (${reason})`);
@@ -240,11 +275,17 @@ export class AcpSessions {
       case 'session.cancel': return this.#cancel(c, this.#held(c, r.sessionId));
       case 'session.close': {
         const s = this.#held(c, r.sessionId);
-        if (s.turn !== null && !s.turn.cancelRequested) await this.#cancel(c, s).catch(() => undefined);
+        // The hold is given up FIRST, before any wait: another connection may load the session during the cancel below,
+        // and nothing after that wait may touch its hold. The bridge has answered its own open prompt already.
         s.holder = null;
+        s.replaying = false;
         s.approvals.clear();
         c.sessions.delete(s.sessionId);
         this.#deps.log(`acp: session ${s.sessionId} closed by ${who(c.client)}`);
+        const turn = s.turn;
+        if (turn !== null && !turn.cancelRequested) await this.#cancel(c, s).catch(() => undefined);
+        // A detached turn no prompt will ask after again is asked after now (point 2).
+        if (turn !== null) void this.#probe(s, turn);
         return { kind: 'ok' };
       }
       case 'session.list': {
@@ -259,16 +300,16 @@ export class AcpSessions {
         const s = this.#held(c, r.sessionId);
         if (presetRank(r.mode) > presetRank(s.ceiling)) throw new Refusal('invalid', `The mode ${r.mode} is more permissive than this workspace's configured mode (${s.ceiling})`);
         // ADR-0069 point 12: the choice applies to the session's next run; a run in flight keeps the mode it started with.
+        s.chosenMode = r.mode;
         s.mode = r.mode;
-        s.modeChosen = true;
         this.#deps.log(`acp: session ${s.sessionId} set to mode ${r.mode} by ${who(c.client)}`);
         return { kind: 'session.ready', session: this.#view(s, 0) };
       }
       case 'session.setModel': {
         const s = this.#held(c, r.sessionId);
         if (!s.models.includes(r.model)) throw new Refusal('invalid', `The model ${r.model} is not one this workspace configures`);
+        s.chosenModel = r.model;
         s.model = r.model;
-        s.modelChosen = true;
         this.#deps.log(`acp: session ${s.sessionId} set to model ${r.model} by ${who(c.client)}`);
         return { kind: 'session.ready', session: this.#view(s, 0) };
       }
@@ -326,7 +367,9 @@ export class AcpSessions {
   }
 
   async #new(c: Connection, rawCwd: string, goal: string | null): Promise<AcpLinkReply> {
-    // Point 2: the slot is taken synchronously, before the first await, so two requests cannot both take the last one.
+    // At the cap, a detached turn the run host can prove ran nothing gives its slot back first (point 2).
+    if (this.#active() >= ACP_MAX_SESSIONS) await this.#probeAll();
+    // Point 2: the slot is taken synchronously, after the last await before it, so two requests cannot both take the last one.
     if (this.#active() >= ACP_MAX_SESSIONS) throw new Refusal('limit', `Four ACP sessions are active; close one, or wait for one to end, before opening another (PD-MCP-006)`);
     this.#reserving += 1;
     try {
@@ -339,8 +382,8 @@ export class AcpSessions {
       const sessionId = this.#deps.mintSessionId();
       const s: AcpSession = {
         sessionId, workspaceId: workspace.workspaceId, workspaceRoot: workspace.root, wcId: workspace.wcId, cwd, attach, goal,
-        holder: c.id, born: false, runActive: false, turn: null, replaying: false,
-        ceiling: choices.permissionMode, mode: choices.permissionMode, modeChosen: false, modelChosen: false, configuredModel: choices.model, model: choices.model, models: choices.models,
+        holder: c.id, born: false, turn: null, replaying: false,
+        ceiling: choices.permissionMode, chosenMode: null, chosenModel: null, mode: choices.permissionMode, configuredModel: choices.model, model: choices.model, models: choices.models,
         title: null, updatedAt: null, executionStatus: 'idle', lastRow: -1, approvals: new Map(), questions: [],
       };
       this.#sessions.set(sessionId, s);
@@ -353,11 +396,12 @@ export class AcpSessions {
   }
 
   async #attach(c: Connection, sessionId: string, rawCwd: string, replay: boolean): Promise<AcpLinkReply> {
+    if (this.#active() >= ACP_MAX_SESSIONS) await this.#probeAll();
     const s = this.#sessions.get(sessionId);
     if (s === undefined || (s.holder !== null && s.holder !== c.id)) throw new Refusal('not-found', `No ACP session ${sessionId} can be reached from this connection`);
     if (s.holder === c.id) throw new Refusal('invalid', `Session ${sessionId} is already held by this connection`);
     if (this.#deps.canonical(rawCwd) !== s.cwd) throw new Refusal('invalid', `Session ${sessionId} works in ${s.cwd}`);
-    if (!s.runActive && this.#active() >= ACP_MAX_SESSIONS) throw new Refusal('limit', 'Four ACP sessions are active; close one, or wait for one to end, before taking another (PD-MCP-006)');
+    if (s.turn === null && this.#active() >= ACP_MAX_SESSIONS) throw new Refusal('limit', 'Four ACP sessions are active; close one, or wait for one to end, before taking another (PD-MCP-006)');
     if (!this.#deps.openWorkspaces().some((w) => w.workspaceId === s.workspaceId)) throw new Refusal('refused', `The workspace ${s.workspaceRoot} is no longer open in Rotaris`);
     s.holder = c.id;
     c.sessions.add(sessionId);
@@ -388,93 +432,191 @@ export class AcpSessions {
   }
 
   async #prompt(c: Connection, s: AcpSession, prompt: string, after: (() => void)[]): Promise<AcpLinkReply> {
-    if (s.turn !== null) throw new Refusal('busy', 'A prompt turn is already running in this session');
+    // A detached turn whose launch has answered is asked after once: the run host may prove it never ran.
+    if (s.turn !== null && s.turn.detached && s.turn.settled) await this.#probe(s, s.turn);
+    if (s.turn !== null) {
+      throw new Refusal('busy', s.turn.detached
+        ? 'The run of an earlier prompt was not confirmed to have ended; this session takes a prompt once it has (or close the session to stop it)'
+        : 'A prompt turn is already running in this session');
+    }
     // Clause 4: every prompt, not only the first, needs the workspace still open at the desktop.
     if (!this.#deps.openWorkspaces().some((w) => w.workspaceId === s.workspaceId)) throw new Refusal('refused', `The workspace ${s.workspaceRoot} is no longer open in Rotaris`);
-    const turn: Turn = { phase: 'launching', cancelRequested: false, pending: null, parked: null };
-    // A run of an earlier launch whose start was never confirmed may still be running: a refusal of this one frees nothing.
-    const wasActive = s.runActive;
+    const turn: Turn = { phase: 'launching', sent: false, detached: false, settled: false, probing: null, cancelRequested: false, stopSent: null, pending: null, parked: null };
     s.turn = turn;
-    s.runActive = true;
     s.title ??= prompt.slice(0, 80);
     // Clause 8: the ceiling and the configured models are read again for every run, so a workspace whose mode was
-    // lowered since the session opened is never exceeded, and a model it no longer configures is not asked for. When
-    // the workspace cannot be read, nothing is asked for: the run takes the workspace's own mode and model.
+    // lowered since the session opened is never exceeded, and a model it no longer configures is not asked for.
     const fresh = await this.#deps.choices(s.workspaceRoot).catch(() => null);
     if (fresh !== null) {
       s.ceiling = fresh.permissionMode;
       s.configuredModel = fresh.model;
       s.models = fresh.models;
-      if (!s.modeChosen || presetRank(s.mode) > presetRank(s.ceiling)) s.mode = s.ceiling;
-      if (!s.modelChosen || (s.model !== null && !s.models.includes(s.model))) s.model = s.configuredModel;
     }
-    const permissionMode = fresh === null || s.mode === s.ceiling ? null : s.mode;
+    s.mode = s.chosenMode === null || presetRank(s.chosenMode) > presetRank(s.ceiling) ? s.ceiling : s.chosenMode;
+    s.model = s.chosenModel !== null && s.models.includes(s.chosenModel) ? s.chosenModel : s.configuredModel;
+    // When the workspace cannot be read, the client's own mode still goes (the engine holds it under the configured
+    // mode, so it can only narrow); a model goes only when it is known to be configured.
+    const permissionMode = fresh === null ? s.chosenMode : s.mode === s.ceiling ? null : s.mode;
     const entryModel = fresh === null || s.model === s.configuredModel ? null : s.model;
-    // The read was a wait: the connection, the switch, the hold or the client's mind may have changed during it.
-    const restore = (): void => { s.runActive = wasActive; };
-    if (this.#connections.get(c.id) !== c || !this.#enabled || s.holder !== c.id || turn.cancelRequested) {
-      return this.#launchFailed(s, turn, true, turn.cancelRequested ? 'The prompt was cancelled before its run started' : 'The connection ended before the run started', restore, turn.cancelRequested ? 'refused' : 'unavailable');
-    }
+    // The read was a wait: the run host, the connection, the switch, the hold or the client's mind may have changed.
+    if (!this.#stillWanted(c, s, turn)) return this.#notWanted(s, turn);
     if (!s.born) {
       s.born = true;
+      turn.sent = true;
       let outcome: CommandOutcome;
       try {
         outcome = await this.#deps.start({
           workspaceId: s.workspaceId, workspaceRoot: s.workspaceRoot, wcId: s.wcId, sessionId: s.sessionId, prompt, attach: s.attach, goal: s.goal, permissionMode, entryModel,
-          lateRefusal: () => { if (s.turn === null && s.runActive) { s.runActive = false; s.born = false; this.#deps.log(`acp: session ${s.sessionId}'s start was refused after its bound; its slot is free`); } },
+          late: (reply) => {
+            if (reply.kind === 'refused' && isDefiniteStartRefusal(reply.code)) { this.#lateRefusal(s, turn, `The session could not be started: ${reply.headline}`, true); return; }
+            if (reply.kind === 'session.started') this.#deps.audit(s.workspaceId, s.sessionId, `Started over ACP by ${who(c.client)}${chosen(permissionMode, entryModel)}, confirmed after its bound`, { actor: 'acp', client: c.client, connection: c.id, cwd: s.cwd, permissionMode, entryModel });
+            this.#settle(s, turn);
+          },
         });
       } catch (cause) {
         // A throw may come after the run started (`session-start.ts`): not a proof that no run exists.
         outcome = { ok: false, code: 'request.failed', headline: 'The session could not be started', detail: cause instanceof Error ? cause.message : String(cause) };
       }
       if (!outcome.ok) {
-        const definite = isDefiniteStartRefusal(outcome.code);
-        if (!definite && turn.pending !== null) return this.#launched(s, turn, after);
-        return this.#launchFailed(s, turn, definite, `${outcome.headline}${outcome.detail === undefined ? '' : `: ${outcome.detail}`}`, () => { s.born = false; restore(); });
+        const message = `${outcome.headline}${outcome.detail === undefined ? '' : `: ${outcome.detail}`}`;
+        if (isDefiniteStartRefusal(outcome.code)) return this.#launchFailed(s, turn, message, () => { s.born = false; });
+        return turn.pending !== null ? this.#launched(s, turn, after) : this.#detach(s, turn, message, outcome.code !== 'run-host.unreachable');
       }
       this.#deps.audit(s.workspaceId, s.sessionId, `Started over ACP by ${who(c.client)}${chosen(permissionMode, entryModel)}`, { actor: 'acp', client: c.client, connection: c.id, cwd: s.cwd, permissionMode, entryModel });
       this.#deps.log(`acp: session ${s.sessionId} started by ${who(c.client)}`);
       return this.#launched(s, turn, after);
     }
     const followUp: RunHostRequest = { kind: 'session.prompt', sessionId: s.sessionId, prompt, ...(permissionMode === null ? {} : { permissionMode }), ...(entryModel === null ? {} : { entryModel }) };
-    let r = await this.#deps.runHost(followUp);
-    if (r.kind === 'refused' && r.code === 'session.not-live') {
+    // A follow-up's answer after its bound is still the proof it is: a definite refusal closes the turn it detached.
+    const late = (reply: ProcessReply): void => {
+      if (reply.kind === 'refused' && isDefiniteFollowUpRefusal(reply.code)) this.#lateRefusal(s, turn, `The prompt could not be continued: ${reply.headline}`, false);
+      else this.#settle(s, turn);
+    };
+    turn.sent = true;
+    let r = await this.#deps.runHost(followUp, late);
+    if (r.kind === 'refused' && r.code === 'session.not-live' && s.turn === turn) {
+      // `not-live` proves the first send launched nothing, so what was seen since is not this launch's; resuming launches
+      // nothing either, and the prompt is sent again only once the session is live.
+      turn.sent = false;
+      turn.pending = null;
+      turn.parked = null;
       const resumed = await this.#deps.runHost({ kind: 'session.resume', workspaceId: s.workspaceId, sessionId: s.sessionId });
-      if (resumed.kind === 'session.resumed' || (resumed.kind === 'refused' && resumed.code === 'session.run-active')) r = await this.#deps.runHost(followUp);
+      if (s.turn === turn && (resumed.kind === 'session.resumed' || (resumed.kind === 'refused' && resumed.code === 'session.run-active'))) {
+        // The resume was a wait too: nothing is launched for a connection, a switch or a mind that changed during it.
+        if (!this.#stillWanted(c, s, turn)) return this.#notWanted(s, turn);
+        turn.sent = true;
+        r = await this.#deps.runHost(followUp, late);
+      }
     }
     if (r.kind === 'refused') {
-      if (r.code === 'session.run-active') return this.#launchFailed(s, turn, true, 'A run is already active in this session (started at the desktop)', restore, 'busy');
-      const definite = isDefiniteFollowUpRefusal(r.code);
-      // A result already received is the proof the run ran — unless an earlier unconfirmed launch could have sent it.
-      if (!definite && turn.pending !== null && !wasActive) return this.#launched(s, turn, after);
-      return this.#launchFailed(s, turn, definite, `${r.headline}${r.detail === undefined ? '' : `: ${r.detail}`}`, restore);
+      if (r.code === 'session.run-active') return this.#launchFailed(s, turn, 'A run is already active in this session (started at the desktop)', null, 'busy');
+      const message = `${r.headline}${r.detail === undefined ? '' : `: ${r.detail}`}`;
+      if (isDefiniteFollowUpRefusal(r.code)) return this.#launchFailed(s, turn, message, null);
+      // A result already received is the proof the run ran: no earlier launch of this surface can have sent it.
+      return turn.pending !== null ? this.#launched(s, turn, after) : this.#detach(s, turn, message, r.code !== 'run-host.unreachable');
     }
-    if (r.kind !== 'ack') return turn.pending !== null && !wasActive ? this.#launched(s, turn, after) : this.#launchFailed(s, turn, false, `unexpected reply ${r.kind}`, restore);
+    if (r.kind !== 'ack') return turn.pending !== null ? this.#launched(s, turn, after) : this.#detach(s, turn, `unexpected reply ${r.kind}`, true);
+    s.born = true;
     this.#deps.log(`acp: session ${s.sessionId} prompted by ${who(c.client)}`);
     if (permissionMode !== null || entryModel !== null) this.#deps.audit(s.workspaceId, s.sessionId, `Prompted over ACP by ${who(c.client)}${chosen(permissionMode, entryModel)}`, { actor: 'acp', client: c.client, connection: c.id, permissionMode, entryModel });
     return this.#launched(s, turn, after);
   }
 
+  /** Whether the launch is still wanted after a wait: the turn open, the connection there, ACP on, the hold kept, no cancel. */
+  #stillWanted(c: Connection, s: AcpSession, turn: Turn): boolean {
+    return s.turn === turn && this.#connections.get(c.id) === c && this.#enabled && s.holder === c.id && !turn.cancelRequested;
+  }
+
+  /** Nothing was launched for a launch no longer wanted: a definite end of the attempt. */
+  #notWanted(s: AcpSession, turn: Turn): never {
+    return this.#launchFailed(s, turn, turn.cancelRequested ? 'The prompt was cancelled before its run started' : 'The connection ended before the run started', null, turn.cancelRequested ? 'refused' : 'unavailable');
+  }
+
   #launched(s: AcpSession, turn: Turn, after: (() => void)[]): AcpLinkReply {
     if (s.turn === turn) turn.phase = 'running';
-    // A park seen while the launch was being confirmed is this run's: a desktop cancel of it must still end the turn.
-    if (s.executionStatus === 'awaiting_plan_decision' || s.executionStatus === 'paused_message_limit') turn.parked = s.executionStatus;
-    // A result that came before the launch's confirmation is applied after the reply: the bridge reads the start first.
+    // What came before the reply is applied after it: the bridge reads the start first.
     after.push(() => {
+      if (s.turn !== turn) return;
       const pending = turn.pending;
       if (pending !== null) { this.#end(s, turn, pending.end, pending.stopReason, pending.message); return; }
+      // A park this run took while its launch was being confirmed is said now that the client knows the turn started.
+      const park = turn.parked === null ? null : parkNotice(turn.parked);
+      if (park !== null) this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: park });
       // A cancel asked for while the run was being launched reached no run: it is sent now that one exists.
-      if (turn.cancelRequested && s.turn === turn) void this.#stopRun(s, turn);
+      if (turn.cancelRequested) void this.#stopRun(s, turn, true);
     });
     return { kind: 'turn.started', sessionId: s.sessionId };
   }
 
-  #launchFailed(s: AcpSession, turn: Turn, definite: boolean, message: string, undo: () => void, code: AcpRefusalCode = 'refused'): never {
-    if (s.turn === turn) s.turn = null;
-    // `undo` puts back what the attempt changed, an earlier launch's unproven run among it.
-    if (definite) { s.runActive = false; undo(); }
-    // A no-reply is not a proof that no run exists: the slot is held until the run's own end says so (point 2).
-    throw new Refusal(definite ? code : 'unavailable', definite ? message : `${message} (the run may still start; its end frees the session)`);
+  /**
+   * A DEFINITE refusal of the launch: no run of it exists, so the turn closes and its slot is free. When the turn was
+   * closed already (the run host's exit, a late refusal), nothing is undone a second time.
+   */
+  #launchFailed(s: AcpSession, turn: Turn, message: string, undo: (() => void) | null, code: AcpRefusalCode = 'refused'): never {
+    if (s.turn === turn) {
+      s.turn = null;
+      undo?.();
+    }
+    throw new Refusal(code, message);
+  }
+
+  /**
+   * A launch whose answer proves nothing (point 2): the run may exist. The client's prompt is answered with that, and the
+   * turn stays open, detached, holding the slot until a proof closes it; a cancel already asked for is sent to the run
+   * the moment it shows.
+   */
+  #detach(s: AcpSession, turn: Turn, message: string, settled: boolean): never {
+    if (s.turn === turn) {
+      turn.phase = 'running';
+      turn.detached = true;
+      this.#deps.log(`acp: session ${s.sessionId}'s launch was not confirmed (${message}); its turn holds the slot until the run's end is proved`, 'warn');
+      if (settled) this.#settle(s, turn);
+    }
+    throw new Refusal('unavailable', `${message} (the run may still start; the session takes its next prompt once that run has ended)`);
+  }
+
+  /** The run host refused the launch after its bound, definitely: no run of it exists, and the turn it detached closes. */
+  #lateRefusal(s: AcpSession, turn: Turn, message: string, start: boolean): void {
+    if (s.turn !== turn) return;
+    if (start) s.born = false;
+    this.#deps.log(`acp: session ${s.sessionId}'s launch was refused after its bound; its slot is free`);
+    this.#end(s, turn, 'failed', null, message);
+  }
+
+  /** The detached launch has answered, in time or late: nothing more comes from it, so the run host is asked at once. */
+  #settle(s: AcpSession, turn: Turn): void {
+    if (s.turn !== turn || !turn.detached) return;
+    turn.settled = true;
+    void this.#probe(s, turn);
+  }
+
+  /**
+   * A detached turn whose launch has answered: the run host is asked whether the session has a run. `session.resumed`
+   * says none is active, and a run that ended posted its `run.result` ahead of this reply on the same ordered port, so a
+   * turn still open, with no park seen, never had a run; `session.no-session` says the session was never recorded.
+   * Either closes the turn. Anything else proves nothing, and the turn stays until the next chance to ask — its settling,
+   * a prompt, a close, its connection's end, or a request that meets the cap. A probe on its way is joined, not repeated.
+   */
+  #probe(s: AcpSession, turn: Turn): Promise<void> {
+    if (s.turn !== turn || !turn.detached || !turn.settled) return Promise.resolve();
+    turn.probing ??= this.#ask(s, turn).finally(() => { turn.probing = null; });
+    return turn.probing;
+  }
+
+  async #ask(s: AcpSession, turn: Turn): Promise<void> {
+    const r = await this.#deps.runHost({ kind: 'session.resume', workspaceId: s.workspaceId, sessionId: s.sessionId }).catch(() => null);
+    if (r === null || s.turn !== turn || turn.parked !== null) return;
+    const never = r.kind === 'refused' && r.code === 'session.no-session';
+    if (r.kind !== 'session.resumed' && !never) return;
+    if (never) s.born = false;
+    s.turn = null;
+    this.#deps.log(`acp: session ${s.sessionId}: the run host holds no run of its unconfirmed launch; its slot is free`);
+    this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: 'Rotaris holds no run of the earlier prompt; this session takes a new prompt.' });
+  }
+
+  /** Every detached turn that may be asked after, asked at once. */
+  async #probeAll(): Promise<void> {
+    await Promise.all([...this.#sessions.values()].map((x) => (x.turn === null ? Promise.resolve() : this.#probe(x, x.turn))));
   }
 
   async #cancel(c: Connection, s: AcpSession): Promise<AcpLinkReply> {
@@ -484,26 +626,40 @@ export class AcpSessions {
     this.#deps.log(`acp: session ${s.sessionId} cancelled by ${who(c.client)}`);
     // While the launch is being confirmed there is no run to stop yet: `#launched` sends the stop once there is.
     if (turn.phase === 'launching') return { kind: 'ok' };
-    await this.#stopRun(s, turn);
+    // A detached turn's run may not exist yet: a stop that reaches nothing is sent again when the run shows (`observe`).
+    await this.#stopRun(s, turn, !turn.detached);
     return { kind: 'ok' };
   }
 
-  /** The desktop's way of stopping the run in the state it is in: its park's own cancel, else its Stop. */
-  async #stopRun(s: AcpSession, turn: Turn): Promise<void> {
-    if (s.executionStatus === 'paused_message_limit') {
-      const r = await this.#deps.runHost({ kind: 'session.continue', sessionId: s.sessionId, action: 'cancel' });
-      // The desktop's own cancel at the message limit launches nothing and writes no result: that IS the proof of the end.
-      if (r.kind === 'session.continued' && !r.resumed) this.#end(s, turn, 'cancelled', 'user_cancelled', null);
-      return;
+  /**
+   * The desktop's way of stopping the run in the state it is in: its park's own cancel, else its Stop. Sent once; when
+   * the run is not `known` to exist and the stop reached nothing, it may be sent again once the run shows.
+   */
+  async #stopRun(s: AcpSession, turn: Turn, known: boolean): Promise<void> {
+    const kind = parkNotice(s.executionStatus) === null ? 'cancel' : s.executionStatus;
+    if (turn.stopSent === kind) return;
+    turn.stopSent = kind;
+    let reached = false;
+    try {
+      if (s.executionStatus === 'paused_message_limit') {
+        const r = await this.#deps.runHost({ kind: 'session.continue', sessionId: s.sessionId, action: 'cancel' });
+        reached = r.kind === 'session.continued';
+        // The desktop's own cancel at the message limit launches nothing and writes no result: that IS the proof of the end.
+        if (r.kind === 'session.continued' && !r.resumed) this.#end(s, turn, 'cancelled', 'user_cancelled', null);
+        return;
+      }
+      if (s.executionStatus === 'awaiting_plan_decision') {
+        const r = await this.#deps.runHost({ kind: 'session.planDecision', sessionId: s.sessionId, decision: 'cancel' });
+        reached = r.kind === 'session.planResolved';
+        // A plan cancelled at its gate relaunches nothing and writes no result: that is the proof of the end.
+        if (r.kind === 'session.planResolved' && !r.relaunched) this.#end(s, turn, 'cancelled', 'user_cancelled', null);
+        return;
+      }
+      reached = await this.#control(s, 'cancel', {});
+      if (!reached) this.#deps.log(`acp: the cancel of session ${s.sessionId} was not accepted; ${known ? 'the run\'s end answers the prompt' : 'it is sent again when the run shows'}`, 'warn');
+    } finally {
+      if (!reached && !known && turn.stopSent === kind) turn.stopSent = null;
     }
-    if (s.executionStatus === 'awaiting_plan_decision') {
-      const r = await this.#deps.runHost({ kind: 'session.planDecision', sessionId: s.sessionId, decision: 'cancel' });
-      // A plan cancelled at its gate relaunches nothing and writes no result: that is the proof of the end.
-      if (r.kind === 'session.planResolved' && !r.relaunched) this.#end(s, turn, 'cancelled', 'user_cancelled', null);
-      return;
-    }
-    const done = await this.#control(s, 'cancel', {});
-    if (!done) this.#deps.log(`acp: the cancel of session ${s.sessionId} was not accepted; the run's end answers the prompt`, 'warn');
   }
 
   async #control(s: AcpSession, op: string, args: Record<string, unknown>): Promise<boolean> {
@@ -534,23 +690,35 @@ export class AcpSessions {
           else for (const q of s.questions) if (!asked.includes(q.request_id)) this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: 'The run asks a question; answer it at the Rotaris desktop.' });
         }
         const turn = s.turn;
-        if (turn === null || turn.phase !== 'running') return;
+        // Only what the run host published after this turn's launch was sent can be its run's (`Turn.sent`).
+        if (turn === null || !turn.sent) return;
         /*
          * A turn ends on its run's own `run.result` — teardown always writes one — and NOT on a snapshot's ended status:
-         * the terminal write publishes the status first, and a result arriving after the next prompt's launch would end
-         * the wrong turn. The one exception is a PARK the desktop resolved without relaunching (a plan-gate or message-limit
-         * cancel at the desktop): a park has no result in flight, so its leaving for a resting status is the end.
+         * the terminal write publishes the status first. The one exception is a PARK the desktop resolved without
+         * relaunching (a plan-gate or message-limit cancel at the desktop): a park has no result in flight, so its leaving
+         * for a resting status is the end. A park met while the launch is being confirmed is followed the same way, and
+         * said, or ended, once the launch is (`#launched`).
          */
         const status = record.executionStatus;
-        const park = status === 'awaiting_plan_decision' ? 'The run waits at the Rotaris desktop for a decision on its plan.' : status === 'paused_message_limit' ? 'The run paused at its message limit; continue or stop it at the Rotaris desktop, or cancel it here.' : null;
+        const running = turn.phase === 'running';
+        const park = parkNotice(status);
         if (park !== null) {
-          if (turn.parked !== status) { turn.parked = status; this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: park }); }
+          if (turn.parked !== status) { turn.parked = status; if (running) this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: park }); }
+          // A cancel that reached no run (a detached launch) is sent the moment the run shows, here as the park's own.
+          if (running && turn.cancelRequested) void this.#stopRun(s, turn, true);
           return;
         }
-        if (isBusy(status)) { turn.parked = null; return; }
+        if (isBusy(status)) {
+          turn.parked = null;
+          if (running && turn.cancelRequested) void this.#stopRun(s, turn, true);
+          return;
+        }
         // A park the desktop CANCELLED rests at `paused` with nothing relaunched — the end. An approval or a continue
         // at the desktop writes `idle` first and relaunches, so `idle` proves nothing: the relaunched run's result ends it.
-        if (turn.parked !== null && status === 'paused') this.#end(s, turn, 'cancelled', 'user_cancelled', null);
+        if (turn.parked !== null && status === 'paused') {
+          if (running) this.#end(s, turn, 'cancelled', 'user_cancelled', null);
+          else turn.pending ??= { end: 'cancelled', stopReason: 'user_cancelled', message: null };
+        }
         return;
     }
     if (e.kind === 'run.result') {
@@ -564,7 +732,8 @@ export class AcpSessions {
           : status === 'completed' ? 'completed'
           : 'failed';
         const message = end === 'failed' ? (stopReason === 'application_shutdown' ? 'Rotaris is quitting; the session can be continued later' : e.result.error ?? (e.result.summary || `The run ended: ${stopReason}`)) : null;
-        if (turn === null) { s.runActive = false; return; }
+        // Every earlier turn closed on a proof, so a result before this turn's launch was sent is another run's.
+        if (turn === null || !turn.sent) return;
         if (turn.phase === 'launching') { turn.pending = { end, stopReason, message }; return; }
         this.#end(s, turn, end, stopReason, message);
         return;
@@ -588,7 +757,6 @@ export class AcpSessions {
   /** The run host ended (it is never forked again, ADR-0002): nothing it ran can still run, and every turn is lost. */
   runHostExited(): void {
     for (const s of this.#sessions.values()) {
-      s.runActive = false;
       s.approvals.clear();
       s.turn = null;
       if (s.holder === null) continue;
@@ -601,10 +769,11 @@ export class AcpSessions {
   #end(s: AcpSession, turn: Turn, end: AcpTurnEnd, stopReason: string | null, message: string | null): void {
     if (s.turn !== turn) return;
     s.turn = null;
-    s.runActive = false;
     const final = turn.cancelRequested ? 'cancelled' : end;
-    this.#deps.log(`acp: session ${s.sessionId}'s turn ended: ${final}${stopReason === null ? '' : ` (${stopReason})`}`);
-    if (s.holder !== null) this.#event(s, { kind: 'turn.ended', sessionId: s.sessionId, end: final, stopReason, message: final === 'failed' ? message : null });
+    this.#deps.log(`acp: session ${s.sessionId}'s ${turn.detached ? 'detached ' : ''}turn ended: ${final}${stopReason === null ? '' : ` (${stopReason})`}`);
+    // A detached turn's prompt was answered already: the client is told the session takes a prompt again.
+    if (turn.detached) this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: `The run of the earlier prompt ended (${final}); this session takes a new prompt.` });
+    else this.#event(s, { kind: 'turn.ended', sessionId: s.sessionId, end: final, stopReason, message: final === 'failed' ? message : null });
   }
 
   #event(s: AcpSession, event: AcpLinkEvent): void {

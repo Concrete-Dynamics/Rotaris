@@ -139,7 +139,8 @@ interface AcpSession {
   born: boolean;
   /** The open turn: the client's prompt, or a detached launch not yet proved ended (point 2). */
   turn: Turn | null;
-  replaying: boolean;
+  /** The connection whose load is replaying the history, or null: its rows reach that holder marked as a replay. */
+  replaying: string | null;
   ceiling: PermissionPreset;
   /**
    * What the client chose, kept as it chose it; null follows the workspace. The mode in force is the choice held under
@@ -230,7 +231,7 @@ export class AcpSessions {
       const s = this.#sessions.get(id);
       if (s === undefined || s.holder !== connection) continue;
       s.holder = null;
-      s.replaying = false;
+      s.replaying = null;
       s.approvals.clear();
       if (s.turn !== null) void this.#probe(s, s.turn);
       if (s.turn !== null && s.turn.phase === 'running') this.#deps.log(`acp: session ${id} is left running under the desktop's policy (its ACP client went: ${reason})`);
@@ -278,7 +279,7 @@ export class AcpSessions {
         // The hold is given up FIRST, before any wait: another connection may load the session during the cancel below,
         // and nothing after that wait may touch its hold. The bridge has answered its own open prompt already.
         s.holder = null;
-        s.replaying = false;
+        s.replaying = null;
         s.approvals.clear();
         c.sessions.delete(s.sessionId);
         this.#deps.log(`acp: session ${s.sessionId} closed by ${who(c.client)}`);
@@ -369,6 +370,8 @@ export class AcpSessions {
   async #new(c: Connection, rawCwd: string, goal: string | null): Promise<AcpLinkReply> {
     // At the cap, a detached turn the run host can prove ran nothing gives its slot back first (point 2).
     if (this.#active() >= ACP_MAX_SESSIONS) await this.#probeAll();
+    // The probe was a wait: a connection that went, or a switch turned off, during it takes nothing.
+    if (!this.#current(c)) throw new Refusal('unavailable', 'The connection ended before the session was opened');
     // Point 2: the slot is taken synchronously, after the last await before it, so two requests cannot both take the last one.
     if (this.#active() >= ACP_MAX_SESSIONS) throw new Refusal('limit', `Four ACP sessions are active; close one, or wait for one to end, before opening another (PD-MCP-006)`);
     this.#reserving += 1;
@@ -382,7 +385,7 @@ export class AcpSessions {
       const sessionId = this.#deps.mintSessionId();
       const s: AcpSession = {
         sessionId, workspaceId: workspace.workspaceId, workspaceRoot: workspace.root, wcId: workspace.wcId, cwd, attach, goal,
-        holder: c.id, born: false, turn: null, replaying: false,
+        holder: c.id, born: false, turn: null, replaying: null,
         ceiling: choices.permissionMode, chosenMode: null, chosenModel: null, mode: choices.permissionMode, configuredModel: choices.model, model: choices.model, models: choices.models,
         title: null, updatedAt: null, executionStatus: 'idle', lastRow: -1, approvals: new Map(), questions: [],
       };
@@ -397,6 +400,10 @@ export class AcpSessions {
 
   async #attach(c: Connection, sessionId: string, rawCwd: string, replay: boolean): Promise<AcpLinkReply> {
     if (this.#active() >= ACP_MAX_SESSIONS) await this.#probeAll();
+    // The probe was a wait: a connection that went (its close has run already), or a switch turned off, during it takes
+    // nothing — else the session would be held by a connection nobody can reach, for good. Everything below up to the
+    // hold is synchronous.
+    if (!this.#current(c)) throw new Refusal('unavailable', 'The connection ended before the session was taken');
     const s = this.#sessions.get(sessionId);
     if (s === undefined || (s.holder !== null && s.holder !== c.id)) throw new Refusal('not-found', `No ACP session ${sessionId} can be reached from this connection`);
     if (s.holder === c.id) throw new Refusal('invalid', `Session ${sessionId} is already held by this connection`);
@@ -409,7 +416,7 @@ export class AcpSessions {
     if (replay && s.born) {
       // `session.load`: the rows are republished as events ahead of the run host's reply, on one ordered port; while
       // `replaying` they reach this holder marked as a replay.
-      s.replaying = true;
+      s.replaying = c.id;
       try {
         const live = await this.#deps.runHost({ kind: 'session.resume', workspaceId: s.workspaceId, sessionId });
         if (live.kind === 'refused' && live.code !== 'session.run-active') throw new Refusal('refused', `The session could not be loaded: ${live.headline}`);
@@ -420,11 +427,12 @@ export class AcpSessions {
         c.sessions.delete(sessionId);
         throw cause;
       } finally {
-        s.replaying = false;
+        // Only this load's own mark: a later holder's load, begun after this connection went, keeps its own.
+        if (s.replaying === c.id) s.replaying = null;
       }
       knownRows = 0;
       // The connection may have gone during the replay; its close released the session, which stays released.
-      if (this.#connections.get(c.id) !== c || s.holder !== c.id) throw new Refusal('unavailable', 'The connection ended while the session was being loaded');
+      if (!this.#current(c) || s.holder !== c.id) throw new Refusal('unavailable', 'The connection ended while the session was being loaded');
     }
     this.#deps.log(`acp: session ${sessionId} ${replay ? 'loaded' : 'resumed'} by ${who(c.client)}`);
     if (s.born) this.#deps.audit(s.workspaceId, sessionId, `${replay ? 'Loaded' : 'Resumed'} over ACP by ${who(c.client)}`, { actor: 'acp', client: c.client, connection: c.id });
@@ -433,7 +441,11 @@ export class AcpSessions {
 
   async #prompt(c: Connection, s: AcpSession, prompt: string, after: (() => void)[]): Promise<AcpLinkReply> {
     // A detached turn whose launch has answered is asked after once: the run host may prove it never ran.
-    if (s.turn !== null && s.turn.detached && s.turn.settled) await this.#probe(s, s.turn);
+    if (s.turn !== null && s.turn.detached && s.turn.settled) {
+      await this.#probe(s, s.turn);
+      // The probe was a wait: the hold, the connection or the switch may have changed during it.
+      if (!this.#current(c) || s.holder !== c.id) throw new Refusal('unavailable', 'The connection ended before the prompt was taken');
+    }
     if (s.turn !== null) {
       throw new Refusal('busy', s.turn.detached
         ? 'The run of an earlier prompt was not confirmed to have ended; this session takes a prompt once it has (or close the session to stop it)'
@@ -524,7 +536,12 @@ export class AcpSessions {
 
   /** Whether the launch is still wanted after a wait: the turn open, the connection there, ACP on, the hold kept, no cancel. */
   #stillWanted(c: Connection, s: AcpSession, turn: Turn): boolean {
-    return s.turn === turn && this.#connections.get(c.id) === c && this.#enabled && s.holder === c.id && !turn.cancelRequested;
+    return s.turn === turn && this.#current(c) && s.holder === c.id && !turn.cancelRequested;
+  }
+
+  /** Whether the connection is still the one open under its id, with ACP on: asked after every wait before acting for it. */
+  #current(c: Connection): boolean {
+    return this.#connections.get(c.id) === c && this.#enabled;
   }
 
   /** Nothing was launched for a launch no longer wanted: a definite end of the attempt. */
@@ -786,7 +803,7 @@ export class AcpSessions {
     let size = 0;
     const flush = (): void => {
       if (batch.length === 0) return;
-      this.#event(s, { kind: 'transcript', sessionId: s.sessionId, earliestChanged: Math.min(earliestChanged, batch[0]!.index), replay: s.replaying, rows: batch });
+      this.#event(s, { kind: 'transcript', sessionId: s.sessionId, earliestChanged: Math.min(earliestChanged, batch[0]!.index), replay: s.replaying !== null && s.replaying === s.holder, rows: batch });
       batch = [];
       size = 0;
     };

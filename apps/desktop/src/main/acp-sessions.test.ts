@@ -918,3 +918,129 @@ describe('AcpSessions — the fourth review\'s regressions', () => {
     expect(w.events('b').filter((e) => e.kind === 'turn.ended').at(-1)).toMatchObject({ end: 'completed' });
   });
 });
+
+describe('AcpSessions — nothing is held after a wait for a connection that went (independent review of #208)', () => {
+  const flush = async (): Promise<void> => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 0)); };
+  const row = (sessionId: string, index: number): ProcessEvent => ({ kind: 'publish.increment', payload: { v: 1, sessionId, seq: 9 + index, earliestChanged: index, rows: [{ index, kind: 'user', settled: true, body: `row ${index}`, at: 'x', ts: 'y' }], diffs: [], personas: [] } } as unknown as ProcessEvent);
+
+  /**
+   * Four slots taken — three held sessions and one detached turn whose run the run host says is active — and a released
+   * session to take. From `defer()` on, the run host's answer to the next probe waits until `release` is called.
+   */
+  async function atCap() {
+    const w = world();
+    await opened(w, 'a');
+    const target = ready(await w.ask('a', { kind: 'session.new', cwd: TREES[0]!, goal: null }));
+    await w.ask('a', { kind: 'session.close', sessionId: target.sessionId });
+    let deferred = false;
+    let release: (r: ProcessReply) => void = () => undefined;
+    w.hostReply = (r) => {
+      if (r.kind !== 'session.resume') return { kind: 'ack' };
+      if (!deferred) return { kind: 'refused', code: 'session.run-active', headline: 'active' };
+      return new Promise<ProcessReply>((done) => { release = done; }) as unknown as ProcessReply;
+    };
+    w.startOutcome = () => ({ ok: false, code: 'session.history-failed', headline: 'The session could not be started' });
+    const detached = ready(await w.ask('a', { kind: 'session.new', cwd: TREES[1]!, goal: null }));
+    await w.ask('a', { kind: 'session.prompt', sessionId: detached.sessionId, prompt: 'go' });
+    await w.ask('a', { kind: 'session.close', sessionId: detached.sessionId });
+    await flush();
+    for (const tree of TREES.slice(2, 5)) ready(await w.ask('a', { kind: 'session.new', cwd: tree, goal: null }));
+    expect(w.acp.status().active).toBe(4);
+    deferred = true;
+    return { w, target: target.sessionId, release: (r: ProcessReply) => release(r) };
+  }
+
+  it('takes nothing for a connection that went while an attach at the cap waited on the probe, so another may take it', async () => {
+    const { w, target, release } = await atCap();
+    await opened(w, 'b');
+    const taking = w.ask('b', { kind: 'session.attach', sessionId: target, cwd: TREES[0]!, replay: false });
+    await flush();
+    expect(w.host.filter((r) => r.kind === 'session.resume').length).toBeGreaterThan(0);
+    w.acp.closed('b', 'the bridge went away');
+    // The probe now proves the detached turn ran nothing: a slot frees while the attach still waits.
+    release({ kind: 'session.resumed', sessionId: 'x' });
+    expect(await taking).toMatchObject({ kind: 'refused', code: 'unavailable' });
+    expect(w.acp.status().active).toBe(3);
+    await opened(w, 'c');
+    expect(ready(await w.ask('c', { kind: 'session.attach', sessionId: target, cwd: TREES[0]!, replay: false })).sessionId).toBe(target);
+  });
+
+  it('takes nothing when ACP was switched off while an attach waited on the probe', async () => {
+    const { w, target, release } = await atCap();
+    await opened(w, 'b');
+    const taking = w.ask('b', { kind: 'session.attach', sessionId: target, cwd: TREES[0]!, replay: false });
+    await flush();
+    w.acp.switchedOff();
+    release({ kind: 'session.resumed', sessionId: 'x' });
+    expect(await taking).toMatchObject({ kind: 'refused', code: 'unavailable' });
+    w.acp.switchedOn();
+    await opened(w, 'c');
+    expect(ready(await w.ask('c', { kind: 'session.attach', sessionId: target, cwd: TREES[0]!, replay: false })).sessionId).toBe(target);
+  });
+
+  it('opens nothing for a connection that went while a new session at the cap waited on the probe', async () => {
+    const { w, release } = await atCap();
+    await opened(w, 'b');
+    const opening = w.ask('b', { kind: 'session.new', cwd: ROOT, goal: null });
+    await flush();
+    w.acp.closed('b', 'the bridge went away');
+    release({ kind: 'session.resumed', sessionId: 'x' });
+    expect(await opening).toMatchObject({ kind: 'refused', code: 'unavailable' });
+    expect(w.acp.status().active).toBe(3);
+  });
+
+  it('leaves a later holder\'s replay marked when an earlier, cut-off load finishes during it', async () => {
+    const w = world();
+    await opened(w, 'a');
+    const s = ready(await w.ask('a', { kind: 'session.new', cwd: ROOT, goal: null }));
+    await w.ask('a', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
+    w.acp.observe(result(s.sessionId, 'tasks_complete'));
+    w.acp.closed('a', 'gone');
+    const resumes: ((r: ProcessReply) => void)[] = [];
+    w.hostReply = (r) => (r.kind === 'session.resume' ? new Promise<ProcessReply>((done) => { resumes.push(done); }) as unknown as ProcessReply : { kind: 'ack' });
+    await opened(w, 'b');
+    const bLoading = w.ask('b', { kind: 'session.attach', sessionId: s.sessionId, cwd: ROOT, replay: true });
+    await flush();
+    w.acp.closed('b', 'gone');
+    await opened(w, 'c');
+    const cLoading = w.ask('c', { kind: 'session.attach', sessionId: s.sessionId, cwd: ROOT, replay: true });
+    await flush();
+    expect(resumes).toHaveLength(2);
+    // B's load ends while C's replay is still in flight.
+    resumes[0]!({ kind: 'session.resumed', sessionId: s.sessionId });
+    expect(await bLoading).toMatchObject({ kind: 'refused', code: 'unavailable' });
+    w.acp.observe(row(s.sessionId, 0));
+    expect(w.events('c').at(-1)).toMatchObject({ kind: 'transcript', replay: true });
+    resumes[1]!({ kind: 'session.resumed', sessionId: s.sessionId });
+    expect(ready(await cLoading).knownRows).toBe(0);
+    // After C's load, rows are live again.
+    w.acp.observe(row(s.sessionId, 1));
+    expect(w.events('c').at(-1)).toMatchObject({ kind: 'transcript', replay: false });
+    expect(w.events('b')).toEqual([]);
+  });
+
+  it('launches nothing for a prompt whose connection went while it waited on the probe', async () => {
+    const w = world();
+    await opened(w, 'a');
+    let deferred = false;
+    let release: (r: ProcessReply) => void = () => undefined;
+    w.hostReply = (r) => {
+      if (r.kind !== 'session.resume') return { kind: 'ack' };
+      if (!deferred) return { kind: 'refused', code: 'session.run-active', headline: 'active' };
+      return new Promise<ProcessReply>((done) => { release = done; }) as unknown as ProcessReply;
+    };
+    w.startOutcome = () => ({ ok: false, code: 'session.history-failed', headline: 'The session could not be started' });
+    const s = ready(await w.ask('a', { kind: 'session.new', cwd: ROOT, goal: null }));
+    await w.ask('a', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'one' });
+    await flush();
+    deferred = true;
+    const prompting = w.ask('a', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'two' });
+    await flush();
+    w.acp.closed('a', 'gone');
+    release({ kind: 'session.resumed', sessionId: s.sessionId });
+    expect(await prompting).toMatchObject({ kind: 'refused', code: 'unavailable' });
+    expect(w.starts).toHaveLength(1);
+    expect(w.host.filter((r) => r.kind === 'session.prompt')).toEqual([]);
+    expect(w.acp.status().active).toBe(0);
+  });
+});

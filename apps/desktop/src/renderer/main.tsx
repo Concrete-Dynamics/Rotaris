@@ -2,7 +2,7 @@ import { captureSupport, startCapture } from './dictation-capture.js';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
 import { useStore } from 'zustand';
-import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
+import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, type AcpSurfaceState, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
 import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, storeSaveProblem, type SessionStoreDiscoverySummary, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, ThemeChoiceDialog, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT, declaredPaneLayouts } from '@rotaris/ui';
@@ -1989,6 +1989,13 @@ function useMcp(): McpSettingsProps {
     if (r.ok) setInbound((prev) => { const v = r.value as InboundExposure; return prev?.token !== undefined && v.enabled ? { ...v, token: prev.token } : v; });
   }, []);
   useEffect(() => { queueMicrotask(() => { void readInbound(); }); }, [readInbound]);
+  /** PD-MCP-006 / ADR-0069 point 4: the ACP surface's state, read at mount and after each press. It carries no token. */
+  const [acp, setAcp] = useState<AcpSurfaceState | null>(null);
+  const readAcp = useCallback(async () => {
+    const r = await bridge.command({ kind: 'acp.status' });
+    if (r.ok) setAcp(r.value as AcpSurfaceState);
+  }, []);
+  useEffect(() => { queueMicrotask(() => { void readAcp(); }); }, [readAcp]);
   const readSetup = useCallback(async () => {
     const r = await bridge.command({ kind: 'mcp.setup', action: 'status' });
     if (r.ok) setSetup(r.value as McpSetupStatus);
@@ -2060,6 +2067,17 @@ function useMcp(): McpSettingsProps {
         // REQ-MCP-121: the FRESH exposure rides back with the press, so the card shows the token the enabling answer
         // carries without reading a stale prop (BLOCKER of the review, 2026-11-25).
         return { ok: true, message: enabled ? 'The surface is on for this session.' : 'The surface is off; its token is invalidated.', exposure: value };
+      },
+    },
+    // PD-MCP-006 / ADR-0069 point 4: the ACP surface's switch, persisted by main until it is switched off.
+    acp: {
+      state: acp,
+      onToggle: async (enabled) => {
+        const r = await bridge.command({ kind: 'acp.setEnabled', enabled });
+        if (!r.ok) { void readAcp(); return { ok: false, message: r.detail ?? r.headline }; }
+        const value = r.value as AcpSurfaceState;
+        setAcp(value);
+        return { ok: true, message: enabled ? 'ACP is on.' : 'ACP is off.', state: value };
       },
     },
   };

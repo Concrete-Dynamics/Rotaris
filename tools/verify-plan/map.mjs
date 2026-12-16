@@ -395,6 +395,8 @@ export const RULES = Object.freeze([
     notes: ['the Windows artifact is assembled and launched by `pnpm package` on the Windows runner (ADR-0054 P4); `cargo test --release` in apps/desktop/launcher is the stub\'s unit gate'] },
   { paths: ['apps/desktop/electron-builder.yml'], areas: ['configStartup'],
     notes: ['the installer and the packaged tree are measured by `pnpm package` on the Windows runner'] },
+  { paths: ['apps/desktop/package.json'], areas: ['configStartup'],
+    notes: ['the desktop manifest pins Electron and its packaging scripts; the Configuration and startup suite measures installation, update and startup — the packaged artifact is measured by `pnpm package` on the Windows runner'] },
 
   // --- tools / docs / repo meta ---
   { paths: ['tools/symbol-artifact/', 'tools/check-directive-register', 'tools/record-parts.mjs'], areas: ['record'] },

@@ -8,9 +8,14 @@
  *   click all met it. Each answers it in the profile's own preference store before the launch that reads it
  *   (`lib/theme-answered.mjs`); `onboarding-proof`, which measures the first launch itself, does not;
  * - `onboarding-proof` read the log once for the open's initialization decision, 10 ms before main wrote it.
+ *
+ * Pull request #208's run of the same job (CI 49888303683, the first to plan the run, Tools, Composer and Driver suites)
+ * found 28 more behind the same dialog (`docs/defects/twenty-eight-proofs-drive-a-fresh-profile-behind-the-first-launch-theme-dialog-and-never-answer-it.md`).
+ * Each answers it now, and every proof that launches the application is held to one rule: it answers the question, or it
+ * is listed here with the reason it does not.
  */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SCRIPTS = import.meta.dirname;
@@ -99,5 +104,60 @@ describe('onboarding-proof keeps the real first launch', () => {
     expect(clause6).not.toMatch(/const init = logOf\(started\);/);
     // The assertion itself is unchanged: the waiting line, and no background run.
     expect(source).toContain('/holds no Git repository, so .* waits for Initialize Project/.test(init) && !/initialization: running /.test(init)');
+  });
+});
+
+/** The 28 proofs #208's Linux proof job found behind the dialog; each answers it in every profile it launches. */
+const ANSWERED_ON_208 = [
+  'approvals-proof', 'artifacts-proof', 'chat-controls-proof', 'checkpoint-proof', 'code-intel-proof', 'composer-proof',
+  'compression-proof', 'continuation-proof', 'delegation-proof', 'dictation-proof', 'driver-proof', 'edits-proof',
+  'fetch-proof', 'injection-proof', 'mcp-proof', 'mode-reset-proof', 'part-h-proof', 'part-j-proof', 'persona-chip-proof',
+  'plan-gate-proof', 'questions-proof', 'resilience-proof', 'sandbox-proof', 'sessions-proof', 'skills-proof',
+  'slash-proof', 'store-resolution-proof', 'tool-shapes-proof',
+];
+const OWED = 'owed: launches a fresh profile and does not answer; no CI run has planned it yet, so whether the dialog blocks it is unmeasured (docs/defects/twenty-eight-proofs-drive-a-fresh-profile-behind-the-first-launch-theme-dialog-and-never-answer-it.md)';
+/** Every proof that launches the application and does not answer the question, and why. */
+const UNANSWERED: Record<string, string> = {
+  'onboarding-proof': 'measures the first launch itself, the dialog with it',
+  'acp-proof': 'drives the ACP bridges, the driver\'s commands and the approval window, never the main window the dialog covers (green in CI 49888303683)',
+  'portable-proof': 'measures a painted window, the launch\'s files and a notice, and never presses or types (green in CI 49888303683)',
+  'layout-proof': OWED, 'library-proof': OWED, 'mission-proof': OWED, 'notice-proof': OWED, 'overview-proof': OWED,
+  'palette-proof': OWED, 'requirements-proof': OWED, 'retrospective-proof': OWED, 'rows-proof': OWED, 'slice-proof': OWED,
+  'terminal-proof': OWED, 'theme-proof': OWED, 'traceability-proof': OWED, 'transcript-proof': OWED, 'update-depth-proof': OWED,
+};
+/** A launch of the built application, however a script makes it. */
+const LAUNCHES = /startApp\(|spawnBounded\(electron|launchOptions\(|proofIsolationEnv\(/;
+const answers = (source: string) => source.includes(IMPORT) || source.includes("'appearance/themeChosen'");
+
+describe('every proof that launches the application answers the first-launch theme question, or says why it does not', () => {
+  it.each(ANSWERED_ON_208)('%s imports the answer and gives it', (name) => {
+    const source = script(name);
+    expect(source).toContain(IMPORT);
+    expect(source.match(/answerThemeQuestion\(/g)?.length ?? 0, name).toBeGreaterThan(0);
+  });
+
+  it('leaves no launching proof unclassified, and no list stale', () => {
+    const proofs = readdirSync(SCRIPTS).filter((f) => f.endsWith('-proof.mjs')).map((f) => f.slice(0, -'.mjs'.length)).sort();
+    const launching = proofs.filter((name) => LAUNCHES.test(script(name)));
+    const answering = launching.filter((name) => answers(script(name)));
+    expect(launching.filter((name) => !answering.includes(name) && !(name in UNANSWERED)), 'a launching proof that neither answers nor says why').toEqual([]);
+    // A proof listed as not answering does not answer, and launches at all; a repaired one leaves the list.
+    for (const name of Object.keys(UNANSWERED)) {
+      expect(launching, `${name} launches the application`).toContain(name);
+      expect(answering, `${name} is listed as not answering`).not.toContain(name);
+    }
+    for (const name of ANSWERED_ON_208) expect(answering, name).toContain(name);
+  });
+
+  it('answers each profile once: a profile the script launches again is never seeded again', () => {
+    // The helper writes `preferences.json` exclusively, so a second answer of one store throws at that launch; the scripts
+    // answer where a profile is created. A launch helper that answers would answer every relaunch, so none does.
+    for (const name of ANSWERED_ON_208) {
+      const source = script(name);
+      for (const head of ['async function launch(', 'function launch(', 'const launch = ']) {
+        if (!source.includes(head)) continue;
+        expect(fn(source, head), `${name}: ${head}`).not.toContain('answerThemeQuestion(');
+      }
+    }
   });
 });

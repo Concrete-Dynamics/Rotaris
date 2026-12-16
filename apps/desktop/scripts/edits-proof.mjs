@@ -47,6 +47,7 @@ import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { BLANK_LINES, CHECK_LINES, GREET_LINES, LIST_LINES, RENDER_LINES, crlf, lineEndings, writeCrlfFixture } from './lib/crlf-fixture.mjs';
 import { nearMissReading } from './lib/near-miss-edits.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -71,6 +72,8 @@ const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
 const preferences = join(root, 'preferences');
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(preferences);
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(local, { recursive: true });
 writeFileSync(join(workspace, 'README.md'), '# Edits proof workspace\n');

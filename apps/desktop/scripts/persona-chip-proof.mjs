@@ -29,6 +29,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv, mainEntry, electron } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const Database = createRequire(import.meta.url)('better-sqlite3');
 const repo = resolve(import.meta.dirname, '..', '..', '..');
@@ -163,6 +164,8 @@ const workspaceA = join(root, 'alpha');
 const workspaceB = join(root, 'beta');
 const local = join(root, 'local');
 const preferences = join(root, 'preferences');
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(preferences);
 for (const dir of [workspaceA, workspaceB, local, preferences]) mkdirSync(dir, { recursive: true });
 /**
  * The two roles must be DISTINGUISHABLE in every chip or the reading cannot discriminate: `orchestrator` (the retired

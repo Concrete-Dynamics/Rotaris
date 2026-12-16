@@ -86,6 +86,7 @@ import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { lineRpcClient } from './lib/line-rpc-client.mjs';
 import { codeIntelligenceListing } from './lib/code-intelligence-discovery.mjs';
 import { ensureBundle } from './lib/code-intelligence-bundle.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -146,7 +147,10 @@ const workspace = join(root, 'workspace');
 const noCode = join(root, 'workspace-nocode');
 // The global configuration directory by the platform that reads it (`configDirFor`), not the Windows spelling alone.
 const configDir = configDirFor(local);
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs). `--keep`
+// reopens the previous run's profile, whose store already holds the answer, so only a new store is seeded.
 const preferences = join(root, 'preferences');
+if (!existsSync(join(preferences, 'preferences.json'))) answerThemeQuestion(preferences);
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(join(workspace, 'src'), { recursive: true });
 mkdirSync(join(noCode, '.rotaris'), { recursive: true });

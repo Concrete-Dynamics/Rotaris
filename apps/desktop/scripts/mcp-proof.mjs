@@ -64,6 +64,7 @@ import { cleanEnvironment, configDirFor, findDatabases, hostSwitches, proofIsola
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { choose, connect, startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
 import { restatedFacts } from './lib/restated-facts.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -93,6 +94,8 @@ const local = join(root, 'local');
 // the shipped grant (`docs/archive/defects/mcp-proof-writes-its-global-configuration-where-posix-never-reads-it.md`).
 const configDir = configDirFor(local);
 const preferences = join(root, 'preferences');
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(preferences);
 const pids = join(output, 'pids');
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(configDir, { recursive: true });

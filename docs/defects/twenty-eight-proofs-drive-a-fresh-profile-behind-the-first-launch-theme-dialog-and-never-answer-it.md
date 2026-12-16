@@ -35,6 +35,23 @@ The 28: approvals, artifacts, chat-controls, checkpoint, code-intel, composer, c
 dictation, driver, edits, fetch, injection, mcp, mode-reset, part-h, part-j, persona-chip, plan-gate, questions,
 resilience, sandbox, sessions, skills, slash, store-resolution and tool-shapes (each `-proof`).
 
+## Repair on #208, and what is still owed
+
+At the owner's request (relayed 2026-12-16), each of the 28 now answers the dialog with `answerThemeQuestion`. The
+answer is written in every profile the script launches, once, where the profile is created and before its first
+launch, and never in a launch helper, because a relaunch would throw on the exclusive write. `code-intel-proof`'s call
+is guarded by the file's existence, since `--keep` reopens the previous run's profile, as `settings-proof` never seeds a
+reopened one. `first-launch-fixtures.test.ts` holds the 28 to it. It also holds every proof that launches the
+application to one rule: it answers, or it is listed with its reason. The planner maps the helper to all 34 of its
+consumers (`map.mjs`), and `plan.test.ts` pins that list to the scripts that import it.
+
+The repair is measured by CI's next proofs run; this note moves to the archive once that run is green for the 28.
+Still owed, listed as such in the fixture test: layout, library, mission, notice, overview, palette, requirements,
+retrospective, rows, slice, terminal, theme, traceability, transcript and update-depth (each `-proof`). Each launches a
+fresh profile and does not answer, and no CI run has planned any of them yet, so whether the dialog blocks each one is
+unmeasured. `onboarding-proof` keeps the real first launch. `acp-proof` and `portable-proof` never press or type in the
+main window, and both were green in CI.
+
 ## Specs
 
 None contradicted by the product: the dialog is REQ-SHELL-128's first-launch theme choice, working as specified. The

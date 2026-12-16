@@ -58,6 +58,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { cleanEnvironment, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { parseEvals, readEval } from './lib/capture-evals.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { spawn, spawnSync } from 'node:child_process'; // Part C2 — `spawn` writes a file WHILE a launch runs (`writeDuringLaunch`).
 
 const repo = resolve(import.meta.dirname, '..', '..', '..');
@@ -153,7 +154,9 @@ const sameColour = (a, b) => { const x = oklchNumbers(a); const y = oklchNumbers
 const root = join(output, 'profile');
 const workspace = join(root, 'alpha');
 const local = join(root, 'local');
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 for (const dir of [workspace, local, preferences]) mkdirSync(dir, { recursive: true });
 /** Two configured models, in THIS order: REQ-CHAT-032's "Available:" clause must name them in the catalogue's own order. */
 const AGENTS_YAML = [
@@ -484,6 +487,9 @@ function scratch(name) {
   const base = join(output, name);
   const dirs = { workspace: join(base, 'workspace'), local: join(base, 'local'), preferences: join(base, 'preferences') };
   for (const dir of Object.values(dirs)) mkdirSync(dir, { recursive: true });
+  // The first-launch theme dialog is modal; answered once per profile, before its first launch, never when a later launch
+  // reopens it (`theme-restart`) (lib/theme-answered.mjs).
+  answerThemeQuestion(dirs.preferences);
   mkdirSync(join(dirs.workspace, '.rotaris'), { recursive: true });
   mkdirSync(join(dirs.workspace, '.agents', 'prompts'), { recursive: true });
   writeFileSync(join(dirs.workspace, 'README.md'), `# slash proof workspace (${name})\n`);

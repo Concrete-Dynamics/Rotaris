@@ -8,6 +8,7 @@ import { cleanEnvironment, configDirFor, hostSwitches, oneDatabase, proofIsolati
 import { logTail, overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { choose, startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
 import { backgroundSetupStarted, SETUP_ANSWERED } from './lib/initialization-marker.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * Part Q's first execution in the built app: the model resilience paths against the scripted client's fault steps
@@ -65,6 +66,10 @@ function scenario(name, agentsYaml, opts = {}) {
   const root = join(output, name);
   const workspace = join(root, 'workspace');
   const local = join(root, 'local');
+  // The first-launch theme dialog is modal; answered once, before the profile's first launch, in the store both `launch`
+  // and `startApp` name (`join(root, 'preferences')`; lib/theme-answered.mjs). A resume or driven relaunch reopens it.
+  const preferences = join(root, 'preferences');
+  answerThemeQuestion(preferences);
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });
   mkdirSync(local, { recursive: true });
   writeFileSync(join(workspace, 'README.md'), '# proof\n');

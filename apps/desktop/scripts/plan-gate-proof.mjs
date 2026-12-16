@@ -7,6 +7,7 @@ import { cleanEnvironment, configDirFor, hostSwitches, proofIsolationEnv } from 
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { parseEvals, readEval } from './lib/capture-evals.mjs';
 import { codeIntelligenceDiscovered } from './lib/code-intelligence-discovery.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * ADR-0062's first execution in the BUILT app: the plan gate driven end to end (REQ-ORCH-152/153/154).
@@ -99,6 +100,8 @@ const GLOBAL = [
 const root = join(output, 'run');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(join(root, 'preferences'));
 // The global configuration directory by the platform that reads it (`configDirFor`), not the Windows spelling alone.
 const configDir = configDirFor(local);
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });

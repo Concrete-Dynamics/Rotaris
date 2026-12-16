@@ -47,6 +47,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path';
 import { app, buildDesktop, configDirFor, electron, evidenceDirectory, homeSeams, hostSwitches, launchOptions, readProbes, repo } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const output = evidenceDirectory('skills-proof');
 rmSync(output, { recursive: true, force: true });
@@ -139,6 +140,8 @@ const skill = (name, description, extra = '') => `---\nname: ${name}\ndescriptio
 const write = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
 
 for (const dir of [scratch.local, scratch.preferences, scratch.home, scratch.machine, workspace]) mkdirSync(dir, { recursive: true });
+// The first-launch theme dialog is modal; answered once, before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(scratch.preferences);
 // A `.git` FILE, not a directory — the linked-worktree shape REQ-WORKSPACE-051 names, and the one this
 // repository's own proofs run under.
 write(join(scratch.repoRoot, '.git'), 'gitdir: /elsewhere/.git/worktrees/repo\n');

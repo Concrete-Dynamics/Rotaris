@@ -50,6 +50,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 import { buildDesktop, electron, evidenceDirectory, findDatabases } from './lib/harness.mjs';
 import { startApp, stopApp, until } from './lib/driver.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const output = evidenceDirectory('store-resolution-proof');
 rmSync(output, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -78,6 +79,10 @@ writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), [
   'mcp_servers:', '  code_intelligence: { enabled: false }', '',
 ].join('\n'));
 const local = join(root, 'local');
+// The first-launch theme dialog is modal; answered once, before the profile's first launch (`startApp` names `root`'s
+// store; lib/theme-answered.mjs). Every later `launch` reopens the same profile.
+const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 const MISSING_TITLE = 'The session store for this workspace is not where it is kept';
 const logFile = join(root, 'app.log');
 const logText = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8') : '');

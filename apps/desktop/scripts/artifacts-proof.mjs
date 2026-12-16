@@ -73,6 +73,7 @@ import { unpressedClicks } from './lib/capture-clicks.mjs';
 import { parseEvals, readEval } from './lib/capture-evals.mjs';
 import { ARTIFACTS_TAB, PUBLISH_SCHEDULE, emptyBeforePublish } from './lib/library-refresh.mjs';
 import { frontmatterOfRow } from './lib/artifact-frontmatter.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -98,7 +99,9 @@ const workspace = join(root, 'workspace');
 const local = join(root, 'local');
 // The global configuration directory by the platform that reads it (`configDirFor`), not the Windows spelling alone.
 const configDir = configDirFor(local);
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(configDir, { recursive: true });
 writeFileSync(join(workspace, 'README.md'), '# Artifacts proof workspace\n');

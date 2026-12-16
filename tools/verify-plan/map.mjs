@@ -369,8 +369,17 @@ export const RULES = Object.freeze([
 
   // --- desktop scripts / resources ---
   { paths: ['apps/desktop/scripts/lib/scenario-select'], areas: ['git'] },
+  // Every proof that seeds a scratch profile through the helper (first-launch-fixtures.test.ts holds the list): the six
+  // the first proofs run found, and the 28 #208's found.
   { paths: ['apps/desktop/scripts/lib/theme-answered.mjs', 'apps/desktop/scripts/lib/theme-answered.test.ts'],
-    proofs: ['config-proof', 'exit-trace-proof', 'init-proof', 'settings-proof', 'updater-proof', 'workspace-proof'] },
+    proofs: [
+      'approvals-proof', 'artifacts-proof', 'chat-controls-proof', 'checkpoint-proof', 'code-intel-proof',
+      'composer-proof', 'compression-proof', 'config-proof', 'continuation-proof', 'delegation-proof',
+      'dictation-proof', 'driver-proof', 'edits-proof', 'exit-trace-proof', 'fetch-proof', 'init-proof',
+      'injection-proof', 'mcp-proof', 'mode-reset-proof', 'part-h-proof', 'part-j-proof', 'persona-chip-proof',
+      'plan-gate-proof', 'questions-proof', 'resilience-proof', 'sandbox-proof', 'sessions-proof', 'settings-proof',
+      'skills-proof', 'slash-proof', 'store-resolution-proof', 'tool-shapes-proof', 'updater-proof', 'workspace-proof'
+    ] },
   // RQ-20261215-F05A3Q: the AppImage launcher, the check that reads a packaged image, the renderer-sandbox reading and
   // the generator's patch reach the Linux package and its acceptance alone; since RQ-20261216-K5ETNZ so do the proof
   // itself, its launches and criteria, and its reading of the installed Debian package. Exact files, so any other file

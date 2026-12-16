@@ -30,6 +30,7 @@ import { spawnSync } from 'node:child_process';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { hardCapReading } from './lib/terminal-shapes.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -59,7 +60,9 @@ const INFERRED = 'INFERRED.md';
 const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(local, { recursive: true });
 writeFileSync(join(workspace, 'README.md'), '# Tool shapes proof workspace\n');

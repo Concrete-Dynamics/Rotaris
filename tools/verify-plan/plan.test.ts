@@ -3,7 +3,7 @@
  * affected proof suites (AGENTS.md's "run the whole suite a part touches"), the
  * architecture documents, and unmapped paths that require explicit review.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -144,13 +144,31 @@ describe('verification planner — review and unknown', () => {
     expect(planFor(['patches/app-builder-lib@26.18.1.patch', 'patches/other.patch']).unknown).toEqual(['patches/app-builder-lib@26.18.1.patch', 'patches/other.patch']);
   });
 
+  /** Every proof that imports the theme answer: the six the first proofs run found, and the 28 #208's found. */
+  const THEME_ANSWER_CONSUMERS = [
+    'approvals-proof', 'artifacts-proof', 'chat-controls-proof', 'checkpoint-proof', 'code-intel-proof',
+    'composer-proof', 'compression-proof', 'config-proof', 'continuation-proof', 'delegation-proof',
+    'dictation-proof', 'driver-proof', 'edits-proof', 'exit-trace-proof', 'fetch-proof', 'init-proof',
+    'injection-proof', 'mcp-proof', 'mode-reset-proof', 'part-h-proof', 'part-j-proof', 'persona-chip-proof',
+    'plan-gate-proof', 'questions-proof', 'resilience-proof', 'sandbox-proof', 'sessions-proof', 'settings-proof',
+    'skills-proof', 'slash-proof', 'store-resolution-proof', 'tool-shapes-proof', 'updater-proof', 'workspace-proof'
+  ];
   it('the theme answer fixture owes every proof that reads it, not a blanket exemption for shared helpers', () => {
     for (const file of ['apps/desktop/scripts/lib/theme-answered.mjs', 'apps/desktop/scripts/lib/theme-answered.test.ts']) {
       const plan = planFor([file]);
-      expect(plan.proofs, file).toEqual(['config-proof', 'exit-trace-proof', 'init-proof', 'settings-proof', 'updater-proof', 'workspace-proof']);
+      expect(plan.proofs, file).toEqual([...THEME_ANSWER_CONSUMERS]);
       expect(plan.review, file).toEqual([]);
     }
     expect(reviewOf(['apps/desktop/scripts/lib/theme-answered-extra.mjs'])).toHaveLength(1);
+  });
+
+  it('the theme answer\'s consumers are exactly the proofs that import it, so the map cannot fall behind the scripts', () => {
+    const dir = join(root, 'apps', 'desktop', 'scripts');
+    const importers = readdirSync(dir)
+      .filter((f) => f.endsWith('-proof.mjs') && readFileSync(join(dir, f), 'utf8').includes("from './lib/theme-answered.mjs'"))
+      .map((f) => f.slice(0, -'.mjs'.length))
+      .sort();
+    expect(importers).toEqual([...THEME_ANSWER_CONSUMERS]);
   });
 
   it('the scenario selector alone requires its consuming suite', () => {

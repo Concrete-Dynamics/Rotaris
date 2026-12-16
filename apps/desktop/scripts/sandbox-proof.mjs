@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { cleanEnvironment, configDirFor, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * ADR-0022's first execution in the built app (Part AR), and IC-8's measurement where the host can give one.
@@ -123,6 +124,10 @@ function scenario(name, workspaceYaml) {
   const root = join(output, name);
   const workspace = join(root, 'workspace');
   const local = join(root, 'local');
+  // The first-launch theme dialog is modal; answered before the profile's first launch, in the store `launch` names
+  // (lib/theme-answered.mjs).
+  const preferences = join(root, 'preferences');
+  answerThemeQuestion(preferences);
   // The global configuration directory by the platform that reads it (`configDirFor`), not the Windows spelling alone.
   const configDir = configDirFor(local);
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });

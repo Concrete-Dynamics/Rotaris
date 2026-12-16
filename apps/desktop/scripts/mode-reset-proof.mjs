@@ -36,6 +36,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv, mainEntry, electron } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const Database = createRequire(import.meta.url)('better-sqlite3');
 const repo = resolve(import.meta.dirname, '..', '..', '..');
@@ -150,6 +151,8 @@ const root = join(output, 'profile');
 const workspace = join(root, 'ws');
 const local = join(root, 'local');
 const preferences = join(root, 'preferences');
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(preferences);
 for (const d of [workspace, local, preferences]) mkdirSync(d, { recursive: true });
 const AGENTS_YAML = [
   '# scratch configuration written by the proof script',

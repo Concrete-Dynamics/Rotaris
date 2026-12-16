@@ -43,6 +43,7 @@ import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { backgroundSetupStarted, SETUP_ANSWERED } from './lib/initialization-marker.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -91,7 +92,9 @@ function scenario(name) {
   const root = join(output, name);
   const workspace = join(root, 'workspace');
   const local = join(root, 'local');
+  // The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
   const preferences = join(root, 'preferences');
+  answerThemeQuestion(preferences);
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });
   mkdirSync(join(workspace, '.agents', 'prompts', 'nested'), { recursive: true });
   mkdirSync(local, { recursive: true });

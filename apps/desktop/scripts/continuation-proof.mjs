@@ -7,6 +7,7 @@ import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from '
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { fieldSaveReading, runtimeFieldSteps } from './lib/settings-runtime-field.mjs';
 import { TAG_EVAL, TAG_SELECTOR, tagReading, timeoutLine } from './lib/cut-off-reading.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * PD-ORCH-004 revisions 3 and 4 in the built app: a child cut off at its per-agent timeout while making progress leaves a
@@ -73,7 +74,10 @@ function scenario(name) {
   mkdirSync(local, { recursive: true });
   writeFileSync(join(workspace, 'README.md'), '# continuation proof workspace\n');
   writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), agentsYaml(3));
-  return { root, workspace, local, preferences: join(root, 'preferences') };
+  const preferences = join(root, 'preferences');
+  // The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+  answerThemeQuestion(preferences);
+  return { root, workspace, local, preferences };
 }
 async function launch(name, s, extra, opts = {}) {
   const png = join(output, `${name}.png`);

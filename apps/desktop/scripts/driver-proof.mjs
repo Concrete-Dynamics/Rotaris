@@ -58,6 +58,7 @@ import { join } from 'node:path';
 import { buildDesktop, evidenceDirectory, oneDatabase } from './lib/harness.mjs';
 import { clickLanded, endLaunch, startApp, until } from './lib/driver.mjs';
 import { exitWithin } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -133,6 +134,8 @@ const looseKeys = (prefs) => [
   ...(prefs?.enableBlinkFeatures === '' || prefs?.enableBlinkFeatures === null ? [] : [`enableBlinkFeatures=${JSON.stringify(prefs?.enableBlinkFeatures)}`]),
 ];
 
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(join(output, 'app', 'preferences'));
 const started = await startApp({ root: join(output, 'app'), workspace, timeoutMs: 90_000 });
 const d = started.driver;
 try {
@@ -356,6 +359,8 @@ writeFileSync(join(runWorkspace, '.rotaris', 'agents.yaml'), [
   'runtime:', '  permission_mode: ask', '  max_depth: 3', '  max_active_children: 4',
   'mcp_servers:', '  code_intelligence: { enabled: false }', '',
 ].join('\n'));
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(join(output, 'run-app', 'preferences'));
 const run = await startApp({
   root: join(output, 'run-app'), workspace: runWorkspace, timeoutMs: 90_000,
   extra: { ROTARIS_SCRIPT: 'delegate:coding-agent:alpha,wait:120000,answer', ROTARIS_CHILD_SCRIPT: 'write,answer' },
@@ -466,6 +471,8 @@ for (const root of [familyA, familyB]) {
     'mcp_servers:', '  code_intelligence: { enabled: false }', '',
   ].join('\n'));
 }
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(join(output, 'family-app', 'preferences'));
 const family = await startApp({
   root: join(output, 'family-app'), workspace: familyA, timeoutMs: 90_000,
   extra: { ROTARIS_SCRIPT: 'delegate:coding-agent:alpha,wait:120000,answer', ROTARIS_CHILD_SCRIPT: 'answer', ROTARIS_CAPTURE_PROJECT_FOLDER: familyB },
@@ -547,6 +554,8 @@ writeFileSync(join(cutWorkspace, '.rotaris', 'agents.yaml'), [
   'mcp_servers:', '  code_intelligence: { enabled: false }',
   'rotaris:', '  delegation_strategy: single', '',
 ].join('\n'));
+// The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+answerThemeQuestion(join(output, 'cut-app', 'preferences'));
 const cut = await startApp({
   root: join(output, 'cut-app'), workspace: cutWorkspace, timeoutMs: 90_000,
   extra: {

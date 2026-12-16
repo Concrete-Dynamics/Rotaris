@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -76,6 +77,8 @@ async function launch(name, workspace, local, preferences, extra) {
 const loopRoot = join(output, 'loop');
 const loopWorkspace = join(loopRoot, 'workspace');
 const loopLocal = join(loopRoot, 'local');
+// The first-launch theme dialog is modal; each profile below answers it once, before its first launch (lib/theme-answered.mjs).
+answerThemeQuestion(join(loopRoot, 'preferences'));
 mkdirSync(loopWorkspace, { recursive: true });
 mkdirSync(loopLocal, { recursive: true });
 writeFileSync(join(loopWorkspace, 'README.md'), '# loop proof\n');
@@ -111,6 +114,7 @@ if (loopIssues[0].severity !== 'warning') throw new Error(`loop supervisor: the 
 const reorderedRoot = join(output, 'loop-reordered');
 const reorderedWorkspace = join(reorderedRoot, 'workspace');
 const reorderedLocal = join(reorderedRoot, 'local');
+answerThemeQuestion(join(reorderedRoot, 'preferences'));
 mkdirSync(reorderedWorkspace, { recursive: true });
 mkdirSync(reorderedLocal, { recursive: true });
 writeFileSync(join(reorderedWorkspace, 'README.md'), '# loop proof\n');
@@ -154,6 +158,7 @@ for (const c of rawCases) {
   const root = join(output, c.name);
   const ws = join(root, 'workspace');
   const local = join(root, 'local');
+  answerThemeQuestion(join(root, 'preferences'));
   mkdirSync(join(ws, 'docs'), { recursive: true });
   mkdirSync(local, { recursive: true });
   for (const f of ['README.md', 'NOTES.md', 'docs/a.md', 'docs/b.md']) writeFileSync(join(ws, f), `# ${f}\n`);
@@ -190,6 +195,7 @@ const resumeRoot = join(output, 'resume');
 const resumeWorkspace = join(resumeRoot, 'workspace');
 const resumeLocal = join(resumeRoot, 'local');
 const resumePreferences = join(resumeRoot, 'preferences');
+answerThemeQuestion(resumePreferences);
 mkdirSync(resumeWorkspace, { recursive: true });
 mkdirSync(resumeLocal, { recursive: true });
 writeFileSync(join(resumeWorkspace, 'README.md'), '# resume proof\n');
@@ -251,6 +257,7 @@ if (iterationEnds.length !== after[0].iterations_completed || !/^Iteration 1 \(f
 const correctionRoot = join(output, 'plan-correction');
 const correctionWorkspace = join(correctionRoot, 'workspace');
 const correctionLocal = join(correctionRoot, 'local');
+answerThemeQuestion(join(correctionRoot, 'preferences'));
 mkdirSync(correctionWorkspace, { recursive: true });
 mkdirSync(correctionLocal, { recursive: true });
 writeFileSync(join(correctionWorkspace, 'README.md'), '# plan correction proof\n');
@@ -287,6 +294,7 @@ if (agentStates.length < 2 || agentStates.some((state) => state !== 'COMPLETED')
 const heldRoot = join(output, 'plan-held');
 const heldWorkspace = join(heldRoot, 'workspace');
 const heldLocal = join(heldRoot, 'local');
+answerThemeQuestion(join(heldRoot, 'preferences'));
 mkdirSync(heldWorkspace, { recursive: true });
 mkdirSync(heldLocal, { recursive: true });
 writeFileSync(join(heldWorkspace, 'README.md'), '# held answer proof\n');
@@ -329,6 +337,7 @@ for (const c of [{ name: 'answerless', script: 'silent,silent', told: true }, { 
   const root = join(output, c.name);
   const ws = join(root, 'workspace');
   const local = join(root, 'local');
+  answerThemeQuestion(join(root, 'preferences'));
   mkdirSync(ws, { recursive: true });
   mkdirSync(local, { recursive: true });
   writeFileSync(join(ws, 'README.md'), '# answerless proof\n');
@@ -385,6 +394,7 @@ for (const c of [
   const root = join(output, c.name);
   const ws = join(root, 'workspace');
   const local = join(root, 'local');
+  answerThemeQuestion(join(root, 'preferences'));
   mkdirSync(ws, { recursive: true });
   mkdirSync(local, { recursive: true });
   writeFileSync(join(ws, 'README.md'), '# follow-up proof\n');
@@ -430,6 +440,7 @@ const REPORT_MARK = '[Background task completed]';
 const waitRoot = join(output, 'silent-wait');
 const waitWs = join(waitRoot, 'workspace');
 const waitLocal = join(waitRoot, 'local');
+answerThemeQuestion(join(waitRoot, 'preferences'));
 mkdirSync(waitWs, { recursive: true });
 mkdirSync(waitLocal, { recursive: true });
 writeFileSync(join(waitWs, 'README.md'), '# silent wait proof\n');
@@ -470,6 +481,7 @@ if (silentWait.classifications !== 0) throw new Error(`silent-wait: ${silentWait
 const longRoot = join(output, 'child-over-100');
 const longWorkspace = join(longRoot, 'workspace');
 const longLocal = join(longRoot, 'local');
+answerThemeQuestion(join(longRoot, 'preferences'));
 mkdirSync(longWorkspace, { recursive: true });
 mkdirSync(longLocal, { recursive: true });
 writeFileSync(join(longWorkspace, 'README.md'), '# child step-cap proof\n');

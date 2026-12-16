@@ -11,6 +11,7 @@ import { STEER_CLICKS, STEER_REST_CLICKS, STEER_REST_TYPE, STEER_REST_WHATS, STE
 import { STEER_EARLY_CLICKS, STEER_EARLY_TYPE, SUBSCRIBE_HOLD_MS, steerEarlyReading } from './lib/steer-early.mjs';
 import { startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
 import { workspaceSuffix } from './lib/window-suffix.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * The control channel's first execution in the built app (Part J step 3): a queued message consumed at the
@@ -48,6 +49,8 @@ function scenario(name, agentsYaml, permissionMode = 'autonomous') {
   const root = join(output, name);
   const workspace = join(root, 'workspace');
   const local = join(root, 'local');
+  // The first-launch theme dialog is modal; answered before the profile's first launch (lib/theme-answered.mjs).
+  answerThemeQuestion(join(root, 'preferences'));
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });
   mkdirSync(local, { recursive: true });
   writeFileSync(join(workspace, 'README.md'), '# proof\n');
@@ -397,6 +400,7 @@ const pairA = scenario('pair-a', [], 'ask');
 const pairB = scenario('pair-b', []);
 {
   const pairRoot = join(output, 'pair-app');
+  answerThemeQuestion(join(pairRoot, 'preferences'));
   const started = await startApp({
     root: pairRoot, workspace: pairA.workspace, timeoutMs: 90_000,
     extra: { ROTARIS_SCRIPT: 'read,write,answer', ROTARIS_CAPTURE_PROJECT_FOLDER: pairB.workspace, ROTARIS_CAPTURE_PNG: join(output, 'pair-unused.png'), ROTARIS_CAPTURE_AFTER_MS: '170000', ROTARIS_CAPTURE_ANSWERS: '1' },

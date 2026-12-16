@@ -1,10 +1,11 @@
-# Process view — six processes and what crosses each boundary
+# Process view — seven processes and what crosses each boundary
 
-One Electron instance (SR-1; ADR-0055's claim), six kinds of process (ADR-0002, amended by ADR-0067 for the inbound
-listener). Every message crossing a
+One Electron instance (SR-1; ADR-0055's claim), seven kinds of process (ADR-0002, amended by ADR-0067 for the inbound
+listener and by ADR-0069 for the ACP endpoint), and, outside the instance, the `rotaris --acp` bridges an ACP client spawns.
+Every message crossing a
 boundary is a Zod schema in `packages/contracts/src/` — `commands.ts` (renderer ↔ main), `channels.ts`
 (main → renderer, eleven named channels), `process-protocol.ts` (main ↔ run host, main ↔ workspace service,
-and the service's narrow asks back to main), `inbound-protocol.ts` (main ↔ the inbound listener).
+and the service's narrow asks back to main), `inbound-protocol.ts` (main ↔ the inbound listener), `acp-link.ts` (a bridge ↔ the ACP endpoint ↔ main).
 
 | Read this section when you are | Section |
 |---|---|
@@ -111,6 +112,32 @@ stays. Main reads that marker beside `process.execPath` before its first window 
 from the post-show activation (`main/preparation-notice.ts`, since 2026-10-31;
 `../../archive/defects/a-portable-that-could-make-no-preparation-starts-without-the-notice-req-startup-165-c-requires.md`). Off
 Windows the stub (`pnpm portable-proof`) waits for the application in every case and returns its status.
+
+**The second addition: the ACP endpoint, and the bridges outside the instance (ADR-0069; PD-MCP-006, 2026-12-16).** An
+ACP client (an editor, an agent host, a script) spawns `rotaris --acp`: the one shipped binary, whose pre-bootstrap branch
+(`main/acp-bridge.ts`, imported second, after the sentinel) holds main's body behind a top-level `await`, so the process
+claims no instance, opens no window and writes nothing but ACP to its stdout. That **bridge** speaks ACP v1 on its standard
+streams and the product's own link (`packages/contracts/src/acp-link.ts`) to the running instance. It reads
+`<data>/acp/endpoint.json` (owner-only) for the address and the per-exposure token, and connects to the **ACP endpoint**, a
+`utilityProcess` of its own (`apps/desktop/src/acp-endpoint/`), forked when the user switches ACP on: it listens on an
+owner-private Unix socket (`0600`, in `XDG_RUNTIME_DIR` or a `0700` temporary directory) or a named pipe — never a port —
+compares the hello's token in constant time, bounds every frame at 4 MiB, validates it, and relays only validated requests
+to main. It holds no lock, store or session. Main's coordinator (`main/acp-sessions.ts`) holds the four-session cap, which
+connection holds which session, and every act: a first prompt through `startSessionRun` as a background start for the window
+holding the workspace, later prompts as `session.prompt`, a cancel as `session.control cancel`, an approval answer as
+`answerApproval`. It taps the run host's events (rows, snapshots, `run.result`, `approval.present`/`close`) for the sessions
+it created and relays them to the holder.
+
+```mermaid
+flowchart LR
+  CL(("ACP client")) -- "ACP v1, ndjson on stdio" --> BR["rotaris --acp<br/>the bridge<br/>(the shipped binary, no window)"]
+  BR -- "reads owner-only" --> REC[["&lt;data&gt;/acp/endpoint.json<br/>address · token"]]
+  BR -- "acp-link frames<br/>hello+token first, ≤ 4 MiB" --> EP["ACP endpoint<br/>utilityProcess, forked on switch-on<br/>private socket / pipe, no port"]
+  EP -- "AcpEndpointToMain (validated)<br/>opened · frame · closed" --> M2["main<br/>AcpSessions: cap of 4, ownership"]
+  M2 -- "deliver · drop" --> EP
+  M2 -- "session.start (startSessionRun) · session.prompt<br/>session.control · session.attach · session.resume" --> RH2["run host"]
+  RH2 -- "publish.increment · publish.snapshot · run.result<br/>approval.present · approval.close" --> M2
+```
 
 ## Parts
 

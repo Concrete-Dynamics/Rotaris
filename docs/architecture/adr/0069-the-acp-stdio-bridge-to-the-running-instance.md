@@ -179,6 +179,19 @@ that opens four sessions over one connection pays for one. The Windows portable 
 exits); the installed `Rotaris.exe --acp` can. Nothing on the MCP surface changes: its slot, its tools and its
 desktop-only approvals stand.
 
+## First execution, 2026-12-16
+
+Built on `feat/acp-server-193` as decided. [`pnpm acp-proof`](../../proofs/acp-proof.md) drove the built application with
+the official ACP client through six `rotaris --acp` bridges against the scripted dialect, on Linux under Xvfb: 23 of 23
+checks passed. Two things the build taught, neither a departure from the decision. **A turn ends on its run's own
+`run.result`, never on a snapshot's ended status** (point 11 as written): the terminal write publishes the status first, and
+reading it as the end would let the previous run's late result end the next turn; the one exception is a park the desktop
+cancels without relaunching, which has no result in flight. **The first answer of an approval needs no new mechanism**
+(point 9 as written): `PendingApprovals` settles the first and refuses the rest, measured with the dialog's own button after
+the client went. Not measured: Windows, a packaged binary, a real model, an elicitation. The development host refuses
+Electron's namespace sandbox; the proof ran with `--no-chromium-sandbox` there
+([the note](../../defects/a-proof-host-that-refuses-electrons-namespace-sandbox-passes-preflight.md)).
+
 ## Revisit if
 
 - the owner changes the cap, the persistence of the switch, or who may answer;

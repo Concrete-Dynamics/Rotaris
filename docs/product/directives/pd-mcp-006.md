@@ -59,6 +59,13 @@ program, not a person — may now settle an approval, so the user trusts the hos
 user's model budget at once; and each bridge is a full browser process without a window. The decision is recorded in
 [ADR-0069](../../architecture/adr/0069-the-acp-stdio-bridge-to-the-running-instance.md).
 
+**First execution, 2026-12-16.** Built as stated: the bridge `apps/desktop/src/main/acp-bridge.ts` and its engine in
+`main/acp/`, the endpoint `apps/desktop/src/acp-endpoint/`, the coordinator `main/acp-sessions.ts`, the switch in
+Settings › Tools, and `permissionMode`/`entryModel` on the run host's `session.start` and `session.prompt` for clause 8.
+Measured in the built application by [`acp-proof`](../../proofs/acp-proof.md) with the official ACP client: every clause
+but elicitation, which the scripted dialect never raises and unit tests cover. Not measured: Windows, a packaged binary, a
+real model.
+
 > **Narrows:** REQ-MCP-119, REQ-MCP-125, REQ-MCP-126, REQ-EVENTS-178, REQ-STARTUP-002, REQ-STARTUP-015, REQ-STARTUP-161, REQ-TOOLS-059
 
 *Raised by the owner, 2026-12-16; logged as [RQ-20261216-S40P20](../request-records/rq-20261216-s40p20.md).*

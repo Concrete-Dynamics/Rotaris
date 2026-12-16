@@ -46,6 +46,9 @@ const ELEMENTS = [
   // ADR-0067 / REQ-MCP-127: the inbound listener's own utility process — a composition root of its own, with the same
   // reach the run host has but no store and no session lock (it speaks to main, never to the host or the service).
   { type: 'app-inbound-listener', pattern: 'apps/desktop/src/inbound-listener/**' },
+  // PD-MCP-006 / ADR-0069 point 5: the ACP endpoint's own utility process — the owner-private socket, the token and the
+  // frame bounds, and nothing that holds a session: it relays validated frames to main and decides nothing.
+  { type: 'app-acp-endpoint', pattern: 'apps/desktop/src/acp-endpoint/**' },
 ];
 
 /** @type {Record<string, string[]>} allowed imports, by element type */
@@ -75,6 +78,8 @@ const ALLOW = {
   // REQ-MCP-127: the listener reaches kernel, contracts, platform and the MCP SDK — never a store, an engine or a
   // workspace: it holds no session and writes nothing (REQ-MCP-124/128).
   'app-inbound-listener': ['kernel', 'contracts', 'platform'],
+  // ADR-0069 point 5: kernel (the framer, the clock ports), contracts (the link) and platform (the token compare) only.
+  'app-acp-endpoint': ['kernel', 'contracts', 'platform'],
 };
 
 const boundaryRules = Object.entries(ALLOW).map(([from, allow]) => ({

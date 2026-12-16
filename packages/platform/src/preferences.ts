@@ -87,6 +87,11 @@ export const PREFERENCE_KEYS = {
   'requirements/blocked_column': { type: 'boolean', default: true, owner: 'REQ-TRACE-241', coerce: (value: unknown) => !(value === false || (typeof value === 'string' && value.trim().toLowerCase() === 'false')) },
   'requirements/axis': { type: 'string', default: 'delivery', owner: 'REQ-TRACE-293', coerce: (value: unknown) => (typeof value === 'string' && value !== '' ? value : 'delivery') },
   'requirements/fullPermissionRuns': { type: 'boolean', default: true, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => !(value === false || (typeof value === 'string' && value.trim().toLowerCase() === 'false')) },
+  /**
+   * PD-MCP-006 clause 2 (ADR-0069 point 4): the ACP surface's switch, default OFF, persisted user-wide until the user
+   * switches it off. Only a literal `true` turns it on: a damaged or foreign value reads as off.
+   */
+  'acp/enabled': { type: 'boolean', default: false, owner: 'PD-MCP-006', coerce: (value: unknown) => value === true },
   'requirements/fullPermissionNoticeSuppressed': { type: 'boolean', default: false, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => value === true || (typeof value === 'string' && value.trim().toLowerCase() === 'true') },
   'requirements/answerWaitSeconds': { type: 'number', default: 0, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => { const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN; return Number.isFinite(n) && n >= 0 ? n : 0; } },
   /**

@@ -424,6 +424,13 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    */
   z.object({ kind: z.literal('inbound.status') }),
   z.object({ kind: z.literal('inbound.setEnabled'), enabled: z.boolean() }),
+  /**
+   * PD-MCP-006 clause 2 (ADR-0069 point 4): the ACP surface's switch, beside the inbound surface's. `acp.setEnabled` writes
+   * the persisted switch and binds or unbinds the owner-private endpoint; `acp.status` re-reads the state. Neither carries
+   * the token, which only the endpoint record holds.
+   */
+  z.object({ kind: z.literal('acp.status') }),
+  z.object({ kind: z.literal('acp.setEnabled'), enabled: z.boolean() }),
   z.object({ kind: z.literal('mcp.secrets'), server: z.string().max(NAME_MAX).optional() }),
   /**
    * REQ-MCP-110/111's write half: store (or replace) and delete one secret, each naming its scope (`Workspace` when

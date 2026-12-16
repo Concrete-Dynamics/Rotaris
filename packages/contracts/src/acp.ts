@@ -162,3 +162,17 @@ export function promptText(blocks: readonly AcpContentBlock[]): { readonly ok: t
   if (text.length > FREE_TEXT_MAX) return { ok: false, reason: `the prompt is longer than ${FREE_TEXT_MAX} characters` };
   return { ok: true, text };
 }
+
+/**
+ * What Settings shows of the ACP surface (PD-MCP-006 clause 2): whether the switch is on, whether the endpoint listens,
+ * the connections open, the sessions holding a slot of the four, and why it could not be switched on, when it could not.
+ */
+export const AcpSurfaceStateSchema = z.object({
+  enabled: z.boolean(),
+  listening: z.boolean(),
+  connections: z.number().int().nonnegative(),
+  active: z.number().int().nonnegative(),
+  max: z.number().int().positive(),
+  problem: z.string().max(FREE_TEXT_MAX).nullable(),
+});
+export type AcpSurfaceState = z.infer<typeof AcpSurfaceStateSchema>;

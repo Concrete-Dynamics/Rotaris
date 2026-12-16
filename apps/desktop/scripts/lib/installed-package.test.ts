@@ -28,8 +28,9 @@ const file = (mode = 0o100755, uid = 0): Meta => ({ uid, mode, file: true, direc
 const dir = (mode = 0o40755, uid = 0): Meta => ({ uid, mode, file: false, directory: true, symlink: false });
 
 /** A host where exactly this package is installed as it should be; `over` changes one answer. */
-function host(over: { run?: Record<string, { status: number | null; stdout: string; stderr?: string }>; text?: Record<string, string | null>; meta?: Record<string, Meta | null> } = {}) {
-  const run: Record<string, { status: number | null; stdout: string; stderr?: string }> = {
+type Answer = { status: number | null; stdout: string; stderr?: string; error?: string };
+function host(over: { run?: Record<string, Answer>; text?: Record<string, string | null>; meta?: Record<string, Meta | null> } = {}) {
+  const run: Record<string, Answer> = {
     'dpkg-deb -f': { status: 0, stdout: 'Package: rotaris\nVersion: 0.1.0~rc15\nArchitecture: amd64\n' },
     'dpkg-query -W': { status: 0, stdout: 'ii \t0.1.0~rc15\tamd64' },
     'dpkg-deb -I': { status: 0, stdout: MD5 },
@@ -57,7 +58,7 @@ function host(over: { run?: Record<string, { status: number | null; stdout: stri
       const key = `${command} ${args[0]}`;
       const answer = run[key];
       if (answer === undefined) throw new Error(`the double was asked an unscripted ${key}`);
-      return { status: answer.status, stdout: answer.stdout, stderr: answer.stderr ?? '' };
+      return { status: answer.status, stdout: answer.stdout, stderr: answer.stderr ?? '', error: answer.error ?? null };
     },
     readText: (path: string) => (path in text ? (text[path] ?? null) : null),
     meta: (path: string) => (path in meta ? (meta[path] ?? null) : null),
@@ -86,6 +87,29 @@ describe('the installed package', () => {
     expect(calls.map((c) => c.slice(0, 2).join(' ')).sort()).toEqual(['dpkg --verify', 'dpkg-deb -I', 'dpkg-deb -f', 'dpkg-query --control-path', 'dpkg-query -L', 'dpkg-query -W']);
     expect(JSON.stringify(calls)).not.toMatch(/apt|--install|-i"|sudo|--remove|--purge|--configure|chmod|apparmor_parser|sysctl/);
   });
+  it('reads no partial answer: output cut off at the bound (ENOBUFS) is named and refused, never compared or searched (CI run 49816803884)', () => {
+    const cut = 'spawnSync dpkg-deb ENOBUFS (its output passed the 67108864-byte bound)';
+    const md5 = evidence({ run: { 'dpkg-deb -I': { status: null, stdout: MD5.slice(0, 40), error: cut } } });
+    expect(md5.held).toBe(false);
+    expect(md5.problems).toEqual([`the md5sums of ${DEB} cannot be read whole: ${cut}; the 40 characters it printed are not read as an answer`]);
+    const listing = 'spawnSync dpkg-query ENOBUFS (its output passed the 67108864-byte bound)';
+    const list = evidence({ run: { 'dpkg-query -L': { status: null, stdout: '/opt/Rotaris/rotaris\n/usr/share/applications/rotaris.desktop\n', error: listing } } });
+    expect(list).toMatchObject({ held: false, desktopEntry: null });
+    expect(list.problems).toEqual([`the package manager cannot list rotaris's files whole: ${listing}; the 61 characters it printed are not read as an answer`]);
+    // An error is a failure even beside a clean exit status.
+    const odd = evidence({ run: { 'dpkg --verify': { status: 0, stdout: '', error: 'spawnSync dpkg ETIMEDOUT' } } });
+    expect(odd.problems.join()).toMatch(/dpkg --verify rotaris finds .*spawnSync dpkg ETIMEDOUT/);
+  });
+  it('the host runner reads past spawnSync\'s 1 MiB default, and ends a command past its bound with ENOBUFS and no answer', () => {
+    const print = (bytes: number) => ['-e', `process.stdout.write('x'.repeat(${bytes}))`];
+    const whole = ip.hostRun(process.execPath, print(3 * 1024 * 1024));
+    expect(whole).toMatchObject({ status: 0, error: null });
+    expect(whole.stdout).toHaveLength(3 * 1024 * 1024);
+    expect(ip.OUTPUT_LIMIT).toBe(64 * 1024 * 1024);
+    const over = ip.hostRun(process.execPath, print(64 * 1024), 1024);
+    expect(over.status).toBeNull();
+    expect(over.error).toMatch(/ENOBUFS \(its output passed the 1024-byte bound\)$/);
+  });
   it('fails on each counterfactual alone, and names it', () => {
     const cases: [string, Parameters<typeof host>[0], Parameters<typeof evidence>[1], RegExp][] = [
       ['run as root', {}, { uid: 0 }, /runs as root/],
@@ -96,7 +120,8 @@ describe('the installed package', () => {
       ['removed, its configuration kept', { run: { 'dpkg-query -W': { status: 0, stdout: 'rc \t0.1.0~rc15\tamd64' } } }, {}, /"rc" in the package manager, not installed/],
       ['another version installed', { run: { 'dpkg-query -W': { status: 0, stdout: 'ii \t0.1.0~rc14\tamd64' } } }, {}, /installed rotaris is 0\.1\.0~rc14 amd64, not .*0\.1\.0~rc15/],
       ['another build installed', { text: { '/var/lib/dpkg/info/rotaris.md5sums': MD5.replace('4d42', '0000') } }, {}, /md5sums is not .*another build/],
-      ['a package without md5sums', { run: { 'dpkg-deb -I': { status: 2, stdout: '', stderr: 'no md5sums' } } }, {}, /carries no md5sums/],
+      ['a package whose md5sums cannot be read', { run: { 'dpkg-deb -I': { status: 2, stdout: '', stderr: 'no md5sums' } } }, {}, /the md5sums of .* cannot be read whole: no md5sums/],
+      ['a package with empty md5sums', { run: { 'dpkg-deb -I': { status: 0, stdout: '' } } }, {}, /carries no md5sums/],
       ['an unreadable database record', { text: { '/var/lib/dpkg/info/rotaris.md5sums': null } }, {}, /md5sums for rotaris cannot be read/],
       ['an installed file changed', { run: { 'dpkg --verify': { status: 1, stdout: '??5??????   /opt/Rotaris/rotaris\n' } } }, {}, /dpkg --verify rotaris finds .*\?\?5\?\?\?\?\?\?/],
       ['verify printing but exiting 0', { run: { 'dpkg --verify': { status: 0, stdout: 'missing     /opt/Rotaris/resources.pak\n' } } }, {}, /finds installed files that differ from the package: missing/],

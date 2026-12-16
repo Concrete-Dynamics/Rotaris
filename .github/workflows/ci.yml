@@ -434,7 +434,8 @@ jobs:
   # is deferred there: CI's run 49795783363 found that the AppImage, whose launcher never disables Chromium's sandbox,
   # starts on no launch on this runner. So this job builds both, identifies exactly the package it built, installs that
   # file by its digest with the package manager on this hosted runner alone (discarded after the job, never a developer's
-  # host), and holds the installed entry to ADR-0066's criteria as this runner's ordinary user. Nothing here writes a
+  # host), and holds the installed entry to ADR-0066's criteria as this runner's ordinary user. Its one change to the host
+  # is /opt made as a stock Ubuntu has it (group and other write off, the step before the install). Nothing here writes a
   # sysctl or an AppArmor profile, passes a sandbox switch or runs the application with privileges; the package's own
   # postinst does what it does on any Ubuntu 24.04 machine (tools/workflows.test.ts holds this).
   package-linux:
@@ -512,6 +513,20 @@ jobs:
         id: deb
         if: success()
         run: node apps/desktop/scripts/lib/installed-package.mjs identify apps/desktop/release
+
+      # The hosted Ubuntu 24.04 image leaves /opt writable by everyone (0777, CI run 49816803884); a stock Ubuntu has it 0755
+      # and root's. The installed entry is trusted by its path, so before the install — on a GitHub-hosted runner alone, and
+      # only where /opt is a real directory root owns — group and other write come off /opt itself, not recursively and
+      # nothing else, its mode logged before and after; anything else refuses the job. The acceptance still reads /opt on
+      # its own (installed-package.mjs). No AppArmor, kernel, sandbox or installed file is touched.
+      - name: Make /opt as a stock Ubuntu has it (this hosted runner only)
+        if: success()
+        run: |
+          test "${RUNNER_ENVIRONMENT:-unset}" = github-hosted || { echo "refused: /opt is changed on a GitHub-hosted runner alone, not on '${RUNNER_ENVIRONMENT:-unset}'" >&2; exit 1; }
+          echo "before: $(stat -c '%a %U:%G %F' /opt)"
+          if [ -L /opt ] || [ ! -d /opt ] || [ "$(stat -c %u /opt)" != 0 ]; then echo 'refused: /opt is not a real directory root owns' >&2; exit 1; fi
+          sudo chmod go-w /opt
+          echo "after: $(stat -c '%a %U:%G %F' /opt)"
 
       # The package manager installs that file, its digest checked first, on this runner alone. A normal installation:
       # dependencies from the archive, no switch, nothing this workflow adds to the host's policy.

@@ -333,6 +333,19 @@ jobs:
         id: deb
         run: node apps/desktop/scripts/lib/installed-package.mjs identify apps/desktop/release
 
+      # The hosted Ubuntu 24.04 image leaves /opt writable by everyone (0777, CI run 49816803884); a stock Ubuntu has it 0755
+      # and root's. The installed entry is trusted by its path, so before the install — on a GitHub-hosted runner alone, and
+      # only where /opt is a real directory root owns — group and other write come off /opt itself, not recursively and
+      # nothing else, its mode logged before and after; anything else refuses the job. The acceptance still reads /opt on
+      # its own (installed-package.mjs). No AppArmor, kernel, sandbox or installed file is touched.
+      - name: Make /opt as a stock Ubuntu has it (this hosted runner only)
+        run: |
+          test "${RUNNER_ENVIRONMENT:-unset}" = github-hosted || { echo "refused: /opt is changed on a GitHub-hosted runner alone, not on '${RUNNER_ENVIRONMENT:-unset}'" >&2; exit 1; }
+          echo "before: $(stat -c '%a %U:%G %F' /opt)"
+          if [ -L /opt ] || [ ! -d /opt ] || [ "$(stat -c %u /opt)" != 0 ]; then echo 'refused: /opt is not a real directory root owns' >&2; exit 1; fi
+          sudo chmod go-w /opt
+          echo "after: $(stat -c '%a %U:%G %F' /opt)"
+
       - name: Install the Debian package under test (this runner only)
         env:
           DEB: ${{ steps.deb.outputs.deb }}

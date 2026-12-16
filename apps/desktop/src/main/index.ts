@@ -2404,7 +2404,7 @@ async function main(): Promise<void> {
     fork: () => {
       const child = utilityProcess.fork(join(__dirname, 'acp-endpoint.js'), [], { serviceName: ACP_ENDPOINT_SERVICE_NAME });
       child.once('spawn', () => log(`acp endpoint forked (pid ${child.pid ?? '?'}); ADR-0069 point 5`));
-      return { port: portOfChild(child), onExit: (fn) => { child.on('exit', fn); } };
+      return { port: portOfChild(child), onExit: (fn) => { child.on('exit', fn); }, kill: () => { child.kill(); } };
     },
     place: () => placeAcpEndpoint({ platform: process.platform, pid: process.pid, dataDir: dirs.data, tempDir: tmpdir(), runtimeDir: process.env['XDG_RUNTIME_DIR'] }),
     release: releaseAcpPlacement,
@@ -2772,6 +2772,9 @@ async function main(): Promise<void> {
     quit.shuttingDown();
     improvementCoordinator.shutdown();
     shutdownRun = (async () => {
+      // PD-MCP-006 / ADR-0069 point 3: first, every ACP connection is closed and the endpoint record deleted, so no bridge
+      // finds an endpoint that is going and no client starts work the quit would cut off; the switch persists.
+      await acpSurface.quit();
       // REQ-STARTUP-046 / REQ-SHELL-121: an update check, download or install still in flight is waited for at most
       // 5000 ms; past that the download is abandoned and its partial file discarded, and the close completes.
       await updater.quiesce(millis(5_000));
@@ -2790,9 +2793,6 @@ async function main(): Promise<void> {
       // gets a `disable` (bounded) so it unbinds, then the process ends with the application; nothing of it persists a choice.
       inboundExposure.turnOff();
       if (inboundLink !== null) await inboundLink.request({ kind: 'inbound.disable' }, 5_000).catch(() => undefined);
-      // PD-MCP-006 / ADR-0069 point 3: quitting closes every ACP connection and deletes the endpoint record first, so no
-      // bridge finds an endpoint that is going; the switch itself persists for the next launch.
-      await acpSurface.quit();
     })();
     return shutdownRun;
   };

@@ -14,14 +14,16 @@ interface World {
   readonly logs: string[];
   readonly timeline: string[];
   hostReply: (r: RunHostRequest) => ProcessReply;
-  startOutcome: (i: AcpStartInput) => CommandOutcome;
+  startOutcome: (i: AcpStartInput) => CommandOutcome | Promise<CommandOutcome>;
+  choice: { models: string[]; model: string | null; permissionMode: 'restricted' | 'ask' | 'autonomous' };
+  attachGate: Promise<void> | null;
   open: { workspaceId: string; root: string; wcId: number }[];
   /** Sends one request and answers the reply main delivered for it. */
   ask(connection: string, request: AcpLinkRequest): Promise<AcpLinkReply>;
   events(connection: string): AcpLinkEvent[];
 }
 
-function world(): World {
+function world(options: { clientAnswersQuestions?: boolean } = {}): World {
   const frames: World['frames'] = [];
   let nextSession = 1;
   let nextId = 1;
@@ -30,6 +32,8 @@ function world(): World {
     hostReply: (r) => (r.kind === 'session.prompt' ? { kind: 'ack' } : r.kind === 'session.attach' ? { kind: 'ack' } : r.kind === 'session.resume' ? { kind: 'session.resumed', sessionId: r.sessionId } : r.kind === 'session.control' ? { kind: 'control.result', result: { ok: true } } : { kind: 'ack' }),
     startOutcome: (i) => ({ ok: true, value: { sessionId: i.sessionId } }),
     open: [{ workspaceId: 'ws-1', root: ROOT, wcId: 7 }],
+    choice: { models: ['medium', 'small'], model: 'medium', permissionMode: 'ask' },
+    attachGate: null,
     acp: null as unknown as AcpSessions,
     ask: async (connection, request) => {
       const id = nextId;
@@ -46,13 +50,14 @@ function world(): World {
     deliver: (connection, frame) => frames.push({ connection, frame }),
     drop: (connection, reason) => w.dropped.push({ connection, reason }),
     openWorkspaces: () => w.open,
-    checkAttach: async (root, path) => (root === ROOT && TREES.includes(path) ? { ok: true, path } : { ok: false, message: `${path} is not a worktree of ${root}` }),
-    choices: async () => ({ models: ['medium', 'small'], model: 'medium', permissionMode: 'ask' }),
+    checkAttach: async (root, path) => { if (w.attachGate) await w.attachGate; return root === ROOT && TREES.includes(path) ? { ok: true, path } : { ok: false, message: `${path} is not a worktree of ${root}` }; },
+    choices: async () => ({ ...w.choice }),
     start: async (input) => { w.starts.push(input); return w.startOutcome(input); },
     runHost: async (r) => { w.host.push(r); return w.hostReply(r); },
     timeline: (_ws, sessionId, message) => { w.timeline.push(`${sessionId}: ${message}`); },
     mintSessionId: () => { const id = `s${nextSession}`; nextSession += 1; return id; },
     canonical: (p) => p.replace(/\/+$/, ''),
+    ...(options.clientAnswersQuestions === undefined ? {} : { clientAnswersQuestions: options.clientAnswersQuestions }),
   });
   return w;
 }
@@ -414,5 +419,112 @@ describe('AcpSessions — parks and stale readings', () => {
     await w.ask('c1', { kind: 'session.cancel', sessionId: s.sessionId });
     expect(w.host.at(-1)).toEqual({ kind: 'session.planDecision', sessionId: s.sessionId, decision: 'cancel' });
     expect(w.events('c1').at(-1)).toMatchObject({ kind: 'turn.ended', end: 'cancelled' });
+  });
+});
+
+describe('AcpSessions — questions (OQ-562)', () => {
+  const question = (sessionId: string) => ({ request_id: 'q1', session_id: sessionId, conversation_id: 'c', agent_id: 'run', persona: 'orchestrator', steps: [{ id: 'a', title: 'Which?', description: '', options: [{ label: 'x', description: '' }], allow_freeform: false }] });
+  const asking = (sessionId: string): ProcessEvent => ({ kind: 'publish.snapshot', payload: { v: 1, sessionId, seq: 4, session: { executionStatus: 'running', pendingQuestions: [question(sessionId)], updatedAt: 'x' } } } as unknown as ProcessEvent);
+
+  it('keeps a run\'s question at the desktop until the owner rules otherwise: the client is told, and its answer refused', async () => {
+    const w = world();
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    w.acp.observe(asking(s.sessionId));
+    w.acp.observe(asking(s.sessionId));
+    expect(w.events('c1').filter((e) => e.kind === 'notice')).toEqual([{ kind: 'notice', sessionId: s.sessionId, text: 'The run asks a question; answer it at the Rotaris desktop.' }]);
+    expect(w.events('c1').some((e) => e.kind === 'state')).toBe(false);
+    expect(await w.ask('c1', { kind: 'question.answer', sessionId: s.sessionId, requestId: 'q1', selected: { a: 'x' }, freeform: {} })).toMatchObject({ kind: 'refused', code: 'refused' });
+    expect(w.host).toEqual([]);
+  });
+
+  it('forwards the question and passes the answer on when the wiring lets the client answer', async () => {
+    const w = world({ clientAnswersQuestions: true });
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    w.acp.observe(asking(s.sessionId));
+    expect(w.events('c1').at(-1)).toMatchObject({ kind: 'state', pendingQuestions: [{ request_id: 'q1' }] });
+    expect(await w.ask('c1', { kind: 'question.answer', sessionId: s.sessionId, requestId: 'q1', selected: { a: 'x' }, freeform: {} })).toEqual({ kind: 'ok' });
+    expect(w.host.at(-1)).toEqual({ kind: 'session.control', request: { op: 'answerQuestion', sessionId: s.sessionId, args: { requestId: 'q1', selected: { a: 'x' }, freeform: {} } } });
+  });
+});
+
+describe('AcpSessions — the review\'s regressions', () => {
+  const snapshot = (sessionId: string, executionStatus: string): ProcessEvent => ({ kind: 'publish.snapshot', payload: { v: 1, sessionId, seq: 5, session: { executionStatus, pendingQuestions: [], updatedAt: 'x' } } } as unknown as ProcessEvent);
+
+  it('holds the turn and its slot when the desktop approves a parked plan: idle proves nothing, the relaunched run\'s result ends it', async () => {
+    const w = world();
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
+    w.acp.observe(snapshot(s.sessionId, 'awaiting_plan_decision'));
+    w.acp.observe(snapshot(s.sessionId, 'idle'));
+    expect(w.events('c1').filter((e) => e.kind === 'turn.ended')).toEqual([]);
+    await w.ask('c1', { kind: 'session.close', sessionId: s.sessionId });
+    expect(w.acp.status().active).toBe(1);
+    w.acp.observe(result(s.sessionId, 'tasks_complete'));
+    expect(w.acp.status().active).toBe(0);
+  });
+
+  it('registers no session for a connection that went while its directory was being checked', async () => {
+    const w = world();
+    await opened(w);
+    let release: () => void = () => undefined;
+    w.attachGate = new Promise((r) => { release = r; });
+    const pending = w.acp.frame('c1', 99, { kind: 'session.new', cwd: TREES[0]!, goal: null });
+    w.acp.closed('c1', 'the bridge went away');
+    release();
+    await pending;
+    expect(w.acp.status().active).toBe(0);
+  });
+
+  it('sends a cancel asked for during the launch once the launch is confirmed', async () => {
+    const w = world();
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    let release: (o: CommandOutcome) => void = () => undefined;
+    w.startOutcome = () => new Promise<CommandOutcome>((r) => { release = r; });
+    const prompting = w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await w.ask('c1', { kind: 'session.cancel', sessionId: s.sessionId })).toEqual({ kind: 'ok' });
+    expect(w.host.some((r) => r.kind === 'session.control')).toBe(false);
+    release({ ok: true, value: { sessionId: s.sessionId } });
+    await prompting;
+    expect(w.host.at(-1)).toEqual({ kind: 'session.control', request: { op: 'cancel', sessionId: s.sessionId, args: {} } });
+  });
+
+  it('does not leave a turn stuck when the start throws, and frees the slot on the run\'s own end', async () => {
+    const w = world();
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    w.startOutcome = () => { throw new Error('post-work failed'); };
+    expect(await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' })).toMatchObject({ kind: 'refused', code: 'unavailable' });
+    await w.ask('c1', { kind: 'session.close', sessionId: s.sessionId });
+    expect(w.acp.status().active).toBe(1);
+    w.acp.observe(result(s.sessionId, 'tasks_complete'));
+    expect(w.acp.status().active).toBe(0);
+  });
+
+  it('refuses a follow-up in a workspace the desktop no longer has open', async () => {
+    const w = world();
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
+    w.acp.observe(result(s.sessionId, 'tasks_complete'));
+    w.open = [];
+    expect(await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'again' })).toMatchObject({ kind: 'refused', code: 'refused' });
+    expect(w.host.filter((r) => r.kind === 'session.prompt')).toEqual([]);
+  });
+
+  it('never exceeds a ceiling the workspace lowered after the session opened', async () => {
+    const w = world();
+    w.choice = { models: ['medium', 'small'], model: 'medium', permissionMode: 'autonomous' };
+    await opened(w);
+    const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    ready(await w.ask('c1', { kind: 'session.setMode', sessionId: s.sessionId, mode: 'ask' }));
+    w.choice = { models: ['medium'], model: 'medium', permissionMode: 'restricted' };
+    ready(await w.ask('c1', { kind: 'session.setModel', sessionId: s.sessionId, model: 'small' }));
+    await w.ask('c1', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
+    expect(w.starts.at(-1)).toMatchObject({ permissionMode: null, entryModel: null });
   });
 });

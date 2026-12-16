@@ -23,6 +23,8 @@ import { AcpSessions, type AcpSessionsDeps } from './acp-sessions.js';
 export interface AcpEndpointChild {
   readonly port: MessagePortLike;
   readonly onExit: (fn: (code: number) => void) => void;
+  /** Ends a child that never said it was ready, so the next switch-on forks a fresh one. */
+  readonly kill: () => void;
 }
 
 export interface AcpSurfaceDeps {
@@ -125,9 +127,16 @@ export function createAcpSurface(deps: AcpSurfaceDeps): AcpSurface {
     if (!placed.ok) { problem = placed.reason; return { ok: false, code: 'acp.place-failed', headline: 'ACP could not be switched on', detail: placed.reason }; }
     if (!(await startChild())) {
       deps.release(placed.placement);
+      // A child that never said it was ready is ended and forgotten: the next switch-on forks afresh.
+      const stuck = child;
+      child = null;
+      ready = null;
+      stuck?.kill();
       problem = 'The ACP endpoint process did not start';
       return { ok: false, code: 'acp.fork-failed', headline: 'ACP could not be switched on', detail: problem };
     }
+    // A bind an earlier switch-on gave up on may still have landed: unbind first, so this bind meets a free endpoint.
+    await request({ kind: 'acp.unbind' });
     const token = deps.mintToken();
     const bound = await request({ kind: 'acp.bind', token, address: placed.placement.address });
     if (bound.kind !== 'acp.state' || !bound.listening) {
@@ -181,7 +190,8 @@ export function createAcpSurface(deps: AcpSurfaceDeps): AcpSurface {
     enable: () => serial(async () => { deps.preference.set(true); return on(); }),
     disable: () => serial(async () => { deps.preference.set(false); return off(); }),
     restore: () => serial(async () => {
-      if (!deps.preference.get()) return;
+      // A record left by a launch that ended without its quit names an endpoint nobody listens on: it goes either way.
+      if (!deps.preference.get()) { deps.removeRecord(); return; }
       const r = await on();
       if (!r.ok) deps.log(`acp: the switch is on, but ACP could not be started at launch: ${r.detail ?? r.headline}`, 'warn');
     }),

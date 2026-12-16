@@ -416,6 +416,14 @@ export const RULES = Object.freeze([
   { paths: ['docs/architecture/views/'], areas: ['known'],
     notes: ['architecture views: consult before, maintain after — no product proof'] },
   { paths: ['docs/'], areas: ['known'] },
+  // The bundle of every process (its inputs and the code it inlines): a change reaches every process the entry builds.
+  { paths: ['apps/desktop/electron.vite.config.ts'], areas: ['configStartup'],
+    views: ['docs/architecture/views/02-process-view.md'],
+    review: 'the build of every process — name the suites of the entries it changes' },
+  // The application's own manifest: a dependency or a pin reaches whatever imports it; a development dependency is never packaged.
+  { paths: ['apps/desktop/package.json'],
+    views: ['docs/architecture/views/01-component-view.md'],
+    review: 'the application\'s dependencies and pins — name the proofs a dependency reaches (a devDependency reaches its tests and proofs only)' },
   { paths: ['eslint.config.js'],
     views: ['docs/architecture/views/01-component-view.md'],
     review: 'the allowed-edge matrix is this file verbatim' },

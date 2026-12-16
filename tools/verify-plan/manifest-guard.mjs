@@ -7,7 +7,10 @@
 //   package.json         only the development scripts change — `lint` and its `lint:<group>` parts, `check:fast` and
 //                        `spec` — and each such script is `node` over a file under `tools/` or eslint, alone or in an
 //                        `&&` chain, with plain arguments. The gate runs the lint groups itself; the others are read by
-//                        a developer and by no build or proof. Every other field and every other script stays review.
+//                        a developer and by no build or proof. Besides them, a registered proof's own script may be
+//                        added or set to exactly `node apps/desktop/scripts/<id>.mjs` (the registry's `scriptPath`):
+//                        it starts that proof alone, which the plan then names. Every other field and every other
+//                        script stays review, and so does removing a proof's script.
 //   pnpm-workspace.yaml  only `allowBuilds` and `patchedDependencies` change, the first only to
 //                        `REVIEWED_INSTALL_POLICY` — better-sqlite3's install script no longer runs; the Windows gate's
 //                        tests load the module under Node, and git-proof under the built app and through its own store
@@ -20,6 +23,7 @@
 // linux-acceptance-proof beside it (`proofs`); a manifest added, deleted or unreadable on either side is never cleared.
 // Pure over the two texts.
 import { parse } from 'yaml';
+import { PROOFS, scriptPath } from '../proof-registry/registry.mjs';
 
 /** The manifests this guard reads: the root's own, never a package's. */
 export const GUARDED = Object.freeze(['package.json', 'pnpm-workspace.yaml']);
@@ -29,6 +33,9 @@ export const REVIEWED_INSTALL_POLICY = Object.freeze({ 'better-sqlite3': false }
 
 /** The dependency patches the owner's review cleared, each to its exact file (RQ-20261215-F05A3Q). */
 export const REVIEWED_PATCHES = Object.freeze({ 'app-builder-lib@26.18.0': 'patches/app-builder-lib@26.18.0.patch' });
+
+/** The registered proofs, whose own script a change may add or set to the proof's entry and nothing else. */
+const PROOF_IDS = new Set(PROOFS.map((proof) => proof.id));
 
 /** The development scripts a change may touch: the lint stage and its groups, the quick look, the spec reader. */
 const DEV_SCRIPT = /^(?:lint(?::[a-z][a-z0-9-]*)?|check:fast|spec)$/;
@@ -85,15 +92,21 @@ function packageJson(before, after) {
   const sb = b['scripts'] ?? {};
   if (!isMap(sa) || !isMap(sb)) return { reviewed: false, reason: 'package.json\'s scripts are not a map on one side of the diff' };
   const changed = changedKeys(sa, sb);
-  const foreign = changed.filter((name) => !DEV_SCRIPT.test(name));
+  // A registered proof's own entry, present after the change and exactly `node <its script>`: it starts that proof alone.
+  const proofScripts = changed.filter((name) => PROOF_IDS.has(name) && name in sb && sb[name] === `node ${scriptPath(name)}`);
+  const dev = changed.filter((name) => !proofScripts.includes(name));
+  const foreign = dev.filter((name) => !DEV_SCRIPT.test(name));
   if (foreign.length > 0) return { reviewed: false, reason: `package.json changes scripts that are not development tooling: ${foreign.join(', ')}` };
-  const unplain = changed.filter((name) => name in sb && !devCommand(sb[name]));
+  const unplain = dev.filter((name) => name in sb && !devCommand(sb[name]));
   if (unplain.length > 0) return { reviewed: false, reason: `package.json's development scripts run more than node over tools/ or eslint: ${unplain.join(', ')}` };
+  const devNote = `development scripts alone (${dev.join(', ')}) — the gate runs the lint groups, and the whole git-proof is the tooling smoke`;
+  const proofNote = `a proof's own script (${proofScripts.join(', ')}), which the plan names`;
   return {
     reviewed: true,
-    note: changed.length === 0
-      ? 'package.json: no declared field changed'
-      : `package.json: development scripts alone (${changed.join(', ')}) — the gate runs the lint groups, and the whole git-proof is the tooling smoke`,
+    note: changed.length === 0 ? 'package.json: no declared field changed'
+      : proofScripts.length === 0 ? `package.json: ${devNote}`
+        : `package.json: ${dev.length === 0 ? `${proofNote}, alone` : `${devNote}; ${proofNote}`}`,
+    ...(proofScripts.length > 0 ? { proofs: Object.freeze(proofScripts) } : {}),
   };
 }
 

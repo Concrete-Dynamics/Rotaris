@@ -25,7 +25,8 @@
 //
 // The root `package.json` and `pnpm-workspace.yaml` are read on both sides of the diff (`manifest-guard.mjs`): a change
 // already reviewed in shape takes the tooling suite, and anything else stays review; `--files` reads no side, so there
-// they stay review.
+// they stay review. A shared seam a recorded reviewed change touched is read through git's own diff (`seam-guard.mjs`):
+// exactly that change takes the areas its review named, and anything else stays review; `--files` reads none.
 //
 // Reads git; writes nothing. The pure classifier is exported for the test beside this file.
 import { execFileSync } from 'node:child_process';
@@ -34,6 +35,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AREAS, NEVER_AUTOMATIC, RULES } from './map.mjs';
 import { GUARDED, reviewManifest } from './manifest-guard.mjs';
+import { SEAM_DIFF_ARGS, SEAM_PATHS, readReviewedLines, reviewSeam } from './seam-guard.mjs';
 import { branchReport, buildReport, readDrift, readTree } from '../requirement-coverage/coverage.mjs';
 export { AREAS, NEVER_AUTOMATIC, RULES };
 
@@ -166,11 +168,13 @@ export function proofsInMap(areas = AREAS, rules = RULES) {
 
 /**
  * @typedef {{ before: string | null, after: string | null }} ManifestSides
+ * @typedef {{ diff: string | null, reviewed: import('./seam-guard.mjs').ReviewedLines }} SeamSide
  */
 
 /**
  * @param {string} path
- * @param {{ manifest?: ManifestSides }} [opts] both sides of a guarded manifest's diff, where they were read
+ * @param {{ manifest?: ManifestSides, seam?: SeamSide }} [opts] both sides of a guarded manifest's diff, and a guarded
+ *   seam's diff with the reviewed changes' lines, where they were read
  * @returns {PathClass}
  */
 export function classifyPath(path, opts = {}) {
@@ -212,6 +216,14 @@ export function classifyPath(path, opts = {}) {
     const reading = reviewManifest(p, opts.manifest.before, opts.manifest.after);
     rules = reading.reviewed
       ? [{ paths: [p], areas: ['tooling'], proofs: [...(reading.proofs ?? [])], notes: [reading.note] }]
+      : rules.map((rule) => (rule.review ? { ...rule, review: `${rule.review} (${reading.reason})` } : rule));
+  }
+  // A shared seam read through its diff: exactly a recorded reviewed change takes the areas that review named, beside the
+  // rules' own areas and views; any other change keeps the review, with the reason the guard refused it.
+  if (opts.seam !== undefined && SEAM_PATHS.has(p)) {
+    const reading = reviewSeam(p, opts.seam.diff, opts.seam.reviewed);
+    rules = reading.reviewed
+      ? [...rules.map(({ review: _review, ...rule }) => rule), { paths: [p], areas: [...reading.areas], notes: [reading.note] }]
       : rules.map((rule) => (rule.review ? { ...rule, review: `${rule.review} (${reading.reason})` } : rule));
   }
   if (rules.length === 0 && !script) {
@@ -275,15 +287,17 @@ export function classifyPath(path, opts = {}) {
 
 /**
  * @param {string[]} files
- * @param {{ exists?: (p: string) => boolean, manifests?: (p: string) => ManifestSides | null }} [opts] `manifests`
- *   answers both sides of a guarded manifest's diff (`manifestReader`); it is asked for those paths alone
+ * @param {{ exists?: (p: string) => boolean, manifests?: (p: string) => ManifestSides | null, seams?: (p: string) => SeamSide | null }} [opts]
+ *   `manifests` answers both sides of a guarded manifest's diff (`manifestReader`), and `seams` a guarded seam's diff
+ *   (`seamReader`); each is asked for its own paths alone
  * @returns {Plan}
  */
 export function planFor(files, opts = {}) {
   const paths = files.map((file) => {
     const p = normalizePath(file);
     const manifest = opts.manifests !== undefined && GUARDED.includes(p) ? opts.manifests(p) : null;
-    return classifyPath(file, manifest === null ? {} : { manifest });
+    const seam = opts.seams !== undefined && SEAM_PATHS.has(p) ? opts.seams(p) : null;
+    return classifyPath(file, { ...(manifest === null ? {} : { manifest }), ...(seam === null ? {} : { seam }) });
   });
   /** @type {Set<string>} */
   const proofs = new Set();
@@ -654,6 +668,32 @@ export function manifestReader(root, base, git = defaultGit(root)) {
 }
 
 /**
+ * A guarded seam's diff against `base` — the working tree, which is what the plan covers — read with the arguments its
+ * reviewed patch was written with, and the reviewed changes' lines, read once. A diff git cannot give is null.
+ * @param {string} root
+ * @param {string} base the merge-base the paths were collected against
+ * @param {(args: string[]) => string} [run] git, its output untrimmed
+ * @returns {(path: string) => SeamSide | null}
+ */
+export function seamReader(root, base, run = (args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })) {
+  const reviewed = readReviewedLines((path) => {
+    const file = join(root, path);
+    return existsSync(file) ? readFileSync(file, 'utf8') : null;
+  });
+  return (path) => {
+    if (!SEAM_PATHS.has(path)) return null;
+    /** @type {string | null} */
+    let diff = null;
+    try {
+      diff = run([...SEAM_DIFF_ARGS, base, '--', path]);
+    } catch {
+      diff = null;
+    }
+    return { diff, reviewed };
+  };
+}
+
+/**
  * True when this module is the process entry. `resolve` so a relative
  * `process.argv[1]` matches `import.meta.url` on Windows.
  * @param {string | undefined} argv1
@@ -683,6 +723,8 @@ if (isMainModule(process.argv[1])) {
     let citations;
     /** @type {((p: string) => ManifestSides | null) | undefined} */
     let manifests;
+    /** @type {((p: string) => SeamSide | null) | undefined} */
+    let seams;
     if (parsed.files !== null) {
       files = parsed.files;
       against = undefined;
@@ -692,9 +734,10 @@ if (isMainModule(process.argv[1])) {
       files = collected.files;
       against = collected.base;
       manifests = manifestReader(root, collected.base);
+      seams = seamReader(root, collected.base);
       citations = await readCitations(root, collected.compare, { drift: parsed.drift });
     }
-    const plan = planFor(files, { exists: (p) => existsSync(join(root, p)), ...(manifests === undefined ? {} : { manifests }) });
+    const plan = planFor(files, { exists: (p) => existsSync(join(root, p)), ...(manifests === undefined ? {} : { manifests }), ...(seams === undefined ? {} : { seams }) });
     if (parsed.json) {
       process.stdout.write(`${JSON.stringify({ base: against, ...plan, citations }, null, 2)}\n`);
     } else {

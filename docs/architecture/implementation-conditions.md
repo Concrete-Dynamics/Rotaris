@@ -68,6 +68,12 @@ alone, and its Linux half is the acceptance criteria of
 | AC-3 | IC-3 item 3, Linux | ADR-0056's load proof constructible on Linux, D10's counterfactual refused |
 | AC-4 | IC-3 item 4, Linux | the instance claim: a second launch on one account is handed to the first |
 
+*2026-12-16 ([`PD-STARTUP-013`](../product/directives/pd-startup-013.md#pd-startup-013) revision 2; ADR-0066's note of
+that date):* on Ubuntu 24.04 x86_64 AC-1, AC-2 and AC-4, with the renderer-sandbox reading on every launch, are read on
+the **installed Debian package** — the exact package built, installed by the package manager, started from its entry by
+an ordinary user — and are owed, unmeasured. For the AppImage they failed there (CI run `49795783363`) and it is
+deferred on that target. The table above keeps the criteria as IC-3 handed them over.
+
 Publishing a Linux artifact is not decided by this: `PD-STARTUP-001` still publishes `windows-x64` alone.
 
 ### Not entries, kept beside them

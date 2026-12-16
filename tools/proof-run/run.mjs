@@ -86,25 +86,28 @@ export function requirementRule(requirement) {
   if (requirement === 'code-intelligence bundle') return { kind: 'install' };
   if (requirement === 'a Rust toolchain (`cargo`)') return { kind: 'host' };
   if (requirement.startsWith('a packaged build for `--packaged`')) return { kind: 'flag' };
-  if (requirement.startsWith('a built AppImage ')) return { kind: 'artifact' };
+  if (requirement.startsWith('an installed Debian package ')) return { kind: 'artifact' };
   if (requirement === 'a registered endpoint with a stored key') return { kind: 'never' };
   return { kind: 'unknown' };
 }
 
-/** Whether `pnpm package` has left a Linux AppImage where linux-acceptance-proof looks for one. */
-function appImageBuilt() {
+/**
+ * Whether `pnpm package` has left a Debian package where linux-acceptance-proof looks for one. Whether it is installed is
+ * the proof's own reading, and its refusal says so: an unattended run installs nothing.
+ */
+function debBuilt() {
   const dir = join(repo, 'apps', 'desktop', 'release');
-  return existsSync(dir) && readdirSync(dir).some((f) => /^Rotaris-.*-linux-x86_64\.AppImage$/.test(f));
+  return existsSync(dir) && readdirSync(dir).some((f) => /^Rotaris-.*-linux-x86_64\.deb$/.test(f));
 }
 
 /**
  * What these proofs need on this host before an unattended run, and which of them it cannot run at all. An unsupported
  * proof is never skipped: the caller refuses the run and names it.
  * @param {readonly string[]} ids
- * @param {{ platform?: string, registry?: ReadonlyArray<{ id: string, platforms: readonly string[], requires: readonly string[] }>, appImage?: boolean }} [options]
+ * @param {{ platform?: string, registry?: ReadonlyArray<{ id: string, platforms: readonly string[], requires: readonly string[] }>, packageBuilt?: boolean }} [options]
  * @returns {{ prerequisites: string[], unsupported: Array<{ id: string, reason: string }> }}
  */
-export function hostSupport(ids, { platform = process.platform, registry = PROOFS, appImage = appImageBuilt() } = {}) {
+export function hostSupport(ids, { platform = process.platform, registry = PROOFS, packageBuilt = debBuilt() } = {}) {
   /** @type {Set<string>} */
   const prerequisites = new Set();
   /** @type {Array<{ id: string, reason: string }>} */
@@ -117,7 +120,7 @@ export function hostSupport(ids, { platform = process.platform, registry = PROOF
     for (const requirement of record.requires) {
       const { kind } = requirementRule(requirement);
       if (kind === 'install') prerequisites.add(requirement);
-      else if (kind === 'artifact' && !appImage) unsupported.push({ id, reason: `needs ${requirement}; an unattended run builds no package` });
+      else if (kind === 'artifact' && !packageBuilt) unsupported.push({ id, reason: `needs ${requirement}; an unattended run builds no package` });
       else if (kind === 'never') unsupported.push({ id, reason: `needs ${requirement}` });
       else if (kind === 'unknown') unsupported.push({ id, reason: `no rule reads "${requirement}"; the runner does not guess what it needs` });
     }

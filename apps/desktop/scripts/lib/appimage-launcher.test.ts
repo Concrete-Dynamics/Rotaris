@@ -380,30 +380,37 @@ describe('where the check stands', () => {
     await expect(hooks.checkLauncher('/x.AppImage', () => accepted)).resolves.toBe(accepted);
     await expect(hooks.checkLauncher('/x.AppImage', () => ({ ok: false, problems: ['AppRun is not the approved launcher'], sha256: 'b'.repeat(64) }))).rejects.toThrow(/^launcher: x\.AppImage .*not the approved launcher/);
   });
-  it('proof: the check reads the resolved image (named or discovered) and exits before the scratch profile and before any launch', () => {
+  it('proof: each subject is read as data and refused before the scratch profile and before any launch', () => {
     const text = readFileSync(join(SCRIPTS, 'linux-acceptance-proof.mjs'), 'utf8');
-    const resolved = text.search(/^const appImage = resolve\(arg\('appimage'\)/m);
-    const call = text.search(/^const launcher = verifyAppImageLauncher\(appImage\);$/m);
-    expect(resolved).toBeGreaterThan(0);
-    expect(call).toBeGreaterThan(resolved);
-    const refusal = text.slice(call).split('\n').slice(1, 5);
-    expect(refusal[0]).toBe('if (!launcher.ok) {');
-    expect(refusal[2]).toBe('  process.exit(1);');
-    const first = text.search(/^rmSync\(scratch/m);
-    expect(text.search(/spawnBounded\(appImage/)).toBeGreaterThan(first);
-    expect(first).toBeGreaterThan(call);
-    expect(text.slice(0, call)).not.toMatch(/spawnBounded\(|rmSync\(|mkdirSync\(|writeFileSync\(/);
+    const scratch = text.search(/^rmSync\(scratch/m);
+    expect(scratch).toBeGreaterThan(0);
+    expect(text.slice(scratch + 1).search(/rmSync\(scratch/)).toBe(-1);
+    // The AppImage named by --appimage: its launcher verdict, then the refusal, both before the scratch profile.
+    const call = text.search(/^ {2}const launcher = verifyAppImageLauncher\(appImage\);$/m);
+    expect(call).toBeGreaterThan(text.search(/^ {2}const appImage = resolve\(appImageArg\);$/m));
+    expect(text.slice(call).split('\n')[1]).toMatch(/^ {2}if \(!launcher\.ok\) refuse\(/);
+    // The installed package: its evidence and the AppImage beside it read, any problem refused, before the scratch profile.
+    const installed = text.search(/^ {2}const installed = installedPackageEvidence\(/m);
+    const beside = text.search(/^ {2}const image = images\.length === 1 \? verifyAppImageLauncher\(/m);
+    const refused = text.search(/^ {2}if \(problems\.length > 0\) refuse\(/m);
+    for (const at of [call, installed, beside, refused]) expect(at).toBeGreaterThan(0);
+    expect(refused).toBeGreaterThan(Math.max(installed, beside));
+    expect(scratch).toBeGreaterThan(Math.max(call, refused));
+    // PD-STARTUP-013 revision 2: on Ubuntu 24.04 x86_64 an AppImage is refused before it is read, before any launch.
+    const deferred = text.search(/^ {2}if \(ubuntu2404x64\(host\)\) refuse\(\{ subject: 'AppImage', appImage, deferred: true \}, `the AppImage is deferred on Ubuntu 24\.04 x86_64/m);
+    expect(deferred).toBeGreaterThan(text.search(/^ {2}const appImage = resolve\(appImageArg\);$/m));
+    expect(deferred).toBeLessThan(call);
+    expect(text.slice(text.search(/^ {2}const appImage = resolve\(appImageArg\);$/m), deferred)).not.toMatch(/existsSync|readFileSync|verifyAppImageLauncher|statSync/);
+    expect(text).toMatch(/^ {2}const onTarget = ubuntu2404x64\(host\);$/m);
+    // A refusal exits before anything is started, and nothing launches before the scratch profile.
+    expect(text).toMatch(/^const refuse = \(body, why\) => \{\n {2}report\(\{ \.\.\.body, refused: why \}\);\n.*\n {2}process\.exit\(1\);\n\};$/m);
+    expect(text.slice(0, scratch)).not.toMatch(/spawnBounded\(|await launch\(|rmSync\(/);
     expect(text).toMatch(/process\.exit\(unchanged && Object\.values\(criteria\)\.every/);
   });
-  it('proof: the renderer sandbox is read for the first launch\'s own pid while it is up, before the second launch, and is a criterion', () => {
+  it('proof: every launch is read for its sandbox as the invoking user, the first handed over, and both readings are criteria', () => {
     const text = readFileSync(join(SCRIPTS, 'linux-acceptance-proof.mjs'), 'utf8');
-    const spawned = text.search(/^const first = spawnBounded\(appImage, args, \{ .*onSpawn: .*firstPid = child\.pid/m);
-    const read = text.search(/^const rendererSandbox = rendererSandboxEvidence\(readProcEntries\(\), firstPid\);$/m);
-    const second = text.search(/^const second = await spawnBounded\(/m);
-    expect(spawned).toBeGreaterThan(0);
-    expect(read).toBeGreaterThan(spawned);
-    expect(second).toBeGreaterThan(read);
-    expect(text.slice(spawned, read)).not.toMatch(/await first/);
-    expect(text).toMatch(/^ {2}'renderer-sandbox': rendererSandbox,$/m);
+    expect(text).toMatch(/^ {2}launches\.push\(await launch\(\{ command: measured\.command, args: .*, uid, handOver: n === 1 \}\)\);$/m);
+    expect(text).toMatch(/^const criteria = \{ 'AC-1': measured\.ac1\(launches\), \.\.\.criteriaOf\(launches\) \};$/m);
+    expect(text).not.toMatch(/--no-sandbox|disable-setuid-sandbox/);
   });
 });

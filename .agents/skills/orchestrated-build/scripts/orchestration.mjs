@@ -136,7 +136,7 @@ export async function loadPrEvidence(file, run) {
 
 /**
  * Only the renderer confirms integration, and only what the receipt and GitHub both show: a merged PR of this repository
- * at the verified head, its `prChecks` green; when the receipt owes the dispatched proof (an AppImage's acceptance), a
+ * at the verified head, its `prChecks` green; when the receipt owes the dispatched proof (the installed package's acceptance), a
  * green manual dispatch at that head, whose report stays the owner's to judge; and a linear rebase of the reviewed
  * commits on fetched main — GitHub's rebase rewrites their ids, so the sequence of trees (base included) is compared, which
  * no squash or merge commit of a multi-commit branch matches. A receipt without `owedProofs` confirms nothing.
@@ -833,7 +833,7 @@ export async function selfTest({ quiet = false } = {}) {
     // A receipt that never said what the PR owed confirms nothing; a missing evidence reader confirms nothing that owes it.
     for (const owed of ['absent', null, ['not a proof id']]) await assert.rejects(confirm(rebased, { owed }), /names no owed proofs/)
     await assert.rejects(confirm(rebased, { loadDispatch: () => loadPrEvidence(path.join(tmp, 'missing.mjs'), () => '') }), /prEvidence module .* is missing/)
-    // The AppImage's acceptance, owed, needs a green dispatch at the verified head; its report stays the owner's.
+    // The installed package's acceptance, owed, needs a green dispatch at the verified head; its report stays the owner's.
     await assert.rejects(confirm(rebased, { owed: ['linux-acceptance-proof'], loadDispatch: async () => ({ proof: 'linux-acceptance-proof', step: 's', evidence: () => ({ problems: ['no manual dispatch of ci.yml'], run: null }) }) }), /linux-acceptance-proof is owed and no green manual dispatch at [0-9a-f]{40} shows it \(no manual dispatch of ci\.yml\); a person dispatches it and judges its report/)
     const accepted = await confirm(rebased, { owed: ['git-proof', 'linux-acceptance-proof'] })
     assert.deepEqual([accepted.status, accepted.dispatch.url, dispatched.at(-1)], ['merged', 'https://dispatch/1', { branch: 'st-b1', head: H }], 'a green dispatch at the verified head is read for the owed AppImage acceptance')

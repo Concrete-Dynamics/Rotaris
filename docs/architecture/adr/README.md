@@ -44,7 +44,7 @@ is where a reader looks first ([the note](../../defects/the-architecture-readmes
 | [0063](0063-portable-skills.md) | Portable skills: a discovery library in `config`, a catalog the run host owns, skills as context units | accepted, first execution recorded | — |
 | [0064](0064-the-project-initialization-registry.md) | Project initialization: a task registry in `config`, one marker writer in main, the work delegated | accepted, first execution recorded | 6 |
 | [0065](0065-the-retrospective-pass.md) | The retrospective: a second analysis pass, user-started, workspace-wide | accepted, awaiting its first execution | 13 |
-| [0066](0066-the-linux-artifact-is-built-on-a-developer-host.md) | The Linux artifact is built on a developer host, and accepted against stated criteria | accepted (the owner, 2026-10-26), awaiting its first execution | — |
+| [0066](0066-the-linux-artifact-is-built-on-a-developer-host.md) | The Linux artifact is built on a developer host, and accepted against stated criteria | accepted (the owner, 2026-10-26); first executed 2026-11-17; amended 2026-12-16 (the owner): on Ubuntu 24.04 the criteria read the installed Debian package (unmeasured), the AppImage deferred there | — |
 | [0067](0067-the-loopback-mcp-server-for-external-agents.md) | The product opens one loopback MCP surface, off by default, that starts and watches runs and nothing else | accepted, 2026-11-10 (its amendment round landed); awaiting its first execution | — |
 | [0068](0068-workflow-scripts-run-in-a-quickjs-isolate-in-the-run-host.md) | An agent's workflow script runs in a QuickJS isolate inside the run host, and acts only through its agent's own port | accepted, 2026-11-24, with its first execution | — |
 

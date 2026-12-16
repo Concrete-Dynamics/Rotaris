@@ -19,6 +19,7 @@ export declare function cutProblems(
 ): string[];
 export declare function dispatchedRun(body: unknown, name: string, since: number): Run | null;
 export declare function publishedFlag(meta: { prerelease: boolean }, releases: unknown): boolean;
+export declare function draftAssetProblems(version: string, assets: unknown): string[];
 export declare function newestRun(body: unknown, name: string): Run | null;
 export declare function runOwnerCommand(
   argv: string[],

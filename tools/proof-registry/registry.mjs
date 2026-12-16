@@ -374,12 +374,12 @@ export const PROOFS = [
   {
     id: 'linux-acceptance-proof',
     area: 'Configuration and startup',
-    summary: 'the Linux AppImage held to ADR-0066\'s acceptance criteria on the host it runs on: launched unextracted beside a reading of whether the host has or ever had libfuse.so.2 (AC-1), first paint inside five seconds (AC-2), a second launch handed to the first (AC-4), and the first launch\'s renderers sandboxed as /proc shows them (a seccomp filter beyond the browser\'s, no_new_privs, a deeper PID namespace, no disabling switch; evidence, not a guarantee), after the image\'s launcher was read as data',
+    summary: 'the Linux artifact held to ADR-0066\'s acceptance criteria on the host it runs on — since PD-STARTUP-013 revision 2 the installed Debian package: the exact package the build made, installed by the package manager and verified against it, its entry started by an ordinary user over five independent launches (AC-1), first paint inside five seconds (AC-2), a second launch handed to the first (AC-4), and every launch\'s renderers sandboxed as /proc shows them with nothing running as root (a seccomp filter beyond the browser\'s, no_new_privs, a deeper PID namespace, no disabling switch; evidence, not a guarantee); the AppImage beside it read as data only, deferred on Ubuntu 24.04 and measured by `--appimage` elsewhere',
     neighbours: ['updater-proof', 'portable-proof'],
-    requires: ['a built AppImage under `apps/desktop/release/` (`pnpm package` on Linux), or `--appimage=<path>`'],
+    requires: ['an installed Debian package `pnpm package` built on Linux, its `.deb` beside the build\'s `load-proof.json` under `apps/desktop/release/` (or `--deb=<path>`), installed by the package manager in an isolated machine first'],
     platforms: Object.freeze(['linux']),
-    platformNotes: ['only a host that never had the legacy FUSE library discharges AC-1; on any other the launch is reported and AC-1 is said not to be discharged', 'AC-3 (the load proof and D10\'s counterfactuals) is `pnpm package`\'s own'],
-    flags: ['--appimage=<path>', '--out=<report.json>'],
+    platformNotes: ['it installs nothing and refuses to run as root: CI\'s dispatched `package (linux-x86_64, development)` job installs the package on its hosted Ubuntu 24.04 runner first, never a developer\'s host', 'only Ubuntu 24.04 x86_64 discharges AC-1 for the installed package; with `--appimage`, only a host that never had the legacy FUSE library discharges it', 'AC-3 (the load proof and D10\'s counterfactuals) is `pnpm package`\'s own'],
+    flags: ['--deb=<path>', '--deb-sha256=<hex>', '--appimage=<path>', '--out=<report.json>'],
   },
   {
     id: 'portable-proof',

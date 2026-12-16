@@ -68,7 +68,7 @@ branch to protected main. Reverify changed inputs before integration. Use rebase
 Before the owner integrates, `pnpm worktree:land --pr <n>` reads the PR read-only (gh GET, the test merge into no
 ref): same repository, open, this branch at the verified head, HEAD holding the current base so the test merge's tree
 is HEAD's, the CI run's `gate (pnpm check)` and `proofs (affected suites, linux-x86_64)` jobs green, and, where the
-plan names `linux-acceptance-proof`, a green manual dispatch whose AppImage report a person reads. A stale or
+plan names `linux-acceptance-proof`, a green manual dispatch whose installed-package report a person reads. A stale or
 conflicting PR is verified again on a fresh branch with a new PR; a published branch is never rewritten.
 `render --runs` uses `gh` to confirm the merged PR's branch, base and verified SHA and its `prChecks` green; where the
 receipt's `owedProofs` hold `linux-acceptance-proof`, a green dispatch at that head (`tools/worktree/pr.mjs`), whose

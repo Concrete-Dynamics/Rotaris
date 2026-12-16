@@ -50,7 +50,9 @@
 # reads it back; the published v0.1.0rc1 still reads prerelease=false, which only a publication act changes.
 #
 # Published platforms: windows-x64 (the `build` job) and, since PD-STARTUP-013 (2026-11-17), linux-x86_64 (the
-# `build-linux` job), whose acceptance ADR-0066 records. The separate macos-arm64 probe compiles source only, never
+# `build-linux` job), whose acceptance ADR-0066 records. Since PD-STARTUP-013 revision 2 (2026-12-16, RQ-20261216-K5ETNZ)
+# linux-x86_64 publishes its Debian package alone, measured installed: the AppImage is still built and its launcher read
+# by the build hook, and it is deferred on Ubuntu 24.04, so it never reaches the release directory. The separate macos-arm64 probe compiles source only, never
 # packages or uploads release assets: PD-STARTUP-001 stands for that key, and IC-3 and IC-8 remain owed for it.
 # Both published platforms must build for a release to be signed and drafted; REQ-STARTUP-030's "publish whatever
 # survived" is not built (docs/defects/a-release-is-not-drafted-when-one-published-platform-fails-to-build.md).
@@ -323,9 +325,28 @@ jobs:
       - name: pnpm package
         run: xvfb-run -a pnpm package
 
-      # ADR-0066's criteria on the artifact that is about to be published; the report rides with the evidence.
-      - name: The AppImage's acceptance criteria (ADR-0066)
-        run: xvfb-run -a node apps/desktop/scripts/linux-acceptance-proof.mjs --out=apps/desktop/release/linux-acceptance.json
+      # ADR-0066's criteria on the artifact that is about to be published (PD-STARTUP-013 revision 2): exactly the package
+      # this job built, its digest checked, installed by the package manager on this hosted runner alone and measured by
+      # its installed entry as the runner's ordinary user; the AppImage beside it read as data only. As in ci.yml's
+      # package-linux job: nothing here writes host policy, disables the sandbox or runs the application as root.
+      - name: The Debian package under test
+        id: deb
+        run: node apps/desktop/scripts/lib/installed-package.mjs identify apps/desktop/release
+
+      - name: Install the Debian package under test (this runner only)
+        env:
+          DEB: ${{ steps.deb.outputs.deb }}
+          DEB_SHA256: ${{ steps.deb.outputs.sha256 }}
+        run: |
+          echo "$DEB_SHA256  $DEB" | sha256sum -c -
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$DEB"
+
+      - name: The installed Debian package's acceptance criteria (ADR-0066)
+        env:
+          DEB: ${{ steps.deb.outputs.deb }}
+          DEB_SHA256: ${{ steps.deb.outputs.sha256 }}
+        run: xvfb-run -a node apps/desktop/scripts/linux-acceptance-proof.mjs --deb="$DEB" --deb-sha256="$DEB_SHA256" --out=apps/desktop/release/linux-acceptance.json
 
       # PD-STARTUP-012: the platform's SBOM, into the release directory, as the Windows job writes its own.
       - name: The SBOM (CycloneDX, production dependencies)
@@ -333,11 +354,13 @@ jobs:
           PLATFORM: linux-x86_64
         run: pnpm sbom:write "$TAG" release-assets "$PLATFORM"
 
+      # The Debian package alone: the AppImage is deferred on Ubuntu 24.04 (PD-STARTUP-013 revision 2), and the pipeline
+      # refuses it as foreign if it ever reaches this directory (tools/release-pipeline/assets.mjs, PUBLISHED_KINDS).
       - name: The release directory
         run: |
           version="${TAG#v}"
           mkdir -p release-assets
-          cp "apps/desktop/release/Rotaris-$version-linux-x86_64.AppImage" "apps/desktop/release/Rotaris-$version-linux-x86_64.deb" release-assets/
+          cp "apps/desktop/release/Rotaris-$version-linux-x86_64.deb" release-assets/
 
       - name: Upload the release directory
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

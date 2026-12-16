@@ -21,12 +21,14 @@ export const SKIPPABLE_JOBS = ['package (windows-x64, development)', 'package (l
 const ACTIONS_APP = 'github-actions';
 /**
  * The one proof a pull request's run plans and never runs (`tools/proof-run/ci.mjs`'s `SEPARATE`): it measures the
- * AppImage, and a pull request builds no package. Its evidence is a manual dispatch of the workflow on the branch: the
- * job below, and in it the step below, green.
+ * installed Debian package (PD-STARTUP-013 revision 2), and a pull request builds and installs no package. Its evidence
+ * is a manual dispatch of the workflow on the branch: the job below, and in it the step below, green. The step's name
+ * changed on 2026-12-16 from "The AppImage's acceptance criteria (ADR-0066)", so a dispatch that measured the AppImage
+ * (run 49795783363 among them) is never read as this evidence.
  */
 export const DISPATCH_PROOF = 'linux-acceptance-proof';
 export const ACCEPTANCE_JOB = 'package (linux-x86_64, development)';
-export const ACCEPTANCE_STEP = "The AppImage's acceptance criteria (ADR-0066)";
+export const ACCEPTANCE_STEP = "The installed Debian package's acceptance criteria (ADR-0066)";
 
 /** The check run an Actions job reports as: its `check_run_url`'s id, which GitHub makes the job's own id. @param {any} job */
 const checkIdOf = (job) => {

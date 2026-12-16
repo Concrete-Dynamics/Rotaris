@@ -140,9 +140,10 @@ export function formatIdentity({ ok, reasons, facts }) {
 }
 
 /**
- * The one proof the pull request's job plans and never runs (2026-12-15): linux-acceptance-proof measures the AppImage
- * `pnpm package` builds, and a pull request builds no package. ci.yml's `package (linux-x86_64, development)` job runs
- * it, in its step "The AppImage's acceptance criteria (ADR-0066)", on a dispatch; the evidence a pull request owes is that
+ * The one proof the pull request's job plans and never runs (2026-12-15): linux-acceptance-proof measures the Debian
+ * package `pnpm package` builds, installed (PD-STARTUP-013 revision 2, since 2026-12-16; the AppImage until then), and a
+ * pull request builds and installs no package. ci.yml's `package (linux-x86_64, development)` job runs it, in its step
+ * "The installed Debian package's acceptance criteria (ADR-0066)", on a dispatch; the evidence a pull request owes is that
  * job dispatched on its branch at head H whose tree is T, read by `pnpm worktree:land --pr <n>` before the merge. No other
  * proof is set apart: every other one the plan names runs here, or the job fails and names it.
  */
@@ -165,10 +166,10 @@ function runPlanner(base) {
 /**
  * The proofs a pull request's job runs: planned against the event's base on a clean tree, read strictly, held to this
  * host; a `SEPARATE` proof the plan names is set apart, named with the head and tree its dispatched evidence must match.
- * @param {{ event: string, payload: any, git: (args: string[]) => string, planner?: (base: string) => Planned, platform?: string, appImage?: boolean }} input
+ * @param {{ event: string, payload: any, git: (args: string[]) => string, planner?: (base: string) => Planned, platform?: string, packageBuilt?: boolean }} input
  * @returns {CiPlan}
  */
-export function ciPlan({ event, payload, git, planner = runPlanner, platform = process.platform, appImage }) {
+export function ciPlan({ event, payload, git, planner = runPlanner, platform = process.platform, packageBuilt }) {
   /** @type {string[]} */
   const reasons = [];
   /** @type {string[]} */
@@ -206,7 +207,7 @@ export function ciPlan({ event, payload, git, planner = runPlanner, platform = p
   manual = read.manual;
   separate = read.ids.filter((id) => SEPARATE.includes(id));
   const here = read.ids.filter((id) => !SEPARATE.includes(id));
-  const support = hostSupport(here, { platform, ...(appImage === undefined ? {} : { appImage }) });
+  const support = hostSupport(here, { platform, ...(packageBuilt === undefined ? {} : { packageBuilt }) });
   for (const u of support.unsupported) reasons.push(`${u.id}: ${u.reason}`);
   if (separate.length > 0) {
     try {
@@ -243,9 +244,9 @@ export function formatPlanSummary(plan) {
   if (plan.ok && plan.separate.length > 0) {
     const pr = plan.number === null ? '<number>' : String(plan.number);
     lines.push('', '### NOT checked here — required before the merge', '',
-      ...plan.separate.map((id) => `- \`${id}\`: it measures the AppImage \`pnpm package\` builds, and a pull request builds no package.`),
+      ...plan.separate.map((id) => `- \`${id}\`: it measures the Debian package \`pnpm package\` builds, installed, and a pull request builds and installs no package.`),
       '',
-      `Before the merge, dispatch this workflow (CI, \`workflow_dispatch\`) on this pull request's branch at head H \`${plan.head}\`, whose tree must be T \`${plan.tree}\` — this test merge's tree. Its job \`package (linux-x86_64, development)\` runs the proof in the step "The AppImage's acceptance criteria (ADR-0066)". Then \`pnpm worktree:land --pr ${pr}\` reads that run. Without it green, or on another head or tree, the merge waits: this job's green does not stand for it.`);
+      `Before the merge, dispatch this workflow (CI, \`workflow_dispatch\`) on this pull request's branch at head H \`${plan.head}\`, whose tree must be T \`${plan.tree}\` — this test merge's tree. Its job \`package (linux-x86_64, development)\` runs the proof in the step "The installed Debian package's acceptance criteria (ADR-0066)". Then \`pnpm worktree:land --pr ${pr}\` reads that run. Without it green, or on another head or tree, the merge waits: this job's green does not stand for it.`);
   }
   return lines.join('\n');
 }

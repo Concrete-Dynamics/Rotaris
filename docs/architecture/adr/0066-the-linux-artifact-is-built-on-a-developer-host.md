@@ -1,6 +1,8 @@
 # ADR-0066 — The Linux artifact is built on a developer host, and accepted against stated criteria
 
-- **Status:** accepted (the owner, 2026-10-26); first executed 2026-11-17 — the note above "Consequences"
+- **Status:** accepted (the owner, 2026-10-26); first executed 2026-11-17 — the note above "Consequences"; amended
+  2026-12-16 (the owner): on Ubuntu 24.04 the criteria read the installed Debian package, and the AppImage is deferred
+  on that target — the last note at the foot
 - **Wiring note (2026-11-06):** implemented in source; no artifact built, still awaiting its first execution.
 - **Date:** 2026-10-26
 - **Origin:** [R-087](../../product/requests.md#r-087), the owner's ruling that no implementation condition may prevent a
@@ -12,7 +14,9 @@
 - **Depends on:** ADR-0054 (packaging, and its "Linux and macOS configuration prepared" section), ADR-0056 (the build
   toolchain and its load proof), ADR-0022 (OS-level confinement, which IC-8 binds).
 - **Requirements:** `REQ-STARTUP-024`, `REQ-STARTUP-025` (the AppImage and its build base); `REQ-STARTUP-155` (first
-  paint); `REQ-STARTUP-156` (release acceptance); `PD-STARTUP-001` governing what a release publishes.
+  paint); `REQ-STARTUP-156` (release acceptance); `PD-STARTUP-001` governing what a release publishes. Since
+  2026-12-16 [`PD-STARTUP-013`](../../product/directives/pd-startup-013.md#pd-startup-013) revision 2 narrows
+  `REQ-STARTUP-024` on Ubuntu 24.04 to the installed Debian package.
 
 ## Context
 
@@ -175,10 +179,49 @@ The triggers below remain unchanged.*
 - *2026-12-15:* AC-1 fails for an image whose launcher never disables the sandbox, because Chromium finds no usable
   sandbox on the unmodified baseline and refuses to start: `REQ-STARTUP-024`'s baseline and ADR-0002's sandboxed
   renderer cannot both hold there, and which gives way is the owner's decision. Until it is made, neither the
-  launcher nor the acceptance host is relaxed.
+  launcher nor the acceptance host is relaxed. *Met on 2026-12-16 in CI (the last note below), and decided: the
+  AppImage gives way on that target, the sandbox stays.*
+- *2026-12-16:* the installed Debian package fails a criterion on the hosted runner: a red to read, never a reason to
+  change the host's policy, the launcher or the sandbox; whether that runner stands for the baseline is the owner's.
+- *2026-12-16:* the owner lifts the AppImage's deferral: AC-1 to AC-4 are owed again for the AppImage, on the target
+  named then.
 
 *2026-12-16 — [Ubuntu VM diagnostic, edb344d54](../spikes/linux-appimage-acceptance.md).*
 AC-1, AC-2 and AC-4 failed for the AppImage there; no renderer survived to measure. A separate
 installed-package run exposed a process-title parsing defect in the renderer check, corrected
 without changing the required kernel evidence. The Debian result cannot discharge the AppImage
 criteria. The owner decision above remains open; no stock-desktop acceptance is claimed.
+
+*2026-12-16, later — the AppImage failed on CI's Ubuntu 24.04 runner, and the owner decided
+([RQ-20261216-K5ETNZ](../../product/request-records/rq-20261216-k5etnz.md); `PD-STARTUP-013` revision 2).* The
+failure, kept as read: CI run `49795783363`, a dispatch at `2507e001d`, job `package (linux-x86_64, development)` on
+the hosted Ubuntu 24.04.5 image (kernel 7.0.0-1018-aws), a runner whose FUSE reading discharges AC-1. `pnpm package`
+passed, and the build hook read the approved launcher in `Rotaris-0.1.0rc14-linux-x86_64.AppImage` (sha256
+`86451d5abd09f6ae70f91a69bb435ce294b0f56d3af2c9956af3134ecb74e05a`). `linux-acceptance-proof` then read **AC-1 not
+held** (the image did not start), **AC-2 not held** (no first paint on any of five launches), **AC-4 not held** (no
+first instance to hand over to) and **renderer-sandbox not held** (no process of the launch alive to read). Every
+launch ended in Chromium's own refusal: "The SUID sandbox helper binary was found, but is not configured correctly.
+Rather than run without sandboxing I'm aborting now." The release restricts unprivileged user namespaces, and the
+helper inside the image's mount cannot be root-owned and set-uid. That is the 2026-12-15 trigger under "Revisit if",
+met; nothing was relaxed to change it.
+
+The owner kept the sandbox. On Ubuntu 24.04 x86_64 the supported route is the Debian package installed by the package
+manager, and the **AppImage is deferred on that target**: built, its launcher still read as data by the build hook at
+every build, and never accepted, offered, published or described as supported there. For that target, while the
+deferral stands:
+
+| Criterion | The installed Debian package (since 2026-12-16) | The AppImage |
+| --- | --- | --- |
+| AC-1 | the exact package the build produced (the declared version's name, newer than that build's start, its sha256 read before the install and again after the launches), installed by the package manager on Ubuntu 24.04 x86_64; its installed files match the package's own `md5sums`; its desktop entry's Exec is an absolute executable under `/opt/Rotaris`, root-owned, not writable by the user and not set-uid; started from that entry by an ordinary user, never root, with no sandbox-disabling switch | **failed** (run `49795783363`); deferred |
+| AC-2 | five independent launches of that entry, each on a profile of its own, read as before (the median decides, the strict reading is reported); a launch without first paint leaves no median and fails | failed; deferred |
+| AC-3 | unchanged: `pnpm package`'s own; D10's counterfactuals stay owed on a Linux build host | unchanged |
+| AC-4 | a second launch of the entry on the first launch's profile, handed to the first | failed; deferred |
+| renderer-sandbox | read from `/proc` on **every** one of the five launches while it is up: the reading of 2026-12-15, and beside it no process of the tree running as root and the browser holding no effective capability; a launch with nothing to read fails | failed; deferred |
+
+The package is installed where a package manager may write: CI's dispatched `package (linux-x86_64, development)` job, a
+hosted machine discarded after the job, and never a developer's host; the proof itself never installs. AC-1's caveat
+holds for the package as it held for the image: the hosted runner is Ubuntu 24.04 and not an unmodified installation,
+so a green there is evidence on the baseline's release, not on a stock desktop. **None of the installed-package
+criteria has been measured**: the first dispatch that runs them is their first execution. The readings of 2026-11-17
+and the failure above stay as read for their artifacts. Publication follows `PD-STARTUP-013` revision 2: the Debian
+package once these criteria hold, no AppImage while it is deferred.

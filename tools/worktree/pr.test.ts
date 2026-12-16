@@ -335,7 +335,7 @@ describe('dispatchEvidence', () => {
   it('reads the newest ci.yml dispatch on the branch at H: run green, the acceptance job once and green, its step green', () => {
     expect(DISPATCH_PROOF).toBe('linux-acceptance-proof');
     expect(ACCEPTANCE_JOB).toBe('package (linux-x86_64, development)');
-    expect(ACCEPTANCE_STEP).toBe("The AppImage's acceptance criteria (ADR-0066)");
+    expect(ACCEPTANCE_STEP).toBe("The installed Debian package's acceptance criteria (ADR-0066)");
     const { read, paths } = reader({ ...runsAnswer(dispatchRun()), ...dispatchJobs() });
     const got = dispatchEvidence(read, { repo: REPO, branch: 'feat/x', head: H });
     expect(got).toEqual({ problems: [], run: { id: 201, html_url: `https://github.com/${REPO}/actions/runs/201` }, skippedProofs: [2012] });
@@ -381,6 +381,10 @@ describe('dispatchEvidence', () => {
     ).toContain(`${ACCEPTANCE_JOB} appears 2 times`);
     expect(evidence({ ...run, ...dispatchJobs(201, [dispatchJob(1, ACCEPTANCE_JOB, 'skipped', ok)]) }).problems.join('\n')).toContain('is completed, skipped');
     expect(evidence({ ...run, ...dispatchJobs(201, [dispatchJob(1, ACCEPTANCE_JOB, 'success', [step('Build the AppImage')])]) }).problems.join('\n')).toContain(
+      `has no step "${ACCEPTANCE_STEP}"`,
+    );
+    // A dispatch from before 2026-12-16 measured the AppImage under the old step name; green or red, it is not this evidence.
+    expect(evidence({ ...run, ...dispatchJobs(201, [dispatchJob(1, ACCEPTANCE_JOB, 'success', [step("The AppImage's acceptance criteria (ADR-0066)")])]) }).problems.join('\n')).toContain(
       `has no step "${ACCEPTANCE_STEP}"`,
     );
     expect(evidence({ ...run, ...dispatchJobs(201, [dispatchJob(1, ACCEPTANCE_JOB, 'success', [step(ACCEPTANCE_STEP, 'failure')])]) }).problems.join('\n')).toContain(

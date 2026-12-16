@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * The renderer sandbox as Linux's `/proc` shows it, for linux-acceptance-proof (RQ-20261215-F05A3Q). Read once while the
- * first instance is up, from the processes that launch started: the spawned process and every descendant of it by
- * parent pid. Nothing here writes to a process, signals one or reads its memory; `/proc/<pid>/{stat,status,cmdline}`
+ * The renderer sandbox as Linux's `/proc` shows it, for linux-acceptance-proof (RQ-20261215-F05A3Q). Read while a
+ * launch is up, from the processes that launch started: the spawned process and every descendant of it by parent pid;
+ * since 2026-12-16 (RQ-20261216-K5ETNZ) once on each of the installed package's five launches. Nothing here writes to a process, signals one or reads its memory; `/proc/<pid>/{stat,status,cmdline}`
  * and, where the kernel lets this user read it, `/proc/<pid>/ns/pid`.
  *
  * What it requires of the launched tree:
@@ -12,7 +12,10 @@
  *     filters than the browser carries (`Seccomp_filters`, so a filter a container put on everything does not count),
  *     `NoNewPrivs: 1`, and a PID namespace below the browser's (`NSpid` one or more levels deeper; where both `ns/pid`
  *     links can be read they must differ too);
- *   - no process of the tree carrying a switch Chromium defines to disable a sandbox (`disablingSwitches`).
+ *   - no process of the tree carrying a switch Chromium defines to disable a sandbox (`disablingSwitches`);
+ *   - where the caller names the invoking user's uid (the installed package's launches): no process of the tree running
+ *     as root by any of its four uids, and the browser running as that user with no effective capability — the
+ *     application is never a privileged one, whatever the installation did for its sandbox helper.
  *
  * A field that cannot be read is a failure, never a pass. And a pass is EVIDENCE, not a guarantee: it says what the
  * kernel reported for the renderers present at that moment — the seccomp, no_new_privs and PID-namespace layers of
@@ -23,10 +26,10 @@ import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { EXECUTABLE, disablingSwitches } from './appimage-launcher.mjs';
 
-export const LIMITS = 'evidence read once from /proc while the first instance was up: the renderers present then carried a seccomp filter beyond the browser\'s, no_new_privs and a PID namespace below the browser\'s. It is not a guarantee: it says nothing of renderers started later, of what the filter permits, of the other namespaces, of the GPU or utility processes\' sandboxes, or of the sandbox\'s correctness.';
+export const LIMITS = 'evidence read once from /proc while the launch was up: the renderers present then carried a seccomp filter beyond the browser\'s, no_new_privs and a PID namespace below the browser\'s. It is not a guarantee: it says nothing of renderers started later, of what the filter permits, of the other namespaces, of the GPU or utility processes\' sandboxes, or of the sandbox\'s correctness.';
 
 /**
- * @typedef {{ seccomp: number | null, seccompFilters: number | null, noNewPrivs: number | null, nspid: number[] | null }} Status
+ * @typedef {{ seccomp: number | null, seccompFilters: number | null, noNewPrivs: number | null, nspid: number[] | null, uids: number[] | null, capEff: string | null }} Status
  * @typedef {{ pid: number, ppid: number, argv: string[] | null, status: Status | null, pidNs: string | null }} ProcEntry
  */
 
@@ -40,7 +43,7 @@ export function parseStat(text) {
   return { pid, ppid };
 }
 
-/** The four fields of `/proc/<pid>/status` this reading uses; an absent or malformed one is `null`. @param {string} text @returns {Status} */
+/** The fields of `/proc/<pid>/status` this reading uses; an absent or malformed one is `null`. @param {string} text @returns {Status} */
 export function parseStatus(text) {
   /** @type {Record<string, string>} */
   const fields = {};
@@ -50,11 +53,16 @@ export function parseStatus(text) {
   }
   const int = (/** @type {string} */ key) => (fields[key] !== undefined && /^\d+$/.test(fields[key]) ? Number(fields[key]) : null);
   const nspid = fields['NSpid'];
+  const uid = fields['Uid'];
+  const capEff = fields['CapEff'];
   return {
     seccomp: int('Seccomp'),
     seccompFilters: int('Seccomp_filters'),
     noNewPrivs: int('NoNewPrivs'),
     nspid: nspid !== undefined && /^\d+(?:\s+\d+)*$/.test(nspid) ? nspid.split(/\s+/).map(Number) : null,
+    // Real, effective, saved and filesystem uid, as the kernel writes them.
+    uids: uid !== undefined && /^\d+\s+\d+\s+\d+\s+\d+$/.test(uid) ? uid.split(/\s+/).map(Number) : null,
+    capEff: capEff !== undefined && /^[0-9a-f]+$/i.test(capEff) ? capEff.toLowerCase() : null,
   };
 }
 
@@ -156,11 +164,13 @@ const summary = (/** @type {ProcEntry} */ e) => ({ pid: e.pid, type: e.argv === 
 
 /**
  * The renderer-sandbox evidence of the tree a launch started at `root`. A process whose stat could not be read leaves
- * the tree's extent unknown and fails it, whatever the rest shows.
+ * the tree's extent unknown and fails it, whatever the rest shows. With `uid`, the tree is also held to run unprivileged
+ * as that user (the header).
  * @param {{ entries: readonly ProcEntry[], unreadable?: readonly { pid: number | null, reason: string }[] }} reading
  * @param {number | null} root the spawned process's pid, or null when it was never known
+ * @param {{ uid?: number }} [options]
  */
-export function rendererSandboxEvidence({ entries, unreadable = [] }, root) {
+export function rendererSandboxEvidence({ entries, unreadable = [] }, root, { uid } = {}) {
   /** @type {string[]} */
   const problems = unreadable.map((u) => `${u.pid === null ? '/proc' : `process ${u.pid}`}: ${u.reason}; whether it belongs to the launch is unknown`);
   const tree = root === null ? [] : launchedTree(entries, root);
@@ -175,6 +185,13 @@ export function rendererSandboxEvidence({ entries, unreadable = [] }, root) {
     const found = disablingSwitches(e.argv);
     if (found.length > 0) problems.push(`process ${e.pid} (${typeOf(e.argv) ?? 'no --type'}) carries ${found.join(' ')}`);
   }
+  if (uid !== undefined) {
+    for (const e of tree) {
+      const uids = e.status?.uids ?? null;
+      if (uids === null) problems.push(`process ${e.pid}'s Uid cannot be read`);
+      else if (uids.includes(0)) problems.push(`process ${e.pid} (${e.argv === null ? 'unknown' : typeOf(e.argv) ?? 'no --type'}) runs as root (Uid ${uids.join(' ')})`);
+    }
+  }
 
   const browsers = tree.filter((e) => e.argv !== null && typeOf(e.argv) === null && basename(e.argv[0] ?? '') === EXECUTABLE);
   const renderers = tree.filter((e) => e.argv !== null && typeOf(e.argv) === 'renderer');
@@ -185,6 +202,11 @@ export function rendererSandboxEvidence({ entries, unreadable = [] }, root) {
   }
   const b = browser.status;
   if (b === null || b.seccompFilters === null || b.nspid === null) problems.push(`the browser ${browser.pid}'s Seccomp_filters or NSpid cannot be read`);
+  if (uid !== undefined) {
+    if (b !== null && b.uids !== null && b.uids.some((u) => u !== uid)) problems.push(`the browser ${browser.pid} runs as Uid ${b.uids.join(' ')}, not the invoking user's ${uid}`);
+    if (b === null || b.capEff === null) problems.push(`the browser ${browser.pid}'s CapEff cannot be read`);
+    else if (!/^0+$/.test(b.capEff)) problems.push(`the browser ${browser.pid} holds effective capabilities (CapEff ${b.capEff})`);
+  }
   if (renderers.length === 0) problems.push('the launch holds no renderer process');
 
   for (const r of renderers) {

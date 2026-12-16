@@ -102,6 +102,12 @@ That outcome SHALL be reported, and it is the one preparation outcome that is: o
 
 **REQ-STARTUP-024** — The Linux artifact SHALL be an AppImage that runs without being extracted first on an unmodified Ubuntu 24.04 installation — the oldest system-library baseline the artifact is required to support. It SHALL carry a desktop entry with `Type=Application`, `Name=Rotaris`, `Terminal=false`, categories `Development;IDE;`, an application icon, and an Exec line that accepts an optional directory the desktop environment supplies when the user opens a folder with the application — a file-manager "open with" or drag-onto-icon gesture. A directory the operating system hands the application this way is the explicitly opened workspace of REQ-STARTUP-041 (a). This registration is the only path by which anything outside the application selects a workspace; it is a graphical gesture, and the application defines no argument vocabulary a user could type.
 
+> **Narrowed by [`PD-STARTUP-013`](../../product/directives/pd-startup-013.md#pd-startup-013), 2026-12-16 (its revision 2).** On
+> Ubuntu 24.04 x86_64 the supported artifact is the Debian package, installed by the package manager and started from
+> the entry it installs; the AppImage is deferred on that target, so the first sentence above does not govern there
+> while the deferral stands. The desktop-entry clauses govern the package's entry. The text above states the
+> behavioural target and is kept for that reason.
+
 **REQ-STARTUP-025** — The AppImage SHALL be built against the oldest supported base OS, so that changing the build environment can never quietly narrow the set of distributions on which the published artifact runs.
 
 ### Platform scope

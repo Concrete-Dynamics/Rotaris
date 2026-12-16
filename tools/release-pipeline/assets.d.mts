@@ -17,6 +17,8 @@ export interface ReleaseSbom {
 
 /** `PD-STARTUP-001`: `windows-x64` alone until the directive is withdrawn. */
 export declare const PUBLISHED_PLATFORMS: readonly PlatformKey[];
+/** The kinds a release publishes per key; `linux-x86_64` its Debian package alone (PD-STARTUP-013 revision 2). */
+export declare const PUBLISHED_KINDS: Readonly<Record<PlatformKey, readonly ArtifactKind[]>>;
 export declare function expectedAssets(version: string, platforms?: readonly string[]): ReleaseAsset[];
 export declare function expectedSboms(version: string, platforms?: readonly string[]): ReleaseSbom[];
 export declare function sha256File(path: string): string;

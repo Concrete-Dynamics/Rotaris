@@ -47,7 +47,7 @@ export function render() {
     '[`AGENTS.md`](../../AGENTS.md): run the whole suite a part touches, not the one script named after it — a change',
     'that moves a shared seam breaks a neighbour\'s proof — and treat a red as a defect of the product until the',
     'harness is shown to be wrong. The pull request’s Linux proofs job runs the affected suites on the test merge',
-    'against its base. When the plan names `linux-acceptance-proof`, a separate manual dispatch tests the AppImage.',
+    'against its base. When the plan names `linux-acceptance-proof`, a separate manual dispatch tests the installed Debian package.',
     'Local runs are for diagnosis, not merge evidence.',
     '',
     '`pnpm <id>` runs an entry; the flags column is what a runner may pass it, `--skip-build` reusing the current',

@@ -90,6 +90,8 @@ Behaviors owned outside the product SHALL NOT be release gates and SHALL NOT be 
 > unchanged.
 
 > **Narrowed by [`PD-STARTUP-013`](../../product/directives/pd-startup-013.md#pd-startup-013), 2026-11-17.** The gate exercises `linux-x86_64` as well, once ADR-0066's AC-1 to AC-4 are recorded as held.
+> *2026-12-16, the directive's revision 2:* for `linux-x86_64` the gate exercises the installed Debian package, once
+> ADR-0066 records its criteria for the installed package as held; no AppImage while it is deferred on Ubuntu 24.04.
 
 > **Narrowed by [`PD-STARTUP-015`](../../product/directives/pd-startup-015.md#pd-startup-015), 2026-12-09.** A release the
 > owner asks for runs to publication once every member decided inside the pipeline has passed; the gate machine's launch

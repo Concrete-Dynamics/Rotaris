@@ -237,7 +237,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-STARTUP-010](directives/pd-startup-010.md) | the preparation warning outlasts the no-provider notice |
 | [PD-STARTUP-011](directives/pd-startup-011.md) | a run directory carries the application log, and a window whose default base cannot be created writes under the per-user data directory |
 | [PD-STARTUP-012](directives/pd-startup-012.md) | a release publishes its SBOM beside its artifacts, signed with them |
-| [PD-STARTUP-013](directives/pd-startup-013.md) | a release publishes for Linux x86_64 beside Windows: an AppImage and a Debian package |
+| [PD-STARTUP-013](directives/pd-startup-013.md) | a release publishes for Linux x86_64 beside Windows: the Debian package, with the AppImage deferred on Ubuntu 24.04 (revision 2) |
 | [PD-STARTUP-014](directives/pd-startup-014.md) | a packaged build that cannot update itself says a newer release exists and links to it |
 | [PD-STARTUP-015](directives/pd-startup-015.md) | a release is dispatched on `main` and runs to publication without a hand on it |
 

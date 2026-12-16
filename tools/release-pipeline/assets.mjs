@@ -34,11 +34,19 @@ import {
  */
 export const PUBLISHED_PLATFORMS = Object.freeze(['windows-x64', 'linux-x86_64']);
 
+/**
+ * The kinds a release publishes per platform key: the authority's (`KINDS_BY_PLATFORM`), except that since
+ * PD-STARTUP-013 revision 2 (2026-12-16, RQ-20261216-K5ETNZ) `linux-x86_64` publishes its Debian package alone. The
+ * AppImage is still built and its launcher read, and it is deferred on Ubuntu 24.04: no release carries one until a
+ * directive lifts the deferral, so an AppImage in a release directory is foreign and refused like any other file.
+ */
+export const PUBLISHED_KINDS = Object.freeze({ ...KINDS_BY_PLATFORM, 'linux-x86_64': Object.freeze(['deb']) });
+
 /** Every artifact a release of `version` publishes for `platforms`, named by the authority, in matrix order. */
 /** @param {string} version @param {readonly string[]} [platforms] @returns {import('./assets.d.mts').ReleaseAsset[]} */
 export function expectedAssets(version, platforms = PUBLISHED_PLATFORMS) {
   return platforms.flatMap((platform) => {
-    const kinds = KINDS_BY_PLATFORM[/** @type {keyof typeof KINDS_BY_PLATFORM} */ (platform)];
+    const kinds = PUBLISHED_KINDS[/** @type {keyof typeof PUBLISHED_KINDS} */ (platform)];
     if (!kinds) throw new Error(`"${platform}" is not a platform key of REQ-STARTUP-030`);
     return kinds.map((kind) => ({ platform: /** @type {import('@rotaris/release-naming').PlatformKey} */ (platform), kind, name: artifactName(version, kind) }));
   });
@@ -135,7 +143,7 @@ export function verifyReleaseDirectory(dir, version, platforms = PUBLISHED_PLATF
   const { assets, missing, sboms, missingSboms, foreign } = readReleaseDirectory(dir, version, platforms);
   for (const a of missing) {
     const why = a.kind === 'portable' ? ' (the portable is assembled around the launcher stub of first-release-plan.md §4.5)' : '';
-    problems.push(`REQ-STARTUP-031: ${a.name} is missing; ${a.platform} publishes ${KINDS_BY_PLATFORM[/** @type {keyof typeof KINDS_BY_PLATFORM} */ (a.platform)].join(' and ')}${why}`);
+    problems.push(`REQ-STARTUP-031: ${a.name} is missing; ${a.platform} publishes ${PUBLISHED_KINDS[/** @type {keyof typeof PUBLISHED_KINDS} */ (a.platform)].join(' and ')}${why}`);
   }
   problems.push(...missingSbomProblems(missingSboms));
   problems.push(...foreignProblems(foreign, version));

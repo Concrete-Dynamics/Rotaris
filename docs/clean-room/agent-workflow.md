@@ -99,16 +99,18 @@ candidate; it neither publishes nor integrates it.
      plan or a proof this runner cannot run unattended fails the job and names it; it stays red until the plan itself
      resolves the path (the planner's map names the suites it needs, or records it as needing none). A written
      reason belongs in the pull request but never turns a check green.
-   - **`linux-acceptance-proof`** is planned there and not run: it measures the AppImage, which a pull request never
-     builds. A person dispatches `.github/workflows/ci.yml` on the branch at H, which must contain B and have tree T;
-     its `package (linux-x86_64, development)` job runs "The AppImage's acceptance criteria (ADR-0066)".
+   - **`linux-acceptance-proof`** is planned there and not run: it measures the installed Debian package (PD-STARTUP-013
+     revision 2), which a pull request never builds or installs. A person dispatches `.github/workflows/ci.yml` on the
+     branch at H, which must contain B and have tree T; its `package (linux-x86_64, development)` job installs exactly
+     the package it built and runs "The installed Debian package's acceptance criteria (ADR-0066)". A dispatch from
+     before 2026-12-16, whose step measured the AppImage, is not that evidence.
 6. **`pnpm worktree:land --pr <n>`** reads GitHub without changing the pull request: open, not a draft, mergeable,
    from this repository and branch against `main`, at the verified local head H. H must contain B. Test merge M
    must have parents B and H in that order and the same tree T as H. The tool checks the plan strictly at H,
    requires this pull request's CI run with both checks once and green (only the two development package jobs may
    be skipped) and, when the plan names `linux-acceptance-proof`, that dispatch green. Missing, unknown, pending,
    neutral or red evidence blocks. A person compares B, H, M and T with "The commit under test" and reads any
-   AppImage report. Check again right before integration. A changed head or base needs fresh verification and
+   installed-package report (`linux-acceptance.json`). Check again right before integration. A changed head or base needs fresh verification and
    checks; if rebasing published commits would be necessary, use a fresh branch and a new pull request.
 7. **Manual, paid and platform-specific checks** stay explicit: a metered live run, `slice-proof`, a suite only one
    platform or host can run, the owner's hardware checks, a release acceptance. Each is a named item in the pull

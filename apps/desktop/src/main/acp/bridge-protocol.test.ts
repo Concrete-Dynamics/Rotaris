@@ -76,13 +76,17 @@ describe('BridgeProtocol — initialize and errors', () => {
     expect((h.reply(0)!['result'] as Json)['protocolVersion']).toBe(1);
   });
 
-  it('refuses an older version with invalid params naming the supported one', async () => {
+  it('answers an older client with version 1 as well, and leaves the decision to it (v1: the agent MUST answer its latest)', async () => {
     const h = harness();
     await initialized(h, { protocolVersion: 0 });
-    const e = h.reply(0)!['error'] as Json;
-    expect(e['code']).toBe(ACP_ERROR.invalidParams);
-    expect(e['message']).toContain('protocol version 1');
-    expect(e['data']).toEqual({ supported: [1], requested: 0 });
+    expect(h.reply(0)!['error']).toBeUndefined();
+    expect((h.reply(0)!['result'] as Json)['protocolVersion']).toBe(1);
+  });
+
+  it('refuses a protocol version that is not a version at all as invalid params', async () => {
+    const h = harness();
+    await initialized(h, { protocolVersion: '1.0' });
+    expect((h.reply(0)!['error'] as Json)['code']).toBe(ACP_ERROR.invalidParams);
     expect(h.hellos).toEqual([]);
   });
 

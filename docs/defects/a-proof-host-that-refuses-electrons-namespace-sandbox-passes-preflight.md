@@ -12,8 +12,9 @@ configured correctly … chrome-sandbox is owned by root and has mode 4755.` (ex
 `pnpm preflight` reports the machine green all the same (node, git, Electron present, the build, `.proof/`, the display),
 so a proof is launched and fails with that line in its log, read as a red of the product. The harness's `hostSwitches`
 adds `--no-sandbox` only for root. CI is unaffected: its proof job runs on `ubuntu-22.04`, whose namespace sandbox works
-(`.github/workflows/ci.yml`). `acp-proof` takes `--no-chromium-sandbox` for such a host and says so in its results;
-no other proof does.
+(`.github/workflows/ci.yml`). `acp-proof`'s first runs on this host disabled Chromium's sandbox to get past it (a
+`--no-chromium-sandbox` flag and `ELECTRON_DISABLE_SANDBOX=1`); they are diagnostics only, and the flag was removed the
+same day: no proof disables the sandbox beyond the harness's rule for root.
 
 ## Specs
 
@@ -25,4 +26,4 @@ own sandbox on Ubuntu 24.04, which is other work (pull request #202).
 
 - `apps/desktop/scripts/preflight.mjs` — the machine check that does not test the sandbox.
 - `apps/desktop/scripts/lib/harness.mjs` — `hostSwitches`, which adds `--no-sandbox` for root only.
-- `apps/desktop/scripts/acp-proof.mjs` — the one proof that takes `--no-chromium-sandbox`.
+- `apps/desktop/scripts/acp-proof.mjs` — its first runs here, diagnostics with the sandbox disabled.

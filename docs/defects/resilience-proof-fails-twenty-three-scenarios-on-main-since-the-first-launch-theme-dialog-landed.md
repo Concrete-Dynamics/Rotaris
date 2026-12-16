@@ -18,3 +18,10 @@ shown wrong.
 
 - `apps/desktop/scripts/resilience-proof.mjs` — the suite, and the composer-focus wait its driven scenarios begin with.
 - `apps/desktop/src/renderer/` — whatever a launch shows before the composer since `cbd3526d`.
+
+## Since 2026-12-16
+
+The dialog this note guesses at no longer exists: `PD-WORKSPACE-010` revision 3
+([RQ-20261216-82W3NY](../product/request-records/rq-20261216-82w3ny.md)) moved the theme choice into the first-launch
+setup, which a proof launch holds off, and removed the dialog. `resilience-proof` was not run against that change, so the
+guess is neither confirmed nor refuted; its next run is the test of it, and a green one repairs this note.

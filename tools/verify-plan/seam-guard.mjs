@@ -8,6 +8,10 @@
 // the reason: another base (main moved the seam), another content (a line more, fewer, altered, moved, reordered, a
 // newline at the end), another mode, a side missing or unreadable, an id abbreviated or of another form.
 //
+// A reviewed DELETION is recorded the way Git itself writes a deleted side (`git diff --raw`): mode 000000 and the null
+// object id. It matches only a file that is absent — never one that is present with any content, and never one that could
+// not be read (`seamReader` tells the two apart).
+//
 // What a recorded change cleared can be read again with `git diff <before> <after>` on its blob ids. It clears nothing
 // once it is on main, and nothing after its seams move: a seam changed again is recorded again, and reviewed again.
 // Pure over the identities it is given.
@@ -18,7 +22,8 @@ import { AREAS } from './map.mjs';
  * @typedef {{ readonly mode: string, readonly blob: string }} BlobId
  * @typedef {{ readonly areas: readonly string[], readonly before: BlobId, readonly after: BlobId }} ReviewedSeam
  * @typedef {{ readonly id: string, readonly note: string, readonly seams: Readonly<Record<string, ReviewedSeam>> }} ReviewedChange
- * @typedef {{ before: BlobId | null, after: BlobId | null }} SeamSides  null where that side holds no file or was unreadable
+ * @typedef {{ before: BlobId | null, after: BlobId | null }} SeamSides  null where that side was unreadable or no regular
+ *   file; an absent file is the deleted side (`DELETED`), not null
  * @typedef {{ reviewed: true, areas: readonly string[], note: string } | { reviewed: false, reason: string }} SeamReading
  */
 
@@ -29,6 +34,18 @@ const FULL_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** @param {string} mode @param {string} blob @returns {BlobId} */
 const id = (mode, blob) => Object.freeze({ mode, blob });
+
+/** The side a deletion leaves, as `git diff --raw` writes it: no mode and the null object id (SHA-1's length). */
+export const DELETED = id('000000', '0'.repeat(40));
+/** @param {BlobId | null} side */
+const isDeleted = (side) => side !== null && side.mode === DELETED.mode && /^(?:0{40}|0{64})$/.test(side.blob);
+
+/**
+ * Every suite that drives a main window. Until 2026-12-16 a fresh profile's first main window opened the theme dialog over
+ * the shell (`cbd3526d`), modal, taking the presses, keys and Enter those suites send; its removal changes what each of
+ * them meets (pull request #208's run 49888303683 found 28 of them red behind it, `resilience-proof` among them).
+ */
+const MAIN_WINDOW_AREAS = Object.freeze(['composer', 'configStartup', 'driver', 'git', 'library', 'mission', 'notice', 'overview', 'palette', 'requirements', 'run', 'terminal', 'themeLayout', 'tools', 'transcript']);
 
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
@@ -75,13 +92,31 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
         before: id('100644', '9cfff68b46aa5d78028511b79a06f17f7f9f2d4e'), after: id('100644', 'a283e3d9d93098bff68c863726776a9690d9280f') },
     }),
   },
+  {
+    id: 'PD-WORKSPACE-010-r3',
+    note: 'the first-launch theme moved into the setup and its dialog removed (PD-WORKSPACE-010 revision 3, RQ-20261216-82W3NY), cleared at base 747f0f824',
+    seams: Object.freeze({
+      // The root no longer mounts the theme dialog or reads `appearance/themeChosen` at boot, and hands the setup the
+      // registry, the running theme and the Settings page's own setter. The mount it drops stood over every fresh main
+      // window, so every suite that drives one; the setup itself is onboarding-proof's (Configuration and startup). Its
+      // base is PD-MCP-006's reviewed root above (the ACP card on main), so the diff is the theme change alone.
+      'apps/desktop/src/renderer/main.tsx': { areas: MAIN_WINDOW_AREAS,
+        before: id('100644', '5816c1a281b2b746e4f3017e839d75a8fa5a9a97'), after: id('100644', '6953fcdc03ac09850ba5c6b0226bc0eac11fc104') },
+      // The barrel's one removed line, the dialog's export; nothing else imported it but the root above.
+      'packages/ui/src/index.ts': { areas: MAIN_WINDOW_AREAS,
+        before: id('100644', 'fe046a3b92ed62160d696ee3289c24e4acd80e00'), after: id('100644', 'e24bc4421693beebe666e6514339d4d480b79db7') },
+      // The dialog itself, deleted.
+      'packages/ui/src/ThemeChoiceDialog.tsx': { areas: MAIN_WINDOW_AREAS,
+        before: id('100644', '9660dee2b288c4cc39d00e4a7d77b90a49fba482'), after: DELETED },
+    }),
+  },
 ]));
 
 /** The seams the recorded changes name: the only paths this guard reads. */
 export const SEAM_PATHS = Object.freeze(new Set(REVIEWED_CHANGES.flatMap((change) => Object.keys(change.seams))));
 
 /** A side's words for a reason. @param {BlobId | null} side */
-const shown = (side) => (side === null ? 'no file' : `${side.mode} ${side.blob}`);
+const shown = (side) => (side === null ? 'no file' : isDeleted(side) ? 'deleted' : `${side.mode} ${side.blob}`);
 
 /** Whether a side is a regular file named by a full id. @param {BlobId | null} side @returns {side is BlobId} */
 const wellFormed = (side) => side !== null && MODES.has(side.mode) && FULL_ID.test(side.blob);
@@ -98,15 +133,18 @@ export function reviewSeam(path, sides, changes = REVIEWED_CHANGES) {
   if (recorded.length === 0) return { reviewed: false, reason: `${path} is not a seam any reviewed change names` };
   if (sides === null) return { reviewed: false, reason: `${path} could not be read on either side` };
   if (sides.before === null) return { reviewed: false, reason: `the base holds no ${path}, or it could not be read` };
-  if (sides.after === null) return { reviewed: false, reason: `${path} is deleted, or could not be read` };
-  for (const side of [sides.before, sides.after]) {
-    if (!wellFormed(side)) return { reviewed: false, reason: `${path} reads as ${shown(side)}: not a regular file named by a full id` };
-  }
+  if (sides.after === null) return { reviewed: false, reason: `${path} could not be read, or is no regular file` };
+  if (!wellFormed(sides.before)) return { reviewed: false, reason: `${path} reads as ${shown(sides.before)} at the base: not a regular file named by a full id` };
+  if (!isDeleted(sides.after) && !wellFormed(sides.after)) return { reviewed: false, reason: `${path} reads as ${shown(sides.after)}: not a regular file named by a full id` };
   /** @type {string[]} */
   const misses = [];
   for (const { change, seam } of recorded) {
+    if (!wellFormed(seam.before) || (!isDeleted(seam.after) && !wellFormed(seam.after))) {
+      misses.push(`${change.id} records ${path} by no full id of a regular file`);
+      continue;
+    }
     const before = seam.before.mode === sides.before.mode && seam.before.blob === sides.before.blob;
-    const after = seam.after.mode === sides.after.mode && seam.after.blob === sides.after.blob;
+    const after = isDeleted(seam.after) ? isDeleted(sides.after) : seam.after.mode === sides.after.mode && seam.after.blob === sides.after.blob;
     if (before && after) {
       const unknown = seam.areas.filter((area) => !(area in AREAS));
       if (unknown.length > 0) return { reviewed: false, reason: `${change.id} names areas the planner does not have: ${unknown.join(', ')}` };

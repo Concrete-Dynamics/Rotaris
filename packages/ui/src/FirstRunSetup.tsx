@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { PERMISSION_PRESETS, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderChoice, type ProviderSignInPrompt, type ProviderSignInResult } from '@rotaris/contracts';
+import { PERMISSION_PRESETS, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderChoice, type ProviderSignInPrompt, type ProviderSignInResult, type Theme, type ThemeName } from '@rotaris/contracts';
 import { SignInPromptView, signInKindOf, useSignInPrompt } from './sign-in-prompt.js';
 import { Button as DesignButton, Input as DesignInput, SearchableSelect, SegmentedControl, SendPill, StatusDot, TextArea as DesignTextArea } from './design-system/index.js';
 import { NO_PROJECT_HINT, NO_PROJECT_LABEL } from './workspace-label.js';
@@ -16,7 +16,8 @@ import './first-run.css';
  *
  * It owns no fact. The step is derived from `view` (`stepFor`), every act is a callback the window's root sends, and
  * the setup adds no second path to anything: the project is REQ-WORKSPACE-009's chooser, the provider REQ-WORKSPACE-135's
- * sign-in, the slots and the mode the configuration's own writes, the prompt the composer's `session.start`.
+ * sign-in, the slots and the mode the configuration's own writes, the prompt the composer's `session.start`, the theme
+ * (clause 7, revision 3) the window's own theme setter that Settings › Appearance uses.
  */
 
 export const FIRST_RUN_STEPS = ['project', 'model', 'prompt'] as const;
@@ -47,6 +48,42 @@ export const STARTER_PROMPTS = [
   'Run the tests, then find and fix one failure.',
   'Review the most recent commit and list anything that looks wrong.',
 ] as const;
+
+/**
+ * PD-WORKSPACE-010 clause 7: the theme an arrow key moves the project step's theme group to, as a radio group moves —
+ * forward with Down or Right, back with Up or Left, round at either end; Home and End go to the first and the last. Null
+ * for any other key, or with no theme registered.
+ */
+export function themeAfterKey(themes: readonly Theme[], current: ThemeName, key: string): ThemeName | null {
+  if (themes.length === 0) return null;
+  const at = Math.max(0, themes.findIndex((t) => t.name === current));
+  const to = key === 'ArrowDown' || key === 'ArrowRight' ? (at + 1) % themes.length
+    : key === 'ArrowUp' || key === 'ArrowLeft' ? (at + themes.length - 1) % themes.length
+      : key === 'Home' ? 0 : key === 'End' ? themes.length - 1 : null;
+  return to === null ? null : themes[to]?.name ?? null;
+}
+
+/**
+ * The row an arrow key moves from: the one that holds focus, which is where the person is, rather than the running theme,
+ * which follows a choice only once main has applied it — so a second press before the first is applied still moves on.
+ * The running theme where focus is on no registered row.
+ */
+export function themeKeyOrigin(themes: readonly Theme[], focused: string | undefined, active: ThemeName): ThemeName {
+  return themes.find((t) => t.name === focused)?.name ?? active;
+}
+
+/**
+ * One explicit choice, applied and stored by the window's theme setter: the reason it failed, or null. A rejected promise
+ * is a failure like a refusal, so the step says so rather than leaving it unhandled.
+ */
+export async function applyThemeChoice(onTheme: (name: ThemeName) => Promise<Result>, name: ThemeName): Promise<string | null> {
+  try {
+    const r = await onTheme(name);
+    return r.ok ? null : r.reason;
+  } catch (e) {
+    return e instanceof Error && e.message !== '' ? e.message : 'The theme could not be applied.';
+  }
+}
 
 /** The step the facts stand at: the first one the setup still owes. */
 export function stepFor(view: OnboardingView): FirstRunStep {
@@ -122,13 +159,19 @@ export interface FirstRunSetupProps {
   readonly onSubmit: (text: string) => Promise<Result>;
   /** The setup has left the screen: the root unmounts it and tells main how it ended. */
   readonly onFinish: (outcome: OnboardingOutcome) => void;
+  /** Clause 7: every registered theme, in registry order (REQ-SHELL-128, REQ-SHELL-133). */
+  readonly themes: readonly Theme[];
+  /** The theme the window is wearing: the stored choice, or the default where none is stored. */
+  readonly activeTheme: ThemeName;
+  /** Applies a theme to every window and stores it (REQ-SHELL-130, REQ-SHELL-131): Settings › Appearance's own setter. */
+  readonly onTheme: (name: ThemeName) => Promise<Result>;
 }
 
 const FIRST_RUN_LAYOUT: UiLayoutContract = { id: 'first-run', relations: [{ kind: 'viewport-scroll', axis: 'x', expected: false }, { kind: 'viewport-scroll', axis: 'y', expected: false }] };
 const FIRST_RUN_ASK_LAYOUT: UiLayoutContract = { id: 'first-run.ask', relations: [{ kind: 'containment', target: 'first-run' }] };
 const FIRST_RUN_STAGE_LAYOUT: UiLayoutContract = { id: 'first-run.stage', relations: [{ kind: 'containment', target: 'first-run' }] };
 
-export function FirstRunSetup({ version, home, view, config, windowControls, onChooseProject, onSignIn, onAuthenticate, onSignInPrompt, onCancelSignIn, onOpenLink, onAssignSlot, onSetMode, onSubmit, onFinish }: FirstRunSetupProps) {
+export function FirstRunSetup({ version, home, view, config, windowControls, onChooseProject, onSignIn, onAuthenticate, onSignInPrompt, onCancelSignIn, onOpenLink, onAssignSlot, onSetMode, onSubmit, onFinish, themes, activeTheme, onTheme }: FirstRunSetupProps) {
   const [step, setStep] = useState<FirstRunStep>(() => stepFor(view));
   const [leaving, setLeaving] = useState<OnboardingOutcome | null>(null);
   // The proposal follows the project until the user picks a mode: taking no project keeps this window, so the view changes under it.
@@ -224,7 +267,8 @@ export function FirstRunSetup({ version, home, view, config, windowControls, onC
             })}
           </ol>
           <div className="first-run__pane" key={step} data-pane={step}>
-            {step === 'project' && <ProjectStep titleId={titleId} heading={heading} view={view} home={home} onChoose={onChooseProject} onContinue={() => setStep('model')} />}
+            {step === 'project' && <ProjectStep titleId={titleId} heading={heading} view={view} home={home} onChoose={onChooseProject} onContinue={() => setStep('model')}
+              theme={<ThemeChoice themes={themes} active={activeTheme} onTheme={onTheme} />} />}
             {step === 'model' && <ModelStep titleId={titleId} heading={heading} view={view} config={config} onSignIn={onSignIn} onAuthenticate={onAuthenticate} onSignInPrompt={onSignInPrompt} onCancelSignIn={onCancelSignIn} onOpenLink={onOpenLink} onAssignSlot={onAssignSlot} onBusy={setConnecting} onContinue={() => setStep('prompt')} onBack={() => setStep('project')} />}
             {step === 'prompt' && <PromptStep titleId={titleId} heading={heading} project={project} mode={mode} onMode={setMode} text={draft} onText={setDraft} leaving={leaving !== null} onBack={() => setStep('model')}
               onOpen={async () => {
@@ -295,7 +339,7 @@ function StepHead({ titleId, heading, title, children }: StepProps & { title: st
   </>);
 }
 
-function ProjectStep({ titleId, heading, view, home, onChoose, onContinue }: StepProps & { view: OnboardingView; home: string | undefined; onChoose: FirstRunSetupProps['onChooseProject']; onContinue: () => void }) {
+function ProjectStep({ titleId, heading, view, home, onChoose, onContinue, theme }: StepProps & { view: OnboardingView; home: string | undefined; onChoose: FirstRunSetupProps['onChooseProject']; onContinue: () => void; theme: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const choose = async (take: ProjectTake) => {
@@ -333,7 +377,58 @@ function ProjectStep({ titleId, heading, view, home, onChoose, onContinue }: Ste
     <p className="first-run__note">{chosen && general
       ? <>Without a project, agents work in a folder Rotaris keeps for itself. Nothing leaves your machine except the requests to the model you connect next.</>
       : <>Rotaris keeps its settings for this project in a <code className="mono">.rotaris</code> folder inside it. Nothing leaves your machine except the requests to the model you connect next.</>}</p>
+    {theme}
   </>);
+}
+
+/**
+ * PD-WORKSPACE-010 clause 7 (revision 3): the theme, chosen in the project step — the first screen of the setup — below
+ * the step's own act, which asks for no theme. One radio group of ruled rows, as the model step's providers are: the
+ * running theme is checked, and a press (a click, Enter or Space) or an arrow key is an explicit choice, applied to every
+ * window at once and stored — the checked row too, so a choice of the default over a stored name the registry no longer
+ * holds is written. Nothing is written without one, so a theme already stored stands. The group is entered by Tab at the
+ * checked row; the arrows move from the row that holds focus.
+ */
+function ThemeChoice({ themes, active, onTheme }: { themes: readonly Theme[]; active: ThemeName; onTheme: FirstRunSetupProps['onTheme'] }) {
+  const headId = useId();
+  const [error, setError] = useState<string | null>(null);
+  // Only the latest choice's outcome is shown: an earlier one that fails after a later one succeeded says nothing.
+  const latest = useRef(0);
+  const choose = async (name: ThemeName) => {
+    const mine = ++latest.current;
+    setError(null);
+    const reason = await applyThemeChoice(onTheme, name);
+    if (mine === latest.current) setError(reason);
+  };
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const from = themeKeyOrigin(themes, (e.target as HTMLElement).closest<HTMLElement>('[data-theme-option]')?.dataset.themeOption, active);
+    const next = themeAfterKey(themes, from, e.key);
+    if (next === null) return;
+    e.preventDefault();
+    e.currentTarget.querySelector<HTMLElement>(`[data-theme-option="${next}"]`)?.focus();
+    void choose(next);
+  };
+  return (
+    <section className="first-run__theme" aria-labelledby={headId}>
+      <h2 id={headId} className="first-run__theme-head">Theme</h2>
+      <p className="first-run__theme-note">The window changes as you choose. You can change it later in Settings › Appearance.</p>
+      <div className="first-run__choices" role="radiogroup" aria-labelledby={headId} onKeyDown={onKey}>
+        {themes.map((theme) => {
+          const checked = theme.name === active;
+          return (
+            <DesignButton key={theme.name} className="first-run__choice first-run__choice--theme" role="radio" aria-checked={checked} tabIndex={checked ? 0 : -1}
+              aria-label={theme.label} aria-description={`${theme.label} is a ${theme.dark ? 'dark' : 'light'} theme. ${theme.description}`}
+              data-theme-option={theme.name} onClick={() => { void choose(theme.name); }}>
+              <span className="first-run__radio" aria-hidden="true" />
+              <span className="first-run__choice-name">{theme.label}<span className="first-run__choice-mode mono">{theme.dark ? 'dark' : 'light'}</span></span>
+              <span className="first-run__choice-how">{theme.description}</span>
+            </DesignButton>
+          );
+        })}
+      </div>
+      {error && <p className="composer__error" role="alert">{error}</p>}
+    </section>
+  );
 }
 
 function ModelStep({ titleId, heading, view, config, onSignIn, onAuthenticate, onSignInPrompt, onCancelSignIn, onOpenLink, onAssignSlot, onBusy, onContinue, onBack }: StepProps & { view: OnboardingView; config: FirstRunConfig | null; onSignIn: FirstRunSetupProps['onSignIn']; onAuthenticate: FirstRunSetupProps['onAuthenticate']; onSignInPrompt: FirstRunSetupProps['onSignInPrompt']; onCancelSignIn: FirstRunSetupProps['onCancelSignIn']; onOpenLink: FirstRunSetupProps['onOpenLink']; onAssignSlot: FirstRunSetupProps['onAssignSlot']; onBusy: (busy: boolean) => void; onContinue: () => void; onBack: () => void }) {

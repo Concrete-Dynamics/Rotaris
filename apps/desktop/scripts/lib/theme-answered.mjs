@@ -10,6 +10,10 @@
  *
  * Seed a new scratch store once, including any scenario-specific keys. Reopening the profile never touches
  * its preferences. Onboarding measures the actual first launch and does not call this helper.
+ *
+ * Since 2026-12-16 the dialog is gone: the theme is chosen in the first-launch setup (PD-WORKSPACE-010 clause 7, revision
+ * 3), which every proof launch holds off, and `appearance/themeChosen` is neither read nor written. The seeded key is
+ * therefore inert; what still matters here is the one-time seeding of the scenario's own keys.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -46,6 +46,28 @@ vi.mock('./configuration.js', async (importOriginal) => ({
 }));
 
 /**
+ * PD-MCP-006 clause 8: the run host's hop of an ACP client's model and mode for the run a follow-up launches. Main admits
+ * them and the engine installs them (each pinned beside its unit); this is the hop between, where a dropped field would
+ * leave the run on the workspace's own mode and nothing else would notice.
+ */
+describe('session.prompt carries an ACP client\'s mode and model to the engine (PD-MCP-006 clause 8)', () => {
+  const hostFor = (seen: unknown[]) => ({
+    settleConfinement: async () => null,
+    continuationLeaseForSession: async () => null,
+    log: () => undefined,
+    sessions: { prompt: (...args: unknown[]) => { seen.push(args); return { ok: true, value: { index: 3 } }; } },
+  }) as unknown as RunHost;
+
+  it('passes the chosen mode and model through, and nothing when none was chosen', async () => {
+    const seen: unknown[] = [];
+    const host = hostFor(seen);
+    expect(await dispatch({ kind: 'session.prompt', sessionId: 'S1', prompt: 'more', permissionMode: 'restricted', entryModel: 'small' }, host)).toEqual({ kind: 'ack' });
+    expect(await dispatch({ kind: 'session.prompt', sessionId: 'S1', prompt: 'more' }, host)).toEqual({ kind: 'ack' });
+    expect(seen).toEqual([['S1', 'more', [], { permissionMode: 'restricted', entryModel: 'small' }], ['S1', 'more', [], {}]]);
+  });
+});
+
+/**
  * PD-ORCH-005 clause 6: the run host's hop of "continue without them". The renderer's command and main's forwarding are
  * pinned beside their own units; this is the hop between them and the engine, where a dropped flag would turn a decline
  * into a resume and nothing else would notice. `dispatch` only destructures its host before the switch, so a host that

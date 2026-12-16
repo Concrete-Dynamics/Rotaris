@@ -66,7 +66,6 @@ import { providersCommands } from './commands/providers.js';
 import { requirementsCommands } from './commands/requirements.js';
 import { sessionCommands, confinementRefusalNotice } from './commands/session.js';
 import { bindWorktree, startSessionRun, type SessionStartDeps } from './session-start.js';
-import { isDefiniteStartRefusal } from './start-refusal.js';
 import { createInboundProjectChat, inboundAskRouter } from './inbound-project-chat.js';
 import { createProjectChat } from './project-chat.js';
 import { createAgentWorkspaceSwitch, type AgentWorkspaceSwitch } from './agent-workspace-switch.js';
@@ -2392,9 +2391,9 @@ async function main(): Promise<void> {
    * (`acp-surface.ts`, `acp-sessions.ts`). A first prompt is a background start for the window holding the session's
    * workspace through the one start coordinator, as the project chat's is; every later act is the desktop's own request.
    */
-  const acpRunHost = (request: RunHostRequest): Promise<ProcessReply> => {
+  const acpRunHost = (request: RunHostRequest, late?: (reply: ProcessReply) => void): Promise<ProcessReply> => {
     const bound = request.kind === 'session.prompt' || request.kind === 'session.resume' ? INBOUND_START_BOUND_MS : 10_000;
-    return runHost.request(request, millis(bound)).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
+    return runHost.request(request, millis(bound), late).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
   };
   const acpSurface = createAcpSurface({
     log: (m, level) => log(m, level ?? 'info'),
@@ -2439,8 +2438,8 @@ async function main(): Promise<void> {
           ...(input.goal === null ? {} : { goal: input.goal }),
           ...(input.permissionMode === null ? {} : { permissionMode: input.permissionMode }),
           ...(input.entryModel === null ? {} : { entryModel: input.entryModel }),
-          // A refusal the run host sent after the bound is still a proof that no run exists: it frees the session's slot.
-          onLateOutcome: (reply) => { if (reply.kind === 'refused' && isDefiniteStartRefusal(reply.code)) input.lateRefusal(); },
+          // The run host's answer after the bound is still a proof, read by the coordinator (`acp-sessions.ts`).
+          onLateOutcome: input.late,
         });
       },
       runHost: acpRunHost,
@@ -2778,7 +2777,10 @@ async function main(): Promise<void> {
       // PD-MCP-006 / ADR-0069 point 3: first, every ACP connection is closed and the endpoint record deleted, so no bridge
       // finds an endpoint that is going and no client starts work the quit would cut off; the switch persists. The
       // endpoint's unbind is awaited at the end, beside everything else, so it never delays stopping the runs.
-      const acpQuitting = acpSurface.quit();
+      // A throw of its own (the record's removal) never stops the quit: the runs below must still be stopped.
+      let acpQuitting: Promise<void>;
+      try { acpQuitting = acpSurface.quit().catch((cause: unknown) => { log(`quit: the ACP surface did not close cleanly (${String(cause)})`, 'warn'); }); }
+      catch (cause) { log(`quit: the ACP surface did not close cleanly (${String(cause)})`, 'warn'); acpQuitting = Promise.resolve(); }
       // REQ-STARTUP-046 / REQ-SHELL-121: an update check, download or install still in flight is waited for at most
       // 5000 ms; past that the download is abandoned and its partial file discarded, and the close completes.
       await updater.quiesce(millis(5_000));

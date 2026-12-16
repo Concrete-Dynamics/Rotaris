@@ -5,6 +5,7 @@ import {
   AcpNewSessionParamsSchema, AcpPermissionResponseSchema, AcpPromptParamsSchema, AcpSetConfigOptionParamsSchema, AcpSetModeParamsSchema,
   isAbsoluteAcpPath, promptText,
 } from './acp.js';
+import { RunHostRequestSchema } from './process-protocol.js';
 
 /** PD-MCP-006 / ADR-0069 point 14: the ACP v1 subset the bridge reads, as the protocol states it (plan §1). */
 describe('the ACP v1 wire the bridge reads', () => {
@@ -79,5 +80,17 @@ describe('the ACP v1 wire the bridge reads', () => {
     expect(promptText([{ type: 'resource_link', uri: 'file:///w/a.ts', name: 'a.ts' }])).toEqual({ ok: true, text: 'Referenced: a.ts <file:///w/a.ts>' });
     expect(promptText([{ type: 'image', data: 'xx', mimeType: 'image/png' }])).toEqual({ ok: false, reason: 'content of type image is not accepted by this agent' });
     expect(promptText([])).toEqual({ ok: false, reason: 'the prompt is empty' });
+  });
+});
+
+/** PD-MCP-006 clause 8: the run host's requests carry a client's choices only as the presets and a model key. */
+describe('the run host\'s start and follow-up carry a chosen mode and model', () => {
+  it('admits a preset and a model key on both, and refuses a mode that is not a preset', () => {
+    for (const kind of ['session.start', 'session.prompt'] as const) {
+      const base = kind === 'session.start' ? { kind, workspaceId: 'ws-1', prompt: 'p' } : { kind, sessionId: 'S1', prompt: 'p' };
+      expect(RunHostRequestSchema.safeParse({ ...base, permissionMode: 'restricted', entryModel: 'small' }).success).toBe(true);
+      expect(RunHostRequestSchema.safeParse({ ...base, permissionMode: 'everything' }).success).toBe(false);
+      expect(RunHostRequestSchema.safeParse({ ...base, entryModel: '' }).success).toBe(false);
+    }
   });
 });

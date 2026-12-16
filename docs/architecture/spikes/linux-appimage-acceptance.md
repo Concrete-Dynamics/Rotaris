@@ -53,3 +53,25 @@ The second launch, made 7 s after the first on the same account and profile, exi
 ## What the first build found, beside the criteria
 
 Repaired in the change that carries this report: the packed executable was named `@rotarisdesktop`, after the package, and the fuse check refused the build; the icon tool does not read the Windows `.ico`; and the packed tree took world-writable modes from the Electron it was copied from. A Debian package is built beside the AppImage under [`PD-STARTUP-013`](../../product/directives/pd-startup-013.md#pd-startup-013); its payload, extracted without installing, showed its window 0.99 s after launch and classified itself not updatable. **Not done:** the package was installed nowhere, so its `postinst` and its `chrome-sandbox` mode were not executed.
+
+## 2026-12-16 — sandbox-preserving launcher (RQ-20261215-F05A3Q), rc14 at edb344d54
+
+The two formats built together on Linux were exercised in a disposable KVM guest (Ubuntu 24.04.5
+server cloud image, kernel 6.8.0-155-generic, Xvfb and desktop libraries added; **not** a stock
+desktop or a release gate). Launches ran as an ordinary user. The guest's default restriction on
+unprivileged user namespaces stayed on. The AppImage went first, before installing Rotaris.
+
+- **AppImage refused.** The static launcher check passed; FUSE 2 was absent from the loader and
+  package records. Chromium failed before first paint. The kernel reported an AppArmor transition
+  to `unprivileged_userns` and a denial for Rotaris; the SUID fallback was unusable on the mount.
+  No first instance, handover or renderer evidence. This is not a FUSE library failure.
+- **Installed Debian package, separate diagnostic only.** A normal package installation supplied
+  the profile for `/opt/Rotaris/rotaris`. Five window-show times were 365, 361, 347, 356 and 339 ms;
+  a second launch exited 0 in 278 ms without claiming the instance and the first logged the handover.
+  The original reader reported no renderer. Electron 45.6.1 had rewritten the child's command line
+  into one process title, not a NUL-separated argument vector. Replaying the same nine-process
+  snapshot through the corrected reader found a renderer with a deeper PID namespace, NoNewPrivs
+  and one seccomp filter beyond the browser's zero. This says nothing about later processes.
+- **Decision outstanding.** Keep the sandbox. The installed package is a working route, not a pass
+  for the portable artifact. Whether that route may become the Ubuntu baseline is the owner's call
+  under ADR-0066. No publication or change to REQ-STARTUP-024 follows from this diagnostic.

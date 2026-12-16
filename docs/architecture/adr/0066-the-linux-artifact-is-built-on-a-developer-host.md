@@ -132,6 +132,23 @@ rules 1a and 4 run in every Linux package build, CI's dispatched `package (linux
 D10's two counterfactuals take two further builds under `ROTARIS_IC6_COUNTERFACTUAL=no-force` and `=keep-prebuild`, each
 of which must fail at its rule; no CI step makes those, so they are owed on a Linux build host.
 
+*2026-12-15, later — AC-3 on the Linux host OscarLinux: the straight `pnpm package` passed and `no-force` was refused by
+rule 1a, but **`keep-prebuild` was not refused** ([the register's row](../first-executions/40-the-register-39.md)).* The
+reading of 2026-11-17 above, "refused, each by the rule that owns it", was taken with better-sqlite3 13.0.3, whose loader
+opened `prebuilds/<platform>-<arch>.node` first, so a prebuild packed beside the compiled binary was the file it opened.
+Since `294c3f756` (2026-11-26) the lockfile pins 13.2.0, whose `lib/binding.js` opens `build/Debug`, then
+`build/Release`, then `prebuilds/`. The prebuild the counterfactual packed was never opened, and rule 4 had nothing to
+refuse. The rule held; the counterfactual had stopped constructing its condition, and a dependency update moved it. The
+2026-11-17 reading stays as read for its artifacts. For the current lockfile **the `keep-prebuild` half of AC-3 is owed
+again**. The repair puts the binding's own prebuild where its installed loader looks first (`build-hooks.cjs`: each
+binding's `ahead`, `plantPrebuilds`, `keepPrebuildVariant`), stops a build whose planted copy
+did not reach the artifact with a message that is not rule 4's (`checkPlanted`), and prints when a counterfactual build
+passes every rule. `build-hooks.test.ts` holds `ahead` to the installed loader. It drives electron-builder's own
+node-module collector over the variant, runs the installed loader under Node over what was collected, and applies rule 4's
+own comparison, which refuses `build/Debug/better_sqlite3.node` by name. That is evidence the construction is sound under
+Node, not a run of it under the packaged Electron. The run is owed on a Linux build host and must end with rule 4's
+refusal naming that file.
+
 ## Consequences
 
 1. `CLAUDE.md`'s bound, `docs/architecture/README.md`'s status line and every current-word statement that "no Linux
@@ -159,3 +176,9 @@ The triggers below remain unchanged.*
   sandbox on the unmodified baseline and refuses to start: `REQ-STARTUP-024`'s baseline and ADR-0002's sandboxed
   renderer cannot both hold there, and which gives way is the owner's decision. Until it is made, neither the
   launcher nor the acceptance host is relaxed.
+
+*2026-12-16 — [Ubuntu VM diagnostic, edb344d54](../spikes/linux-appimage-acceptance.md).*
+AC-1, AC-2 and AC-4 failed for the AppImage there; no renderer survived to measure. A separate
+installed-package run exposed a process-title parsing defect in the renderer check, corrected
+without changing the required kernel evidence. The Debian result cannot discharge the AppImage
+criteria. The owner decision above remains open; no stock-desktop acceptance is claimed.

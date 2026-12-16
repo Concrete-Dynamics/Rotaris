@@ -31,3 +31,5 @@ one now names its part.
 | [11](0056-the-build-toolchain/11-the-electron-pin-moves-to-44100-2026-11-04-r-091.md) | The Electron pin moves to 44.10.0 — 2026-11-04 (R-091) |
 
 *2026-11-17 — the load proof's Linux half (ADR-0066 AC-3) was executed on a Linux host: rules 1a and 4 passed on Linux binaries, and both of D10's counterfactuals were refused, `no-force` by rule 1a and `keep-prebuild` by rule 4 ([the spike report](../spikes/linux-appimage-acceptance.md)).*
+
+*2026-12-15 — `keep-prebuild` was no longer refused: better-sqlite3 13.2.0's loader opens `build/Debug`, then `build/Release`, before `prebuilds/` (13.0.3 opened `prebuilds/` first), so a prebuild kept in `prebuilds/` is never the file rule 4 sees. Rule 4 is unchanged; the counterfactual now also puts the prebuild where the installed loader looks first, and the run is owed again ([ADR-0066's note of this date](0066-the-linux-artifact-is-built-on-a-developer-host.md)).*

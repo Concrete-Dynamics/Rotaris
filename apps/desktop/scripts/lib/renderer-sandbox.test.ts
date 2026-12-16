@@ -119,6 +119,17 @@ describe('the launched tree', () => {
 });
 
 describe('the renderer-sandbox evidence', () => {
+  it('reads Chromium’s single-field process titles without treating a workspace argument as a title', () => {
+    const title = '/opt/Rotaris/rotaris --type=renderer --enable-sandbox --lang=en-US';
+    const withTitle = (text: string) => replace(sandboxed(), 103, { argv: rs.parseCmdline(Buffer.from(text)) });
+    expect(evidenceOf(withTitle(title + '\0'), 100)).toMatchObject({ held: true, renderers: [{ pid: 103 }] });
+    expect(evidenceOf(withTitle(`${APP} --type=renderer --enable-sandbox`), 100).held).toBe(true);
+    expect(evidenceOf(withTitle(title + ' --no-sandbox=1'), 100).problems.join()).toContain('--no-sandbox');
+    expect(evidenceOf(withTitle(`${APP} --no-sandbox --type=renderer`), 100).problems.join()).toContain('--no-sandbox');
+    expect(evidenceOf(withTitle(`${APP}\0${title}\0`), 100).held).toBe(false);
+    expect(evidenceOf(withTitle('/tmp/notrotaris --type=renderer'), 100).held).toBe(false);
+    expect(evidenceOf(replace(withTitle(title), 103, { status: rs.parseStatus(status()) }), 100).held).toBe(false);
+  });
   it('holds for a renderer with a filter beyond the browser\'s, no_new_privs and a deeper PID namespace, and says what it does not show', () => {
     const evidence = evidenceOf(sandboxed(), 100);
     expect(evidence.problems).toEqual([]);

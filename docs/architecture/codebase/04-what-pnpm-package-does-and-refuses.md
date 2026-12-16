@@ -28,7 +28,11 @@ refuses the artifact when any reads otherwise; `pnpm package` reads it back once
 `--dir` package meets too, into `load-proof.json`'s `fuses` (ADR-0054 part 23); then on Windows the packaged application runs a scripted session with a
 terminal call against a scratch store under `release/scratch/`. Evidence in `release/load-proof.json`.
 `ROTARIS_IC6_COUNTERFACTUAL=no-force|keep-prebuild` constructs D10's condition; the build must refuse, and a run
-that ends before `electron-builder` says the counterfactual was not exercised. `ROTARIS_PACKAGE_DIR_ONLY=1` stops at
+that ends before `electron-builder` says the counterfactual was not exercised. `keep-prebuild` packs the prebuilds and
+puts each binding's prebuild where its own loader looks before the compiled binary (`BINDINGS`' `ahead`,
+`plantPrebuilds`, `keepPrebuildVariant`; since 2026-12-15, when better-sqlite3 13.2.0's loader stopped opening
+`prebuilds/` first). A planted copy that did not reach the artifact stops the build as not constructed, and a
+counterfactual build that passes every rule says so. `ROTARIS_PACKAGE_DIR_ONLY=1` stops at
 `win-unpacked` or `linux-unpacked` (no AppImage production for `--dir`); `ROTARIS_PACKAGE_SKIP_APP=1` skips the launch; `ROTARIS_PACKAGE_WITHOUT_NOTICES=1` goes on past a
 refusing `pnpm notices` to a development package without the notices file (first-release-plan.md §4.4; refused on a
 tag build). A cold rebuild of both bindings is ~3 minutes on every run, by design. Linux wiring is ADR-0066; macOS remains refused under IC-3. The app's `dependencies`

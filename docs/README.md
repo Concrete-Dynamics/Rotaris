@@ -1,7 +1,8 @@
 # The record — what is in `docs/`, and how long a document may be
 
 The index of this folder, and the rule that keeps each document in it loadable whole. Where a *thing* lives in the
-code is [`module-map.md`](module-map.md)'s question, not this file's.
+code is [`module-map.md`](module-map.md)'s question, not this file's. How an agent host drives Rotaris over the Agent
+Client Protocol — what it can reach, the handshake, the version, a worked example — is [`acp.md`](acp.md) (PD-MCP-006).
 
 | Folder | What it holds | Its index |
 |---|---|---|

@@ -174,7 +174,9 @@ Three things a reader should know about it:
 The window shows six primary views, in this order: **Workspace, Overview, Requirements, Git, Library, Settings**
 ([`PD-SHELL-016`](docs/product/directives/pd-shell-016.md#pd-shell-016);
 [the map](docs/design/information-architecture.md)). A sidebar holds them and the workspace's sessions. Rotaris is
-graphical only: there is no command-line interface and no terminal user interface.
+graphical only: there is no command-line interface and no terminal user interface. The one other way in is for programs:
+with ACP switched on in Settings, an agent host (an editor, a coding agent, a script) spawns `rotaris --acp` and drives up
+to four sessions of the running Rotaris over the Agent Client Protocol — [`docs/acp.md`](docs/acp.md).
 
 The specification in [`docs/spec/`](docs/spec/README.md) states the behaviour, one domain per file.
 

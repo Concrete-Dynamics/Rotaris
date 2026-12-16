@@ -30,7 +30,8 @@ in main's own terms and never to the run host or a workspace service directly; e
 main's one start coordinator (`main/session-start.ts`), the same one the desktop composer uses, so the workspace fence
 and the run-host admission are shared (REQ-MCP-124), and the single externally started run's slot is held in main, not
 in the listener (REQ-MCP-126). Its wire is `packages/contracts/src/inbound-protocol.ts`; its ownership sits in the
-sixth row the parts' table would carry, and the process count is six rather than five (ADR-0002, amended by ADR-0067).
+sixth row the parts' table would carry, and the process count is six rather than five (ADR-0002, amended by ADR-0067) —
+seven since 2026-12-16 with the ACP endpoint, below.
 
 ```mermaid
 flowchart LR

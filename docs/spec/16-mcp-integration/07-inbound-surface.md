@@ -11,7 +11,8 @@ Every requirement above this section is the product as an MCP **client**. This s
   > **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** A second inbound surface stands beside this one:
   > ACP over the standard streams of a `rotaris --acp` bridge the client spawns, which reaches the running instance
   > through an owner-private local endpoint and opens no port. "Exactly one" and "no `stdio` transport" still govern the
-  > MCP surface, and every other clause here is untouched.
+  > MCP surface, and every other clause here is untouched. REQ-MCP-120 to REQ-MCP-130 state the MCP surface's own terms
+  > and do not reach the ACP surface, whose terms are the directive's, save REQ-MCP-125 and REQ-MCP-126, narrowed below.
 
 - **REQ-MCP-120** — The surface SHALL be off in every build until the user turns it on, and turning it on SHALL last for that session alone: nothing SHALL enable it by itself, quitting the application SHALL revoke it, and the choice SHALL NOT persist across launches. Its control SHALL sit in the register of the per-server enable toggle of the MCP settings category (REQ-MCP-091), which SHALL show the port and the token while it is on. **The surface SHALL add no configuration key:** it is not an `mcp_servers` entry, it is not authored in a `mcp.json` discovery file or in the layered YAML configuration (REQ-MCP-025), and it belongs to no persona's carried servers (REQ-MCP-038). Its state is therefore never the configured `enabled` value of REQ-CONFIG-465 and never a session override of REQ-MCP-094; it is a third thing, and the category SHALL say so rather than let a user take it for a toggle that did not stick.
 
@@ -37,7 +38,8 @@ Every requirement above this section is the product as an MCP **client**. This s
   > **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** On the MCP surface this governs in full. A session an
   > ACP client holds is that directive's case: its approvals are still presented at the desktop and may also be answered
   > by that client, the first answer winning, with the desktop's answers only; when the client goes, the ordinary wait
-  > stated above governs.
+  > stated above governs. Its questions stay the desktop's, as stated above, while
+  > [OQ-562](../../architecture/open-questions/72-spikes-and-later-questions-39.md#oq-562) is open.
 
 - **REQ-MCP-126** — At most one externally started run SHALL be active at a time. A request that arrives while one is active SHALL be **refused with a stated reason**, and SHALL NEVER be queued, deferred or run later on the first run's behalf. A per-run ceiling on this path SHALL exist in principle; its numbers are *reserved*, naming a decision the owner has not taken.
 

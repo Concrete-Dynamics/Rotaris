@@ -94,10 +94,14 @@ Three obligations attach to every export this requirement governs.
 > approvals, sandbox and workspace fences are the ones every run has, unchanged, and an approval or a question is
 > answered by a person at the desktop and never by the calling agent. `REQ-EVENTS-081` keeps its own words and needs no
 > note here: it spans every run through the shared lifecycle and does not close its enumeration.
+> *Added 2026-12-16:* "the exclusion holds everywhere else" now excepts the ACP surface too, and its client may answer
+> its own sessions' approvals; [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006) narrows (below).
 
 > **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** A second local surface is opened beside
 > `PD-EVENTS-001`'s: an ACP client the user's own host spawns as `rotaris --acp` may start and drive sessions in
 > workspaces the desktop has open, four at once at most, over an owner-private endpoint, off until the user switches
-> it on. Its runs carry the gates, sandbox and fences every run has, and the exclusion holds everywhere else.
+> it on. Its runs carry the gates, sandbox and fences every run has; an approval of a session the client holds is still
+> presented at the desktop and may also be answered by that client, first answer winning, and a question stays the
+> desktop's. The exclusion holds everywhere else.
 
 ---

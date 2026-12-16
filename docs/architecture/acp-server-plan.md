@@ -94,7 +94,7 @@ JSON-RPC dispatch over a `send(line)` port and a `link` port. `initialize` (vers
 `-32002`; prompt bookkeeping (one open prompt per session); `session/cancel`; the outbound permission and elicitation
 requests and their withdrawal by `$/cancel_request`.
 - **Test first** with the official SDK client (`client()` over in-memory streams) **and** raw lines: every case above,
-  version 0 refused naming 1, version 7 answered 1, a second prompt while one is open refused, a cancel answering the
+  version 0 refused naming 1 (*corrected on review: answered 1, as v1's negotiation requires; ADR-0069 point 14*), version 7 answered 1, a second prompt while one is open refused, a cancel answering the
   open prompt `cancelled` once the link reports the turn's end.
 
 ### T6 — the pre-bootstrap branch: `apps/desktop/src/main/acp-bridge.ts`

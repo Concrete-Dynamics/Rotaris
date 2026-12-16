@@ -470,7 +470,7 @@ describe.skipIf(!KEEP_PREBUILD_HOST)('the keep-prebuild counterfactual reaches t
   /**
    * Windows hands `process.dlopen` the extended-length spelling of a path (`\\?\D:\…`): the loader runs in a child
    * Node, so `opened` carries the prefix while `join` renders the plain path. `checkRule4` strips the same prefix before
-   * it compares, so the test reads the loader's files as production does, not as the raw spelling happens to be.
+   * it compares. Normalize only the assertions here: rule 4 itself must still see the raw loader paths.
    */
   const loaderPath = (p: string) => (process.platform === 'win32' ? p.replace(/^\\\\\?\\/, '') : p);
   /** The installed loader over `root`'s copy, in its own Node process: the files `dlopen` was handed, in order. */
@@ -479,7 +479,7 @@ describe.skipIf(!KEEP_PREBUILD_HOST)('the keep-prebuild counterfactual reaches t
     expect(r.status, `${r.stderr}${r.error ? String(r.error) : ''}`).toBe(0);
     const out = JSON.parse(r.stdout) as { opened: string[]; sqlite: string };
     expect(out.sqlite).toMatch(/^3\.\d+\.\d+$/);
-    return out.opened.map(loaderPath);
+    return out.opened;
   };
   /** Rule 4 over what the loader opened, with build/Release as the compiled binary the artifact carries. */
   const rule4 = (root: string, opened: string[]) => cf.checkRule4(
@@ -495,7 +495,7 @@ describe.skipIf(!KEEP_PREBUILD_HOST)('the keep-prebuild counterfactual reaches t
     expect(files.filter((f) => f.endsWith('.node'))).toEqual([RELEASE]);
     const root = lay(dir, dep, files);
     const opened = load(root);
-    expect(opened).toEqual([join(root, NAME, RELEASE)]);
+    expect(opened.map(loaderPath)).toEqual([join(root, NAME, RELEASE)]);
     expect(() => rule4(root, opened)).not.toThrow();
   });
 
@@ -509,7 +509,7 @@ describe.skipIf(!KEEP_PREBUILD_HOST)('the keep-prebuild counterfactual reaches t
     const root = lay(dir, dep, files);
     expect(cf.checkPlanted(BINDING, PLATFORM, root, files.map((f) => `node_modules/${NAME}/${f}`))).toEqual([{ rel: DEBUG, planted: true, sha256: planted[0]?.sha256, checkSkipped: 'COUNTERFACTUAL keep-prebuild' }]);
     const opened = load(root);
-    expect(opened).toEqual([join(root, NAME, DEBUG)]);
+    expect(opened.map(loaderPath)).toEqual([join(root, NAME, DEBUG)]);
     expect(() => rule4(root, opened)).toThrow(/^rule 4: the loader opened a file that is not the compiled binary the artifact carries:\n {2}.*build[\\/]Debug[\\/]better_sqlite3\.node\n/);
   });
 
@@ -519,14 +519,14 @@ describe.skipIf(!KEEP_PREBUILD_HOST)('the keep-prebuild counterfactual reaches t
     const root = lay(dir, dep, await collected(cf.keepPrebuildVariant(BASE, PLATFORM), dep));
     const order: string[] = [];
     for (const rel of [...(BINDING.ahead[PLATFORM] ?? []), RELEASE]) {
-      const [first] = load(root);
+      const [first] = load(root).map(loaderPath);
       order.push(relative(join(root, NAME), first as string).split(sep).join('/'));
       rmSync(join(root, NAME, rel));
     }
     expect(order).toEqual([...(BINDING.ahead[PLATFORM] ?? []), RELEASE]);
     // With every place ahead taken away and the compiled binary gone, the prebuild is what remains: the loader reaches
     // prebuilds/ only behind build/Release, which is why the variant of the 2026-11-17 reading no longer bites.
-    expect(load(root)).toEqual([join(root, NAME, PREBUILD)]);
+    expect(load(root).map(loaderPath)).toEqual([join(root, NAME, PREBUILD)]);
   });
 
   it('refuses to construct what it cannot, and refuses to read a build as its evidence when the prebuild did not reach the artifact', () => {

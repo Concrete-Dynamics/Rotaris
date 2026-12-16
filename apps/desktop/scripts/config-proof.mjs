@@ -5,6 +5,7 @@ import { cleanEnvironment, configDirFor, hostSwitches, proofIsolationEnv } from 
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { unpressedClicks } from './lib/capture-clicks.mjs';
 import { clickLanded, startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * ADR-0036 / ADR-0037's first execution in the built app (Part I step 5): hand-authored, commented files at
@@ -94,7 +95,12 @@ function scenario(name, files = { global: GLOBAL, workspace: WORKSPACE }) {
   writeFileSync(join(workspace, 'README.md'), '# proof\n');
   if (files.global !== null) writeFileSync(join(configDir, 'agents.yaml'), files.global);
   if (files.workspace !== null) writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), files.workspace);
-  return { root, workspace, local, configDir, workspaceFile: join(workspace, '.rotaris', 'agents.yaml'), globalFile: join(configDir, 'agents.yaml') };
+  // The profile's preference store, the one the captured and the driven launch both read (`startApp` names `root`'s), with
+  // the first-launch theme question answered: its modal would take the Settings chord and cover every press below
+  // (`lib/theme-answered.mjs`).
+  const preferences = join(root, 'preferences');
+  answerThemeQuestion(preferences);
+  return { root, workspace, local, configDir, preferences, workspaceFile: join(workspace, '.rotaris', 'agents.yaml'), globalFile: join(configDir, 'agents.yaml') };
 }
 
 /**
@@ -108,7 +114,7 @@ async function launch(name, s, extra) {
     cwd: app, timeoutMs: 120_000, windowsHide: true,
     env: {
       ...cleanEnvironment(),
-      ...proofIsolationEnv({ local: s.local, preferences: join(s.root, 'preferences') }),
+      ...proofIsolationEnv({ local: s.local, preferences: s.preferences }),
       ROTARIS_MODEL_DIALECT: 'scripted',
       ROTARIS_CAPTURE_PNG: png,
       ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',

@@ -67,6 +67,10 @@ Part 2 of 9 of [domain 05](../05-tools-permissions-approvals.md), which indexes 
 
 **REQ-TOOLS-059** — Approval responses can come only from the host UI. Nothing in agent output or tool output can satisfy an approval.
 
+> **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** An ACP client attached to a session it holds
+> may also answer that session's approvals, with the answers the desktop offers, while the desktop keeps presenting
+> them. Nothing in agent output or tool output satisfies an approval, unchanged.
+
 **REQ-TOOLS-060** — Pending approvals are visible in session state as a mapping from request id to payload, written when presented and removed on answer, timeout, or cancellation.
 
 **REQ-TOOLS-061** — Every `ask` — interactive or headless — publishes an `approval.requested` stream event before the wait begins, carrying: `request_id`, `agent_name` (verbatim from the deciding context; empty when unknown, never backfilled from persona), `persona`, `tool_name`, `rule_id`, a redacted `summary`, `resolver` (`"brokered"` | `"headless"`), `timeout_seconds` (null on the headless path, meaning no wait occurs at all), and `unattended_reason` (`"headless-policy"` on the headless path, else empty). A failed event publish never fails the dispatch.

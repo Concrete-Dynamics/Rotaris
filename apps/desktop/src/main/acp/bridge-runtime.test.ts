@@ -95,6 +95,10 @@ describe('the bridge runtime', () => {
     b.send({ id: 1, method: 'initialize', params: { protocolVersion: 1 } });
     await b.until(() => b.out.length === 1);
     expect((b.out[0]!['error'] as Json)['message']).toMatch(/token is not the one in force/);
+    // The refused initialize left the bridge able to try again, and says the same thing again.
+    b.send({ id: 2, method: 'initialize', params: { protocolVersion: 1 } });
+    await b.until(() => b.out.length === 2);
+    expect((b.out[1]!['error'] as Json)['message']).toMatch(/token is not the one in force/);
     b.stdin.end();
     await b.exit;
   });

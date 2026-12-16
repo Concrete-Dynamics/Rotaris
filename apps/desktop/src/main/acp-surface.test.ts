@@ -23,6 +23,7 @@ function fakeEndpoint(options: { bindFails?: boolean; neverReady?: boolean } = {
       onMessage: (fn) => { listener = fn; return () => { listener = null; }; },
     },
     onExit: (fn) => { exit = fn; },
+    kill: () => undefined,
   };
   return {
     fork: () => { forks += 1; if (!options.neverReady) queueMicrotask(() => emit({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'ready', process: 'acp-endpoint', pid: 99 } })); return child; },
@@ -60,13 +61,13 @@ describe('the ACP surface in main', () => {
     const { s, records, pref, logs } = surface(e);
     const r = await s.enable();
     expect(r).toMatchObject({ ok: true, value: { enabled: true, listening: true, connections: 0, active: 0, max: 4, problem: null } });
-    expect(e.received[0]).toEqual({ v: CONTRACT_SCHEMA_VERSION, id: 1, request: { kind: 'acp.bind', token: 'T'.repeat(43), address: '/run/user/1/rotaris-acp-4242-ab.sock' } });
+    expect(e.received[1]).toEqual({ v: CONTRACT_SCHEMA_VERSION, id: 2, request: { kind: 'acp.bind', token: 'T'.repeat(43), address: '/run/user/1/rotaris-acp-4242-ab.sock' } });
     expect(records).toEqual([{ v: 1, address: '/run/user/1/rotaris-acp-4242-ab.sock', token: 'T'.repeat(43), pid: 4242, startedAt: '2026-12-16T12:00:00.000Z' }]);
     expect(pref()).toBe(true);
     expect(logs.join('\n')).not.toContain('T'.repeat(43));
     await s.enable();
     expect(e.forks()).toBe(1);
-    expect(e.received.filter((m) => (m as { request?: unknown }).request !== undefined)).toHaveLength(1);
+    expect(e.received.filter((m) => (m as { request?: { kind: string } }).request?.kind === 'acp.bind')).toHaveLength(1);
   });
 
   it('switches off: deletes the record before it unbinds, releases the placement, and persists the switch', async () => {

@@ -465,6 +465,8 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
       await sessions.running(sid);
       expect(seenModes.length).toBeGreaterThan(0);
       expect(new Set(seenModes)).toEqual(new Set(['restricted']));
+      // REQ-TOOLS-076/082: the chosen mode is a mode change, audited before the run's first decision.
+      expect(timeline(sid)).toContain('permission_mode_changed');
       seenModes.length = 0;
       sessions.prompt(sid, 'again');
       await sessions.running(sid);

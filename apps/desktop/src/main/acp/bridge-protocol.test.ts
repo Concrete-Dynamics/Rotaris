@@ -113,7 +113,7 @@ describe('BridgeProtocol — initialize and errors', () => {
   });
 
   it('refuses initialize with the reason when the running instance cannot be reached', async () => {
-    const h = harness({ connect: async () => ({ ok: false, code: 'unavailable', message: 'Rotaris is not running, or ACP is switched off in Settings › MCP' }) });
+    const h = harness({ connect: async () => ({ ok: false, code: 'unavailable', message: 'Rotaris is not running, or ACP is switched off in Settings › Tools' }) });
     await initialized(h);
     const e = h.reply(0)!['error'] as Json;
     expect(e['code']).toBe(ACP_ROTARIS_ERROR.unavailable);

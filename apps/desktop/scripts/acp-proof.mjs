@@ -4,7 +4,7 @@
  * OFFICIAL ACP client (`@agentclientprotocol/sdk`, the version `apps/desktop/package.json` pins) through `rotaris --acp`
  * bridges spawned exactly as an agent host spawns them, against the scripted dialect: no provider, no key, no network.
  *
- * The scenario is issue #193's: one repository opened in the desktop, five worktrees of it, a host that opens one
+ * The scenario is issue 193's: one repository opened in the desktop, five worktrees of it, a host that opens one
  * session per worktree. What it measures, each a check in `results.json`:
  *
  *  - a bridge writes nothing but JSON-RPC to its standard output, and refuses a request before `initialize` and an
@@ -195,7 +195,7 @@ try {
   const raw0 = rawClient('switched-off');
   await raw0.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: 1 } });
   const refusedOff = await raw0.next();
-  check('a bridge says how to switch ACP on when it is off', refusedOff?.error?.code === -31003 && /switch on Settings › MCP/.test(refusedOff?.error?.message ?? ''), JSON.stringify(refusedOff?.error));
+  check('a bridge says how to switch ACP on when it is off', refusedOff?.error?.code === -31003 && /switch on Settings › Tools/.test(refusedOff?.error?.message ?? ''), JSON.stringify(refusedOff?.error));
   await endBridge(raw0.child);
 
   const on = await command({ kind: 'acp.setEnabled', enabled: true }, 'acp.setEnabled');
@@ -312,6 +312,10 @@ try {
   const impure = bridges.flatMap((br) => br.raw().split('\n').filter((l) => l !== '').filter((l) => { try { return JSON.parse(l).jsonrpc !== '2.0'; } catch { return true; } }).map((l) => `${br.name}: ${l.slice(0, 120)}`));
   check('every bridge wrote nothing but JSON-RPC to its standard output', impure.length === 0 && bridges.length >= 5, impure.slice(0, 3).join(' | ') || `${bridges.length} bridges`);
 
+  // ADR-0069 point 3: the token is written to the record alone — never to the application's log or a bridge's diagnostics.
+  const token = /** @type {{ token: string }} */ (JSON.parse(readFileSync(posixRecord, 'utf8'))).token;
+  const logs = [readFileSync(started.logFile, 'utf8'), ...bridges.map((br) => { const f = join(output, `bridge-${br.name}.stderr.log`); return existsSync(f) ? readFileSync(f, 'utf8') : ''; })];
+  check('the token is in no log, and the endpoint is a private socket or pipe, never a port', !logs.some((l) => l.includes(token)) && !/:\d+$/.test(JSON.parse(readFileSync(posixRecord, 'utf8')).address), 'the application log and every bridge\'s standard error read');
   const offAgain = await command({ kind: 'acp.setEnabled', enabled: false }, 'acp.setEnabled off');
   check('switching ACP off removes the record', offAgain?.listening === false && !existsSync(posixRecord), JSON.stringify(offAgain));
 } catch (cause) {

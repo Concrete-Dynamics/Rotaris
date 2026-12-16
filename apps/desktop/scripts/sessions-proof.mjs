@@ -42,6 +42,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, machineIdFileFor, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { describeLingeringHolder, lockHolderAfterExit, pidExists, plantedDeadPid } from './lib/lock-holder.mjs';
 import { sessionCascade } from './lib/session-cascade.mjs';
 
@@ -107,7 +108,11 @@ const expect = (ok, message) => { if (!ok) throw new Error(message); };
 const root = join(output, 'profile');
 const workspace = join(root, 'workspace');
 const local = join(root, 'local');
+// Every launch reads this one store; the first-launch theme question is answered in it once, before the first: its modal
+// would take the typed prompt (Enter closed it, and no session was made) and cover the browser's presses
+// (`lib/theme-answered.mjs`).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 mkdirSync(workspace, { recursive: true });
 mkdirSync(local, { recursive: true });
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });

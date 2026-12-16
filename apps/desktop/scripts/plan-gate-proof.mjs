@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
 import { cleanEnvironment, configDirFor, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { parseEvals, readEval } from './lib/capture-evals.mjs';
 import { codeIntelligenceDiscovered } from './lib/code-intelligence-discovery.mjs';
 
@@ -105,6 +106,9 @@ mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(configDir, { recursive: true });
 writeFileSync(join(workspace, 'README.md'), '# plan gate proof\n');
 writeFileSync(join(configDir, 'agents.yaml'), GLOBAL);
+// Every launch reads this one store (`<root>/preferences`); the first-launch theme question is answered in it once, before
+// the first: its modal would take the typed prompt and cover the plan panel's presses (`lib/theme-answered.mjs`).
+answerThemeQuestion(join(root, 'preferences'));
 
 async function launch(name, extra, timeoutMs = 120_000) {
   const png = join(output, `${name}.png`);

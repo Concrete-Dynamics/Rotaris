@@ -36,6 +36,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv, mainEntry, electron } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const Database = createRequire(import.meta.url)('better-sqlite3');
 const repo = resolve(import.meta.dirname, '..', '..', '..');
@@ -151,6 +152,9 @@ const workspace = join(root, 'ws');
 const local = join(root, 'local');
 const preferences = join(root, 'preferences');
 for (const d of [workspace, local, preferences]) mkdirSync(d, { recursive: true });
+// Both launches read this one store; the first-launch theme question is answered in it once, before the first: its modal
+// would cover the mode chip the captures press (`lib/theme-answered.mjs`).
+answerThemeQuestion(preferences);
 const AGENTS_YAML = [
   '# scratch configuration written by the proof script',
   'models:',

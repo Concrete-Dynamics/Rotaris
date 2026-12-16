@@ -29,6 +29,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv, mainEntry, electron } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const Database = createRequire(import.meta.url)('better-sqlite3');
 const repo = resolve(import.meta.dirname, '..', '..', '..');
@@ -164,6 +165,9 @@ const workspaceB = join(root, 'beta');
 const local = join(root, 'local');
 const preferences = join(root, 'preferences');
 for (const dir of [workspaceA, workspaceB, local, preferences]) mkdirSync(dir, { recursive: true });
+// Every launch reads this one store; the first-launch theme question is answered in it once, before the first: its modal
+// would cover the persona chip the captures press and take the typed prompt (`lib/theme-answered.mjs`).
+answerThemeQuestion(preferences);
 /**
  * The two roles must be DISTINGUISHABLE in every chip or the reading cannot discriminate: `orchestrator` (the retired
  * literal fallback) sits on the large slot with the shipped thinking, while `architect` — the configured default of

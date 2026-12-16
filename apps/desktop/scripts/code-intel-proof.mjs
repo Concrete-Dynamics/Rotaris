@@ -83,6 +83,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { cleanEnvironment, configDirFor, dataDirFor, electron, hostSwitches, proofIsolationEnv, workspacesRootFor } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { lineRpcClient } from './lib/line-rpc-client.mjs';
 import { codeIntelligenceListing } from './lib/code-intelligence-discovery.mjs';
 import { ensureBundle } from './lib/code-intelligence-bundle.mjs';
@@ -146,7 +147,11 @@ const workspace = join(root, 'workspace');
 const noCode = join(root, 'workspace-nocode');
 // The global configuration directory by the platform that reads it (`configDirFor`), not the Windows spelling alone.
 const configDir = configDirFor(local);
+// Every window launch reads this one store; the first-launch theme question is answered in it once, before the first: its
+// modal would cover the MCP view's setup buttons the captures press (`lib/theme-answered.mjs`). Under `--keep` the profile
+// is the previous run's, and its store already holds the answer.
 const preferences = join(root, 'preferences');
+if (!existsSync(join(preferences, 'preferences.json'))) answerThemeQuestion(preferences);
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(join(workspace, 'src'), { recursive: true });
 mkdirSync(join(noCode, '.rotaris'), { recursive: true });

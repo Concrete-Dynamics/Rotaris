@@ -10,6 +10,7 @@ import { unpressedClicks } from './lib/capture-clicks.mjs';
 import { STEER_CLICKS, STEER_REST_CLICKS, STEER_REST_TYPE, STEER_REST_WHATS, STEER_TYPE, STEER_WHATS, steerPendingAtPause } from './lib/steer-rest.mjs';
 import { STEER_EARLY_CLICKS, STEER_EARLY_TYPE, SUBSCRIBE_HOLD_MS, steerEarlyReading } from './lib/steer-early.mjs';
 import { startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { workspaceSuffix } from './lib/window-suffix.mjs';
 
 /**
@@ -50,6 +51,9 @@ function scenario(name, agentsYaml, permissionMode = 'autonomous') {
   const local = join(root, 'local');
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });
   mkdirSync(local, { recursive: true });
+  // The first-launch theme question answered once in the store `launch` names (`<root>/preferences`), before the first of
+  // the scenario's launches: its modal would take the typed prompt (`lib/theme-answered.mjs`).
+  answerThemeQuestion(join(root, 'preferences'));
   writeFileSync(join(workspace, 'README.md'), '# proof\n');
   writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), [
     'models:', '  scripted: { provider: scripted, model_id: scripted }',
@@ -397,6 +401,9 @@ const pairA = scenario('pair-a', [], 'ask');
 const pairB = scenario('pair-b', []);
 {
   const pairRoot = join(output, 'pair-app');
+  // The driven launch's own profile (`startApp` names `pairRoot`'s store), answered as `scenario` answers its own: the
+  // modal would cover the Workspace item and hold the composer's focus (`lib/theme-answered.mjs`).
+  answerThemeQuestion(join(pairRoot, 'preferences'));
   const started = await startApp({
     root: pairRoot, workspace: pairA.workspace, timeoutMs: 90_000,
     extra: { ROTARIS_SCRIPT: 'read,write,answer', ROTARIS_CAPTURE_PROJECT_FOLDER: pairB.workspace, ROTARIS_CAPTURE_PNG: join(output, 'pair-unused.png'), ROTARIS_CAPTURE_AFTER_MS: '170000', ROTARIS_CAPTURE_ANSWERS: '1' },

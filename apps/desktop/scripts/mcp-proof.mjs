@@ -62,6 +62,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, configDirFor, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { choose, connect, startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
 import { restatedFacts } from './lib/restated-facts.mjs';
 
@@ -92,7 +93,11 @@ const local = join(root, 'local');
 // `<XDG_CONFIG_HOME>/rotaris`, so a file written at `<local>/rotaris/config` was never opened and launch 1 failed on
 // the shipped grant (`docs/archive/defects/mcp-proof-writes-its-global-configuration-where-posix-never-reads-it.md`).
 const configDir = configDirFor(local);
+// Every launch reads this one store, the driven ones too (`startApp` names `root`'s); the first-launch theme question is
+// answered in it once, before the first: its modal would take the typed prompt and cover the MCP view's presses
+// (`lib/theme-answered.mjs`).
 const preferences = join(root, 'preferences');
+answerThemeQuestion(preferences);
 const pids = join(output, 'pids');
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(configDir, { recursive: true });

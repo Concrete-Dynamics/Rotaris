@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { cleanEnvironment, configDirFor, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * ADR-0022's first execution in the built app (Part AR), and IC-8's measurement where the host can give one.
@@ -127,6 +128,9 @@ function scenario(name, workspaceYaml) {
   const configDir = configDirFor(local);
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });
   mkdirSync(configDir, { recursive: true });
+  // The first-launch theme question answered once in the store `launch` names (`<root>/preferences`): its modal would take
+  // the typed prompt and cover what the captures press (`lib/theme-answered.mjs`).
+  answerThemeQuestion(join(root, 'preferences'));
   writeFileSync(join(workspace, 'README.md'), '# proof\n');
   writeFileSync(join(configDir, 'agents.yaml'), GLOBAL);
   writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), workspaceYaml);

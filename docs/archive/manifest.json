@@ -1458,6 +1458,7 @@
     "defects/traceability-proofs-growth-ratio-goes-red-on-an-oversubscribed-host.md": "cb561d1ea000c1bde2d2116540a87c8ad69df5f2ed2f4836453abb199c84be19",
     "defects/traceability-proofs-growth-ratio-times-the-full-and-half-trees-unevenly.md": "704f5d79fa75d5a32c00cefa2eb4c7d2d4d155cafb9f2135ef54d262fcec957e",
     "defects/transcript-proofs-append-comparison-goes-red-under-host-load.md": "1627968fe2af348664ea5893956ebceb6ac9396b6ee55f8e3c02391ebb397033",
+    "defects/twenty-eight-proofs-drive-a-fresh-profile-behind-the-first-launch-theme-dialog-and-never-answer-it.md": "65ec4c51c8bd1a877910be5571860f68e1ad38abd7c491ea96ee7618e1d6f676",
     "defects/two-ask-timeout-denials-burned-300s-each-on-one-write-path.md": "3b0bef1401ba78cea7919036ff72ecb731d3a48597cd8268d3f88646e035704a",
     "defects/two-children-timed-out-at-1200s-and-ended-failed.md": "89652da3def879a8d5c3012d0b52c72811a70422592fe8b162738e7fba601581",
     "defects/two-contention-tests-cannot-contend-as-root.md": "3b44ea6627d8281bc20b49ef34c0c161a76cc9a88c2fd4658bb6661688af600d",

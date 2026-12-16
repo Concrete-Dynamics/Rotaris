@@ -29,6 +29,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -54,7 +55,10 @@ function profile(name, { strategy = 'orchestrator', personas = [] } = {}) {
   const root = join(output, 'profiles', name);
   const workspace = join(root, 'workspace');
   const local = join(root, 'local');
+  // The first-launch theme question answered in the profile's own store: its modal would take the typed prompt
+  // (`lib/theme-answered.mjs`).
   const preferences = join(root, 'preferences');
+  answerThemeQuestion(preferences);
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });
   mkdirSync(local, { recursive: true });
   writeFileSync(join(workspace, 'README.md'), `# Delegation proof workspace (${name})\n`);

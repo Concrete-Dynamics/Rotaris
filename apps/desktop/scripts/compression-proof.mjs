@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, configDirFor, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * Part AH's first execution in the built app: context compression (ADR-0060; REQ-ORCH-093,
@@ -71,6 +72,9 @@ function scenario(name, compressorLines, opts = {}) {
   const local = join(root, 'local');
   mkdirSync(join(workspace, '.rotaris'), { recursive: true });
   mkdirSync(local, { recursive: true });
+  // The first-launch theme question answered in the store `launch` names (`<root>/preferences`): its modal would take the
+  // typed prompt (`lib/theme-answered.mjs`).
+  answerThemeQuestion(join(root, 'preferences'));
   writeFileSync(join(workspace, 'README.md'), '# proof\n');
   writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), [
     'models:',

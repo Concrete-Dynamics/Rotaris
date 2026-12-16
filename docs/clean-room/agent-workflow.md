@@ -108,7 +108,10 @@ candidate; it neither publishes nor integrates it.
    from this repository and branch against `main`, at the verified local head H. H must contain B. Test merge M
    must have parents B and H in that order and the same tree T as H. The tool checks the plan strictly at H,
    requires this pull request's CI run with both checks once and green (only the two development package jobs may
-   be skipped) and, when the plan names `linux-acceptance-proof`, that dispatch green. Missing, unknown, pending,
+   be skipped) and, when the plan names `linux-acceptance-proof`, that dispatch green. A pull request that touches the
+   release workflow also has that workflow's own run, its source build probe alone: when exactly one such run for this
+   pull request at H and B began after main reached B and passed with the probe green, its seven release-only jobs pass by that
+   run's check ids, and any other reading of that run blocks. Missing, unknown, pending,
    neutral or red evidence blocks. A person compares B, H, M and T with "The commit under test" and reads any
    installed-package report (`linux-acceptance.json`). Check again right before integration. A changed head or base needs fresh verification and
    checks; if rebasing published commits would be necessary, use a fresh branch and a new pull request.

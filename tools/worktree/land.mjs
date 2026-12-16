@@ -16,6 +16,9 @@ import {
   FRESH_BRANCH,
   GATE_JOB,
   PROOFS_JOB,
+  RELEASE_ONLY_JOBS,
+  RELEASE_PROBE_JOB,
+  RELEASE_WORKFLOW_PATH,
   REQUIRED_JOBS,
   REQUIRED_WORKFLOW_PATH,
   checkProblems,
@@ -23,6 +26,7 @@ import {
   ghReader,
   githubRepoOf,
   pullRequestProblems,
+  releaseProbeEvidence,
 } from './pr.mjs';
 import { defaultDeps, measured, needsSetup } from './steps.mjs';
 
@@ -62,6 +66,9 @@ With --pr <number> — the pull request GitHub holds, read with gh api (GET only
     pull_request event, naming this pull request alone, begun after main reached B; '${GATE_JOB}' and
     '${PROOFS_JOB}' each exactly once and green, the two package jobs skipped at most; a
     neutral or any other skipped check, and anything missing, pending, red or unattributed, blocks
+  a pull request that touches the release workflow also has its ${RELEASE_WORKFLOW_PATH} run: exactly one for
+    this pull request on HEAD naming B, green, its '${RELEASE_PROBE_JOB}' green and its ${RELEASE_ONLY_JOBS.length}
+    release-only jobs skipped — those ${RELEASE_ONLY_JOBS.length} skipped checks pass by that run's check ids alone
   a plan naming ${DISPATCH_PROOF}, which no pull request's check runs, also needs the newest manual
     dispatch of ci.yml on this branch at HEAD green, its '${ACCEPTANCE_JOB}' job once and
     green with the step "${ACCEPTANCE_STEP}" green; a person dispatches it and
@@ -516,7 +523,11 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     // Every manual dispatch on this head is read: its proofs job, skipped by design, is the one skip admitted beyond
     // the packages, by its check id. Its acceptance evidence counts only when the plan owes DISPATCH_PROOF.
     const dispatch = dispatchEvidence(read, { repo, branch, head });
-    const checks = checkProblems(read, { repo, number, head, base, allowSkipped: dispatch.skippedProofs });
+    // A pull request touching the release workflow has its probe run there; its release-only jobs, skipped by design,
+    // are admitted by that run's own check ids when the run reads exactly as it must, and otherwise block.
+    const probe = releaseProbeEvidence(read, { repo, number, head, base });
+    reasons.push(...probe.problems);
+    const checks = checkProblems(read, { repo, number, head, base, allowSkipped: dispatch.skippedProofs, releaseOnlySkipped: probe.releaseOnlySkipped });
     reasons.push(...checks.problems);
     const owesDispatch = plan !== null && plan.proofs.includes(DISPATCH_PROOF);
     if (owesDispatch && dispatch.problems.length > 0) {
@@ -533,7 +544,7 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     // run's own "The commit under test", which the pull request's code writes. That comparison stays the person's.
     handoff(
       `#${number} is ready for the owner's rebase integration as far as GitHub's records show: base main at ${base.slice(0, 7)}, head ${branch} at ${head.slice(0, 7)}, test merge ${merge.slice(0, 7)}, tree ${t}; nothing was pushed, merged or rewritten`,
-      `HEAD holds origin/main and is the pull request's head; the test merge's parents are exactly origin/main and HEAD, its tree HEAD's; verify:plan strict: ${proofsLine(plan)}; ${REQUIRED_WORKFLOW_PATH} run ${checks.run.html_url}, begun after main reached ${base.slice(0, 7)}, with ${REQUIRED_JOBS.join(' and ')} each once and green; no check missing, pending or red${owesDispatch ? `; ${DISPATCH_PROOF}: dispatch ${dispatch.run.html_url} passed "${ACCEPTANCE_STEP}"` : ''}; the local gate on this head is its local verification's (pnpm worktree:land, or a reviewer's verifiedHead), not rerun here`,
+      `HEAD holds origin/main and is the pull request's head; the test merge's parents are exactly origin/main and HEAD, its tree HEAD's; verify:plan strict: ${proofsLine(plan)}; ${REQUIRED_WORKFLOW_PATH} run ${checks.run.html_url}, begun after main reached ${base.slice(0, 7)}, with ${REQUIRED_JOBS.join(' and ')} each once and green; no check missing, pending or red${probe.run === null ? '' : `; ${RELEASE_WORKFLOW_PATH} probe ${probe.run.html_url} green, its ${RELEASE_ONLY_JOBS.length} release-only jobs skipped by design`}${owesDispatch ? `; ${DISPATCH_PROOF}: dispatch ${dispatch.run.html_url} passed "${ACCEPTANCE_STEP}"` : ''}; the local gate on this head is its local verification's (pnpm worktree:land, or a reviewer's verifiedHead), not rerun here`,
       `the integration — the owner's rebase, never a merge commit, and never this tool's; binding manual check before it: the run's "The commit under test" in both ${REQUIRED_JOBS.join(' and ')} names exactly the B, H, M and T printed above (GitHub's records cannot show which test merge a run tested), anything else blocks it${
         owesDispatch
           ? `; ${DISPATCH_PROOF}: the dispatch ran on the branch head H ${head.slice(0, 7)}, whose tree is T ${t} — not on the test merge ${merge.slice(0, 7)}, and no approval: a person judges its acceptance report (linux-acceptance.json in that run's linux package evidence) before integrating`

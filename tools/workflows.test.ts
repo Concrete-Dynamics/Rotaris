@@ -41,7 +41,7 @@ import { parse } from 'yaml';
 import { GATE_STAGES } from './dev-time/dev-time.mjs';
 import { PROOF_SCREEN_MIN_WIDTH } from '../apps/desktop/scripts/preflight.mjs';
 import { SEPARATE, plannerArgs } from './proof-run/ci.mjs';
-import { ACCEPTANCE_JOB, ACCEPTANCE_STEP, DISPATCH_PROOF, GATE_JOB, PROOFS_JOB, REQUIRED_JOBS, REQUIRED_WORKFLOW_PATH, SKIPPABLE_JOBS } from './worktree/pr.mjs';
+import { ACCEPTANCE_JOB, ACCEPTANCE_STEP, DISPATCH_PROOF, GATE_JOB, PROOFS_JOB, RELEASE_ONLY_JOBS, RELEASE_PROBE_JOB, RELEASE_WORKFLOW_PATH, REQUIRED_JOBS, REQUIRED_WORKFLOW_PATH, SKIPPABLE_JOBS } from './worktree/pr.mjs';
 
 const root = join(import.meta.dirname, '..');
 const workflowsDir = join(root, '.github', 'workflows');
@@ -945,6 +945,41 @@ describe('ci.yml — the installed Debian package: exactly the one built, instal
       .toEqual([`step "${ACCEPTANCE_STEP}" measures an AppImage, deferred on this Ubuntu 24.04 runner`]);
     expect(variant((_steps, wf) => { wf.jobs['package-linux']!.env = { ...wf.jobs['package-linux']!.env, ELECTRON_DISABLE_SANDBOX: '1' }; }))
       .toEqual(['package-linux\'s environment disables the sandbox']);
+  });
+});
+
+describe('release.yml on a pull request — the probe and the release-only jobs `pnpm worktree:land --pr` reads by name', () => {
+  const release = workflow('release.yml');
+  type Gated = Job & { if?: string; needs?: string | string[]; strategy?: { matrix?: { include?: Array<Record<string, string>> } } };
+  const jobs = release.jobs as Record<string, Gated>;
+  const needs = (j: Gated) => (j.needs === undefined ? [] : Array.isArray(j.needs) ? j.needs : [j.needs]);
+
+  it('the probe is the one job a pull request runs, its one matrix entry named as RELEASE_PROBE_JOB', () => {
+    expect(RELEASE_WORKFLOW_PATH).toBe('.github/workflows/release.yml');
+    const probe = jobs['build-probe']!;
+    expect(probe.if).toBe("github.event_name == 'pull_request'");
+    const include = probe.strategy?.matrix?.include ?? [];
+    expect(include.map((m) => m['platform'])).toEqual(['macos-arm64']);
+    expect(String(probe.name).replace('${{ matrix.platform }}', include[0]!['platform']!)).toBe(RELEASE_PROBE_JOB);
+  });
+
+  it('every other job is dispatch-only or needs one that is, and their names, as written, are exactly RELEASE_ONLY_JOBS', () => {
+    const others = Object.entries(jobs).filter(([key]) => key !== 'build-probe');
+    const gated = new Set<string>();
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const [key, j] of others) {
+        if (gated.has(key)) continue;
+        const dispatch = "github.event_name == 'workflow_dispatch'";
+        const dispatchOnly = j.if === dispatch || j.if === `${dispatch} && inputs.publish` || j.if === `always() && ${dispatch}`;
+        if (dispatchOnly || (j.if === undefined && needs(j).some((n) => gated.has(n)))) {
+          gated.add(key);
+          changed = true;
+        }
+      }
+    }
+    expect(others.map(([key]) => key).filter((key) => !gated.has(key))).toEqual([]);
+    expect(others.map(([, j]) => String(j.name)).sort()).toEqual([...RELEASE_ONLY_JOBS].sort());
   });
 });
 

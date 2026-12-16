@@ -17,6 +17,28 @@ export const REQUIRED_JOBS = [GATE_JOB, PROOFS_JOB];
  * run on `main` and a dispatch alone. Anything else skipped, or neutral, blocks.
  */
 export const SKIPPABLE_JOBS = ['package (windows-x64, development)', 'package (linux-x86_64, development)'];
+/**
+ * The release workflow, known by its file. On a pull request that changes it (or release-publish.yml) it runs its source
+ * build probe and nothing else, so the same run reports every release-only job skipped: that run's own job, read by
+ * `releaseProbeEvidence`, is the only thing that admits those skips — by check id, never by name alone.
+ */
+export const RELEASE_WORKFLOW_PATH = '.github/workflows/release.yml';
+/** The probe, by the name GitHub gives its one matrix entry; it must be green in that run. */
+export const RELEASE_PROBE_JOB = 'source build probe (macos-arm64)';
+/**
+ * The seven jobs such a run reports skipped, by the names GitHub gives them there: dispatch-only, or needing one that is.
+ * A skipped matrix job's name is never expanded, so `build` reads as written. `tools/workflows.test.ts` holds the list
+ * to release.yml.
+ */
+export const RELEASE_ONLY_JOBS = Object.freeze([
+  'guard (REQ-STARTUP-028, key set and key record)',
+  'build (${{ matrix.platform }})',
+  'build (linux-x86_64)',
+  'manifest, signature and verification (REQ-STARTUP-032, 167, 168)',
+  'draft release (REQ-STARTUP-033..035)',
+  'publish (PD-STARTUP-015)',
+  'overall status (REQ-STARTUP-030)',
+]);
 /** The app GitHub Actions reports its jobs' check runs as; a skipped package counts only from it. */
 const ACTIONS_APP = 'github-actions';
 /**
@@ -175,8 +197,10 @@ function landedAt(read, repo, base) {
  * request's own code: `worktree:land` names their comparison as the integrating person's binding check, never as proven.
  * `allowSkipped` names check runs by id that may be skipped beyond the packages: the proofs jobs of manual dispatches
  * of the workflow on this head (`dispatchEvidence`), where the proofs job is skipped by design — that job, by its id.
+ * `releaseOnlySkipped` names, by id, the seven `RELEASE_ONLY_JOBS` of the one green release.yml probe run of this pull
+ * request (`releaseProbeEvidence`); a check of one of those names with any other id still blocks.
  * @param {Read} read
- * @param {{ repo: string, number: number, head: string, base: string, allowSkipped?: number[] }} at
+ * @param {{ repo: string, number: number, head: string, base: string, allowSkipped?: number[], releaseOnlySkipped?: number[] }} at
  * @returns {{ problems: string[], run: { id: number, html_url: string } | null }}
  */
 export function checkProblems(read, at) {
@@ -266,7 +290,9 @@ export function checkProblems(read, at) {
           check.conclusion === 'success' ||
           (check.conclusion === 'skipped' &&
             check.app?.slug === ACTIONS_APP &&
-            (SKIPPABLE_JOBS.includes(check.name) || (check.name === PROOFS_JOB && (at.allowSkipped ?? []).includes(Number(check.id)))))
+            (SKIPPABLE_JOBS.includes(check.name) ||
+              (check.name === PROOFS_JOB && (at.allowSkipped ?? []).includes(Number(check.id))) ||
+              (RELEASE_ONLY_JOBS.includes(check.name) && (at.releaseOnlySkipped ?? []).includes(Number(check.id)))))
         )
       ) {
         problems.push(`check ${String(check.name)}${check.app?.slug === undefined ? '' : ` (${String(check.app.slug)})`} concluded ${String(check.conclusion)}`);
@@ -283,6 +309,83 @@ export function checkProblems(read, at) {
   });
 
   return { problems, run: required };
+}
+
+/**
+ * The release workflow's own `pull_request` run for this pull request, when it has one (`RELEASE_WORKFLOW_PATH`): the
+ * runs of that file on this head from this repository naming this pull request alone. None is no evidence and no
+ * problem — a pull request that does not touch the release workflow has no probe, and admits no release-only skip.
+ * Exactly one is read: completed green, naming this head and the base B; its jobs exactly `RELEASE_PROBE_JOB`, completed
+ * green, and each of `RELEASE_ONLY_JOBS` once, completed skipped, every job of this run at this head. Only then are those
+ * seven jobs' check run ids answered (`releaseOnlySkipped`); any other reading answers its problems and no id, so the
+ * skipped checks block as before. Several such runs are ambiguous and admit nothing.
+ * @param {Read} read
+ * @param {{ repo: string, number: number, head: string, base: string }} at
+ * @returns {{ problems: string[], run: { id: number, html_url: string } | null, releaseOnlySkipped: number[] }}
+ */
+export function releaseProbeEvidence(read, at) {
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {{ id: number, html_url: string } | null} */
+  let run = null;
+  const none = () => ({ problems, run, releaseOnlySkipped: /** @type {number[]} */ ([]) });
+  try {
+    const runs = onePage(read(`repos/${at.repo}/actions/runs?event=pull_request&head_sha=${at.head}&per_page=100`), 'workflow_runs', 'workflow runs');
+    /** @param {any} item */
+    const claims = (item) => (Array.isArray(item.pull_requests) ? item.pull_requests : []);
+    const mine = runs.items.filter(
+      (item) =>
+        item?.event === 'pull_request' &&
+        item.path === RELEASE_WORKFLOW_PATH &&
+        item.head_sha === at.head &&
+        sameRepo(item.head_repository?.full_name, at.repo) &&
+        claims(item).length === 1 &&
+        claims(item)[0]?.number === at.number,
+    );
+    if (mine.length === 0) {
+      if (runs.problem !== null) problems.push(`${RELEASE_WORKFLOW_PATH} probe: ${runs.problem}`);
+      return none();
+    }
+    if (runs.problem !== null || mine.length > 1) {
+      problems.push(`${RELEASE_WORKFLOW_PATH} probe: ${runs.problem ?? `${mine.length} runs for #${at.number} on ${short(at.head)}`} — ambiguous, so no release-only job's skip is admitted`);
+      return none();
+    }
+    const item = mine[0];
+    run = { id: Number(item.id), html_url: String(item.html_url) };
+    const where = `${RELEASE_WORKFLOW_PATH} probe ${run.html_url}`;
+    if (item.status !== 'completed' || item.conclusion !== 'success') problems.push(`${where} is ${String(item.status)}, ${String(item.conclusion)}`);
+    const pr = claims(item)[0];
+    if (pr?.head?.sha !== at.head) problems.push(`${where} names head ${short(pr?.head?.sha)}, not ${short(at.head)}`);
+    if (pr?.base?.sha !== at.base) problems.push(`${where} names base ${short(pr?.base?.sha)}, not ${short(at.base)} (origin/main)`);
+    // The reported base can advance without the probe's test merge changing, just as for CI.
+    const landed = landedAt(read, at.repo, at.base);
+    const created = Date.parse(String(item.created_at));
+    if (landed.problem !== null) problems.push(landed.problem);
+    if (landed.at !== null && !(created > landed.at)) {
+      problems.push(`${where} began ${Number.isFinite(created) ? new Date(created).toISOString() : 'at an unread time'}, at or before origin/main reached ${short(at.base)} — a fresh probe is required`);
+    }
+    const jobs = onePage(read(`repos/${at.repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`), 'jobs', 'jobs');
+    if (jobs.problem !== null) problems.push(`${where}: ${jobs.problem}`);
+    /** @param {string} name */
+    const named = (name) => jobs.items.filter((job) => job?.name === name);
+    const probe = named(RELEASE_PROBE_JOB);
+    if (probe.length !== 1) problems.push(`${where} holds ${probe.length} ${RELEASE_PROBE_JOB} jobs, not one`);
+    else if (probe[0].status !== 'completed' || probe[0].conclusion !== 'success') problems.push(`${where}: ${RELEASE_PROBE_JOB} is ${String(probe[0].status)}, ${String(probe[0].conclusion)}`);
+    for (const name of RELEASE_ONLY_JOBS) {
+      const found = named(name);
+      if (found.length !== 1) problems.push(`${where} holds ${found.length} "${name}" jobs, not one`);
+      else if (found[0].status !== 'completed' || found[0].conclusion !== 'skipped') problems.push(`${where}: "${name}" is ${String(found[0].status)}, ${String(found[0].conclusion)}, not skipped`);
+    }
+    for (const job of jobs.items) {
+      if (job?.name !== RELEASE_PROBE_JOB && !RELEASE_ONLY_JOBS.includes(job?.name)) problems.push(`${where} holds a job it should not: ${String(job?.name)}`);
+      if (Number(job?.run_id) !== run.id || job?.head_sha !== at.head) problems.push(`${where}: job ${String(job?.name)} is not this run's at ${short(at.head)}`);
+    }
+    if (problems.length > 0) return none();
+    return { problems, run, releaseOnlySkipped: RELEASE_ONLY_JOBS.map((name) => checkIdOf(named(name)[0])) };
+  } catch (err) {
+    problems.push(`${RELEASE_WORKFLOW_PATH} probe: ${err instanceof Error ? err.message : String(err)}`);
+    return none();
+  }
 }
 
 /**

@@ -13,3 +13,4 @@ export * from './preferences.js';
 export * from './version.js';
 export * from './chromium-switches.js';
 export * from './utility-process.js';
+export * from './acp-endpoint.js'; // PD-MCP-006, ADR-0069 point 3

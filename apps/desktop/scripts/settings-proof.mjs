@@ -91,6 +91,7 @@ import { cleanEnvironment, configDirFor, homeSeams, hostSwitches, oneDatabase, p
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { ABOUT_ASSETS } from './lib/about-assets.mjs';
 import { produce, put, restore, stage } from './lib/staged-resources.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { assertOpenedGeneral, emptyWorkingDirectory } from './lib/working-directory.mjs';
 import { REDIRECTING } from '../../../tools/build-id/build-id.mjs';
 
@@ -135,6 +136,10 @@ async function launch(name, workspace, local, preferences, extra, timeoutMs = 12
   // `hostSwitches`: as root Chromium starts only with `--no-sandbox`; on every other host the list is empty.
   const args = [join(app, 'out', 'main', 'index.js'), ...hostSwitches];
   if (workspace !== null) args.push(workspace);
+  // Every profile here is a first launch at its first launch, and the theme dialog would take the Settings chord and stand
+  // over every page this proof reads; answered in the profile's own store, which keeps what a scenario stored there and is
+  // left untouched once it holds the answer (`lib/theme-answered.mjs`).
+  answerThemeQuestion(preferences);
   const result = await spawnBounded(electron, args, {
     // With no workspace argument the app opens its working directory (REQ-SHELL-010 (c)): the proof's own, never the checkout.
     cwd: workspace === null ? workingDirectory : app, timeoutMs, windowsHide: true,

@@ -74,6 +74,7 @@ import { join } from 'node:path';
 import { startApp } from './lib/driver.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { app, buildDesktop, cleanEnvironment, dataDirFor, electron, evidenceDirectory, hostSwitches, mainEntry, proofIsolationEnv } from './lib/harness.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { assertOpenedGeneral, emptyWorkingDirectory, setupResidue } from './lib/working-directory.mjs';
 
 const output = evidenceDirectory('updater-proof');
@@ -202,11 +203,15 @@ check('the launch with no workspace argument opened the general workspace, never
 
 /**
  * Stage 2 — what the product's children inherit (REQ-STARTUP-106, REQ-STARTUP-147). A capture launch: the workspace's
- * own `agents.yaml` names the scripted model and `autonomous`, so the one `terminal` call runs without an approval.
+ * own `agents.yaml` names the scripted model and `autonomous`, so the one `terminal` call runs without an approval. Its
+ * preference store holds the first-launch theme question's answer: unanswered, the modal dialog with its focused Continue
+ * button stands between the typed prompt and the composer (`lib/theme-answered.mjs`).
  */
 const stage2 = join(output, 'children');
 const workspace = join(stage2, 'workspace');
 const local = join(stage2, 'local');
+const stage2Preferences = join(stage2, 'preferences');
+answerThemeQuestion(stage2Preferences);
 mkdirSync(join(workspace, '.rotaris'), { recursive: true });
 mkdirSync(local, { recursive: true });
 writeFileSync(join(workspace, 'README.md'), '# scratch\n');
@@ -215,7 +220,7 @@ const environmentFile = 'terminal-environment.txt';
 const launched = await spawnBounded(electron, [mainEntry, ...hostSwitches, workspace], {
   cwd: app, timeoutMs: 180_000, windowsHide: true,
   env: {
-    ...cleanEnvironment(), ...proofIsolationEnv({ profileRoot: stage2, local }),
+    ...cleanEnvironment(), ...proofIsolationEnv({ profileRoot: stage2, local, preferences: stage2Preferences }),
     ROTARIS_MODEL_DIALECT: 'scripted', ROTARIS_INTENT_SCRIPT: 'explicit_trivial', ROTARIS_CIRCUIT_BREAKER: 'off',
     ELECTRON_DISABLE_SECURITY_WARNINGS: 'true', ROTARIS_APP_LOG_LEVEL: 'info',
     APPIMAGE: INHERITED_APPIMAGE, ROTARIS_PORTABLE_ARTIFACT: INHERITED_PORTABLE,

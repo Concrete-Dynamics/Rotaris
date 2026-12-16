@@ -92,6 +92,7 @@ import { join } from 'node:path';
 import { drainGroup, exitWithin, logTail } from './lib/bounded-launch.mjs';
 import { endLaunch, startApp, stopApp, stopOverrunMessage, until, within } from './lib/driver.mjs';
 import { buildDesktop, evidenceDirectory } from './lib/harness.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const output = evidenceDirectory('exit-trace-proof');
 const WINDOWS = process.platform === 'win32';
@@ -185,6 +186,16 @@ function crashRenderers(renderers) {
   ].join('\n');
   try { execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { stdio: 'ignore', timeout: 30_000 }); } catch { /* gone, or not ours */ }
 }
+/**
+ * `startApp` on a profile whose first-launch theme question is answered in its own preference store (`startApp` names
+ * `root`'s): the dialog's `.dialog-title` is a dialog the unsaved-quit scenarios count, and its focused Continue button
+ * takes the composer's keys (`lib/theme-answered.mjs`).
+ * @param {Parameters<typeof startApp>[0]} options
+ */
+function launch(options) {
+  answerThemeQuestion(join(options.root, 'preferences'));
+  return startApp(options);
+}
 const logOf = (started) => readFileSync(started.logFile, 'utf8');
 /** Main's own lines, as `<level> <message>`: the forwarded children's lines carry their own prefix. */
 const mainLines = (log) => log.split('\n').flatMap((line) => { const m = /^\[main [^\]]+\] (\w+)\s+(.*)$/.exec(line); return m ? [{ level: m[1], message: m[2] }] : []; });
@@ -199,7 +210,7 @@ const READ_ACKS = `[...document.querySelectorAll('[data-testid="acknowledgement-
 const results = {};
 // ── 1. orderly: the control ─────────────────────────────────────────────────────────────────────────────
 {
-  const started = await startApp({ root: join(output, 'orderly'), workspace, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, 'orderly'), workspace, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   const stopped = await stopApp(started);
   if (stopped.overran) throw new Error(stopOverrunMessage('orderly', stopped, logOf(started)));
@@ -217,7 +228,7 @@ const results = {};
 
 // ── 2. crash: the run host killed, then the renderer crashed ────────────────────────────────────────────
 {
-  const started = await startApp({ root: join(output, 'crash'), workspace, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, 'crash'), workspace, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   const hello = await until(() => /run host hello: \{.*"pid":(\d+)/.exec(logOf(started))?.[1] ?? null, (pid) => pid !== null, { timeoutMs: 30_000, what: 'the run host\'s hello line' });
   const runHostPid = Number(hello);
@@ -325,7 +336,7 @@ const results = {};
  * measured; Linux's `SIGKILL` reading is not measured anywhere yet, and macOS is not run.
  */
 if (WINDOWS) {
-  const started = await startApp({ root: join(output, 'kill'), workspace, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, 'kill'), workspace, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   /*
    * The open's slot first (REQ-WORKSPACE-141: 800 ms after the open, its notices — no provider, the initialization's banner)
@@ -393,7 +404,7 @@ const LIVENESS_BOUND_MS = 5_000;
 const OQ298_LINE = 'quit: started outside any window; each close guard allows without a question, so no Save/Discard/Cancel or active-run box is shown, and unsaved settings, if any, stay unsaved (OQ-298)';
 const hangWarned = (lines) => lines.filter((l) => l.level === 'warning' && /^main window \d+: close guard: the renderer cannot answer: unresponsive \(no answer to the liveness probe within 5000 ms\); its guard allows \(PD-SHELL-010\)/.test(l.message));
 for (const [name, how] of [['hang', 'quit'], ['hang-close', 'close']]) {
-  const started = await startApp({ root: join(output, name), workspace, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, name), workspace, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   const renderers = renderersOf(started.child.pid);
   check(`${name}: the launch has a renderer to hang`, renderers.length >= 1, renderers.map((r) => r.pid).join(', ') || 'none');
@@ -448,7 +459,7 @@ for (const [name, how] of [['hang', 'quit'], ['hang-close', 'close']]) {
  */
 const configFile = join(workspace, '.rotaris', 'agents.yaml');
 for (const [name, how] of [['unsaved-quit', 'driver'], ['unsaved-sigterm', 'sigterm']]) {
-  const started = await startApp({ root: join(output, name), workspace, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, name), workspace, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   const before = readFileSync(configFile);
   // ONE expression: the driver evaluates what it is given as an expression (workspace-proof's veto launch says why).
@@ -494,7 +505,7 @@ for (const [name, spec, source, event, exitPattern] of [
   ['last-resort-run-host', `run-host:uncaught:${CHILD_FAULT_AFTER_MS}`, 'run host', 'an uncaught exception', /^run host exited \(70\), its last-resort handler/],
   ['last-resort-workspace-service', `workspace-service:rejection:${CHILD_FAULT_AFTER_MS}`, 'workspace service', 'an unhandled rejection', /^workspace service for .* exited \(70\), its last-resort handler/],
 ]) {
-  const started = await startApp({ root: join(output, name), workspace, extra: { ROTARIS_CAPTURE_CHILD_FAULT: spec }, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, name), workspace, extra: { ROTARIS_CAPTURE_CHILD_FAULT: spec }, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   const found = await until(() => mainLines(logOf(started)).filter((l) => l.message.startsWith(`${source}: ${event} reached the ${source}'s last-resort handler`) || exitPattern.test(l.message)), (f) => f.length >= 2, { timeoutMs: CHILD_FAULT_AFTER_MS + 30_000, what: `the ${source}'s last-resort line and its exit` }).catch(() => []);
   const handler = found.filter((l) => l.message.startsWith(`${source}: ${event}`));
@@ -520,7 +531,7 @@ for (const [name, spec, source, event, exitPattern] of [
  */
 {
   const RUN_HOST_END_BOUND_MS = 2_000;
-  const started = await startApp({ root: join(output, 'main-killed'), workspace, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, 'main-killed'), workspace, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   await until(() => /run host: workspace\.ack/.test(logOf(started)), (ok) => ok, { timeoutMs: 30_000, what: 'the workspace opened' }).catch(() => false);
   const mainPid = started.child.pid;
@@ -586,7 +597,7 @@ for (const [name, spec, missLine, noticeTitle] of [
   ['not-ready-run-host', 'run-host:silent', new RegExp(`^run host did not answer its hello within ${READY_BOUND_MS} ms \\(no reply to hello within ${READY_BOUND_MS} ms\\); main ends it`), 'The run host did not start'],
   ['not-ready-workspace-service', 'workspace-service:silent', new RegExp(`^workspace service for .* did not answer its hello within ${READY_BOUND_MS} ms \\(no reply to hello within ${READY_BOUND_MS} ms\\); main ends it and refuses the open`), null],
 ]) {
-  const started = await startApp({ root: join(output, name), workspace, extra: { ROTARIS_CAPTURE_CHILD_FAULT: spec }, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, name), workspace, extra: { ROTARIS_CAPTURE_CHILD_FAULT: spec }, timeoutMs: 90_000 });
   const painted = await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 }).then(() => true, () => false);
   check(`${name}: the window paints although the child never answered`, painted);
   const shown = await until(() => shownLine(started), (m) => m !== null, { timeoutMs: 15_000, what: 'main\'s shown line' }).catch(() => null);
@@ -626,7 +637,7 @@ for (const [name, spec, missLine, noticeTitle] of [
  */
 {
   const SLOW_MS = 8_000;
-  const started = await startApp({ root: join(output, 'slow-ready'), workspace, extra: { ROTARIS_CAPTURE_CHILD_FAULT: `run-host:slow:${SLOW_MS}` }, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, 'slow-ready'), workspace, extra: { ROTARIS_CAPTURE_CHILD_FAULT: `run-host:slow:${SLOW_MS}` }, timeoutMs: 90_000 });
   const painted = await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 }).then(() => true, () => false);
   const shown = await until(() => shownLine(started), (m) => m !== null, { timeoutMs: 15_000, what: 'main\'s shown line' }).catch(() => null);
   check('slow-ready: OQ-473 (3): the window is shown within 5 s of the run host\'s fork, while its hello is still awaited', painted && shown?.[2] === 'still awaited' && Number(shown[1]) <= 5_000, shown?.[0] ?? 'no line');
@@ -679,7 +690,7 @@ for (const [name, spec, missLine, noticeTitle] of [
 {
   const FAULT = 'exit-trace-proof: a component threw while it was drawn';
   const rendererErrors = (log) => mainLines(log).filter((l) => l.level === 'error' && /^notice from the renderer: error "This window stopped drawing"/.test(l.message));
-  const started = await startApp({ root: join(output, 'render-fault'), workspace, timeoutMs: 90_000 });
+  const started = await launch({ root: join(output, 'render-fault'), workspace, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   const armed = await until(() => started.driver.eval('typeof window.__rotarisRenderFault').catch(() => null), (t) => t === 'function', { timeoutMs: 15_000, what: 'the render fault seam' }).catch(() => null);
   check('render-fault: the seam is mounted in a build with seams', armed === 'function', String(armed));

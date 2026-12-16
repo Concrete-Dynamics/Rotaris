@@ -141,6 +141,15 @@ describe('verification planner — review and unknown', () => {
     expect(planFor(['patches/app-builder-lib@26.18.1.patch', 'patches/other.patch']).unknown).toEqual(['patches/app-builder-lib@26.18.1.patch', 'patches/other.patch']);
   });
 
+  it('the theme answer fixture owes every proof that reads it, not a blanket exemption for shared helpers', () => {
+    for (const file of ['apps/desktop/scripts/lib/theme-answered.mjs', 'apps/desktop/scripts/lib/theme-answered.test.ts']) {
+      const plan = planFor([file]);
+      expect(plan.proofs, file).toEqual(['config-proof', 'exit-trace-proof', 'init-proof', 'settings-proof', 'updater-proof', 'workspace-proof']);
+      expect(plan.review, file).toEqual([]);
+    }
+    expect(reviewOf(['apps/desktop/scripts/lib/theme-answered-extra.mjs'])).toHaveLength(1);
+  });
+
   it('the scenario selector alone requires its consuming suite', () => {
     expect(planFor(['apps/desktop/scripts/lib/scenario-select.mjs']).proofs).toEqual(['git-proof']);
   });

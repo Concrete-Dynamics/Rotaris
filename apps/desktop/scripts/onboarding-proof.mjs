@@ -162,7 +162,12 @@ const ON = { ROTARIS_CAPTURE_ONBOARDING: 'on', ROTARIS_CAPTURE_PROJECT_FOLDER: p
     await until(() => d.eval(SETUP), (shown) => shown === false, { timeoutMs: 10_000, what: 'the setup clearing' });
     const chip = await d.eval(`(() => { const c = document.querySelector('.title-bar__workspace'); return { text: c?.querySelector('.title-bar__workspace-path')?.textContent ?? null, general: c?.dataset.general ?? null, description: c?.getAttribute('aria-description') ?? '' }; })()`);
     check('the title-bar chip reads "No project" and keeps the absolute path in its description (clause 4)', chip.text === 'No project' && chip.general === '1' && /general-workspace/.test(chip.description), JSON.stringify(chip));
-    const init = logOf(started);
+    // Main resolves the open's initialization once the setup has ended, and the chip can be read first: the Linux proof job
+    // read the log 10 ms before the decision was written (2026-12-16). Wait for the decision, either way it went, then
+    // judge it; a launch that never writes one fails below with what the log holds.
+    const decided = /holds no Git repository, so .* waits for Initialize Project|initialization: running /;
+    const reading = await until(() => logOf(started), (log) => typeof log === 'string' && decided.test(log), { timeoutMs: 10_000, what: 'the open\'s initialization decision' }).catch(() => null);
+    const init = typeof reading === 'string' ? reading : logOf(started);
     check('the open starts no background setup in a folder without a Git repository (clause 6)', /holds no Git repository, so .* waits for Initialize Project/.test(init) && !/initialization: running /.test(init), (init.match(/initialization: .*/g) ?? []).slice(0, 4).join(' / '));
   } finally { await end(run); }
 }

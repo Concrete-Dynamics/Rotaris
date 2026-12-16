@@ -36,6 +36,7 @@ import { join, posix } from 'node:path';
 import { app as appDirectory, buildDesktop, cleanEnvironment, dataDirFor, electron, evidenceDirectory, findDatabases, hostSwitches, mainEntry, proofIsolationEnv, scratchHomeFor } from './lib/harness.mjs';
 import { exitWithin, overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { endLaunch, startApp } from './lib/driver.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { assertOpenedGeneral, emptyWorkingDirectory, holdRepository, setupResidue } from './lib/working-directory.mjs';
 
 const output = evidenceDirectory('.workspace-proof');
@@ -207,7 +208,9 @@ async function closeAll() {
 }
 /**
  * One launch of the built app, with its own preference store unless `preferences` is supplied, so a scenario that
- * asserts what was remembered cannot be contaminated by the one before it.
+ * asserts what was remembered cannot be contaminated by the one before it. Either way the store holds the first-launch
+ * theme question's answer beside what the scenario stored: unanswered, its modal covers the chip a click presses
+ * (`lib/theme-answered.mjs`).
  */
 async function launch(name, { workspace, folders = [], extra = {}, preferences, cwd } = {}) {
   // At most ONE app alive at a time. The first version kept every launch open until the end, which cost two
@@ -220,6 +223,7 @@ async function launch(name, { workspace, folders = [], extra = {}, preferences, 
     mkdirSync(join(root, 'preferences'), { recursive: true });
     writeFileSync(join(root, 'preferences', 'preferences.json'), `${JSON.stringify(preferences, null, 2)}\n`);
   }
+  answerThemeQuestion(join(root, 'preferences'));
   const started = await startApp({
     root,
     ...(workspace === undefined ? {} : { workspace }),

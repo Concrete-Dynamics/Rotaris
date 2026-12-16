@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, configDirFor, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { ensureBundle, withSetupFailure } from './lib/code-intelligence-bundle.mjs';
+import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 /**
  * ADR-0064's first execution in the BUILT app (Part AS): project initialization resolved once per
@@ -95,7 +96,11 @@ function scenario(name, files, { code = false, folder = 'workspace' } = {}) {
   writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), files);
   // PD-WORKSPACE-011 clause 6: background setup starts at the open only in a folder that holds a Git repository.
   holdRepository(workspace);
-  return { root, workspace, local, configDir, workspaceFile: join(workspace, '.rotaris', 'agents.yaml') };
+  // The first-launch theme question answered in the profile's own store: its modal would stand over the setup dialog
+  // REQ-WORKSPACE-106 places, so that dialog is in the DOM but not on screen, and cover its buttons (`lib/theme-answered.mjs`).
+  const preferences = join(root, 'preferences');
+  answerThemeQuestion(preferences);
+  return { root, workspace, local, configDir, preferences, workspaceFile: join(workspace, '.rotaris', 'agents.yaml') };
 }
 
 /**
@@ -110,7 +115,7 @@ async function launch(name, s, extra, timeout = 120_000) {
     cwd: app, timeoutMs: timeout, windowsHide: true,
     env: {
       ...cleanEnvironment(),
-      ...proofIsolationEnv({ local: s.local, preferences: join(s.root, 'preferences') }),
+      ...proofIsolationEnv({ local: s.local, preferences: s.preferences }),
       ROTARIS_MODEL_DIALECT: 'scripted',
       ROTARIS_CAPTURE_PNG: png,
       ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',

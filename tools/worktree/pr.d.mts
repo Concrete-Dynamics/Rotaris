@@ -5,6 +5,9 @@ export const GATE_JOB: string;
 export const PROOFS_JOB: string;
 export const REQUIRED_JOBS: string[];
 export const SKIPPABLE_JOBS: string[];
+export const RELEASE_WORKFLOW_PATH: string;
+export const RELEASE_PROBE_JOB: string;
+export const RELEASE_ONLY_JOBS: readonly string[];
 export const DISPATCH_PROOF: string;
 export const ACCEPTANCE_JOB: string;
 export const ACCEPTANCE_STEP: string;
@@ -21,8 +24,12 @@ export function pullRequestProblems(
 ): string[];
 export function checkProblems(
   read: Read,
-  at: { repo: string; number: number; head: string; base: string; allowSkipped?: number[] },
+  at: { repo: string; number: number; head: string; base: string; allowSkipped?: number[]; releaseOnlySkipped?: number[] },
 ): { problems: string[]; run: { id: number; html_url: string } | null };
+export function releaseProbeEvidence(
+  read: Read,
+  at: { repo: string; number: number; head: string; base: string },
+): { problems: string[]; run: { id: number; html_url: string } | null; releaseOnlySkipped: number[] };
 export function dispatchEvidence(
   read: Read,
   at: { repo: string; branch: string; head: string },

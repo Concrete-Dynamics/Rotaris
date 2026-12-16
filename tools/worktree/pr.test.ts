@@ -7,6 +7,9 @@ import {
   DISPATCH_PROOF,
   FRESH_BRANCH,
   PROOFS_JOB,
+  RELEASE_ONLY_JOBS,
+  RELEASE_PROBE_JOB,
+  RELEASE_WORKFLOW_PATH,
   REQUIRED_JOBS,
   REQUIRED_WORKFLOW_PATH,
   SKIPPABLE_JOBS,
@@ -15,6 +18,7 @@ import {
   ghReader,
   githubRepoOf,
   pullRequestProblems,
+  releaseProbeEvidence,
 } from './pr.mjs';
 
 const REPO = 'Concrete-Dynamics/Rotaris';
@@ -413,5 +417,123 @@ describe('checkProblems — the dispatch’s skipped proofs job', () => {
     expect(checkProblems(reader(otherApp).read, at([2012])).problems.join('\n')).toContain(`check ${PROOFS_JOB} (some-app) concluded skipped`);
     const otherName = green(checksAnswer(check(GATE), check(PROOFS), { ...proofsCheck(2012), name: GATE }));
     expect(checkProblems(reader(otherName).read, at([2012])).problems.join('\n')).toContain(`check ${GATE} (github-actions) concluded skipped`);
+  });
+});
+
+describe('releaseProbeEvidence — the release workflow\'s own pull_request run admits its seven skipped jobs, by id', () => {
+  const RELEASE_URL = `https://github.com/${REPO}/actions/runs/301`;
+  const releaseRun = (over: Record<string, unknown> = {}) =>
+    prRun({ id: 301, name: 'Release source build probe (7/merge)', path: RELEASE_WORKFLOW_PATH, workflow_id: 2, html_url: RELEASE_URL, ...over });
+  const IDS = RELEASE_ONLY_JOBS.map((_, i) => 3010 + i);
+  const releaseJob = (name: string, conclusion: string | null, id: number, over: Record<string, unknown> = {}) => ({
+    id, name, status: 'completed', conclusion, run_id: 301, head_sha: H, check_run_url: `https://api.github.com/repos/${REPO}/check-runs/${id}`, ...over,
+  });
+  const allJobs = () => [releaseJob(RELEASE_PROBE_JOB, 'success', 3000), ...RELEASE_ONLY_JOBS.map((name, i) => releaseJob(name, 'skipped', IDS[i]!))];
+  const releaseJobs = (list: unknown[] = allJobs()) => ({ [`repos/${REPO}/actions/runs/301/jobs`]: { total_count: list.length, jobs: list } });
+  const skippedChecks = (ids: number[] = IDS) => RELEASE_ONLY_JOBS.map((name, i) => ({ id: ids[i], name, status: 'completed', conclusion: 'skipped', app: { slug: 'github-actions' } }));
+  const headChecks = (release: unknown[] = skippedChecks()) =>
+    checksAnswer(check(GATE), check(PROOFS), check(PACKAGE_WINDOWS, 'skipped'), check(PACKAGE_LINUX, 'skipped'), check(RELEASE_PROBE_JOB), ...release);
+  const withProbe = (over: Record<string, unknown> = {}) => green({ ...runsAnswer(mainRun(), prRun(), releaseRun()), ...releaseJobs(), ...headChecks(), ...over });
+  const at = { repo: REPO, number: 7, head: H, base: B };
+  const probeOf = (answers: Record<string, unknown>) => releaseProbeEvidence(reader(answers).read, at);
+  /** What `worktree:land --pr` adds up: the probe's own problems, then the checks judged with the ids it admits. */
+  const landing = (answers: Record<string, unknown>) => {
+    const probe = probeOf(answers);
+    return [...probe.problems, ...checkProblems(reader(answers).read, { ...at, releaseOnlySkipped: probe.releaseOnlySkipped }).problems];
+  };
+
+  it('names the release workflow\'s probe and its seven release-only jobs exactly; CI\'s skippable jobs stay the two packages', () => {
+    expect(RELEASE_WORKFLOW_PATH).toBe('.github/workflows/release.yml');
+    expect(RELEASE_PROBE_JOB).toBe('source build probe (macos-arm64)');
+    expect(RELEASE_ONLY_JOBS).toHaveLength(7);
+    expect(SKIPPABLE_JOBS).toEqual(['package (windows-x64, development)', 'package (linux-x86_64, development)']);
+  });
+
+  it('admits the seven skips of the one green probe run of this pull request, on its head and base, by their check ids', () => {
+    const probe = probeOf(withProbe());
+    expect(probe).toEqual({ problems: [], run: { id: 301, html_url: RELEASE_URL }, releaseOnlySkipped: IDS });
+    expect(landing(withProbe())).toEqual([]);
+  });
+
+  it('without that evidence the seven skipped checks block, as before', () => {
+    expect(checkProblems(reader(withProbe()).read, at).problems).toEqual(RELEASE_ONLY_JOBS.map((name) => `check ${name} (github-actions) concluded skipped`));
+  });
+
+  it('a pull request without a probe run reads no evidence and no problem, and its checks are judged as before', () => {
+    expect(probeOf(green())).toEqual({ problems: [], run: null, releaseOnlySkipped: [] });
+    expect(landing(green())).toEqual([]);
+    // A release-only name skipped with no probe run behind it is not admitted.
+    expect(landing(green(headChecks()))).toEqual(RELEASE_ONLY_JOBS.map((name) => `check ${name} (github-actions) concluded skipped`));
+  });
+
+  it('admits nothing, and says why, when the run is red, unfinished, on another head or base, ambiguous, or unreadable', () => {
+    const cases: [string, Record<string, unknown>, RegExp][] = [
+      ['a stale probe despite a current base claim', runsAnswer(mainRun(), prRun(), releaseRun({ created_at: '2026-12-15T09:59:59Z' })), /before origin\/main reached/],
+      ['an unreadable probe date', runsAnswer(mainRun(), prRun(), releaseRun({ created_at: null })), /at an unread time/],
+      ['a red probe run', runsAnswer(mainRun(), prRun(), releaseRun({ conclusion: 'failure' })), /probe .*runs\/301 is completed, failure/],
+      ['an unfinished probe run', runsAnswer(mainRun(), prRun(), releaseRun({ status: 'in_progress', conclusion: null })), /is in_progress, null/],
+      ['another base', runsAnswer(mainRun(), prRun(), releaseRun({ pull_requests: [{ number: 7, head: { sha: H }, base: { sha: 'd'.repeat(40) } }] })), /names base ddddddd, not bbbbbbb/],
+      ['another head named', runsAnswer(mainRun(), prRun(), releaseRun({ pull_requests: [{ number: 7, head: { sha: 'e'.repeat(40) }, base: { sha: B } }] })), /names head eeeeeee, not aaaaaaa/],
+      ['two probe runs', runsAnswer(mainRun(), prRun(), releaseRun(), releaseRun({ id: 302 })), /2 runs for #7 on aaaaaaa — ambiguous/],
+      ['more runs than one page', { [`repos/${REPO}/actions/runs`]: { total_count: 500, workflow_runs: [mainRun(), prRun(), releaseRun()] } }, /more than one page, not judged — ambiguous/],
+      ['an unreadable job list', {}, /probe: gh api .*runs\/301\/jobs.* failed/],
+      ['a paged job list', { [`repos/${REPO}/actions/runs/301/jobs`]: { total_count: 9, jobs: allJobs() } }, /9 jobs, 8 read/],
+    ];
+    for (const [name, over, problem] of cases) {
+      const answers = withProbe(over);
+      if (name === 'an unreadable job list') delete answers[`repos/${REPO}/actions/runs/301/jobs`];  // the read fails
+      const probe = probeOf(answers);
+      expect(probe.releaseOnlySkipped, name).toEqual([]);
+      expect(probe.problems.join('\n'), name).toMatch(problem);
+      expect(landing(answers).join('\n'), name).toContain('concluded skipped');
+    }
+  });
+
+  it('admits nothing when the run\'s jobs are not exactly the green probe and the seven skipped jobs of this run at this head', () => {
+    const swap = (name: string, change: Record<string, unknown> | null) =>
+      allJobs().flatMap((j) => (j.name === name ? (change === null ? [] : [{ ...j, ...change }]) : [j]));
+    const [GUARD, BUILD] = RELEASE_ONLY_JOBS as unknown as [string, string];
+    const cases: [string, unknown[], RegExp][] = [
+      ['a red probe job', swap(RELEASE_PROBE_JOB, { conclusion: 'failure' }), /source build probe \(macos-arm64\) is completed, failure/],
+      ['no probe job', swap(RELEASE_PROBE_JOB, null), /holds 0 source build probe \(macos-arm64\) jobs, not one/],
+      ['two probe jobs', [...allJobs(), releaseJob(RELEASE_PROBE_JOB, 'success', 3001)], /holds 2 source build probe/],
+      ['a release-only job that ran', swap(GUARD, { conclusion: 'success' }), /"guard \(REQ-STARTUP-028, key set and key record\)" is completed, success, not skipped/],
+      ['a release-only job missing', swap(BUILD, null), /holds 0 "build \(\$\{\{ matrix\.platform \}\}\)" jobs, not one/],
+      ['a job the run should not hold', [...allJobs(), releaseJob('build (macos-arm64)', 'skipped', 3099)], /holds a job it should not: build \(macos-arm64\)/],
+      ['a job of another run', swap(GUARD, { run_id: 999 }), /job guard .* is not this run's at aaaaaaa/],
+      ['a job at another head', swap(GUARD, { head_sha: 'e'.repeat(40) }), /is not this run's at aaaaaaa/],
+    ];
+    for (const [name, jobs, problem] of cases) {
+      const answers = withProbe(releaseJobs(jobs));
+      const probe = probeOf(answers);
+      expect(probe.releaseOnlySkipped, name).toEqual([]);
+      expect(probe.problems.join('\n'), name).toMatch(problem);
+      expect(landing(answers).length, name).toBeGreaterThan(probe.problems.length);
+    }
+  });
+
+  it('a run that is not this pull request\'s alone, or comes from a fork, is no probe of it, and its skips block', () => {
+    for (const run of [
+      releaseRun({ pull_requests: [{ number: 7, head: { sha: H }, base: { sha: B } }, { number: 8, head: { sha: H }, base: { sha: B } }] }),
+      releaseRun({ pull_requests: [{ number: 8, head: { sha: H }, base: { sha: B } }] }),
+      releaseRun({ head_repository: { full_name: 'someone/Rotaris' } }),
+      releaseRun({ event: 'push' }),
+      releaseRun({ path: '.github/workflows/release-publish.yml' }),
+    ]) {
+      const answers = withProbe(runsAnswer(mainRun(), prRun(), run));
+      expect(probeOf(answers).releaseOnlySkipped, JSON.stringify(run)).toEqual([]);
+      expect(landing(answers).join('\n'), JSON.stringify(run)).toContain('concluded skipped');
+    }
+  });
+
+  it('binds each admitted skip to its id, its name and GitHub Actions: another id, name or app still blocks', () => {
+    const otherIds = withProbe(headChecks(skippedChecks(IDS.map((id) => id + 100))));
+    expect(landing(otherIds)).toEqual(RELEASE_ONLY_JOBS.map((name) => `check ${name} (github-actions) concluded skipped`));
+    const gateBehindAnId = withProbe(headChecks([...skippedChecks(), { id: IDS[0], name: GATE, status: 'completed', conclusion: 'skipped', app: { slug: 'github-actions' } }]));
+    expect(landing(gateBehindAnId)).toEqual([`check ${GATE} (github-actions) concluded skipped`]);
+    const otherApp = withProbe(headChecks(skippedChecks().map((c, i) => (i === 0 ? { ...c, app: { slug: 'some-app' } } : c))));
+    expect(landing(otherApp)).toEqual([`check ${RELEASE_ONLY_JOBS[0]} (some-app) concluded skipped`]);
+    const neutral = withProbe(headChecks(skippedChecks().map((c, i) => (i === 0 ? { ...c, conclusion: 'neutral' } : c))));
+    expect(landing(neutral)).toEqual([`check ${RELEASE_ONLY_JOBS[0]} (github-actions) concluded neutral`]);
   });
 });

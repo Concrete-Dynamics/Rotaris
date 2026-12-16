@@ -17,6 +17,13 @@ to hold. It is the fifth entry beside the four, and its role is the only thing n
 writes no session's store (`REQ-EVENTS-098`), it is placed neither in main nor in the run host, and it speaks to the run
 host in the run host's existing terms. ADR-0067 announced this amendment in its point 7 and `REQ-MCP-127` states it.
 
+**Added, 2026-12-16 ([ADR-0069](../0069-the-acp-stdio-bridge-to-the-running-instance.md), `PD-MCP-006`).** The ACP endpoint
+is one more `utilityProcess` of the one binary, on the same terms — the sixth entry beside the four, holding no lock and no
+store, speaking to main. And one launch of the binary is **outside** the instance: `rotaris --acp`, the bridge an ACP
+client spawns. It is the shipped executable re-entered, so no second executable exists; it claims no instance, opens no
+window and runs none of main's body; and `--acp` is the one user-typable argument this paragraph's "no argument
+vocabulary" now admits (`REQ-STARTUP-015`, narrowed by `PD-MCP-006`).
+
 **1. Main (Electron main).** The instance claim and the hand-over listener (ADR-0055,
 `REQ-STARTUP-161`, `REQ-STARTUP-164`); window lifecycle and the window registry; native choosers and
 message boxes; the quit guards and the force-exit backstop; the self-update path; the desktop

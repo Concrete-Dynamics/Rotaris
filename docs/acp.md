@@ -22,7 +22,7 @@ Rotaris not running, or ACP off, the client's `initialize` is answered with an e
 | hold **four sessions at most**, counted across every client; a fifth is refused at once, never queued | reach a session another client holds, a session started at the desktop, or one the MCP surface started |
 | send prompts (text, and resource links as references), watch the agent's text, reasoning and tool calls stream back | send images or audio; ask Rotaris to use the client's file system, terminal or MCP servers |
 | answer the **approvals of its own sessions** with exactly the desktop's three answers — allow once, allow for this session, deny | write a permission rule or change a setting; approvals still appear at the desktop too |
-| answer a run's questions, when it advertised `elicitation.form` | — |
+| — | answer a run's questions: they stay at the desktop, and the client is told the run waits there ([OQ-562](architecture/open-questions/72-spikes-and-later-questions-39.md#oq-562)) |
 | choose, per session, a **model the project configures** and a **permission mode no more permissive** than the project's | choose a model the project does not configure, or a more permissive mode; start a provider; read a credential |
 | give a session instructions (`systemPrompt`, append mode), which Rotaris holds as the session's goal | override the agent's own instructions |
 | cancel a turn (the desktop's Stop), close, list, load or resume the sessions ACP created | delete a session |
@@ -66,16 +66,15 @@ resume, and each approval its client answered to that session's timeline as a no
 |---|---|
 | `initialize` | negotiates the version, connects to the running Rotaris |
 | `session/new` | holds a slot for a session in `cwd`; returns its id, its modes (presets no more permissive than the project's) and a `model` config option (the project's models) |
-| `session/prompt` | the first prompt starts the session's first run; a later one continues the session. Answered when the run ends: `end_turn`, `max_turn_requests` (an iteration, message or time limit), `cancelled`, or an error carrying the reason |
+| `session/prompt` | the first prompt starts the session's first run; a later one continues the session. Answered when the run ends: `end_turn`, `max_turn_requests` (an iteration, message or time limit, or a repetition the run stopped on), `cancelled`, or an error carrying the reason |
 | `session/cancel` | the desktop's Stop; the open prompt is answered `cancelled`. A run parked at the desktop (plan gate, message-limit pause) is cancelled through that park's own cancel |
 | `session/load` | takes a session ACP created that no client holds, replays its history (the rows the session keeps resident), then answers |
 | `session/resume` | the same, without the replay |
 | `session/close` | cancels an open turn, then gives the session up; a run still going keeps its slot until it ends |
 | `session/list` | the sessions ACP created that no other client holds |
-| `session/set_mode`, `session/set_config_option` (`model`) | the choice applies to the session's next run |
+| `session/set_mode`, `session/set_config_option` (`model`) | the choice applies to the session's next run, read again against the project at every run; a relaunch the desktop makes (a plan approved at its gate) takes the project's own |
 | `session/update` (to the client) | `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `user_message_chunk` (replay), `current_mode_update` |
 | `session/request_permission` (to the client) | an approval of the session; the desktop presents it too, and the first answer wins. One the desktop answered first is withdrawn with `$/cancel_request` |
-| `elicitation/create` (to the client) | a run's question, as a form, when the client advertised `elicitation.form` |
 
 **Errors.**
 
@@ -126,9 +125,10 @@ bridge.stdin.end();                            // the bridge ends with its input
 ```
 
 An editor that configures agents by command takes `rotaris` with the argument `--acp` (in development:
-`electron apps/desktop/out/main/index.js --acp`). The Linux AppImage passes arguments through
-(`./Rotaris-…-linux-x86_64.AppImage --acp`). On Windows, use the installed `Rotaris.exe --acp`: the portable's launcher
-exits once it has started the application and cannot carry a client's standard streams. Windows is not yet measured.
+`electron apps/desktop/out/main/index.js --acp`). The Linux AppImage and
+the Debian package's `rotaris` take the argument as the development entry does (unmeasured as packaged). On Windows, use
+the installed `Rotaris.exe --acp`: the portable's launcher exits once it has started the application and cannot carry a
+client's standard streams. Neither Windows nor a packaged build is measured yet.
 
 ## Evidence
 

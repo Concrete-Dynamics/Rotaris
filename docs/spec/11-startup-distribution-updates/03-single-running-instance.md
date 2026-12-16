@@ -16,6 +16,7 @@ Part 3 of 10 of [domain 11](../11-startup-distribution-updates.md), which indexe
 > every launch a person makes. A launch the product starts itself under a reserved token — the code-intelligence
 > child, the update-restart successor, a benchmark iteration child — takes neither, and is not a second instance.
 > The last sentence still holds.
+> *Added 2026-12-16:* a launch a person or an agent host makes with `--acp` takes neither either; [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006) narrows (below).
 
 > **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** A launch with `--acp` takes neither outcome: it
 > bridges to the running instance and is no instance itself. The last sentence still holds — nothing starts a second

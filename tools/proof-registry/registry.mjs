@@ -679,7 +679,7 @@ export const PROOFS = [
     neighbours: ['driver-proof', 'approvals-proof'],
     requires: [],
     platforms: ALL_HOSTS,
-    platformNotes: ['`--no-chromium-sandbox` is for a development host whose kernel refuses Electron\'s namespace sandbox (Ubuntu 24.04\'s AppArmor default); CI runs without it. The Windows bridge is unmeasured: the portable\'s launcher stub cannot carry a client\'s standard streams'],
+    platformNotes: ['`--no-chromium-sandbox` is for a development host whose kernel refuses Electron\'s namespace sandbox (Ubuntu 24.04\'s AppArmor default); CI runs without it. The Windows bridge is unmeasured: the portable\'s launcher stub cannot carry a client\'s standard streams', 'macOS has no build to run it against (IC-3)'],
     flags: ['--skip-build', '--no-chromium-sandbox'],
   },
   {

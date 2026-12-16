@@ -25,13 +25,15 @@ per worktree. Each check lands in `.proof/acp-proof/results.json`:
   the write — the existing policy, unchanged;
 - a later connection lists the surface's sessions, loads one with its history replayed before the answer, and resumes
   another without a replay and prompts it;
-- every bridge wrote nothing but JSON-RPC to its standard output; switching ACP off removes the record.
+- the token is in no log and the endpoint is a private socket or pipe, never a port; every bridge wrote nothing but
+  JSON-RPC to its standard output; switching ACP off removes the record.
 
 `--no-chromium-sandbox` adds Chromium's `--no-sandbox` to every launch, for a development host whose kernel refuses
 Electron's unprivileged namespace sandbox (Ubuntu 24.04's AppArmor default; the
 [defect note](../defects/a-proof-host-that-refuses-electrons-namespace-sandbox-passes-preflight.md)); CI's Linux runner
 runs without it.
 
-**First execution, 2026-12-16** (`feat/acp-server-193`, Linux, Xvfb, `--no-chromium-sandbox`): 23 of 23 checks passed.
+**First execution, 2026-12-16** (`feat/acp-server-193`, Linux, Xvfb, `--no-chromium-sandbox`): 23 of 23 checks passed;
+after the review's repairs, 24 of 24 (the token check added).
 Not measured: Windows (the bridge's standard streams on a GUI-subsystem executable, and Electron's leading CRLF there), a
-packaged binary, a real model, an elicitation (the scripted dialect asks no question).
+packaged binary, a real model, a run's question (kept at the desktop pending OQ-562; the scripted dialect asks none).

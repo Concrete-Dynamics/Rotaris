@@ -66,6 +66,31 @@ describe('manifest guard — the root package.json', () => {
     }
   });
 
+  it('clears a registered proof\'s own script added alone, and names that proof (PD-MCP-006\'s acp-proof)', () => {
+    const read = reviewManifest('package.json', pkg(BASE_SCRIPTS), pkg({ ...BASE_SCRIPTS, 'acp-proof': 'node apps/desktop/scripts/acp-proof.mjs' }));
+    expect(read).toEqual({ reviewed: true, note: expect.stringMatching(/a proof's own script \(acp-proof\)/), proofs: ['acp-proof'] });
+    const both = reviewManifest('package.json', pkg(BASE_SCRIPTS), pkg({ ...SPLIT_SCRIPTS, 'acp-proof': 'node apps/desktop/scripts/acp-proof.mjs' }));
+    expect(both).toMatchObject({ reviewed: true, proofs: ['acp-proof'], note: expect.stringMatching(/development scripts alone/) });
+  });
+
+  it('counterexample — a proof\'s script that runs anything else, a name the registry does not hold, or a proof\'s script removed stays review', () => {
+    for (const [name, command] of [
+      ['acp-proof', 'node apps/desktop/scripts/acp-proof.mjs --skip-build'],
+      ['acp-proof', 'node apps/desktop/scripts/git-proof.mjs'],
+      ['acp-proof', 'node apps/desktop/scripts/acp-proof.mjs && node tools/x.mjs'],
+      ['acp-proof', 'electron apps/desktop/out/main/index.js'],
+      ['no-such-proof', 'node apps/desktop/scripts/no-such-proof.mjs'],
+    ] as const) {
+      const read = reviewManifest('package.json', pkg(BASE_SCRIPTS), pkg({ ...BASE_SCRIPTS, [name]: command }));
+      expect(read, `${name}: ${command}`).toMatchObject({ reviewed: false, reason: expect.stringContaining(name) });
+    }
+    const { 'git-proof': _gone, ...withoutGitProof } = BASE_SCRIPTS;
+    expect(reviewManifest('package.json', pkg(BASE_SCRIPTS), pkg(withoutGitProof))).toMatchObject({ reviewed: false, reason: expect.stringContaining('git-proof') });
+    // A proof's script beside a dependency is no longer the shape.
+    expect(reviewManifest('package.json', pkg(BASE_SCRIPTS), pkg({ ...BASE_SCRIPTS, 'acp-proof': 'node apps/desktop/scripts/acp-proof.mjs' }, { devDependencies: { vitest: '^4.0.0', zod: '^4.0.0' } })))
+      .toMatchObject({ reviewed: false, reason: expect.stringContaining('devDependencies') });
+  });
+
   it('counterexample — a development script that runs anything but node over tools/ or eslint stays review', () => {
     for (const value of [
       'pnpm package',

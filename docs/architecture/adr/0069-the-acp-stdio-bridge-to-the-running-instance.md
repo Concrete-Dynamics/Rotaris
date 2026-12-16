@@ -100,6 +100,17 @@ directories the user opened and the trees of their repositories, no others.
 is created or attached and holds it while its connection holds it **or** its run has not been proved ended. A fifth
 request is refused with a stated reason and never queued. A slot is freed only by a positive proof — the run's terminal
 result or status, the run host's exit — never by an observation (the lesson `inbound-runs.ts` records in ten rounds).
+The session's open **turn** is the one thing that follows a run the surface launched. A launch whose answer proves
+nothing (no reply within the bound, or an answer that does not say whether a run was born) answers the client's prompt
+with that and keeps its turn open, detached, until a proof closes it: the run's result, the launch's late definite
+refusal, or — once the launch itself has answered — the run host's word that the session has no run (`session.resume`
+answers `resumed` with no result and no park seen since, or `no-session`), asked when the launch answers and again at
+each prompt, close, disconnect and request that meets the cap. The session takes no other prompt meanwhile, so no result
+is read as another launch's, and a cancel asked for during such a launch is sent the moment its run shows. Two limits are
+known and accepted: a launch whose answer never arrives (the run host stays silent, or the link evicts its late-reply
+hook, `ProcessLink` keeping 32) holds its slot until the run host exits; and "after the launch was sent" is main's
+reading, so a DESKTOP run of the same session whose end is still in flight when the host takes the request is not told
+apart from this launch's, for no reply or result names its run.
 
 **8. Own sessions only.** A connection addresses only the sessions it holds. `session/load` and `session/resume` reach
 only sessions the ACP surface created in this application's lifetime and no live connection holds; a desktop session,
@@ -140,7 +151,10 @@ person (the plan gate, the message-limit pause) keeps the prompt open and says s
 a `configOptions` select over the workspace's configured model keys; the permission mode is an ACP mode over the
 presets **no more permissive** than the workspace's configured one (`PRESET_RANK`, ADR-0017's own ordering); both are
 applied by the run host at the start of the session's next run (a run in flight keeps what it started with), read again
-against the workspace at every run so a lowered ceiling is never exceeded, and never written to configuration. A chosen
+against the workspace at every run so a lowered ceiling is never exceeded, and never written to configuration. The
+choice is kept as the client made it and held under each run's ceiling, so a ceiling lowered and raised again gives the
+choice back and never more; when the workspace cannot be read, the chosen mode is still sent, and the engine installs no
+mode more permissive than the one the run would start in (`chosenWithin`, `sessions.ts`). A chosen
 mode is a mode change, audited as one (`REQ-TOOLS-076`, `REQ-TOOLS-082`). A relaunch the DESKTOP makes — a plan approved
 at its gate, a run continued past the message limit — is the desktop's act and takes the configured mode and model. The client's
 `systemPrompt` (append mode, text) becomes the session goal (`PD-ORCH-023`), the product's one per-session instruction.
@@ -152,8 +166,12 @@ whose actor is `acp`, naming the client, for its start, its load or resume, a pr
 and each approval its client answered — the vocabulary the product already writes, no new event type. The client's name is what the
 client says it is, and is recorded as that.
 
-**14. Errors, versions and bounds.** The bridge supports protocol version `1`, echoes it, answers `1` to a newer request
-as the v1 negotiation requires, and refuses an older one with `-32602` naming `1`. A request before `initialize` is
+**14. Errors, versions and bounds.** The bridge supports protocol version `1`, echoes it, and answers `1` to any other
+request, newer or older, as the v1 negotiation requires; the client decides. *Corrected 2026-12-16 on review: this read
+"and refuses an older one with `-32602` naming `1`". The reason is falsified by the source this ADR cites: v1's
+initialization page says "If the Agent supports the requested version, it MUST respond with the same version. Otherwise,
+the Agent MUST respond with the latest version it supports", one rule for older and newer, with the client to close the
+connection if it cannot speak the answer.* A request before `initialize` is
 `-32600`, an unknown method `-32601`, bad parameters `-32602`, an unknown or foreign session `-32002` (resource not
 found), a failed run `-32603` with its reason. The product's own refusals take codes outside the ranges JSON-RPC and ACP
 reserve, each with its words: `-31001` four sessions are active, `-31002` the product refused the act, `-31003` the
@@ -202,14 +220,17 @@ desktop-only approvals stand.
 
 Built on `feat/acp-server-193` as decided. [`pnpm acp-proof`](../../proofs/acp-proof.md) drove the built application with
 the official ACP client through six `rotaris --acp` bridges against the scripted dialect, on Linux under Xvfb: 23 of 23
-checks passed. Two things the build taught, neither a departure from the decision. **A turn ends on its run's own
+checks passed. Three things the build taught, none a departure from the decision. **A turn ends on its run's own
 `run.result`, never on a snapshot's ended status** (point 11 as written): the terminal write publishes the status first, and
 reading it as the end would let the previous run's late result end the next turn; the one exception is a park the desktop
 cancels without relaunching, which has no result in flight. **The first answer of an approval needs no new mechanism**
 (point 9 as written): `PendingApprovals` settles the first and refuses the rest, measured with the dialog's own button after
-the client went. Not measured: Windows, a packaged binary, a real model, an elicitation. The development host refuses
-Electron's namespace sandbox; the proof ran with `--no-chromium-sandbox` there
-([the note](../../defects/a-proof-host-that-refuses-electrons-namespace-sandbox-passes-preflight.md)).
+the client went. **An unconfirmed launch keeps its turn, not a session-wide mark** (point 7 as written): the first build
+closed the turn and held the slot in a flag, and three review rounds found the next prompt reading the earlier run's
+result as its own, or a late refusal lost during a retry; the turn now stays open, detached, until its proof. Not measured: Windows, a packaged binary, a real model, an elicitation. The development host refuses
+Electron's namespace sandbox, so these runs launched with Chromium's sandbox DISABLED and are diagnostics only
+([the note](../../defects/a-proof-host-that-refuses-electrons-namespace-sandbox-passes-preflight.md)); the proof keeps the
+sandbox, and its measurement of record is CI's sandboxed Linux runner.
 
 ## Revisit if
 

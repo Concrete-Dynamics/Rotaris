@@ -279,9 +279,9 @@ export class BridgeProtocol {
   async #initialize(params: unknown): Promise<unknown> {
     if (this.#state !== 'fresh') throw new RpcError(ACP_ERROR.invalidRequest, 'Invalid request: initialize was already called');
     const p = parse(AcpInitializeParamsSchema, params);
-    if (p.protocolVersion < ACP_PROTOCOL_VERSION) {
-      throw new RpcError(ACP_ERROR.invalidParams, `Unsupported ACP protocol version ${p.protocolVersion}: this agent speaks protocol version ${ACP_PROTOCOL_VERSION}`, { supported: [ACP_PROTOCOL_VERSION], requested: p.protocolVersion });
-    }
+    // ACP v1's negotiation: a supported version is echoed, and ANY other — older or newer — is answered with the latest
+    // this agent supports; the client closes if it cannot speak that. Refusing the version is not the agent's to do.
+    if (p.protocolVersion !== ACP_PROTOCOL_VERSION) this.#deps.log(`acp bridge: the client asked for protocol version ${p.protocolVersion}; answered ${ACP_PROTOCOL_VERSION}, the client decides`);
     this.#state = 'initializing';
     this.#elicitation = p.clientCapabilities?.elicitation?.form !== undefined && p.clientCapabilities?.elicitation?.form !== null;
     const info = p.clientInfo ?? null;

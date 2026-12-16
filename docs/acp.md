@@ -56,7 +56,9 @@ resume, and each approval its client answered to that session's timeline as a no
 ## The protocol
 
 **Version.** ACP protocol version **1**. A client asking for version 1 gets 1; a client asking for a newer one is answered
-1, as the v1 negotiation requires, and decides; a client asking for an older one is refused with `-32602`, naming 1.
+1, as the v1 negotiation requires, and so is a client asking for an older one: ACP v1 has the agent answer its latest
+version whenever it does not support the one asked for, and the client closes the connection if it cannot speak it. A
+`protocolVersion` that is not an integer is `-32602`.
 
 **Capabilities** answered at `initialize`: `loadSession: true`; `sessionCapabilities`: `list`, `resume`, `close`,
 `systemPrompt` (append); `promptCapabilities`: text only; `mcpCapabilities`: none; no `authMethods`. The `agentInfo` is
@@ -66,13 +68,13 @@ resume, and each approval its client answered to that session's timeline as a no
 |---|---|
 | `initialize` | negotiates the version, connects to the running Rotaris |
 | `session/new` | holds a slot for a session in `cwd`; returns its id, its modes (presets no more permissive than the project's) and a `model` config option (the project's models) |
-| `session/prompt` | the first prompt starts the session's first run; a later one continues the session. Answered when the run ends: `end_turn`, `max_turn_requests` (an iteration, message or time limit, or a repetition the run stopped on), `cancelled`, or an error carrying the reason |
+| `session/prompt` | the first prompt starts the session's first run; a later one continues the session. Answered when the run ends: `end_turn`, `max_turn_requests` (an iteration, message or time limit, or a repetition the run stopped on), `cancelled`, or an error carrying the reason. A prompt whose run Rotaris could not confirm is answered `-31003` (`cancelled`, if the client had cancelled it); the session then takes no other prompt (`-31004`) until Rotaris has proved that run ended or never ran, and says so when it has. `session/close` stops such a run when it shows, and frees the session once Rotaris finds none |
 | `session/cancel` | the desktop's Stop; the open prompt is answered `cancelled`. A run parked at the desktop (plan gate, message-limit pause) is cancelled through that park's own cancel |
 | `session/load` | takes a session ACP created that no client holds, replays its history (the rows the session keeps resident), then answers |
 | `session/resume` | the same, without the replay |
 | `session/close` | cancels an open turn, then gives the session up; a run still going keeps its slot until it ends |
 | `session/list` | the sessions ACP created that no other client holds |
-| `session/set_mode`, `session/set_config_option` (`model`) | the choice applies to the session's next run, read again against the project at every run; a relaunch the desktop makes (a plan approved at its gate) takes the project's own |
+| `session/set_mode`, `session/set_config_option` (`model`) | the choice applies to the session's next run, held under the project's settings as read at every run (lowered and raised again, they give the choice back, never more); when the project cannot be read, the mode still goes and the run holds it under the project's; a relaunch the desktop makes (a plan approved at its gate) takes the project's own |
 | `session/update` (to the client) | `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `user_message_chunk` (replay), `current_mode_update` |
 | `session/request_permission` (to the client) | an approval of the session; the desktop presents it too, and the first answer wins. One the desktop answered first is withdrawn with `$/cancel_request` |
 
@@ -83,7 +85,7 @@ resume, and each approval its client answered to that session's timeline as a no
 | `-32700` | the line is not JSON |
 | `-32600` | not a JSON-RPC message, a request before `initialize`, or a line longer than 4 MiB (discarded) |
 | `-32601` | an unknown method (an unknown notification is ignored) |
-| `-32602` | bad parameters, an older protocol version, a mode more permissive than the project's, a model it does not configure |
+| `-32602` | bad parameters (a `protocolVersion` that is not an integer among them), a mode more permissive than the project's, a model it does not configure |
 | `-32002` | a session this connection does not hold — unknown and someone else's answer alike |
 | `-32603` | the run failed; the message says why |
 | `-31001` | four ACP sessions are already active |

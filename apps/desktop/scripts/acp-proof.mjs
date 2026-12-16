@@ -7,8 +7,8 @@
  * The scenario is issue 193's: one repository opened in the desktop, five worktrees of it, a host that opens one
  * session per worktree. What it measures, each a check in `results.json`:
  *
- *  - a bridge writes nothing but JSON-RPC to its standard output, and refuses a request before `initialize` and an
- *    older protocol version (naming version 1), in raw JSON-RPC;
+ *  - a bridge writes nothing but JSON-RPC to its standard output, refuses a request before `initialize`, and answers
+ *    an older protocol version with version 1 (v1's negotiation: the client decides), in raw JSON-RPC;
  *  - `initialize` through the SDK answers version 1 and the capabilities;
  *  - four sessions in four worktrees; a fifth, from the same or another connection, is refused at once (never queued);
  *  - a second connection reaches none of the first's sessions (prompt and load answer "not found");
@@ -19,8 +19,7 @@
  *    desktop's own answer completes the run — the existing policy, unchanged;
  *  - a later connection loads a session the gone one held, replaying its history before the answer, and resumes another.
  *
- * Flags: `--skip-build`; `--no-chromium-sandbox` adds Chromium's `--no-sandbox` to every launch, for a development host
- * whose kernel refuses Electron's unprivileged namespace sandbox (Ubuntu 24.04's AppArmor default); CI runs without it.
+ * Flags: `--skip-build`. Every launch keeps Chromium's sandbox, as every proof's does (`hostSwitches` alone).
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -33,8 +32,6 @@ import { startApp, stopApp, stopOverrunMessage, until, within } from './lib/driv
 
 const output = evidenceDirectory('acp-proof');
 const skipBuild = process.argv.includes('--skip-build');
-/** @type {string[]} */
-const chromiumSwitches = process.argv.includes('--no-chromium-sandbox') ? ['--no-sandbox'] : [];
 const POSIX = process.platform !== 'win32';
 const STEP_MS = 60_000;
 
@@ -105,7 +102,7 @@ for (const [i, tree] of trees.entries()) git(repo, ['worktree', 'add', '-q', '-b
 
 // ---------------------------------------------------------------------------------------------------- the application
 const profile = join(output, 'profile');
-const started = await startApp({ root: profile, workspace: repo, electronArgs: chromiumSwitches, extra: { ROTARIS_SCRIPT: 'write,wait:2500,answer' } });
+const started = await startApp({ root: profile, workspace: repo, extra: { ROTARIS_SCRIPT: 'write,wait:2500,answer' } });
 const { driver } = started;
 const bridgeEnv = { ...cleanEnvironment(), ...proofIsolationEnv({ profileRoot: profile, local: started.local, preferences: started.preferences }) };
 const posixRecord = join(dataDirFor(started.local), 'acp', 'endpoint.json');
@@ -125,7 +122,7 @@ const bridges = [];
  * @param {string} name
  */
 function spawnBridge(name) {
-  const child = spawn(electron, [mainEntry, ...hostSwitches, ...chromiumSwitches, '--acp'], { env: bridgeEnv, stdio: ['pipe', 'pipe', 'pipe'], detached: POSIX, windowsHide: true });
+  const child = spawn(electron, [mainEntry, ...hostSwitches, '--acp'], { env: bridgeEnv, stdio: ['pipe', 'pipe', 'pipe'], detached: POSIX, windowsHide: true });
   trackLaunch(child, bridgeEnv);
   let raw = '';
   /** @type {ReadableStreamDefaultController<Uint8Array> | null} */
@@ -210,12 +207,10 @@ try {
   check('a request before initialize is an invalid request', early?.id === 1 && early?.error?.code === -32600, JSON.stringify(early?.error));
   await raw.send({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: 0 } });
   const old = await raw.next();
-  check('an older protocol version is refused at initialize, naming version 1', old?.error?.code === -32602 && /protocol version 1/.test(old?.error?.message ?? '') && JSON.stringify(old?.error?.data) === '{"supported":[1],"requested":0}', JSON.stringify(old?.error));
-  await raw.send({ jsonrpc: '2.0', id: 3, method: 'initialize', params: { protocolVersion: 1 } });
-  const init = await raw.next();
+  check('an older protocol version is answered with version 1, and the client decides (v1 negotiation)', old?.error === undefined && old?.result?.protocolVersion === 1, JSON.stringify(old?.result?.protocolVersion ?? old?.error));
   await raw.send({ jsonrpc: '2.0', id: 4, method: 'session/fork', params: {} });
   const unknown = await raw.next();
-  check('an unknown method is method-not-found', init?.result?.protocolVersion === 1 && unknown?.error?.code === -32601, JSON.stringify(unknown?.error));
+  check('an unknown method is method-not-found', unknown?.error?.code === -32601, JSON.stringify(unknown?.error));
   await endBridge(raw.child);
 
   // ------------------------------------------------------------------------------------------------ four worktrees
@@ -330,7 +325,7 @@ try {
   }
 }
 
-writeFileSync(join(output, 'results.json'), `${JSON.stringify({ proof: 'acp-proof', chromiumSandbox: chromiumSwitches.length === 0, results }, null, 2)}\n`);
+writeFileSync(join(output, 'results.json'), `${JSON.stringify({ proof: 'acp-proof', results }, null, 2)}\n`);
 const failures = results.filter((r) => !r.ok);
 console.log(`acp-proof: ${results.length - failures.length} of ${results.length} checks passed; evidence in ${output}`);
 process.exit(failed || failures.length > 0 ? 1 : 0);

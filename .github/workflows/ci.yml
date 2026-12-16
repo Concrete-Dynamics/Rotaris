@@ -38,11 +38,11 @@
 #            GitHub-hosted Linux runner, read-only, with no secret: a fork's pull request runs here as safely as one from
 #            this repository. `live-run` and `slice-proof` never run here (AGENTS.md), and no package is built; a manual
 #            entry the plan names is listed on the run's page for a person.
-#            One planned proof is set apart, and only that one: linux-acceptance-proof measures the AppImage a package
-#            build makes, so the plan step names it on the run's page as NOT checked here and owed before the merge — a
-#            dispatch of this workflow on the pull request's branch at head H whose tree is the test merge's tree T, whose
-#            `package-linux` job runs it ("The AppImage's acceptance criteria (ADR-0066)"), read by
-#            `pnpm worktree:land --pr <n>`. This job's green never stands for it.
+#            One planned proof is set apart, and only that one: linux-acceptance-proof measures the Debian package a
+#            package build makes, installed (PD-STARTUP-013 revision 2), so the plan step names it on the run's page as NOT
+#            checked here and owed before the merge — a dispatch of this workflow on the pull request's branch at head H
+#            whose tree is the test merge's tree T, whose `package-linux` job runs it ("The installed Debian package's
+#            acceptance criteria (ADR-0066)"), read by `pnpm worktree:land --pr <n>`. This job's green never stands for it.
 #   package  `pnpm package` — the code-intelligence runtime for win32-x64 (ADR-0035), the native bindings rebuilt and
 #            load-proved under the shipped Electron, the installer named by tools/release-naming (REQ-STARTUP-031), and
 #            the packaged app launched once against a loopback stub model (ADR-0056 rule 4 (b)); the installer is
@@ -60,7 +60,7 @@
 #   - not REQ-STARTUP-156's release gate: a hosted runner is a build machine with a toolchain and a network.
 #   - not the whole proof suite: the `proofs` job runs what the plan names for the pull request, on Linux. A proof the
 #     plan names that runs on other hosts only fails the job and is run where it can run; linux-acceptance-proof, which
-#     needs a package, is the `package-linux` job's on a dispatch (above).
+#     needs an installed package, is the `package-linux` job's on a dispatch (above).
 #     `pnpm live-run` and `slice-proof` may never run here (AGENTS.md).
 #
 # One platform key was windows-x64 (PD-STARTUP-001, OQ-400); a second key, linux-x86_64, is built for the release (R-104,
@@ -429,9 +429,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  # R-104, ADR-0066: the Linux artifacts built on the base REQ-STARTUP-025 names, and the AppImage held to the ADR's
-  # acceptance criteria on a host this workflow did not prepare for it — no FUSE library is installed here, and the
-  # proof reads whether the runner has or ever had one before it counts the launch for AC-1.
+  # R-104, ADR-0066: the Linux artifacts built on the base REQ-STARTUP-025 names. Since 2026-12-16 (PD-STARTUP-013
+  # revision 2, RQ-20261216-K5ETNZ) Ubuntu 24.04 x86_64 is supported through the installed Debian package and the AppImage
+  # is deferred there: CI's run 49795783363 found that the AppImage, whose launcher never disables Chromium's sandbox,
+  # starts on no launch on this runner. So this job builds both, identifies exactly the package it built, installs that
+  # file by its digest with the package manager on this hosted runner alone (discarded after the job, never a developer's
+  # host), and holds the installed entry to ADR-0066's criteria as this runner's ordinary user. Nothing here writes a
+  # sysctl or an AppArmor profile, passes a sandbox switch or runs the application with privileges; the package's own
+  # postinst does what it does on any Ubuntu 24.04 machine (tools/workflows.test.ts holds this).
   package-linux:
     name: package (linux-x86_64, development)
     # (2026-11-24): as `package` above — the development package is built on a push to `main` or a manual
@@ -471,17 +476,20 @@ jobs:
       - name: Electron runtime
         run: node node_modules/electron/install.js
 
-      # What AC-1 turns on, read before anything is built: whether this runner has, or ever had, libfuse.so.2.
-      - name: The runner's FUSE libraries, as found
+      # Read before anything is built, and only read: the release, the kernel's restriction on unprivileged user
+      # namespaces (what the AppImage failed on), and whether this runner has or ever had libfuse.so.2.
+      - name: The runner's system, sandbox policy and FUSE libraries, as found
         run: |
-          cat /etc/os-release | head -4
+          head -4 /etc/os-release
+          echo "kernel.apparmor_restrict_unprivileged_userns = $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo unreadable)"
           ldconfig -p | grep -i fuse || echo 'the loader lists no fuse library'
           dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'libfuse*' 'fuse*' 2>/dev/null || echo 'dpkg knows no fuse package'
 
       - name: Code-intelligence runtime (linux-x64)
         run: pnpm code-intel:bundle --target=linux-x64
 
-      # The load proof launches Electron, which needs a display; xvfb gives it one.
+      # The load proof launches Electron, which needs a display; xvfb gives it one. The build hook reads the AppImage's
+      # launcher as data and refuses one that is not the approved launcher (RQ-20261215-F05A3Q).
       - name: pnpm package
         run: xvfb-run -a pnpm package
 
@@ -495,22 +503,49 @@ jobs:
               echo "| \`$(basename "$f")\` | $(stat -c %s "$f") | \`$(sha256sum "$f" | cut -d' ' -f1)\` |"
             done
             echo ''
-            echo 'A development package (no notices file), not a release: R-079.'
+            echo 'A development package (no notices file), not a release: R-079. The AppImage is deferred on Ubuntu 24.04 (PD-STARTUP-013 revision 2): built and its launcher read, never accepted here.'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # ADR-0066 AC-1, AC-2 and AC-4 on this runner; the report says whether the runner's FUSE reading lets AC-1 count.
-      # This step is linux-acceptance-proof's run for a pull request too: the `proofs` job sets it apart, and a dispatch
-      # on the pull request's branch at head H with tree T is the evidence its merge waits for (tools/proof-run/ci.mjs).
-      - name: The AppImage's acceptance criteria (ADR-0066)
+      # Exactly the package this job built: the one beside the build's own report, named for its declared version,
+      # written after the build started, from this commit; its digest goes to the run's page and to the two steps below.
+      - name: The Debian package under test
+        id: deb
         if: success()
+        run: node apps/desktop/scripts/lib/installed-package.mjs identify apps/desktop/release
+
+      # The package manager installs that file, its digest checked first, on this runner alone. A normal installation:
+      # dependencies from the archive, no switch, nothing this workflow adds to the host's policy.
+      - name: Install the Debian package under test (this runner only)
+        if: success()
+        env:
+          DEB: ${{ steps.deb.outputs.deb }}
+          DEB_SHA256: ${{ steps.deb.outputs.sha256 }}
         run: |
-          xvfb-run -a node apps/desktop/scripts/linux-acceptance-proof.mjs --out=apps/desktop/release/linux-acceptance.json
+          echo "$DEB_SHA256  $DEB" | sha256sum -c -
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$DEB"
+
+      # ADR-0066 for the installed package (its note of 2026-12-16): the installation verified against that file, five
+      # independent launches of the installed entry by this runner's ordinary user, first paint, the hand-over, and the
+      # renderer sandbox read on every launch; the AppImage beside it read as data only. The report goes to the run's page
+      # red or green, and the step's status is the proof's. This step is linux-acceptance-proof's run for a pull request
+      # too: the `proofs` job sets it apart, and a dispatch on the pull request's branch at head H with tree T is the
+      # evidence its merge waits for (tools/proof-run/ci.mjs).
+      - name: The installed Debian package's acceptance criteria (ADR-0066)
+        if: success()
+        env:
+          DEB: ${{ steps.deb.outputs.deb }}
+          DEB_SHA256: ${{ steps.deb.outputs.sha256 }}
+        run: |
+          code=0
+          xvfb-run -a node apps/desktop/scripts/linux-acceptance-proof.mjs --deb="$DEB" --deb-sha256="$DEB_SHA256" --out=apps/desktop/release/linux-acceptance.json || code=$?
           {
-            echo '### ADR-0066 on this runner'
+            echo '### ADR-0066 on this runner: the installed Debian package'
             echo '```json'
-            node -e "const r=require('./apps/desktop/release/linux-acceptance.json');console.log(JSON.stringify({host:r.host,fuse2:r.fuse2,criteria:r.criteria},null,2))"
+            node -e "const r=require('./apps/desktop/release/linux-acceptance.json');console.log(JSON.stringify({host:r.host,subject:r.subject,sha256:r.sha256,installed:r.installed,appImage:r.appImage,refused:r.refused,criteria:r.criteria},null,2))" || echo 'no report was written'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
 
       - name: Upload the Linux artifacts
         if: success()

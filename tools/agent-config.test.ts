@@ -214,7 +214,7 @@ describe('the workflow has one copy and the evidence is remote', () => {
     expect(workflow).toContain('Local proof runs are diagnosis, never the evidence a merge relies on');
   });
 
-  it('names the remote checks exactly as ci.yml names its jobs, and the dispatch a planned AppImage acceptance needs', () => {
+  it('names the remote checks exactly as ci.yml names its jobs, and the dispatch a planned installed-package acceptance needs', () => {
     const jobs = [...readFileSync(ciYml, 'utf8').matchAll(/^ {4}name: (.+)$/gm)].map((m) => m[1]!.trim());
     for (const job of ['gate (pnpm check)', 'proofs (affected suites, linux-x86_64)', 'package (linux-x86_64, development)']) {
       expect(agents, `AGENTS.md does not name ${job}`).toContain(`\`${job}\``);
@@ -223,8 +223,8 @@ describe('the workflow has one copy and the evidence is remote', () => {
     }
     expect(agents).toContain('`pnpm worktree:land --pr <n>` reads that evidence for the current test merge; missing, pending or red evidence blocks.');
     expect(agents).toContain('explicit PR items a person judges, never a model');
-    expect(workflow).toContain("The AppImage's acceptance criteria (ADR-0066)");
-    expect(readFileSync(ciYml, 'utf8')).toContain("name: The AppImage's acceptance criteria (ADR-0066)");
+    expect(workflow).toContain("The installed Debian package's acceptance criteria (ADR-0066)");
+    expect(readFileSync(ciYml, 'utf8')).toContain("name: The installed Debian package's acceptance criteria (ADR-0066)");
   });
 
   it('keeps the orchestrated build active: it stops locally and resumes only on a confirmed integration', () => {

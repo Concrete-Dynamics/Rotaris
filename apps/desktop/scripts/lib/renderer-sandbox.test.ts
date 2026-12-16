@@ -12,8 +12,10 @@ import { SANDBOX_DISABLING_SWITCHES } from './appimage-launcher.mjs';
 import * as rs from './renderer-sandbox.mjs';
 
 type Entry = rs.ProcEntry;
-const status = (o: { seccomp?: number; filters?: number | null; nnp?: number; nspid?: string | null } = {}) => [
+const status = (o: { seccomp?: number; filters?: number | null; nnp?: number; nspid?: string | null; uid?: string | null; capEff?: string | null } = {}) => [
   'Name:\trotaris',
+  ...(o.uid === null ? [] : [`Uid:\t${o.uid ?? '1000\t1000\t1000\t1000'}`]),
+  ...(o.capEff === null ? [] : [`CapEff:\t${o.capEff ?? '0000000000000000'}`]),
   `NoNewPrivs:\t${o.nnp ?? 0}`,
   `Seccomp:\t${o.seccomp ?? 0}`,
   ...(o.filters === null ? [] : [`Seccomp_filters:\t${o.filters ?? 0}`]),
@@ -41,16 +43,19 @@ describe('the parsers', () => {
     expect(rs.parseStat('1 (init) S 0 1 1')).toEqual({ pid: 1, ppid: 0 });
     for (const bad of ['', 'garbage', '12 (x) S', 'x (y) S 4']) expect(() => rs.parseStat(bad), bad).toThrow(/unreadable stat/);
   });
-  it('reads the four status fields, and leaves an absent or malformed one null', () => {
-    expect(rs.parseStatus(status({ seccomp: 2, filters: 3, nnp: 1, nspid: '200 7 1' }))).toEqual({ seccomp: 2, seccompFilters: 3, noNewPrivs: 1, nspid: [200, 7, 1] });
-    expect(rs.parseStatus(status({ filters: null, nspid: null }))).toMatchObject({ seccompFilters: null, nspid: null });
-    expect(rs.parseStatus('Seccomp:\ttwo\nNSpid:\t1 x\n')).toEqual({ seccomp: null, seccompFilters: null, noNewPrivs: null, nspid: null });
+  it('reads the status fields, and leaves an absent or malformed one null', () => {
+    expect(rs.parseStatus(status({ seccomp: 2, filters: 3, nnp: 1, nspid: '200 7 1' }))).toEqual({ seccomp: 2, seccompFilters: 3, noNewPrivs: 1, nspid: [200, 7, 1], uids: [1000, 1000, 1000, 1000], capEff: '0000000000000000' });
+    expect(rs.parseStatus(status({ filters: null, nspid: null, uid: null, capEff: null }))).toMatchObject({ seccompFilters: null, nspid: null, uids: null, capEff: null });
+    expect(rs.parseStatus('Seccomp:\ttwo\nNSpid:\t1 x\nUid:\t1000\t1000\nCapEff:\tzz\n')).toEqual({ seccomp: null, seccompFilters: null, noNewPrivs: null, nspid: null, uids: null, capEff: null });
+    expect(rs.parseStatus(status({ uid: '0\t0\t0\t0', capEff: '000001FFFFFFFFFF' }))).toMatchObject({ uids: [0, 0, 0, 0], capEff: '000001ffffffffff' });
   });
   it.skipIf(process.platform !== 'linux')('reads this test process\'s own status as the kernel writes it', () => {
     const own = rs.parseStatus(readFileSync('/proc/self/status', 'utf8'));
     expect(own.seccomp).not.toBeNull();
     expect(own.noNewPrivs).not.toBeNull();
     expect(own.nspid?.length).toBeGreaterThan(0);
+    expect(own.uids).toEqual(Array(4).fill(process.getuid?.()));
+    expect(own.capEff).toMatch(/^[0-9a-f]+$/);
   });
   it('splits a command line on NUL and keeps an empty argument', () => {
     expect(rs.parseCmdline(Buffer.from(`${APP}\0--type=renderer\0\0x\0`))).toEqual([APP, '--type=renderer', '', 'x']);
@@ -183,6 +188,25 @@ describe('the renderer-sandbox evidence', () => {
       }
     }
     expect(evidenceOf(replace(sandboxed(), 101, { argv: [APP, '--enable-sandbox', '--no-sandboxes'] }), 100).held).toBe(true);
+  });
+  it('with the invoking uid: holds for an unprivileged tree, and fails on root anywhere, another user, capabilities or an unreadable field', () => {
+    const asUser = (entries: Entry[]) => rs.rendererSandboxEvidence({ entries, unreadable: [] }, 100, { uid: 1000 });
+    expect(asUser(sandboxed()).problems).toEqual([]);
+    expect(evidenceOf(replace(sandboxed(), 103, { status: rs.parseStatus(status({ seccomp: 2, filters: 1, nnp: 1, nspid: '103 4', uid: '1000\t0\t1000\t1000' })) }), 100).held).toBe(true);
+    const cases: [string, number, string, RegExp][] = [
+      ['a renderer with a root effective uid', 103, status({ seccomp: 2, filters: 1, nnp: 1, nspid: '103 4', uid: '1000\t0\t1000\t1000' }), /process 103 \(renderer\) runs as root \(Uid 1000 0 1000 1000\)/],
+      ['a set-uid helper left in the tree', 102, status({ nspid: '102 1', uid: '0\t0\t0\t0' }), /process 102 \(zygote\) runs as root/],
+      ['the browser as another user', 101, status({ nspid: '101', uid: '1001\t1001\t1001\t1001' }), /browser 101 runs as Uid 1001 1001 1001 1001, not the invoking user's 1000/],
+      ['the browser with capabilities', 101, status({ nspid: '101', capEff: '0000000000200000' }), /browser 101 holds effective capabilities \(CapEff 0000000000200000\)/],
+      ['no CapEff line on the browser', 101, status({ nspid: '101', capEff: null }), /browser 101's CapEff cannot be read/],
+      ['no Uid line', 104, status({ seccomp: 2, filters: 1, nnp: 1, nspid: '104', uid: null }), /process 104's Uid cannot be read/],
+    ];
+    for (const [name, pid, text, problem] of cases) {
+      const evidence = asUser(replace(sandboxed(), pid, { status: rs.parseStatus(text) }));
+      expect(evidence.held, name).toBe(false);
+      expect(evidence.problems.join('; '), name).toMatch(problem);
+    }
+    expect(asUser(replace(sandboxed(), 102, { status: null })).problems.join()).toMatch(/process 102's Uid cannot be read/);
   });
   it('fails with no renderer, no browser, two browsers, an unreadable command line, no live process or no pid', () => {
     const noRenderer = sandboxed().filter((e) => e.pid !== 103);

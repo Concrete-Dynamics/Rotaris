@@ -19,7 +19,10 @@
  * - `ci.yml`'s `proofs` job runs, on a pull request alone, on a GitHub-hosted Linux runner, bounded, the proofs
  *   `pnpm verify:plan` names for the test merge against the event's base, strictly (a review, an unmapped path or an
  *   unsupported proof fails it), its results held to the planned ids, never `live-run` or `slice-proof`, never a package;
- *   linux-acceptance-proof alone is set apart, run by `package-linux` on a dispatch;
+ *   linux-acceptance-proof alone is set apart, run by `package-linux` on a dispatch — since 2026-12-16 against exactly
+ *   the Debian package that job built, identified by its digest and installed by the package manager on that runner,
+ *   with nothing in the job writing host policy, disabling the sandbox or running anything but the package manager as
+ *   root (PD-STARTUP-013 revision 2);
  * - the job and step names `pnpm worktree:land --pr` reads (`tools/worktree/pr.mjs`) are the ones this file declares;
  * - `codeql.yml` analyses `javascript-typescript` with `security-and-quality`, on push to main, pull requests and a
  *   schedule, a superseded run cancelled;
@@ -325,6 +328,58 @@ function dispatchAcceptanceFindings(wf: Workflow): string[] {
   if (pkg < 0 || acceptance < pkg) findings.push('the acceptance step does not follow pnpm package');
   for (const id of SEPARATE) if (!(step?.run ?? '').includes(`node apps/desktop/scripts/${id}.mjs`)) findings.push(`the acceptance step does not run ${id}`);
   if (step?.['continue-on-error'] === true || /always\(\)|failure\(\)/.test(step?.if ?? '')) findings.push('the acceptance step does not block');
+  return findings;
+}
+
+/** The steps `installedPackageFindings` reads, by name. */
+const IDENTIFY_STEP = 'The Debian package under test';
+const INSTALL_STEP = 'Install the Debian package under test (this runner only)';
+/** What no step of the Linux package job may do: write the kernel's or AppArmor's policy, disable or bypass the sandbox. */
+const POLICY_OR_BYPASS = /sysctl\s+(-w|--write|-p|--load|\S+=)|(>|tee\s+(-a\s+)?)\s*\/proc\/sys|\/etc\/sysctl|apparmor_parser|aa-(complain|disable|enforce)|\/etc\/apparmor|setcap|chmod|chown|--no-sandbox|disable-setuid-sandbox|ELECTRON_DISABLE_SANDBOX|--no-zygote/;
+
+/**
+ * How `package-linux` measures the installed Debian package (PD-STARTUP-013 revision 2, RQ-20261216-K5ETNZ): it names
+ * exactly the package it built (`installed-package.mjs identify`, step id `deb`) after `pnpm package`; it checks that
+ * file's digest and installs it with the package manager, the one command run as root; and the acceptance step then
+ * measures that file by path and digest, as the runner's own user. No step writes host policy, disables the sandbox or
+ * hands the application a switch.
+ */
+function installedPackageFindings(wf: Workflow, name = 'package-linux'): string[] {
+  const job = wf.jobs[name];
+  if (job === undefined) return [`there is no ${name} job`];
+  const findings: string[] = [];
+  const steps = job.steps ?? [];
+  const at = (name: string) => steps.findIndex((s) => s.name === name);
+  const pkg = steps.findIndex((s) => /^xvfb-run -a pnpm package$/.test(s.run?.trim() ?? ''));
+  const identify = at(IDENTIFY_STEP);
+  const install = at(INSTALL_STEP);
+  const acceptance = at(ACCEPTANCE_STEP);
+  if (identify < 0 || steps[identify]?.id !== 'deb' || steps[identify]?.run?.trim() !== 'node apps/desktop/scripts/lib/installed-package.mjs identify apps/desktop/release') findings.push(`${name} does not identify the package it built (step id deb)`);
+  if (identify >= 0 && identify < pkg) findings.push('the package is identified before pnpm package built it');
+  const fromIdentify = (s: Step | undefined) => s?.env?.['DEB'] === '${{ steps.deb.outputs.deb }}' && s.env?.['DEB_SHA256'] === '${{ steps.deb.outputs.sha256 }}';
+  const installRun = steps[install]?.run ?? '';
+  if (install < 0) findings.push(`${name} has no step "${INSTALL_STEP}"`);
+  else {
+    if (install < identify) findings.push('the package is installed before it is identified');
+    if (!fromIdentify(steps[install])) findings.push('the install step does not take the identified package and its digest');
+    const check = installRun.indexOf('echo "$DEB_SHA256  $DEB" | sha256sum -c -');
+    const apt = installRun.search(/sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "\$DEB"/);
+    if (check < 0 || apt < 0 || apt < check) findings.push('the install step does not check the digest before the package manager installs that file');
+  }
+  const acceptanceRun = steps[acceptance]?.run ?? '';
+  if (acceptance >= 0) {
+    if (acceptance < install) findings.push('the acceptance step runs before the package is installed');
+    if (!fromIdentify(steps[acceptance]) || !acceptanceRun.includes('--deb="$DEB" --deb-sha256="$DEB_SHA256"')) findings.push('the acceptance step does not measure the identified package by path and digest');
+  }
+  for (const s of steps) {
+    const text = `${s.run ?? ''}\n${JSON.stringify(s.env ?? {})}\n${JSON.stringify(s.with ?? {})}`;
+    if (POLICY_OR_BYPASS.test(text)) findings.push(`step "${s.name ?? s.uses}" writes host policy or disables the sandbox`);
+    if (/--appimage/.test(s.run ?? '')) findings.push(`step "${s.name ?? s.uses}" measures an AppImage, deferred on this Ubuntu 24.04 runner`);
+    for (const line of (s.run ?? '').split('\n')) {
+      if (/\bsudo\b/.test(line) && !/^\s*sudo (DEBIAN_FRONTEND=noninteractive )?apt-get (update|install -y --no-install-recommends "\$DEB")\s*$/.test(line)) findings.push(`step "${s.name ?? s.uses}" runs something other than the package manager as root: ${line.trim()}`);
+    }
+  }
+  if (POLICY_OR_BYPASS.test(JSON.stringify(job.env ?? {}))) findings.push(`${name}'s environment disables the sandbox`);
   return findings;
 }
 
@@ -769,6 +824,71 @@ describe('ci.yml — linux-acceptance-proof: set apart from the pull request, ru
       all.splice(all.findIndex((s) => /pnpm package$/.test(s.run?.trim() ?? '')), 0, moved!);
     })).toEqual(['the acceptance step does not follow pnpm package']);
     expect(variant((wf) => { wf.jobs['package-linux']!.if = 'github.event_name == \'push\' && github.ref == \'refs/heads/main\''; })).toEqual(['package-linux does not run on every dispatch and every push to main']);
+  });
+});
+
+describe('ci.yml — the installed Debian package: exactly the one built, installed by digest, measured unprivileged (PD-STARTUP-013 revision 2)', () => {
+  const ci = workflow('ci.yml');
+  const variant = (edit: (steps: Step[], wf: Workflow) => void): string[] => {
+    const wf = structuredClone(ci);
+    edit(wf.jobs['package-linux']!.steps!, wf);
+    return installedPackageFindings(wf);
+  };
+  const named = (steps: Step[], name: string): Step => steps.find((s) => s.name === name)!;
+
+  it('holds: identified after pnpm package, its digest checked before the package manager installs it, then measured by path and digest', () => {
+    expect(installedPackageFindings(ci)).toEqual([]);
+  });
+
+  it('counterexamples — the package unidentified, installed unchecked or before it is named, measured by something else', () => {
+    expect(variant((steps) => { named(steps, IDENTIFY_STEP).id = 'pkg'; })).toEqual(expect.arrayContaining(['package-linux does not identify the package it built (step id deb)']));
+    expect(variant((steps) => { const [s] = steps.splice(steps.findIndex((x) => x.name === IDENTIFY_STEP), 1); steps.splice(steps.findIndex((x) => /pnpm package$/.test(x.run ?? '')), 0, s!); }))
+      .toEqual(['the package is identified before pnpm package built it']);
+    expect(variant((steps) => { named(steps, INSTALL_STEP).run = 'sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$DEB"'; }))
+      .toEqual(['the install step does not check the digest before the package manager installs that file']);
+    expect(variant((steps) => { named(steps, INSTALL_STEP).env = { DEB: 'apps/desktop/release/old.deb', DEB_SHA256: '${{ steps.deb.outputs.sha256 }}' }; }))
+      .toEqual(['the install step does not take the identified package and its digest']);
+    expect(variant((steps) => { const s = named(steps, ACCEPTANCE_STEP); s.run = (s.run ?? '').replace(' --deb-sha256="$DEB_SHA256"', ''); }))
+      .toEqual(['the acceptance step does not measure the identified package by path and digest']);
+    expect(variant((steps) => { const [s] = steps.splice(steps.findIndex((x) => x.name === INSTALL_STEP), 1); steps.push(s!); }))
+      .toEqual(['the acceptance step runs before the package is installed']);
+    expect(variant((steps) => { steps.splice(steps.findIndex((x) => x.name === INSTALL_STEP), 1); })).toEqual([`package-linux has no step "${INSTALL_STEP}"`]);
+  });
+
+  it('counterexamples — a policy written, the sandbox switched off, or the application run as root', () => {
+    expect(variant((steps) => { steps.splice(1, 0, { name: 'loosen', run: 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0' }); })).toEqual([
+      'step "loosen" writes host policy or disables the sandbox',
+      'step "loosen" runs something other than the package manager as root: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+    ]);
+    expect(variant((steps) => { const s = named(steps, ACCEPTANCE_STEP); s.run = (s.run ?? '').replace('--out=', '--no-sandbox --out='); }))
+      .toEqual([`step "${ACCEPTANCE_STEP}" writes host policy or disables the sandbox`]);
+    expect(variant((steps) => { const s = named(steps, ACCEPTANCE_STEP); s.run = (s.run ?? '').replace('xvfb-run -a node', 'sudo xvfb-run -a node'); }))
+      .toEqual([expect.stringMatching(new RegExp(`^step "${ACCEPTANCE_STEP.replace(/[()]/g, '\\$&')}" runs something other than the package manager as root: sudo xvfb-run`))]);
+    expect(variant((steps) => { named(steps, INSTALL_STEP).run += '\nsudo chmod 4755 /opt/Rotaris/chrome-sandbox'; })).toHaveLength(2);
+    expect(variant((steps) => { const s = named(steps, ACCEPTANCE_STEP); s.run = (s.run ?? '').replace('--out=', '--appimage=apps/desktop/release/x.AppImage --out='); }))
+      .toEqual([`step "${ACCEPTANCE_STEP}" measures an AppImage, deferred on this Ubuntu 24.04 runner`]);
+    expect(variant((_steps, wf) => { wf.jobs['package-linux']!.env = { ...wf.jobs['package-linux']!.env, ELECTRON_DISABLE_SANDBOX: '1' }; }))
+      .toEqual(['package-linux\'s environment disables the sandbox']);
+  });
+});
+
+describe('release.yml — build-linux measures and publishes the installed Debian package alone (PD-STARTUP-013 revision 2)', () => {
+  const release = workflow('release.yml');
+  const directory = (wf: Workflow) => (wf.jobs['build-linux']?.steps ?? []).find((s) => s.name === 'The release directory');
+
+  it('holds: the package identified, installed by digest and measured as in ci.yml; the release directory carries no AppImage', () => {
+    expect(installedPackageFindings(release, 'build-linux')).toEqual([]);
+    expect(directory(release)?.run).toMatch(/cp "apps\/desktop\/release\/Rotaris-\$version-linux-x86_64\.deb" release-assets\//);
+    expect(directory(release)?.run).not.toMatch(/AppImage/);
+    expect((release.jobs['build-linux']?.steps ?? []).some((s) => s.name === "The AppImage's acceptance criteria (ADR-0066)")).toBe(false);
+  });
+
+  it('counterexample — the acceptance run as root', () => {
+    const wf = structuredClone(release);
+    const steps = wf.jobs['build-linux']!.steps!;
+    const s = steps.find((x) => x.name === ACCEPTANCE_STEP)!;
+    s.run = `sudo ${s.run ?? ''}`;
+    expect(installedPackageFindings(wf, 'build-linux')).toEqual([expect.stringMatching(/runs something other than the package manager as root: sudo xvfb-run/)]);
   });
 });
 

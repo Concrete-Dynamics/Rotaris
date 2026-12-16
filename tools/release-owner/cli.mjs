@@ -15,7 +15,9 @@
  *   publish <tag> [--wait]           dispatches `release-publish.yml`, which publishes the tag's draft.
  *   publish-draft <tag>              the act `release-publish.yml` runs: makes the draft public, passing the prerelease
  *                                    flag both ways (REQ-STARTUP-034, as PD-STARTUP-015 sets it: see `publishedFlag`),
- *                                    and reads the release back. It needs a token that may edit releases (the
+ *                                    and reads the release back. A draft carrying an asset this release does not publish
+ *                                    — an AppImage a draft made before PD-STARTUP-013 revision 2 among them — is refused
+ *                                    unedited (`draftAssetProblems`). It needs a token that may edit releases (the
  *                                    workflow's `contents: write`).
  *
  * Starting and publishing are the owner's acts (first-release-plan.md §6): an agent runs `cut` and `publish` on the
@@ -25,7 +27,8 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseReleaseTag, tryParseReleaseVersion } from '../release-naming/src/index.ts';
+import { CHECKSUM_MANIFEST_NAME, CHECKSUM_SIGNATURE_NAME, parseReleaseTag, tryParseReleaseVersion } from '../release-naming/src/index.ts';
+import { expectedAssets, expectedSboms } from '../release-pipeline/assets.mjs';
 import { releaseMetadata, releaseStateProblems } from '../release-pipeline/body.mjs';
 import { checkKeyRecordShape } from '../release-pipeline/signing.mjs';
 
@@ -289,10 +292,28 @@ export function publishedFlag(meta, releases) {
   return rows.some((r) => r?.draft === false && tryParseReleaseVersion(String(r?.tag_name ?? '').replace(/^v/, ''))?.channel === 'stable');
 }
 
+/**
+ * The assets a draft of `version` carries that the release may not publish: every name but the artifacts of
+ * `PUBLISHED_KINDS` (`expectedAssets`), the SBOMs, the manifest and its signature. Since PD-STARTUP-013 revision 2 an
+ * AppImage is one of them: deferred on Ubuntu 24.04, it is published by no release, however old the draft. A list that
+ * cannot be read is a problem, never a pass.
+ * @param {string} version
+ * @param {unknown} assets the `assets` field of `gh release view --json`
+ * @returns {string[]}
+ */
+export function draftAssetProblems(version, assets) {
+  if (!Array.isArray(assets)) return ['the draft\'s assets cannot be read, so it is not published'];
+  const allowed = new Set([...expectedAssets(version).map((a) => a.name), ...expectedSboms(version).map((a) => a.name), CHECKSUM_MANIFEST_NAME, CHECKSUM_SIGNATURE_NAME]);
+  return assets
+    .map((a) => String(a?.name ?? ''))
+    .filter((name) => !allowed.has(name))
+    .map((name) => `the draft carries "${name}", which this release does not publish (PD-STARTUP-013 revision 2: linux-x86_64 publishes its Debian package alone, the AppImage deferred on Ubuntu 24.04), so it is not published`);
+}
+
 /** @param {Gh} gh @param {string} tag @param {(line: string) => void} out */
 function publishDraft(gh, tag, out) {
   const meta = releaseMetadata(tag);
-  const viewArgs = ['release', 'view', meta.tag, '--json', 'tagName,name,isDraft,isPrerelease'];
+  const viewArgs = ['release', 'view', meta.tag, '--json', 'tagName,name,isDraft,isPrerelease,assets'];
   const before = /** @type {Record<string, unknown>} */ (ghJson(gh, viewArgs));
   const flagged = publishedFlag(meta, ghJson(gh, ['api', `${REPO}/releases?per_page=100`]));
   const published = { ...meta, prerelease: flagged };
@@ -302,6 +323,8 @@ function publishDraft(gh, tag, out) {
   }
   const asDraft = releaseStateProblems(meta, before, 'draft');
   if (asDraft.length > 0) throw new Refusal(`the draft is not what the pipeline made, so it is not published: ${asDraft.join('; ')}`);
+  const foreign = draftAssetProblems(meta.version, before['assets']);
+  if (foreign.length > 0) throw new Refusal(foreign.join('; '));
   // REQ-STARTUP-034: `--draft=false` alone has lost the flag once (v0.1.0rc1); the flag goes with the act, both ways.
   ghChecked(gh, ['release', 'edit', meta.tag, '--draft=false', `--prerelease=${flagged}`, ...(flagged ? [] : ['--latest'])]);
   const problems = releaseStateProblems(published, /** @type {Record<string, unknown>} */ (ghJson(gh, viewArgs)), 'published');

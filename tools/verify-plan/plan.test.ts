@@ -128,10 +128,13 @@ describe('verification planner — review and unknown', () => {
     expect(plan.gate).toEqual(['pnpm check']);
   });
 
-  it('the AppImage launcher, its check, the renderer-sandbox reading and the generator patch owe linux-acceptance-proof, exact files alone', () => {
+  it('the AppImage launcher, its check, the renderer-sandbox reading, the generator patch and the installed-package proof owe linux-acceptance-proof, exact files alone', () => {
     for (const file of ['apps/desktop/scripts/lib/appimage-launcher.AppRun', 'apps/desktop/scripts/lib/appimage-launcher.mjs',
       'apps/desktop/scripts/lib/appimage-launcher.test.ts', 'apps/desktop/scripts/lib/renderer-sandbox.mjs',
-      'apps/desktop/scripts/lib/renderer-sandbox.test.ts', 'patches/app-builder-lib@26.18.0.patch']) {
+      'apps/desktop/scripts/lib/renderer-sandbox.test.ts', 'apps/desktop/scripts/lib/installed-package.mjs',
+      'apps/desktop/scripts/lib/installed-package.test.ts', 'apps/desktop/scripts/lib/linux-acceptance.mjs',
+      'apps/desktop/scripts/lib/linux-acceptance.test.ts', 'apps/desktop/scripts/linux-acceptance-proof.mjs',
+      'patches/app-builder-lib@26.18.0.patch']) {
       const plan = planFor([file]);
       expect(plan.proofs, file).toEqual(['linux-acceptance-proof']);
       expect(plan.review, file).toEqual([]);

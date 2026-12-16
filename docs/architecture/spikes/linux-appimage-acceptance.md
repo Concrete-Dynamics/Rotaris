@@ -75,3 +75,19 @@ unprivileged user namespaces stayed on. The AppImage went first, before installi
 - **Decision outstanding.** Keep the sandbox. The installed package is a working route, not a pass
   for the portable artifact. Whether that route may become the Ubuntu baseline is the owner's call
   under ADR-0066. No publication or change to REQ-STARTUP-024 follows from this diagnostic.
+
+## 2026-12-16, later — the AppImage on CI's Ubuntu 24.04 runner, and the owner's decision
+
+CI run `49795783363` (a dispatch at `2507e001d`; hosted Ubuntu 24.04.5, kernel 7.0.0-1018-aws; the loader lists
+`libfuse3.so.3` alone and `dpkg` has never seen `libfuse2` or `libfuse2t64`) built rc14 and read its AppImage's
+launcher as approved (sha256 `86451d5abd09f6ae70f91a69bb435ce294b0f56d3af2c9956af3134ecb74e05a`). Then **AC-1, AC-2,
+AC-4 and the renderer-sandbox reading all failed**: no first paint on any of five launches, the second launch exited
+after 290 ms with nothing to hand over to, and no process of the first launch was alive when `/proc` was read. Both logs
+end in Chromium's refusal at the SUID helper inside the image's mount ("not configured correctly. Rather than run without
+sandboxing I'm aborting now"). The report is that run's `linux-x86_64-package-evidence` (`linux-acceptance.json`).
+
+The owner decided ([RQ-20261216-K5ETNZ](../../product/request-records/rq-20261216-k5etnz.md)): on Ubuntu 24.04 x86_64
+the installed Debian package is the supported route, and the AppImage is deferred on that target. The failure above stays
+a failure. The installed package's criteria ([ADR-0066](../adr/0066-the-linux-artifact-is-built-on-a-developer-host.md),
+its last note) are measured by `linux-acceptance-proof --deb` in CI's dispatched Linux package job, after that job
+installed exactly the package it built. **Not yet run**: this section carries no installed-package reading.

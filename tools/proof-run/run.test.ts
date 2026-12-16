@@ -137,8 +137,8 @@ describe('proofs:run — what an unattended run can do on this host (unsupported
   });
 
   it('a proof that needs a built package is unsupported until one exists, since an unattended run builds none', () => {
-    expect(hostSupport(['linux-acceptance-proof'], { platform: 'linux', appImage: false }).unsupported[0]).toMatchObject({ id: 'linux-acceptance-proof', reason: expect.stringMatching(/AppImage/) });
-    expect(hostSupport(['linux-acceptance-proof'], { platform: 'linux', appImage: true }).unsupported).toEqual([]);
+    expect(hostSupport(['linux-acceptance-proof'], { platform: 'linux', packageBuilt: false }).unsupported[0]).toMatchObject({ id: 'linux-acceptance-proof', reason: expect.stringMatching(/installed Debian package .*an unattended run builds no package/) });
+    expect(hostSupport(['linux-acceptance-proof'], { platform: 'linux', packageBuilt: true }).unsupported).toEqual([]);
   });
 
   it('an endpoint, an id the registry does not know and a requirement no rule reads are unsupported', () => {

@@ -362,13 +362,17 @@ export const RULES = Object.freeze([
   { paths: ['apps/desktop/scripts/lib/theme-answered.mjs', 'apps/desktop/scripts/lib/theme-answered.test.ts'],
     proofs: ['config-proof', 'exit-trace-proof', 'init-proof', 'settings-proof', 'updater-proof', 'workspace-proof'] },
   // RQ-20261215-F05A3Q: the AppImage launcher, the check that reads a packaged image, the renderer-sandbox reading and
-  // the generator's patch reach the Linux package and its acceptance alone. Exact files, so any other file beside them
-  // stays the review below; linux-acceptance-proof is the dispatch of CI's Linux package job.
+  // the generator's patch reach the Linux package and its acceptance alone; since RQ-20261216-K5ETNZ so do the proof
+  // itself, its launches and criteria, and its reading of the installed Debian package. Exact files, so any other file
+  // beside them stays the review below; linux-acceptance-proof is the dispatch of CI's Linux package job.
   { paths: ['apps/desktop/scripts/lib/appimage-launcher.AppRun', 'apps/desktop/scripts/lib/appimage-launcher.mjs',
     'apps/desktop/scripts/lib/appimage-launcher.test.ts', 'apps/desktop/scripts/lib/renderer-sandbox.mjs',
-    'apps/desktop/scripts/lib/renderer-sandbox.test.ts', 'patches/app-builder-lib@26.18.0.patch'],
+    'apps/desktop/scripts/lib/renderer-sandbox.test.ts', 'apps/desktop/scripts/lib/installed-package.mjs',
+    'apps/desktop/scripts/lib/installed-package.test.ts', 'apps/desktop/scripts/lib/linux-acceptance.mjs',
+    'apps/desktop/scripts/lib/linux-acceptance.test.ts', 'apps/desktop/scripts/linux-acceptance-proof.mjs',
+    'patches/app-builder-lib@26.18.0.patch'],
     proofs: ['linux-acceptance-proof'],
-    notes: ['the AppImage launcher, its check, the renderer-sandbox reading or the generator patch: linux-acceptance-proof measures the package a dispatch of CI builds'] },
+    notes: ['the AppImage launcher, its check, the renderer-sandbox reading, the generator patch, or the proof\'s reading of the installed Debian package: linux-acceptance-proof measures the package a dispatch of CI builds and installs'] },
   { paths: ['apps/desktop/scripts/lib/'],
     review: 'shared proof harness — name the suites that import the helper' },
   { paths: ['apps/desktop/scripts/live-run.mjs'],

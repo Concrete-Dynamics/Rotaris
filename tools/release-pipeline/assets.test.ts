@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { formatChecksumManifest } from '@rotaris/release-naming';
-import { expectedAssets, expectedSboms, PUBLISHED_PLATFORMS, readReleaseDirectory, sha256File, verifyReleaseDirectory, writeChecksumManifest } from './assets.mjs';
+import { expectedAssets, expectedSboms, PUBLISHED_KINDS, PUBLISHED_PLATFORMS, readReleaseDirectory, sha256File, verifyReleaseDirectory, writeChecksumManifest } from './assets.mjs';
 
 /**
  * The published assets and `SHA256SUMS.txt` (REQ-STARTUP-031, REQ-STARTUP-032, REQ-STARTUP-152 narrowed by
@@ -18,11 +18,14 @@ const PORTABLE = 'Rotaris-0.1.0-windows-x64-portable.exe';
 /** PD-STARTUP-012: the one published asset that is not an artifact, named by the authority's `sbomName`. */
 const SBOM = 'Rotaris-0.1.0-windows-x64-sbom.cdx.json';
 const MISSING_SBOM = `PD-STARTUP-012: ${SBOM} is missing; windows-x64 publishes its SBOM beside its artifacts, listed in SHA256SUMS.txt`;
-/** PD-STARTUP-013: the Linux key's two artifacts and its SBOM, beside the Windows ones. */
+/**
+ * PD-STARTUP-013: the Linux key's published artifact and its SBOM, beside the Windows ones. Since its revision 2
+ * (2026-12-16) the Debian package alone: the AppImage is built, deferred on Ubuntu 24.04, and foreign to a release.
+ */
 const APPIMAGE = 'Rotaris-0.1.0-linux-x86_64.AppImage';
 const DEB = 'Rotaris-0.1.0-linux-x86_64.deb';
 const LINUX_SBOM = 'Rotaris-0.1.0-linux-x86_64-sbom.cdx.json';
-const LINUX_FILES = { [APPIMAGE]: 'appimage', [DEB]: 'deb', [LINUX_SBOM]: 'linux sbom' };
+const LINUX_FILES = { [DEB]: 'deb', [LINUX_SBOM]: 'linux sbom' };
 const WINDOWS_FILES = { [SETUP]: 'setup', [PORTABLE]: 'portable', [SBOM]: 'sbom' };
 /** A complete two-platform release directory: every artifact and every SBOM the published set names. */
 const COMPLETE: Record<string, string> = { ...WINDOWS_FILES, ...LINUX_FILES };
@@ -47,9 +50,10 @@ describe('the published set — PD-STARTUP-001, REQ-STARTUP-031', () => {
     expect(expectedAssets('0.1.0rc1').map((a) => a.name)).toEqual([
       'Rotaris-0.1.0rc1-windows-x64-setup.exe',
       'Rotaris-0.1.0rc1-windows-x64-portable.exe',
-      'Rotaris-0.1.0rc1-linux-x86_64.AppImage',
       'Rotaris-0.1.0rc1-linux-x86_64.deb',
     ]);
+    expect(PUBLISHED_KINDS['linux-x86_64']).toEqual(['deb']);
+    expect(PUBLISHED_KINDS['windows-x64']).toEqual(['setup', 'portable']);
     expect(expectedAssets('0.1.0rc1', WINDOWS_ONLY).map((a) => a.name)).toEqual(['Rotaris-0.1.0rc1-windows-x64-setup.exe', 'Rotaris-0.1.0rc1-windows-x64-portable.exe']);
   });
 
@@ -58,7 +62,6 @@ describe('the published set — PD-STARTUP-001, REQ-STARTUP-031', () => {
       'Rotaris-1.2.3-windows-x64-setup.exe',
       'Rotaris-1.2.3-windows-x64-portable.exe',
       'Rotaris-1.2.3-macos-arm64.dmg',
-      'Rotaris-1.2.3-linux-x86_64.AppImage',
       'Rotaris-1.2.3-linux-x86_64.deb',
     ]);
     expect(() => expectedAssets('1.2.3', ['windows-arm64'])).toThrow(/not a platform key/);
@@ -68,7 +71,7 @@ describe('the published set — PD-STARTUP-001, REQ-STARTUP-031', () => {
     lay({ [SETUP]: 'setup', 'SHA256SUMS.txt': '', 'SHA256SUMS.txt.sig': '', [`${SETUP}.blockmap`]: 'map' });
     const read = readReleaseDirectory(dir, '0.1.0');
     expect(read.assets.map((a) => a.name)).toEqual([SETUP]);
-    expect(read.missing.map((a) => a.name)).toEqual([PORTABLE, APPIMAGE, DEB]);
+    expect(read.missing.map((a) => a.name)).toEqual([PORTABLE, DEB]);
     expect(read.sboms).toEqual([]);
     expect(read.missingSboms.map((a) => a.name)).toEqual([SBOM, LINUX_SBOM]);
     expect(read.foreign).toEqual([`${SETUP}.blockmap`]);
@@ -106,14 +109,23 @@ describe('the published set — PD-STARTUP-001, REQ-STARTUP-031', () => {
     const read = readReleaseDirectory(dir, '0.1.0');
     expect(read.sboms.map((a) => a.name)).toEqual([SBOM, LINUX_SBOM]);
     expect(read.missingSboms).toEqual([]);
-    expect(read.assets.map((a) => a.name)).toEqual([SETUP, PORTABLE, APPIMAGE, DEB]);
-    expect(read.foreign).toEqual(['Rotaris-0.0.9-windows-x64-sbom.cdx.json', 'Rotaris-0.1.0-macos-arm64-sbom.cdx.json', 'Rotaris-0.1.0-sbom.cdx.json']);
+    expect(read.assets.map((a) => a.name)).toEqual([SETUP, PORTABLE, DEB]);
+    expect(read.foreign).toEqual(['Rotaris-0.0.9-windows-x64-sbom.cdx.json', APPIMAGE, 'Rotaris-0.1.0-macos-arm64-sbom.cdx.json', 'Rotaris-0.1.0-sbom.cdx.json']);
+  });
+
+  it('PD-STARTUP-013 revision 2: the AppImage, deferred on Ubuntu 24.04, is foreign to a release, and no manifest is written over it', () => {
+    lay({ ...COMPLETE, [APPIMAGE]: 'appimage' });
+    expect(readReleaseDirectory(dir, '0.1.0').foreign).toEqual([APPIMAGE]);
+    const written = writeChecksumManifest(dir, '0.1.0');
+    expect(written.ok).toBe(false);
+    expect(written.ok === false && written.problems.join('\n')).toMatch(/"Rotaris-0\.1\.0-linux-x86_64\.AppImage" is neither an artifact name nor an SBOM name/);
+    expect(existsSync(join(dir, 'SHA256SUMS.txt'))).toBe(false);
   });
 });
 
 describe('writing SHA256SUMS.txt — REQ-STARTUP-032', () => {
   it('lists every asset in the authority\'s one format, sorted, never itself or the signature — the SBOM among them (PD-STARTUP-012)', () => {
-    lay({ [SETUP]: 'setup bytes', [PORTABLE]: 'portable bytes', [SBOM]: 'sbom bytes', [APPIMAGE]: 'appimage bytes', [DEB]: 'deb bytes', [LINUX_SBOM]: 'linux sbom bytes' });
+    lay({ [SETUP]: 'setup bytes', [PORTABLE]: 'portable bytes', [SBOM]: 'sbom bytes', [DEB]: 'deb bytes', [LINUX_SBOM]: 'linux sbom bytes' });
     const written = writeChecksumManifest(dir, '0.1.0');
     expect(written.ok).toBe(true);
     const text = readFileSync(join(dir, 'SHA256SUMS.txt'), 'utf8');
@@ -122,12 +134,11 @@ describe('writing SHA256SUMS.txt — REQ-STARTUP-032', () => {
         { name: SETUP, sha256: sha('setup bytes') },
         { name: PORTABLE, sha256: sha('portable bytes') },
         { name: SBOM, sha256: sha('sbom bytes') },
-        { name: APPIMAGE, sha256: sha('appimage bytes') },
         { name: DEB, sha256: sha('deb bytes') },
         { name: LINUX_SBOM, sha256: sha('linux sbom bytes') },
       ]),
     );
-    expect(text.split('\n').filter(Boolean).map((line) => line.slice(66))).toEqual([LINUX_SBOM, APPIMAGE, DEB, PORTABLE, SBOM, SETUP].sort());
+    expect(text.split('\n').filter(Boolean).map((line) => line.slice(66))).toEqual([LINUX_SBOM, DEB, PORTABLE, SBOM, SETUP].sort());
   });
 
   it('PD-STARTUP-001: given the Windows key alone, writes and verifies the Windows manifest alone', () => {
@@ -211,7 +222,7 @@ describe('verifying the release directory — §5\'s checksum check', () => {
     rmSync(join(dir, SBOM));
     writeFileSync(
       join(dir, 'SHA256SUMS.txt'),
-      formatChecksumManifest([SETUP, PORTABLE, APPIMAGE, DEB, LINUX_SBOM].map((name) => ({ name, sha256: sha(COMPLETE[name]!) }))),
+      formatChecksumManifest([SETUP, PORTABLE, DEB, LINUX_SBOM].map((name) => ({ name, sha256: sha(COMPLETE[name]!) }))),
     );
     expect(verifyReleaseDirectory(dir, '0.1.0')).toEqual([MISSING_SBOM]);
   });
@@ -269,7 +280,6 @@ describe('verifying the release directory — §5\'s checksum check', () => {
     writeFileSync(join(dir, 'SHA256SUMS.txt'), formatChecksumManifest([{ name: SETUP, sha256: sha('setup') }]));
     expect(verifyReleaseDirectory(dir, '0.1.0')).toEqual([
       `REQ-STARTUP-032: SHA256SUMS.txt does not list ${PORTABLE}`,
-      `REQ-STARTUP-032: SHA256SUMS.txt does not list ${APPIMAGE}`,
       `REQ-STARTUP-032: SHA256SUMS.txt does not list ${DEB}`,
       `REQ-STARTUP-032: SHA256SUMS.txt does not list ${SBOM}`,
       `REQ-STARTUP-032: SHA256SUMS.txt does not list ${LINUX_SBOM}`,

@@ -18,9 +18,11 @@ const PORTABLE = 'Rotaris-0.2.0-windows-x64-portable.exe';
 /** PD-STARTUP-012: the windows-x64 SBOM, which a release directory holds beside the artifacts. */
 const SBOM = 'Rotaris-0.2.0-windows-x64-sbom.cdx.json';
 
-/** PD-STARTUP-013: the linux-x86_64 key's two artifacts and its SBOM, which a complete release directory holds beside the Windows ones. */
+/**
+ * PD-STARTUP-013: the linux-x86_64 key's published artifact and its SBOM, which a complete release directory holds beside
+ * the Windows ones — since its revision 2 the Debian package alone, the AppImage deferred on Ubuntu 24.04.
+ */
 function layLinux(assets: string, version: string) {
-  writeFileSync(join(assets, `Rotaris-${version}-linux-x86_64.AppImage`), 'appimage');
   writeFileSync(join(assets, `Rotaris-${version}-linux-x86_64.deb`), 'deb');
   writeFileSync(join(assets, `Rotaris-${version}-linux-x86_64-sbom.cdx.json`), '{"bomFormat":"CycloneDX"}');
 }

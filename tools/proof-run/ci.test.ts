@@ -146,7 +146,7 @@ describe('ci plan — the proofs a pull request\'s job runs', () => {
     return { asked, planner: (base: string) => { asked.push(base); return { status, stdout, stderr: '' }; } };
   };
   const plan = (p: ReturnType<typeof planner>['planner'], over: Record<string, unknown> = {}) =>
-    ciPlan({ event: 'pull_request', payload: pullRequest(), git: git(repo), planner: p, platform: 'linux', appImage: false, ...over });
+    ciPlan({ event: 'pull_request', payload: pullRequest(), git: git(repo), planner: p, platform: 'linux', packageBuilt: false, ...over });
 
   it('plans against the event\'s base, strictly, and hands the ids and prerequisites to the next steps', () => {
     const p = planner(planJson());
@@ -187,13 +187,14 @@ describe('ci plan — the proofs a pull request\'s job runs', () => {
     expect(text).toContain(`head H \`${commits.H}\``);
     expect(text).toContain(`tree must be T \`${commits.T}\``);
     expect(text).toContain('`package (linux-x86_64, development)`');
-    expect(text).toContain('"The AppImage\'s acceptance criteria (ADR-0066)"');
+    expect(text).toContain('"The installed Debian package\'s acceptance criteria (ADR-0066)"');
+    expect(text).toContain('it measures the Debian package `pnpm package` builds, installed');
     expect(text).toContain('`pnpm worktree:land --pr 7`');
     expect(text).toContain('the merge waits');
   });
 
-  it('set apart even where an AppImage exists, and when it is all the plan names', () => {
-    const only = plan(planner(planJson({ proofs: ['linux-acceptance-proof'] })).planner, { appImage: true });
+  it('set apart even where a package was built, and when it is all the plan names', () => {
+    const only = plan(planner(planJson({ proofs: ['linux-acceptance-proof'] })).planner, { packageBuilt: true });
     expect(only).toMatchObject({ ok: true, ids: [], separate: ['linux-acceptance-proof'] });
     expect(githubOutputs(only)).toBe('ids=\nbundle=false\nseparate=linux-acceptance-proof\nmanual=\n');
     expect(formatPlanSummary(only)).toContain('No proof runs here: the plan names only what is checked elsewhere');

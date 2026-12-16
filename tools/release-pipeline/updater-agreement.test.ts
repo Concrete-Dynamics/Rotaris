@@ -26,8 +26,11 @@ const PORTABLE = `Rotaris-${VERSION}-windows-x64-portable.exe`;
 const SETUP = `Rotaris-${VERSION}-windows-x64-setup.exe`;
 /** PD-STARTUP-012: the SBOM a release directory holds beside its artifacts, listed in the manifest the pipeline signs. */
 const SBOM = `Rotaris-${VERSION}-windows-x64-sbom.cdx.json`;
-/** PD-STARTUP-013: the linux-x86_64 key's artifacts and SBOM, which the directory holds and the manifest lists beside the Windows ones. */
-const LINUX = [`Rotaris-${VERSION}-linux-x86_64-sbom.cdx.json`, `Rotaris-${VERSION}-linux-x86_64.AppImage`, `Rotaris-${VERSION}-linux-x86_64.deb`];
+/**
+ * PD-STARTUP-013: the linux-x86_64 key's published artifact and SBOM, which the directory holds and the manifest lists
+ * beside the Windows ones — since its revision 2 the Debian package alone, the AppImage deferred on Ubuntu 24.04.
+ */
+const LINUX = [`Rotaris-${VERSION}-linux-x86_64-sbom.cdx.json`, `Rotaris-${VERSION}-linux-x86_64.deb`];
 const TARGET = 'E:\\Rotaris-0.1.0-windows-x64-portable.exe';
 
 let dir: string;

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cutProblems,
   dispatchedRun,
+  draftAssetProblems,
   FIND_LIMIT_MS,
   POLL_INTERVAL_MS,
   runOwnerCommand,
@@ -188,7 +189,13 @@ describe('release:owner publish', () => {
 });
 
 describe('release:owner publish-draft', () => {
-  const view = (isDraft: boolean, isPrerelease: boolean, tagName = 'v0.2.0rc1', name = 'Rotaris 0.2.0rc1') => ok({ tagName, name, isDraft, isPrerelease });
+  /** What the pipeline's draft of `version` carries since PD-STARTUP-013 revision 2: no AppImage. */
+  const published = (version: string) => [
+    `Rotaris-${version}-windows-x64-setup.exe`, `Rotaris-${version}-windows-x64-portable.exe`, `Rotaris-${version}-windows-x64-sbom.cdx.json`,
+    `Rotaris-${version}-linux-x86_64.deb`, `Rotaris-${version}-linux-x86_64-sbom.cdx.json`, 'SHA256SUMS.txt', 'SHA256SUMS.txt.sig',
+  ].map((name) => ({ name }));
+  const view = (isDraft: boolean, isPrerelease: boolean, tagName = 'v0.2.0rc1', name = 'Rotaris 0.2.0rc1', assets: unknown = published(tagName.slice(1))) =>
+    ok({ tagName, name, isDraft, isPrerelease, assets });
   const candidatesOnly = () => ok([{ tag_name: 'v0.1.0rc12', draft: false }, { tag_name: 'v0.2.0', draft: true }]);
   const stableOut = () => ok([{ tag_name: 'v0.1.0rc12', draft: false }, { tag_name: 'v0.1.0', draft: false }]);
 
@@ -196,6 +203,7 @@ describe('release:owner publish-draft', () => {
     const { gh, calls } = scripted([() => view(true, true), candidatesOnly, () => ok(''), () => view(false, false)]);
     const r = exec(['publish-draft', 'v0.2.0rc1'], gh);
     expect(r.code).toBe(0);
+    expect(calls[0]).toEqual(['release', 'view', 'v0.2.0rc1', '--json', 'tagName,name,isDraft,isPrerelease,assets']);
     expect(calls[1]).toEqual(['api', 'repos/{owner}/{repo}/releases?per_page=100']);
     expect(calls[2]).toEqual(['release', 'edit', 'v0.2.0rc1', '--draft=false', '--prerelease=false', '--latest']);
     expect(r.out[0]).toBe('publish: "Rotaris 0.2.0rc1" is published, prerelease=false, marked latest');
@@ -225,6 +233,26 @@ describe('release:owner publish-draft', () => {
     const r = exec(['publish-draft', 'v0.2.0rc1'], gh);
     expect(r.code).toBe(1);
     expect(calls).toHaveLength(2);
+  });
+
+  it('PD-STARTUP-013 revision 2: refuses, editing nothing, a draft that carries an AppImage or whose assets cannot be read', () => {
+    const appImage = { name: 'Rotaris-0.2.0rc1-linux-x86_64.AppImage' };
+    const old = scripted([() => view(true, true, 'v0.2.0rc1', 'Rotaris 0.2.0rc1', [...published('0.2.0rc1'), appImage]), candidatesOnly]);
+    const r = exec(['publish-draft', 'v0.2.0rc1'], old.gh);
+    expect(r.code).toBe(1);
+    expect(old.calls).toHaveLength(2);
+    expect(r.err[0]).toMatch(/the draft carries "Rotaris-0\.2\.0rc1-linux-x86_64\.AppImage", which this release does not publish \(PD-STARTUP-013 revision 2/);
+    const unread = scripted([() => view(true, true, 'v0.2.0rc1', 'Rotaris 0.2.0rc1', null), candidatesOnly]);
+    expect(exec(['publish-draft', 'v0.2.0rc1'], unread.gh)).toMatchObject({ code: 1, err: [expect.stringMatching(/assets cannot be read/)] });
+    expect(unread.calls).toHaveLength(2);
+  });
+
+  it('draftAssetProblems: the published set passes; an AppImage, another version\'s file or a stray name is named; no list is refused', () => {
+    expect(draftAssetProblems('0.2.0rc1', published('0.2.0rc1'))).toEqual([]);
+    expect(draftAssetProblems('0.2.0rc1', [])).toEqual([]);
+    expect(draftAssetProblems('0.2.0rc1', [...published('0.2.0rc1'), { name: 'Rotaris-0.2.0rc1-linux-x86_64.AppImage' }, { name: 'Rotaris-0.1.0-linux-x86_64.deb' }, { name: 'notes.txt' }]).map((p) => p.match(/"([^"]+)"/)?.[1]))
+      .toEqual(['Rotaris-0.2.0rc1-linux-x86_64.AppImage', 'Rotaris-0.1.0-linux-x86_64.deb', 'notes.txt']);
+    expect(draftAssetProblems('0.2.0rc1', null)).toEqual(['the draft\'s assets cannot be read, so it is not published']);
   });
 
   it('refuses when the host records something else after the edit', () => {

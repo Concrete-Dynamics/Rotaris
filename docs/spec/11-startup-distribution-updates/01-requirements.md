@@ -17,6 +17,10 @@ Part 1 of 10 of [domain 11](../11-startup-distribution-updates.md), which indexe
 > second executable available. Read as "exactly one way in, and none besides", the closure would have forbidden every
 > inbound surface; it now admits this one non-executable, user-switched surface and nothing else.
 
+> **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** The entry-point closure admits one more mode of
+> the same executable, `rotaris --acp`, which bridges an ACP client to the running instance and is neither an instance
+> nor a second executable; no console, headless or other secondary executable is published or installed for it.
+
 **REQ-STARTUP-003** — *Withdrawn.* Its only surface was a command-line invocation of the application as a module of its language runtime, which this product does not offer; the single desktop entry point is REQ-STARTUP-002.
 
 **REQ-STARTUP-004** — The product SHALL report its version from its own installation metadata. When that metadata is absent, the reported version SHALL be the literal string `0+unknown`. Standalone bundles SHALL always report the true release version and never `0+unknown`.
@@ -52,6 +56,9 @@ Part 1 of 10 of [domain 11](../11-startup-distribution-updates.md), which indexe
 **REQ-STARTUP-014** — The macOS desktop build SHALL be produced as an application bundle named `rotaris.app` with bundle identifier `ai.rotaris.app`.
 
 **REQ-STARTUP-015** — Bundled tool-server hosting: the bundled code-intelligence server SHALL be launched by the application as a child process of its own, on the terms REQ-MCP-033 fixes. This domain relies on that requirement for how the launch is performed and for the reserved command token it turns on, and states no launch mechanism of its own. What this domain fixes is what the launch is observable as: the server is started from what the user installed and needs nothing fetched or separately installed to run (REQ-STARTUP-159); the reserved token is a sentinel for a child process the product starts internally, not a user-facing invocation, and no argument vocabulary beyond it is defined for the shipped executable (REQ-STARTUP-002); and a process started as that child presents no user interface and opens no window (REQ-MCP-033, REQ-MCP-113). Exactly one copy of the bundled tool server's license text SHALL be present inside the desktop bundle (REQ-STARTUP-142).
+
+> **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** "No argument vocabulary beyond it" admits one
+> argument, `--acp`, a mode a person or an agent host invokes; the reserved token and its child are unchanged.
 
 ### Windows installer and portable executable
 

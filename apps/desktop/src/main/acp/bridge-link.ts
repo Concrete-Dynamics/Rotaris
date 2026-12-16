@@ -42,6 +42,8 @@ export function createBridgeConnect(deps: BridgeLinkDeps): BridgeConnect {
     let closed = false;
     /** Whether the welcome came: only a link that was open can be reported closed, so a refused initialize can be retried. */
     let welcomed = false;
+    /** Whether the end of a welcomed link was reported: once, whether an error, a close or both ended it. */
+    let reported = false;
     type Welcome = { ok: true; maxSessions: number } | { ok: false; message: string; code: 'unavailable' | 'limit' | 'refused' | 'not-found' | 'invalid' | 'busy' };
     let settleWelcome: ((w: Welcome) => void) | null = null;
     const welcome = new Promise<Welcome>((resolve) => { settleWelcome = resolve; });
@@ -80,11 +82,21 @@ export function createBridgeConnect(deps: BridgeLinkDeps): BridgeConnect {
     });
 
     socket.on('data', (chunk: Buffer) => framer.push(chunk));
-    socket.on('error', (cause: NodeJS.ErrnoException) => end(cause.code ?? cause.message));
+    // A welcomed link's end is reported once. A socket error comes before its `close`, and `end` runs at the error, so the
+    // report cannot hang on `closed` still being false at the close (it stayed silent, and an open prompt never settled).
+    const report = (reason: string): void => {
+      if (!welcomed || reported) return;
+      reported = true;
+      deps.onClosed(reason);
+    };
+    socket.on('error', (cause: NodeJS.ErrnoException) => {
+      const reason = cause.code ?? cause.message;
+      end(reason);
+      report(`the ACP connection to the running Rotaris failed (${reason})`);
+    });
     socket.on('close', () => {
-      const wasOpen = !closed && welcomed;
       end('the connection closed');
-      if (wasOpen) deps.onClosed('the running Rotaris closed the ACP connection');
+      report('the running Rotaris closed the ACP connection');
     });
     socket.once('connect', () => {
       socket.write(`${JSON.stringify({ kind: 'hello', v: CONTRACT_SCHEMA_VERSION, token: record.token, client: hello.client, elicitation: hello.elicitation })}\n`);

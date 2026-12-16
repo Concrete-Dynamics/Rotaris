@@ -203,7 +203,7 @@ export const PROOFS = [
     id: 'approvals-proof',
     area: 'Tools',
     summary: 'approval waits through real dialogs under `ask`, the away and session rules included (PD-TOOLS-004/005/011)',
-    neighbours: ['questions-proof', 'part-j-proof'],
+    neighbours: ['questions-proof', 'part-j-proof', 'acp-proof'],
     requires: [],
     platforms: ALL_HOSTS,
     platformNotes: [],
@@ -673,10 +673,20 @@ export const PROOFS = [
     flags: ['--endpoint=<name>', '--paste-key', '--from=<scenario>', '--resume', '--skip-build'],
   },
   {
+    id: 'acp-proof',
+    area: 'Whole product',
+    summary: 'the ACP server mode (PD-MCP-006, ADR-0069) in the built app, driven by the official ACP client through `rotaris --acp` bridges: four worktree sessions and the fifth refused, isolation, a streamed turn whose approval the client answers, cancel, a gone client\'s approval answered in the desktop dialog, load and resume, stdout carrying only JSON-RPC',
+    neighbours: ['driver-proof', 'approvals-proof'],
+    requires: [],
+    platforms: ALL_HOSTS,
+    platformNotes: ['`--no-chromium-sandbox` is for a development host whose kernel refuses Electron\'s namespace sandbox (Ubuntu 24.04\'s AppArmor default); CI runs without it. The Windows bridge is unmeasured: the portable\'s launcher stub cannot carry a client\'s standard streams'],
+    flags: ['--skip-build', '--no-chromium-sandbox'],
+  },
+  {
     id: 'driver-proof',
     area: 'Whole product',
     summary: 'the driver seam `pnpm app:drive` depends on, the web-contents guard refusing a page\'s navigation and window, and the command boundary answering a malformed, an oversized and a throwing command as values (R-091)',
-    neighbours: ['part-j-proof', 'mission-proof'],
+    neighbours: ['part-j-proof', 'mission-proof', 'acp-proof'],
     requires: [],
     platforms: ALL_HOSTS,
     platformNotes: [],
@@ -779,6 +789,8 @@ export const PLAN_GROUPS = Object.freeze({
   requirements: ['requirements-proof', 'requirements-runs-proof', 'traceability-proof'],
   record: ['directive-proof'],
   driver: ['driver-proof'],
+  // PD-MCP-006 / ADR-0069: the ACP surface — the bridge, the endpoint, the coordinator — measured through a real client.
+  acp: ['acp-proof'],
   // The planner, this registry, the proof runner and CI's workflow: one real proof planned, built, launched and read by
   // the path that changed, whole (never a scenario selection). git-proof runs on every host with nothing beyond the
   // harness, so the pull request's Linux proof job can always run it.

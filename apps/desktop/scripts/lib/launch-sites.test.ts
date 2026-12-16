@@ -212,6 +212,10 @@ describe('R-062: the proof harness platform rules, kept at every script', () => 
       // `line-rpc-client`'s guard rejects every request when it dies or hangs, and a branch that outlives the proof's
       // close is killed and reported as `killed-after-30s`, never as a clean exit.
       'code-intel-proof.mjs': 'the branch',
+      // Not an application launch either: `rotaris --acp` is a stdio bridge (PD-MCP-006) whose standard input the proof
+      // writes as an ACP client does. Each is ended as a host ends it — its input closes — and held to exiting within 20 s
+      // of that; one that does not is ended with its group (`endOverrun`) and reported, never as a clean exit.
+      'acp-proof.mjs': 'the bridge',
       // The live run: its timeout sends SIGKILL and reports `status` null with `signal` SIGKILL, never a clean exit,
       // and its fault scenarios act on the child in flight (`launchInFlight`). Since 2026-10-20 its wait settles on the
       // child's `exit` and a bounded drain of the pipes (`lib/settle-launch.mjs`), never on a `close` that a process of the

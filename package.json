@@ -41,6 +41,7 @@
     "checkpoint-proof": "node apps/desktop/scripts/checkpoint-proof.mjs",
     "sessions-proof": "node apps/desktop/scripts/sessions-proof.mjs",
     "mcp-proof": "node apps/desktop/scripts/mcp-proof.mjs",
+    "acp-proof": "node apps/desktop/scripts/acp-proof.mjs",
     "edits-proof": "node apps/desktop/scripts/edits-proof.mjs",
     "mission-proof": "node apps/desktop/scripts/mission-proof.mjs",
     "continuation-proof": "node apps/desktop/scripts/continuation-proof.mjs",

@@ -57,6 +57,7 @@ export const INBOUND_FAMILY_LEDGER = {
   diagnostics: withheld('REQ-MCP-123', DESKTOP_ONLY),
   confinement: withheld('REQ-MCP-124', 'the sandbox is the open desktop session’s, and a caller neither sets nor inspects it'),
   inbound: withheld('REQ-MCP-120', 'the user turns the surface on; nothing reachable through it may'),
+  acp: withheld('PD-MCP-006', 'the user switches the ACP surface on at the desktop; no caller of this surface may'),
   artifacts: withheld('REQ-MCP-130', NO_CAPABILITY),
   repository: withheld('REQ-MCP-130', NO_CAPABILITY),
   git: withheld('REQ-MCP-130', NO_CAPABILITY),

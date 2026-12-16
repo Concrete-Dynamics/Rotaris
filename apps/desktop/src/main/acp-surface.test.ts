@@ -48,7 +48,7 @@ function surface(endpoint: ReturnType<typeof fakeEndpoint>, startOn = false) {
     protector: posixProtector(),
     coordinator: {
       openWorkspaces: () => [], checkAttach: async () => ({ ok: false, message: 'no' }), choices: async () => null,
-      start: async () => ({ ok: true }), runHost: async () => ({ kind: 'ack' }), timeline: () => undefined, mintSessionId: () => 's', canonical: (p) => p,
+      start: async () => ({ ok: true }), runHost: async () => ({ kind: 'ack' }), audit: () => undefined, mintSessionId: () => 's', canonical: (p) => p,
     },
   });
   return { s, records, released, logs, pref: () => pref };
@@ -132,5 +132,37 @@ describe('the ACP surface in main', () => {
     const { s } = surface(e);
     const r = await s.enable();
     expect(r).toMatchObject({ ok: false, code: 'acp.fork-failed' });
+  }, 15_000);
+
+  it('ignores the late exit of a child it ended for missing its ready, once a fresh one serves', async () => {
+    const exits: ((code: number) => void)[] = [];
+    let forks = 0;
+    const fork = (): AcpEndpointChild => {
+      forks += 1;
+      const ready = forks > 1;
+      let listener: ((m: unknown) => void) | null = null;
+      const emit = (m: unknown): void => { listener?.(m); };
+      if (ready) queueMicrotask(() => emit({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'ready', process: 'acp-endpoint', pid: forks } }));
+      return {
+        port: {
+          postMessage: (m) => { const msg = m as { id?: number; request?: { kind: string } }; if (msg.request !== undefined) queueMicrotask(() => emit({ v: CONTRACT_SCHEMA_VERSION, id: msg.id, reply: { kind: 'acp.state', listening: msg.request!.kind === 'acp.bind', connections: 0 } })); },
+          onMessage: (fn) => { listener = fn; return () => { listener = null; }; },
+        },
+        onExit: (fn) => { exits.push(fn); },
+        kill: () => undefined,
+      };
+    };
+    let pref = false;
+    const s = createAcpSurface({
+      log: () => undefined, timers: nodeClocks().timers, pid: 1, now: () => 'now',
+      preference: { get: () => pref, set: (v) => { pref = v; } },
+      fork, place: () => ({ ok: true, placement: { address: '/run/x.sock', ownDir: null } }), release: () => undefined,
+      mintToken: () => 'T'.repeat(43), writeRecord: async () => ({ ok: true }), removeRecord: () => undefined, protector: posixProtector(),
+      coordinator: { openWorkspaces: () => [], checkAttach: async () => ({ ok: false, message: 'no' }), choices: async () => null, start: async () => ({ ok: true }), runHost: async () => ({ kind: 'ack' }), audit: () => undefined, mintSessionId: () => 's', canonical: (p) => p },
+    });
+    expect((await s.enable()).ok).toBe(false);
+    expect((await s.enable()).ok).toBe(true);
+    exits[0]!(1);
+    expect(s.state()).toMatchObject({ listening: true, problem: null });
   }, 15_000);
 });

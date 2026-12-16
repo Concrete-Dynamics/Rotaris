@@ -65,7 +65,7 @@ export function createAcpSurface(deps: AcpSurfaceDeps): AcpSurface {
   let listening = false;
   let problem: string | null = null;
   let nextId = 1;
-  const pending = new Map<number, (reply: AcpEndpointReply) => void>();
+  const pending = new Map<number, { readonly child: AcpEndpointChild; readonly resolve: (reply: AcpEndpointReply) => void }>();
 
   const sessions = new AcpSessions({
     ...deps.coordinator,
@@ -82,7 +82,7 @@ export function createAcpSurface(deps: AcpSurfaceDeps): AcpSurface {
     nextId += 1;
     return new Promise<AcpEndpointReply>((resolve) => {
       const timer = deps.timers.after(millis(BOUND_MS), () => { pending.delete(id); resolve({ kind: 'refused', code: 'acp.unreachable', headline: `The ACP endpoint did not answer ${r.kind} within ${BOUND_MS} ms` }); });
-      pending.set(id, (reply) => { timer.cancel(); resolve(reply); });
+      pending.set(id, { child: c, resolve: (reply) => { timer.cancel(); resolve(reply); } });
       c.port.postMessage({ v: CONTRACT_SCHEMA_VERSION, id, request: r });
     });
   };
@@ -98,7 +98,7 @@ export function createAcpSurface(deps: AcpSurfaceDeps): AcpSurface {
       const m = AcpEndpointToMainSchema.safeParse(raw);
       if (!m.success) { deps.log('acp: a message from the endpoint was not one of its own and was dropped', 'warn'); return; }
       const msg = m.data;
-      if ('reply' in msg) { pending.get(msg.id)?.(msg.reply); pending.delete(msg.id); return; }
+      if ('reply' in msg) { pending.get(msg.id)?.resolve(msg.reply); pending.delete(msg.id); return; }
       if ('opened' in msg) { sessions.opened(msg.opened.connection, msg.opened.client, msg.opened.elicitation); return; }
       if ('frame' in msg) { void sessions.frame(msg.frame.connection, msg.frame.id, msg.frame.request); return; }
       if ('closed' in msg) { sessions.closed(msg.closed.connection, msg.closed.reason); return; }
@@ -106,10 +106,12 @@ export function createAcpSurface(deps: AcpSurfaceDeps): AcpSurface {
       deps.log(`acp endpoint: ${msg.event.message}`, msg.event.level === 'error' ? 'error' : msg.event.level === 'warn' ? 'warn' : 'info');
     });
     c.onExit((code) => {
+      // Only the current child's exit says anything about the surface; a child ended for missing its ready is history.
+      for (const [id, p] of pending) if (p.child === c) { p.resolve({ kind: 'refused', code: 'acp.gone', headline: 'The ACP endpoint process ended' }); pending.delete(id); }
+      if (child !== c) return;
       deps.log(`acp: the endpoint process exited (${code}); ACP is off until it is switched on again`, code === 0 ? 'info' : 'warn');
-      for (const resolve of pending.values()) resolve({ kind: 'refused', code: 'acp.gone', headline: 'The ACP endpoint process ended' });
-      pending.clear();
-      if (child === c) { child = null; ready = null; }
+      child = null;
+      ready = null;
       if (listening) {
         listening = false;
         deps.removeRecord();
@@ -190,12 +192,15 @@ export function createAcpSurface(deps: AcpSurfaceDeps): AcpSurface {
     enable: () => serial(async () => { deps.preference.set(true); return on(); }),
     disable: () => serial(async () => { deps.preference.set(false); return off(); }),
     restore: () => serial(async () => {
-      // A record left by a launch that ended without its quit names an endpoint nobody listens on: it goes either way.
-      if (!deps.preference.get()) { deps.removeRecord(); return; }
+      // A record left by a launch that ended without its quit names an endpoint nobody listens on: it goes first, always.
+      deps.removeRecord();
+      if (!deps.preference.get()) return;
       const r = await on();
       if (!r.ok) deps.log(`acp: the switch is on, but ACP could not be started at launch: ${r.detail ?? r.headline}`, 'warn');
     }),
-    quit: () => serial(async () => { if (listening) await off(); }),
+    // At once: every connection closed and the record gone, so nothing new starts while the application stops; the
+    // endpoint's unbind follows on the chain and the caller awaits it beside the run host's shutdown.
+    quit: () => { sessions.switchedOff(); deps.removeRecord(); return serial(async () => { if (listening) await off(); }); },
     state,
     observe: (event) => sessions.observe(event),
     runHostExited: () => sessions.runHostExited(),

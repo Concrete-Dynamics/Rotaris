@@ -25,17 +25,18 @@
 //
 // The root `package.json` and `pnpm-workspace.yaml` are read on both sides of the diff (`manifest-guard.mjs`): a change
 // already reviewed in shape takes the tooling suite, and anything else stays review; `--files` reads no side, so there
-// they stay review. A shared seam a recorded reviewed change touched is read through git's own diff (`seam-guard.mjs`):
-// exactly that change takes the areas its review named, and anything else stays review; `--files` reads none.
+// they stay review. A shared seam a recorded reviewed change touched is read by Git object identity on both sides
+// (`seam-guard.mjs`): exactly that change takes the areas its review named, and anything else stays review; `--files`
+// reads no side, so there they stay review.
 //
 // Reads git; writes nothing. The pure classifier is exported for the test beside this file.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AREAS, NEVER_AUTOMATIC, RULES } from './map.mjs';
 import { GUARDED, reviewManifest } from './manifest-guard.mjs';
-import { SEAM_DIFF_ARGS, SEAM_PATHS, readReviewedLines, reviewSeam } from './seam-guard.mjs';
+import { SEAM_PATHS, parseTreeEntry, reviewSeam } from './seam-guard.mjs';
 import { branchReport, buildReport, readDrift, readTree } from '../requirement-coverage/coverage.mjs';
 export { AREAS, NEVER_AUTOMATIC, RULES };
 
@@ -168,13 +169,13 @@ export function proofsInMap(areas = AREAS, rules = RULES) {
 
 /**
  * @typedef {{ before: string | null, after: string | null }} ManifestSides
- * @typedef {{ diff: string | null, reviewed: import('./seam-guard.mjs').ReviewedLines }} SeamSide
+ * @typedef {import('./seam-guard.mjs').SeamSides} SeamSide
  */
 
 /**
  * @param {string} path
  * @param {{ manifest?: ManifestSides, seam?: SeamSide }} [opts] both sides of a guarded manifest's diff, and a guarded
- *   seam's diff with the reviewed changes' lines, where they were read
+ *   seam's two identities, where they were read
  * @returns {PathClass}
  */
 export function classifyPath(path, opts = {}) {
@@ -221,7 +222,7 @@ export function classifyPath(path, opts = {}) {
   // A shared seam read through its diff: exactly a recorded reviewed change takes the areas that review named, beside the
   // rules' own areas and views; any other change keeps the review, with the reason the guard refused it.
   if (opts.seam !== undefined && SEAM_PATHS.has(p)) {
-    const reading = reviewSeam(p, opts.seam.diff, opts.seam.reviewed);
+    const reading = reviewSeam(p, opts.seam);
     rules = reading.reviewed
       ? [...rules.map(({ review: _review, ...rule }) => rule), { paths: [p], areas: [...reading.areas], notes: [reading.note] }]
       : rules.map((rule) => (rule.review ? { ...rule, review: `${rule.review} (${reading.reason})` } : rule));
@@ -288,8 +289,8 @@ export function classifyPath(path, opts = {}) {
 /**
  * @param {string[]} files
  * @param {{ exists?: (p: string) => boolean, manifests?: (p: string) => ManifestSides | null, seams?: (p: string) => SeamSide | null }} [opts]
- *   `manifests` answers both sides of a guarded manifest's diff (`manifestReader`), and `seams` a guarded seam's diff
- *   (`seamReader`); each is asked for its own paths alone
+ *   `manifests` answers both sides of a guarded manifest's diff (`manifestReader`), and `seams` a guarded seam's two
+ *   identities (`seamReader`); each is asked for its own paths alone
  * @returns {Plan}
  */
 export function planFor(files, opts = {}) {
@@ -668,28 +669,39 @@ export function manifestReader(root, base, git = defaultGit(root)) {
 }
 
 /**
- * A guarded seam's diff against `base` — the working tree, which is what the plan covers — read with the arguments its
- * reviewed patch was written with, and the reviewed changes' lines, read once. A diff git cannot give is null.
+ * A guarded seam's two identities: the mode and full blob id `base` holds (`git ls-tree`), and the mode and full blob id
+ * of the file in the working tree, which is what the plan covers (`lstat`, and `git hash-object`, which applies the same
+ * filters a commit would). A side git cannot give, or that is no regular file, is null.
  * @param {string} root
  * @param {string} base the merge-base the paths were collected against
- * @param {(args: string[]) => string} [run] git, its output untrimmed
+ * @param {{ run?: (args: string[]) => string, paths?: ReadonlySet<string> }} [opts] git, its output untrimmed; the seams
  * @returns {(path: string) => SeamSide | null}
  */
-export function seamReader(root, base, run = (args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })) {
-  const reviewed = readReviewedLines((path) => {
-    const file = join(root, path);
-    return existsSync(file) ? readFileSync(file, 'utf8') : null;
-  });
+export function seamReader(root, base, opts = {}) {
+  const run = opts.run ?? ((args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }));
+  const paths = opts.paths ?? SEAM_PATHS;
   return (path) => {
-    if (!SEAM_PATHS.has(path)) return null;
-    /** @type {string | null} */
-    let diff = null;
+    if (!paths.has(path)) return null;
+    /** @type {import('./seam-guard.mjs').BlobId | null} */
+    let before = null;
     try {
-      diff = run([...SEAM_DIFF_ARGS, base, '--', path]);
+      before = parseTreeEntry(run(['ls-tree', '-z', '--full-tree', base, '--', path]), path);
     } catch {
-      diff = null;
+      before = null;
     }
-    return { diff, reviewed };
+    /** @type {import('./seam-guard.mjs').BlobId | null} */
+    let after = null;
+    try {
+      const file = join(root, path);
+      const stat = lstatSync(file);
+      if (stat.isFile()) {
+        const blob = run(['hash-object', '--', path]).trim();
+        after = { mode: (stat.mode & 0o111) === 0 ? '100644' : '100755', blob };
+      }
+    } catch {
+      after = null;
+    }
+    return { before, after };
   };
 }
 

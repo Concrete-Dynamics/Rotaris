@@ -169,6 +169,8 @@ export interface AcpPermissionRequest {
   readonly sessionId: string;
   readonly toolCall: Record<string, unknown> & { readonly toolCallId: string };
   readonly options: readonly { readonly optionId: string; readonly name: string; readonly kind: string }[];
+  /** The product's own approval id, so a client's log and the desktop's dialog can be matched (ADR-0069 point 13). */
+  readonly _meta: { readonly rotaris: { readonly approvalRequestId: string } };
 }
 
 /** `session/request_permission`'s params for an approval; `toolCallId` is the running call it is about, when one is known. */
@@ -183,6 +185,7 @@ export function permissionRequestFor(sessionId: string, approval: ApprovalPayloa
       rawInput: { command: approval.command, summary: approval.argument_summary, reason: approval.reason, rule: approval.rule_id },
     },
     options: PERMISSION_OPTIONS,
+    _meta: { rotaris: { approvalRequestId: approval.request_id } },
   };
 }
 

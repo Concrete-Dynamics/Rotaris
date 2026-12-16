@@ -113,6 +113,7 @@ describe('the mappings', () => {
     expect(req.toolCall).toMatchObject({ toolCallId: 'call-9', status: 'pending', kind: 'execute' });
     expect(acpSchemaProblems('RequestPermissionRequest', req)).toEqual([]);
     expect(permissionRequestFor('s', approval, null).toolCall.toolCallId).toBe('approval-r1');
+    expect(req._meta).toEqual({ rotaris: { approvalRequestId: 'r1' } });
   });
 
   it('reads the client\'s permission answer as one of the three, and a cancelled outcome as none', () => {

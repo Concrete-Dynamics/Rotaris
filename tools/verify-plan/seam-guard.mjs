@@ -1,153 +1,133 @@
 // @ts-check
 // The planner's guard over the shared seams a reviewed change touched. A shared seam — main's composition root, the run
 // host's dispatch, the contracts, the build, the edge matrix — is review by default (`map.mjs`), because a change there
-// can reach any suite. A change reviewed as a whole is recorded here as `manifest-guard.mjs` records its reviewed patch:
-// its exact lines, in a patch under `reviewed-seams/` (git's zero-context diff of the seams it touched, `SEAM_DIFF_ARGS`),
-// and, per seam, the areas its review named. A seam's diff whose removed and added lines are EXACTLY that change's for
-// the path — nothing more, nothing less, no line of it altered — takes those areas, complete suites, in place of the
-// review; anything else stays review, with the reason. Both sides are read through git's diff, never the path's name.
+// can reach any suite. A change reviewed as a whole is recorded here as `manifest-guard.mjs` records its reviewed patch,
+// and as exactly: by Git object IDENTITY, per seam, on both sides of the diff — the mode and the full blob id the base
+// holds, and the mode and the full blob id of the file the plan covers. A seam whose two sides are exactly a recorded
+// change's takes the areas its review named, complete suites, in place of the review. Anything else stays review, with
+// the reason: another base (main moved the seam), another content (a line more, fewer, altered, moved, reordered, a
+// newline at the end), another mode, a side missing or unreadable, an id abbreviated or of another form.
 //
-// A recorded change clears nothing once it is on main: no later diff of those seams can be exactly it. Its entry may then
-// be removed; until then it is the record of what the review cleared. Pure over the texts it is given.
+// What a recorded change cleared can be read again with `git diff <before> <after>` on its blob ids. It clears nothing
+// once it is on main, and nothing after its seams move: a seam changed again is recorded again, and reviewed again.
+// Pure over the identities it is given.
 import { AREAS } from './map.mjs';
 
-/** The diff a seam is read through, here and when a reviewed patch is written: zero context, git's own algorithm. */
-export const SEAM_DIFF_ARGS = Object.freeze(['diff', '--no-color', '--no-ext-diff', '--diff-algorithm=myers', '--no-indent-heuristic', '-U0']);
-
 /**
- * @typedef {{ readonly id: string, readonly patch: string, readonly note: string, readonly areas: Readonly<Record<string, readonly string[]>> }} ReviewedChange
- * @typedef {{ removed: string[], added: string[], created: boolean, deleted: boolean, binary: boolean }} SeamLines
- * @typedef {Readonly<Record<string, Readonly<Record<string, SeamLines>>>>} ReviewedLines  change id → path → its lines
+ * A side of a seam: its mode and its full blob id, as `git ls-tree` gives the base and `git hash-object` the file.
+ * @typedef {{ readonly mode: string, readonly blob: string }} BlobId
+ * @typedef {{ readonly areas: readonly string[], readonly before: BlobId, readonly after: BlobId }} ReviewedSeam
+ * @typedef {{ readonly id: string, readonly note: string, readonly seams: Readonly<Record<string, ReviewedSeam>> }} ReviewedChange
+ * @typedef {{ before: BlobId | null, after: BlobId | null }} SeamSides  null where that side holds no file or was unreadable
  * @typedef {{ reviewed: true, areas: readonly string[], note: string } | { reviewed: false, reason: string }} SeamReading
  */
 
-/** The changes a review cleared, each with the areas it named per seam. */
+/** A regular file's modes: an executable bit may differ, and is a difference; a link or a submodule is never a seam. */
+const MODES = new Set(['100644', '100755']);
+/** A full object id in either of Git's formats (SHA-1, SHA-256); an abbreviation is not an identity. */
+const FULL_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** @param {string} mode @param {string} blob @returns {BlobId} */
+const id = (mode, blob) => Object.freeze({ mode, blob });
+
+/** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
   {
     id: 'PD-MCP-006',
-    patch: 'tools/verify-plan/reviewed-seams/pd-mcp-006.patch',
-    note: 'the ACP surface\'s reviewed wiring (PD-MCP-006, ADR-0069; issue 193)',
-    areas: Object.freeze({
+    note: 'the ACP surface\'s reviewed wiring (PD-MCP-006, ADR-0069; issue 193), cleared at base aae10ccc4',
+    seams: Object.freeze({
       // The surface's wiring, its commands in the runCommand table, the start it hands the coordinator, the run host's
       // events it observes, the approvals it forwards, and the quit it joins.
-      'apps/desktop/src/main/index.ts': ['acp', 'configStartup', 'driver', 'run', 'tools'],
+      'apps/desktop/src/main/index.ts': { areas: ['acp', 'configStartup', 'driver', 'run', 'tools'],
+        before: id('100644', 'e50183668e005891ce8f5495d69387ad2fcab7fe'), after: id('100644', 'e5baa1a8c80be64ac8e818362e2030e7b1492209') },
       // The endpoint's own entry in the build of every process.
-      'apps/desktop/electron.vite.config.ts': ['acp', 'configStartup'],
+      'apps/desktop/electron.vite.config.ts': { areas: ['acp', 'configStartup'],
+        before: id('100644', '35dbdc5c975f428cc93ec252a2aca07d8f834045'), after: id('100644', 'c18397f443480910910960c120c4d4e77e1632c7') },
       // The ACP SDK as a development dependency: acp-proof and the bridge's tests import it, nothing packaged does.
-      'apps/desktop/package.json': ['acp'],
+      'apps/desktop/package.json': { areas: ['acp'],
+        before: id('100644', 'a2a7825e44f1f289f4d9e8ebc4f272779a1a0a33'), after: id('100644', '1437d73ef04e83936e17a16dd6924088f29ce7cc') },
       // One reasoned exemption: the bridge acp-proof spawns.
-      'apps/desktop/scripts/lib/launch-sites.test.ts': ['acp'],
+      'apps/desktop/scripts/lib/launch-sites.test.ts': { areas: ['acp'],
+        before: id('100644', '792f01fd7bc48640d7bfbe68b541d8153be2b146'), after: id('100644', 'ee38287d2bdb86f3e3e57ca44f87c77f9657a568') },
       // The Settings card beside the inbound surface's.
-      'apps/desktop/src/renderer/main.tsx': ['acp', 'configStartup'],
-      // A client's mode and model forwarded to the run a start or a follow-up launches (the composer's mode reset).
-      'apps/desktop/src/run-host/dispatch.ts': ['acp', 'composer', 'run', 'tools'],
-      // The run host's hop of those two fields, pinned beside dispatch.
-      'apps/desktop/src/run-host/dispatch.test.ts': ['acp', 'composer', 'run', 'tools'],
-      'packages/contracts/src/process-protocol.ts': ['acp', 'composer', 'run', 'tools'],
+      'apps/desktop/src/renderer/main.tsx': { areas: ['acp', 'configStartup'],
+        before: id('100644', '106791763df612cd9f5358ba3c46478f2fa101b4'), after: id('100644', '5816c1a281b2b746e4f3017e839d75a8fa5a9a97') },
+      // A client's mode and model forwarded to the run a start or a follow-up launches (the composer's mode reset), and
+      // the run host's hop of them pinned beside dispatch.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: ['acp', 'composer', 'run', 'tools'],
+        before: id('100644', '2128c7e32da85e506d051ec4630e6f8292ebf2f4'), after: id('100644', '6b2eac35e774277c5c7c24b3b1ce74fc50ef2a72') },
+      'apps/desktop/src/run-host/dispatch.test.ts': { areas: ['acp', 'composer', 'run', 'tools'],
+        before: id('100644', '00ca84c4c8ac35930823841470dfa5a00a01b5f7'), after: id('100644', '3bb47b476f0143e0a5019724412b11392e5d737e') },
+      'packages/contracts/src/process-protocol.ts': { areas: ['acp', 'composer', 'run', 'tools'],
+        before: id('100644', '013909b8c58071734831fbe0e61ad732f149eb3c'), after: id('100644', '79a17602a6d28adbc80c0779d8fb4dd6ca09293e') },
       // The new root's edges: kernel, contracts, platform.
-      'eslint.config.js': ['acp'],
+      'eslint.config.js': { areas: ['acp'],
+        before: id('100644', 'fc294fcee231e49b06fb87f3f7f145c64f009728'), after: id('100644', '2c379ff35747380105588c6189174278c9ccc127') },
       // `acp.status` and `acp.setEnabled`, which Settings and the driver reach.
-      'packages/contracts/src/commands.ts': ['acp', 'configStartup', 'driver'],
+      'packages/contracts/src/commands.ts': { areas: ['acp', 'configStartup', 'driver'],
+        before: id('100644', '2d0dc9a84606e398ca593b141846192d2aa9e8c7'), after: id('100644', '14aa7849760bb01b1ecfb783c0d015ce88188e5f') },
       // The ACP commands withheld from the inbound MCP surface (R-135).
-      'packages/contracts/src/inbound-ledger.ts': ['acp', 'tools'],
+      'packages/contracts/src/inbound-ledger.ts': { areas: ['acp', 'tools'],
+        before: id('100644', 'ad07f0e35267e710d20a2b7d771c34289d1cad84'), after: id('100644', '537fe8a99a6c1b594eea644a90694653330648ea') },
       // The barrel's two new modules, and the platform type the bounded framer decodes with.
-      'packages/contracts/src/index.ts': ['acp'],
-      'packages/contracts/src/web-platform.d.ts': ['acp'],
+      'packages/contracts/src/index.ts': { areas: ['acp'],
+        before: id('100644', 'be72a35642e3e0ef8ba81272c5cf43bb1bb144be'), after: id('100644', '45b73d2c13115efedf0bffece184031a10e622d9') },
+      'packages/contracts/src/web-platform.d.ts': { areas: ['acp'],
+        before: id('100644', '9cfff68b46aa5d78028511b79a06f17f7f9f2d4e'), after: id('100644', 'a283e3d9d93098bff68c863726776a9690d9280f') },
     }),
   },
 ]));
 
-/** The seams a recorded change names: the only paths this guard reads. */
-export const SEAM_PATHS = Object.freeze(new Set(REVIEWED_CHANGES.flatMap((change) => Object.keys(change.areas))));
+/** The seams the recorded changes name: the only paths this guard reads. */
+export const SEAM_PATHS = Object.freeze(new Set(REVIEWED_CHANGES.flatMap((change) => Object.keys(change.seams))));
+
+/** A side's words for a reason. @param {BlobId | null} side */
+const shown = (side) => (side === null ? 'no file' : `${side.mode} ${side.blob}`);
+
+/** Whether a side is a regular file named by a full id. @param {BlobId | null} side @returns {side is BlobId} */
+const wellFormed = (side) => side !== null && MODES.has(side.mode) && FULL_ID.test(side.blob);
 
 /**
- * One path's lines out of a zero-context diff, as git writes it: what it removes and adds, and whether the file is created,
- * deleted or binary. A path the diff does not name answers null.
- * @param {string} diff @param {string} path @returns {SeamLines | null}
- */
-export function linesOf(diff, path) {
-  return parsePatch(diff)[path] ?? null;
-}
-
-/**
- * Every path's lines out of a zero-context diff.
- * @param {string} diff @returns {Record<string, SeamLines>}
- */
-export function parsePatch(diff) {
-  /** @type {Record<string, SeamLines>} */
-  const out = {};
-  /** @type {SeamLines | null} */
-  let current = null;
-  for (const raw of diff.split('\n')) {
-    const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
-    const header = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
-    if (header !== null) {
-      current = { removed: [], added: [], created: false, deleted: false, binary: false };
-      out[/** @type {string} */ (header[2])] = current;
-      continue;
-    }
-    if (current === null) continue;
-    if (line.startsWith('new file mode')) current.created = true;
-    else if (line.startsWith('deleted file mode')) current.deleted = true;
-    else if (line.startsWith('Binary files ') || line === 'GIT binary patch') current.binary = true;
-    else if (line.startsWith('--- ') || line.startsWith('+++ ')) continue;
-    else if (line.startsWith('-')) current.removed.push(line.slice(1));
-    else if (line.startsWith('+')) current.added.push(line.slice(1));
-  }
-  return out;
-}
-
-/** The same lines, as many times each, in any order. @param {readonly string[]} a @param {readonly string[]} b */
-function sameLines(a, b) {
-  if (a.length !== b.length) return false;
-  const x = [...a].sort();
-  const y = [...b].sort();
-  return x.every((line, i) => line === y[i]);
-}
-
-/**
- * Whether a seam's diff is exactly a reviewed change's for that path.
+ * Whether a seam's two sides are exactly a recorded reviewed change's.
  * @param {string} path
- * @param {string | null} diff git's zero-context diff of this path against the base (`SEAM_DIFF_ARGS`); null when unread
- * @param {ReviewedLines} reviewed the recorded changes' lines (`readReviewedLines`)
+ * @param {SeamSides | null} sides the base's and the file's identity (`seamReader`); null when neither could be read
  * @param {readonly ReviewedChange[]} [changes]
  * @returns {SeamReading}
  */
-export function reviewSeam(path, diff, reviewed, changes = REVIEWED_CHANGES) {
-  if (!SEAM_PATHS.has(path)) return { reviewed: false, reason: `${path} is not a seam any reviewed change names` };
-  if (diff === null) return { reviewed: false, reason: `${path}'s diff could not be read` };
-  const actual = linesOf(diff, path);
-  if (actual === null) return { reviewed: false, reason: `${path}'s diff names no change of it` };
-  if (actual.created || actual.deleted || actual.binary) return { reviewed: false, reason: `${path} is ${actual.binary ? 'binary' : actual.created ? 'created' : 'deleted'} by the diff` };
+export function reviewSeam(path, sides, changes = REVIEWED_CHANGES) {
+  const recorded = changes.flatMap((change) => (change.seams[path] === undefined ? [] : [{ change, seam: /** @type {ReviewedSeam} */ (change.seams[path]) }]));
+  if (recorded.length === 0) return { reviewed: false, reason: `${path} is not a seam any reviewed change names` };
+  if (sides === null) return { reviewed: false, reason: `${path} could not be read on either side` };
+  if (sides.before === null) return { reviewed: false, reason: `the base holds no ${path}, or it could not be read` };
+  if (sides.after === null) return { reviewed: false, reason: `${path} is deleted, or could not be read` };
+  for (const side of [sides.before, sides.after]) {
+    if (!wellFormed(side)) return { reviewed: false, reason: `${path} reads as ${shown(side)}: not a regular file named by a full id` };
+  }
   /** @type {string[]} */
   const misses = [];
-  for (const change of changes) {
-    const areas = change.areas[path];
-    const lines = reviewed[change.id]?.[path];
-    if (areas === undefined) continue;
-    if (lines === undefined) { misses.push(`${change.id}'s patch holds no change of ${path}`); continue; }
-    if (sameLines(actual.removed, lines.removed) && sameLines(actual.added, lines.added)) {
-      const unknown = areas.filter((id) => !(id in AREAS));
+  for (const { change, seam } of recorded) {
+    const before = seam.before.mode === sides.before.mode && seam.before.blob === sides.before.blob;
+    const after = seam.after.mode === sides.after.mode && seam.after.blob === sides.after.blob;
+    if (before && after) {
+      const unknown = seam.areas.filter((area) => !(area in AREAS));
       if (unknown.length > 0) return { reviewed: false, reason: `${change.id} names areas the planner does not have: ${unknown.join(', ')}` };
-      return { reviewed: true, areas, note: `${path}: exactly ${change.note}, cleared to its areas (${areas.join(', ')})` };
+      return { reviewed: true, areas: seam.areas, note: `${path}: exactly ${change.note}; its areas (${seam.areas.join(', ')})` };
     }
-    misses.push(`${path} differs from ${change.id}'s reviewed change (${actual.removed.length} removed and ${actual.added.length} added lines against ${lines.removed.length} and ${lines.added.length})`);
+    const parts = [
+      ...(before ? [] : [`the base holds ${shown(sides.before)}, not ${shown(seam.before)}`]),
+      ...(after ? [] : [`the file is ${shown(sides.after)}, not ${shown(seam.after)}`]),
+    ];
+    misses.push(`${path} is not ${change.id}'s reviewed change: ${parts.join('; ')}`);
   }
-  return { reviewed: false, reason: misses.join('; ') || `no reviewed change names ${path}` };
+  return { reviewed: false, reason: misses.join('; ') };
 }
 
 /**
- * The recorded changes' lines, read from their patches.
- * @param {(path: string) => string | null} read a repository file's text, null when it cannot be read
- * @param {readonly ReviewedChange[]} [changes]
- * @returns {ReviewedLines}
+ * A `git ls-tree -z` entry's mode and full id, when it names a blob at `path`; null otherwise.
+ * @param {string} entry @param {string} path @returns {BlobId | null}
  */
-export function readReviewedLines(read, changes = REVIEWED_CHANGES) {
-  /** @type {Record<string, Record<string, SeamLines>>} */
-  const out = {};
-  for (const change of changes) {
-    const text = read(change.patch);
-    out[change.id] = text === null ? {} : parsePatch(text);
-  }
-  return out;
+export function parseTreeEntry(entry, path) {
+  const match = /^(\d{6}) (\w+) ([0-9a-f]+)\t([^\0]*)\0?$/.exec(entry);
+  if (match === null || match[2] !== 'blob' || match[4] !== path) return null;
+  return id(/** @type {string} */ (match[1]), /** @type {string} */ (match[3]));
 }

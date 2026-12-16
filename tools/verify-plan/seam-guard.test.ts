@@ -1,123 +1,155 @@
 /**
- * The planner's guard over the shared seams a reviewed change touched (`seam-guard.mjs`): a seam's diff that is exactly a
- * recorded change's for that path takes the areas its review named; anything else — a line more, a line fewer, a line
- * altered, a file created, deleted or binary, an unread diff, a path no change names — stays the review it always was.
+ * The planner's guard over the shared seams a reviewed change touched (`seam-guard.mjs`): a seam whose two sides are,
+ * by Git object identity, exactly a recorded change's takes the areas its review named; anything else — another base,
+ * another content (a line moved, reordered, added, removed or altered, a header-like line, the newline at the end),
+ * another mode, a side missing or unreadable, an abbreviated id — stays the review it always was.
  */
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { AREAS } from './map.mjs';
-import { classifyPath } from './plan.mjs';
-import { REVIEWED_CHANGES, SEAM_DIFF_ARGS, SEAM_PATHS, parsePatch, readReviewedLines, reviewSeam } from './seam-guard.mjs';
+import { classifyPath, seamReader } from './plan.mjs';
+import { REVIEWED_CHANGES, SEAM_PATHS, parseTreeEntry, reviewSeam, type ReviewedChange } from './seam-guard.mjs';
 
-const root = join(__dirname, '..', '..');
-const read = (path: string): string | null => { try { return readFileSync(join(root, path), 'utf8'); } catch { return null; } };
+const A = 'a'.repeat(40);
+const B = 'b'.repeat(40);
 const PATH = 'apps/desktop/src/run-host/dispatch.ts';
-const section = (path: string, body: string[]): string => [`diff --git a/${path} b/${path}`, 'index 1111111..2222222 100644', `--- a/${path}`, `+++ b/${path}`, ...body, ''].join('\n');
-const CHANGE = section(PATH, [
-  '@@ -309 +309 @@ export async function dispatch(',
-  "-      const r = sessions.start(s.dal!, s.root, req.prompt, { sessionId });",
-  "+      const r = sessions.start(s.dal!, s.root, req.prompt, { sessionId, ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }) });",
-  '@@ -550,0 +551 @@ export async function dispatch(',
-  '+      // PD-MCP-006 clause 8: the client\'s choices.',
-]);
-const reviewed = { 'PD-MCP-006': parsePatch(CHANGE) };
+const change = (path: string, before: { mode: string; blob: string }, after: { mode: string; blob: string }, areas = ['acp', 'run']): ReviewedChange[] =>
+  [{ id: 'test-change', note: 'a test change', seams: { [path]: { areas, before, after } } }];
+const RECORD = change(PATH, { mode: '100644', blob: A }, { mode: '100644', blob: B });
 
-describe('seam guard — what it reads', () => {
-  it('reads a seam through git\'s zero-context diff, with the arguments its reviewed patch was written with', () => {
-    expect([...SEAM_DIFF_ARGS]).toEqual(['diff', '--no-color', '--no-ext-diff', '--diff-algorithm=myers', '--no-indent-heuristic', '-U0']);
+describe('seam guard — identity', () => {
+  it('clears exactly the recorded base and file, to the areas the review named', () => {
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: B } }, RECORD))
+      .toEqual({ reviewed: true, areas: ['acp', 'run'], note: expect.stringContaining('a test change') });
   });
 
-  it('parses each path\'s removed and added lines, and a created, deleted or binary file', () => {
-    expect(parsePatch(CHANGE)[PATH]).toEqual({ removed: [expect.stringContaining('{ sessionId });')], added: [expect.stringContaining('permissionMode'), expect.stringContaining('PD-MCP-006')], created: false, deleted: false, binary: false });
-    const created = section('a.ts', ['new file mode 100644', '@@ -0,0 +1 @@', '+x']);
-    expect(parsePatch(created)['a.ts']).toMatchObject({ created: true, added: ['x'] });
-    expect(parsePatch(section('b.ts', ['deleted file mode 100644']))['b.ts']).toMatchObject({ deleted: true });
-    expect(parsePatch(section('c.png', ['Binary files a/c.png and b/c.png differ']))['c.png']).toMatchObject({ binary: true });
+  it('counterexample — another file, another base, the two sides swapped, another mode', () => {
+    const c = 'c'.repeat(40);
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: c } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining(`the file is 100644 ${c}`) });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: c }, after: { mode: '100644', blob: B } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining(`the base holds 100644 ${c}`) });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: B }, after: { mode: '100644', blob: A } }, RECORD)).toMatchObject({ reviewed: false });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100755', blob: B } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('100755') });
+  });
+
+  it('counterexample — a side missing or unreadable, an abbreviated or malformed id, a link', () => {
+    expect(reviewSeam(PATH, null, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('either side') });
+    expect(reviewSeam(PATH, { before: null, after: { mode: '100644', blob: B } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('base holds no') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: null }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('deleted') });
+    for (const after of [{ mode: '100644', blob: B.slice(0, 12) }, { mode: '100644', blob: B.toUpperCase() }, { mode: '120000', blob: B }, { mode: '160000', blob: B }]) {
+      expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after }, change(PATH, { mode: '100644', blob: A }, after)), JSON.stringify(after)).toMatchObject({ reviewed: false, reason: expect.stringContaining('full id') });
+    }
+  });
+
+  it('counterexample — a path no change names, a change naming an area the planner does not have', () => {
+    expect(reviewSeam('apps/desktop/src/main/sentinel.ts', { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: B } }, RECORD)).toMatchObject({ reviewed: false, reason: expect.stringContaining('not a seam') });
+    expect(reviewSeam(PATH, { before: { mode: '100644', blob: A }, after: { mode: '100644', blob: B } }, change(PATH, { mode: '100644', blob: A }, { mode: '100644', blob: B }, ['acp', 'nowhere'])))
+      .toMatchObject({ reviewed: false, reason: expect.stringContaining('nowhere') });
+  });
+
+  it('reads a tree entry as a blob\'s mode and full id, and nothing else as one', () => {
+    expect(parseTreeEntry(`100644 blob ${A}\t${PATH}\0`, PATH)).toEqual({ mode: '100644', blob: A });
+    expect(parseTreeEntry(`040000 tree ${A}\t${PATH}\0`, PATH)).toBeNull();
+    expect(parseTreeEntry(`100644 blob ${A}\tother.ts\0`, PATH)).toBeNull();
+    expect(parseTreeEntry('', PATH)).toBeNull();
   });
 });
 
-describe('seam guard — exactly the reviewed change', () => {
-  it('clears it to the areas its review named', () => {
-    expect(reviewSeam(PATH, CHANGE, reviewed)).toEqual({ reviewed: true, areas: ['acp', 'composer', 'run', 'tools'], note: expect.stringContaining('PD-MCP-006') });
+/** A scratch repository, read through the planner's own reader: the review's counterexamples, measured on git itself. */
+describe('seam guard — through git, on a scratch repository', () => {
+  const dirs: string[] = [];
+  afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+  const git = (root: string, ...args: string[]): string => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...args], { encoding: 'utf8' });
+  const FILE = 'seam.ts';
+  const BASE = "import './sentinel.js';\nimport './acp-bridge.js';\nimport './other.js';\n\nexport const x = 1;\n";
+  const REVIEWED = "import './sentinel.js';\nimport './acp-bridge.js';\nimport './other.js';\nimport './acp-wiring.js';\n\nexport const x = 1;\n";
+
+  function scratch() {
+    const root = mkdtempSync(join(tmpdir(), 'seam-guard-'));
+    dirs.push(root);
+    git(root, 'init', '-q');
+    writeFileSync(join(root, FILE), BASE);
+    git(root, 'add', FILE);
+    git(root, 'commit', '-q', '-m', 'base');
+    const base = git(root, 'rev-parse', 'HEAD').trim();
+    writeFileSync(join(root, FILE), REVIEWED);
+    const record = change(FILE, parseTreeEntry(git(root, 'ls-tree', '-z', '--full-tree', base, '--', FILE), FILE)!, { mode: '100644', blob: git(root, 'hash-object', '--', FILE).trim() });
+    const read = (text: string | null, at = base) => {
+      if (text === null) unlinkSync(join(root, FILE)); else writeFileSync(join(root, FILE), text);
+      return reviewSeam(FILE, seamReader(root, at, { paths: new Set([FILE]) })(FILE), record);
+    };
+    return { root, base, record, read };
+  }
+
+  it('clears the reviewed file at the reviewed base', () => {
+    expect(scratch().read(REVIEWED)).toMatchObject({ reviewed: true, areas: ['acp', 'run'] });
   });
 
-  it('clears it whichever way git aligned a line it could place in two spots, and with CRLF line ends', () => {
-    const reordered = section(PATH, ['@@ -550,0 +551 @@', '+      // PD-MCP-006 clause 8: the client\'s choices.', '@@ -309 +309 @@',
-      "-      const r = sessions.start(s.dal!, s.root, req.prompt, { sessionId });",
-      "+      const r = sessions.start(s.dal!, s.root, req.prompt, { sessionId, ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }) });"]);
-    expect(reviewSeam(PATH, reordered, reviewed)).toMatchObject({ reviewed: true });
-    expect(reviewSeam(PATH, CHANGE.replace(/\n/g, '\r\n'), reviewed)).toMatchObject({ reviewed: true });
-  });
-});
-
-describe('seam guard — counterexamples stay review', () => {
-  const lines = CHANGE.split('\n');
-  it('a line added beside the reviewed change', () => {
-    const more = CHANGE.replace('@@ -550,0', '@@ -10,0 +10 @@\n+import { danger } from \'./x.js\';\n@@ -550,0');
-    expect(reviewSeam(PATH, more, reviewed)).toMatchObject({ reviewed: false, reason: expect.stringContaining('differs from PD-MCP-006') });
+  it('counterexample — the mandatory second import moved below another, with every line kept', () => {
+    const moved = "import './sentinel.js';\nimport './other.js';\nimport './acp-bridge.js';\nimport './acp-wiring.js';\n\nexport const x = 1;\n";
+    expect(scratch().read(moved)).toMatchObject({ reviewed: false, reason: expect.stringContaining('the file is') });
   });
 
-  it('a line removed beside it, or the change only in part', () => {
-    expect(reviewSeam(PATH, CHANGE.replace('@@ -550,0', '@@ -20 +19,0 @@\n-  log(\'x\');\n@@ -550,0'), reviewed)).toMatchObject({ reviewed: false });
-    expect(reviewSeam(PATH, lines.filter((l) => !l.includes('PD-MCP-006')).join('\n'), reviewed)).toMatchObject({ reviewed: false });
+  it('counterexample — a content line that looks like a diff header, a line more, the newline at the end gone', () => {
+    const s = scratch();
+    expect(s.read(`${REVIEWED}--- a/x\n`)).toMatchObject({ reviewed: false });
+    expect(s.read(`${REVIEWED}+++ b/x\n`)).toMatchObject({ reviewed: false });
+    expect(s.read(`${REVIEWED}export const y = 2;\n`)).toMatchObject({ reviewed: false });
+    expect(s.read(REVIEWED.slice(0, -1))).toMatchObject({ reviewed: false });
+    expect(s.read(REVIEWED)).toMatchObject({ reviewed: true });
   });
 
-  it('a reviewed line altered, by a single space', () => {
-    expect(reviewSeam(PATH, CHANGE.replace('{ sessionId, ...', '{ sessionId,  ...'), reviewed)).toMatchObject({ reviewed: false });
+  it('counterexample — the file deleted, or made executable', () => {
+    const s = scratch();
+    expect(s.read(null)).toMatchObject({ reviewed: false, reason: expect.stringContaining('deleted') });
+    if (process.platform !== 'win32') {
+      writeFileSync(join(s.root, FILE), REVIEWED);
+      chmodSync(join(s.root, FILE), 0o755);
+      const sides = seamReader(s.root, s.base, { paths: new Set([FILE]) })(FILE);
+      expect(sides?.after?.mode).toBe('100755');
+      expect(reviewSeam(FILE, sides, s.record)).toMatchObject({ reviewed: false, reason: expect.stringContaining('100755') });
+    }
   });
 
-  it('the seam created, deleted or binary; an unread diff; a diff naming another path; a path no change names', () => {
-    expect(reviewSeam(PATH, CHANGE.replace('index 1111111', 'new file mode 100644\nindex 1111111'), reviewed)).toMatchObject({ reviewed: false, reason: expect.stringContaining('created') });
-    expect(reviewSeam(PATH, CHANGE.replace('index 1111111', 'deleted file mode 100644\nindex 1111111'), reviewed)).toMatchObject({ reviewed: false, reason: expect.stringContaining('deleted') });
-    expect(reviewSeam(PATH, null, reviewed)).toMatchObject({ reviewed: false, reason: expect.stringContaining('could not be read') });
-    expect(reviewSeam(PATH, section('other.ts', ['+x']), reviewed)).toMatchObject({ reviewed: false, reason: expect.stringContaining('names no change') });
-    expect(reviewSeam('apps/desktop/src/main/sentinel.ts', CHANGE, reviewed)).toMatchObject({ reviewed: false, reason: expect.stringContaining('not a seam') });
-    expect(reviewSeam(PATH, CHANGE, {})).toMatchObject({ reviewed: false, reason: expect.stringContaining('holds no change') });
-  });
-
-  it('a recorded change naming an area the planner does not have', () => {
-    const bogus = [{ id: 'PD-MCP-006', patch: 'x', note: 'n', areas: { [PATH]: ['acp', 'nowhere'] } }];
-    expect(reviewSeam(PATH, CHANGE, reviewed, bogus)).toMatchObject({ reviewed: false, reason: expect.stringContaining('nowhere') });
+  it('counterexample — the base moved on: main changed the seam, so the review is owed again', () => {
+    const s = scratch();
+    writeFileSync(join(s.root, FILE), `${BASE}// main moved\n`);
+    git(s.root, 'commit', '-q', '-am', 'main moved');
+    const moved = git(s.root, 'rev-parse', 'HEAD').trim();
+    expect(s.read(REVIEWED, moved)).toMatchObject({ reviewed: false, reason: expect.stringContaining('the base holds') });
   });
 });
 
 describe('seam guard — the planner', () => {
-  const rule = 'run-host dispatch is a shared seam';
+  const seam = REVIEWED_CHANGES[0]!.seams['apps/desktop/src/main/index.ts']!;
   it('takes the cleared areas beside the rule\'s own views, in place of the review', () => {
-    const cleared = classifyPath(PATH, { seam: { diff: CHANGE, reviewed } });
+    const cleared = classifyPath('apps/desktop/src/main/index.ts', { seam: { before: seam.before, after: seam.after } });
     expect(cleared.review).toBeNull();
-    expect(cleared.areas).toEqual(expect.arrayContaining(['acp', 'composer', 'run', 'tools']));
+    expect(cleared.areas).toEqual(expect.arrayContaining(['acp', 'configStartup', 'driver', 'run', 'tools']));
     expect(cleared.notes.join(' ')).toMatch(/exactly the ACP surface's reviewed wiring/);
   });
 
-  it('keeps the review, with the guard\'s reason, for any other change, and without a reading at all (`--files`)', () => {
-    const other = classifyPath(PATH, { seam: { diff: CHANGE.replace('{ sessionId, ...', '{ sessionId,  ...'), reviewed } });
-    expect(other.review).toMatch(new RegExp(`${rule}.*differs from PD-MCP-006`));
-    expect(classifyPath(PATH).review).toMatch(rule);
+  it('keeps the review, with the guard\'s reason, for any other identity, and without a reading at all (`--files`)', () => {
+    const other = classifyPath('apps/desktop/src/main/index.ts', { seam: { before: seam.before, after: { mode: '100644', blob: 'f'.repeat(40) } } });
+    expect(other.review).toMatch(/runCommand table is a shared seam.*not PD-MCP-006's reviewed change/);
+    expect(classifyPath('apps/desktop/src/main/index.ts').review).toMatch(/runCommand table is a shared seam/);
   });
 });
 
 describe('seam guard — the recorded change', () => {
-  const lines = readReviewedLines(read);
-  it('every seam a change names is in its patch, with a change, and every area it names exists', () => {
-    for (const change of REVIEWED_CHANGES) {
-      const inPatch = Object.keys(lines[change.id] ?? {}).sort();
-      expect(inPatch, change.id).toEqual(Object.keys(change.areas).sort());
-      for (const [path, areas] of Object.entries(change.areas)) {
-        const l = lines[change.id]![path]!;
-        expect(l.added.length + l.removed.length, path).toBeGreaterThan(0);
-        expect(l.created || l.deleted || l.binary, path).toBe(false);
-        for (const id of areas) expect(id in AREAS, `${path}: ${id}`).toBe(true);
+  it('names each seam once, by full ids of regular files on both sides that differ, and areas the planner has', () => {
+    for (const recorded of REVIEWED_CHANGES) {
+      for (const [path, seam] of Object.entries(recorded.seams)) {
+        for (const side of [seam.before, seam.after]) {
+          expect(side.blob, path).toMatch(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
+          expect(['100644', '100755'], path).toContain(side.mode);
+        }
+        expect(seam.before.blob, path).not.toBe(seam.after.blob);
+        for (const area of seam.areas) expect(area in AREAS, `${path}: ${area}`).toBe(true);
       }
     }
-    expect([...SEAM_PATHS].sort()).toEqual(REVIEWED_CHANGES.flatMap((c) => Object.keys(c.areas)).sort());
-  });
-
-  it('a seam\'s own section of the patch clears it, and a section with one line more does not', () => {
-    const patch = read(REVIEWED_CHANGES[0]!.patch)!;
-    const index = patch.split(/(?=^diff --git )/m).find((s) => s.startsWith('diff --git a/apps/desktop/src/main/index.ts '))!;
-    expect(reviewSeam('apps/desktop/src/main/index.ts', index, lines)).toMatchObject({ reviewed: true, areas: ['acp', 'configStartup', 'driver', 'run', 'tools'] });
-    expect(reviewSeam('apps/desktop/src/main/index.ts', `${index}@@ -1,0 +1 @@\n+import './elsewhere.js';\n`, lines)).toMatchObject({ reviewed: false });
+    expect([...SEAM_PATHS].sort()).toEqual(REVIEWED_CHANGES.flatMap((c) => Object.keys(c.seams)).sort());
   });
 });

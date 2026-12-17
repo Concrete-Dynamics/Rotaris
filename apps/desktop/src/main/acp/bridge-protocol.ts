@@ -326,11 +326,13 @@ export class BridgeProtocol {
     this.#held.set(p.sessionId, held);
     try {
       const view = await this.#ready(link.request({ kind: 'session.attach', sessionId: p.sessionId, cwd: p.cwd, replay }), p.sessionId);
+      // A close and a new load can both precede this reply, even on this very link (PD-MCP-006).
+      if (this.#held.get(p.sessionId) !== held) throw refusalError('unavailable', 'The session was closed before the attach completed');
       held.knownRows = view.knownRows;
       held.view = view;
       return { modes: modesOf(view), ...(configOptionsOf(view).length > 0 ? { configOptions: configOptionsOf(view) } : {}) };
     } catch (cause) {
-      this.#held.delete(p.sessionId);
+      if (this.#held.get(p.sessionId) === held) this.#held.delete(p.sessionId);
       throw cause;
     }
   }

@@ -421,7 +421,7 @@ describe('scriptedClient — the step a call takes', () => {
   it('fresh: starts its script at the first step even when the request carries an earlier run\'s record', async () => {
     vi.stubEnv('ROTARIS_SCRIPT', 'fresh:read,glob');
     const client = scriptedClient(clock, () => {});
-    const record = [text('system', ORCHESTRATOR_SYSTEM), text('user', 'first run'), ...step('c1', 'read_file'), text('assistant', 'done (scripted step 2)')];
+    const record = [text('system', ORCHESTRATOR_SYSTEM), text('user', 'first run'), ...step('c1', 'read_file'), ...step('c2', 'glob')];
     expect(await taken(clock, client, record)).toBe('read_file');
   });
 

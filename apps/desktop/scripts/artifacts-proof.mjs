@@ -814,14 +814,14 @@ let travel = null;
     ROTARIS_CAPTURE_RESUME: travel.sessionId,
     ROTARIS_CAPTURE_PROMPT: 'supersede the travel plan',
     ROTARIS_CAPTURE_MODEL_REQUESTS: requests,
-    ROTARIS_SCRIPT: 'artifact:artifact_write:travel2,answer',
+    ROTARIS_SCRIPT: 'fresh:artifact:artifact_write:travel2,answer',
     ROTARIS_SCRIPT_ARTIFACT_ARGS: JSON.stringify({ travel2: { slug: 'travel-plan-2', title: 'Travel plan, second', body: 'The second travel body.', tags: ['research'], supersedes: 'travel-plan' } }),
     ROTARIS_CAPTURE_AFTER_MS: '9000',
   });
   const calls = readFileSync(requests, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l));
   const root = calls.find((c) => c.who === 'orchestrator');
   if (!root) throw new Error('re-reported: the model port recorded no orchestrator call');
-  const handoff = root.firstUser;
+  const handoff = root.lastUser;
   const header = `Artifact: ${travel.id} — Travel plan (agent_published, published, edited)`;
   if (!handoff.includes(header)) throw new Error(`re-reported: the continuation's handoff does not carry the edited artifact marked edited (PD-LIBRARY-003 (e)):\n${handoff.slice(0, 2000)}`);
   const carried = handoff.slice(handoff.indexOf(header));

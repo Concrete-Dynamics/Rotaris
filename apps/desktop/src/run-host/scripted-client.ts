@@ -30,6 +30,8 @@ export interface ScriptedCallRecord {
    * artifact handoff (REQ-SESSION-115, PD-LIBRARY-003 (e)).
    */
   readonly firstUser: string;
+  /** The text of the call's last user message, where a fresh root carries its continuation payload after the history (PD-ORCH-022). */
+  readonly lastUser: string;
 }
 
 /**
@@ -326,7 +328,11 @@ export function scriptedClient(c: Clocks, log: (message: string) => void, record
   const parse = (v: string | undefined) => (v ?? '').split(',').map((x) => x.trim()).filter((x) => x.length > 0);
   // ROTARIS_SCRIPT drives the orchestrator; ROTARIS_CHILD_SCRIPT every child (a `delegate:<persona>:<name>` step delegates).
   // Both are read behind the build-time flag on the read's own line, as every verification read is (the seam check's rule).
-  const orchestratorScript = __ROTARIS_SEAMS__ ? process.env['ROTARIS_SCRIPT'] : undefined;
+  const orchestratorSetting = __ROTARIS_SEAMS__ ? process.env['ROTARIS_SCRIPT'] : undefined;
+  // `fresh:<script>` restarts the script at its first step even when the request carries an earlier run's record:
+  // a proof that reopens a stored session and sends a new prompt drives a new run with its own script.
+  const freshStart = orchestratorSetting?.startsWith('fresh:') === true;
+  const orchestratorScript = freshStart ? orchestratorSetting.slice('fresh:'.length) : orchestratorSetting;
   const childScript = __ROTARIS_SEAMS__ ? process.env['ROTARIS_CHILD_SCRIPT'] : undefined;
   const loopScript = /^loop:([^:]+):(\d+)$/.exec(orchestratorScript ?? '');
   const scripts: Record<string, string[]> = { orchestrator: loopScript ? Array.from({ length: Number(loopScript[2]) }, () => loopScript[1]!) : parse(orchestratorScript), child: parse(childScript) };
@@ -380,7 +386,7 @@ export function scriptedClient(c: Clocks, log: (message: string) => void, record
       const entryKey = `${counterKey} ${digestOf(conversation.slice(0, 1))}`;
       if (!seeded.has(counterKey)) {
         seeded.add(counterKey);
-        const fromRecord = resumedAt(scripts[who] ?? [], takenFrom(req.messages, counterKey));
+        const fromRecord = freshStart && who === 'orchestrator' ? 0 : resumedAt(scripts[who] ?? [], takenFrom(req.messages, counterKey));
         // Where the record is silent — no step since the last mark answered — the entry the client before this one left.
         const left = agent ? ledger?.read(entryKey) : undefined;
         const fromLedger = left !== undefined && left.length <= conversation.length && digestOf(conversation.slice(0, left.length)) === left.digest ? left.next : 0;
@@ -390,7 +396,8 @@ export function scriptedClient(c: Clocks, log: (message: string) => void, record
       // Verification only: the model each call went to, so a proof can read a fallback or an override from the log (Part Q).
       log(`scripted model call: ${req.model.providerId}/${req.model.modelId} (${who})`);
       const firstUserText = req.messages.find((m) => m.role === 'user')?.content.map((p) => (p.kind === 'text' ? p.text : '')).join('') ?? '';
-      record?.({ call, who, model: `${req.model.providerId}/${req.model.modelId}`, system, images: req.messages.flatMap((m) => m.content.flatMap((p) => (p.kind === 'image' ? [createHash('sha256').update(Buffer.from(p.base64, 'base64')).digest('hex')] : []))), tools: (req.tools ?? []).map((t) => t.name), delegateDescription: (req.tools ?? []).find((t) => t.name === 'delegate')?.description ?? null, firstUser: firstUserText });
+      const lastUserText = [...req.messages].reverse().find((m) => m.role === 'user')?.content.map((p) => (p.kind === 'text' ? p.text : '')).join('') ?? '';
+      record?.({ call, who, model: `${req.model.providerId}/${req.model.modelId}`, system, images: req.messages.flatMap((m) => m.content.flatMap((p) => (p.kind === 'image' ? [createHash('sha256').update(Buffer.from(p.base64, 'base64')).digest('hex')] : []))), tools: (req.tools ?? []).map((t) => t.name), delegateDescription: (req.tools ?? []).find((t) => t.name === 'delegate')?.description ?? null, firstUser: firstUserText, lastUser: lastUserText });
       if (who === 'classifier') {
         // ROTARIS_INTENT_SCRIPT: <category> | garbage | timeout | reject (the two JSON rungs refused, then text) — verification only.
         const want = ((__ROTARIS_SEAMS__ ? process.env['ROTARIS_INTENT_SCRIPT'] : undefined) ?? 'moderate_feature').trim();

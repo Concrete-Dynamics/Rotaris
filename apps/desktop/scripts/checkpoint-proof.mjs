@@ -206,7 +206,7 @@ const sid = session.session_id;
 
 // 2. Capture, iteration 2: the session resumed from the browser and continued from the composer.
 const capture2 = await launch('capture-2', workspace, local, preferences, {
-  ROTARIS_SCRIPT: 'readnotes,edit,answer', ROTARIS_CAPTURE_RESUME: sid, ROTARIS_CAPTURE_PROMPT: 'Edit the notes.',
+  ROTARIS_SCRIPT: 'fresh:readnotes,edit,answer', ROTARIS_CAPTURE_RESUME: sid, ROTARIS_CAPTURE_PROMPT: 'Edit the notes.',
   ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500', ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '3500',
 });
 {
@@ -224,7 +224,7 @@ const capture2 = await launch('capture-2', workspace, local, preferences, {
 git(workspace, 'add', 'NOTES.md');
 commit('notes as the agent left them');
 const nothing = await launch('nothing', workspace, local, preferences, {
-  ROTARIS_SCRIPT: 'read,answer', ROTARIS_CAPTURE_RESUME: sid, ROTARIS_CAPTURE_PROMPT: 'Read the notes.',
+  ROTARIS_SCRIPT: 'fresh:read,answer', ROTARIS_CAPTURE_RESUME: sid, ROTARIS_CAPTURE_PROMPT: 'Read the notes.',
   ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500',
 });
 {
@@ -297,7 +297,7 @@ git(workspace, 'add', 'NOTES.md');
 commit('notes as restored');
 writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), agentsYaml(['checkpoints:', '  enabled: true', '  max_per_session: 2']));
 const retention = await launch('retention', workspace, local, preferences, {
-  ROTARIS_SCRIPT: 'readnotes,edit,answer', ROTARIS_CAPTURE_RESUME: sid, ROTARIS_CAPTURE_PROMPT: 'Edit the notes again.',
+  ROTARIS_SCRIPT: 'fresh:readnotes,edit,answer', ROTARIS_CAPTURE_RESUME: sid, ROTARIS_CAPTURE_PROMPT: 'Edit the notes again.',
   ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500', ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '3500',
 });
 {
@@ -346,7 +346,7 @@ const refGone = await launch('ref-gone', workspace, local, preferences, {
 
 // (c) A live run: the restore is refused with REQ-GIT-092's first text; the app then exits mid-run.
 const live = await launch('live', workspace, local, preferences, {
-  ROTARIS_SCRIPT: 'wait:20000,answer', ROTARIS_CAPTURE_RESUME: sid, ROTARIS_CAPTURE_PROMPT: 'Wait a while.',
+  ROTARIS_SCRIPT: 'fresh:wait:20000,answer', ROTARIS_CAPTURE_RESUME: sid, ROTARIS_CAPTURE_PROMPT: 'Wait a while.',
   ROTARIS_CAPTURE_CLICKS: '.nav-item>>Git@6500;;[data-testid="git-checkpoint-row"][data-sequence="3"]@8500;;[data-testid="git-restore"]@9200',
   ROTARIS_CAPTURE_AFTER_MS: '13000',
 });
@@ -487,7 +487,7 @@ const disabled = await launch('disabled', workspace, local, preferences, {
     } catch { /* the store is busy: the next tick reads again */ }
   }, 100);
   const loaded = await launch('loaded-restore', workspace, local, preferences, {
-    ROTARIS_SCRIPT: 'read,answer', ROTARIS_CAPTURE_RESUME: iso.session_id, ROTARIS_CAPTURE_PROMPT: 'Read the notes.',
+    ROTARIS_SCRIPT: 'fresh:read,answer', ROTARIS_CAPTURE_RESUME: iso.session_id, ROTARIS_CAPTURE_PROMPT: 'Read the notes.',
     ROTARIS_CAPTURE_CLICKS: '.nav-item>>Git@16000;;[data-testid="git-checkpoint-row"][data-sequence="1"]@18500;;[data-testid="git-restore"]@19200;;[data-testid="checkpoint-overwrite"]@24500;;[data-testid="checkpoint-restore-confirm"]@25200',
     ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '800', ROTARIS_CAPTURE_AFTER_MS: '32000',
   }, 180_000);

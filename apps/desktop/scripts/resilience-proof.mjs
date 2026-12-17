@@ -705,7 +705,7 @@ await scenarioRun('two-waits', async () => {
   expect(pairs.join(',') === 'scripted-b/beta→gamma,scripted/alpha→gamma', `the choice did not persist an override for each waiting pair: ${JSON.stringify(overrides)}`);
   const calls = modelCalls(r.log);
   // The relaunch: the session resumed from the browser, a further prompt delegating again — every call on gamma.
-  const again = await launch('two-waits-resume', s4c, { ROTARIS_SCRIPT: 'delegate:coding-agent:again,answer', ROTARIS_CHILD_SCRIPT: 'answer', ROTARIS_CAPTURE_RESUME: 'latest', ROTARIS_CAPTURE_PROMPT: 'delegate again after the reload', ROTARIS_CAPTURE_PROBE: '[data-testid="chip-model"]', ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '60000', ROTARIS_CAPTURE_AFTER_MS: '800' }, { timeout: 150_000 });
+  const again = await launch('two-waits-resume', s4c, { ROTARIS_SCRIPT: 'fresh:delegate:coding-agent:again,answer', ROTARIS_CHILD_SCRIPT: 'answer', ROTARIS_CAPTURE_RESUME: 'latest', ROTARIS_CAPTURE_PROMPT: 'delegate again after the reload', ROTARIS_CAPTURE_PROBE: '[data-testid="chip-model"]', ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '60000', ROTARIS_CAPTURE_AFTER_MS: '800' }, { timeout: 150_000 });
   // The run's own agents, up to its end (the scripted client names the post-run analyst `child` as well; since OQ-189's
   // ruling the helper calls follow the override, read below).
   const ended = again.log.search(/run [0-9a-f-]+ ended /);

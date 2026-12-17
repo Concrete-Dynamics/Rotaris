@@ -13,6 +13,10 @@
  * red behind the same dialog: every one drives a fresh profile's main window and none answered it
  * (`docs/archive/defects/twenty-eight-proofs-drive-a-fresh-profile-behind-the-first-launch-theme-dialog-and-never-answer-it.md`).
  * Each now answers it once per fresh profile, before the first launch that reads that profile's store.
+ *
+ * Since PD-WORKSPACE-010 revision 3 (2026-12-16) the dialog is gone: the theme is chosen in the first-launch setup, which
+ * every proof launch holds off, and `appearance/themeChosen` is neither read nor written. The seeds are inert; they stay
+ * held here so a fixture keeps seeding its profile once, before the launch that reads it.
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';

@@ -25,3 +25,9 @@ The dialog this note guesses at no longer exists: `PD-WORKSPACE-010` revision 3
 ([RQ-20261216-82W3NY](../product/request-records/rq-20261216-82w3ny.md)) moved the theme choice into the first-launch
 setup, which a proof launch holds off, and removed the dialog. `resilience-proof` was not run against that change, so the
 guess is neither confirmed nor refuted; its next run is the test of it, and a green one repairs this note.
+
+Measured 2026-12-17 on pull request #211 (CI run 49932435021, head `88d040a44`, sandboxed Linux runner): with the dialog
+removed, `resilience-proof` failed one scenario (`two-waits`: the relaunch called the root alone, not the root and a
+child) where it failed 23. The guess holds for the 22 others; the one left is recorded in
+[`ten-proofs-red-on-the-first-ci-run-the-theme-dialog-no-longer-blocks.md`](ten-proofs-red-on-the-first-ci-run-the-theme-dialog-no-longer-blocks.md),
+and this note stays open until a green run repairs it.

@@ -227,7 +227,7 @@ await scenarioRun('later-run', async () => {
   // (docs/archive/defects/a-runtime-timeout-fields-description-states-an-unsaved-value-as-stored.md).
   expect(saved.descriptionAfterEdit === 'Stored as 3 seconds.' && saved.descriptionAtEnd === 'Stored as 60 seconds.', `the Per-agent timeout's description before and after Save: ${JSON.stringify([saved.descriptionAfterEdit, saved.descriptionAtEnd])}`);
   const r2 = await launch('later-run-2', s, {
-    ROTARIS_SCRIPT: 'continue:coding-agent:alpha-continued,answer,answer', ROTARIS_CHILD_SCRIPT: 'read,answer',
+    ROTARIS_SCRIPT: 'fresh:continue:coding-agent:alpha-continued,answer,answer', ROTARIS_CHILD_SCRIPT: 'read,answer',
     ROTARIS_CAPTURE_RESUME: 'latest', ROTARIS_CAPTURE_PROMPT: 'finish what was cut off',
     ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500',
   });

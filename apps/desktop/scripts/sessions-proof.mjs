@@ -204,7 +204,7 @@ const A = latestSession().session_id;
 // 2. live — the delete refused during a run; the app exits mid-run and leaves A running behind a dead lock.
 const rowSel = (sid) => `.session-browser tr[data-session-id="${sid}"]`;
 const live = await launch('live', {
-  ROTARIS_SCRIPT: 'wait:20000,answer', ROTARIS_CAPTURE_RESUME: A, ROTARIS_CAPTURE_PROMPT: 'Wait a while.',
+  ROTARIS_SCRIPT: 'fresh:wait:20000,answer', ROTARIS_CAPTURE_RESUME: A, ROTARIS_CAPTURE_PROMPT: 'Wait a while.',
   ROTARIS_CAPTURE_CLICKS: `.title-bar__sessions@7000;;${rowSel(A)} [data-testid="session-actions"]@7800;;[data-testid="session-delete"]@8400;;.confirm-dialog .btn-danger@9400`,
   ROTARIS_CAPTURE_SHOT: `${join(output, 'delete-confirm-live.png')}@9000`,
   ROTARIS_CAPTURE_PROBE_AT: '[data-testid="session-browser-error"]@10600',

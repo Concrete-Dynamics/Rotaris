@@ -169,10 +169,10 @@ describe('scriptedClient — the step a call takes', () => {
    */
   it('records the delegate tool\'s description and the first user message of each call', async () => {
     vi.stubEnv('ROTARIS_SCRIPT', 'glob,glob');
-    const seen: { delegateDescription: string | null; firstUser: string }[] = [];
-    const client = scriptedClient(clock, () => {}, (r) => { seen.push({ delegateDescription: r.delegateDescription, firstUser: r.firstUser }); });
+    const seen: { delegateDescription: string | null; firstUser: string; lastUser: string }[] = [];
+    const client = scriptedClient(clock, () => {}, (r) => { seen.push({ delegateDescription: r.delegateDescription, firstUser: r.firstUser, lastUser: r.lastUser }); });
     await taken(clock, client, [text('system', ORCHESTRATOR_SYSTEM), text('user', 'Artifact: art_x — edited')]);
-    expect(seen[0]).toEqual({ delegateDescription: null, firstUser: 'Artifact: art_x — edited' });
+    expect(seen[0]).toEqual({ delegateDescription: null, firstUser: 'Artifact: art_x — edited', lastUser: 'Artifact: art_x — edited' });
     const parts = client.stream({ ...request([text('system', ORCHESTRATOR_SYSTEM), text('user', 'go')]), tools: [...TOOLS, { name: 'delegate', description: 'Your delegates_to (codebase-analyst) narrows this list', parameters: {} }] })[Symbol.asyncIterator]();
     await parts.next();
     await parts.return?.();
@@ -416,6 +416,13 @@ describe('scriptedClient — the step a call takes', () => {
     const resumed = scriptedClient(clock, () => {});
     const record = [text('system', ORCHESTRATOR_SYSTEM), text('user', 'steer then pause'), ...step('c1', 'read_file'), ...step('c2', 'read_file')];
     expect(await taken(clock, resumed, record)).toBe('glob');
+  });
+
+  it('fresh: starts its script at the first step even when the request carries an earlier run\'s record', async () => {
+    vi.stubEnv('ROTARIS_SCRIPT', 'fresh:read,glob');
+    const client = scriptedClient(clock, () => {});
+    const record = [text('system', ORCHESTRATOR_SYSTEM), text('user', 'first run'), ...step('c1', 'read_file'), text('assistant', 'done (scripted step 2)')];
+    expect(await taken(clock, client, record)).toBe('read_file');
   });
 
   it('PD-ORCH-005: a record longer than the script answers, as the end of the list always has', async () => {

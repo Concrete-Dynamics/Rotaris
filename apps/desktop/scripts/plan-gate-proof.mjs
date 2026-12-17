@@ -668,7 +668,7 @@ writeFileSync(WORKSPACE_FILE, 'runtime:\n  run_start_mode: plan\n');
 // GLOBAL ends inside its own `personas:` mapping (assertion 11's entry role), so the reviewer joins it under that one key.
 writeFileSync(join(configDir, 'agents.yaml'), `${GLOBAL.replace('large_model: scripted', 'large_model: scripted\ndefault_persona: reviewer')}${REVIEWER.replace(/^personas:\n/, '')}`);
 await launch('persona-switch-plan', {
-  ROTARIS_SCRIPT: 'glob,answer',
+  ROTARIS_SCRIPT: 'fresh:glob,answer',
   ROTARIS_CAPTURE_RESUME: 'latest',
   ROTARIS_CAPTURE_PROMPT: 'now review the readme before changing it',
   ROTARIS_CAPTURE_PROMPT_MS: '10000',

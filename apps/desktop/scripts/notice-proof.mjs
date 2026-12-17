@@ -1139,6 +1139,11 @@ if (want('9')) {
   let value = null;
   try {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
+    // The open counts providers and can publish "No model provider is authenticated yet" after this section has already
+    // started its run and cancelled it; under REQ-NOTIFY-024's one slot that late banner replaced the ending notice the
+    // proof then clicks. Wait for it first, so the ending notice is the newest one this scenario reads (the same race
+    // the retrospective launch fixed by holding its press until the banner stood: notices are ordered by publication).
+    await step('the provider notice', until(() => readNotice(), (n) => n !== null && n.title === 'No model provider is authenticated yet', { timeoutMs: 30_000, what: "the open's provider notice" }));
     await step('Ctrl+1', d.chord('Ctrl+1'));
     await step('the composer', d.waitFor('.composer__input'));
     await step('Ctrl+L', d.chord('Ctrl+L'));

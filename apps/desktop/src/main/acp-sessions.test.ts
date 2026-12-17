@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AcpLinkDownFrame, AcpLinkEvent, AcpLinkReply, AcpLinkRequest, ApprovalPayload, CommandOutcome, ProcessEvent, ProcessReply, RunHostRequest } from '@rotaris/contracts';
+import { BridgeProtocol } from './acp/bridge-protocol.js';
 import { AcpSessions, type AcpStartInput } from './acp-sessions.js';
 
 const ROOT = '/w/repo';
@@ -15,7 +16,8 @@ interface World {
   readonly lates: (((reply: ProcessReply) => void) | null)[];
   readonly logs: string[];
   readonly timeline: string[];
-  hostReply: (r: RunHostRequest) => ProcessReply;
+  hostReply: (r: RunHostRequest) => ProcessReply | Promise<ProcessReply>;
+  onEvent?: (connection: string, event: AcpLinkEvent) => void;
   startOutcome: (i: AcpStartInput) => CommandOutcome | Promise<CommandOutcome>;
   choice: { models: string[]; model: string | null; permissionMode: 'restricted' | 'ask' | 'autonomous' } | null;
   attachGate: Promise<void> | null;
@@ -52,7 +54,10 @@ function world(options: { clientAnswersQuestions?: boolean } = {}): World {
   };
   (w as { acp: AcpSessions }).acp = new AcpSessions({
     log: (m) => w.logs.push(m),
-    deliver: (connection, frame) => frames.push({ connection, frame }),
+    deliver: (connection, frame) => {
+      frames.push({ connection, frame });
+      if (frame.kind === 'event') w.onEvent?.(connection, frame.event);
+    },
     drop: (connection, reason) => w.dropped.push({ connection, reason }),
     openWorkspaces: () => w.open,
     checkAttach: async (root, path) => { if (w.attachGate) await w.attachGate; return root === ROOT && TREES.includes(path) ? { ok: true, path } : { ok: false, message: `${path} is not a worktree of ${root}` }; },
@@ -878,7 +883,7 @@ describe('AcpSessions — the fourth review\'s regressions', () => {
     await w.ask('a', { kind: 'session.prompt', sessionId: s.sessionId, prompt: 'go' });
     let release: () => void = () => undefined;
     w.hostReply = (r) => (r.kind === 'session.control'
-      ? new Promise<ProcessReply>((done) => { release = () => done({ kind: 'control.result', result: { ok: true } }); }) as unknown as ProcessReply
+      ? new Promise<ProcessReply>((done) => { release = () => done({ kind: 'control.result', result: { ok: true } }); })
       : { kind: 'ack' });
     const closing = w.ask('a', { kind: 'session.close', sessionId: s.sessionId });
     await new Promise((r) => setTimeout(r, 0));
@@ -937,7 +942,7 @@ describe('AcpSessions — nothing is held after a wait for a connection that wen
     w.hostReply = (r) => {
       if (r.kind !== 'session.resume') return { kind: 'ack' };
       if (!deferred) return { kind: 'refused', code: 'session.run-active', headline: 'active' };
-      return new Promise<ProcessReply>((done) => { release = done; }) as unknown as ProcessReply;
+      return new Promise<ProcessReply>((done) => { release = done; });
     };
     w.startOutcome = () => ({ ok: false, code: 'session.history-failed', headline: 'The session could not be started' });
     const detached = ready(await w.ask('a', { kind: 'session.new', cwd: TREES[1]!, goal: null }));
@@ -949,6 +954,111 @@ describe('AcpSessions — nothing is held after a wait for a connection that wen
     deferred = true;
     return { w, target: target.sessionId, release: (r: ProcessReply) => release(r) };
   }
+
+  /** Drive the real bridge and coordinator together; only the ordered link is in memory. */
+  async function bridge(w: World) {
+    type Reply = { id: number; result?: unknown; error?: { code: number } };
+    const pending = new Map<number, (reply: Reply) => void>();
+    const updates: unknown[] = [];
+    const protocol = new BridgeProtocol({
+      agentVersion: '1', log: () => undefined,
+      connect: async (hello, onEvent) => {
+        w.onEvent = (connection, event) => { if (connection === 'b') onEvent(event); };
+        w.acp.opened('b', hello.client, hello.elicitation);
+        return { ok: true, maxSessions: 4, link: { request: (r) => w.ask('b', r), close: () => w.acp.closed('b', 'gone') } };
+      },
+      write: (line) => {
+        const message = JSON.parse(line) as Reply & { method?: string; params?: unknown };
+        if (message.method === 'session/update') updates.push(message.params);
+        else pending.get(message.id)?.(message);
+      },
+    });
+    let next = 0;
+    const call = (method: string, params: unknown) => new Promise<Reply>((resolve) => {
+      const id = ++next;
+      pending.set(id, resolve);
+      protocol.onLine(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
+    });
+    expect((await call('initialize', { protocolVersion: 1 })).result).toBeDefined();
+    return { call, updates };
+  }
+
+  it.each(['session/load', 'session/resume'])('PD-MCP-006: close cancels %s waiting for capacity before it holds anything', async (method) => {
+    const { w, target, release } = await atCap();
+    const { call } = await bridge(w);
+    const params = { sessionId: target, cwd: TREES[0], mcpServers: [] };
+    const probes = w.host.length;
+    const taking = call(method, params);
+    expect(w.host[probes]?.kind).toBe('session.resume');
+    expect((await call('session/close', { sessionId: target })).result).toEqual({});
+    release({ kind: 'session.resumed', sessionId: 'x' });
+    expect((await taking).error).toMatchObject({ code: -31003 });
+    expect(w.acp.status().active).toBe(3);
+    expect((await call('session/new', { cwd: ROOT, mcpServers: [] })).result).toBeDefined();
+    expect(w.acp.status().active).toBe(4);
+  });
+
+  it('PD-MCP-006: only the replacement owns a probe shared by close and reload', async () => {
+    const { w, target, release } = await atCap();
+    const { call } = await bridge(w);
+    const params = { sessionId: target, cwd: TREES[0], mcpServers: [] };
+    const load = call('session/load', params);
+    await call('session/close', { sessionId: target });
+    const reload = call('session/load', params);
+    release({ kind: 'session.resumed', sessionId: 'x' });
+    expect((await load).error).toMatchObject({ code: -31003 });
+    expect((await reload).result).toBeDefined();
+    expect((await call('session/set_mode', { sessionId: target, modeId: 'ask' })).result).toEqual({});
+    expect(w.acp.status().active).toBe(4);
+    await call('session/close', { sessionId: target });
+    expect(w.acp.status().active).toBe(3);
+  });
+
+  it.each([
+    ['session.resume', 'success'], ['session.resume', 'failure'],
+    ['session.attach', 'success'], ['session.attach', 'failure'],
+  ])('PD-MCP-006: a late %s %s cannot steal a reload on the same connection', async (stage, outcome) => {
+    const w = world();
+    await opened(w, 'a');
+    const { sessionId } = ready(await w.ask('a', { kind: 'session.new', cwd: ROOT, goal: null }));
+    await w.ask('a', { kind: 'session.prompt', sessionId, prompt: 'go' });
+    w.acp.observe(result(sessionId, 'tasks_complete'));
+    w.acp.closed('a', 'gone');
+    const { call, updates } = await bridge(w);
+    const params = { sessionId, cwd: ROOT, mcpServers: [] };
+    const gate = () => ({ entered: Promise.withResolvers<void>(), reply: Promise.withResolvers<ProcessReply>() });
+    const first = gate();
+    const second = gate();
+    const waiting = [first, second];
+    const normal = w.hostReply;
+    w.hostReply = (r) => {
+      if (r.kind !== stage) return normal(r);
+      const next = waiting.shift()!;
+      next.entered.resolve();
+      return next.reply.promise;
+    };
+    const load = call('session/load', params);
+    await first.entered.promise;
+    expect((await call('session/close', { sessionId })).result).toEqual({});
+    const reload = call('session/load', params);
+    await second.entered.promise;
+    const ok: ProcessReply = stage === 'session.resume' ? { kind: 'session.resumed', sessionId } : { kind: 'ack' };
+    first.reply.resolve(outcome === 'success' ? ok : { kind: 'refused', code: 'session.no-session', headline: 'gone' });
+    expect((await load).error).toBeDefined();
+    expect(w.acp.status().active).toBe(1);
+    expect(w.host.filter((r) => r.kind === 'session.attach')).toHaveLength(stage === 'session.resume' ? 0 : 2);
+    w.acp.observe(row(sessionId, 0));
+    expect(w.events('b').at(-1)).toMatchObject({ kind: 'transcript', replay: true });
+    expect(updates).toContainEqual(expect.objectContaining({ sessionId, update: expect.objectContaining({ sessionUpdate: 'user_message_chunk' }) }));
+    second.reply.resolve(ok);
+    expect((await reload).result).toBeDefined();
+    expect(w.timeline.filter((line) => line.includes('Loaded over ACP'))).toHaveLength(1);
+    w.acp.observe(row(sessionId, 1));
+    expect(w.events('b').at(-1)).toMatchObject({ kind: 'transcript', replay: false });
+    expect((await call('session/set_mode', { sessionId, modeId: 'ask' })).result).toEqual({});
+    w.acp.closed('b', 'gone');
+    expect(w.acp.status().active).toBe(0);
+  });
 
   it('takes nothing for a connection that went while an attach at the cap waited on the probe, so another may take it', async () => {
     const { w, target, release } = await atCap();
@@ -997,7 +1107,7 @@ describe('AcpSessions — nothing is held after a wait for a connection that wen
     w.acp.observe(result(s.sessionId, 'tasks_complete'));
     w.acp.closed('a', 'gone');
     const resumes: ((r: ProcessReply) => void)[] = [];
-    w.hostReply = (r) => (r.kind === 'session.resume' ? new Promise<ProcessReply>((done) => { resumes.push(done); }) as unknown as ProcessReply : { kind: 'ack' });
+    w.hostReply = (r) => (r.kind === 'session.resume' ? new Promise<ProcessReply>((done) => { resumes.push(done); }) : { kind: 'ack' });
     await opened(w, 'b');
     const bLoading = w.ask('b', { kind: 'session.attach', sessionId: s.sessionId, cwd: ROOT, replay: true });
     await flush();
@@ -1027,7 +1137,7 @@ describe('AcpSessions — nothing is held after a wait for a connection that wen
     w.hostReply = (r) => {
       if (r.kind !== 'session.resume') return { kind: 'ack' };
       if (!deferred) return { kind: 'refused', code: 'session.run-active', headline: 'active' };
-      return new Promise<ProcessReply>((done) => { release = done; }) as unknown as ProcessReply;
+      return new Promise<ProcessReply>((done) => { release = done; });
     };
     w.startOutcome = () => ({ ok: false, code: 'session.history-failed', headline: 'The session could not be started' });
     const s = ready(await w.ask('a', { kind: 'session.new', cwd: ROOT, goal: null }));

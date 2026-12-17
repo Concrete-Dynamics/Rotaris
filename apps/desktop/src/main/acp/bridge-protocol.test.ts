@@ -190,6 +190,28 @@ describe('BridgeProtocol — sessions', () => {
     expect(h.updates().slice(2).map((u) => (u['content'] as Json)['text'])).toEqual(['new']);
   });
 
+  it('PD-MCP-006: rejects a ready reply delivered after close and reload without dropping the new tracker', async () => {
+    const late = Promise.withResolvers<AcpLinkReply>();
+    let first = true;
+    const h = harness({ replies: (r) => {
+      if (r.kind === 'session.close') return { kind: 'ok' };
+      if (first) { first = false; return late.promise; }
+      return { kind: 'session.ready', session: view('old') };
+    } });
+    await initialized(h);
+    const params = { sessionId: 'old', cwd: '/w/t1', mcpServers: [] };
+    h.send({ id: 1, method: 'session/load', params });
+    h.send({ id: 2, method: 'session/close', params: { sessionId: 'old' } });
+    h.send({ id: 3, method: 'session/load', params });
+    await h.settle();
+    expect(h.reply(3)).toHaveProperty('result');
+    late.resolve({ kind: 'session.ready', session: view('old') });
+    await h.settle();
+    expect(h.reply(1)).toMatchObject({ error: { code: ACP_ROTARIS_ERROR.unavailable } });
+    h.emit({ kind: 'transcript', sessionId: 'old', earliestChanged: 0, replay: true, rows: [row(0, 'user', 'reload')] });
+    expect(h.updates()).toContainEqual(expect.objectContaining({ sessionUpdate: 'user_message_chunk' }));
+  });
+
   it('lists the surface\'s sessions, closes one, and sets a mode and a model', async () => {
     const h = harness();
     await withSession(h);

@@ -277,7 +277,12 @@ export class AcpSessions {
       case 'session.prompt': return this.#prompt(c, this.#held(c, r.sessionId), r.prompt, after);
       case 'session.cancel': return this.#cancel(c, this.#held(c, r.sessionId));
       case 'session.close': {
-        if (c.probing.delete(r.sessionId)) return { kind: 'ok' };
+        // PD-MCP-006 clause 9: cancelling an attach that waits for capacity is an act too. The id is named only once the
+        // delete proved it this connection's own pending attach, whose id `#attach` found among this surface's sessions.
+        if (c.probing.delete(r.sessionId)) {
+          this.#deps.log(`acp: the pending attach of session ${r.sessionId} was closed by ${who(c.client)}`);
+          return { kind: 'ok' };
+        }
         const s = this.#held(c, r.sessionId);
         // The hold is given up FIRST, before any wait: another connection may load the session during the cancel below,
         // and nothing after that wait may touch its hold. The bridge has answered its own open prompt already.

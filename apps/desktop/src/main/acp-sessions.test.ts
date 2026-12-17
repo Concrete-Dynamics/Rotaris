@@ -998,6 +998,32 @@ describe('AcpSessions — nothing is held after a wait for a connection that wen
     expect(w.acp.status().active).toBe(4);
   });
 
+  it.each([['load', true], ['resume', false]] as const)('PD-MCP-006: logs once, by the client\'s name, a close that cancels a pending %s, and its late probe takes no hold', async (_label, replay) => {
+    const { w, target, release } = await atCap();
+    await opened(w, 'b', 'zed');
+    const taking = w.ask('b', { kind: 'session.attach', sessionId: target, cwd: TREES[0]!, replay });
+    await flush();
+    const cancelled = () => w.logs.filter((line) => line.includes('pending attach'));
+    // Another connection's close reaches nothing of b's: it is refused, cancels nothing and logs no cancel.
+    expect(await w.ask('a', { kind: 'session.close', sessionId: target })).toMatchObject({ kind: 'refused', code: 'not-found' });
+    expect(cancelled()).toEqual([]);
+    expect(await w.ask('b', { kind: 'session.close', sessionId: target })).toEqual({ kind: 'ok' });
+    // A second close finds nothing pending or held, and logs no second cancel.
+    expect(await w.ask('b', { kind: 'session.close', sessionId: target })).toMatchObject({ kind: 'refused', code: 'not-found' });
+    release({ kind: 'session.resumed', sessionId: 'x' });
+    expect(await taking).toMatchObject({ kind: 'refused', code: 'unavailable' });
+    await flush();
+    expect(cancelled()).toEqual([`acp: the pending attach of session ${target} was closed by zed 1.0`]);
+    expect(w.logs.join('\n')).not.toMatch(/token/i);
+    expect(w.logs.filter((line) => line.includes(`session ${target} loaded`) || line.includes(`session ${target} resumed`))).toEqual([]);
+    expect(w.timeline.filter((line) => line.startsWith(`${target}:`))).toEqual([]);
+    expect(w.host.filter((r) => r.kind === 'session.attach')).toEqual([]);
+    expect(await w.ask('b', { kind: 'session.setMode', sessionId: target, mode: 'ask' })).toMatchObject({ kind: 'refused', code: 'not-found' });
+    expect(w.acp.status().active).toBe(3);
+    await opened(w, 'c');
+    expect(ready(await w.ask('c', { kind: 'session.attach', sessionId: target, cwd: TREES[0]!, replay: false })).sessionId).toBe(target);
+  });
+
   it('PD-MCP-006: only the replacement owns a probe shared by close and reload', async () => {
     const { w, target, release } = await atCap();
     const { call } = await bridge(w);

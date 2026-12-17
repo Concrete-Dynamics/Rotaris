@@ -43,9 +43,8 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
       // The endpoint's own entry in the build of every process.
       'apps/desktop/electron.vite.config.ts': { areas: ['acp', 'configStartup'],
         before: id('100644', '35dbdc5c975f428cc93ec252a2aca07d8f834045'), after: id('100644', 'c18397f443480910910960c120c4d4e77e1632c7') },
-      // The ACP SDK as a development dependency: acp-proof and the bridge's tests import it, nothing packaged does.
-      'apps/desktop/package.json': { areas: ['acp'],
-        before: id('100644', 'a2a7825e44f1f289f4d9e8ebc4f272779a1a0a33'), after: id('100644', '1437d73ef04e83936e17a16dd6924088f29ce7cc') },
+      // `apps/desktop/package.json` was recorded here until main mapped the desktop manifest itself (0c31e76cb, Configuration
+      // and startup, no review): its identity left the record with that, at the merge of main.
       // One reasoned exemption: the bridge acp-proof spawns.
       'apps/desktop/scripts/lib/launch-sites.test.ts': { areas: ['acp'],
         before: id('100644', '792f01fd7bc48640d7bfbe68b541d8153be2b146'), after: id('100644', 'ee38287d2bdb86f3e3e57ca44f87c77f9657a568') },

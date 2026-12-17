@@ -6,12 +6,12 @@
  * clears an absent file alone: never the file present, with any content, and never a file that could not be read.
  */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AREAS } from './map.mjs';
-import { classifyPath, seamReader } from './plan.mjs';
+import { classifyPath, collectGitPaths, parseArgs, planFor, seamReader } from './plan.mjs';
 import { DELETED, REVIEWED_CHANGES, SEAM_PATHS, parseTreeEntry, reviewSeam, type ReviewedChange } from './seam-guard.mjs';
 
 const A = 'a'.repeat(40);
@@ -154,6 +154,55 @@ describe('seam guard — through git, on a scratch repository', () => {
     expect(reviewSeam(FILE, failing, gone)).toMatchObject({ reviewed: false });
   });
 
+  it('core.filemode=false: the index supplies the mode, never the content', () => {
+    const s = scratch();
+    git(s.root, 'config', 'core.filemode', 'false');
+    if (process.platform !== 'win32') chmodSync(join(s.root, FILE), 0o755);
+    expect(s.read(REVIEWED)).toMatchObject({ reviewed: true });
+    git(s.root, 'add', FILE);
+    expect(s.read(BASE)).toMatchObject({ reviewed: false });
+    // The executable bit Git would commit (`git write-tree` stores 100755) while the file on disk stays 644.
+    git(s.root, 'update-index', '--chmod=+x', FILE);
+    if (process.platform !== 'win32') chmodSync(join(s.root, FILE), 0o644);
+    expect(git(s.root, 'ls-tree', git(s.root, 'write-tree').trim(), '--', FILE)).toMatch(/^100755 /);
+    expect(s.read(REVIEWED)).toMatchObject({ reviewed: false, reason: expect.stringContaining('100755') });
+  });
+
+  it('core.filemode=false: no regular stage-zero entry means no clearance, even with a regular file on disk', () => {
+    const s = scratch();
+    git(s.root, 'config', 'core.filemode', 'false');
+    const blob = git(s.root, 'hash-object', '-w', '--', FILE).trim();
+    git(s.root, 'update-index', '--cacheinfo', '120000', blob, FILE);
+    expect(s.read(REVIEWED)).toMatchObject({ reviewed: false });
+    git(s.root, 'update-index', '--force-remove', FILE);
+    expect(s.read(REVIEWED)).toMatchObject({ reviewed: false });
+  });
+
+  it('core.filemode=false: refuses conflicted, malformed and ambiguous index readings', () => {
+    const s = scratch();
+    const regular = `100644 ${A} 0\t${FILE}\0`;
+    for (const entry of [regular.replace(' 0\t', ' 2\t'), regular + regular, regular.replace(FILE, 'other.ts'), regular.replace(A, A.slice(0, 7)), regular.replace('100644', '160000')]) {
+      const run = (args: string[]) => {
+        if (args[0] === 'config') return 'false';
+        if (args[0] === 'ls-files') return entry;
+        return git(s.root, ...args);
+      };
+      expect(seamReader(s.root, s.base, { paths: new Set([FILE]), run })(FILE)?.after, JSON.stringify(entry)).toBeNull();
+    }
+  });
+
+  it('counterexample — git answering ENOENT for a file that is there is no reading, never the deleted side', () => {
+    const s = scratch();
+    const gone = change(FILE, s.record[0]!.seams[FILE]!.before, DELETED);
+    const run = (args: string[]) => {
+      if (args[0] === 'hash-object') throw Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' });
+      return git(s.root, ...args);
+    };
+    const sides = seamReader(s.root, s.base, { paths: new Set([FILE]), run })(FILE);
+    expect(sides?.after).toBeNull();
+    expect(reviewSeam(FILE, sides, gone)).toMatchObject({ reviewed: false, reason: expect.stringContaining('could not be read') });
+  });
+
   it('counterexample — the base moved on: main changed the seam, so the review is owed again', () => {
     const s = scratch();
     writeFileSync(join(s.root, FILE), `${BASE}// main moved\n`);
@@ -207,7 +256,43 @@ describe('seam guard — the planner', () => {
       expect(classifyPath('packages/ui/src/index.ts', { seam: { before: barrel.before, after: barrel.after } }).review).toBeNull();
       expect(classifyPath('packages/ui/src/index.ts', { seam: { before: barrel.before, after: barrel.before } }).review).toMatch(/ui package file with no specific rule/);
     });
+
+    it.skipIf(process.platform === 'win32')('counterexample — a Git path spelled with a backslash folds onto a seam, and is never cleared by its reading', () => {
+      const DIALOG = 'packages/ui/src/ThemeChoiceDialog.tsx';
+      const dialog = recordedSeam('PD-WORKSPACE-010-r3', DIALOG);
+      const root = mkdtempSync(join(tmpdir(), 'seam-guard-alias-'));
+      const git = (...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
+      try {
+        git('init', '-q');
+        writeFileSync(join(root, 'README.md'), 'base\n');
+        git('add', 'README.md');
+        git('commit', '-q', '-m', 'base');
+        git('branch', 'base');
+        // On Linux `packages\ui` is one directory's name: Git lists `packages\ui/src/ThemeChoiceDialog.tsx`, another file.
+        mkdirSync(join(root, 'packages\\ui', 'src'), { recursive: true });
+        writeFileSync(join(root, 'packages\\ui', 'src', 'ThemeChoiceDialog.tsx'), 'export const anything = 1;\n');
+        git('add', '-A');
+        expect(git('diff', '--cached', '--name-only', '-z', 'base')).toBe('packages\\ui/src/ThemeChoiceDialog.tsx\0');
+        const collected = collectGitPaths(root, 'base');
+        expect(collected.files).toEqual([DIALOG]);
+        expect(collected.aliased).toEqual([DIALOG]);
+        // The seam's own reading is the reviewed deletion; the file Git named is not that seam, so it is not asked.
+        const asked: string[] = [];
+        const plan = planFor(collected.files, { aliases: collected.aliased, seams: (p) => { asked.push(p); return { before: dialog.before, after: DELETED }; } });
+        expect(asked).toEqual([]);
+        expect(plan.review).toEqual([{ path: DIALOG, reason: expect.any(String) }]);
+        // The same path read with no aliases is cleared, so the refusal above is the alias's alone.
+        expect(planFor(collected.files, { seams: () => ({ before: dialog.before, after: DELETED }) }).review).toEqual([]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+      // `--files` still reads a Windows path as the seam it names, and reads no side, so it stays review.
+      const files = parseArgs(['--files', 'packages\\ui\\src\\ThemeChoiceDialog.tsx']).files!;
+      expect(files).toEqual([DIALOG]);
+      expect(planFor(files).review).toEqual([{ path: DIALOG, reason: expect.any(String) }]);
+    });
   });
+
 });
 
 describe('seam guard — the recorded change', () => {

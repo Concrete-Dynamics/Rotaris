@@ -850,7 +850,9 @@ const s7 = scenario('settings');
     // the configuration when it mounts and the card draws a dash until that answers (a reading 321 ms after the view step
     // read "—" on 2026-11-11). The press waits from 6.2 s on, so the reading comes first.
     ROTARIS_CAPTURE_EVAL_AT: `${card}@6000`,
-    ROTARIS_CAPTURE_CLICKS: '[data-testid="mission-open-runtime"]@6200~14000;;[data-step-stop="1"]@8400;;.save-bar .btn-primary>>Save@10800;;.nav-list__item>>Appearance@12200;;[data-testid="agent-pop-out-toggle"]@12700;;.nav-list__item>>Delegation@13300',
+    // PD-ORCH-021 placed the money slider first on the page, so `[data-step-stop="1"]` matched its second stop rather than
+    // the depth cap's: scope the depth press to its own StepSlider (its id is `max-depth`, its className `settings__depth`).
+    ROTARIS_CAPTURE_CLICKS: '[data-testid="mission-open-runtime"]@6200~14000;;.settings__depth [data-step-stop="1"]@8400;;.save-bar .btn-primary>>Save@10800;;.nav-list__item>>Appearance@12200;;[data-testid="agent-pop-out-toggle"]@12700;;.nav-list__item>>Delegation@13300',
     ROTARIS_CAPTURE_SELECT: '#strategy>>swarm@7800',
     // PD-ORCH-019 clause 4: the depth cap is a slider of three steps; its second stop is pressed ("2 levels", max_depth 2).
     // Until 2026-11-24 it was a number field, and this typed 2 over its text.

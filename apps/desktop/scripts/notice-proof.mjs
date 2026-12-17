@@ -8,6 +8,7 @@ import { cleanEnvironment, configDirFor, hostSwitches, oneDatabase, proofIsolati
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { backgroundSetupStarted, SETUP_ANSWERED } from './lib/initialization-marker.mjs';
 import { startApp, stopApp, until } from './lib/driver.mjs';
+import { holdRepository } from './lib/working-directory.mjs';
 import { replicaRunStartDeclines, unexpectedRendererErrors } from './lib/renderer-console.mjs';
 
 /**
@@ -726,6 +727,8 @@ if (want('6c')) {
       'runtime:', '  permission_mode: autonomous', '  improvement_collector_enabled: false',
       'initialization:', '  completed: []', `  skipped: [${skipped.join(', ')}]`, "  last_run: '2026-09-29T00:00:00.000Z'", '',
     ].join('\n'));
+    // PD-WORKSPACE-011 clause 6: background setup starts at the open only in a folder that holds a Git repository.
+    holdRepository(root);
     return root;
   };
   const PROMPT = 'a run that ends while its window shows another session';

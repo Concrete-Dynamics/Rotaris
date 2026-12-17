@@ -288,16 +288,19 @@ export function classifyPath(path, opts = {}) {
 
 /**
  * @param {string[]} files
- * @param {{ exists?: (p: string) => boolean, manifests?: (p: string) => ManifestSides | null, seams?: (p: string) => SeamSide | null }} [opts]
+ * @param {{ exists?: (p: string) => boolean, manifests?: (p: string) => ManifestSides | null, seams?: (p: string) => SeamSide | null, aliases?: Iterable<string> }} [opts]
  *   `manifests` answers both sides of a guarded manifest's diff (`manifestReader`), and `seams` a guarded seam's two
- *   identities (`seamReader`); each is asked for its own paths alone
+ *   identities (`seamReader`); each is asked for its own paths alone, and never for one of `aliases` (`collectGitPaths`'s
+ *   `aliased`: a Git name folded onto it), which keeps its review
  * @returns {Plan}
  */
 export function planFor(files, opts = {}) {
+  const aliases = new Set(opts.aliases ?? []);
   const paths = files.map((file) => {
     const p = normalizePath(file);
-    const manifest = opts.manifests !== undefined && GUARDED.includes(p) ? opts.manifests(p) : null;
-    const seam = opts.seams !== undefined && SEAM_PATHS.has(p) ? opts.seams(p) : null;
+    const read = !aliases.has(p);
+    const manifest = read && opts.manifests !== undefined && GUARDED.includes(p) ? opts.manifests(p) : null;
+    const seam = read && opts.seams !== undefined && SEAM_PATHS.has(p) ? opts.seams(p) : null;
     return classifyPath(file, { ...(manifest === null ? {} : { manifest }), ...(seam === null ? {} : { seam }) });
   });
   /** @type {Set<string>} */
@@ -628,6 +631,10 @@ export function collectGitPaths(root, requested = 'main', opts = {}) {
   }
   /** @type {Set<string>} */
   const names = new Set();
+  // A name git spelled another way than its normalized form (a literal backslash, a leading `./`, on a host where those
+  // are part of a name) folds onto a path it is not: it is planned by that path's rules, and no reading of it clears it.
+  /** @type {Set<string>} */
+  const aliased = new Set();
   // Every change git reports, unfiltered: a type change (a file become a symlink, `T`) and an unmerged path (`U`) are
   // changes too, which a `--diff-filter` once left out. `--no-renames`: a rename is its deletion and its addition, so
   // the path it left is planned as well as the one it took. `-z`: names arrive whole and unquoted, a space, a line break
@@ -639,10 +646,13 @@ export function collectGitPaths(root, requested = 'main', opts = {}) {
     ['ls-files', '--others', '--exclude-standard', '-z'],
   ]) {
     for (const name of git(args).split('\0')) {
-      if (name) names.add(normalizePath(name));
+      if (!name) continue;
+      const p = normalizePath(name);
+      names.add(p);
+      if (p !== name) aliased.add(p);
     }
   }
-  return { base: mergeBase, compare, files: [...names].sort() };
+  return { base: mergeBase, compare, files: [...names].sort(), aliased: [...aliased].sort() };
 }
 
 /**
@@ -669,10 +679,26 @@ export function manifestReader(root, base, git = defaultGit(root)) {
 }
 
 /**
+ * When Git does not trust the filesystem's executable bit (notably on Windows), it keeps the index mode. Require
+ * exactly one regular stage-zero entry for this path; a missing entry, conflict, symlink or gitlink cannot clear.
+ * @param {(args: string[]) => string} run
+ * @param {string} path
+ * @param {number} mode
+ */
+function seamMode(run, path, mode) {
+  const fileMode = run(['config', '--type=bool', '--default=true', '--get', 'core.filemode']).trim();
+  if (fileMode === 'true') return (mode & 0o111) === 0 ? '100644' : '100755';
+  if (fileMode !== 'false') return null;
+  const entry = run(['ls-files', '--stage', '-z', '--', path]);
+  const match = /^(100644|100755) (?:[0-9a-f]{40}|[0-9a-f]{64}) 0\t([^\0]*)\0$/.exec(entry);
+  return match !== null && match[2] === path ? match[1] : null;
+}
+
+/**
  * A guarded seam's two identities: the mode and full blob id `base` holds (`git ls-tree`), and the mode and full blob id
- * of the file in the working tree, which is what the plan covers (`lstat`, and `git hash-object`, which applies the same
- * filters a commit would). A file that is absent is the deleted side (`DELETED`, as `git diff --raw` writes it); a side
- * git cannot give, or that is no regular file, is null.
+ * of the file in the working tree, which is what the plan covers (`lstat` or the index for the mode; `git hash-object` for
+ * the content, applying the same filters a commit would). A file `lstat` finds absent is the deleted side (`DELETED`, as
+ * `git diff --raw` writes it); a side git cannot give, or that is no regular file, is null.
  * @param {string} root
  * @param {string} base the merge-base the paths were collected against
  * @param {{ run?: (args: string[]) => string, paths?: ReadonlySet<string> }} [opts] git, its output untrimmed; the seams
@@ -692,16 +718,22 @@ export function seamReader(root, base, opts = {}) {
     }
     /** @type {import('./seam-guard.mjs').BlobId | null} */
     let after = null;
+    /** @type {import('node:fs').Stats | null} */
+    let stat = null;
     try {
-      const file = join(root, path);
-      const stat = lstatSync(file);
-      if (stat.isFile()) {
-        const blob = run(['hash-object', '--', path]).trim();
-        after = { mode: (stat.mode & 0o111) === 0 ? '100644' : '100755', blob };
-      }
+      stat = lstatSync(join(root, path));
     } catch (e) {
-      // Absent is a reading (the deleted side); anything else — a permission, a git that failed — is no reading at all.
+      // Absent is a reading (the deleted side); anything else — a permission — is no reading at all.
       after = e instanceof Error && 'code' in e && e.code === 'ENOENT' ? DELETED : null;
+    }
+    // Only `lstat` may say the file is gone: once it is there, any failure — git's own ENOENT included — reads nothing.
+    if (stat !== null && stat.isFile()) {
+      try {
+        const mode = seamMode(run, path, stat.mode);
+        if (mode) after = { mode, blob: run(['hash-object', '--', path]).trim() };
+      } catch {
+        after = null;
+      }
     }
     return { before, after };
   };
@@ -739,6 +771,8 @@ if (isMainModule(process.argv[1])) {
     let manifests;
     /** @type {((p: string) => SeamSide | null) | undefined} */
     let seams;
+    /** @type {string[]} */
+    let aliases = [];
     if (parsed.files !== null) {
       files = parsed.files;
       against = undefined;
@@ -747,11 +781,12 @@ if (isMainModule(process.argv[1])) {
       const collected = collectGitPaths(root, parsed.base ?? 'main');
       files = collected.files;
       against = collected.base;
+      aliases = collected.aliased;
       manifests = manifestReader(root, collected.base);
       seams = seamReader(root, collected.base);
       citations = await readCitations(root, collected.compare, { drift: parsed.drift });
     }
-    const plan = planFor(files, { exists: (p) => existsSync(join(root, p)), ...(manifests === undefined ? {} : { manifests }), ...(seams === undefined ? {} : { seams }) });
+    const plan = planFor(files, { exists: (p) => existsSync(join(root, p)), aliases, ...(manifests === undefined ? {} : { manifests }), ...(seams === undefined ? {} : { seams }) });
     if (parsed.json) {
       process.stdout.write(`${JSON.stringify({ base: against, ...plan, citations }, null, 2)}\n`);
     } else {

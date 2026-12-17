@@ -355,8 +355,8 @@ if (wanted('minimum')) {
   expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= 1000 && box.y + box.height <= 680, `the palette lies outside a 1000×680 content area: ${JSON.stringify(box)} (REQ-SHELL-022)`);
   const rows = inspectAt(r.log, 4000, '.cmdk-item')?.matches ?? [];
   // The same list as the empty-query assertion above, at the minimum window size: 19 since Part AT, 21 since N71, 20
-  // since PD-SHELL-015 retired "Open Mission" (2026-11-11).
-  expect(rows.length === 20, `${rows.length} rows at the minimum size, not the registry's 20 (PD-SHELL-015)`);
+  // since PD-SHELL-015 retired "Open Mission" (2026-11-11), 21 since PD-WORKSPACE-011 added "Work without a project".
+  expect(rows.length === 21, `${rows.length} rows at the minimum size, not the registry's 21 (PD-SHELL-015, PD-WORKSPACE-011)`);
   results.minimum = { rect: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }, rows: rows.length, png: join(output, 'palette-minimum.png'), elapsedMs: r.elapsedMs };
   expect(unexpectedRendererErrors(r.errors).length === 0, `renderer errors: ${unexpectedRendererErrors(r.errors).join(' | ')}`);
 }

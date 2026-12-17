@@ -167,7 +167,8 @@ export const RULES = Object.freeze([
   { paths: ['apps/desktop/src/run-host/checkpoints'], areas: ['run'] },
   { paths: ['apps/desktop/src/run-host/improvement-capture'], areas: ['library'] },
   { paths: ['apps/desktop/src/run-host/scripted-client'],
-    review: 'the proofs\' stand-in client — name the suites whose scripted steps this changes' },
+    proofs: ['checkpoint-proof', 'artifacts-proof', 'continuation-proof', 'plan-gate-proof', 'resilience-proof', 'sessions-proof'],
+    notes: ['`fresh:` and `lastUser` only: the resumed new-run script and the continuation payload after carried history.'] },
   { paths: ['apps/desktop/src/run-host/'], areas: ['run'] },
 
   // --- composition roots: main ---

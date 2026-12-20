@@ -287,11 +287,12 @@ const results = {};
 const popup = evalAt(run, T.popup, readPopup);
 expect(popup?.open === true, `the popup did not open on "/": ${JSON.stringify(popup)}`);
 const rows = matches(run, '[data-testid="slash-popup"] [role="option"]', T.popup + 100);
-expect(rows.length === popup.rows && popup.rows >= 27, `expected every command listed (≥ 27 rows: 15 built-ins + the palette mirrors); got ${popup.rows}`);
-for (const name of ['stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout', 'open-workspace', 'open-command-palette', 'about-legal']) {
+expect(rows.length === popup.rows && popup.rows >= 28, `expected every command listed (≥ 28 rows); got ${popup.rows}`);
+for (const name of ['btw', 'stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout', 'open-workspace', 'open-command-palette', 'about-legal']) {
   expect(popup.names.includes(name), `/${name} is not listed: ${popup.names.join(' ')}`);
 }
-expect(popup.first === 'stop' && popup.active === 0, `the first row should be /stop and highlighted: ${popup.first} / ${popup.active}`);
+// PD-CHAT-020 puts side chat first in the unfiltered catalogue.
+expect(popup.first === 'btw' && popup.active === 0, `the first row should be /btw and highlighted: ${popup.first} / ${popup.active}`);
 // REQ-CHAT-025 fixes the closed badge set `action`, `skill`, `prompt` and says only that `prompt` marks a prompt-file
 // entry. ADR-0063 (decision 5, `packages/ui/src/slash/skills.ts`) chose `skill` for the two fixed skill commands
 // REQ-CHAT-162 names — `/skill <path>` and `/skills` — beside the per-skill commands; the built-ins and the palette

@@ -412,7 +412,7 @@ app.whenReady().then(async () => {
   // script in raw mode: it echoes what it receives, and acts on Ctrl-C (exit 130) and Ctrl-D (exit 0), so the two
   // controls REQ-SHELL-166 names are observable on Windows, where a shell's own Ctrl-C ends the wrapped line and its
   // exit marker with it.
-  const LIVE = 'fg:live-1';
+  const LIVE = 'fg:live-session:live-1';
   const harnessPath = process.env.TERMINAL_PROOF_HARNESS;
   const live = {};
   results.live = live;

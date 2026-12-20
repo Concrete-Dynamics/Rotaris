@@ -79,7 +79,9 @@ screen structure (REQ-SHELL-023). Use named tokens and shared controls; verify r
    local step: `pnpm proofs:run --smoke`, a scenario or `--plan` is optional diagnosis, never merge evidence.
    Bound every launch and stop the whole group.
 3. `pnpm worktree:land` rebases onto `origin/main` and runs the full gate on that exact head; it runs no proof suite
-   and never pushes. Publish only when authorized, as a PR to protected `main`.
+   and never pushes. Publish only when authorized, as a PR to protected `main`. Unless the owner specifically
+   instructs otherwise, use the owner's standing authorization at the end of each feature: publish the verified
+   feature branch and open or update its PR.
 4. CI judges the PR's test merge (base B, head H, tree T): `gate (pnpm check)` on Windows and
    `proofs (affected suites, linux-x86_64)` with every planned [suite](docs/proofs/README.md). A planned
    `linux-acceptance-proof` also needs a manual dispatch whose `package (linux-x86_64, development)` ran at H with

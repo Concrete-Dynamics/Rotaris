@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, EDITABLE_SLOTS, PERMISSION_PRESETS, RUN_START_MODE_NAMES, type ConfigSnapshot, type ConfinementVerdict, type ModelSlotName } from '@rotaris/contracts';
 import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, offeredForModel, reasoningChoice, reasoningModelKey, roleReasoningOptions, scopeCellOf, slotModelPick, type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
@@ -113,12 +113,21 @@ export function Fatal({ snapshot }: { snapshot: ConfigSnapshot }) {
 /** REQ-CONFIG-329..335: the slots grid — slot, model, reasoning strength; "Provider default" for unset; a stored `auto` under its own label. */
 export function ModelsSettings(props: ConfigSettingsProps) {
   const { snapshot, pending, onChange } = props;
+  const slotsHeading = useRef<HTMLHeadingElement>(null);
   if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   const slotOf = (slot: ModelSlotName) => snapshot.slots.find((s) => s.slot === slot);
   return (
     <div className="settings__section">
       <SettingsTitle>Models</SettingsTitle>
+      <div className="settings__model-jump">
+        <DesignButton type="button" className="btn btn-link" aria-controls="model-slots-heading" onClick={() => {
+          slotsHeading.current?.focus({ preventScroll: true });
+          slotsHeading.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
+        }}>
+          Jump to model slots <i className="ph ph-arrow-down" aria-hidden="true" />
+        </DesignButton>
+      </div>
       {snapshot.referential.length > 0 && (
         <DesignCard className="card settings__referential" role="status">
           <div className="card-kicker">Unresolved references</div>
@@ -131,9 +140,10 @@ export function ModelsSettings(props: ConfigSettingsProps) {
         * seven slot rows they began 470 px down the page at 1400x900 and below the fold at the minimum window.
         */}
       {props.providersCard ?? <p className="text-secondary">The provider list is not available in this window.</p>}
-      <h2 className="settings__heading">Model slots</h2>
+      <h2 className="settings__heading" id="model-slots-heading" ref={slotsHeading} tabIndex={-1}>Model slots</h2>
       <DesignTable className="table settings__grid settings__slots" aria-label="Model slots">
-        <thead><tr><th>Slot</th><th>Model</th><th>Reasoning strength</th></tr></thead>
+        <colgroup><col className="settings__slot-column" /><col /><col className="settings__strength-column" /></colgroup>
+        <thead><tr><th scope="col">Slot</th><th scope="col">Model</th><th scope="col">Reasoning strength</th></tr></thead>
         <tbody>
           {EDITABLE_SLOTS.map((slot) => {
             const view = slotOf(slot);
@@ -157,10 +167,12 @@ export function ModelsSettings(props: ConfigSettingsProps) {
             ].join(' ');
             return (
               <tr key={slot}>
-                <td className="mono">{slot}<span className="text-tertiary settings__origin settings__lede"> {view?.origin ?? 'default'}</span><Origin of={view?.origin === 'workspace' || view?.origin === 'global' ? view.origin : 'default'} /></td>
-                <td>
+                <th scope="row" className="mono settings__assignment-name">
+                  <span>{slot}</span><span className="text-tertiary settings__origin settings__lede"> {view?.origin ?? 'default'}</span><Origin of={view?.origin === 'workspace' || view?.origin === 'global' ? view.origin : 'default'} />
+                </th>
+                <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || effective !== (view?.value ?? null) ? 'explicit' : 'default'}>
                   <DesignSearchableSelect
-                    className="input select"
+                    className="input settings__assignment-picker"
                     ariaLabel={`Model for ${slot}`}
                     value={value}
                     options={[{ value: '', label: `Leave as configured${view?.value ? ` (${view.value})` : ''}` }, ...options.map((m) => ({ value: m, label: m }))]}
@@ -172,8 +184,8 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                     }}
                   />
                 </td>
-                <td>
-                  <DesignSelect className="input select" aria-label={`Reasoning strength for ${slot}`} aria-description={description} value={choice.selection} disabled={!choice.editable} title={choice.editable ? undefined : 'This model exposes no configurable thinking strength.'} onChange={(e) => onChange({ kind: 'slotThinking', slot, value: e.currentTarget.value === '' ? null : e.currentTarget.value })}>
+                <td data-field-state={thinking == null || thinking === '' ? 'default' : 'explicit'}>
+                  <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning strength for ${slot}`} aria-description={description} value={choice.selection} disabled={!choice.editable} title={choice.editable ? undefined : 'This model exposes no configurable thinking strength.'} onChange={(e) => onChange({ kind: 'slotThinking', slot, value: e.currentTarget.value === '' ? null : e.currentTarget.value })}>
                     <option value="">Provider default</option>
                     {choice.levels.map((l) => <option key={l} value={l}>{LEVEL_LABELS[l] ?? l}</option>)}
                   </DesignSelect>
@@ -189,32 +201,71 @@ export function ModelsSettings(props: ConfigSettingsProps) {
   );
 }
 
-/** REQ-CONFIG-336..341: the edit-scope selector, the six-column role table, the Scope column with Unset at the edited origin only (`scopeCellOf`: a pending unset reads `default`). */
+const SCOPE_LABELS = { workspace: 'Workspace', global: 'Global' } as const;
+
+function PersonaFieldScope({ label, field, savedOrigin, pendingLabel, onUnset }: {
+  readonly label: string;
+  readonly field: ReturnType<typeof scopeCellOf>['model'];
+  readonly savedOrigin: ReturnType<typeof scopeCellOf>['model']['origin'];
+  readonly pendingLabel: string | null;
+  readonly onUnset: () => void;
+}) {
+  return (
+    <div className="settings__scope-field" data-origin={field.origin} data-pending={pendingLabel !== null ? '' : undefined}>
+      <div className="settings__scope-source">
+        <span className="settings__scope-word">{label.toLowerCase()}: <span className="text-secondary">{field.origin}{field.origin === 'default' && savedOrigin !== 'default' ? ' (pending unset)' : ''}</span></span>
+        <Origin of={field.origin === 'workspace' || field.origin === 'global' ? field.origin : 'default'} />
+        {field.offerUnset && <DesignButton type="button" className="btn btn-ghost btn-compact settings__glyph ph ph-arrow-counter-clockwise" aria-label={field.unsetLabel} title={`${field.unsetLabel}. Fall back to the lower-precedence value.`} onClick={onUnset}>Unset</DesignButton>}
+      </div>
+      {pendingLabel !== null && <div className="text-secondary">{label}: {pendingLabel}</div>}
+    </div>
+  );
+}
+
+/** REQ-CONFIG-336..341: the edit-scope selector and the five-column ledger, with Unset at the edited origin only. */
 export function PersonasSettings(props: ConfigSettingsProps & { readonly children?: React.ReactNode }) {
   const { snapshot, pending, onChange } = props;
   const [scope, setScope] = useState<'workspace' | 'global'>('workspace');
+  const [query, setQuery] = useState('');
+  const filterInput = useRef<HTMLInputElement>(null);
   if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   const slotNames = ['small_model', 'medium_model', 'large_model'];
   // REQ-CONFIG-339: slot names first, then every catalogue model not also a slot name.
   const modelOptions = [...slotNames, ...snapshot.models.filter((m) => !slotNames.includes(m))];
+  const term = query.trim().toLowerCase();
+  const roles = snapshot.roles.filter((r) => r.role.toLowerCase().includes(term));
+  const filterStatus = term === '' ? '' : roles.length === 0 ? 'No matching personas.' : `${roles.length} of ${snapshot.roles.length} personas`;
   return (
     <div className="settings__section">
       <SettingsTitle>Personas</SettingsTitle>
-      <div className="settings__action">
-        <label htmlFor="persona-scope">Edit scope</label>
-        <DesignSelect id="persona-scope" className="input select settings__select" aria-label="Edit scope" aria-description="Settles whether edits to a role's model and reasoning are recorded for this workspace or for the user as a whole." value={scope} onChange={(e) => setScope(e.currentTarget.value as 'workspace' | 'global')}>
-          <option value="workspace">Workspace</option>
-          <option value="global">Global</option>
-        </DesignSelect>
-        <Hint>Switching scope shows that scope's values; it copies nothing.</Hint>
+      <div className="settings__persona-toolbar">
+        <div className="settings__action settings__persona-scope">
+          <label htmlFor="persona-scope">Edit scope</label>
+          <DesignSelect id="persona-scope" className="input select" aria-label="Edit scope" aria-description="Settles whether edits to a role's model and reasoning are recorded for this workspace or for the user as a whole." value={scope} onChange={(e) => setScope(e.currentTarget.value as 'workspace' | 'global')}>
+            <option value="workspace">Workspace</option>
+            <option value="global">Global</option>
+          </DesignSelect>
+          <Hint about="Edit scope">Switching scope copies nothing. Scope in the table shows where the value comes from; Edit scope is where you write.</Hint>
+        </div>
+        <div className="settings__persona-filter">
+          <label htmlFor="persona-filter">Filter personas</label>
+          <div className="settings__find settings__persona-filter-field">
+            <i className="ph ph-magnifying-glass" aria-hidden="true" />
+            <DesignInput id="persona-filter" ref={filterInput} className="input settings__find-input" type="search" placeholder="Persona name" autoComplete="off" spellCheck={false} aria-controls="persona-roles" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
+            {query !== '' && <DesignButton type="button" className="btn btn-ghost btn-icon btn-compact settings__clear-find" aria-label="Clear persona filter" title="Clear persona filter" onClick={() => { setQuery(''); filterInput.current?.focus(); }}><i className="ph ph-x" aria-hidden="true" /></DesignButton>}
+          </div>
+        </div>
       </div>
-      <DesignTable className="table settings__grid settings__roles" aria-label="Roles">
-        <thead><tr><th>Persona</th><th>Model</th><th>Reasoning</th><th>Scope</th><th>Tools</th></tr></thead>
+      <div className="settings__persona-results text-secondary" role="status">{filterStatus}</div>
+      <DesignTable id="persona-roles" className="table settings__grid settings__roles" aria-label="Roles">
+        <colgroup><col className="settings__persona-column" /><col /><col className="settings__reasoning-column" /><col className="settings__scope-column" /><col className="settings__tools-column" /></colgroup>
+        <thead><tr><th scope="col">Persona</th><th scope="col">Model</th><th scope="col">Reasoning</th><th scope="col">Scope</th><th scope="col">Tools</th></tr></thead>
         <tbody>
-          {snapshot.roles.map((r) => {
+          {roles.map((r) => {
             // REQ-CONFIG-259/341: the controls show the pending edit made at the selected scope; switching scope shows that scope's values.
-            const edit = pending.roles[r.role]?.[scope];
+            const roleEdits = pending.roles[r.role];
+            const edit = roleEdits?.[scope];
             const model = edit?.unsetModel ? '' : edit?.model !== undefined ? edit.model ?? '' : r.rawModel ?? '';
             const thinking = edit?.unsetThinking ? 'default' : edit?.thinking !== undefined ? edit.thinking ?? 'default' : r.rawThinking ?? 'default';
             // REQ-CONFIG-340: `default`, then `provider_default`, then the RESOLVED model's own levels (through the slot map
@@ -223,27 +274,38 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly childre
             const displayedModel = model === '' ? r.effectiveModel : model;
             const levels = roleReasoningOptions(offeredForModel(snapshot, reasoningModelKey(snapshot, displayedModel)), thinking);
             const cell = scopeCellOf(r, pending, scope);
+            const modelRemoval = edit?.unsetModel === true || edit?.model === null;
+            const modelPending = modelRemoval ? 'Unset on save' : edit?.model !== undefined ? 'Changed' : null;
+            const reasoningPending = edit?.unsetThinking ? 'Unset on save' : edit?.thinking !== undefined ? 'Changed' : null;
+            // REQ-CONFIG-341: a winning Global override can fall back to the built-in tier (discovery sets slots, not
+            // persona assignments). The snapshot does not report a shadowed Global assignment under a Workspace one.
+            const defaultTier = scope === 'global' && r.modelOrigin === 'global' && !roleEdits?.workspace?.model
+              ? r.builtInDefault : null;
+            const modelChoiceLabel = modelRemoval && defaultTier === null ? 'Unset on save'
+              : defaultTier !== null ? `Unset (${defaultTier})`
+              : r.inherited ? `Inherited (${r.effectiveModel})` : 'Unset';
             return (
-              <tr key={r.role} data-role-set={model === '' && thinking === 'default' ? 'no' : 'yes'}>
-                {/* PD-CONFIG-011 (R-105): the role's name once. "Persona" and "Role" printed the same identifier in two columns. */}
-                <td className="mono">{r.role}</td>
-                <td>
+              <tr key={r.role}>
+                <th scope="row" className="mono settings__assignment-name">{r.role}</th>
+                <td data-field-state={model === '' ? 'default' : 'explicit'}>
                   <DesignSearchableSelect
-                    className="input select"
+                    className="input settings__assignment-picker"
                     ariaLabel={`Model for ${r.role}`}
+                    aria-description={modelRemoval && defaultTier === null ? 'Unset on save. The model used after save is not previewed.' : model === '' ? modelChoiceLabel : model}
                     value={model}
-                    options={[{ value: '', label: r.inherited ? `Inherited (${r.effectiveModel})` : `Unset (${r.builtInDefault ?? 'built-in'})` }, ...modelOptions.map((m) => ({ value: m, label: m }))]}
+                    options={[{ value: '', label: modelChoiceLabel }, ...modelOptions.map((m) => ({ value: m, label: m }))]}
                     onChange={(next) => onChange({ kind: 'role', role: r.role, scope, model: next === '' ? null : next })}
                   />
+                  {modelRemoval && defaultTier === null && <span className="settings__assignment-note text-secondary">Fallback not previewed</span>}
                 </td>
-                <td>
-                  <DesignSelect className="input select" aria-label={`Reasoning for ${r.role}`} value={thinking} onChange={(e) => onChange({ kind: 'role', role: r.role, scope, thinking: e.currentTarget.value })}>
+                <td data-field-state={thinking === 'default' && (edit?.unsetThinking || (cell.reasoning.origin === 'default' && edit?.thinking === undefined)) ? 'default' : 'explicit'}>
+                  <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning for ${r.role}`} value={thinking} onChange={(e) => onChange({ kind: 'role', role: r.role, scope, thinking: e.currentTarget.value })}>
                     {levels.map((l) => <option key={l} value={l}>{LEVEL_LABELS[l] ?? l}</option>)}
                   </DesignSelect>
                 </td>
                 <td className="settings__scope">
-                  <div data-origin={cell.model.origin}><span className="settings__scope-word">model: <span className="text-secondary">{cell.model.origin}</span></span><Origin of={cell.model.origin === 'workspace' || cell.model.origin === 'global' ? cell.model.origin : 'default'} />{cell.model.offerUnset && <DesignButton type="button" className="btn btn-link btn-compact settings__glyph ph ph-arrow-counter-clockwise" aria-label={cell.model.unsetLabel} title="Falls back to the lower-precedence value." onClick={() => onChange({ kind: 'role', role: r.role, scope, unsetModel: true })}>Unset</DesignButton>}</div>
-                  <div data-origin={cell.reasoning.origin}><span className="settings__scope-word">reasoning: <span className="text-secondary">{cell.reasoning.origin}</span></span><Origin of={cell.reasoning.origin === 'workspace' || cell.reasoning.origin === 'global' ? cell.reasoning.origin : 'default'} />{cell.reasoning.offerUnset && <DesignButton type="button" className="btn btn-link btn-compact settings__glyph ph ph-arrow-counter-clockwise" aria-label={cell.reasoning.unsetLabel} title="Falls back to the lower-precedence value." onClick={() => onChange({ kind: 'role', role: r.role, scope, unsetThinking: true })}>Unset</DesignButton>}</div>
+                  <PersonaFieldScope label="Model" field={cell.model} savedOrigin={r.modelOrigin} pendingLabel={modelPending === null ? null : `${modelPending} · ${SCOPE_LABELS[scope]}`} onUnset={() => onChange({ kind: 'role', role: r.role, scope, unsetModel: true })} />
+                  <PersonaFieldScope label="Reasoning" field={cell.reasoning} savedOrigin={r.thinkingOrigin} pendingLabel={reasoningPending === null ? null : `${reasoningPending} · ${SCOPE_LABELS[scope]}`} onUnset={() => onChange({ kind: 'role', role: r.role, scope, unsetThinking: true })} />
                 </td>
                 <td className="text-secondary settings__tools">{r.tools.join(', ') || '—'}</td>
               </tr>

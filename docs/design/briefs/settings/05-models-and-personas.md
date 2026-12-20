@@ -1,0 +1,13 @@
+[Settings — brief](../settings.md) › part 5 · [RQ-20261220-J1AGHZ](../../../product/request-records/rq-20261220-j1aghz.md)
+
+## Models and Personas — covered polish
+
+**Baseline.** In the desktop baseline (Linux/X11), six provider rows fit at both 1400×900 and 1000×680, but only five of eight model slots fit at 1400×900 and one at 1000×680. A page-local **Jump to model slots** takes focus to the heading above the first slot without moving Providers or Dictation (PD-CONFIG-011, REQ-CONFIG-329/330). Find keeps its existing section targets.
+
+**Craft.** Consulted `SETTINGS` and `model-persona/02-matrix`: adopt the ruled ground, mono row names, aligned control heights, quieter inherited values and the compact scope strip. Do not copy the combined page, added assignment columns or segmented filters from the mockup. Use shared `Button`, `Input`, `Select`, `SearchableSelect`, `Table` and `Origin`, with named spacing, ink and boundary tokens.
+
+**Editing.** Keep Persona / Model / Reasoning / Scope / Tools and the collapsed playbook catalogue (PD-CONFIG-011). Put **Filter personas** and **Edit scope** in one toolbar; filter the shown names only, retain dirty edits and scope, and give a clear action and an announced no-match state. Under PD-CONFIG-012 §8, quiet each default field independently and keep the caret available. Give model selections primary ink and wrap long identifiers; keep the picker’s Inherited, Unset and Leave as configured wording and distinguish Default (inherit) from Provider default. Keep the saved origin and Unset eligibility distinct from a pending assignment or removal, and do not infer a future fallback. Scope words for defaults remain behind explanations.
+
+**Mixed-scope Unset (REQ-CONFIG-341).** The first mixed fixture showed `Unset (medium_model)` after a Workspace removal even though Global set `small_model`. The built-in tier alone cannot identify the next Workspace fallback. The picker now says **Unset on save** without naming a model when the fallback is unknown. A winning Global override can still show its known built-in tier. With explanations open, `default (pending unset)` identifies the draft origin, not the next effective value. The edit scope, precedence, and persisted values are unchanged.
+
+**Evidence.** At 1000×680 and 1400×900, verify zero horizontal scrolling under `settings-body` and `settings-content`, including long models, tools and open explanations. Exercise pointer and keyboard jump, filter → clear with pending edits, mixed field origins and Discard without a scope reset. Check both themes and disabled reasoning. The page-local controls expose no inbound MCP operation (R-135).

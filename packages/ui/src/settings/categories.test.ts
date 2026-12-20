@@ -46,6 +46,15 @@ describe('REQ-CONFIG-268/269 — the category vocabulary, and the pages PD-CONFI
     expect(settingsPageFor(null)).toBeNull();
   });
 
+  it('PD-CONFIG-012 clause 6: Enter reaches an exact name before partial matches, even beyond the result limit', () => {
+    for (const entry of SETTINGS_INDEX) expect(findSettings(entry.label)[0]).toEqual(entry);
+    expect(findSettings('  DIAGNOSTICS ')[0]).toMatchObject({ page: 'about', label: 'Diagnostics' });
+    expect(findSettings('a')).toHaveLength(8);
+    expect(findSettings('search web')[0]).toMatchObject({ page: 'tools', target: '[data-mcp-websearch-setup]' });
+    expect(findSettings('money')[0]?.page).toBe('delegation');
+    expect(findSettings('ACP')[0]?.page).toBe('tools');
+  });
+
   it('PD-CONFIG-012 clause 6: a setting is found by the words of its name, and every indexed name names a real page', () => {
     expect(findSettings('sandbox mode').map((m) => m.page)).toEqual(['permissions']);
     expect(findSettings('timeout').map((m) => m.label)).toEqual(['Per-agent timeout', 'Improvement analysis timeout']);

@@ -136,3 +136,29 @@ describe('PD-CHAT-001 revision 4: the plan gate\'s hint and the pause\'s stateme
     expect(strip(html)).not.toContain('Paused.');
   });
 });
+
+describe('PD-CHAT-001, REQ-CHAT-035, REQ-MONITOR-137: running composer delivery choices', () => {
+  const ok = async () => ({ ok: true as const });
+  const running = (draft: string, needsRecovery = false) => renderToStaticMarkup(createElement(WorkspaceView, {
+    session: session({ executionStatus: 'running' }), rows: [], needsRecovery, draft,
+    onSubmit: ok, onStop: ok, onSteer: ok, onQueue: ok,
+  }));
+
+  it('places a separate Steer action next to the Queue submit and describes both', () => {
+    const html = running('Check this first');
+    expect(strip(html)).toMatch(/type="button"[^>]*aria-label="Steer the run"[^>]*>Steer<\/button><button type="submit"[^>]*>Queue</);
+    expect(strip(html)).toContain('Send this message to the agent at its next step');
+    const id = notices(html).match(/id="([^"]+)"[^>]*>Steer guides/)?.[1];
+    expect(id).toBeTruthy();
+    expect(strip(html).split(`aria-describedby="${id}"`)).toHaveLength(3);
+    expect(notices(html)).toContain('Queue (Enter)');
+  });
+
+  it.each(['', '  ', '/pause'])('uses the separate instruction card for %j', (draft) => {
+    expect(strip(running(draft))).toContain('Write an instruction');
+  });
+
+  it('offers neither delivery action for a recovered run', () => {
+    expect(running('draft', true)).not.toMatch(/Steer the run|Queue \(Enter\)|>Queue</);
+  });
+});

@@ -2553,6 +2553,32 @@ async function main(): Promise<void> {
     ...inboundCommands({ state: (includeToken) => inboundExposure.view(includeToken), enable: enableInbound, disable: disableInbound }),
     ...acpCommands({ state: () => acpSurface.state(), enable: () => acpSurface.enable(), disable: () => acpSurface.disable() }),
     ...projectChatCommands(projectChat),
+    // PD-CHAT-020. Only this window's workspace supplies the model.
+    'sideChat.ask': async (req, { w, awaitWorkspace }) => {
+      await awaitWorkspace();
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace to use side chat.' };
+      const reply = await runHost.request({ kind: 'sideChat.ask', workspaceRoot: canonicalPath(w.workspace), messages: req.messages }, millis(130_000));
+      if (reply.kind === 'sideChat.answer') return { ok: true, value: reply.text };
+      return { ok: false, code: 'sideChat.failed', headline: reply.kind === 'refused' ? reply.headline : 'No answer received.' };
+    },
+    'sideChat.popOut': async ({ channel }, { w }) => {
+      const child = new BrowserWindow({
+        parent: w.win, width: 460, height: 640, minWidth: 350, minHeight: 340, show: false,
+        title: 'Side chat', backgroundColor: themeBackground(),
+        webPreferences: { ...secureWebPreferences(join(__dirname, '../preload/index.cjs')) },
+      });
+      const query = { role: 'side-chat', channel };
+      try {
+        child.setMenuBarVisibility(false);
+        if (process.env['ELECTRON_RENDERER_URL']) await child.loadURL(`${process.env['ELECTRON_RENDERER_URL']}?${new URLSearchParams(query).toString()}`);
+        else await child.loadFile(join(__dirname, '../renderer/index.html'), { query });
+        child.show();
+        return { ok: true };
+      } catch (cause) {
+        child.destroy();
+        throw cause;
+      }
+    },
     ...shellCommands(commandContext),
     ...skillsCommands(commandContext),
     ...updateCommands(commandContext),

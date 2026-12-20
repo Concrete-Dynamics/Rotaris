@@ -24,6 +24,7 @@ export type SlashOutcome =
 
 /** What a command may read and do. Built by the composer from its own props; faked by the tests. */
 export interface SlashContext {
+  readonly sideChat?: ((question: string) => void) | undefined; // PD-CHAT-020
   readonly runState: RunState;
   readonly rowCount: number;
   readonly hasGit: boolean;

@@ -11,7 +11,7 @@ import { CHECKPOINTS_DEFAULTS, liveStateProblems, type LiveState } from '@rotari
 import { classifierSlotsOf, improvementCollectorOf, modelRefOf, retrospectiveOf, thinkingOf } from './configuration.js';
 import { entriesOfRouting, routeInputOf, rowOfInput, stateOfRows } from './project-chat.js'; // PD-ORCH-024
 import { launchSession } from './launch.js';
-import { SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, SKILLS_STILL_DISCOVERING } from '@rotaris/contracts'; // OQ-386 point 1
+import { SIDE_CHAT_LIMIT, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, SKILLS_STILL_DISCOVERING } from '@rotaris/contracts'; // OQ-386 point 1
 import { SKILLS_CONFIGURATION_UNLOADED, SkillsUnloaded, writeSkillListing, writeSkillLoadMarker, type SkillHost, type SkillsWaiter } from './skills.js'; // REQ-CHAT-162, OQ-279, PD-CHAT-016
 import { randomUUID } from 'node:crypto';
 // The step-driven stand-in every proof runs against (`scripted-client.ts`); no provider, no key, no network.
@@ -437,6 +437,28 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       // PD-STARTUP-011 / REQ-STARTUP-134: the interpretation is model output — its source, kind and byte length, never its text.
       log(`adoption: interpretation for ${req.workspaceRoot} on ${model.providerId}/${model.modelId}: ${answer.ok ? sessionContentInLog('model output', `the ${ADOPTION_ROLE} role's model`, answer.text) : answer.reason}`, answer.ok ? 'info' : 'warn');
       return answer.ok ? { kind: 'adoption.interpreted', text: answer.text, model: `${model.providerId}/${model.modelId}` } : { kind: 'refused', code: 'adoption.interpretation', headline: 'The model gave no usable interpretation', detail: answer.reason };
+    }
+    // PD-CHAT-020. One ordinary model turn, with neither session state nor tools.
+    case 'sideChat.ask': {
+      const leased = await retrospectiveSetup(req.workspaceRoot);
+      if (leased.kind === 'refused') return leased.reply;
+      if (leased.kind !== 'configured') return { kind: 'refused', code: 'sideChat.model', headline: 'Configure a workspace model before asking a side question.' };
+      const { backend, config } = leased.setup.model;
+      const timeoutMs = Math.min(config.modelTimeoutMs, 120_000);
+      const controller = new AbortController();
+      const timer = clocks.timers.after(millis(timeoutMs), () => controller.abort());
+      try {
+        const answer = await backend.runTurn({
+          persona: 'side-chat', systemPrompt: 'You are answering a side question. You can only see this conversation. Give a concise answer. You cannot run tools or change files.',
+          messages: req.messages.map(({ role, text }) => ({ role, content: [{ kind: 'text', text }] })),
+          tools: [], model: config.model, thinking: config.thinking, timeoutMs, retries: 0,
+          resolveCredential: config.credentialFor(config.model),
+        }, { delta: () => undefined, reasoning: () => undefined, usage: () => undefined }, controller.signal);
+        if (answer.status === 'failed') return { kind: 'refused', code: 'sideChat.failed', headline: answer.error.headline };
+        const text = answer.text.trim();
+        if (!text) return { kind: 'refused', code: 'sideChat.empty', headline: 'The model returned an empty answer. Try again.' };
+        return { kind: 'sideChat.answer', text: text.length > SIDE_CHAT_LIMIT ? text.slice(0, SIDE_CHAT_LIMIT - 1) + '…' : text };
+      } finally { timer.cancel(); }
     }
     case 'survey.step': {
       /*

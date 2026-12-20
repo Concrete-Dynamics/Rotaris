@@ -14,6 +14,8 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-20**
 
+**PD-CHAT-020.** Process view records the side chat child window, its owning renderer and the tool-free run-host request.
+
 **PD-TOOLS-023.** Runtime §3 records how a fenced image reaches the next model step.
 
 Last reconciled with the code: **2026-12-16**

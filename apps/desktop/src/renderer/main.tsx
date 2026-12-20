@@ -1,3 +1,4 @@
+import { SideChatWindow, useSideChat } from '@rotaris/ui';
 import { captureSupport, startCapture } from './dictation-capture.js';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
@@ -191,7 +192,7 @@ bindReasoningPreference({
 // Part AN — the two openers the slash catalogue needs from App's own state: the new session (PD-SHELL-019, `/new`)
 // and the session browser (REQ-SHELL-126, `/resume` and `/sessions`). App registers them once mounted; Workspace calls
 // through them, so neither `Workspace`'s props nor App's view map changes for the catalogue's sake.
-const slashOpeners: { newSession?: (options?: NewSessionOptions) => Promise<{ ok: true } | { ok: false; reason: string }>; openSessions?: () => void } = {};
+const slashOpeners: { sideChat?: (question: string) => void; newSession?: (options?: NewSessionOptions) => Promise<{ ok: true } | { ok: false; reason: string }>; openSessions?: () => void } = {};
 
 function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenStash, groupTools, layout, onLayout, onOpenTrailer, reauthPrompt }: { models: readonly string[]; modelsLoaded: boolean; workspace: string; popOut: boolean; prompts: PromptsApi; onOpenStash: () => void; groupTools: boolean; layout: PaneLayout | undefined; onLayout: (l: PaneLayout) => void; onOpenTrailer: (trailer: TrailerRow) => void; reauthPrompt: ReactNode }) {
   // REQ-MONITOR-128 / REQ-MONITOR-296: the record under this window's optimistic cancels of one agent.
@@ -243,6 +244,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   // ADR-0063: the Settings Skills tab bumps this after a rescan or a hand-loaded skill (REQ-CHAT-034).
   const skillsRevision = useShellState((s) => s.skillsRevision);
   const slashHost = useMemo<SlashHost>(() => ({
+    sideChat: (question) => slashOpeners.sideChat?.(question),
     themes: THEMES.map((t) => t.name),
     setTheme: (name) => windowTheme.change(name as ThemeName),
     providers: providerRows.map((row) => row.id),
@@ -1576,6 +1578,18 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
     setBrowserSessions(rows);
     return rows;
   }, []);
+  // PD-CHAT-020: keep the exchange in this window while other views are active.
+  const side = useSideChat(bridge.command, openLink, async (prompt) => {
+    if (useShellState.getState().composer?.hasDraft) return 'Send or stash the main draft before forking.';
+    await startNewSession();
+    // The New session transition clears its input on the second frame. Load after that reset.
+    requestAnimationFrame(() => requestAnimationFrame(() => loadIntoComposer(prompt)));
+    return null;
+  });
+  useEffect(() => {
+    slashOpeners.sideChat = side.open;
+    return () => { delete slashOpeners.sideChat; };
+  }, [side.open]);
   // Part AN — see `slashOpeners`: the launch dialog and the session browser, reachable from the composer's catalogue.
   useEffect(() => {
     slashOpeners.newSession = startNewSession;
@@ -1863,7 +1877,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
         workspace: <TerminalHostProvider host={terminalHost}><Workspace models={models} modelsLoaded={modelsLoaded} workspace={workspace} popOut={popOut} prompts={prompts} onOpenStash={() => setStashOpen(true)} groupTools={groupTools} layout={workspaceLayout} onLayout={onWorkspaceLayout} onOpenTrailer={openTrailer}
           // REQ-NOTIFY-071 / ADR-0048: the followed session's re-authentication prompt (REQ-NOTIFY-030), drawn by the Workspace
           // view in its own row beside the continuing run (OQ-181) — in flow, so no control of the window or the view is under it.
-          reauthPrompt={reauth.prompt !== null ? <ReauthPrompt key={reauth.prompt.sessionId} prompt={reauth.prompt} onSubmit={reauth.onSubmit} onDismiss={reauth.onDismiss} signIn={reauth.signIn} /> : null} /></TerminalHostProvider>,
+          reauthPrompt={reauth.prompt !== null ? <ReauthPrompt key={reauth.prompt.sessionId} prompt={reauth.prompt} onSubmit={reauth.onSubmit} onDismiss={reauth.onDismiss} signIn={reauth.signIn} /> : null} />{side.panel}</TerminalHostProvider>,
         git: <Git workspace={workspace} git={git} layout={gitLayout} onLayout={onGitLayout} />,
         library: <Library prompts={prompts} layout={libraryLayout} onLayout={onLibraryLayout} />,
         requirements: <RequirementsBoard bridge={bridge} workspace={workspace} onOpenSession={openRequirementSession} />, // Part AK2 — the Requirements view, the third since PD-SHELL-015 (REQ-TRACE-230/381): the board over the bridge; the host lives in `ui/requirements/host.tsx`.
@@ -2179,6 +2193,11 @@ async function boot(): Promise<void> {
   // drawn against a default the user has already changed.
   await readDisplayPrefs();
   const role = new URLSearchParams(window.location.search).get('role');
+  if (role === 'side-chat') {
+    const channel = new URLSearchParams(window.location.search).get('channel');
+    if (channel) createReportingRoot(document.getElementById('root')!, 'side-chat', bridge.command, reloadThisWindow).render(<SideChatWindow channel={channel} onOpenLink={openLink} />);
+    return;
+  }
   if (role === 'approval') { await bootApproval(); return; }
   if (role === 'pause') { await bootPause(); return; }
   if (role === 'auth-recovery') { await bootAuthRecovery(); return; } // REQ-NOTIFY-072

@@ -398,8 +398,49 @@ describe('model — a tool call\'s streamed arguments are model events (REQ-ORCH
   });
 });
 
+const responsesDone = JSON.stringify({ type: 'response.completed', response: { id: 'r1', created_at: 0, model: 'acme-1', output: [], usage: { input_tokens: 1, output_tokens: 1 } } });
+
+describe('REQ-CHAT-169: the SDK sends an attached image in a single user message', () => {
+  const image = {
+    kind: 'image', mediaType: 'image/png',
+    base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+  } as const;
+  const imageUrl = `data:image/png;base64,${image.base64}`;
+  const text = 'Describe this image.';
+
+  for (const dialect of ['chat', 'responses'] as const) {
+    it.each([
+      { prompt: 'image plus text', withText: true },
+      { prompt: 'image only', withText: false },
+    ])(`${dialect}: sends $prompt`, async ({ withText }) => {
+      const seen: { url: string; method: string | undefined; body: unknown }[] = [];
+      const fake: FetchLike = async (input, init) => {
+        seen.push({ url: urlOf(input), method: init?.method, body: JSON.parse(bodyOf(init)) as unknown });
+        return dialect === 'chat' ? sse([chatChunk('ok', 'stop'), '[DONE]']) : sse([responsesDone]);
+      };
+      const client = new AiSdkModelClient({ timers: realTimers, monotonic: realMonotonic, baseUrl: 'https://acme.example/v1', fetch: fake });
+      const content = withText ? [{ kind: 'text' as const, text }, image] : [image];
+      const { error } = await collect(client.stream(request(dialect, { messages: [{ role: 'user', content }] })));
+      expect(error).toBeNull();
+      const chat = dialect === 'chat';
+      expect(seen).toMatchObject([{
+        url: `https://acme.example/v1/${chat ? 'chat/completions' : 'responses'}`,
+        method: 'POST',
+        body: {
+          [chat ? 'messages' : 'input']: [{
+            role: 'user',
+            content: [
+              ...(withText ? [{ type: chat ? 'text' : 'input_text', text }] : []),
+              chat ? { type: 'image_url', image_url: { url: imageUrl } } : { type: 'input_image', image_url: imageUrl },
+            ],
+          }],
+        },
+      }]);
+    });
+  }
+});
+
 describe('PD-CONFIG-007 (REQ-CONFIG-092 extended): the effort a thinking level sends, on both dialects', () => {
-  const responsesDone = JSON.stringify({ type: 'response.completed', response: { id: 'r1', created_at: 0, model: 'acme-1', output: [], usage: { input_tokens: 1, output_tokens: 1 } } });
   async function bodyFor(dialect: 'chat' | 'responses', over: Partial<ModelRequest>): Promise<Record<string, unknown>> {
     const seen: string[] = [];
     const fake: FetchLike = async (_input, init) => {

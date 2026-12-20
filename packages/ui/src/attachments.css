@@ -1,7 +1,9 @@
 /* Part AE — REQ-CHAT-169/173/174: ordered removable composer images, lower-bound estimate, durable row metadata. */
 .composer__attachments { display: flex; align-items: center; flex-wrap: wrap; gap: var(--rt-space-2); }
 .composer__attachment-list, .row__attachments { display: grid; gap: var(--rt-space-1); margin: 0; padding: 0; list-style: none; width: 100%; }
-.composer__attachment-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--rt-space-2); align-items: center; }
+.composer__attachment-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--rt-space-2); align-items: center; }
+.composer__attachment-list img { width: var(--rt-space-10); height: var(--rt-space-10); object-fit: contain; border-radius: var(--rt-radius-sm); }
+.composer__attachment-list span { overflow-wrap: anywhere; color: var(--rt-text-secondary); font-size: var(--rt-text-xs); }
 .composer__estimate { margin-inline-start: auto; color: var(--rt-text-secondary); white-space: nowrap; }
 .row__attachment { border: 1px solid var(--rt-border); border-radius: var(--rt-radius-sm); padding: var(--rt-space-2); }
 .row__attachment summary { cursor: pointer; }

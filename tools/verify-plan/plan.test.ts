@@ -679,3 +679,7 @@ describe('verification planner — the requirements this diff cites (R-092, hard
     });
   });
 });
+
+it('plans the composer suite for the running and paused action tests', () => {
+  expect(classifyPath('packages/ui/src/continue-action.test.ts').areas).toEqual(['composer']);
+});

@@ -43,5 +43,6 @@ export * from './acp.js'; // PD-MCP-006, ADR-0069: the ACP v1 wire the bridge re
 export * from './acp-link.js'; // PD-MCP-006, ADR-0069: the bridge ⇄ endpoint ⇄ main link
 export * from './money-slider.js'; // PD-ORCH-021
 export * from './goal.js'; // PD-ORCH-023
+export * from './side-chat.js';
 export * from './project-chat.js'; // PD-ORCH-024
 export * from './store-status.js'; // PD-SESSION-006

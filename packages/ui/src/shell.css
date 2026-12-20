@@ -3416,7 +3416,7 @@ strong { font-weight: var(--rt-weight-medium); }
 /* A card that floats keeps the surface: the window dialog and anything drawn inside an overlay. */
 .dialog .card, .project-setup .card, [role='dialog'] .card { background: var(--rt-surface); border: var(--rt-hairline-width) solid var(--rt-border); border-radius: var(--rt-radius-md); padding: var(--rt-space-4) var(--rt-space-5); }
 .view { padding: 0; }
-.view > :not(.workspace) { padding: var(--rt-space-5) var(--rt-space-6) var(--rt-space-6); }
+.view > :not(.workspace, .btw, .btw-restore) { padding: var(--rt-space-5) var(--rt-space-6) var(--rt-space-6); }
 .view__empty { padding: var(--rt-space-6); }
 
 /* 2 — type roles */
@@ -4882,6 +4882,41 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .tools-board__facts dt { color: var(--rt-text-tertiary); }
 .tools-board__facts dd { margin: 0; overflow-wrap: anywhere; }
 .tools-board__unsaved { list-style: none; margin: var(--rt-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--rt-space-1); }
+
+/* PD-CHAT-020 — Workspace side chat, above the inspector and inside the window chrome. */
+.btw, .btw-restore {
+  position: fixed; z-index: 12; right: 0; bottom: var(--rt-status-bar-height);
+  box-shadow: var(--rt-shadow-lg);
+}
+.btw {
+  top: var(--rt-title-bar-height); width: min(100%, calc(var(--rt-space-8) * 13));
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--rt-surface);
+  border-left: var(--rt-hairline-width) solid var(--rt-border-panel); font-size: var(--rt-text-sm);
+}
+.btw[data-detached="true"] { inset: 0; width: auto; border: 0; }
+.view:has(> .btw) { flex-direction: row; position: relative; }
+.view:has(> .btw) > .workspace { min-width: 0; flex: 1; }
+.view > .btw { position: relative; inset: auto; flex: none; box-shadow: none; }
+.btw-restore { margin: var(--rt-space-2); bottom: calc(var(--rt-status-bar-height) + var(--rt-space-8) * 2); }
+.btw .card-kicker { font-size: var(--rt-text-xs); color: var(--rt-text-secondary); font-weight: 600; }
+@media (max-width: 65em) {
+  .view > .btw { position: absolute; inset: 0 0 0 auto; box-shadow: var(--rt-shadow-lg); }
+}
+.btw__head, .btw__foot, .btw__log { min-width: 0; padding: var(--rt-space-3) var(--rt-space-4); }
+.btw__head, .btw__actions { display: flex; align-items: center; gap: var(--rt-space-2); }
+.btw__head { border-bottom: var(--rt-hairline-width) solid var(--rt-border-panel); }
+.btw__head strong { margin-right: auto; }
+.btw__head > .ph { color: var(--rt-accent); font-size: var(--rt-text-lg); }
+.btw__head .btn { font-size: var(--rt-text-md); }
+.btw__log { overflow: auto; overflow-wrap: anywhere; line-height: 1.55; }
+.btw__log > p { color: var(--rt-text-secondary); }
+.btw__turn { padding-block: var(--rt-space-3); }
+.btw__turn + .btw__turn { border-top: var(--rt-hairline-width) solid var(--rt-border); }
+.btw__turn .card-kicker { margin-bottom: var(--rt-space-2); }
+.btw__question { white-space: pre-wrap; }
+.btw__foot { display: grid; overflow: auto; max-height: 50vh; gap: var(--rt-space-3); border-top: var(--rt-hairline-width) solid var(--rt-border-panel); }
+.btw__foot .input { width: 100%; resize: none; background: var(--rt-chrome); }
+.btw__actions { justify-content: space-between; flex-wrap: wrap; }
 
 /* ── PD-GIT-005: the Git view's worktree flow and its metrics band (R-158, 2026-12-12) ──
    The flow is a STRUCTURE, not a canvas: PD-GIT-005 clause 3 applies REQ-TRACE-328's rule here, so the nodes are

@@ -17,6 +17,8 @@ Last reconciled with the code: **2026-12-20**
 **Headless ACP and form answers (PD-MCP-006 revision 2, 2026-12-20).** The process and state views add the
 Node bridge, launch rules and virtual display. The approval sequence includes form negotiation and settlement.
 
+**PD-CHAT-020.** Process view records the side chat child window, its owning renderer and the tool-free run-host request.
+
 **PD-TOOLS-023.** Runtime §3 records how a fenced image reaches the next model step.
 
 Last reconciled with the code: **2026-12-16**

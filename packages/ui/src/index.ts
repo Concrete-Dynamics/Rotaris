@@ -1,3 +1,4 @@
+export * from './SideChat.js';
 export * from './AppShell.js';
 export * from './WindowControls.js';
 export * from './WorkspaceChip.js';

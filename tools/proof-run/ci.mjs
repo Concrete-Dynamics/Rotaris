@@ -30,6 +30,7 @@
 // It reads the event from GITHUB_EVENT_NAME, GITHUB_SHA and the payload at GITHUB_EVENT_PATH — never an interpolated
 // expression — and writes to GITHUB_STEP_SUMMARY and GITHUB_OUTPUT when they are set. It reads git and writes nothing in
 // the tree. The pure parts are exported for `ci.test.ts`.
+import { assigned, matrix, shards } from './shards.mjs';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
@@ -314,9 +315,9 @@ export function formatResults(run, check) {
   if (rows.length > 0) lines.push('| proof | reading | time |', '|---|---|---|', ...bounded(rows, 2 * PAGE_LINES), '');
   if (check.ok) {
     const n = rows.length;
-    lines.push(n === 0 ? 'Nothing was planned.' : `${n} green${typeof run?.wallMs === 'number' ? ` in ${seconds(run.wallMs)}` : ''}${typeof run?.jobs === 'number' ? `, ${run.jobs} at a time` : ''}. Logs and evidence: the \`proof-evidence\` artifact.`);
+    lines.push(n === 0 ? 'Nothing was planned.' : `${n} green${typeof run?.wallMs === 'number' ? ` in ${seconds(run.wallMs)}` : ''}${typeof run?.jobs === 'number' ? `, ${run.jobs} at a time` : ''}. Logs and evidence: the \`proof-evidence-*\` artifact.`);
   } else {
-    lines.push('**Not green:**', ...bounded(check.reasons.map((r) => `- ${r}`)), '', 'Logs and evidence: the `proof-evidence` artifact and the step\'s log.');
+    lines.push('**Not green:**', ...bounded(check.reasons.map((r) => `- ${r}`)), '', 'Logs and evidence: the `proof-evidence-*` artifact and the step\'s log.');
   }
   return lines.join('\n');
 }
@@ -357,6 +358,13 @@ if (isMainModule(process.argv[1])) {
     process.exit(read.ok ? 0 : 1);
   } else if (command === 'plan' && process.argv.length === 3) {
     const plan = ciPlan({ event, payload, git: gitIn(repo) });
+    const groups = shards(plan.ids);
+    if (plan.ok && env['PROOF_MATRIX'] !== undefined) {
+      plan.ids = assigned(groups, env);
+      plan.prerequisites = hostSupport(plan.ids).prerequisites;
+    } else if (plan.ok && env['GITHUB_OUTPUT']) {
+      appendFileSync(env['GITHUB_OUTPUT'], `matrix=${matrix(groups)}\n`);
+    }
     say(formatPlanSummary(plan));
     if (env['GITHUB_OUTPUT']) appendFileSync(env['GITHUB_OUTPUT'], githubOutputs(plan));
     process.exit(plan.ok ? 0 : 2);

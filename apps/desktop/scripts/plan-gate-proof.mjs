@@ -464,7 +464,10 @@ const log3b = await launch('revised-at-minimum', {
  * landed mid smooth-scroll (25, 39 to 42 and 40 px over three fin42 runs).
  */
 const PRIOR = '[data-testid="plan-gate-prior"]';
-const TAB_FROM = `(() => { const prior = document.querySelector('${PRIOR}'); if (!prior) return { error: 'no prior line' }; prior.scrollTop = 0; const all = [...document.querySelectorAll('a[href], button, input, textarea, select, summary, [tabindex]')].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0); const before = all.filter((el) => el.compareDocumentPosition(prior) & Node.DOCUMENT_POSITION_FOLLOWING); const from = before.at(-1) ?? null; if (from) from.focus(); document.body.dataset.tabFrom = '1'; return { from: from ? (from.getAttribute('data-testid') || from.className || from.tagName) : null, focused: from !== null && document.activeElement === from, scrollHeight: prior.scrollHeight, clientHeight: prior.clientHeight }; })()`;
+// openSession focuses the composer two frames after closing the session browser.
+// Let that handoff finish before positioning focus for the keyboard check. The
+// prior line can already be visible while the browser is still open.
+const TAB_FROM = `(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))); const prior = document.querySelector('${PRIOR}'); if (!prior) return { error: 'no prior line' }; prior.scrollTop = 0; const all = [...document.querySelectorAll('a[href], button, input, textarea, select, summary, [tabindex]')].filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0); const before = all.filter((el) => el.compareDocumentPosition(prior) & Node.DOCUMENT_POSITION_FOLLOWING); const from = before.at(-1) ?? null; if (from) from.focus(); document.body.dataset.tabFrom = '1'; return { from: from ? (from.getAttribute('data-testid') || from.className || from.tagName) : null, focused: from !== null && document.activeElement === from, scrollHeight: prior.scrollHeight, clientHeight: prior.clientHeight }; })()`;
 const AFTER_TAB = `(async () => { await new Promise((r) => setTimeout(r, 600)); const prior = document.querySelector('${PRIOR}'); const active = document.activeElement; const reached = prior !== null && active === prior; if (reached) document.body.dataset.priorFocused = '1'; else document.body.dataset.priorRead = '1'; return { reached, active: active ? (active.getAttribute('data-testid') || active.className || active.tagName) : null }; })()`;
 const AFTER_KEYS = `(async () => { const prior = document.querySelector('${PRIOR}'); for (let i = 0; i < 30 && prior && prior.scrollTop === 0; i += 1) await new Promise((r) => setTimeout(r, 100)); let last = -1; for (let i = 0; i < 90 && prior && prior.scrollTop !== last; i += 1) { last = prior.scrollTop; await new Promise((r) => { requestAnimationFrame(() => r()); setTimeout(r, 50); }); } document.body.dataset.priorRead = '1'; return { scrollTop: prior ? prior.scrollTop : null, scrollHeight: prior ? prior.scrollHeight : null, clientHeight: prior ? prior.clientHeight : null, focused: document.activeElement === prior }; })()`;
 const OPEN_FIELD = `(async () => { document.querySelector('.plan-gate__changes-summary')?.click(); for (let i = 0; i < 100 && !(document.querySelector('.plan-gate__changes-details')?.open === true && (document.querySelector('.plan-gate__changes')?.getBoundingClientRect().height ?? 0) > 0); i += 1) await new Promise((r) => setTimeout(r, 50)); const f = document.querySelector('.plan-gate__changes'); const h = f ? Math.round(f.getBoundingClientRect().height) : null; document.body.dataset.fieldBefore = String(h); document.body.dataset.fieldOpen = '1'; return { fieldH: h, resize: f ? getComputedStyle(f).resize : null }; })()`;
@@ -472,7 +475,7 @@ const AFTER_DRAG = `(async () => { const before = Number(document.body.dataset.f
 const log3c = await launch('revised-by-hand', {
   ROTARIS_CAPTURE_RESUME: 'latest',
   ROTARIS_CAPTURE_EVAL_AT: [
-    `${TAB_FROM}>>${PRIOR}@~${GATE_DEADLINE_MS}`,
+    `${TAB_FROM}>>body:not(:has(.session-browser)) ${PRIOR}@~${GATE_DEADLINE_MS}`,
     `${AFTER_TAB}>>body[data-tab-from]@~${GATE_DEADLINE_MS}`,
     `${AFTER_KEYS}>>body[data-prior-focused]@~${GATE_DEADLINE_MS}`,
     `${OPEN_FIELD}>>body[data-prior-read]@~${GATE_DEADLINE_MS}`,
@@ -496,6 +499,7 @@ const log3c = await launch('revised-by-hand', {
   results.revisedByHand = { tabFrom, afterTab, afterKeys, opened, grip: grip ? JSON.parse(grip) : null, dragged: dragged && dragged.children ? { fieldH: dragged.fieldH, fieldBefore: dragged.fieldBefore, fieldInline: dragged.fieldInline, planMin: dragged.planMin, reach: dragged.reach, children: dragged.children } : dragged };
   writeFileSync(join(output, 'revised-by-hand.json'), `${JSON.stringify(results.revisedByHand, null, 2)}\n`);
   if (!tabFrom || tabFrom.error || !(tabFrom.scrollHeight > tabFrom.clientHeight)) throw new Error(`the capped line was not there to reach, or did not scroll: ${JSON.stringify(tabFrom)}\n${log3c}`);
+  if (!tabFrom.focused) throw new Error(`The control preceding the capped line did not take focus: ${JSON.stringify(tabFrom)}`);
   if (!afterTab?.reached) throw new Error(`Tab from the part before the capped "You asked for" line did not reach it (PD-ORCH-002 revision 3: it scrolls inside itself; a keyboard user must reach it): focus went to ${JSON.stringify(afterTab)} from ${JSON.stringify(tabFrom.from)}`);
   if (!(afterKeys?.scrollTop > 0)) throw new Error(`PageDown on the focused capped line did not scroll it: ${JSON.stringify(afterKeys)}`);
   if (!opened || !(opened.fieldH > 0)) throw new Error(`the revision field did not open: ${JSON.stringify(opened)}`);

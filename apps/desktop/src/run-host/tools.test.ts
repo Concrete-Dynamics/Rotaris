@@ -146,6 +146,22 @@ ${pin === null ? '' : `    permission_mode: ${pin}\n`}${tools === null ? '' : ` 
     }, deps);
   }
 
+  it('PD-TOOLS-023: a fenced read with limit 1 offers the whole PNG to the calling turn only', async () => {
+    const port = portFor(null, null, {}, { tools: '[read_file]' });
+    await port.ready?.();
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    writeFileSync(join(dir, 'render.png'), png);
+    const readImage = vi.fn(() => ({ text: 'Image supplied', isError: false }));
+    const read = (path: string) => port.dispatch({
+      callId: path, name: 'read_file', rawArgs: JSON.stringify({ path, limit: 1 }),
+      persona: 'coding-agent', agentName: 'coding-agent', agentId: 'coding-agent', readImage,
+    }, new AbortController().signal);
+    expect(await read('render.png')).toMatchObject({ status: 'ok', text: 'Image supplied' });
+    expect(readImage).toHaveBeenCalledWith('render.png', png);
+    expect((await read('../render.png')).isError).toBe(true);
+    expect(readImage).toHaveBeenCalledTimes(1);
+  });
+
   /**
    * Live-run finding K1 (R-067): the inspector drew "No tools resolved." for the run-level agent. The port now reports the
    * native set its ONE resolution kept that holds an executor, so the surface shows what the agent can call — and, for a coordinator, not the

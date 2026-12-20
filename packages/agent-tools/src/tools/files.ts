@@ -6,7 +6,7 @@ import { countNoun, similarity, textOf } from '@rotaris/kernel';
 import { lineChanges, linePairs, renderDiff } from './diff.js';
 import { lineCount, splitLines } from './lines.js';
 import { checkFence, pathKey, relPosix, realPathOf, type FenceConfig } from './fence.js';
-import { errorObservation, observation, type Observation, type ToolExecutor } from './types.js';
+import { errorObservation, observation, type Observation, type ToolContext, type ToolExecutor } from './types.js';
 import { compileSearchPattern, IGNORE_COMPONENTS } from './search.js';
 
 /**
@@ -417,7 +417,7 @@ const readSchema = z.object({
   grep_context: z.number().int().min(0).default(3),
 }).refine((a) => a.path !== undefined || a.file_path !== undefined, { message: 'path is required' });
 
-function doRead(state: FileToolState, fence: FenceConfig, args: z.infer<typeof readSchema>, hashHeader: boolean, memoryTools?: MemoryNamespaceTools): Observation {
+function doRead(state: FileToolState, fence: FenceConfig, args: z.infer<typeof readSchema>, hashHeader: boolean, memoryTools?: MemoryNamespaceTools, readImage?: ToolContext['readImage']): Observation {
   const path = (args.path ?? args.file_path) as string;
   const t = readTarget(fence, path, 'read');
   if (!t.ok) return t.obs;
@@ -425,6 +425,9 @@ function doRead(state: FileToolState, fence: FenceConfig, args: z.infer<typeof r
   const st = statSync(t.resolved);
   if (st.isDirectory()) return observation(`[path: ${t.rel} | directory]\n${listing(t.resolved)}`);
   const bytes = readFileSync(t.resolved);
+  // PD-TOOLS-023: inspect the fenced bytes before text decoding or line slicing.
+  const image = readImage?.(t.rel, bytes);
+  if (image) return image;
   const { text, binary } = decodeText(bytes);
   if (binary) return errorObservation(`Binary file (${bytes.length} bytes). Cannot display content.`);
   const hash = sha256(bytes);
@@ -440,10 +443,10 @@ export function readFileTool(state: FileToolState, fence: FenceConfig, memoryToo
     // REQ-TOOLS-189 makes a current `content_hash` satisfy REQ-TOOLS-133's read-before-write rule, "so a caller
     // holding a current hash never has to read a file twice". Run `a26918e8` read one lockfile four times in
     // five minutes; every read was a true read of the disk, which is why the repair is guidance and not a cache.
-    description: 'Read a workspace file (line-numbered; offset/limit; optional grep filter) or list a directory. Paths are relative to the workspace root. A file you have already read is unchanged unless you or a command changed it: re-read it to see an edit you did not make yourself, not to recall what it said. To edit, prefer haet_read, whose content_hash is what a later haet_edit needs.',
+    description: 'Read a workspace file (line-numbered; offset/limit; optional grep filter) or list a directory. On models declaring image input, read PNG, JPEG, GIF or WebP as a whole image for the next step (10 MiB each, 10 images and 25 MiB total). Paths are relative to the workspace root. A file you have already read is unchanged unless you or a command changed it: re-read it to see an edit you did not make yourself, not to recall what it said. To edit, prefer haet_read, whose content_hash is what a later haet_edit needs.',
     schema: readSchema,
     label: (a) => `read_file ${a.path ?? a.file_path ?? ''}`,
-    execute: async (a) => doRead(state, fence, a, false, memoryTools),
+    execute: async (a, ctx) => doRead(state, fence, a, false, memoryTools, ctx.readImage),
   };
 }
 

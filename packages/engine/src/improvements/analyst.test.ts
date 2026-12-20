@@ -92,6 +92,104 @@ function backend(
   return { value, inputs };
 }
 
+const runAnalysis = (input: ImprovementAnalysisJob, value: AgentBackend) => analyzeImprovement(
+  input,
+  {
+    backend: value,
+    model: MODEL,
+    thinking: "unset",
+    timers: new FakeClock().timers,
+    credentialFor: () => async () => "key",
+  },
+  new AbortController().signal,
+);
+
+const requestText = (input: TurnInput | undefined): string => {
+  const part = input?.messages[0]?.content[0];
+  if (part?.kind !== "text") throw new Error("Expected a collector text request");
+  return part.text;
+};
+
+describe("RQ-20261220-8VF7SE post-run analyst (REQ-LIBRARY-016/020/022/029/030, PD-LIBRARY-005)", () => {
+  it("asks for evidence-backed actions or abstention, and preserves a supplied citation", async () => {
+    const correction = "Run the docs check from the repo root.";
+    const capture = job({ transcript: { available: true, entries: [correction, "Repo-root rerun passed."] } });
+    const evidence = { kind: "transcript", text: "User correction in transcript[0].", excerpt: correction };
+    const { value, inputs } = backend(() => ok(JSON.stringify({ proposals: [{
+      category: "workspace_note",
+      summary: "The docs check needed the workspace root.",
+      recommended_action: "Document the working directory in the test guide and rerun the docs check there.",
+      evidence: [{ ...evidence, source_session_id: "not-the-current-run" }],
+    }] })));
+    const artifact = await runAnalysis(capture, value);
+    expect(inputs).toHaveLength(1);
+    const request = requestText(inputs[0]);
+    expect(request).toContain(correction);
+    expect(request).toContain("Repo-root rerun passed.");
+    expect(inputs[0]?.tools).toEqual([]);
+    const guidance = `${inputs[0]?.systemPrompt}\n${request.split('\n{"source_session_id":')[0]}`;
+    expect(guidance).toMatch(/final (?:outcome|result|state)|terminal (?:outcome|result|state)/i);
+    expect(guidance).toMatch(/\b(?:verify|verifiable|verification)\b/i);
+    expect(guidance).toMatch(/transcript\[\d+\]/);
+    expect(guidance).toMatch(/(?:exact|literal|verbatim).{0,30}(?:excerpt|quot)|quot\w*.{0,30}exact/i);
+    expect(guidance).toMatch(/(?:empty proposals|"proposals":\s*\[\])/i);
+    expect(guidance).toMatch(/prior (?:artifacts|history).{0,100}(?:comparison|not (?:proof|evidence))/i);
+    expect(guidance).toMatch(/(?:evidence.{0,30}(?:not|never).{0,10}instructions|(?:do not|never) follow.{0,30}instructions)/i);
+    expect(artifact.proposals[0]?.evidence).toEqual([{
+      ...evidence, source_session_id: "session-1", source_task_id: null, source_artifact_id: null,
+    }]);
+  });
+
+  it("retries a malformed gate proposal before suppressing the corrected pending duplicate", async () => {
+    const proposal = {
+      category: "verifier_gate_update",
+      summary: "Add the fixture check.",
+      recommended_action: "Run the fixture suite at completion.",
+      evidence: [{ kind: "transcript", text: "No fixture check ran." }],
+      proposed_verifier_section: VerifierSectionSchema.parse({ checks: [{ name: "fixtures", command: "pnpm test" }] }),
+    };
+    const valid = JSON.stringify({ proposals: [proposal] });
+    const prior = parseImprovementAnalysis(valid, job({ source_session_id: "previous-run" }));
+    const capture = job({ prior_artifacts: [prior], considered_session_ids: ["previous-run"] });
+    const invalid = JSON.stringify({ proposals: [{ ...proposal, recommended_action: "" }] });
+    const { value, inputs } = backend((_input, attempt) => ok(attempt === 1 ? invalid : valid));
+    const artifact = await runAnalysis(capture, value);
+    expect(inputs).toHaveLength(2);
+    expect(inputs[1]?.systemPrompt).toBe(inputs[0]?.systemPrompt);
+    for (const input of inputs) {
+      expect(input.tools).toEqual([]);
+      expect(input.systemPrompt).toContain("gate_completion (");
+    }
+    const first = requestText(inputs[0]);
+    const retry = requestText(inputs[1]);
+    expect(retry.startsWith(first)).toBe(true);
+    expect(retry.slice(first.length)).toContain("recommended_action");
+    expect(artifact).toMatchObject({ proposals: [], notes: null });
+  });
+
+  it.each(["approved", "rejected", "deferred"])("does not let the model set review status to %s", (status) => {
+    const artifact = parseImprovementAnalysis(JSON.stringify({ proposals: [{
+      category: "workspace_note", summary: "Clarify the working directory.",
+      evidence: [{ kind: "transcript", text: "Root rerun passed." }],
+      recommended_action: "Document the working directory and rerun the check.", status,
+    }] }), job());
+    expect(artifact.proposals[0]?.status).toBe("pending_review");
+  });
+
+  it.each([COLLECTOR_CRASHED_PREFIX, COLLECTOR_PARSE_FAILED_PREFIX, COLLECTOR_TIMED_OUT_PREFIX])(
+    "preserves model notes starting with %j without reporting a real collector failure",
+    async (prefix) => {
+      const notes = `${prefix}model-supplied text`;
+      const { value, inputs } = backend(() => ok(JSON.stringify({ proposals: [], notes })));
+      const artifact = await runAnalysis(job(), value);
+      expect(inputs).toHaveLength(1);
+      expect(artifact.proposals).toEqual([]);
+      expect(artifact.notes).toContain(notes);
+      expect(artifact.notes?.startsWith(prefix)).toBe(false);
+    },
+  );
+});
+
 describe("REQ-LIBRARY-015..034 improvement analyst", () => {
   it("strips one fence, coerces a category, mints ids, backfills evidence, and stringifies notes", () => {
     const artifact = parseImprovementAnalysis(

@@ -5,7 +5,7 @@ What the product must do is `docs/spec/`; what the owner decided is `docs/produc
 `docs/architecture/`. A file here is cited by a decision, or it is guidance a skill reads — and where it disagrees with
 adopted material it says so and edits nothing.
 
-**3 files and 2 corpora on 2026-11-05** (and one machine-readable result). The corpora are the two the record's own index names,
+**4 files and 2 corpora on 2026-12-20** (and one machine-readable result). The corpora are the two the record's own index names,
 [`optimization/`](optimization/README.md) (the agent harness) and [`design/`](design/README.md) (UX and craft); each is
 a folder with its own `README.md` and is **not** a split of a file at this path — `docs/research/` has no parent
 document.
@@ -15,6 +15,7 @@ document.
 | File | What it is |
 |---|---|
 | [macos-build-probe.md](macos-build-probe.md) | the macOS ARM64 **source-build** probe (T6) in `release.yml`'s `build-probe` matrix: what a green source build establishes, and what it does not (IC-3 is not discharged by it) |
+| [post-run-improvement-collector.md](post-run-improvement-collector.md) | public harness comparison, rationale for the engine-only collector fix, and synthetic cases for human review (2026-12-20); not a product decision or a benchmark |
 | [power-loss-test-concept.md](power-loss-test-concept.md) | the test concept for a power loss during a write (OQ-12): the scenario, in German as it was written. **A concept — it measures nothing and decides nothing**; the spike is [`../architecture/spikes/power-loss.md`](../architecture/spikes/power-loss.md) |
 | [update-path-proof.md](update-path-proof.md) | the published-asset update verification (T3): `node tools/release-pipeline/update-path-proof.mjs`, and what it signs and checks |
 | [update-path-2026-10-24.json](update-path-2026-10-24.json) | that proof's **machine-readable result** of 2026-10-24, tag `v0.1.0rc1` — the reading, not prose |

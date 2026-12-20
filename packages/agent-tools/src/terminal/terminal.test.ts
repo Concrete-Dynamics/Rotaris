@@ -222,12 +222,13 @@ describe('terminal — pure parts (REQ-TOOLS-100, 112, 113; PD-TOOLS-003)', () =
     expect(w).toContain("$null = [scriptblock]::Create($global:E_src); . ([scriptblock]::Create($global:E_src + [char]10 + '$global:E_ok = $?'))");
     expect(w).toMatch(/Remove-Variable -Name 'E_src' -Scope Global -ErrorAction SilentlyContinue; Write-Output \('E:' \+ \$\(if \(\$global:E_ok\)/);
     // Live-run L1: the command runs under `command eval`, so an error `sh` meets in it cannot abandon the end frame.
-    expect(wrapCommand({ kind: 'posix', file: '/bin/sh' }, 'ls', 'S', 'E')).toBe("printf '%s\\n' 'S'; export GIT_PAGER=\"${GIT_PAGER:-cat}\" PAGER=\"${PAGER:-cat}\"; command eval 'ls'; printf 'E:%s\\n' \"$?\"");
-    expect(wrapCommand({ kind: 'posix', file: '/bin/sh' }, "echo 'q'", 'S', 'E')).toBe("printf '%s\\n' 'S'; export GIT_PAGER=\"${GIT_PAGER:-cat}\" PAGER=\"${PAGER:-cat}\"; command eval 'echo '\\''q'\\'''; printf 'E:%s\\n' \"$?\"");
+    const posixStart = "printf '%s\\n' 'S'; [ \"${GIT_PAGER+x}\" ] || export GIT_PAGER=cat; [ \"${PAGER+x}\" ] || export PAGER=cat; command eval ";
+    expect(wrapCommand({ kind: 'posix', file: '/bin/sh' }, 'ls', 'S', 'E')).toBe(posixStart + "'ls'; printf 'E:%s\\n' \"$?\"");
+    expect(wrapCommand({ kind: 'posix', file: '/bin/sh' }, "echo 'q'", 'S', 'E')).toBe(posixStart + "'echo '\\''q'\\'''; printf 'E:%s\\n' \"$?\"");
     // A multi-line command reaches the shell as ONE physical line and is rebuilt on the far side, so the shell
     // never reaches its continuation prompt and never echoes a line into the captured region (ADR-0020's note,
     // POSIX first execution 2026-09-16).
-    expect(wrapCommand({ kind: 'posix', file: '/bin/sh' }, 'a\nb', 'S', 'E')).toBe("printf '%s\\n' 'S'; export GIT_PAGER=\"${GIT_PAGER:-cat}\" PAGER=\"${PAGER:-cat}\"; command eval \"$(printf '%b' 'a\\nb')\"; printf 'E:%s\\n' \"$?\"");
+    expect(wrapCommand({ kind: 'posix', file: '/bin/sh' }, 'a\nb', 'S', 'E')).toBe(posixStart + "\"$(printf '%b' 'a\\nb')\"; printf 'E:%s\\n' \"$?\"");
     expect(wrapCommand({ kind: 'posix', file: '/bin/sh' }, "x='q'\ny", 'S', 'E')).toContain(`'x='\\''q'\\''\\ny'`);
   });
   it('REQ-TOOLS-127 (live-run L9): the live stream is given what the command wrote — not the echo, the markers, the prompt or what follows', () => {
@@ -388,7 +389,7 @@ describe('terminal — pure parts (REQ-TOOLS-100, 112, 113; PD-TOOLS-003)', () =
     const E = '__rot_0123456789abcdef01234567_e';
     const N = '__rot_bbbbbbbbbbbbbbbbbbbbbbbb';
     const wide = 'Q'.repeat(300);
-    const echo = `printf '%s\\n' '${N}_s'; export GIT_PAGER="\${GIT_PAGER:-cat}" PAGER="\${PAGER:-cat}"; command eval 'printf '\\''%s\\n'\\'' '\\''${wide}'\\'''; printf '${N}_e:%s\\n' "$?"`;
+    const echo = wrapCommand({ kind: 'posix', file: '/bin/sh' }, `printf '%s\\n' '${wide}'`, `${N}_s`, `${N}_e`);
     // Every width the screen might break it at, with the trailing space of a row trimmed as the emulator trims it.
     for (const cols of [40, 80, 239, 240, 241]) {
       const rows: string[] = [];
@@ -411,7 +412,7 @@ describe('terminal — pure parts (REQ-TOOLS-100, 112, 113; PD-TOOLS-003)', () =
     const E = '__rot_0123456789abcdef01234567_e';
     const N = '__rot_bbbbbbbbbbbbbbbbbbbbbbbb';
     const wide = 'Q'.repeat(300);
-    const echo = `printf '%s\\n' '${N}_s'; export GIT_PAGER="\${GIT_PAGER:-cat}" PAGER="\${PAGER:-cat}"; command eval 'printf '\\''%s\\n'\\'' '\\''${wide}'\\'''; printf '${N}_e:%s\\n' "$?"`;
+    const echo = wrapCommand({ kind: 'posix', file: '/bin/sh' }, `printf '%s\\n' '${wide}'`, `${N}_s`, `${N}_e`);
     /** What a `cols`-wide screen keeps of a stream: a row per line end, each line broken at the width, trimmed as the emulator trims. */
     const screenOf = (stream: string, cols: number): string => stream.split('\n').flatMap((line) => {
       const rows: string[] = [];
@@ -636,7 +637,7 @@ describe('terminal — pure parts (REQ-TOOLS-100, 112, 113; PD-TOOLS-003)', () =
     expect(Buffer.byteLength(line)).toBeLessThanOrEqual(POSIX_LINE_BYTES);
     // The script's directory is the host's temporary directory, spelled with backslashes when this pure case runs on a
     // Windows host (`docs/archive/defects/seven-unit-cases-pin-a-posix-or-case-sensitive-host-and-go-red-on-windows.md`).
-    expect(line).toMatch(/^printf '%s\\n' '__rot_[0-9a-f]+_s'; export GIT_PAGER="\$\{GIT_PAGER:-cat\}" PAGER="\$\{PAGER:-cat\}"; command eval '\. '\\''[^']+[\\/]1\.sh'\\'''; printf '__rot_[0-9a-f]+_e:%s\\n' "\$\?"\r$/);
+    expect(line).toMatch(/^printf '%s\\n' '__rot_[0-9a-f]+_s'; \[ "\$\{GIT_PAGER\+x\}" \] \|\| export GIT_PAGER=cat; \[ "\$\{PAGER\+x\}" \] \|\| export PAGER=cat; command eval '\. '\\''[^']+[\\/]1\.sh'\\'''; printf '__rot_[0-9a-f]+_e:%s\\n' "\$\?"\r$/);
     const file = /'\\''([^']+[\\/]1\.sh)'\\''/.exec(line)![1]!;
     // The script holds the command as written, after the line that removes the script; only its user may read it.
     expect(readFileSync(file, 'utf8')).toBe(stagedScript(file, long));

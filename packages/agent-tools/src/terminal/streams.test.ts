@@ -227,6 +227,28 @@ describe('TerminalStreams — the sampling period is a ceiling (ADR-0021 Decisio
     expect(h.streams.list('s2')).toMatchObject([{ streamId: second, running: true }]);
   });
 
+  it('REQ-SHELL-104: a window still following A accepts its next command after B evicts the ended screen', async () => {
+    const h = harness();
+    const first = foregroundStreamId('s1', 'orchestrator');
+    const second = foregroundStreamId('s2', 'orchestrator');
+    h.streams.begin(h.spec({ streamId: first }));
+    h.streams.data(first, 'old');
+    const oldResync = h.streams.resync('s1');
+    h.streams.end(first, { exitCode: 0, finalText: 'old' });
+    const lastSeq = h.frames.at(-1)!.seq;
+    h.streams.begin(h.spec({ sessionId: 's2', streamId: second }));
+    expect(h.streams.list('s1')).toEqual([]);
+    h.streams.begin(h.spec({ streamId: first, command: 'echo new' }));
+    h.streams.data(first, 'new');
+    h.clock.advance(100);
+    expect(await oldResync).toBe(0);
+    const fresh = h.frames.filter((f) => f.streamId === first && f.seq > lastSeq);
+    expect(fresh).toMatchObject([
+      { kind: 'meta', meta: { running: true, command: 'echo new' } },
+      { kind: 'delta', payload: 'new' },
+    ]);
+  });
+
   it('REQ-SHELL-111: a new session clears finished history; only ENDED streams are capped, never a live one', () => {
     const h = harness();
     h.streams.begin(h.spec());

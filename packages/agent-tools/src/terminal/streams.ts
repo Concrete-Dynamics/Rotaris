@@ -98,6 +98,9 @@ export class TerminalStreams {
   settings: (workspaceRoot: string) => StreamSettings = () => STREAM_SETTINGS_DEFAULTS;
   private readonly bySession = new Map<string, Map<string, Live>>();
   private readonly listeners = new Set<(frame: TerminalFrame) => void>();
+  // REQ-SHELL-104: a window can still follow an evicted stream. Seed new counters above every
+  // retired sequence, without retaining screens or a map of every id the run host has seen.
+  private retiredSeq = 0;
   private lastEnabled = true;
   readonly counters = { frames: 0, deltas: 0, screens: 0, metas: 0, armedFlushes: 0 };
 
@@ -140,7 +143,7 @@ export class TerminalStreams {
     const scrollback = settings.bufferKb <= 0 ? 0 : Math.min(MAX_SCROLLBACK_LINES, Math.max(0, Math.floor((settings.bufferKb * 1024) / Math.max(1, spec.cols))));
     const emulator = this.deps.emulator({ cols: spec.cols, rows: spec.rows, scrollback });
     const live: Live = {
-      spec, emulator, intervalMs, seq: 0, pending: '', flush: null, flushDue: 0, lastEmitAt: Number.NEGATIVE_INFINITY, armed: false, writes: Promise.resolve(), finalText: null, control: spec.control,
+      spec, emulator, intervalMs, seq: this.retiredSeq, pending: '', flush: null, flushDue: 0, lastEmitAt: Number.NEGATIVE_INFINITY, armed: false, writes: Promise.resolve(), finalText: null, control: spec.control,
       meta: {
         streamId: spec.streamId, sessionId: spec.sessionId, ...(spec.agentId === undefined ? {} : { agentId: spec.agentId }), kind: spec.kind, displayName: spec.displayName,
         ...(spec.command === undefined ? {} : { command: spec.command }), running: true, truncated: false, cols: spec.cols, rows: spec.rows,
@@ -214,9 +217,11 @@ export class TerminalStreams {
     if (!streams) return 0;
     let n = 0;
     for (const s of [...streams.values()]) {
+      if (s.meta.running) await s.writes;
+      // This screen (or another in the same snapshot) can be evicted while the emulator drains.
+      if (this.bySession.get(sessionId)?.get(s.spec.streamId) !== s) continue;
       const meta: TerminalStreamMeta = { ...s.meta, truncated: s.emulator.truncated };
       if (s.finalText !== null && !s.meta.running) { this.emit(s, { kind: 'screen', payload: s.finalText, closing: true, meta }); n += 1; continue; }
-      await s.writes;
       this.flushNow(s);
       this.emit(s, { kind: 'screen', payload: s.emulator.serialize(), meta });
       n += 1;
@@ -303,6 +308,7 @@ export class TerminalStreams {
     return { ok: false, error: !this.lastEnabled && this.bySession.size === 0 ? 'streaming-disabled' : 'unknown-stream' };
   }
   private drop(s: Live): void {
+    this.retiredSeq = Math.max(this.retiredSeq, s.seq);
     s.flush?.cancel();
     s.flush = null;
     s.emulator.dispose();

@@ -187,10 +187,21 @@ const options = (extra: Partial<CatalogueOptions> = {}): CatalogueOptions => ({ 
 const run = (registry: ReturnType<typeof buildCatalogue>, name: string, argument: string, ctx: SlashContext): Promise<SlashOutcome> => registry.lookup(name)!.run(argument, ctx);
 
 describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
+  it('PD-CHAT-020 opens the side chat without submitting the question to the run', async () => {
+    const questions: string[] = [];
+    const ctx = fakeContext({ sideChat: question => questions.push(question) });
+    const registry = buildCatalogue(options());
+    expect(registry.lookup('btw')!.availability(fakeContext()).ok).toBe(false);
+    expect(await run(registry, 'btw', '  a question  ', ctx)).toEqual({ kind: 'executed' });
+    expect(await run(registry, 'btw', '', ctx)).toEqual({ kind: 'executed' });
+    expect(questions).toEqual(['a question', '']);
+    expect(ctx.log).toEqual([]);
+  });
+
   it('lists the built-ins in order, then every palette entry mirrored; a mirror never displaces a built-in name', () => {
     const registry = buildCatalogue(options());
     const names = registry.list().map((c) => c.name);
-    expect(names.slice(0, 16)).toEqual(['stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout', 'goal']);
+    expect(names.slice(0, 17)).toEqual(['btw', 'stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout', 'goal']);
     for (const c of COMMANDS) {
       const name = slashName(c.label);
       const entry = registry.lookup(name);
@@ -206,7 +217,7 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
     // Two palette rows labelled "Open Settings" (Ctrl+7 and Ctrl+,) yield one name; REQ-CHAT-022 keeps the later registration.
     expect(registry.list().filter((c) => c.name === 'open-settings')).toHaveLength(1);
     expect(registry.lookup('open-settings')?.description).toBe('Open Settings (Ctrl+,)');
-    expect(names.length).toBe(16 + new Set(COMMANDS.map((c) => slashName(c.label))).size);
+    expect(names.length).toBe(BUILT_IN_NAMES.size + new Set(COMMANDS.map((c) => slashName(c.label))).size);
     // Every entry carries a kind from the closed set, and none is a skill: no skills reader is bound in a test,
     // so `buildCatalogue` finds no cached catalog and registers none (ADR-0063).
     expect(registry.list().every((c) => c.kind === 'action')).toBe(true);

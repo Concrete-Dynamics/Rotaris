@@ -240,6 +240,7 @@ export interface WorkspaceViewProps {
 
 /** Part AN — see `WorkspaceViewProps.slash`. */
 export interface SlashHost {
+  readonly sideChat?: (question: string) => void; // PD-CHAT-020
   /** REQ-CHAT-159 `/theme`: the registered theme names (default: the built-in three) and the settings domain's setter. */
   readonly themes?: readonly string[] | undefined;
   readonly setTheme?: ((name: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
@@ -969,6 +970,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   const openSearch = () => { commandById('transcript.search')?.run(commandContext); };
   const okOr = (r: { ok: true } | { ok: false; reason: string }): void => { if (!r.ok) throw new Error(r.reason); };
   const slashContext: SlashContext = {
+    sideChat: slash?.sideChat,
     runState, rowCount: rows.length, hasGit: slash?.hasGit ?? false,
     models, personas: personas.map((p) => p.role), themes: slash?.themes ?? [...THEME_NAMES], providers: slash?.providers ?? [],
     // REQ-CHAT-032: the chip shows the new name (the next-run selection, written to configuration exactly as the chip
@@ -1426,6 +1428,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   const registerOverlay = useShellState((st) => st.registerOverlay);
   useEffect(() => {
     registerComposer({
+      hasDraft: text.length > 0 || attachments.length > 0,
       submit: () => { void submit(); },
       enabled: !busy,
       // REQ-LIBRARY-107 through REQ-CHAT-044: append after one blank line into a non-empty composer, replace an

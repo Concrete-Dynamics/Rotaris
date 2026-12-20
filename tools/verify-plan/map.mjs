@@ -290,6 +290,7 @@ export const RULES = Object.freeze([
   { paths: ['packages/contracts/src/process-protocol'],
     views: ['docs/architecture/views/02-process-view.md'],
     review: 'what crosses a process boundary' },
+  { paths: ['packages/contracts/src/side-chat'], areas: ['composer', 'run', 'driver'] },
   { paths: ['packages/contracts/src/tools'], areas: ['tools'] },
   { paths: ['packages/contracts/src/notices'], areas: ['notice'] },
   { paths: ['packages/contracts/src/config'], areas: ['configStartup'] },
@@ -344,6 +345,7 @@ export const RULES = Object.freeze([
   { paths: ['packages/ui/src/terminal/'], areas: ['terminal'] },
   { paths: ['packages/ui/src/theme', 'packages/ui/src/fonts.css', 'packages/ui/src/shell.css', 'packages/ui/src/motion'],
     areas: ['themeLayout'] },
+  { paths: ['packages/ui/src/SideChat'], areas: ['composer', 'themeLayout', 'driver'] },
   { paths: ['packages/ui/src/AppShell', 'packages/ui/src/NavRail', 'packages/ui/src/WorkspaceView',
     'packages/ui/src/layout-regression', 'packages/ui/src/label-measure'], areas: ['themeLayout'] },
   // PD-MONITOR-009: the Overview draws the delegation cards, so a change to it re-runs their proof too.

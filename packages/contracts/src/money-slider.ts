@@ -29,8 +29,8 @@ export const MONEY_STOP_SENTENCES: Readonly<Record<MoneyStop, string>> = {
   money_saver: 'One agent does the work and delegates nothing, one tier and one reasoning level lower except on a large build.',
   small_budget: 'The entry role delegates only when it chooses, and every agent it delegates to runs one tier lower.',
   regular: 'Runs as configured: this stop moves nothing.',
-  strong_budget: 'The entry role runs one tier and one reasoning level higher, and a run may start more agents.',
-  token_burner: 'Every agent runs one tier and one reasoning level higher, and a run may start 40 agents, 12 at once.',
+  strong_budget: 'The entry role runs one tier and one reasoning level higher, and more children may run at once.',
+  token_burner: 'Every agent runs one tier and one reasoning level higher, and up to 12 children may run at once.',
 };
 /** Clause 9: the chip is drawn in the design language's warning state at the two upper stops. */
 export function isWarningStop(stop: MoneyStop): boolean {
@@ -86,7 +86,6 @@ export const MoneyLeversSchema = z.object({
   strategy: leverOf(z.enum(DELEGATION_STRATEGY_NAMES)),
   maxActive: leverOf(z.number().int()),
   maxDepth: leverOf(z.number().int()),
-  maxTotal: leverOf(z.number().int()),
   entryRole: z.string(),
   /** Each role: its model as configured (a tier alias, clause 5's "configured on a tier alias", or a model key) and its own level. */
   roles: z.array(z.object({ role: z.string(), model: leverOf(z.string()), thinking: leverOf(z.string().nullable()) })),
@@ -127,7 +126,7 @@ export interface MoneyResolution {
   readonly hold: MoneyIntentHold;
   readonly strategy: LeverResult<DelegationStrategyName>;
   /** Null where the strategy is `single`: no child exists, so no limit applies. */
-  readonly limits: { readonly maxActive: LeverResult<number>; readonly maxDepth: LeverResult<number>; readonly maxTotal: LeverResult<number> } | null;
+  readonly limits: { readonly maxActive: LeverResult<number>; readonly maxDepth: LeverResult<number> } | null;
   readonly roles: readonly RoleResult[];
   readonly budget: BudgetWidening;
   /** The intent rule the result depends on, written as the rule (clause 9); null where none, or the intent is known. */
@@ -155,7 +154,7 @@ interface StopAsk {
   /** Reasoning moves with the tier for the roles it names. */
   readonly entryReasoning: -1 | 0 | 1;
   readonly delegatedReasoning: -1 | 0 | 1;
-  readonly limits: { readonly maxActive: number; readonly maxTotal: number } | null;
+  readonly limits: { readonly maxActive: number } | null;
   readonly budget: BudgetWidening;
 }
 const NOTHING: StopAsk = { strategy: null, entry: 0, delegated: 0, entryReasoning: 0, delegatedReasoning: 0, limits: null, budget: 'cell' };
@@ -170,9 +169,9 @@ function askOf(stop: MoneyStop, hold: MoneyIntentHold): StopAsk {
     case 'regular':
       return NOTHING;
     case 'strong_budget':
-      return hold === 'answer' ? NOTHING : { ...NOTHING, entry: 1, entryReasoning: 1, limits: { maxActive: 8, maxTotal: 30 }, budget: 'one_wider' };
+      return hold === 'answer' ? NOTHING : { ...NOTHING, entry: 1, entryReasoning: 1, limits: { maxActive: 8 }, budget: 'one_wider' };
     case 'token_burner':
-      return hold === 'answer' ? NOTHING : { ...NOTHING, entry: 1, delegated: 1, entryReasoning: 1, delegatedReasoning: 1, limits: { maxActive: 12, maxTotal: 40 }, budget: 'wide' };
+      return hold === 'answer' ? NOTHING : { ...NOTHING, entry: 1, delegated: 1, entryReasoning: 1, delegatedReasoning: 1, limits: { maxActive: 12 }, budget: 'wide' };
   }
 }
 
@@ -229,9 +228,8 @@ export function resolveMoneyStop(levers: MoneyLevers, stop: MoneyStop, hold: Mon
   const limits = strategy.value === 'single' ? null : {
     maxActive: limitLever(levers.maxActive, ask.limits?.maxActive ?? null),
     maxDepth: limitLever(levers.maxDepth, null),
-    maxTotal: limitLever(levers.maxTotal, ask.limits?.maxTotal ?? null),
   };
-  const leverOrigins: LeverOrigin[] = [levers.strategy.origin, levers.maxActive.origin, levers.maxTotal.origin, ...levers.roles.flatMap((r) => [r.model.origin, r.thinking.origin])];
+  const leverOrigins: LeverOrigin[] = [levers.strategy.origin, levers.maxActive.origin, ...levers.roles.flatMap((r) => [r.model.origin, r.thinking.origin])];
   return {
     stop, hold, strategy, limits, roles,
     // Clause 8 reaches a run that resolves a cell; a `lead` run resolves none, and then nothing reads this.
@@ -241,10 +239,10 @@ export function resolveMoneyStop(levers: MoneyLevers, stop: MoneyStop, hold: Mon
   };
 }
 
-/** The child limits as a reader sees them: `12 at once · no limit deep · 40 in all`. */
+/** PD-ORCH-026: the preview shows concurrency and depth. */
 export function childLimitsLabel(limits: NonNullable<MoneyResolution['limits']>): string {
   const depth = depthLimitLabel(limits.maxDepth.value);
-  return `${limits.maxActive.value} at once · ${depth === 'no limit' ? 'no depth limit' : `${depth} deep`} · ${limits.maxTotal.value} in all`;
+  return `${limits.maxActive.value} at once · ${depth === 'no limit' ? 'no depth limit' : `${depth} deep`}`;
 }
 
 /** REQ-ORCH-027 extended by clause 7: the audit payload's statement of the stop and, per lever, moved or set. */
@@ -258,7 +256,6 @@ export function moneyAuditOf(resolution: MoneyResolution): MoneyAudit {
   if (resolution.limits) {
     levers['runtime.max_active_children'] = word(resolution.limits.maxActive.mark);
     levers['runtime.max_depth'] = word(resolution.limits.maxDepth.mark);
-    levers['runtime.max_children'] = word(resolution.limits.maxTotal.mark);
   }
   for (const r of resolution.roles) {
     levers[`personas.${r.role}.model`] = word(r.model.mark);

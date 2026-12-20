@@ -49,7 +49,7 @@ describe('PD-ORCH-021 — the run host reads the money slider', () => {
     expect(run.model.config.model.modelId).toBe('l');
     const build = run.spend!.at('strong_budget', 'moderate_feature');
     expect(build.entry).toBeNull(); // the orchestrator already runs on the largest tier
-    expect(build.budget).toMatchObject({ maxActive: 8, maxTotal: 30 });
+    expect(build.budget).toMatchObject({ maxActive: 8 });
     expect(build.widening).toBe('one_wider');
     const answer = run.spend!.at('strong_budget', 'question');
     expect(answer.budget.maxActive).toBe(run.runtime.childBudget?.maxActive);
@@ -73,7 +73,7 @@ describe('PD-ORCH-021 — the run host reads the money slider', () => {
   it('clause 7: the audit names the stop and each lever as moved, set or unchanged', () => {
     const audit = configured(`${AGENTS}runtime:\n  max_children: 25\n`, 'token_burner').spend!.at('token_burner', 'moderate_feature').audit;
     expect(audit.stop).toBe('token_burner');
-    expect(audit.levers['runtime.max_children']).toBe('set');
+    expect(audit.levers['runtime.max_children']).toBeUndefined(); // PD-ORCH-026
     expect(audit.levers['runtime.max_active_children']).toBe('moved');
     expect(audit.levers['personas.coding-agent.model']).toBe('moved');
   });

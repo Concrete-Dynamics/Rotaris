@@ -41,7 +41,7 @@ export function mintTaskId(taken: ReadonlySet<string>): string {
  */
 export function takenTaskIds(dal: StoreDal | undefined, sessionId: SessionId): Set<string> {
   if (!dal) return new Set();
-  return new Set([...dal.childrenOf(sessionId).map((c) => c.task_id), ...dal.iterationsOf(sessionId).map((i) => i.root_task_id), ...dal.recordedTaskIds(sessionId)]);
+  return new Set([...dal.childIds(sessionId), ...dal.iterationsOf(sessionId).map((i) => i.root_task_id), ...dal.recordedTaskIds(sessionId)]);
 }
 
 /**

@@ -4,10 +4,11 @@ Part 7 of 16 of [the runtime view](../03-runtime-view.md), which indexes every p
 
 ## 4. Children (ADR-0012)
 
-`delegate` is a tool call admitted through five checks in order (role known — since OQ-228 and OQ-229 "a delegation target
-of the caller", `resolveDelegationTarget` in `children/personas.ts`; depth, total, active, dependencies)
+`delegate` is a tool call admitted through four checks in order (role known — since OQ-228 and OQ-229 "a delegation target
+of the caller", `resolveDelegationTarget` in `children/personas.ts`; depth, active, dependencies)
 into the **ledger** (one row per child, every transition one transaction with its `child.transition` event);
-the **scheduler** is a pass to quiescence triggered by a state change, never a timer (cascade `blocked`, admit
+PD-ORCH-026 removes the cumulative cap. Scheduling reads unfinished children, while terminal rows stay in the ledger for report delivery, dependencies, history and reopening.
+The **scheduler** is a pass to quiescence triggered by a state change, never a timer (cascade `blocked`, admit
 on `succeeded` + report stored, promote one held child per freed model slot, claim starts); a child runs its own
 turn loop under its persona's tools, model, credential and supervisor; its **report** comes from a bounded summarising pass on `default_summary_model` (REQ-CONFIG-065) or the entry model,
 which reads the task as given (the ledger row's, the payload's blocks ahead of it marked omitted) and the most recent

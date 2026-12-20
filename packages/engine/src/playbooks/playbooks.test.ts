@@ -68,7 +68,7 @@ describe('REQ-ORCH-019..027 the playbook matrix', () => {
     const o = resolvePlaybooks({ intent: 'moderate_feature', tier: 'small', roles: ['orchestrator'], entryRole: 'orchestrator', overrides: { OUTPUT: { report: 'Report tersely.' }, ROUTE: { zzz: 'x' } } });
     expect(o.perRole['orchestrator']!.text).toContain('OUTPUT: Report tersely.');
     expect(o.warnings.length).toBe(1);
-    expect(o.budgetCell).toEqual({ maxActive: 4, maxTotal: 12, maxDepth: 3 });
+    expect(o.budgetCell).toEqual({ maxActive: 4, maxDepth: 3 });
   });
   /*
    * K3 of the default live run at c2fdd6a (docs/archive/defects/the-entry-roles-route-slot-says-the-coordinator-routed-the-task-to-it.md):

@@ -306,6 +306,9 @@ export const RULES = Object.freeze([
   { paths: ['packages/contracts/src/providers', 'packages/contracts/src/auth-recovery', 'packages/contracts/src/reauth'],
     areas: ['run'] },
   { paths: ['packages/contracts/src/initialization'], areas: ['configStartup'] },
+  // PD-ORCH-026: the slider feeds the run budget, settings and the composer's layout-proof preview.
+  { paths: ['packages/contracts/src/money-slider', 'packages/ui/src/MoneySlider', 'packages/ui/src/money-slider'],
+    areas: ['run', 'configStartup', 'composer', 'themeLayout'] },
   { paths: ['packages/contracts/src/slash'], areas: ['composer'] },
   { paths: ['packages/contracts/src/theme/'], areas: ['themeLayout'] },
   { paths: ['packages/contracts/src/index.ts'],

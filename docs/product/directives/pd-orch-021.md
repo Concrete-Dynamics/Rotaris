@@ -4,6 +4,8 @@
 
 ### PD-ORCH-021 — a money slider: five stops that choose the strategy, the model tier, the reasoning level and the child limits a user left unset
 
+**2026-12-20.** [PD-ORCH-026](pd-orch-026.md#pd-orch-026) retires the total column and its lever throughout this entry. Only concurrency and depth remain.
+
 The product MUST carry one setting, the **money slider**, that states how willing the user is to spend. It is a posture
 and never an amount: it MUST NOT state, estimate or enforce a sum in any currency, and it stops no run. It has exactly
 five stops, in this order: `money_saver`, `small_budget`, `regular`, `strong_budget`, `token_burner`, shown as "Money

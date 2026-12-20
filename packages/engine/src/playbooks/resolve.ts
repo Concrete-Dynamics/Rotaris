@@ -11,8 +11,8 @@ import { applyOverrides, BUILT_IN_ROWS, entryCell, lookupRow, renderPlaybook, re
  * row key and the variant per slot, so which row was in force is verifiable after the run.
  */
 export const BUDGET_CELLS: Readonly<Record<string, Budget | null>> = Object.freeze({
-  tight: { maxActive: 2, maxTotal: 6, maxDepth: 2 },
-  normal: { maxActive: 4, maxTotal: 12, maxDepth: 3 },
+  tight: { maxActive: 2, maxDepth: 2 },
+  normal: { maxActive: 4, maxDepth: 3 },
   wide: null,
 });
 

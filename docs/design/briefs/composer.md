@@ -153,8 +153,8 @@ reader cannot act on it).
 | Money saver | One agent does the work and delegates nothing, one tier and one reasoning level lower except on a large build. |
 | Small budget | The entry role delegates only when it chooses, and every agent it delegates to runs one tier lower. |
 | Regular | Runs as configured: this stop moves nothing. |
-| Strong budget | The entry role runs one tier and one reasoning level higher, and a run may start more agents. |
-| Token burner | Every agent runs one tier and one reasoning level higher; a run may start 40 agents, 12 at once, 4 deep. |
+| Strong budget | The entry role runs one tier and one reasoning level higher, and more children may run at once. |
+| Token burner | Every agent runs one tier and one reasoning level higher, and up to 12 children may run at once. |
 | Range, popover (name / value text) | Money slider for this session / *<stop>*: *<sentence>* |
 | Live line | A run is live. This move reaches only agents delegated from now; everything else applies from the next run. |
 | Preview title | Next run — pointed: Next run, if you choose *<stop>* |
@@ -162,7 +162,7 @@ reader cannot act on it).
 | Rule, Small budget | A lead run classifies nothing, so this holds whatever you ask. |
 | Rule, Strong budget and Token burner | Except on an answer, a clarification or a micro edit, which run as at Regular. |
 | Rule, every lever set | You have set every lever, so no stop moves anything. Clear a value in Settings to let the slider choose it. |
-| Fact rows | Strategy · Child limits — value *n* at once · *n* deep · *n* in all; on `single`: none, "nothing is delegated" |
+| Fact rows | Strategy · Child limits — value *n* at once · *n* deep; on `single`: none, "nothing is delegated" |
 | Table head | Role · Model · Reasoning level; entry row note "entry role" |
 | Moved mark (visible / name) | ↑ from *<value>* / One tier higher, from *<value>* (lower; reasoning level; set of child limits; strategy: "Moved by this stop, from *<value>*") |
 | Set mark (visible / name) | set / Set for this workspace; no stop moves it · Set in your global configuration; no stop moves it · Chosen for this session; no stop moves it |

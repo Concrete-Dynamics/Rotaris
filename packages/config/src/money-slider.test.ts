@@ -50,7 +50,7 @@ describe('PD-ORCH-021 — the money slider over a loaded configuration', () => {
 
   it('clause 2: a lever a file states is set; one no file states is the default the stop may move', () => {
     const levers = moneyLeversOf(load(`${MODELS}runtime:\n  max_children: 25\npersonas:\n  orchestrator:\n    thinking: high\n`));
-    expect(levers.maxTotal).toEqual({ value: 25, origin: 'workspace' });
+    expect(levers).not.toHaveProperty('maxTotal'); // PD-ORCH-026
     expect(levers.maxActive.origin).toBe('default');
     expect(levers.strategy.origin).toBe('default');
     const orchestrator = levers.roles.find((r) => r.role === 'orchestrator')!;
@@ -74,7 +74,7 @@ describe('PD-ORCH-021 — the money slider over a loaded configuration', () => {
     const burned = apply(cfg, 'token_burner');
     expect(burned.personas['coding-agent']?.model).toBe('l');
     expect(burned.runtime.max_active_children).toBe(12);
-    expect(burned.runtime.max_children).toBe(40);
+    expect(burned.runtime).not.toHaveProperty('max_children');
     expect(burned.runtime.max_depth).toBe(cfg.runtime.max_depth);
   });
 

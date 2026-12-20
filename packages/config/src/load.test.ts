@@ -124,7 +124,7 @@ describe('REQ-CONFIG-051 the end-to-end two-scope fixture', () => {
     expect(c.runtime.max_depth).toBe(2);
     expect(c.runtime.max_iterations).toBe(3);
     expect(c.runtime.child_timeout).toBe(900);
-    expect(c.runtime.max_children).toBe(RUNTIME_DEFAULTS.max_children);
+    expect(c.runtime.max_active_children).toBe(RUNTIME_DEFAULTS.max_active_children);
     expect(c.referential).toEqual([]);
     expect(c.loadMs).toBeNull();
     let tick = 0;
@@ -964,7 +964,7 @@ describe('PD-CONFIG-018: the shared reader holds every whole number to the safe 
   it('2**53 fails the load naming the key, in verifier, runtime, checkpoints and requirements alike', () => {
     const cases: readonly (readonly [string, string])[] = [
       ['verifier.probe_timeout', 'verifier:\n  probe_timeout: 9007199254740992\n'],
-      ['runtime.max_children', 'runtime:\n  max_children: 9007199254740992\n'],
+      ['runtime.max_active_children', 'runtime:\n  max_active_children: 9007199254740992\n'],
       ['checkpoints.max_per_session', 'checkpoints:\n  max_per_session: 9007199254740992\n'],
       ['requirements.scheduling.queue_limit', 'requirements:\n  scheduling:\n    queue_limit: 9007199254740992\n'],
     ];
@@ -1004,7 +1004,7 @@ describe('PD-CONFIG-018: the verifier section alone reads its four non-nullable 
       expect(renderFatal(r.error)).toContain('This build does not recognise it');
     }
     // The shared reader's rule stands outside this section: a section field's stated null reads as absence.
-    expect(loaded(null, 'runtime:\n  max_children: null\n').runtime.max_children).toBe(20);
+    expect(loaded(null, 'runtime:\n  max_active_children: null\n').runtime.max_active_children).toBe(6);
     expect(loaded(null, 'checkpoints:\n  include_untracked: null\n').checkpoints.include_untracked).toBe(true);
     expect(loaded(null, 'requirements:\n  scheduling:\n    avoid_file_conflicts: null\n').requirements.scheduling.avoid_file_conflicts).toBe(true);
   });

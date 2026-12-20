@@ -3,6 +3,7 @@ import type { RunResult } from './exec.mjs';
 export const REQUIRED_WORKFLOW_PATH: string;
 export const GATE_JOB: string;
 export const PROOFS_JOB: string;
+export const PROOF_JOBS: readonly string[];
 export const REQUIRED_JOBS: string[];
 export const SKIPPABLE_JOBS: string[];
 export const RELEASE_WORKFLOW_PATH: string;

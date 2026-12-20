@@ -1111,6 +1111,40 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
     requestAnimationFrame(() => { const now = area.current; if (now) { now.focus(); now.setSelectionRange(caret, caret); } });
   };
 
+  // PD-CHAT-001, REQ-MONITOR-137: Steer targets the current run. Enter still queues
+  // (REQ-CHAT-035). Never forward a local command or silently drop an attachment.
+  const deliveryId = useId();
+  const steerDraft = text.trim() !== '' && attachments.length === 0 && parseSlash(text).kind === 'prompt';
+  const steerRun = async () => {
+    if (!onSteer) return;
+    if (!steerDraft) {
+      setSteering({ id: 'run', name: 'the run' });
+      return;
+    }
+    if (busy) return;
+    const focusAtSubmit = document.activeElement;
+    setBusy(true);
+    setSetupSubmitRefused(false);
+    setStatus(null);
+    setError(null);
+    try {
+      const result = await onSteer('run', text);
+      if (!result.ok) { setError(result.reason); return; }
+      // The field remains editable during the round trip. Only consume the sent draft.
+      if (area.current?.value === text) {
+        setText('');
+        setWalk(null);
+        flushDraft('');
+      }
+      setStatus('Steering instruction submitted.');
+    } catch {
+      setError('Steering is unavailable for this run.');
+    } finally {
+      setBusy(false);
+      reclaimFocus(focusAtSubmit);
+    }
+  };
+
   const submit = async () => {
     // REQ-CHAT-006: the text area stays editable while a submission is in flight, so a second Enter can arrive
     // before the first is answered; one submission at a time, and the text is not sent twice.
@@ -1885,7 +1919,6 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
             * below keeps only the ordered removable list — REQ-CHAT-169's own surface.
             * Revision 3: `data-estimate` mirrors the figure for the compact probe — one figure, one home. */}
           <span className="composer__estimate mono" data-lower-bound={estimate.lowerBound ? '1' : '0'} data-estimate={estimate.label} data-testid="composer-estimate-strip">{estimate.label}</span>
-          {runActive && onSteer && <StripActionButton icon="ph-compass" aria-label="Steer the run" title="Send steering text to the run's agent" onClick={() => setSteering({ id: 'run', name: 'the run' })} />}
           {runActive && onPause && <StripActionButton icon={pausePending || session?.executionStatus === 'pausing' ? 'ph-dots-three' : 'ph-pause'} aria-label="Pause the run" title="Pause after the current step" disabled={pausePending || session?.executionStatus === 'pausing'} onClick={() => { void pause(); }} />}
           {runActive ? (
             <>
@@ -1897,7 +1930,12 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
                 * destroys nothing, so it acts at once; the confirmed, final cancel is the run-level cancel's (clause 15). */}
               <DesignButton type="button" className="btn btn-danger btn-compact" onClick={() => { void stop(); }} aria-describedby="stop-hint" title={stopPending ? 'The stop is pending; the next activation forces it.' : 'Stops gracefully; a second activation forces.'}>{stopLabel(stopPending)}</DesignButton>
               <span id="stop-hint" className="visually-hidden">{stopPending ? 'The stop is pending; the next activation forces it.' : 'Stops gracefully; a second activation forces.'}</span>
-              <DesignSendPill shortLabel="Queue" sendName="Queue the message for the next iteration" disabled={busy} title={undefined} aria-describedby={undefined} data-testid="composer-send" />
+              {onSteer && (
+                <DesignButton type="button" className="btn btn-secondary btn-compact" aria-label="Steer the run"
+                  title={steerDraft ? 'Send this message to the agent at its next step' : 'Write an instruction for the agent’s next step'}
+                  aria-describedby={deliveryId} disabled={busy && steerDraft} onClick={() => { void steerRun(); }}>Steer</DesignButton>
+              )}
+              <DesignSendPill shortLabel="Queue" sendName="Queue the message for the next iteration" disabled={busy} title="Queue for the next iteration (Enter)" aria-describedby={onSteer ? deliveryId : undefined} data-testid="composer-send" />
             </>
           ) : planGate ? (
             /*
@@ -1956,6 +1994,13 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           * resumes and "Continue without them" — stand in this notices row below the dock.
           */}
         <div className="composer__notices">
+          {runActive && onSteer && (
+            <span id={deliveryId} className="composer__hint">
+              {steerDraft || (text.trim() === '' && attachments.length === 0)
+                ? 'Steer guides the next step. Queue (Enter) sends a follow-up after this iteration.'
+                : 'Steer opens a separate instruction for the next step.'}
+            </span>
+          )}
           {projectSetupPending && <span id={sendReasonId} className="visually-hidden">{PROJECT_SETUP_SEND_REASON}</span>}
           {planGate && <span id="plan-gate-hint" className="composer__hint">A plan is waiting for your decision above. Approve, revise, or cancel the run to continue.</span>}
           {paused && !planGate && <span className="composer__hint">Paused. Run controls need the run continued before they can be used.</span>}

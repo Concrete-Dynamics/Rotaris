@@ -270,3 +270,25 @@ chip; `composer-proof` and `settings-proof` gain the chip and the row. **Must ho
 
 The detector (`impeccable detect`) on the mock found two items, both in `shell.css`'s checkpoint dialog and neither
 in this surface; nothing of the mock's own was flagged.
+
+## Queue and Steer · proposed 2026-12-20
+
+[Chat controls](../../product/request-records/rq-20261220-8kzfqf.md) covers the Workspace composer
+(PD-CHAT-001, REQ-CHAT-035, REQ-MONITOR-137). A user correcting a running task should be able
+to type once and choose Steer at the next step. A follow-up still goes to Queue with Enter.
+[OpenClaw's distinction](https://docs.openclaw.ai/concepts/messages) informs the timing copy.
+Rotaris keeps its own default.
+
+In the mockup's compact queue and composer, keep the shared dock, aligned strip actions and
+small secondary text. Put a compact secondary Button beside the filled Queue SendPill,
+after Stop. Keep both pinned as the controls region gives way. Describe the timing in the
+notices row and in tooltips. Tab reaches both actions in visual order.
+
+An empty draft opens the existing steering card. Slash commands and attachments stay in the
+composer. A plain draft goes directly to the entry agent. Prevent repeat sends while pending,
+announce acceptance, preserve edits and leave a refused draft available for retry. Outside a
+local run neither action appears. Agent-specific steering stays separate.
+
+Measure one click instead of opening a card, retyping and confirming. Check both labels fit
+on one line, Enter still queues, and steering adds zero queue entries. No new controls or
+inbound MCP operations are needed.

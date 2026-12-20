@@ -387,18 +387,24 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
       const text = (deps.tools?.advisorUsesLeft?.() ?? 0) > 0 ? `${supervision.message} ${ADVISOR_NUDGE_SENTENCE}` : supervision.message;
       conv.push({ role: 'user', content: [{ kind: 'text', text }] });
       writer.appendTimeline('loop_supervisor_activation', deps.agentName, supervision.message, { trigger: supervision.activation.trigger, reason: supervision.activation.reason, activation_count: supervision.activation.activationCount });
-    } else if (supervision?.kind === 'escalate' && supervision.signal.action === 'pause' && deps.restForSupervisor?.(deps.agentName, supervision.signal) === true) {
-      // PD-ORCH-018 clause 7 (narrowing REQ-ORCH-106): the run rests as on a user's pause; no agent is failed, and the
-      // turn stops here, before its next model step, with its conversation as it stands.
-      const headline = `${deps.agentName} was redirected twice without changing course; the run is paused`;
-      writer.recordIssue({ kind: 'circuit_breaker_escalation', severity: 'warning', actor: deps.agentName, message: headline, metadata: { session_id: supervision.signal.sessionId, activation_count: supervision.signal.activationCount, reason: supervision.signal.reason, escalation: 'pause' } });
-      writer.appendTimeline('loop_supervisor_activation', deps.agentName, headline, { trigger: supervision.activation.trigger, reason: supervision.signal.reason, activation_count: supervision.signal.activationCount, escalation: 'pause' });
-      return { report: { status: 'succeeded', text: lastReport.text, usage }, messages: conv.snapshot(), toolCallCount, paused: true };
     } else if (supervision?.kind === 'escalate') {
-      const headline = 'child aborted after repeated activations';
-      writer.recordIssue({ kind: 'circuit_breaker_escalation', severity: 'error', actor: deps.agentName, message: headline, metadata: { session_id: supervision.signal.sessionId, activation_count: supervision.signal.activationCount, reason: supervision.signal.reason } });
-      writer.appendTimeline('loop_supervisor_activation', deps.agentName, headline, { trigger: supervision.activation.trigger, reason: supervision.signal.reason, activation_count: supervision.signal.activationCount });
-      return { report: { status: 'failed', text: lastReport.text, usage, error: { code: 'unknown', headline, transient: false } }, messages: conv.snapshot(), toolCallCount, escalation: supervision.signal };
+      // PD-ORCH-018 revision 2. Chat belongs to the session, outside the agent's conversation.
+      const { signal, activation } = supervision;
+      const paused = signal.action === 'pause' && deps.restForSupervisor?.(deps.agentName, signal) === true;
+      if (signal.action === 'warn' || paused) {
+        const redirects = signal.activationCount - 1;
+        const headline = `${paused ? 'Run paused' : 'Warning'}: ${deps.agentName} still appears stuck after ${redirects} redirect${redirects === 1 ? '' : 's'}.${paused ? '' : ' The run will continue.'}`;
+        const metadata = { activation_count: signal.activationCount, reason: signal.reason, escalation: signal.action };
+        writer.recordIssue({ kind: 'circuit_breaker_escalation', severity: 'warning', actor: deps.agentName, message: headline, metadata: { ...metadata, session_id: signal.sessionId } });
+        writer.appendTimeline('loop_supervisor_activation', deps.agentName, headline, { ...metadata, trigger: activation.trigger });
+        if (paused) return { report: { status: 'succeeded', text: lastReport.text, usage }, messages: conv.snapshot(), toolCallCount, paused: true };
+        writer.appendRow('system', headline, true);
+      } else {
+        const headline = 'child aborted after repeated activations';
+        writer.recordIssue({ kind: 'circuit_breaker_escalation', severity: 'error', actor: deps.agentName, message: headline, metadata: { session_id: supervision.signal.sessionId, activation_count: supervision.signal.activationCount, reason: supervision.signal.reason } });
+        writer.appendTimeline('loop_supervisor_activation', deps.agentName, headline, { trigger: supervision.activation.trigger, reason: supervision.signal.reason, activation_count: supervision.signal.activationCount });
+        return { report: { status: 'failed', text: lastReport.text, usage, error: { code: 'unknown', headline, transient: false } }, messages: conv.snapshot(), toolCallCount, escalation: supervision.signal };
+      }
     }
     steps += 1;
     if (deps.maxStepsPerTurn !== null && steps > deps.maxStepsPerTurn) {

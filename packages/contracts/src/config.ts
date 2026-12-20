@@ -298,11 +298,12 @@ export function dictationFieldProblem(key: keyof DictationConfigView, value: str
  * own key names (`circuit_breaker:`). The save is sparse: a key the person did not change is not sent and not written.
  */
 export const CIRCUIT_BREAKER_REVIEW_MODE_NAMES = ['on_signal', 'periodic'] as const;
-export const CIRCUIT_BREAKER_ESCALATION_NAMES = ['pause', 'abort'] as const;
+export const CIRCUIT_BREAKER_ESCALATION_NAMES = ['warn', 'pause', 'abort'] as const;
 export const CircuitBreakerReviewViewSchema = z.object({
   review_mode: z.enum(CIRCUIT_BREAKER_REVIEW_MODE_NAMES),
   review_interval_tool_calls: z.number().int(),
   review_interval_messages: z.number().int(),
+  max_redirects: z.number().int().min(1).max(500),
   escalation: z.enum(CIRCUIT_BREAKER_ESCALATION_NAMES),
   model: z.string(),
 });
@@ -311,6 +312,7 @@ export const CircuitBreakerReviewSaveSchema = z.object({
   review_mode: z.enum(CIRCUIT_BREAKER_REVIEW_MODE_NAMES).optional(),
   review_interval_tool_calls: z.number().int().min(1).optional(),
   review_interval_messages: z.number().int().min(1).optional(),
+  max_redirects: z.number().int().min(1).max(500).optional(),
   escalation: z.enum(CIRCUIT_BREAKER_ESCALATION_NAMES).optional(),
   model: z.string().min(1).max(NAME_MAX).optional(),
 }).strict();

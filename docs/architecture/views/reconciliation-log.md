@@ -14,6 +14,8 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-20**
 
+**PD-ORCH-018 revision 2.** Runtime §3 records the per-agent redirect limit and the default chat warning in both modes.
+
 **PD-TOOLS-023.** Runtime §3 records how a fenced image reaches the next model step.
 
 Last reconciled with the code: **2026-12-16**

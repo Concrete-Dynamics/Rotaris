@@ -2,7 +2,9 @@
 
 <a id="pd-orch-018"></a>
 
-### PD-ORCH-018 — loop supervision may review progress at an interval, and its escalation pauses the run
+### PD-ORCH-018 — loop supervision may review progress at an interval, with configurable redirection limits
+
+**Revision 2, 2026-12-20**, [RQ-20261220-R1DMQT](../request-records/rq-20261220-r1dmqt.md). Five redirects give an agent more chances to recover. Warning lets unattended work continue but may consume more requests.
 
 1. **Two review modes.** `circuit_breaker.review_mode` SHALL take `on_signal` or `periodic`, default `on_signal`. In
    `on_signal` the triggers, their order and the classification are REQ-ORCH-101's and REQ-ORCH-102's, unchanged.
@@ -18,27 +20,36 @@
 4. **A periodic review that does not answer redirects nothing.** Where the classifier fails, is cut at its bound, or is
    not called because its model is held out of quota, a `periodic` trigger SHALL result in no corrective message and SHALL
    NOT count toward escalation. An interval is a count, and REQ-ORCH-104 already forbids declaring a loop from counts alone.
-5. **The series counts redirections in periodic mode.** In `periodic` mode the consecutive-activation counter of
-   REQ-ORCH-102 SHALL count only activations that placed a corrective message in the agent's context, whatever trigger
-   raised them. An activation whose review answered that the agent is progressing SHALL reset the counter, as a user
-   instruction does. In `on_signal` mode the counter is REQ-ORCH-102's and REQ-ORCH-105's, unchanged.
+5. **Counting redirects — revision 2.** Both modes count only corrective messages delivered to the agent. Progress or a user instruction starts a new series. An inconclusive review with no correction leaves the count unchanged.
+
+   > Revision 1 said, and no longer governs: **The series counts redirections in periodic mode.** In `periodic` mode the consecutive-activation counter of
+   > REQ-ORCH-102 SHALL count only activations that placed a corrective message in the agent's context, whatever trigger
+   > raised them. An activation whose review answered that the agent is progressing SHALL reset the counter, as a user
+   > instruction does. In `on_signal` mode the counter is REQ-ORCH-102's and REQ-ORCH-105's, unchanged.
+
 6. **The bound of a periodic review.** A classification raised by a `periodic` trigger is bounded by
    `runtime.loop_classification_timeout` alone. The 2-second activation budget of REQ-NOTIFY-106 does not cap it: no
    activity satisfied REQ-NOTIFY-108's criteria, so there is no budget to hold. Every other classification keeps the cap.
-7. **Escalation pauses the run.** `circuit_breaker.escalation` SHALL take `pause` or `abort`, default `pause`, in both
-   review modes. With `abort`, escalation is REQ-ORCH-106's and REQ-NOTIFY-105's, unchanged. With `pause`, the third
-   consecutive activation SHALL bring the whole run to rest exactly as the user's pause does (REQ-MONITOR-123,
-   `PD-ORCH-005`): no agent is failed, the session is left resumable, an issue records the escalation with the session, the
-   activation count and the repeated-loop reason, and the person is told by a persistent notice and a transcript line naming
-   the agent and saying the run can be continued. Continuing the run, with or without an instruction, starts a fresh series.
+7. **Escalation — revision 2.** After `circuit_breaker.max_redirects` corrections per agent (integer 1–500, default 5), the next review requiring correction triggers `circuit_breaker.escalation` in place of another correction. The default `warn` writes a warning naming the agent and count in chat, records the issue, starts a fresh series and continues the turn. Other limits still apply. Explicit `pause` retains the resumable pause, issue, notice and transcript line described below. Explicit `abort` retains REQ-ORCH-106 and REQ-NOTIFY-105.
+
+   > Revision 1 said, and no longer governs: **Escalation pauses the run.** `circuit_breaker.escalation` SHALL take `pause` or `abort`, default `pause`, in both
+   > review modes. With `abort`, escalation is REQ-ORCH-106's and REQ-NOTIFY-105's, unchanged. With `pause`, the third
+   > consecutive activation SHALL bring the whole run to rest exactly as the user's pause does (REQ-MONITOR-123,
+   > `PD-ORCH-005`): no agent is failed, the session is left resumable, an issue records the escalation with the session, the
+   > activation count and the repeated-loop reason, and the person is told by a persistent notice and a transcript line naming
+   > the agent and saying the run can be continued. Continuing the run, with or without an instruction, starts a fresh series.
+
 8. **What stays hidden.** Corrective messages stay invisible on the terms of REQ-ORCH-099 and REQ-NOTIFY-103, in both
    modes. A periodic review that finds the agent progressing writes no timeline entry and no transcript row; it is still a
    request of the run and is counted in its usage (REQ-EVENTS-053), which is the one way a run in `periodic` mode differs
    from the same run with supervision disabled when nothing is wrong.
-9. **Settings.** The review mode, the two intervals, the escalation and the classifier's model SHALL be editable on the
-   Settings screen beside the existing switch, and apply to runs started afterwards (REQ-NOTIFY-110's rule for the switch).
+9. **Settings — revision 2.** Delegation exposes the limit and action beside the review mode, intervals and model. Saved settings apply to subsequent runs.
 
-**Why, and what it costs.** The owner asked for an advisor that checks, every so many tool calls or messages, whether an
+   > Revision 1 said, and no longer governs: **Settings.** The review mode, the two intervals, the escalation and the classifier's model SHALL be editable on the
+   > Settings screen beside the existing switch, and apply to runs started afterwards (REQ-NOTIFY-110's rule for the switch).
+
+
+**Revision 1 rationale and costs (historical).** The owner asked for an advisor that checks, every so many tool calls or messages, whether an
 agent is stuck or not progressing, and nudges it; asked for the judgement to be a setting (signals first and a model only
 then, or a model at every interval) with a selectable model defaulting to a small one; and chose "nudge, then escalate",
 where escalating means pausing and telling the person. The supervisor already is that observer, so this extends it rather

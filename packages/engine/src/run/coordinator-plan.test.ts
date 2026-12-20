@@ -733,15 +733,15 @@ describe('the run\'s completion agrees with the coordinator\'s own plan (REQ-ORC
       });
 
       it('REQ-ORCH-105: a correction restarts the consecutive series — two activations before it and a trigger after it inject, never escalate', async () => {
-        // The classifier declines every raw-count loop, so each activation only counts (REQ-ORCH-102 counts before it classifies).
-        const { asked, classifier } = supervised(() => false);
+        // PD-ORCH-018 revision 2: only actual redirects consume the limit.
+        const { asked, classifier } = supervised();
         const { sessions } = sessionsWith([
           writePlan('c1', ['COMPLETED', 'PENDING']), writePlan('c1b', ['COMPLETED', 'PENDING']), // armed; taken at the next step: 1
           writePlan('c1c', ['COMPLETED', 'PENDING']), writePlan('c1d', ['COMPLETED', 'PENDING']), // armed; taken at the next step: 2
           answer(REPORT),
           // The correction's turn: armed again by its second message, taken at the next step — 1 after the reset, else 3.
           writePlan('c2', ['COMPLETED', 'COMPLETED']), answer('Recorded.'),
-        ], null, undefined, {}, 'auto', false, classifier, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2 });
+        ], null, undefined, {}, 'auto', false, classifier, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2, maxRedirects: 2, escalation: 'abort' });
         const sid = (sessions.start(dal, 'C:/ws', 'run the sequence') as { value: SessionId }).value;
         expect((await sessions.running(sid)!).status).toBe('completed');
         expect(asked.map((a) => [a.trigger, a.activationCount])).toEqual([['raw-count', 1], ['raw-count', 2], ['raw-count', 1]]);
@@ -760,8 +760,18 @@ describe('the run\'s completion agrees with the coordinator\'s own plan (REQ-ORC
       ];
       const always: LoopClassifier = { classify: async () => ({ loop_detected: true, reason: 'loop', corrective_message: 'Pause and reassess the current task.' }) };
 
-      it('pause, the default: the run rests resumable, no agent is failed, and the person is told by a notice and a transcript line', async () => {
-        const { sessions, client, notices } = sessionsWith(circling(), null, undefined, {}, 'auto', false, always, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2 });
+      it('PD-ORCH-018 revision 2: warns once in chat and lets the agent finish without a pause', async () => {
+        const script = [...circling().slice(0, -1), writePlan('finish', ['COMPLETED', 'COMPLETED']), answer('Done.')];
+        const { sessions, notices } = sessionsWith(script, null, undefined, {}, 'auto', false, always, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2, maxRedirects: 2 });
+        const sid = (sessions.start(dal, 'C:/ws', 'run the sequence') as { value: SessionId }).value;
+        expect((await sessions.running(sid)!).status).toBe('completed');
+        expect(dal.residentRows(sid).map((r) => r.body).filter((b) => b.startsWith('Warning:'))).toEqual([expect.stringMatching(/^Warning: .+ still appears stuck after 2 redirects. The run will continue./)]);
+        expect(dal.issuesOf(sid).filter((i) => i.kind === 'circuit_breaker_escalation').map((i) => i.severity)).toEqual(['warning']);
+        expect(notices).toEqual([]);
+      });
+
+      it('pause: the run rests resumable, no agent is failed, and the person is told by a notice and a transcript line', async () => {
+        const { sessions, client, notices } = sessionsWith(circling(), null, undefined, {}, 'auto', false, always, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2, maxRedirects: 2, escalation: 'pause' });
         const sid = (sessions.start(dal, 'C:/ws', 'run the sequence') as { value: SessionId }).value;
         const result = await sessions.running(sid)!;
         expect(result.status).toBe('interrupted');
@@ -775,7 +785,7 @@ describe('the run\'s completion agrees with the coordinator\'s own plan (REQ-ORC
       });
 
       it('abort: REQ-ORCH-106 as written — the root fails and the run ends agent_session_aborted, with no notice', async () => {
-        const { sessions, notices } = sessionsWith(circling(), null, undefined, {}, 'auto', false, always, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2, escalation: 'abort' });
+        const { sessions, notices } = sessionsWith(circling(), null, undefined, {}, 'auto', false, always, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2, maxRedirects: 2, escalation: 'abort' });
         const sid = (sessions.start(dal, 'C:/ws', 'run the sequence') as { value: SessionId }).value;
         const result = await sessions.running(sid)!;
         expect(result.status).toBe('failed');

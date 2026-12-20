@@ -7,12 +7,12 @@ import { FieldReader, sectionMap, type ProblemSink } from './sections/field.js';
  * reported like any other unknown key in a merged section, which REQ-CONFIG-233 makes a warning, not a
  * failure (the first slice of this reader made it an error; corrected against the severity taxonomy).
  *
- * PD-ORCH-018 (extending REQ-CONFIG-136): `review_mode` (clause 1), the two review intervals (clause 2) and `escalation`
+ * PD-ORCH-018 (extending REQ-CONFIG-136): `review_mode` (clause 1), the two review intervals (clause 2) and `max_redirects` and `escalation`
  * (clause 7).
  */
 export type CircuitBreakerActivationMode = 'independent' | 'weighted';
 export type CircuitBreakerReviewMode = 'on_signal' | 'periodic';
-export type CircuitBreakerEscalation = 'pause' | 'abort';
+export type CircuitBreakerEscalation = 'warn' | 'pause' | 'abort';
 
 export interface CircuitBreakerSection {
   readonly enabled: boolean;
@@ -30,6 +30,7 @@ export interface CircuitBreakerSection {
   readonly review_mode: CircuitBreakerReviewMode;
   readonly review_interval_tool_calls: number;
   readonly review_interval_messages: number;
+  readonly max_redirects: number;
   readonly escalation: CircuitBreakerEscalation;
 }
 
@@ -37,7 +38,7 @@ export const CIRCUIT_BREAKER_DEFAULTS: CircuitBreakerSection = {
   enabled: true, model: 'small_model', activation_mode: 'independent',
   tool_call_threshold: 60, message_count_threshold: 60, tool_weight: 0.6, message_weight: 0.4, target_score: 1,
   max_recent_events: 24, max_transcript_chars: 8000, repetition_threshold: 4, cycle_threshold: 3,
-  review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, escalation: 'pause',
+  review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, max_redirects: 5, escalation: 'warn',
 };
 export const CIRCUIT_BREAKER_KEYS = Object.keys(CIRCUIT_BREAKER_DEFAULTS) as readonly (keyof CircuitBreakerSection)[];
 
@@ -61,6 +62,7 @@ export function readCircuitBreakerSection(value: unknown, sink: ProblemSink): Ci
     review_mode: r.vocabulary('review_mode', d.review_mode, ['on_signal', 'periodic'] as const),
     review_interval_tool_calls: r.int('review_interval_tool_calls', d.review_interval_tool_calls, { min: 1 }),
     review_interval_messages: r.int('review_interval_messages', d.review_interval_messages, { min: 1 }),
-    escalation: r.vocabulary('escalation', d.escalation, ['pause', 'abort'] as const),
+    max_redirects: r.int('max_redirects', d.max_redirects, { min: 1, max: 500 }),
+    escalation: r.vocabulary('escalation', d.escalation, ['warn', 'pause', 'abort'] as const),
   };
 }

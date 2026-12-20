@@ -14,6 +14,8 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-20**
 
+**PD-MCP-007.** The process view records the inbound run controls and the status fields that guide them.
+
 **PD-TOOLS-023.** Runtime §3 records how a fenced image reaches the next model step.
 
 Last reconciled with the code: **2026-12-16**

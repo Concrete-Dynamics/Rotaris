@@ -1,4 +1,4 @@
-import { FREE_TEXT_MAX, INBOUND_FOLLOW_UP_OTHER_WORKSPACE, INBOUND_FOLLOW_UP_RUN_ACTIVE, INBOUND_NO_OPEN_WORKSPACE, INBOUND_RUN_ALREADY_ACTIVE, INBOUND_STOP_NOT_ACTIVE, INBOUND_RUN_HANDLE_PATTERN, INBOUND_START_BOUND_MS as INBOUND_START_BOUND_MS_NUMBER, presentationStatus, runHasEnded, type InboundRunAsk, type InboundRunStatus, type InboundRunAnswer, type InboundStartRunAnswer, type InboundRunStatusAnswer, type InboundStopRunAnswer, type ProcessReply, type StopReason } from '@rotaris/contracts';
+import { FREE_TEXT_MAX, INBOUND_FOLLOW_UP_OTHER_WORKSPACE, INBOUND_FOLLOW_UP_RUN_ACTIVE, INBOUND_NO_OPEN_WORKSPACE, INBOUND_RUN_ALREADY_ACTIVE, INBOUND_STOP_NOT_ACTIVE, INBOUND_RUN_HANDLE_PATTERN, INBOUND_START_BOUND_MS as INBOUND_START_BOUND_MS_NUMBER, presentationStatus, runHasEnded, type InboundAction, type InboundControlRunAnswer, type InboundRunAsk, type InboundRunStatus, type InboundRunAnswer, type InboundStartRunAnswer, type InboundRunStatusAnswer, type InboundStopRunAnswer, type ProcessReply, type StopReason } from '@rotaris/contracts';
 import { millis, type Millis } from '@rotaris/kernel';
 import { randomUUID } from 'node:crypto';
 import { startSessionRun, type SessionStartDeps } from './session-start.js';
@@ -802,6 +802,7 @@ export interface InboundCoordinatorDeps {
    * D): it lives with the handle. Answers a definite reading: the row, a definite absence, or an unreadable listing.
    */
   readonly readStatus: (workspaceId: string, sessionId: string) => Promise<InboundStatusReading>;
+  readonly closePause?: (sessionId: string) => void;
   readonly mintHandle?: (() => string) | undefined;
   /**
    * MAJOR (REWORK 4, point 6): how ONE reconcile step is scheduled. Production passes main's clock; a test drives it
@@ -1062,6 +1063,8 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     return { kind: 'inbound.runStarted', run: handle, sessionId };
   };
 
+  // PD-MCP-007. A presentation status alone cannot distinguish the plan gate from a resumable pause.
+  const pendingControls = new Set<string>();
   const runStatus = async (handle: string): Promise<InboundRunStatusAnswer> => {
     // REQ-MCP-123/130: only a handle this surface minted is answered; anything else is refused, so no other run is readable.
     const first = deps.runs.byHandle(handle);
@@ -1112,10 +1115,22 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
      */
     const phase = now.phase;
     if (phase === null) return { kind: 'refused', code: 'inbound.run-unreadable', headline: 'The run’s state could not be read' };
+    const state = presentationStatus(phase.executionStatus);
+    const pauseReason = phase.executionStatus === 'paused_message_limit' ? 'message_limit'
+      : phase.executionStatus === 'awaiting_plan_decision' ? 'plan_decision'
+        : phase.executionStatus === 'paused' ? 'pause' : undefined;
+    const actions: InboundAction[] = [];
+    if (read.kind === 'row' && !read.stale && read.executionStatus === phase.executionStatus &&
+        !phase.awaitingInput && deps.runs.holder === handle && !pendingControls.has(handle) &&
+        deps.openWorkspaceNow()?.workspaceId === now.workspaceId) {
+      if (state === 'running') actions.push('pause', 'steer');
+      if (pauseReason === 'pause' || pauseReason === 'message_limit') actions.push('continue');
+      if (pauseReason === 'message_limit') actions.push('double');
+    }
     const status: InboundRunStatus = {
       run: handle,
       sessionId: now.sessionId,
-      state: presentationStatus(phase.executionStatus),
+      state, actions, ...(pauseReason ? { pauseReason } : {}),
       /*
        * REQ-MCP-123 (BLOCKER D; MAJOR 1, REWORK 9): a stop reason belongs to a run that has ENDED. This handle's slot is
        * still HELD (the `endState !== null` case above returned already), so — even when the hold is a park the product
@@ -1126,6 +1141,45 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
       awaitingInput: phase.awaitingInput,
     };
     return { kind: 'inbound.runStatus', status };
+  };
+
+  // PD-MCP-007. Re-read before acting. A control reserves no new slot and never finishes a handle.
+  const controlRun = async ({ run, action, text }: Extract<InboundRunAsk, { kind: 'inbound.controlRun' }>): Promise<InboundControlRunAnswer> => {
+    const current = await runStatus(run);
+    if (current.kind === 'refused') return current;
+    const held = deps.runs.byHandle(run);
+    if (!held || deps.runs.holder !== run || pendingControls.has(run) || !current.status.actions?.includes(action) ||
+        deps.openWorkspaceNow()?.workspaceId !== held.workspaceId) {
+      return { kind: 'refused', code: 'inbound.control-unavailable', headline: 'Action unavailable. Check rotaris_run_status for available actions in the open workspace.' };
+    }
+    const sessionId = held.hostSessionId ?? held.sessionId;
+    pendingControls.add(run);
+    try {
+      const reply = await deps.start.runHost.request(
+        action === 'continue' || action === 'double'
+          ? { kind: 'session.continue', sessionId, action }
+          : { kind: 'session.control', request: action === 'pause'
+            ? { op: 'pause', sessionId, args: {} }
+            : { op: 'submitSteeringPrompt', sessionId, args: { agentId: 'run', text: text ?? '' } } },
+        millis(10_000),
+      );
+      if (reply.kind === 'refused') return { kind: 'refused', code: reply.code, headline: 'The run host refused the action. Check the desktop for details.' };
+      if (action === 'continue' || action === 'double') {
+        if (reply.kind !== 'session.continued' || reply.sessionId !== sessionId || !reply.resumed) {
+          return { kind: 'refused', code: 'inbound.not-resumed', headline: 'The run did not resume. Check rotaris_run_status.' };
+        }
+        deps.closePause?.(sessionId);
+        await deps.start.notices.clearForRunStart(sessionId).catch(() => undefined);
+      } else if (reply.kind !== 'control.result' || !reply.result.ok) {
+        return { kind: 'refused', code: 'inbound.control-rejected', headline: 'The run did not accept the action. Check rotaris_run_status.' };
+      }
+      deps.start.log(`inbound ${action} accepted for session ${sessionId} (PD-MCP-007)`);
+      return { kind: 'inbound.runControlled', run, sessionId: held.sessionId, action };
+    } catch {
+      return { kind: 'refused', code: 'inbound.control-unconfirmed', headline: 'Action unconfirmed. Read rotaris_run_status before retrying.' };
+    } finally {
+      pendingControls.delete(run);
+    }
   };
 
   /**
@@ -1152,7 +1206,14 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
   return {
     runs: deps.runs,
     surface: { startRun, runStatus, stopRun },
-    ask: async (ask: InboundRunAsk): Promise<InboundRunAnswer> => (ask.kind === 'inbound.startRun' ? startRun(ask.prompt, ask.goal, ask.run) : ask.kind === 'inbound.stopRun' ? stopRun(ask.run) : runStatus(ask.run)),
+    ask: async (ask: InboundRunAsk): Promise<InboundRunAnswer> => {
+      switch (ask.kind) {
+        case 'inbound.startRun': return startRun(ask.prompt, ask.goal, ask.run);
+        case 'inbound.stopRun': return stopRun(ask.run);
+        case 'inbound.controlRun': return controlRun(ask);
+        case 'inbound.runStatus': return runStatus(ask.run);
+      }
+    },
     /*
      * MAJOR 2(a) (REQ-MCP-123/126, 2026-11-25); MAJOR B (REWORK 6, 2026-11-25): a `publish.snapshot` that CONFIRMS an
      * attempt arms the one reconcile too — through the ONE transition, whose outcome says whether THIS call confirmed it.

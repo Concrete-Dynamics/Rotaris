@@ -5,7 +5,7 @@ import { PRESENTATION_STATUSES, STOP_REASONS } from './status.js';
 import { PROJECT_CHAT_ASK_MAX } from './project-chat.js';
 
 /**
- * THE INBOUND SURFACE — the one MCP server the product serves for external agents, and the tools on it: the run's three
+ * THE INBOUND SURFACE — the one MCP server the product serves for external agents, and the tools on it: the run's four
  * (ADR-0067, REQ-MCP-119 to REQ-MCP-130; the stop since PD-MCP-005) and the project chat's two (PD-ORCH-024 clause 7).
  * This module holds the shapes that cross a boundary: what the tools
  * accept, the handle they return, the status vocabulary `rotaris_run_status` answers in, and the narrow asks the
@@ -14,7 +14,7 @@ import { PROJECT_CHAT_ASK_MAX } from './project-chat.js';
  * Three rules this module states rather than leaves to the call sites:
  *
  * 1. **A closed tool set** (REQ-MCP-123, as PD-ORCH-024 clause 7 extends it and PD-MCP-005 narrows it).
- *    `INBOUND_TOOL_NAMES` is closed at five, and `surface.ts` registers from it, so another tool is an edit here, under
+ *    `INBOUND_TOOL_NAMES` is closed at six, and `surface.ts` registers from it, so another tool is an edit here, under
  *    a directive, and nowhere else.
  * 2. **No authority field** (REQ-MCP-124). `rotaris_start_run`'s schema is a `strictObject` holding a prompt and, since
  *    PD-ORCH-023 clause 8, an optional session goal — text the run works toward, which grants nothing a prompt does not:
@@ -44,10 +44,10 @@ export const INBOUND_LISTENER_ASK_BOUND_MS = INBOUND_START_BOUND_MS + 30_000;
 
 /**
  * REQ-MCP-123, extended by PD-ORCH-024 clause 7 and narrowed by PD-MCP-005 clause 2: the surface serves exactly these
- * tools. Three are the run's (start one, read it, stop it), each acting on a run this surface started and on nothing
+ * tools. Four are the run's (start, status, stop, control under PD-MCP-007), each acting on a run this surface started and on nothing
  * else; two are the project chat's (post an ask, read the ledger). Closed on purpose; the test counts it.
  */
-export const INBOUND_TOOL_NAMES = ['rotaris_start_run', 'rotaris_run_status', 'rotaris_stop_run', 'rotaris_project_chat_post', 'rotaris_project_chat_read'] as const;
+export const INBOUND_TOOL_NAMES = ['rotaris_start_run', 'rotaris_run_status', 'rotaris_stop_run', 'rotaris_control_run', 'rotaris_project_chat_post', 'rotaris_project_chat_read'] as const;
 export type InboundToolName = (typeof INBOUND_TOOL_NAMES)[number];
 export function isInboundToolName(name: string): name is InboundToolName {
   return (INBOUND_TOOL_NAMES as readonly string[]).includes(name);
@@ -125,6 +125,15 @@ export const InboundStopRunInputSchema = z.strictObject({
 });
 export type InboundStopRunInput = z.infer<typeof InboundStopRunInputSchema>;
 
+/** PD-MCP-007. The listener never accepts a raw control or a target session. */
+export const InboundActionSchema = z.enum(['pause', 'steer', 'continue', 'double']);
+export type InboundAction = z.infer<typeof InboundActionSchema>;
+export const InboundControlRunInputSchema = z.strictObject({
+  run: InboundRunHandleSchema,
+  action: InboundActionSchema,
+  text: z.string().max(FREE_TEXT_MAX).regex(/\S/).optional(),
+}).refine(({ action, text }) => (action === 'steer') === (text !== undefined), 'Only steer takes text and requires it.');
+
 /**
  * REQ-MCP-123/130: the status `rotaris_run_status` answers in — the product's OWN vocabulary, both halves of it:
  * `state` is the presentation status of REQ-NOTIFY-048, `stopReason` the closed set of REQ-MONITOR-301 (null while the
@@ -139,6 +148,8 @@ export const InboundRunStatusSchema = z.object({
   stopReason: z.enum(STOP_REASONS).nullable(),
   /** REQ-MCP-125: true while the run waits for an approval or a question to be answered at the desktop. */
   awaitingInput: z.boolean().optional(),
+  actions: z.array(InboundActionSchema).max(2).optional(),
+  pauseReason: z.enum(['pause', 'message_limit', 'plan_decision']).optional(),
   /**
    * PD-MCP-005 clause 3: the entry role's last answer in the run, present only once the run has ENDED and only where the
    * run's own terminal result carried one. Text the run's agent wrote for whoever asked; never a transcript, a tool

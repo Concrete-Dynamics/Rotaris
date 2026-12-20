@@ -177,6 +177,8 @@ export const RULES = Object.freeze([
   { paths: ['apps/desktop/src/run-host/'], areas: ['run'] },
 
   // --- composition roots: main ---
+  // PD-MCP-007: the inbound listener and its coordinator drive the same run and composer controls.
+  { paths: ['apps/desktop/src/inbound-listener/', 'apps/desktop/src/main/inbound-'], areas: ['configStartup', 'composer', 'run', 'tools'] },
   { paths: ['apps/desktop/src/main/driver', 'apps/desktop/scripts/drive.mjs'], areas: ['driver'] },
   // PD-MCP-006 / ADR-0069: the ACP surface end to end — the bridge, the endpoint process, the coordinator, the wire, the
   // owner-private record and the bounded framing — is measured by one proof that drives the built app through a real client.

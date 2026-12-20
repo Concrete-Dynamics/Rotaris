@@ -7,7 +7,7 @@ import { InboundAnswerEnvelopeSchema, InboundListenerAskSchema, InboundListenerE
 import { PROJECT_CHAT_ASK_MAX } from './project-chat.js';
 
 /**
- * ADR-0067 / REQ-MCP-119..130: the inbound surface's contract — exactly five tools (PD-MCP-005, PD-ORCH-024), a start input with NO authority
+ * ADR-0067 / REQ-MCP-119..130: the inbound surface's contract — exactly six tools (PD-MCP-005, PD-ORCH-024), a start input with NO authority
  * field, a handle only this surface mints, and the exposure the settings row reads.
  */
 
@@ -22,9 +22,9 @@ describe('REQ-MCP-123/126 (BLOCKER 1, 2026-11-25): the two bounds are ONE chain,
   });
 });
 
-describe('REQ-MCP-123 as PD-ORCH-024 clause 7 extends it and PD-MCP-005 clause 2 narrows it: a closed set of five tools', () => {
-  it('names the five accepted tools and no sixth', () => {
-    expect([...INBOUND_TOOL_NAMES]).toEqual(['rotaris_start_run', 'rotaris_run_status', 'rotaris_stop_run', 'rotaris_project_chat_post', 'rotaris_project_chat_read']);
+describe('REQ-MCP-123 as PD-ORCH-024 clause 7 extends it and PD-MCP-005 clause 2 narrows it: a closed set of six tools', () => {
+  it('names the six accepted tools and no seventh', () => {
+    expect([...INBOUND_TOOL_NAMES]).toEqual(['rotaris_start_run', 'rotaris_run_status', 'rotaris_stop_run', 'rotaris_control_run', 'rotaris_project_chat_post', 'rotaris_project_chat_read']);
     expect(isInboundToolName('rotaris_project_chat_post')).toBe(true);
     expect(isInboundToolName('rotaris_stop_run')).toBe(true);
     expect(isInboundToolName('rotaris_start_run')).toBe(true);
@@ -155,4 +155,13 @@ describe('PD-MCP-005: the follow-up handle, the stop input and the answer', () =
     expect(InboundListenerAskSchema.safeParse({ kind: 'inbound.stopRun', run: 'S-1' }).success).toBe(false);
     expect(InboundAnswerEnvelopeSchema.safeParse({ ask: 1, answer: { kind: 'inbound.runStopping', run: handle, sessionId: 'S-1' } }).success).toBe(true);
   });
+});
+
+it('PD-MCP-007: the listener wire preserves controls and rejects malformed asks', () => {
+  const run = `inr_${'a'.repeat(32)}`;
+  const ask = { kind: 'inbound.controlRun', run, action: 'steer', text: 'focus' };
+  expect(InboundListenerAskSchema.parse(ask)).toEqual(ask);
+  expect(InboundListenerAskSchema.safeParse({ ...ask, action: 'continue' }).success).toBe(false);
+  const envelope = { ask: 1, answer: { kind: 'inbound.runControlled', run, action: 'steer', sessionId: 'S' } };
+  expect(InboundAnswerEnvelopeSchema.parse(envelope)).toEqual(envelope);
 });

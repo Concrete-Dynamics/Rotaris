@@ -110,6 +110,22 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
         before: id('100644', '9660dee2b288c4cc39d00e4a7d77b90a49fba482'), after: DELETED },
     }),
   },
+  {
+    id: 'PD-MCP-007',
+    note: 'inbound MCP run controls, status and pause dialog cleanup (PD-MCP-007)',
+    seams: Object.freeze({
+      'apps/desktop/src/main/index.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', 'e5baa1a8c80be64ac8e818362e2030e7b1492209'), after: id('100644', 'b3a062b04104f4253a39be6a2e3deb558727d07a') },
+      'packages/contracts/src/inbound.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', '4c1ec33a8208d2eb6992e2076ff953e6cc69f83b'), after: id('100644', 'd49d1ac8adca623097303468be246bee87bed548') },
+      'packages/contracts/src/inbound.test.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', '192d79a0829c36a2094db5717119685f55e1131b'), after: id('100644', '0c77f53bd63fe92325f2a6141c8540ba1d37b3a1') },
+      'packages/contracts/src/inbound-protocol.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', 'db4be99795a520655748a464457055e33d46ea43'), after: id('100644', 'b198f35751a9fcea9e5185cbe646c3126eddf5d8') },
+      'packages/contracts/src/inbound-ledger.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', '537fe8a99a6c1b594eea644a90694653330648ea'), after: id('100644', '86db59f9d88f62dff78f3dc8f3e4e45a5f62dc82') },
+    }),
+  },
 ]));
 
 /** The seams the recorded changes name: the only paths this guard reads. */

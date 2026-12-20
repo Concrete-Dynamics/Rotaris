@@ -2,6 +2,7 @@ import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import {
   GOAL_MAX,
+  InboundActionSchema, InboundControlRunInputSchema, InboundRunStatusSchema,
   INBOUND_TOOL_NAMES,
   InboundProjectChatPostInputSchema,
   InboundProjectChatReadInputSchema,
@@ -18,7 +19,7 @@ import { checkInboundRequest, type InboundToken } from './guards.js';
 
 /** REQ-MCP-123: the tools' output shapes, as `tools/call` reports them under `structuredContent`. */
 const StartRunOutputSchema = z.object({ run: z.string(), sessionId: z.string() });
-const RunStatusOutputSchema = z.object({ run: z.string(), sessionId: z.string(), state: z.string(), stopReason: z.string().nullable(), awaitingInput: z.boolean().optional(), result: z.string().optional() });
+const ControlOutputSchema = z.object({ run: z.string(), sessionId: z.string(), action: InboundActionSchema });
 /** PD-MCP-005 clause 2: what `rotaris_stop_run` reports — the stop was delivered; the end is read by `rotaris_run_status`. */
 const StopRunOutputSchema = z.object({ run: z.string(), sessionId: z.string(), stopping: z.literal(true) });
 /**
@@ -40,7 +41,7 @@ const ProjectChatOutputSchema = z.object({ entries: z.array(z.object({
  * 1. **`Host` and `Origin` against loopback** (REQ-MCP-122) — refused with 403 BEFORE the request is served; a missing
  *    `Origin` from a native client is allowed, a foreign one refused, and a non-loopback `Host` refused.
  * 2. **The bearer token** (REQ-MCP-121) — missing, malformed or wrong, refused with 401 and never reaching the run host.
- * 3. **The MCP exchange** over the SDK's streamable-HTTP handler, whose `tools/list` advertises exactly the five tools of
+ * 3. **The MCP exchange** over the SDK's streamable-HTTP handler, whose `tools/list` advertises exactly the six tools of
  *    `INBOUND_TOOL_NAMES` and whose `tools/call` reduces a call to the one ask main answers.
  *
  * The registry is held to `INBOUND_TOOL_NAMES` (REQ-MCP-123 as PD-ORCH-024 clause 7 extends it), so another tool is an
@@ -87,6 +88,14 @@ export async function callInboundTool(ask: InboundAskHandler, name: string, args
     const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt, ...(parsed.data.goal === undefined ? {} : { goal: parsed.data.goal }), ...(parsed.data.run === undefined ? {} : { run: parsed.data.run }) });
     if (answer.kind !== 'inbound.runStarted') return { isError: true, text: answer.kind === 'refused' ? refusedText(answer) : 'The run could not be started.' };
     return { isError: false, text: JSON.stringify({ run: answer.run, sessionId: answer.sessionId }), structured: { run: answer.run, sessionId: answer.sessionId } };
+  }
+  if (name === 'rotaris_control_run') {
+    const parsed = InboundControlRunInputSchema.safeParse(args);
+    if (!parsed.success) return { isError: true, text: 'Supply a run handle and action (pause, steer, continue or double). Only steer requires and accepts nonblank text.' };
+    const answer = await ask({ kind: 'inbound.controlRun', ...parsed.data });
+    if (answer.kind !== 'inbound.runControlled') return { isError: true, text: answer.kind === 'refused' ? refusedText(answer) : 'Control was not confirmed. Read run status.' };
+    const structured = { run: answer.run, sessionId: answer.sessionId, action: answer.action };
+    return { isError: false, text: JSON.stringify(structured), structured };
   }
   if (name === 'rotaris_stop_run') {
     // PD-MCP-005 clause 2: the handle is held to the surface's own shape here, as the status tool holds it.
@@ -163,7 +172,7 @@ export function statusText(status: InboundRunStatus): string {
       : 'it stopped (no reason was published)';
   // REQ-MCP-125: the one thing a caller may observe about a run waiting on a decision — it may never answer one.
   const waiting = status.awaitingInput === true ? '; waiting for a person at the desktop' : '';
-  return JSON.stringify({ run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false, summary: `${status.state}; ${reason}${waiting}`, ...(status.result === undefined ? {} : { result: status.result }) });
+  return JSON.stringify({ ...statusStructured(status), summary: `${status.state}; ${reason}${waiting}` });
 }
 
 /**
@@ -178,8 +187,8 @@ function hasStoppedState(state: InboundRunStatus['state']): boolean {
   return state === 'completed' || state === 'failed' || state === 'stopped';
 }
 
-function statusStructured(status: InboundRunStatus): unknown {
-  return { run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false, ...(status.result === undefined ? {} : { result: status.result }) };
+function statusStructured(status: InboundRunStatus): InboundRunStatus {
+  return { ...(status.actions ? { actions: status.actions } : {}), ...(status.pauseReason ? { pauseReason: status.pauseReason } : {}), run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false, ...(status.result === undefined ? {} : { result: status.result }) };
 }
 
 /**
@@ -189,7 +198,7 @@ function statusStructured(status: InboundRunStatus): unknown {
 export function createInboundSurface(deps: InboundSurfaceDeps): { readonly fetch: (request: Request) => Promise<Response>; readonly close: () => Promise<void> } {
   const handler = createMcpHandler(() => {
     const server = new McpServer(INBOUND_SERVER_INFO);
-    // REQ-MCP-123/124: the run's three tools (PD-MCP-005 adds the stop), all strict, none with an authority field.
+    // REQ-MCP-123/124: the run's four tools (PD-MCP-005 adds the stop), all strict, none with an authority field.
     server.registerTool(
       'rotaris_start_run',
       {
@@ -204,11 +213,22 @@ export function createInboundSurface(deps: InboundSurfaceDeps): { readonly fetch
       'rotaris_run_status',
       {
         title: 'Read a run’s status',
-        description: 'Read the state and the stop reason of a run this surface started, in the product’s own status vocabulary. Once the run has ended, `result` carries the answer its agent closed with, where it gave one. Only a handle `rotaris_start_run` returned is answered; another session’s id is not.',
+        description: 'Read the state and the stop reason of a run this surface started, in the product’s own status vocabulary. Use actions with rotaris_control_run. A plan_decision or awaitingInput needs a person at the desktop. Once the run has ended, `result` carries the answer its agent closed with, where it gave one. Only a handle `rotaris_start_run` returned is answered; another session’s id is not.',
         inputSchema: InboundRunStatusInputSchema,
-        outputSchema: RunStatusOutputSchema,
+        outputSchema: InboundRunStatusSchema,
       },
       async (args) => toolResult(await callInboundTool(deps.ask, 'rotaris_run_status', args)),
+    );
+    // PD-MCP-007
+    server.registerTool(
+      'rotaris_control_run',
+      {
+        title: 'Control an active run',
+        description: 'Use the same run handle and an action listed by rotaris_run_status. Pause with pause, or steer the running root agent with steer and text. At a pause use continue to resume unfinished work. At a message limit continue keeps the limit, double raises it twofold and resumes. Check status again after acceptance. Decisions and approvals stay at the desktop.',
+        inputSchema: InboundControlRunInputSchema,
+        outputSchema: ControlOutputSchema,
+      },
+      async (args) => toolResult(await callInboundTool(deps.ask, 'rotaris_control_run', args)),
     );
     // PD-MCP-005 clause 2: the third tool. It stops the caller's own run and answers nothing else.
     server.registerTool(

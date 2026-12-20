@@ -4,7 +4,7 @@ import type { InboundToolName } from './inbound.js';
 /**
  * THE INBOUND LEDGER — every way the desktop reaches the product, and what the inbound surface does about it (R-135).
  *
- * The inbound surface is closed on purpose (REQ-MCP-123/124/130): it serves five tools (three of the run, two of the
+ * The inbound surface is closed on purpose (REQ-MCP-123/124/130): it serves six tools (four of the run, two of the
  * project chat), and a start carries a prompt and, for a follow-up, the caller's own handle. A closed surface drifts
  * silently: a feature lands on the desktop, nobody asks whether an external agent should reach it, and the surface
  * falls behind with no record that the question was ever put. This module is that record.
@@ -96,10 +96,10 @@ export const INBOUND_SESSION_LEDGER = {
   'session.list': withheld('REQ-MCP-123', 'a caller reads the run it started by its handle; the desktop’s other sessions are not its to see'),
   /** PD-MCP-005 clause 1: a follow-up into the caller's own ended run, named by `rotaris_start_run`'s `run`. */
   'session.prompt': { disposition: 'served', via: 'rotaris_start_run' },
-  /** PD-MCP-005 clause 2: the `cancel` operation alone, on the caller's own run. Every other control stays the desktop's (REQ-MCP-124/125). */
+  /** PD-MCP-005 clause 2: stop, plus pause and root steering via rotaris_control_run (PD-MCP-007). */
   'session.control': { disposition: 'served', via: 'rotaris_stop_run' },
   'session.retry': withheld('REQ-MCP-123', 'retrying a failed run is a start the surface does not serve; a caller starts a new one'),
-  'session.continue': withheld('REQ-MCP-125', A_PERSON_ANSWERS),
+  'session.continue': { disposition: 'served', via: 'rotaris_control_run' },
   'session.planDecision': withheld('REQ-MCP-125', A_PERSON_ANSWERS),
   'session.planEdit': withheld('REQ-MCP-125', A_PERSON_ANSWERS),
   'session.planRearm': withheld('REQ-MCP-125', A_PERSON_ANSWERS),

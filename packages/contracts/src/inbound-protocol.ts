@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { FREE_TEXT_MAX, NAME_MAX } from './limits.js';
 import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
-import { InboundRunHandleSchema, InboundRunStatusSchema } from './inbound.js';
+import { InboundActionSchema, InboundControlRunInputSchema, InboundRunHandleSchema, InboundRunStatusSchema } from './inbound.js';
 import { PROJECT_CHAT_ASK_MAX, ProjectChatStateSchema } from './project-chat.js';
 
 /**
@@ -54,10 +54,11 @@ export const InboundListenerAskSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('inbound.chatRead') }),
   /** PD-MCP-005 clause 2: a `rotaris_stop_run` call, reduced to the handle it carried. */
   z.object({ kind: z.literal('inbound.stopRun'), run: InboundRunHandleSchema }),
+  InboundControlRunInputSchema.safeExtend({ kind: z.literal('inbound.controlRun') }),
 ]);
 export type InboundListenerAsk = z.infer<typeof InboundListenerAskSchema>;
-/** The three asks about a run (REQ-MCP-123, PD-MCP-005), which the run coordinator answers; the project chat's two are the chat's. */
-export type InboundRunAsk = Extract<InboundListenerAsk, { kind: 'inbound.startRun' | 'inbound.runStatus' | 'inbound.stopRun' }>;
+/** The four asks about a run (REQ-MCP-123, PD-MCP-005), which the run coordinator answers; the project chat's two are the chat's. */
+export type InboundRunAsk = Extract<InboundListenerAsk, { kind: 'inbound.startRun' | 'inbound.runStatus' | 'inbound.stopRun' | 'inbound.controlRun' }>;
 
 /** What an `enable` answers: the port the OS chose (REQ-MCP-119), never a fixed one. */
 export const InboundListenerStateSchema = z.object({
@@ -107,8 +108,15 @@ export const InboundStopRunAnswerSchema = z.discriminatedUnion('kind', [
 ]);
 export type InboundStopRunAnswer = z.infer<typeof InboundStopRunAnswerSchema>;
 
+// PD-MCP-007. Acceptance is distinct from a later status transition.
+export const InboundControlRunAnswerSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('inbound.runControlled'), run: InboundRunHandleSchema, sessionId: z.string().max(NAME_MAX), action: InboundActionSchema }),
+  z.object({ kind: z.literal('refused'), code: z.string(), headline: z.string(), detail: z.string().optional() }),
+]);
+export type InboundControlRunAnswer = z.infer<typeof InboundControlRunAnswerSchema>;
+
 /** What the run coordinator answers an `InboundRunAsk`. */
-export type InboundRunAnswer = InboundStartRunAnswer | InboundRunStatusAnswer | InboundStopRunAnswer;
+export type InboundRunAnswer = InboundStartRunAnswer | InboundRunStatusAnswer | InboundStopRunAnswer | InboundControlRunAnswer;
 /** Every answer main gives the listener, whichever ask it answers. */
 export type InboundAnswer = InboundRunAnswer | InboundProjectChatAnswer;
 
@@ -135,5 +143,5 @@ export const InboundListenerReplyEnvelopeSchema = z.object({ id: z.number().int(
 export type InboundListenerReplyEnvelope = z.infer<typeof InboundListenerReplyEnvelopeSchema>;
 export const InboundAskEnvelopeSchema = z.object({ ask: z.number().int().nonnegative(), request: InboundListenerAskSchema });
 export type InboundAskEnvelope = z.infer<typeof InboundAskEnvelopeSchema>;
-export const InboundAnswerEnvelopeSchema = z.object({ ask: z.number().int().nonnegative(), answer: z.union([InboundStartRunAnswerSchema, InboundRunStatusAnswerSchema, InboundStopRunAnswerSchema, InboundProjectChatAnswerSchema]) });
+export const InboundAnswerEnvelopeSchema = z.object({ ask: z.number().int().nonnegative(), answer: z.union([InboundStartRunAnswerSchema, InboundRunStatusAnswerSchema, InboundStopRunAnswerSchema, InboundControlRunAnswerSchema, InboundProjectChatAnswerSchema]) });
 export type InboundAnswerEnvelope = z.infer<typeof InboundAnswerEnvelopeSchema>;

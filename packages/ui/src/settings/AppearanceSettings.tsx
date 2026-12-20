@@ -169,7 +169,7 @@ export function AppearanceSettings({ themes, activeTheme, onTheme, reducedMotion
       on={worktreeCleanupPrompt}
       onChange={(v) => { void onWorktreeCleanupPrompt(v).then((r) => settle(r)); }}
     />,
-    <div key="reset-panel-sizes" className="settings__action" data-testid="reset-panel-sizes">
+    <div key="reset-panel-sizes" className="settings__action" id="reset-panel-sizes" data-testid="reset-panel-sizes">
       <DesignButton type="button" className="btn btn-secondary" data-testid="reset-panel-sizes-button" onClick={() => { void reset(); }}>Reset panel sizes</DesignButton>
       <Hint about="Reset panel sizes">Every resizable pane in every view returns to its declared default size, including the views not on screen. It takes effect at once and asks for no confirmation.</Hint>
     </div>,

@@ -6,6 +6,10 @@
 
 The brief covers what R-097 changes: how a category arranges its rows. The categories, their order, their controls and every string stay as built.
 
+## Audit 2026-12-20
+
+[Find, navigation and the save bar](settings/04-find-and-save.md) — priorities and reproduction.
+
 ## 1. Authority
 
 - `REQ-CONFIG-268`, `REQ-CONFIG-269`: the thirteen categories, their order and identifiers. Fixed.

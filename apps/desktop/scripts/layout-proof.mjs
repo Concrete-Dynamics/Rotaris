@@ -375,6 +375,79 @@ try {
   })()`));
   check('Money slider: the panel and rail stay put across previews and choices (PD-ORCH-021)',
     money.length === 11 && money.every(box => box.every((n, i) => Math.abs(n - money[0][i]) < 1)), JSON.stringify(money));
+
+  // PD-CONFIG-012 §6, REQ-CONFIG-270: a static capture at the top cannot detect either scroll regression.
+  await d.chord('Escape');
+  await d.resize(1000, 680);
+  await d.click('.nav-item', { text: 'Settings', settle: true });
+  await d.click('.settings__find-input');
+  await d.type('Keep going', { enter: true });
+  await d.waitFor('.settings__match #keep-going-label');
+  const found = JSON.parse(await d.eval(`JSON.stringify((() => {
+    const pane = document.querySelector('.settings__content');
+    const row = document.querySelector('#keep-going-label').closest('.settings__action');
+    const box = row.getBoundingClientRect();
+    return { top: pane.scrollTop, focused: document.activeElement === row,
+      visible: box.top >= pane.getBoundingClientRect().top && box.bottom <= pane.getBoundingClientRect().bottom + 1 };
+  })())`));
+  check('Find reveals a setting below the fold without activating it (PD-CONFIG-012)',
+    found.top > 0 && found.focused && found.visible, JSON.stringify(found));
+  await d.click('.settings__match button.toggle');
+  await d.waitFor('.save-bar__status.is-dirty');
+  const bar = JSON.parse(await d.eval(`JSON.stringify((() => {
+    const pane = document.querySelector('.settings__content');
+    pane.scrollTop = pane.scrollHeight;
+    const hit = [...document.querySelectorAll('.save-bar button')].map(button => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    });
+    return { top: pane.scrollTop, hit };
+  })())`));
+  check('Save and Discard remain reachable at the end of Delegation (REQ-CONFIG-270)',
+    bar.top > 0 && bar.hit.length === 2 && bar.hit.every(Boolean), JSON.stringify(bar));
+  await d.click('button[data-settings-page="models"]');
+  await d.waitFor('.settings__body[data-settings-page="models"]');
+  const scroll = await d.eval(`document.querySelector('.settings__content').scrollTop`);
+  check('Models starts at its own top, with the shared edit still pending (REQ-CONFIG-270)',
+    Number(scroll) === 0, `offset: ${scroll}`);
+  await d.click('.save-bar .btn-secondary', { text: 'Discard' });
+
+  // RQ-20261220-J1AGHZ: exercise the page-local navigation and lookup at the minimum window.
+  await d.click('.settings__model-jump button', { text: 'Jump to model slots' });
+  const jump = JSON.parse(await d.eval(`JSON.stringify((() => {
+    const heading = document.querySelector('#model-slots-heading');
+    const pane = document.querySelector('.settings__content');
+    const box = heading.getBoundingClientRect();
+    const bounds = pane.getBoundingClientRect();
+    return { focused: document.activeElement === heading, top: pane.scrollTop,
+      visible: box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1 };
+  })())`));
+  check('Model slots jump moves focus and reveals the heading (PD-CONFIG-011)',
+    jump.focused && jump.top > 0 && jump.visible, JSON.stringify(jump));
+
+  await d.click('button[data-settings-page="personas"]');
+  await d.waitFor('#persona-roles tbody th');
+  const personas = async () => JSON.parse(await d.eval(`JSON.stringify((() => {
+    const input = document.querySelector('#persona-filter');
+    return { rows: [...document.querySelectorAll('#persona-roles tbody th')].map(th => th.textContent),
+      status: document.querySelector('.settings__persona-results[role="status"]')?.textContent,
+      value: input.value, focused: document.activeElement === input };
+  })())`));
+  const before = await personas();
+  await d.click('#persona-filter');
+  await d.type('CODING');
+  const matched = await personas();
+  check('Persona name filter matches a case-insensitive substring (PD-CONFIG-012)',
+    before.rows.length > 1 && matched.rows.length === 1 && matched.rows[0] === 'coding-agent', JSON.stringify(matched));
+  await d.type('-no-such-persona');
+  const empty = await personas();
+  check('Persona name filter announces a no-match result (PD-CONFIG-012)',
+    empty.rows.length === 0 && empty.status === 'No matching personas.', JSON.stringify(empty));
+  await d.click('button[aria-label="Clear persona filter"]');
+  const afterClear = await personas();
+  check('Clearing the persona filter restores the list and input focus (PD-CONFIG-012)',
+    afterClear.value === '' && afterClear.focused && afterClear.status === '' && JSON.stringify(afterClear.rows) === JSON.stringify(before.rows),
+    JSON.stringify(afterClear));
 } finally {
   await d.quit().catch(() => undefined);
   d.close();

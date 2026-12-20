@@ -63,13 +63,13 @@ describe('engine/run — the tool loop inside an iteration (REQ-TOOLS-180, REQ-O
 
   const config = (over: Partial<RunConfig> = {}): RunConfig => ({ ...RUN_CONFIG_DEFAULTS, model: MODEL, credentialFor: () => async () => 'k', ...over });
 
-  function sessionsWith(calls: ScriptedCall[], port: ToolPort | null, extra: { attended?: boolean; runtime?: { permissionMode: string; pauseToolDeadlineMs?: number }; terminals?: SessionsDeps['terminals']; hooks?: HookPort; wrap?: (c: ModelClient) => ModelClient } = {}) {
+  function sessionsWith(calls: ScriptedCall[], port: ToolPort | null, extra: { vision?: boolean; attended?: boolean; runtime?: { permissionMode: string; pauseToolDeadlineMs?: number }; terminals?: SessionsDeps['terminals']; hooks?: HookPort; wrap?: (c: ModelClient) => ModelClient } = {}) {
     const client = new ScriptedModelClient(calls);
     let n = 0;
     const logLines: string[] = [];
     const sessions = new Sessions({
       clocks: clock, publisher: NONE, pid: 77, host: HOST, retentionCap: 20_000, warn: (m) => warnings.push(m), mintSessionId: () => `S${++n}`,
-      model: { backend: new DefaultAgentBackend(extra.wrap ? extra.wrap(client) : client), config: config() }, sessionFilesDir: (_d, sid) => join(dir, 'sessions', sid),
+      model: { backend: new DefaultAgentBackend(extra.wrap ? extra.wrap(client) : client), config: config({ model: { ...MODEL, acceptsImageInput: extra.vision === true } }) }, sessionFilesDir: (_d, sid) => join(dir, 'sessions', sid),
       ...(port ? { tools: () => port } : {}), attended: () => extra.attended ?? true,
       runtime: { permissionMode: extra.runtime?.permissionMode ?? 'ask', allowUnsandboxedAutonomous: false, sandbox: { requested: false, available: false, backend: '' }, sessionLogLevel: 'WARNING', ...(extra.runtime?.pauseToolDeadlineMs === undefined ? {} : { pauseToolDeadlineMs: extra.runtime.pauseToolDeadlineMs }) },
       sessionLogAppender: () => (line) => { logLines.push(line); },
@@ -80,6 +80,36 @@ describe('engine/run — the tool loop inside an iteration (REQ-TOOLS-180, REQ-O
   }
   const events = (sid: SessionId) => dal.eventsFrom(sid, 1, 10_000).map((e) => e.kind);
   const rows = (sid: SessionId) => dal.residentRows(sid).map((r) => ({ kind: r.kind, body: r.body, status: r.tool_status }));
+
+  it.each([true, false])('PD-TOOLS-023: read_file delivers pixels only on the next step with declared vision (%s)', async (vision) => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const { port } = fakePort();
+    const { sessions, client, logLines } = sessionsWith([
+      toolCalls([{ callId: 'render', name: 'read_file', args: { path: 'render.png', limit: 1 } }]),
+      toolCalls([{ callId: 'list', name: 'glob', args: {} }]),
+      answer('Done.'),
+    ], {
+      ...port,
+      dispatch: async (call, signal) => {
+        if (call.name !== 'read_file') return port.dispatch(call, signal);
+        const result = call.readImage!('render.png', png)!;
+        return { ...result, status: result.isError ? 'failed' : 'ok', durationMs: 1, label: call.name, args: {} };
+      },
+    }, { vision });
+    const sid = (sessions.start(dal, dir, 'Inspect the render') as { value: SessionId }).value;
+    expect((await sessions.running(sid)!).status).toBe('completed');
+    const messages = client.requests[1]!.messages;
+    if (vision) {
+      expect(messages.at(-2)?.role).toBe('tool');
+      expect(messages.at(-1)).toMatchObject({ role: 'user', content: [
+        { kind: 'text', text: 'read_file image 1' },
+        { kind: 'image', mediaType: 'image/png', base64: png.toString('base64') },
+      ] });
+    } else {
+      expect(messages.at(-1)).toMatchObject({ role: 'tool', content: [{ isError: true, result: expect.stringContaining('image input support') }] });
+    }
+    expect(JSON.stringify([client.requests[2], dal.residentRows(sid), logLines])).not.toContain(png.toString('base64'));
+  });
 
   it('the model calls two tools then answers: tool rows running → ok, a diff row beneath the write, results fed back, one iteration', async () => {
     const { port, calls } = fakePort();

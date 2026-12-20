@@ -9,7 +9,7 @@ import { planGateRefusal, withheldUnderPlanGate } from './planning-grants.js';
 import { checkFence } from './tools/fence.js';
 import { fencedByWriteScope, writeScopeRefusal, type WriteClaimHolder } from './write-scope.js';
 import { isWorkItem, type TodoListGate } from './todo-list-gate.js';
-import { INTERRUPTED_FAILURE_KIND, type Observation, type ToolExecutor } from './tools/types.js';
+import { INTERRUPTED_FAILURE_KIND, type Observation, type ToolContext, type ToolExecutor } from './tools/types.js';
 
 /**
  * ADR-0017 / REQ-TOOLS-011: the ONE gate. Every dispatch — built-in, plugin, MCP — comes through
@@ -23,6 +23,7 @@ import { INTERRUPTED_FAILURE_KIND, type Observation, type ToolExecutor } from '.
  * The gate knows nothing of the store: `GateSink` is the seam the engine fills with the session writer.
  */
 export interface ToolCall {
+  readonly readImage?: ToolContext['readImage'];
   readonly callId: string;
   readonly name: string;
   /** As the model produced it — a string of JSON, or an already-parsed object. */
@@ -475,7 +476,7 @@ export class Gate {
     let obs: Observation;
     try {
       obs = await executor.execute(parsed.data, {
-        workspaceRoot: deps.workspaceRoot, sessionId: deps.sessionId, agentName: call.agentName, persona: call.persona,
+        readImage: call.readImage, workspaceRoot: deps.workspaceRoot, sessionId: deps.sessionId, agentName: call.agentName, persona: call.persona,
         monotonic: deps.monotonic, wall: deps.wall, signal, warn: (m) => deps.sink.warn(m),
       });
     } catch (cause) {

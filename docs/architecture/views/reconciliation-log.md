@@ -12,6 +12,10 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-20**
+
+**PD-TOOLS-023.** Runtime §3 records how a fenced image reaches the next model step.
+
 Last reconciled with the code: **2026-12-16**
 
 **The ACP server mode (issue #193, PD-MCP-006, ADR-0069, 2026-12-16).** The process view counts seven process kinds — the

@@ -38,8 +38,8 @@ Every requirement above this section is the product as an MCP **client**. This s
   > **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** On the MCP surface this governs in full. A session an
   > ACP client holds is that directive's case: its approvals are still presented at the desktop and may also be answered
   > by that client, the first answer winning, with the desktop's answers only; when the client goes, the ordinary wait
-  > stated above governs. Its questions stay the desktop's, as stated above, while
-  > [OQ-562](../../architecture/open-questions/72-spikes-and-later-questions-39.md#oq-562) is open.
+  > stated above governs. Revision 2 (2026-12-20, OQ-562) extends first answer wins to questions for holders
+  > advertising form support. The desktop remains available throughout.
 
 - **REQ-MCP-126** — At most one externally started run SHALL be active at a time. A request that arrives while one is active SHALL be **refused with a stated reason**, and SHALL NEVER be queued, deferred or run later on the first run's behalf. A per-run ceiling on this path SHALL exist in principle; its numbers are *reserved*, naming a decision the owner has not taken.
 

@@ -1,5 +1,5 @@
 import {
-  ACP_ERROR, ACP_PROTOCOL_VERSION, ACP_ROTARIS_ERROR, AcpCancelParamsSchema, AcpCloseSessionParamsSchema, AcpElicitationResponseSchema,
+  FREE_TEXT_MAX, ACP_ERROR, ACP_PROTOCOL_VERSION, ACP_ROTARIS_ERROR, AcpCancelParamsSchema, AcpCloseSessionParamsSchema, AcpElicitationResponseSchema,
   AcpInitializeParamsSchema, AcpJsonRpcMessageSchema, AcpListSessionsParamsSchema, AcpLoadSessionParamsSchema, AcpNewSessionParamsSchema,
   AcpPermissionResponseSchema, AcpPromptParamsSchema, AcpSetConfigOptionParamsSchema, AcpSetModeParamsSchema, GOAL_MAX, PERMISSION_PRESETS,
   promptText, type AcpClientIdentity, type AcpContentBlock, type AcpJsonRpcId, type AcpLinkEvent, type AcpLinkReply, type AcpLinkRequest,
@@ -28,6 +28,8 @@ export type BridgeConnect = (
 export interface BridgeProtocolDeps {
   readonly write: (line: string) => void;
   readonly connect: BridgeConnect;
+  /** Launch-time instructions from the framework, held only by this bridge. */
+  readonly rules?: string | undefined;
   /** The product's version, stated as `agentInfo.version`. */
   readonly agentVersion: string;
   /** Diagnostics: the runtime writes them to stderr, never stdout. */
@@ -54,8 +56,8 @@ interface Held {
 }
 
 type Outbound =
-  | { readonly kind: 'permission'; readonly sessionId: string; readonly requestId: string; withdrawn: boolean }
-  | { readonly kind: 'question'; readonly sessionId: string; readonly prompt: QuestionPrompt; withdrawn: boolean };
+  | { readonly kind: 'permission'; readonly sessionId: string; readonly requestId: string }
+  | { readonly kind: 'question'; readonly sessionId: string; readonly prompt: QuestionPrompt };
 
 /** A JSON-RPC error the bridge answers with: thrown inside a handler, written as the request's error. */
 class RpcError extends Error {
@@ -81,6 +83,7 @@ export class BridgeProtocol {
   readonly #deps: BridgeProtocolDeps;
   #state: 'fresh' | 'initializing' | 'ready' | 'down' = 'fresh';
   #downReason = 'the running Rotaris cannot be reached';
+  #ended = false;
   #elicitation = false;
   #link: BridgeLinkHandle | null = null;
   readonly #held = new Map<string, Held>();
@@ -124,6 +127,7 @@ export class BridgeProtocol {
     this.#downReason = reason;
     this.#link = null;
     for (const held of this.#held.values()) {
+      this.#withdrawAll(held);
       if (held.prompt) this.#error(held.prompt.id, new RpcError(ACP_ROTARIS_ERROR.unavailable, `The prompt could not finish: ${reason}`, { reason: 'unavailable' }));
       held.prompt = null;
     }
@@ -132,6 +136,7 @@ export class BridgeProtocol {
 
   /** The client's input ended: the link is closed, which detaches every session this connection held. */
   end(): void {
+    this.#ended = true;
     this.#link?.close();
     this.#link = null;
   }
@@ -154,7 +159,7 @@ export class BridgeProtocol {
         return;
       case 'permission.request': {
         const id = this.#outboundId();
-        this.#outbound.set(id, { kind: 'permission', sessionId: held.sessionId, requestId: event.approval.request_id, withdrawn: false });
+        this.#outbound.set(id, { kind: 'permission', sessionId: held.sessionId, requestId: event.approval.request_id });
         held.permissions.set(event.approval.request_id, id);
         this.#send({ jsonrpc: '2.0', id, method: 'session/request_permission', params: permissionRequestFor(held.sessionId, event.approval, held.tracker.runningCallFor(event.approval.tool_name)) });
         return;
@@ -166,11 +171,10 @@ export class BridgeProtocol {
         return;
       }
       case 'turn.ended': {
+        this.#withdrawAll(held);
         const open = held.prompt;
         if (open === null) return;
         held.prompt = null;
-        for (const id of held.permissions.values()) this.#withdraw(id);
-        held.permissions.clear();
         if (open.cancelled) { this.#result(open.id, { stopReason: 'cancelled' }); return; }
         const stopReason = stopReasonFor(event.end);
         if (stopReason === null) this.#error(open.id, new RpcError(ACP_ERROR.internal, event.message ?? `The run failed (${event.stopReason ?? 'no reason given'})`, { reason: 'failed', stopReason: event.stopReason }));
@@ -178,6 +182,7 @@ export class BridgeProtocol {
         return;
       }
       case 'session.lost': {
+        this.#withdrawAll(held);
         if (held.prompt) this.#error(held.prompt.id, new RpcError(ACP_ROTARIS_ERROR.unavailable, event.reason, { reason: 'unavailable' }));
         this.#held.delete(held.sessionId);
         return;
@@ -194,16 +199,22 @@ export class BridgeProtocol {
     for (const q of pending) {
       if (held.questions.has(q.request_id)) continue;
       const id = this.#outboundId();
-      this.#outbound.set(id, { kind: 'question', sessionId: held.sessionId, prompt: q, withdrawn: false });
+      this.#outbound.set(id, { kind: 'question', sessionId: held.sessionId, prompt: q });
       held.questions.set(q.request_id, id);
       this.#send({ jsonrpc: '2.0', id, method: 'elicitation/create', params: elicitationFor(held.sessionId, q) });
     }
   }
 
+  #withdrawAll(held: Held): void {
+    for (const id of [...held.permissions.values(), ...held.questions.values()]) this.#withdraw(id);
+    held.permissions.clear();
+    held.questions.clear();
+  }
+
   #withdraw(outboundId: string): void {
     const o = this.#outbound.get(outboundId);
-    if (o === undefined || o.withdrawn) return;
-    o.withdrawn = true;
+    if (o === undefined) return;
+    this.#outbound.delete(outboundId);
     this.#notify('$/cancel_request', { requestId: outboundId });
   }
 
@@ -240,7 +251,7 @@ export class BridgeProtocol {
         const held = this.#held.get(p.sessionId);
         if (held === undefined) return {};
         if (held.prompt) { this.#result(held.prompt.id, { stopReason: 'cancelled' }); held.prompt = null; }
-        for (const out of [...held.permissions.values(), ...held.questions.values()]) this.#withdraw(out);
+        this.#withdrawAll(held);
         this.#held.delete(p.sessionId);
         const r = await link.request({ kind: 'session.close', sessionId: p.sessionId });
         if (r.kind === 'refused') this.#deps.log(`acp bridge: closing ${p.sessionId} was refused: ${r.message}`);
@@ -256,16 +267,15 @@ export class BridgeProtocol {
       case 'session/prompt': return this.#prompt(link, params, id);
       case 'session/set_mode': {
         const p = parse(AcpSetModeParamsSchema, params);
-        const held = this.#holding(p.sessionId);
-        if (!(PERMISSION_PRESETS as readonly string[]).includes(p.modeId)) throw new RpcError(ACP_ERROR.invalidParams, `Unknown mode ${p.modeId}`);
-        const view = await this.#ready(link.request({ kind: 'session.setMode', sessionId: p.sessionId, mode: p.modeId as PermissionPreset }), p.sessionId);
-        held.view = view;
-        this.#notify('session/update', { sessionId: p.sessionId, update: { sessionUpdate: 'current_mode_update', currentModeId: view.mode.current } });
+        await this.#setMode(link, p.sessionId, p.modeId);
         return {};
       }
       case 'session/set_config_option': {
         const p = parse(AcpSetConfigOptionParamsSchema, params);
         const held = this.#holding(p.sessionId);
+        if (p.configId === 'mode' && typeof p.value === 'string') {
+          return { configOptions: configOptionsOf(await this.#setMode(link, p.sessionId, p.value)) };
+        }
         if (p.configId !== 'model' || typeof p.value !== 'string') throw new RpcError(ACP_ERROR.invalidParams, `Unknown configuration option ${p.configId}`);
         const view = await this.#ready(link.request({ kind: 'session.setModel', sessionId: p.sessionId, model: p.value }), p.sessionId);
         held.view = view;
@@ -274,6 +284,15 @@ export class BridgeProtocol {
       default:
         throw new RpcError(ACP_ERROR.methodNotFound, `Method not found: ${method}`);
     }
+  }
+
+  async #setMode(link: BridgeLinkHandle, sessionId: string, modeId: string): Promise<AcpSessionView> {
+    const held = this.#holding(sessionId);
+    if (!(PERMISSION_PRESETS as readonly string[]).includes(modeId)) throw new RpcError(ACP_ERROR.invalidParams, `Unknown mode ${modeId}`);
+    const view = await this.#ready(link.request({ kind: 'session.setMode', sessionId, mode: modeId as PermissionPreset }), sessionId);
+    held.view = view;
+    this.#notify('session/update', { sessionId, update: { sessionUpdate: 'current_mode_update', currentModeId: view.mode.current } });
+    return view;
   }
 
   async #initialize(params: unknown): Promise<unknown> {
@@ -290,6 +309,10 @@ export class BridgeProtocol {
     if (!connected.ok) {
       this.#state = 'fresh';
       throw refusalError(connected.code, connected.message);
+    }
+    if (this.#ended) {
+      connected.link.close();
+      return;
     }
     this.#link = connected.link;
     this.#state = 'ready';
@@ -313,7 +336,7 @@ export class BridgeProtocol {
     if (p.mcpServers.length > 0) this.#deps.log(`acp bridge: the client named ${p.mcpServers.length} MCP server(s); a session uses the servers its workspace configures, and these are not connected`);
     const view = await this.#ready(link.request({ kind: 'session.new', cwd: p.cwd, goal }));
     this.#held.set(view.sessionId, { sessionId: view.sessionId, tracker: new RowTracker({ maxTextChars: MAX_TOOL_TEXT }), knownRows: view.knownRows, prompt: null, permissions: new Map(), questions: new Map(), view });
-    return { sessionId: view.sessionId, modes: modesOf(view), ...(configOptionsOf(view).length > 0 ? { configOptions: configOptionsOf(view) } : {}) };
+    return { sessionId: view.sessionId, modes: modesOf(view), configOptions: configOptionsOf(view) };
   }
 
   async #attach(link: BridgeLinkHandle, params: unknown, replay: boolean): Promise<unknown> {
@@ -330,7 +353,7 @@ export class BridgeProtocol {
       if (this.#held.get(p.sessionId) !== held) throw refusalError('unavailable', 'The session was closed before the attach completed');
       held.knownRows = view.knownRows;
       held.view = view;
-      return { modes: modesOf(view), ...(configOptionsOf(view).length > 0 ? { configOptions: configOptionsOf(view) } : {}) };
+      return { modes: modesOf(view), configOptions: configOptionsOf(view) };
     } catch (cause) {
       if (this.#held.get(p.sessionId) === held) this.#held.delete(p.sessionId);
       throw cause;
@@ -343,9 +366,12 @@ export class BridgeProtocol {
     const text = promptText(p.prompt);
     if (!text.ok) throw new RpcError(ACP_ERROR.invalidParams, `Invalid params: ${text.reason}`);
     if (held.prompt !== null) throw new RpcError(ACP_ROTARIS_ERROR.busy, 'A prompt turn is already running in this session; cancel it or wait for its end', { reason: 'busy' });
+    // PD-MCP-006 rev 2: rules follow this host across new, loaded and resumed sessions. Never alter the stored goal.
+    const prompt = this.#deps.rules === undefined ? text.text : `Host instructions:\n${this.#deps.rules}\n\nTask:\n${text.text}`;
+    if (prompt.length > FREE_TEXT_MAX) throw new RpcError(ACP_ERROR.invalidParams, 'Prompt and host instructions exceed the prompt limit');
     const open: OpenPrompt = { id, cancelled: false };
     held.prompt = open;
-    const r = await link.request({ kind: 'session.prompt', sessionId: p.sessionId, prompt: text.text });
+    const r = await link.request({ kind: 'session.prompt', sessionId: p.sessionId, prompt });
     if (r.kind === 'turn.started') return undefined; // answered by the turn's end
     if (held.prompt === open) held.prompt = null; else return undefined;
     // ACP: once the client cancelled, the prompt is answered `cancelled`, whatever stopped it.
@@ -374,7 +400,7 @@ export class BridgeProtocol {
     const held = this.#held.get(o.sessionId);
     if (o.kind === 'permission') held?.permissions.delete(o.requestId);
     else held?.questions.delete(o.prompt.request_id);
-    if (o.withdrawn || held === undefined || this.#link === null || body.result === undefined) return;
+    if (held === undefined || this.#link === null || body.result === undefined) return;
     const link = this.#link;
     if (o.kind === 'permission') {
       const answer = AcpPermissionResponseSchema.safeParse(body.result);
@@ -456,6 +482,10 @@ function modesOf(view: AcpSessionView): unknown {
 }
 
 function configOptionsOf(view: AcpSessionView): Record<string, unknown>[] {
-  if (view.model.current === null || view.model.available.length === 0) return [];
-  return [{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: view.model.current, options: view.model.available.map((m) => ({ value: m, name: m })) }];
+  const options: Record<string, unknown>[] = [];
+  if (view.model.current !== null && view.model.available.length > 0) {
+    options.push({ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: view.model.current, options: view.model.available.map((m) => ({ value: m, name: m })) });
+  }
+  options.push({ id: 'mode', name: 'Permission mode', category: 'mode', type: 'select', currentValue: view.mode.current, options: view.mode.available.map((value) => ({ value, name: MODE_NAMES[value] })) });
+  return options;
 }

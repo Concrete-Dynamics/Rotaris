@@ -21,6 +21,7 @@ Part 1 of 10 of [domain 11](../11-startup-distribution-updates.md), which indexe
 > **Narrowed by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006), 2026-12-16.** The entry-point closure admits one more mode of
 > the same executable, `rotaris --acp`, which bridges an ACP client to the running instance and is neither an instance
 > nor a second executable; no console, headless or other secondary executable is published or installed for it.
+> Revision 2 (2026-12-20) also permits a source build to run the bridge under Node without a display.
 
 **REQ-STARTUP-003** — *Withdrawn.* Its only surface was a command-line invocation of the application as a module of its language runtime, which this product does not offer; the single desktop entry point is REQ-STARTUP-002.
 

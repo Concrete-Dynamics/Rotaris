@@ -15,6 +15,7 @@ export interface BridgeRuntimeDeps {
   readonly stderr: NodeJS.WritableStream;
   readonly dataDir: string;
   readonly timers: Timers;
+  readonly rules?: string | undefined;
   readonly agentVersion: string;
 }
 
@@ -31,6 +32,7 @@ export function runAcpBridge(deps: BridgeRuntimeDeps): Promise<number> {
     const protocol: BridgeProtocol = new BridgeProtocol({
       write: (line) => { if (!finished) deps.stdout.write(`${line}\n`); },
       agentVersion: deps.agentVersion,
+      rules: deps.rules,
       log,
       connect: createBridgeConnect({
         dataDir: deps.dataDir,

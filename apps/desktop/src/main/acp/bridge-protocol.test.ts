@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AcpLinkEvent, AcpLinkReply, AcpLinkRequest, AcpSessionView, ApprovalPayload, QuestionPrompt, TranscriptRow } from '@rotaris/contracts';
-import { ACP_ERROR, ACP_ROTARIS_ERROR } from '@rotaris/contracts';
+import { FREE_TEXT_MAX, ACP_ERROR, ACP_ROTARIS_ERROR } from '@rotaris/contracts';
 import { BridgeProtocol, type BridgeConnect } from './bridge-protocol.js';
 import { acpSchemaProblems } from './acp-schema.test-support.js';
 
@@ -11,7 +11,7 @@ const view = (sessionId: string, extra: Partial<AcpSessionView> = {}): AcpSessio
 });
 
 /** A link that answers from a script and records what it was asked. */
-function harness(options: { connect?: BridgeConnect; replies?: (r: AcpLinkRequest) => AcpLinkReply | Promise<AcpLinkReply> } = {}) {
+function harness(options: { rules?: string; connect?: BridgeConnect; replies?: (r: AcpLinkRequest) => AcpLinkReply | Promise<AcpLinkReply> } = {}) {
   const written: Json[] = [];
   const asked: AcpLinkRequest[] = [];
   const hellos: unknown[] = [];
@@ -30,7 +30,7 @@ function harness(options: { connect?: BridgeConnect; replies?: (r: AcpLinkReques
     events = onEvent;
     return { ok: true, maxSessions: 4, link: { request: async (r) => { asked.push(r); return replies(r); }, close: () => undefined } };
   });
-  const p = new BridgeProtocol({ write: (line) => written.push(JSON.parse(line) as Json), connect, agentVersion: '0.1.0rc14', log: () => undefined });
+  const p = new BridgeProtocol({ rules: options.rules, write: (line) => written.push(JSON.parse(line) as Json), connect, agentVersion: '0.1.0rc14', log: () => undefined });
   const send = (m: Json): void => p.onLine(JSON.stringify({ jsonrpc: '2.0', ...m }));
   const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
   const reply = (id: number | string): Json | undefined => written.find((w) => w['id'] === id && ('result' in w || 'error' in w));
@@ -54,6 +54,39 @@ const row = (index: number, kind: string, body: string, extra: Partial<Transcrip
 
 /** PD-MCP-006 / ADR-0069 points 2, 9, 10, 11 and 14: the ACP v1 protocol as the bridge speaks it. */
 describe('BridgeProtocol — initialize and errors', () => {
+  it('closes a connection that completes after EOF (PD-MCP-006 revision 2)', async () => {
+    let closed = false;
+    const h = harness({ connect: async () => ({ ok: true, maxSessions: 4, link: { close: () => { closed = true; }, request: async () => ({ kind: 'ok' }) } }) });
+    h.send({ id: 1, method: 'initialize', params: { protocolVersion: 1 } });
+    h.p.end();
+    await h.settle();
+    expect(closed).toBe(true);
+  });
+
+  it.each(['new', 'load', 'resume'])('prepends host rules on %s and bounds the combined prompt', async (method) => {
+    const h = harness({ rules: 'Run tests.' });
+    await initialized(h);
+    h.send({ id: 1, method: `session/${method}`, params: { sessionId: 's1', cwd: '/w/t1' } });
+    await h.settle();
+    const prompt = (id: number, text: string) => h.send({ id, method: 'session/prompt', params: { sessionId: 's1', prompt: [{ type: 'text', text }] } });
+    prompt(2, 'x'.repeat(FREE_TEXT_MAX));
+    prompt(3, ' ');
+    prompt(4, 'Fix it.');
+    await h.settle();
+    for (const id of [2, 3]) expect(h.reply(id)?.['error']).toMatchObject({ code: ACP_ERROR.invalidParams });
+    expect(h.asked.filter((r) => r.kind === 'session.prompt')).toEqual([{ kind: 'session.prompt', sessionId: 's1', prompt: 'Host instructions:\nRun tests.\n\nTask:\nFix it.' }]);
+  });
+
+  it('routes config mode through the same coordinator as set_mode', async () => {
+    const h = harness();
+    await withSession(h);
+    h.send({ id: 2, method: 'session/set_config_option', params: { sessionId: 's1', configId: 'mode', value: 'restricted' } });
+    await h.settle();
+    expect(h.asked.at(-1)).toEqual({ kind: 'session.setMode', sessionId: 's1', mode: 'restricted' });
+    expect(h.reply(2)?.['result']).toMatchObject({ configOptions: [{ id: 'model' }, { id: 'mode', currentValue: 'restricted' }] });
+    expect(h.updates().at(-1)).toEqual({ sessionUpdate: 'current_mode_update', currentModeId: 'restricted' });
+  });
+
   it('answers version 1 with its capabilities and states who it is', async () => {
     const h = harness();
     await initialized(h);
@@ -143,7 +176,8 @@ describe('BridgeProtocol — sessions', () => {
     const r = h.reply(1)!['result'] as Json;
     expect(r['sessionId']).toBe('s1');
     expect(r['modes']).toEqual({ currentModeId: 'ask', availableModes: [{ id: 'restricted', name: 'Restricted' }, { id: 'ask', name: 'Ask' }] });
-    expect(r['configOptions']).toEqual([{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: 'medium', options: [{ value: 'medium', name: 'medium' }, { value: 'small', name: 'small' }] }]);
+    expect(r['configOptions']).toEqual([{ id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: 'medium', options: [{ value: 'medium', name: 'medium' }, { value: 'small', name: 'small' }] },
+      { id: 'mode', name: 'Permission mode', category: 'mode', type: 'select', currentValue: 'ask', options: [{ value: 'restricted', name: 'Restricted' }, { value: 'ask', name: 'Ask' }] }]);
     expect(acpSchemaProblems('NewSessionResponse', r)).toEqual([]);
   });
 
@@ -370,6 +404,21 @@ describe('BridgeProtocol — approvals and questions', () => {
     await withSession(plain);
     plain.emit({ kind: 'state', sessionId: 's1', executionStatus: 'running', title: null, pendingQuestions: [question] });
     expect(plain.written.filter((w) => w['method'] === 'elicitation/create')).toHaveLength(0);
+  });
+
+  it.each(['turn end', 'link loss'])('withdraws unanswered forms on %s and discards late answers', async (event) => {
+    const h = harness();
+    await initialized(h, { protocolVersion: 1, clientCapabilities: { elicitation: { form: {} } } });
+    h.send({ id: 1, method: 'session/new', params: { cwd: '/w/t1' } });
+    await h.settle();
+    h.emit({ kind: 'state', sessionId: 's1', executionStatus: 'running', title: null, pendingQuestions: [question] });
+    const id = h.written.at(-1)!['id'];
+    if (event === 'link loss') h.p.onLinkClosed('host exited');
+    else h.emit({ kind: 'turn.ended', sessionId: 's1', end: 'completed', stopReason: null, message: null });
+    expect(h.written.at(-1)).toMatchObject({ method: '$/cancel_request', params: { requestId: id } });
+    h.send({ id, result: { action: 'decline' } });
+    await h.settle();
+    expect(h.asked.map((r) => r.kind)).toEqual(['session.new']);
   });
 
   it('withdraws an elicitation answered at the desktop, and turns a decline into the desktop\'s cancel', async () => {

@@ -6,7 +6,7 @@ platforms, flags and neighbours; the script is [`apps/desktop/scripts/acp-proof.
 The ACP server mode ([`PD-MCP-006`](../product/directives/pd-mcp-006.md#pd-mcp-006),
 [ADR-0069](../architecture/adr/0069-the-acp-stdio-bridge-to-the-running-instance.md)) in the **built** application, driven
 by the **official** ACP client (`@agentclientprotocol/sdk`, the version `apps/desktop/package.json` pins) through
-`rotaris --acp` bridges spawned as an agent host spawns them, against the scripted dialect — no provider, no key, no
+`rotaris --acp` and display-free Node bridges spawned as an agent host spawns them, against the scripted dialect — no provider, no key, no
 network. One launch, one repository opened in the desktop and five worktrees of it: issue #193's host that opens one session
 per worktree. Each check lands in `.proof/acp-proof/results.json`:
 
@@ -16,6 +16,7 @@ per worktree. Each check lands in `.proof/acp-proof/results.json`:
   unknown method is `-32601`;
 - `initialize` answers version 1 and the capabilities; a directory no open workspace holds is refused; a session offers the
   workspace's models and only the modes no more permissive than its configured one, and takes a model chosen among them;
+- the Node bridge reads host rules and a later client sees those instructions in the replayed user message;
 - four sessions in four worktrees, and a fifth — from the same connection or a second — refused at once, never queued;
 - a second connection reaches none of the first's sessions: a prompt and a load answer `-32002`, its list is empty;
 - a turn streams agent text and a `write_file` call, asks the client with the desktop's three answers, writes the file in

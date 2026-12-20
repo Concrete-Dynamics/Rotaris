@@ -101,7 +101,7 @@ Three obligations attach to every export this requirement governs.
 > `PD-EVENTS-001`'s: an ACP client the user's own host spawns as `rotaris --acp` may start and drive sessions in
 > workspaces the desktop has open, four at once at most, over an owner-private endpoint, off until the user switches
 > it on. Its runs carry the gates, sandbox and fences every run has; an approval of a session the client holds is still
-> presented at the desktop and may also be answered by that client, first answer winning, and a question stays the
-> desktop's. The exclusion holds everywhere else.
+> presented at the desktop and may also be answered by that client, first answer winning. Revision 2 (2026-12-20) includes
+> form answers from a capable holder and the Node bridge. The exclusion holds everywhere else.
 
 ---

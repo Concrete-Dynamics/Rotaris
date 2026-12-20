@@ -196,7 +196,12 @@ export function optionFromPermissionResponse(response: AcpPermissionResponse): A
   return (APPROVAL_OPTIONS as readonly string[]).includes(id) ? (id as ApprovalOption) : null;
 }
 
-const OTHER = '__other';
+// PD-MCP-006 revision 2: a second step may itself be named e.g. lib__other.
+function otherField(prompt: QuestionPrompt, id: string): string {
+  let key = `${id}__other`;
+  while (prompt.steps.some((step) => step.id === key)) key += '_';
+  return key;
+}
 
 export interface AcpElicitationRequest {
   readonly sessionId: string;
@@ -210,11 +215,11 @@ export interface AcpElicitationRequest {
  * it has options, with a second free-text field beside it when the step also allows free text.
  */
 export function elicitationFor(sessionId: string, prompt: QuestionPrompt): AcpElicitationRequest {
-  const properties: Record<string, Record<string, unknown>> = {};
+  const properties: Record<string, Record<string, unknown>> = Object.create(null) as Record<string, Record<string, unknown>>;
   for (const step of prompt.steps) {
     if (step.options.length > 0) {
       properties[step.id] = { type: 'string', title: step.title, ...(step.description === '' ? {} : { description: step.description }), oneOf: step.options.map((o) => ({ const: o.label, title: o.description === '' ? o.label : `${o.label} — ${o.description}` })) };
-      if (step.allow_freeform) properties[`${step.id}${OTHER}`] = { type: 'string', title: `${step.title} (other, in your own words)` };
+      if (step.allow_freeform) properties[otherField(prompt, step.id)] = { type: 'string', title: `${step.title} (other, in your own words)` };
     } else {
       properties[step.id] = { type: 'string', title: step.title, ...(step.description === '' ? {} : { description: step.description }) };
     }
@@ -229,11 +234,11 @@ export function elicitationFor(sessionId: string, prompt: QuestionPrompt): AcpEl
 
 /** An accepted form, read back as the desktop's question answer: a chosen label, or the step's free text. */
 export function answersFromElicitation(prompt: QuestionPrompt, content: Record<string, unknown>): { selected: Record<string, string>; freeform: Record<string, string> } {
-  const selected: Record<string, string> = {};
-  const freeform: Record<string, string> = {};
+  const selected = Object.create(null) as Record<string, string>;
+  const freeform = Object.create(null) as Record<string, string>;
   for (const step of prompt.steps) {
     const value = content[step.id];
-    const other = content[`${step.id}${OTHER}`];
+    const other = step.allow_freeform && step.options.length > 0 ? content[otherField(prompt, step.id)] : undefined;
     if (typeof other === 'string' && other.trim() !== '') freeform[step.id] = other;
     else if (typeof value === 'string' && step.options.some((o) => o.label === value)) selected[step.id] = value;
     else if (typeof value === 'string' && value.trim() !== '' && step.allow_freeform) freeform[step.id] = value;

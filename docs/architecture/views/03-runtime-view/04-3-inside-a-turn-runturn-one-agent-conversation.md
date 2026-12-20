@@ -4,6 +4,10 @@ Part 4 of 16 of [the runtime view](../03-runtime-view.md), which indexes every p
 
 ## 3. Inside a turn (`runTurn`, one agent conversation)
 
+**Image reads (PD-TOOLS-023).** The turn passes a per-call image handler through the port and gate to
+`read_file`. After the tool results, the next request carries the successful reads as labelled user image
+parts, or an explanation on a text-only fallback. Only the tool's text enters the conversation record.
+
 Before every model step, in this order: `shouldPause()` (a rest, a landing or REQ-MONITOR-123's pause stops here) →
 pending **steering** injected as a marked user message (`steering_injected`, the supervisor's counter reset) →
 the **loop supervisor**'s `check()` (`continue` | `inject` a corrective user message | `escalate` — the turn

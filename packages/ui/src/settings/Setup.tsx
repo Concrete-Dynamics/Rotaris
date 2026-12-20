@@ -144,7 +144,7 @@ export function workspaceCounts(input: { readonly config?: ConfigSettingsProps |
   return out;
 }
 
-export function SetupPage({ attention, changed, counts, onOpen }: { readonly attention: readonly SetupAttention[]; readonly changed: readonly SetupChange[]; readonly counts: readonly SetupCount[]; readonly onOpen: (page: SettingsPageId) => void }) {
+export function SetupPage({ attention, changed, counts, onOpen }: { readonly attention: readonly SetupAttention[]; readonly changed: readonly SetupChange[]; readonly counts: readonly SetupCount[]; readonly onOpen: (page: SettingsPageId, label?: string) => void }) {
   const pageLabel = (id: SettingsPageId) => SETTINGS_PAGES.find((p) => p.id === id)!.label;
   return (
     <div className="settings__section setup" data-testid="settings-setup">
@@ -152,11 +152,11 @@ export function SetupPage({ attention, changed, counts, onOpen }: { readonly att
         ? <p className="setup__clear" role="status" data-testid="setup-clear"><i className="ph ph-check-circle" aria-hidden="true" />Nothing needs attention.</p>
         : (
           <ul className="setup__attention" aria-label="Needs attention">
-            {attention.map((item) => (
+            {attention.map((item, index) => (
               <li key={item.id} className="setup__item" data-setup-item={item.id} data-kind={item.kind}>
                 <i className={`ph ${item.kind === 'blocks' ? 'ph-x-circle' : 'ph-warning'} setup__glyph`} role="img" aria-label={item.kind === 'blocks' ? 'Blocks runs' : 'Needs attention'} title={item.kind === 'blocks' ? 'Blocks runs' : 'Needs attention'} />
                 <span className="setup__title" title={item.detail}>{item.title}</span>
-                <DesignButton type="button" className="btn btn-secondary" aria-description={item.detail} onClick={() => onOpen(item.page)}>{item.action}</DesignButton>
+                <DesignButton type="button" className={index === 0 && item.kind === 'blocks' ? 'btn btn-primary' : 'btn btn-secondary'} aria-description={item.detail} onClick={() => onOpen(item.page, item.id === 'web-search' ? 'Web search' : undefined)}>{item.action}</DesignButton>
               </li>
             ))}
           </ul>
@@ -170,7 +170,7 @@ export function SetupPage({ attention, changed, counts, onOpen }: { readonly att
               <ul className="setup__list">
                 {changed.map((c) => (
                   <li key={`${c.scope}:${c.label}`}>
-                    <DesignButton type="button" className="setup__line" aria-description={`Set in the ${c.scope} configuration. Opens ${pageLabel(c.page)}.`} onClick={() => onOpen(c.page)}>
+                    <DesignButton type="button" className="setup__line" aria-description={`Set in the ${c.scope} configuration. Opens ${pageLabel(c.page)}.`} onClick={() => onOpen(c.page, c.label)}>
                       <span className={c.code ? 'mono' : undefined}>{c.label}</span>
                       <span className="setup__value"><span className="mono">{c.value}</span><i className={`ph ${c.scope === 'workspace' ? 'ph-folder' : 'ph-user'}`} role="img" aria-label={c.scope === 'workspace' ? 'Set for this workspace' : 'Set in your global configuration'} title={c.scope === 'workspace' ? 'Set for this workspace' : 'Set in your global configuration'} /></span>
                     </DesignButton>
@@ -184,8 +184,8 @@ export function SetupPage({ attention, changed, counts, onOpen }: { readonly att
           <ul className="setup__list">
             {counts.map((c) => (
               <li key={c.label}>
-                <DesignButton type="button" className="setup__line" aria-description={`Opens ${pageLabel(c.page)}.`} onClick={() => onOpen(c.page)}>
-                  <span>{c.label}</span><span className="setup__value mono">{c.value}</span>
+                <DesignButton type="button" className="setup__line" aria-description={`Opens ${pageLabel(c.page)}.`} onClick={() => onOpen(c.page, c.label)}>
+                  <span>{c.label}</span><span className="setup__value mono">{c.value}<i className="ph ph-caret-right" aria-hidden="true" /></span>
                 </DesignButton>
               </li>
             ))}

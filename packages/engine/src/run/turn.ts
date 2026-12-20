@@ -4,6 +4,7 @@ import { millis, toIsoUtc, type Clocks, type TimerHandle } from '@rotaris/kernel
 const STALL_AFTER = millis(10_000);
 import { terminalRowStreamId, type ApprovalOption, type ApprovalPayload, type Interruption, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type WorkflowStatus } from '@rotaris/contracts';
 import type { AgentBackend, ChatMessage, ContentPart, DispatchRetry, ModelRef, ThinkingLevel, ToolSpec, TurnReport } from '@rotaris/model';
+import { StepImages } from './step-images.js';
 import type { ProjectionOwner } from '../projection-owner.js';
 import type { SessionWriter } from '../session-writer.js';
 import type { LoopSupervisor, SupervisorEscalation } from './supervisor.js';
@@ -32,6 +33,7 @@ import { duringImposedWait, type ImposedWaitPort } from '../children/stall.js';
 export const ADVISOR_NUDGE_SENTENCE = 'Before you try again, consult the advisor with the advisor tool and say what you have tried.';
 
 export interface PortToolCall {
+  readonly readImage?: StepImages['read'];
   readonly callId: string;
   readonly name: string;
   readonly rawArgs: string;
@@ -45,6 +47,7 @@ export interface PortToolCall {
   readonly conversation?: (() => readonly ChatMessage[]) | undefined;
 }
 export interface PortToolResult {
+  readonly image?: Extract<ContentPart, { kind: 'image' }>;
   readonly text: string;
   readonly isError: boolean;
   readonly status: 'ok' | 'failed' | 'blocked';
@@ -334,6 +337,8 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
   const section = tools?.promptSection?.() ?? '';
   const composed = withRunOverrideLayer(withMcpSection(deps.systemPrompt, section), deps.runOverrideLayer ?? '');
   const stepDeps: TurnDeps = composed === deps.systemPrompt ? deps : { ...deps, systemPrompt: composed };
+  // PD-TOOLS-023: keep the images through retries of one step, outside the recorded conversation.
+  let images = new StepImages(deps.model);
   let toolCallCount = 0;
   let steps = 0;
   let lastReport: TurnReport = { status: 'succeeded', text: '', usage: { input: 0, output: 0 } };
@@ -438,8 +443,8 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
     // PD-MONITOR-001 revision 2: the ladder prices each request at its cell's model. The bare path has no catalogue to read
     // rates from — it runs only where no resilience was configured — so it keeps a reported figure and prices nothing itself.
     const report = settled ?? (resilience
-      ? await resilientStep(ladderDeps, resilience, (choice, unresponsiveMs) => step(stepDeps, choice, conv.snapshot(), specs, signal, unresponsiveMs, segment), signal)
-      : await (async () => { const o = await step(stepDeps, { model: deps.model, thinking: deps.thinking }, conv.snapshot(), specs, signal, null, segment); observeRequestUsage(priceRequest(o.report.usage, null)); return o.report; })());
+      ? await resilientStep(ladderDeps, resilience, (choice, unresponsiveMs) => step(stepDeps, choice, images.request(conv.snapshot(), choice.model), specs, signal, unresponsiveMs, segment), signal)
+      : await (async () => { const o = await step(stepDeps, { model: deps.model, thinking: deps.thinking }, images.request(conv.snapshot(), deps.model), specs, signal, null, segment); observeRequestUsage(priceRequest(o.report.usage, null)); return o.report; })());
     lastReport = report;
     if (deps.detached?.() === true) return { report: { ...report, usage }, messages: conv.snapshot(), toolCallCount, paused: true };
     // REQ-MONITOR-049 (Part R): the step's input count is this agent's latest prompt-token reading; the surface reads it from the record.
@@ -459,6 +464,7 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
       if (calls.length === 0 && !signal.aborted && injectSteering(deps, conv) > 0) continue;
       return { report: { ...report, usage }, messages: conv.snapshot(), toolCallCount };
     }
+    images = new StepImages(resilience?.cell.model.model ?? deps.model);
     const results: ToolResultPart[] = [];
     const followUps: string[] = [];
     /**
@@ -497,7 +503,10 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
       const streamId = terminalRowStreamId(c.name, c.args, writer.sessionId, deps.agentName);
       const rowResult = writer.appendRow('tool', `${c.name}`, false, { persona: deps.persona, name: deps.agentName, toolName: c.name, toolStatus: 'running', callKey: c.callId, startedAt, input: c.args, ...(streamId === undefined ? {} : { streamId }) });
       const rowIndex = rowResult.ok ? rowResult.value.index : null;
-      const call: PortToolCall = { callId: c.callId, name: c.name, rawArgs: c.args, persona: deps.persona, agentId: deps.agentName, agentName: deps.agentName, conversation: () => conv.snapshot() };
+      const call: PortToolCall = {
+        ...(c.name.toLowerCase() === 'read_file' ? { readImage: images.read } : {}),
+        callId: c.callId, name: c.name, rawArgs: c.args, persona: deps.persona, agentId: deps.agentName, agentName: deps.agentName, conversation: () => conv.snapshot(),
+      };
       // REQ-ORCH-134 (PD-ORCH-005 clause 2): the call runs under the turn's signal and the pause's tool deadline.
       const callSignal = deps.cutCalls ? AbortSignal.any([signal, deps.cutCalls]) : signal;
       deps.onToolStarted?.(call);
@@ -519,6 +528,7 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
         // Clause 3: "recorded as interrupted, with whatever output it had produced"; a withdrawn call (`blocked`) never ran.
         results.push({ kind: 'tool-result', callId: c.callId, name: c.name, result: interruptedResult(cause(), r.status !== 'blocked', r.text), isError: true, ...observed });
       } else {
+        if (r.status === 'ok' && !r.isError && r.image) images.add(r.image);
         results.push({ kind: 'tool-result', callId: c.callId, name: c.name, result: r.text, isError: r.isError, ...observed });
       }
       if (r.followUp !== undefined && r.followUp !== '') followUps.push(r.followUp);

@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and seventy-nine.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and eighty-one.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -51,6 +51,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-CHAT-016](directives/pd-chat-016.md) | a skill entering an agent's context is marked in the transcript, once per agent per run |
 | [PD-CHAT-017](directives/pd-chat-017.md) | a reasoning control offers the levels the selected model offers |
 | [PD-CHAT-018](directives/pd-chat-018.md) | Up and Down walk the prompt history only from the composer's top and bottom lines |
+| [PD-CHAT-019](directives/pd-chat-019.md) | Paste images in Workspace chat and preview attachments |
 
 ### CONFIG
 
@@ -268,6 +269,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-TOOLS-020](directives/pd-tools-020.md) | level 3 matches blank lines by having no visible character |
 | [PD-TOOLS-021](directives/pd-tools-021.md) | the approval dialog states what a session approval lets through |
 | [PD-TOOLS-022](directives/pd-tools-022.md) | an agent may consult an advisor, a stronger model that reads its conversation and answers |
+| [PD-TOOLS-023](directives/pd-tools-023.md) | read_file can show an agent a workspace image |
 
 ### TRACE
 

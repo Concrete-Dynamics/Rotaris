@@ -18,6 +18,10 @@ Last reconciled with the code: **2026-12-20**
 session-qualified foreground stream ids for frames, rows and controls. A second session no longer discards
 the first session's running terminal. No new command or inbound exposure.
 
+**PD-TOOLS-023.** Runtime §3 records how a fenced image reaches the next model step.
+
+Last reconciled with the code: **2026-12-16**
+
 **The ACP server mode (issue #193, PD-MCP-006, ADR-0069, 2026-12-16).** The process view counts seven process kinds — the
 ACP endpoint is the seventh, a `utilityProcess` forked when ACP is switched on — and draws the `rotaris --acp` bridges an
 ACP client spawns outside the instance, the owner-only endpoint record, the link (`acp-link.ts`) and main's coordinator.

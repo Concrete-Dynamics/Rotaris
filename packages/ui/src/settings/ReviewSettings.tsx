@@ -141,13 +141,13 @@ export function ReviewSettings(props: ConfigSettingsProps) {
       )}
       <h2 className="settings__heading">Judgments and gates</h2>
       {gateRows(view).map((row) => (
-        <div className="settings__action" key={row.id} data-testid={`review-${row.id}`}>
+        <div className="settings__action" key={row.id} id={`review-${row.id}`} data-testid={`review-${row.id}`}>
           <span>{row.label}</span>
           <span className="text-secondary review__value">{row.value}</span>
           <Hint about={row.label}>{row.hint}</Hint>
         </div>
       ))}
-      <div className="settings__action" data-testid="review-calibration">
+      <div className="settings__action" id="review-calibration" data-testid="review-calibration">
         <span>Calibrate the gate</span>
         <span className="text-secondary review__value">Not built</span>
         <Hint about="Calibrate the gate">

@@ -9,6 +9,8 @@ import type { MonotonicClock, WallClock } from '@rotaris/kernel';
  * for the record and the surfaces only (REQ-TOOLS-135's diff is excluded from model-visible content).
  */
 export interface Observation {
+  /** PD-TOOLS-023: transient data for the caller's next model step only. */
+  readonly image?: { readonly kind: 'image'; readonly mediaType: string; readonly base64: string };
   /** Model-visible text. */
   readonly text: string;
   readonly isError: boolean;
@@ -42,6 +44,7 @@ export interface Observation {
 }
 
 export interface ToolContext {
+  readonly readImage?: ((path: string, bytes: Buffer) => Observation | null) | undefined;
   readonly workspaceRoot: string;
   readonly sessionId: string;
   readonly agentName: string;

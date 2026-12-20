@@ -33,7 +33,7 @@ import type { DisplayCaps } from './transcript/project.js';
 import type { TrailerRow } from './transcript/types.js';
 import type { TranscriptSurface } from './transcript/Row.js';
 import { TodoPane, type TodoEdit } from './TodoPane.js';
-import { addImageBytes, composerTokenEstimate } from './attachments.js';
+import { addImageFiles, composerTokenEstimate } from './attachments.js';
 import { STRATEGY_HINTS, STRATEGY_LABELS } from './strategy-labels.js';
 import { fitStrip, measureStrip, STRIP_FIT_UNMEASURED, type StripDensity, type StripFit } from './strip-density.js'; // PD-CHAT-001 revision 5
 import { MoneyChip, type MoneyChipProps } from './MoneySlider.js'; // PD-ORCH-021
@@ -845,16 +845,17 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   const attachmentReason = acceptsImages ? null : 'The selected model does not declare image input support.';
   const estimate = composerTokenEstimate(text, attachments);
 
+  // PD-CHAT-019: hold submission and removal while reading, so the batch cannot replace a newer draft.
   const addFiles = async (files: readonly File[]) => {
+    if (!files.length) return;
     if (!acceptsImages) { setError(attachmentReason); return; }
-    const next = [...attachments];
-    for (const file of files) {
-      const added = addImageBytes(next, file.name, new Uint8Array(await file.arrayBuffer()));
-      if (!added.ok) { setError(added.reason); return; }
-      next.push(added.value);
-    }
-    setAttachments(next);
-    setError(null);
+    if (busy) { setError('Wait for the current operation to finish before adding images.'); return; }
+    setBusy(true);
+    try {
+      const { images, error } = await addImageFiles(attachments, files);
+      setAttachments(images);
+      setError(error);
+    } finally { setBusy(false); }
   };
 
   /**
@@ -1719,7 +1720,13 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
       <div className="composer__divider" role="separator" aria-orientation="horizontal" aria-label="Resize the composer" tabIndex={0}
         aria-valuemin={COMPOSER_MIN_HEIGHT} aria-valuemax={Math.max(COMPOSER_MIN_HEIGHT, box - 188)} aria-valuenow={height} data-testid="composer-divider"
         onPointerDown={onDividerDown} onPointerMove={onDividerMove} onPointerUp={onDividerUp} onKeyDown={onDividerKey} />
-      <form className={`composer${planGate ? ' composer--locked' : ''}`} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <form className={`composer${planGate ? ' composer--locked' : ''}`} onSubmit={(e) => { e.preventDefault(); void submit(); }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          void addFiles([...e.dataTransfer.files]);
+        }}>
         {/*
           * Part AN — REQ-CHAT-021: the PERSISTENT notice titled "Command not run", not a transient toast. ADR-0049
           * keeps the one persistent notice in main and gives a renderer no command to publish into it, so until that
@@ -1772,6 +1779,11 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
         <div className="slash-field" style={roleStyle} data-testid="slash-field" data-token-state={tokenState ?? ''}>
           <DesignTextArea
             ref={area}
+            onPaste={(e) => {
+              if (!e.clipboardData.files.length) return;
+              e.preventDefault();
+              void addFiles([...e.clipboardData.files]);
+            }}
             className={`input composer__input${tokenState !== null ? ' is-slash' : ''}`}
             aria-label="Composer"
             /* REQ-CHAT-004: one of exactly four strings, chosen by the first condition that holds. */
@@ -1804,8 +1816,8 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           <div ref={stripControlsRef} className="composer__strip-controls" data-testid="composer-strip-controls">
           {/* PD-CHAT-001: the explanatory sentence rides as tooltip + accessible description; a refusal reason stays visible text.
             * Revision 2: the strip's attach is the action shell — icon only, never a sentence. */}
-          <span id="attachment-capability" className="visually-hidden">{attachmentReason ?? 'Attach images — drop PNG, JPEG, WebP, or GIF here.'}</span>
-          <StripActionButton icon="ph-paperclip" aria-label="Attach images" aria-describedby="attachment-capability" title={attachmentReason ?? 'Attach images — drop PNG, JPEG, WebP, or GIF here.'} disabled={!acceptsImages} data-testid="composer-attach" onClick={() => fileInput.current?.click()} />
+          <span id="attachment-capability" className="visually-hidden">{attachmentReason ?? 'Attach images — paste or drop PNG, JPEG, WebP, or GIF here.'}</span>
+          <StripActionButton icon="ph-paperclip" aria-label="Attach images" aria-describedby="attachment-capability" title={attachmentReason ?? 'Attach images — paste or drop PNG, JPEG, WebP, or GIF here.'} disabled={!acceptsImages || busy} data-testid="composer-attach" onClick={() => fileInput.current?.click()} />
           {onSetNextPersona && (
             <SelectorChip id="chip-persona" testId="chip-persona" label="persona" ariaLabel="Persona for the next run" reason={chipReason}
               stripIcon="ph-user-circle" stripCompact={stripNarrow} value={entry?.persona ?? ''} options={personas.length > 0 ? personas.map((p) => p.role) : entry ? [entry.persona] : []}
@@ -1928,8 +1940,14 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           </div>
         </div>
         </div>
-        <div className="composer__attachments" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void addFiles([...e.dataTransfer.files]); }} data-testid="composer-attachments" hidden={attachments.length === 0}>
-          {attachments.length > 0 && <ol className="composer__attachment-list">{attachments.map((a, i) => <li key={`${a.name}-${i}`}><span>{a.name}</span><span className="mono">{Math.ceil(a.size / 1024)} KiB</span><DesignButton type="button" className="btn btn-ghost" aria-label={`Remove ${a.name}`} onClick={() => setAttachments((xs) => xs.filter((_, x) => x !== i))}>Remove</DesignButton></li>)}</ol>}
+        <div className="composer__attachments" data-testid="composer-attachments" hidden={attachments.length === 0}>
+          {attachments.length > 0 && <ol className="composer__attachment-list">
+            {attachments.map((a, i) => <li key={`${a.name}-${i}`}>
+              <img alt="" src={`data:${a.mediaType};base64,${a.base64}`} />
+              <span>{a.name} · {a.mediaType} · {a.size.toLocaleString()} bytes</span>
+              <DesignButton type="button" className="btn btn-ghost" disabled={busy} aria-label={`Remove ${a.name}`} onClick={() => setAttachments((xs) => xs.filter((_, x) => x !== i))}>Remove</DesignButton>
+            </li>)}
+          </ol>}
         </div>
         {/*
           * PD-CHAT-001 revision 2: the strip carries the controls, so the old two-row composition

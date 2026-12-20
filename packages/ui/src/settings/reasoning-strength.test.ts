@@ -221,4 +221,46 @@ describe('REQ-CONFIG-340 — the role reasoning column reads the same set throug
     const values = [...select.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]!);
     expect(values).toEqual(['default', 'provider_default', 'low', 'high', 'max']);
   });
+
+  it.each([{ unsetModel: true }, { model: null }])('does not present a built-in model as the Workspace removal result (%j)', (removal) => {
+    // The renderer receives the winning value and the built-in tier, not the shadowed Global model.
+    const saved = pendingFrom(roleSnapshot);
+    const pending = applyChange(saved, { kind: 'role', role: 'tester', scope: 'workspace', ...removal });
+    const draw = (state: typeof saved) => renderToStaticMarkup(createElement(PersonasSettings, {
+      snapshot: roleSnapshot, pending: state, dirty: state !== saved, loading: false, error: null, serviceAvailable: true,
+      onChange: () => {}, onSave: outcome, onDiscard: () => {}, onSetField: outcome,
+    }));
+    const removing = draw(pending);
+    expect(removing).toContain('title="Unset on save"');
+    expect(removing).toContain('>Unset on save</span>');
+    expect(removing).not.toContain('Unset (medium_model)');
+    expect(removing).toContain('Model: Unset on save · Workspace');
+    if (removal.unsetModel) {
+      expect(removing).toMatch(/model: <span[^>]*>default \(pending unset\)<\/span>/);
+      expect(removing).not.toContain('aria-label="Unset model for tester"');
+    }
+    const restored = draw(saved);
+    expect(restored).toMatch(/model: <span[^>]*>workspace<\/span>/);
+    expect(restored).toContain('aria-label="Unset model for tester"');
+    expect(restored).not.toContain('pending unset');
+  });
+
+  it('distinguishes a workspace model edit from its saved global origin (PD-CONFIG-012, RQ-20261220-J1AGHZ)', () => {
+    const snapshot = { ...roleSnapshot, roles: [{ ...roleSnapshot.roles[0]!, modelOrigin: 'global' as const }] };
+    const saved = pendingFrom(snapshot);
+    const edited = applyChange(saved, { kind: 'role', role: 'tester', scope: 'workspace', model: 'small_model' });
+    const draw = (pending: typeof saved) => renderToStaticMarkup(createElement(PersonasSettings, {
+      snapshot, pending, dirty: pending !== saved, loading: false, error: null, serviceAvailable: true,
+      onChange: () => {}, onSave: outcome, onDiscard: () => {}, onSetField: outcome,
+    }));
+
+    const pending = draw(edited);
+    expect(pending).toContain('Model: Changed · Workspace');
+    expect(pending).toMatch(/<div(?=[^>]*data-origin="global")(?=[^>]*data-pending="")[^>]*>/);
+    expect(pending).not.toMatch(/<div(?=[^>]*data-origin="workspace")(?=[^>]*data-pending="")[^>]*>/);
+    const clean = draw(saved);
+    expect(clean).toContain('data-origin="global"');
+    expect(clean).not.toContain('data-pending');
+    expect(clean).not.toContain('Changed · Workspace');
+  });
 });

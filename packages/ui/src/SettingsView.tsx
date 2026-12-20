@@ -1,6 +1,6 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { SettingsPageContext, SettingsTitle } from './settings/page.js';
-import { findSettings, SETTINGS_PAGE_GROUPS, SETTINGS_PAGES, SETTINGS_SETUP_PAGE, settingsPageFor, type SettingsPageId } from './settings/pages.js';
+import { findSettings, SETTINGS_INDEX, SETTINGS_PAGE_GROUPS, SETTINGS_PAGES, SETTINGS_SETUP_PAGE, settingsPageFor, type SettingMatch, type SettingsPageId } from './settings/pages.js';
 import { changedFromDefaults, setupAttention, SetupPage, workspaceCounts } from './settings/Setup.js';
 import { isBusy, type PlaybookCatalogue, type SessionRecord, type StoreStatus } from '@rotaris/contracts';
 import { HooksSettings, type HooksSettingsProps } from './HooksSettings.js';
@@ -26,6 +26,7 @@ import { Button as DesignButton, Input as DesignInput, SectionLabel as DesignSec
  * minimum window alike; `pnpm ui-audit` reads the relation from the built view.
  */
 const SETTINGS_BODY_LAYOUT: UiLayoutContract = { id: 'settings-body', relations: [{ kind: 'containment', target: 'shell-primary-view' }, { kind: 'viewport-scroll', axis: 'x', expected: false }] };
+const SETTINGS_CONTENT_LAYOUT: UiLayoutContract = { id: 'settings-content', relations: [{ kind: 'containment', target: 'settings-body' }, { kind: 'viewport-scroll', axis: 'x', expected: false }] };
 
 /**
  * The Settings view: the thirteen categories in REQ-CONFIG-268's order with
@@ -157,9 +158,46 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
   const wanted = useShellState((s) => s.settingsCategory);
   const take = useShellState((s) => s.takeSettingsCategory);
   const pageId: SettingsPageId = (wanted === null ? null : settingsPageFor(wanted)) ?? chosen;
-  const setPage = (id: SettingsPageId) => { take(); setChosen(id); onCategory?.(id); };
+  const selected = useRef<HTMLButtonElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState<SettingMatch | null>(null);
   const [explain, setExplain] = useState(false);
   const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLUListElement>(null);
+  const searching = query.trim() !== '';
+
+  const setPage = (id: SettingsPageId, match?: SettingMatch) => {
+    take();
+    setChosen(id);
+    setJump(match ?? null);
+    setQuery('');
+    onCategory?.(id);
+  };
+
+  // PD-CONFIG-012 §6: Find reveals the row, never presses a control. A filtered or unavailable row falls back to its page.
+  useLayoutEffect(() => {
+    if (searching) return;
+    selected.current?.scrollIntoView({ block: 'nearest' });
+    const pane = content.current;
+    if (!pane || !jump || jump.page !== pageId || wanted !== null) return;
+    const match = jump.target ? pane.querySelector<HTMLElement>(jump.target) : null;
+    const row = match?.closest<HTMLElement>('.settings__action, tr') ?? match;
+    if (!row || !row.getClientRects().length) {
+      pane.scrollTop = 0;
+      selected.current?.focus();
+      return;
+    }
+    row.scrollIntoView({ block: row.offsetHeight < pane.clientHeight ? 'center' : 'start', inline: 'nearest' });
+    const needsTabIndex = !row.hasAttribute('tabindex') && row.tabIndex < 0;
+    if (needsTabIndex) row.tabIndex = -1;
+    row.classList.add('settings__match');
+    row.focus({ preventScroll: true });
+    return () => {
+      row.classList.remove('settings__match');
+      if (needsTabIndex) row.removeAttribute('tabindex');
+    };
+  }, [pageId, jump, searching, wanted]);
   const [busyAction, setBusyAction] = useState<'backup' | 'restore' | 'establish' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const runActive = session !== null && isBusy(session.executionStatus);
@@ -186,16 +224,17 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
   const attention = setupAttention({ config, mcp, projectInit, storeHeld, providerSignedIn });
   const attentionOn = (id: SettingsPageId) => id === 'setup' ? attention : attention.filter((a) => a.page === id);
   const entry = (p: { readonly id: SettingsPageId; readonly label: string }) => {
-    const selected = p.id === pageId;
+    const active = p.id === pageId;
     const waiting = attentionOn(p.id);
     return (
       <li key={p.id} role="presentation">
         <DesignButton
           type="button"
           role="option"
-          aria-selected={selected}
-          aria-description={`${selected ? 'Selected, marked with a rule down its left edge.' : 'Not selected.'}${waiting.length === 0 ? '' : ` Needs attention: ${waiting.map((w) => w.title).join('; ')}.`}`}
-          className={`nav-list__item${selected ? ' is-selected' : ''}`}
+          ref={active ? selected : undefined}
+          aria-selected={active}
+          aria-description={`${active ? 'Selected, marked with a rule down its left edge.' : 'Not selected.'}${waiting.length === 0 ? '' : ` Needs attention: ${waiting.map((w) => w.title).join('; ')}.`}`}
+          className={`nav-list__item${active ? ' is-selected' : ''}`}
           data-settings-page={p.id}
           onClick={() => setPage(p.id)}
         >
@@ -206,6 +245,11 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
     );
   };
   const matches = findSettings(query);
+  const clearFind = () => { setQuery(''); search.current?.focus(); };
+  const openMatch = (match: SettingMatch) => setPage(match.page, match);
+  const openSetupItem = (id: SettingsPageId, label?: string) => {
+    setPage(id, SETTINGS_INDEX.find((entry) => entry.page === id && entry.label === label));
+  };
 
   return (
     <div className="settings">
@@ -213,15 +257,38 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         {/* PD-CONFIG-012 clause 6: the name of a setting finds the page that holds it. */}
         <div className="settings__find">
           <i className="ph ph-magnifying-glass" aria-hidden="true" />
-          <DesignInput className="input settings__find-input" type="search" aria-label="Find a setting" placeholder="Find" value={query} onChange={(event) => setQuery(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Enter' && matches[0]) { setPage(matches[0].page); setQuery(''); } if (event.key === 'Escape') setQuery(''); }} />
+          <DesignInput ref={search} className="input settings__find-input" type="search" aria-label="Find a setting" placeholder="Find a setting" value={query}
+            onChange={(event) => { setJump(null); setQuery(event.currentTarget.value); }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Enter' && matches[0]) openMatch(matches[0]);
+              if (event.key === 'Escape') clearFind();
+              if (event.key === 'ArrowDown' && matches.length) {
+                event.preventDefault();
+                results.current?.querySelector('button')?.focus();
+              }
+            }} />
+          {query && (
+            <DesignButton type="button" className="btn btn-ghost btn-icon settings__clear-find" aria-label="Clear search" title="Clear search" onClick={clearFind}>
+              <i className="ph ph-x" aria-hidden="true" />
+            </DesignButton>
+          )}
+          <span className="visually-hidden" role="status">{matches.length > 0 ? `${matches.length} ${matches.length === 1 ? 'result' : 'results'}. Down arrow to browse.` : ''}</span>
         </div>
-        {query.trim() === '' ? null : (
-          <ul className="nav-list settings__found" aria-label="Settings found" data-testid="settings-found">
+        {searching && (
+          <ul ref={results} className="nav-list settings__found" aria-label="Settings found" data-testid="settings-found"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') clearFind();
+              else if (event.key === 'ArrowUp' && event.target === event.currentTarget.querySelector('button')) {
+                event.preventDefault();
+                search.current?.focus();
+              } else moveCategoryFocus(event);
+            }}>
             {matches.length === 0
-              ? <li className="text-tertiary settings__found-none" role="status">No setting is named that.</li>
+              ? <li className="text-secondary settings__found-none" role="status">No matching settings.</li>
               : matches.map((m) => (
                 <li key={`${m.page}:${m.label}`}>
-                  <DesignButton type="button" className="nav-list__item settings__found-item" onClick={() => { setPage(m.page); setQuery(''); }}>
+                  <DesignButton type="button" className="nav-list__item settings__found-item" onClick={() => openMatch(m)}>
                     {m.label}<span className="text-tertiary settings__found-page">{SETTINGS_PAGES.find((p) => p.id === m.page)!.label}</span>
                   </DesignButton>
                 </li>
@@ -229,7 +296,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
           </ul>
         )}
         {/* PD-CONFIG-012: Setup, then four groups in run order, each named by its heading; a heading is not an option and takes no focus. */}
-        <ul className="nav-list nav-list--grouped" role="listbox" aria-label="Categories" onKeyDown={moveCategoryFocus}>
+        <ul hidden={searching} className="nav-list nav-list--grouped" role="listbox" aria-label="Categories" onKeyDown={moveCategoryFocus}>
           {entry(SETTINGS_SETUP_PAGE)}
           {SETTINGS_PAGE_GROUPS.map((group) => (
             <li key={group.id} className="nav-list__group" role="group" aria-labelledby={`settings-group-${group.id}`} data-testid={`settings-group-${group.id}`}>
@@ -250,13 +317,14 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
           {/* REQ-CONFIG-270: one bar, on every page, acting on the whole set of pending changes. */}
           {config && <SaveBar dirty={config.dirty} serviceAvailable={config.serviceAvailable} onSave={config.onSave} onDiscard={config.onDiscard} />}
         </header>
+        <div className="settings__content" key={pageId} ref={content} {...layoutContractAttributes(SETTINGS_CONTENT_LAYOUT)}>
         {pageId === 'setup' ? (
-          <SetupPage attention={attention} changed={changedFromDefaults(config?.snapshot ?? null)} counts={workspaceCounts({ config, mcp, skills, hooks })} onOpen={setPage} />
+          <SetupPage attention={attention} changed={changedFromDefaults(config?.snapshot ?? null)} counts={workspaceCounts({ config, mcp, skills, hooks })} onOpen={openSetupItem} />
         ) : pageId === 'models' && config ? page('solo', <ModelsSettings {...config} />)
         : pageId === 'personas' ? page('solo', (
           <div className="settings__section">
             {config ? <PersonasSettings {...config} /> : null}
-            <h2 className="settings__heading">Playbook catalogue</h2>
+            <h2 className="settings__heading" id="playbooks">Playbook catalogue</h2>
             <p className="text-secondary settings__lede">
               Every role's instructions carry a playbook of eight slots chosen by role, classified intent and model tier. This is the built-in catalogue —
               what an override in <code className="mono">playbooks/</code> (your global configuration directory or this workspace's <code className="mono">.rotaris/</code>) may re-word: a slot, a variant identifier, its text. An override may not add a slot or a variant.
@@ -291,7 +359,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
           {config ? <ToolsBoard snapshot={config.snapshot} pending={config.pending} onChange={config.onChange} serverNames={mcp ? (mcp.listing?.rows.map((row) => row.name) ?? null) : null} /> : null}
           {mcp ? <McpSettings {...mcp} /> : null}
           {hooks ? <HooksSettings {...hooks} /> : null}
-          <div className="settings__section">
+          <div className="settings__section" id="plugins">
             <SettingsTitle>Plugins</SettingsTitle>
             {/* Plugins says what it is waiting for, because it is not waiting to be drawn. */}
             <p className="text-secondary settings__lede">This build loads no tool plugins yet. The inventory lists what the host process would load, so it appears with the plugin loader — a list of files nothing can load would say less than nothing.</p>
@@ -322,6 +390,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
           : <div className="settings__section"><p className="text-secondary">The appearance preferences belong to this window's host and were not handed to it.</p></div>)
         : pageId === 'about' && about ? page('solo', <AboutSettings {...about} />)
         : <p className="text-secondary">{config?.loading ? 'Reading the configuration…' : config?.error ?? 'No configuration service.'}</p>}
+        </div>
       </section>
     </div>
   );

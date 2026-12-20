@@ -47,33 +47,112 @@ export function settingsPageFor(address: string | null | undefined): SettingsPag
   return (CATEGORY_PAGE as Readonly<Record<string, SettingsPageId>>)[address] ?? null;
 }
 
-/**
- * Clause 6: the names a person looks a setting up by, each with the page that holds it. The names are the labels the
- * pages draw; `find-index.test.ts` holds every one of them to a label that is drawn.
- */
-export const SETTINGS_INDEX: readonly { readonly label: string; readonly page: SettingsPageId }[] = [
-  { label: 'Providers', page: 'models' }, { label: 'Add endpoint', page: 'models' }, { label: 'Model slots', page: 'models' }, { label: 'Reasoning strength', page: 'models' }, { label: 'Dictation', page: 'models' },
-  { label: 'Personas', page: 'personas' }, { label: 'Edit scope', page: 'personas' }, { label: 'Playbook catalogue', page: 'personas' },
-  { label: 'Instructions', page: 'instructions' }, { label: 'Portable skills', page: 'instructions' }, { label: 'Enable skills', page: 'instructions' },
-  { label: 'Project initialization', page: 'initialization' }, { label: 'Set up again', page: 'initialization' },
-  { label: 'Delegation strategy', page: 'delegation' }, { label: 'Run-start mode', page: 'delegation' }, { label: 'Depth cap', page: 'delegation' }, { label: 'Fan-out limit', page: 'delegation' }, { label: 'Per-agent timeout', page: 'delegation' }, { label: 'Iteration cap', page: 'delegation' }, { label: 'Compression threshold', page: 'delegation' }, { label: 'Circuit breaker', page: 'delegation' }, { label: 'Progress review', page: 'delegation' }, { label: 'Review model', page: 'delegation' }, { label: 'After two redirections', page: 'delegation' }, { label: 'Keep going', page: 'delegation' }, { label: 'Memory diagnostics', page: 'delegation' },
-  { label: 'Roles and their permissions', page: 'permissions' }, { label: 'Permission mode', page: 'permissions' }, { label: 'Allow outside workspace', page: 'permissions' }, { label: 'Sandbox mode', page: 'permissions' }, { label: 'Writable roots', page: 'permissions' }, { label: 'Allow network in sandbox', page: 'permissions' }, { label: 'Egress policy', page: 'permissions' }, { label: 'Allowed hosts', page: 'permissions' }, { label: 'Denied hosts', page: 'permissions' },
-  { label: 'MCP Servers', page: 'tools' }, { label: 'Web search', page: 'tools' }, { label: 'Code intelligence', page: 'tools' }, { label: 'Hooks', page: 'tools' }, { label: 'Tools', page: 'tools' }, { label: 'Plugins', page: 'tools' },
-  // PD-CONFIG-018 (R-155): the checks and the judgments and gates the Review page reads, and the two improvement
-  // controls that were already the page's (PD-CONFIG-012 clause 1). Every one of them is a label the page draws.
-  { label: 'Checks', page: 'review' }, { label: 'Completion gate', page: 'review' }, { label: 'Suite budget', page: 'review' }, { label: 'Suite authoring', page: 'review' }, { label: 'Probe budget', page: 'review' }, { label: 'Repair passes', page: 'review' }, { label: 'Calibrate the gate', page: 'review' },
-  { label: 'Improvement loop', page: 'review' }, { label: 'Improvement analysis timeout', page: 'review' },
-  { label: 'Automatic checkpoints', page: 'store' }, { label: 'Checkpoints per session', page: 'store' }, { label: 'Include untracked files', page: 'store' }, { label: 'Worktree storage folder', page: 'store' }, { label: 'Events per session', page: 'store' }, { label: 'Session log verbosity', page: 'store' }, { label: 'Back up session store', page: 'store' }, { label: 'Restore session store', page: 'store' }, { label: 'Store recovery', page: 'store' }, { label: 'Workspace identity', page: 'store' }, { label: 'Discovery snapshot', page: 'store' },
+/** PD-CONFIG-012 §6. Targets are scoped to the page. A conditional row can be absent. */
+export interface SettingMatch {
+  readonly label: string;
+  readonly page: SettingsPageId;
+  readonly target?: string;
+}
+
+export const SETTINGS_INDEX: readonly SettingMatch[] = [
+  { label: 'Providers', page: 'models', target: '[data-providers]' },
+  { label: 'Add endpoint', page: 'models', target: '[data-action="add-endpoint"]' },
+  { label: 'Model slots', page: 'models', target: '.settings__slots' },
+  { label: 'Reasoning strength', page: 'models', target: '.settings__slots' },
+  { label: 'Dictation', page: 'models', target: '[aria-label="Dictation"]' },
+  { label: 'Personas', page: 'personas' },
+  { label: 'Edit scope', page: 'personas', target: '#persona-scope' },
+  { label: 'Playbook catalogue', page: 'personas', target: '#playbooks' },
+  { label: 'Instructions', page: 'instructions' },
+  { label: 'Portable skills', page: 'instructions', target: '[data-stage="skills"]' },
+  { label: 'Enable skills', page: 'instructions', target: '[data-stage="skills"]' },
+  { label: 'Project initialization', page: 'initialization' },
+  { label: 'Set up again', page: 'initialization', target: '[data-project-init]' },
+  { label: 'Delegation strategy', page: 'delegation', target: '#strategy' },
+  { label: 'Money slider', page: 'delegation', target: '#money-default' },
+  { label: 'Run-start mode', page: 'delegation', target: '#run-start-mode' },
+  { label: 'Depth cap', page: 'delegation', target: '#max-depth' },
+  { label: 'Fan-out limit', page: 'delegation', target: '#max-active' },
+  { label: 'Per-agent timeout', page: 'delegation', target: '#child-timeout' },
+  { label: 'Iteration cap', page: 'delegation', target: '#iterations' },
+  { label: 'Compression threshold', page: 'delegation', target: '#threshold' },
+  { label: 'Circuit breaker', page: 'delegation', target: '#cb-label' },
+  { label: 'Progress review', page: 'delegation', target: '#cb-review-mode' },
+  { label: 'Review model', page: 'delegation', target: '#cb-review-model' },
+  { label: 'After two redirections', page: 'delegation', target: '#cb-escalation' },
+  { label: 'Advisor', page: 'delegation', target: '#advisor-label' },
+  { label: 'Keep going', page: 'delegation', target: '#keep-going-label' },
+  { label: 'Memory diagnostics', page: 'delegation', target: '#diagnostics-label' },
+  { label: 'Roles and their permissions', page: 'permissions' },
+  { label: 'Permission mode', page: 'permissions', target: '[aria-label^="Permission mode,"]' },
+  { label: 'Allow outside workspace', page: 'permissions', target: '#outside-label' },
+  { label: 'Sandbox mode', page: 'permissions', target: '#sandbox-mode' },
+  { label: 'Writable roots', page: 'permissions', target: '#sandbox-writable-roots-entry' },
+  { label: 'Allow network in sandbox', page: 'permissions', target: '#sandbox-network-label' },
+  { label: 'Egress policy', page: 'permissions', target: '#egress-policy' },
+  { label: 'Allowed hosts', page: 'permissions', target: '#network-allowed-hosts-entry' },
+  { label: 'Denied hosts', page: 'permissions', target: '#network-denied-hosts-entry' },
+  { label: 'MCP Servers', page: 'tools', target: '[data-mcp-servers]' },
+  { label: 'Web search', page: 'tools', target: '[data-mcp-websearch-setup]' },
+  { label: 'Code intelligence', page: 'tools', target: '[data-mcp-setup]' },
+  { label: 'External agents', page: 'tools', target: '[data-mcp-inbound]' },
+  { label: 'Agent Client Protocol (ACP)', page: 'tools', target: '[data-mcp-acp]' },
+  { label: 'Stored secrets', page: 'tools', target: '[data-mcp-secrets]' },
+  { label: 'Hooks', page: 'tools', target: '.hooks' },
+  { label: 'Tools', page: 'tools' },
+  { label: 'Plugins', page: 'tools', target: '#plugins' },
+  // PD-CONFIG-018: checks, judgments and gates.
+  { label: 'Checks', page: 'review' },
+  { label: 'Completion gate', page: 'review', target: '#review-gate-completion' },
+  { label: 'Suite budget', page: 'review', target: '#review-suite-timeout' },
+  { label: 'Suite authoring', page: 'review', target: '#review-author-gate' },
+  { label: 'Probe budget', page: 'review', target: '#review-probe-timeout' },
+  { label: 'Repair passes', page: 'review', target: '#review-max-repair-attempts' },
+  { label: 'Calibrate the gate', page: 'review', target: '#review-calibration' },
+  { label: 'Improvement loop', page: 'review', target: '#improvement-label' },
+  { label: 'Improvement analysis timeout', page: 'review', target: '#improvement-timeout' },
+  { label: 'Automatic checkpoints', page: 'store', target: '[data-store-rule="checkpoints.enabled"]' },
+  { label: 'Checkpoints per session', page: 'store', target: '#store-max-checkpoints' },
+  { label: 'Include untracked files', page: 'store', target: '[data-store-rule="checkpoints.include_untracked"]' },
+  { label: 'Worktree storage folder', page: 'store', target: '#store-worktree-subpath' },
+  { label: 'Events per session', page: 'store', target: '#store-event-retention' },
+  { label: 'Session log verbosity', page: 'store', target: '#store-log-level' },
+  { label: 'Back up session store', page: 'store', target: '[data-store-action="backup"]' },
+  { label: 'Restore session store', page: 'store', target: '[data-store-action="restore"]' },
+  { label: 'Store recovery', page: 'store', target: '[data-store-binding="recovery"]' },
+  { label: 'Workspace identity', page: 'store', target: '[data-store-binding="identity"]' },
+  { label: 'Discovery snapshot', page: 'store', target: '[data-store-binding="discovery"]' },
   { label: 'Requirement traceability', page: 'traceability' },
-  { label: 'Theme', page: 'appearance' }, { label: 'Reduce motion', page: 'appearance' }, { label: 'Agent pop-out', page: 'appearance' }, { label: 'Reset panel sizes', page: 'appearance' }, { label: 'Auto-collapse older tool outputs', page: 'appearance' }, { label: 'Group consecutive tool calls', page: 'appearance' }, { label: 'Show reasoning bodies', page: 'appearance' }, { label: 'Show tool results', page: 'appearance' }, { label: 'Result lines', page: 'appearance' }, { label: 'Show tool inputs', page: 'appearance' }, { label: 'Input lines', page: 'appearance' },
-  // PD-SHELL-021 (R-150): the two Interface controls Settings › Appearance drew first, and the input cap the index was missing.
-  { label: 'Open the terminal window when a command starts', page: 'appearance' }, { label: 'Prompt to delete worktrees after merge', page: 'appearance' },
-  { label: 'Version', page: 'about' }, { label: 'Updates', page: 'about' }, { label: 'Legal documents', page: 'about' }, { label: 'Licensing', page: 'about' }, { label: 'Diagnostics', page: 'about' }, { label: 'Capture level', page: 'about' }, { label: 'Capture diagnostics', page: 'about' }, { label: 'Network activity', page: 'about' },
+  // PD-SHELL-021: appearance bands.
+  { label: 'Theme', page: 'appearance', target: '[data-band="themes"]' },
+  { label: 'Reduce motion', page: 'appearance', target: '#reduce-motion-label' },
+  { label: 'Agent pop-out', page: 'appearance', target: '#agent-pop-out-label' },
+  { label: 'Reset panel sizes', page: 'appearance', target: '#reset-panel-sizes' },
+  { label: 'Auto-collapse older tool outputs', page: 'appearance', target: '#auto-collapse-tools-label' },
+  { label: 'Group consecutive tool calls', page: 'appearance', target: '#group-tools-label' },
+  { label: 'Show reasoning bodies', page: 'appearance', target: '#show-reasoning-label' },
+  { label: 'Show tool results', page: 'appearance', target: '#show-tool-results-label' },
+  { label: 'Result lines', page: 'appearance', target: '#tool-result-lines' },
+  { label: 'Show tool inputs', page: 'appearance', target: '#show-tool-inputs-label' },
+  { label: 'Input lines', page: 'appearance', target: '#tool-input-lines' },
+  { label: 'Open the terminal window when a command starts', page: 'appearance', target: '#terminal-popout-label' },
+  { label: 'Prompt to delete worktrees after merge', page: 'appearance', target: '#worktree-cleanup-prompt-label' },
+  { label: 'Version', page: 'about', target: '#about-product-heading' },
+  { label: 'Updates', page: 'about', target: '#about-updates-heading' },
+  { label: 'Legal documents', page: 'about', target: '#about-legal-heading' },
+  { label: 'Licensing', page: 'about', target: '#about-licensing-heading' },
+  { label: 'Diagnostics', page: 'about', target: '#about-diagnostics-heading' },
+  { label: 'Capture level', page: 'about', target: '#diagnostics-level-label' },
+  { label: 'Capture diagnostics', page: 'about', target: '#about-diagnostics-heading' },
+  { label: 'Network activity', page: 'about', target: '#about-network-heading' },
 ];
 
-/** The settings whose name holds every word typed, in the index's order; nothing for an empty query. At most eight. */
-export function findSettings(query: string): readonly { readonly label: string; readonly page: SettingsPageId }[] {
-  const words = query.toLowerCase().split(/\s+/).filter((w) => w !== '');
-  if (words.length === 0) return [];
-  return SETTINGS_INDEX.filter((entry) => words.every((w) => entry.label.toLowerCase().includes(w))).slice(0, 8);
+/** Prefer an exact name, then a prefix, then words anywhere in the name. */
+export function findSettings(query: string): readonly SettingMatch[] {
+  const term = query.trim().toLowerCase();
+  if (!term) return [];
+  const words = term.split(/\s+/);
+  const rank = ({ label }: SettingMatch) => label.toLowerCase() === term ? 0 : label.toLowerCase().startsWith(term) ? 1 : 2;
+  return SETTINGS_INDEX.filter(({ label }) => words.every((word) => label.toLowerCase().includes(word)))
+    .sort((a, b) => rank(a) - rank(b)).slice(0, 8);
 }

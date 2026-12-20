@@ -920,7 +920,7 @@ export function createToolPort(ctx: ToolPortContext, deps: ToolPortDeps): ToolPo
     dispatch: async (call: PortToolCall, signal): Promise<PortToolResult> => {
       // PD-TOOLS-022 clause 2: the calling turn's conversation, for an `advisor` call this dispatch may hold.
       if (call.conversation !== undefined) liveConversation = call.conversation;
-      const r = await gate.dispatch({ callId: call.callId, name: call.name, rawArgs: call.rawArgs, persona: call.persona, agentId: call.agentId, agentName: call.agentName }, signal);
+      const r = await gate.dispatch({ readImage: call.readImage, callId: call.callId, name: call.name, rawArgs: call.rawArgs, persona: call.persona, agentId: call.agentId, agentName: call.agentName }, signal);
       const status: Exclude<ToolStatus, 'running'> = r.status;
       // OQ-245: a native write that landed is noted, so a cross-file EDIT call observed meanwhile by another agent leaves it out.
       if (status === 'ok' && isNativeFileWritingTool(call.name)) {
@@ -929,6 +929,7 @@ export function createToolPort(ctx: ToolPortContext, deps: ToolPortDeps): ToolPo
       }
       return {
         text: r.text, isError: r.isError, status, durationMs: r.durationMs, label: r.label, args: r.args,
+        ...(r.observation?.image === undefined ? {} : { image: r.observation.image }),
         ...(r.observation?.observedPaths === undefined ? {} : { observedPaths: r.observation.observedPaths }),
         ...(r.observation?.unobserved === true ? { unobserved: true as const } : {}),
         ...(r.interrupted === true ? { interrupted: true } : {}),

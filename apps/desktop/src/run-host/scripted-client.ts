@@ -418,6 +418,12 @@ export function scriptedClient(c: Clocks, log: (message: string) => void, record
         yield ok<StreamPart>({ kind: 'finish', reason: 'stop' });
         return;
       }
+      // PD-CHAT-020: deterministic side turn for the desktop driver.
+      if (system.startsWith('You are answering a side question.')) {
+        yield ok<StreamPart>({ kind: 'text', delta: 'A **worktree** lets you check out another branch in a separate directory. Your current files and staged changes stay where they are.' });
+        yield ok<StreamPart>({ kind: 'finish', reason: 'stop' });
+        return;
+      }
       if (who === 'project-chat') {
         // ROTARIS_PROJECT_CHAT_SCRIPT: spawn (the ask as one session, titled) | split (two sessions and a reply) | reply | garbage
         // — verification only (PD-ORCH-024 clause 2).

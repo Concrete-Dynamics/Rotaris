@@ -1,3 +1,4 @@
+import { SideChatMessagesSchema } from './side-chat.js';
 import { PAUSE_RESOLUTIONS, PausePayloadSchema, PLAN_DECISIONS, ControlRequestSchema } from './control.js';
 import { CONFIG_KEY_PATH_MAX, CONFIGURE_SCOPES } from './configuration-keys.js'; // PD-CONFIG-014
 import { CONFIG_SCOPES, DesktopSaveSchema, LiveStateSchema, SANDBOX_MODE_NAMES } from './config.js';
@@ -565,6 +566,9 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   ...DIAGNOSTICS_COMMAND_SCHEMAS,
   // PD-ORCH-024 (R-137) — the project chat's read and its one write, each for the asking window's workspace.
   ...PROJECT_CHAT_COMMAND_SCHEMAS,
+  // PD-CHAT-020
+  z.object({ kind: z.literal('sideChat.ask'), messages: SideChatMessagesSchema }),
+  z.object({ kind: z.literal('sideChat.popOut'), channel: z.string().min(1).max(NAME_MAX) }),
 ]);
 export type CommandRequest = z.infer<typeof CommandRequestSchema>;
 export type CommandKind = CommandRequest['kind'];

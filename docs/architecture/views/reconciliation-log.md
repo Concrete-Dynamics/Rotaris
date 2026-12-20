@@ -18,6 +18,8 @@ Last reconciled with the code: **2026-12-20**
 session-qualified foreground stream ids for frames, rows and controls. A second session no longer discards
 the first session's running terminal. No new command or inbound exposure.
 
+**PD-CHAT-020.** Process view records the side chat child window, its owning renderer and the tool-free run-host request.
+
 **PD-TOOLS-023.** Runtime §3 records how a fenced image reaches the next model step.
 
 Last reconciled with the code: **2026-12-16**

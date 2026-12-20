@@ -1,3 +1,4 @@
+import { SideChatMessagesSchema, SIDE_CHAT_LIMIT } from './side-chat.js';
 import { CONFIG_SCOPES, ConfigSnapshotSchema, DesktopSaveSchema, SANDBOX_MODE_NAMES } from './config.js';
 import { AcknowledgementKindSchema, NoticeSeveritySchema } from './notices.js';
 import { z } from 'zod';
@@ -288,6 +289,7 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
    * `refused` (clause 4), and answers `projectChat.unsettled` where the entry is not a queued spawn any more, so a start
    * is never recorded twice. Every answer but that one is `projectChat.state`.
    */
+  z.object({ kind: z.literal('sideChat.ask'), workspaceRoot: z.string().min(1), messages: SideChatMessagesSchema }), // PD-CHAT-020
   z.object({ kind: z.literal('projectChat.read'), workspaceId: z.string() }),
   z.object({ kind: z.literal('projectChat.append'), workspaceId: z.string(), entries: z.array(ProjectChatEntryInputSchema).min(1).max(PROJECT_CHAT_SPAWNS_PER_ASK + 2) }),
   z.object({ kind: z.literal('projectChat.route'), workspaceId: z.string(), workspaceRoot: z.string().min(1), askSeq: z.number().int().positive(), text: z.string().min(1).max(PROJECT_CHAT_ASK_MAX) }),
@@ -723,6 +725,7 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
    * the `seq` each entry took, in the order they were handed in. `routed` is on a `projectChat.route` answer alone:
    * the model that routed, or `fallback` — why the ask was carried out under clause 2's fallback instead.
    */
+  z.object({ kind: z.literal('sideChat.answer'), text: z.string().min(1).max(SIDE_CHAT_LIMIT) }), // PD-CHAT-020
   z.object({ kind: z.literal('projectChat.state'), state: ProjectChatStateSchema, appended: z.array(z.number().int().positive()).optional(), routed: z.object({ model: z.string().nullable(), fallback: z.string().nullable() }).optional() }),
   /** PD-ORCH-024 clause 4: the entry `projectChat.settle` named is no queued spawn (settled already, or trimmed); nothing was written. */
   z.object({ kind: z.literal('projectChat.unsettled'), seq: z.number().int().positive() }),

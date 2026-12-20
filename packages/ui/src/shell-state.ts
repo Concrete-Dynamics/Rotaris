@@ -143,6 +143,7 @@ export interface ImprovementAnalysisActivity {
 }
 
 export interface ComposerRegistration {
+  readonly hasDraft?: boolean; // PD-CHAT-020
   readonly submit: () => void;
   readonly enabled: boolean;
   /**

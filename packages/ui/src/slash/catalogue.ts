@@ -187,6 +187,14 @@ async function controlOutcome(ctx: SlashContext, op: Parameters<SlashContext['co
 export function builtInCommands(options: CatalogueOptions): readonly SlashCommand[] {
   const reach = (key: Reachable, name: string, otherwise: Availability = ok): Availability => (options.reachable[key] === true ? otherwise : unavailable(defaultUnavailableReason(name)));
   return [
+    // PD-CHAT-020
+    { name: 'btw', description: 'Open side chat', kind: 'action', argumentHint: '[question]',
+      availability: (ctx) => ctx.sideChat ? ok : unavailable(defaultUnavailableReason('btw')),
+      run: async (argument, ctx) => {
+        if (!ctx.sideChat) return { kind: 'failed', message: defaultUnavailableReason('btw') };
+        ctx.sideChat(argument.trim());
+        return executed;
+      } },
     // PD-ORCH-005 clause 15 (REQ-CHAT-029 as narrowed): `/stop` is the stop, offered as "Stop the active run". Accepted
     // during a live run it sends the stop control's graceful first activation (the `cancel` op, REQ-SESSION-186), which
     // brings the run to rest with its agents `paused` (clause 3), and sends no text to any agent. It is never the
@@ -278,7 +286,7 @@ export function mirrorPalette(registry: SlashRegistry, options: CatalogueOptions
 }
 
 /** The names REQ-CHAT-029..031, REQ-CHAT-159 and PD-ORCH-023 define — the ones a mirror may never displace (REQ-CHAT-028). */
-export const BUILT_IN_NAMES: ReadonlySet<string> = new Set(['stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout', 'goal']);
+export const BUILT_IN_NAMES: ReadonlySet<string> = new Set(['btw', 'stop', 'pause', 'compress', 'clear', 'search', 'new', 'resume', 'sessions', 'worktree', 'stash', 'pop', 'model', 'persona', 'theme', 'logout', 'goal']);
 
 /** The catalogue: the built-ins in their order, the palette mirrors, then the two generated families. */
 export function buildCatalogue(options: CatalogueOptions): SlashRegistry {

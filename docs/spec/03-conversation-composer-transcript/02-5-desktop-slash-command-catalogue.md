@@ -5,6 +5,8 @@ Part 2 of 7 of [domain 03](../03-conversation-composer-transcript.md), which ind
 ### 5. Desktop Slash Command Catalogue
 
 - **REQ-CHAT-028** — The slash catalogue MUST be rebuilt whenever the command library, the settings, or the set of discovered skills changes, and the rebuilt catalogue MUST be usable without restarting the application. Every command-palette entry MUST also be reachable as a slash command whose name is the palette entry lowercased with each run of characters outside `[a-z0-9:_.-]` collapsed to a single `-`, and whose description is the palette label with ` (<shortcut>)` appended when that palette entry has a keyboard shortcut. Where mirroring a palette entry yields a name that REQ-CHAT-029, REQ-CHAT-030, or REQ-CHAT-031 already defines, the description, behaviour, and availability gating stated there are what the user gets; the mirrored entry MUST NOT displace them.
+  > **Extended by [`PD-CHAT-020`](../../product/directives/pd-chat-020.md#pd-chat-020), 2026-12-20.** The built-in `btw` opens Workspace side chat.
+  >
   > **Extended by [`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023), 2026-11-29.** Everything above governs in full. The
   > catalogue also holds a built-in `goal`, which sets, shows and clears the session goal, is offered in every run state
   > and is never displaced by a mirrored entry.

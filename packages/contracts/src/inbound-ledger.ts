@@ -48,6 +48,7 @@ export const INBOUND_FAMILY_LEDGER = {
   theme: withheld('REQ-MCP-123', DESKTOP_ONLY),
   prefs: withheld('REQ-MCP-123', DESKTOP_ONLY),
   composer: withheld('REQ-MCP-123', DESKTOP_ONLY),
+  sideChat: withheld('REQ-MCP-123', DESKTOP_ONLY), // PD-CHAT-020
   window: withheld('REQ-MCP-123', DESKTOP_ONLY),
   notice: withheld('REQ-MCP-123', DESKTOP_ONLY),
   onboarding: withheld('REQ-MCP-123', DESKTOP_ONLY),

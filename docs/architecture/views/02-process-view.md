@@ -2,6 +2,11 @@
 
 One Electron instance (SR-1; ADR-0055's claim), seven kinds of process (ADR-0002, amended by ADR-0067 for the inbound
 listener and by ADR-0069 for the ACP endpoint), and, outside the instance, the `rotaris --acp` bridges an ACP client spawns.
+The side chat (PD-CHAT-020) belongs to one main renderer. Main opens its optional child with the
+same sandbox and a fresh channel name. A BroadcastChannel carries panel actions and display state
+between those renderers. Only the owner asks main for a tool-free turn through `sideChat.ask`.
+Main supplies the workspace root to the run host and returns the answer without creating a session.
+
 Every message crossing a
 boundary is a Zod schema in `packages/contracts/src/` — `commands.ts` (renderer ↔ main), `channels.ts`
 (main → renderer, eleven named channels), `process-protocol.ts` (main ↔ run host, main ↔ workspace service,

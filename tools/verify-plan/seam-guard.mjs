@@ -50,6 +50,30 @@ const MAIN_WINDOW_AREAS = Object.freeze(['composer', 'configStartup', 'driver', 
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
   {
+    id: 'PD-CHAT-020',
+    note: 'Workspace side chat, model request, child window and New session draft (PD-CHAT-020)',
+    seams: Object.freeze({
+      'apps/desktop/src/main/index.ts': { areas: ['composer', 'driver', 'run', 'tools'],
+        before: id('100644', 'e5baa1a8c80be64ac8e818362e2030e7b1492209'), after: id('100644', 'b159747d037af80cba34ab16e4779a68987e77c6') },
+      'apps/desktop/src/renderer/main.tsx': { areas: ['composer', 'themeLayout', 'driver', 'run', 'palette', 'transcript'],
+        before: id('100644', '6953fcdc03ac09850ba5c6b0226bc0eac11fc104'), after: id('100644', '05753b8ecfacb5c829d45977da8d259b5c7c8d75') },
+      'apps/desktop/src/run-host/dispatch.ts': { areas: ['composer', 'run', 'tools'],
+        before: id('100644', '6b2eac35e774277c5c7c24b3b1ce74fc50ef2a72'), after: id('100644', '732296b29bba8f29781623b36e1d0eba73a5bdc5') },
+      'packages/contracts/src/commands.ts': { areas: ['composer', 'driver', 'run'],
+        before: id('100644', '14aa7849760bb01b1ecfb783c0d015ce88188e5f'), after: id('100644', '340d675ec33f08ecb704b016f473cd1d4cd8bf2c') },
+      'packages/contracts/src/inbound-ledger.ts': { areas: ['composer', 'tools'],
+        before: id('100644', '537fe8a99a6c1b594eea644a90694653330648ea'), after: id('100644', '81a6d3789804d0d233d7f3799a57b311131d0178') },
+      'packages/contracts/src/index.ts': { areas: ['composer', 'driver', 'run'],
+        before: id('100644', '45b73d2c13115efedf0bffece184031a10e622d9'), after: id('100644', '6cb252ba8189788c1d1c65d42607826b93482eea') },
+      'packages/contracts/src/process-protocol.ts': { areas: ['composer', 'run', 'tools'],
+        before: id('100644', '79a17602a6d28adbc80c0779d8fb4dd6ca09293e'), after: id('100644', '47174777967239185253f8de732ede6298fe0673') },
+      'packages/ui/src/index.ts': { areas: ['composer', 'themeLayout', 'driver'],
+        before: id('100644', 'e24bc4421693beebe666e6514339d4d480b79db7'), after: id('100644', 'fcbb2ad4bad1f995804a2eafe71debec4ecd56e7') },
+      'packages/ui/src/shell-state.ts': { areas: ['composer', 'palette'],
+        before: id('100644', '7471b769b699c60bbd9658bfcc2867699ca9261b'), after: id('100644', '7d551852094c777c7b4196a86cceacf8672c5d1b') },
+    }),
+  },
+  {
     id: 'PD-MCP-006',
     note: 'the ACP surface\'s reviewed wiring (PD-MCP-006, ADR-0069; issue 193), cleared at base aae10ccc4',
     seams: Object.freeze({
@@ -115,7 +139,7 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     note: 'inbound MCP run controls, status and pause dialog cleanup (PD-MCP-007)',
     seams: Object.freeze({
       'apps/desktop/src/main/index.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
-        before: id('100644', 'e5baa1a8c80be64ac8e818362e2030e7b1492209'), after: id('100644', 'b3a062b04104f4253a39be6a2e3deb558727d07a') },
+        before: id('100644', 'b159747d037af80cba34ab16e4779a68987e77c6'), after: id('100644', '721adf102a0b4878bc92b7e763f9dbd0d645e662') },
       'packages/contracts/src/inbound.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
         before: id('100644', '4c1ec33a8208d2eb6992e2076ff953e6cc69f83b'), after: id('100644', 'd49d1ac8adca623097303468be246bee87bed548') },
       'packages/contracts/src/inbound.test.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
@@ -123,7 +147,7 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
       'packages/contracts/src/inbound-protocol.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
         before: id('100644', 'db4be99795a520655748a464457055e33d46ea43'), after: id('100644', 'b198f35751a9fcea9e5185cbe646c3126eddf5d8') },
       'packages/contracts/src/inbound-ledger.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
-        before: id('100644', '537fe8a99a6c1b594eea644a90694653330648ea'), after: id('100644', '86db59f9d88f62dff78f3dc8f3e4e45a5f62dc82') },
+        before: id('100644', '81a6d3789804d0d233d7f3799a57b311131d0178'), after: id('100644', '4fecc77feee57f0d6add97d367546c0ee386f791') },
     }),
   },
 ]));

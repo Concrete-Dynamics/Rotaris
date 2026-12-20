@@ -16,13 +16,12 @@
 #            high and above, blocking; then the four stages of `pnpm check` (AGENTS.md's commit gate; its script is
 #            unchanged and is what a person runs locally) laid out for a runner: `pnpm symbols`; `pnpm typecheck` and
 #            `pnpm lint` side by side (`pnpm dev-time parallel`: independent processes that write nothing the other reads;
-#            `pnpm lint` runs its own record, UI-language and eslint groups side by side, package.json); then
-#            `pnpm test:coverage` — the test stage, Vitest's whole suite ONCE with the coverage measured in the same run,
-#            failing a test or the floor of vitest.config.ts (R-091), its summary on the run's page and coverage/ uploaded.
-#            Beside them `pnpm req-coverage`'s summary on the run's page (R-092). The tests start only after the static
-#            checks have ended: the real-process suites read a host that is doing nothing else (vitest.config.ts). Until
-#            2026-12-15 the gate ran `pnpm check` and then the measurement, so every test ran twice; the job keeps its
-#            name, the status check a branch rule and `pnpm worktree:land --pr` name.
+#            `pnpm lint` runs its own record, UI-language and eslint groups side by side, package.json).
+#            Four independent Windows runners run disjoint Vitest shards alongside the static job. Each preserves
+#            real-process isolation. The required gate waits for both, checks the exact report set, then merges
+#            coverage and enforces the original global floors without executing tests again.
+#            Linux distributes complete suites by observed duration across up to eight isolated runners. The
+#            required proofs check waits for the plan and all workers. No failed or skipped dependency passes.
 #   proofs   on a pull request alone: the proof suites `pnpm verify:plan` names for the test merge against the event's
 #            base, read strictly (`tools/proof-run/ci.mjs plan`) — a path that asks for review, an unmapped path, an
 #            unreadable plan or a proof this runner cannot run unattended (another platform, a package it would have to
@@ -106,16 +105,15 @@ env:
 
 jobs:
   gate:
-    # The name stays the status check's name while a branch rule may name it, and `pnpm worktree:land --pr` reads it;
-    # what runs is `pnpm check`'s four stages, the tests among them measured (the header).
-    name: gate (pnpm check)
+    name: Windows static checks
     runs-on: windows-latest
     timeout-minutes: 90
-    env:
+    env: &windowsEnv
       ELECTRON_CACHE: ${{ github.workspace }}\.ci-cache\electron
       ELECTRON_BUILDER_CACHE: ${{ github.workspace }}\.ci-cache\electron-builder
     steps:
-      - name: Git settings for this tree
+      - &windowsGit
+        name: Git settings for this tree
         shell: pwsh
         run: |
           git config --global core.longpaths true
@@ -129,24 +127,29 @@ jobs:
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
       # No version input: pnpm/action-setup reads `packageManager` from the root package.json.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
 
       # The commit, tree, base and head this job tests, on the run's page; a test merge that is not the event's fails here.
-      - name: The commit under test
+      - &identity
+        name: The commit under test
         run: node tools/proof-run/ci.mjs identity
 
-      - name: Install
+      - &install
+        name: Install
         run: pnpm install --frozen-lockfile
 
       # R-091: a production dependency inside a high or critical advisory's range fails the gate. The script is
@@ -172,7 +175,8 @@ jobs:
           "## Dependency audit, whole tree (report only)`n`n``````text`n$report`n``````" | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           exit $code
 
-      - name: Electron runtime
+      - &electron
+        name: Electron runtime
         run: node node_modules/electron/install.js
 
       # The gate's four stages, as `pnpm check` runs them (the script is unchanged; package.json), with the stages that
@@ -200,16 +204,63 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "pnpm req-coverage exited $LASTEXITCODE" }
           '```' >> $env:GITHUB_STEP_SUMMARY
 
-      # The test stage of the gate, and R-091's coverage measurement (hardening.md §3.5 rows 6 and 10), in ONE Vitest run:
-      # `pnpm test:coverage` is `vitest run --coverage` over the same files `pnpm test` runs. It fails a red test, and the
-      # job below the floor vitest.config.ts holds; its text summary, and the floor's misses, go to the run's page, and the
-      # lcov report in coverage/ is uploaded beside it. A rise `autoUpdate` writes into this throwaway checkout is not
-      # committed and feeds no later step: the floor rises only by a commit that measured it
-      # (.claude/rules/tests-and-proofs.md).
-      - name: Tests with coverage
+  tests:
+    name: Windows tests ${{ matrix.index }}/4
+    strategy:
+      fail-fast: false
+      matrix:
+        index: [1, 2, 3, 4]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env: *windowsEnv
+    steps:
+      - *windowsGit
+      - *checkout
+      - *pnpm
+      - *node
+      - *identity
+      - *install
+      - *electron
+      - name: Test with coverage
+        run: pnpm test:coverage --config=tools/vitest.shard.ts --shard=${{ matrix.index }}/4 --reporter=default --reporter=blob
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-${{ matrix.index }}
+          path: .vitest/blob/blob-${{ matrix.index }}-4.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 2
+
+  coverage:
+    name: gate (pnpm check)
+    needs: [gate, tests]
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env: *windowsEnv
+    steps:
+      - name: Require every Windows job
+        run: |
+          if ('${{ needs.gate.result }}' -ne 'success' -or '${{ needs.tests.result }}' -ne 'success') { throw 'Windows checks incomplete' }
+      - *windowsGit
+      - *checkout
+      - *pnpm
+      - *node
+      - *identity
+      - *install
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: vitest-*
+          merge-multiple: true
+          path: .vitest/blob
+      - name: Require all four reports before applying the global floor
+        run: |
+          $files = (Get-ChildItem .vitest/blob -File).Name | Sort-Object
+          if (($files -join ',') -ne 'blob-1-4.json,blob-2-4.json,blob-3-4.json,blob-4-4.json') { throw "Unexpected reports $files" }
+      - name: Merged coverage
         shell: pwsh
         run: |
-          pnpm test:coverage *> coverage-run.log
+          pnpm test:coverage --merge-reports *> coverage-run.log
           $code = $LASTEXITCODE
           Get-Content coverage-run.log
           $text = (Get-Content -Raw coverage-run.log) -replace "\x1b\[[0-9;]*m", ''
@@ -228,19 +279,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  # The proof suites the pull request's test merge owes (the header). Its own runner and checkout: nothing the gate's
-  # coverage run rewrites (vitest.config.ts's `autoUpdate`) reaches what is built or proved here.
-  proofs:
-    # The name is the status check `pnpm worktree:land --pr` reads (tools/worktree/pr.mjs); it changes with it or not at all.
-    name: proofs (affected suites, linux-x86_64)
+  plan:
+    name: plan proofs
     if: github.event_name == 'pull_request'
-    # Electron's unprivileged namespace sandbox works here without changing host policy or
-    # elevating a binary from the PR. Migrate before the March 2027 brownouts (actions/runner-images#14254).
     runs-on: ubuntu-22.04
-    # One proof at a time on the runner's four cores (`defaultJobs`); every launch inside is bounded by its own harness.
-    timeout-minutes: 180
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
     steps:
-      - name: Git settings for this tree
+      - &linuxGit
+        name: Git settings for this tree
         run: |
           git config --global user.name 'Rotaris CI'
           git config --global user.email 'ci@rotaris.invalid'
@@ -249,30 +297,39 @@ jobs:
           echo "ELECTRON_CACHE=$RUNNER_TEMP/electron" >> "$GITHUB_ENV"
           echo "ELECTRON_BUILDER_CACHE=$RUNNER_TEMP/electron-builder" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The test merge with both its parents and the history behind them: the plan diffs it against the event's base.
-          fetch-depth: 0
-          persist-credentials: false
+      - *checkout
+      - *pnpm
+      - *node
+      - *identity
+      - *install
+      - id: plan
+        run: node tools/proof-run/ci.mjs plan
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - name: The commit under test
-        run: node tools/proof-run/ci.mjs identity
-
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      # `pnpm verify:plan --json --strict` against the event's base on the clean tree; a review, an unmapped path or a
-      # proof this runner cannot run fails here, before anything is built. Its outputs: `ids`, `bundle`, `separate` and
-      # `manual`.
-      - name: The proofs this test merge owes
-        id: plan
+  proofs:
+    name: proof shard ${{ matrix.index }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        index: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    if: github.event_name == 'pull_request'
+    # Electron's unprivileged namespace sandbox works here without changing host policy or
+    # elevating a binary from the PR. Migrate before the March 2027 brownouts (actions/runner-images#14254).
+    runs-on: ubuntu-22.04
+    # One proof at a time on the runner's four cores (`defaultJobs`); every launch inside is bounded by its own harness.
+    timeout-minutes: 180
+    steps:
+      - *linuxGit
+      - *checkout
+      - *pnpm
+      - *node
+      - *identity
+      - *install
+      - id: plan
+        env:
+          PROOF_MATRIX: ${{ needs.plan.outputs.matrix }}
+          PROOF_INDEX: ${{ matrix.index }}
+          PROOF_COUNT: ${{ strategy.job-total }}
         run: node tools/proof-run/ci.mjs plan
 
       - name: Electron runtime
@@ -310,7 +367,7 @@ jobs:
         if: ${{ !cancelled() && steps.plan.outputs.ids != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: proof-evidence
+          name: proof-evidence-${{ matrix.index }}
           # .proof is hidden. Collect reports and top-level captures only, never the scratch profiles.
           include-hidden-files: true
           path: |
@@ -319,6 +376,16 @@ jobs:
             .proof/*/*.log
           if-no-files-found: error
           retention-days: 14
+
+  proof-status:
+    name: proofs (affected suites, linux-x86_64)
+    needs: [plan, proofs]
+    if: github.event_name == 'pull_request' && !cancelled()
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the strict plan and every worker
+        run: test "${{ needs.plan.result }}" = success && test "${{ needs.proofs.result }}" = success
 
   package:
     name: package (windows-x64, development)

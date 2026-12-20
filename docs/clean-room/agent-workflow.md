@@ -92,10 +92,11 @@ candidate; it neither publishes nor integrates it.
 5. **The remote checks** run on the pull request's merge ref (`refs/pull/<n>/merge`, GitHub's test merge of head H
    into the current base B, tree T; `.github/workflows/ci.yml`):
    - **`gate (pnpm check)`**, Windows: the identity of the test merge, the dependency audits, `pnpm symbols`, then
-     typecheck and lint side by side, then one Vitest run with coverage (`pnpm test:coverage`) — the local gate's
-     stages with the tests run once.
+     typecheck and lint side by side. Four Windows workers run disjoint Vitest shards alongside those checks.
+     The gate requires every job and merges all four reports to enforce the global coverage floors.
    - **`proofs (affected suites, linux-x86_64)`**, Linux: the suites `pnpm verify:plan` names for the test merge
-     against B, read strictly, built once and each run to its end. A review request, an unmapped path, an unreadable
+     against B, read strictly. Up to eight isolated workers each build once and run their assigned suites to
+     completion. Each worker uploads its own `proof-evidence-<index>` artifact. The check requires all workers. A review request, an unmapped path, an unreadable
      plan or a proof this runner cannot run unattended fails the job and names it; it stays red until the plan itself
      resolves the path (the planner's map names the suites it needs, or records it as needing none). A written
      reason belongs in the pull request but never turns a check green.

@@ -7,6 +7,7 @@ import {
   DISPATCH_PROOF,
   FRESH_BRANCH,
   PROOFS_JOB,
+  PROOF_JOBS,
   RELEASE_ONLY_JOBS,
   RELEASE_PROBE_JOB,
   RELEASE_WORKFLOW_PATH,
@@ -344,6 +345,12 @@ describe('dispatchEvidence', () => {
     const got = dispatchEvidence(read, { repo: REPO, branch: 'feat/x', head: H });
     expect(got).toEqual({ problems: [], run: { id: 201, html_url: `https://github.com/${REPO}/actions/runs/201` }, skippedProofs: [2012] });
     expect(paths[0]).toBe(`repos/${REPO}/actions/runs?event=workflow_dispatch&head_sha=${H}&per_page=100`);
+  });
+
+  it('admits only skipped proof jobs from the dispatch by check id', () => {
+    const jobs = PROOF_JOBS.map((name, i) => dispatchJob(10 + i, name, 'skipped'));
+    jobs.push(dispatchJob(99, 'unexpected', 'skipped'));
+    expect(evidence({ ...runsAnswer(dispatchRun()), ...dispatchJobs(201, jobs) }).skippedProofs).toEqual([10, 11, 12]);
   });
 
   it('takes the check id from check_run_url, the id the check run carries', () => {

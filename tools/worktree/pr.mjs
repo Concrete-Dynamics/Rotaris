@@ -11,6 +11,8 @@ export const REQUIRED_WORKFLOW_PATH = '.github/workflows/ci.yml';
 /** Its jobs a pull request's run must hold exactly once each, completed green: the gate (Windows) and the affected proof suites (Linux). */
 export const GATE_JOB = 'gate (pnpm check)';
 export const PROOFS_JOB = 'proofs (affected suites, linux-x86_64)';
+// A skipped matrix job retains its unexpanded name. Only a dispatch's exact check IDs qualify.
+export const PROOF_JOBS = [PROOFS_JOB, 'plan proofs', 'proof shard ${{ matrix.index }}'];
 export const REQUIRED_JOBS = [GATE_JOB, PROOFS_JOB];
 /**
  * The only jobs that may be skipped, by their exact names in `.github/workflows/ci.yml`: the development packages, which
@@ -291,7 +293,7 @@ export function checkProblems(read, at) {
           (check.conclusion === 'skipped' &&
             check.app?.slug === ACTIONS_APP &&
             (SKIPPABLE_JOBS.includes(check.name) ||
-              (check.name === PROOFS_JOB && (at.allowSkipped ?? []).includes(Number(check.id))) ||
+              (PROOF_JOBS.includes(check.name) && (at.allowSkipped ?? []).includes(Number(check.id))) ||
               (RELEASE_ONLY_JOBS.includes(check.name) && (at.releaseOnlySkipped ?? []).includes(Number(check.id)))))
         )
       ) {
@@ -425,7 +427,7 @@ export function dispatchEvidence(read, at) {
     const newest = mine.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a));
     for (const item of mine) {
       const jobs = onePage(read(`repos/${at.repo}/actions/runs/${Number(item.id)}/jobs?filter=latest&per_page=100`), 'jobs', 'jobs');
-      for (const job of jobs.items) if (job?.name === PROOFS_JOB && job.conclusion === 'skipped') skippedProofs.push(checkIdOf(job));
+      for (const job of jobs.items) if (PROOF_JOBS.includes(job?.name) && job.conclusion === 'skipped') skippedProofs.push(checkIdOf(job));
       if (item !== newest) continue;
       run = { id: Number(item.id), html_url: String(item.html_url) };
       if (jobs.problem !== null) problems.push(jobs.problem);

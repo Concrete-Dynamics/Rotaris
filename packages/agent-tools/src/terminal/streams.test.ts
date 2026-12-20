@@ -213,9 +213,24 @@ describe('TerminalStreams — the sampling period is a ceiling (ADR-0021 Decisio
     expect(h.streams.sendKeys('fg:orchestrator', 'x')).toEqual({ ok: false, error: 'streaming-disabled' });
   });
 
-  it('REQ-SHELL-111: a stream of another session clears every earlier session; only ENDED streams are capped, never a live one', () => {
+  it('REQ-SHELL-104: another session cannot discard a live terminal or take its input', async () => {
+    const h = harness();
+    const first = foregroundStreamId('s1', 'orchestrator');
+    const second = foregroundStreamId('s2', 'orchestrator');
+    h.streams.begin(h.spec({ streamId: first }));
+    h.streams.begin(h.spec({ sessionId: 's2', streamId: second, control: {} }));
+    h.streams.data(first, 'waiting');
+    expect(await h.streams.resync('s1')).toBe(1);
+    expect(h.frames.at(-1)).toMatchObject({ sessionId: 's1', streamId: first, payload: 'SCREEN<waiting>' });
+    expect(h.streams.sendKeys(first, 'x').ok).toBe(true);
+    expect(h.control.writes).toEqual(['x']);
+    expect(h.streams.list('s2')).toMatchObject([{ streamId: second, running: true }]);
+  });
+
+  it('REQ-SHELL-111: a new session clears finished history; only ENDED streams are capped, never a live one', () => {
     const h = harness();
     h.streams.begin(h.spec());
+    h.streams.end('fg:orchestrator', { exitCode: 0, finalText: 'done' });
     h.streams.begin(h.spec({ sessionId: 's2', streamId: 'fg:orchestrator' }));
     expect(h.streams.list('s1')).toEqual([]);
     expect(h.streams.list('s2')).toHaveLength(1);
@@ -368,7 +383,7 @@ describe.skipIf(!shell || !proofDir)('the live stream behind a real PTY (ADR-002
     const text = output(r.text);
     expect(text.split('\n')).toHaveLength(10_000);
     expect(text.endsWith('line 10000')).toBe(true);
-    const own = frames.filter((f) => f.streamId === foregroundStreamId('orchestrator'));
+    const own = frames.filter((f) => f.streamId === foregroundStreamId('sess-1', 'orchestrator'));
     expect(own).toEqual(frames);
     expect(gapless(own)).toBe(true);
     expect(own[0]!.kind).toBe('meta');
@@ -405,9 +420,9 @@ describe.skipIf(!shell || !proofDir)('the live stream behind a real PTY (ADR-002
     expect(bg.filter((f) => f.kind === 'delta').map((f) => f.payload).join('')).toContain('bg 50');
     expect(bg.find((f) => f.closing)?.payload).toContain('bg 50');
     await tool.execute(args({ command: SH.echo('fg') }), c);
-    const fg = frames.filter((f) => f.streamId === foregroundStreamId('orchestrator'));
+    const fg = frames.filter((f) => f.streamId === foregroundStreamId('sess-1', 'orchestrator'));
     expect(gapless(fg)).toBe(true);
-    expect(m.streams.list('sess-1').map((s) => s.streamId).sort()).toEqual([streamId, 'fg:orchestrator'].sort());
+    expect(m.streams.list('sess-1').map((s) => s.streamId).sort()).toEqual([streamId, foregroundStreamId('sess-1', 'orchestrator')].sort());
     measurements['backgroundStream'] = { streamId, frames: bg.length, gapless: gapless(bg), foregroundFrames: fg.length };
   });
 
@@ -419,7 +434,7 @@ describe.skipIf(!shell || !proofDir)('the live stream behind a real PTY (ADR-002
     const frames: (TerminalFrame & { at: number })[] = [];
     m.streams.onFrame((f) => frames.push({ ...f, at: performance.now() }));
     const running = tool.execute(args({ command: SH.readBack() }), c);
-    const streamId = foregroundStreamId('orchestrator');
+    const streamId = foregroundStreamId('sess-1', 'orchestrator');
     // Let the prompt's own output settle behind the 2 s ceiling before the keystroke, so the flush measured is the armed one.
     await new Promise((r) => setTimeout(r, 2_300));
     const before = frames.length;
@@ -462,7 +477,7 @@ describe.skipIf(!shell || !proofDir)('the live stream behind a real PTY (ADR-002
     const tool = terminalTool(m, TERMINAL_DEFAULTS);
     const c = ctx();
     await tool.execute(args({ command: SH.echo('warm') }), c);
-    expect(m.streams.resize(foregroundStreamId('orchestrator'), 80, 24).ok).toBe(true);
+    expect(m.streams.resize(foregroundStreamId('sess-1', 'orchestrator'), 80, 24).ok).toBe(true);
     const r = await tool.execute(args({ command: `${SH.size()}; ${SH.echo('second')}` }), c);
     expect(diag(r.text)['exit_code']).toBe(0);
     const text = output(r.text);
@@ -480,7 +495,7 @@ describe.skipIf(!shell || !proofDir)('the live stream behind a real PTY (ADR-002
     const frames: TerminalFrame[] = [];
     m.streams.onFrame((f) => frames.push(f));
     const running = tool.execute(args({ command: `${SH.sleep(30)}; ${SH.echo('never')}` }), c);
-    const streamId = foregroundStreamId('orchestrator');
+    const streamId = foregroundStreamId('sess-1', 'orchestrator');
     expect(await until(() => frames.some((f) => f.streamId === streamId), 5_000)).toBe(true);
     await new Promise((r) => setTimeout(r, 300));
     expect(await m.streams.kill(streamId)).toEqual({ ok: true, value: undefined });

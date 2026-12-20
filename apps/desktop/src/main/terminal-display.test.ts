@@ -55,19 +55,19 @@ describe.skipIf(!shell)('the display of a re-opened foreground stream (live-run 
     const second = await tool.execute(args(echo('second-cmd')), c);
     expect(first.isError).toBe(false);
     expect(second.isError).toBe(false);
-    const own = frames.filter((f) => f.streamId === foregroundStreamId('orchestrator'));
+    const own = frames.filter((f) => f.streamId === foregroundStreamId('sess-1', 'orchestrator'));
     const closings = own.map((f, i) => (f.kind === 'screen' && f.closing ? i : -1)).filter((i) => i >= 0);
     expect(closings).toHaveLength(2);
     // The instant a live display shows while the second command runs: every frame up to its closing one, applied in order.
     const running = new TerminalStreamSet(headlessEmulator);
     for (const f of own.slice(0, closings[1])) running.apply(f);
-    await parsed(running.get(foregroundStreamId('orchestrator'))!.emulator);
-    const whileRunning = running.previewOf(foregroundStreamId('orchestrator'))!.lines;
+    await parsed(running.get(foregroundStreamId('sess-1', 'orchestrator'))!.emulator);
+    const whileRunning = running.previewOf(foregroundStreamId('sess-1', 'orchestrator'))!.lines;
     // And the finished display: the second command's closing text replaces the screen.
     const finished = new TerminalStreamSet(headlessEmulator);
     for (const f of own) finished.apply(f);
-    await parsed(finished.get(foregroundStreamId('orchestrator'))!.emulator);
-    const afterClosing = finished.previewOf(foregroundStreamId('orchestrator'))!.lines;
+    await parsed(finished.get(foregroundStreamId('sess-1', 'orchestrator'))!.emulator);
+    const afterClosing = finished.previewOf(foregroundStreamId('sess-1', 'orchestrator'))!.lines;
     measurements['reopenedStream'] = { whileRunning, afterClosing, freshRow: whileRunning.join('\n') === 'first-cmd\nsecond-cmd' };
     expect(whileRunning).toEqual(['first-cmd', 'second-cmd']);
     expect(afterClosing).toEqual(['second-cmd']);

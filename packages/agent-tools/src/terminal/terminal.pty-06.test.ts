@@ -151,7 +151,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
             const pid = kind === 'ping'
               ? Number(execFileSync('powershell.exe', ['-NoProfile', '-Command', "(Get-CimInstance Win32_Process -Filter \"Name like 'ping%'\" | Sort-Object CreationDate | Select-Object -Last 1).ProcessId"], { encoding: 'utf8', windowsHide: true }).trim())
               : Number(readFileSync(pidFile, 'utf8'));
-            m.streams.interrupt(foregroundStreamId('orchestrator'));
+            m.streams.interrupt(foregroundStreamId('s1', 'orchestrator'));
             setTimeout(() => { gone = !tasklistHas(pid); }, 1_000);
           }, 2_000);
           const r = await t.execute(args({ command, timeout: 6 }), ctx());
@@ -172,7 +172,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
         let pids: number[] = [];
         setTimeout(() => {
           pids = [Number(readFileSync(`${pidFile}.parent`, 'utf8')), Number(readFileSync(pidFile, 'utf8'))];
-          void m.streams.kill(foregroundStreamId('orchestrator'));
+          void m.streams.kill(foregroundStreamId('s1', 'orchestrator'));
         }, 2_500);
         const r = await t.execute(args({ command: `node '${js}'`, timeout: 20 }), ctx());
         expect(diag(r.text)).toMatchObject({ exit_code: -1, failure_kind: 'execution_error', kill_status: 'session_reset' });

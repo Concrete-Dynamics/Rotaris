@@ -54,7 +54,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
     try {
       expect(diag((await t.execute(args({ command: SH.setVar('ROTARIS_KEPT', 'kept'), timeout: 15 }), ctx())).text)['exit_code']).toBe(0);
       expect(diag((await t.execute(args({ command: `${SH.sleep(20)}; ${SH.echo('wedge-done')}` }), ctx())).text)['outcome_kind']).toBe('soft_pause');
-      setTimeout(() => { m.streams.interrupt(foregroundStreamId('orchestrator')); }, 700);
+      setTimeout(() => { m.streams.interrupt(foregroundStreamId('s1', 'orchestrator')); }, 700);
       const began = clocks.monotonic.now() as number;
       const waiting = await t.execute(args({ command: SH.echo('waiting'), timeout: 10 }), ctx());
       expect((clocks.monotonic.now() as number) - began).toBeLessThan(5_000);

@@ -627,7 +627,7 @@ export function printsMarker(text: string, marker: string): boolean {
  * it carries between them, and whatever row breaks the screen put in it. Each separator may have lost its space, which
  * `translateToString(true)` trims from the end of a row that wrapped on it.
  */
-const ECHOED_POSIX_WRAPPER = /printf ?'%s\\n' ?'__rot_[0-9a-f]{24}_s'; ?command ?eval ?(?:(?!printf ?'%s\\n' ?'__rot_)[\s\S])*?; ?printf ?'__rot_[0-9a-f]{24}_e:%s\\n' ?"\$\?"/g;
+const ECHOED_POSIX_WRAPPER = /printf ?'%s\\n' ?'__rot_[0-9a-f]{24}_s'; ?(?:export ?GIT_PAGER=[^;\n]*; ?)?command ?eval ?(?:(?!printf ?'%s\\n' ?'__rot_)[\s\S])*?; ?printf ?'__rot_[0-9a-f]{24}_e:%s\\n' ?"\$\?"/g;
 
 /**
  * The head of a POSIX wrapper's echo up to the first character of its start marker (`wrapCommand`). Behind a paused call's
@@ -773,6 +773,8 @@ export function killTree(pid: number, force: boolean): boolean {
  * marker and the call dies at the hard timeout with exit 124 (REQ-TOOLS-099) whatever it was going to say.
  * Naming the pager `cat` is the one thing that makes `git diff`, `git log` and `git show` answerable here;
  * `GIT_PAGER` covers git even where a user's `core.pager` names something else, and `PAGER` covers the rest.
+ * Spawn alone is insufficient: a tool call can unset both in this persistent shell. Restore missing defaults
+ * at the next command boundary, leaving explicit overrides and other shell state alone (REQ-TOOLS-187).
  */
 const NO_PAGER: Record<string, string> = { GIT_PAGER: 'cat', PAGER: 'cat' };
 
@@ -816,6 +818,7 @@ export function wrapCommand(backend: ShellBackend, command: string, start: strin
     const source = `$global:${end}_src`;
     const payload = Buffer.from(command, 'utf8').toString('base64');
     return `$global:LASTEXITCODE = $null; ${flag} = $true; Write-Output '${start}'; `
+      + `if (!$env:GIT_PAGER) { $env:GIT_PAGER = 'cat' }; if (!$env:PAGER) { $env:PAGER = 'cat' }; `
       + `try { ${source} = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${payload}')); $null = [scriptblock]::Create(${source}); `
       + `. ([scriptblock]::Create(${source} + [char]10 + '${flag} = $?')) } `
       + `catch { ${flag} = $false; Write-Output ($_ | Out-String).TrimEnd() }; `
@@ -856,7 +859,7 @@ export function wrapCommand(backend: ShellBackend, command: string, start: strin
   const payload = command.includes('\n')
     ? `"$(printf '%b' '${command.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/'/g, `'\\''`)}')"`
     : `'${command.replace(/'/g, `'\\''`)}'`;
-  return `printf '%s\\n' '${start}'; command eval ${payload}; printf '${end}:%s\\n' "$?"`;
+  return `printf '%s\\n' '${start}'; export GIT_PAGER="\${GIT_PAGER:-cat}" PAGER="\${PAGER:-cat}"; command eval ${payload}; printf '${end}:%s\\n' "$?"`;
 }
 
 /**

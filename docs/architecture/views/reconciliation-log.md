@@ -12,7 +12,11 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
-Last reconciled with the code: **2026-12-16**
+Last reconciled with the code: **2026-12-20**
+
+**Concurrent live terminals (REQ-TOOLS-127, REQ-SHELL-104/106, 2026-12-20).** The process view records
+session-qualified foreground stream ids for frames, rows and controls. A second session no longer discards
+the first session's running terminal. No new command or inbound exposure.
 
 **The ACP server mode (issue #193, PD-MCP-006, ADR-0069, 2026-12-16).** The process view counts seven process kinds — the
 ACP endpoint is the seventh, a `utilityProcess` forked when ACP is switched on — and draws the `rotaris --acp` bridges an

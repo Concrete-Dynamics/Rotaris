@@ -27,7 +27,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
       expect(diag((await t.execute(args({ command: `${SH.sleep(3)}; ${SH.echo('done-later')}` }), ctx())).text)['outcome_kind']).toBe('soft_pause');
       // Both roads the note names: the agent's own `is_input`, and the control surface's send-keys.
       expect(diag((await t.execute(args({ command: 'x', is_input: true }), ctx())).text)['exit_code']).toBe(0);
-      expect(m.streams.sendKeys(foregroundStreamId('orchestrator'), 'y').ok).toBe(true);
+      expect(m.streams.sendKeys(foregroundStreamId('s1', 'orchestrator'), 'y').ok).toBe(true);
       const session = m.session('s1:orchestrator', root);
       let tapped = '';
       const untap = session.onOutput((chunk) => { tapped += chunk; });
@@ -112,7 +112,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
         expect(diag((await t.execute(args({ command: SH.exit(3), timeout: 15 }), ctx())).text)['exit_code']).toBe(3);
         expect(diag((await t.execute(args({ command: `${SH.sleep(3)}; ${SH.echo('done-later')}` }), ctx())).text)['outcome_kind']).toBe('soft_pause');
         expect(diag((await t.execute(args({ command: 'x', is_input: true }), ctx())).text)['exit_code']).toBe(0);
-        expect(m.streams.sendKeys(foregroundStreamId('orchestrator'), 'y').ok).toBe(true);
+        expect(m.streams.sendKeys(foregroundStreamId('s1', 'orchestrator'), 'y').ok).toBe(true);
         const session = m.session('s1:orchestrator', root);
         let tapped = '';
         const untap = session.onOutput((chunk) => { tapped += chunk; });
@@ -185,7 +185,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
       // finds the end the same way. Sent while the call still runs, it is the case "… the terminal window's interrupt while
       // the call still runs …" below.
       expect(diag((await t.execute(args({ command: `${SH.sleep(20)}; ${SH.echo('done-later')}` }), ctx())).text)['outcome_kind']).toBe('soft_pause');
-      expect(m.streams.interrupt(foregroundStreamId('orchestrator')).ok).toBe(true);
+      expect(m.streams.interrupt(foregroundStreamId('s1', 'orchestrator')).ok).toBe(true);
       await new Promise((res) => setTimeout(res, 1_000));
       const windowPoll = await t.execute(args({ command: '' }), ctx());
       expect(diag(windowPoll.text)).toMatchObject({ exit_code: -1, outcome_kind: 'execution_error' });

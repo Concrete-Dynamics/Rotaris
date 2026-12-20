@@ -4,7 +4,7 @@ import type { EmulatorFactory, ScreenEmulator } from './emulator.js';
 
 /**
  * ADR-0021, first executed (Part AL): the streams registry of the run host. One entry per live stream — an
- * agent's foreground PTY (`fg:<agent>`) or a background session (`bg:<ts_id>`, REQ-TOOLS-107/127) — each with
+ * agent's foreground PTY (`fg:<session>:<agent>`) or a background session (`bg:<ts_id>`, REQ-TOOLS-107/127) — each with
  * its own headless emulator, its own monotonic `seq` (REQ-SHELL-104) and its own flush timer.
  *
  * THE SAMPLING PERIOD IS A CEILING, NOT A METRONOME (ADR-0021 Decision; OQ-38's reading, ratified when OQ-38 closed 2026-09-11 and REQ-CONFIG-117 came to state it):
@@ -117,9 +117,10 @@ export class TerminalStreams {
     const settings = this.settings(spec.workspaceRoot);
     this.lastEnabled = settings.enabled;
     if (!settings.enabled) return false;
-    // REQ-SHELL-111: a stream of another session begins → every other session's state goes.
+    // REQ-SHELL-111 clears the view, not another window's running PTY. Retire only old histories;
+    // a live session must still be able to resync and accept input (REQ-SHELL-104/106).
     for (const [sid, streams] of this.bySession) {
-      if (sid === spec.sessionId) continue;
+      if (sid === spec.sessionId || [...streams.values()].some((s) => s.meta.running)) continue;
       for (const s of streams.values()) this.drop(s);
       this.bySession.delete(sid);
     }

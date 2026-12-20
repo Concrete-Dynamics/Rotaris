@@ -74,6 +74,19 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
     expect(reset.text).toContain('The terminal session has been reset');
     expect(reset.label).toBe('$ [RESET]');
   }, 20_000);
+  it('REQ-TOOLS-097: a prior call clearing the pagers cannot wedge the next git diff', async () => {
+    const t = await tool();
+    const clear = PS ? '$env:GIT_PAGER = $null; $env:PAGER = $null' : 'unset GIT_PAGER PAGER';
+    await t.execute(args({ command: clear, timeout: 10 }), ctx());
+    writeFileSync(join(root, 'before'), 'old-line\n');
+    writeFileSync(join(root, 'after'), 'new-line\n');
+    // With no guard this pager consumes the diff instead of waiting for a real keystroke.
+    const command = 'git -c core.pager="cat >/dev/null" diff --no-index -- before after';
+    const result = await t.execute(args({ command, timeout: 10 }), ctx());
+    expect(output(result.text)).toContain('+new-line');
+    expect(diag(result.text)['exit_code']).toBe(1);
+  }, 25_000);
+
   it('a real diff-with-differences reads success, not shell_failure, end to end', async () => {
     const t = await tool();
     // The two files are WRITTEN, and they differ. Without them git exits 1 saying `Could not access 'a'` —

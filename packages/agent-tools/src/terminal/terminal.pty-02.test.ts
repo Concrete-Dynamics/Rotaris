@@ -53,10 +53,10 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
         const pids = await pausedWithGrandchild(t, 'killed-paused-poll');
         expect(pids.map(alive)).toEqual([true, true]);
         // Before the repair: `{ ok: true }`, and two seconds later the shell, the command and its grandchild all still ran.
-        expect(await m.streams.kill(foregroundStreamId('orchestrator'))).toEqual({ ok: true, value: undefined });
+        expect(await m.streams.kill(foregroundStreamId('s1', 'orchestrator'))).toEqual({ ok: true, value: undefined });
         expect(await goneWithin(pids, 5_000)).toEqual([false, false]);
         // A second kill has nothing left to terminate, and says so, though the stream still shows the command until the poll.
-        expect(await m.streams.kill(foregroundStreamId('orchestrator'))).toEqual({ ok: false, error: 'ended' });
+        expect(await m.streams.kill(foregroundStreamId('s1', 'orchestrator'))).toEqual({ ok: false, error: 'ended' });
         const poll = await t.execute(args({ command: '' }), ctx());
         expect(diag(poll.text)).toMatchObject({ exit_code: -1, failure_kind: 'execution_error', kill_status: 'session_reset', session_reinitialized: true });
         const detail = String(diag(poll.text)['detail']);
@@ -76,7 +76,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
       try {
         const sub = await setUp(t, 'killed-paused-call');
         const pids = await pausedWithGrandchild(t, 'killed-paused-call');
-        expect(await m.streams.kill(foregroundStreamId('orchestrator'))).toEqual({ ok: true, value: undefined });
+        expect(await m.streams.kill(foregroundStreamId('s1', 'orchestrator'))).toEqual({ ok: true, value: undefined });
         const began = Date.now();
         const next = await t.execute(args({ command: `${SH.bracketVar('ROTARIS_PAUSED_KEPT')}; ${SH.pwd()}`, timeout: 15 }), ctx());
         // Before the repair the call queued behind the paused command and ran to its own cap (124).
@@ -99,7 +99,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
         // Issued while the first is paused, it waits behind it and soft-pauses in turn, never started.
         const queued = await t.execute(args({ command: SH.echo('queued-ran') }), ctx());
         expect(diag(queued.text)['outcome_kind']).toBe('soft_pause');
-        expect(await m.streams.kill(foregroundStreamId('orchestrator'))).toEqual({ ok: true, value: undefined });
+        expect(await m.streams.kill(foregroundStreamId('s1', 'orchestrator'))).toEqual({ ok: true, value: undefined });
         expect(await goneWithin(pids, 5_000)).toEqual([false, false]);
         const poll = await t.execute(args({ command: '' }), ctx());
         expect(diag(poll.text)).toMatchObject({ failure_kind: 'execution_error', kill_status: 'session_reset', session_reinitialized: true });
@@ -122,7 +122,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
       try {
         const sub = await setUp(t, 'killed-paused-waiting');
         const pids = await pausedWithGrandchild(t, 'killed-paused-waiting');
-        setTimeout(() => { void m.streams.kill(foregroundStreamId('orchestrator')); }, 2_000);
+        setTimeout(() => { void m.streams.kill(foregroundStreamId('s1', 'orchestrator')); }, 2_000);
         const began = Date.now();
         const waiting = await t.execute(args({ command: SH.echo('waiting-ran'), timeout: 30 }), ctx());
         expect(Date.now() - began).toBeLessThan(15_000);
@@ -147,7 +147,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
         expect(diag((await t.execute(args({ command: `${SH.sleep(3)}; ${SH.echo('done-alone')}` }), ctx())).text)['outcome_kind']).toBe('soft_pause');
         await new Promise((res) => setTimeout(res, 3_000));
         // Before the repair: `{ ok: true }` for a kill that did nothing.
-        expect(await m.streams.kill(foregroundStreamId('orchestrator'))).toEqual({ ok: false, error: 'ended' });
+        expect(await m.streams.kill(foregroundStreamId('s1', 'orchestrator'))).toEqual({ ok: false, error: 'ended' });
         const poll = await t.execute(args({ command: '' }), ctx());
         expect(diag(poll.text)).toMatchObject({ exit_code: 0, outcome_kind: 'success' });
         expect(output(poll.text)).toContain('done-alone');

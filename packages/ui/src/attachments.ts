@@ -19,12 +19,33 @@ function base64Of(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-/** REQ-CHAT-170: content decides the type and every ceiling is checked before changing composer state. */
+function limitError(current: readonly ImageAttachmentInput[], name: string, size: number): string | null {
+  if (current.length >= IMAGE_COUNT_LIMIT) return `${name}: up to ${IMAGE_COUNT_LIMIT} images can be attached.`;
+  if (size > IMAGE_SINGLE_LIMIT) return `${name}: each image must be 10 MiB or smaller.`;
+  const total = current.reduce((sum, file) => sum + file.size, size);
+  return total > IMAGE_TOTAL_LIMIT ? `${name}: attached images must total 25 MiB or less.` : null;
+}
+
+/** PD-CHAT-019 / REQ-CHAT-170: all three gestures use the same limits, before reading and on the actual bytes. */
+export async function addImageFiles(current: readonly ImageAttachmentInput[], files: readonly File[]) {
+  const images = [...current];
+  const errors: string[] = [];
+  for (const file of files) {
+    const reason = limitError(images, file.name, file.size);
+    if (reason !== null) { errors.push(reason); break; }
+    let buffer: ArrayBuffer;
+    try { buffer = await file.arrayBuffer(); }
+    catch { errors.push(`${file.name}: the image could not be read.`); continue; }
+    const added = addImageBytes(images, file.name, new Uint8Array(buffer));
+    if (added.ok) images.push(added.value);
+    else errors.push(added.reason);
+  }
+  return { images, error: errors.join(' ') || null };
+}
+
 export function addImageBytes(current: readonly ImageAttachmentInput[], name: string, bytes: Uint8Array): { ok: true; value: ImageAttachmentInput } | { ok: false; reason: string } {
-  if (current.length >= IMAGE_COUNT_LIMIT) return { ok: false, reason: `Up to ${IMAGE_COUNT_LIMIT} images can be attached.` };
-  if (bytes.byteLength > IMAGE_SINGLE_LIMIT) return { ok: false, reason: `${name}: each image must be 10 MiB or smaller.` };
-  const total = current.reduce((sum, file) => sum + file.size, 0) + bytes.byteLength;
-  if (total > IMAGE_TOTAL_LIMIT) return { ok: false, reason: 'Attached images must total 25 MiB or less.' };
+  const reason = limitError(current, name, bytes.byteLength);
+  if (reason !== null) return { ok: false, reason };
   const mediaType = sniffImageMediaType(bytes);
   if (mediaType === null) return { ok: false, reason: `${name}: supported image content is PNG, JPEG, WebP, or GIF.` };
   return { ok: true, value: { name, mediaType, size: bytes.byteLength, base64: base64Of(bytes) } };

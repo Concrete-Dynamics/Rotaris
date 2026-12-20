@@ -41,14 +41,14 @@ import { parse } from 'yaml';
 import { GATE_STAGES } from './dev-time/dev-time.mjs';
 import { PROOF_SCREEN_MIN_WIDTH } from '../apps/desktop/scripts/preflight.mjs';
 import { SEPARATE, plannerArgs } from './proof-run/ci.mjs';
-import { ACCEPTANCE_JOB, ACCEPTANCE_STEP, DISPATCH_PROOF, GATE_JOB, PROOFS_JOB, RELEASE_ONLY_JOBS, RELEASE_PROBE_JOB, RELEASE_WORKFLOW_PATH, REQUIRED_JOBS, REQUIRED_WORKFLOW_PATH, SKIPPABLE_JOBS } from './worktree/pr.mjs';
+import { ACCEPTANCE_JOB, ACCEPTANCE_STEP, DISPATCH_PROOF, GATE_JOB, PROOFS_JOB, PROOF_JOBS, RELEASE_ONLY_JOBS, RELEASE_PROBE_JOB, RELEASE_WORKFLOW_PATH, REQUIRED_JOBS, REQUIRED_WORKFLOW_PATH, SKIPPABLE_JOBS } from './worktree/pr.mjs';
 
 const root = join(import.meta.dirname, '..');
 const workflowsDir = join(root, '.github', 'workflows');
 
 type Permissions = Record<string, string> | 'read-all' | 'write-all' | undefined;
 type Step = { id?: string; name?: string; uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown>; 'continue-on-error'?: boolean; if?: string };
-type Job = { name?: string; if?: string; 'runs-on'?: unknown; 'timeout-minutes'?: number; env?: Record<string, unknown>; permissions?: Permissions; steps?: Step[]; environment?: unknown };
+type Job = { needs?: string | string[]; strategy?: unknown; outputs?: unknown; name?: string; if?: string; 'runs-on'?: unknown; 'timeout-minutes'?: number; env?: Record<string, unknown>; permissions?: Permissions; steps?: Step[]; environment?: unknown };
 type Workflow = {
   on: Record<string, unknown>;
   env?: Record<string, unknown>;
@@ -131,7 +131,7 @@ const uploadsCoverage = (s: Step): boolean =>
 
 /**
  * What the gate job must hold, read through the scripts each step reaches: both audits blocking; `pnpm check`'s static
- * stages each exactly once, blocking, after them; exactly one full vitest run, the measured one, after the static stages,
+ * stages each exactly once, blocking, after them; exactly one coverage merge after the static stages,
  * blocking and exiting with its code; the requirement summary; `coverage/` uploaded after it even when the floor fails it;
  * the whole tree audited for the report alone. Answers what it finds missing — an empty list is a gate that holds.
  */
@@ -191,6 +191,7 @@ function evaluate(expression: string, ctx: { event_name: string; ref: string }):
     if (t === '!') return !truthy(primary());
     if (t?.startsWith('\'')) return t.slice(1, -1);
     if (t === 'github.event_name') return ctx.event_name;
+    if (t === 'cancelled' && tokens[at++] === '(' && tokens[at++] === ')') return false;
     if (t === 'github.ref') return ctx.ref;
     throw new Error(`this reader knows no ${t} in ${src}`);
   };
@@ -423,6 +424,7 @@ function cacheFindings(wf: Workflow): string[] {
       for (const name of CACHES) if (!/^\$\{\{ github\.workspace \}\}\\\.ci-cache\\[\w-]+$/.test(text(j.env?.[name]))) findings.push(`${job}: ${name} is not the Windows job's cache`);
       continue;
     }
+    if (job === 'proof-status') continue; // no checkout or runtime
     const checkout = steps.findIndex((s) => s.uses?.startsWith('actions/checkout@') === true);
     for (const name of CACHES) {
       if (j.env?.[name] !== undefined) findings.push(`${job}: ${name} is set in the job's env, not under RUNNER_TEMP`);
@@ -562,9 +564,11 @@ describe('ci.yml — the dependency audit', () => {
   });
 });
 
+const gateSteps = (ci: Workflow): Step[] => [...ci.jobs['gate']!.steps!, ...ci.jobs['coverage']!.steps!];
+
 describe('ci.yml — the gate runs once per head, each stage once', () => {
   const ci = workflow('ci.yml');
-  const gate = ci.jobs['gate']?.steps ?? [];
+  const gate = gateSteps(ci);
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> };
   const at = (run: string): number => gate.findIndex((s) => s.run?.trim() === run);
 
@@ -588,7 +592,7 @@ describe('ci.yml — the gate runs once per head, each stage once', () => {
     }
   });
 
-  it('runs symbols, then typecheck and lint side by side, then the tests — and never pnpm check or a plain pnpm test', () => {
+  it('runs symbols, then typecheck and lint side by side, then merges the reports — and never pnpm check or a plain pnpm test', () => {
     const symbols = at('pnpm symbols');
     const sideBySide = at('pnpm dev-time parallel typecheck lint');
     const tests = gate.findIndex((s) => /^pnpm test:coverage\b/m.test(s.run ?? ''));
@@ -596,7 +600,7 @@ describe('ci.yml — the gate runs once per head, each stage once', () => {
     expect(sideBySide).toBeGreaterThan(symbols);
     expect(tests).toBeGreaterThan(sideBySide);
     expect(gate.filter((s) => /^pnpm (check|test)\s*$/m.test(s.run ?? ''))).toEqual([]);
-    expect(gate.filter((s) => /\bvitest\b|pnpm test\b/.test(s.run ?? ''))).toHaveLength(1);
+    expect(gate.filter((s) => /(?:^|\s)vitest\b|pnpm test\b/.test(s.run ?? ''))).toHaveLength(1);
   });
 
   it('lays out the stages `pnpm check` runs: the same four scripts, and the test stage is vitest over the same files', () => {
@@ -608,7 +612,7 @@ describe('ci.yml — the gate runs once per head, each stage once', () => {
 });
 
 describe('ci.yml — coverage (R-091; hardening F1 measures, G2 runs it in CI)', () => {
-  const gate = workflow('ci.yml').jobs['gate']?.steps ?? [];
+  const gate = gateSteps(workflow('ci.yml'));
   const scripts = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
   const measures = (s: Step): boolean => /^pnpm test:coverage\b/m.test(s.run ?? '');
   const uploads = (s: Step): boolean =>
@@ -639,8 +643,9 @@ describe('ci.yml — coverage (R-091; hardening F1 measures, G2 runs it in CI)',
   });
 });
 
+
 describe('ci.yml — the gate runs the tests once, measured, read through the scripts each step reaches', () => {
-  const gate = (): Step[] => structuredClone(workflow('ci.yml').jobs['gate']?.steps ?? []);
+  const gate = (): Step[] => structuredClone(gateSteps(workflow('ci.yml')));
   const sideBySide = (s: Step): boolean => s.run?.trim() === SIDE_BY_SIDE;
   const measures = (s: Step): boolean => /^pnpm test:coverage\b/m.test(s.run ?? '');
 
@@ -653,7 +658,7 @@ describe('ci.yml — the gate runs the tests once, measured, read through the sc
     expect(reach('"## Coverage (pnpm test:coverage)" | Out-File x').leaves).toEqual([]);
   });
 
-  it('holds: both audits, the static stages once each, then exactly one full vitest run, the measured one', () => {
+  it('holds: both audits, the static stages once each, then exactly one coverage merge', () => {
     expect(gateFindings(gate())).toEqual([]);
   });
 
@@ -688,7 +693,7 @@ describe('ci.yml — the gate runs the tests once, measured, read through the sc
     expect(gateFindings(gate().filter((s) => s.run?.trim() !== 'pnpm deps:audit'))).toEqual(['the production audit runs in 0 steps, not one']);
     expect(gateFindings(gate().filter((s) => s.run?.trim() !== 'pnpm deps:audit:runtime'))).toEqual(['the shipped runtime\'s audit runs in 0 steps, not one']);
     const filtered = gate();
-    filtered.find(measures)!.run = (filtered.find(measures)!.run ?? '').replace('pnpm test:coverage *>', 'pnpm test:coverage tools/ *>');
+    filtered.find(measures)!.run = (filtered.find(measures)!.run ?? '').replace('pnpm test:coverage --merge-reports *>', 'pnpm test:coverage tools/ *>');
     expect(gateFindings(filtered)).toEqual(['the measured run is not the whole suite: vitest run --coverage tools/']);
   });
 
@@ -702,10 +707,10 @@ describe('ci.yml — which events run what', () => {
   const ci = workflow('ci.yml');
   const matrix: Array<[string, CiEvent, string[]]> = [
     ['a feature branch push', { name: 'push', ref: 'refs/heads/feat/x' }, []],
-    ['a push to main', { name: 'push', ref: 'refs/heads/main' }, ['gate', 'package', 'package-linux']],
+    ['a push to main', { name: 'push', ref: 'refs/heads/main' }, ['gate', 'tests', 'coverage', 'package', 'package-linux']],
     ['a pushed tag', { name: 'push', ref: 'refs/tags/v0.2.0' }, []],
-    ['a pull request opened, updated or reopened', { name: 'pull_request', ref: 'refs/pull/7/merge' }, ['gate', 'proofs']],
-    ['a manual dispatch', { name: 'workflow_dispatch', ref: 'refs/heads/main' }, ['gate', 'package', 'package-linux']],
+    ['a pull request opened, updated or reopened', { name: 'pull_request', ref: 'refs/pull/7/merge' }, ['gate', 'tests', 'coverage', 'plan', 'proofs', 'proof-status']],
+    ['a manual dispatch', { name: 'workflow_dispatch', ref: 'refs/heads/main' }, ['gate', 'tests', 'coverage', 'package', 'package-linux']],
   ];
 
   it.each(matrix)('%s runs %j', (_what, ev, jobs) => {
@@ -719,7 +724,7 @@ describe('ci.yml — which events run what', () => {
   it('counterexample — the old push on every branch runs the gate on a feature push beside its pull request', () => {
     const old = structuredClone(ci);
     old.on['push'] = { branches: ['**'] };
-    expect(jobsFor(old, { name: 'push', ref: 'refs/heads/feat/x' })).toEqual(['gate']);
+    expect(jobsFor(old, { name: 'push', ref: 'refs/heads/feat/x' })).toEqual(['gate', 'tests', 'coverage']);
     expect(eventFindings(old)).toEqual(['a push to a branch other than main runs it']);
   });
 
@@ -734,7 +739,8 @@ describe('ci.yml — which events run what', () => {
     cancelling.concurrency = { group: 'ci-${{ github.event.pull_request.number || github.ref }}', 'cancel-in-progress': true };
     expect(eventFindings(cancelling)).toEqual(['runs are not grouped one pull request at a time, every other run alone', 'a run other than a superseded pull request run can be cancelled']);
     const bare = structuredClone(ci);
-    bare.jobs['proofs']!.steps!.find((s) => s.uses?.startsWith('actions/checkout@'))!.with!['ref'] = '${{ github.event.pull_request.head.sha }}';
+    bare.jobs['proofs'] = structuredClone(bare.jobs['proofs']!);
+    bare.jobs['proofs'].steps!.find((s) => s.uses?.startsWith('actions/checkout@'))!.with!['ref'] = '${{ github.event.pull_request.head.sha }}';
     expect(eventFindings(bare)).toEqual(['proofs checks out ${{ github.event.pull_request.head.sha }}, not the event\'s commit']);
   });
 
@@ -745,13 +751,13 @@ describe('ci.yml — which events run what', () => {
   });
 
   it('every job that tests the tree names the commit, tree, base and head it tested, right after the setup', () => {
-    for (const name of ['gate', 'proofs']) {
+    for (const name of ['gate', 'tests', 'coverage', 'plan', 'proofs']) {
       const steps = ci.jobs[name]?.steps ?? [];
       const identity = steps.findIndex((s) => s.run?.trim() === IDENTITY_STEP);
       const setup = steps.findIndex((s) => s.uses?.startsWith('actions/setup-node@') === true);
       expect(identity, name).toBeGreaterThan(setup);
       expect(steps[identity]?.['continue-on-error'], name).not.toBe(true);
-      const firstWork = steps.findIndex((s, i) => i > identity && /^pnpm (?!install)/.test(s.run?.trim() ?? ''));
+      const firstWork = steps.findIndex((s, i) => i > identity && /^(?:pnpm (?!install)|node tools\/proof-run\/ci.mjs plan)/.test(s.run?.trim() ?? ''));
       expect(identity, name).toBeLessThan(firstWork);
     }
   });
@@ -1008,7 +1014,7 @@ describe('ci.yml — Electron\'s caches: the Windows path on Windows, RUNNER_TEM
 
   it('holds for every job', () => {
     expect(cacheFindings(ci)).toEqual([]);
-    expect(Object.entries(ci.jobs).filter(([, j]) => String(j['runs-on']).startsWith('ubuntu')).map(([name]) => name)).toEqual(['proofs', 'package-linux']);
+    expect(Object.entries(ci.jobs).filter(([, j]) => String(j['runs-on']).startsWith('ubuntu')).map(([name]) => name)).toEqual(['plan', 'proofs', 'proof-status', 'package-linux']);
   });
 
   it('counterexample — the old workflow-wide Windows spelling reaches the Linux jobs', () => {
@@ -1021,6 +1027,8 @@ describe('ci.yml — Electron\'s caches: the Windows path on Windows, RUNNER_TEM
     expect(cacheFindings(old)).toEqual([
       'ELECTRON_CACHE is set for every job, the Windows spelling on Linux too',
       'ELECTRON_BUILDER_CACHE is set for every job, the Windows spelling on Linux too',
+      'plan: ELECTRON_CACHE is not set under RUNNER_TEMP before the checkout',
+      'plan: ELECTRON_BUILDER_CACHE is not set under RUNNER_TEMP before the checkout',
       'proofs: ELECTRON_CACHE is not set under RUNNER_TEMP before the checkout',
       'proofs: ELECTRON_BUILDER_CACHE is not set under RUNNER_TEMP before the checkout',
       'package-linux: ELECTRON_CACHE is not set under RUNNER_TEMP before the checkout',
@@ -1055,18 +1063,59 @@ describe('ci.yml — the names the pull request reader judges by (tools/worktree
   it('is this file, and its required jobs are the gate and the proofs, each declared once', () => {
     expect(REQUIRED_WORKFLOW_PATH).toBe('.github/workflows/ci.yml');
     expect(files).toContain('ci.yml');
-    expect([named('gate'), named('proofs')]).toEqual([GATE_JOB, PROOFS_JOB]);
+    expect([named('coverage'), named('proof-status')]).toEqual([GATE_JOB, PROOFS_JOB]);
     for (const name of REQUIRED_JOBS) expect(byName(name), name).toHaveLength(1);
   });
 
-  it('on a pull request every job runs or is a skippable package; on a dispatch the proofs job is the one skipped', () => {
+  it('on a pull request every job runs or is a skippable package; only proof jobs skip on a dispatch', () => {
     const pr = jobsFor(ci, { name: 'pull_request', ref: 'refs/pull/7/merge' });
-    expect(pr.map(named).sort()).toEqual([...REQUIRED_JOBS].sort());
+    expect(pr.map(named)).toEqual(expect.arrayContaining(REQUIRED_JOBS));
     const skipped = Object.keys(ci.jobs).filter((id) => !pr.includes(id)).map(named);
     expect(skipped.every((name) => SKIPPABLE_JOBS.includes(name ?? ''))).toBe(true);
     expect([...SKIPPABLE_JOBS].sort()).toEqual([named('package'), named('package-linux')].sort());
     const dispatched = jobsFor(ci, { name: 'workflow_dispatch', ref: 'refs/heads/feat/x' });
-    expect(Object.keys(ci.jobs).filter((id) => !dispatched.includes(id))).toEqual(['proofs']);
+    expect(Object.keys(ci.jobs).filter((id) => !dispatched.includes(id)).map(named).sort()).toEqual([...PROOF_JOBS].sort());
+  });
+
+  it('both required checks reject failed or skipped upstream jobs', () => {
+    expect(ci.jobs['proof-status']).toMatchObject({
+      needs: ['plan', 'proofs'], if: "github.event_name == 'pull_request' && !cancelled()",
+      steps: [{ run: 'test "${{ needs.plan.result }}" = success && test "${{ needs.proofs.result }}" = success' }],
+    });
+    const merge = ci.jobs['coverage']!;
+    expect(merge.needs).toEqual(['gate', 'tests']);
+    expect(merge.if).toBe('${{ !cancelled() }}');
+    expect(merge.steps![0]!.run).toContain("if ('${{ needs.gate.result }}' -ne 'success' -or '${{ needs.tests.result }}' -ne 'success') { throw");
+    for (const id of ['tests', 'coverage', 'plan', 'proofs', 'proof-status']) {
+      expect(JSON.stringify(ci.jobs[id])).not.toContain('continue-on-error');
+    }
+  });
+
+  it('partitions the whole test stage once and merges all four required reports', () => {
+    const tests = ci.jobs['tests']!;
+    expect(tests.strategy).toEqual({ 'fail-fast': false, matrix: { index: [1, 2, 3, 4] } });
+    expect(tests.steps!.filter((s) => s.run?.startsWith('pnpm test'))).toEqual([expect.objectContaining({
+      run: 'pnpm test:coverage --config=tools/vitest.shard.ts --shard=${{ matrix.index }}/4 --reporter=default --reporter=blob',
+    })]);
+    expect(tests.steps!.at(-1)?.with).toMatchObject({
+      name: 'vitest-${{ matrix.index }}', path: '.vitest/blob/blob-${{ matrix.index }}-4.json', 'if-no-files-found': 'error',
+    });
+    const steps = ci.jobs['coverage']!.steps!;
+    expect(steps.at(-4)?.with).toMatchObject({ pattern: 'vitest-*', 'merge-multiple': true, path: '.vitest/blob' });
+    expect(steps.at(-3)?.run).toContain(" -ne 'blob-1-4.json,blob-2-4.json,blob-3-4.json,blob-4-4.json') { throw");
+    expect(steps.at(-2)?.run).toMatch(/^pnpm test:coverage --merge-reports \*>/);
+  });
+
+  it('fans out only the strict plan and keeps evidence from every worker', () => {
+    expect(ci.jobs['plan']?.outputs).toEqual({ matrix: '${{ steps.plan.outputs.matrix }}' });
+    expect(ci.jobs['plan']?.steps?.at(-1)).toMatchObject({ id: 'plan', run: 'node tools/proof-run/ci.mjs plan' });
+    const workers = ci.jobs['proofs']!;
+    expect(workers.needs).toBe('plan');
+    expect(workers.strategy).toEqual({ 'fail-fast': false, matrix: { index: '${{ fromJSON(needs.plan.outputs.matrix) }}' } });
+    expect(workers.steps!.find((s) => s.id === 'plan')?.env).toEqual({
+      PROOF_MATRIX: '${{ needs.plan.outputs.matrix }}', PROOF_INDEX: '${{ matrix.index }}', PROOF_COUNT: '${{ strategy.job-total }}',
+    });
+    expect(workers.steps!.at(-1)?.with?.['name']).toBe('proof-evidence-${{ matrix.index }}');
   });
 
   it('the dispatched job and step carry the one proof set apart, its step named once', () => {

@@ -108,22 +108,21 @@ export function holdsModelSlot(c: Pick<ChildRow, 'state' | 'resume_state'>): boo
 /**
  * ADR-0012: the ledger is the primary representation — one row per child, written through the session
  * writer, every state change one transaction with its event, every query carrying the session id
- * (REQ-ORCH-151). This class is the engine's view of it: admission (REQ-ORCH-046's five checks in order,
+ * (REQ-ORCH-151). This class is the engine's view of it: admission (REQ-ORCH-046's checks in order,
  * REQ-ORCH-038's rejections, REQ-ORCH-034's aliases, REQ-TOOLS-152's inherited-context rule, REQ-ORCH-044/045's naming), the transition function
  * (the writer's, the sole implementation of REQ-MONITOR-300), the start claim, the report.
  */
 export interface Budget {
-  /** REQ-ORCH-046 defaults 3 / 20 / 6; REQ-ORCH-024's BUDGET cell only narrows. */
+  /** PD-ORCH-026: only depth and concurrency remain; REQ-ORCH-024's BUDGET cell only narrows. */
   readonly maxDepth: number;
-  readonly maxTotal: number;
   readonly maxActive: number;
 }
-export const DEFAULT_BUDGET: Budget = { maxDepth: 3, maxTotal: 20, maxActive: 6 };
+export const DEFAULT_BUDGET: Budget = { maxDepth: 3, maxActive: 6 };
 /** REQ-ORCH-024: the `normal` cell, a fixed clamp until playbooks are built (decision in codebase.md). */
-export const NORMAL_CELL: Budget = { maxDepth: 3, maxTotal: 12, maxActive: 4 };
+export const NORMAL_CELL: Budget = { maxDepth: 3, maxActive: 4 };
 export function clampBudget(configured: Budget, cell: Budget | null): Budget {
   if (!cell) return configured;
-  return { maxDepth: Math.min(configured.maxDepth, cell.maxDepth), maxTotal: Math.min(configured.maxTotal, cell.maxTotal), maxActive: Math.min(configured.maxActive, cell.maxActive) };
+  return { maxDepth: Math.min(configured.maxDepth, cell.maxDepth), maxActive: Math.min(configured.maxActive, cell.maxActive) };
 }
 
 export interface SpawnInput {
@@ -251,8 +250,36 @@ export class ChildLedger {
     }
     return this.all().filter((c) => c.parent_id === parentId);
   }
+  unfinished(): ChildRow[] {
+    return this.pending(false);
+  }
+  /** Parent delivery includes unread reports until the parent acknowledges them. */
+  pendingOf(parentId: string): ChildRow[] {
+    return this.pending(true).filter((c) => this.isRoot(parentId) ? this.isRoot(c.parent_id) : c.parent_id === parentId);
+  }
+  /** PD-ORCH-026: terminal rows live in history. A live descendant can still have an archived
+   * ancestor, so check ancestry through the persisted ledger, including across a restart. */
+  private pending(includeUnobserved: boolean): ChildRow[] {
+    const rows = this.deps.dal.pendingChildren(this.sessionId, this.iteration, includeUnobserved);
+    const parents = new Map(rows.map((c) => [c.task_id, c.parent_id]));
+    return rows.filter((row) => {
+      let id = row.parent_id;
+      const seen = new Set<string>();
+      while (!this.isRoot(id)) {
+        if (seen.has(id)) return false;
+        seen.add(id);
+        if (!parents.has(id)) {
+          const ancestor = this.get(id);
+          if (ancestor?.iteration !== this.iteration) return false;
+          parents.set(id, ancestor.parent_id);
+        }
+        id = parents.get(id)!;
+      }
+      return true;
+    });
+  }
   activeCount(): number {
-    return this.all().filter((c) => c.state === 'starting' || c.state === 'running').length;
+    return this.unfinished().filter((c) => c.state === 'starting' || c.state === 'running').length;
   }
   /**
    * REQ-ORCH-050 governs at scheduling time — `starting` or `running` may not exceed the cap — while
@@ -268,7 +295,7 @@ export class ChildLedger {
   }
   /** This iteration's children holding a slot on the key (`holdsModelSlot`). */
   slotsInUseHere(modelKey: string): number {
-    return this.all().filter((c) => c.model_key === modelKey && holdsModelSlot(c)).length;
+    return this.unfinished().filter((c) => c.model_key === modelKey && holdsModelSlot(c)).length;
   }
   slotFree(modelKey: string): boolean {
     const cap = this.deps.modelCap(modelKey);
@@ -276,7 +303,7 @@ export class ChildLedger {
   }
 
   /**
-   * REQ-ORCH-046: the five checks IN ORDER, the first failure rejecting with no record and no id;
+   * REQ-ORCH-046: the checks IN ORDER, the first failure rejecting with no record and no id;
    * REQ-ORCH-034 aliases; REQ-ORCH-044/045 naming; the initial state per REQ-ORCH-040 and REQ-ORCH-050.
    */
   spawn(input: SpawnInput): { ok: true; value: Spawned } | { ok: false; error: SpawnRejection } {
@@ -285,27 +312,17 @@ export class ChildLedger {
     // aliases (REQ-ORCH-034). Until the ruling this resolved every persona and listed `knownRoles()` with no alias.
     const role = resolveDelegationTarget(this.deps.personas, input.persona, input.callerPersona);
     if (!role.ok) return { ok: false, error: { reason: role.reason } };
-    const all = this.all();
     const b = this.deps.budget;
     const depth = input.parentDepth + 1;
     if (depth > b.maxDepth) return { ok: false, error: { reason: `Max depth ${b.maxDepth} exceeded` } };
-    if (all.length >= b.maxTotal) return { ok: false, error: { reason: `Max total children ${b.maxTotal} exceeded` } };
     if (this.activeCount() >= b.maxActive) return { ok: false, error: { reason: `Max active children ${b.maxActive} exceeded` } };
+    const all = treeOf(this.deps.dal.childIndex(this.sessionId, this.iteration), (id) => this.isRoot(id));
     for (const dep of input.dependsOn) {
       const d = all.find((c) => c.task_id === dep);
       if (!d) return { ok: false, error: { reason: `Unknown dependency '${dep}'` } };
       const matchParent = d.parent_id === input.parentId || (this.isRoot(input.parentId) && this.isRoot(d.parent_id));
       if (!matchParent) return { ok: false, error: { reason: `Dependency '${dep}' is owned by parent '${d.parent_id}', not '${input.parentId}'` } };
     }
-    // (5) the new edges close no cycle: a dependency that (transitively) depends on a child of this parent named here.
-    const edges = new Map(all.map((c) => [c.task_id, JSON.parse(c.depends_on) as string[]]));
-    const seen = new Set<string>();
-    const reaches = (from: string, target: string): boolean => {
-      if (from === target) return true;
-      if (seen.has(from)) return false;
-      seen.add(from);
-      return (edges.get(from) ?? []).some((d) => reaches(d, target));
-    };
     /*
      * REQ-TOOLS-152: "an id in `inherited_context` that names no task at all refuses the call, an id … naming a task
      * that failed or has not finished is ignored without refusing". Existence is asked of the whole session and the
@@ -316,9 +333,9 @@ export class ChildLedger {
      * stored, since it is the report that is carried. A completed task that is not the caller's own child (another
      * parent's, or an earlier iteration's) is not a sibling; it is refused, for ownership and never as nonexistent, as
      * the `depends_on` check above refuses one — OQ-81's reading, confirmed 2026-10-06 (R-071). This runs after the
-     * dependency checks and before the cycle check (5). A refusal creates no record and issues no id (REQ-TOOLS-153).
+     * dependency checks and before the cycle check. A refusal creates no record and issues no id (REQ-TOOLS-153).
      */
-    const siblings = this.childrenOf(input.parentId);
+    const siblings = all.filter((c) => this.isRoot(input.parentId) ? this.isRoot(c.parent_id) : c.parent_id === input.parentId);
     const inherited: ChildRow[] = [];
     for (const inh of input.inheritedContext) {
       if (inh.trim() === '') return { ok: false, error: { reason: 'A malformed inherited-context entry (empty) was rejected' } };
@@ -336,7 +353,19 @@ export class ChildLedger {
     const taken = takenTaskIds(this.deps.dal, this.deps.sessionId);
     taken.add(this.root.taskId);
     const taskId = mintTaskId(taken);
-    for (const dep of input.dependsOn) if (reaches(dep, taskId)) return { ok: false, error: { reason: 'Dependency cycle detected' } };
+    // Walk only reachable dependencies, without a stack-depth limit on long chains.
+    if (input.dependsOn.length > 0) {
+      const edges = new Map(all.map((c) => [c.task_id, c.depends_on]));
+      const seen = new Set<string>();
+      const stack = [...input.dependsOn];
+      while (stack.length > 0) {
+        const id = stack.pop()!;
+        if (id === taskId) return { ok: false, error: { reason: 'Dependency cycle detected' } };
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const next of JSON.parse(edges.get(id) ?? '[]') as string[]) stack.push(next);
+      }
+    }
     /*
      * REQ-ORCH-044 with OQ-158: a name is unique under its parent, and no child at any depth takes a name a root of the
      * session carries — this root's canonical name and the entry persona it runs as, and every recorded root's
@@ -443,7 +472,7 @@ export class ChildLedger {
   }
   /** REQ-ORCH-054: terminal children the parent has not yet observed, marked observed. */
   takeNewlyTerminal(parentId: string): ChildRow[] {
-    const out = this.childrenOf(parentId).filter((c) => isTerminalChildState(c.state) && c.observed === 0);
+    const out = this.pendingOf(parentId).filter((c) => isTerminalChildState(c.state) && c.observed === 0);
     for (const c of out) this.markObserved(c.task_id);
     return out;
   }
@@ -461,7 +490,7 @@ export class ChildLedger {
  * its parent. The live ledger reads its iteration through it, and so does a stored iteration's crash record and its
  * decline (PD-ORCH-005), which have no ledger.
  */
-export function treeOf(rows: readonly ChildRow[], isRoot: (id: string) => boolean): ChildRow[] {
+export function treeOf<T extends Pick<ChildRow, 'task_id' | 'parent_id'>>(rows: readonly T[], isRoot: (id: string) => boolean): T[] {
   const tree = new Set<string>();
   let grew = true;
   while (grew) {

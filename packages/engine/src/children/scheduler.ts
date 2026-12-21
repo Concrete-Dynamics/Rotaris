@@ -119,10 +119,9 @@ export class Scheduler {
    */
   private cascadeBlocked(): boolean {
     let changed = false;
-    const all = this.deps.ledger.all();
-    for (const c of all) {
+    for (const c of this.deps.ledger.unfinished()) {
       if (!PRE_START.has(c.state)) continue;
-      const deps = this.deps_(c).map((d) => all.find((x) => x.task_id === d));
+      const deps = this.deps_(c).map((d) => this.deps.ledger.get(d));
       const cause = deps.find((d): d is ChildRow => d !== undefined && (d.state === 'failed' || d.state === 'cancelled' || d.state === 'blocked'));
       if (cause && this.deps.hasConversation?.(c.task_id) !== true) {
         const r = this.deps.ledger.transition(c.task_id, 'blocked');
@@ -142,10 +141,9 @@ export class Scheduler {
   /** REQ-ORCH-047: a dependent starts only when ALL dependencies reached `succeeded` AND stored their report. */
   private admitReady(): boolean {
     let changed = false;
-    const all = this.deps.ledger.all();
-    for (const c of all) {
+    for (const c of this.deps.ledger.unfinished()) {
       if (c.state !== 'waiting_on_dependencies') continue;
-      const deps = this.deps_(c).map((d) => all.find((x) => x.task_id === d));
+      const deps = this.deps_(c).map((d) => this.deps.ledger.get(d));
       if (deps.every((d) => d && d.state === 'succeeded' && d.report_stored === 1)) {
         const r = this.deps.ledger.transition(c.task_id, 'queued');
         if (r.ok) changed = true; else this.deps.warn(r.reason);
@@ -157,7 +155,7 @@ export class Scheduler {
   /** REQ-ORCH-050 / REQ-MONITOR-020: one held child per free slot, in the order held; a terminal one is dropped. */
   private promoteHeld(): boolean {
     let changed = false;
-    const keys = new Set(this.deps.ledger.all().filter((c) => c.state === 'waiting_on_model_slot').map((c) => c.model_key));
+    const keys = new Set(this.deps.ledger.unfinished().filter((c) => c.state === 'waiting_on_model_slot').map((c) => c.model_key));
     for (const key of keys) {
       for (const taskId of this.deps.ledger.slotQueue(key)) {
         const row = this.deps.ledger.get(taskId);
@@ -176,7 +174,7 @@ export class Scheduler {
 
   private startQueued(): boolean {
     let changed = false;
-    for (const c of this.deps.ledger.all()) {
+    for (const c of this.deps.ledger.unfinished()) {
       if (c.state !== 'queued' || this.cancelled) continue;
       if (this.startOne(c)) changed = true;
       else if (!this.deps.ledger.slotFree(c.model_key) && this.deps.ledger.get(c.task_id)?.state === 'queued') {
@@ -235,7 +233,7 @@ export class Scheduler {
   finalizeIncomplete(reason: string): number {
     this.cancelled = true;
     let n = 0;
-    for (const c of this.deps.ledger.all()) {
+    for (const c of this.deps.ledger.unfinished()) {
       const current = this.deps.ledger.get(c.task_id);
       if (!current || isTerminalChildState(current.state)) continue;
       const r = this.deps.ledger.transition(c.task_id, 'cancelled', 'cancellation');
@@ -252,7 +250,7 @@ export class Scheduler {
   }
 
   get hasNonTerminal(): boolean {
-    return this.deps.ledger.all().some((c) => !isTerminalChildState(c.state));
+    return this.deps.ledger.unfinished().length > 0;
   }
   get isCancelled(): boolean {
     return this.cancelled;

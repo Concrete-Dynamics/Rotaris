@@ -24,7 +24,7 @@ export function runtimePermissionModeFallbackOf(raw: unknown): string | null {
 }
 
 export interface RuntimeSection {
-  readonly max_children: number;
+  // PD-ORCH-026: legacy max_children is ignored, including on existing workspaces.
   readonly max_active_children: number;
   readonly max_depth: number;
   readonly max_iterations: number;
@@ -78,7 +78,7 @@ export interface RuntimeSection {
 }
 
 export const RUNTIME_DEFAULTS: RuntimeSection = {
-  max_children: 20, max_active_children: 6, max_depth: 3, max_iterations: 20, message_limit: null,
+  max_active_children: 6, max_depth: 3, max_iterations: 20, message_limit: null,
   child_timeout: 1200, child_stall_timeout: 90, llm_response_timeout: 120,
   model_timeout: 120, tool_call_timeout: 30, summary_timeout: 120,
   shell_command_timeout: 100, shell_max_background_sessions: 20, shell_background_timeout: 3600,
@@ -130,7 +130,6 @@ export function readRuntimeSection(value: unknown, sink: ProblemSink): RuntimeSe
   if (headlessText !== null && headless !== headlessNormalised) r.warn('headless_approval_policy', `unrecognised headless approval policy '${headlessText}'; behaving as deny (REQ-TOOLS-065)`);
 
   return {
-    max_children: r.int('max_children', d.max_children, { min: 0 }),
     max_active_children: r.int('max_active_children', d.max_active_children, { min: 1 }),
     max_depth: r.int('max_depth', d.max_depth, { min: 1 }),
     max_iterations: r.int('max_iterations', d.max_iterations, { min: 1 }),

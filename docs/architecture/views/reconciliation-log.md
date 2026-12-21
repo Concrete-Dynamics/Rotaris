@@ -19,6 +19,8 @@ reviews and manual checks pass. `worktree:land --pr` still only reads the eviden
 
 Last reconciled with the code: **2026-12-20**
 
+**PD-ORCH-026.** Runtime §4 separates the scheduling set from archived child history and removes the total cap.
+
 **PD-CHAT-020.** Process view records the side chat child window, its owning renderer and the tool-free run-host request.
 
 **PD-TOOLS-023.** Runtime §3 records how a fenced image reaches the next model step.

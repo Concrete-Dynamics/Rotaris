@@ -1049,7 +1049,7 @@ export class IterationChildren implements DelegationOps {
   /** Resolves when a direct child of `parentId` reaches a terminal state the parent has not observed, or when none remains. */
   private awaitTerminal(parentId: string): Promise<void> {
     if (this.resting) return Promise.resolve();
-    const mine = this.ledger.childrenOf(parentId);
+    const mine = this.ledger.pendingOf(parentId);
     if (mine.some((c) => isTerminalChildState(c.state) && c.observed === 0)) return Promise.resolve();
     // PD-ORCH-019 clause 7: a workflow's notice wakes the parent as a child's end does, and a running workflow holds it.
     const workflows = this.workflows.get(parentId);
@@ -1075,7 +1075,7 @@ export class IterationChildren implements DelegationOps {
       // PD-ORCH-005 clause 2: an agent whose turn stopped where it stood, or whose run is coming to rest, waits for no child.
       if (signal.aborted || outcome.report.status === 'failed' || outcome.paused === true || this.resting) break;
       this.scheduler.pass();
-      const mine = this.ledger.childrenOf(agentId);
+      const mine = this.ledger.pendingOf(agentId);
       const pending = mine.filter((c) => !isTerminalChildState(c.state));
       const unobserved = mine.filter((c) => isTerminalChildState(c.state) && c.observed === 0);
       // PD-ORCH-019 clause 7: a parent with a workflow running, or one ended it has not been told of, is not done.
@@ -1123,7 +1123,7 @@ export class IterationChildren implements DelegationOps {
         }
         continue;
       }
-      const stillRunning = this.ledger.childrenOf(agentId).filter((c) => !isTerminalChildState(c.state)).length;
+      const stillRunning = this.ledger.pendingOf(agentId).filter((c) => !isTerminalChildState(c.state)).length;
       const open = newly.some((c) => c.background === 1) ? this.deps.openTodoFor?.(agentId) ?? [] : [];
       const notices = newly.filter((c) => c.background === 1).map((c) => completionNotification(c, stillRunning, this.durationS(c), open));
       const message = [...notices, ...(newly.length === 0 ? [] : [resumeMessage(newly, stillRunning, this.openServedItemsOf(agentId, newly))]), ...workflowNotices].join('\n\n');
@@ -1625,7 +1625,7 @@ export class IterationChildren implements DelegationOps {
     deps.countToolCalls?.(unfinishedCalls, { taskId: row.task_id, calls: toolCalls });
     // REQ-CHAT-088: the tool port may have persisted this child's own plan while it ran; settling updates the
     // call count while preserving that document for the scoped transcript and later session refreshes.
-    const persistedTodo = deps.dal.childrenOf(deps.sessionId).find((child) => child.task_id === row.task_id)?.todo ?? null;
+    const persistedTodo = deps.dal.getChild(deps.sessionId, row.task_id)?.todo ?? null;
     deps.dal.setChildTodo(deps.sessionId, row.task_id, persistedTodo, toolCalls);
     /*
      * REQ-ORCH-133 (the repair of `cancelling-one-child-does-not-stop-it.md`): the user cancelled this child while it ran.

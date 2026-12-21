@@ -8,7 +8,7 @@ function role(name: string, model: string, origin: LeverOrigin = 'default', thin
 function levers(over: Partial<MoneyLevers> = {}): MoneyLevers {
   return {
     strategy: { value: 'orchestrator', origin: 'default' },
-    maxActive: { value: 6, origin: 'default' }, maxDepth: { value: 3, origin: 'default' }, maxTotal: { value: 20, origin: 'default' },
+    maxActive: { value: 6, origin: 'default' }, maxDepth: { value: 3, origin: 'default' },
     entryRole: 'orchestrator',
     roles: [role('orchestrator', 'large_model'), role('coding-agent', 'medium_model'), role('librarian', 'small_model')],
     slots: { small_model: 'small', medium_model: 'mid', large_model: 'big' },
@@ -43,21 +43,20 @@ describe('PD-ORCH-021: what each stop does to the levers a user left unset (clau
     expect(byRole(r, 'librarian').model.mark).toEqual({ kind: 'stays', reason: 'smallest tier' });
     expect(byRole(r, 'coding-agent').thinking.mark).toBeNull();
   });
-  it('strong budget lifts the entry role, widens the limits to 8 and 30 and the clamp one step', () => {
+  it('strong budget lifts the entry role, widens the active limit to 8 and the clamp one step', () => {
     const r = resolveMoneyStop(levers(), 'strong_budget');
     expect(byRole(r, 'orchestrator').model.mark).toEqual({ kind: 'stays', reason: 'largest tier' });
     expect(byRole(r, 'orchestrator').thinking.value).toBe('high');
     expect(byRole(r, 'coding-agent').model.mark).toBeNull();
     expect(r.limits?.maxActive.value).toBe(8);
-    expect(r.limits?.maxTotal.value).toBe(30);
     expect(r.limits?.maxDepth.mark).toBeNull();
     expect(r.budget).toBe('one_wider');
   });
-  it('token burner lifts every agent, and its limits are 12 and 40 with no clamp', () => {
+  it('token burner lifts every agent, and its active limit is 12 with no clamp', () => {
     const r = resolveMoneyStop(levers(), 'token_burner');
     expect(byRole(r, 'coding-agent').model.value).toBe('large_model');
     expect(byRole(r, 'librarian').model.value).toBe('medium_model');
-    expect(r.limits && childLimitsLabel(r.limits)).toBe('12 at once · no depth limit · 40 in all');
+    expect(r.limits && childLimitsLabel(r.limits)).toBe('12 at once · no depth limit');
     expect(r.budget).toBe('wide');
   });
 });
@@ -81,7 +80,7 @@ describe('clause 2: a lever the user set is never moved', () => {
   });
   it('every lever set reads allSet', () => {
     const set = levers({
-      strategy: { value: 'orchestrator', origin: 'workspace' }, maxActive: { value: 6, origin: 'workspace' }, maxTotal: { value: 20, origin: 'workspace' },
+      strategy: { value: 'orchestrator', origin: 'workspace' }, maxActive: { value: 6, origin: 'workspace' },
       roles: [role('orchestrator', 'big', 'workspace', 'low', 'workspace')],
     });
     expect(resolveMoneyStop(set, 'strong_budget').allSet).toBe(true);
@@ -133,7 +132,7 @@ describe('clause 7: the audit names the stop and, per lever, moved or set', () =
     expect(audit.stop).toBe('strong_budget');
     expect(audit.levers['strategy']).toBe('unchanged');
     expect(audit.levers['runtime.max_active_children']).toBe('set');
-    expect(audit.levers['runtime.max_children']).toBe('moved');
+    expect(audit.levers['runtime.max_children']).toBeUndefined(); // PD-ORCH-026
     expect(audit.levers['personas.orchestrator.thinking']).toBe('moved');
   });
 });

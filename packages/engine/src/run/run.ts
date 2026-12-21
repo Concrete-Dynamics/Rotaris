@@ -28,7 +28,7 @@ import type { CheckpointPort } from '../checkpoint-port.js';
 import type { ArtifactStore } from '../artifacts/store.js';
 import { NO_PREFLIGHT_INTENT, type Preflight } from '../preflight.js';
 import { widenedCell, type RunSpend, type SpendApplied } from './spend.js'; // PD-ORCH-021
-import { clampBudget, storeChildReport, writeCancelledTeardown } from '../children/ledger.js';
+import { clampBudget, DEFAULT_BUDGET, storeChildReport, writeCancelledTeardown } from '../children/ledger.js';
 import type { LoopSupervisor, SupervisorEscalation } from './supervisor.js';
 import { entryInstructionsFor, resolveRole, runOverrideLayer, type Persona, type PersonaResolver } from '../children/personas.js';
 import { agentCell, type AgentResilienceCell, type TurnResilience } from './ladder.js';
@@ -1920,7 +1920,7 @@ export class Run {
         compressionFor: this.compressionFor,
         // REQ-ORCH-024: the BUDGET cell only narrows; with no pre-flight the configured policy stands unchanged.
         // PD-ORCH-021 clauses 3 and 8: the limits the stop yields, clamped by the cell as the stop widens it.
-        budget: clampBudget(this.spendApplied?.budget ?? this.deps.budget ?? { maxDepth: 3, maxTotal: 20, maxActive: 6 }, widenedCell(this.preflightInEffect?.budgetCell ?? null, this.preflightInEffect?.budgetTier ?? 'none', this.spendApplied?.widening ?? 'cell')),
+        budget: clampBudget(this.spendApplied?.budget ?? this.deps.budget ?? DEFAULT_BUDGET, widenedCell(this.preflightInEffect?.budgetCell ?? null, this.preflightInEffect?.budgetTier ?? 'none', this.spendApplied?.widening ?? 'cell')),
         // PD-ORCH-021 clause 10: each child takes the stop the session holds at its admission, under the run's intent.
         ...(this.deps.spend ? { spend: { stopNow: this.deps.stopNow ?? (() => this.deps.spend!.startStop), personasAt: (stop: MoneyStop) => this.deps.spend!.at(stop, this.spendIntent).personas } } : {}),
         modelCap: this.deps.modelCap ?? (() => null), toolsFor: this.portFor,

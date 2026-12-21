@@ -27,8 +27,8 @@ const STOPS = [
   { id: 'money_saver', label: 'Money saver', sentence: 'One agent does the work and delegates nothing, one tier and one reasoning level lower except on a large build.' },
   { id: 'small_budget', label: 'Small budget', sentence: 'The entry role delegates only when it chooses, and every agent it delegates to runs one tier lower.' },
   { id: 'regular', label: 'Regular', sentence: 'Runs as configured: this stop moves nothing.' },
-  { id: 'strong_budget', label: 'Strong budget', tone: 'warn', sentence: 'The entry role runs one tier and one reasoning level higher, and a run may start more agents.' },
-  { id: 'token_burner', label: 'Token burner', tone: 'warn', sentence: 'Every agent runs one tier and one reasoning level higher; a run may start 40 agents, 12 at once, 4 deep.' },
+  { id: 'strong_budget', label: 'Strong budget', tone: 'warn', sentence: 'The entry role runs one tier and one reasoning level higher, and more children may run at once.' },
+  { id: 'token_burner', label: 'Token burner', tone: 'warn', sentence: 'Every agent runs one tier and one reasoning level higher, and up to 12 children may run at once.' },
 ];
 const RULE = [
   'Except on a large build, where the entry role keeps its tier and reasoning level.',
@@ -95,11 +95,11 @@ function resolve(stop, cfg) {
     }
     return { role: r, model, level };
   });
-  const limits = cfg.limits ? { value: '6 at once · 3 deep · 20 in all', mark: { set: cfg.limits.origin } }
+  const limits = cfg.limits ? { value: '6 at once · no depth limit', mark: { set: cfg.limits.origin } }
     : strategy.value === 'single' ? { value: 'none', none: true, note: 'nothing is delegated' }
-    : stop === 3 ? { value: '8 at once · 3 deep · 30 in all', mark: { from: '6 · 3 · 20', dir: 1 } }
-    : stop === 4 ? { value: '12 at once · 4 deep · 40 in all', mark: { from: '6 · 3 · 20', dir: 1 } }
-    : { value: '6 at once · 3 deep · 20 in all' };
+    : stop === 3 ? { value: '8 at once · no depth limit', mark: { from: '6 at once', dir: 1 } }
+    : stop === 4 ? { value: '12 at once · no depth limit', mark: { from: '6 at once', dir: 1 } }
+    : { value: '6 at once · no depth limit' };
   const allSet = Boolean(cfg.strategy && cfg.limits) && ROLES.every((r) => set[r.name]?.model && set[r.name]?.level);
   return { strategy, roles, limits, allSet };
 }

@@ -54,6 +54,13 @@ describe('verification planner — matching', () => {
 });
 
 describe('verification planner — complete suites', () => {
+  it('routes the money slider contract and preview to the run, settings, composer and layout suites', () => {
+    for (const file of ['packages/contracts/src/money-slider.ts', 'packages/ui/src/MoneySlider.tsx', 'packages/ui/src/money-slider.test.ts']) {
+      expect(classifyPath(file).areas).toEqual(['composer', 'configStartup', 'run', 'themeLayout']);
+      expect(reviewOf([file])).toEqual([]);
+    }
+  });
+
   it('a run-loop file takes the whole The run suite, not only part-h-proof', () => {
     const proofs = proofsOf(['packages/engine/src/run/run.ts']);
     expect(proofs).toEqual([...AREAS.run!.proofs].sort());

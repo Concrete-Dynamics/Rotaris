@@ -8,7 +8,6 @@ const LEVERS: MoneyLevers = {
   strategy: { value: 'orchestrator', origin: 'default' },
   maxActive: { value: 6, origin: 'default' },
   maxDepth: { value: 3, origin: 'default' },
-  maxTotal: { value: 20, origin: 'default' },
   entryRole: 'orchestrator',
   roles: [
     { role: 'orchestrator', model: { value: 'large_model', origin: 'default' }, thinking: { value: null, origin: 'default' } },

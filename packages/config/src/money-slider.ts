@@ -33,7 +33,7 @@ function runtimeOrigin(cfg: LoadedConfiguration, key: string): LeverOrigin {
 export { readMoneySlider, type MoneySliderSetting } from './money-slider-key.js';
 
 export function moneyLeversOf(cfg: LoadedConfiguration, files?: LoadedConfiguration): MoneyLevers {
-  const lever = (key: 'max_active_children' | 'max_depth' | 'max_children'): { value: number; origin: LeverOrigin } => {
+  const lever = (key: 'max_active_children' | 'max_depth'): { value: number; origin: LeverOrigin } => {
     const value = cfg.runtime[key];
     if (files !== undefined && files.runtime[key] !== value) return { value, origin: 'workspace' };
     return { value, origin: runtimeOrigin(cfg, key) };
@@ -46,7 +46,6 @@ export function moneyLeversOf(cfg: LoadedConfiguration, files?: LoadedConfigurat
     strategy: { value: cfg.delegationStrategy, origin: files !== undefined && files.delegationStrategy !== cfg.delegationStrategy ? 'workspace' : strategyOrigin(cfg) },
     maxActive: lever('max_active_children'),
     maxDepth: lever('max_depth'),
-    maxTotal: lever('max_children'),
     entryRole: cfg.defaultPersona,
     roles: rolePreferences(cfg).map((r) => {
       const session = r.role === cfg.defaultPersona && overridden(r.role);
@@ -75,7 +74,7 @@ export function applyMoneyResolution(
 ): Result<LoadedConfiguration, FatalLoadReport> {
   const moved = resolution.roles.some((r) => r.model.mark?.kind === 'moved' || r.thinking.mark?.kind === 'moved')
     || resolution.strategy.mark?.kind === 'moved'
-    || (resolution.limits !== null && [resolution.limits.maxActive, resolution.limits.maxDepth, resolution.limits.maxTotal].some((l) => l.mark?.kind === 'moved'));
+    || (resolution.limits !== null && [resolution.limits.maxActive, resolution.limits.maxDepth].some((l) => l.mark?.kind === 'moved'));
   if (!moved) return ok(cfg);
   const top: PlainMap = clonePlain(cfg.merged);
   const personas = isPlainMap(top['personas']) ? top['personas'] : (top['personas'] = {});
@@ -91,7 +90,6 @@ export function applyMoneyResolution(
     const runtime: PlainMap = isPlainMap(top['runtime']) ? top['runtime'] : (top['runtime'] = {});
     if (resolution.limits.maxActive.mark?.kind === 'moved') runtime['max_active_children'] = resolution.limits.maxActive.value;
     if (resolution.limits.maxDepth.mark?.kind === 'moved') runtime['max_depth'] = resolution.limits.maxDepth.value;
-    if (resolution.limits.maxTotal.mark?.kind === 'moved') runtime['max_children'] = resolution.limits.maxTotal.value;
   }
   const applied = resolve(top, resolution.strategy.value);
   return applied.ok ? ok(applied.value) : err(applied.error);

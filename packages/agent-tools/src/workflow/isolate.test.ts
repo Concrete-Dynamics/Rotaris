@@ -130,11 +130,11 @@ describe('the workflow journal (PD-ORCH-019 clause 8)', () => {
 
   it('a recorded failure is replayed as the failure it was', async () => {
     const journal: JournalEntry[] = [];
-    const first = recordingHost(() => 0, (c) => (c.seq === 0 ? new Error('Max total children 20 exceeded') : null));
+    const first = recordingHost(() => 0, (c) => (c.seq === 0 ? new Error('Max active children 6 exceeded') : null));
     const script = `try { await agent('one'); } catch (e) { return 'caught ' + e.message; }`;
-    expect(await runWorkflowScript(script, journaledHost(first.host, [], sinkOf(journal)), { now })).toMatchObject({ value: 'caught Max total children 20 exceeded' });
+    expect(await runWorkflowScript(script, journaledHost(first.host, [], sinkOf(journal)), { now })).toMatchObject({ value: 'caught Max active children 6 exceeded' });
     const second = recordingHost();
-    expect(await runWorkflowScript(script, journaledHost(second.host, journal, sinkOf(journal)), { now })).toMatchObject({ value: 'caught Max total children 20 exceeded' });
+    expect(await runWorkflowScript(script, journaledHost(second.host, journal, sinkOf(journal)), { now })).toMatchObject({ value: 'caught Max active children 6 exceeded' });
     expect(second.calls).toEqual([]);
   });
 

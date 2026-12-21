@@ -45,8 +45,8 @@ export const CATALOGUE: PlaybookCatalogue = Object.freeze({
     plan: 'Produce an ordered plan: numbered steps, each with its files, its outcome and how it is verified; name the open decisions.',
   },
   BUDGET: {
-    tight: 'Delegate sparingly: at most 2 children active and 6 in total, no deeper than 2.',
-    normal: 'Delegate as the work divides: at most 4 children active and 12 in total, no deeper than 3.',
+    tight: 'Delegate sparingly: at most 2 children active, no deeper than 2.',
+    normal: 'Delegate as the work divides: at most 4 children active, no deeper than 3.',
     wide: 'Delegate freely within the configured limits.',
   },
 });

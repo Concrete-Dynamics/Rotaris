@@ -12,6 +12,12 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-21**
+
+**PD-ORCH-018 / REQ-ORCH-088 / REQ-ORCH-133.** Runtime §3 separates classification from delivery: rest and landing discard
+late verdicts without spending the fallback's redirects, a cancelled child's verdict cannot pause its siblings,
+and a refused pause is not an abort.
+
 Last reconciled with the code: **2026-12-20**
 
 **PD-ORCH-018 revision 2.** Runtime §3 records the per-agent redirect limit and the default chat warning in both modes.

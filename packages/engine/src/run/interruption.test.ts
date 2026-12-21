@@ -10,7 +10,7 @@ import { ProjectionOwner } from '../projection-owner.js';
 import { SequenceCounters } from '../sequence.js';
 import { SessionWriter } from '../session-writer.js';
 import { runTurn, type PortToolCall, type PortToolResult, type ToolPort, type TurnDeps } from './turn.js';
-import type { LoopSupervisor } from './supervisor.js';
+import { LoopSupervisor, SUPERVISOR_DEFAULTS } from './supervisor.js';
 import { answerUnanswered, callsRun, interruptedResult } from './interruption.js';
 
 /**
@@ -164,6 +164,24 @@ describe('PD-ORCH-005: a turn comes to rest (runTurn)', () => {
     expect(out.paused).toBe(true);
     expect(checks).toBe(2);
     expect(client.requests).toHaveLength(1);
+  });
+
+  it('PD-ORCH-018: a refused supervisor pause is not an abort', async () => {
+    const probe = (callId: string) => toolCalls([{ callId, name: 'probe', args: {} }]);
+    const client = new ScriptedModelClient([probe('c1'), probe('c2'), answer('Done.')]);
+    const { tools } = port(() => ok('done'));
+    const supervisor = new LoopSupervisor(SID, { ...SUPERVISOR_DEFAULTS, toolThreshold: 1, maxRedirects: 1, escalation: 'pause' }, {
+      classify: async () => ({ loop_detected: true, reason: 'loop', corrective_message: 'Change course.' }),
+    }, clock);
+    const refused: string[] = [];
+    const out = await runTurn(deps(client, tools, {
+      supervisor, restForSupervisor: (name) => { refused.push(name); return false; },
+    }), 'Do it.', [], new AbortController().signal);
+    expect(refused).toEqual(['worker']);
+    expect(out.report).toMatchObject({ status: 'succeeded', text: 'Done.' });
+    expect(out.paused).not.toBe(true);
+    expect(out.escalation).toBeUndefined();
+    expect(dal.issuesOf(SID).filter((i) => i.kind === 'circuit_breaker_escalation')).toEqual([]);
   });
 
   it('REQ-ORCH-134 (clause 2): a call still in flight when the pause\'s tool deadline passes is cut and recorded as interrupted', async () => {

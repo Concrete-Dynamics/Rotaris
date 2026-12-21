@@ -784,6 +784,34 @@ describe('the run\'s completion agrees with the coordinator\'s own plan (REQ-ORC
         expect(dal.getSession(sid)!.stop_reason).not.toBe('agent_session_aborted');
       });
 
+      it.each([
+        { op: 'pause', review: 1, escalation: 'pause' }, // A late correction must not be injected either.
+        { op: 'pause', review: 3, escalation: 'pause' },
+        { op: 'pause', review: 3, escalation: 'warn' },
+        { op: 'pause', review: 3, escalation: 'abort' },
+        { op: 'cancel', review: 3, escalation: 'pause' }, // A stop refuses a new pause; that refusal is not an abort.
+      ] as const)('an accepted $op during classification $review takes precedence (escalation: $escalation)', async ({ op, review, escalation }) => {
+        let reviews = 0;
+        let accepted = false;
+        const classifier: LoopClassifier = {
+          classify: async (activation, signal) => {
+            if (++reviews === review) accepted = sessions.control({ op, sessionId: sid, args: {} }).ok;
+            return always.classify(activation, signal);
+          },
+        };
+        const { sessions, client, notices } = sessionsWith(circling(), null, undefined, {}, 'auto', false, classifier, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2, maxRedirects: 2, escalation });
+        const sid = (sessions.start(dal, 'C:/ws', 'run the sequence') as { value: SessionId }).value;
+        const result = await sessions.running(sid)!;
+        expect(accepted).toBe(true);
+        expect(reviews).toBe(review);
+        expect(client.requests).toHaveLength(2 * review);
+        expect(dal.issuesOf(sid).filter((i) => i.kind === 'circuit_breaker_escalation')).toEqual([]);
+        expect(dal.timelineOf(sid).filter((t) => t.name === 'loop_supervisor_activation')).toHaveLength(review - 1);
+        expect(notices).toEqual([]);
+        expect(result.status).toBe('interrupted');
+        expect(dal.getSession(sid)).toMatchObject({ execution_status: 'paused', stop_reason: 'user_cancelled' });
+      });
+
       it('abort: REQ-ORCH-106 as written — the root fails and the run ends agent_session_aborted, with no notice', async () => {
         const { sessions, notices } = sessionsWith(circling(), null, undefined, {}, 'auto', false, always, { ...SUPERVISOR_DEFAULTS, messageThreshold: 2, maxRedirects: 2, escalation: 'abort' });
         const sid = (sessions.start(dal, 'C:/ws', 'run the sequence') as { value: SessionId }).value;

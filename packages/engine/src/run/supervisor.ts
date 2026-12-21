@@ -94,7 +94,7 @@ export interface SupervisorEscalation {
 }
 
 export type SupervisorDecision =
-  | { readonly kind: 'continue' }
+  | { readonly kind: 'continue'; readonly progressing?: true }
   | { readonly kind: 'inject'; readonly message: string; readonly activation: LoopActivation }
   | { readonly kind: 'escalate'; readonly signal: SupervisorEscalation; readonly activation: LoopActivation };
 
@@ -285,7 +285,16 @@ export class LoopSupervisor {
     this.consecutiveRedirects = 0;
   }
 
-  /** PD-ORCH-018 revision 2: only delivered corrections spend an agent's redirect budget. */
+  /**
+   * PD-ORCH-018 revision 2: only a delivered correction spends a redirect. A child can time out during
+   * classification; the fallback uses this same supervisor, so a discarded verdict must not reset the series either.
+   */
+  noteApplied(decision: SupervisorDecision): void {
+    if (decision.kind === 'inject') this.consecutiveRedirects += 1;
+    else if (decision.kind === 'escalate' || decision.progressing) this.consecutiveRedirects = 0;
+  }
+
+  /** Consume the trigger now; the turn acknowledges the decision only if it applies it. */
   async check(): Promise<SupervisorDecision> {
     const trigger = this.pending;
     if (!trigger) return { kind: 'continue' };
@@ -301,15 +310,10 @@ export class LoopSupervisor {
     this.resetWindow();
 
     const verdict = await this.decide(activation, prints, since);
-    if (verdict.message === null) {
-      if (verdict.progressing) this.consecutiveRedirects = 0;
-      return { kind: 'continue' };
-    }
+    if (verdict.message === null) return verdict.progressing ? { kind: 'continue', progressing: true } : { kind: 'continue' };
     if (this.consecutiveRedirects >= this.config.maxRedirects) {
-      this.consecutiveRedirects = 0;
       return { kind: 'escalate', activation, signal: { sessionId: this.sessionId, activationCount: activation.activationCount, reason: 'repeated-loop', action: this.config.escalation } };
     }
-    this.consecutiveRedirects += 1;
     return { kind: 'inject', activation, message: verdict.message };
   }
 

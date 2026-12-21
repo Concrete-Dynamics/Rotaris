@@ -356,7 +356,12 @@ export class BridgeProtocol {
       held.view = view;
       return { modes: modesOf(view), configOptions: configOptionsOf(view) };
     } catch (cause) {
-      if (this.#held.get(p.sessionId) === held) this.#held.delete(p.sessionId);
+      // A form sent while the attach was in flight is withdrawn too: its outbound entry would otherwise answer into a
+      // later attach of this connection (review finding 2).
+      if (this.#held.get(p.sessionId) === held) {
+        this.#withdrawAll(held);
+        this.#held.delete(p.sessionId);
+      }
       throw cause;
     }
   }
@@ -386,8 +391,13 @@ export class BridgeProtocol {
     const p = AcpCancelParamsSchema.safeParse(params);
     if (!p.success) return;
     const held = this.#held.get(p.data.sessionId);
-    if (held?.prompt === null || held === undefined || held.prompt.cancelled) return;
-    held.prompt.cancelled = true;
+    if (held === undefined) return;
+    // A resumed or loaded connection holds no open prompt of its own: a waiting question or a detached turn is still the
+    // client's to cancel, so the notification goes on to the instance (`#cancel` answers ok when no turn is held).
+    if (held.prompt !== null) {
+      if (held.prompt.cancelled) return;
+      held.prompt.cancelled = true;
+    }
     void this.#link.request({ kind: 'session.cancel', sessionId: held.sessionId }).then((r) => {
       if (r.kind === 'refused') this.#deps.log(`acp bridge: the cancel of ${held.sessionId} was refused: ${r.message}`);
     });
@@ -400,7 +410,9 @@ export class BridgeProtocol {
     this.#outbound.delete(id);
     const held = this.#held.get(o.sessionId);
     if (o.kind === 'permission') held?.permissions.delete(o.requestId);
-    else held?.questions.delete(o.prompt.request_id);
+    // PD-MCP-006 §7: an answered form stays with the desktop for this connection until a snapshot drops the question,
+    // so another snapshot in flight cannot offer it a second time while the answer is being delivered.
+    else if (held !== undefined) held.questions.set(o.prompt.request_id, null);
     if (held === undefined || this.#link === null || body.result === undefined) return;
     const link = this.#link;
     if (o.kind === 'permission') {
@@ -421,10 +433,8 @@ export class BridgeProtocol {
       void link.request({ kind: 'question.answer', sessionId: o.sessionId, requestId, selected, freeform });
     } else if (answer.data.action === 'decline') {
       void link.request({ kind: 'question.cancel', sessionId: o.sessionId, requestId });
-    } else if (answer.data.action === 'cancel') {
-      // Leave it to the desktop until a snapshot drops it, even as other questions arrive.
-      held.questions.set(requestId, null);
     }
+    // `cancel`, or an action of a later version: the question stays the desktop's; the lock above holds either way.
   }
 
   #holding(sessionId: string): Held {

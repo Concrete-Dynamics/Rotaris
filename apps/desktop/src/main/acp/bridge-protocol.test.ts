@@ -436,6 +436,30 @@ describe('BridgeProtocol — approvals and questions', () => {
     expect(next.forms()).toHaveLength(1);
   });
 
+  it('does not reoffer a form while its accept is being delivered, and offers it again only once the question left the snapshot', async () => {
+    const h = await formClient();
+    h.snapshot(question);
+    const id = h.forms()[0]!['id'];
+    h.send({ id, result: { action: 'accept', content: { lib: 'zod' } } });
+    const other = { ...question, request_id: 'q2' };
+    h.snapshot(question, other);
+    h.snapshot(other, question);
+    expect(h.forms()).toHaveLength(2);
+    h.snapshot();
+    h.snapshot(question);
+    expect(h.forms()).toHaveLength(3);
+    await h.settle();
+    expect(h.asked.filter((a) => a.kind === 'question.answer')).toHaveLength(1);
+  });
+
+  it('forwards a cancel from a resumed connection that holds no prompt of its own', async () => {
+    const h = await formClient('session/resume');
+    h.snapshot(question);
+    h.send({ method: 'session/cancel', params: { sessionId: 's1' } });
+    await h.settle();
+    expect(h.asked.at(-1)).toEqual({ kind: 'session.cancel', sessionId: 's1' });
+  });
+
   it('sends a question as an elicitation only to a client that can take one, and passes the answer on', async () => {
     const h = harness();
     await initialized(h, { protocolVersion: 1, clientCapabilities: { elicitation: { form: {} } } });

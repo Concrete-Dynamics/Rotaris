@@ -150,12 +150,17 @@ function spawnBridge(name) {
 }
 
 /** Ends a bridge the way a host does — its input closes — and holds it to ending by itself. @param {import('node:child_process').ChildProcess} child */
-async function endBridge(child) {
+async function endBridge(child, what = 'the bridge') {
   child.stdin?.end();
   const exit = await exitWithin(child, 20_000);
-  if (exit) return `exited ${exit.code ?? exit.signal}`;
+  if (exit) {
+    check(`${what} ends by itself when its input closes`, exit.code === 0, `exited ${exit.code ?? exit.signal}`);
+    return `exited ${exit.code ?? exit.signal}`;
+  }
   const ended = await endOverrun(child, { graceMs: 5_000, group: POSIX });
-  return `did not end within 20 s of its input closing; ended: ${JSON.stringify(ended.exit)}`;
+  const note = `did not end within 20 s of its input closing; ended: ${JSON.stringify(ended.exit)}`;
+  check(`${what} ends by itself when its input closes`, false, note);
+  return note;
 }
 
 /**
@@ -205,7 +210,7 @@ try {
   await raw0.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: 1 } });
   const refusedOff = await raw0.next();
   check('a bridge says how to switch ACP on when it is off', refusedOff?.error?.code === -31003 && /switch on Settings › Tools/.test(refusedOff?.error?.message ?? ''), JSON.stringify(refusedOff?.error));
-  await endBridge(raw0.child);
+  await endBridge(raw0.child, 'the switched-off bridge');
 
   const on = await command({ kind: 'acp.setEnabled', enabled: true }, 'acp.setEnabled');
   await until(() => Promise.resolve(existsSync(posixRecord)), (v) => v, { timeoutMs: 15_000, what: 'the endpoint record' });
@@ -223,7 +228,7 @@ try {
   await raw.send({ jsonrpc: '2.0', id: 4, method: 'session/fork', params: {} });
   const unknown = await raw.next();
   check('an unknown method is method-not-found', unknown?.error?.code === -32601, JSON.stringify(unknown?.error));
-  await endBridge(raw.child);
+  await endBridge(raw.child, 'the raw bridge');
 
   // ------------------------------------------------------------------------------------------------ four worktrees
   const a = sdkClient('host-a');
@@ -263,7 +268,7 @@ try {
   const foreignLoad = await within(b.agent.request(methods.agent.session.load, { sessionId: sid(0), cwd: tree(0), mcpServers: [] }), STEP_MS);
   const bList = await bounded(b.agent.request(methods.agent.session.list, {}), 'session/list B');
   check('a second connection reaches none of the first\'s sessions', foreignPrompt !== null && 'error' in foreignPrompt && rpcError(foreignPrompt.error).code === -32002 && foreignLoad !== null && 'error' in foreignLoad && rpcError(foreignLoad.error).code === -32002 && bList.sessions.length === 0, `prompt ${JSON.stringify(foreignPrompt && 'error' in foreignPrompt ? rpcError(foreignPrompt.error) : null)}, list ${bList.sessions.length}`);
-  await endBridge(b.child);
+  await endBridge(b.child, 'host B');
 
   // ------------------------------------------------------------------------------------------------ a turn with an approval
   const turn1 = await bounded(a.agent.request(methods.agent.session.prompt, { sessionId: sid(0), prompt: [{ type: 'text', text: 'Fix the failing unit test in worktree one.' }] }), 'session/prompt t1');
@@ -283,7 +288,7 @@ try {
   check('a cancel ends the open turn cancelled', cancelled.stopReason === 'cancelled', JSON.stringify(cancelled));
   const again = await bounded(a.agent.request(methods.agent.session.prompt, { sessionId: sid(1), prompt: [{ type: 'text', text: 'Carry on in worktree two.' }] }), 'the prompt after the cancel');
   check('the next prompt in the cancelled session ends end_turn', again.stopReason === 'end_turn', JSON.stringify(again));
-  await endBridge(a.child);
+  await endBridge(a.child, 'host A');
 
   // ------------------------------------------------------------------------------------------------ disconnect mid-approval
   const c = sdkClient('host-c', { permission: () => null });
@@ -292,7 +297,7 @@ try {
   void c.agent.request(methods.agent.session.prompt, { sessionId: third.sessionId, prompt: [{ type: 'text', text: 'Fix the failing unit test in worktree three.' }] }).catch(() => undefined);
   await until(() => Promise.resolve(c.permissions.length > 0), (v) => v, { timeoutMs: STEP_MS, what: 'the forwarded approval' });
   const approvalId = c.permissions[0]?._meta?.rotaris?.approvalRequestId;
-  const gone = await endBridge(c.child);
+  const gone = await endBridge(c.child, 'host C, gone mid-approval');
   // The existing policy, unchanged: the dialog the desktop presented all along is still open, and its own button answers.
   await bounded(driver.waitFor('button', { text: 'Approve once', window: 'approval', timeoutMs: 15_000 }), 'the desktop\'s approval dialog');
   const listed = await bounded(driver.windows(), 'the windows');
@@ -314,7 +319,7 @@ try {
   const afterResume = d.updates.filter((u) => u.sessionId === ids[1]).length;
   const resumedTurn = resumed !== null && !('error' in resumed) ? await bounded(d.agent.request(methods.agent.session.prompt, { sessionId: sid(1), prompt: [{ type: 'text', text: 'One more thing in worktree two.' }] }), 'the resumed prompt') : null;
   check('a session resumes without a replay and takes the next prompt', resumed !== null && !('error' in resumed) && afterResume === 0 && resumedTurn?.stopReason === 'end_turn', JSON.stringify(resumedTurn));
-  await endBridge(d.child);
+  await endBridge(d.child, 'host D');
 
   // ------------------------------------------------------------------------------------------------ standard output
   const impure = bridges.flatMap((br) => br.raw().split('\n').filter((l) => l !== '').filter((l) => { try { return JSON.parse(l).jsonrpc !== '2.0'; } catch { return true; } }).map((l) => `${br.name}: ${l.slice(0, 120)}`));
@@ -330,7 +335,7 @@ try {
   failed = true;
   check('the scenario ran to its end', false, cause instanceof Error ? cause.message : String(cause));
 } finally {
-  for (const br of bridges) if (!hasExited(br.child)) await endBridge(br.child);
+  for (const br of bridges) if (!hasExited(br.child)) await endBridge(br.child, `bridge ${br.name}`);
   const stopped = await stopApp(started);
   if (stopped.overran) {
     failed = true;

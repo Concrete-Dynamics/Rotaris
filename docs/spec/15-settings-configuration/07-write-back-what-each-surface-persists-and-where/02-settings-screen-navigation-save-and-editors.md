@@ -12,9 +12,11 @@ Part 2 of 2 of [domain 15's write-back part](../07-write-back-what-each-surface-
   > text, take no focus and move no category.
   > **Narrowed by [`PD-CONFIG-012`](../../../product/directives/pd-config-012.md#pd-config-012), 2026-11-18.** One case: the navigation entries are a Setup page and twelve
   > pages in run order, not these thirteen categories. The categories, their labels and their order stand as the address vocabulary.
+  > *Revision 3, 2026-12-21: the pages are fifteen; Runs, MCP servers and Hooks are added.*
 - **REQ-CONFIG-269** — The category identifiers are exactly `models`, `personas`, `runtime`, `interface`, `display`, `skills`, `instructions`, `hooks`, `mcp`, `plugins`, `tools`, `project`, `about`, in the order the categories are presented (REQ-CONFIG-268). The identifier is the value persisted under `interface/settingsTab` (REQ-CONFIG-405). The vocabulary may gain a value, and a value may be retired, but a value that has been used is never reassigned to a different category (REQ-CONFIG-459). An identifier that is not in the list — retired, unknown or absent — selects `models` (REQ-CONFIG-271).
   > **Extended by [`PD-CONFIG-012`](../../../product/directives/pd-config-012.md#pd-config-012), 2026-11-18.** Everything above governs in full. The directive adds that each
   > identifier opens the page that holds what its category held, and that a page's own identifier opens that page.
+  > *Revision 3, 2026-12-21: `mcp` and `hooks` open pages of their own.*
 - **REQ-CONFIG-270** — Save, Discard and the save-status indicator are visible and operable from every category: no category's own content can push them out of view, and each acts on the whole set of pending settings changes rather than on the category currently displayed.
   > **Extended by [`PD-CONFIG-012`](../../../product/directives/pd-config-012.md#pd-config-012), 2026-11-18.** Everything above governs in full. The directive adds that the
   > bar stands in each page's head, and that a clean status is stated to assistive technology and not drawn.
@@ -40,6 +42,8 @@ Part 2 of 2 of [domain 15's write-back part](../07-write-back-what-each-surface-
   > source `built-in`, the runtime target as description — with each entry additionally stating the chosen persona's state
   > for that name (in the list, no executor, set on Delegation, a configured server's name, or not a public name) and the
   > persona's list drawn beside the shelf. The Instructions and Plugins entries above are unchanged.
+  > *Revision 2, 2026-12-21: the names stand in groups by what they are for, each with what it does; the runtime target
+  > is drawn while the page explains.*
 - **REQ-CONFIG-278** — With no workspace configured, the screen still constructs without error and the workspace-derived inventories show their empty states.
 
 ### Settings screen: save, discard and dirty state

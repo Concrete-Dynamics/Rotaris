@@ -68,7 +68,7 @@ describe('settings-proof reads Settings › Tools as PD-CONFIG-019\'s board', ()
 
   it('opens only Settings pages the view offers', () => {
     const opened = [...SCRIPT.matchAll(/openCategory\('([^']+)'/g)].map((m) => m[1] as string);
-    expect(new Set(opened)).toEqual(new Set(['About', 'Tools', 'Instructions', 'Appearance', 'Delegation', 'Personas', 'Permissions']));
+    expect(new Set(opened)).toEqual(new Set(['About', 'Tools', 'Instructions', 'Appearance', 'Runs', 'Personas', 'Permissions']));
     const labels = SETTINGS_PAGES.map((page) => page.label);
     for (const label of opened) expect(labels, label).toContain(label);
   });
@@ -156,24 +156,23 @@ async function runToolsStep(contract: { names: readonly string[]; implementation
 describe('settings-proof\'s Tools step over the board as drawn', () => {
   const contract = { names: PUBLIC_TOOL_NAMES, implementations: TOOL_IMPLEMENTATIONS };
 
-  it('passes, reading the contract\'s names sorted, the default persona\'s list and the counts the board can read', async () => {
+  it('passes, reading the contract\'s names, the default persona\'s list and its count', async () => {
     const results = await runToolsStep(contract);
     const declared = declaredToolsOf('orchestrator', []);
     expect(results['tools']).toMatchObject({
-      shelf: PUBLIC_TOOL_NAMES.length, sorted: true, persona: 'orchestrator', cards: declared.length,
-      states: { delegation: [DELEGATION_TOOL], 'no-executor': PUBLIC_TOOL_NAMES.filter((n) => TOOL_IMPLEMENTATIONS[n] === null).sort((a, b) => a.localeCompare(b)) },
-      counts: { declared: String(declared.length), public: String(PUBLIC_TOOL_NAMES.length), servers: '2' },
+      shelf: PUBLIC_TOOL_NAMES.length, persona: 'orchestrator', counted: `${declared.length} tools on`,
+      states: { listed: [...declared].sort((a, b) => a.localeCompare(b)), 'no-executor': PUBLIC_TOOL_NAMES.filter((n) => TOOL_IMPLEMENTATIONS[n] === null).sort((a, b) => a.localeCompare(b)) },
     });
   });
 
   it('fails on a stale count: a contract of twenty-two names is not the board\'s', async () => {
-    await expect(runToolsStep({ ...contract, names: PUBLIC_TOOL_NAMES.slice(0, 22) })).rejects.toThrow(/not the contract's 22 public names sorted/);
+    await expect(runToolsStep({ ...contract, names: PUBLIC_TOOL_NAMES.slice(0, 22) })).rejects.toThrow(/not the contract's 22 public names/);
   });
 
   it('fails on a stale executor state: the board and the contract disagree about a name\'s executor', async () => {
     // Either direction, so the counterfactual survives the day the last name without an executor gains one.
     const declared = declaredToolsOf('orchestrator', []);
-    const addable = PUBLIC_TOOL_NAMES.find((n) => n !== DELEGATION_TOOL && TOOL_IMPLEMENTATIONS[n] !== null && !declared.includes(n)) as string;
+    const addable = PUBLIC_TOOL_NAMES.find((n) => TOOL_IMPLEMENTATIONS[n] !== null && !declared.includes(n)) as string;
     await expect(runToolsStep({ ...contract, implementations: { ...TOOL_IMPLEMENTATIONS, [addable]: null } })).rejects.toThrow(new RegExp(`${addable}=addable \\(owed no-executor\\)`));
     const withoutExecutor = PUBLIC_TOOL_NAMES.find((n) => TOOL_IMPLEMENTATIONS[n] === null);
     if (withoutExecutor !== undefined) {

@@ -52,6 +52,8 @@ The strategy selector and the depth control are drawn on no monitoring surface; 
 
 ### 2.3 Settings — thirteen categories, four headings, one unchanged order
 
+> **Since 2026-11-18** the list draws pages, not these categories: [`PD-CONFIG-012`](../product/directives/pd-config-012.md#pd-config-012), whose revision 3 (2026-12-21) makes them Setup and fifteen. The table below is the address vocabulary.
+
 | Heading | Categories under it, in REQ-CONFIG-268's order | What they configure |
 |---|---|---|
 | Agents | Models, Personas, Runtime | who does the work, and within which bounds |

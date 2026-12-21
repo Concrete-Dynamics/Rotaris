@@ -209,7 +209,7 @@ try {
   const raw0 = rawClient('switched-off');
   await raw0.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: 1 } });
   const refusedOff = await raw0.next();
-  check('a bridge says how to switch ACP on when it is off', refusedOff?.error?.code === -31003 && /switch on Settings › Tools/.test(refusedOff?.error?.message ?? ''), JSON.stringify(refusedOff?.error));
+  check('a bridge says how to switch ACP on when it is off', refusedOff?.error?.code === -31003 && /switch on Settings › MCP servers/.test(refusedOff?.error?.message ?? ''), JSON.stringify(refusedOff?.error));
   await endBridge(raw0.child, 'the switched-off bridge');
 
   const on = await command({ kind: 'acp.setEnabled', enabled: true }, 'acp.setEnabled');

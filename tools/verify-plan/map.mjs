@@ -395,6 +395,9 @@ export const RULES = Object.freeze([
     'patches/app-builder-lib@26.18.0.patch'],
     proofs: ['linux-acceptance-proof'],
     notes: ['the AppImage launcher, its check, the renderer-sandbox reading, the generator patch, or the proof\'s reading of the installed Debian package: linux-acceptance-proof measures the package a dispatch of CI builds and installs'] },
+  // The Settings number-field steps: the two suites that import them. live-run does too, and is never automatic.
+  { paths: ['apps/desktop/scripts/lib/settings-runtime-field.mjs', 'apps/desktop/scripts/lib/settings-runtime-field.test.ts'],
+    proofs: ['continuation-proof', 'retrospective-proof'] },
   { paths: ['apps/desktop/scripts/lib/'],
     review: 'shared proof harness — name the suites that import the helper' },
   { paths: ['apps/desktop/scripts/live-run.mjs'],

@@ -220,7 +220,7 @@ export function MoneyChip({ stop, following, defaultStop, levers, live, onChoose
             <div className="popover-panel__head">
               <h2 className="popover-panel__title">Money slider</h2>
               <span className="popover-panel__aside">{followsDefault ? 'Follows the default' : 'This session'} ·</span>
-              <DesignButton type="button" className="btn btn-link popover-panel__link" aria-label={`Default: ${MONEY_STOP_LABELS[defaultStop]}. Open Settings › Delegation`}
+              <DesignButton type="button" className="btn btn-link popover-panel__link" aria-label={`Default: ${MONEY_STOP_LABELS[defaultStop]}. Open Settings › Runs`}
                 onClick={() => { close(false); onOpenDefault(); }}>Default: {MONEY_STOP_LABELS[defaultStop]}</DesignButton>
             </div>
             {live ? <p id="money-live" className="money-live" role="status"><i className="ph ph-info" aria-hidden="true" />{MONEY_LIVE_LINE}</p> : null}

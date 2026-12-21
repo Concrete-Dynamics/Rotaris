@@ -351,20 +351,17 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         )
         : pageId === 'initialization' ? page('solo', <div className="settings__section">{projectInit ? <ProjectInitSettings {...projectInit} /> : <p className="text-secondary">Open a workspace first.</p>}</div>)
         : pageId === 'delegation' && config ? page('solo', <RuntimeSettings {...config} part="delegation" />)
+        : pageId === 'runs' && config ? page('solo', <RuntimeSettings {...config} part="runs" />)
         : pageId === 'permissions' && config ? page('solo', <PermissionsSettings {...config} />)
         : pageId === 'tools' ? page('section', <>
-          {/* PD-CONFIG-019 (R-157): the board opens the page — the chosen persona's tool list over the shelf of public
-              names, the one add/remove act through the pending store, and the run's policy read at every card. The
-              page's own surfaces stand beneath it, unmoved. */}
-          {config ? <ToolsBoard snapshot={config.snapshot} pending={config.pending} onChange={config.onChange} serverNames={mcp ? (mcp.listing?.rows.map((row) => row.name) ?? null) : null} /> : null}
-          {mcp ? <McpSettings {...mcp} /> : null}
-          {hooks ? <HooksSettings {...hooks} /> : null}
+          {config ? <ToolsBoard snapshot={config.snapshot} pending={config.pending} onChange={config.onChange} serverNames={mcp ? (mcp.listing?.rows.map((row) => row.name) ?? null) : null} onOpenPermissions={() => openSetupItem('permissions', 'Roles and their permissions')} /> : null}
           <div className="settings__section" id="plugins">
             <SettingsTitle>Plugins</SettingsTitle>
-            {/* Plugins says what it is waiting for, because it is not waiting to be drawn. */}
-            <p className="text-secondary settings__lede">This build loads no tool plugins yet. The inventory lists what the host process would load, so it appears with the plugin loader — a list of files nothing can load would say less than nothing.</p>
+            <p className="text-secondary settings__lede">This version of Rotaris does not load tool plugins.</p>
           </div>
         </>)
+        : pageId === 'mcp' && mcp ? page('solo', <McpSettings {...mcp} />)
+        : pageId === 'hooks' && hooks ? page('solo', <HooksSettings {...hooks} />)
         : pageId === 'review' && config ? page('solo', <ReviewSettings {...config} />)
         : pageId === 'store' ? page('solo', (
           <SessionStoreSettings

@@ -19,6 +19,8 @@ describe('a Runtime number field set and saved through the capture seams', () =>
     expect(env['ROTARIS_CAPTURE_KEYS']).toBe('Tab@9800');
     expect(env['ROTARIS_CAPTURE_CLICKS']).toContain('Save@10600');
     expect(env['ROTARIS_CAPTURE_AFTER_MS']).toBe('13000');
+    const pageOf = (id: string) => (runtimeFieldSteps({ id, value: 1 }) as Record<string, string>)['ROTARIS_CAPTURE_SETTINGS'];
+    expect(['child-timeout', 'improvement-timeout', 'iterations'].map(pageOf)).toEqual(['Delegation', 'Review', 'Runs']);
   });
 
   it('returns the stored description after the edit and the saved one at the end, and null where the log holds none', () => {

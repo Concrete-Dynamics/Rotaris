@@ -136,10 +136,10 @@ const PROBES = [
   '.settings__body', '[data-testid="run-start-hint"]',
   '#about-network-heading', '[data-testid="network-disclosure-statement"]',
 ];
-/** PD-CONFIG-019: what the Tools launch reads of the board — its shelf, its Add controls, the chosen list's cards and facts, the counts. */
+/** PD-CONFIG-019 revision 2: what the Tools launch reads — the persona, every tool's row and its checkbox by state, names of the file alone, the run's facts. */
 const TOOL_BOARD_PROBES = [
-  '[data-tools-persona]', '[data-tools-shelf-entry]', '[data-tools-add]', '[data-tools-card]', '[data-tools-run-fact]',
-  '[data-tools-count]', '[data-tools-unsaved]', '[data-tools-not-built]',
+  '[data-tools-persona]', '[data-tools-shelf-entry]', '[data-tools-toggle]', '[data-tools-other]', '[data-tools-run-fact]',
+  '[data-tools-count]', '[data-tools-unsaved]',
 ];
 
 async function launch(name, workspace, local, preferences, extra, timeoutMs = 120_000) {
@@ -357,67 +357,48 @@ if (JSON.stringify(disclosureOf(minimum.probes)) !== JSON.stringify(disclosure))
 results.networkDisclosure = { heading, statements: disclosure.length, minimumSize: `${resized[1]}×${resized[2]}`, selectedAtMinimum: flat(selected).length };
 
 // The Tools page with no workspace argument (the general workspace), and the empty Instructions, in the same launch profile.
-// PD-CONFIG-019 (R-157): the board replaced the read-only inventory, whose Tools tab is now the board's shelf (clause 1). The
-// capture waits for the shelf and for the MCP listing's server count, a deadline rather than an appointment, and the board
-// is read once both are drawn.
+// PD-CONFIG-019 revision 2: the page is one checklist of the contract's public names, read once it is drawn.
 const tools = await launch('tools', null, local, preferences, {
   ...openCategory('Tools'),
   ROTARIS_CAPTURE_PROBE: [...PROBES, ...TOOL_BOARD_PROBES].join(';;'),
-  ROTARIS_CAPTURE_WAIT: `js:document.querySelector('[data-tools-shelf-entry]') !== null && /^\\d+$/.test(document.querySelector('[data-tools-count="servers"]')?.textContent?.trim() ?? '')`,
+  ROTARIS_CAPTURE_WAIT: `js:document.querySelector('[data-tools-shelf-entry]') !== null`,
   ROTARIS_CAPTURE_WAIT_MS: '30000',
   ROTARIS_CAPTURE_AFTER_MS: '800',
 });
-if (!/capture: wait for js:.* satisfied after/.test(tools.log)) throw new Error('the Tools board never drew its shelf and its server count before the deadline (see tools.log)');
+if (!/capture: wait for js:.* satisfied after/.test(tools.log)) throw new Error('the Tools page never drew its checklist before the deadline (see tools.log)');
 // REQ-CONFIG-277: populated unconditionally — here with nothing but the general workspace open, no configuration of its own
 // and no workspace argument. Every expectation is the contract's, never a literal (PD-CONFIG-019 clause 2).
-const shelf = rows(tools.probes, '[data-tools-shelf-entry]').map((r) => ({ name: r.data['data-tools-shelf-entry'], state: r.data['data-tools-shelf-state'], text: r.text }));
-const shelfNames = shelf.map((e) => e.name);
-const publicNames = [...PUBLIC_TOOL_NAMES].sort((a, b) => a.localeCompare(b));
-// The names exactly, sorted: no name the contract does not declare and no server's discovered tool, which is what the
-// inventory's `source: built-in` held (clause 2: "SHALL add to it no source it cannot read").
-if (JSON.stringify(shelfNames) !== JSON.stringify(publicNames)) throw new Error(`the Tools shelf listed ${shelf.length} names, not the contract's ${publicNames.length} public names sorted: ${shelfNames.join(', ')}`);
-if (JSON.stringify(shelfNames) !== JSON.stringify([...shelfNames].sort((a, b) => a.localeCompare(b)))) throw new Error(`the Tools shelf was not sorted: ${shelfNames.join(', ')}`);
-// The persona the board draws: the configuration's default persona, the entry role. Its list is the built-in declaration,
-// since nothing this launch reads states a `tools:` list for it (REQ-TOOLS-002, `declaredToolsOf`).
+const byName = (names) => [...names].sort((a, b) => a.localeCompare(b));
+const shelf = rows(tools.probes, '[data-tools-shelf-entry]').map((r) => ({ name: r.data['data-tools-shelf-entry'], state: r.data['data-tools-shelf-state'], runtime: r.data['data-tools-runtime'], text: r.text }));
+const shelfNames = byName(shelf.map((e) => e.name));
+// The names exactly, each once: no name the contract does not declare and no server's discovered tool.
+if (JSON.stringify(shelfNames) !== JSON.stringify(byName(PUBLIC_TOOL_NAMES))) throw new Error(`the Tools page listed ${shelf.length} names, not the contract's ${PUBLIC_TOOL_NAMES.length} public names: ${shelfNames.join(', ')}`);
+// The persona drawn: the configuration's default persona, the entry role. Its list is the built-in declaration, since
+// nothing this launch reads states a `tools:` list for it (REQ-TOOLS-002, `declaredToolsOf`).
 const persona = first(tools.probes, '[data-tools-persona]')?.value;
-if (persona !== 'orchestrator') throw new Error(`the Tools board drew the list of "${persona}", not the default persona orchestrator`);
+if (persona !== 'orchestrator') throw new Error(`the Tools page drew the list of "${persona}", not the default persona orchestrator`);
 const declared = declaredToolsOf(persona, []);
-// PD-CONFIG-019 clause 4: each entry's state for the persona, read from the contract — the delegation tool is Delegation's,
-// a name with no executor is offered to nobody (REQ-TOOLS-004), and the rest are in the list or addable.
-const shelfStateOf = (name) => (name === DELEGATION_TOOL ? 'delegation' : TOOL_IMPLEMENTATIONS[name] === null ? 'no-executor' : declared.includes(name) ? 'listed' : 'addable');
+if (!declared.includes(DELEGATION_TOOL)) throw new Error(`the contract no longer declares ${DELEGATION_TOOL} for ${persona}, so this launch cannot see that the page draws it as an ordinary tool`);
+const shelfStateOf = (name) => (TOOL_IMPLEMENTATIONS[name] === null ? 'no-executor' : declared.includes(name) ? 'listed' : 'addable');
 const wrongState = shelf.filter((e) => e.state !== shelfStateOf(e.name));
-if (wrongState.length > 0) throw new Error(`a shelf entry's state is not the contract's for ${persona}: ${wrongState.map((e) => `${e.name}=${e.state} (owed ${shelfStateOf(e.name)})`).join(', ')}`);
-// REQ-CONFIG-277's description: the runtime target behind the name, or the sentence that no executor is registered.
-const undescribed = shelf.filter((e) => !e.text.includes(TOOL_IMPLEMENTATIONS[e.name] ?? 'no executor registered in this build'));
-if (undescribed.length > 0) throw new Error(`a shelf entry did not carry its runtime target or the no-executor sentence: ${undescribed.map((e) => `${e.name}: "${e.text}"`).join('; ')}`);
-// PD-CONFIG-019 clause 8: every addable entry, and no other, carries its keyboard-reachable Add control.
-const addControls = rows(tools.probes, '[data-tools-add]').map((r) => r.data['data-tools-add']);
-const addable = shelf.filter((e) => e.state === 'addable').map((e) => e.name);
-if (JSON.stringify(addControls) !== JSON.stringify(addable)) throw new Error(`the Add controls were ${addControls.join(', ')}, not the addable entries ${addable.join(', ')}`);
-// The chosen persona's list, one card per declared name in its declared order, none of them an unsaved addition.
-const cards = rows(tools.probes, '[data-tools-card]').map((r) => ({ name: r.data['data-tools-card'], state: r.data['data-tools-card-state'], added: r.data['data-tools-card-added'] }));
-if (JSON.stringify(cards.map((c) => c.name)) !== JSON.stringify(declared)) throw new Error(`the ${persona} list drew ${cards.map((c) => c.name).join(', ')}, not its declaration ${declared.join(', ')}`);
-const cardStateOf = (name) => (name === DELEGATION_TOOL ? 'delegation' : TOOL_IMPLEMENTATIONS[name] === null ? 'no-executor' : 'listed');
-const wrongCard = cards.filter((c) => c.state !== cardStateOf(c.name) || c.added !== 'no');
-if (wrongCard.length > 0) throw new Error(`a card's state is not the contract's, or it reads as an unsaved addition: ${JSON.stringify(wrongCard)}`);
-if (rows(tools.probes, '[data-tools-unsaved]').length !== 0) throw new Error('the board named an unsaved tool-list change that nobody made');
-// PD-CONFIG-019 clause 3: each card states the run's four facts, each named as the run's in its own text.
-const RUN_FACTS = ['approval', 'egress', 'roots', 'limits'];
-const facts = rows(tools.probes, '[data-tools-run-fact]');
-if (JSON.stringify(facts.map((f) => f.data['data-tools-run-fact'])) !== JSON.stringify(cards.flatMap(() => RUN_FACTS))) throw new Error(`the cards did not each state the run's four facts: ${facts.map((f) => f.data['data-tools-run-fact']).join(', ')}`);
-if (facts.some((f) => !f.text.startsWith('The run’s '))) throw new Error(`a card's fact was not named as the run's: ${JSON.stringify(facts.map((f) => f.text))}`);
-// PD-CONFIG-019 clause 6: the four counts it can read — the persona's declared list, the contract's public names, the declared
-// names with no executor, and the configured servers (the MCP listing's rows, a number once it has arrived).
-const count = (kind) => rows(tools.probes, '[data-tools-count]').find((r) => r.data['data-tools-count'] === kind)?.text ?? '';
-const owedCounts = { declared: String(declared.length), public: String(PUBLIC_TOOL_NAMES.length), 'no-executor': String(declared.filter((name) => TOOL_IMPLEMENTATIONS[name] === null).length) };
-for (const [kind, owed] of Object.entries(owedCounts)) if (count(kind) !== owed) throw new Error(`the board counted ${count(kind)} ${kind}, not ${owed}`);
-if (!/^\d+$/.test(count('servers'))) throw new Error(`the board's server count read "${count('servers')}", not the MCP listing's rows`);
-// PD-CONFIG-019 clause 7: what is not built is said in words.
-if (rows(tools.probes, '[data-tools-not-built]').length !== 1) throw new Error('the board did not say which parts are not built');
+if (wrongState.length > 0) throw new Error(`a tool's state is not the contract's for ${persona}: ${wrongState.map((e) => `${e.name}=${e.state} (owed ${shelfStateOf(e.name)})`).join(', ')}`);
+// REQ-CONFIG-277's description: the runtime target behind the name, or the sentence that no executor is registered; and
+// beside the name a sentence of what the tool does, which is what the row says besides its name.
+const undescribed = shelf.filter((e) => !(e.runtime ?? '').includes(TOOL_IMPLEMENTATIONS[e.name] ?? 'no executor registered in this build') || e.text.replace(e.name, '').trim() === '');
+if (undescribed.length > 0) throw new Error(`a tool did not carry its runtime target and its description: ${undescribed.map((e) => `${e.name}: "${e.text}" (${e.runtime})`).join('; ')}`);
+// PD-CONFIG-019 clause 5: one checkbox a tool, and no second control for the same name.
+const toolBoxes = byName(rows(tools.probes, '[data-tools-toggle]').map((r) => r.data['data-tools-toggle']));
+if (JSON.stringify(toolBoxes) !== JSON.stringify(shelfNames)) throw new Error(`the checkboxes were ${toolBoxes.join(', ')}, not one for each tool`);
+if (rows(tools.probes, '[data-tools-other]').length !== 0) throw new Error('the page named a list entry outside the contract, and the built-in declaration has none');
+if (rows(tools.probes, '[data-tools-unsaved]').length !== 0) throw new Error('the page named an unsaved tool change that nobody made');
+// PD-CONFIG-019 clause 3: the run's four facts, stated once.
+const facts = rows(tools.probes, '[data-tools-run-fact]').map((f) => f.data['data-tools-run-fact']);
+if (JSON.stringify(facts) !== JSON.stringify(['approval', 'egress', 'roots', 'limits'])) throw new Error(`the page did not state the run's four facts once: ${facts.join(', ')}`);
+const counted = first(tools.probes, '[data-tools-count]')?.text ?? '';
+if (!counted.startsWith(`${declared.length} `)) throw new Error(`the page counted "${counted}", not the ${declared.length} tools ${persona} declares`);
 results.tools = {
-  shelf: shelf.length, sorted: true, source: 'the contract\'s public names alone', persona,
-  states: Object.fromEntries(['listed', 'addable', 'delegation', 'no-executor'].map((s) => [s, shelf.filter((e) => e.state === s).map((e) => e.name)])),
-  cards: cards.length, counts: { ...Object.fromEntries(Object.keys(owedCounts).map((k) => [k, count(k)])), servers: count('servers') },
+  shelf: shelf.length, source: 'the contract\'s public names alone', persona, counted,
+  states: Object.fromEntries(['listed', 'addable', 'no-executor'].map((s) => [s, byName(shelf.filter((e) => e.state === s).map((e) => e.name))])),
 };
 
 const noFiles = await launch('instructions-empty', workspace, local, preferences, { ...openCategory('Instructions'), ROTARIS_CAPTURE_AFTER_MS: '2600' });
@@ -582,7 +563,7 @@ function runStartSession() {
 }
 
 // 7a. No session followed: what `plan` does, and nothing about a release.
-const unfollowed = await launch('run-start-unfollowed', rsWorkspace, rsLocal, rsPreferences, { ...openCategory('Delegation'), ROTARIS_CAPTURE_AFTER_MS: '2600' });
+const unfollowed = await launch('run-start-unfollowed', rsWorkspace, rsLocal, rsPreferences, { ...openCategory('Runs'), ROTARIS_CAPTURE_AFTER_MS: '2600' });
 const plainHint = hintOf(unfollowed.probes);
 if (!plainHint) throw new Error('the Runtime category drew no run-start mode hint');
 if (/not built/i.test(plainHint.text)) throw new Error(`the hint still says the plan gate is not built: "${plainHint.text}"`);
@@ -611,7 +592,7 @@ if (approvedSession?.plan_released !== 1) throw new Error(`approval did not rele
 // 7d. The approved session followed, Settings open on Runtime: the hint states the release and the re-arming control.
 const released = await launch('run-start-released', rsWorkspace, rsLocal, rsPreferences, {
   ROTARIS_CAPTURE_RESUME: 'latest',
-  ...openCategory('Delegation', 3000),
+  ...openCategory('Runs', 3000),
   ROTARIS_CAPTURE_AFTER_MS: '5000',
 });
 const releasedHint = hintOf(released.probes);
@@ -826,7 +807,7 @@ const BREAKER_ON = '.toggle.is-on[aria-labelledby="cb-label"]';
 const STRIP_UNSAVED = '[data-testid="strip-unsaved"]';
 const reloadProbes = [STRIP_UNSAVED, '.save-bar__status', DIAGNOSTICS_ON, BREAKER_ON];
 const reload = await launch('reload-clean', rWorkspace, rLocal, rPreferences, {
-  ...openCategory('Delegation'),
+  ...openCategory('Runs'),
   ROTARIS_CAPTURE_PROBE_AT: [2000, 4000, 6000, 8000].flatMap((ms) => reloadProbes.map((sel) => `${sel}@${ms}`)).join(';;'),
   // 2400: the switch on, nothing edited. 4400: a real edit (the breaker off). 6400: the switch off again, with the edit pending.
   ROTARIS_CAPTURE_CLICKS: `${DIAGNOSTICS}@2400;;[aria-labelledby="cb-label"]@4400;;${DIAGNOSTICS}@6400`,
@@ -869,7 +850,7 @@ results.reloadClean = { opened: r0, afterReloadNoEdit: r1, afterEdit: r2, afterR
 // (`docs/archive/defects/a-permission-mode-written-elsewhere-loses-to-an-unsaved-settings-selection.md`).
 const MODE_GROUP = '[aria-label="Permission mode, strictest first"]';
 const MODE_ACTIVE = `${MODE_GROUP} .seg-opt.is-active`;
-// PD-CONFIG-012: the permission mode stands on Permissions and the circuit breaker on Delegation, so the value the pair of
+// PD-CONFIG-012: the permission mode stands on Permissions and the circuit breaker on Runs, so the value the pair of
 // writes moves is one that stands beside the mode: access beyond the workspace, written on and then off, read as off.
 const OUTSIDE_OFF = '.toggle:not(.is-on)[aria-labelledby="outside-label"]';
 const lastProbes = [STRIP_UNSAVED, '.save-bar__status', OUTSIDE_OFF, MODE_ACTIVE];

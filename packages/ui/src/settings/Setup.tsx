@@ -38,7 +38,7 @@ export function setupAttention(input: {
   if (input.storeHeld === 'missing') out.push({ id: 'store', kind: 'blocks', title: 'The session store is not in its place', detail: 'Restore a backup or start a new store.', page: 'store', action: 'Open Session store' });
   if (input.storeHeld === 'corrupt') out.push({ id: 'store', kind: 'blocks', title: 'The session store failed its integrity check', detail: 'Restore a backup or set the damaged store aside.', page: 'store', action: 'Open Session store' });
   const search = input.mcp?.listing?.rows.find((row) => row.name === 'web_search') ?? null;
-  if (search !== null && search.unresolved.length > 0) out.push({ id: 'web-search', kind: 'waits', title: 'Web search needs a key', detail: search.availabilityDetail, page: 'tools', action: 'Set up' });
+  if (search !== null && search.unresolved.length > 0) out.push({ id: 'web-search', kind: 'waits', title: 'Web search needs a key', detail: search.availabilityDetail, page: 'mcp', action: 'Set up' });
   const init = input.projectInit?.state ?? null;
   if (init !== null) {
     const card = projectInitCard(init.view, init.labels);
@@ -69,12 +69,12 @@ export function setupAttention(input: {
 /** The labels of the runtime keys the pages draw; a key with no label is stated as the file writes it. */
 const RUNTIME_LABELS: Readonly<Record<string, readonly [string, SettingsPageId]>> = {
   max_depth: ['Depth cap', 'delegation'], max_active_children: ['Fan-out limit', 'delegation'], child_timeout: ['Per-agent timeout', 'delegation'],
-  max_iterations: ['Iteration cap', 'delegation'], run_start_mode: ['Run-start mode', 'delegation'], keep_going: ['Keep going', 'delegation'],
+  max_iterations: ['Iteration cap', 'runs'], run_start_mode: ['Run-start mode', 'runs'], keep_going: ['Keep going', 'runs'],
   permission_mode: ['Permission mode', 'permissions'], allow_outside_workspace: ['Allow outside workspace', 'permissions'],
   sandbox_mode: ['Sandbox mode', 'permissions'], sandbox_writable_roots: ['Writable roots', 'permissions'], sandbox_network_access: ['Allow network in sandbox', 'permissions'],
   egress_policy: ['Egress policy', 'permissions'], egress_allow: ['Allowed hosts', 'permissions'], egress_deny: ['Denied hosts', 'permissions'],
   improvement_collector_enabled: ['Improvement loop', 'review'], improvement_collector_timeout: ['Improvement analysis timeout', 'review'],
-  memory_diagnostics_enabled: ['Memory diagnostics', 'delegation'],
+  memory_diagnostics_enabled: ['Memory diagnostics', 'runs'],
   event_retention_per_session: ['Events per session', 'store'],
   session_log_level: ['Session log verbosity', 'store'],
 };
@@ -103,7 +103,7 @@ export function changedFromDefaults(snapshot: ConfigSnapshot | null): readonly S
     for (const [key, value] of Object.entries(raw)) {
       if (scope === 'global' && snapshot.rawRuntime.workspace !== null && key in snapshot.rawRuntime.workspace) continue;
       const named = RUNTIME_LABELS[key];
-      out.push({ label: named?.[0] ?? key, value: stated(value), scope, page: named?.[1] ?? 'delegation', code: named === undefined });
+      out.push({ label: named?.[0] ?? key, value: stated(value), scope, page: named?.[1] ?? 'runs', code: named === undefined });
     }
   }
   if (snapshot.storeConfig !== undefined) {
@@ -140,7 +140,7 @@ export function workspaceCounts(input: { readonly config?: ConfigSettingsProps |
   const skills = input.skills?.state ?? null;
   if (skills !== null) out.push({ label: 'Portable skills', value: skills.skipped.length === 0 ? String(skills.skills.length) : `${skills.skills.length}, ${skills.skipped.length} skipped`, page: 'instructions' });
   const rows = input.mcp?.listing?.rows ?? null;
-  if (rows !== null) out.push({ label: 'Tool servers', value: `${rows.length}, ${rows.filter((r) => r.enabled && !r.overridden).length} on`, page: 'tools' });
+  if (rows !== null) out.push({ label: 'Tool servers', value: `${rows.length}, ${rows.filter((r) => r.enabled && !r.overridden).length} on`, page: 'mcp' });
   return out;
 }
 

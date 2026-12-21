@@ -1,5 +1,5 @@
 /**
- * PD-CONFIG-012 (R-105): the Settings view's pages. Setup stands first and alone; twelve pages follow under four
+ * PD-CONFIG-012 (R-105): the Settings view's pages. Setup stands first and alone; fifteen pages follow under four
  * headings, in the order a run meets what they hold — what an agent is given before it starts, what it may do while it
  * runs, what is kept and checked once it has ended — and then what belongs to this application and not to the workspace.
  *
@@ -15,9 +15,12 @@ export const SETTINGS_PAGE_GROUPS = [
     { id: 'initialization', label: 'Initialization' },
   ] },
   { id: 'during', label: 'While it runs', pages: [
+    { id: 'runs', label: 'Runs' },
     { id: 'delegation', label: 'Delegation' },
     { id: 'permissions', label: 'Permissions' },
     { id: 'tools', label: 'Tools' },
+    { id: 'mcp', label: 'MCP servers' },
+    { id: 'hooks', label: 'Hooks' },
   ] },
   { id: 'after', label: 'After it ends', pages: [
     { id: 'review', label: 'Review' },
@@ -30,13 +33,13 @@ export const SETTINGS_PAGE_GROUPS = [
   ] },
 ] as const;
 export type SettingsPageId = typeof SETTINGS_SETUP_PAGE.id | (typeof SETTINGS_PAGE_GROUPS)[number]['pages'][number]['id'];
-/** Setup, then the twelve pages in their order, the groups flattened. */
+/** Setup, then the fifteen pages in their order, the groups flattened. */
 export const SETTINGS_PAGES: readonly { readonly id: SettingsPageId; readonly label: string }[] = [SETTINGS_SETUP_PAGE, ...SETTINGS_PAGE_GROUPS.flatMap((group) => [...group.pages])];
 
 /** The page that holds what each of REQ-CONFIG-269's categories held. */
 export const CATEGORY_PAGE = {
   models: 'models', personas: 'personas', runtime: 'delegation', interface: 'appearance', display: 'appearance',
-  skills: 'instructions', instructions: 'instructions', hooks: 'tools', mcp: 'tools', plugins: 'tools', tools: 'tools',
+  skills: 'instructions', instructions: 'instructions', hooks: 'hooks', mcp: 'mcp', plugins: 'tools', tools: 'tools',
   project: 'store', about: 'about',
 } as const satisfies Readonly<Record<string, SettingsPageId>>;
 
@@ -69,21 +72,22 @@ export const SETTINGS_INDEX: readonly SettingMatch[] = [
   { label: 'Project initialization', page: 'initialization' },
   { label: 'Set up again', page: 'initialization', target: '[data-project-init]' },
   { label: 'Delegation strategy', page: 'delegation', target: '#strategy' },
-  { label: 'Money slider', page: 'delegation', target: '#money-default' },
-  { label: 'Run-start mode', page: 'delegation', target: '#run-start-mode' },
+  { label: 'Who may delegate', page: 'delegation', target: '[data-delegation-roster]' },
+  { label: 'Money slider', page: 'runs', target: '#money-default' },
+  { label: 'Run-start mode', page: 'runs', target: '#run-start-mode' },
   { label: 'Depth cap', page: 'delegation', target: '#max-depth' },
   { label: 'Fan-out limit', page: 'delegation', target: '#max-active' },
   { label: 'Per-agent timeout', page: 'delegation', target: '#child-timeout' },
-  { label: 'Iteration cap', page: 'delegation', target: '#iterations' },
-  { label: 'Compression threshold', page: 'delegation', target: '#threshold' },
-  { label: 'Circuit breaker', page: 'delegation', target: '#cb-label' },
-  { label: 'Progress review', page: 'delegation', target: '#cb-review-mode' },
-  { label: 'Review model', page: 'delegation', target: '#cb-review-model' },
-  { label: 'Redirect limit', page: 'delegation', target: '#cb-redirects' },
-  { label: 'After the redirect limit', page: 'delegation', target: '#cb-escalation' },
-  { label: 'Advisor', page: 'delegation', target: '#advisor-label' },
-  { label: 'Keep going', page: 'delegation', target: '#keep-going-label' },
-  { label: 'Memory diagnostics', page: 'delegation', target: '#diagnostics-label' },
+  { label: 'Iteration cap', page: 'runs', target: '#iterations' },
+  { label: 'Compression threshold', page: 'runs', target: '#threshold' },
+  { label: 'Circuit breaker', page: 'runs', target: '#cb-label' },
+  { label: 'Progress review', page: 'runs', target: '#cb-review-mode' },
+  { label: 'Review model', page: 'runs', target: '#cb-review-model' },
+  { label: 'Redirect limit', page: 'runs', target: '#cb-redirects' },
+  { label: 'After the redirect limit', page: 'runs', target: '#cb-escalation' },
+  { label: 'Advisor', page: 'runs', target: '#advisor-label' },
+  { label: 'Keep going', page: 'runs', target: '#keep-going-label' },
+  { label: 'Memory diagnostics', page: 'runs', target: '#diagnostics-label' },
   { label: 'Roles and their permissions', page: 'permissions' },
   { label: 'Permission mode', page: 'permissions', target: '[aria-label^="Permission mode,"]' },
   { label: 'Allow outside workspace', page: 'permissions', target: '#outside-label' },
@@ -93,13 +97,13 @@ export const SETTINGS_INDEX: readonly SettingMatch[] = [
   { label: 'Egress policy', page: 'permissions', target: '#egress-policy' },
   { label: 'Allowed hosts', page: 'permissions', target: '#network-allowed-hosts-entry' },
   { label: 'Denied hosts', page: 'permissions', target: '#network-denied-hosts-entry' },
-  { label: 'MCP Servers', page: 'tools', target: '[data-mcp-servers]' },
-  { label: 'Web search', page: 'tools', target: '[data-mcp-websearch-setup]' },
-  { label: 'Code intelligence', page: 'tools', target: '[data-mcp-setup]' },
-  { label: 'External agents', page: 'tools', target: '[data-mcp-inbound]' },
-  { label: 'Agent Client Protocol (ACP)', page: 'tools', target: '[data-mcp-acp]' },
-  { label: 'Stored secrets', page: 'tools', target: '[data-mcp-secrets]' },
-  { label: 'Hooks', page: 'tools', target: '.hooks' },
+  { label: 'MCP Servers', page: 'mcp', target: '[data-mcp-servers]' },
+  { label: 'Web search', page: 'mcp', target: '[data-mcp-websearch-setup]' },
+  { label: 'Code intelligence', page: 'mcp', target: '[data-mcp-setup]' },
+  { label: 'External agents', page: 'mcp', target: '[data-mcp-inbound]' },
+  { label: 'Agent Client Protocol (ACP)', page: 'mcp', target: '[data-mcp-acp]' },
+  { label: 'Stored secrets', page: 'mcp', target: '[data-mcp-secrets]' },
+  { label: 'Hooks', page: 'hooks' },
   { label: 'Tools', page: 'tools' },
   { label: 'Plugins', page: 'tools', target: '#plugins' },
   // PD-CONFIG-018: checks, judgments and gates.

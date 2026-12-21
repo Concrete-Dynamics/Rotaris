@@ -389,7 +389,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
       stop: session?.moneyStop ?? (session ? null : pendingMoneyStop) ?? snapshot.moneySlider.stop,
       following: (session?.moneyStop ?? (session ? null : pendingMoneyStop)) == null,
       defaultStop: snapshot.moneySlider.stop, levers: snapshot.moneyLevers,
-      onChoose: (stop) => setMoneyStop(stop), onOpenDefault: () => useShellState.getState().openSettings('delegation'),
+      onChoose: (stop) => setMoneyStop(stop), onOpenDefault: () => useShellState.getState().openSettings('runs'),
     } : undefined}
     onSteer={(agentId, text) => control('submitSteeringPrompt', { agentId, text }, 'Steering is unavailable for this run.')}
     onSetModel={(model) => control('setModel', { model }, 'The run did not accept that model.')}
@@ -1091,7 +1091,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
   /*
    * PD-WORKSPACE-013 (R-152): the readiness raster drawn below that card reads the same nine values and the
    * code-intelligence setup's own status (`mcp.setup` with `action: 'status'`, the reading the Tools category
-   * makes), and its one row action starts that same setup — the press Settings › Tools shows as "Set up again".
+   * makes), and its one row action starts that same setup — the press Settings › MCP servers shows as "Set up again".
    * It is `mcp.setup` and not `initialization.start`: REQ-WORKSPACE-113 fixes the two surfaces of the manual
    * re-initialization and their one dialog, and a row action that opened it would be a third.
    */

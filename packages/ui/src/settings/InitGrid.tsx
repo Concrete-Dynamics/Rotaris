@@ -15,12 +15,12 @@ import { setUpActionLabel, setupHasRun, stepElapsed } from './mcp-setup.js';
  *    values exactly as `projectInitCard` reads them (the persisted `initialization:` section of
  *    `<workspace>/.rotaris/agents.yaml`, REQ-WORKSPACE-078).
  *  · *Code intelligence setup* — the three steps of the one setup this build runs, from the setup status
- *    `mcp.setup` answers with, which is also what Settings › Tools draws in full (REQ-MCP-099; the machine-setup
+ *    `mcp.setup` answers with, which is also what Settings › MCP servers draws in full (REQ-MCP-099; the machine-setup
  *    half of REQ-MCP-112 is not built and is drawn nowhere).
  *  · *Language servers* — the declared servers of REQ-MCP-118's disclosure, from the same status' `provisioning`,
  *    with the content that disclosure fixes: the packages by name, version, licence identifier and source, the
  *    provisioner, and the one further language that comes by the same way and is not declared. The raster is a second
- *    reading of the same fact and states it whole, exactly as Settings › Tools does — a half-copy would be a claim
+ *    reading of the same fact and states it whole, exactly as Settings › MCP servers does — a half-copy would be a claim
  *    about a disclosure it left out.
  *
  * **An action only where this build has a command**, and it is named by what it does. Exactly one row carries a
@@ -139,14 +139,14 @@ const STEP_STATE: Readonly<Record<McpSetupStep['status'], { readonly word: strin
   'not-attempted': { word: 'Not attempted', dot: 'idle' },
 };
 
-/** What a step's row says in its own words; the step's output and detail stay on Settings › Tools (REQ-MCP-099). */
+/** What a step's row says in its own words; the step's output and detail stay on Settings › MCP servers (REQ-MCP-099). */
 function stepNote(step: McpSetupStep): string {
   if (step.skipped === 'marker-present') return 'The project file is already there, so nothing was overwritten (REQ-MCP-099).';
   if (step.skipped === 'no-code') return 'This workspace holds no code, so the step was skipped (REQ-WORKSPACE-091).';
   if (step.id === 'create') return 'Creating the project never overwrites one already in place (REQ-MCP-099), so this row carries no action.';
   if (step.stopped === 'cancelled') return 'Stopped by the cancellation; nothing was recorded for it.';
   if (step.stopped === 'budget') return 'Stopped when its own time budget ran out.';
-  if (step.status === 'failed') return "Its own output and the last 400 characters of it stand on Settings › Tools, on the code-intelligence card (REQ-MCP-099).";
+  if (step.status === 'failed') return "Its own output and the last 400 characters of it stand on Settings › MCP servers, on the code-intelligence card (REQ-MCP-099).";
   return '';
 }
 
@@ -202,12 +202,12 @@ function languageRows(provisioning: McpProvisioning | null): readonly InitGridRo
 
 /**
  * REQ-MCP-118: the group's sentence — the one place a server is downloaded into, and the one further language the
- * disclosure names beside the declared ones. That disclosure is not the declared list alone, and Settings › Tools states
+ * disclosure names beside the declared ones. That disclosure is not the declared list alone, and Settings › MCP servers states
  * the same sentence; a raster that left it out would be a half-copy of the disclosure it claims to state whole.
  */
 function languageNote(provisioning: McpProvisioning | null): string {
   const store = provisioning === null ? 'its own store' : provisioning.store;
-  return `The bundled runtime is installed with Rotaris, its language servers are not: at a language's first symbol access it downloads that language's server into ${store}, and nothing before then. A further language the runtime supports obtains its server the same way at first use and is not declared here. No state is recorded per language, so this raster states none; the same disclosure, with each package's licence and source, stands on Settings › Tools.`;
+  return `The bundled runtime is installed with Rotaris, its language servers are not: at a language's first symbol access it downloads that language's server into ${store}, and nothing before then. A further language the runtime supports obtains its server the same way at first use and is not declared here. No state is recorded per language, so this raster states none; the same disclosure, with each package's licence and source, stands on Settings › MCP servers.`;
 }
 
 /**
@@ -244,7 +244,7 @@ export function initGrid(state: InitializationStateView, setup: McpSetupStatus |
     },
     {
       title: 'Code intelligence setup',
-      note: 'The three steps the one setup runs, in the order it attempts them, each with its own budget. The setup status reports them; the detail of each step stands on Settings › Tools (REQ-MCP-099).',
+      note: 'The three steps the one setup runs, in the order it attempts them, each with its own budget. The setup status reports them; the detail of each step stands on Settings › MCP servers (REQ-MCP-099).',
       rows: stepRows(setup),
     },
     {

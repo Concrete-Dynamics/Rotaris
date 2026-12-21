@@ -69,14 +69,14 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-CONFIG-009](directives/pd-config-009.md) | the providers card draws one filled control, the add-endpoint action in its head |
 | [PD-CONFIG-010](directives/pd-config-010.md) | the dictation endpoint's bearer is a stored credential, typed into the field |
 | [PD-CONFIG-011](directives/pd-config-011.md) | what stands first inside a Settings category, and what stands once: providers before slots, one role column, the playbook catalogue closed, a skill as one entry |
-| [PD-CONFIG-012](directives/pd-config-012.md) | the Settings view is Setup and twelve pages in run order, and a page is a ledger: explanations behind a control, origin as a glyph, a setting found by name |
+| [PD-CONFIG-012](directives/pd-config-012.md) | The Settings view is Setup and fifteen pages in run order, and a page is a ledger |
 | [PD-CONFIG-013](directives/pd-config-013.md) | the web search panel writes the provider it is pointed at: `mcp_servers.web_search.url`, that field alone |
 | [PD-CONFIG-014](directives/pd-config-014.md) | an agent changes Rotaris's own configuration through one `configure` tool: typed keys, the scoped per-field writer, authority keys always asked, the file tools closed to `.rotaris/` and `.git/` |
 | [PD-CONFIG-015](directives/pd-config-015.md) | the Permissions page presents the run posture and a roles-by-permissions matrix with inline per-role permission editing |
-| [PD-CONFIG-016](directives/pd-config-016.md) | Settings › Delegation draws the delegation graph as a matrix, sets a leaf role's `tools` and writes its `delegates_to` from its inspector |
+| [PD-CONFIG-016](directives/pd-config-016.md) | Settings › Delegation draws one row per persona: whether it may start other agents, and which |
 | [PD-CONFIG-017](directives/pd-config-017.md) | Settings › Instructions draws the prompt assembly as a six-stage flow and edits a role's `system_prompt`, its `system_prompt_file` path and its `model_family_variants` from stage 1 |
 | [PD-CONFIG-018](directives/pd-config-018.md) | Settings › Review is the one view of the verification suite: the checks, the judgments and gates, and the improvement loop — and calibrating the gate is not built |
-| [PD-CONFIG-019](directives/pd-config-019.md) | Settings › Tools draws the chosen persona's tool list over the shelf of public names, adds and removes a name through the one pending store, and reads the run's policy at every card |
+| [PD-CONFIG-019](directives/pd-config-019.md) | Settings › Tools is one checklist of every tool for the chosen persona, and states the run's policy once |
 
 
 ### EVENTS

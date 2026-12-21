@@ -4,7 +4,7 @@ import { MCP_SETUP_AGAIN_ACTION, MCP_SETUP_FIRST_ACTION, setUpActionLabel, setup
 
 /**
  * REQ-MCP-099 / PD-WORKSPACE-013 (R-152) — the words the code-intelligence setup's one press carries, and the one
- * decision between them, held here because two surfaces read it: Settings › Tools' own card and the Settings ›
+ * decision between them, held here because two surfaces read it: Settings › MCP servers' own card and the Settings ›
  * Initialization readiness raster press the same `mcp.setup`. A label may describe what the press will do; it may not
  * report a run that has not happened, so the restart's words wait until the status records one.
  */

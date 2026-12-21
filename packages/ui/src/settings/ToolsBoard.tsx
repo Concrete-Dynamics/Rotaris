@@ -1,22 +1,15 @@
-import { Fragment, useContext, useState } from 'react';
-import type { ConfigSnapshot } from '@rotaris/contracts';
-import { SettingsPageContext, SettingsTitle } from './page.js';
-import { Button as DesignButton, Select as DesignSelect } from '../design-system/index.js';
-import type { PendingChange, PendingSettings } from './config-state.js';
-import {
-  keyboardToolChange, pointerToolChange, runPolicyOf, takeBackToolChange, toolCardsOf, toolCountsOf, toolShelfOf, unsavedListEdits,
-  type ToolPress,
-} from './tools-board.js';
+import { useContext, useRef, useState } from 'react';
+import { declaredToolsOf, type ConfigSnapshot } from '@rotaris/contracts';
+import { Hint, SettingsPageContext } from './page.js';
+import { Button as DesignButton, Checkbox as DesignCheckbox, Select as DesignSelect } from '../design-system/index.js';
+import { settleRoleLists, type PendingChange, type PendingSettings } from './config-state.js';
+import { TOOL_CATALOGUE, TOOL_GROUPS } from './tool-catalogue.js';
+import { effectiveToolsOf, LAST_TOOL_NOTE, runPolicyOf, takeBackToolChange, toolCardsOf, toolPressChange, toolShelfOf, unsavedListEdits, type ToolPress } from './tools-board.js';
 
 /**
- * PD-CONFIG-019 (R-157): Settings › Tools' board — the chosen persona's tool list over the shelf it is drawn from.
- *
- * The data is `tools-board.ts`'s; this file draws it and routes the one act. **Every deposit has a keyboard path**: each
- * shelf entry carries an `Add` control, and the drag a pointer makes ends in the same function's answer — one change,
- * two inputs. Every card of the list carries its removal, and the unsaved line names the persona each change belongs to
- * (and offers the take-back beside the name), so a switch of the chooser cannot hide whose list is unsaved. The four
- * facts at each card are the RUN's and are drawn as the run's; no control reaches them, and nothing here stores a value
- * per tool. Below the board the page's own surfaces stand, unmoved.
+ * PD-CONFIG-019 revision 2: Settings › Tools — one checklist of every tool, for the chosen persona. A checkbox is both the
+ * state and the act, so a tool stands in one place whether the persona has it or not. What the run allows is the same for
+ * every tool, so it is stated once, with the way to the page that sets it.
  */
 export interface ToolsBoardProps {
   readonly snapshot: ConfigSnapshot | null;
@@ -24,158 +17,112 @@ export interface ToolsBoardProps {
   readonly onChange: (change: PendingChange) => void;
   /** The configured tool servers (the MCP listing's rows' names); `null` before that read has arrived. */
   readonly serverNames: readonly string[] | null;
+  /** Opens Settings › Permissions, where the run's policy is set. */
+  readonly onOpenPermissions?: (() => void) | undefined;
 }
 
-const SHELF_STATE_TEXT: Readonly<Record<string, string>> = Object.freeze({
-  listed: 'In the list',
-  delegation: 'Set on Delegation',
-  'no-executor': 'No executor',
-});
-const CARD_STATE_TEXT: Readonly<Record<string, string>> = Object.freeze({
-  delegation: 'Set on Delegation',
-  'no-executor': 'No executor',
-  server: 'A server’s name',
-  unknown: 'Not a public name',
-});
-
-export function ToolsBoard({ snapshot, pending, onChange, serverNames }: ToolsBoardProps) {
+export function ToolsBoard({ snapshot, pending, onChange, serverNames, onOpenPermissions }: ToolsBoardProps) {
   const { explain } = useContext(SettingsPageContext);
   const [wanted, setWanted] = useState<string | null>(null);
+  /** The control just pressed goes away or goes dead, so focus moves to the one that stays. */
+  const chooser = useRef<HTMLSelectElement>(null);
   const roles = snapshot?.roles ?? [];
-  const chosen = roles.some((r) => r.role === wanted) ? wanted : roles.find((r) => r.role === snapshot?.defaultPersona)?.role ?? roles[0]?.role ?? null;
-  const role = roles.find((r) => r.role === chosen) ?? null;
-  const disabled = role === null || pending === null;
-  const shelf = toolShelfOf(snapshot, pending, chosen ?? '');
-  const cards = toolCardsOf(snapshot, pending, chosen ?? '', serverNames ?? []);
-  const counts = toolCountsOf(snapshot, pending, chosen ?? '', serverNames);
-  const facts = snapshot === null ? [] : runPolicyOf(snapshot);
+  const role = roles.find((r) => r.role === wanted) ?? roles.find((r) => r.role === snapshot?.defaultPersona) ?? roles[0] ?? null;
+  if (snapshot === null || role === null) return <p className="text-secondary" data-tools-empty="no-persona">No persona is configured. Declare one in the configuration file.</p>;
+
+  const persona = role.role;
+  const disabled = pending === null;
+  const shelf = toolShelfOf(snapshot, pending, persona);
+  const cards = toolCardsOf(snapshot, pending, persona, serverNames ?? []);
+  const others = cards.filter((card) => !(card.name in TOOL_CATALOGUE));
+  const listed = effectiveToolsOf(role, pending);
+  const declared = declaredToolsOf(persona, role.tools);
+  const lastOne = listed.length === 1 && declared.length > 0;
   const edits = unsavedListEdits(pending, roles);
-  // One route for every press: the change comes from the derivation module, so the keyboard and the pointer cannot
-  // produce different intents (PD-CONFIG-019 clause 5/8).
-  const press = (change: Extract<PendingChange, { kind: 'role' }> | null) => { if (change !== null) onChange(change); };
-  const listed = cards.map((card) => card.name);
-  const add = (tool: string) => press(keyboardToolChange(chosen ?? '', listed, { kind: 'add', tool }));
-  const remove = (tool: string) => press(keyboardToolChange(chosen ?? '', listed, { kind: 'remove', tool }));
-  const drop = (tool: string) => press(pointerToolChange(chosen ?? '', listed, { kind: 'add', tool }));
-  const takeBack = (persona: string, change: ToolPress) => press(takeBackToolChange(persona, snapshot, pending, change));
+  const changed = new Set(edits.filter((e) => e.persona === persona).flatMap((e) => [...e.added, ...e.removed]));
+  const press = (change: Extract<PendingChange, { kind: 'role' }> | null) => {
+    const owner = roles.find((r) => r.role === change?.role);
+    if (change !== null && owner !== undefined) onChange(settleRoleLists(owner, change));
+  };
+  const toggle = (tool: string, on: boolean) => press(toolPressChange(persona, listed, { kind: on ? 'add' : 'remove', tool }, declared));
+  const takeBack = (owner: string, change: ToolPress) => press(takeBackToolChange(owner, snapshot, pending, change));
 
   return (
-    <div className="settings__section tools-board" data-tools-board>
-      <div className="settings__sect-head">
-        <SettingsTitle section="Tool board">Tools</SettingsTitle>
-        <span className="settings__sect-count" data-tools-counts>
-          <span className="mono" data-tools-count="declared">{counts.declared}</span> declared ·{' '}
-          <span className="mono" data-tools-count="public">{counts.publicNames}</span> public names ·{' '}
-          <span className="mono" data-tools-count="no-executor">{counts.withoutExecutor}</span> without an executor ·{' '}
-          <span className="mono" data-tools-count="servers">{counts.servers === null ? '—' : counts.servers}</span> servers
-        </span>
-      </div>
-      <p className="text-secondary settings__lede">
-        Every persona holds its own tool list, and a tool reaches an agent only if the persona names it. Add a name from
-        the shelf to the chosen persona’s list, or remove one from it; the change is written when you save, and Discard
-        takes it back. What is drawn at every card is the <strong>run’s</strong> policy — the stage, the egress, the roots
-        and the limits a run starts with — not a value of this tool’s: nothing here is stored per tool.
-      </p>
-
+    <div className="settings__section tools-list" data-tools-board>
       <div className="settings__action">
         <label htmlFor="tools-board-persona">Persona</label>
-        <DesignSelect
-          id="tools-board-persona" className="input select settings__select" data-tools-persona
-          value={chosen ?? ''} disabled={roles.length === 0}
-          onChange={(event) => setWanted(event.currentTarget.value)}
-        >
+        <DesignSelect ref={chooser} id="tools-board-persona" className="input select settings__select" data-tools-persona value={persona} onChange={(event) => setWanted(event.currentTarget.value)}>
           {roles.map((r) => <option key={r.role} value={r.role}>{r.purpose === null ? r.role : `${r.role} — ${r.purpose}`}</option>)}
         </DesignSelect>
-        <span className="text-tertiary settings__hint">Switching the persona keeps every unsaved change: the store is keyed by role.</span>
+        <span className="text-secondary" data-tools-count="declared">{listed.length} {listed.length === 1 ? 'tool' : 'tools'} on</span>
+        <Hint about="Tools">An agent can use a tool only if its persona has it switched on. Changes are written to this workspace’s configuration when you save, and reach runs started afterwards. Which MCP server tools a persona gets is set in the configuration file.</Hint>
       </div>
 
       {edits.length === 0 ? null : (
-        <ul className="settings__hint tools-board__unsaved" aria-label="Unsaved tool-list changes" data-tools-unsaved>
+        <ul className="tools-list__unsaved" aria-label="Unsaved tool changes" data-tools-unsaved>
           {edits.flatMap((edit) => [
             ...edit.added.map((tool) => ({ persona: edit.persona, kind: 'add' as const, tool })),
             ...edit.removed.map((tool) => ({ persona: edit.persona, kind: 'remove' as const, tool })),
           ]).map((change) => (
             <li key={`${change.persona}:${change.kind}:${change.tool}`} data-tools-unsaved-change={`${change.persona}:${change.kind}:${change.tool}`}>
-              <span role="status">Unsaved: <strong>{change.persona}</strong>’s tool list — {change.kind === 'add' ? 'added' : 'removed'}{' '}
-              <span className="mono">{change.tool}</span>.</span>{' '}
+              <span role="status">Unsaved: <strong>{change.persona}</strong> {change.kind === 'add' ? 'gains' : 'loses'} <span className="mono">{change.tool}</span></span>
               <DesignButton type="button" className="btn btn-link btn-compact" data-tools-take-back={`${change.persona}:${change.kind}:${change.tool}`}
-                aria-label={`Take back the ${change.kind === 'add' ? 'addition' : 'removal'} of ${change.tool} ${change.kind === 'add' ? 'to' : 'from'} ${change.persona}’s tool list`}
-                onClick={() => takeBack(change.persona, { kind: change.kind, tool: change.tool })}>Take back</DesignButton>
+                aria-label={`Undo: ${change.persona} ${change.kind === 'add' ? 'gains' : 'loses'} ${change.tool}`}
+                onClick={() => { takeBack(change.persona, { kind: change.kind, tool: change.tool }); chooser.current?.focus(); }}>Undo</DesignButton>
             </li>
           ))}
         </ul>
       )}
 
-      <div className="tools-board__grid">
-        <section className="tools-board__shelf" aria-label="Available tools" data-tools-shelf>
-          <h3 className="settings__heading">Available tools</h3>
-          <p className="text-secondary settings__hint">
-            The public tool names this build declares ({shelf.publicNames}), sorted. Drag a card onto the list, or use its
-            Add control — the same change either way.
-          </p>
-          <ul className="tools-board__entries" role="list">
-            {shelf.entries.map((entry) => (
-              <li key={entry.name} className={`tools-board__entry tools-board__entry--${entry.state}`} data-tools-shelf-entry={entry.name} data-tools-shelf-state={entry.state}
-                {...(entry.addable && !disabled ? { draggable: true, onDragStart: (event: { dataTransfer: DataTransfer }) => { event.dataTransfer.setData('text/plain', entry.name); event.dataTransfer.effectAllowed = 'copy'; } } : {})}>
-                <span className="tools-board__grip" aria-hidden="true" />
-                <span className="tools-board__line">
-                  <span className="mono tools-board__name">{entry.name}</span>{' '}
-                  {SHELF_STATE_TEXT[entry.state] === undefined ? null : <span className="tools-board__state" data-tools-state>{SHELF_STATE_TEXT[entry.state]}</span>}{' '}
-                  {entry.addable ? null : <span className="text-tertiary settings__hint tools-board__why" data-tools-why>{entry.state === 'delegation' ? 'set on its Delegation row' : entry.state === 'no-executor' ? 'nobody is offered it' : 'already in the list'}</span>}
-                </span>
-                {entry.addable && !disabled ? (
-                  <DesignButton type="button" className="btn btn-secondary btn-compact" data-tools-add={entry.name}
-                    aria-label={`Add ${entry.name} to ${chosen ?? 'the persona'}`} aria-description={entry.descriptionText}
-                    onClick={() => add(entry.name)}>Add</DesignButton>
-                ) : null}
-                <span className="text-tertiary settings__hint tools-board__runtime">{entry.description}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section
-          className="tools-board__list" aria-label={`Tool list of ${chosen ?? 'the chosen persona'}`} data-tools-list
-          onDragOver={(event) => { if (!disabled) event.preventDefault(); }}
-          onDrop={(event) => { event.preventDefault(); if (!disabled) drop(event.dataTransfer.getData('text/plain')); }}
-        >
-          <h3 className="settings__heading">Tool list · {chosen ?? 'no persona'}</h3>
-          {role === null ? (
-            <p className="text-secondary" data-tools-empty="no-persona">No persona is configured, so there is no list to draw. Declare one in the configuration file.</p>
-          ) : cards.length === 0 ? (
-            <p className="text-secondary" data-tools-empty="empty-list">This persona names no tool yet. Add one from the shelf; the run then offers it wherever the permission policy admits it.</p>
-          ) : cards.map((card) => (
-            <article key={card.name} className="tools-board__card" data-tools-card={card.name} data-tools-card-state={card.state} data-tools-card-added={card.added ? 'yes' : 'no'}>
-              <div className="tools-board__entry-head">
-                <span className="mono tools-board__name">{card.name}</span>
-                {card.added ? <span className="tools-board__state" data-tools-card-mark>Unsaved</span> : null}
-                {CARD_STATE_TEXT[card.state] === undefined ? null : <span className="tools-board__state" data-tools-state>{CARD_STATE_TEXT[card.state]}</span>}
-                {card.removable && !disabled ? (
-                  <DesignButton type="button" className="btn btn-ghost btn-compact" data-tools-remove={card.name}
-                    aria-label={`Remove ${card.name} from ${chosen ?? 'the persona'}`}
-                    onClick={() => remove(card.name)}>Remove</DesignButton>
-                ) : null}
-              </div>
-              {card.description === '' || card.state === 'listed' ? null : <p className="text-tertiary settings__hint" data-tools-card-note>{card.note}</p>}
-              <dl className="tools-board__facts" aria-label={`The run’s policy, stated at ${card.name}`} data-tools-run-policy>
-                {facts.map((fact) => (
-                  <Fragment key={fact.id}>
-                    <dt data-tools-run-fact={fact.id}>{fact.label}</dt>
-                    <dd>{fact.value}{explain ? <span className="text-tertiary settings__hint"> {fact.explanation}</span> : null}</dd>
-                  </Fragment>
-                ))}
-              </dl>
-            </article>
-          ))}
-        </section>
+      <div className="tools-list__groups">
+        {TOOL_GROUPS.map((group) => (
+          <section key={group.id} className="tools-list__group" aria-labelledby={`tools-group-${group.id}`} data-tools-group={group.id}>
+            <h2 className="settings__heading" id={`tools-group-${group.id}`}>{group.label}</h2>
+            <ul className="tools-list__rows">
+              {shelf.filter((entry) => TOOL_CATALOGUE[entry.name].group === group.id).map((entry) => {
+                const on = listed.includes(entry.name);
+                const unavailable = entry.state === 'no-executor';
+                const last = on && lastOne;
+                return (
+                  <li key={entry.name} className="tools-list__row" data-tools-shelf-entry={entry.name} data-tools-shelf-state={entry.state} data-tools-runtime={entry.description} data-changed={changed.has(entry.name) ? '' : undefined}>
+                    {/* A tool this build cannot run is not offered; one a file already lists can still be taken off. */}
+                    <DesignCheckbox checked={on} disabled={disabled || last || (unavailable && !on)} data-tools-toggle={entry.name}
+                      onChange={(event) => { toggle(entry.name, event.currentTarget.checked); if (unavailable) chooser.current?.focus(); }}
+                      label={<span className="mono">{entry.name}</span>}
+                      hint={<>{TOOL_CATALOGUE[entry.name].does}{unavailable ? ' — not available in this build' : ''}{last ? ` — ${LAST_TOOL_NOTE}` : ''}{explain ? <span className="mono tools-list__runtime">{unavailable ? entry.description : `built-in · ${entry.description}`}</span> : null}</>} />
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+        {others.length === 0 ? null : (
+          <section className="tools-list__group" aria-labelledby="tools-group-other" data-tools-group="other">
+            <h2 className="settings__heading" id="tools-group-other">Also in the file</h2>
+            <ul className="tools-list__rows">
+              {others.map((card) => (
+                <li key={card.name} className="tools-list__row" data-tools-other={card.name} data-tools-other-state={card.state} data-changed={card.added ? '' : undefined}>
+                  <DesignCheckbox checked disabled={disabled || lastOne} data-tools-toggle={card.name} onChange={() => { toggle(card.name, false); chooser.current?.focus(); }} label={<span className="mono">{card.name}</span>} hint={card.note} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
 
-      <p className="text-tertiary settings__hint" data-tools-not-built>
-        Not built here, and stated rather than drawn: no per-tool settings are stored (the four facts are the run’s), no
-        server’s own tools are listed (the shelf is this build’s declared vocabulary), nothing counts a callable surface,
-        and the delegation tool is set on Settings › Delegation rather than here. The per-server grant lists stay the
-        Personas category’s, and a server’s own tool maps stay file edits.
-      </p>
+      <section aria-labelledby="tools-policy" data-tools-run-policy>
+        <h2 className="settings__heading" id="tools-policy">What a run allows</h2>
+        <p className="text-secondary settings__hint">These hold for every tool and every persona that sets no mode of its own.</p>
+        <dl className="tools-list__policy">
+          {runPolicyOf(snapshot).map((fact) => (
+            <div key={fact.id}>
+              <dt data-tools-run-fact={fact.id}>{fact.label}</dt>
+              <dd>{fact.value}{explain ? <span className="text-tertiary settings__hint">{fact.explanation}</span> : null}</dd>
+            </div>
+          ))}
+        </dl>
+        {onOpenPermissions ? <DesignButton type="button" className="btn btn-secondary btn-compact" data-action="open-permissions" onClick={onOpenPermissions}>Open Permissions</DesignButton> : null}
+      </section>
     </div>
   );
 }

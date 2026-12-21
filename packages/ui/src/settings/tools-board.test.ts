@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { DICTATION_CONFIG_DEFAULT, DELEGATION_TOOL, PUBLIC_TOOL_NAMES, type ConfigSnapshot, type RoleView } from '@rotaris/contracts';
+import { DICTATION_CONFIG_DEFAULT, DELEGATION_TOOL, declaredToolsOf, PUBLIC_TOOL_NAMES, type ConfigSnapshot, type RoleView } from '@rotaris/contracts';
 import { applyChange, pendingFrom, type PendingChange, type PendingSettings } from './config-state.js';
 import {
-  DELEGATION_TOOL_NOTE, listChanges, NO_EXECUTOR_NOTE, runPolicyOf, secondsPhrase, takeBackToolChange, toolCardsOf, toolCountsOf,
+  listChanges, NO_EXECUTOR_NOTE, runPolicyOf, secondsPhrase, takeBackToolChange, toolCardsOf,
   toolPressChange, toolShelfOf, TOOL_BOARD_EDIT_SCOPE, unsavedListEdits,
 } from './tools-board.js';
 
 /**
- * PD-CONFIG-019 (R-157): the board's data, held to the rules the directive fixes — the shelf is the contract's closed
+ * PD-CONFIG-019 revision 2: the page's data, held to the rules the directive fixes — the entries are the contract's closed
  * vocabulary with each entry's state read and never composed, the list's cards state what the contract, the snapshot and
  * the MCP listing hold, the four run facts are the RUN's (with `0` an unlimited wait and nothing stored per tool), and
- * the one act writes the persona's list WHOLE whether it came from a keyboard or a pointer.
+ * the one act writes the persona's list WHOLE, and never empties it.
  */
 
 /** PD-CONFIG-019: the runtime projection, the three read fields (REQ-CONFIG-468/115/126) among it. */
@@ -53,10 +53,9 @@ const snapshotWith = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
 const pendingWith = (changes: readonly PendingChange[] = []): PendingSettings => changes.reduce(applyChange, pendingFrom(snapshotWith()));
 
 describe('PD-CONFIG-019 clause 3 — the run’s policy, read and never controlled', () => {
-  it('states four facts, every one of them named as the run’s — the direction’s own annotation made the rule', () => {
+  it('states four facts, in the page’s order', () => {
     const facts = runPolicyOf(snapshotWith());
     expect(facts.map((f) => f.id)).toEqual(['approval', 'egress', 'roots', 'limits']);
-    for (const fact of facts) expect(fact.label.startsWith('The run’s ')).toBe(true);
     expect(facts.find((f) => f.id === 'approval')!.value).toBe('Ask');
     expect(facts.find((f) => f.id === 'egress')!.value).toBe('Ask · 2 allowed · 1 denied');
     expect(facts.find((f) => f.id === 'roots')!.value).toBe('1 writable · 1 read-only · outside refused');
@@ -78,48 +77,38 @@ describe('PD-CONFIG-019 clause 3 — the run’s policy, read and never controll
 });
 
 describe('PD-CONFIG-019 clause 2 — the shelf', () => {
-  it('is the contract’s closed vocabulary, sorted, with the count read and never written as a literal', () => {
-    const shelf = toolShelfOf(snapshotWith(), pendingWith(), 'coding-agent');
-    expect(shelf.publicNames).toBe(PUBLIC_TOOL_NAMES.length);
-    expect(shelf.entries.map((e) => e.name)).toEqual([...PUBLIC_TOOL_NAMES].sort((a, b) => a.localeCompare(b)));
+  it('is the contract’s closed vocabulary: every public name once and no other', () => {
+    const names = toolShelfOf(snapshotWith(), pendingWith(), 'coding-agent').map((e) => e.name);
+    expect([...names].sort()).toEqual([...PUBLIC_TOOL_NAMES].sort());
   });
 
   it('each entry’s state is what the persona’s list holds and what the contract registers', () => {
     const shelf = toolShelfOf(snapshotWith(), pendingWith(), 'coding-agent');
-    const state = (name: string) => shelf.entries.find((e) => e.name === name)!;
+    const state = (name: string) => shelf.find((e) => e.name === name)!;
     expect(state('read_file').state).toBe('listed');
-    expect(state('read_file').addable).toBe(false);
     expect(state('fetch').state).toBe('addable');
-    expect(state('fetch').addable).toBe(true);
     // REQ-TOOLS-004: `git_commit` is declared and no executor is registered for it — the shelf says so and offers no add.
     expect(state('git_commit').state).toBe('no-executor');
-    expect(state('git_commit').addable).toBe(false);
     expect(state('git_commit').description).toBe(NO_EXECUTOR_NOTE);
-    // PD-CONFIG-016: the delegation tool is the matrix’s case; the shelf states it and offers no add.
-    expect(state(DELEGATION_TOOL).state).toBe('delegation');
-    expect(state(DELEGATION_TOOL).addable).toBe(false);
-    expect(state(DELEGATION_TOOL).descriptionText).toBe(DELEGATION_TOOL_NOTE);
+    // PD-CONFIG-019 revision 2: the delegation tool is a tool like any other; Delegation writes the same list.
+    expect(state(DELEGATION_TOOL).state).toBe('listed');
   });
 
   it('a pending edit moves an entry’s state without touching the contract’s facts', () => {
     const shelf = toolShelfOf(snapshotWith(), pendingWith([{ kind: 'role', role: 'coding-agent', scope: TOOL_BOARD_EDIT_SCOPE, tools: ['read_file', 'terminal', 'delegate', 'fetch'] }]), 'coding-agent');
-    expect(shelf.entries.find((e) => e.name === 'fetch')!.state).toBe('listed');
-    expect(shelf.entries.find((e) => e.name === 'fetch')!.description).toBe('fetchTool');
+    expect(shelf.find((e) => e.name === 'fetch')!.state).toBe('listed');
+    expect(shelf.find((e) => e.name === 'fetch')!.description).toBe('fetchTool');
   });
 });
 
 describe('PD-CONFIG-019 clause 4 — the list’s cards', () => {
-  it('one card per name the list holds, in the file’s order, only `delegate` without its removal', () => {
+  it('one card per name the list holds, in the file’s order', () => {
     const cards = toolCardsOf(snapshotWith(), pendingWith(), 'coding-agent', []);
     expect(cards.map((c) => c.name)).toEqual(['read_file', 'terminal', 'delegate']);
-    expect(cards.map((c) => c.removable)).toEqual([true, true, false]);
-    expect(cards.find((c) => c.name === 'delegate')!.note).toBe(DELEGATION_TOOL_NOTE);
     expect(cards.every((c) => c.added === false)).toBe(true);
   });
 
   it('REQ-MCP-039: a configured server’s name in the list says so — the run carries it as a server and warns', () => {
-    const card = toolCardsOf(snapshotWith(), pendingWith(), 'coding-agent', ['code_intelligence']).find((c) => c.name === 'delegate');
-    expect(card!.state).toBe('delegation');
     const withServer = toolCardsOf(
       snapshotWith({ roles: [role({ role: 'coding-agent', tools: ['read_file', 'code_intelligence'], declaredTools: ['read_file', 'code_intelligence'] })] }),
       pendingWith(), 'coding-agent', ['code_intelligence'],
@@ -135,7 +124,7 @@ describe('PD-CONFIG-019 clause 4 — the list’s cards', () => {
     );
     expect(cards.map((c) => c.name)).toEqual(['read_file', 'my_hand_written_tool']);
     expect(cards.find((c) => c.name === 'my_hand_written_tool')!.state).toBe('unknown');
-    expect(cards.find((c) => c.name === 'my_hand_written_tool')!.note).toContain('never drops it');
+    expect(cards.find((c) => c.name === 'my_hand_written_tool')!.note).toContain('because the file lists it');
   });
 
   it('a name reached through an unsaved edit carries the unsaved mark', () => {
@@ -146,40 +135,21 @@ describe('PD-CONFIG-019 clause 4 — the list’s cards', () => {
 });
 
 describe('PD-CONFIG-019 clause 5 — the one act', () => {
-  it('writes the persona’s list WHOLE, and the keyboard and the pointer make the same change', () => {
-    const listed = ['read_file', 'terminal', 'delegate'];
-    const keyboard = toolPressChange('coding-agent', listed, { kind: 'add', tool: 'fetch' });
-    const pointer = toolPressChange('coding-agent', listed, { kind: 'add', tool: 'fetch' });
-    expect(keyboard).toEqual({ kind: 'role', role: 'coding-agent', scope: TOOL_BOARD_EDIT_SCOPE, tools: ['read_file', 'terminal', 'delegate', 'fetch'] });
-    expect(pointer).toEqual(keyboard);
-    // REQ-CONFIG-101: the list is replaced wholesale — the change carries every name, not the addition alone.
-    expect(keyboard!.tools).toHaveLength(4);
+  it('writes the persona’s list WHOLE (REQ-CONFIG-101): every name, not the addition alone', () => {
+    expect(toolPressChange('coding-agent', ['read_file', 'terminal', 'delegate'], { kind: 'add', tool: 'fetch' }))
+      .toEqual({ kind: 'role', role: 'coding-agent', scope: TOOL_BOARD_EDIT_SCOPE, tools: ['read_file', 'terminal', 'delegate', 'fetch'] });
+    expect(toolPressChange('coding-agent', ['read_file', DELEGATION_TOOL], { kind: 'remove', tool: DELEGATION_TOOL })!.tools).toEqual(['read_file']);
   });
 
-  it('a removal writes the rest of the list, and neither route touches `delegate` (PD-CONFIG-016’s case)', () => {
-    expect(toolPressChange('coding-agent', ['read_file', 'terminal'], { kind: 'remove', tool: 'read_file' })!.tools).toEqual(['terminal']);
-    expect(toolPressChange('coding-agent', ['read_file', DELEGATION_TOOL], { kind: 'remove', tool: DELEGATION_TOOL })).toBeNull();
-    expect(toolPressChange('coding-agent', ['read_file'], { kind: 'add', tool: DELEGATION_TOOL })).toBeNull();
+  it('never empties the list: with none stated, a built-in persona would get its built-in tools back', () => {
+    expect(declaredToolsOf('coding-agent', []).length).toBeGreaterThan(0);
+    expect(toolPressChange('coding-agent', ['read_file'], { kind: 'remove', tool: 'read_file' })).toBeNull();
+    // A persona that has none saved can take its first tool back.
+    expect(toolPressChange('own', ['read_file'], { kind: 'remove', tool: 'read_file' }, [])!.tools).toEqual([]);
   });
 
   it('a press that means nothing writes nothing: adding a name the list already holds', () => {
     expect(toolPressChange('coding-agent', ['read_file'], { kind: 'add', tool: 'read_file' })).toBeNull();
-  });
-});
-
-describe('PD-CONFIG-019 clause 6 — the counts, from sources that exist', () => {
-  it('states the declared list, the contract’s count, the executor-less names and the configured servers', () => {
-    const counts = toolCountsOf(snapshotWith(), pendingWith(), 'coding-agent', ['web_search', 'browser', 'code_intelligence']);
-    expect(counts).toEqual({ declared: 3, publicNames: PUBLIC_TOOL_NAMES.length, withoutExecutor: 0, servers: 3 });
-  });
-
-  it('counts an executor-less name the list holds, and says `null` while the server read has not arrived', () => {
-    const counts = toolCountsOf(
-      snapshotWith({ roles: [role({ role: 'coding-agent', tools: ['read_file', 'git_commit'], declaredTools: ['read_file', 'git_commit'] })] }),
-      pendingWith(), 'coding-agent', null,
-    );
-    expect(counts.withoutExecutor).toBe(1);
-    expect(counts.servers).toBeNull();
   });
 });
 
@@ -213,6 +183,12 @@ describe('PD-CONFIG-019 clause 8 — taking one change back', () => {
   it('takes back the last change of a list to exactly the file’s own list', () => {
     const pending = pendingWith([{ kind: 'role', role: 'coding-agent', scope: TOOL_BOARD_EDIT_SCOPE, tools: ['read_file', 'terminal', 'delegate', 'fetch'] }]);
     expect(takeBackToolChange('coding-agent', snapshotWith(), pending, { kind: 'add', tool: 'fetch' })!.tools).toEqual(['read_file', 'terminal', 'delegate']);
+  });
+
+  it('never leaves an empty list: undoing the only addition beside a removal takes the whole edit back', () => {
+    const snapshot = snapshotWith({ roles: [role({ role: 'coding-agent', tools: ['grep'], declaredTools: ['grep'] })] });
+    const pending = applyChange(pendingFrom(snapshot), { kind: 'role', role: 'coding-agent', scope: TOOL_BOARD_EDIT_SCOPE, tools: ['glob'] });
+    expect(takeBackToolChange('coding-agent', snapshot, pending, { kind: 'add', tool: 'glob' })!.tools).toEqual(['grep']);
   });
 
   it('a change the list does not hold is not taken back', () => {

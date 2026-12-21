@@ -14,6 +14,8 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-21**
 
+**PD-CONFIG-012 revision 3.** State ownership names Settings › MCP servers as the page that holds the ACP switch.
+
 **PD-ORCH-018 / REQ-ORCH-052 / REQ-ORCH-106.** Runtime §4 and state ownership record the shared cancellation
 callback. Runtime §4 also covers how a child supervisor's explicit abort fails the iteration and session.
 

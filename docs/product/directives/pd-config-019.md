@@ -2,7 +2,7 @@
 
 <a id="pd-config-019"></a>
 
-### PD-CONFIG-019 — Settings › Tools draws the chosen persona's tool list and the shelf it is drawn from, and the run's policy every card states is the run's
+### PD-CONFIG-019 — Settings › Tools is one checklist of every tool for the chosen persona, and states the run's policy once
 
 1. **The board.** Settings › Tools SHALL open with the tool board: a chooser for the persona whose list is drawn; **the shelf**,
    the tool names a persona can be given; **the list**, the chosen persona's tools as the screen holds them, one card each;
@@ -116,6 +116,23 @@
    new configuration key is added, so `config` stays `withheld` in `packages/contracts/src/inbound-ledger.ts`
    (REQ-MCP-124).
 
+10. **One checklist** *(revision 2, 2026-12-21; it replaces clauses 1, 2, 4, 6 and 7, clause 3's place at every card and
+    clause 8's drag, add and removal controls. Clause 3's four facts, clause 5's whole-list write and clause 8's naming
+    of the persona an unsaved change belongs to govern as written)*. Settings › Tools SHALL draw, for the chosen persona,
+    each public tool name once, in groups by what it is for, with **one checkbox that is both its state and its act** and
+    a short sentence of what the tool does. The runtime target is drawn while the page explains (`PD-CONFIG-012`
+    clause 4).
+    - `delegate` is a tool like any other here. Delegation writes the same list at the same scope, so the two pages
+      cannot disagree. This replaces clause 5's delimitation against `PD-CONFIG-016`.
+    - A name with no executor (REQ-TOOLS-004) says it is not available and is not offered; where a file lists it, it can
+      be switched off.
+    - A listed name that is no public tool, a tool server's name among them (REQ-MCP-039), stays visible and removable.
+    - The last tool SHALL NOT be switched off, and its row says why: an empty list states nothing, so a built-in persona
+      would get its built-in tools back. A persona saved with no tools can give up the first one it was given.
+    - A list that is again what the configuration holds SHALL be no edit: the form is clean and Save writes nothing.
+    - The run's four facts SHALL be stated once, beneath the groups, with the way to Permissions, which sets the first three but
+      for the read-only folders; those and the time limits are set in the file.
+
 **Why, and what it costs.** The owner chose the `04-entwurf` direction of `docs/design/mockup/settings-tools/`
 ([R-157](../requests.md#r-157)): the tool shelf on one side, the chosen persona's list on the other, arranged by
 hand. The flow it serves exists end to end in the mechanism — a persona declares tools (REQ-CONFIG-101), the run host
@@ -163,3 +180,9 @@ Settings › Tools; logged as [R-157](../requests.md#r-157). Assigned `PD-CONFIG
 open question `OQ-560` — on `feat/ui-git`, which has not landed; whichever of the two lands second takes the next free
 identifier, as this repository's landing-order rule provides. Minted by the agent that built it under the owner's
 standing delegation [R-098](../requests.md#r-098).*
+
+*Revision 2, 2026-12-21: the owner asked for the worst Settings pages to be improved, "not sticking to bad specs", and
+left the choice to the agent; logged as [RQ-20261221-XRG8TY](../request-records/rq-20261221-xrg8ty.md).
+The board drew every listed name twice, as a shelf entry and as a card, repeated the same four policy lines on each of
+seventeen cards, and described a tool by its internal symbol. What this gives up: the drag, the list's order in the
+file, which means nothing to a run, and the figures of clause 6 but the persona's own count.*

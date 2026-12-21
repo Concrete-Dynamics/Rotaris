@@ -1,4 +1,4 @@
-import { dictationFieldProblem, STORE_CONFIG_DEFAULT, worktreeSubpathProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type ConfigSnapshot, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload, type StoreConfigResolved, type StoreConfigScope, type StoreConfigView, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
+import { declaredToolsOf, dictationFieldProblem, STORE_CONFIG_DEFAULT, worktreeSubpathProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type ConfigSnapshot, type RoleView, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload, type StoreConfigResolved, type StoreConfigScope, type StoreConfigView, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
 
 /**
  * REQ-CONFIG-332 / REQ-CONFIG-093 / REQ-CONFIG-254: what a reasoning-strength control shows and does, derived from the
@@ -459,10 +459,23 @@ export type PendingChange =
   | { readonly kind: 'skillInvocation'; readonly name: string; readonly value: SkillInvocationModeName }
   | { readonly kind: 'instructionToggle'; readonly id: string; readonly value: InstructionStateName }
   | { readonly kind: 'dictation'; readonly key: keyof DictationConfigView; readonly value: string | null }
-  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[]; readonly tools?: readonly string[]; /** PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields the Instructions flow writes; `null` removes a key. */ readonly systemPrompt?: string | null; readonly systemPromptFile?: string | null; readonly modelFamilyVariants?: Readonly<Record<string, string>> | null }
+  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[] | null; /** `null` on either list: the edit is dropped, and the file's own list stands. */ readonly tools?: readonly string[] | null; /** PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields the Instructions flow writes; `null` removes a key. */ readonly systemPrompt?: string | null; readonly systemPromptFile?: string | null; readonly modelFamilyVariants?: Readonly<Record<string, string>> | null }
   | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean }
   | { readonly kind: 'store'; readonly scope: 'workspace' | 'global'; readonly fields: PendingStoreFields };
 
+
+/**
+ * A change of a role's lists, with any list that is again what the configuration holds turned into "no edit". Writing it
+ * would pin a built-in list into the workspace file for a user who changed nothing. The order of a list means nothing.
+ */
+export function settleRoleLists(role: RoleView, change: Extract<PendingChange, { kind: 'role' }>): Extract<PendingChange, { kind: 'role' }> {
+  const same = (list: readonly string[] | null | undefined, held: readonly string[]): boolean => list != null && list.length === held.length && list.every((name) => held.includes(name));
+  return {
+    ...change,
+    ...(same(change.tools, declaredToolsOf(role.role, role.tools)) ? { tools: null } : {}),
+    ...(same(change.delegatesTo, role.delegatesTo) ? { delegatesTo: null } : {}),
+  };
+}
 
 /** Apply one change; returns the same object when nothing changed (the equality guard). */
 export function applyChange(pending: PendingSettings, change: PendingChange): PendingSettings {
@@ -547,13 +560,22 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
         ...(change.thinking !== undefined ? { thinking: change.thinking, unsetThinking: false } : {}),
         ...(change.unsetModel ? { unsetModel: true } : {}),
         ...(change.unsetThinking ? { unsetThinking: true } : {}),
-        ...(change.delegatesTo !== undefined ? { delegatesTo: change.delegatesTo } : {}),
-        ...(change.tools !== undefined ? { tools: change.tools } : {}),
+        ...(change.delegatesTo ? { delegatesTo: change.delegatesTo } : {}),
+        ...(change.tools ? { tools: change.tools } : {}),
         // PD-CONFIG-017: the three prompt fields, each held as the change states it (`null` = the key is removed).
         ...(change.systemPrompt !== undefined ? { systemPrompt: change.systemPrompt === '' ? null : change.systemPrompt } : {}),
         ...(change.systemPromptFile !== undefined ? { systemPromptFile: change.systemPromptFile === '' ? null : change.systemPromptFile } : {}),
         ...(change.modelFamilyVariants !== undefined ? { modelFamilyVariants: change.modelFamilyVariants } : {}),
       };
+      if (change.delegatesTo === null || change.tools === null) {
+        // The last edit of the role going leaves no trace, so the form is clean again and Save writes nothing for it.
+        const { delegatesTo, tools, ...others } = fields;
+        const kept: PendingRoleFields = { ...others, ...(change.delegatesTo !== null && delegatesTo ? { delegatesTo } : {}), ...(change.tools !== null && tools ? { tools } : {}) };
+        const { [change.scope]: _dropped, ...otherScope } = current;
+        const role: PendingRoleEdit = Object.keys(kept).length === 0 ? otherScope : { ...current, [change.scope]: kept };
+        const { [change.role]: _role, ...otherRoles } = pending.roles;
+        return { ...pending, roles: Object.keys(role).length === 0 ? otherRoles : { ...pending.roles, [change.role]: role } };
+      }
       const next: PendingRoleEdit = { ...current, [change.scope]: fields };
       if (sameValue(current, next)) return pending;
       return { ...pending, roles: { ...pending.roles, [change.role]: next } };

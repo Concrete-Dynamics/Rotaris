@@ -87,7 +87,7 @@ describe('the Settings › Initialization readiness raster', () => {
     // PD-WORKSPACE-013: the status that carries the restart is the run host's — one slot for the process, naming no
     // workspace — so the restart states its basis beside the label, and the first-run label states none.
     expect(row(model, `task:${TASK}`).actionBasis).toBe(INIT_GRID_AGAIN_BASIS);
-    // The same press before the status records a run keeps the application's own first-run words (Settings › Tools').
+    // The same press before the status records a run keeps the application's own first-run words (Settings › MCP servers').
     const fresh = initGrid(state({ pending: [TASK] }), untouched());
     expect(row(fresh, `task:${TASK}`).actionLabel).toBe(MCP_SETUP_FIRST_ACTION);
     expect(row(fresh, `task:${TASK}`).actionBasis).toBe('');
@@ -148,7 +148,7 @@ describe('the Settings › Initialization readiness raster', () => {
     expect(servers[0]!.note).toBe('typescript 5.9.3 (licence Apache-2.0; from https://registry.npmjs.org/typescript); fetched by npm.');
     expect(model.groups.find((g) => g.title === 'Language servers')!.note).toContain('C:/Users/d/.local/share/rotaris/code-intelligence');
     // REQ-MCP-118 / PD-WORKSPACE-013: the disclosure is not the declared list alone — the one further language, which
-    // comes by the same way and is not declared, is stated with the group as Settings › Tools states it; a raster that
+    // comes by the same way and is not declared, is stated with the group as Settings › MCP servers states it; a raster that
     // left it out would draw a half-copy of the text it claims to state whole.
     expect(model.groups.find((g) => g.title === 'Language servers')!.note)
       .toContain('A further language the runtime supports obtains its server the same way at first use and is not declared here.');

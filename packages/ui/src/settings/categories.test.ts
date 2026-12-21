@@ -22,12 +22,12 @@ describe('REQ-CONFIG-268/269 — the category vocabulary, and the pages PD-CONFI
     for (const group of SETTINGS_CATEGORY_GROUPS) expect(group.categories.length).toBeGreaterThan(1);
   });
 
-  it('PD-CONFIG-012: Setup, then twelve pages under four headings in run order; a heading is text naming its group — never an option, never focusable', () => {
-    expect(SETTINGS_PAGES.map((p) => p.id)).toEqual(['setup', 'models', 'personas', 'instructions', 'initialization', 'delegation', 'permissions', 'tools', 'review', 'store', 'traceability', 'appearance', 'about']);
+  it('PD-CONFIG-012: Setup, then fifteen pages under four headings in run order; a heading is text naming its group — never an option, never focusable', () => {
+    expect(SETTINGS_PAGES.map((p) => p.id)).toEqual(['setup', 'models', 'personas', 'instructions', 'initialization', 'runs', 'delegation', 'permissions', 'tools', 'mcp', 'hooks', 'review', 'store', 'traceability', 'appearance', 'about']);
     expect(SETTINGS_PAGE_GROUPS.map((g) => g.label)).toEqual(['Before a run', 'While it runs', 'After it ends', 'This application']);
     const html = renderToStaticMarkup(createElement(SettingsView, { session: null, workspace: null, onBackup: async () => ({ ok: true as const }), onRestore: async () => ({ ok: true as const }) }));
     expect(html.match(/role="group"/g)).toHaveLength(4);
-    expect(html.match(/role="option"/g)).toHaveLength(13);
+    expect(html.match(/role="option"/g)).toHaveLength(16);
     for (const group of SETTINGS_PAGE_GROUPS) {
       expect(html).toContain(`role="group" aria-labelledby="settings-group-${group.id}"`);
       expect(html).toMatch(new RegExp(`<div[^>]*id="settings-group-${group.id}"[^>]*>${group.label}</div>`));
@@ -40,6 +40,9 @@ describe('REQ-CONFIG-268/269 — the category vocabulary, and the pages PD-CONFI
   it('PD-CONFIG-012: every one of REQ-CONFIG-269\'s identifiers still opens a page, and a page opens itself', () => {
     for (const category of SETTINGS_CATEGORIES) expect(settingsPageFor(category.id)).toBe(CATEGORY_PAGE[category.id]);
     expect(settingsPageFor('runtime')).toBe('delegation');
+    expect(settingsPageFor('mcp')).toBe('mcp');
+    expect(settingsPageFor('hooks')).toBe('hooks');
+    expect(settingsPageFor('plugins')).toBe('tools');
     expect(settingsPageFor('project')).toBe('store');
     for (const page of SETTINGS_PAGES) expect(settingsPageFor(page.id)).toBe(page.id);
     expect(settingsPageFor('nowhere')).toBeNull();
@@ -50,9 +53,9 @@ describe('REQ-CONFIG-268/269 — the category vocabulary, and the pages PD-CONFI
     for (const entry of SETTINGS_INDEX) expect(findSettings(entry.label)[0]).toEqual(entry);
     expect(findSettings('  DIAGNOSTICS ')[0]).toMatchObject({ page: 'about', label: 'Diagnostics' });
     expect(findSettings('a')).toHaveLength(8);
-    expect(findSettings('search web')[0]).toMatchObject({ page: 'tools', target: '[data-mcp-websearch-setup]' });
-    expect(findSettings('money')[0]?.page).toBe('delegation');
-    expect(findSettings('ACP')[0]?.page).toBe('tools');
+    expect(findSettings('search web')[0]).toMatchObject({ page: 'mcp', target: '[data-mcp-websearch-setup]' });
+    expect(findSettings('money')[0]?.page).toBe('runs');
+    expect(findSettings('ACP')[0]?.page).toBe('mcp');
   });
 
   it('PD-CONFIG-012 clause 6: a setting is found by the words of its name, and every indexed name names a real page', () => {

@@ -4,9 +4,8 @@ import { Table as DesignTable, ToggleSwitch } from '../design-system/index.js';
 
 /**
  * The settings inventories (REQ-CONFIG-276, REQ-CONFIG-277, REQ-TOOLS-165). **The Tools inventory is no longer a table
- * in this file**: PD-CONFIG-019 (R-157) draws it as Settings › Tools' board's shelf — the same names, sorted, source
- * `built-in`, the runtime target as description — with each entry's state for the chosen persona beside it, so the
- * shelf remains the tab this requirement asks for and the page's own list is drawn next to it. What is left here is
+ * in this file**: PD-CONFIG-019 draws it as Settings › Tools' checklist — every name, source `built-in`, the runtime
+ * target while the page explains — with the chosen persona's checkbox at each. What is left here is
  * the **Instructions** inventory, which is no longer a read-only one either (`PD-WORKSPACE-002`, narrowing
  * REQ-CONFIG-276 and REQ-CONFIG-277): it renders a dense rule table with a fourth column carrying a per-file switch.
  * It still authors nothing — the switch edits a policy over files it neither creates nor deletes, and the empty state

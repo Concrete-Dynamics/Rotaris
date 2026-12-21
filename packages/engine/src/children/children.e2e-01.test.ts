@@ -23,14 +23,29 @@ import { dal, clock, warnings, infos, type TestTool, sessionsWith, children, kin
 describe('an iteration with children, end to end against the run (REQ-ORCH-055..060, 072, 080, 088, 108..112, REQ-TOOLS-152..156)', () => {
   useIterationStore();
 
-  it('PD-ORCH-026: one run completes 25 foreground delegations in one iteration', async () => {
+  it('PD-ORCH-026: 25 foreground delegations keep only the root and executing child on the live control path', async () => {
+    const closed: { agent: string; statement: string; ended: number }[] = [];
+    const visited: string[] = [];
+    const active: string[][] = [];
     const { sessions } = sessionsWith((persona, turn) => {
       if (persona === 'summariser') return answer('{"summary":"Finished."}');
-      if (persona !== 'orchestrator') return answer('Finished the requested part.');
+      if (persona !== 'orchestrator') return turn % 2 === 1
+        ? toolCalls([{ callId: `probe-${turn}`, name: 'probe', args: {} }])
+        : answer('Finished the requested part.');
       if (turn > 25) return answer('All parts finished.');
       return toolCalls([{ callId: `delegate-${turn}`, name: 'delegate', args: {
         persona: 'coder', task_name: `part-${turn}`, task: `TASK: finish part ${turn}`, run_in_background: false,
       } }]);
+    }, {
+      closed,
+      approvals: (ctx) => { visited.push(ctx.agentName); return []; },
+      tool: (name, args, ctx) => {
+        if (name !== 'probe') return undefined;
+        visited.length = 0;
+        ctx.pendingApprovalsOfSession!();
+        active.push([...visited]);
+        return Promise.resolve({ text: 'ok', isError: false, status: 'ok', durationMs: 1, label: name, args });
+      },
     });
     const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
     expect((await sessions.running(sid)!).status).toBe('completed');
@@ -38,6 +53,34 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
     expect(history).toHaveLength(25);
     expect(new Set(history.map((c) => c.parent_id)).size).toBe(1);
     expect(history.every((c) => c.state === 'succeeded' && c.report_stored === 1 && c.observed === 1)).toBe(true);
+    expect(active).toEqual(history.map((c) => ['orchestrator', c.canonical_name]));
+    expect(closed.map((c) => c.agent).sort()).toEqual(['orchestrator', ...history.map((c) => c.canonical_name)].sort());
+  });
+
+  it('PD-ORCH-026 / PD-ORCH-019: a failed child keeps its port until its last workflow ends', async () => {
+    const closed: { agent: string; statement: string; ended: number }[] = [];
+    const during: string[][] = [];
+    let finish!: () => void;
+    const { sessions } = sessionsWith((persona, turn) => {
+      if (persona === 'summariser') return answer('{"summary":"Failed."}');
+      if (persona !== 'orchestrator') return toolCalls([{ callId: 'wf', name: 'workflow', args: {} }]);
+      if (turn === 1) return toolCalls([{ callId: 'd', name: 'delegate', args: {
+        persona: 'coder', task_name: 'worker', task: 'TASK: run a workflow', run_in_background: false,
+      } }]);
+      during.push(closed.map((c) => c.agent));
+      finish();
+      during.push(closed.map((c) => c.agent));
+      return answer('Finished.');
+    }, { closed, tool: (name, _args, ctx) => {
+      if (name !== 'workflow') return undefined;
+      ctx.delegation!.beginWorkflow(ctx.parentId!, 'wf_1');
+      finish = () => ctx.delegation!.endWorkflow(ctx.parentId!, 'wf_1', 'Finished.');
+      return Promise.reject(new Error('agent failed after starting its workflow'));
+    } });
+    const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+    await sessions.running(sid);
+    expect(during).toEqual([[], ['worker']]);
+    expect(closed.map((c) => c.agent)).toEqual(['worker', 'orchestrator']);
   });
 
   it('PD-ORCH-017: a productive child completes beyond 100 model steps without a partial report', async () => {

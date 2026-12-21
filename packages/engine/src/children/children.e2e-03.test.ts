@@ -732,14 +732,18 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       });
 
       it('a child the user cancelled on its own, whose call ignores the abort, is counted when a stop\'s rest gives up on its execution', async () => {
-        const { sessions } = sessionsWith(rootHangsBeside, { tool: hangOrProbe });
+        const closed: { agent: string; statement: string; ended: number }[] = [];
+        const { sessions } = sessionsWith(rootHangsBeside, { tool: hangOrProbe, closed });
         const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
         await settle(() => hangRow(sid) !== undefined);
         expect(sessions.control({ op: 'cancelAgent', sessionId: sid, args: { agentId: byName(sid, 'stuck').task_id } })).toEqual({ ok: true });
+        // PD-ORCH-026: the row is terminal, but the port still owns a call. Teardown must close it with the stop's cause.
+        expect(closed).toEqual([]);
         expect(sessions.control({ op: 'cancel', sessionId: sid, args: {} })).toEqual({ ok: true });
         await new Promise((r) => setTimeout(r, 20));
         clock.advance(30_000);
         await sessions.running(sid);
+        expect(closed.filter((c) => c.agent === 'stuck')).toEqual([{ agent: 'stuck', statement: interruptedResult('stop', true, ''), ended: 0 }]);
         // The rest pauses the root and leaves the cancelled child as it is; its calls are counted all the same.
         expect(byName(sid, 'stuck')).toMatchObject({ state: 'cancelled', tool_calls: 2 });
         expect(dal.getSession(sid)!.tool_calls).toBe(4);

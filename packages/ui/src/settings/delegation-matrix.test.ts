@@ -40,7 +40,7 @@ const snapshotWith = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   slots: [{ slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null }],
   models: ['gpt-4o'], imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'high'] },
   roles: ROLES, runtime, rawRuntime: { workspace: null, global: null },
-  circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, escalation: 'pause', model: 'small_model' },
+  circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, max_redirects: 5, escalation: 'warn', model: 'small_model' },
   advisor: { enabled: true, max_uses: 3 }, compressorThresholdPercentage: 60,
   display: { show_tool_results: true, show_tool_inputs: true, tool_result_lines: 10, tool_input_lines: 2 },
   skills: { enabled: true, overrides: {}, invocation_overrides: {} }, instructionsPolicy: { overrides: {} }, dictation: DICTATION_CONFIG_DEFAULT,

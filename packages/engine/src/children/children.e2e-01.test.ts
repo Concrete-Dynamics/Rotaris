@@ -83,6 +83,123 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
     expect(closed.map((c) => c.agent)).toEqual(['worker', 'orchestrator']);
   });
 
+  it('PD-ORCH-018: two children escalating together pause the run once without aborting either child', async () => {
+    // Both classifiers must be in flight before either child can request the run's pause.
+    let release!: () => void;
+    const together = new Promise<void>((resolve) => { release = resolve; });
+    let escalating = 0;
+    const classifier: LoopClassifier = {
+      classify: async ({ activationCount }) => {
+        if (activationCount === 2) {
+          if (++escalating === 2) release();
+          await together;
+        }
+        return { loop_detected: true, reason: 'loop', corrective_message: 'Try a different approach.' };
+      },
+    };
+    const { sessions } = sessionsWith((persona, turn) => {
+      if (persona === 'orchestrator') {
+        if (turn === 1) return toolCalls(['one', 'two'].map((name) => ({ callId: name, name: 'delegate', args: { persona: 'coder', task_name: name, task: `TASK: ${name}` } })));
+        if (turn === 2) return toolCalls([{ callId: 'wait', name: 'wait_for_tasks', args: { task_ids: [] } }]);
+      }
+      if (persona !== 'child' || turn > 8) return answer('never reached');
+      return toolCalls([{ callId: `read-${turn}`, name: 'background_output', args: { task_id: 'missing' } }]);
+    }, { classifier, supervisorConfig: { messageThreshold: 2, maxRedirects: 1, escalation: 'pause' } });
+    const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+    const result = await sessions.running(sid)!;
+    expect(escalating).toBe(2);
+    expect(dal.issuesOf(sid).filter((i) => i.kind === 'circuit_breaker_escalation').map((i) => i.severity)).toEqual(['warning']);
+    expect(children(sid).map((child) => child.state)).toEqual(['paused', 'paused']);
+    expect(result.status).toBe('interrupted');
+    expect(dal.getSession(sid)).toMatchObject({ execution_status: 'paused', stop_reason: 'user_cancelled' });
+  });
+
+  it.each(['pause', 'abort'] as const)('REQ-ORCH-133 / PD-ORCH-018: cancelling one child during classification discards its late %s and lets its sibling finish', async (escalation) => {
+    let classifying!: () => void;
+    const reviewing = new Promise<void>((resolve) => { classifying = resolve; });
+    let started!: () => void;
+    const working = new Promise<void>((resolve) => { started = resolve; });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const classifier: LoopClassifier = {
+      classify: async ({ activationCount, objective }) => {
+        const loop = objective?.includes('TASK: loop') === true;
+        if (loop && activationCount === 2) {
+          classifying();
+          await held;
+        }
+        return { loop_detected: loop, reason: 'review', corrective_message: 'Try a different approach.' };
+      },
+    };
+    const { sessions } = sessionsWith((persona, turn, req) => {
+      if (persona === 'orchestrator') {
+        if (turn === 1) return toolCalls(['loop', 'peer'].map((name) => ({ callId: name, name: 'delegate', args: { persona: 'coder', task_name: name, task: `TASK: ${name}` } })));
+        if (turn === 2) return toolCalls([{ callId: 'wait', name: 'wait_for_tasks', args: { task_ids: [] } }]);
+        return answer('done');
+      }
+      if (persona === 'summariser') return answer('{"summary":"Finished."}');
+      if (req.messages.find((m) => m.role === 'user')?.content.some((p) => p.kind === 'text' && p.text.includes('TASK: peer'))) {
+        started();
+        return { parts: [{ hold: held }, ...answer('Peer finished.').parts] };
+      }
+      if (turn > 8) return answer('never reached');
+      return toolCalls([{ callId: `read-${turn}`, name: 'background_output', args: { task_id: 'missing' } }]);
+    }, { classifier, supervisorConfig: { messageThreshold: 2, maxRedirects: 1, escalation } });
+    const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+    await Promise.all([reviewing, working]);
+    const agentId = children(sid).find((c) => c.canonical_name === 'loop')!.task_id;
+    expect(sessions.control({ op: 'cancelAgent', sessionId: sid, args: { agentId } })).toEqual({ ok: true });
+    release();
+    const result = await sessions.running(sid)!;
+    expect(dal.issuesOf(sid).filter((i) => i.kind === 'circuit_breaker_escalation')).toEqual([]);
+    expect(children(sid).map((c) => [c.canonical_name, c.state])).toEqual([['loop', 'cancelled'], ['peer', 'succeeded']]);
+    expect(result.status).toBe('completed');
+  });
+
+  it.each([
+    { escalation: 'abort', background: false },
+    { escalation: 'abort', background: true },
+    { escalation: 'warn', background: false },
+  ] as const)('REQ-ORCH-106 / PD-ORCH-018: a child escalating with $escalation while the root waits (background=$background)', async ({ escalation, background }) => {
+    const { sessions, counts } = sessionsWith((persona, turn) => {
+      if (persona === 'orchestrator') return turn === 1
+        ? toolCalls((background ? ['loop', 'queued'] : ['loop']).map((name) => ({ callId: name, name: 'delegate', args: { persona: 'coder', task_name: name, task: `TASK: ${name}`, run_in_background: background } })))
+        : answer('finished');
+      if (persona === 'summariser') return answer('{"summary":"Done."}');
+      if (turn > 4) return answer('Recovered.');
+      return toolCalls([{ callId: `read-${turn}`, name: 'background_output', args: { task_id: 'missing' } }]);
+    }, {
+      cap: 1, drainTimeoutMs: 1_000,
+      classifier: { classify: async () => ({ loop_detected: true, reason: 'loop', corrective_message: 'Try a different approach.' }) },
+      supervisorConfig: { messageThreshold: 2, maxRedirects: 1, escalation },
+    });
+    const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+    const result = await sessions.running(sid)!;
+    const child = children(sid)[0]!;
+    const issues = dal.issuesOf(sid).filter((i) => i.kind === 'circuit_breaker_escalation');
+    if (escalation === 'warn') {
+      expect(issues.map((i) => i.severity)).toEqual(['warning']);
+      expect(child.state).toBe('succeeded');
+      expect(result).toMatchObject({ status: 'completed', stop_reason: 'tasks_complete' });
+      return;
+    }
+    expect(issues.map((i) => i.severity)).toEqual(['error']);
+    expect(child.state).toBe('failed');
+    expect(result).toMatchObject({ status: 'failed', stop_reason: 'agent_session_aborted' });
+    expect(dal.getSession(sid)).toMatchObject({ execution_status: 'failed', stop_reason: 'agent_session_aborted' });
+    expect(dal.iterationsOf(sid).map((i) => i.outcome)).toEqual(['failed']);
+    expect(counts.get('orchestrator')).toBe(background ? 2 : 1);
+    if (background) {
+      expect(children(sid)[1]).toMatchObject({ canonical_name: 'queued', state: 'cancelled' });
+      expect(counts.get('child')).toBe(4);
+      expect(dal.issuesOf(sid).map((i) => i.kind)).not.toContain('background_child_drain_timeout');
+    }
+    expect(JSON.parse(child.report!)).toMatchObject({
+      status: 'failed', errors: [{ type: 'circuit_breaker_escalation' }],
+      escalation: { action: 'abort', sessionId: sid, activationCount: 2, reason: 'repeated-loop' },
+    });
+  });
+
   it('PD-ORCH-017: a productive child completes beyond 100 model steps without a partial report', async () => {
     const { sessions, counts } = sessionsWith((persona, turn) => {
       if (persona === 'orchestrator') return turn === 1

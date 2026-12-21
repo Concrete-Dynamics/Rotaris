@@ -14,7 +14,7 @@ const snapshot: ConfigSnapshot = {
 
   runtime: { max_depth: 3, max_active_children: 6, child_timeout: 1200, max_iterations: 20, allow_outside_workspace: false, permission_mode: 'ask', improvement_collector_enabled: true, improvement_collector_timeout: 60, retrospective_timeout: 120, keep_going: false, run_start_mode: 'auto', memory_diagnostics_enabled: false, sandbox_mode: 'off', sandbox_writable_roots: [], sandbox_allow_network: false, network_egress_policy: 'ask', network_allowed_hosts: [], network_denied_hosts: [], additional_read_only_roots: [], tool_call_timeout: 30, approval_timeout_seconds: 300 },
   rawRuntime: { workspace: { max_depth: 3 }, global: null },
-  circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, escalation: 'pause', model: 'small_model' }, advisor: { enabled: true, max_uses: 3 }, compressorThresholdPercentage: 60, display: { show_tool_results: true, show_tool_inputs: true, tool_result_lines: 10, tool_input_lines: 2 },
+  circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, max_redirects: 5, escalation: 'warn', model: 'small_model' }, advisor: { enabled: true, max_uses: 3 }, compressorThresholdPercentage: 60, display: { show_tool_results: true, show_tool_inputs: true, tool_result_lines: 10, tool_input_lines: 2 },
   skills: { enabled: true, overrides: {}, invocation_overrides: {} }, instructionsPolicy: { overrides: {} }, dictation: DICTATION_CONFIG_DEFAULT, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', delegationStrategy: 'orchestrator', instructions: [], referential: [], warnings: [],
   files: { workspace: 'C:/ws/.rotaris/agents.yaml', global: 'C:/cfg/agents.yaml' },
 };
@@ -343,6 +343,8 @@ describe('OQ-457 — the dictation keys on the screen', () => {
   it('PD-ORCH-018 clause 9: a review setting is pending until Save, saved sparsely under the file\'s key names, and survives a reload beside another key\'s edit', () => {
     const first = pendingFrom(snapshot);
     expect(first.circuitBreakerReview).toEqual(snapshot.circuitBreakerReview);
+    const raised = applyChange(first, { kind: 'circuitBreakerReview', key: 'max_redirects', value: 9 });
+    expect(savePayload(first, raised).circuitBreakerReview).toEqual({ max_redirects: 9 });
     const edited = applyChange(applyChange(first, { kind: 'circuitBreakerReview', key: 'review_mode', value: 'periodic' }), { kind: 'circuitBreakerReview', key: 'review_interval_tool_calls', value: 5 });
     expect(applyChange(edited, { kind: 'circuitBreakerReview', key: 'review_mode', value: 'periodic' })).toBe(edited);
     expect(savePayload(first, edited).circuitBreakerReview).toEqual({ review_mode: 'periodic', review_interval_tool_calls: 5 });

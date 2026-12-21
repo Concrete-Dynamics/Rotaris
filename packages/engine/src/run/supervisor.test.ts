@@ -9,6 +9,13 @@ const classifier = (run: (activation: LoopActivation, signal: AbortSignal) => Pr
 const tool = (s: LoopSupervisor, name: string, args: string) => s.observe({ kind: 'tool', name, args });
 const message = (s: LoopSupervisor, text: string) => s.observe({ kind: 'message', text });
 
+// Stand in for a turn that delivers every decision, unlike a child landing during classification.
+async function applyCheck(s: LoopSupervisor) {
+  const decision = await s.check();
+  s.noteApplied(decision);
+  return decision;
+}
+
 describe('loop supervisor (REQ-ORCH-099..107)', () => {
   it('evaluates repetition before raw counts and compares whole arguments', async () => {
     const seen: LoopActivation[] = [];
@@ -320,20 +327,57 @@ describe('loop supervisor (REQ-ORCH-099..107)', () => {
     });
   });
 
-  it('resets event state after every activation and escalates the third consecutive activation', async () => {
+  it('PD-ORCH-018: discarded corrections, progress and escalations leave the redirect series unchanged', async () => {
+    let stuck = true;
+    const s = new LoopSupervisor(sessionId, config({ repetitionThreshold: 1, maxRedirects: 1 }), classifier(async () => classification(stuck)), new FakeClock());
+    const review = (apply: boolean) => {
+      tool(s, 'read_file', '{}');
+      return apply ? applyCheck(s) : s.check();
+    };
+    expect((await review(false)).kind).toBe('inject');
+    expect((await review(true)).kind).toBe('inject');
+    stuck = false;
+    expect((await review(false)).kind).toBe('continue');
+    stuck = true;
+    expect((await review(false)).kind).toBe('escalate');
+    expect((await review(true)).kind).toBe('escalate');
+    expect((await review(true)).kind).toBe('inject');
+  });
+
+  it('PD-ORCH-018 revision 2: five corrections before a warning, then a fresh series', async () => {
     const s = new LoopSupervisor(sessionId, config({ repetitionThreshold: 1 }), classifier(), new FakeClock());
+    for (let count = 1; count <= 7; count += 1) {
+      tool(s, 'read_file', '{}');
+      expect(await applyCheck(s)).toMatchObject(count === 6
+        ? { kind: 'escalate', signal: { action: 'warn', activationCount: 6 } }
+        : { kind: 'inject', activation: { activationCount: count === 7 ? 1 : count } });
+    }
+  });
+
+  it('PD-ORCH-018 revision 2: progress at the signal limit prevents escalation and resets the count', async () => {
+    let stuck = true;
+    const s = new LoopSupervisor(sessionId, config({ repetitionThreshold: 1, maxRedirects: 1 }), classifier(async () => classification(stuck)), new FakeClock());
+    for (const [loop, expected] of [[true, 'inject'], [false, 'continue'], [true, 'inject'], [true, 'escalate']] as const) {
+      stuck = loop;
+      tool(s, 'read_file', '{}');
+      expect((await applyCheck(s)).kind).toBe(expected);
+    }
+  });
+
+  it('resets event state after every activation and escalates after two configured redirects', async () => {
+    const s = new LoopSupervisor(sessionId, config({ repetitionThreshold: 1, maxRedirects: 2 }), classifier(), new FakeClock());
     tool(s, 'read_file', '{}');
-    expect((await s.check()).kind).toBe('inject');
-    expect((await s.check()).kind).toBe('continue');
+    expect((await applyCheck(s)).kind).toBe('inject');
+    expect((await applyCheck(s)).kind).toBe('continue');
     tool(s, 'read_file', '{}');
-    expect((await s.check()).kind).toBe('inject');
+    expect((await applyCheck(s)).kind).toBe('inject');
     tool(s, 'read_file', '{}');
-    const third = await s.check();
+    const third = await applyCheck(s);
     expect(third).toMatchObject({ kind: 'escalate', signal: { sessionId, activationCount: 3, reason: 'repeated-loop' } });
 
     s.noteUserInstruction();
     tool(s, 'read_file', '{}');
-    expect((await s.check()).kind).toBe('inject');
+    expect((await applyCheck(s)).kind).toBe('inject');
   });
 
   it('times out classification and uses deterministic evidence', async () => {
@@ -463,7 +507,7 @@ describe('loop supervisor (REQ-ORCH-099..107)', () => {
       const seen: LoopActivation[] = [];
       const s = new LoopSupervisor(sessionId, config({ repetitionThreshold: 1 }), classifier(async (a) => { seen.push(a); return classification(); }), new FakeClock());
       tool(s, 'read_file', '{}');
-      expect((await s.check()).kind).toBe('inject');
+      expect((await applyCheck(s)).kind).toBe('inject');
       s.observeStuck();
       s.withdrawStuck();
       expect((await s.check()).kind).toBe('continue');
@@ -534,21 +578,21 @@ describe('loop supervisor (REQ-ORCH-099..107)', () => {
 
     it('clause 5: the third consecutive redirection escalates, and a review that finds progress restarts the series', async () => {
       let stuck = true;
-      const s = new LoopSupervisor(sessionId, periodic(), classifier(async () => classification(stuck)), new FakeClock());
+      const s = new LoopSupervisor(sessionId, periodic({ maxRedirects: 2 }), classifier(async () => classification(stuck)), new FakeClock());
       work(s, 0);
-      expect(await s.check()).toMatchObject({ kind: 'inject', activation: { activationCount: 1 } });
+      expect(await applyCheck(s)).toMatchObject({ kind: 'inject', activation: { activationCount: 1 } });
       work(s, 5);
-      expect(await s.check()).toMatchObject({ kind: 'inject', activation: { activationCount: 2 } });
+      expect(await applyCheck(s)).toMatchObject({ kind: 'inject', activation: { activationCount: 2 } });
       stuck = false;
       work(s, 10);
-      expect((await s.check()).kind).toBe('continue');
+      expect((await applyCheck(s)).kind).toBe('continue');
       stuck = true;
       work(s, 15);
-      expect(await s.check()).toMatchObject({ kind: 'inject', activation: { activationCount: 1 } });
+      expect(await applyCheck(s)).toMatchObject({ kind: 'inject', activation: { activationCount: 1 } });
       work(s, 20);
-      expect((await s.check()).kind).toBe('inject');
+      expect((await applyCheck(s)).kind).toBe('inject');
       work(s, 25);
-      expect(await s.check()).toMatchObject({ kind: 'escalate', signal: { activationCount: 3, reason: 'repeated-loop' } });
+      expect(await applyCheck(s)).toMatchObject({ kind: 'escalate', signal: { activationCount: 3, reason: 'repeated-loop' } });
     });
 
     it('clause 6: the review is bounded by its own timeout, past the two-second activation budget', async () => {
@@ -563,17 +607,17 @@ describe('loop supervisor (REQ-ORCH-099..107)', () => {
       expect((await pending).kind).toBe('inject');
     });
 
-    it('clause 7: the escalation carries the configured action, pause by default', async () => {
+    it('clause 7: the escalation carries the configured action, warn by default', async () => {
       const escalated = async (overrides: Partial<SupervisorConfig>) => {
         const s = new LoopSupervisor(sessionId, config(overrides), classifier(), new FakeClock());
-        for (let round = 0; round < 3; round += 1) {
+        for (let round = 0; round < 6; round += 1) {
           for (let i = 0; i < 4; i += 1) tool(s, 'read_file', '{"path":"src/a.ts"}');
-          const decision = await s.check();
+          const decision = await applyCheck(s);
           if (decision.kind === 'escalate') return decision.signal.action;
         }
         return null;
       };
-      expect(await escalated({})).toBe('pause');
+      expect(await escalated({})).toBe('warn');
       expect(await escalated({ escalation: 'abort' })).toBe('abort');
     });
   });

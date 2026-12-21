@@ -70,8 +70,14 @@ only when its turn truly finished, else `running`), and so does the crash record
 
 **Cancelling one child (REQ-ORCH-133 / REQ-MONITOR-128; the repair of `cancelling-one-child-does-not-stop-it.md`).**
 Each child execution holds its own `AbortController`. `IterationChildren.cancel` settles the child and every live
-descendant `cancelled`, stores each report and `child_user_cancelled`, and aborts each execution; an execution that
-finds its record terminal writes nothing further, so the cancellation's report stays.
+descendant `cancelled`, stores each report and records `child_user_cancelled`. For both this path and iteration
+cleanup (REQ-ORCH-052), the scheduler's first terminal listener aborts each cancelled execution before waking its
+parent. A pending classifier's verdict is discarded and the cancellation report stands.
+
+**A child supervisor abort (PD-ORCH-018 / REQ-ORCH-106).** For explicit `abort`, `IterationChildren` stores the
+supervisor's signal in the report and transitions the child to `failed`. Before the parent can resume, the run
+requests `agent_session_aborted` and cancels the remaining children. The iteration fails and abandons its task
+(REQ-ORCH-074). An ordinary child failure or individual cancellation leaves the parent free to continue.
 
 **A child settled without its turn (REQ-ORCH-048 / REQ-ORCH-052 / REQ-ORCH-108; repaired 2026-09-29).** The cascade
 stores each blocked child's `blocked` report (`blockedReport`, naming the dependency and how it ended) with its

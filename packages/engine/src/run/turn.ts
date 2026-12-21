@@ -177,8 +177,7 @@ export interface TurnDeps {
   readonly supervisor?: LoopSupervisor | undefined;
   /**
    * PD-ORCH-018 clause 7: asks the run to come to rest because this agent's supervision escalated with `pause`; true when the
-   * run accepted, after which `shouldPause` reads true. Absent, or refused (the run is already stopping, pausing or held at
-   * the plan gate), the escalation is REQ-ORCH-106's abort.
+   * run accepted, after which `shouldPause` reads true. A refused or unavailable pause is not REQ-ORCH-106's abort.
    */
   readonly restForSupervisor?: ((agentName: string, escalation: SupervisorEscalation) => boolean) | undefined;
   /** REQ-MONITOR-134/135: the pending steering prompts for this conversation, drained at the agent's next step. */
@@ -376,29 +375,43 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
   try {
   // REQ-MONITOR-123 / PD-ORCH-005 clause 2: the turn stops before its next model call — checked again after every awaited
   // piece that precedes the step, since a pause accepted meanwhile allows no model call (found by phase 3's review).
-  const stopsHere = (): TurnOutcome | null => (deps.shouldPause?.() === true ? { report: { status: 'succeeded', text: lastReport.text, usage }, messages: conv.snapshot(), toolCallCount, paused: true } : null);
+  const cause = (): Interruption | null => deps.interruption?.() ?? null;
+  const stopsHere = (): TurnOutcome | null => (signal.aborted || deps.shouldPause?.() === true || cause() !== null ? { report: { status: 'succeeded', text: lastReport.text, usage }, messages: conv.snapshot(), toolCallCount, paused: true } : null);
   for (;;) {
     const before = stopsHere();
     if (before) return before;
     injectSteering(deps, conv);
     const supervision = await deps.supervisor?.check();
+    // REQ-ORCH-133: cancelling one child aborts only its turn. Discard its verdict just as for a run-wide stop or pause.
+    const afterSupervision = stopsHere();
+    if (afterSupervision) return afterSupervision;
     if (supervision?.kind === 'inject') {
       // PD-TOOLS-022 clause 10: an agent that can still consult the advisor is told to, in the corrective message itself.
       const text = (deps.tools?.advisorUsesLeft?.() ?? 0) > 0 ? `${supervision.message} ${ADVISOR_NUDGE_SENTENCE}` : supervision.message;
       conv.push({ role: 'user', content: [{ kind: 'text', text }] });
+      deps.supervisor?.noteApplied(supervision);
       writer.appendTimeline('loop_supervisor_activation', deps.agentName, supervision.message, { trigger: supervision.activation.trigger, reason: supervision.activation.reason, activation_count: supervision.activation.activationCount });
-    } else if (supervision?.kind === 'escalate' && supervision.signal.action === 'pause' && deps.restForSupervisor?.(deps.agentName, supervision.signal) === true) {
-      // PD-ORCH-018 clause 7 (narrowing REQ-ORCH-106): the run rests as on a user's pause; no agent is failed, and the
-      // turn stops here, before its next model step, with its conversation as it stands.
-      const headline = `${deps.agentName} was redirected twice without changing course; the run is paused`;
-      writer.recordIssue({ kind: 'circuit_breaker_escalation', severity: 'warning', actor: deps.agentName, message: headline, metadata: { session_id: supervision.signal.sessionId, activation_count: supervision.signal.activationCount, reason: supervision.signal.reason, escalation: 'pause' } });
-      writer.appendTimeline('loop_supervisor_activation', deps.agentName, headline, { trigger: supervision.activation.trigger, reason: supervision.signal.reason, activation_count: supervision.signal.activationCount, escalation: 'pause' });
-      return { report: { status: 'succeeded', text: lastReport.text, usage }, messages: conv.snapshot(), toolCallCount, paused: true };
     } else if (supervision?.kind === 'escalate') {
-      const headline = 'child aborted after repeated activations';
-      writer.recordIssue({ kind: 'circuit_breaker_escalation', severity: 'error', actor: deps.agentName, message: headline, metadata: { session_id: supervision.signal.sessionId, activation_count: supervision.signal.activationCount, reason: supervision.signal.reason } });
-      writer.appendTimeline('loop_supervisor_activation', deps.agentName, headline, { trigger: supervision.activation.trigger, reason: supervision.signal.reason, activation_count: supervision.signal.activationCount });
-      return { report: { status: 'failed', text: lastReport.text, usage, error: { code: 'unknown', headline, transient: false } }, messages: conv.snapshot(), toolCallCount, escalation: supervision.signal };
+      // PD-ORCH-018 revision 2. Chat belongs to the session, outside the agent's conversation.
+      const { signal, activation } = supervision;
+      const paused = signal.action === 'pause' && deps.restForSupervisor?.(deps.agentName, signal) === true;
+      if (signal.action !== 'pause' || paused) deps.supervisor?.noteApplied(supervision);
+      if (signal.action === 'warn' || paused) {
+        const redirects = signal.activationCount - 1;
+        const headline = `${paused ? 'Run paused' : 'Warning'}: ${deps.agentName} still appears stuck after ${redirects} redirect${redirects === 1 ? '' : 's'}.${paused ? '' : ' The run will continue.'}`;
+        const metadata = { activation_count: signal.activationCount, reason: signal.reason, escalation: signal.action };
+        writer.recordIssue({ kind: 'circuit_breaker_escalation', severity: 'warning', actor: deps.agentName, message: headline, metadata: { ...metadata, session_id: signal.sessionId } });
+        writer.appendTimeline('loop_supervisor_activation', deps.agentName, headline, { ...metadata, trigger: activation.trigger });
+        if (paused) return { report: { status: 'succeeded', text: lastReport.text, usage }, messages: conv.snapshot(), toolCallCount, paused: true };
+        writer.appendRow('system', headline, true);
+      } else if (signal.action === 'abort') {
+        const headline = 'child aborted after repeated activations';
+        writer.recordIssue({ kind: 'circuit_breaker_escalation', severity: 'error', actor: deps.agentName, message: headline, metadata: { session_id: supervision.signal.sessionId, activation_count: supervision.signal.activationCount, reason: supervision.signal.reason } });
+        writer.appendTimeline('loop_supervisor_activation', deps.agentName, headline, { trigger: supervision.activation.trigger, reason: supervision.signal.reason, activation_count: supervision.signal.activationCount });
+        return { report: { status: 'failed', text: lastReport.text, usage, error: { code: 'unknown', headline, transient: false } }, messages: conv.snapshot(), toolCallCount, escalation: supervision.signal };
+      }
+    } else if (supervision?.progressing) {
+      deps.supervisor?.noteApplied(supervision);
     }
     steps += 1;
     if (deps.maxStepsPerTurn !== null && steps > deps.maxStepsPerTurn) {
@@ -410,8 +423,8 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
      * call goes out over the compressed context. This sits where ADR-0059's `check()` sits — between steps,
      * with no request in flight, which is the only place the conversation may be replaced.
      */
-    const afterSupervision = stopsHere();
-    if (afterSupervision) return afterSupervision;
+    const beforeCompression = stopsHere();
+    if (beforeCompression) return beforeCompression;
     /**
      * REQ-MONITOR-194 with REQ-MONITOR-080: the cell is settled BEFORE the compression check — the session's overrides
      * followed and a pair it holds out of quota left for the same-tier candidate, else the wait (`settleBeforeCall`) — so
@@ -476,7 +489,6 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
      * rest, and a paused agent makes no model step after this one.
      */
     let cut = false;
-    const cause = (): Interruption | null => deps.interruption?.() ?? null;
     for (const c of calls) {
       // Only the run's rest (or the turn's own abort) skips a call: REQ-ORCH-088's landing lets the step's calls run.
       if (signal.aborted || cause() !== null) {

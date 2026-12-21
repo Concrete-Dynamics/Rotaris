@@ -62,7 +62,7 @@ describe('the ledger and the scheduler against a real store (ADR-0012)', () => {
   });
   afterEach(() => { dal.db.close(); forgetSpelling(dir); rmSync(dir, { recursive: true, force: true }); });
 
-  const ledger = (cap: number | null = null, budget = { maxDepth: 3, maxTotal: 20, maxActive: 6 }) => new ChildLedger({ dal, writer, sessionId: sid, iteration: 1, budget, modelCap: () => cap, warn: (m) => warnings.push(m) });
+  const ledger = (cap: number | null = null, budget = { maxDepth: 3, maxActive: 6 }) => new ChildLedger({ dal, writer, sessionId: sid, iteration: 1, budget, modelCap: () => cap, warn: (m) => warnings.push(m) });
   const spawn = (l: ChildLedger, name: string, over: Partial<Parameters<ChildLedger['spawn']>[0]> = {}) => l.spawn({ parentId: 'root', parentDepth: 0, persona: 'coding-agent', taskName: name, task: `do ${name}`, dependsOn: [], inheritedContext: [], category: '', background: true, modelKey: 'm', ...over });
 
   it('PD-ORCH-005 clause 22: the writer\'s follow-up reopens a settled child — completion, report and observation cleared, the messages recorded — and refuses one that has not ended, changing nothing', () => {
@@ -81,8 +81,32 @@ describe('the ledger and the scheduler against a real store (ADR-0012)', () => {
     expect(dal.eventsOfKind(sid, 'child.transition').map((e) => JSON.parse(e.payload) as { from_state: string; to_state: string }).at(-1)).toMatchObject({ from_state: 'succeeded', to_state: 'queued' });
   });
 
-  it('REQ-ORCH-046: the five checks in order reject with no record; aliases resolve; names are unique per parent', () => {
-    const l = ledger(null, { maxDepth: 1, maxTotal: 2, maxActive: 1 });
+  it('PD-ORCH-026: 50 successive children leave scheduling while their reports remain usable', () => {
+    const l = ledger(null, { maxDepth: 2, maxActive: 1 });
+    const sched = new Scheduler({ ledger: l, runChild: async () => undefined, warn: (m) => warnings.push(m) });
+    let first = '';
+    for (let i = 0; i < 50; i += 1) {
+      const r = spawn(l, 'job', i === 0 ? {} : { dependsOn: [first], inheritedContext: [first] });
+      if (!r.ok) throw new Error(r.error.reason);
+      const id = r.value.row.task_id;
+      if (i === 0) first = id;
+      else expect(r.value.inherited[0]?.task_id).toBe(first);
+      sched.pass();
+      expect(l.get(id)?.state).toBe('starting');
+      l.transition(id, 'running');
+      l.transition(id, 'succeeded');
+      l.storeReport(id, { status: 'succeeded', summary: String(i) });
+      expect(l.unfinished()).toHaveLength(0);
+      expect(l.takeNewlyTerminal('root').map((c) => c.task_id)).toEqual([id]);
+      expect(l.pendingOf('root')).toHaveLength(0);
+    }
+    expect(l.all()).toHaveLength(50);
+    expect(l.followUp(first, []).ok).toBe(true);
+    expect(l.unfinished().map((c) => c.task_id)).toEqual([first]);
+  });
+
+  it('REQ-ORCH-046: the checks in order reject with no record; aliases resolve; names are unique per parent', () => {
+    const l = ledger(null, { maxDepth: 1, maxActive: 1 });
     expect(spawn(l, 'x', { persona: 'nobody' })).toMatchObject({ ok: false, error: { reason: expect.stringMatching(/^Unknown persona 'nobody'\. Known personas: orchestrator, .*coder->coding-agent/) } });
     expect(spawn(l, 'x', { parentDepth: 1 })).toMatchObject({ ok: false, error: { reason: 'Max depth 1 exceeded' } });
     const a = spawn(l, 'build it', { persona: 'coder' });
@@ -90,10 +114,10 @@ describe('the ledger and the scheduler against a real store (ADR-0012)', () => {
     expect(a.ok && a.value.row).toMatchObject({ persona: 'coding-agent', canonical_name: 'build-it', state: 'queued' });
     const a2 = spawn(l, 'build it');
     expect(a2.ok && a2.value.row.canonical_name).toBe('build-it_1');
-    expect(spawn(l, 'third')).toMatchObject({ ok: false, error: { reason: 'Max total children 2 exceeded' } });
+    if (a.ok) l.claimStart(a.value.row.task_id);
+    expect(spawn(l, 'third')).toMatchObject({ ok: false, error: { reason: 'Max active children 1 exceeded' } });
     expect(dal.childrenOf(sid)).toHaveLength(2);
-    // the total check (2) precedes the dependency check (4): a wider budget reaches it
-    const wide = ledger(null, { maxDepth: 3, maxTotal: 20, maxActive: 6 });
+    const wide = ledger(null, { maxDepth: 3, maxActive: 6 });
     expect(spawn(wide, 'dep', { dependsOn: ['bg_00000000'] })).toMatchObject({ ok: false, error: { reason: "Unknown dependency 'bg_00000000'" } });
     // A dependency owned by another parent of the same iteration — a child's child — is refused naming that parent.
     const someone = spawn(wide, 'someone');
@@ -127,7 +151,7 @@ describe('the ledger and the scheduler against a real store (ADR-0012)', () => {
 
   it('REQ-ORCH-044 (OQ-158): a resumed root\'s canonical name and the entry persona it runs as are kept off its grandchildren too', () => {
     const nameOf = (r: ReturnType<typeof spawn>): string => (r.ok ? r.value.row.canonical_name : `rejected: ${r.error.reason}`);
-    const l = new ChildLedger({ dal, writer, sessionId: sid, iteration: 1, budget: { maxDepth: 3, maxTotal: 20, maxActive: 6 }, modelCap: () => null, warn: (m) => warnings.push(m), rootRecord: { taskId: 'bg_0000e1a2', canonicalName: 'Lead-Planner', persona: 'orchestrator', task: '', iteration: 1, depth: 0, state: 'running' } });
+    const l = new ChildLedger({ dal, writer, sessionId: sid, iteration: 1, budget: { maxDepth: 3, maxActive: 6 }, modelCap: () => null, warn: (m) => warnings.push(m), rootRecord: { taskId: 'bg_0000e1a2', canonicalName: 'Lead-Planner', persona: 'orchestrator', task: '', iteration: 1, depth: 0, state: 'running' } });
     const a = spawn(l, 'a');
     const aId = a.ok ? a.value.row.task_id : '';
     expect(nameOf(spawn(l, 'Lead Planner', { parentId: aId, parentDepth: 1 }))).toBe('Lead-Planner_1');

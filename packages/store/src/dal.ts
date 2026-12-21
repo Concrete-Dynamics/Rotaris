@@ -355,6 +355,7 @@ export interface ChildRow {
   /** v38 — PD-ORCH-021 clause 10: the money-slider stop the child was delegated under; NULL for a child admitted before v38. */
   readonly money_stop: string | null;
 }
+type ChildIndexRow = Pick<ChildRow, 'task_id' | 'parent_id' | 'canonical_name' | 'depends_on'>;
 export type ChildInsert = Omit<ChildRow, 'completed_at' | 'report' | 'report_stored' | 'observed' | 'context_injected' | 'tool_calls' | 'launch_generation' | 'todo' | 'continuation_of' | 'interruption' | 'resume_state' | 'write_scope' | 'suppress_auto_context' | 'attach_artifacts' | 'inherited_context_block' | 'todo_item' | 'money_stop'> & { readonly todo?: string | null; readonly continuation_of?: string | null; readonly write_scope?: string; readonly suppress_auto_context?: number; readonly attach_artifacts?: string; readonly inherited_context_block?: string; readonly todo_item?: string | null; readonly money_stop?: string | null };
 
 /**
@@ -745,6 +746,12 @@ export class StoreDal {
       // Acceptance order: children accepted in the same millisecond keep the order they were inserted in, which the
       // resume's re-claim of their write scopes depends on (PD-TOOLS-006 revision 2; found by phase 4's review).
       childrenOf: db.prepare('SELECT * FROM children WHERE session_id = ? ORDER BY spawned_at, rowid'),
+      // PD-ORCH-026: keep report bodies out of the scheduler and spawn index.
+      pendingChildren: db.prepare(`SELECT * FROM children WHERE session_id = ? AND iteration = ?
+        AND (state NOT IN ('succeeded','failed','cancelled','blocked') OR (? = 1 AND observed = 0))
+        ORDER BY spawned_at, rowid`),
+      childIndex: db.prepare('SELECT task_id, parent_id, canonical_name, depends_on FROM children WHERE session_id = ? AND iteration = ?'),
+      childIds: db.prepare('SELECT task_id FROM children WHERE session_id = ?'),
       childrenOfIteration: db.prepare('SELECT * FROM children WHERE session_id = ? AND iteration = ? ORDER BY spawned_at, rowid'),
       // The transition's one write: state and, on a terminal state, the completion timestamp (REQ-MONITOR-017).
       setChildState: db.prepare('UPDATE children SET state = ?, completed_at = coalesce(?, completed_at) WHERE session_id = ? AND task_id = ?'),
@@ -910,6 +917,15 @@ export class StoreDal {
   }
   childrenOf(id: SessionId): ChildRow[] {
     return this.stmts['childrenOf']!.all(id) as ChildRow[];
+  }
+  pendingChildren(id: SessionId, iteration: number, includeUnobserved: boolean): ChildRow[] {
+    return this.stmts['pendingChildren']!.all(id, iteration, Number(includeUnobserved)) as ChildRow[];
+  }
+  childIndex(id: SessionId, iteration: number): ChildIndexRow[] {
+    return this.stmts['childIndex']!.all(id, iteration) as ChildIndexRow[];
+  }
+  childIds(id: SessionId): string[] {
+    return (this.stmts['childIds']!.all(id) as { task_id: string }[]).map((r) => r.task_id);
   }
   childrenOfIteration(id: SessionId, iteration: number): ChildRow[] {
     return this.stmts['childrenOfIteration']!.all(id, iteration) as ChildRow[];

@@ -23,7 +23,7 @@ export interface SpendInputs {
 /** A run's child limits as the engine enforces them (PD-ORCH-019 clause 4: `max_depth` 3 or more is no limit). */
 export function childBudgetOf(cfg: LoadedConfiguration): Budget {
   const r = cfg.runtime;
-  return { maxDepth: enforcedDepth(r.max_depth), maxTotal: r.max_children, maxActive: r.max_active_children };
+  return { maxDepth: enforcedDepth(r.max_depth), maxActive: r.max_active_children };
 }
 
 /** The configuration a resolution yields: the original where the resolution moves nothing or fails to apply (warned). */

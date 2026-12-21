@@ -25,7 +25,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       const sid = 'S-root-test' as SessionId;
       const w = SessionWriter.create({ dal, sessionId: sid, wall: clock, retentionCap: 0, warn: () => undefined, onCommitted: () => undefined }, { workspaceRoot: 'C:/ws', pid: 1, host: HOST });
       if (!w.ok) throw new Error('writer');
-      const ledger = new ChildLedger({ dal, writer: w.value, sessionId: sid, iteration: 1, budget: { maxDepth: 3, maxTotal: 20, maxActive: 6 }, modelCap: () => null, warn: () => undefined });
+      const ledger = new ChildLedger({ dal, writer: w.value, sessionId: sid, iteration: 1, budget: { maxDepth: 3, maxActive: 6 }, modelCap: () => null, warn: () => undefined });
       expect(ledger.root.taskId).toMatch(TASK_ID_PATTERN);
       expect(ledger.root.canonicalName).toBe('orchestrator');
       expect(ledger.root.persona).toBe('orchestrator');
@@ -62,7 +62,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
         modelTimeoutMs: 1000,
         modelRetries: 0,
         credentialFor: () => async () => '',
-        budget: { maxDepth: 3, maxTotal: 20, maxActive: 6 },
+        budget: { maxDepth: 3, maxActive: 6 },
         modelCap: () => null,
         toolsFor: () => null,
         summariser: null,
@@ -114,7 +114,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
           dal, writer: w.value, sessionId: sid, workspaceRoot: 'C:/ws', owner: null as unknown as ProjectionOwner,
           backend: new DefaultAgentBackend(client), clocks: clock, model: MODEL, thinking: 'unset', modelTimeoutMs: 1000, modelRetries: 0,
           // A cap of 0 holds the accepted child on its model's slot, so it never starts before the test rests it.
-          credentialFor: () => async () => '', budget: { maxDepth: 3, maxTotal: 20, maxActive: 6 }, modelCap: () => 0,
+          credentialFor: () => async () => '', budget: { maxDepth: 3, maxActive: 6 }, modelCap: () => 0,
           toolsFor: () => null, summariser: null, runSignal: new AbortController().signal, warn: (m) => warned.push(m),
         }, 1);
         const accepted = await ops.delegate(ops.ledger.root.taskId, { persona: 'coding-agent', taskName: 'work', task: 'TASK: work', dependsOn: [], inheritedContext: [], category: '', runInBackground: true });
@@ -159,7 +159,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
         dal, writer: w.value, sessionId: sid, workspaceRoot: 'C:/ws', owner: null as unknown as ProjectionOwner,
         backend: new DefaultAgentBackend(new ScriptedModelClient([])), clocks: clock, model: MODEL, thinking: 'unset', modelTimeoutMs: 1000, modelRetries: 0,
         // A cap of 0 holds each accepted child on its model's slot, so nothing starts.
-        credentialFor: () => async () => '', budget: { maxDepth: 3, maxTotal: 20, maxActive: 6 }, modelCap: () => 0,
+        credentialFor: () => async () => '', budget: { maxDepth: 3, maxActive: 6 }, modelCap: () => 0,
         toolsFor: () => null, summariser: null, runSignal: new AbortController().signal, warn: () => undefined,
         spend: { stopNow: () => stop, personasAt },
       }, 1);
@@ -186,7 +186,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
         dal, writer: w.value, sessionId: sid, workspaceRoot: 'C:/ws', owner: null as unknown as ProjectionOwner,
         backend: new DefaultAgentBackend(new ScriptedModelClient([])), clocks: clock, model: MODEL, thinking: 'unset', modelTimeoutMs: 1000, modelRetries: 0,
         // A cap of 0 holds an accepted child on its model's slot, so nothing starts once the test's store is closed.
-        credentialFor: () => async () => '', budget: { maxDepth: 3, maxTotal: 20, maxActive: 6 }, modelCap: () => 0,
+        credentialFor: () => async () => '', budget: { maxDepth: 3, maxActive: 6 }, modelCap: () => 0,
         toolsFor: () => null, summariser: null, runSignal: new AbortController().signal, warn: () => undefined,
         planGate: { held: () => held, withholds: (t) => ['write_file', 'haet_edit', 'haet', 'terminal'].includes(t) },
       }, 1);

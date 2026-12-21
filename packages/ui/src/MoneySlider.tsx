@@ -114,13 +114,11 @@ export interface MoneyPreviewProps {
 export function MoneyPreview({ resolution, slots, pointed, ruleId }: MoneyPreviewProps) {
   const rule = resolution.allSet ? MONEY_RULE_ALL_SET : resolution.rule;
   const limits = resolution.limits;
-  const limitsMark = limits === null ? null : [limits.maxActive.mark, limits.maxDepth.mark, limits.maxTotal.mark].find((m) => m?.kind === 'moved')
-    ?? [limits.maxActive.mark, limits.maxTotal.mark].find((m) => m !== null) ?? null;
-  // The limits a stop moves are the two counts; depth is never moved (PD-ORCH-019 clause 4), so the mark names those two.
-  const was = (l: LeverResult<number>): string => (l.mark?.kind === 'moved' ? l.mark.from : String(l.value));
-  const limitsFrom: LeverMark | null = limitsMark?.kind === 'moved' && limits !== null
-    ? { kind: 'moved', direction: limitsMark.direction, from: `${was(limits.maxActive)} at once · ${was(limits.maxTotal)} in all` }
-    : limitsMark;
+  // PD-ORCH-026: only concurrency moves with the stop.
+  const mark = limits?.maxActive.mark ?? null;
+  const limitsFrom: LeverMark | null = mark?.kind === 'moved'
+    ? { ...mark, from: `${mark.from} at once` }
+    : mark;
   const groups = roleGroups(resolution);
   const strategy = resolution.strategy;
   return (

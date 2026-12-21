@@ -23,6 +23,23 @@ import { dal, clock, warnings, infos, type TestTool, sessionsWith, children, kin
 describe('an iteration with children, end to end against the run (REQ-ORCH-055..060, 072, 080, 088, 108..112, REQ-TOOLS-152..156)', () => {
   useIterationStore();
 
+  it('PD-ORCH-026: one run completes 25 foreground delegations in one iteration', async () => {
+    const { sessions } = sessionsWith((persona, turn) => {
+      if (persona === 'summariser') return answer('{"summary":"Finished."}');
+      if (persona !== 'orchestrator') return answer('Finished the requested part.');
+      if (turn > 25) return answer('All parts finished.');
+      return toolCalls([{ callId: `delegate-${turn}`, name: 'delegate', args: {
+        persona: 'coder', task_name: `part-${turn}`, task: `TASK: finish part ${turn}`, run_in_background: false,
+      } }]);
+    });
+    const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+    expect((await sessions.running(sid)!).status).toBe('completed');
+    const history = children(sid);
+    expect(history).toHaveLength(25);
+    expect(new Set(history.map((c) => c.parent_id)).size).toBe(1);
+    expect(history.every((c) => c.state === 'succeeded' && c.report_stored === 1 && c.observed === 1)).toBe(true);
+  });
+
   it('PD-ORCH-017: a productive child completes beyond 100 model steps without a partial report', async () => {
     const { sessions, counts } = sessionsWith((persona, turn) => {
       if (persona === 'orchestrator') return turn === 1

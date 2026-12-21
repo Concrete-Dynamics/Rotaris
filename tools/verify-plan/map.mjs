@@ -182,7 +182,7 @@ export const RULES = Object.freeze([
   // owner-private record and the bounded framing — is measured by one proof that drives the built app through a real client.
   { paths: ['apps/desktop/src/main/acp/', 'apps/desktop/src/main/acp-bridge', 'apps/desktop/src/main/acp-sessions', 'apps/desktop/src/main/acp-surface',
     'apps/desktop/src/main/commands/acp', 'apps/desktop/src/acp-endpoint/', 'packages/contracts/src/acp', 'packages/contracts/src/acp-link',
-    'packages/platform/src/acp-endpoint', 'packages/kernel/src/line-framer', 'apps/desktop/scripts/acp-proof.mjs'], areas: ['acp'] },
+    'packages/platform/src/acp-endpoint', 'packages/kernel/src/line-framer', 'apps/desktop/scripts/acp-proof.mjs', 'apps/desktop/scripts/acp-host.sh'], areas: ['acp'] },
   { paths: ['apps/desktop/src/main/dictation/', 'apps/desktop/src/main/permissions', 'apps/desktop/src/renderer/dictation-capture.ts', 'packages/ui/src/dictation', 'packages/ui/src/DictationControl'], areas: ['composer'] },
   { paths: ['apps/desktop/src/main/updater/'], areas: ['configStartup'] },
   { paths: ['apps/desktop/src/main/initialization'], areas: ['configStartup'] },

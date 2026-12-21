@@ -14,6 +14,68 @@ you turn it off. While it is on, the card shows how many hosts are connected and
 Rotaris must be running, with the project open in a window. `rotaris --acp` never starts a window of its own: with
 Rotaris not running, or ACP off, the client's `initialize` is answered with an error that says so.
 
+## Headless Linux host and Node bridge
+
+Use a source checkout with Node 24, pnpm and the normal desktop dependencies. The host needs Xvfb and
+xauth on Linux. Build once from the repository root.
+
+```sh
+pnpm install
+node node_modules/electron/install.js
+pnpm code-intel:bundle
+pnpm build
+```
+
+Open the workspace interactively once under the account that will run the host. Finish setup, configure
+a model, review the permission preset, enable ACP and quit Rotaris. Then start **one host** under that
+same account, with the same home and XDG directories. Leave it running while clients connect.
+
+```sh
+apps/desktop/scripts/acp-host.sh /work/app
+```
+
+The host runs the normal Electron app on a private virtual X display. It keeps the usual instance lock
+and permission dialogs. Starting it while Rotaris is already running can hand the workspace to that
+instance. If you already have the project open on your desktop, skip the host command.
+
+For each client, launch the **Node bridge** below from the same user profile. It needs no display. Keep the
+build directory intact for its shared modules. The installed binary still uses `rotaris --acp`.
+
+```sh
+node /opt/Rotaris/apps/desktop/out/main/acp-headless.js --rules-file /etc/rotaris/review.md
+```
+
+The optional file contains plain language instructions, for example “Review only the changed files.
+Report test results before suggesting a patch.” Use an absolute path to a trusted regular UTF-8 file
+outside the workspace. An invalid, empty or oversized file (over 64 KiB) stops startup. The bridge reads
+it once and prepends it to **each** user prompt, including after load or resume. Restart the bridge to
+change it. Rules are visible to the model and in history, so omit secrets. They guide the model. Enforce
+access limits with workspace permissions, the sandbox and a stricter session mode.
+
+### OpenClaw and acpx
+
+Add an [acpx custom agent](https://github.com/openclaw/acpx/blob/main/docs/custom-agents.md) to
+`~/.acpx/config.json` on the machine running the client. Merge it with any agents already configured.
+Replace both paths and ensure the client can find Node 24.
+
+```json
+{
+  "agents": {
+    "rotaris": {
+      "argv": ["node", "/opt/Rotaris/apps/desktop/out/main/acp-headless.js", "--rules-file", "/etc/rotaris/review.md"]
+    }
+  }
+}
+```
+
+From the open project root, try `acpx rotaris exec "Summarize this project"`. For
+[OpenClaw’s acpx backend](https://docs.openclaw.ai/tools/acp-agents-setup), allow `rotaris` in
+`acp.allowedAgents` and select it as the ACP agent ID, for example `/acp spawn rotaris --cwd /work/app`.
+Use the backend's normal permission policy. In a headless deployment choose a finite approval timeout
+and a client-side turn deadline. A client without form support can leave a question waiting on the
+virtual display. Cancel the turn if nobody can answer. Other frameworks can use the same executable
+and argument vector with newline-delimited ACP v1 on stdin and stdout.
+
 ## What a client can reach, and what it cannot
 
 | A client can | A client cannot |
@@ -22,7 +84,7 @@ Rotaris not running, or ACP off, the client's `initialize` is answered with an e
 | hold **four sessions at most**, counted across every client; a fifth is refused at once, never queued | reach a session another client holds, a session started at the desktop, or one the MCP surface started |
 | send prompts (text, and resource links as references), watch the agent's text, reasoning and tool calls stream back | send images or audio; ask Rotaris to use the client's file system, terminal or MCP servers |
 | answer the **approvals of its own sessions** with exactly the desktop's three answers — allow once, allow for this session, deny | write a permission rule or change a setting; approvals still appear at the desktop too |
-| — | answer a run's questions: they stay at the desktop, and the client is told the run waits there ([OQ-562](architecture/open-questions/72-spikes-and-later-questions-39.md#oq-562)) |
+| answer or decline questions in its own session if it advertised `clientCapabilities.elicitation.form: {}` | answer without form support or replace an answer already taken at the desktop |
 | choose, per session, a **model the project configures** and a **permission mode no more permissive** than the project's | choose a model the project does not configure, or a more permissive mode; start a provider; read a credential |
 | give a session instructions (`systemPrompt`, append mode), which Rotaris holds as the session's goal | override the agent's own instructions |
 | cancel a turn (the desktop's Stop), close, list, load or resume the sessions ACP created | delete a session |
@@ -67,16 +129,17 @@ version whenever it does not support the one asked for, and the client closes th
 | Method | What Rotaris does |
 |---|---|
 | `initialize` | negotiates the version, connects to the running Rotaris |
-| `session/new` | holds a slot for a session in `cwd`; returns its id, its modes (presets no more permissive than the project's) and a `model` config option (the project's models) |
+| `session/new` | holds a slot for a session in `cwd`; returns its id, its modes (presets no more permissive than the project's) and config options for `mode` and configured `model` choices |
 | `session/prompt` | the first prompt starts the session's first run; a later one continues the session. Answered when the run ends: `end_turn`, `max_turn_requests` (an iteration, message or time limit, or a repetition the run stopped on), `cancelled`, or an error carrying the reason. A prompt whose run Rotaris could not confirm is answered `-31003` (`cancelled`, if the client had cancelled it); the session then takes no other prompt (`-31004`) until Rotaris has proved that run ended or never ran, and says so when it has. `session/close` stops such a run when it shows, and frees the session once Rotaris finds none |
 | `session/cancel` | the desktop's Stop; the open prompt is answered `cancelled`. A run parked at the desktop (plan gate, message-limit pause) is cancelled through that park's own cancel |
 | `session/load` | takes a session ACP created that no client holds, replays its history (the rows the session keeps resident), then answers |
 | `session/resume` | the same, without the replay |
 | `session/close` | cancels an open turn, then gives the session up; a run still going keeps its slot until it ends |
 | `session/list` | the sessions ACP created that no other client holds |
-| `session/set_mode`, `session/set_config_option` (`model`) | the choice applies to the session's next run, held under the project's settings as read at every run (lowered and raised again, they give the choice back, never more); when the project cannot be read, the mode still goes and the run holds it under the project's; a relaunch the desktop makes (a plan approved at its gate) takes the project's own |
+| `session/set_mode`, `session/set_config_option` (`model` or `mode`) | the choice applies to the session's next run, held under the project's settings as read at every run (lowered and raised again, they give the choice back, never more); when the project cannot be read, the mode still goes and the run holds it under the project's; a relaunch the desktop makes (a plan approved at its gate) takes the project's own |
 | `session/update` (to the client) | `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `user_message_chunk` (replay), `current_mode_update` |
 | `session/request_permission` (to the client) | an approval of the session; the desktop presents it too, and the first answer wins. One the desktop answered first is withdrawn with `$/cancel_request` |
+| `elicitation/create` (to the client) | A flat form for a pending question. Accept with the requested fields or decline to dismiss the question. Cancelling the form leaves the desktop to answer. The first answer wins. A desktop answer withdraws the form via `$/cancel_request`. |
 
 **Errors.**
 

@@ -134,6 +134,15 @@ describe('the mappings', () => {
     expect(acpSchemaProblems('CreateElicitationRequest', e)).toEqual([]);
   });
 
+  it('keeps auxiliary fields disjoint and ignores a free-text answer to a closed choice', () => {
+    const second = { ...question.steps[1]!, id: 'lib__other' };
+    const q = { ...question, steps: [question.steps[0]!, second] };
+    expect(Object.keys(elicitationFor('s', q).requestedSchema.properties)).toEqual(['lib', 'lib__other_', 'lib__other']);
+    expect(answersFromElicitation(q, { lib: 'zod', lib__other: 'why' })).toEqual({ selected: { lib: 'zod' }, freeform: { lib__other: 'why' } });
+    const closed = { ...q, steps: [{ ...q.steps[0]!, allow_freeform: false }] };
+    expect(answersFromElicitation(closed, { lib__other: 'other' })).toEqual({ selected: {}, freeform: {} });
+  });
+
   it('reads an accepted form back as the desktop\'s answer', () => {
     expect(answersFromElicitation(question, { lib: 'zod', lib__other: '', why: 'smaller' })).toEqual({ selected: { lib: 'zod' }, freeform: { why: 'smaller' } });
     expect(answersFromElicitation(question, { lib: 'something else', lib__other: 'valibot', why: 'x' })).toEqual({ selected: {}, freeform: { lib: 'valibot', why: 'x' } });

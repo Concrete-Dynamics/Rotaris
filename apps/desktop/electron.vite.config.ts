@@ -81,6 +81,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
+          // PD-MCP-006 revision 2: Node entry for headless clients of a source build.
+          ...(seams ? { 'acp-headless': resolve(__dirname, 'src/main/acp/headless.ts') } : {}),
           'run-host': resolve(__dirname, 'src/run-host/index.ts'),
           'workspace-service': resolve(__dirname, 'src/workspace-service/index.ts'),
           // REQ-MCP-127 / ADR-0067: the inbound listener is a fourth utility process of the one shipped binary.

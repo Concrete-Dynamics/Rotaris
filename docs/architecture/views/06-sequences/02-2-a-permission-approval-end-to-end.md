@@ -112,5 +112,9 @@ The parts that are easy to get wrong:
   settles the first answer, so whichever of the dialog and the client answers first wins and the other is refused as
   undeliverable. `approval.close` closes the dialog as above and, for the client, becomes `$/cancel_request`. When the
   connection ends its forwarded copies are dropped and the dialog, the timeout and the teardown govern alone.
+- **Questions (PD-MCP-006 revision 2, OQ-562).** The coordinator also forwards pending questions to holders
+  advertising forms, including on reattachment. The bridge sends `elicitation/create`. Accept and decline reach
+  `answerQuestion` and `cancelQuestions` respectively. The run host settles the first answer from either side.
+  A snapshot removing the question withdraws the form. Other holders receive a desktop notice.
 
 ---

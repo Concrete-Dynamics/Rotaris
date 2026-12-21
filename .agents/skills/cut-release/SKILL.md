@@ -13,7 +13,7 @@ plan, schedule, hook or other agent starts a release or publishes one (first-rel
 Every act after step 1 runs on GitHub's runners: the release workflow is **dispatched on `main`**, and it guards, builds
 both platforms, signs, creates the tag at the commit it built, drafts and publishes. A pushed tag starts nothing. That
 is why the whole release works from a cloud container that may neither push a tag nor edit a release: it needs only to
-push a branch, open a pull request (which the owner integrates), and call `gh api …/dispatches`.
+push a branch, open a pull request, and call `gh api …/dispatches`.
 
 The tag grammar is REQ-STARTUP-027's: `v<major>.<minor>.<patch>`, optionally `a<N>`, `b<N>` or `rc<N>`. "A new
 release" or "the next rc" is the highest tag's rc number plus one (`git fetch --tags origin`, then
@@ -33,7 +33,8 @@ Skip this step when `main` already declares the version and carries its row.
    green, or stop and report. The builds run it on both platforms and fail on it; v0.1.0rc11 built nothing because a
    dependency bump had moved six packages past `tools/notices/reviewed-exceptions.json`.
 7. Commit `release: <version>` and verify it with `pnpm worktree:land`. Publish the verified branch and open a
-   pull request; the owner integrates it once its remote checks are green (`docs/clean-room/agent-workflow.md`).
+   pull request. The owner or an agent may rebase-merge it once all required checks and reviews pass
+   (`docs/clean-room/agent-workflow.md`).
    `main` must declare the version before step 2.
 
 ## 2. The dispatch

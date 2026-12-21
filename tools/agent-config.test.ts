@@ -26,11 +26,11 @@
  *   `AGENTS.md` still says the clean-room process ended as the development model on 2026-12-15 while the protection,
  *   the provenance evidence and the implementation conditions did not;
  * - the workflow has one copy, `docs/clean-room/agent-workflow.md`: `AGENTS.md` routes a change through a pull request
- *   the owner integrates by rebase, the local gate before committing, `pnpm worktree:land` without a proof suite, and
+ *   the owner or an agent may merge by rebase after green, the local gate before committing, `pnpm worktree:land` without a proof suite, and
  *   the affected suites as the pull request's remote checks — each named exactly as `.github/workflows/ci.yml` names
  *   its job — and keeps the orchestrated build's local stop and confirmed resume;
  * - no active guide (outside a `## History` section and a skill's `CHANGELOG.md`) instructs a direct push to `main`,
- *   lets an agent merge a pull request, or sends a reader to a clean-room record removed on 2026-10-26;
+ *   reserves PR integration for the owner, or sends a reader to a clean-room record removed on 2026-10-26;
  * - every repository path `AGENTS.md` and the workflow name, as a link or as inline code, exists;
  * - `.claude/settings.json` is tracked and wires the agent advisor (`tools/agent-advisor/`, R-126) to the four events
  *   it needs: a call that succeeded, a call that failed, a call about to run (where a stop earned on a failure is
@@ -202,9 +202,11 @@ describe('the workflow has one copy and the evidence is remote', () => {
     expect(workflow).toMatch(/^# Agent workflow/);
   });
 
-  it('routes a change through a pull request the owner integrates by rebase, never through an agent\'s push or merge', () => {
-    expect(agents).toContain('The owner integrates by rebase: linear history, never a merge commit or force push; no agent merges or pushes `main`.');
-    expect(workflow).toContain('The owner integrates them by rebase for linear history: never a merge commit, never a force push. No agent merges a pull request or pushes `main`.');
+  it('allows the owner and agents to rebase-merge only after green checks and reviews', () => {
+    for (const guide of [agents, workflow]) {
+      expect(guide).toContain('The owner or an agent may merge a PR by rebase only when all required checks are green and required reviews and manual checks have passed.');
+      expect(guide).toContain('Never push directly to `main`, force-push or create a merge commit.');
+    }
   });
 
   it('keeps the local gate before committing and takes the proof suites off the local path', () => {
@@ -242,8 +244,8 @@ describe('the workflow has one copy and the evidence is remote', () => {
     expect(guidesMatching(/HEAD:main\b|git push(?: [-\w]+)* origin main\b|fast-forward push|may push `?main\b/i)).toEqual([]);
   });
 
-  it('has no active guide that lets an agent merge a pull request', () => {
-    expect(guidesMatching(/open and merge a pull request|\bgh pr merge\b|\b(?:and|then) (?:squash-|rebase-)?merge (?:it|the pull request)\b/i)).toEqual([]);
+  it('has no active guide that reserves PR integration for the owner', () => {
+    expect(guidesMatching(/\bthe owner integrates\b|\bno agent merges\b|\bonly the owner (?:may|can) merge\b/i)).toEqual([]);
   });
 
   it('sends no reader to a clean-room record removed on 2026-10-26', () => {

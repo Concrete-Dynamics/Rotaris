@@ -135,7 +135,7 @@ export function formatIdentity({ ok, reasons, facts }) {
     [pr ? 'head (H), the second parent' : facts.event === 'push' ? 'the pushed commit' : 'head', code(facts.head)],
   ];
   const lines = ['## The commit under test', '', '| | |', '|---|---|', ...rows.map(([k, v]) => `| ${k} | ${v} |`)];
-  if (pr && ok) lines.push('', 'Tree T is what this pull request lands only while its head H already holds B (a rebased branch): the owner\'s rebase integration then lands exactly T, and the push to main that follows names the commit and tree that landed.');
+  if (pr && ok) lines.push('', 'Tree T is what this pull request lands only while its head H already holds B (a rebased branch): rebase integration then lands exactly T, and the push to main that follows names the commit and tree that landed.');
   if (!ok) lines.push('', '**Refused** — what this job would test is not what the event names:', ...reasons.map((r) => `- ${r}`));
   return lines.join('\n');
 }

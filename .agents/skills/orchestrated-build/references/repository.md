@@ -62,10 +62,10 @@ commit, never reset it).
 
 One temporary branch in one temporary worktree per bundle (`<repo>-wt-<short>`), cut from `origin/main`. The primary
 checkout is not a place to write. Rebase the unpublished bundle onto `origin/main`, gate that exact head in
-its own detached verification worktree and keep it local. No workflow agent publishes, merges or deletes it.
+its own detached verification worktree and keep it local. The local reviewer stops before publication, integration or cleanup.
 Show the owner the branch, SHA, diff and results before publication. When authorized, use a PR from that
 branch to protected main. Reverify changed inputs before integration. Use rebase, never a merge commit or force.
-Before the owner integrates, `pnpm worktree:land --pr <n>` reads the PR read-only (gh GET, the test merge into no
+Before the owner or an agent merges a green PR by rebase, `pnpm worktree:land --pr <n>` reads the PR read-only (gh GET, the test merge into no
 ref): same repository, open, this branch at the verified head, HEAD holding the current base so the test merge's tree
 is HEAD's, the CI run's `gate (pnpm check)` and `proofs (affected suites, linux-x86_64)` jobs green, and, where the
 plan names `linux-acceptance-proof`, a green manual dispatch whose installed-package report a person reads. A stale or

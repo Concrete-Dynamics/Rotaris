@@ -16,8 +16,8 @@ the handoff. Only the clean verification tree is removed on success unless `--ke
 branch stays local for review and publication through a PR. No push or merge occurs in this command.
 With `--pr <n>`, `pr.mjs` reads the published pull request through `gh api --method GET` alone: its head, base and
 test merge (parents B and the head, tree T), and that merge's CI run with both jobs once and green, plus a manual
-dispatch's `package (linux-x86_64, development)` when the plan names `linux-acceptance-proof`. The owner integrates by
-rebase ([the workflow](../../../clean-room/agent-workflow.md#rebase-onto-main-and-persevere)).
+dispatch's `package (linux-x86_64, development)` when the plan names `linux-acceptance-proof`. The owner or an agent may
+merge by rebase once all required checks and reviews pass ([the workflow](../../../clean-room/agent-workflow.md#rebase-onto-main-and-persevere)).
 `orchestrated-build` applies the same boundary per bundle. The reviewer journals the verified SHA.
 On resume the renderer checks the merged PR's head and target, linear integration on fetched main and
 tree equality. A local handoff alone does not unlock dependent bundles or acceptance.

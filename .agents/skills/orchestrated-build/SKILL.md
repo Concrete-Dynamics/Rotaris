@@ -120,7 +120,7 @@ PR is not an interruption. Otherwise end silently (`references/environment.md`, 
 | `blocked` | No task could proceed | Report it; or `reopen` it (below) |
 | `needs-owner` | Two repair budgets spent, findings survive | Report the last findings to the owner |
 | `unverified` | One budget spent | Re-render: it gets a fresh budget at `max` with a root-cause note |
-| `awaiting-pr` | Verified locally, not integrated | Show the branch, exact SHA, gate evidence and the suites owed remotely. Wait for authorization before publishing. The owner integrates only once `pnpm worktree:land --pr <n>` reads ready. Resume with `--runs` after. |
+| `awaiting-pr` | Verified locally, not integrated | Show the branch, exact SHA, gate evidence and the suites owed remotely. Wait for authorization before publishing. The owner or an agent may rebase-merge after all required reviews and manual checks pass and `pnpm worktree:land --pr <n>` reads ready. Resume with `--runs` after. |
 | `waiting-for-pr` | A prerequisite is awaiting integration | Do not build it against an incomplete base. |
 | `*-lost`, `halted`, `error` | An agent came back empty, or three in a row did; a Claude Code agent inherits the agent advisor (`tools/agent-advisor/`), and one that hook stopped is handled like a lost one | Recover (below) |
 

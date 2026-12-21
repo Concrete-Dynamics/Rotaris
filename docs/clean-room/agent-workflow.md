@@ -73,8 +73,10 @@ removed after).
 
 ## Rebase onto main, and persevere
 
-Protected `main` takes pull requests. The owner integrates them by rebase for linear history: never a merge commit,
-never a force push. No agent merges a pull request or pushes `main`. `pnpm worktree:land` prepares a **local** review
+Protected `main` takes pull requests. The owner or an agent may merge a PR by rebase only when
+all required checks are green and required reviews and manual checks have passed.
+Never push directly to `main`, force-push or create a merge commit.
+`pnpm worktree:land` prepares a **local** review
 candidate; it neither publishes nor integrates it.
 
 1. Commit on the temporary branch after `pnpm check`. Run `pnpm worktree:overlaps` to inspect shared work.
@@ -120,7 +122,7 @@ candidate; it neither publishes nor integrates it.
    platform or host can run, the owner's hardware checks, a release acceptance. Each is a named item in the pull
    request with who runs it, judged by a person, never by a model. Whether GitHub enforces a check is a repository
    setting no agent changes or relies on.
-8. **The owner integrates** after green. Integration writes new commits on `main`, so the identity that carries over
+8. **The owner or an agent may now rebase-merge the verified PR.** Integration writes new commits on `main`, so the identity that carries over
    is the tree: `main`'s new head must have tree T. A difference stops dependent work and any release from it.
    Only after confirming integration and preserving local work, remove the temporary trees and branch. A regression
    is undone by a revert pull request, never by rewriting history.
@@ -164,8 +166,8 @@ surface a collision with it, never reset it.
 - **Verify the rebased head, never only the branch before it.** The rebased commit is the
   one that lands; a gate green before the rebase judged a different tree. `pnpm worktree:land`
   runs the gate on that head in another tree, and the remote checks judge its test merge.
-- **Dependabot** follows the same protected-branch rules: its pull request takes the same remote checks and the
-  owner's integration. Never merge an unverified update.
+- **Dependabot** follows the same protected-branch rules: its pull request takes the same remote checks and
+  the same rebase and review rules. Never merge an unverified update.
 
 ## Line endings are LF
 
@@ -201,5 +203,5 @@ on 2026-10-26 (`d5f11418b`) and stay in git history. Until 2026-12-15 this file'
 `origin/main`, the gate and the affected proof suites on the rebased head in a landing worktree, and a fast-forward
 push of that head by the agent (the owner, 2026-10-04: "please always use rebase instead of a merge commit for
 main"; until then the section was "Merge back, and persevere"). Since 2026-12-15 protected `main` takes pull requests
-the owner integrates by rebase, and the proof suites run as the pull request's remote checks. Earlier rules and their
+with rebase integration and remote proof suites. On 2026-12-21 the owner authorized agents to merge green PRs too. Earlier rules and their
 reasons are in git history and `docs/archive/`, kept as written.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-nocheck — a typecheck exception (tools/typecheck-exceptions.json, R-091): its types are owed, and the list only shrinks.
-// Verify a clean rebased head for a protected-branch PR, and read the pull request's remote evidence before the
-// owner integrates it. Never publish, merge, force or rewrite a published branch; never run a proof suite — since
+// Verify a clean rebased head for a protected-branch PR, and read the pull request's remote evidence before
+// integration. Never publish, merge, force or rewrite a published branch; never run a proof suite — since
 // 2026-12-15 the suites a change owes are its pull request's remote checks (docs/clean-room/agent-workflow.md).
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -55,10 +55,10 @@ Without --pr — the local verification of the exact rebased head:
   (at most --max-attempts, default 3). --keep retains the detached verification tree after success; a failure
   leaves it for inspection. --worktree names the branch tree when running from elsewhere.
 
-With --pr <number> — the pull request GitHub holds, read with gh api (GET only), before the owner integrates:
+With --pr <number> — the pull request GitHub holds, read with gh api (GET only), before integration:
   origin's repository on both sides (a fork's is not read further), open, not a draft, against main,
     proposing this branch at HEAD, mergeable
-  HEAD holds origin/main (B), so the owner's rebase integration lands exactly HEAD's tree; a stale branch is
+  HEAD holds origin/main (B), so rebase integration lands exactly HEAD's tree; a stale branch is
     verified again on a fresh branch with a new pull request — a published branch is never rewritten
   refs/pull/<n>/merge as origin holds it (M, fetched into no ref): parents exactly B and HEAD, its tree T HEAD's
   verify:plan, held strictly, in this tree
@@ -73,7 +73,7 @@ With --pr <number> — the pull request GitHub holds, read with gh api (GET only
     dispatch of ci.yml on this branch at HEAD green, its '${ACCEPTANCE_JOB}' job once and
     green with the step "${ACCEPTANCE_STEP}" green; a person dispatches it and
     judges its report
-  ready for the owner's rebase integration as far as GitHub's records show — they never name the test merge
+  ready for rebase integration as far as GitHub's records show — they never name the test merge
     a run tested, so comparing B, H, M and T with the run's "The commit under test" stays a person's binding
     check; run it again right before integrating
 
@@ -435,7 +435,7 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
           ? `Review the diff; ${branch} is published at this head: gh pr create --base main --head ${branch} unless its pull request is open, then pnpm worktree:land --pr <number>.`
           : `Review the diff; once authorized: git push origin ${branch} (a fast-forward of the published branch, never a force); then pnpm worktree:land --pr <number>.`;
     handoff(`verified ${branch} at ${head} for review; nothing pushed`, evidence,
-      `${kept ? `verification tree kept at ${landDir}; ` : ''}publication, the owner's to authorize; then ${remote}${manual}; the integration, the owner's rebase — never a merge commit`,
+      `${kept ? `verification tree kept at ${landDir}; ` : ''}publication, the owner's to authorize; then ${remote}${manual}; after all required checks and reviews pass, the owner or an agent may merge by rebase — never a merge commit`,
       next);
     return 0;
   }
@@ -543,9 +543,9 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     // GitHub's records name a run's head and event, never the test merge it checked out: M and T appear only in the
     // run's own "The commit under test", which the pull request's code writes. That comparison stays the person's.
     handoff(
-      `#${number} is ready for the owner's rebase integration as far as GitHub's records show: base main at ${base.slice(0, 7)}, head ${branch} at ${head.slice(0, 7)}, test merge ${merge.slice(0, 7)}, tree ${t}; nothing was pushed, merged or rewritten`,
+      `#${number} is ready for rebase integration as far as GitHub's records show: base main at ${base.slice(0, 7)}, head ${branch} at ${head.slice(0, 7)}, test merge ${merge.slice(0, 7)}, tree ${t}; nothing was pushed, merged or rewritten`,
       `HEAD holds origin/main and is the pull request's head; the test merge's parents are exactly origin/main and HEAD, its tree HEAD's; verify:plan strict: ${proofsLine(plan)}; ${REQUIRED_WORKFLOW_PATH} run ${checks.run.html_url}, begun after main reached ${base.slice(0, 7)}, with ${REQUIRED_JOBS.join(' and ')} each once and green; no check missing, pending or red${probe.run === null ? '' : `; ${RELEASE_WORKFLOW_PATH} probe ${probe.run.html_url} green, its ${RELEASE_ONLY_JOBS.length} release-only jobs skipped by design`}${owesDispatch ? `; ${DISPATCH_PROOF}: dispatch ${dispatch.run.html_url} passed "${ACCEPTANCE_STEP}"` : ''}; the local gate on this head is its local verification's (pnpm worktree:land, or a reviewer's verifiedHead), not rerun here`,
-      `the integration — the owner's rebase, never a merge commit, and never this tool's; binding manual check before it: the run's "The commit under test" in both ${REQUIRED_JOBS.join(' and ')} names exactly the B, H, M and T printed above (GitHub's records cannot show which test merge a run tested), anything else blocks it${
+      `the owner or an agent may merge by rebase after all required checks and reviews pass, never a merge commit; binding manual check before it: the run's "The commit under test" in both ${REQUIRED_JOBS.join(' and ')} names exactly the B, H, M and T printed above (GitHub's records cannot show which test merge a run tested), anything else blocks it${
         owesDispatch
           ? `; ${DISPATCH_PROOF}: the dispatch ran on the branch head H ${head.slice(0, 7)}, whose tree is T ${t} — not on the test merge ${merge.slice(0, 7)}, and no approval: a person judges its acceptance report (linux-acceptance.json in that run's linux package evidence) before integrating`
           : ''

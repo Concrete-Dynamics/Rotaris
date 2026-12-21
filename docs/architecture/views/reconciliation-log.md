@@ -12,6 +12,11 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-21**
+
+**Component view, worktree wrappers.** The owner or an agent may rebase-merge a green PR after required
+reviews and manual checks pass. `worktree:land --pr` still only reads the evidence.
+
 Last reconciled with the code: **2026-12-20**
 
 **PD-CHAT-020.** Process view records the side chat child window, its owning renderer and the tool-free run-host request.

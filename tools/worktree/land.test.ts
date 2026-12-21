@@ -720,7 +720,7 @@ function runPr(tree: string, github: GitHubState, n = 7, planned: { proofs?: str
 }
 
 describe('worktree:land --pr — the pull request GitHub holds, read and never written', () => {
-  it('reads a consistent pull request as ready for the owner’s rebase integration, runs nothing and writes nothing', () => {
+  it('reads a consistent pull request as ready for rebase integration, runs nothing and writes nothing', () => {
     const { scratch, tree, pull, github } = pullFixture();
     repo = scratch;
     const before = originRefs(scratch);
@@ -728,7 +728,8 @@ describe('worktree:land --pr — the pull request GitHub holds, read and never w
     expect(code).toBe(0);
     expect(pull.T).toBe(gitOk(tree, 'rev-parse', 'HEAD^{tree}'));
     expect(text).toContain(`B ${pull.B} · H ${pull.H} · M ${pull.M} · T ${pull.T}`);
-    expect(text).toContain("#7 is ready for the owner's rebase integration");
+    expect(text).toContain('#7 is ready for rebase integration');
+    expect(text).toContain('the owner or an agent may merge by rebase after all required checks and reviews pass');
     expect(text).toContain(`${GATE_JOB} and ${PROOFS_JOB} each once and green`);
     expect(text).toContain(`must sit on main with a single parent and tree ${pull.T.slice(0, 7)}`);
     expect(text).toContain('never a merge commit');

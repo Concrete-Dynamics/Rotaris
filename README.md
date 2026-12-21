@@ -398,7 +398,7 @@ All three of `apps/*`, `packages/*` and `tools/*` are workspace members (`pnpm-w
 
 Use `pnpm worktree:new` and [the PR workflow](docs/clean-room/agent-workflow.md). Run `pnpm check`
 before committing. `pnpm worktree:land` runs the gate on the rebased branch without publishing. The proof suites
-run as the pull request's checks, and the owner integrates it by rebase.
+run as the pull request's checks, and the owner or an agent may rebase-merge it once all required checks and reviews pass.
 
 Before code, [record and classify product changes](docs/product/README.md) and read the
 [relevant views](docs/architecture/views/README.md). Cite governing IDs and update changed views in

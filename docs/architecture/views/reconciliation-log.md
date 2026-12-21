@@ -14,6 +14,8 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-21**
 
+**PD-ORCH-026.** Runtime §6 records when completed executions release tool ports and how teardown closes those still active.
+
 **Component view, worktree wrappers.** The owner or an agent may rebase-merge a green PR after required
 reviews and manual checks pass. `worktree:land --pr` still only reads the evidence.
 

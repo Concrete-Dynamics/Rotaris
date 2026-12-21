@@ -503,7 +503,7 @@ export class Run {
       (this.rootRecord !== null && (id === this.rootRecord.taskId || id === this.rootRecord.canonicalName))
     );
   }
-  /** Every tool port this run created — the root's and each child's — so an answer, a cancel or a mode change reaches all of them (REQ-TOOLS-030). */
+  /** Live tool ports for answers, cancellation and mode changes (REQ-TOOLS-030, PD-ORCH-026). */
   private readonly ports = new Set<ToolPort>();
   private portsClosed = false;
   /**
@@ -1923,7 +1923,7 @@ export class Run {
         budget: clampBudget(this.spendApplied?.budget ?? this.deps.budget ?? DEFAULT_BUDGET, widenedCell(this.preflightInEffect?.budgetCell ?? null, this.preflightInEffect?.budgetTier ?? 'none', this.spendApplied?.widening ?? 'cell')),
         // PD-ORCH-021 clause 10: each child takes the stop the session holds at its admission, under the run's intent.
         ...(this.deps.spend ? { spend: { stopNow: this.deps.stopNow ?? (() => this.deps.spend!.startStop), personasAt: (stop: MoneyStop) => this.deps.spend!.at(stop, this.spendIntent).personas } } : {}),
-        modelCap: this.deps.modelCap ?? (() => null), toolsFor: this.portFor,
+        modelCap: this.deps.modelCap ?? (() => null), toolsFor: this.portFor, releaseTools: (port) => this.releasePort(port),
         ...(this.deps.modelSlots ? { slotsHeldElsewhere: this.deps.modelSlots.heldElsewhere, onSlotFreed: this.deps.modelSlots.freed } : {}),
         // REQ-MONITOR-102: a child's tool calls are the session's too; the entry agent's own are added at the turn below. The
         // child's own count is persisted with the total, in one transaction, so a crash leaves the two agreeing.
@@ -1958,6 +1958,7 @@ export class Run {
       : null;
     this.children = children;
     const tools = children && this.deps.toolsFor ? this.portFor(config.persona, rootName, children, this.rootId, 0, rootCanonical) : this.register(this.deps.tools);
+    if (this.rootPort && this.rootPort !== tools) this.releasePort(this.rootPort);
     this.rootPort = tools;
     // PD-ORCH-005 clause 4: a resumed iteration's agents are restored first, so the root resumes among them.
     // The timeline records each agent resumed (`child_resumed`), so a resume is not a warning (phase 4's review).
@@ -2379,17 +2380,17 @@ export class Run {
     return this.stopGraceDeadline === null ? STOP_GRACE : millis(Math.max(0, this.stopGraceDeadline - this.deps.clocks.monotonic.now()));
   }
 
-  /**
-   * REQ-SESSION-094: closes every port this run built (`ToolPort.close`) — the root's and each child's, not a port the
-   * caller handed it — its open calls settled with what cut them off: the rest the run came to, or none named.
-   */
+  /** REQ-SESSION-094: a park or teardown also closes ports of executions that outlasted the stop's grace. */
   private closePorts(): void {
     this.portsClosed = true;
-    const cutOff = interruptedResult(this.restCause, true, '');
-    for (const p of this.ports) {
-      if (p === this.deps.tools) continue;
-      try { p.close?.(cutOff); } catch (cause) { this.deps.warn(`closing a tool port of ${this.sessionId} failed: ${String(cause)}`); }
-    }
+    for (const port of this.ports) this.releasePort(port);
+  }
+
+  /** PD-ORCH-026: drop the port and its conversation once. A detached execution can return after closePorts. */
+  private releasePort(port: ToolPort): void {
+    if (!this.ports.delete(port) || port === this.deps.tools) return;
+    try { port.close?.(interruptedResult(this.restCause, true, '')); }
+    catch (cause) { this.deps.warn(`closing a tool port of ${this.sessionId} failed: ${String(cause)}`); }
   }
 
   private register(port: ToolPort | null): ToolPort | null {

@@ -44,7 +44,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       w.value.release(1, HOST);
     });
 
-    it('wait_for_tasks and background_output lookups naming the root resolve and enforce parent-scoping', async () => {
+    async function waitFixture() {
       const sid = 'S-ops-test' as SessionId;
       const w = SessionWriter.create({ dal, sessionId: sid, wall: clock, retentionCap: 0, warn: () => undefined, onCommitted: () => undefined }, { workspaceRoot: 'C:/ws', pid: 1, host: HOST });
       if (!w.ok) throw new Error('writer');
@@ -64,11 +64,57 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
         credentialFor: () => async () => '',
         budget: { maxDepth: 3, maxActive: 6 },
         modelCap: () => null,
+        rootRecord: { taskId: 'bg_11110000', canonicalName: 'orchestrator', persona: 'orchestrator', task: '', iteration: 1, depth: 0, state: 'running' },
+        todoPlanFor: () => ({ document: { schema_version: 1, phases: [] }, listWritten: false }),
         toolsFor: () => null,
         summariser: null,
         runSignal: new AbortController().signal,
         warn: () => undefined,
       }, 1);
+      const finish = (id: string, parent = ops.ledger.root.taskId, iteration = 1) => {
+        dal.insertChild({ session_id: sid, task_id: id, canonical_name: id, given_name: id, persona: 'coding-agent',
+          state: 'succeeded', parent_id: parent, depth: ops.ledger.isRoot(parent) ? 1 : 2, iteration, model_key: 'm', category: '', background: 0,
+          task: 't', todo_item: '0000000a', depends_on: '[]', inherited_context: '[]', granted_tools: '[]', granted_mcp: '{}', spawned_at: '2026-12-20T00:00:00.000Z' });
+        dal.setChildReport(sid, id, JSON.stringify({ summary: `report for ${id}` }));
+      };
+      return { ops, finish, writer: w.value };
+    }
+
+    it('PD-ORCH-026: 100 successive single-task waits read only linear child rows, even with a plan', async () => {
+      const { ops, finish } = await waitFixture();
+      const reads = vi.spyOn(dal, 'getChild');
+      const lists = [vi.spyOn(dal, 'childrenOfIteration'), vi.spyOn(dal, 'childrenOf'), vi.spyOn(dal, 'pendingChildren')];
+      for (let i = 0; i < 100; i += 1) {
+        const id = `bg_${String(i).padStart(8, '0')}`;
+        finish(id);
+        expect(await ops.waitForTasks('root', [id])).toMatchObject({ immediate: true, text: expect.stringContaining(`report for ${id}`) });
+      }
+      const listed = lists.flatMap((s) => s.mock.results).reduce((n, r) => n + (r.type === 'return' ? r.value.length : 0), 0);
+      expect(listed + reads.mock.calls.length).toBeLessThanOrEqual(300);
+      expect(ops.ledger.takeNewlyTerminal('root')).toEqual([]);
+    });
+
+    it('PD-ORCH-026 / REQ-TOOLS-156: targeted waits preserve the root tree, request order and unread siblings', async () => {
+      const { ops, finish } = await waitFixture();
+      // Same timestamp, reverse id order. Explicit waits use request order, automatic delivery uses acceptance order.
+      const a = 'bg_00000004', b = 'bg_00000003', c = 'bg_00000002', d = 'bg_00000001';
+      const nested = 'bg_00000005', foreign = 'bg_00000006', other = 'bg_00000007', old = 'bg_00000008';
+      finish(a, 'root:1'); finish(b); finish(c, ops.ledger.root.canonicalName); finish(d);
+      finish(nested, a); finish(foreign, 'bg_ffffffff'); finish(other, foreign); finish(old, 'root', 2);
+      for (const [caller, id] of [['root', nested], [foreign, other], ['root', old]] as const) {
+        expect(await ops.waitForTasks(caller, [id])).toHaveProperty('refused');
+      }
+      const waited = await ops.waitForTasks('root', [c, a]);
+      if (!('text' in waited)) throw new Error('wait refused');
+      expect(waited.text.match(/report for bg_\d+/g)).toEqual([`report for ${c}`, `report for ${a}`]);
+      expect(await ops.waitForTasks(a, [nested])).toMatchObject({ immediate: true });
+      expect(await ops.waitForTasks('root', [])).toMatchObject({ requested: 0 });
+      expect(ops.ledger.takeNewlyTerminal('root').map((r) => r.task_id)).toEqual([b, d]);
+      expect(ops.ledger.takeNewlyTerminal('root')).toEqual([]);
+    });
+
+    it('wait_for_tasks and background_output lookups naming the root resolve and enforce parent-scoping', async () => {
+      const { ops, writer } = await waitFixture();
       const rootId = ops.ledger.root.taskId;
       const rootName = ops.ledger.root.canonicalName;
       // 1. Root caller waiting for its own task (by task id, canonical name, 'root', or 'root:1') is refused
@@ -90,7 +136,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       expect(ops.backgroundOutput(childId, rootId, 'summary')).toEqual({ status: 'not_found', state: '', text: '' });
       expect(ops.backgroundOutput(childId, rootName, 'summary')).toEqual({ status: 'not_found', state: '', text: '' });
 
-      w.value.release(1, HOST);
+      writer.release(1, HOST);
     });
 
     // REQ-ORCH-053 / REQ-ORCH-098, repair round 1 of a-childs-closing-scheduler-pass-can-outlive-the-run-that-awaited-it: a

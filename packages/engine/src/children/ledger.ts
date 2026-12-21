@@ -244,6 +244,11 @@ export class ChildLedger {
   get(taskId: string): ChildRow | undefined {
     return this.deps.dal.getChild(this.deps.sessionId, taskId);
   }
+  /** PD-ORCH-026: a named wait can read an archived report, but only inside this root's tree. */
+  getInTree(taskId: string): ChildRow | undefined {
+    const row = this.get(taskId);
+    return row?.iteration === this.iteration && this.inTree(row.parent_id) ? row : undefined;
+  }
   childrenOf(parentId: string): ChildRow[] {
     if (this.isRoot(parentId)) {
       return this.all().filter((c) => this.isRoot(c.parent_id));
@@ -262,21 +267,21 @@ export class ChildLedger {
   private pending(includeUnobserved: boolean): ChildRow[] {
     const rows = this.deps.dal.pendingChildren(this.sessionId, this.iteration, includeUnobserved);
     const parents = new Map(rows.map((c) => [c.task_id, c.parent_id]));
-    return rows.filter((row) => {
-      let id = row.parent_id;
-      const seen = new Set<string>();
-      while (!this.isRoot(id)) {
-        if (seen.has(id)) return false;
-        seen.add(id);
-        if (!parents.has(id)) {
-          const ancestor = this.get(id);
-          if (ancestor?.iteration !== this.iteration) return false;
-          parents.set(id, ancestor.parent_id);
-        }
-        id = parents.get(id)!;
+    return rows.filter((row) => this.inTree(row.parent_id, parents));
+  }
+  private inTree(id: string, parents = new Map<string, string>()): boolean {
+    const seen = new Set<string>();
+    while (!this.isRoot(id)) {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      if (!parents.has(id)) {
+        const ancestor = this.get(id);
+        if (ancestor?.iteration !== this.iteration) return false;
+        parents.set(id, ancestor.parent_id);
       }
-      return true;
-    });
+      id = parents.get(id)!;
+    }
+    return true;
   }
   activeCount(): number {
     return this.unfinished().filter((c) => c.state === 'starting' || c.state === 'running').length;

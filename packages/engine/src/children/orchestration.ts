@@ -83,6 +83,8 @@ export interface ChildrenDeps {
   readonly onSlotFreed?: (() => void) | undefined;
   /** The tool surface for an agent — the root or a child — with its own delegation identity. */
   readonly toolsFor: (persona: string, agentName: string, delegation: DelegationOps, parentId: string, depth: number, canonicalName?: string, parentPersona?: string) => ToolPort | null;
+  /** PD-ORCH-026: return an execution's port to the run once nothing can dispatch through it. */
+  readonly releaseTools?: (port: ToolPort) => void;
   readonly summariser: SummariserDeps | null;
   readonly childTimeoutMs?: Millis;
   /**
@@ -240,6 +242,13 @@ interface ChildResume {
   readonly assessed: boolean;
 }
 
+interface ParentWorkflows {
+  readonly active: Set<string>;
+  notices: { readonly id: string; readonly text: string }[];
+  /** A failed or cancelled agent may return before its workflow's last tool call. */
+  retiring?: ToolPort[];
+}
+
 export class IterationChildren implements DelegationOps {
   readonly ledger: ChildLedger;
   readonly scheduler: Scheduler;
@@ -247,7 +256,7 @@ export class IterationChildren implements DelegationOps {
   private readonly toolCalls = new Map<string, number>();
   private readonly resumeWaiters = new Map<string, () => void>();
   /** PD-ORCH-019 clause 7: per parent, the workflows still running and the notices of the ended ones it has not been told. */
-  private readonly workflows = new Map<string, { readonly active: Set<string>; notices: { readonly id: string; readonly text: string }[] }>();
+  private readonly workflows = new Map<string, ParentWorkflows>();
   /** PD-ORCH-019: aborted when the run stops or comes to rest, so every workflow script of this iteration ends with it. */
   private readonly workflowStop = new AbortController();
   /** PD-TOOLS-006: the live write scopes' claims, in acceptance order, and each child's disclosure as fixed at its acceptance. */
@@ -577,7 +586,7 @@ export class IterationChildren implements DelegationOps {
    * running, summarising and paused children all hold; a terminal child frees its item.
    */
   private holderOf(parentId: string, item: string, except: string | null): ChildRow | undefined {
-    return this.ledger.all().find((c) => c.task_id !== except && c.todo_item === item && !isTerminalChildState(c.state) && this.owns(parentId, c) && this.isImplementation(c));
+    return this.ledger.unfinished().find((c) => c.task_id !== except && c.todo_item === item && this.owns(parentId, c) && this.isImplementation(c));
   }
 
   /** REQ-TOOLS-155: whether `row` is a direct child of the agent `parentId` — the root's children whichever name the root goes by. */
@@ -645,7 +654,7 @@ export class IterationChildren implements DelegationOps {
    */
   heldTodoItems(callerId: string): ReadonlySet<string> {
     const held = new Set<string>();
-    for (const c of this.ledger.all()) if (c.todo_item !== null && !isTerminalChildState(c.state) && this.owns(callerId, c)) held.add(c.todo_item);
+    for (const c of this.ledger.unfinished()) if (c.todo_item !== null && this.owns(callerId, c)) held.add(c.todo_item);
     return held;
   }
 
@@ -667,6 +676,7 @@ export class IterationChildren implements DelegationOps {
    * no line.
    */
   private openServedItemsOf(callerId: string, rows: readonly ChildRow[]): ReadonlyMap<string, OpenServedItem> {
+    if (!rows.some((row) => row.todo_item !== null)) return new Map();
     const plan = this.deps.todoPlanFor?.(callerId)?.document ?? null;
     return plan === null ? new Map() : openServedItems(plan, rows, this.heldTodoItems(callerId));
   }
@@ -724,21 +734,26 @@ export class IterationChildren implements DelegationOps {
         return { refused: 'An agent cannot wait for its own task.' };
       }
     }
-    const mine = this.ledger.childrenOf(parentId);
+    // PD-ORCH-026: explicit waits include observed history in request order. An empty wait takes only
+    // active background children in acceptance order, leaving unread terminal reports for the resume loop.
+    let rows: ChildRow[] = [];
     for (const id of taskIds) {
       if (this.ledger.isRoot(id)) {
         return { refused: 'An agent can wait only for its direct child tasks.' };
       }
       if (!TASK_ID_PATTERN.test(id)) return { refused: `'${id}' is not a task id.` };
-      if (!mine.some((c) => c.task_id === id)) return { refused: 'An agent can wait only for its direct child tasks.' };
+      const row = this.ledger.getInTree(id);
+      if (!row || !this.owns(parentId, row)) return { refused: 'An agent can wait only for its direct child tasks.' };
+      rows.push(row);
     }
-    const set = taskIds.length > 0 ? taskIds : mine.filter((c) => c.background === 1 && !isTerminalChildState(c.state)).map((c) => c.task_id);
+    if (taskIds.length === 0) rows = this.ledger.unfinished().filter((c) => c.background === 1 && this.owns(parentId, c));
+    const set = rows.map((r) => r.task_id);
+    const refresh = () => set.map((id) => this.ledger.get(id)).filter((r): r is ChildRow => r !== undefined);
     // REQ-HOOKS-080: a task that has ended is complete once its settle's `child_completed` hook is done.
     const settling = this.settlesOf(set);
-    if (settling) await settling;
-    const already = set.every((id) => { const r = this.ledger.get(id); return !r || isTerminalChildState(r.state); });
+    if (settling) { await settling; rows = refresh(); }
+    const already = rows.every((r) => isTerminalChildState(r.state));
     if (already) {
-      const rows = set.map((id) => this.ledger.get(id)).filter((r): r is ChildRow => r !== undefined);
       for (const r of rows) this.ledger.markObserved(r.task_id);
       const open = this.openServedItemsOf(parentId, rows);
       return { immediate: true, requested: set.length, text: set.length === 0 ? 'There was nothing to wait for: no task ids were given and no background children are active.' : `${set.length === 1 ? 'The 1 requested task was' : `All ${set.length} requested tasks were`} already complete.\n\n${rows.map((r) => reportBlockWithItem(r, open)).join('\n\n')}` };
@@ -748,11 +763,11 @@ export class IterationChildren implements DelegationOps {
     // ended before it and still be running its hook.
     const settled = this.settlesOf(set);
     if (settled) await settled;
+    rows = refresh();
     // PD-ORCH-005: the run came to rest while the caller waited; the tasks it waited on are paused with the run.
-    if (this.resting && !set.every((id) => { const r = this.ledger.get(id); return !r || isTerminalChildState(r.state); })) {
+    if (this.resting && rows.some((r) => !isTerminalChildState(r.state))) {
       return { interrupted: `The wait for ${set.join(', ')} was interrupted by ${interruptionPhrase(this.deps.restCause?.() ?? '')}: the tasks were paused with the run and resume when it is continued. Wait for them again then.` };
     }
-    const rows = set.map((id) => this.ledger.get(id)).filter((r): r is ChildRow => r !== undefined);
     for (const r of rows) this.ledger.markObserved(r.task_id);
     const open = this.openServedItemsOf(parentId, rows);
     return { immediate: false, requested: set.length, text: `The waited-for background tasks completed (${set.length}).\n\n${rows.map((r) => reportBlockWithItem(r, open)).join('\n\n')}` };
@@ -815,7 +830,7 @@ export class IterationChildren implements DelegationOps {
 
   // ---- PD-ORCH-019: workflows a parent started -------------------------------------------------
 
-  private workflowsOf(parentId: string): { readonly active: Set<string>; notices: { readonly id: string; readonly text: string }[] } {
+  private workflowsOf(parentId: string): ParentWorkflows {
     let w = this.workflows.get(parentId);
     if (w === undefined) { w = { active: new Set(), notices: [] }; this.workflows.set(parentId, w); }
     return w;
@@ -831,6 +846,10 @@ export class IterationChildren implements DelegationOps {
   endWorkflow(parentId: string, id: string, notice: string): void {
     const w = this.workflowsOf(parentId);
     if (!w.active.delete(id)) return;
+    if (w.active.size === 0 && w.retiring) {
+      for (const port of w.retiring) this.deps.releaseTools?.(port);
+      delete w.retiring;
+    }
     w.notices.push({ id, text: notice });
     this.wakeForSteering(parentId);
   }
@@ -1322,6 +1341,22 @@ export class IterationChildren implements DelegationOps {
       const moved = this.ledger.transition(row.task_id, 'running');
       if (!moved.ok) { deps.warn(moved.reason); return; }
     }
+    // REQ-TOOLS-006 (4), OQ-145: the delegating agent's persona, whose `tool_restrictions` may name this child's.
+    const tools = deps.toolsFor(row.persona, row.canonical_name, this, row.task_id, row.depth, undefined, this.parentPersonaOf(row.parent_id));
+    try {
+      await this.executeWithTools(row, resume, tools);
+    } finally {
+      // PD-ORCH-026: cancellation can settle the row before the execution returns. Keep its port through retries and cleanup.
+      if (tools) {
+        const workflows = this.workflows.get(row.task_id);
+        if (workflows?.active.size) (workflows.retiring ??= []).push(tools);
+        else deps.releaseTools?.(tools);
+      }
+    }
+  }
+
+  private async executeWithTools(row: ChildRow, resume: ChildResume | null, tools: ToolPort | null): Promise<void> {
+    const { deps } = this;
     const persona = personaAtStop(deps, row.persona, row.money_stop);
     const childTimeoutMs = deps.childTimeoutMs ?? CHILD_TIMEOUT_MS;
     // PD-ORCH-004: the progress rule's window — the role's own `stall_timeout` (REQ-CONFIG-108), else the run's
@@ -1357,8 +1392,6 @@ export class IterationChildren implements DelegationOps {
     // 2026-10-02 (fin10) it was the persona's configured model, fixed at the turn's start.
     const configured: ModelChoice = { model: persona?.modelRef ?? deps.model, thinking: persona?.thinking ?? deps.thinking };
     const compression = deps.compressionFor?.(() => (resilience ? resilience.memory.effective(resilience.cell.model, resilience.catalogue) : configured), () => todoLinesFromStored(this.ledger.get(row.task_id)?.todo ?? null));
-    // REQ-TOOLS-006 (4), OQ-145: the delegating agent's persona, whose `tool_restrictions` may name this child's.
-    const tools = deps.toolsFor(row.persona, row.canonical_name, this, row.task_id, row.depth, undefined, this.parentPersonaOf(row.parent_id));
     /*
      * REQ-MCP-065 with REQ-TOOLS-006: the grant this execution's port puts in force — what the controls left of the persona's
      * declared tools and of its MCP surface — recorded on the child's row once the port is ready, before its first model

@@ -403,7 +403,7 @@ try {
     });
     return { top: pane.scrollTop, hit };
   })())`));
-  check('Save and Discard remain reachable at the end of Delegation (REQ-CONFIG-270)',
+  check('Save and Discard remain reachable at the end of Runs (REQ-CONFIG-270)',
     bar.top > 0 && bar.hit.length === 2 && bar.hit.every(Boolean), JSON.stringify(bar));
   await d.click('button[data-settings-page="models"]');
   await d.waitFor('.settings__body[data-settings-page="models"]');

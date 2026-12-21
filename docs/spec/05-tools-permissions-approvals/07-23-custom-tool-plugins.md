@@ -27,6 +27,7 @@ This requirement fixes what a plugin file *is*, and every other requirement abou
   > description — the shelf remains read-only as an inventory and authors the chosen persona's `personas.<role>.tools` list
   > beside it, never the catalogue. Each entry also states the chosen persona's state for that name. The Instructions tab
   > stands on the Instructions page (PD-CONFIG-017) and Plugins is unchanged.
+  > *Revision 2, 2026-12-21: the board is one checklist, grouped by what a tool is for.*
 
 ### 24. MCP Server Grants and Per-Persona Narrowing
 

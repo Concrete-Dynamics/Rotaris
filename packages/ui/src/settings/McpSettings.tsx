@@ -280,8 +280,8 @@ function Row({ row, health, probing, onToggle, onOpenWebSearchSetup, showWebSear
 /** REQ-MCP-118: the language-server disclosure — text, never colour; readable before any fetch it describes. */
 function LanguageServers({ provisioning }: { provisioning: McpProvisioning }) {
   return (
-    <div data-language-servers>
-      <div className="card-kicker">Language servers</div>
+    <details data-language-servers>
+      <summary>Language servers</summary>
       <p className="text-secondary settings__lede">
         The bundled runtime is installed with Rotaris; the language servers its symbol tools use are not. At the first use of a symbol tool for a
         language, the runtime downloads that language's server into <span className="mono" data-language-server-store>{provisioning.store}</span>.
@@ -295,7 +295,7 @@ function LanguageServers({ provisioning }: { provisioning: McpProvisioning }) {
         )))}
       </ul>
       <p className="text-tertiary settings__hint">A further language the runtime supports obtains its server the same way at first use and is not declared here.</p>
-    </div>
+    </details>
   );
 }
 
@@ -330,10 +330,9 @@ function SetupCard({ setup, onStart, onCancel }: { setup: McpSetupStatus | null;
           </ol>
           {setup.state === 'finished' && setup.outcome ? <p role="status" data-setup-message><strong>{OUTCOME_TEXT[setup.outcome]}.</strong> {setup.message}</p> : null}
           {setup.state === 'running' ? <p role="status" className="text-secondary" data-setup-message>Running{setup.containsCode === false ? ' — the workspace contains no code, so indexing and the memory store will be skipped' : ''}…</p> : null}
-          {setup.invocation ? <p className="text-tertiary settings__hint mono" data-setup-invocation>Runs {setup.invocation}</p> : null}
+          {setup.invocation ? <details><summary>Command</summary><p className="text-tertiary settings__hint mono" data-setup-invocation>Runs {setup.invocation}</p></details> : null}
         </>
       )}
-      <p className="text-tertiary settings__hint">The machine-setup half of this action — checking developer tooling and warming package caches for the other servers — is not built: it belongs with the onboarding task registry, which does not exist yet; the bundled runtime needs neither.</p>
     </DesignCard>
   );
 }
@@ -707,10 +706,6 @@ export function McpSettings(props: McpSettingsProps) {
         )}
       </DesignCard>
       <WebSearchPanel {...props} onSetupFocusRoute={registerSetupFocus} />
-      {/* ADR-0067 / REQ-MCP-120: the inbound surface's card — the one switch that exposes the product to external agents. */}
-      {props.inbound ? <InboundSurfaceCard inbound={props.inbound} /> : null}
-      {/* PD-MCP-006 / ADR-0069: the ACP surface's card, beside the inbound surface's. */}
-      {props.acp ? <AcpSurfaceCard acp={props.acp} /> : null}
       <SetupCard setup={props.setup} onStart={props.onSetupStart} onCancel={props.onSetupCancel} />
       <DesignCard className="card settings__card" data-mcp-secrets>
         <div className="card-kicker">Stored secrets</div>
@@ -740,6 +735,12 @@ export function McpSettings(props: McpSettingsProps) {
           </div>
         ) : null}
       </DesignCard>
+      {/* The other direction: these let programs outside drive Rotaris, so they stand apart from the servers it calls. */}
+      {props.inbound || props.acp ? <h2 className="settings__subtitle">Let other programs use Rotaris</h2> : null}
+      {/* ADR-0067 / REQ-MCP-120: the inbound surface's card — the one switch that exposes the product to external agents. */}
+      {props.inbound ? <InboundSurfaceCard inbound={props.inbound} /> : null}
+      {/* PD-MCP-006 / ADR-0069: the ACP surface's card, beside the inbound surface's. */}
+      {props.acp ? <AcpSurfaceCard acp={props.acp} /> : null}
     </div>
   );
 }

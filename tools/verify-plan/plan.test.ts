@@ -160,6 +160,13 @@ describe('verification planner — review and unknown', () => {
     expect(reviewOf(['apps/desktop/scripts/lib/theme-answered-extra.mjs'])).toHaveLength(1);
   });
 
+  it('maps the Settings number-field helper to the two suites that import it', () => {
+    for (const file of ['apps/desktop/scripts/lib/settings-runtime-field.mjs', 'apps/desktop/scripts/lib/settings-runtime-field.test.ts']) {
+      expect(planFor([file]).proofs).toEqual(['continuation-proof', 'retrospective-proof']);
+      expect(reviewOf([file])).toEqual([]);
+    }
+  });
+
   it('the scenario selector alone requires its consuming suite', () => {
     expect(planFor(['apps/desktop/scripts/lib/scenario-select.mjs']).proofs).toEqual(['git-proof']);
   });

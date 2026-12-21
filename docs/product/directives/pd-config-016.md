@@ -2,7 +2,7 @@
 
 <a id="pd-config-016"></a>
 
-### PD-CONFIG-016 — Settings › Delegation draws the delegation graph itself, sets a leaf persona's delegation tool and writes the target list from its inspector
+### PD-CONFIG-016 — Settings › Delegation draws one row per persona, which switches its delegation on or off and chooses whom it may start
 
 1. **The matrix.** Settings › Delegation SHALL open with the delegation graph drawn as a matrix: one row per configured
    persona that is not reserved and one column per delegation target, the targets being every configured persona but the
@@ -72,6 +72,20 @@
    command or `session.start` field is added — the writes travel as the desktop save that already exists (REQ-CONFIG-256),
    so `config` stays `withheld` in `packages/contracts/src/inbound-ledger.ts` (REQ-MCP-124).
 
+10. **One row per persona** *(revision 2, 2026-12-21; it replaces clauses 1 to 8. What they say of the reserved personas,
+    of the declared tools deciding who delegates, of the empty list, and of writing whole lists at the workspace scope
+    governs as written)*. The page SHALL open with the delegation strategy, depth cap, fan-out limit and per-agent
+    timeout. **Who may delegate** SHALL follow, one row per configured persona that is not reserved, in the
+    configuration's order, holding its name, a switch, and in words whom it may start.
+    - The switch SHALL add the delegation tool to the persona's declared tools or remove it. Removing it leaves
+      `delegates_to` alone. A persona whose only tool it is keeps it, and the row says so.
+    - A delegating row SHALL open to a choice between **Any persona** and **Only these**. The second starts from every
+      persona but the row's own, because a persona naming itself is a delegation cycle (REQ-CONFIG-232), and draws one
+      checkbox per persona. The last one that is on SHALL NOT be switched off, and the page says why (OQ-229).
+    - A target that receives fewer tools (REQ-CONFIG-103) is marked. A delegation cycle in the saved configuration is
+      an alert that names it.
+    - A list that is again what the configuration holds SHALL be no edit: the form is clean and Save writes nothing.
+
 **Why, and what it costs.** The owner approved the drawn direction `01-matrix-berechtigungsraster` for Settings ›
 Delegation ([R-151](../requests.md#r-151)): the delegation graph itself, so an operator can read who may start whom in
 one table, see a refusal and a system-locked target without reading a YAML file, and give a leaf persona its delegation
@@ -118,3 +132,11 @@ What it costs:
 `PD-CONFIG-016` against this branch's base (`PD-CONFIG-014`): `PD-CONFIG-015` is the Permissions page's, on the slice
 that lands first. Minted by the agent that built it under the owner's standing delegation
 [R-098](../requests.md#r-098).*
+
+*Revision 2, 2026-12-21: the owner asked for the worst Settings pages to be improved, "not sticking to bad specs", and
+left the choice to the agent; logged as [RQ-20261221-XRG8TY](../request-records/rq-20261221-xrg8ty.md).
+The matrix drew 180 cells for twelve personas, eleven of whose rows said only "leaf"; a cell could be read but not
+edited, and the settings most people came for began 1,000 px below it. What this gives up: who may start whom is no
+longer read across all personas in one table, and the file, the scope and the spawn aliases are no longer drawn on the
+page. Demotion, refused before because it restates a built-in tool list in the file, is offered now: the Tools page pays
+that same price for every other tool, and a switch that only goes on is not a switch.*

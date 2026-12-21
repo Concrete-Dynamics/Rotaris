@@ -248,7 +248,7 @@ let stopped3;
 try {
   // PD-SHELL-015 (2026-11-11): Settings is the sixth view, Ctrl+6 (Ctrl+7 until then, bound to nothing now).
   await d3.chord('Ctrl+6');
-  const category = await clickLanded(d3, '.settings__categories .nav-list__item', { text: 'Delegation', timeoutMs: 15_000 });
+  const category = await clickLanded(d3, '.settings__categories .nav-list__item', { text: 'Runs', timeoutMs: 15_000 });
   const before = await until(readBar, (b) => b?.keepGoing === 'true' || b?.keepGoing === 'false', { timeoutMs: 15_000, what: 'the Keep going toggle on Runtime' });
   if (before.status !== 'All changes saved') throw new Error(`the Runtime category opened with the save status ${JSON.stringify(before.status)}, not settled`);
   const toggle = await clickLanded(d3, KEEP_GOING, { timeoutMs: 15_000 });

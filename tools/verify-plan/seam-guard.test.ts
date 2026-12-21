@@ -230,6 +230,15 @@ describe('seam guard — the planner', () => {
     });
   });
 
+  it('PD-CONFIG-012-r3: the money chip\'s link target clears the renderer root for the composer and Settings suites alone', () => {
+    const ROOT = 'apps/desktop/src/renderer/main.tsx';
+    const seam = recordedSeam('PD-CONFIG-012-r3', ROOT);
+    const cleared = classifyPath(ROOT, { seam: { before: seam.before, after: seam.after } });
+    expect(cleared.review).toBeNull();
+    expect(cleared.areas).toEqual(expect.arrayContaining(['composer', 'configStartup', 'themeLayout']));
+    expect(classifyPath(ROOT, { seam: { before: seam.before, after: seam.before } }).review).toMatch(/not PD-CONFIG-012-r3's reviewed change/);
+  });
+
   describe('PD-WORKSPACE-010-r3: the renderer root, the ui barrel, the deleted dialog', () => {
     const ROOT = 'apps/desktop/src/renderer/main.tsx';
     const seam = recordedSeam('PD-WORKSPACE-010-r3', ROOT);

@@ -193,6 +193,16 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
         before: id('100644', '81a6d3789804d0d233d7f3799a57b311131d0178'), after: id('100644', '4fecc77feee57f0d6add97d367546c0ee386f791') },
     }),
   },
+  {
+    id: 'PD-CONFIG-012-r3',
+    note: 'the money chip\'s "Default" link opens Settings › Runs, where the slider moved (PD-CONFIG-012 revision 3, RQ-20261221-XRG8TY), cleared at base f21e31947',
+    seams: Object.freeze({
+      // One argument of one callback, and one page name in a comment. The link stands in the composer; the page it opens
+      // is Settings' own.
+      'apps/desktop/src/renderer/main.tsx': { areas: ['composer', 'configStartup', 'themeLayout'],
+        before: id('100644', '05753b8ecfacb5c829d45977da8d259b5c7c8d75'), after: id('100644', '243406e700d7c87d086401336e2b4e918cea5bc4') },
+    }),
+  },
 ]));
 
 /** The seams the recorded changes name: the only paths this guard reads. */

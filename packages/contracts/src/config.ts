@@ -144,7 +144,7 @@ export const RoleViewSchema = z.object({
   /**
    * PD-CONFIG-016: the role's `delegates_to` as the FILES state it — empty when neither file states one, which is the
    * state OQ-229 reads as "narrows nothing" (the role may delegate to every target). The run host's persona resolver
-   * carries the same list (REQ-CONFIG-101), and the Settings › Delegation matrix is its one reader here.
+   * carries the same list (REQ-CONFIG-101), and the Settings › Delegation roster is its one reader here.
    */
   delegatesTo: z.array(z.string()),
   /** PD-CONFIG-016: the parent's own posture, stated beside the edge it governs. `null` for `permission_mode` is "inherits the run's". */
@@ -685,7 +685,7 @@ export const DesktopSaveSchema = z.object({
   advisor: AdvisorSaveSchema.optional(),
   compressorThresholdPercentage: z.number().int().optional(),
   delegationStrategy: z.enum(DELEGATION_STRATEGY_NAMES).optional(),
-  /** PD-ORCH-021 clause 1: `rotaris.money_slider`, written from Settings › Delegation into the workspace file. */
+  /** PD-ORCH-021 clause 1: `rotaris.money_slider`, written from Settings › Runs into the workspace file. */
   moneySlider: z.enum(MONEY_STOPS).optional(),
   roles: z.record(z.string().max(NAME_MAX), RoleEditSchema).optional(),
   /** REQ-CONFIG-472 (Part AG): destination 1's four tool-row display fields. */

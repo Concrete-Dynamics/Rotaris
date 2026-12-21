@@ -14,7 +14,7 @@ import type { BridgeConnect, BridgeLinkHandle } from './bridge-protocol.js';
  * go to the protocol engine; when the link ends, every request still waiting is answered `unavailable`.
  */
 
-export const ACP_SWITCHED_OFF = 'ACP is not switched on in a running Rotaris: start Rotaris and switch on Settings › Tools › Agent Client Protocol (ACP)';
+export const ACP_SWITCHED_OFF = 'ACP is not switched on in a running Rotaris: start Rotaris and switch on Settings › MCP servers › Agent Client Protocol (ACP)';
 
 export interface BridgeLinkDeps {
   readonly dataDir: string;

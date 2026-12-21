@@ -48,6 +48,7 @@ Part 1 of 2 of [domain 15's skills, tool servers and inventories part](../09-set
   > and `mcp_tools` stay file-edited, no tool server and no hook is authored, and the empty states still name the file to edit.
   > This case is disjoint from `PD-CONFIG-001`'s (the MCP grant fields), `PD-CONFIG-013`'s (one tool server's address),
   > `PD-CONFIG-015`'s (the per-role permission fields) and `PD-WORKSPACE-002`'s (the per-file instruction switches) above.
+  > *Revision 2, 2026-12-21: the delegation tool can also be removed, by the persona's switch.*
   >
   > **Narrowed by [`PD-CONFIG-017`](../../../product/directives/pd-config-017.md#pd-config-017), 2026-12-12.** A persona's
   > `system_prompt`, `system_prompt_file` and `model_family_variants` (`REQ-CONFIG-100`) join the screen's scope from
@@ -61,6 +62,7 @@ Part 1 of 2 of [domain 15's skills, tool servers and inventories part](../09-set
   > every other exclusion here stands verbatim: no role, tool server or hook is created, renamed or removed, `custom_tools`,
   > `mcp_servers`, `mcp_tools` and `tool_restrictions` stay file-edited, and the empty states still name the file. Disjoint
   > from `PD-CONFIG-001`, `PD-CONFIG-013`, `PD-CONFIG-015`, `PD-CONFIG-016`, `PD-CONFIG-017` and `PD-WORKSPACE-002`.
+  > *Revision 2, 2026-12-21: `delegate` is switched on the Tools page like any other name.*
   >
   > **Extended by [`PD-CONFIG-018`](../../../product/directives/pd-config-018.md#pd-config-018), 2026-12-12:** `verifier:` joins what this screen declines to author; disjoint from the directives above.
 

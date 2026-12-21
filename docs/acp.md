@@ -8,7 +8,7 @@ running on the desktop. Decided by [`PD-MCP-006`](product/directives/pd-mcp-006.
 
 ## Switch it on
 
-Settings › Tools › **Agent Client Protocol (ACP)**. The switch is off in every build, and Rotaris remembers it until
+Settings › MCP servers › **Agent Client Protocol (ACP)**. The switch is off in every build, and Rotaris remembers it until
 you turn it off. While it is on, the card shows how many hosts are connected and how many of the four sessions are active.
 
 Rotaris must be running, with the project open in a window. `rotaris --acp` never starts a window of its own: with

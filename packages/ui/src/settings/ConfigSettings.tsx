@@ -1,9 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, EDITABLE_SLOTS, PERMISSION_PRESETS, RUN_START_MODE_NAMES, type ConfigSnapshot, type ConfinementVerdict, type ModelSlotName } from '@rotaris/contracts';
+import { STRATEGY_HINTS, STRATEGY_LABELS } from '../strategy-labels.js';
 import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, offeredForModel, reasoningChoice, reasoningModelKey, roleReasoningOptions, scopeCellOf, slotModelPick, type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
-import { DelegationMatrix } from './DelegationMatrix.js'; // PD-CONFIG-016
+import { DelegationRoster } from './DelegationRoster.js'; // PD-CONFIG-016
 import { DictationSettings } from './DictationSettings.js';
 import { Button as DesignButton, Card as DesignCard, Input as DesignInput, SearchableSelect as DesignSearchableSelect, Select as DesignSelect, StepSlider as DesignStepSlider, Table as DesignTable } from '../design-system/index.js';
 import { Confirm } from './Confirm.js';
@@ -435,7 +436,7 @@ export function ImprovementRows(props: ConfigSettingsProps) {
  * ADR-0022/0023, Part AR; REQ-SANDBOX-113). (Until 2026-10-13 this said the card was not built for want of a confinement
  * backend; both have existed since Part AR.)
  */
-export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: 'delegation' | 'permissions' }) {
+export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: 'delegation' | 'runs' | 'permissions' }) {
   const { snapshot, pending, onChange, onSetField, part } = props;
   const [confirm, setConfirm] = useState<'outside' | 'autonomous' | null>(null);
   const [advancedScope, setAdvancedScope] = useState<'workspace' | 'global'>('workspace');
@@ -459,9 +460,9 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       <div className="settings__action">
         <label htmlFor="strategy">Delegation strategy</label>
         <DesignSelect id="strategy" className="input select settings__select" aria-label="Delegation strategy" value={pending.delegationStrategy} onChange={(e) => onChange({ kind: 'delegationStrategy', value: e.currentTarget.value as PendingSettings['delegationStrategy'] })}>
-          {DELEGATION_STRATEGY_NAMES.map((s) => <option key={s} value={s}>{s}</option>)}
+          {DELEGATION_STRATEGY_NAMES.map((s) => <option key={s} value={s}>{`${STRATEGY_LABELS[s]}: ${STRATEGY_HINTS[s]}`}</option>)}
         </DesignSelect>
-        <Hint>orchestrator coordinates through specialists; swarm lets roles fan out; single does the work in one role with no delegation; lead does the work in one role and delegates when it chooses. While unset, the money slider chooses it.</Hint>
+        <Hint>How a run splits its work between agents. While no file states one, the money slider on the Runs page chooses it.</Hint>
       </div>
     </>);
   // PD-ORCH-021 clause 1: the money slider's default, first under Starting since it chooses the strategy below it (brief §10 Q11).
@@ -592,12 +593,14 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
         <div className="settings__action">
           <label htmlFor="threshold">Compression threshold</label>
           <ClampedNumberField id="threshold" range={COMPRESSION_THRESHOLD_RANGE} shown={clampForDisplay(pending.compressorThresholdPercentage, COMPRESSION_THRESHOLD_RANGE.min, COMPRESSION_THRESHOLD_RANGE.max)} onCommit={(value) => onChange({ kind: 'compressorThreshold', value })} /><span className="text-secondary">%</span>
+          <Hint about="Compression threshold">Older conversation is summarised once an agent has filled this much of its model’s context.</Hint>
         </div>
     </>);
   const iterationRow = (<>
         <div className="settings__action">
           <label htmlFor="iterations">Iteration cap</label>
           <ClampedNumberField id="iterations" range={ITERATION_CAP_RANGE} shown={clampForDisplay(rt.max_iterations, ITERATION_CAP_RANGE.min, ITERATION_CAP_RANGE.max)} onCommit={(value) => onChange({ kind: 'runtime', key: 'max_iterations', value })} /><span className="text-secondary">iterations</span>
+          <Hint about="Iteration cap">How many iterations a run may take before it stops.</Hint>
         </div>
     </>);
   const redactionRow = (<>
@@ -628,16 +631,23 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   if (part === 'delegation') return (
     <div className="settings__section">
       <SettingsTitle>Delegation</SettingsTitle>
-      {/* PD-CONFIG-016: the approved direction 1 draws the delegation graph above the page's limits; the limits below
-          are REQ-CONFIG-320/322/325 rows unchanged — depth, fan-out, the per-agent timeout, the iteration cap, the
-          compression threshold, the circuit breaker and the advanced runtime card. */}
-      <DelegationMatrix snapshot={snapshot} pending={pending} onChange={onChange} disabled={!props.serviceAvailable} />
+      {/* PD-CONFIG-016 revision 2: the strategy and its limits first, then who may delegate; what governs any run,
+          delegating or not, stands on Runs (PD-CONFIG-012 revision 3). */}
+      {strategyRow}{depthRow}{fanOutRow}{childTimeoutRow}
+      <DelegationRoster snapshot={snapshot} pending={pending} onChange={onChange} disabled={!props.serviceAvailable} />
+    </div>
+  );
+  if (part === 'runs') return (
+    <div className="settings__section">
+      <SettingsTitle>Runs</SettingsTitle>
       <h2 className="settings__heading">Starting</h2>
-      {moneyRow}{strategyRow}{runStartRow}
+      {moneyRow}{runStartRow}
       <h2 className="settings__heading">Limits</h2>
-      {depthRow}{fanOutRow}{childTimeoutRow}{iterationRow}{thresholdRow}
-      <h2 className="settings__heading">Stopping</h2>
-      {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}{keepGoingRow}
+      {iterationRow}{thresholdRow}
+      <h2 className="settings__heading">When an agent gets stuck</h2>
+      {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}
+      <h2 className="settings__heading">Finishing</h2>
+      {keepGoingRow}
       <h2 className="settings__heading">Advanced runtime</h2>
       {advancedCard}
     </div>

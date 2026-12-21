@@ -3,13 +3,13 @@ import type { McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
 /**
  * REQ-MCP-099 / PD-WORKSPACE-013 (R-152) — the code-intelligence setup's own action, and the two words it carries.
  *
- * The action is `mcp.setup` with `action: 'start'`. Settings › Tools has drawn its words inline since ADR-0035
+ * The action is `mcp.setup` with `action: 'start'`. Settings › MCP servers has drawn its words inline since ADR-0035
  * ("Set up code intelligence for this workspace", and "Set up again" once the status reads `finished`); the Settings ›
  * Initialization readiness raster presses that same command, so the words and the decision between them are stated once
  * here and both surfaces read them — two drawings of one press do not get to drift apart.
  *
  * **Why the label depends on the status.** "Set up again" claims a setup that has already run. Where the status records
- * no run, the same press is the first one, and the application's own words for that case are the ones Settings › Tools
+ * no run, the same press is the first one, and the application's own words for that case are the ones Settings › MCP servers
  * uses. A label may describe what the press will do; it may not report a run that never happened.
  *
  * **What that status is, and what it is not.** It is the run host's own: **one slot for the process**, assigned in
@@ -22,7 +22,7 @@ import type { McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
 
 /** REQ-MCP-099: the action's words once a setup has run — the restart. */
 export const MCP_SETUP_AGAIN_ACTION = 'Set up again';
-/** REQ-MCP-099: the same action's words before any setup has run — the first run, as Settings › Tools names it. */
+/** REQ-MCP-099: the same action's words before any setup has run — the first run, as Settings › MCP servers names it. */
 export const MCP_SETUP_FIRST_ACTION = 'Set up code intelligence for this workspace';
 
 /**
@@ -58,7 +58,7 @@ const STEP_ENDED: Readonly<Record<McpSetupStep['status'], boolean>> = {
 
 /**
  * REQ-MCP-099 / PD-WORKSPACE-013: how long a step that ran to its end took, as the ONE reading both surfaces state it
- * from — Settings › Tools' own card and the Settings › Initialization raster draw the same step of the same status, so
+ * from — Settings › MCP servers' own card and the Settings › Initialization raster draw the same step of the same status, so
  * they cannot disagree about whether it has a duration. `''` where the step never started, where it is still in flight,
  * or where the recorded time is zero (a zero says nothing a reader needs); nothing is estimated before a step runs, and
  * none is drawn while one runs, because the status records a step's time only with its outcome.

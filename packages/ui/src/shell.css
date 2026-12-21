@@ -4621,66 +4621,20 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .appearance__figure { text-align: right; font-variant-numeric: tabular-nums; color: var(--rt-text-secondary); }
 .appearance__figures { display: flex; flex-direction: column; padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); }
 .appearance__figure-name, .appearance__plane-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* ── PD-CONFIG-016: Settings › Delegation matrix (01-matrix-berechtigungsraster) ── */
-.del-workspace { display: grid; grid-template-columns: minmax(0, 1fr) var(--rt-inspector-width); gap: var(--rt-space-5); align-items: start; }
-.del-pane { min-width: 0; display: flex; flex-direction: column; gap: var(--rt-space-3); }
-.del-head { display: flex; align-items: baseline; gap: var(--rt-space-3); flex-wrap: wrap; }
-.del-counts { font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); white-space: nowrap; }
-.del-scroll { overflow: auto; border: var(--rt-hairline-width) solid var(--rt-border); border-radius: var(--rt-radius-md); background: var(--rt-surface); }
-.del-matrix { border-collapse: separate; border-spacing: 0; }
-.del-matrix th, .del-matrix td { padding: 0; font-weight: var(--rt-weight-body); }
-.del-corner { position: sticky; left: 0; z-index: 3; background: var(--rt-surface); text-align: left; vertical-align: bottom; white-space: nowrap; padding: var(--rt-space-2); font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-medium); letter-spacing: var(--rt-tracking-label); text-transform: uppercase; color: var(--rt-text-tertiary); }
-.del-col { position: sticky; top: 0; z-index: 2; background: var(--rt-surface); vertical-align: bottom; border-bottom: var(--rt-hairline-width) solid var(--rt-border); }
-.del-col-label { display: block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; overflow: hidden; max-height: var(--rt-space-24); padding: var(--rt-space-2) var(--rt-space-1); font-family: var(--rt-font-mono); font-size: var(--rt-text-2xs); color: var(--rt-text-secondary); }
-.del-col-label .ph { margin: 0 0 var(--rt-space-1); color: var(--rt-text-disabled); }
-.del-col.is-reserved .del-col-label { color: var(--rt-text-disabled); }
-.del-group td { padding: var(--rt-space-3) var(--rt-space-2) var(--rt-space-1); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-medium); letter-spacing: var(--rt-tracking-label); text-transform: uppercase; color: var(--rt-text-tertiary); }
-.del-group--first td { padding-top: var(--rt-space-2); }
-.del-row-head { position: sticky; left: 0; z-index: 1; background: var(--rt-surface); text-align: left; min-width: var(--rt-label-column); padding: var(--rt-space-1) var(--rt-space-2) var(--rt-space-1) 0; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
-.del-row-name { display: flex; align-items: center; gap: var(--rt-space-1); width: 100%; padding: 0 var(--rt-space-1); text-align: left; font-size: var(--rt-text-xs); color: var(--rt-text); }
-.del-row-name .ph { flex: none; color: var(--rt-accent-300); }
-.del-row.is-leaf .del-row-name .ph { color: var(--rt-text-disabled); }
-.del-row-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.del-row-count { margin-left: auto; flex: none; font-family: var(--rt-font-mono); font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); font-variant-numeric: tabular-nums; }
-.del-row-mark { flex: none; color: var(--rt-accent-200); }
-.del-row-tool { margin: 0 var(--rt-space-1) 0 var(--rt-space-2); }
-.del-row:hover .del-row-head, .del-row.is-selected .del-row-head { background: var(--rt-hover); }
-.del-cell-wrap { text-align: center; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); border-left: var(--rt-hairline-width) solid var(--rt-divider); }
-.del-cell { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: var(--rt-control-height-compact); background: transparent; border: 0; border-radius: 0; color: var(--rt-text-disabled); }
-.del-cell.is-allowed { color: var(--rt-accent-200); }
-.del-cell.is-open { color: var(--rt-text-tertiary); }
-.del-cell-wrap.is-selected { background: var(--rt-accent-tint-10); }
-.del-cell-wrap.is-narrowed .del-cell { box-shadow: inset 0 calc(-1 * var(--rt-hairline-width)) 0 0 var(--rt-accent-400); }
-.del-cell-wrap.is-locked { background: color-mix(in oklch, var(--rt-bg) 60%, transparent); }
-.del-cell-mark { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: var(--rt-control-height-compact); color: var(--rt-text-disabled); }
-.del-legend { display: flex; flex-wrap: wrap; gap: var(--rt-space-2) var(--rt-space-4); list-style: none; margin: 0; padding: 0; }
-.del-legend-item { display: inline-flex; align-items: center; gap: var(--rt-space-1); font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
-.del-legend-mark { display: inline-flex; align-items: center; justify-content: center; min-width: var(--rt-space-4); color: var(--rt-text-secondary); }
-.del-legend-mark--allowed, .del-legend-mark--promoted { color: var(--rt-accent-200); }
-.del-legend-mark--narrowed { color: var(--rt-accent-400); }
-.del-legend-mark--open, .del-legend-mark--gap { color: var(--rt-text-tertiary); }
-.del-legend-mark--locked, .del-legend-mark--leaf { color: var(--rt-text-disabled); }
-.del-inspector { min-width: 0; display: flex; flex-direction: column; gap: var(--rt-space-3); padding: var(--rt-space-3); border: var(--rt-hairline-width) solid var(--rt-border-panel); border-radius: var(--rt-radius-md); background: var(--rt-surface); }
-.del-inspector-head { display: flex; flex-direction: column; gap: var(--rt-space-1); }
-.del-inspector-title { margin: 0; font-size: var(--rt-text-sm); color: var(--rt-text); overflow-wrap: anywhere; }
-.del-inspector-sub, .del-empty { font-size: var(--rt-text-xs); }
-.del-lock-notice { display: flex; align-items: flex-start; gap: var(--rt-space-2); padding: var(--rt-space-2); border: var(--rt-hairline-width) solid var(--rt-border-panel); border-radius: var(--rt-radius-sm); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
-.del-section { display: flex; flex-direction: column; gap: var(--rt-space-1); padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); }
-.del-section-label { margin: 0; font-size: var(--rt-text-2xs); letter-spacing: var(--rt-tracking-label); text-transform: uppercase; color: var(--rt-text-tertiary); }
-.del-prop { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--rt-space-1) var(--rt-space-2); font-size: var(--rt-text-xs); }
-.del-prop-label { display: inline-flex; align-items: center; gap: var(--rt-space-1); color: var(--rt-text-secondary); }
-.del-prop-value, .del-note { font-size: var(--rt-text-2xs); }
-@media (max-width: 68em) { .del-workspace { grid-template-columns: minmax(0, 1fr); } }
-
-/* PD-CONFIG-016: the leaf row's own control, the inspector's edge control and the page's status strip. */
-.del-row-tool { flex: none; font-size: var(--rt-text-2xs); }
-.del-edge { justify-self: end; }
-.del-refusal { margin: 0; }
-.del-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2) var(--rt-space-4); margin-top: var(--rt-space-4); padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
-.del-status-item { display: inline-flex; align-items: center; gap: var(--rt-space-1); }
-.del-status-spacer { flex: 1 1 auto; }
-.del-status-dot { width: var(--rt-space-1); height: var(--rt-space-1); border-radius: 50%; background: var(--rt-text-disabled); }
-.del-status-dot.is-valid { background: var(--rt-accent-300); }
+/* ── PD-CONFIG-016 revision 2: Settings › Delegation, one ruled row per persona on the page's label column ── */
+.roster__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--rt-space-2); margin-top: var(--rt-space-6); font-size: var(--rt-text-xs); }
+.settings__body .settings__section .roster__head .settings__heading:not([data-mcp-websearch-setup] *) { margin: 0; padding: 0; border: 0; }
+[data-mcp-settings] > [data-mcp-servers] { padding-top: var(--rt-space-4); }
+.roster__head > .settings__hint { flex: 0 0 100%; max-width: calc(2 * var(--rt-prose-measure)); }
+.roster__rows, .roster__grid { list-style: none; margin: 0; padding: 0; }
+.roster__rows { margin-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); }
+.roster__row { border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+.roster__line { display: grid; grid-template-columns: var(--settings-label-column) auto minmax(0, 1fr) auto; align-items: center; gap: var(--rt-space-3); min-height: var(--rt-space-10); font-size: var(--rt-text-xs); }
+.roster__name, .roster__summary { min-width: 0; overflow-wrap: anywhere; }
+.roster__unsaved { color: var(--rt-accent-200); }
+.roster__targets { display: flex; flex-direction: column; align-items: flex-start; gap: var(--rt-space-3); padding: var(--rt-space-2) 0 var(--rt-space-4) calc(var(--settings-label-column) + var(--rt-space-3)); }
+.roster__grid { display: grid; width: 100%; grid-template-columns: repeat(auto-fill, minmax(calc(var(--rt-field-min) + var(--rt-space-10)), 1fr)); align-items: start; gap: var(--rt-space-2) var(--rt-space-4); }
+#strategy { max-width: calc(2 * var(--rt-field-min)); }
 
 /* Settings › Initialization: the readiness raster drawn below REQ-WORKSPACE-114's card (PD-WORKSPACE-013, R-152).
    A rule table on the ground — no card, no box — with one ruled group per source of facts, the state word in the
@@ -4847,41 +4801,25 @@ table, .mono { font-variant-numeric: tabular-nums; }
   .review__checks th:nth-child(3),
   .review__checks td:nth-child(3) { display: none; }
 }
-/* ── Settings › Tools: the board — the chosen persona's tool list over the shelf it is drawn from (04-entwurf; PD-CONFIG-019) ──
-   Two columns at the page's own width, the shelf of declared names on the left and the persona's list on the right, each
-   card carrying the RUN's policy as a readout. A value this page only reads is drawn as a value and never as a control;
-   ink, type, space, rules and radii come from the theme's tokens, and no colour and no metric is written here. */
-.tools-board__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--rt-space-6); align-items: start; margin-top: var(--rt-space-3); }
-@media (width < 60rem) { .tools-board__grid { grid-template-columns: minmax(0, 1fr); } }
-.tools-board__entries { list-style: none; margin: var(--rt-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--rt-space-1); }
-.tools-board__entry {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
-  gap: calc(var(--rt-space-1) / 2) var(--rt-space-2);
-  padding: var(--rt-space-1) var(--rt-space-2);
-  background: var(--rt-surface); border: var(--rt-hairline-width) solid var(--rt-border); border-radius: var(--rt-radius-sm);
-  min-width: 0;
-}
-.tools-board__entry--listed { background: var(--rt-bg); }
-.tools-board__entry--no-executor { background: var(--rt-bg); }
-.tools-board__entry--addable { cursor: grab; }
-.tools-board__grip { grid-row: 1 / span 2; width: calc(1.5 * var(--rt-space-1)); height: calc(4.5 * var(--rt-space-1)); border-left: var(--rt-hairline-width) solid var(--rt-divider); border-right: var(--rt-hairline-width) solid var(--rt-divider); }
-.tools-board__line { min-width: 0; overflow-wrap: anywhere; }
-.tools-board__name { overflow-wrap: anywhere; }
-.tools-board__state { font-size: var(--rt-text-2xs); color: var(--rt-text-secondary); white-space: nowrap; }
-.tools-board__runtime { grid-column: 2 / -1; font-size: var(--rt-text-2xs); overflow-wrap: anywhere; }
-.tools-board__list { min-width: 0; }
-.tools-board__card {
-  display: flex; flex-direction: column; gap: var(--rt-space-1);
-  margin-top: var(--rt-space-2); padding: var(--rt-space-2) var(--rt-space-3);
-  background: var(--rt-surface); border: var(--rt-hairline-width) solid var(--rt-border-strong); border-radius: var(--rt-radius-md);
-  min-width: 0;
-}
-.tools-board__entry-head { display: flex; align-items: center; gap: var(--rt-space-2); min-width: 0; }
-.tools-board__entry-head .tools-board__name { flex: 1 1 auto; font-weight: var(--rt-weight-medium); }
-.tools-board__facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 var(--rt-space-3); margin: 0; font-size: var(--rt-text-2xs); color: var(--rt-text-secondary); }
-.tools-board__facts dt { color: var(--rt-text-tertiary); }
-.tools-board__facts dd { margin: 0; overflow-wrap: anywhere; }
-.tools-board__unsaved { list-style: none; margin: var(--rt-space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--rt-space-1); }
+/* ── PD-CONFIG-019 revision 2: Settings › Tools, one checklist in groups; two columns while the pane has the room ── */
+.tools-list__groups { columns: 2; column-gap: var(--rt-space-8); }
+/* The space above a group is padding: a margin is dropped at the head of a column, and the two columns would start apart. */
+.tools-list__group { break-inside: avoid; padding-top: var(--rt-space-5); }
+.settings__body .settings__section .tools-list__group > .settings__heading:not([data-mcp-websearch-setup] *) { margin-top: 0; border-bottom: 0; }
+.tools-list__rows, .tools-list__unsaved { list-style: none; margin: 0; padding: 0; }
+/* One line a tool: its name, then what it does. */
+.tools-list__row .check { display: flex; min-height: var(--rt-space-8); }
+.tools-list__row .check__label { flex: 1; display: grid; grid-template-columns: calc(var(--rt-label-column) + var(--rt-space-6)) minmax(0, 1fr); align-items: baseline; gap: var(--rt-space-3); font-size: var(--rt-text-xs); }
+.tools-list__row { border-top: var(--rt-hairline-width) solid var(--rt-divider); }
+.tools-list__row[data-changed] { background: var(--rt-accent-tint-10); }
+.tools-list__runtime { display: block; font-size: var(--rt-text-2xs); }
+.tools-list__unsaved { margin-top: var(--rt-space-3); font-size: var(--rt-text-xs); }
+.tools-list__unsaved li { display: flex; align-items: center; gap: var(--rt-space-3); }
+.tools-list__policy { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--rt-space-4); margin: var(--rt-space-3) 0; font-size: var(--rt-text-xs); }
+.tools-list__policy dt { color: var(--rt-text-tertiary); }
+.tools-list__policy dd { margin: var(--rt-space-1) 0 0; overflow-wrap: anywhere; }
+.tools-list__policy dd > .settings__hint { display: block; }
+@media (width < 72rem) { .tools-list__groups { columns: 1; } .tools-list__policy { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* PD-CHAT-020 — Workspace side chat, above the inspector and inside the window chrome. */
 .btw, .btw-restore {

@@ -174,7 +174,7 @@ export interface ProjectInitSettingsProps {
   readonly onRefresh: () => Promise<void>;
   /** REQ-WORKSPACE-102: "Check again" resolves once more; it does not consume the automatic resolution. */
   readonly onCheckAgain: () => Promise<void>;
-  /** PD-WORKSPACE-013: the code-intelligence setup's own status, as Settings › Tools reads it (REQ-MCP-099). */
+  /** PD-WORKSPACE-013: the code-intelligence setup's own status, as Settings › MCP servers reads it (REQ-MCP-099). */
   readonly setup: McpSetupStatus | null;
   /** PD-WORKSPACE-013: `mcp.setup` with `action: 'start'` — the raster's one row action, labelled by the status. */
   readonly onSetUpAgain: () => Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;

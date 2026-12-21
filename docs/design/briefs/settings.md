@@ -10,6 +10,10 @@ The brief covers what R-097 changes: how a category arranges its rows. The categ
 
 [Find, navigation and the save bar](settings/04-find-and-save.md) — priorities and reproduction.
 
+## Redesign 2026-12-21
+
+[Tools, Delegation and the pages split from them](settings/06-tools-and-delegation-2026-12-21.md) — measurements and decisions.
+
 ## 1. Authority
 
 - `REQ-CONFIG-268`, `REQ-CONFIG-269`: the thirteen categories, their order and identifiers. Fixed.

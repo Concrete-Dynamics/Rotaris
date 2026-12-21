@@ -1,8 +1,8 @@
 /**
  * The planner's guard over the two workspace manifests (`manifest-guard.mjs`): a diff of the root `package.json` that
  * touches the development scripts alone, or of `pnpm-workspace.yaml` that sets the reviewed better-sqlite3 install
- * policy alone, is cleared for the tooling suite; anything else — a pin, a dependency, another script, an install policy
- * nobody reviewed, an unreadable side, an added or deleted manifest — stays the review it always was.
+ * policy alone, or the exact ESLint pin group, is cleared for the tooling suite; any other pin, dependency, script or policy
+ * nobody reviewed, an unreadable side or an added or deleted manifest stays review.
  */
 import { describe, expect, it } from 'vitest';
 import { GUARDED, REVIEWED_INSTALL_POLICY, REVIEWED_PATCHES, reviewManifest } from './manifest-guard.mjs';
@@ -42,8 +42,23 @@ const workspace = (allowBuilds: Record<string, boolean>, extra = ''): string => 
 const BASE_BUILDS = { 'better-sqlite3': true, 'node-pty': true, electron: true };
 
 describe('manifest guard — the root package.json', () => {
-  it('guards the root manifests alone', () => {
-    expect([...GUARDED]).toEqual(['package.json', 'pnpm-workspace.yaml']);
+  it('guards the root manifests and the ESLint resolver', () => {
+    expect([...GUARDED]).toEqual(['package.json', 'pnpm-workspace.yaml', 'eslint.config.js']);
+  });
+
+  it('clears only the four reviewed ESLint pin transitions together, with no other field changed', () => {
+    const before = { eslint: '^10.15.0', 'eslint-import-resolver-typescript': '^4.4.5', 'eslint-plugin-import-x': '^4.18.1', 'typescript-eslint': '^8.74.0', vitest: '^5.1.2' };
+    const after = { eslint: '^10.16.0', 'eslint-import-resolver-typescript': '^4.4.6', 'eslint-plugin-import-x': '^4.19.0', 'typescript-eslint': '^8.75.0', vitest: '^5.1.2' };
+    const manifest = (devDependencies: unknown) => pkg(BASE_SCRIPTS, { devDependencies });
+    const read = (to: unknown, from: unknown = before) => reviewManifest('package.json', manifest(from), manifest(to));
+    expect(read(after)).toMatchObject({ reviewed: true });
+    expect(read(before, after)).toMatchObject({ reviewed: false });
+    expect(read(after, { ...before, eslint: '^10.14.0' })).toMatchObject({ reviewed: false });
+    for (const to of [
+      { ...after, eslint: before.eslint }, { ...after, eslint: '^10.17.0' }, { ...after, vitest: '^6.0.0' },
+      { ...after, extra: '1' }, { ...after, eslint: undefined }, null, [],
+    ]) expect(read(to)).toMatchObject({ reviewed: false });
+    expect(reviewManifest('package.json', manifest(before), pkg(SPLIT_SCRIPTS, { devDependencies: after }))).toMatchObject({ reviewed: false });
   });
 
   it('clears the development scripts alone: lint split into groups, check:fast and spec added', () => {

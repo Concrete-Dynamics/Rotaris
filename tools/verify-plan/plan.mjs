@@ -633,6 +633,8 @@ export function collectGitPaths(root, requested = 'main', opts = {}) {
 /**
  * Both sides of a guarded manifest's diff: the text at `base` (null where the base holds no such file, or git cannot
  * show it) and the text in the working tree, which is what the plan covers (null where the change deletes it).
+ * For ESLint use the full blob ids instead: require a plain modification between non-executable regular files.
+ * An unstaged file has a null destination id in the raw diff, so hash the actual working file in either case.
  * @param {string} root
  * @param {string} base the merge-base the paths were collected against
  * @param {GitRun} [git]
@@ -641,6 +643,12 @@ export function collectGitPaths(root, requested = 'main', opts = {}) {
 export function manifestReader(root, base, git = defaultGit(root)) {
   return (path) => {
     if (!GUARDED.includes(path)) return null;
+    if (path === 'eslint.config.js') {
+      const raw = git(['diff', '--raw', '--no-abbrev', '--no-renames', base, '--', path]);
+      const match = /^:100644 100644 ([0-9a-f]{40}) [0-9a-f]{40} M\teslint\.config\.js$/.exec(raw);
+      if (!match?.[1]) return null;
+      return { before: match[1], after: git(['hash-object', '--', path]).trim() };
+    }
     /** @type {string | null} */
     let before = null;
     try {

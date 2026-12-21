@@ -1,8 +1,9 @@
 // @ts-check
-// The planner's guard over the two workspace manifests. A change to the root `package.json` or to
-// `pnpm-workspace.yaml` is review by default (`map.mjs`: "workspace scripts or pins"), because either can change
-// what every proof builds and runs. Two shapes of change have been reviewed once and are cleared here, read from both
-// sides of the diff and never from the path's name alone:
+// The planner's guard over the two workspace manifests and the ESLint resolver. For #206 the only additional
+// changes cleared are the four ESLint pins together, alone, and the exact resolver change (Git blob pairs below).
+// Neither clears any other field or an edit to the allowed-edge matrix.
+// Root manifests are review by default (`map.mjs`: "workspace scripts or pins"), because either can change
+// what every proof builds and runs. The other reviewed changes, also read from both sides of the diff:
 //
 //   package.json         only the development scripts change — `lint` and its `lint:<group>` parts, `check:fast` and
 //                        `spec` — and each such script is `node` over a file under `tools/` or eslint, alone or in an
@@ -18,11 +19,26 @@
 //
 // A cleared change takes the tooling suite (the whole git-proof, `PLAN_GROUPS.tooling`), and a cleared patch
 // linux-acceptance-proof beside it (`proofs`); a manifest added, deleted or unreadable on either side is never cleared.
-// Pure over the two texts.
+// Pure over the two texts or Git blob ids.
 import { parse } from 'yaml';
 
-/** The manifests this guard reads: the root's own, never a package's. */
-export const GUARDED = Object.freeze(['package.json', 'pnpm-workspace.yaml']);
+/** The root's own files, never a package's. */
+export const GUARDED = Object.freeze(['package.json', 'pnpm-workspace.yaml', 'eslint.config.js']);
+
+// Only the resolver project and its explanation change, on the original PR base and on main with the ACP element.
+// Both regular-file modes are checked by manifestReader. Compare the whole file, not just a matching line.
+const RESOLVER_CHANGES = new Map([
+  ['fc294fcee231e49b06fb87f3f7f145c64f009728', 'a316c8717cedb9f4f0f47af91041dbe4865e4943'],
+  ['2c379ff35747380105588c6189174278c9ccc127', '71693718a373ac6030e980336f1189bb91bb5d9c'],
+]);
+
+/** @type {readonly [string, string, string][]} */
+const ESLINT_PINS = [
+  ['eslint', '^10.15.0', '^10.16.0'],
+  ['eslint-import-resolver-typescript', '^4.4.5', '^4.4.6'],
+  ['eslint-plugin-import-x', '^4.18.1', '^4.19.0'],
+  ['typescript-eslint', '^8.74.0', '^8.75.0'],
+];
 
 /** The install policy the owner's review cleared: better-sqlite3's install script does not run on install. */
 export const REVIEWED_INSTALL_POLICY = Object.freeze({ 'better-sqlite3': false });
@@ -79,6 +95,13 @@ function packageJson(before, after) {
   }
   const [a, b] = sides;
   if (!isMap(a) || !isMap(b)) return { reviewed: false, reason: 'package.json holds no object on one side of the diff' };
+  const from = a['devDependencies'];
+  const to = b['devDependencies'];
+  if (isMap(from) && isMap(to) && changedKeys(from, to).length === ESLINT_PINS.length
+    && ESLINT_PINS.every(([name, oldPin, newPin]) => from[name] === oldPin && to[name] === newPin)
+    && otherChanges(a, b, ['devDependencies']).length === 0) {
+    return { reviewed: true, note: 'package.json: only the four reviewed ESLint pins (#206) — the gate runs lint and the whole git-proof is the tooling smoke' };
+  }
   const others = otherChanges(a, b, ['scripts']);
   if (others.length > 0) return { reviewed: false, reason: `package.json changes beyond its development scripts: ${others.join(', ')}` };
   const sa = a['scripts'] ?? {};
@@ -139,12 +162,17 @@ function workspaceYaml(before, after) {
 /**
  * Whether a guarded manifest's change is one already reviewed: both sides read, nothing beyond the reviewed shape.
  * @param {string} path the repository path, as the planner normalised it
- * @param {string | null} before the text at the base, or null where the base has no such file
- * @param {string | null} after the text planned, or null where the change deletes it
+ * @param {string | null} before the base text (ESLint: Git blob id), or null where the base has no such file
+ * @param {string | null} after the planned text (ESLint: Git blob id), or null where the change deletes it
  * @returns {ManifestReading}
  */
 export function reviewManifest(path, before, after) {
   if (!GUARDED.includes(path)) return { reviewed: false, reason: `${path} is no manifest this guard reads` };
   if (before === null || after === null) return { reviewed: false, reason: `${path} is ${before === null ? 'added' : 'deleted'} by the diff` };
+  if (path === 'eslint.config.js') {
+    return RESOLVER_CHANGES.get(before) === after
+      ? { reviewed: true, note: 'eslint.config.js: resolve through tsconfig.base.json alone (#206); the allowed-edge matrix is unchanged' }
+      : { reviewed: false, reason: 'not the exact reviewed ESLint resolver change' };
+  }
   return path === 'package.json' ? packageJson(before, after) : workspaceYaml(before, after);
 }

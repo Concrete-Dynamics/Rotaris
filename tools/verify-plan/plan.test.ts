@@ -298,6 +298,27 @@ describe('verification planner — the workspace manifests pass the guard or sta
     expect(other.review).toMatch(/workspace scripts or pins.*dependency patch nobody reviewed/);
   });
 
+  it('clears only the exact ESLint resolver change, retaining the tooling suite and component view', () => {
+    const path = 'eslint.config.js';
+    const before = 'fc294fcee231e49b06fb87f3f7f145c64f009728';
+    const after = 'a316c8717cedb9f4f0f47af91041dbe4865e4943';
+    const plan = (from: string, to: string, modes = '100644 100644') => planFor([path], {
+      manifests: manifestReader(root, 'base', (args) => {
+        if (args[0] === 'diff') return `:${modes} ${from} ${'0'.repeat(40)} M\t${path}`;
+        if (args[0] === 'hash-object') return to;
+        throw new Error(args.join(' '));
+      }),
+    });
+    expect(plan(before, after)).toMatchObject({ proofs: ['git-proof'], review: [], views: ['docs/architecture/views/01-component-view.md'] });
+    const acpBase = '2c379ff35747380105588c6189174278c9ccc127';
+    const acpAfter = '71693718a373ac6030e980336f1189bb91bb5d9c';
+    expect(plan(acpBase, acpAfter)).toMatchObject({ proofs: ['git-proof'], review: [] });
+    for (const rejected of [planFor([path]), plan(before, acpAfter), plan(acpBase, after), plan(after, before),
+      plan(before, 'f'.repeat(40)), plan(before, after, '100644 100755'), plan(before, after, '120000 100644')]) {
+      expect(rejected.review).toMatchObject([{ path }]);
+    }
+  });
+
   it('planFor reads each guarded path through the manifests it is handed, and no other path', () => {
     const asked: string[] = [];
     const plan = planFor(['package.json', 'docs/README.md'], {

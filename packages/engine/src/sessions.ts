@@ -1,5 +1,5 @@
 import { asSessionId, type Clocks, countNoun, err, type MachineId, millis, type Millis, ok, type Result, type SessionId, toIsoUtc } from '@rotaris/kernel';
-import { normaliseGoal, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
+import { normaliseGoal, presentationStatus, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
 import { existsSync, rmSync } from 'node:fs';
 import { pathKey } from '@rotaris/platform';
 import { type ChildRow, RELEASE_PAGE_SIZE, type CheckpointRow, type SessionRow, type StoreDal, type TimelineRow } from '@rotaris/store';
@@ -1433,6 +1433,10 @@ function parsePending(json: string): SessionRecord['pendingApprovals'] {
   }
 }
 
+function awaitingInput(row: SessionRow): boolean {
+  return parsePending(row.pending_approvals).length > 0 || pendingQuestionCount(row.pending_questions) > 0;
+}
+
 export class Sessions {
   private readonly live = new Map<SessionId, Live>();
   /** OQ-60 as ruled: the `summary.md` rebuilds repairs queued, awaited at shutdown (`closeAll`) and by `summariesSettled`. */
@@ -1530,7 +1534,7 @@ export class Sessions {
         // REQ-SESSION-031: awaiting input while an approval OR a question is pending. The questions are the run host's mirror
         // (v35), since a prompt lives in the live run; until it, a run waiting on a question was listed without the tag
         // (docs/archive/defects/the-session-browser-shows-no-awaiting-input-for-a-run-waiting-on-a-question.md).
-        awaitingInput: parsePending(row.pending_approvals).length > 0 || pendingQuestionCount(row.pending_questions) > 0,
+        awaitingInput: awaitingInput(row),
         stale: isActiveStatus(row.execution_status) && !live,
         tokens: row.tokens_input + row.tokens_output,
         durationLabel: durationLabel(row.run_started_at, isActiveStatus(row.execution_status) && live ? new Date(now).toISOString() : row.updated_at),
@@ -2167,7 +2171,16 @@ export class Sessions {
    * has (REQ-MONITOR-092), which no synchronous answer can express; every other operation is `control` below, answered
    * at once. One entry rather than an async `control` so the forty-odd synchronous callers keep their shape.
    */
-  async controlAsync(req: ControlRequest): Promise<ControlResult> {
+  async controlAsync(req: ControlRequest, opts: { readonly inbound?: boolean } = {}): Promise<ControlResult> {
+    // PD-MCP-007: recheck every live port (including children) synchronously with dispatch, before
+    // presence, steering or a pause can change anything. Desktop pause may still withdraw pending input.
+    if (opts.inbound) {
+      if (req.op !== 'pause' && !(req.op === 'submitSteeringPrompt' && req.args['agentId'] === 'run')) return { ok: false };
+      const s = this.live.get(asSessionId(req.sessionId));
+      const run = s?.run;
+      if (!run || presentationStatus(s.writer.currentStatus) !== 'running' || run.stop.requested || run.isPausedByUser ||
+          run.pendingQuestions().length > 0 || run.pendingApprovals().length > 0) return { ok: false };
+    }
     // PD-TOOLS-005: the one control that does not pass through `control` is still the user's input to the run.
     if (req.op === 'forceCompression') { this.live.get(asSessionId(req.sessionId))?.presence.returned(); return this.forceCompression(req); }
     return this.control(req);
@@ -2695,7 +2708,7 @@ export class Sessions {
    * crash, and nothing can be recorded of it: every continue is refused `store-failed` until the reopen rebuilds the
    * writer, as the continue by message (`prompt`) and the plan decision are (OQ-103).
    */
-  continueSession(sessionId: SessionId, action: 'continue' | 'double' | 'cancel', opts: { readonly withoutPaused?: boolean } = {}): Result<{ readonly resumed: boolean; readonly messageLimit: number | null }, { readonly code: string; readonly reason: string }> {
+  continueSession(sessionId: SessionId, action: 'continue' | 'double' | 'cancel', opts: { readonly withoutPaused?: boolean; readonly inbound?: boolean } = {}): Result<{ readonly resumed: boolean; readonly messageLimit: number | null }, { readonly code: string; readonly reason: string }> {
     // ADR-0005: a lock the continue took is given back when it launches no run; a launched run's teardown releases it.
     const hold: HoldSlot = {};
     const r = this.continueSessionHeld(sessionId, action, opts, hold);
@@ -2703,7 +2716,7 @@ export class Sessions {
     return r;
   }
 
-  private continueSessionHeld(sessionId: SessionId, action: 'continue' | 'double' | 'cancel', opts: { readonly withoutPaused?: boolean }, hold: HoldSlot): Result<{ readonly resumed: boolean; readonly messageLimit: number | null }, { readonly code: string; readonly reason: string }> {
+  private continueSessionHeld(sessionId: SessionId, action: 'continue' | 'double' | 'cancel', opts: { readonly withoutPaused?: boolean; readonly inbound?: boolean }, hold: HoldSlot): Result<{ readonly resumed: boolean; readonly messageLimit: number | null }, { readonly code: string; readonly reason: string }> {
     const s = this.live.get(sessionId);
     if (!s) return err({ code: 'not-live', reason: `${sessionId} is not a live session` });
     const storeFailure = storeFailureOf(s.dal, s.writer);
@@ -2711,12 +2724,20 @@ export class Sessions {
     if (s.run && !s.run.isEnded) return err({ code: 'run-active', reason: 'A run is already active.' });
     const stored = s.dal.getSession(sessionId);
     if (!stored) return err({ code: 'no-session', reason: `No session exists under id ${sessionId}.` });
+    // PD-MCP-007: the lease refresh may have outlasted the pause main observed. No crash recovery,
+    // declining unfinished work or doubling an ordinary pause through this surface.
+    const atLimit = stored.execution_status === 'paused_message_limit';
+    if (opts.inbound) {
+      const resumable = atLimit || (stored.execution_status === 'paused' && action === 'continue');
+      if (!resumable || action === 'cancel' || opts.withoutPaused || awaitingInput(stored)) {
+        return err({ code: 'not-paused', reason: 'The current pause does not permit this inbound action.' });
+      }
+    }
     const gone = missingWorktree(stored);
     if (gone) return err(gone);
     // REQ-GIT-120 (PD-GIT-001): the cancel resolves the rest without a run, so only the actions that run are refused.
     const busy = action === 'cancel' ? null : this.baseTreeBusy(stored);
     if (busy) return err(busy);
-    const atLimit = stored.execution_status === 'paused_message_limit';
     const busyLeft = isActiveStatus(stored.execution_status);
     if (busyLeft && this.liveness(s.dal, sessionId) !== 'not-live') return err({ code: 'run-active', reason: `Session ${sessionId} is still marked ${stored.execution_status}, and the process that ran it may still be running it.` });
     const crashLeft = busyLeft || stored.execution_status === 'interrupted';

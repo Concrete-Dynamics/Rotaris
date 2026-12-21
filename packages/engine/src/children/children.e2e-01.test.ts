@@ -1836,6 +1836,55 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
     });
   });
 
+  it.each([
+    ['orchestrator', 'question'], ['orchestrator', 'approval'],
+    ['work', 'question'], ['work', 'approval'], ['work', 'none'],
+  ] as const)('PD-MCP-007: only a desktop pause may withdraw input (agent: %s, pending: %s)', async (agent, kind) => {
+    let entered!: () => void;
+    const ready = new Promise<void>((resolve) => { entered = resolve; });
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    let waiting = false;
+    const withdrawn: string[] = [];
+    const { sessions, contexts } = sessionsWith((persona, turn) => {
+      if (persona === 'orchestrator' && turn === 1) return toolCalls([{ callId: 'd1', name: 'delegate', args: { persona: 'coding-agent', task_name: 'work', task: 'TASK: work', run_in_background: false } }]);
+      if (persona === 'child') { entered(); return { parts: [{ hold }, ...answer('Done.').parts] }; }
+      return answer('Done.');
+    }, {
+      input: (ctx) => ctx.agentName !== agent ? {} : {
+        pendingQuestions: () => waiting && kind === 'question' ? [{ request_id: 'q', session_id: ctx.sessionId, conversation_id: agent, agent_id: agent, persona: agent, steps: [] }] : [],
+        pendingApprovals: () => waiting && kind === 'approval' ? [{ request_id: 'a', session_id: ctx.sessionId, agent_id: agent, persona: agent, tool_name: 'write_file', command: '', argument_summary: '', rule_id: 'r', reason: 'asks', sequence: 1 }] : [],
+        withdrawPending: (cause) => { withdrawn.push(cause); waiting = false; return 1; },
+      },
+    });
+    const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+    const done = sessions.running(sid)!;
+    try {
+      await ready;
+      // The listing was clear; only the live port knows that a person is needed now.
+      waiting = kind !== 'none';
+      const root = contexts.get('orchestrator')!;
+      expect(kind === 'question' ? root.pendingQuestionsOfSession?.() : root.pendingApprovalsOfSession?.()).toHaveLength(waiting ? 1 : 0);
+      const steer = { op: 'submitSteeringPrompt', sessionId: sid, args: { agentId: 'run', text: 'redirect' } } as const;
+      const pause = { op: 'pause', sessionId: sid, args: {} } as const;
+      const results = [await sessions.controlAsync(steer, { inbound: true }), await sessions.controlAsync(pause, { inbound: true })];
+      if (kind === 'none') {
+        expect(results).toEqual([{ ok: true, value: expect.any(String) }, { ok: true }]);
+        return;
+      }
+      expect(results).toEqual([{ ok: false }, { ok: false }]);
+      expect(withdrawn).toEqual([]);
+      expect(dal.getSession(sid)!.execution_status).toBe('running');
+      expect(await sessions.controlAsync(pause)).toEqual({ ok: true });
+      expect(withdrawn).toEqual(['pause']);
+      expect(await sessions.controlAsync(steer, { inbound: true })).toEqual({ ok: false });
+      expect(dal.timelineOf(sid).some((row) => row.name === 'steering_submitted')).toBe(false);
+    } finally {
+      release();
+      await done;
+    }
+  });
+
   /*
    * PD-ORCH-005 clause 9 / REQ-SESSION-031 (docs/archive/defects/pending-approvals-holds-one-agents-list-when-two-agents-wait-on-approvals.md):
    * each agent's port holds its own approvals and the session has one `pending_approvals` column, so what every port is

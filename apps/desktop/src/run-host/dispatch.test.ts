@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RunHostRequest } from '@rotaris/contracts';
+import { RunHostRequestSchema, type RunHostRequest } from '@rotaris/contracts';
 import { DISCOVERY_READS_IN_FLIGHT, SKILLS_DEFAULTS, type AsyncDiscoveryPorts, type DiscoveryPorts, type LoadedConfiguration } from '@rotaris/config';
 import { FakeClock, utf8ByteLength } from '@rotaris/kernel';
 import { forgetSpelling, migrateStore, openStore } from '@rotaris/store';
@@ -32,6 +32,23 @@ let launchedSetup: unknown = null;
  * The retrospective's analysis and capture are replaced by stand-ins that report what the dispatch handed them: the analysis
  * resolves the credential it was given, as a model request would, and the capture names the collector it was handed.
  */
+it('PD-MCP-007: the inbound restriction survives parsing and reaches the engine, after the lease for a resume', async () => {
+  const calls: unknown[] = [];
+  const host = {
+    settleConfinement: async () => null,
+    continuationLeaseForSession: async () => { calls.push('lease'); return null; },
+    log: () => undefined,
+    sessions: {
+      controlAsync: async (...args: unknown[]) => { calls.push(args); return { ok: false }; },
+      continueSession: (...args: unknown[]) => { calls.push(args); return { ok: false, error: { code: 'not-paused', reason: 'changed' } }; },
+    },
+  } as unknown as RunHost;
+  const request = { sessionId: 'S1', op: 'pause', args: {} };
+  await dispatch(RunHostRequestSchema.parse({ kind: 'session.control', inbound: true, request }), host);
+  await dispatch(RunHostRequestSchema.parse({ kind: 'session.continue', inbound: true, sessionId: 'S1', action: 'double' }), host);
+  expect(calls).toEqual([[request, { inbound: true }], 'lease', ['S1', 'double', { inbound: true, withoutPaused: false }]]);
+});
+
 /** The adoption interpreter's answer, model output a case reads back through the application log (PD-STARTUP-011). */
 const adoption = vi.hoisted(() => ({ answer: 'The repository keeps its requirements in docs/spec/secret-plan.md, numbered REQ-X.' }));
 vi.mock('@rotaris/engine', async (importOriginal) => ({

@@ -20,6 +20,8 @@ interface Host {
   prompt: (req: { sessionId?: string }) => Promise<unknown>;
   resume: () => Promise<unknown>;
   control: () => Promise<unknown>;
+  continuation?: (sessionId?: string) => Promise<unknown>;
+  row?: { executionStatus: string; awaitingInput: boolean; stale: boolean };
   /** The late-reply sink of the last `session.prompt`. */
   latePrompt: ((reply: unknown) => void) | null;
   cleared: string[];
@@ -42,6 +44,7 @@ function coordinator(h: Host): { readonly ask: (a: InboundRunAsk) => Promise<Inb
         if (req.kind === 'session.start') return { kind: 'session.started', sessionId: req.sessionId };
         if (req.kind === 'session.prompt') { h.latePrompt = late ?? null; return h.prompt(req); }
         if (req.kind === 'session.resume') return h.resume();
+        if (req.kind === 'session.continue') return h.continuation?.(req.sessionId);
         if (req.kind === 'session.control') return h.control();
         throw new Error(`unexpected request ${req.kind}`);
       },
@@ -54,7 +57,7 @@ function coordinator(h: Host): { readonly ask: (a: InboundRunAsk) => Promise<Inb
   } as unknown as SessionStartDeps;
   const c = createInboundCoordinator({
     start, runs: h.runs, openWorkspaceNow: () => h.open,
-    readStatus: async () => ({ kind: 'absent' as const }),
+    readStatus: async () => h.row ? { kind: 'row', ...h.row } : { kind: 'absent' },
     mintHandle: () => `inr_${(n += 1).toString(16).padStart(32, '0')}`,
   });
   return { ask: c.ask, observe: c.observeSnapshot };
@@ -338,5 +341,109 @@ describe('PD-MCP-005 clause 2: stopping the caller’s own run', () => {
     h.control = async () => { throw new Error('no reply'); };
     expect(await c.ask({ kind: 'inbound.stopRun', run: started.run })).toMatchObject({ kind: 'refused', code: 'run-host.unreachable' });
     expect(h.runs.holder).toBe(started.run);
+  });
+});
+
+describe('PD-MCP-007: active handle controls', () => {
+  async function running() {
+    const row = { executionStatus: 'running', awaitingInput: false, stale: false };
+    const h = host({ row, continuation: async (sessionId) => ({ kind: 'session.continued', sessionId, resumed: true, messageLimit: 10 }) });
+    const c = coordinator(h);
+    const started = await c.ask({ kind: 'inbound.startRun', prompt: 'first' });
+    if (started.kind !== 'inbound.runStarted') throw new Error('not started');
+    await settle();
+    const { run, sessionId } = started;
+    const status = () => c.ask({ kind: 'inbound.runStatus', run });
+    const control = (action: 'pause' | 'steer' | 'continue' | 'double') => c.ask({ kind: 'inbound.controlRun', run, action, ...(action === 'steer' ? { text: 'focus' } : {}) });
+    h.sent.length = 0;
+    return { h, c, row, run, sessionId, status, control };
+  }
+
+  it('does not replace a waiting snapshot received during the listing with the older clear row', async () => {
+    const { h, c, run, sessionId, control } = await running();
+    const pending = control('pause');
+    c.observe(sessionId, { executionStatus: 'running', awaitingInput: true, stopReason: null });
+    expect(await pending).toMatchObject({ kind: 'refused', code: 'inbound.control-unavailable' });
+    expect(h.sent).toEqual([]);
+    expect(h.runs.byHandle(run)?.phase?.awaitingInput).toBe(true);
+    expect(h.runs.holder).toBe(run);
+  });
+
+  it.each([
+    ['pause', 'running', 'running', true],
+    ['steer', 'running', 'running', true],
+    ['steer', 'running', 'pausing', false],
+    ['continue', 'paused', 'awaiting_plan_decision', false],
+    ['double', 'paused_message_limit', 'paused', false],
+  ] as const)('rechecks %s after the listing (%s → %s, waiting %s) before sending anything', async (action, listed, executionStatus, awaitingInput) => {
+    const { h, c, row, run, sessionId, control } = await running();
+    row.executionStatus = listed;
+    const pending = control(action);
+    // readStatus has settled; runStatus composes its answer before this turn, controlRun resumes after it.
+    await Promise.resolve();
+    expect(h.runs.byHandle(run)?.phase).toMatchObject({ executionStatus: listed, awaitingInput: false });
+    c.observe(sessionId, { executionStatus, awaitingInput, stopReason: null });
+    expect(await pending).toMatchObject({ kind: 'refused', code: 'inbound.control-unavailable' });
+    expect(h.sent).toEqual([]);
+    expect(h.runs.holder).toBe(run);
+  });
+
+  it.each(['pause', 'steer'] as const)('keeps the slot when the host refuses %s after dispatch', async (action) => {
+    const { h, run, control, status } = await running();
+    h.control = async () => ({ kind: 'control.result', result: { ok: false } });
+    expect(await control(action)).toMatchObject({ kind: 'refused', code: 'inbound.control-rejected' });
+    expect(h.runs.holder).toBe(run);
+    expect(await status()).toMatchObject({ status: { actions: ['pause', 'steer'] } });
+  });
+
+  it('steers, pauses and resumes the same run without a new prompt or slot', async () => {
+    const { h, row, run, sessionId, status, control } = await running();
+    expect(await status()).toMatchObject({ status: { actions: ['pause', 'steer'] } });
+    expect(await control('steer')).toMatchObject({ kind: 'inbound.runControlled', run });
+    expect(await control('pause')).toMatchObject({ kind: 'inbound.runControlled', run });
+    row.executionStatus = 'paused';
+    expect(await status()).toMatchObject({ status: { pauseReason: 'pause', actions: ['continue'] } });
+    expect(await control('double')).toMatchObject({ kind: 'refused' });
+    expect(await control('continue')).toMatchObject({ kind: 'inbound.runControlled', run });
+    expect(h.sent).toEqual([
+      { kind: 'session.control', inbound: true, request: { op: 'submitSteeringPrompt', sessionId, args: { agentId: 'run', text: 'focus' } } },
+      { kind: 'session.control', inbound: true, request: { op: 'pause', sessionId, args: {} } },
+      { kind: 'session.continue', inbound: true, sessionId, action: 'continue' },
+    ]);
+    expect(h.cleared).toContain(sessionId);
+    expect(h.runs.holder).toBe(run);
+  });
+
+  it('distinguishes message limits and only doubles explicitly, once across overlapping calls', async () => {
+    const { h, row, sessionId, status, control } = await running();
+    row.executionStatus = 'paused_message_limit';
+    expect(await status()).toMatchObject({ status: { pauseReason: 'message_limit', actions: ['continue', 'double'] } });
+    const replies = await Promise.all([control('double'), control('double')]);
+    expect(replies.map((r) => r.kind)).toEqual(['inbound.runControlled', 'refused']);
+    expect(h.sent).toEqual([{ kind: 'session.continue', inbound: true, sessionId, action: 'double' }]);
+    h.continuation = async () => ({ kind: 'session.continued', sessionId, resumed: false, messageLimit: null });
+    expect(await control('continue')).toMatchObject({ kind: 'refused', code: 'inbound.not-resumed' });
+  });
+
+  it('leaves decisions, stale readings, changed workspaces and foreign or ended handles alone', async () => {
+    const { h, c, row, sessionId, status, control } = await running();
+    row.executionStatus = 'awaiting_plan_decision';
+    expect(await status()).toMatchObject({ status: { pauseReason: 'plan_decision', actions: [] } });
+    expect(await control('continue')).toMatchObject({ kind: 'refused' });
+    row.executionStatus = 'paused';
+    row.awaitingInput = true;
+    expect(await control('continue')).toMatchObject({ kind: 'refused' });
+    row.awaitingInput = false;
+    row.stale = true;
+    expect(await control('continue')).toMatchObject({ kind: 'refused' });
+    row.stale = false;
+    h.open = null;
+    expect(await control('continue')).toMatchObject({ kind: 'refused' });
+    h.open = { workspaceId: 'ws-1', workspace: '/work' };
+    expect(await c.ask({ kind: 'inbound.controlRun', run: H(99), action: 'continue' })).toMatchObject({ code: 'inbound.unknown-run' });
+    const request = control('continue');
+    h.runs.ended(sessionId, 'completed', 'completed', null);
+    expect(await request).toMatchObject({ kind: 'refused' });
+    expect(h.sent).toEqual([]);
   });
 });

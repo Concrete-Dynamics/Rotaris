@@ -136,7 +136,8 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace.usage'), workspaceId: z.string() }),
   z.object({ kind: z.literal('session.resume'), workspaceId: z.string(), sessionId: z.string().min(1) }),
   /** REQ-SESSION-110 / REQ-MONITOR-125: resolve a pause (continue, double, cancel) or continue a manually paused session or one a crash left (PD-ORCH-005 clause 18); clause 6's `withoutPaused` declines the open iteration. */
-  z.object({ kind: z.literal('session.continue'), sessionId: z.string().min(1), action: z.enum(['continue', 'double', 'cancel']), withoutPaused: z.boolean().optional() }),
+  // PD-MCP-007: main marks rotaris_control_run requests for a stricter check at execution, not a grant.
+  z.object({ kind: z.literal('session.continue'), inbound: z.literal(true).optional(), sessionId: z.string().min(1), action: z.enum(['continue', 'double', 'cancel']), withoutPaused: z.boolean().optional() }),
   /**
    * REQ-NOTIFY-070 / REQ-MONITOR-147: a first authentication failure's recovery — pin the configured fallback as the
    * session's model override, keyed by the pair that failed, and restart the run with the same prompt
@@ -179,7 +180,7 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('session.reconcile'), sessionId: z.string() }),
   z.object({ kind: z.literal('session.pageOlder'), sessionId: z.string(), beforeIndex: z.number().int() }),
   /** ADR-0010 channel 1: a control against a live run, answered `{ok, value?}` and never raised (REQ-MONITOR-005/007). */
-  z.object({ kind: z.literal('session.control'), request: ControlRequestSchema }),
+  z.object({ kind: z.literal('session.control'), inbound: z.literal(true).optional(), request: ControlRequestSchema }),
   /**
    * REQ-SHELL-122's count: a non-empty `workspaceId` counts that workspace's active runs (PD-SHELL-009), an empty one the
    * instance's. `scope: 'stoppable'` (with a workspace) counts only the runs `runs.stopWorkspace` would stop — the predicate

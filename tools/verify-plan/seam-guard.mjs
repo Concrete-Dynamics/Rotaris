@@ -170,6 +170,29 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
         before: id('100644', '9660dee2b288c4cc39d00e4a7d77b90a49fba482'), after: DELETED },
     }),
   },
+  {
+    id: 'PD-MCP-007',
+    note: 'inbound MCP run controls, status and pause dialog cleanup (PD-MCP-007)',
+    seams: Object.freeze({
+      'apps/desktop/src/main/index.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', 'b159747d037af80cba34ab16e4779a68987e77c6'), after: id('100644', '721adf102a0b4878bc92b7e763f9dbd0d645e662') },
+      // A confirmed inbound resume also clears the session's notices.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: ['configStartup', 'composer', 'run', 'tools', 'notice'],
+        before: id('100644', '732296b29bba8f29781623b36e1d0eba73a5bdc5'), after: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71') },
+      'apps/desktop/src/run-host/dispatch.test.ts': { areas: ['configStartup', 'composer', 'run', 'tools', 'notice'],
+        before: id('100644', '3bb47b476f0143e0a5019724412b11392e5d737e'), after: id('100644', '1325086346256d7a909641ae228788ce75ac8e57') },
+      'packages/contracts/src/process-protocol.ts': { areas: ['configStartup', 'composer', 'run', 'tools', 'notice'],
+        before: id('100644', '47174777967239185253f8de732ede6298fe0673'), after: id('100644', '15b05e008b2101322163558c494c422127e14cbe') },
+      'packages/contracts/src/inbound.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', '4c1ec33a8208d2eb6992e2076ff953e6cc69f83b'), after: id('100644', 'd49d1ac8adca623097303468be246bee87bed548') },
+      'packages/contracts/src/inbound.test.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', '192d79a0829c36a2094db5717119685f55e1131b'), after: id('100644', '0c77f53bd63fe92325f2a6141c8540ba1d37b3a1') },
+      'packages/contracts/src/inbound-protocol.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', 'db4be99795a520655748a464457055e33d46ea43'), after: id('100644', 'b198f35751a9fcea9e5185cbe646c3126eddf5d8') },
+      'packages/contracts/src/inbound-ledger.ts': { areas: ['configStartup', 'composer', 'run', 'tools'],
+        before: id('100644', '81a6d3789804d0d233d7f3799a57b311131d0178'), after: id('100644', '4fecc77feee57f0d6add97d367546c0ee386f791') },
+    }),
+  },
 ]));
 
 /** The seams the recorded changes name: the only paths this guard reads. */

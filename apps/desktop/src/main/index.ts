@@ -2242,7 +2242,7 @@ async function main(): Promise<void> {
   const inboundStatus = createInboundStatusReader({ request: (req, bound) => runHost.request(req, bound), log: (m) => log(m, 'warn') });
 
   /**
-   * REQ-MCP-123/124: the surface's three run tools (PD-MCP-005), answered in main (where the trusted desktop state and the run slot live).
+   * REQ-MCP-123/124: the surface's four run tools (PD-MCP-005, PD-MCP-007), answered in main (where the trusted desktop state and the run slot live).
    * `readStatus` reads the run's state from the run host's listing for its workspace — the product's own read, in the
    * product's own vocabulary (REQ-MCP-123/130).
    */
@@ -2358,6 +2358,10 @@ async function main(): Promise<void> {
   const inboundCoordinator = createInboundCoordinator({
     start: runHostProjection,
     runs: inboundRuns,
+    closePause: (sessionId) => {
+      const dialog = pauseWindows.get(sessionId);
+      if (dialog && !dialog.isDestroyed()) dialog.close();
+    },
     openWorkspaceNow,
     readStatus: (workspaceId, sessionId) => inboundStatus.readStatus(workspaceId, sessionId),
     // MAJOR (REWORK 4, 2026-11-25): the ONE bounded reconcile, re-armed while the run is live, ends a run whose terminal

@@ -24,8 +24,8 @@
 //   --drift             also name the cited requirements that drifted (slower: it blames the specification)
 //
 // The root `package.json` and `pnpm-workspace.yaml` are read on both sides of the diff (`manifest-guard.mjs`): a change
-// already reviewed in shape takes the tooling suite, and anything else stays review; `--files` reads no side, so there
-// they stay review. A shared seam a recorded reviewed change touched is read by Git object identity on both sides
+// already reviewed in shape takes the tooling suite. Only an exact joint seam review can clear other changes to these
+// manifests. A shared seam a recorded reviewed change touched is read by Git object identity on both sides
 // (`seam-guard.mjs`): exactly that change takes the areas its review named, and anything else stays review; `--files`
 // reads no side, so there they stay review.
 //
@@ -174,8 +174,8 @@ export function proofsInMap(areas = AREAS, rules = RULES) {
 
 /**
  * @param {string} path
- * @param {{ manifest?: ManifestSides, seam?: SeamSide }} [opts] both sides of a guarded manifest's diff, and a guarded
- *   seam's two identities, where they were read
+ * @param {{ manifest?: ManifestSides, seam?: SeamSide, diff?: ReadonlyMap<string, SeamSide> }} [opts]
+ *   Both sides of a guarded manifest, a single seam's identities or the whole diff's for a joint review.
  * @returns {PathClass}
  */
 export function classifyPath(path, opts = {}) {
@@ -221,8 +221,11 @@ export function classifyPath(path, opts = {}) {
   }
   // A shared seam read through its diff: exactly a recorded reviewed change takes the areas that review named, beside the
   // rules' own areas and views; any other change keeps the review, with the reason the guard refused it.
-  if (opts.seam !== undefined && SEAM_PATHS.has(p)) {
-    const reading = reviewSeam(p, opts.seam);
+  const seam = opts.seam ?? opts.diff?.get(p);
+  if (seam !== undefined && SEAM_PATHS.has(p)) {
+    const reading = reviewSeam(p, seam, undefined, opts.diff);
+    // An exact member of an incomplete group can owe extra suites even on a path with no review (the ACP SDK pin).
+    if (!reading.reviewed) for (const id of reading.requiredAreas ?? []) areas.add(id);
     rules = reading.reviewed
       ? [...rules.map(({ review: _review, ...rule }) => rule), { paths: [p], areas: [...reading.areas], notes: [reading.note] }]
       : rules.map((rule) => (rule.review ? { ...rule, review: `${rule.review} (${reading.reason})` } : rule));
@@ -296,12 +299,21 @@ export function classifyPath(path, opts = {}) {
  */
 export function planFor(files, opts = {}) {
   const aliases = new Set(opts.aliases ?? []);
+  // Read each identity once. A joint review needs every member in this diff, never a look at an unchanged file.
+  /** @type {Map<string, SeamSide>} */
+  const diff = new Map();
+  if (opts.seams !== undefined) {
+    for (const p of new Set(files.map(normalizePath))) {
+      if (aliases.has(p) || !SEAM_PATHS.has(p)) continue;
+      const seam = opts.seams(p);
+      if (seam !== null) diff.set(p, seam);
+    }
+  }
   const paths = files.map((file) => {
     const p = normalizePath(file);
     const read = !aliases.has(p);
     const manifest = read && opts.manifests !== undefined && GUARDED.includes(p) ? opts.manifests(p) : null;
-    const seam = read && opts.seams !== undefined && SEAM_PATHS.has(p) ? opts.seams(p) : null;
-    return classifyPath(file, { ...(manifest === null ? {} : { manifest }), ...(seam === null ? {} : { seam }) });
+    return classifyPath(file, { diff, ...(manifest === null ? {} : { manifest }) });
   });
   /** @type {Set<string>} */
   const proofs = new Set();

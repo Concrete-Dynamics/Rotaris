@@ -754,7 +754,7 @@ export function clampForDisplay(value: number, min: number, max: number): number
 
 /** The inclusive whole-number range a Settings number field is clamped to at the widget (REQ-CONFIG-322, REQ-CONFIG-325). */
 export interface NumberRange { readonly min: number; readonly max: number }
-/** PD-ORCH-018 clause 2: the two review intervals the screen offers; the file's own floor is 1. */
+/** PD-ORCH-018 clauses 2 and 7: the two review intervals and the redirect limit share this control range. */
 export const REVIEW_INTERVAL_RANGE: NumberRange = { min: 1, max: 500 };
 
 /** PD-TOOLS-022 clause 6: the consults one agent may make in a run, as the screen offers them; 0 offers none. */

@@ -565,7 +565,7 @@ export function createRunHost() {
           toolThreshold: cb.tool_call_threshold, messageThreshold: cb.message_count_threshold, toolWeight: cb.tool_weight, messageWeight: cb.message_weight, targetScore: cb.target_score,
           eventWindow: cb.max_recent_events, excerptCap: cb.max_transcript_chars, repetitionThreshold: cb.repetition_threshold, cycleThreshold: cb.cycle_threshold,
           // PD-ORCH-018 clauses 1, 2, 6 and 7.
-          reviewMode: cb.review_mode, reviewIntervalTools: cb.review_interval_tool_calls, reviewIntervalMessages: cb.review_interval_messages, reviewTimeoutMs, escalation: cb.escalation,
+          reviewMode: cb.review_mode, reviewIntervalTools: cb.review_interval_tool_calls, reviewIntervalMessages: cb.review_interval_messages, reviewTimeoutMs, maxRedirects: cb.max_redirects, escalation: cb.escalation,
         },
         classifier,
       } : null;

@@ -2534,7 +2534,7 @@ export class Run {
     if (!this.beginPause(() => { this.supervisorPause = agentName; })) return false;
     this.deps.notice?.({
       severity: 'warning', headline: `Run paused: ${agentName} looks stuck`,
-      detail: `${agentName} was redirected ${escalation.activationCount - 1} times and did not change course, so the run was paused rather than left to circle. Continue it from the composer, with an instruction if you have one.`,
+      detail: `${agentName} still appears stuck after ${escalation.activationCount - 1} redirect${escalation.activationCount === 2 ? '' : 's'}. The run was paused. Continue it from the composer, with an instruction if you have one.`,
       key: `loop-supervisor.pause:${this.sessionId}:${agentName}`, sessionId: this.sessionId,
     });
     return true;

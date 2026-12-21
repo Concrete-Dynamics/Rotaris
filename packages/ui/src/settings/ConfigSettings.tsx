@@ -513,7 +513,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       </div>
     </>);
   const circuitBreakerRow = (<>
-        <Toggle id="cb" label="Circuit breaker" hint="Watches every agent for repeated work and redirects it; acts on the third redirection in a row." on={pending.circuitBreakerEnabled} onChange={(v) => onChange({ kind: 'circuitBreaker', value: v })} />
+        <Toggle id="cb" label="Circuit breaker" hint="Watches each agent for repeated work and redirects it when it appears stuck." on={pending.circuitBreakerEnabled} onChange={(v) => onChange({ kind: 'circuitBreaker', value: v })} />
     </>);
   // PD-ORCH-018 clause 9: the supervisor's review settings, beside its switch and only while it is on; the two intervals
   // only in the mode that reads them.
@@ -521,7 +521,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   const reviewModels = ['small_model', ...snapshot.models.filter((m) => m !== 'small_model')];
   const reviewModelOptions = reviewModels.includes(review.model) ? reviewModels : [review.model, ...reviewModels];
   const REVIEW_MODE_LABEL = { on_signal: 'On a signal', periodic: 'At an interval' } as const;
-  const ESCALATION_LABEL = { pause: 'Pause the run', abort: 'End the run' } as const;
+  const ESCALATION_LABEL = { warn: 'Warn in chat and continue', pause: 'Pause the run', abort: 'End the run' } as const;
   const circuitBreakerReviewRows = !pending.circuitBreakerEnabled ? null : (<>
       <div className="settings__action">
         <label htmlFor="cb-review-mode">Progress review</label>
@@ -548,11 +548,16 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
         <Hint about="Review model">The model that judges whether an agent is circling. small_model follows the small slot.</Hint>
       </div>
       <div className="settings__action">
-        <label htmlFor="cb-escalation">After two redirections</label>
-        <DesignSelect id="cb-escalation" className="input select settings__select" aria-label="After two redirections" value={review.escalation} onChange={(e) => onChange({ kind: 'circuitBreakerReview', key: 'escalation', value: e.currentTarget.value as typeof review.escalation })}>
+        <label htmlFor="cb-redirects">Redirect limit</label>
+        <ClampedNumberField id="cb-redirects" range={REVIEW_INTERVAL_RANGE} shown={review.max_redirects} onCommit={(value) => onChange({ kind: 'circuitBreakerReview', key: 'max_redirects', value })} />
+        <Hint about="Redirect limit">How many consecutive redirects each agent gets. Progress or a new instruction resets the count.</Hint>
+      </div>
+      <div className="settings__action">
+        <label htmlFor="cb-escalation">After the redirect limit</label>
+        <DesignSelect id="cb-escalation" className="input select settings__select" aria-label="After the redirect limit" value={review.escalation} onChange={(e) => onChange({ kind: 'circuitBreakerReview', key: 'escalation', value: e.currentTarget.value as typeof review.escalation })}>
           {CIRCUIT_BREAKER_ESCALATION_NAMES.map((m) => <option key={m} value={m}>{ESCALATION_LABEL[m]}</option>)}
         </DesignSelect>
-        <Hint about="After two redirections">What happens when an agent is redirected twice and still circles. A paused run can be continued; an ended run has failed.</Hint>
+        <Hint about="After the redirect limit">If the agent still needs a redirect, warn in chat and reset the count, pause for you to resume, or end the run as failed.</Hint>
       </div>
     </>);
   // PD-TOOLS-022 clause 8: the advisor's switch and, while it is on, the consults one agent may make in a run.

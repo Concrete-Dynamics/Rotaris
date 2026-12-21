@@ -167,7 +167,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-ORCH-015](directives/pd-orch-015.md) | a root that answers with its plan open is corrected in its own conversation; a held answer is carried to the next root and announced |
 | [PD-ORCH-016](directives/pd-orch-016.md) | a raw-count fallback reads four consecutive calls as evidence only when they are the same action |
 | [PD-ORCH-017](directives/pd-orch-017.md) | children have no fixed model-step cap |
-| [PD-ORCH-018](directives/pd-orch-018.md) | loop supervision may review progress at an interval, and its escalation pauses the run |
+| [PD-ORCH-018](directives/pd-orch-018.md) | loop supervision may review progress at an interval, with configurable redirection limits |
 | [PD-ORCH-019](directives/pd-orch-019.md) | a `lead` strategy: one agent that does the work, delegates when it chooses, and scripts workflows |
 | [PD-ORCH-020](directives/pd-orch-020.md) | `intelligent`: the small model chooses each run's strategy from its request |
 | [PD-ORCH-021](directives/pd-orch-021.md) | a money slider: five stops that choose the strategy, the model tier, the reasoning level and the child limits a user left unset |

@@ -74,6 +74,50 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
     expect(reset.text).toContain('The terminal session has been reset');
     expect(reset.label).toBe('$ [RESET]');
   }, 20_000);
+  it.skipIf(PS)('REQ-TOOLS-097/187: a readonly pager survives the next wrapper and the command reaches its end marker', async () => {
+    const t = await tool();
+    const c = { ...ctx(), sessionId: 'readonly-pager' };
+    const setup = await t.execute(args({ command: 'readonly PAGER=cat; unset GIT_PAGER', timeout: 10 }), c);
+    expect(diag(setup.text)['exit_code']).toBe(0);
+    const result = await t.execute(args({ command: 'echo "$PAGER:$GIT_PAGER"; (exit 7)', timeout: 10 }), c);
+    expect(diag(result.text)['exit_code']).toBe(7);
+    expect(output(result.text)).toBe('cat:cat');
+  }, 25_000);
+
+  it.skipIf(PS)('REQ-TOOLS-097/187: unset readonly pagers do not abort the next command or leak export errors', async () => {
+    const t = await tool();
+    const c = { ...ctx(), sessionId: 'readonly-unset-pagers' };
+    const setup = await t.execute(args({ command: 'unset GIT_PAGER PAGER; readonly GIT_PAGER PAGER', timeout: 10 }), c);
+    expect(diag(setup.text)['exit_code']).toBe(0);
+    const result = await t.execute(args({ command: 'echo "ran:${GIT_PAGER+x}:${PAGER+x}"; (exit 7)', timeout: 10 }), c);
+    expect(diag(result.text)['exit_code']).toBe(7);
+    expect(output(result.text)).toBe('ran::');
+  }, 25_000);
+
+  it('REQ-TOOLS-097: a prior call clearing the pagers cannot wedge the next git diff', async () => {
+    const t = await tool();
+    const clear = PS ? '$env:GIT_PAGER = $null; $env:PAGER = $null' : 'unset GIT_PAGER PAGER';
+    const cleared = await t.execute(args({ command: clear, timeout: 10 }), ctx());
+    expect(diag(cleared.text)['exit_code']).toBe(0);
+    writeFileSync(join(root, 'before'), 'old-line\n');
+    writeFileSync(join(root, 'after'), 'new-line\n');
+    // With no guard this pager consumes the diff instead of waiting for a real keystroke.
+    const command = 'git -c core.pager="cat >/dev/null" diff --no-index -- before after';
+    const result = await t.execute(args({ command, timeout: 10 }), ctx());
+    expect(output(result.text)).toContain('+new-line');
+    expect(diag(result.text)['exit_code']).toBe(1);
+  }, 25_000);
+
+  it.skipIf(PS)('REQ-TOOLS-097/187: explicitly empty pagers stay empty on the next command', async () => {
+    const t = await tool();
+    const c = { ...ctx(), sessionId: 'empty-pagers' };
+    const setup = await t.execute(args({ command: 'export GIT_PAGER="" PAGER=""', timeout: 10 }), c);
+    expect(diag(setup.text)['exit_code']).toBe(0);
+    const result = await t.execute(args({ command: 'echo "${GIT_PAGER+set}:${GIT_PAGER}:${PAGER+set}:${PAGER}"', timeout: 10 }), c);
+    expect(diag(result.text)['exit_code']).toBe(0);
+    expect(output(result.text)).toBe('set::set:');
+  }, 25_000);
+
   it('a real diff-with-differences reads success, not shell_failure, end to end', async () => {
     const t = await tool();
     // The two files are WRITTEN, and they differ. Without them git exits 1 saying `Could not access 'a'` —

@@ -202,7 +202,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
       const began = clocks.monotonic.now() as number;
       const call = t.execute(args({ command: `printf ran > '${marker}'; sleep 4`, timeout: 6 }), ctx());
       await new Promise((res) => setTimeout(res, 300));
-      expect(await m.streams.kill(foregroundStreamId('orchestrator'))).toEqual({ ok: true, value: undefined });
+      expect(await m.streams.kill(foregroundStreamId('s1', 'orchestrator'))).toEqual({ ok: true, value: undefined });
       const r = await call;
       const took = (clocks.monotonic.now() as number) - began;
       // Before the repair: the command went to the PTY the kill had just ended, and the call waited out its 6 s timeout.
@@ -224,7 +224,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
     const sub = (PS ? realpathSync.native : realpathSync)(mkdtempSync(join(root, 'killed-running-')));
     try {
       expect(diag((await t.execute(args({ command: `${SH.setVar('ROTARIS_KILL_KEPT', 'kept')}; ${SH.cd(sub)}`, timeout: 15 }), ctx())).text)).toMatchObject({ exit_code: 0 });
-      setTimeout(() => { void m.streams.kill(foregroundStreamId('orchestrator')); }, 2_000);
+      setTimeout(() => { void m.streams.kill(foregroundStreamId('s1', 'orchestrator')); }, 2_000);
       const r = await t.execute(args({ command: `${SH.echo('before-kill')}; ${SH.sleep(20)}; ${SH.echo('late')}`, timeout: 30 }), ctx());
       expect(diag(r.text)).toMatchObject({ exit_code: -1, failure_kind: 'execution_error', kill_status: 'session_reset' });
       expect(r.text).toContain('killed from the terminal window');

@@ -102,7 +102,7 @@ export class TerminalManager {
   }
 
   /**
-   * Part AL: a foreground command begins on the agent's stream (`fg:<agent>`, REQ-TOOLS-127). The tap feeds the
+   * Part AL: a foreground command begins on the agent's stream (`fg:<session>:<agent>`, REQ-TOOLS-127). The tap feeds the
    * registry what the command wrote, ahead of the capture: the session's `CommandRegion` span, from after the printed
    * start marker to before the end frame, and nothing between calls. The registry does nothing at all when streaming
    * is off (REQ-TOOLS-126). Returns false when no stream was opened.
@@ -112,7 +112,7 @@ export class TerminalManager {
    * PD-TOOLS-001 environment snapshot after each command, so the preview showed them above and below the output.
    */
   beginForeground(key: string, session: ForegroundSession, spec: { sessionId: string; agentId: string; persona: string; command: string; workspaceRoot: string }): boolean {
-    const streamId = foregroundStreamId(spec.agentId);
+    const streamId = foregroundStreamId(spec.sessionId, spec.agentId);
     const opened = this.streams.begin({
       sessionId: spec.sessionId, streamId, kind: 'agent', agentId: spec.agentId, displayName: streamDisplayName(streamId, spec.persona), command: spec.command,
       cols: session.cols, rows: session.rows, workspaceRoot: spec.workspaceRoot,
@@ -130,10 +130,10 @@ export class TerminalManager {
     return true;
   }
   /** The command's final result arrived (not a soft pause): the closing frame, the exit code, the tap released. */
-  endForeground(key: string, agentId: string, outcome: { exitCode: number | null; finalText: string }): void {
+  endForeground(key: string, streamId: string, outcome: { exitCode: number | null; finalText: string }): void {
     this.taps.get(key)?.();
     this.taps.delete(key);
-    this.streams.end(foregroundStreamId(agentId), outcome);
+    this.streams.end(streamId, outcome);
   }
 
   session(key: string, cwd: string): ForegroundSession {
@@ -436,7 +436,7 @@ export function terminalTool(manager: TerminalManager, config: TerminalConfig, c
       // REQ-SANDBOX-086: the confining invocation is what the shell runs; every observation below
       // still shows the command as the agent submitted it.
       const r = a.command === '' ? await session.poll() : await session.run(wrapped.line, { timeoutMs: softEligible ? null : timeoutMs, signal: ctx.signal, label: a.command, ...(softEligible ? { hardMs: timeoutMs } : {}) });
-      if (!r.softPaused) manager.endForeground(key, ctx.agentName, { exitCode: r.exitCode, finalText: r.output });
+      if (!r.softPaused) manager.endForeground(key, foregroundStreamId(ctx.sessionId, ctx.agentName), { exitCode: r.exitCode, finalText: r.output });
       const label = `${resetNote ? '[RESET] ' : ''}${a.command}`;
       const warnings = r.exitCode !== null && r.exitCode >= 0 ? outputWarnings(a.command, r.output, r.exitCode) : [];
       // PD-TOOLS-013 (OQ-226): a call its run cancelled is `interrupted`, checked ahead of the hard timeout and the failure

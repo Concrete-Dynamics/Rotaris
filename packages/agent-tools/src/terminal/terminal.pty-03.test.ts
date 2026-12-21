@@ -13,7 +13,7 @@ afterAll(disposeTerminalFixture);
 describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020, REQ-TOOLS-097..104, 179, 187)', () => {
   it('OQ-38 ruled 2026-09-11: an agent keystroke does not arm the flush, and the control surface still does', async () => {
     const t = await tool();
-    const streamId = foregroundStreamId('orchestrator');
+    const streamId = foregroundStreamId('s1', 'orchestrator');
     // A call that supplies no timeout and then goes quiet soft-pauses and returns while the process keeps running, so
     // the stream is still open and still framing (REQ-TOOLS-098) and the counter below is read against a live stream.
     await t.execute(args({ command: `${SH.sleep(3)}; ${SH.echo('done-later')}` }), ctx());

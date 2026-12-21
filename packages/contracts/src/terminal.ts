@@ -6,7 +6,7 @@ import type { EncodedKey, NamedKey } from './terminal-keys.js';
  * Part AL — the live terminal's contract (ADR-0021 first executed; ADR-0020 for the PTY beneath it).
  *
  * A STREAM is one live terminal the run host holds a headless emulator for: an agent's foreground PTY
- * (`fg:<agent>`) or a background session (`bg:<ts_id>`, REQ-TOOLS-107/127). Its frames travel on channel 3
+ * (`fg:<session>:<agent>`) or a background session (`bg:<ts_id>`, REQ-TOOLS-107/127). Its frames travel on channel 3
  * (`TerminalFrameSchema`, channels.ts) with a per-stream monotonic `seq` (REQ-SHELL-104); its metadata is
  * `TerminalStreamMeta` below, carried on every `meta` frame and answered by `terminal.streams`. Control
  * traffic runs the other way as the `terminal.*` commands (REQ-TOOLS-128, REQ-SHELL-106/107).
@@ -91,12 +91,12 @@ export const TERMINAL_INTERVAL_RANGE_MS = { min: 20, max: 2000, default: 100 } a
 
 /**
  * Stream ids (REQ-TOOLS-127, spec 12 "Terminal stream event model"): `{kind}:{key}`. The foreground key is the
- * agent's identifier — REQ-TOOLS-127's "identifier of the run the command belongs to, or the literal `root`" is READ
+ * session and agent together (control commands carry no separate session id) — REQ-TOOLS-127's "identifier of the run the command belongs to, or the literal `root`" is READ
  * as the agent the engine keys rows and steering on, whose entry role carries its persona name; recorded as a
  * reading in ADR-0021's first-execution note. ONE rule, shared by the engine (the row) and the tool (the stream).
  */
-export function foregroundStreamId(agentId: string): string {
-  return `fg:${agentId}`;
+export function foregroundStreamId(sessionId: string, agentId: string): string {
+  return `fg:${sessionId}:${agentId}`;
 }
 export function backgroundStreamId(sessionId: string): string {
   return `bg:${sessionId}`;
@@ -118,7 +118,7 @@ export function streamDisplayName(streamId: string, personaName?: string): strin
  * the session actions run no command). The engine calls this at append time, before the tool runs, which is why the
  * foreground id has to be deterministic per agent.
  */
-export function terminalRowStreamId(toolName: string, argsJson: string, agentId: string): string | undefined {
+export function terminalRowStreamId(toolName: string, argsJson: string, sessionId: string, agentId: string): string | undefined {
   if (toolName !== 'terminal') return undefined;
   let a: unknown;
   try { a = JSON.parse(argsJson); } catch { return undefined; }
@@ -127,7 +127,7 @@ export function terminalRowStreamId(toolName: string, argsJson: string, agentId:
   if (args['background'] === true || args['is_input'] === true) return undefined;
   if (typeof args['session_action'] === 'string' || typeof args['session_id'] === 'string') return undefined;
   if (typeof args['command'] !== 'string' || args['command'] === '') return undefined;
-  return foregroundStreamId(agentId);
+  return foregroundStreamId(sessionId, agentId);
 }
 
 // Part AL2 — the terminal WINDOW's commands (REQ-SHELL-080/081/083/086/108..111; ADR-0048's window registry, the

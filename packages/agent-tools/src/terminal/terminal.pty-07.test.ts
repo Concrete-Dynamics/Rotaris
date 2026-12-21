@@ -41,7 +41,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
   it.skipIf(PS)('REQ-SHELL-093/REQ-TOOLS-098/179 (OQ-147): the terminal window\'s interrupt while the call still runs ends it with OQ-147\'s reading, neither a soft pause nor a wait for the hard cap', async () => {
     const m = new TerminalManager({ factory: await nodePtyFactory(), backend: shell!, clocks, config: { ...TERMINAL_DEFAULTS, noOutputWindowMs: 4_000 }, env: Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => typeof e[1] === 'string')), warn: () => undefined });
     const t = terminalTool(m, { ...TERMINAL_DEFAULTS, noOutputWindowMs: 4_000 });
-    const interruptAfter = (ms: number) => setTimeout(() => { m.streams.interrupt(foregroundStreamId('orchestrator')); }, ms);
+    const interruptAfter = (ms: number) => setTimeout(() => { m.streams.interrupt(foregroundStreamId('s1', 'orchestrator')); }, ms);
     try {
       expect(diag((await t.execute(args({ command: SH.setVar('ROTARIS_KEPT', 'kept'), timeout: 15 }), ctx())).text)).toMatchObject({ exit_code: 0 });
       const session = m.session('s1:orchestrator', root);
@@ -87,7 +87,7 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
     const t = terminalTool(m, { ...TERMINAL_DEFAULTS, noOutputWindowMs: 1_500 });
     try {
       await t.execute(args({ command: SH.echo('ready'), timeout: 15 }), ctx());
-      setTimeout(() => { m.streams.interrupt(foregroundStreamId('orchestrator')); }, 500);
+      setTimeout(() => { m.streams.interrupt(foregroundStreamId('s1', 'orchestrator')); }, 500);
       const paused = await t.execute(args({ command: `sh -c 'trap "sleep 4; trap - INT; kill -INT $$" INT; while :; do sleep 0.1; done'; ${SH.echo('done-later')}` }), ctx());
       expect(diag(paused.text)['outcome_kind']).toBe('soft_pause');
       await new Promise((res) => setTimeout(res, 5_000));

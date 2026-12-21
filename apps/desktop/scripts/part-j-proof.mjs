@@ -9,7 +9,7 @@ import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { unpressedClicks } from './lib/capture-clicks.mjs';
 import { STEER_CLICKS, STEER_REST_CLICKS, STEER_REST_TYPE, STEER_REST_WHATS, STEER_TYPE, STEER_WHATS, steerPendingAtPause } from './lib/steer-rest.mjs';
 import { STEER_EARLY_CLICKS, STEER_EARLY_TYPE, SUBSCRIBE_HOLD_MS, steerEarlyReading } from './lib/steer-early.mjs';
-import { startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
+import { startApp, stopApp, stopOverrunMessage, until, within } from './lib/driver.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { workspaceSuffix } from './lib/window-suffix.mjs';
 
@@ -86,9 +86,8 @@ function open(s) { return new Database(oneDatabase(s.local), { readonly: true })
 /*
  * ADR-0005 (the repair of a-continuation-in-the-process-that-ran-the-session-holds-no-lock.md, R-067): what the store
  * says WHILE the app runs. A worker thread samples the store every 50 ms and records each change of (status, lock
- * holder, run starts, summary); the proof reads the record after the exit. A reading the store is busy for is skipped,
- * not guessed. It was a worker because the launch blocked this thread (`spawnSync`); the launch is `spawnBounded`'s
- * since 2026-09-29, and the worker stays, so its sampling does not depend on this thread's event loop.
+ * holder, run starts, summary) in one snapshot. The driver waits on that same record. A busy read is skipped,
+ * not guessed. The worker samples independently of the driver's event loop.
  * A reading that fails drops the handle (2026-11-22): with the code-intelligence bundle present, the launch recycles the
  * store's -wal/-shm while the runs happen (the project setup it lets run), and a read-only handle opened before that failed with
  * `disk I/O error` on every later read, so the sampler saw nothing (docs/archive/defects/part-j-proofs-pause-sampler-sees-nothing-when-the-code-intelligence-bundle-is-present.md).
@@ -97,7 +96,7 @@ function sampleStore(local) {
   const stop = new Int32Array(new SharedArrayBuffer(4));
   const file = join(output, `samples-${Date.now()}.json`);
   const worker = new Worker(`
-    const { workerData } = require('node:worker_threads');
+    const { parentPort, workerData } = require('node:worker_threads');
     const { existsSync, readdirSync, writeFileSync } = require('node:fs');
     const { join } = require('node:path');
     const Database = require(workerData.sqlite);
@@ -108,20 +107,29 @@ function sampleStore(local) {
       try {
         if (!db) { const found = find(workerData.local); if (found.length === 1 && existsSync(found[0] + '-shm')) db = new Database(found[0], { readonly: true, fileMustExist: true }); }
         if (db) {
-          const row = db.prepare('SELECT execution_status AS s, summary_text AS t FROM sessions LIMIT 1').get();
-          const status = row?.s ?? null;
-          const summary = row?.t ?? null;
-          const lock = db.prepare('SELECT pid FROM session_locks LIMIT 1').get()?.pid ?? null;
-          const runStarts = db.prepare("SELECT count(*) AS c FROM timeline WHERE name = 'run_start'").get().c;
+          const { status, summary, lock, runStarts } = db.prepare(\`
+            SELECT s.execution_status AS status, s.summary_text AS summary, l.pid AS lock,
+              (SELECT count(*) FROM timeline WHERE session_id = s.session_id AND name = 'run_start') AS runStarts
+            FROM sessions s LEFT JOIN session_locks l ON l.session_id = s.session_id LIMIT 1
+          \`).get() ?? { status: null, summary: null, lock: null, runStarts: 0 };
           const key = JSON.stringify([status, lock, runStarts, summary]);
-          if (key !== last) { last = key; samples.push({ status, lock, runStarts, summary }); writeFileSync(workerData.file, JSON.stringify(samples)); }
+          if (key !== last) {
+            const sample = { status, lock, runStarts, summary };
+            samples.push(sample);
+            writeFileSync(workerData.file, JSON.stringify(samples));
+            parentPort.postMessage(sample);
+            last = key;
+          }
         }
       } catch { /* the store is busy, not yet migrated, or its -wal/-shm were recycled under the handle (a read then fails with "disk I/O error" for good): skipped, and the handle is dropped so the next tick opens the store afresh */ try { db?.close(); } catch { /* closing */ } db = null; }
       Atomics.wait(tick, 0, 0, 50);
     }
     try { db?.close(); } catch { /* closing */ }
   `, { eval: true, workerData: { local, file, stop, sqlite: require.resolve('better-sqlite3') } });
+  let latest;
+  worker.on('message', (sample) => { latest = sample; });
   return {
+    latest: () => latest,
     async finish() {
       Atomics.store(stop, 0, 1);
       await new Promise((done) => { worker.once('exit', done); });
@@ -224,14 +232,48 @@ const steerEarlyLog = await launch('steer-early', s2b, { ROTARIS_SCRIPT: 'read,w
   results.steerEarly = { timeline: list.filter((n) => n.startsWith('steering')) };
 }
 
-// 3. A graceful pause, then the paused Continue. The pause click WAITS for the run to be pausable
-// (the `~` form) and the Continue waits for the paused strip — whose continue shows the pill's short
-// label `Continue` with `Continue run` as its accessible name (PD-ORCH-005 phase 5), so the lookup is that name.
-const s3 = scenario('pause', []);
-const pauseSamples = sampleStore(s3.local);
-await launch('pause', s3, { ROTARIS_SCRIPT: 'read,read,read,read,read', ROTARIS_CAPTURE_PROMPT: 'pause me', ROTARIS_CAPTURE_CLICKS: '[data-testid="composer-strip"] [aria-label="Pause the run"]@~8000;;.composer__strip .btn-primary[aria-label="Continue run"]@~24000', ROTARIS_CAPTURE_AFTER_MS: '26000' });
+// 3. A graceful pause, then the paused Continue. The strip can appear before teardown releases the lock;
+// clicking as soon as it appears can hide the entire unlocked interval between two samples (ADR-0005).
+const s = scenario('pause', []);
 {
-  const db = open(s3);
+  const pauseSamples = sampleStore(s.local);
+  let samples;
+  try {
+    const started = await startApp({ root: s.root, workspace: s.workspace, extra: { ROTARIS_SCRIPT: 'read,read,read,read,read' } });
+    const d = started.driver;
+    const drive = async (request) => {
+      const result = await within(request, 30_000);
+      if (!result) throw new Error('pause: driver did not answer within 30 s');
+      if (result.error) throw result.error;
+      return result.value;
+    };
+    const png = join(output, 'pause.png');
+    let stopped;
+    try {
+      await drive(d.click('.nav-item', { text: 'Workspace', settle: true, timeoutMs: 25_000 }));
+      await drive(d.waitFor('.composer__input', { timeoutMs: 10_000 }));
+      await drive(d.chord('Ctrl+L'));
+      await until(() => drive(d.eval("document.activeElement?.classList.contains('composer__input') === true")), (v) => v === true,
+        { timeoutMs: 10_000, what: 'the composer holding focus' });
+      await drive(d.type('pause me', { enter: true }));
+      await drive(d.click('[data-testid="composer-strip"] [aria-label="Pause the run"]', { settle: true }));
+      await until(pauseSamples.latest, (x) => x?.status === 'paused' && x.runStarts === 1 && x.lock === null,
+        { timeoutMs: 24_000, what: "the pause's teardown releasing the lock before Continue" });
+      // PD-ORCH-005 phase 5: the pill reads Continue; its accessible name is Continue run.
+      await drive(d.click('.composer__strip .btn-primary[aria-label="Continue run"]', { settle: true }));
+      await until(pauseSamples.latest, (x) => x?.runStarts >= 2 && x.status === 'completed',
+        { timeoutMs: 45_000, what: 'the continued run completing' });
+    } finally {
+      stopped = await stopApp(started, { screenshot: png });
+      writeFileSync(join(output, 'pause.log'), readFileSync(started.logFile));
+    }
+    if (stopped.overran) throw new Error(stopOverrunMessage('pause', stopped, readFileSync(started.logFile, 'utf8')));
+    if (stopped.exit?.code !== 0) throw new Error(`pause exited ${stopped.exit?.code ?? stopped.exit?.signal}; see pause.log`);
+    if (stopped.screenshot !== 'taken' || !existsSync(png)) throw new Error(`pause produced no screenshot: ${stopped.screenshot}`);
+  } finally {
+    samples = await pauseSamples.finish();
+  }
+  const db = open(s);
   const session = db.prepare('SELECT session_id, execution_status, stop_reason FROM sessions').get();
   const rows = db.prepare("SELECT body FROM transcript_rows WHERE session_id = ? AND kind = 'system'").all(session.session_id).map((r) => r.body);
   const list = names(db, session.session_id);
@@ -251,7 +293,6 @@ await launch('pause', s3, { ROTARIS_SCRIPT: 'read,read,read,read,read', ROTARIS_
   if (session.execution_status !== 'completed') throw new Error(`the continued run did not complete: ${JSON.stringify(session)}`);
   // ADR-0005, REQ-SESSION-083: the pause's teardown released the lock, and the Continue in the same process took it
   // back — every sample of the continued run while it was active names a holder (it held none before the repair).
-  const samples = await pauseSamples.finish();
   const continued = samples.filter((x) => x.runStarts >= 2 && ACTIVE.has(x.status));
   if (continued.length === 0) throw new Error(`the sampler saw no active continued run: ${JSON.stringify(samples)}`);
   if (continued.some((x) => x.lock === null)) throw new Error(`the continued run ran without the session's lock: ${JSON.stringify(samples)}`);

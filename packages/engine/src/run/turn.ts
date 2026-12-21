@@ -512,7 +512,7 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
       // Part AL — REQ-CHAT-046/063/066/076: a foreground `terminal` call's row carries its live stream id while it runs
       // (ADR-0021; `terminalRowStreamId` is the one rule the tool shares). The settle rebuilds the row from the record,
       // which never holds the id, so the settled row has none — cleared on exit by construction.
-      const streamId = terminalRowStreamId(c.name, c.args, deps.agentName);
+      const streamId = terminalRowStreamId(c.name, c.args, writer.sessionId, deps.agentName);
       const rowResult = writer.appendRow('tool', `${c.name}`, false, { persona: deps.persona, name: deps.agentName, toolName: c.name, toolStatus: 'running', callKey: c.callId, startedAt, input: c.args, ...(streamId === undefined ? {} : { streamId }) });
       const rowIndex = rowResult.ok ? rowResult.value.index : null;
       const call: PortToolCall = {

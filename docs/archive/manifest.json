@@ -618,6 +618,7 @@
     "defects/a-child-report-artifact-holds-a-summary-of-the-childs-answer-and-never-the-answer.md": "69d97893032474f19ea51955a15aa7a95c9770e47c408a715ef6a3bc50a0d780",
     "defects/a-child-settled-outside-its-execution-fires-no-child-completed-hook.md": "0fed50acfa7514bf4c07076ba0503af96db24a26edd5b2e9b79b18ff51f1b610",
     "defects/a-child-streaming-a-long-tool-call-is-reported-stalled.md": "24e83788a6508b549a3a07218d865c25c042b0a71517a48aaf29d29f69d3acd5",
+    "defects/a-child-supervisor-abort-can-leave-the-session-completed.md": "409fe1c18573b4b207dc63e59ee98289c652e1906290cec3ed2f3000fb7711bf",
     "defects/a-child-that-edits-through-the-code-intelligence-edit-tools-is-reported-as-having-changed-nothing.md": "953cb4749728d559db229501354e2e5b1e3cdd98b7d418ca53a7ae17618d04cd",
     "defects/a-child-that-never-started-gets-no-teardown-timeline-entries.md": "899deaeec8ab4170ed0aa9e24910dbc929bf7cc68f28376d3bc09944e94f4611",
     "defects/a-child-that-produces-no-output-is-never-given-its-one-corrective-message.md": "74737a8dbd0a6124056ccb305c4b07326582fe27818fc48ff3a934c1cbd2be4c",

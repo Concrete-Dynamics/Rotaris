@@ -142,7 +142,7 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     // PD-ORCH-018 clause 9: the review settings, as resolved.
     circuitBreakerReview: {
       review_mode: cfg.circuitBreaker.review_mode, review_interval_tool_calls: cfg.circuitBreaker.review_interval_tool_calls,
-      review_interval_messages: cfg.circuitBreaker.review_interval_messages, escalation: cfg.circuitBreaker.escalation, model: statedBreakerModel(cfg),
+      review_interval_messages: cfg.circuitBreaker.review_interval_messages, max_redirects: cfg.circuitBreaker.max_redirects, escalation: cfg.circuitBreaker.escalation, model: statedBreakerModel(cfg),
     },
     // PD-TOOLS-022 clause 8.
     advisor: { ...cfg.advisor },
@@ -211,7 +211,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
     circuitBreakerEnabled: true,
     circuitBreakerReview: {
       review_mode: CIRCUIT_BREAKER_DEFAULTS.review_mode, review_interval_tool_calls: CIRCUIT_BREAKER_DEFAULTS.review_interval_tool_calls,
-      review_interval_messages: CIRCUIT_BREAKER_DEFAULTS.review_interval_messages, escalation: CIRCUIT_BREAKER_DEFAULTS.escalation, model: CIRCUIT_BREAKER_DEFAULTS.model,
+      review_interval_messages: CIRCUIT_BREAKER_DEFAULTS.review_interval_messages, max_redirects: CIRCUIT_BREAKER_DEFAULTS.max_redirects, escalation: CIRCUIT_BREAKER_DEFAULTS.escalation, model: CIRCUIT_BREAKER_DEFAULTS.model,
     },
     advisor: { ...ADVISOR_DEFAULTS },
     verifier: { ...VERIFIER_CONFIG_DEFAULT, checks: [] },

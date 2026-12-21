@@ -5,6 +5,7 @@ import { CODE_INTELLIGENCE_SERVER_NAME, codeIntelligenceEdit } from '@rotaris/co
 import type { CutOff } from './cut-off.js';
 import type { AgentGrant } from './personas.js';
 import { ranBeforeItWasCut } from '../run/interruption.js';
+import type { SupervisorEscalation } from '../run/supervisor.js';
 
 /**
  * REQ-ORCH-108..112: every terminal child produces a machine-readable report before its parent resumes.
@@ -36,6 +37,8 @@ export interface ChildReport {
   readonly errors: readonly { type: string; message: string }[];
   readonly next_actions: readonly string[];
   readonly tags: readonly string[];
+  /** REQ-ORCH-106: supplied by the supervisor after the summarising pass. */
+  readonly escalation?: SupervisorEscalation;
   /**
    * PD-ORCH-004: present only on a child that REQ-ORCH-088's limit cut off while it was making progress — the
    * statement, the paths it changed and, unless it is itself a continuation, the continuation offer. Runner-owned:

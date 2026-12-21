@@ -91,6 +91,8 @@ mkdirSync(loopWorkspace, { recursive: true });
 mkdirSync(loopLocal, { recursive: true });
 writeFileSync(join(loopWorkspace, 'README.md'), '# loop proof\n');
 scratchAgentsYaml(loopWorkspace);
+const loopConfig = join(loopWorkspace, '.rotaris', 'agents.yaml');
+writeFileSync(loopConfig, `${readFileSync(loopConfig, 'utf8')}circuit_breaker:\n  max_redirects: 2\n  escalation: pause\n`);
 await launch('loop-supervisor', loopWorkspace, loopLocal, join(loopRoot, 'preferences'), {
   ROTARIS_SCRIPT: 'loop:read:20',
   ROTARIS_LOOP_SCRIPT: 'detected',
@@ -104,11 +106,11 @@ const loopIssues = loopDb.prepare("SELECT kind, severity, actor, message FROM is
 const loopCalls = loopDb.prepare("SELECT tool_name, status FROM tool_calls ORDER BY ordinal").all();
 loopDb.close();
 writeFileSync(join(output, 'loop-observed.json'), `${JSON.stringify({ loopSession, loopActivations, loopIssues, loopCalls }, null, 2)}\n`);
-// PD-ORCH-018 clause 7 (2026-11-24, narrowing REQ-ORCH-106): with the default `escalation: pause` the third activation rests the
+// PD-ORCH-018 clause 7 (2026-11-24, narrowing REQ-ORCH-106): with two redirects and explicit `escalation: pause` the third activation rests the
 // run as a user's pause does — status `paused`, resumable, the issue a warning — where until then it ended the run
 // `agent_session_aborted`. `loop-reordered` below sets `escalation: abort` and keeps REQ-ORCH-106's reading.
 if (loopSession?.execution_status !== 'paused') throw new Error(`loop supervisor: the run's status was ${loopSession?.execution_status ?? 'absent'}, not paused (PD-ORCH-018 clause 7)`);
-if (loopSession?.stop_reason === 'agent_session_aborted') throw new Error('loop supervisor: the default escalation aborted the session; PD-ORCH-018 clause 7 pauses it');
+if (loopSession?.stop_reason === 'agent_session_aborted') throw new Error('loop supervisor: the pause escalation aborted the session; PD-ORCH-018 clause 7 pauses it');
 if (loopActivations.length !== 3) throw new Error(`expected three supervisor activations; found ${loopActivations.length}`);
 if (JSON.parse(loopActivations[2]?.metadata ?? '{}').escalation !== 'pause') throw new Error('loop supervisor: the third activation does not record the pause (PD-ORCH-018 clause 7)');
 if (loopIssues.length !== 1) throw new Error(`expected one circuit_breaker_escalation issue; found ${loopIssues.length}`);
@@ -127,7 +129,7 @@ mkdirSync(reorderedLocal, { recursive: true });
 writeFileSync(join(reorderedWorkspace, 'README.md'), '# loop proof\n');
 scratchAgentsYaml(reorderedWorkspace);
 // PD-ORCH-018 clause 7: `abort` is REQ-ORCH-106 as written, which this launch's last two assertions read.
-writeFileSync(join(reorderedWorkspace, '.rotaris', 'agents.yaml'), `${readFileSync(join(reorderedWorkspace, '.rotaris', 'agents.yaml'), 'utf8')}circuit_breaker:\n  escalation: abort\n`);
+writeFileSync(join(reorderedWorkspace, '.rotaris', 'agents.yaml'), `${readFileSync(join(reorderedWorkspace, '.rotaris', 'agents.yaml'), 'utf8')}circuit_breaker:\n  max_redirects: 2\n  escalation: abort\n`);
 await launch('loop-reordered', reorderedWorkspace, reorderedLocal, join(reorderedRoot, 'preferences'), {
   ROTARIS_SCRIPT: 'loop:readreorder:20',
   ROTARIS_LOOP_SCRIPT: 'detected',

@@ -3,8 +3,8 @@ import { millis, type Clocks, type SessionId } from '@rotaris/kernel';
 export type ActivationMode = 'independent' | 'weighted';
 /** PD-ORCH-018 clause 1: what arms a review — REQ-ORCH-101's signals alone, or an interval as well. */
 export type ReviewMode = 'on_signal' | 'periodic';
-/** PD-ORCH-018 clause 7: what the third consecutive activation does to the run. */
-export type EscalationAction = 'pause' | 'abort';
+/** PD-ORCH-018 clause 7: what exceeding the redirect limit does to the run. */
+export type EscalationAction = 'warn' | 'pause' | 'abort';
 
 export interface SupervisorConfig {
   readonly enabled: boolean;
@@ -25,6 +25,7 @@ export interface SupervisorConfig {
   readonly reviewIntervalMessages: number;
   /** PD-ORCH-018 clause 6: the bound of a classification a `periodic` trigger raised — the configured key, not capped at the activation budget. */
   readonly reviewTimeoutMs: number;
+  readonly maxRedirects: number;
   readonly escalation: EscalationAction;
 }
 
@@ -45,7 +46,8 @@ export const SUPERVISOR_DEFAULTS: SupervisorConfig = {
   reviewIntervalTools: 20,
   reviewIntervalMessages: 20,
   reviewTimeoutMs: 2_000,
-  escalation: 'pause',
+  maxRedirects: 5,
+  escalation: 'warn',
 };
 
 /** The most of an agent's task a periodic review is handed (PD-ORCH-018 clause 3): the task, not a document. */
@@ -87,12 +89,12 @@ export interface SupervisorEscalation {
   readonly sessionId: SessionId;
   readonly activationCount: number;
   readonly reason: 'repeated-loop';
-  /** PD-ORCH-018 clause 7: `pause` rests the run as a user's pause does; `abort` is REQ-ORCH-106's failed agent and aborted session. */
+  /** PD-ORCH-018 clause 7: `warn` continues after a chat warning, `pause` rests the run as a user's pause does; `abort` is REQ-ORCH-106's failed agent and aborted session. */
   readonly action: EscalationAction;
 }
 
 export type SupervisorDecision =
-  | { readonly kind: 'continue' }
+  | { readonly kind: 'continue'; readonly progressing?: true }
   | { readonly kind: 'inject'; readonly message: string; readonly activation: LoopActivation }
   | { readonly kind: 'escalate'; readonly signal: SupervisorEscalation; readonly activation: LoopActivation };
 
@@ -216,7 +218,7 @@ export class LoopSupervisor {
   private prints: string[] = [];
   private toolCount = 0;
   private messageCount = 0;
-  private consecutiveActivations = 0;
+  private consecutiveRedirects = 0;
   private pending: Trigger | null = null;
   /**
    * REQ-NOTIFY-106: when the pending trigger's criteria were satisfied, on the monotonic clock — the budget's start. The turn
@@ -280,48 +282,39 @@ export class LoopSupervisor {
 
   /** A real prompt, steering instruction or todo correction starts a fresh consecutive series. */
   noteUserInstruction(): void {
-    this.consecutiveActivations = 0;
+    this.consecutiveRedirects = 0;
   }
 
   /**
-   * REQ-ORCH-102, and PD-ORCH-018 clause 5 beside it. In `on_signal` mode every activation is counted as it is taken, and the
-   * third escalates before any classification. In `periodic` mode the series counts REDIRECTIONS: the activation is decided
-   * first, it is counted only when it places a corrective message, the third such escalates in that message's place, and a
-   * review that answered "progressing" restarts the series. The reason: at an interval of 20 calls the first rule would
-   * escalate a healthy agent at its sixtieth.
+   * PD-ORCH-018 revision 2: only a delivered correction spends a redirect. A child can time out during
+   * classification; the fallback uses this same supervisor, so a discarded verdict must not reset the series either.
    */
+  noteApplied(decision: SupervisorDecision): void {
+    if (decision.kind === 'inject') this.consecutiveRedirects += 1;
+    else if (decision.kind === 'escalate' || decision.progressing) this.consecutiveRedirects = 0;
+  }
+
+  /** Consume the trigger now; the turn acknowledges the decision only if it applies it. */
   async check(): Promise<SupervisorDecision> {
     const trigger = this.pending;
     if (!trigger) return { kind: 'continue' };
     const since = this.pendingSince;
-    const periodicMode = this.config.reviewMode === 'periodic';
-
-    if (!periodicMode) this.consecutiveActivations += 1;
     const activation: LoopActivation = {
       ...trigger,
       events: [...this.events],
       excerpt: this.excerpt(),
-      activationCount: periodicMode ? this.consecutiveActivations + 1 : this.consecutiveActivations,
+      activationCount: this.consecutiveRedirects + 1,
       ...(this.objective === undefined ? {} : { objective: this.objective }),
     };
     const prints = this.prints;
     this.resetWindow();
 
-    if (!periodicMode && this.consecutiveActivations > 2) return this.escalate(activation);
-
     const verdict = await this.decide(activation, prints, since);
-    if (!periodicMode) return verdict.message === null ? { kind: 'continue' } : { kind: 'inject', activation, message: verdict.message };
-    if (verdict.message === null) {
-      if (verdict.progressing) this.consecutiveActivations = 0;
-      return { kind: 'continue' };
+    if (verdict.message === null) return verdict.progressing ? { kind: 'continue', progressing: true } : { kind: 'continue' };
+    if (this.consecutiveRedirects >= this.config.maxRedirects) {
+      return { kind: 'escalate', activation, signal: { sessionId: this.sessionId, activationCount: activation.activationCount, reason: 'repeated-loop', action: this.config.escalation } };
     }
-    this.consecutiveActivations += 1;
-    if (this.consecutiveActivations > 2) return this.escalate(activation);
     return { kind: 'inject', activation, message: verdict.message };
-  }
-
-  private escalate(activation: LoopActivation): SupervisorDecision {
-    return { kind: 'escalate', activation, signal: { sessionId: this.sessionId, activationCount: this.consecutiveActivations, reason: 'repeated-loop', action: this.config.escalation } };
   }
 
   /**

@@ -7,6 +7,7 @@ import { migrateStore, openStore, RESIDENT_ROW_CAP, StoreDal, forgetSpelling } f
 import type { SessionSnapshot } from '@rotaris/contracts';
 import { answer, DefaultAgentBackend, modelError, ScriptedModelClient, toolCalls, type ModelRef, type ScriptedCall } from '@rotaris/model';
 import { BUILT_IN_PERSONAS, helperChoiceOf, ResilienceMemory, RUN_CONFIG_DEFAULTS, Sessions, toSessionRecord, type CatalogueEntry, type DelegationOps, type HelperModel, type ModelChoice, type ModelLookup, type PortToolResult, type Publisher, type RoleName, type RunConfig, type ToolPort } from '../index.js';
+import { SUPERVISOR_DEFAULTS, type LoopClassifier, type SupervisorConfig } from './supervisor.js';
 import { conversationOf } from './record.js';
 import { persistAttachments } from '../attachments.js';
 import { childModelKeys, entryModelKeys } from '../autopsy.js';
@@ -81,6 +82,7 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
     entryModel?: ModelRef;
     llmResponseTimeoutMs?: number;
     childTimeoutMs?: number;
+    supervisor?: { config: SupervisorConfig; classifier: LoopClassifier };
     roleFallback?: ModelRef | null;
     /** REQ-CONFIG-108: the role's own `stall_timeout`, carried as `Persona.stallTimeoutMs`. */
     roleStallTimeoutMs?: number;
@@ -131,7 +133,7 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
     const sessions = new Sessions({
       clocks: clock, publisher: pub, pid: 77, host: HOST, retentionCap: 20_000, warn: (m) => warnings.push(m), log: (m) => infos.push(m), mintSessionId: () => `S${++minted}`,
       model: null, sessionFilesDir: (_d, sid) => join(dir, 'sessions', sid), attended: () => true, onRunResult: (_sid, r, helper) => { results.push(r.status); helpers.onRunResult.push(helper); },
-      supervisor: (_root, _sid, _count, helper) => { helpers.supervisor.push(helper); return null; },
+      supervisor: (_root, _sid, _count, helper) => { helpers.supervisor.push(helper); return opts.supervisor ?? null; },
       configure: () => (++configured >= (opts.configureRefusesFrom ?? Infinity) ? { ok: false as const, error: { reason: 'the configuration no longer loads' } } : { ok: true, value: {
         model: { backend, config, ...(opts.inputLimits === undefined && opts.triggerTokens === undefined ? {} : { compression: { model: opts.compressorModel ? { model: opts.compressorModel, thinking: 'unset' } : null, timeoutMs: 120_000, charsPerToken: 4, preserveRecentTurns: 1, triggerFor: (m: ModelRef) => ({ tokens: opts.triggerTokens?.[m.modelId] ?? 10_000_000, thresholdPercentage: 60, capacity: opts.inputLimits?.[m.modelId] ?? 1000, advertisedInputLimit: opts.inputLimits?.[m.modelId] ?? null, defaultThreshold: 265_000 }) } }) }, models, personas,
         runtime: { permissionMode: 'ask', allowUnsandboxedAutonomous: false, sandbox: { requested: false, available: false, backend: '' }, sessionLogLevel: 'WARNING', drainTimeoutMs: 0, ...(opts.runStartMode === undefined ? {} : { runStartMode: opts.runStartMode }), ...(opts.childTimeoutMs === undefined ? {} : { childTimeoutMs: opts.childTimeoutMs }), ...(opts.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: opts.childStallTimeoutMs }) },
@@ -2340,6 +2342,41 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
     expect(c2.state).toBe('failed');
     expect((JSON.parse(c2.report!) as { errors: { message: string }[] }).errors.map((e) => e.message)).toContain('Child timed out after 10s');
     expect(timeline(sid2)).not.toContain('fallback_model');
+  });
+
+  it.each(['pause', 'abort'] as const)('PD-ORCH-018 / REQ-ORCH-088: an undelivered redirect on timeout cannot %s the fallback', async (escalation) => {
+    const catalogue = [entry('a1', 'a', A1, ['small_model']), entry('f1', 'f', F1, [])];
+    const reviews: number[] = [];
+    const correction = 'Check the indexed path instead.';
+    const classifier: LoopClassifier = {
+      classify: async ({ activationCount }) => {
+        reviews.push(activationCount);
+        // The child's ceiling expires before this verdict returns, not the classifier's own two-second budget.
+        if (reviews.length === 1) clock.advance(1_000);
+        return { loop_detected: true, reason: 'loop', corrective_message: correction };
+      },
+    };
+    const { sessions, client } = sessionsWith((persona, turn) => {
+      if (persona === 'orchestrator') return turn === 1
+        ? toolCalls([{ callId: 'd1', name: 'delegate', args: { persona: 'coding-agent', task_name: 'slow', task: 'TASK: search' } }])
+        : answer('finished');
+      if (persona === 'summariser') return answer('{"summary":"done"}');
+      return turn <= 4 ? toolCalls([{ callId: `g${turn}`, name: 'glob', args: { pattern: `${turn}/*` } }]) : answer('Found it.');
+    }, {
+      catalogue, roleFallback: F1, childTimeoutMs: 1_000, delegation: true,
+      tool: (name, args) => name === 'glob' ? Promise.resolve({ text: 'README.md', isError: false, status: 'ok', durationMs: 1, label: name, args }) : undefined,
+      supervisor: { classifier, config: { ...SUPERVISOR_DEFAULTS, toolThreshold: 2, maxRedirects: 1, escalation } },
+    });
+    const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+    const result = await sessions.running(sid)!;
+    const retry = client.requests.filter((r) => r.model.modelId === F1.modelId);
+    expect(issues(sid)).toContain('timeout_fallback');
+    expect(reviews).toEqual([1, 1]);
+    expect(issues(sid)).not.toContain('circuit_breaker_escalation');
+    expect(retry).toHaveLength(3);
+    expect(retry[2]!.messages.at(-1)).toMatchObject({ role: 'user', content: [{ kind: 'text', text: correction }] });
+    expect(dal.childrenOf(sid)[0]!.state).toBe('succeeded');
+    expect(result.status).toBe('completed');
   });
 
   it('PD-ORCH-017 (REQ-ORCH-088, REQ-ORCH-112): a child retried on the role\'s fallback after its hard timeout works past 100 model steps in the retry', async () => {

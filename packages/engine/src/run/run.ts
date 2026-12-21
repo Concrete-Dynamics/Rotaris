@@ -542,6 +542,8 @@ export class Run {
   private pauseRequested = false;
   /** PD-ORCH-018 clause 7: the agent whose supervision escalated into the pause in force; null for a user's pause. */
   private supervisorPause: string | null = null;
+  /** REQ-ORCH-106: a child's explicit supervisor abort fails the iteration even if the root was still working. */
+  private childSupervisorAbort: string | null = null;
   /**
    * OQ-165 (ruled 2026-10-06): the explicit cancel, or the stop (REQ-SESSION-186, `stopAccepted`), was accepted and saved
    * `cancelling`, which every later save keeps until the teardown writes the run's end.
@@ -1349,6 +1351,15 @@ export class Run {
         // PD-ORCH-005 clause 2 (narrowing REQ-MONITOR-123 and REQ-ORCH-135): the iteration came to rest with work
         // unfinished, so it is neither closed nor re-queued — it is left open below, its task still held. A rest that
         // found nothing unfinished closes the iteration as the two branches below always have.
+      } else if (this.childSupervisorAbort !== null) {
+        // REQ-ORCH-074/106: the stop cut the root short, but the child's escalation failed the task.
+        outcome = 'failed';
+        summary = this.childSupervisorAbort;
+        this.lastFailure = summary;
+        this.todo.abandon(task);
+        this.todo.releaseHeld(iteration, false);
+        escalate = true;
+        if (this.rootRecord) this.rootRecord.state = 'failed';
       } else if (this.stop.requested) {
         // REQ-ORCH-135: an iteration cancelled mid-run closes as cancelled; the task stays anchored.
         outcome = 'cancelled';
@@ -1939,6 +1950,12 @@ export class Run {
         ...(this.deps.personas ? { personas: this.deps.personas } : {}),
         steeringFor: (id: string) => this.steeringFor(id), steeringPending: (id: string) => this.steeringPending(id), shouldPause: () => this.pauseRequested,
         restForSupervisor: (agentName: string, escalation: SupervisorEscalation) => this.pauseForSupervisor(agentName, escalation),
+        abortForSupervisor: (agentName, escalation) => {
+          // PD-ORCH-018 / REQ-ORCH-106: stop before a waiting parent can resume or a freed slot starts another child.
+          this.childSupervisorAbort = `${agentName} aborted after ${escalation.activationCount} consecutive loop activations.`;
+          this.stop.request('agent_session_aborted');
+          this.children?.finalize(`cancelled: ${this.childSupervisorAbort}`);
+        },
         // PD-ORCH-005: the rest the run is coming to, and the pause's tool deadline every child's calls run under.
         restCause: () => this.restCause, cutCalls: this.toolCut.signal, resumeNotice: (taskId: string) => this.resumeNotice(taskId),
         // PD-ORCH-005 clause 1: every child's conversation is recorded under its task id.
@@ -2535,7 +2552,7 @@ export class Run {
     if (!this.beginPause(() => { this.supervisorPause = agentName; })) return false;
     this.deps.notice?.({
       severity: 'warning', headline: `Run paused: ${agentName} looks stuck`,
-      detail: `${agentName} was redirected ${escalation.activationCount - 1} times and did not change course, so the run was paused rather than left to circle. Continue it from the composer, with an instruction if you have one.`,
+      detail: `${agentName} still appears stuck after ${escalation.activationCount - 1} redirect${escalation.activationCount === 2 ? '' : 's'}. The run was paused. Continue it from the composer, with an instruction if you have one.`,
       key: `loop-supervisor.pause:${this.sessionId}:${agentName}`, sessionId: this.sessionId,
     });
     return true;

@@ -1220,6 +1220,37 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       expect(order.at(-1)).toBe('session_end');
     });
 
+    it.each(['warn', 'pause', 'abort'] as const)('REQ-ORCH-052 / PD-ORCH-018: finalization during the sixth review discards a late %s', async (escalation) => {
+      const { hooks, completed, release } = recordingHooks('work');
+      const reviewing = Promise.withResolvers<void>();
+      const verdict = Promise.withResolvers<void>();
+      const { sessions, counts } = sessionsWith((persona, turn) => {
+        if (persona === 'orchestrator') return turn === 1
+          ? toolCalls([{ callId: 'd1', name: 'delegate', args: { persona: 'coder', task_name: 'work', task: 'TASK: work' } }])
+          : { parts: [{ hold: reviewing.promise }, { error: modelError({ code: 'unknown', headline: 'the provider failed' }) }] };
+        if (persona !== 'child' || turn > 12) return answer('too late');
+        return toolCalls([{ callId: `read-${turn}`, name: 'background_output', args: { task_id: 'missing' } }]);
+      }, {
+        hooks, supervisorConfig: { messageThreshold: 2, escalation },
+        classifier: { classify: async ({ activationCount }) => {
+          if (activationCount === 6) { reviewing.resolve(); await verdict.promise; }
+          return { loop_detected: true, reason: 'loop', corrective_message: 'Try a different approach.' };
+        } },
+      });
+      const sid = (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+      // The failed root has swept the ledger. Its run signal is still live while the cancellation hook waits.
+      await settle(() => completed.length > 0);
+      expect(completed).toMatchObject([{ child_name: 'work', state: 'cancelled' }]);
+      verdict.resolve();
+      release();
+      await sessions.running(sid)!;
+      expect(counts.get('child')).toBe(12);
+      expect(dal.timelineOf(sid).filter((t) => t.name === 'loop_supervisor_activation')).toHaveLength(5);
+      expect(dal.issuesOf(sid).filter((i) => i.kind === 'circuit_breaker_escalation')).toEqual([]);
+      expect(dal.residentRows(sid).filter((r) => r.body.startsWith('Warning:'))).toEqual([]);
+      expect(byName(sid, 'work').state).toBe('cancelled');
+    });
+
     it('REQ-ORCH-053: a child a previous run left unfinished, settled by the next run, fires it after that run\'s `session_start`', async () => {
       const { order, completed, hooks } = recordingHooks();
       const { sessions } = sessionsWith((persona) => (persona === 'orchestrator' ? answer('hi') : answer('{}')), { hooks });

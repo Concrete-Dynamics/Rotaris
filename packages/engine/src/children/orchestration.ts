@@ -146,6 +146,8 @@ export interface ChildrenDeps {
   readonly shouldPause?: (() => boolean) | undefined;
   /** PD-ORCH-018 clause 7: a child's supervision escalating with `pause` asks the run to rest (`TurnDeps.restForSupervisor`). */
   readonly restForSupervisor?: ((agentName: string, escalation: SupervisorEscalation) => boolean) | undefined;
+  /** PD-ORCH-018 / REQ-ORCH-106: stop the session once the escalating child's failure is recorded. */
+  readonly abortForSupervisor?: (agentName: string, escalation: SupervisorEscalation) => void;
   /**
    * PD-ORCH-005: the interruption the run is coming to rest by — a pause, a stop or a quit — or null when it is not, or
    * when its stop is the explicit cancel (which ends its children `cancelled`, as before).
@@ -325,6 +327,8 @@ export class IterationChildren implements DelegationOps {
       // REQ-ORCH-098: a child the scheduler settles — blocked, or cancelled by the finalize sweep — is torn down as any (OQ-152).
       teardown: (row, report) => { writeTeardown(deps.writer, row, row.state, textOf(report['status'] ?? row.state), textOf(report['summary'] ?? '')); },
     });
+    // REQ-ORCH-052/133: both the finalize sweep and a single-child cancel must stop the turn before waking its parent.
+    this.scheduler.onTerminal((row) => { if (row.state === 'cancelled') this.controllers.get(row.task_id)?.abort(); });
     this.scheduler.onTerminal((row) => { const w = this.resumeWaiters.get(row.parent_id); if (w) { this.resumeWaiters.delete(row.parent_id); w(); } });
     // PD-TOOLS-006: a claim lapses at its child's terminal state. Liveness is also read from the ledger at every
     // query, so a child settled by a path that fires no listener (a stale sweep) holds nothing either; this only
@@ -1029,7 +1033,6 @@ export class IterationChildren implements DelegationOps {
       // finds its record terminal when it returns, writes none (the repair of
       // `a-child-cancelled-outside-its-execution-gets-no-teardown-timeline-entries.md`).
       writeCancelledTeardown(this.deps.writer, t, written.report);
-      this.controllers.get(t.task_id)?.abort();
       this.scheduler.settled(r.row);
     }
     this.scheduler.pass();
@@ -1761,11 +1764,14 @@ export class IterationChildren implements DelegationOps {
       }
       produced = fallbackReport(reportInput, 'the run was cancelled during the summarising pass');
     }
-    const report = cutOff === null ? produced : { ...produced, cut_off: cutOff };
-    this.ledger.storeReport(row.task_id, report as unknown as Record<string, unknown>);
+    // REQ-ORCH-106: only the turn can supply an abort signal. A timeout or cancellation has its own outcome.
+    const escalation = !cancelled && !timedOut && outcome?.escalation?.action === 'abort' ? outcome.escalation : null;
+    const report = { ...produced, ...(cutOff ? { cut_off: cutOff } : {}), ...(escalation ? { escalation } : {}) };
+    this.ledger.storeReport(row.task_id, report);
     const terminal = cancelled ? 'cancelled' : status === 'failed' ? 'failed' : reportStatusToState(report.status);
     const t = cancelled ? this.ledger.transition(row.task_id, 'cancelled', 'cancellation') : this.ledger.transition(row.task_id, terminal);
     if (!t.ok) deps.warn(t.reason);
+    else if (escalation && !this.resting && !deps.runSignal.aborted) deps.abortForSupervisor?.(row.canonical_name, escalation);
     // REQ-HOOKS-075: child_completed carries the child's terminal state and its report status side by side.
     await this.afterTerminal(row, t.ok ? t.row : null, () => {
       // REQ-ORCH-098: teardown, whatever the terminal state.

@@ -20,6 +20,7 @@ const askHandler = (over: Partial<Record<'start' | 'status' | 'stop' | 'chat', u
   const ask: InboundAskHandler = async (a) => {
     calls.push(a);
     if (a.kind === 'inbound.startRun') return (over.start ?? { kind: 'inbound.runStarted', run: `inr_${'a'.repeat(32)}`, sessionId: 'S-1' }) as never;
+    if (a.kind === 'inbound.controlRun') return { kind: 'inbound.runControlled', run: a.run, sessionId: 'S-1', action: a.action };
     if (a.kind === 'inbound.stopRun') return (over.stop ?? { kind: 'inbound.runStopping', run: a.run, sessionId: 'S-1' }) as never;
     if (a.kind !== 'inbound.runStatus') return (over.chat ?? { kind: 'inbound.projectChat', state: { entries: [] } }) as never;
     return (over.status ?? { kind: 'inbound.runStatus', status: { run: a.run, sessionId: 'S-1', state: 'running', stopReason: null } }) as never;
@@ -127,8 +128,26 @@ describe('REQ-MCP-121/122: the guards, measured on the wire', () => {
   });
 });
 
-describe('REQ-MCP-123 as PD-MCP-005 clause 2 narrows it: three run tools beside the two of the project chat, no sixth', () => {
-  it('advertises exactly the five tools', async () => {
+describe('REQ-MCP-123 under PD-MCP-007: four run tools and two project chat tools', () => {
+  it('PD-MCP-007: the HTTP tool call reaches main and returns the same handle', async () => {
+    const token = new InboundToken();
+    token.rotate('tok');
+    const { ask, calls } = askHandler();
+    const surface = createInboundSurface({ token, ask, log: () => undefined });
+    const run = `inr_${'a'.repeat(32)}`;
+    try {
+      const response = await surface.fetch(new Request('http://127.0.0.1/mcp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer tok', Host: '127.0.0.1' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'rotaris_control_run', arguments: { run, action: 'continue' } } }),
+      }));
+      expect(await response.text()).toContain(JSON.stringify({ run, sessionId: 'S-1', action: 'continue' }));
+      expect(calls).toEqual([{ kind: 'inbound.controlRun', run, action: 'continue' }]);
+    } finally {
+      await surface.close();
+    }
+  });
+
+  it('advertises exactly the six tools (PD-MCP-007)', async () => {
     const token = new InboundToken();
     token.rotate('tok');
     const { ask } = askHandler();
@@ -146,7 +165,7 @@ describe('REQ-MCP-123 as PD-MCP-005 clause 2 narrows it: three run tools beside 
     const text = await list.text();
     const parsed = JSON.parse(text.includes('data:') ? text.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5)).join('') : text) as { result?: { tools?: { name: string }[] } };
     const names = (parsed.result?.tools ?? []).map((t) => t.name).sort();
-    expect(names).toEqual(['rotaris_project_chat_post', 'rotaris_project_chat_read', 'rotaris_run_status', 'rotaris_start_run', 'rotaris_stop_run']);
+    expect(names).toEqual(['rotaris_control_run', 'rotaris_project_chat_post', 'rotaris_project_chat_read', 'rotaris_run_status', 'rotaris_start_run', 'rotaris_stop_run']);
     await surface.close();
     expect(INBOUND_SERVER_INFO.name).toBe('rotaris');
   });
@@ -344,4 +363,17 @@ describe('PD-MCP-005: a follow-up, a stop and the answer, at the surface', () =>
     expect(without.structured).not.toHaveProperty('result');
     expect(JSON.parse(without.text)).not.toHaveProperty('result');
   });
+});
+
+it('PD-MCP-007: controls accept just the active handle, action and steering text', async () => {
+  const { ask, calls } = askHandler();
+  const run = `inr_${'a'.repeat(32)}`;
+  const call = (args: unknown) => callInboundTool(ask, 'rotaris_control_run', args);
+  for (const args of [{ run, action: 'approve' }, { run, action: 'continue', text: 'x' }, { run, action: 'steer' },
+    { run, action: 'steer', text: '  ' }, { run, action: 'pause', sessionId: 'S' }, { run: 'S', action: 'continue' }]) {
+    expect((await call(args)).isError).toBe(true);
+  }
+  expect(calls).toEqual([]);
+  expect(await call({ run, action: 'continue' })).toMatchObject({ isError: false, structured: { run, action: 'continue' } });
+  expect(calls).toEqual([{ kind: 'inbound.controlRun', run, action: 'continue' }]);
 });

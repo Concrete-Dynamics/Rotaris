@@ -30,6 +30,7 @@ Every requirement above this section is the product as an MCP **client**. This s
   > **Narrowed by [`PD-MCP-005`](../../product/directives/pd-mcp-005.md#pd-mcp-005), 2026-11-30.** A fifth tool,
   > `rotaris_stop_run`, stops a run the surface started; `rotaris_start_run` given a handle starts the next run of that
   > handle's session; and `rotaris_run_status` carries an ended run's closing answer. Every prohibition governs in full.
+  > **Narrowed by [`PD-MCP-007`](../../product/directives/pd-mcp-007.md#pd-mcp-007), 2026-12-20.** The sixth tool controls the caller’s active run and status lists its available actions.
 
 - **REQ-MCP-124** — A run a caller starts through the surface SHALL be an ordinary run of the one lifecycle (REQ-SESSION-080) and SHALL have **no** permission, approval or sandbox model of its own: the gate, the approval chain, the sandbox and the workspace fence that govern a run the user starts SHALL govern it unchanged. It SHALL leave durable evidence exactly as any other run does, so its session's history is the requirement of `REQ-EVENTS-081` — which spans every run through the shared lifecycle and expressly does not close its enumeration of the ways one can be started. The surface SHALL NOT be a second run engine, a second store or a second session writer: one writer per session holds (REQ-EVENTS-098), and the session lock that right is (REQ-SESSION-083) is held by the process that owns it and never by the listener.
 
@@ -59,3 +60,4 @@ Every requirement above this section is the product as an MCP **client**. This s
 - **REQ-MCP-130** — The surface SHALL have no capability beyond starting and reading runs: nothing reachable through it SHALL read a file, run a command, touch Git, reach the network, mint or return a credential, read a secret, or manage MCP servers. It SHALL leave the MCP **client** path of this domain unchanged — the configuration model (REQ-MCP-025), the per-persona grants (REQ-MCP-065) and a run's own server connections are exactly what they were — and it SHALL NOT be a `mcp_servers` entry, carry a persona's tools, or appear in a prompt (REQ-MCP-101).
   > **Narrowed by [`PD-MCP-005`](../../product/directives/pd-mcp-005.md#pd-mcp-005), 2026-11-30.** A caller also stops
   > and follows up a run the surface started. Everything the requirement lists as unreachable stays unreachable.
+  > **Narrowed by [`PD-MCP-007`](../../product/directives/pd-mcp-007.md#pd-mcp-007), 2026-12-20.** The sixth tool controls the caller’s active run and status lists its available actions.

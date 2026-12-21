@@ -37,6 +37,7 @@ Last reconciled with the code: **2026-12-20**
 **Concurrent live terminals (REQ-TOOLS-127, REQ-SHELL-104/106, 2026-12-20).** The process view records
 session-qualified foreground stream ids for frames, rows and controls. A second session no longer discards
 the first session's running terminal. No new command or inbound exposure.
+**PD-MCP-007.** The process view records the inbound run controls and the status fields that guide them.
 
 **Headless ACP and form answers (PD-MCP-006 revision 2, 2026-12-20).** The process and state views add the
 Node bridge, launch rules and virtual display. The approval sequence includes form negotiation and settlement.

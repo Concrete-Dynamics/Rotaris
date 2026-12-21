@@ -499,7 +499,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       const leaseRefusal = await settledContinuationLease(req.sessionId);
       if (leaseRefusal) return leaseRefusal;
       // PD-ORCH-005 clause 6: resuming the open iteration is the default; `withoutPaused` declines it.
-      const r = sessions.continueSession(asSessionId(req.sessionId), req.action, { withoutPaused: req.withoutPaused === true });
+      const r = sessions.continueSession(asSessionId(req.sessionId), req.action, { withoutPaused: req.withoutPaused === true, ...(req.inbound ? { inbound: true } : {}) });
       if (!r.ok) return { kind: 'refused', code: `session.${r.error.code}`, headline: r.error.code === 'confinement' ? 'The run was refused before it started' : 'The session could not be continued', detail: r.error.reason };
       log(`session ${req.sessionId} ${req.action}: ${r.value.resumed ? 'a continuation run is executing' : 'left paused'}${r.value.messageLimit === null ? '' : ` (message limit ${r.value.messageLimit})`}`);
       return { kind: 'session.continued', sessionId: req.sessionId, resumed: r.value.resumed, messageLimit: r.value.messageLimit };
@@ -598,7 +598,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
     }
     case 'session.control':
       // Part AO: `forceCompression` settles once every live conversation has (REQ-MONITOR-092), so the control is awaited.
-      return { kind: 'control.result', result: await sessions.controlAsync(req.request) };
+      return { kind: 'control.result', result: await sessions.controlAsync(req.request, req.inbound ? { inbound: true } : {}) };
     // Part U — the session browser's actions (REQ-SESSION-182); `session-actions.ts` holds the mechanism.
     case 'session.repair': {
       const s = stores.get(req.workspaceId);

@@ -81,6 +81,19 @@ describe('PD-ORCH-005 clause 17: a continue\'s message is also a task', () => {
     return { ...h, sid };
   }
 
+  it.each([['continue', false], ['continue', true], ['double', true]] as const)('PD-MCP-007: inbound %s needs a matching pause with no pending input at execution (at limit: %s)', async (action, atLimit) => {
+    const { sessions, sid } = await restedSession([answer('done')]);
+    if (action === 'double') expect(sessions.continueSession(sid, action, { inbound: true }).ok).toBe(false);
+    if (atLimit) dal.setPause(sid, 'paused_message_limit', 1, 5, '2026-09-28T00:00:00.000Z');
+    dal.updateSessionRun(sid, { pending_questions: '[{"request_id":"q"}]' });
+    const before = dal.getSession(sid);
+    expect(sessions.continueSession(sid, action, { inbound: true }).ok).toBe(false);
+    expect(dal.getSession(sid)).toEqual(before);
+    dal.updateSessionRun(sid, { pending_questions: '[]' });
+    expect(sessions.continueSession(sid, action, { inbound: true })).toMatchObject({ ok: true, value: { resumed: true, ...(atLimit ? { messageLimit: action === 'double' ? 10 : 5 } : {}) } });
+    expect((await sessions.running(sid)!).status).toBe('completed');
+  });
+
   it('the message is held by the resumed iteration while it runs, and done when it succeeds — no second iteration runs it', async () => {
     let release!: () => void;
     const hold = new Promise<void>((r) => { release = r; });

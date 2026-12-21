@@ -1,12 +1,7 @@
 # Dependabot version updates (R-091; docs/architecture/hardening.md §3.5 row 9).
 #
-# A Dependabot pull request is a branch like any other and lands by this
-# repository's workflow (docs/clean-room/agent-workflow.md): rebased onto
-# origin/main, `pnpm check` green on the rebased head, the proofs
-# `pnpm verify:plan` names, then a fast-forward push to main, by
-# `pnpm worktree:land` or an orchestrated build's reviewer. Never the merge
-# button: main's history is linear, and a merge commit or a squash made by
-# GitHub lands a head no gate judged.
+# Dependabot PRs follow docs/clean-room/agent-workflow.md. The owner or an
+# agent may merge by rebase once all required checks and reviews pass.
 #
 # Security alerts are not this file's: their triage record stays
 # docs/architecture/dependency-alerts/, one dated reading per pass.

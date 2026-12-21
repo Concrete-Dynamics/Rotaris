@@ -1,5 +1,5 @@
 # Continuous integration — R-079 (docs/product/requests.md#r-079); since 2026-12-15 the pull request's check (the owner:
-# the proofs a change owes move off the developer's machine into the pull request's checks, the owner's rebase
+# the proofs a change owes move off the developer's machine into the pull request's checks, rebase
 # integration onto protected `main` after they are green, linear, and the tests run once).
 #
 # A pull request (opened, updated, reopened) runs the `gate` and the `proofs` on GitHub's test merge of the pull request

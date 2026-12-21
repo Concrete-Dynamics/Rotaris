@@ -79,17 +79,17 @@ screen structure (REQ-SHELL-023). Use named tokens and shared controls; verify r
    local step: `pnpm proofs:run --smoke`, a scenario or `--plan` is optional diagnosis, never merge evidence.
    Bound every launch and stop the whole group.
 3. `pnpm worktree:land` rebases onto `origin/main` and runs the full gate on that exact head; it runs no proof suite
-   and never pushes. Publish only when authorized, as a PR to protected `main`. Unless the owner specifically
-   instructs otherwise, use the owner's standing authorization at the end of each feature: publish the verified
-   feature branch and open or update its PR.
+   and never pushes. Publish only when authorized, as a PR to protected `main`. Unless the owner says
+   otherwise, each feature has standing authorization to publish its verified branch and open or update its PR.
 4. CI judges the PR's test merge (base B, head H, tree T): `gate (pnpm check)` on Windows and
    `proofs (affected suites, linux-x86_64)` with every planned [suite](docs/proofs/README.md). A planned
    `linux-acceptance-proof` also needs a manual dispatch whose `package (linux-x86_64, development)` ran at H with
    tree T. `pnpm worktree:land --pr <n>` reads that evidence for the current test merge; missing, pending or red
    evidence blocks. Treat red as a product defect until shown otherwise. Platform, paid and manual checks are
    explicit PR items a person judges, never a model.
-5. The owner integrates by rebase: linear history, never a merge commit or force push; no agent merges or pushes
-   `main`. Reverify a changed head or base. `orchestrated-build` stops at `awaiting-pr` with independent review:
+5. The owner or an agent may merge a PR by rebase only when all required checks are green
+   and required reviews and manual checks have passed. Never push directly to `main`, force-push or create a merge commit.
+   Reverify a changed head or base. `orchestrated-build` stops at `awaiting-pr` with independent review:
    `render --runs` must confirm the merged PR before dependent work or acceptance. A draft is not a landing.
    Respect the owner's publication and review instructions.
 6. Record a first execution that found a defect or disproved a reason in its decision and

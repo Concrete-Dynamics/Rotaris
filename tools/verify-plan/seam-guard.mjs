@@ -8,6 +8,9 @@
 // the reason: another base (main moved the seam), another content (a line more, fewer, altered, moved, reordered, a
 // newline at the end), another mode, a side missing or unreadable, an id abbreviated or of another form.
 //
+// A joint review (`together`) requires those identities for every member in the same diff. A match for one member
+// alone still needs that member's suites, but never clears a review. Unrelated paths still take their own rules.
+//
 // A reviewed DELETION is recorded the way Git itself writes a deleted side (`git diff --raw`): mode 000000 and the null
 // object id. It matches only a file that is absent — never one that is present with any content, and never one that could
 // not be read (`seamReader` tells the two apart).
@@ -21,10 +24,10 @@ import { AREAS } from './map.mjs';
  * A side of a seam: its mode and its full blob id, as `git ls-tree` gives the base and `git hash-object` the file.
  * @typedef {{ readonly mode: string, readonly blob: string }} BlobId
  * @typedef {{ readonly areas: readonly string[], readonly before: BlobId, readonly after: BlobId }} ReviewedSeam
- * @typedef {{ readonly id: string, readonly note: string, readonly seams: Readonly<Record<string, ReviewedSeam>> }} ReviewedChange
+ * @typedef {{ readonly id: string, readonly note: string, readonly together?: boolean, readonly seams: Readonly<Record<string, ReviewedSeam>> }} ReviewedChange
  * @typedef {{ before: BlobId | null, after: BlobId | null }} SeamSides  null where that side was unreadable or no regular
  *   file; an absent file is the deleted side (`DELETED`), not null
- * @typedef {{ reviewed: true, areas: readonly string[], note: string } | { reviewed: false, reason: string }} SeamReading
+ * @typedef {{ reviewed: true, areas: readonly string[], note: string } | { reviewed: false, reason: string, requiredAreas?: readonly string[] }} SeamReading
  */
 
 /** A regular file's modes: an executable bit may differ, and is a difference; a link or a submodule is never a seam. */
@@ -55,6 +58,31 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     seams: Object.freeze({
       'apps/desktop/electron.vite.config.ts': { areas: ['acp', 'configStartup'],
         before: id('100644', 'c18397f443480910910960c120c4d4e77e1632c7'), after: id('100644', '50acda285be328523a6a51cc57c98fbfdabd6f89') },
+    }),
+  },
+  {
+    // #216 (e54ccf853): a single resolution. No subset, extra manifest edit or different lockfile was reviewed.
+    id: 'production-pins-216',
+    note: 'the nine production-group pins and their lockfile (#216)',
+    together: true,
+    seams: Object.freeze({
+      // devDependencies: globals ^17.14.0 → ^17.15.0 (lint).
+      'package.json': { areas: ['tooling'],
+        before: id('100644', '1c66909e8689416184f0a62c5863236c9d2579cb'), after: id('100644', '691fabe47c3517a4df9dfd705c3f93ead7567f94') },
+      // catalog: MCP client + server 2.4.0 → 2.5.0, Vite ^8.4.1 → ^8.4.2 (including installed Linux acceptance).
+      'pnpm-workspace.yaml': { areas: ['tooling', 'tools', 'configStartup'],
+        before: id('100644', 'd33e54591e1c68e67416e92d5550cb0674ad0afe'), after: id('100644', 'd001195997cb2b60a9eba5820b5b9976561d415a') },
+      // devDependencies: @agentclientprotocol/sdk 2.13.2 → 2.15.0 drives acp-proof.
+      'apps/desktop/package.json': { areas: ['acp', 'configStartup'],
+        before: id('100644', 'eede5e3b381b55a331fab59024ae05e0b78ed791'), after: id('100644', 'b52d44272964a489257ab215ff1671ed062cd17a') },
+      // undici 7.30.2 → 7.30.5.
+      'packages/agent-tools/package.json': { areas: ['tools'],
+        before: id('100644', '65ba750940150e087dbc9943c7073d19fbc80c91'), after: id('100644', '12bd025c8458583e7858607bca89674796e82d53') },
+      // @ai-sdk/openai 4.0.125 → 4.0.133, openai-compatible 3.0.96 → 3.0.104, ai 7.0.183 → 7.1.4.
+      'packages/model/package.json': { areas: ['run'],
+        before: id('100644', '31f11186bf37414933d0a651efb76d65a97eb5a2'), after: id('100644', '858cf09b64cd7281638e50c210b4c8cea03237c5') },
+      'pnpm-lock.yaml': { areas: ['tooling'],
+        before: id('100644', '844d3b555ffec98a4a276d412729d963bdaeadc7'), after: id('100644', '4de1a07727d2657b21ee105f58f331b7da31c7a3') },
     }),
   },
   {
@@ -158,9 +186,10 @@ const wellFormed = (side) => side !== null && MODES.has(side.mode) && FULL_ID.te
  * @param {string} path
  * @param {SeamSides | null} sides the base's and the file's identity (`seamReader`); null when neither could be read
  * @param {readonly ReviewedChange[]} [changes]
+ * @param {ReadonlyMap<string, SeamSides>} [diff] non-aliased seams actually present in this diff, for joint reviews
  * @returns {SeamReading}
  */
-export function reviewSeam(path, sides, changes = REVIEWED_CHANGES) {
+export function reviewSeam(path, sides, changes = REVIEWED_CHANGES, diff = new Map()) {
   const recorded = changes.flatMap((change) => (change.seams[path] === undefined ? [] : [{ change, seam: /** @type {ReviewedSeam} */ (change.seams[path]) }]));
   if (recorded.length === 0) return { reviewed: false, reason: `${path} is not a seam any reviewed change names` };
   if (sides === null) return { reviewed: false, reason: `${path} could not be read on either side` };
@@ -170,7 +199,9 @@ export function reviewSeam(path, sides, changes = REVIEWED_CHANGES) {
   if (!isDeleted(sides.after) && !wellFormed(sides.after)) return { reviewed: false, reason: `${path} reads as ${shown(sides.after)}: not a regular file named by a full id` };
   /** @type {string[]} */
   const misses = [];
-  for (const { change, seam } of recorded) {
+  /** @type {string[]} */
+  const requiredAreas = [];
+  candidate: for (const { change, seam } of recorded) {
     if (!wellFormed(seam.before) || (!isDeleted(seam.after) && !wellFormed(seam.after))) {
       misses.push(`${change.id} records ${path} by no full id of a regular file`);
       continue;
@@ -178,6 +209,18 @@ export function reviewSeam(path, sides, changes = REVIEWED_CHANGES) {
     const before = seam.before.mode === sides.before.mode && seam.before.blob === sides.before.blob;
     const after = isDeleted(seam.after) ? isDeleted(sides.after) : seam.after.mode === sides.after.mode && seam.after.blob === sides.after.blob;
     if (before && after) {
+      if (change.together) {
+        for (const [other, expected] of Object.entries(change.seams)) {
+          if (other === path) continue;
+          const actual = diff.get(other);
+          if (actual?.before?.mode !== expected.before.mode || actual.before.blob !== expected.before.blob
+            || actual.after?.mode !== expected.after.mode || actual.after.blob !== expected.after.blob) {
+            misses.push(`${change.id} requires the entire reviewed change; ${other} differs or is missing`);
+            requiredAreas.push(...seam.areas);
+            continue candidate;
+          }
+        }
+      }
       const unknown = seam.areas.filter((area) => !(area in AREAS));
       if (unknown.length > 0) return { reviewed: false, reason: `${change.id} names areas the planner does not have: ${unknown.join(', ')}` };
       return { reviewed: true, areas: seam.areas, note: `${path}: exactly ${change.note}; its areas (${seam.areas.join(', ')})` };
@@ -188,7 +231,7 @@ export function reviewSeam(path, sides, changes = REVIEWED_CHANGES) {
     ];
     misses.push(`${path} is not ${change.id}'s reviewed change: ${parts.join('; ')}`);
   }
-  return { reviewed: false, reason: misses.join('; ') };
+  return { reviewed: false, reason: misses.join('; '), requiredAreas };
 }
 
 /**

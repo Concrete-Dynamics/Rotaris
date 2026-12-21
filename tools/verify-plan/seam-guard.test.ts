@@ -295,6 +295,49 @@ describe('seam guard — the planner', () => {
 
 });
 
+describe('seam guard — #216, nine production pins reviewed together', () => {
+  const files = ['package.json', 'pnpm-workspace.yaml', 'apps/desktop/package.json', 'packages/agent-tools/package.json', 'packages/model/package.json', 'pnpm-lock.yaml'];
+  const seams = (path: string) => recordedSeam('production-pins-216', path);
+
+  it('plans the complete suites, including the official ACP client and installed Linux acceptance', () => {
+    const plan = planFor(files, { seams });
+    expect(plan.review).toEqual([]);
+    expect(plan.unknown).toEqual([]);
+    expect(plan.areas).toEqual(['acp', 'configStartup', 'run', 'tooling', 'tools']);
+    expect(plan.proofs).toEqual([...new Set(plan.areas.flatMap((id) => AREAS[id]!.proofs))].sort());
+    expect(plan.proofs).toEqual(expect.arrayContaining(['acp-proof', 'mcp-proof', 'fetch-proof', 'git-proof', 'linux-acceptance-proof']));
+    expect(planFor([...files, PATH], { seams: (p) => p === PATH ? null : seams(p) }).review).toEqual([{ path: PATH, reason: expect.any(String) }]);
+  });
+
+  it('keeps review without a diff, with any member missing, aliased or changed on either side, even the lockfile', () => {
+    expect(planFor(files).review.map((r) => r.path)).toEqual(files.slice(0, 2));
+    for (const path of files) {
+      expect(planFor(files.filter((p) => p !== path), { seams }).review, path).not.toEqual([]);
+      expect(planFor(files, { seams, aliases: [path] }).review, path).not.toEqual([]);
+      for (const side of ['before', 'after'] as const) {
+        const changed = { ...seams(path), [side]: { mode: '100644', blob: A } };
+        const plan = planFor(files, { seams: (p) => p === path ? changed : seams(p) });
+        expect(plan.review.map((r) => r.path), `${path}: ${side}`).toEqual(files.slice(0, 2));
+      }
+    }
+  });
+
+  it.each([
+    { paths: ['apps/desktop/package.json'] },
+    { paths: ['apps/desktop/package.json', 'pnpm-lock.yaml'] },
+  ])('keeps acp-proof for the exact SDK pin without the root manifests: $paths', ({ paths }) => {
+    const plan = planFor(paths, { seams });
+    expect(plan.proofs).toContain('acp-proof');
+    expect(plan.notes).not.toContainEqual(expect.stringContaining('exactly the nine production-group pins'));
+  });
+
+  it('does not turn a standalone desktop release into a pin review', () => {
+    const plan = planFor(['apps/desktop/package.json'], { seams: () => RECORD[0]!.seams[PATH]! });
+    expect(plan.review).toEqual([]);
+    expect(plan.areas).toEqual(['configStartup']);
+  });
+});
+
 describe('seam guard — the recorded change', () => {
   it('names each seam once per change, by full ids of regular files on both sides that differ, and areas the planner has', () => {
     for (const recorded of REVIEWED_CHANGES) {

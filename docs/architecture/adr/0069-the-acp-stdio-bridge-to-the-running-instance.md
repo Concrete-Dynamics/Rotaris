@@ -131,11 +131,16 @@ is attached.
 
 **10. Questions stay the desktop's until OQ-562 is ruled.** The owner's ruling reaches tool approvals; a run's questions
 (`ask_questions`) are `REQ-MCP-125`'s other half, and whether the client may answer them is
-[OQ-562](../open-questions/72-spikes-and-later-questions-39.md#oq-562). Until it is ruled, a held session's question is
+[OQ-562](../../archive/architecture/open-questions/72-spikes-and-later-questions-39.md#oq-562). Until it is ruled, a held session's question is
 presented at the desktop as before, its client is told the run waits for an answer there, and a client's answer is
 refused. The client path is built and tested, switched off in main: a question as `elicitation/create` in form mode for a
 client that advertised `elicitation.form`, one enum or string field per step; an accepted form the desktop's
 `answerQuestion`, a declined one `cancelQuestions`; first settle wins.
+
+**Revision, 2026-12-20 (PD-MCP-006 revision 2).** The owner settled point 10 in favour of forms. Main checks
+the holder’s negotiated capability on delivery and response. For point 1 a source build now also emits a Node
+bridge sharing the same link. A private virtual display keeps the host’s existing presenter and lifetime on Linux.
+Point 12 gains a launch-time rules file for per-turn instructions and the ACP mode config option.
 
 **11. Turns, streaming and cancellation.** The rows the run host already publishes are the stream: an `agent` row's
 growth becomes `agent_message_chunk` deltas, `thinking` becomes `agent_thought_chunk`, a `tool` row becomes

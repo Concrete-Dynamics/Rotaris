@@ -131,12 +131,15 @@ compares the hello's token in constant time, bounds every frame at 4 MiB, valida
 to main. It holds no lock, store or session. Main's coordinator (`main/acp-sessions.ts`) holds the four-session cap, which
 connection holds which session, and every act: a first prompt through `startSessionRun` as a background start for the window
 holding the workspace, later prompts as `session.prompt`, a cancel as `session.control cancel`, an approval answer as
-`answerApproval`. It taps the run host's events (rows, snapshots, `run.result`, `approval.present`/`close`) for the sessions
+`answerApproval`. For PD-MCP-006 revision 2, the source build also emits `acp-headless.js`, a Node entry
+that reads optional launch rules and runs the same bridge. The Linux launcher places the normal host under
+Xvfb. Both bridges use the same endpoint. A holder negotiating forms may receive and settle pending questions
+through the existing session controls. Main taps the run host's events (rows, snapshots, `run.result`, `approval.present`/`close`) for the sessions
 it created and relays them to the holder.
 
 ```mermaid
 flowchart LR
-  CL(("ACP client")) -- "ACP v1, ndjson on stdio" --> BR["rotaris --acp<br/>the bridge<br/>(the shipped binary, no window)"]
+  CL(("ACP client")) -- "ACP v1, ndjson on stdio" --> BR["rotaris --acp or Node acp-headless.js<br/>stdio bridge"]
   BR -- "reads owner-only" --> REC[["&lt;data&gt;/acp/endpoint.json<br/>address · token"]]
   BR -- "acp-link frames<br/>hello+token first, ≤ 4 MiB" --> EP["ACP endpoint<br/>utilityProcess, forked on switch-on<br/>private socket / pipe, no port"]
   EP -- "AcpEndpointToMain (validated)<br/>opened · frame · closed" --> M2["main<br/>AcpSessions: cap of 4, ownership"]

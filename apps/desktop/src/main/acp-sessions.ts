@@ -78,12 +78,6 @@ export interface AcpSessionsDeps {
   readonly audit: (workspaceId: string, sessionId: string, message: string, metadata: Record<string, unknown>) => void;
   readonly mintSessionId: () => string;
   readonly canonical: (path: string) => string;
-  /**
-   * OQ-562: whether a held session's questions (`ask_questions`) reach its client as an elicitation. The owner's ruling of
-   * 2026-12-16 lets the client answer TOOL APPROVALS; a question is REQ-MCP-125's other half and stays the desktop's until
-   * the question is ruled. Off unless the wiring passes true; the bridge's elicitation path is built and tested either way.
-   */
-  readonly clientAnswersQuestions?: boolean | undefined;
 }
 
 interface Connection {
@@ -336,12 +330,13 @@ export class AcpSessions {
       case 'question.answer':
       case 'question.cancel': {
         const s = this.#held(c, r.sessionId);
-        if (this.#deps.clientAnswersQuestions !== true) throw new Refusal('refused', 'A run\'s questions are answered at the Rotaris desktop');
+        if (!c.elicitation) throw new Refusal('refused', 'A run\'s questions are answered at the Rotaris desktop');
         if (!s.questions.some((q) => q.request_id === r.requestId)) throw new Refusal('not-found', `No question ${r.requestId} waits in this session`);
         const done = r.kind === 'question.answer'
           ? await this.#control(s, 'answerQuestion', { requestId: r.requestId, selected: r.selected, freeform: r.freeform })
           : await this.#control(s, 'cancelQuestions', { requestId: r.requestId });
         if (!done) throw new Refusal('refused', `The question ${r.requestId} was already answered or withdrawn`);
+        this.#deps.audit(s.workspaceId, s.sessionId, `Question ${r.kind === 'question.answer' ? 'answered' : 'declined'} over ACP by ${who(c.client)}`, { actor: 'acp', client: c.client, requestId: r.requestId });
         this.#deps.log(`acp: ${who(c.client)} ${r.kind === 'question.answer' ? 'answered' : 'declined'} question ${r.requestId} of session ${s.sessionId}`);
         return { kind: 'ok' };
       }
@@ -454,6 +449,7 @@ export class AcpSessions {
       }
       knownRows = 0;
     }
+    if (s.questions.length > 0) this.#sendQuestions(s, []);
     this.#deps.log(`acp: session ${sessionId} ${replay ? 'loaded' : 'resumed'} by ${who(c.client)}`);
     if (s.born) this.#deps.audit(s.workspaceId, sessionId, `${replay ? 'Loaded' : 'Resumed'} over ACP by ${who(c.client)}`, { actor: 'acp', client: c.client, connection: c.id });
     return { kind: 'session.ready', session: this.#view(s, knownRows) };
@@ -719,12 +715,10 @@ export class AcpSessions {
         const record = e.payload.session;
         s.executionStatus = record.executionStatus;
         s.updatedAt = typeof record.updatedAt === 'string' ? record.updatedAt : s.updatedAt;
-        const before = s.questions.map((q) => q.request_id).join(',');
-        const asked = s.questions.map((q) => q.request_id);
+        const previous = s.questions;
         s.questions = record.pendingQuestions ?? [];
-        if (s.holder !== null && before !== s.questions.map((q) => q.request_id).join(',')) {
-          if (this.#deps.clientAnswersQuestions === true) this.#event(s, { kind: 'state', sessionId: s.sessionId, executionStatus: s.executionStatus, title: s.title, pendingQuestions: [...s.questions] });
-          else for (const q of s.questions) if (!asked.includes(q.request_id)) this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: 'The run asks a question; answer it at the Rotaris desktop.' });
+        if (previous.length !== s.questions.length || previous.some((q, i) => q.request_id !== s.questions[i]?.request_id)) {
+          this.#sendQuestions(s, previous);
         }
         const turn = s.turn;
         // Only what the run host published after this turn's launch was sent can be its run's (`Turn.sent`).
@@ -795,6 +789,7 @@ export class AcpSessions {
   runHostExited(): void {
     for (const s of this.#sessions.values()) {
       s.approvals.clear();
+      s.questions = [];
       s.turn = null;
       if (s.holder === null) continue;
       this.#event(s, { kind: 'session.lost', sessionId: s.sessionId, reason: 'The Rotaris run host ended; restart Rotaris to continue this session' });
@@ -807,11 +802,28 @@ export class AcpSessions {
   #end(s: AcpSession, turn: Turn, end: AcpTurnEnd, stopReason: string | null, message: string | null): void {
     if (s.turn !== turn) return;
     s.turn = null;
+    if (s.questions.length > 0) {
+      const previous = s.questions;
+      s.questions = [];
+      this.#sendQuestions(s, previous);
+    }
     const final = turn.cancelRequested ? 'cancelled' : end;
     this.#deps.log(`acp: session ${s.sessionId}'s ${turn.detached ? 'detached ' : ''}turn ended: ${final}${stopReason === null ? '' : ` (${stopReason})`}`);
     // A detached turn's prompt was answered already: the client is told the session takes a prompt again.
     if (turn.detached) this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: `The run of the earlier prompt ended (${final}); this session takes a new prompt.` });
     else this.#event(s, { kind: 'turn.ended', sessionId: s.sessionId, end: final, stopReason, message: final === 'failed' ? message : null });
+  }
+
+  // PD-MCP-006 revision 2: the current holder alone negotiates forms, including after a reconnect.
+  #sendQuestions(s: AcpSession, previous: readonly QuestionPrompt[]): void {
+    if (s.holder === null) return;
+    if (this.#connections.get(s.holder)?.elicitation) {
+      this.#event(s, { kind: 'state', sessionId: s.sessionId, executionStatus: s.executionStatus, title: s.title, pendingQuestions: [...s.questions] });
+    } else {
+      for (const q of s.questions) {
+        if (!previous.some((p) => p.request_id === q.request_id)) this.#event(s, { kind: 'notice', sessionId: s.sessionId, text: 'The run asks a question; answer it at the Rotaris desktop.' });
+      }
+    }
   }
 
   #event(s: AcpSession, event: AcpLinkEvent): void {

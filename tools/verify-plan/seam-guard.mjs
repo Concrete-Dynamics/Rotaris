@@ -50,6 +50,14 @@ const MAIN_WINDOW_AREAS = Object.freeze(['composer', 'configStartup', 'driver', 
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
   {
+    id: 'PD-MCP-006-r2',
+    note: 'the reviewed source-build ACP Node entry at 5437f9525, shared chunking and startup',
+    seams: Object.freeze({
+      'apps/desktop/electron.vite.config.ts': { areas: ['acp', 'configStartup'],
+        before: id('100644', 'c18397f443480910910960c120c4d4e77e1632c7'), after: id('100644', '50acda285be328523a6a51cc57c98fbfdabd6f89') },
+    }),
+  },
+  {
     id: 'PD-CHAT-020',
     note: 'Workspace side chat, model request, child window and New session draft (PD-CHAT-020)',
     seams: Object.freeze({

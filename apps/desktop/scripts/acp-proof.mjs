@@ -23,7 +23,7 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Writable } from 'node:stream';
 import { client, methods, ndJsonStream } from '@agentclientprotocol/sdk';
 import { barEnclosingRepository, buildDesktop, cleanEnvironment, dataDirFor, electron, evidenceDirectory, hostSwitches, mainEntry, proofIsolationEnv } from './lib/harness.mjs';
@@ -122,8 +122,20 @@ const bridges = [];
  * @param {string} name
  */
 function spawnBridge(name) {
-  const child = spawn(electron, [mainEntry, ...hostSwitches, '--acp'], { env: bridgeEnv, stdio: ['pipe', 'pipe', 'pipe'], detached: POSIX, windowsHide: true });
-  trackLaunch(child, bridgeEnv);
+  // PD-MCP-006 revision 2: drive one client with no display and verify its rules in a different client's replay.
+  const headless = name === 'host-a';
+  const env = { ...bridgeEnv };
+  const rules = join(output, 'host.md');
+  if (headless) {
+    delete env.DISPLAY;
+    delete env.WAYLAND_DISPLAY;
+    writeFileSync(rules, 'Keep the change small.');
+  }
+  const options = { env, stdio: /** @type {const} */ ('pipe'), detached: POSIX, windowsHide: true };
+  const child = headless
+    ? spawn(process.execPath, [join(dirname(mainEntry), 'acp-headless.js'), '--rules-file', rules], options)
+    : spawn(electron, [mainEntry, ...hostSwitches, '--acp'], options);
+  trackLaunch(child, env);
   let raw = '';
   /** @type {ReadableStreamDefaultController<Uint8Array> | null} */
   let controller = null;
@@ -297,6 +309,7 @@ try {
   await bounded(d.agent.request(methods.agent.session.load, { sessionId: sid(0), cwd: tree(0), mcpServers: [] }), 'session/load t1');
   const replay = d.updates.slice(before).filter((u) => u.sessionId === ids[0]).map((u) => u.update);
   check('a later connection lists the surface\'s sessions and loads one, its history replayed before the answer', list.sessions.some((/** @type {any} */ s) => s.sessionId === ids[0]) && replay.some((u) => u.sessionUpdate === 'user_message_chunk' && /worktree one/.test(u.content?.text ?? '')) && replay.some((u) => u.sessionUpdate === 'tool_call'), `${replay.length} updates replayed`);
+  check('the display-free Node bridge includes host rules in the recorded turn', replay.some((u) => u.sessionUpdate === 'user_message_chunk' && /Keep the change small/.test(u.content?.text ?? '')), 'user message replay');
   const resumed = await within(d.agent.request(methods.agent.session.resume, { sessionId: sid(1), cwd: tree(1) }), STEP_MS);
   const afterResume = d.updates.filter((u) => u.sessionId === ids[1]).length;
   const resumedTurn = resumed !== null && !('error' in resumed) ? await bounded(d.agent.request(methods.agent.session.prompt, { sessionId: sid(1), prompt: [{ type: 'text', text: 'One more thing in worktree two.' }] }), 'the resumed prompt') : null;

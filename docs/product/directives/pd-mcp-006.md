@@ -4,19 +4,25 @@
 
 ### PD-MCP-006 — an ACP client drives up to four sessions of its own through a stdio bridge to the running instance
 
+**Revision 2, 2026-12-20**, [RQ-20261220-J0XRYF](../request-records/rq-20261220-j0xryf.md).
+
 A second inbound surface, beside the loopback MCP surface of `REQ-MCP-119` and never instead of it: the **Agent Client
 Protocol** (ACP, protocol version 1) over the standard streams of a bridge the client spawns. `REQ-MCP-120` to
 `REQ-MCP-130` state the MCP surface's own terms — its transport, its token, its five tools, its listener — and do not
 reach this one, except where this directive names them: `REQ-MCP-125` and `REQ-MCP-126` bound who answers an external
 caller's run and how many such runs may be active, and the owner ruled both for ACP.
 
-1. **The bridge.** Started as `rotaris --acp`, the one shipped executable MUST act as a bridge to the running instance
+1. **The bridge — revision 2.** Started as `rotaris --acp`, the one shipped executable MUST act as a bridge to the running instance
    and as nothing else: it MUST NOT become or hand over to an instance, MUST open no window, MUST write nothing to its
    standard output but ACP messages, one per line, and MUST end when its standard input ends. It is neither of
    `REQ-STARTUP-161`'s two outcomes and no second instance; `--acp` is the one argument it adds to the executable's
    vocabulary (`REQ-STARTUP-015`), and the closure of `REQ-STARTUP-002` admits this mode beside the surface
    [`PD-EVENTS-001`](pd-events-001.md#pd-events-001) admits, and nothing else. A launch the product starts itself stays
    [`PD-STARTUP-002`](pd-startup-002.md#pd-startup-002)'s; the two cases do not meet.
+   A source build MUST also offer the same stdio bridge under Node without a display. The Linux host MAY run
+   on a private virtual display with the same opt-in, workspace and lifecycle. No other executable is installed.
+   > Revision 1 said, and no longer governs as the only launch path: “Started as `rotaris --acp`, the one shipped executable MUST act as a bridge to the running instance”.
+
 2. **Off until the user switches it on.** The surface MUST be off in every build until the user switches it on in
    Settings, and MAY stay on across launches until switched off. While it is off, a bridge MUST answer `initialize` with
    an error that says how to switch it on.
@@ -38,21 +44,32 @@ caller's run and how many such runs may be active, and the owner ruled both for 
 6. **Own sessions only.** A connection MUST reach only the sessions it holds. A session the ACP surface created MAY be
    loaded or resumed by a later connection while no other connection holds it; a session started anywhere else MUST NOT
    be reached.
-7. **The attached client may answer its own session's tool approvals.** While a connection holds a session, every
+7. **The attached client may answer its own session's tool approvals and questions — revision 2.** While a connection holds a session, every
    approval that session raises MUST still be presented at the desktop as `REQ-MCP-125` and `REQ-TOOLS-059` require, and
    MAY also be answered by that client, with exactly the answers the desktop offers for it — once, for this session,
    deny — and never with an answer that writes a rule or a setting. The first answer MUST win and every later one MUST be
    refused. When the connection ends, the existing policy MUST apply unchanged: the desktop's dialog, the configured
-   timeout and the teardown. A run's **questions** stay the desktop's: the client is told that the run waits for an answer
-   there, and its answer is refused ([OQ-562](../../architecture/open-questions/72-spikes-and-later-questions-39.md#oq-562)
-   asks whether the client may answer them too).
-8. **Within the workspace's configuration.** A client MAY choose, for its session's next run, a model the workspace
+   timeout and the teardown. Under the owner’s OQ-562 ruling, a holder advertising
+   `elicitation.form` MAY answer or decline its session’s questions. The desktop still presents them. The first
+   answer MUST win. Cancellation of the form or disconnect leaves the question at the desktop. Other clients
+   MUST receive a notice instead.
+   > Revision 1 said, and no longer governs: “A run's **questions** stay the desktop's: the client is told that the run waits for an answer there, and its answer is refused ([OQ-562](../../archive/architecture/open-questions/72-spikes-and-later-questions-39.md#oq-562) asks whether the client may answer them too).”
+8. **Within the workspace's configuration — revision 2.** A client MAY choose, for its session's next run, a model the workspace
    configures and a permission mode no more permissive than the workspace's configured one, and MAY give the session
    instructions, which the session holds as its goal. A chosen mode is a mode change, audited as every one is
    (`REQ-TOOLS-076`, `REQ-TOOLS-082`). Nothing a client chooses is written to configuration.
+   The Node bridge MUST accept explicit framework rules as text prepended to each prompt, including after
+   load or resume. Both bridges MUST expose mode as a config option with the same ceiling as `session/set_mode`.
+   > Revision 1 said, and no longer governs as the only instruction channel: “MAY give the session instructions, which the session holds as its goal.”
+
 9. **Auditable.** Every connection and every act on a session MUST be recorded in the application log, and a session's
    start, its load or resume, a prompt that carries a choice of clause 8, and each approval its client answered MUST be
    recorded on the session's timeline — each naming the client as it named itself.
+
+**Revision 2 rationale.** Frameworks can launch a light bridge and supply rules even without system prompt
+support. Those instructions enter history and consume context. A Linux server still needs the desktop runtime
+and a configured profile. A client trusted to answer questions can influence the run’s content. These launch
+and instruction choices are the implementer’s. Inbound MCP gains no authority or command.
 
 **Why, and what it costs.** Issue #193: someone who runs several coding agents in parallel cannot hand a task to a
 session from the agent that holds the context, and the MCP surface was built so that it could not be the answer — it

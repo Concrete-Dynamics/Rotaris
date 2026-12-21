@@ -29,7 +29,7 @@ interface World {
   events(connection: string): AcpLinkEvent[];
 }
 
-function world(options: { clientAnswersQuestions?: boolean } = {}): World {
+function world(): World {
   const frames: World['frames'] = [];
   let nextSession = 1;
   let nextId = 1;
@@ -67,7 +67,6 @@ function world(options: { clientAnswersQuestions?: boolean } = {}): World {
     audit: (_ws, sessionId, message) => { w.timeline.push(`${sessionId}: ${message}`); },
     mintSessionId: () => { const id = `s${nextSession}`; nextSession += 1; return id; },
     canonical: (p) => p.replace(/\/+$/, ''),
-    ...(options.clientAnswersQuestions === undefined ? {} : { clientAnswersQuestions: options.clientAnswersQuestions }),
   });
   return w;
 }
@@ -451,7 +450,7 @@ describe('AcpSessions — questions (OQ-562)', () => {
   const question = (sessionId: string) => ({ request_id: 'q1', session_id: sessionId, conversation_id: 'c', agent_id: 'run', persona: 'orchestrator', steps: [{ id: 'a', title: 'Which?', description: '', options: [{ label: 'x', description: '' }], allow_freeform: false }] });
   const asking = (sessionId: string): ProcessEvent => ({ kind: 'publish.snapshot', payload: { v: 1, sessionId, seq: 4, session: { executionStatus: 'running', pendingQuestions: [question(sessionId)], updatedAt: 'x' } } } as unknown as ProcessEvent);
 
-  it('keeps a run\'s question at the desktop until the owner rules otherwise: the client is told, and its answer refused', async () => {
+  it('keeps a run\'s question at the desktop for clients without forms: the client is told, and its answer refused', async () => {
     const w = world();
     await opened(w);
     const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
@@ -463,13 +462,31 @@ describe('AcpSessions — questions (OQ-562)', () => {
     expect(w.host).toEqual([]);
   });
 
-  it('forwards the question and passes the answer on when the wiring lets the client answer', async () => {
-    const w = world({ clientAnswersQuestions: true });
+  it('sends an outstanding question on resume and leaves a desktop winner in place', async () => {
+    const w = world();
     await opened(w);
+    const { sessionId } = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
+    w.acp.observe(asking(sessionId));
+    w.acp.closed('c1', 'gone');
+    w.acp.opened('c2', client('forms'), true);
+    ready(await w.ask('c2', { kind: 'session.attach', sessionId, cwd: ROOT, replay: false }));
+    expect(w.events('c2').at(-1)).toMatchObject({ kind: 'state', pendingQuestions: [{ request_id: 'q1' }] });
+    w.hostReply = () => ({ kind: 'refused', code: 'gone', headline: 'Already answered' });
+    expect(await w.ask('c2', { kind: 'question.cancel', sessionId, requestId: 'q1' })).toMatchObject({ kind: 'refused' });
+    expect(w.timeline.join(' ')).not.toContain('declined');
+  });
+
+  it('forwards the question and passes the answer on only for a form-capable holder (PD-MCP-006 revision 2)', async () => {
+    const w = world();
+    w.acp.opened('c1', client('forms'), true);
+    w.acp.opened('c2', client('other'), true);
     const s = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null }));
     w.acp.observe(asking(s.sessionId));
     expect(w.events('c1').at(-1)).toMatchObject({ kind: 'state', pendingQuestions: [{ request_id: 'q1' }] });
-    expect(await w.ask('c1', { kind: 'question.answer', sessionId: s.sessionId, requestId: 'q1', selected: { a: 'x' }, freeform: {} })).toEqual({ kind: 'ok' });
+    const answer = { kind: 'question.answer', sessionId: s.sessionId, requestId: 'q1', selected: { a: 'x' }, freeform: {} } as const;
+    expect(await w.ask('c2', answer)).toMatchObject({ kind: 'refused', code: 'not-found' });
+    expect(await w.ask('c1', answer)).toEqual({ kind: 'ok' });
+    expect(w.timeline.at(-1)).toContain('Question answered over ACP by forms');
     expect(w.host.at(-1)).toEqual({ kind: 'session.control', request: { op: 'answerQuestion', sessionId: s.sessionId, args: { requestId: 'q1', selected: { a: 'x' }, freeform: {} } } });
   });
 });

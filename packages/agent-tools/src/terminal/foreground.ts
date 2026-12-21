@@ -627,7 +627,7 @@ export function printsMarker(text: string, marker: string): boolean {
  * it carries between them, and whatever row breaks the screen put in it. Each separator may have lost its space, which
  * `translateToString(true)` trims from the end of a row that wrapped on it.
  */
-const ECHOED_POSIX_WRAPPER = /printf ?'%s\\n' ?'__rot_[0-9a-f]{24}_s'; ?(?:\[ ?"\$\{GIT_PAGER\+x\}" ?\] ?\|\| ?export ?GIT_PAGER=cat; ?\[ ?"\$\{PAGER\+x\}" ?\] ?\|\| ?export ?PAGER=cat; ?)?command ?eval ?(?:(?!printf ?'%s\\n' ?'__rot_)[\s\S])*?; ?printf ?'__rot_[0-9a-f]{24}_e:%s\\n' ?"\$\?"/g;
+const ECHOED_POSIX_WRAPPER = /printf ?'%s\\n' ?'__rot_[0-9a-f]{24}_s'; ?(?:\[ ?"\$\{GIT_PAGER\+x\}" ?\] ?\|\| ?command ?export ?GIT_PAGER=cat ?2>\/dev\/null ?\|\| ?:; ?\[ ?"\$\{PAGER\+x\}" ?\] ?\|\| ?command ?export ?PAGER=cat ?2>\/dev\/null ?\|\| ?:; ?)?command ?eval ?(?:(?!printf ?'%s\\n' ?'__rot_)[\s\S])*?; ?printf ?'__rot_[0-9a-f]{24}_e:%s\\n' ?"\$\?"/g;
 
 /**
  * The head of a POSIX wrapper's echo up to the first character of its start marker (`wrapCommand`). Behind a paused call's
@@ -859,9 +859,10 @@ export function wrapCommand(backend: ShellBackend, command: string, start: strin
   const payload = command.includes('\n')
     ? `"$(printf '%b' '${command.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/'/g, `'\\''`)}')"`
     : `'${command.replace(/'/g, `'\\''`)}'`;
-  // Test for presence, not truth: even assigning the same value to a readonly pager
-  // makes dash abandon the line before the end marker (REQ-TOOLS-097/187).
-  return `printf '%s\\n' '${start}'; [ "\${GIT_PAGER+x}" ] || export GIT_PAGER=cat; [ "\${PAGER+x}" ] || export PAGER=cat; command eval ${payload}; printf '${end}:%s\\n' "$?"`;
+  // Preserve explicit values, including empty ones. Even an unset pager can be readonly:
+  // plain export then aborts the line in dash. As with eval, use command so each default
+  // can fail quietly without losing the payload or its end marker (REQ-TOOLS-097/187).
+  return `printf '%s\\n' '${start}'; [ "\${GIT_PAGER+x}" ] || command export GIT_PAGER=cat 2>/dev/null || :; [ "\${PAGER+x}" ] || command export PAGER=cat 2>/dev/null || :; command eval ${payload}; printf '${end}:%s\\n' "$?"`;
 }
 
 /**

@@ -84,6 +84,16 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
     expect(output(result.text)).toBe('cat:cat');
   }, 25_000);
 
+  it.skipIf(PS)('REQ-TOOLS-097/187: unset readonly pagers do not abort the next command or leak export errors', async () => {
+    const t = await tool();
+    const c = { ...ctx(), sessionId: 'readonly-unset-pagers' };
+    const setup = await t.execute(args({ command: 'unset GIT_PAGER PAGER; readonly GIT_PAGER PAGER', timeout: 10 }), c);
+    expect(diag(setup.text)['exit_code']).toBe(0);
+    const result = await t.execute(args({ command: 'echo "ran:${GIT_PAGER+x}:${PAGER+x}"; (exit 7)', timeout: 10 }), c);
+    expect(diag(result.text)['exit_code']).toBe(7);
+    expect(output(result.text)).toBe('ran::');
+  }, 25_000);
+
   it('REQ-TOOLS-097: a prior call clearing the pagers cannot wedge the next git diff', async () => {
     const t = await tool();
     const clear = PS ? '$env:GIT_PAGER = $null; $env:PAGER = $null' : 'unset GIT_PAGER PAGER';

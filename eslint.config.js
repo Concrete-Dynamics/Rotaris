@@ -182,7 +182,11 @@ export default tseslint.config(
     settings: {
       'boundaries/elements': ELEMENTS,
       'boundaries/ignore': ['**/*.test.ts', '**/*.test.tsx', 'tools/**', 'vitest.config.ts', 'eslint.config.js'],
-      'import/resolver': { typescript: { project: './tsconfig.json' } },
+      // The boundary matrix is over the workspace's own elements: resolve through the base's `@rotaris/*` paths alone.
+      // The root project references `tsconfig.run-host.json`, whose `@xterm/xterm` type shim lives in `agent-tools` and is
+      // not a dependency edge; the resolver 4.4.6 follows references, which made the UI's external `@xterm/xterm` import
+      // look like a `ui → agent-tools` edge.
+      'import/resolver': { typescript: { project: './tsconfig.base.json' } },
     },
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],

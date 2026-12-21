@@ -40,6 +40,12 @@ describe('lint — the dependency matrix is enforced (docs/architecture/README.m
     const rules = await lintAs('packages/ui/src/violation.ts', "import { openStore } from '@rotaris/store';\nexport const x = openStore;\n");
     expect(rules).toContain('boundaries/element-types');
   });
+  it('the UI imports external xterm, not the run host type shim, but cannot import agent-tools', async () => {
+    const external = await lintAs('packages/ui/src/fine.ts', "import { Terminal } from '@xterm/xterm';\nexport const x = Terminal;\n");
+    expect(external).toEqual([]);
+    const internal = await lintAs('packages/ui/src/violation.ts', "import * as tools from '@rotaris/agent-tools';\nexport const x = tools;\n");
+    expect(internal).toContain('boundaries/element-types');
+  });
   it('main importing the store fails (main never opens the workspace store)', async () => {
     const rules = await lintAs('apps/desktop/src/main/violation.ts', "import { openStore } from '@rotaris/store';\nexport const x = openStore;\n");
     expect(rules).toContain('boundaries/element-types');

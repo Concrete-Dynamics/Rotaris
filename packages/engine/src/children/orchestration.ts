@@ -8,11 +8,11 @@ import type { SessionWriter } from '../session-writer.js';
 import { isSteeringMessage, runTurn, type SteeringPrompt, type ToolPort, type TurnOutcome } from '../run/turn.js';
 import { answerOpenCalls, recordCutChild } from '../run/crash.js';
 import { callsRun } from '../run/interruption.js';
-import type { AttachmentOutcome, BackgroundOutput, DelegateOutcome, DelegateRequest, DelegationOps, HandOffOutcome, WaitOutcome } from './delegation.js';
+import type { AttachmentOutcome, BackgroundOutput, DelegateOutcome, DelegateRequest, DelegationOps, HandOffOutcome, WaitOptions, WaitOutcome } from './delegation.js';
 import { FULL_CONTEXT_BUDGET, fullContextBlock, siblingIndexBlock, type AttachedResolution, type FullContextBlock } from '../artifacts/context.js';
 import type { ArtifactStore } from '../artifacts/store.js';
 import { ChildLedger, storeChildReport, userCancellation, writeCancelledTeardown, writeTeardown, type Budget } from './ledger.js';
-import { childPayload, completionNotification, parseReport, priorAgentContext, priorAgentContextParts, reportBlockWithItem, resumeMessage } from './notify.js';
+import { childPayload, completionNotification, parseReport, priorAgentContext, priorAgentContextParts, reportBlockWithItem, resumeMessage, steeredWaitText } from './notify.js';
 import { CHILD_STALL_TIMEOUT_MS, childTimedOutMessage, continuationRefusal, cutOffLines, cutOffReport, ProgressLog, type CutOff } from './cut-off.js';
 import { resolveDelegationTarget, resolveRole, type Persona, type PersonaResolver } from './personas.js';
 import { editTierNamesOf, fallbackReport, produceReport, type ReportInput, type SummariserDeps } from './report.js';
@@ -257,6 +257,8 @@ export class IterationChildren implements DelegationOps {
   private readonly startedAt = new Map<string, Millis>();
   private readonly toolCalls = new Map<string, number>();
   private readonly resumeWaiters = new Map<string, () => void>();
+  /** PD-ORCH-028: how to end each wait an agent is in inside a call of its own, by the agent's id: a child's task id, or the root's. */
+  private readonly steerableWaits = new Map<string, Set<() => void>>();
   /** PD-ORCH-019 clause 7: per parent, the workflows still running and the notices of the ended ones it has not been told. */
   private readonly workflows = new Map<string, ParentWorkflows>();
   /** PD-ORCH-019: aborted when the run stops or comes to rest, so every workflow script of this iteration ends with it. */
@@ -730,8 +732,8 @@ export class IterationChildren implements DelegationOps {
     return { status: 'ok', state: row.state, text: lines.join('\n') };
   }
 
-  /** REQ-TOOLS-156: only direct children, never the caller's own task, no deadline; N = 0 is valid. */
-  async waitForTasks(parentId: string, taskIds: readonly string[]): Promise<WaitOutcome | { readonly refused: string } | { readonly interrupted: string }> {
+  /** REQ-TOOLS-156: only direct children, never the caller's own task, no deadline; N = 0 is valid. PD-ORCH-028: a steer ends a `steerable` wait. */
+  async waitForTasks(parentId: string, taskIds: readonly string[], options: WaitOptions = {}): Promise<WaitOutcome | { readonly refused: string } | { readonly interrupted: string }> {
     const isCallerRoot = this.ledger.isRoot(parentId);
     for (const id of taskIds) {
       if (id === parentId || (isCallerRoot && this.ledger.isRoot(id))) {
@@ -762,7 +764,12 @@ export class IterationChildren implements DelegationOps {
       const open = this.openServedItemsOf(parentId, rows);
       return { immediate: true, requested: set.length, text: set.length === 0 ? 'There was nothing to wait for: no task ids were given and no background children are active.' : `${set.length === 1 ? 'The 1 requested task was' : `All ${set.length} requested tasks were`} already complete.\n\n${rows.map((r) => reportBlockWithItem(r, open)).join('\n\n')}` };
     }
-    await this.scheduler.waitFor(set);
+    const steered = await this.waitUnlessSteered(parentId, set, options.steerable === true);
+    // PD-ORCH-028: nothing is observed here, so every report is still delivered: by the next wait, or by the resume loop.
+    if (steered && !this.resting) {
+      rows = refresh();
+      if (rows.some((r) => !isTerminalChildState(r.state))) return { immediate: false, requested: set.length, steered: true, text: steeredWaitText(rows) };
+    }
     // REQ-HOOKS-080: the settle that released the wait may not be the last to finish — another task of the set can have
     // ended before it and still be running its hook.
     const settled = this.settlesOf(set);
@@ -775,6 +782,27 @@ export class IterationChildren implements DelegationOps {
     for (const r of rows) this.ledger.markObserved(r.task_id);
     const open = this.openServedItemsOf(parentId, rows);
     return { immediate: false, requested: set.length, text: `The waited-for background tasks completed (${set.length}).\n\n${rows.map((r) => reportBlockWithItem(r, open)).join('\n\n')}` };
+  }
+
+  /**
+   * PD-ORCH-028: waits for `set` as the scheduler does and, for a `steerable` wait, until a steering prompt for the caller is
+   * pending, whichever comes first. True when the steer came first. The scheduler's waiter stays until the tasks end and
+   * then resolves a promise nothing reads.
+   */
+  private async waitUnlessSteered(callerId: string, set: readonly string[], steerable: boolean): Promise<boolean> {
+    if (!steerable) { await this.scheduler.waitFor(set); return false; }
+    if (this.deps.steeringPending?.(callerId) === true) return true;
+    const waits = this.steerableWaits.get(callerId) ?? new Set<() => void>();
+    this.steerableWaits.set(callerId, waits);
+    let steered = false;
+    let end!: () => void;
+    const steer = new Promise<void>((resolve) => { end = () => { steered = true; resolve(); }; });
+    waits.add(end);
+    try { await Promise.race([this.scheduler.waitFor(set), steer]); } finally {
+      waits.delete(end);
+      if (waits.size === 0) this.steerableWaits.delete(callerId);
+    }
+    return steered;
   }
 
   // ---- PD-ORCH-005: coming to rest, and cancelling one child ------------------------------------
@@ -1056,6 +1084,16 @@ export class IterationChildren implements DelegationOps {
     } catch (cause) {
       this.deps.warn(`the stall evaluation of ${agentName} could not reach its host: ${String(cause instanceof Error ? cause.message : cause)}`);
     }
+  }
+
+  /**
+   * PD-ORCH-028: a steering prompt for `agentId` was accepted and is pending. Whatever wait of its own the agent is in ends
+   * now, so its next step reads the prompt: between its turns (the resume loop), or inside a call of its own
+   * (`wait_for_tasks`, a foreground `delegate`). An agent that is not waiting is left alone; its next step reads it anyway.
+   */
+  steerArrived(agentId: string): void {
+    this.wakeForSteering(agentId);
+    for (const end of [...(this.steerableWaits.get(agentId) ?? [])]) end();
   }
 
   /** REQ-MONITOR-135: `agentId`, waiting on its own children in the resume loop, is woken to take a step for its steer. */

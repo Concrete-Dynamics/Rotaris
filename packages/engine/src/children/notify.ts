@@ -1,5 +1,6 @@
 import { countNoun, HAND_OFF_BUDGET } from '@rotaris/kernel';
 import type { ChildRow } from '@rotaris/store';
+import { isTerminalChildState } from '@rotaris/contracts';
 import { cutOffLines, type CutOff } from './cut-off.js';
 import type { OpenServedItem } from './todo-item.js';
 
@@ -103,6 +104,14 @@ const NO_OPEN_ITEMS: ReadonlyMap<string, OpenServedItem> = new Map();
 export function reportBlockWithItem(row: ChildRow, openItems: ReadonlyMap<string, OpenServedItem> = NO_OPEN_ITEMS): string {
   const item = openItems.get(row.task_id);
   return item === undefined ? reportBlock(row) : `${reportBlock(row)}\n${openServedItemLine(item)}`;
+}
+
+/** PD-ORCH-028: what a wait returns that a steering prompt ended. It tells apart what goes on from what already ended unread. */
+export function steeredWaitText(rows: readonly ChildRow[]): string {
+  const named = (ended: boolean) => rows.filter((r) => isTerminalChildState(r.state) === ended).map((r) => `${r.canonical_name} (${r.task_id})`);
+  const done = named(true);
+  const unread = done.length === 0 ? '' : ` Already ended, ${done.length === 1 ? 'its report' : 'their reports'} not delivered yet: ${done.join(', ')}.`;
+  return `The wait was ended by a steering prompt, which follows. Nothing was stopped. Not ended yet: ${named(false).join(', ')}.${unread} Act on the prompt, then wait for these tasks again if you still need them.`;
 }
 
 /**

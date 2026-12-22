@@ -98,6 +98,14 @@ export interface WaitOutcome {
   readonly immediate: boolean;
   readonly requested: number;
   readonly text: string;
+  /** PD-ORCH-028: a steering prompt for the caller ended the wait; `text` says so, and the tasks go on. */
+  readonly steered?: true | undefined;
+}
+
+/** PD-ORCH-028: what a caller asks of its wait beside the tasks. */
+export interface WaitOptions {
+  /** The agent itself waits, so a steering prompt addressed to it ends the wait. A workflow waiting for its own agent leaves it out. */
+  readonly steerable?: boolean | undefined;
 }
 
 export interface DelegationOps {
@@ -107,7 +115,7 @@ export interface DelegationOps {
    * REQ-TOOLS-156: an empty list means all of the caller's active background children. PD-ORCH-005: `interrupted` when
    * the run came to rest while the caller waited, the tasks it waited on paused with it.
    */
-  waitForTasks(parentId: string, taskIds: readonly string[]): Promise<WaitOutcome | { readonly refused: string } | { readonly interrupted: string }>;
+  waitForTasks(parentId: string, taskIds: readonly string[], options?: WaitOptions): Promise<WaitOutcome | { readonly refused: string } | { readonly interrupted: string }>;
   /** For the tree and the strip. */
   children(): readonly ChildRow[];
   /**

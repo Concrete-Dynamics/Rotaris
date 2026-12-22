@@ -1535,6 +1535,118 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       expect(children(sid)[0]).toMatchObject({ state: 'paused', interruption: 'pause' });
     });
 
+    describe('PD-ORCH-028: a steering prompt ends the wait of the agent it is sent to', () => {
+      const STEER = 'Also check the README.';
+      const toolResult = (sid: SessionId, taskId: string, callId: string) => conversationOf(dal.agentConversation(sid, taskId)).flatMap((m) => m.content.flatMap((p) => (p.kind === 'tool-result' ? [p] : []))).find((p) => p.callId === callId);
+      const rootOf = (sid: SessionId) => dal.iterationsOf(sid)[0]!.root_task_id;
+      const waitCall = (callId: string, ids: readonly string[] = []) => toolCalls([{ callId, name: 'wait_for_tasks', args: { task_ids: ids } }]);
+      const delegateCall = (extra: Record<string, unknown> = {}) => toolCalls([{ callId: 'd1', name: 'delegate', args: { persona: 'coding-agent', task_name: 'work', task: 'TASK: work', ...extra } }]);
+      const gate = () => { let open!: () => void; const p = new Promise<void>((r) => { open = r; }); return { p, open }; };
+      const started = (sessions: ReturnType<typeof sessionsWith>['sessions']) => (sessions.start(dal, 'C:/ws', 'x') as { value: SessionId }).value;
+      const waiting = (sid: SessionId) => dal.residentRows(sid).some((r) => r.kind === 'tool' && r.tool_name === 'wait_for_tasks');
+
+      it('wait_for_tasks returns at once, the task goes on, the steer is read next, and a second wait still brings the report', async () => {
+        const g = gate();
+        const asked: string[] = [];
+        const { sessions } = sessionsWith((persona, turn, req) => {
+          if (persona === 'orchestrator') {
+            asked.push(userText(req));
+            return turn === 1 ? delegateCall() : turn === 2 ? waitCall('w1') : turn === 3 ? waitCall('w2') : answer('done');
+          }
+          if (persona === 'summariser') return answer('{"summary":"x"}');
+          return { parts: [{ hold: g.p }, ...answer('Built it.').parts] };
+        });
+        const sid = started(sessions);
+        await settle(() => waiting(sid));
+        // A queued prompt addresses the run and is read at the iteration's end: it ends no wait.
+        expect(sessions.control({ op: 'createQueuedPrompt', sessionId: sid, args: { text: 'and then this' } }).ok).toBe(true);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(asked).toHaveLength(2);
+        expect(sessions.control({ op: 'submitSteeringPrompt', sessionId: sid, args: { agentId: RUN_AGENT_ID, text: STEER } }).ok).toBe(true);
+        await settle(() => asked.length === 3);
+        expect(asked[2]).toContain(`[Steering prompt] ${STEER}`);
+        expect(asked[2]).not.toContain('and then this');
+        const work = byName(sid, 'work');
+        expect(work).toMatchObject({ state: 'running', observed: 0 });
+        expect(toolResult(sid, rootOf(sid), 'w1')).toMatchObject({ isError: false, result: `The wait was ended by a steering prompt, which follows. Nothing was stopped. Not ended yet: work (${work.task_id}). Act on the prompt, then wait for these tasks again if you still need them.` });
+        g.open();
+        expect((await sessions.running(sid)!).status).toBe('completed');
+        expect(toolResult(sid, rootOf(sid), 'w2')).toMatchObject({ isError: false, result: expect.stringContaining('### work (coding-agent) — succeeded') });
+        expect(dal.timelineOf(sid).filter((t) => t.name === 'steering_injected')).toHaveLength(1);
+      });
+
+      it('a foreground delegation returns with its task id and the same words, and the report reaches the parent afterwards', async () => {
+        const g = gate();
+        const asked: string[] = [];
+        const { sessions } = sessionsWith((persona, turn, req) => {
+          if (persona === 'orchestrator') { asked.push(userText(req)); return turn === 1 ? delegateCall({ run_in_background: false }) : answer(`root turn ${turn}`); }
+          if (persona === 'summariser') return answer('{"summary":"x"}');
+          return { parts: [{ hold: g.p }, ...answer('Built it.').parts] };
+        });
+        const sid = started(sessions);
+        await settle(() => children(sid)[0]?.state === 'running');
+        expect(sessions.control({ op: 'submitSteeringPrompt', sessionId: sid, args: { agentId: RUN_AGENT_ID, text: STEER } }).ok).toBe(true);
+        await settle(() => asked.length === 2);
+        expect(asked[1]).toContain(`[Steering prompt] ${STEER}`);
+        const { task_id: id } = byName(sid, 'work');
+        expect(toolResult(sid, rootOf(sid), 'd1')).toMatchObject({ isError: false, result: expect.stringMatching(new RegExp(`task_id: ${id}[\\s\\S]*The wait was ended by a steering prompt[\\s\\S]*Not ended yet: work \\(${id}\\)`)) });
+        g.open();
+        expect((await sessions.running(sid)!).status).toBe('completed');
+        expect(asked.at(-1)).toContain('### work (coding-agent)');
+      });
+
+      it('a steer already pending when the wait would begin: the wait does not begin', async () => {
+        const [child, step] = [gate(), gate()];
+        const asked: string[] = [];
+        const { sessions } = sessionsWith((persona, turn, req) => {
+          if (persona === 'orchestrator') {
+            asked.push(userText(req));
+            return turn === 1 ? delegateCall() : turn === 2 ? { parts: [{ hold: step.p }, ...waitCall('w1').parts] } : answer('done');
+          }
+          if (persona === 'summariser') return answer('{"summary":"x"}');
+          return { parts: [{ hold: child.p }, ...answer('Built it.').parts] };
+        });
+        const sid = started(sessions);
+        await settle(() => asked.length === 2 && children(sid)[0]?.state === 'running');
+        expect(sessions.control({ op: 'submitSteeringPrompt', sessionId: sid, args: { agentId: RUN_AGENT_ID, text: STEER } }).ok).toBe(true);
+        step.open();
+        await settle(() => asked.length === 3);
+        expect(asked[2]).toContain(`[Steering prompt] ${STEER}`);
+        expect(toolResult(sid, rootOf(sid), 'w1')).toMatchObject({ isError: false, result: expect.stringContaining('The wait was ended by a steering prompt') });
+        expect(byName(sid, 'work').state).toBe('running');
+        child.open();
+        expect((await sessions.running(sid)!).status).toBe('completed');
+      });
+
+      it('names what had already ended apart from what still runs, and ends the wait of the agent addressed and of no other', async () => {
+        const [slow, asked] = [gate(), { root: [] as string[], lead: [] as string[] }];
+        const { sessions } = sessionsWith((persona, turn, req) => {
+          if (persona === 'orchestrator') { asked.root.push(userText(req)); return turn === 1 ? delegateCall({ task_name: 'lead', task: 'TASK: lead' }) : turn === 2 ? waitCall('w1') : answer('done'); }
+          if (persona === 'summariser') return answer('{"summary":"x"}');
+          const text = userText(req);
+          if (text.includes('TASK: fast')) return answer('Fast is done.');
+          if (text.includes('TASK: slow')) return { parts: [{ hold: slow.p }, ...answer('Slow is done.').parts] };
+          asked.lead.push(text);
+          return asked.lead.length === 1
+            ? toolCalls(['fast', 'slow'].map((n) => ({ callId: n, name: 'delegate', args: { persona: 'coding-agent', task_name: n, task: `TASK: ${n}` } })))
+            : asked.lead.length === 2 ? waitCall('lw') : answer('Lead is done.');
+        });
+        const sid = started(sessions);
+        await settle(() => children(sid).length === 3 && byName(sid, 'fast').state === 'succeeded' && asked.lead.length === 2);
+        await new Promise((r) => setTimeout(r, 20));
+        const lead = byName(sid, 'lead').task_id;
+        expect(sessions.control({ op: 'submitSteeringPrompt', sessionId: sid, args: { agentId: lead, text: STEER } }).ok).toBe(true);
+        await settle(() => asked.lead.length === 3);
+        expect(asked.lead[2]).toContain(`[Steering prompt] ${STEER}`);
+        expect(toolResult(sid, lead, 'lw')).toMatchObject({ result: `The wait was ended by a steering prompt, which follows. Nothing was stopped. Not ended yet: slow (${byName(sid, 'slow').task_id}). Already ended, its report not delivered yet: fast (${byName(sid, 'fast').task_id}). Act on the prompt, then wait for these tasks again if you still need them.` });
+        // The root waits on `lead` and was not addressed.
+        expect(asked.root).toHaveLength(2);
+        slow.open();
+        expect((await sessions.running(sid)!).status).toBe('completed');
+        expect(asked.root).toHaveLength(3);
+      });
+    });
+
     it('REQ-ORCH-133 / REQ-MONITOR-128, the repair of cancelling-one-child-does-not-stop-it: cancelling a child aborts its execution and its descendant\'s, and the cancellation\'s report is the one that stays', async () => {
       let release!: () => void;
       const hold = new Promise<void>((r) => { release = r; });

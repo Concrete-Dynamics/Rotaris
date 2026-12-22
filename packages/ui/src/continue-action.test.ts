@@ -151,7 +151,8 @@ describe('PD-CHAT-001, REQ-CHAT-035, REQ-MONITOR-137: running composer delivery 
     const id = notices(html).match(/id="([^"]+)"[^>]*>Steer guides/)?.[1];
     expect(id).toBeTruthy();
     expect(strip(html).split(`aria-describedby="${id}"`)).toHaveLength(3);
-    expect(notices(html)).toContain('Queue (Enter)');
+    // PD-ORCH-028: the two ways differ in when they are read, and the hint says so.
+    expect(notices(html)).toContain('Steer guides the next step and wakes a waiting agent. Queue (Enter) is sent after this iteration.');
   });
 
   it.each(['', '  ', '/pause'])('uses the separate instruction card for %j', (draft) => {

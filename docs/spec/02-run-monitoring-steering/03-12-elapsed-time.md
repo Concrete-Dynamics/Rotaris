@@ -104,6 +104,8 @@ Part 3 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 
 **REQ-MONITOR-135** — Injection happens both at the boundaries between an agent's conversation rounds and opportunistically from stall evaluations (REQ-MONITOR-117) while a conversation is running, so a steer lands at the agent's next step and typically within seconds even mid-run. Each successful injection refreshes the agent's last-activity timestamp.
 
+> **Extended by [`PD-ORCH-028`](../../product/directives/pd-orch-028.md#pd-orch-028), 2026-12-22.** A steering prompt also ends, at once, whatever wait on its own children the agent is in, so that its next step comes now and not when they have ended.
+
 **REQ-MONITOR-136** — Given a steering injection occurred, an agent that would otherwise have finished must instead take another round rather than terminating.
 
 **REQ-MONITOR-137** — Steering is initiated from the inspector (which opens the persona window's steer card) or directly from that card. A refused steer (no run, empty text, or whitespace only) must report that steering is unavailable for this run. While the inspector is following an agent, steering targets the followed agent.

@@ -28,12 +28,14 @@ function fakeRun() {
   const waiters = new Map<string, () => void>();
   const notices: string[] = [];
   const acknowledged: string[] = [];
+  const waitOptions: unknown[] = [];
   let rest = new AbortController();
   let resting = false;
   const ops: DelegationPort & WorkflowOps = {
     delegate: async (_p, req) => { delegated.push(req.task); const taskId = `bg_${delegated.length}`; return { status: 'queued', canonicalName: req.taskName, taskId, message: 'started' }; },
     backgroundOutput: (_p, taskId) => (reports.has(taskId) ? { status: 'ok', state: 'succeeded', text: reports.get(taskId)! } : Number(taskId.slice(3)) <= delegated.length ? { status: 'still_running', state: 'running', text: '' } : { status: 'not_found', state: '', text: '' }),
-    waitForTasks: (_p, ids) => new Promise((resolve) => {
+    waitForTasks: (_p, ids, options) => new Promise((resolve) => {
+      waitOptions.push(options);
       const id = ids[0]!;
       const done = () => resolve(resting ? { interrupted: 'the run came to rest' } : { immediate: false, requested: 1, text: reports.get(id) ?? '' });
       if (reports.has(id)) done(); else waiters.set(id, done);
@@ -44,7 +46,7 @@ function fakeRun() {
     claimForWorkflow: () => undefined,
   };
   return {
-    ops, delegated, notices, acknowledged,
+    ops, delegated, notices, acknowledged, waitOptions,
     end: (taskId: string, report: string) => { reports.set(taskId, report); waiters.get(taskId)?.(); waiters.delete(taskId); },
     /** The application ends, or the run is paused: every waiting call is released as interrupted and every script stopped. */
     comeToRest: () => { resting = true; rest.abort(); for (const [id, w] of [...waiters]) { waiters.delete(id); w(); } },
@@ -100,6 +102,9 @@ describe('a workflow across a restart (PD-ORCH-019 clause 8)', () => {
     expect(workflows.get('wf_1')).toMatchObject({ state: 'completed', result: '"ONE | TWO-A | TWO-B"', notified: true, agentsStarted: 3, agentsEnded: 3 });
     expect(run.notices.at(-1)).toContain('Workflow steps (wf_1) completed: 3 of 3 agents ended');
     expect(run.delegated).toHaveLength(3);
+    // PD-ORCH-028: the script waits, not the parent, so a steer to the parent must not end these.
+    expect(run.waitOptions.length).toBeGreaterThan(0);
+    expect(run.waitOptions.every((o) => o === undefined)).toBe(true);
   });
 
   it('a different script starts a new workflow and leaves the interrupted one as it is', async () => {

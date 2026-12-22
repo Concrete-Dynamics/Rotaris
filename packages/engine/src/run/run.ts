@@ -2449,6 +2449,8 @@ export class Run {
     list.push({ id, text, name: who });
     this.steering.set(key, list);
     this.deps.writer.appendTimeline('steering_submitted', 'user', `A steering prompt was submitted for ${who} (${id.slice(0, 8)}).`, { prompt_id: id, agent: key });
+    // PD-ORCH-028: an agent waiting on its own children reads it now, not when they have ended.
+    this.children?.steerArrived(key === 'root' ? this.rootId : key);
     return id;
   }
   /**

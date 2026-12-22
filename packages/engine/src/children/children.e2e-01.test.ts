@@ -2498,7 +2498,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       expect((await sessions.running(sid)!).status).toBe('completed');
     });
 
-    it('REQ-MONITOR-135 / REQ-MONITOR-122: a steer to the root while it waits on its children lands at the next stall evaluation — it takes a step before any child ends, then waits again', async () => {
+    it('REQ-MONITOR-135 / PD-ORCH-028: a steer to the root while it waits on its children, its turn over, lands at once — it takes a step before any child ends, then waits again', async () => {
       const gates: (() => void)[] = [];
       const rootAsked: string[] = [];
       let sid = '' as SessionId;
@@ -2516,10 +2516,7 @@ describe('an iteration with children, end to end against the run (REQ-ORCH-055..
       await new Promise((r) => setTimeout(r, 20));
       const r = sessions.control({ op: 'submitSteeringPrompt', sessionId: sid, args: { agentId: RUN_AGENT_ID, text: 'Also check the README.' } });
       expect(r.ok && typeof r.value === 'string').toBe(true);
-      // Nothing lands before the evaluation: the root waits on its child, with no step to inject at.
-      await new Promise((r) => setTimeout(r, 20));
-      expect(rootAsked).toHaveLength(2);
-      clock.advance(5_000);
+      // No stall evaluation is due: the clock does not move until the steer has landed.
       await settle(() => rootAsked.length === 3);
       expect(rootAsked[2]).toContain('[Steering prompt] Also check the README.');
       expect(children(sid)[0]!.state).toBe('running');

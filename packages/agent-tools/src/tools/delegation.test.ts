@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { BUILT_IN_ROLE_NAMES, BUILT_IN_ROLE_TOOLS, isDelegationTarget, ROLE_SPAWN_ALIASES } from '@rotaris/contracts';
 import { expandDeclared } from '../registry.js';
-import { attachmentWarnings, delegateTool, grantFacets, HAND_OFF_SENTENCE, handOffWarnings, renderDelegateCatalogue, REPORT_ARTIFACT_SENTENCE, TODO_ITEM_MARK_SENTENCE, TODO_ITEM_SENTENCE, WRITE_SCOPE_FIELD_SENTENCE, WRITE_SCOPE_SENTENCE, type AttachmentReport, type DelegateCatalogue, type DelegationPort, type HandOffReport } from './delegation.js';
+import { attachmentWarnings, delegateTool, grantFacets, HAND_OFF_SENTENCE, handOffWarnings, renderDelegateCatalogue, REPORT_ARTIFACT_SENTENCE, TODO_ITEM_MARK_SENTENCE, TODO_ITEM_SENTENCE, WRITE_SCOPE_FIELD_SENTENCE, WRITE_SCOPE_SENTENCE, type AttachmentReport, type DelegateCatalogue, type DelegationPort, type HandOffReport, waitForTasksTool } from './delegation.js';
 import type { ToolContext } from './types.js';
 
 /**
@@ -389,5 +389,22 @@ describe('delegate — a narrowed catalogue (OQ-229, REQ-CONFIG-101)', () => {
     expect(renderDelegateCatalogue({ personas: [], aliases: [], narrowedBy: ['gatekeeper'] })).toBe('You can delegate to no persona. Your delegates_to (gatekeeper) leaves you no persona to delegate to: every delegation is refused.');
     expect(renderDelegateCatalogue(BUILT_IN_CATALOGUE)).not.toContain('delegates_to');
     expect(renderDelegateCatalogue(BUILT_IN_CATALOGUE)).not.toContain('gatekeeper');
+  });
+});
+
+describe('PD-ORCH-028: the agent\'s own waits are the ones a steering prompt ends', () => {
+  it('wait_for_tasks and a foreground delegate ask for a steerable wait, and return what it says as an ordinary result', async () => {
+    const asked: unknown[] = [];
+    const port: DelegationPort = {
+      delegate: async () => ({ status: 'queued', canonicalName: 'tests', taskId: 'bg_00000002', message: 'Accepted.' }),
+      backgroundOutput: () => ({ status: 'not_found', state: '', text: '' }),
+      waitForTasks: async (_parent, ids, options) => { asked.push([ids, options]); return { immediate: false, requested: 1, text: 'The wait was ended by a steering prompt, which follows.' }; },
+    };
+    const wait = waitForTasksTool(port, 'root:1');
+    const waited = await wait.execute(wait.schema.parse({ task_ids: ['bg_00000001'] }), {} as ToolContext);
+    const delegate = delegateTool(port, 'root:1', BUILT_IN_CATALOGUE);
+    const delegated = await delegate.execute(delegate.schema.parse({ persona: 'tester', task_name: 'tests', task: 'TASK: t', run_in_background: false }), {} as ToolContext);
+    expect(asked).toEqual([[['bg_00000001'], { steerable: true }], [['bg_00000002'], { steerable: true }]]);
+    for (const r of [waited, delegated]) { expect(r.isError ?? false).toBe(false); expect(r.text).toContain('The wait was ended by a steering prompt, which follows.'); }
   });
 });

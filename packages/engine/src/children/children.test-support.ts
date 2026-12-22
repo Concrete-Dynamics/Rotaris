@@ -52,10 +52,10 @@ export function delegationPort(ops: DelegationOps, parentId: string, tool?: Test
       if (r.todoItem !== undefined) text += `\nserves todo item ${r.todoItem}`;
       // PD-TOOLS-006 revision 9 (OQ-256): the hand-off answers the delegation cut, as the run host's tool renders them.
       if (r.handOff !== undefined) text += `\nhand-off cuts: ${JSON.stringify(r.handOff)}`;
-      if (a['run_in_background'] === false) { const w = await ops.waitForTasks(parentId, [r.taskId]); text += `\n\n${'refused' in w ? w.refused : 'interrupted' in w ? w.interrupted : w.text}`; }
+      if (a['run_in_background'] === false) { const w = await ops.waitForTasks(parentId, [r.taskId], { steerable: true }); text += `\n\n${'refused' in w ? w.refused : 'interrupted' in w ? w.interrupted : w.text}`; }
       return ok(text);
     }
-    if (name === 'wait_for_tasks') { const w = await ops.waitForTasks(parentId, (a['task_ids'] as string[]) ?? []); return 'refused' in w ? { ...ok(w.refused), isError: true, status: 'failed' } : 'interrupted' in w ? { ...ok(w.interrupted), isError: true, status: 'failed', interrupted: true } : ok(w.text); }
+    if (name === 'wait_for_tasks') { const w = await ops.waitForTasks(parentId, (a['task_ids'] as string[]) ?? [], { steerable: true }); return 'refused' in w ? { ...ok(w.refused), isError: true, status: 'failed' } : 'interrupted' in w ? { ...ok(w.interrupted), isError: true, status: 'failed', interrupted: true } : ok(w.text); }
     if (name === 'background_output') { const r = ops.backgroundOutput(parentId, String(a['task_id']), 'summary'); return ok(r.status === 'ok' ? r.text : r.status); }
     return { ...ok(`unknown ${name}`), isError: true, status: 'failed' };
   };

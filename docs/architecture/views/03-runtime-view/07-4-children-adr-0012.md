@@ -109,6 +109,10 @@ waits until none of those children is settling (`settlesOf`):
 - in `runWithChildren`, before it takes its newly ended children;
 - in `wait_for_tasks`, before it checks its set, and again after the wait.
 
+A steering prompt ends a wait early (PD-ORCH-028, 2026-12-22): `Run.steer` calls `IterationChildren.steerArrived`, which wakes the
+resume loop and ends each `waitForTasks` the agent asked for itself (`steerable`). Such a wait returns without waiting for a
+settle, marks nothing observed, and leaves the tasks running.
+
 `settlesOf` looks again whenever the settles it waits on end, because another child can end meanwhile and start its
 own hook. A child settles once, so the wait ends. An agent whose loop ends while a child of its own is still settling
 waits the same way before it returns. This happens, for example, when its turn failed. A rest and a stop await the

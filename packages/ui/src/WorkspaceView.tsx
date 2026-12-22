@@ -1934,7 +1934,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
               <span id="stop-hint" className="visually-hidden">{stopPending ? 'The stop is pending; the next activation forces it.' : 'Stops gracefully; a second activation forces.'}</span>
               {onSteer && (
                 <DesignButton type="button" className="btn btn-secondary btn-compact" aria-label="Steer the run"
-                  title={steerDraft ? 'Send this message to the agent at its next step' : 'Write an instruction for the agent’s next step'}
+                  title={steerDraft ? 'Send this message to the agent at its next step; a waiting agent is woken' : 'Write an instruction for the agent’s next step'}
                   aria-describedby={deliveryId} disabled={busy && steerDraft} onClick={() => { void steerRun(); }}>Steer</DesignButton>
               )}
               <DesignSendPill shortLabel="Queue" sendName="Queue the message for the next iteration" disabled={busy} title="Queue for the next iteration (Enter)" aria-describedby={onSteer ? deliveryId : undefined} data-testid="composer-send" />
@@ -1999,7 +1999,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           {runActive && onSteer && (
             <span id={deliveryId} className="composer__hint">
               {steerDraft || (text.trim() === '' && attachments.length === 0)
-                ? 'Steer guides the next step. Queue (Enter) sends a follow-up after this iteration.'
+                ? 'Steer guides the next step and wakes a waiting agent. Queue (Enter) is sent after this iteration.'
                 : 'Steer opens a separate instruction for the next step.'}
             </span>
           )}

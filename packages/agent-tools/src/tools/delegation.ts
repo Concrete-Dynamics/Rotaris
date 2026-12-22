@@ -74,7 +74,8 @@ export interface DelegationPort {
   >;
   backgroundOutput(parentId: string, taskId: string, detail: 'summary' | 'verbatim'): { status: 'ok' | 'still_running' | 'not_found'; state: string; text: string };
   /** PD-ORCH-005: `interrupted` when the run came to rest while the caller waited — the tasks waited on were paused with it. */
-  waitForTasks(parentId: string, taskIds: readonly string[]): Promise<{ immediate: boolean; requested: number; text: string } | { refused: string } | { interrupted: string }>;
+  /** PD-ORCH-028: with `steerable`, a steering prompt for the caller ends the wait too, and `text` says so. */
+  waitForTasks(parentId: string, taskIds: readonly string[], options?: { readonly steerable?: boolean | undefined }): Promise<{ immediate: boolean; requested: number; text: string } | { refused: string } | { interrupted: string }>;
 }
 
 /**
@@ -258,7 +259,7 @@ export function delegateTool(port: DelegationPort, parentId: string, catalogue: 
       if (marked) text += `\n\n${marked.state}`;
       if (!a.run_in_background) {
         // REQ-TOOLS-153: the same mechanism as wait_for_tasks, over exactly this one task.
-        const w = await port.waitForTasks(parentId, [r.taskId]);
+        const w = await port.waitForTasks(parentId, [r.taskId], { steerable: true });
         // PD-ORCH-005: a wait cut short by the run coming to rest still delegated — the child exists and is paused with
         // the run — so the call reports the task id and the interrupted wait, and is NOT marked interrupted: an agent told
         // "not re-run" would delegate the same work twice.
@@ -297,7 +298,7 @@ export function waitForTasksTool(port: DelegationPort, parentId: string): ToolEx
     // documented "all" form and must label as such, never throw.
     label: (a) => `wait_for_tasks ${Array.isArray(a.task_ids) ? a.task_ids.join(', ') || '(all)' : '(all)'}`,
     execute: async (a) => {
-      const r = await port.waitForTasks(parentId, a.task_ids);
+      const r = await port.waitForTasks(parentId, a.task_ids, { steerable: true });
       if ('refused' in r) return errorObservation(r.refused);
       // PD-ORCH-005: the run came to rest while this call waited; the wait is interrupted and never re-run.
       if ('interrupted' in r) return errorObservation(r.interrupted, { failureKind: INTERRUPTED_FAILURE_KIND });

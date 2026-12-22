@@ -343,6 +343,8 @@ export const RULES = Object.freeze([
   { paths: ['packages/ui/src/DelegationCards', 'packages/ui/src/AgentTree', 'packages/ui/src/AgentTable',
     'packages/ui/src/Inspector', 'packages/ui/src/PersonaWindow', 'packages/ui/src/TimeoutLine',
     'packages/ui/src/agents', 'packages/ui/src/agent-', 'packages/ui/src/cancel-'], areas: ['mission'] },
+  // REQ-MONITOR-194's selectors: the Run panel's and the composer's (Composer), the inspector's (the delegation suite), the recovery dialog's (The run).
+  { paths: ['packages/ui/src/excluded-model-selectors'], areas: ['composer', 'mission', 'run'] },
   { paths: ['packages/ui/src/GitView', 'packages/ui/src/WorktreeDialog'], areas: ['git'] },
   // PD-GIT-005's flow model (`git-flow.ts`, pure) and its test: the Git view's suite, whose `flow` scenario holds the keyboard path.
   { paths: ['packages/ui/src/git-flow'], areas: ['git'],

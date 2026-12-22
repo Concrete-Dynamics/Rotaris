@@ -6,6 +6,7 @@ import { asSessionId, FakeClock, mintMachineId, type SessionId } from '@rotaris/
 import { forgetSpelling, migrateStore, openStore, StoreDal } from '@rotaris/store';
 import { answer, DefaultAgentBackend, ScriptedModelClient, type AgentBackend } from '@rotaris/model';
 import { RUN_CONFIG_DEFAULTS, Sessions, type ModelLookup, type RunNotice } from './index.js';
+import type { SessionSnapshot } from '@rotaris/contracts';
 import { Run } from './run/run.js';
 
 const HOST = mintMachineId('0000000000000000000000000000000c');
@@ -25,8 +26,8 @@ describe('the control channel (REQ-MONITOR-004/005/008, REQ-CHAT-035..041, REQ-M
   afterEach(() => { dal.db.close(); forgetSpelling(dir); rmSync(dir, { recursive: true, force: true }); });
 
   const many = (n: number) => new DefaultAgentBackend(new ScriptedModelClient(Array.from({ length: n }, (_, i) => answer(`answer ${i + 1}`, { input: 5, output: 2 }))));
-  const makeSessions = (backend: AgentBackend, extras: { messageLimit?: number | null; onRunPaused?: (id: SessionId, info: { count: number; limit: number | null }) => void; notice?: (n: RunNotice) => void; models?: (key: string) => ModelLookup } = {}) => new Sessions({
-    clocks: clock, publisher: { increment: () => undefined, snapshot: () => undefined }, pid: 4242, host: HOST,
+  const makeSessions = (backend: AgentBackend, extras: { messageLimit?: number | null; onRunPaused?: (id: SessionId, info: { count: number; limit: number | null }) => void; notice?: (n: RunNotice) => void; models?: (key: string) => ModelLookup; snapshot?: (s: SessionSnapshot) => void } = {}) => new Sessions({
+    clocks: clock, publisher: { increment: () => undefined, snapshot: extras.snapshot ?? (() => undefined) }, pid: 4242, host: HOST,
     retentionCap: 20_000, warn: () => undefined, mintSessionId: () => 'S-control',
     model: { backend, config: { ...RUN_CONFIG_DEFAULTS, model: MODEL, credentialFor: () => async () => '' } },
     sessionFilesDir: (_store, sid) => join(dir, 'sessions', sid),
@@ -421,7 +422,8 @@ describe('the control channel (REQ-MONITOR-004/005/008, REQ-CHAT-035..041, REQ-M
   });
 
   it('todo edits, the entry reasoning switch and the shutdown announce; every unbacked operation answers false (REQ-MONITOR-004/142/131)', async () => {
-    const sessions = makeSessions(many(4), { models: (key): ModelLookup => (key === 'fast' ? { ok: true, key, choice: { model: MODEL, thinking: 'unset' } } : { ok: false, reason: `'${key}' is not a configured model` }) });
+    const published: SessionSnapshot[] = [];
+    const sessions = makeSessions(many(4), { snapshot: (s) => { published.push(s); }, models: (key): ModelLookup => (key === 'fast' ? { ok: true, key, choice: { model: MODEL, thinking: 'unset' } } : { ok: false, reason: `'${key}' is not a configured model` }) });
     const started = sessions.start(dal, 'C:/ws', 'edit me');
     if (!started.ok) throw new Error(started.error.reason);
     const sid = started.value;
@@ -429,6 +431,8 @@ describe('the control channel (REQ-MONITOR-004/005/008, REQ-CHAT-035..041, REQ-M
     expect(sessions.control({ op: 'editTodo', sessionId: sid, args: { op: 'update', id: 'nope', text: 'x' } })).toEqual({ ok: false });
     expect(sessions.control({ op: 'editTodo', sessionId: sid, args: { op: 'add', id: 'blank', text: '' } })).toEqual({ ok: false });
     expect(sessions.control({ op: 'setReasoning', sessionId: sid, args: { level: 'high' } })).toEqual({ ok: true });
+    // PD-SHELL-017 revision 3: the record the surfaces draw names an accepted switch at once.
+    expect(published.at(-1)?.session.entrySettings).toMatchObject({ reasoning: 'high' });
     // PD-CONFIG-007 (REQ-PROVIDER-088 narrowed): the runtime admits the widened vocabulary's own levels, so a switch
     // the control now offers cannot be refused at dispatch; `unset` keeps its meaning, and an unknown value still refuses.
     expect(sessions.control({ op: 'setReasoning', sessionId: sid, args: { level: 'off' } })).toEqual({ ok: true });
@@ -438,6 +442,7 @@ describe('the control channel (REQ-MONITOR-004/005/008, REQ-CHAT-035..041, REQ-M
     expect(sessions.control({ op: 'setReasoning', sessionId: sid, args: { level: 'none' } })).toEqual({ ok: false });
     expect(sessions.control({ op: 'setModel', sessionId: sid, args: { model: 'fast' } })).toEqual({ ok: true });
     expect(sessions.control({ op: 'setModel', sessionId: sid, args: { model: 'slow' } })).toEqual({ ok: false });
+    expect(published.at(-1)?.session.entrySettings).toEqual({ model: 'fast', reasoning: 'unset' });
     // Part AO: `forceCompression` and `clearTranscript` have arms now (`run/chat-controls.test.ts`); the synchronous `control`
     // answers the first with the pass's own refusal (`controlAsync` is its entry) and CLEARS on the second, so neither is unbacked.
     for (const op of ['skipCheck', 'terminalInput', 'terminalResize', 'terminalInterrupt', 'terminalKill'] as const) {

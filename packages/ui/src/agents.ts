@@ -1,7 +1,8 @@
 import { contextPercent, DEFAULT_CONTEXT_CAPACITY, isBusy, presentationStatus, PRIMARY_VIEWS, RUN_AGENT_ID, type AgentRecord, type ConfigSnapshot, type EntryRoot, type SessionArtifactLink, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
 import { countNoun } from '@rotaris/kernel';
-import { treeRows } from './agent-tree-rows.js';
+import { agentGroups, treeRows } from './agent-tree-rows.js';
 import type { StatusDotState } from './design-system/core.js';
+import type { SearchableOption } from './design-system/searchable-select.js';
 import { PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL } from './settings/config-state.js';
 
 /**
@@ -120,7 +121,7 @@ export function runLevelAgent(session: SessionRecord | null, entry: { readonly p
     // the children alone, so a root's compressions were counted nowhere
     // (docs/archive/defects/the-inspector-and-a-persona-window-show-per-agent-metrics-without-the-compression-count.md).
     compressions: session.compressions,
-    reasoning: entry.reasoning, contextUsed: session.entryContext.used, contextLimit: session.entryContext.limit > 0 ? session.entryContext.limit : DEFAULT_CONTEXT_CAPACITY, grantedTools: runLevelGrant(session.entryTools.resolved, entry.tools, busy),
+    reasoning: (busy ? session.entrySettings?.reasoning : null) ?? entry.reasoning, contextUsed: session.entryContext.used, contextLimit: session.entryContext.limit > 0 ? session.entryContext.limit : DEFAULT_CONTEXT_CAPACITY, grantedTools: runLevelGrant(session.entryTools.resolved, entry.tools, busy),
     // The run-level agent's set is already `runLevelGrant`'s choice; no row records its grant (REQ-MCP-065 is per child).
     grantRecorded: false, calledTools: [...session.entryTools.called], activeTools: busy ? [...session.entryTools.active] : [], delegationSessionId: null, inheritedContext: '', live: busy,
     // Part S's evidence (REQ-MCP-065/114) is per child; the run-level agent carries none in this build.
@@ -380,9 +381,14 @@ export function pauseAvailability(selection: string | null, runActive: boolean, 
   return { enabled: true, reason: 'Pauses the whole run after its current step.' };
 }
 
-/** REQ-MONITOR-274/116: the activity table's rows in the tree's depth-first order. */
+/** REQ-MONITOR-274/116 with PD-MONITOR-013: the agents in the order the tree draws them. */
 export function tableOrder(agents: readonly AgentRecord[]): AgentRecord[] {
-  return treeRows(agents).map((r) => r.agent);
+  return agentGroups(agents).flatMap((g) => g.rows.map((r) => r.agent));
+}
+
+/** PD-MONITOR-013: what a surface calls an agent — its task's title as the delegation worded it, else its canonical name. */
+export function agentTitle(agent: Pick<AgentRecord, 'name' | 'givenName'>): string {
+  return agent.givenName.trim() === '' ? agent.name : agent.givenName;
 }
 
 /** REQ-MONITOR-045/065/087: the ring's figures — percent of the limit, the threshold mark, the fill's band. */
@@ -396,10 +402,38 @@ export function ringFigures(used: number, limit: number, thresholdPercent: numbe
 /** REQ-SHELL-044: a count with a noun that agrees with it — the kernel's, so every package words a count one way. */
 export { countNoun };
 
-/** REQ-MONITOR-050: the agents of one persona, in the tree's order — the run-level agent first when it is that persona. */
+/**
+ * REQ-MONITOR-050: the agents of one persona, the run-level agent first when it is that persona, the rest depth-first in
+ * the order recorded. Not PD-MONITOR-013's order: a persona window draws them as tabs and falls back to the first, and
+ * neither may move under a reader when an agent ends. The inspector's selector passes them through `tableOrder` itself.
+ */
 export function instancesOf(persona: string, agents: readonly AgentRecord[], runLevel: AgentRecord | null): AgentRecord[] {
-  const own = tableOrder(agents).filter((a) => a.persona === persona);
+  const own = treeRows(agents).map((r) => r.agent).filter((a) => a.persona === persona);
   return runLevel && runLevel.persona === persona ? [runLevel, ...own] : own;
+}
+
+/**
+ * PD-SHELL-017 clause 4, revision 3: the inspector's choices for one persona — `instancesOf` in the tree's order, each by its
+ * title with its state (and elapsed time, `detail`) as the hint. Two agents of one title are told apart by canonical name.
+ * `rechoosable` on a followed agent: choosing the row already shown is what pins it.
+ */
+export function instanceOptions(instances: readonly AgentRecord[], detail: (agent: AgentRecord) => string, rechoosable: string | null): SearchableOption[] {
+  const runLevel = instances.filter((a) => a.id === RUN_AGENT_ID);
+  const titles = instances.map(agentTitle);
+  return [...runLevel, ...tableOrder(instances.filter((a) => a.id !== RUN_AGENT_ID))].map((a) => {
+    const title = agentTitle(a);
+    const label = titles.filter((t) => t === title).length > 1 ? `${title} (${a.name})` : title;
+    return { value: a.id, label, hint: detail(a), ...(a.id === rechoosable ? { rechoosable: true } : {}) };
+  });
+}
+
+/**
+ * PD-SHELL-017 clause 3, revision 3: the model and reasoning the Run panel's switches show. While the run is live, what its
+ * next iteration starts with (`SessionRecord.entrySettings`, an accepted switch included); else the entry role's.
+ */
+export function entryInForce(session: SessionRecord | null, entry: { readonly model: string; readonly rawReasoning?: string | null | undefined } | undefined, live: boolean): { readonly model: string; readonly reasoning: string | null } {
+  const settings = live ? session?.entrySettings : undefined;
+  return { model: settings?.model ?? (session === null ? entry?.model ?? '' : runLevelModel(session, entry?.model ?? '', live)), reasoning: settings?.reasoning ?? entry?.rawReasoning ?? null };
 }
 
 /**

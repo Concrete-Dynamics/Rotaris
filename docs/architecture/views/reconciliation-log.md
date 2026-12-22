@@ -21,6 +21,9 @@ rewritten from one slot to a list, §2 follows. State ownership: main holds the 
 (PD-NOTIFY-003): a row in the files on disk and in durable state. Seams §6 names the third way out of main, the desktop's
 notifications (PD-NOTIFY-004).
 
+**PD-SHELL-017 revision 3 / REQ-MONITOR-142.** Process §2 (message families): `SessionRecord` gains the optional
+`entrySettings`, the model key and reasoning level a live run's next iteration starts with (`Run.entrySettings`).
+
 Last reconciled with the code: **2026-12-21**
 
 **PD-CONFIG-012 revision 3.** State ownership names Settings › MCP servers as the page that holds the ACP switch.

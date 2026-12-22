@@ -400,6 +400,12 @@ export function reasoningChoices(offered: readonly string[], stored: string | nu
 export function liveReasoningOptions(offered: readonly string[]): { value: string; label: string }[] {
   return [{ value: 'unset', label: PROVIDER_DEFAULT_LABEL }, ...offered.map((level) => ({ value: level, label: level }))];
 }
+/** The live switch with the level in force shown: `liveReasoningOptions`, then a level in force the model does not list. */
+export function liveReasoningChoices(offered: readonly string[], inForce: string | null): { readonly options: readonly { value: string; label: string }[]; readonly value: string } {
+  const options = liveReasoningOptions(offered);
+  if (statesNoLevel(inForce)) return { options, value: 'unset' };
+  return { options: options.some((o) => o.value === inForce) ? options : [...options, { value: inForce!, label: inForce! }], value: inForce! };
+}
 /**
  * REQ-CHAT-009: until model options have been loaded the model chip shows a neutral label naming no vendor and
  * no specific model, and is disabled while it shows it, "so no run can be started against a model the user

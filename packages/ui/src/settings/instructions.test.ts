@@ -34,21 +34,22 @@ const draw = (s: ConfigSnapshot | null, pending?: Record<string, 'on' | 'off'>) 
 describe('the Instructions category (PD-WORKSPACE-002)', () => {
   it('lists every present file with its source and absolute path, each row carrying a switch', () => {
     const html = draw(snapshot());
-    expect(html).toContain('<th>Name</th><th>Source</th><th>Path</th><th class="settings__col-toggle">Enabled</th>');
+    expect(html).toContain('<th>Name</th><th>Source</th><th>Path</th><th>By settings</th><th class="settings__col-toggle">Enabled</th>');
     expect(html).toContain('data-id="workspace:AGENTS.md"');
     expect(html).toContain('data-id="global:CLAUDE.md"');
     expect(html).toContain('C:/cfg/CLAUDE.md');
     expect((html.match(/data-testid="instruction-toggle"/g) ?? []).length).toBe(2);
-    expect(html).toContain('data-testid="instructions-count"');
-    expect(html).toContain('active');
-    expect(html).toContain('instructions.overrides');
+    // PD-CONFIG-017 revision 2 §1: the count and each row say what the settings select, not how many switches are on.
+    expect(html).toContain('data-testid="instructions-count"><span class="mono">2</span> used</span>');
+    expect((html.match(/data-outcome="used"/g) ?? []).length).toBe(2);
   });
 
   it('a switch shows the per-file policy, and a pending choice wins over the saved one', () => {
     const off = draw(snapshot({ instructionsPolicy: { overrides: { 'global:CLAUDE.md': 'off' } } }));
     expect(off).toContain('data-id="global:CLAUDE.md" data-on="false"');
     expect(off).toContain('data-id="workspace:AGENTS.md" data-on="true"');
-    expect(off).toContain('<span class="mono">1</span> of <span class="mono">2</span> off');
+    expect(off).toContain('<span class="mono">1</span> used · <span class="mono">1</span> off');
+    expect(off).toContain('data-name="CLAUDE.md" data-source="global" data-outcome="off"');
     const pending = draw(snapshot(), { 'workspace:AGENTS.md': 'off' });
     expect(pending).toContain('data-id="workspace:AGENTS.md" data-on="false"');
   });

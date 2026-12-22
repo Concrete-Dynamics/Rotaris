@@ -14,7 +14,7 @@ describe('the Source cell tooltip for a shadowing skill (REQ-WORKSPACE-067, REQ-
 describe('the list before there is an answer about the catalogue (OQ-386 point 1)', () => {
   const render = (props: Partial<SkillsSettingsProps>) => renderToStaticMarkup(createElement(SkillsSettings, {
     state: null, workspace: 'C:/w', onLoadMode: () => undefined, onInvocationMode: () => undefined, onEnabled: () => undefined,
-    onRescan: async () => ({ ok: true as const, count: 0 }), onLoadFile: async () => ({ ok: true as const, cancelled: true }), ...props,
+    onRescan: async () => ({ ok: true as const, count: 0, skipped: 0 }), onLoadFile: async () => ({ ok: true as const, cancelled: true }), ...props,
   }));
   it('says the skills are being discovered, and never that none were', () => {
     const html = render({ listNote: SKILLS_DISCOVERING_NOTE });
@@ -63,12 +63,13 @@ describe('Skills List/Rules table (REQ-WORKSPACE-067, PD-CONFIG-011)', () => {
       onLoadMode: () => undefined,
       onInvocationMode: () => undefined,
       onEnabled: () => undefined,
-      onRescan: async () => ({ ok: true as const, count: 1 }),
+      onRescan: async () => ({ ok: true as const, count: 1, skipped: 1 }),
       onLoadFile: async () => ({ ok: true as const, cancelled: true }),
     }));
-    expect(html).toContain('data-testid="skills-count"');
-    expect(html).toContain('discovered');
-    expect(html).toContain('skipped');
+    // PD-CONFIG-017 revision 2 §1: the count sits in the section head beside the switch and the actions.
+    expect(html).toContain('data-testid="skills-count"><span class="mono">1</span> found · <span class="mono">1</span> skipped</span>');
+    expect(html).toContain('<th>Trigger</th>');
+    expect(html).toContain('<td class="text-secondary settings__skill-trigger">review, pr</td>');
     expect(html).toContain('settings__skill-lead');
     expect(html).toContain('aria-label="Invocation policy for code-review"');
     expect(html).toContain('aria-label="Load policy for code-review"');

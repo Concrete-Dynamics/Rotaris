@@ -47,3 +47,4 @@ export * from './goal.js'; // PD-ORCH-023
 export * from './side-chat.js';
 export * from './project-chat.js'; // PD-ORCH-024
 export * from './store-status.js'; // PD-SESSION-006
+export * from './instruction-files.js'; // PD-CONFIG-017 revision 2

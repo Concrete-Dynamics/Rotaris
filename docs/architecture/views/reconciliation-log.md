@@ -12,6 +12,13 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-23**
+
+**Settings › Instructions answers first (PD-CONFIG-017 revision 2, PD-CONFIG-011 revision 2 §3; 2026-12-23).** Seams §8
+(a drawn surface): the page is an order strip, then the instruction files, Skills, the role prompt and the playbook
+catalogue, which leaves Personas. The per-file outcome is `instructionFileStates` in contracts, read by config's enabled
+set and by the page.
+
 Last reconciled with the code: **2026-12-22**
 
 **Initialization answers first (PD-WORKSPACE-013 revision 2; 2026-12-22).** Component view, where the responsibilities sit:

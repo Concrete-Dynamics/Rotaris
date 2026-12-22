@@ -4189,7 +4189,7 @@ table, .mono { font-variant-numeric: tabular-nums; }
   display: block; margin-top: 0; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.settings__skills td:nth-child(3) { max-width: var(--rt-label-column); overflow: hidden; text-overflow: ellipsis; }
+.settings__skills .settings__skill-trigger { max-width: var(--rt-label-column); overflow: hidden; text-overflow: ellipsis; }
 .settings__skills .settings__skill-select {
   width: auto; min-width: var(--rt-label-column); min-height: var(--rt-control-height-compact);
   padding: var(--rt-space-1) calc(var(--rt-space-6) + var(--rt-space-1)) var(--rt-space-1) var(--rt-space-2);
@@ -4737,46 +4737,45 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .init-grid__packages .mono { font-size: var(--rt-text-xs); }
 .init-grid__source { color: var(--rt-text-secondary); }
 
-/* ── PD-CONFIG-017: Settings › Instructions draws the prompt assembly as a flow (04-entwurf) ── */
-.instr-flow { display: flex; flex-direction: column; gap: var(--rt-space-4); }
-.instr-flow__bar { display: flex; align-items: flex-end; gap: var(--rt-space-4); flex-wrap: wrap; padding-bottom: var(--rt-space-3); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
-.instr-flow__bar .field { min-width: var(--rt-label-column); }
-.instr-flow__status { margin-left: auto; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); white-space: nowrap; }
-.instr-flow__workspace { display: grid; grid-template-columns: minmax(0, 1fr) var(--rt-inspector-width); gap: var(--rt-space-5); align-items: start; }
-.instr-flow__stages { display: flex; flex-direction: column; gap: var(--rt-space-4); list-style: none; margin: 0; padding: 0; min-width: 0; }
-.instr-flow__stage { display: grid; grid-template-columns: var(--rt-space-6) minmax(0, 1fr); gap: var(--rt-space-3); }
-.instr-flow__rail { display: flex; flex-direction: column; align-items: center; gap: var(--rt-space-1); }
-.instr-flow__node { display: inline-flex; align-items: center; justify-content: center; width: var(--rt-space-5); height: var(--rt-space-5); border-radius: 50%; border: var(--rt-hairline-width) solid var(--rt-border-strong); font-family: var(--rt-font-mono); font-size: var(--rt-text-2xs); color: var(--rt-text-secondary); }
-.instr-flow__stage--role .instr-flow__node { border-color: var(--rt-accent-300); color: var(--rt-accent-200); }
-.instr-flow__stage.is-reserved .instr-flow__node { border-style: dashed; color: var(--rt-text-disabled); }
-.instr-flow__line { flex: 1 1 auto; width: var(--rt-hairline-width); background: var(--rt-divider); }
-.instr-flow__body { min-width: 0; display: flex; flex-direction: column; gap: var(--rt-space-2); padding-bottom: var(--rt-space-3); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
-.instr-flow__stage:last-child .instr-flow__body { border-bottom: 0; padding-bottom: 0; }
-.instr-flow__head { display: flex; align-items: center; gap: var(--rt-space-2); flex-wrap: wrap; }
-.instr-flow__title { margin: 0; font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
-.instr-flow__stage.is-reserved .instr-flow__title { color: var(--rt-text-tertiary); }
-.instr-flow__badge { margin-left: auto; font-family: var(--rt-font-mono); font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); white-space: nowrap; }
-.instr-flow__note { margin: 0; font-size: var(--rt-text-2xs); }
-.instr-flow__chain { display: flex; align-items: center; gap: var(--rt-space-2); flex-wrap: wrap; font-size: var(--rt-text-2xs); }
-.instr-flow__chain-step { display: inline-flex; align-items: center; gap: var(--rt-space-2); }
-.instr-flow__chain-arrow { color: var(--rt-text-tertiary); }
-.instr-flow__chain-winner { padding: 0 var(--rt-space-1); border-radius: var(--rt-radius-sm); background: var(--rt-accent-tint-10); color: var(--rt-accent-200); }
-.instr-flow__editor { display: flex; flex-direction: column; gap: var(--rt-space-4); margin-top: var(--rt-space-2); padding: var(--rt-space-4); border: var(--rt-hairline-width) solid var(--rt-border-strong); border-radius: var(--rt-radius-md); background: var(--rt-chrome); }
-.instr-flow__row { display: flex; flex-direction: column; gap: var(--rt-space-1); }
-.instr-flow__label { font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-medium); letter-spacing: var(--rt-tracking-label); text-transform: uppercase; color: var(--rt-text-tertiary); }
-.instr-flow__text { min-height: var(--rt-space-24); width: 100%; resize: vertical; }
-.instr-flow__input { width: 100%; }
-.instr-flow__variants { display: flex; flex-direction: column; gap: var(--rt-space-2); }
-.instr-flow__variant { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: var(--rt-space-2); }
-.instr-flow__variant .btn { white-space: nowrap; }
-.instr-flow__family { font-family: var(--rt-font-mono); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.instr-flow__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--rt-space-3); padding-top: var(--rt-space-3); border-top: var(--rt-hairline-width) solid var(--rt-divider); }
-.instr-flow__panel { min-width: 0; display: flex; flex-direction: column; gap: var(--rt-space-3); padding: var(--rt-space-3); border: var(--rt-hairline-width) solid var(--rt-border-panel); border-radius: var(--rt-radius-md); background: var(--rt-surface); }
-.instr-flow__panel-title { margin: 0; font-size: var(--rt-text-xs); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
-.instr-flow__facts { display: flex; flex-direction: column; gap: var(--rt-space-2); }
-.instr-flow__fact { display: grid; grid-template-columns: var(--rt-label-column) minmax(0, 1fr); align-items: baseline; gap: var(--rt-space-2); font-size: var(--rt-text-xs); }
-.instr-flow__fact > :last-child { overflow-wrap: anywhere; }
-@media (max-width: 68em) { .instr-flow__workspace { grid-template-columns: minmax(0, 1fr); } }
+/* ── PD-CONFIG-017 revision 2: Settings › Instructions answers first — the order strip, then the files, the skills, the
+ * role prompt and the playbook. Small text and the strip's separators stay in the secondary text: the tertiary one read
+ * under the floor at 100 % on a Linux host (theme-proof, settings-04). ── */
+.instr-strip { margin-top: var(--rt-space-4); padding-bottom: var(--rt-space-4); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+.instr-strip__lead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2); font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
+.instr-strip__lead .instr-strip__persona { width: auto; min-width: calc(var(--rt-label-column) + var(--rt-space-6)); min-height: var(--rt-control-height-compact); padding-top: var(--rt-space-1); padding-bottom: var(--rt-space-1); font-size: var(--rt-text-sm); color: var(--rt-text); }
+.instr-strip__id { font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.instr-strip__steps { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--rt-space-3); list-style: none; margin: var(--rt-space-2) 0 0; padding: 0; }
+.instr-strip__step { display: inline-flex; align-items: center; gap: var(--rt-space-2); min-height: var(--rt-space-6); }
+.instr-strip .instr-strip__jump { padding: 0; font-size: var(--rt-text-sm); color: var(--rt-text); text-decoration: underline; text-decoration-color: var(--rt-border-strong); text-underline-offset: var(--rt-space-1); }
+.instr-strip .instr-strip__jump:hover { text-decoration-color: var(--rt-accent-300); }
+.instr-strip__fixed { font-size: var(--rt-text-sm); color: var(--rt-text); }
+.instr-strip__value, .instr-strip__sep { font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.instr-strip__then { margin: var(--rt-space-1) 0 0; font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.instr-strip__classifier { margin: var(--rt-space-3) 0 0; max-width: calc(2 * var(--rt-prose-measure)); font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
+.instr-files__master { display: flex; align-items: baseline; gap: var(--rt-space-2); max-width: calc(2 * var(--rt-prose-measure)); margin: 0 0 var(--rt-space-2); font-size: var(--rt-text-xs); }
+.instr-files__master > .ph { color: var(--rt-warn); }
+.instr-files__master strong { font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+.settings__instructions .instr-files__outcome { width: 1%; white-space: nowrap; color: var(--rt-text-secondary); }
+.settings__instructions tr[data-outcome='used'] .instr-files__outcome { color: var(--rt-text); }
+.instr-files__unsaved { color: var(--rt-text-secondary); }
+.instr-skills__actions { display: inline-flex; align-items: center; gap: var(--rt-space-2); margin-left: auto; }
+.instr-skills__actions > .settings__sect-count { margin-left: 0; margin-right: var(--rt-space-2); }
+.instr-skills__switch-label { font-size: var(--rt-text-xs); }
+.instr-skills__message { margin: var(--rt-space-2) 0 0; font-size: var(--rt-text-xs); }
+.instr-role { display: grid; grid-template-columns: var(--rt-label-column) minmax(0, 1fr); gap: var(--rt-space-3) var(--rt-space-4); align-items: start; margin-top: var(--rt-space-2); }
+.instr-role__label { padding-top: var(--rt-space-2); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.instr-role .input { font-size: var(--rt-text-xs); }
+.instr-role .instr-role__text { width: 100%; min-height: var(--rt-space-24); resize: vertical; }
+.instr-role .instr-role__path { max-width: calc(4 * var(--rt-label-column)); }
+.instr-role__note, .instr-role__refusal { margin: var(--rt-space-1) 0 0; font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.instr-role__variants { display: flex; flex-direction: column; gap: var(--rt-space-2); }
+.instr-role__variant { display: grid; grid-template-columns: var(--rt-label-column) minmax(0, 1fr) auto; align-items: center; gap: var(--rt-space-2); max-width: calc(5 * var(--rt-label-column)); }
+.instr-role__variant--new { grid-template-columns: minmax(0, 1fr) auto; max-width: calc(4 * var(--rt-label-column)); }
+.instr-role__variant .btn { white-space: nowrap; }
+.instr-role__family { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.instr-role__facts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--rt-space-2); margin-top: var(--rt-space-3); padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.instr-role__target { overflow-wrap: anywhere; }
+.instr-role__fixed { margin: var(--rt-space-2) 0 0; font-size: var(--rt-text-sm); }
 
 /* ── Pane dividers (PD-SHELL-022; REQ-SHELL-066/068) ──
  * The design system's `PaneDivider`: a grab area of one and a half `--rt-space-1` (6 px) astride the sized pane's inner

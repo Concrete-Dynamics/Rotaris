@@ -13,7 +13,7 @@ import { ToolsBoard } from './settings/ToolsBoard.js'; // PD-CONFIG-019
 import { InstructionsFlow, type InstructionsFlowProps } from './settings/InstructionsFlow.js'; // PD-CONFIG-017
 import { AboutSettings, type AboutSettingsProps } from './settings/About.js';
 import { McpSettings, type McpSettingsProps } from './settings/McpSettings.js';
-import { SkillsSettings, type SkillsSettingsProps } from './settings/SkillsSettings.js'; // ADR-0063
+import type { SkillsSettingsProps } from './settings/SkillsSettings.js'; // ADR-0063
 import { ProjectInitSettings, TraceabilitySettings, type ProjectInitSettingsProps, type TraceabilitySettingsProps } from './settings/ProjectSettings.js'; // Part AJ2, Part AS
 import { SessionStoreSettings, type SessionStoreDiscoverySummary } from './settings/SessionStoreSettings.js'; // PD-SESSION-006
 import { useShellState } from './shell-state.js';
@@ -118,8 +118,10 @@ export interface SettingsViewProps {
   readonly discoverySummary?: SessionStoreDiscoverySummary | null | undefined;
   /** ADR-0015: the Hooks category's data and actions, owned by the renderer root. */
   readonly hooks?: HooksSettingsProps | undefined;
-  /** REQ-ORCH-026: the built-in playbook catalogue — every slot, every variant, the text — listed under Personas. */
+  /** REQ-ORCH-026: the built-in playbook catalogue — every slot, every variant, the text — listed under Instructions (PD-CONFIG-011 revision 2 §3). */
   readonly playbooks?: PlaybookCatalogue | null | undefined;
+  /** Why the catalogue read was refused; null while it was not. */
+  readonly playbooksError?: string | null | undefined;
   /**
    * PD-SHELL-021 (R-150): the Appearance page's own preferences — the theme registry, the motion setting, the two
    * Interface toggles and REQ-SHELL-070's panel reset — supplied by the renderer root, which owns each of them. The
@@ -145,14 +147,14 @@ export interface SettingsViewProps {
   readonly skills?: Omit<SkillsSettingsProps, 'workspace'> | undefined;
   /**
    * PD-WORKSPACE-002 / PD-CONFIG-017: the Instructions page — the pending per-file switches, their setter, and the
-   * role prompt edits the flow's stage 1 writes. The Skills part is supplied here (drawing it at its stage).
+   * role prompt edits. The Skills part and the catalogue are supplied by their own props.
    */
-  readonly instructions?: Omit<InstructionsFlowProps, 'snapshot' | 'workspace' | 'skills'> | undefined;
+  readonly instructions?: Omit<InstructionsFlowProps, 'snapshot' | 'workspace' | 'skills' | 'playbooks' | 'playbooksError'> | undefined;
   /** Part AS: the Project category's initialization card (REQ-WORKSPACE-114/115). */
   readonly projectInit?: Omit<ProjectInitSettingsProps, 'onOpenMcpSetup'> | undefined;
 }
 
-export function SettingsView({ session, workspace, onBackup, onRestore, storeHeld = null, onEstablishStore, storeStatus = null, discoverySummary = null, hooks, playbooks, appearance, initialCategory = 'setup', onCategory, providerSignedIn = null, config, mcp, display, about, traceability /* Part AJ2 */, skills /* ADR-0063 */, instructions /* PD-WORKSPACE-002 */, projectInit /* Part AS */ }: SettingsViewProps) {
+export function SettingsView({ session, workspace, onBackup, onRestore, storeHeld = null, onEstablishStore, storeStatus = null, discoverySummary = null, hooks, playbooks, playbooksError = null, appearance, initialCategory = 'setup', onCategory, providerSignedIn = null, config, mcp, display, about, traceability /* Part AJ2 */, skills /* ADR-0063 */, instructions /* PD-WORKSPACE-002 */, projectInit /* Part AS */ }: SettingsViewProps) {
   const [chosen, setChosen] = useState<SettingsPageId>(settingsPageFor(initialCategory) ?? 'setup');
   // A category a notice action asked for (REQ-NOTIFY-223) selects the page that holds it until the user picks another; no effect, no cascade.
   const wanted = useShellState((s) => s.settingsCategory);
@@ -324,21 +326,6 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         : pageId === 'personas' ? page('solo', (
           <div className="settings__section">
             {config ? <PersonasSettings {...config} /> : null}
-            <h2 className="settings__heading" id="playbooks">Playbook catalogue</h2>
-            <p className="text-secondary settings__lede">
-              Every role's instructions carry a playbook of eight slots chosen by role, classified intent and model tier. This is the built-in catalogue —
-              what an override in <code className="mono">playbooks/</code> (your global configuration directory or this workspace's <code className="mono">.rotaris/</code>) may re-word: a slot, a variant identifier, its text. An override may not add a slot or a variant.
-            </p>
-            {playbooks ? Object.entries(playbooks).map(([slot, variants]) => (
-              // PD-CONFIG-011 (R-105): reference text, closed until asked for. Open, the eight slots stood 1 300 px under the
-              // role table at 1400x900, each headed in the mono face at 24 px, larger than the view's own title.
-              <details key={slot} className="playbooks__slot" aria-label={`Slot ${slot}`}>
-                <summary><span className="mono">{slot}</span><span className="text-tertiary">{Object.keys(variants).length === 1 ? '1 variant' : `${Object.keys(variants).length} variants`}</span></summary>
-                {Object.entries(variants).map(([variant, text]) => (
-                  <div key={variant} className="playbooks__variant"><span className="mono text-secondary">{variant}</span><span>{text}</span></div>
-                ))}
-              </details>
-            )) : <p className="text-secondary">Reading the catalogue…</p>}
           </div>
         ))
         : pageId === 'instructions' ? page('section',
@@ -346,7 +333,9 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
             snapshot={config?.snapshot ?? null}
             workspace={workspace}
             {...instructions}
-            skills={skills ? <SkillsSettings {...skills} workspace={workspace} /> : null}
+            skills={skills}
+            playbooks={playbooks ?? null}
+            playbooksError={playbooksError}
           />
         )
         : pageId === 'initialization' ? page('solo', <div className="settings__section">{projectInit ? <ProjectInitSettings {...projectInit} onOpenMcpSetup={() => openSetupItem('mcp', 'Code intelligence')} /> :<p className="text-secondary">Open a workspace first.</p>}</div>)

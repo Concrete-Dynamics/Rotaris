@@ -1067,7 +1067,14 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
   useEffect(() => { queueMicrotask(() => { void refresh(); }); }, [refresh]);
   // REQ-ORCH-026: the catalogue is static for the build; read once per Settings mount.
   const [playbooks, setPlaybooks] = useState<PlaybookCatalogue | null>(null);
-  useEffect(() => { queueMicrotask(() => { void bridge.command({ kind: 'playbooks.catalogue' }).then((r) => { if (r.ok) setPlaybooks(r.value as PlaybookCatalogue); }); }); }, []);
+  // A refused read is said with its reason, not left reading forever (PD-CONFIG-017 revision 2 §1).
+  const [playbooksError, setPlaybooksError] = useState<string | null>(null);
+  useEffect(() => { queueMicrotask(() => {
+    void bridge.command({ kind: 'playbooks.catalogue' }).then(
+      (r) => { if (r.ok) setPlaybooks(r.value as PlaybookCatalogue); else setPlaybooksError(r.detail ?? r.headline); },
+      (cause: unknown) => { setPlaybooksError(String(cause)); },
+    );
+  }); }, []);
   const act = async (req: Parameters<typeof bridge.command>[0]) => {
     const r = await bridge.command(req);
     if (!r.ok) setError(r.detail ?? r.headline);
@@ -1145,7 +1152,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
     state: skillsState,
     listNote: skillsListNote,
     home,
-    // OQ-279 / REQ-CONFIG-478: an unloaded configuration draws its report here, as Models, Personas and Runtime do.
+    // OQ-279 / REQ-CONFIG-478: an unloaded configuration draws no row, switch or action; the Instructions page draws its report once, at the top.
     ...(config.snapshot && !config.snapshot.loadOk ? { fatal: config.snapshot } : {}),
     // REQ-CONFIG-279: the selectors show what the SCREEN holds, so an unsaved choice does not snap back.
     ...(config.pending ? { pending: config.pending.skills } : {}),
@@ -1160,7 +1167,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
       setSkillsState(state);
       setSkillsListNote(null);
       skillsChanged();
-      return { ok: true as const, count: state.skills.length };
+      return { ok: true as const, count: state.skills.length, skipped: state.skipped.length };
     },
     onLoadFile: async () => {
       const r = await bridge.command({ kind: 'skills.loadFile' });
@@ -1209,6 +1216,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
       onEstablishStore={() => storeAction('workspace.establishStore')}
       hooks={hooks}
       playbooks={playbooks}
+      playbooksError={playbooksError}
       initialCategory={initialCategory}
       providerSignedIn={providers.loading || providers.error !== null ? null : providers.rows.some((row) => row.authenticated)}
       /*

@@ -29,6 +29,10 @@ export interface RuntimeSection {
   readonly max_depth: number;
   readonly max_iterations: number;
   readonly message_limit: number | null;
+  /** PD-ORCH-027 clause 1: what one run may spend, an exact decimal compared with each currency's own sum; null is no limit. */
+  readonly run_money_limit: string | null;
+  /** PD-ORCH-027 clause 1: how many input and output tokens one run may use; null is no limit. */
+  readonly run_token_limit: number | null;
   readonly child_timeout: number;
   readonly child_stall_timeout: number;
   readonly llm_response_timeout: number;
@@ -78,7 +82,7 @@ export interface RuntimeSection {
 }
 
 export const RUNTIME_DEFAULTS: RuntimeSection = {
-  max_active_children: 6, max_depth: 3, max_iterations: 20, message_limit: null,
+  max_active_children: 6, max_depth: 3, max_iterations: 20, message_limit: null, run_money_limit: null, run_token_limit: null,
   child_timeout: 1200, child_stall_timeout: 90, llm_response_timeout: 120,
   model_timeout: 120, tool_call_timeout: 30, summary_timeout: 120,
   shell_command_timeout: 100, shell_max_background_sessions: 20, shell_background_timeout: 3600,
@@ -134,6 +138,8 @@ export function readRuntimeSection(value: unknown, sink: ProblemSink): RuntimeSe
     max_depth: r.int('max_depth', d.max_depth, { min: 1 }),
     max_iterations: r.int('max_iterations', d.max_iterations, { min: 1 }),
     message_limit: r.intOrNull('message_limit', { min: 1 }),
+    run_money_limit: r.positiveDecimalOrNull('run_money_limit'),
+    run_token_limit: r.intOrNull('run_token_limit', { min: 1 }),
     child_timeout: r.int('child_timeout', d.child_timeout, { min: 1 }),
     child_stall_timeout: r.int('child_stall_timeout', d.child_stall_timeout, { min: 1 }),
     llm_response_timeout: r.int('llm_response_timeout', d.llm_response_timeout, { min: 30 }),

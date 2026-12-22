@@ -1,4 +1,4 @@
-import { amountFromText, isZeroAmount } from '@rotaris/kernel';
+import { amountFromText, isPositiveAmount, isZeroAmount } from '@rotaris/kernel';
 import { isPlainMap, type PlainMap } from '../merge.js';
 
 /**
@@ -125,6 +125,13 @@ export class FieldReader {
     if (exact === null) { this.error(key, `must be a decimal number, written as a number or a quoted string, got ${typeof v === 'string' ? `'${v}'` : typeName(v)}`); return null; }
     if (exact.startsWith('-') && !isZeroAmount(exact)) { this.error(key, `must be at least 0, got ${exact}`); return null; }
     return isZeroAmount(exact) ? exact.replace(/^-/, '') : exact;
+  }
+  /** PD-ORCH-027 clause 1: a limit on money — an exact decimal above zero, or null for no limit; `decimalOrNull` for a sum that may not be zero. */
+  positiveDecimalOrNull(key: string): string | null {
+    const v = this.decimalOrNull(key);
+    if (v === null || isPositiveAmount(v)) return v;
+    this.error(key, `must be greater than 0, got ${v}`);
+    return null;
   }
   private number(key: string, v: unknown, bounds: { min?: number; max?: number; exclusiveMin?: number }): number | null {
     if (typeof v !== 'number' || !Number.isFinite(v)) { this.error(key, `must be a number, got ${typeName(v)}`); return null; }

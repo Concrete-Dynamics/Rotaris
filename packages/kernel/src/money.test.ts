@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAmounts, amountFromText, formatAmount, isAmount, isZeroAmount, multiplyAmount } from './money.js';
+import { addAmounts, amountFromText, formatAmount, isAmount, isPositiveAmount, isZeroAmount, multiplyAmount, reachesShare } from './money.js';
 
 /**
  * PD-MONITOR-001 needs three operations on money and REQ-PROVIDER-121 fixes how: addition and, since
@@ -94,5 +94,26 @@ describe('kernel — exact decimal money (PD-MONITOR-001, REQ-PROVIDER-121, ADR-
     expect(amountFromText('-0.1')).toBe('-0.1');
     expect(amountFromText(' 0.1 ')).toBe('0.1');
     for (const notDecimal of ['', '.', 'e5', '0x1F', '0o17', '.inf', '.nan', '1e', '1.2.3', 'free', '1e999']) expect(amountFromText(notDecimal)).toBeNull();
+  });
+
+  it('PD-ORCH-027: compares a sum with a share of a limit exactly, at any scale', () => {
+    expect(reachesShare('5', '5.00', 100)).toBe(true);
+    expect(reachesShare('4.999999999999999999999', '5', 100)).toBe(false);
+    expect(reachesShare('4', '5', 80)).toBe(true);
+    expect(reachesShare('3.9999', '5', 80)).toBe(false);
+    // 0.1 + 0.2 in a double passes 0.3 before the sum has reached it; three tenths here is three tenths.
+    expect(reachesShare(addAmounts('0.1', '0.2'), '0.30000000000000004', 100)).toBe(false);
+    expect(reachesShare('0.0000008', '0.000001', 80)).toBe(true);
+  });
+
+  it('PD-ORCH-027: a text that is no amount reaches nothing, and a share that is no whole percentage is a caller\'s defect', () => {
+    expect(reachesShare('free', '1', 80)).toBe(false);
+    expect(reachesShare('1', 'free', 80)).toBe(false);
+    expect(() => reachesShare('1', '1', 79.5)).toThrow(RangeError);
+  });
+
+  it('PD-ORCH-027: a limit is an amount above zero', () => {
+    expect(['0.01', '5', '100.00'].map(isPositiveAmount)).toEqual([true, true, true]);
+    expect(['0', '0.00', '-1', '-0', 'free', '1e-3', ''].map(isPositiveAmount)).toEqual([false, false, false, false, false, false, false]);
   });
 });

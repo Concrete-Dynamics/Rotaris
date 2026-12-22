@@ -11,8 +11,11 @@ import { isPlainMap } from './merge.js';
  */
 export const PRICE_KEYS: ReadonlySet<string> = new Set(['input_cost_per_token', 'output_cost_per_token']);
 
+/** Every key whose number is money, and is therefore read by its text: the prices, and PD-ORCH-027's limit on what a run may spend. */
+const AMOUNT_KEYS: ReadonlySet<string> = new Set([...PRICE_KEYS, 'run_money_limit']);
+
 /**
- * Walks a parsed YAML node and the plain value `plainOf` built from it, in step, and replaces each price key's
+ * Walks a parsed YAML node and the plain value `plainOf` built from it, in step, and replaces each amount key's
  * numeric value in the plain value with the decimal its scalar's source text states. Everything else is left as
  * it was, including a price whose text is not a decimal (the validator reports that), so the walk can only make a
  * number exact and never changes what a document means. Mutates `plain`, which the caller owns.
@@ -24,7 +27,7 @@ export function exactPrices(node: Node | null | undefined, plain: unknown): void
       const key = isScalar(pair.key) ? String(pair.key.value) : null;
       if (key === null || !(key in plain)) continue;
       const value = pair.value as Node | null;
-      if (PRICE_KEYS.has(key) && isScalar(value) && typeof value.value === 'number') {
+      if (AMOUNT_KEYS.has(key) && isScalar(value) && typeof value.value === 'number') {
         const exact = amountFromText(typeof value.source === 'string' ? value.source : String(value.value));
         if (exact !== null) plain[key] = exact;
         continue;

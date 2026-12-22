@@ -9,9 +9,9 @@
  * fixed in advance: it is whatever the operands carry, so a provider reporting more decimal places than the
  * product expected loses none of them (ADR-0031's reason for refusing fixed minor units).
  *
- * Three operations exist and no more: addition (PD-MONITOR-001's sum of per-request figures), multiplication
- * of an amount by a whole token count (revision 2's configured price), and REQ-PROVIDER-121's rendering. The
- * balance's division by a provider-supplied scale (REQ-PROVIDER-130) is the one operation ADR-0031 still holds
+ * Four operations exist and no more: addition (PD-MONITOR-001's sum of per-request figures), multiplication
+ * of an amount by a whole token count (revision 2's configured price), the comparison of a sum with a share of a
+ * limit (PD-ORCH-027), and REQ-PROVIDER-121's rendering. The balance's division by a provider-supplied scale (REQ-PROVIDER-130) is the one operation ADR-0031 still holds
  * open, and it is deliberately not here. The module lives in `kernel` because a price is read in `config` and
  * summed in `engine`, and one money module has to be reachable from both.
  */
@@ -104,6 +104,26 @@ export function isAmount(text: string): boolean {
 export function isZeroAmount(text: string): boolean {
   const v = parse(text);
   return v === null ? false : v.units === 0n;
+}
+
+/** Whether the amount is above zero: a limit is a sum someone may still spend, so `0`, `-1` and `free` are none (PD-ORCH-027). */
+export function isPositiveAmount(text: string): boolean {
+  const v = parse(text);
+  return v !== null && v.units > 0n;
+}
+
+/**
+ * PD-ORCH-027 clauses 5 and 6: whether `sum` has reached `percent` percent of `limit`, exactly — both sides are scaled
+ * integers, so a sum that is the limit to the last place has reached it and one unit less has not. False where either
+ * text is not an amount: a figure this module cannot read stops nothing.
+ */
+export function reachesShare(sum: string, limit: string, percent: number): boolean {
+  if (!Number.isSafeInteger(percent) || percent < 0) throw new RangeError(`reachesShare: the share must be a non-negative whole percentage, got ${percent}`);
+  const spent = parse(sum);
+  const bound = parse(limit);
+  if (spent === null || bound === null) return false;
+  const scale = Math.max(spent.scale, bound.scale);
+  return rescale(spent, scale) * 100n >= rescale(bound, scale) * BigInt(percent);
 }
 
 /** REQ-PROVIDER-121's floor (accepted amendment 2026-09-29, ESC-42), bare: no figure this product renders names a currency. */

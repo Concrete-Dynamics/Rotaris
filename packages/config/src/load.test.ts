@@ -290,6 +290,23 @@ describe('REQ-CONFIG-082..110 model and persona entries', () => {
     expect(c.models['tiny']).toMatchObject({ input_cost_per_token: '0.0000001', output_cost_per_token: '0.30000000000000004' });
     expect(effectivePricing(c.models['plain']!)).toEqual({ input: '0.000003', output: '0.000015' });
   });
+  it('PD-ORCH-027 clause 1: a run\'s two limits are unset by default; the money is the decimal its text states, in any spelling', () => {
+    expect(loaded('runtime: {}\n', null).runtime).toMatchObject({ run_money_limit: null, run_token_limit: null });
+    const money = (text: string) => loaded(`runtime:\n  run_money_limit: ${text}\n`, null).runtime.run_money_limit;
+    expect([money('5'), money('0.30000000000000004'), money('2.50'), money('5e-1'), money('"12.75"'), money('null')]).toEqual(['5', '0.30000000000000004', '2.50', '0.5', '12.75', null]);
+    // The workspace's limit stands over the global one, as every runtime key's does.
+    const both = loaded('runtime:\n  run_money_limit: 5\n  run_token_limit: 1000\n', 'runtime:\n  run_token_limit: 2000\n').runtime;
+    expect(both).toMatchObject({ run_money_limit: '5', run_token_limit: 2000 });
+  });
+  it('PD-ORCH-027 clause 1: a limit that is no sum someone could spend is refused by name', () => {
+    const problems = (key: string, value: unknown) => validateRuntimeField(key, value).map((p) => `${p.path}: ${p.message}`);
+    expect(problems('run_money_limit', '0')).toEqual(['runtime.run_money_limit: must be greater than 0, got 0']);
+    expect(problems('run_money_limit', '-1')).toEqual(['runtime.run_money_limit: must be at least 0, got -1']);
+    expect(problems('run_money_limit', 'five')[0]).toContain('runtime.run_money_limit: must be a decimal number');
+    expect(problems('run_token_limit', 0)).toEqual(['runtime.run_token_limit: must be at least 1, got 0']);
+    expect(problems('run_token_limit', 1.5)).toEqual(['runtime.run_token_limit: must be an integer, got 1.5']);
+    expect([...problems('run_money_limit', '5.5'), ...problems('run_token_limit', 200_000), ...problems('run_money_limit', null)]).toEqual([]);
+  });
   it('REQ-CONFIG-088: one price alone has no effect; a workspace price overrides a global one exactly; models.yml is read the same way', () => {
     const c = loaded(
       'models:\n  m: { provider: openai, model_id: m, input_cost_per_token: 0.000001, output_cost_per_token: 0.000002 }\n  half: { provider: openai, model_id: h, input_cost_per_token: 0.000001 }\n',

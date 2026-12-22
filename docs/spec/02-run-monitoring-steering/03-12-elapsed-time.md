@@ -214,6 +214,7 @@ Part 3 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 **REQ-MONITOR-172** — A session started by a person and not tied to a requirement must show no requirement tag at all; an empty tag would look like a requirement whose identifier could not be loaded.
 
 **REQ-MONITOR-173** — The overview's right column shows, in order: the cloud-credit tile first (the balance determines whether provider quotas are reachable at all); the subscription-limits card; an agent-tree card with a link to the mission view; and an improvement-proposals card with a tag counting proposals pending review, a link into the library, and per-proposal rows carrying a summary link, status tag, category caption, and approve/reject/defer actions excluding the proposal's current status.
+  > **Narrowed by [`PD-MONITOR-012`](../../product/directives/pd-monitor-012.md#pd-monitor-012), 2026-12-22.** A Spending section stands in the cloud-credit tile's place and carries the balance while signed in.
 
 > **Narrowed by [`PD-MONITOR-010`](../../product/directives/pd-monitor-010.md#pd-monitor-010), 2026-11-14.** A "tile" is drawn as a section: a rule, its heading, its
 > content, with no fill and no border around it. The order is `PD-MONITOR-009`'s.

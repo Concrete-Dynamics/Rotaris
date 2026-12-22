@@ -4,6 +4,8 @@
 
 ### PD-GIT-005 — the Git view draws the worktree flow and its band beside the table, and mints no reset
 
+**2026-12-22.** [PD-GIT-008](pd-git-008.md#pd-git-008) decides the integration that clause 4 calls unbuilt; clause 4 stands until it is built.
+
 1. **The flow is an addition.** The Git view keeps REQ-GIT-076's two columns and their four cards, and the worktrees
    table of REQ-GIT-077 with its columns, its multi-row selection and its per-row delete. Beside them, in the same left
    column, the view draws a further region, the **worktree flow**, built from the same `GitViewState` the table reads

@@ -4,6 +4,8 @@
 
 ### PD-SHELL-019 — "New session" opens no dialog; the next message starts the session
 
+**2026-12-22.** [PD-GIT-007](pd-git-007.md#pd-git-007) starts every new session of a Git project in a worktree; `/new worktree [branch]` of clause 2 still names its branch.
+
 1. **No dialog.** "New session" — the sidebar's control, the Overview's, `/new` and the transient offer of PD-WORKSPACE-001 —
    opens nothing. It releases the session the window follows, empties the composer, shows Workspace and focuses the
    composer; the next message starts a new session in the window's workspace. The run before it carries on in the

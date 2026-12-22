@@ -72,6 +72,8 @@ export interface SessionRow {
   readonly money_stop: string | null;
   /** v39 — PD-ORCH-023 clause 1: the session goal set with `/goal`; NULL where none is set. */
   readonly goal: string | null;
+  /** v41 — PD-ORCH-027: what the session's run used against its limits, and the limits chosen for it, as JSON; NULL where nothing was counted. */
+  readonly run_limits: string | null;
   // v6 — REQ-ORCH-084/087: the message limit in force and the count reached while paused at it.
   readonly message_limit: number | null;
   readonly paused_at_count: number | null;
@@ -150,6 +152,7 @@ export interface SessionRunPatch {
   readonly progress?: string | null;
   readonly message_limit?: number | null;
   readonly token_samples?: string;
+  readonly run_limits?: string;
 }
 /** REQ-CHAT-038: one queued prompt as stored. */
 export interface QueuedPromptRow {
@@ -601,7 +604,8 @@ export class StoreDal {
           todo = coalesce(@todo, todo),
           progress = coalesce(@progress, progress),
           message_limit = coalesce(@message_limit, message_limit),
-          token_samples = coalesce(@token_samples, token_samples)
+          token_samples = coalesce(@token_samples, token_samples),
+          run_limits = coalesce(@run_limits, run_limits)
         WHERE session_id = @session_id`),
       // v29 — REQ-MONITOR-102 with REQ-ORCH-153: the plan cycle's root under way, and its release once its calls are counted.
       setPlanRoot: db.prepare('UPDATE sessions SET plan_root_task_id = ?, plan_root_persona = ?, plan_root_tool_calls = 0 WHERE session_id = ?'),
@@ -1187,7 +1191,7 @@ export class StoreDal {
       tool_calls: patch.tool_calls ?? null, compressions: patch.compressions ?? null,
       summary_status: patch.summary_status ?? null, summary_severity: patch.summary_severity ?? null, summary_text: patch.summary_text ?? null,
       todo: patch.todo ?? null, progress: patch.progress ?? null, message_limit: patch.message_limit ?? null,
-      token_samples: patch.token_samples ?? null,
+      token_samples: patch.token_samples ?? null, run_limits: patch.run_limits ?? null,
     });
   }
   /** v29 — REQ-MONITOR-102 with REQ-ORCH-153: records `taskId` as the plan cycle's root under way, its rows under `persona`. */

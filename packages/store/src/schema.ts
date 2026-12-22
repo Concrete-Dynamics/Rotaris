@@ -1260,6 +1260,19 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    to: 41,
+    /*
+     * PD-ORCH-027 clauses 1, 2, 5 and 7: what one RUN has used against its limits, one JSON object — its tokens, its money
+     * by currency, the limits chosen for it alone, the limits whose 80 percent notice was given, and whether it is over.
+     * The session's own totals span its runs, so they cannot answer for one; a run that is paused, stopped or cut off by a
+     * crash and continued counts on from here, in a later process too, and the run after an ended one starts at zero.
+     * NULL is a session whose run counted nothing yet, which every session written before this version is.
+     */
+    sql: `
+      ALTER TABLE sessions ADD COLUMN run_limits TEXT;
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.to;

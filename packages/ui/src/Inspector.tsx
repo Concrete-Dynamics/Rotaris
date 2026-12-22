@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { RUN_AGENT_ID, type AgentRecord, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
-import { agentArtifacts, agentDotState, cancelCascade, cancelOffered, cancelUnavailableReason, cascadeNote, chipStates, compressionLine, followedAgent, inspectorEnablement, instancesOf, mcpChipStates, mcpFateText, metaLine, resolvedTools } from './agents.js';
+import { agentArtifacts, agentDotState, agentTitle, cancelCascade, cancelOffered, cancelUnavailableReason, cascadeNote, chipStates, compressionLine, countNoun, followedAgent, inspectorEnablement, instanceOptions, instancesOf, mcpChipStates, mcpFateText, metaLine, resolvedTools } from './agents.js';
 import { TimeoutLine } from './TimeoutLine.js';
 import { elapsedLabel, elapsedShown } from './AgentTree.js';
 import { AgentArtifactLinks } from './ArtifactLinks.js';
@@ -108,6 +108,7 @@ export function Inspector(props: InspectorProps) {
     return list;
   }, [models, currentModel]);
   const instances = activeTab ? instancesOf(activeTab, agents, runLevel) : [];
+  const shownHere = shown !== null && instances.some((a) => a.id === shown.id);
   // PD-SHELL-017 revision 2: the inspector is its own panel on the right of the transcript — a head the band's height, a
   // body that scrolls, and the three acts held at its foot — and the drawer on that side below 1180 px.
   return (
@@ -129,7 +130,7 @@ export function Inspector(props: InspectorProps) {
         * mockup draws no tab grid at all; the picker is PD-CHAT-001's press-revealed popover, which keeps
         * REQ-MONITOR-050's "one selector per configured persona" (the grouping is the persona set, not a
         * tab-strip widget) and carries PopoverMenu's own keyboard model in place of REQ-SHELL-152's strip
-        * rule. The instance row beneath is unchanged.
+        * rule.
         */}
       <div className="inspector__picker" data-testid="inspector-picker">
         <PopoverMenu
@@ -143,10 +144,14 @@ export function Inspector(props: InspectorProps) {
       </div>
       {/* PD-SHELL-017: a persona's one instance, already pinned, is named by the title below and is not offered again. */}
       {activeTab && !(pinned && instances.length === 1 && instances[0]?.id === shown?.id) && (
-        <div className="inspector__instances" aria-label={`${activeTab} instances`}>
-          {instances.length === 0 ? <span className="text-secondary">No instance of {activeTab} in this run.</span> : instances.map((a) => (
-            <DesignButton key={a.id} type="button" className={`btn btn-ghost btn-compact inspector__instance${shown?.id === a.id ? ' is-active' : ''}`} data-agent-id={a.id} aria-pressed={shown?.id === a.id} onClick={() => onSelect(a.id)}>{a.name}</DesignButton>
-          ))}
+        <div className="inspector__instances">
+          {/* PD-SHELL-017 revision 3: one selector, not a button an instance — nine wrapped buttons pushed the agent itself off the panel. */}
+          {instances.length === 0 ? <span className="text-secondary">No instance of {activeTab} in this run.</span> : (
+            <DesignSearchableSelect className="input select" ariaLabel={`${activeTab} instances`} data-testid="inspector-instance" value={shownHere ? shown.id : ''}
+              filterPlaceholder="Filter agents…" emptyText="No matching agent."
+              options={[...(shownHere ? [] : [{ value: '', label: `Choose from ${countNoun(instances.length, 'agent')}…` }]), ...instanceOptions(instances, (a) => `${a.presentationState}${elapsedShown(a) ? ` · ${elapsedLabel(a, nowIso)}` : ''}`, pinned ? null : shown?.id ?? null)]}
+              onChange={(id) => { if (id !== '') onSelect(id); }} />
+          )}
         </div>
       )}
       </div>
@@ -154,7 +159,7 @@ export function Inspector(props: InspectorProps) {
         <div className="inspector__body">
           <div className="inspector__title">
             <DesignStatusDot ref={(element) => { if (element && shown.live) markMotionStart(element); }} state={agentDotState(shown.presentationState)} pulse={shown.presentationState === 'running'} />
-            <span className="inspector__name" data-testid="inspector-name">{shown.name}</span>
+            <span className="inspector__name" data-testid="inspector-name" title={shown.name}>{agentTitle(shown)}</span>
           </div>
           <div className="inspector__meta mono" data-testid="inspector-meta">{metaLine(shown, session, elapsed)}</div>
           {/* PD-CONFIG-003 revision 3 (OQ-234): directly under the meta line, whose REQ-MONITOR-052 form stays as it is. */}

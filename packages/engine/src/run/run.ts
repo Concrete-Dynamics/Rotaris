@@ -1021,6 +1021,14 @@ export class Run {
     return cell === null ? null : this.keyOfCell(cell);
   }
   /**
+   * PD-SHELL-017 revision 3 with REQ-MONITOR-142: the model key and the reasoning level the entry agent's next iteration
+   * starts with — an accepted switch from the moment it is accepted, else what the root runs on now.
+   */
+  get entrySettings(): { readonly model: string | null; readonly reasoning: string } {
+    const pending = this.pendingEntrySwitch === 'model' ? this.entryKey : undefined;
+    return { model: pending ?? this.entryModelKey ?? this.entryKey ?? null, reasoning: this.entryThinking };
+  }
+  /**
    * The configured key that names the model a ladder cell runs on — `entryModelKey`'s rule, which `childModel` shares: the
    * carried key when it is a configured, non-copy key, else the configured key for the cell's pair, else the carried key or
    * the catalogue entry the move took it to; null when nothing names the pair.

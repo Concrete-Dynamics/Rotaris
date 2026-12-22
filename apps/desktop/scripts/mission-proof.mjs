@@ -921,7 +921,7 @@ const s7 = scenario('settings');
   const all = (probesAt(r.log, 3800, '.agent-table__row') ?? []).map((p) => p.data['data-state']);
   expect(all.length === 4 && all.every((st) => st === 'done' || st === 'cancelled'), `the table's states: ${JSON.stringify(all)}`);
   const meta = probesAt(r.log, 4600, '[data-testid="inspector-meta"]')?.[0]?.text ?? '';
-  expect(probesAt(r.log, 4600, '[data-testid="inspector-name"]')?.[0]?.text === 'zombie' && meta.startsWith(`${settled} · `), `the inspector: "${meta}" against ${settled}`);
+  expect(probesAt(r.log, 4600, '[data-testid="inspector-name"]')?.[0]?.text === 'Zombie' && meta.startsWith(`${settled} · `), `the inspector: "${meta}" against ${settled}`);
   const treeRow = probesAt(r.log, 4600, '.agent-row[data-task-id="bg_0000dead"]')?.[0];
   expect(treeRow?.data?.['data-state'] === settled, `the sidebar tree row: ${JSON.stringify(treeRow)} against ${settled}`);
   // The persona probe reads a painted window: from 6.5 s it waits for the window's first paint (bounded at 5 s) and logs how
@@ -932,7 +932,7 @@ const s7 = scenario('settings');
   const probeWait = paintWait('[data-testid="persona-agent-state"]');
   const firstPaintMs = Number(/persona "coding-agent" first paint after show: (\d+) ms/.exec(r.log)?.[1] ?? NaN);
   expect(probeWait.painted, `the persona window never painted within 5 s of the 6.5 s probe (first paint after show: ${firstPaintMs} ms)`);
-  expect(pName === 'zombie' && pState === settled, `the persona window: ${pName} ${pState} against ${settled} (REQ-MONITOR-213)`);
+  expect(pName === 'Zombie' && pState === settled, `the persona window: ${pName} ${pState} against ${settled} (REQ-MONITOR-213)`);
   const sweep = /(\d+) unfinished child record/.exec(r.log)?.[1] ?? null;
   results.reconcile = { settledBy: settled === 'cancelled' ? 'REQ-ORCH-053 sweep on open (cancelled)' : 'projection (run outcome)', sweepNotice: sweep, table: settled, inspectorMeta: meta, tree: treeRow.data['data-state'], personaWindow: pState, personaFirstPaintAfterShowMs: firstPaintMs, personaProbeWaitedForPaintMs: probeWait.waitedMs };
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SessionRecord } from '@rotaris/contracts';
-import { liveReasoningOptions, RUN_STATE_TAGS, runHeaderControlReason, runStateLabel, runTimingLabel, runTimingSeconds, type RunState } from './composer.js';
+import { liveReasoningChoices, RUN_STATE_TAGS, runHeaderControlReason, runStateLabel, runTimingLabel, runTimingSeconds, type RunState } from './composer.js';
 import { markMotionStart } from './motion.js';
 import { COMPRESS_DESCRIPTION, COMPRESS_LABEL, COMPRESSING_LABEL, compressNow, useChatControls } from './slash/host.js';
 import { Button as DesignButton, SearchableSelect as DesignSearchableSelect, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js'; // Part AO
@@ -44,8 +44,11 @@ export interface RunSwitchesProps {
   readonly session: SessionRecord | null;
   readonly runActive: boolean;
   readonly models: readonly string[];
-  /** PD-CHAT-017: the levels the run's model offers (`ConfigSnapshot.modelReasoning`); empty offers the provider default alone. */
-  readonly reasoningLevels?: readonly string[] | undefined;
+  /** PD-SHELL-017 revision 3: the model and reasoning in force (`entryInForce`), which the two selectors show. */
+  readonly model: string;
+  readonly reasoning: string | null;
+  /** PD-CHAT-017: the levels each model offers (`ConfigSnapshot.modelReasoning`); a model it does not name offers the provider default alone. */
+  readonly modelReasoning?: Readonly<Record<string, readonly string[]>> | undefined;
   /** REQ-MONITOR-142/144: the live run's model and reasoning switch, next-iteration changes. */
   readonly onSetModel?: ((model: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
   readonly onSetReasoning?: ((level: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
@@ -160,8 +163,13 @@ export function RunHeader({ runState, session, runActive, stepStartedAt, childre
  * REQ-CHAT-006's closing sentence: they change the LIVE run and follow the opposite rule to the composer's chips —
  * enabled only while a run is running and locally owned, and stating one of the four reason texts whenever they are not.
  */
-export function RunSwitches({ runState, session, models, reasoningLevels = [], onSetModel, onSetReasoning, onError }: RunSwitchesProps) {
+export function RunSwitches({ runState, session, models, model, reasoning, modelReasoning = {}, onSetModel, onSetReasoning, onError }: RunSwitchesProps) {
   const headerReason = runHeaderControlReason(runState);
+  // REQ-MONITOR-066's rule for the inspector holds here: the model in force is always an option, listed by the catalogue or not.
+  const choices = model === '' || models.includes(model) ? models : [model, ...models];
+  const levels = liveReasoningChoices(modelReasoning[model] ?? [], reasoning);
+  // An accepted model switch waits for the next iteration (REQ-MONITOR-142): until then the run is still on the other one.
+  const runningOn = headerReason === null && session !== null && session.entryModelKey !== null && session.entryModelKey !== model ? session.entryModelKey : null;
   return (
       <div className="run-header__end" {...layoutContractAttributes(RUN_HEADER_LAYOUT.end)}>
         {(onSetModel || onSetReasoning) && (
@@ -169,27 +177,27 @@ export function RunSwitches({ runState, session, models, reasoningLevels = [], o
             <span className="visually-hidden" id="run-controls-reason">{headerReason ?? ''}</span>
             {onSetModel && models.length > 0 && (
               <>
-                {/* PD-CHAT-001's icon clause: the wording rides as the accessible name; the icon leads. */}
-                <i className="ph ph-cpu run-controls__icon" aria-hidden="true" />
-                <DesignSearchableSelect className="input select chip-control__select" ariaLabel="Active run model" data-testid="run-model" value="" disabled={headerReason !== null}
+                <label className="run-controls__label" htmlFor="run-model">Model</label>
+                <DesignSearchableSelect id="run-model" className="input select chip-control__select" ariaLabel="Active run model" data-testid="run-model" value={model} disabled={headerReason !== null}
                   title={headerReason ?? 'Switch the live run to another model from its next iteration, for the rest of this run.'} aria-describedby="run-controls-reason"
                   filterPlaceholder="Filter models…"
                   /* REQ-MONITOR-194: a key the session holds out of quota is annotated, still choosable — the switch clears it. */
-                  options={[{ value: '', label: 'Switch model…' }, ...annotatedModelOptions(models, session?.excludedModels ?? [])]}
+                  options={[...(model === '' ? [{ value: '', label: '—' }] : []), ...annotatedModelOptions(choices, session?.excludedModels ?? [])]}
                   onChange={(v) => { if (v !== '') void onSetModel(v).then((r) => { if (!r.ok) onError(r.reason); }); }} />
               </>
             )}
             {onSetReasoning && (
               <>
-                <i className="ph ph-brain run-controls__icon" aria-hidden="true" />
+                <label className="run-controls__label" htmlFor="run-reasoning">Reasoning</label>
                 {/* PD-SHELL-017: the same control as the model beside it, so the two read as a pair; PD-CHAT-017: the levels are the run's model's own, after the provider default. */}
-                <DesignSearchableSelect className="input select chip-control__select" ariaLabel="Active run reasoning" data-testid="run-reasoning" value="" disabled={headerReason !== null}
+                <DesignSearchableSelect id="run-reasoning" className="input select chip-control__select" ariaLabel="Active run reasoning" data-testid="run-reasoning" value={levels.value} disabled={headerReason !== null}
                   title={headerReason ?? 'Switch the live run to another reasoning effort from its next iteration, for the rest of this run.'} aria-describedby="run-controls-reason"
                   filterPlaceholder="Filter levels…" emptyText="No matching level."
-                  options={[{ value: '', label: 'Switch reasoning…' }, ...liveReasoningOptions(reasoningLevels)]}
-                  onChange={(v) => { if (v !== '') void onSetReasoning(v).then((r) => { if (!r.ok) onError(r.reason); }); }} />
+                  options={levels.options}
+                  onChange={(v) => { void onSetReasoning(v).then((r) => { if (!r.ok) onError(r.reason); }); }} />
               </>
             )}
+            {runningOn !== null && <span className="run-controls__note" role="status" data-testid="run-model-pending">From the next iteration; now on {runningOn}.</span>}
           </div>
         )}
       </div>

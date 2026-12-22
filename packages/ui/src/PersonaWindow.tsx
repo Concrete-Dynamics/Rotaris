@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AgentRecord, SessionRecord, TranscriptRow } from '@rotaris/contracts';
-import { agentArtifacts, agentDotState, agentStateLabel, chipStates, compressionLine, countNoun, instancesOf, mcpFateText, personaArtifacts, resolvedTools, rowsOf, stalledText } from './agents.js';
+import { agentArtifacts, agentDotState, agentStateLabel, agentTitle, chipStates, compressionLine, countNoun, instancesOf, mcpFateText, personaArtifacts, resolvedTools, rowsOf, stalledText } from './agents.js';
 import { TimeoutLine } from './TimeoutLine.js';
 import { AgentArtifactLinks, ArtifactLinkList } from './ArtifactLinks.js';
 import { AgentCancelConfirm } from './AgentCancelConfirm.js';
@@ -107,7 +107,7 @@ export function PersonaWindow(props: PersonaWindowProps) {
       </DesignPageHeader>
       <div className="tabs persona-window__tabs" role="tablist" aria-label={`${persona} instances`}>
         {instances.map((a) => (
-          <DesignButton key={a.id} type="button" role="tab" className={`tab${shown?.id === a.id ? ' is-active' : ''}`} aria-selected={shown?.id === a.id} data-agent-id={a.id} title={`${agentStateLabel(a, session)} · ${a.activity || '—'}`} onClick={() => onSelectTab(a.id)}>{a.name}</DesignButton>
+          <DesignButton key={a.id} type="button" role="tab" className={`tab${shown?.id === a.id ? ' is-active' : ''}`} aria-selected={shown?.id === a.id} data-agent-id={a.id} title={`${agentStateLabel(a, session)} · ${a.activity || '—'}`} onClick={() => onSelectTab(a.id)}>{agentTitle(a)}</DesignButton>
         ))}
         {instances.length === 0 && <span className="text-secondary">No instance of {persona} in the followed session.</span>}
       </div>
@@ -119,7 +119,7 @@ export function PersonaWindow(props: PersonaWindowProps) {
         <div className="persona-window__page" role="tabpanel" aria-label={shown.name}>
           <div className="persona-window__heading">
             <DesignStatusDot ref={(element) => { if (element && shown.live) markMotionStart(element); }} state={agentDotState(shown.presentationState)} pulse={shown.presentationState === 'running'} />
-            <span className="persona-window__name" style={{ color: `var(${personaColourToken(persona)}, var(--rt-text))` }} data-testid="persona-agent-name">{shown.name}</span>
+            <span className="persona-window__name" style={{ color: `var(${personaColourToken(persona)}, var(--rt-text))` }} data-testid="persona-agent-name" title={shown.name}>{agentTitle(shown)}</span>
             <span className="text-secondary mono" data-testid="persona-agent-state">{agentStateLabel(shown, session)}</span>
           </div>
           {/* PD-CONFIG-003 revision 3 (OQ-234): directly under the instance's state, the inspector's line, worded once. */}

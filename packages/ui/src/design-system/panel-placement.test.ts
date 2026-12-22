@@ -22,6 +22,12 @@ describe('panelPlacement — the picker panels stay inside the viewport', () => 
     expect(box.left).toBe(1280 - 150 - PANEL_MARGIN);
   });
 
+  it('keeps a panel wider than its trigger inside the right edge (the inspector\'s agent select, PD-MONITOR-013)', () => {
+    const box = panelPlacement({ left: 1100, bottom: 120, width: 150 }, { width: 1280, height: 800 }, 320);
+    expect(box.left).toBe(1280 - 320 - PANEL_MARGIN);
+    expect(box.minWidth).toBe(150);
+  });
+
   it('never reports an unusable maxHeight', () => {
     const box = panelPlacement({ left: 8, bottom: 4, width: 100 }, { width: 200, height: 200 });
     expect(box.maxHeight).toBeGreaterThanOrEqual(PANEL_MIN_HEIGHT);

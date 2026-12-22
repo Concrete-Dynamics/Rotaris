@@ -174,15 +174,15 @@ the snapshot fold, never the per-run `configure` with its MCP configuration load
 (`Sessions.modelOverridesOf`) — so the composer's model chip names what the next run starts with, as the inspector does at
 rest; while a run is live the run-level agent's Model names **`entryModelKey`** instead (since 2026-10-03, REQ-MONITOR-052/066):
 the key the live root's ladder cell runs on (`Run.entryModelKey`, the key the cell carries, `AgentResilienceCell.key`), null with
-no live run. A child's `AgentRecord.model` and `contextLimit` likewise name the key its live ladder cell runs on, and measure
+no live run. Beside it **`entrySettings`** (PD-SHELL-017 revision 3): the model key and reasoning level the live
+run's next iteration starts with (`Run.entrySettings`), an accepted `setModel` or `setReasoning` included at once, which the Run
+panel's two switches show; absent with no live run. A child's `AgentRecord.model` and `contextLimit` likewise name the key its live ladder cell runs on, and measure
 against that model, once a fallback or an override has moved it (`Run.childModel`, since 2026-10-03). At rest they come from
 its row's `model_key`. The record's `wait` carries `excluded`
 (REQ-MONITOR-194/303, since 2026-10-02): the configured keys the session holds out of quota, which the quota-wait chooser
 annotates and leaves choosable. Since fin10 the same list rides outside a wait as **`excludedModels`** (REQ-MONITOR-194): from
 the live run's memory (`Run.excludedModelKeys`), else — a session at rest — the memory its timeline rehydrates through the
 same `restingCatalogue` read, now taken where the timeline holds a `model_exhausted` entry too (`Sessions.restingReadOf`);
-the run header's Switch model, the inspector's Model field and the composer's next-run chip annotate each key with the
-reason and leave it choosable (`annotatedModelOptions`, `packages/ui/src/model-options.ts`) — since 2026-10-03 choosable when
-it is already the selector's value too: each excluded key is marked `rechoosable`, and the design system's searchable select
-fires a choice of its current value for such a row alone (`choiceFires`), so the composer's chip showing the excluded
-configured key sends `session.chooseNextModel` for it.
+the Run panel's Model, the inspector's Model field and the composer's next-run chip annotate each key with the
+reason and leave it choosable (`annotatedModelOptions`, `packages/ui/src/model-options.ts`), as the selector's current value
+too (`rechoosable`, `choiceFires`).

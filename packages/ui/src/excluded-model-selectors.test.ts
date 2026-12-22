@@ -63,8 +63,8 @@ describe('REQ-MONITOR-194: every model selector annotates a pair the session hol
   });
 
   it('the live run\'s Switch model, at the head of the Run panel (PD-SHELL-017)', () => {
-    const html = renderToStaticMarkup(createElement(RunSwitches, { runState: 'running', session: session(['alpha']), runActive: true, models: MODELS, onSetModel: ok, onError: () => undefined }));
-    expect(rows(html, 'Active run model')).toEqual(['::', 'alpha:' + H + ':', 'beta::', 'gamma::']);
+    const html = renderToStaticMarkup(createElement(RunSwitches, { runState: 'running', session: session(['alpha']), runActive: true, models: MODELS, model: 'beta', reasoning: null, onSetModel: ok, onError: () => undefined }));
+    expect(rows(html, 'Active run model')).toEqual(['alpha:' + H + ':', 'beta::', 'gamma::']);
   });
 
   it('the inspector\'s Model field, beside REQ-MONITOR-067\'s withheld models (which stay unavailable)', () => {

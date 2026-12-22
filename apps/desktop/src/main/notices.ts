@@ -2,6 +2,7 @@ import {
   CONTRACT_SCHEMA_VERSION, NOTICE_ENTRIES_PER_PROJECT, NOTICE_ENTRY_DAYS,
   type AcknowledgementKind, type AcknowledgementPublish, type Notice, type NoticeAction, type NoticeEntry, type NoticeSeverity,
 } from '@rotaris/contracts';
+import type { NoticeHistory } from './notice-history.js';
 
 /**
  * PD-NOTIFY-002 (ADR-0049 as amended 2026-12-21) — the ONE notice store of the application process: the ordered list of every
@@ -56,6 +57,8 @@ export interface NoticeStoreDeps {
   readonly projectOf: (sessionId: string) => string | null;
   /** The wall clock, ISO 8601 UTC. */
   readonly now: () => string;
+  /** PD-NOTIFY-003: the entries of earlier starts, and where this start's are kept. Absent, the list lives as long as the process. */
+  readonly history?: Pick<NoticeHistory, 'load' | 'save' | 'settled'>;
 }
 
 export interface ReportInput {
@@ -136,6 +139,8 @@ export interface NoticeStore {
   lastId(): number;
   /** Everything applied so far has been applied. */
   settled(): Promise<void>;
+  /** Everything applied so far is in the history as well, for the quit. */
+  kept(): Promise<void>;
 }
 
 const DAY_MS = 86_400_000;
@@ -162,6 +167,13 @@ export function expired(entries: readonly NoticeEntry[], now: string): readonly 
   return [...gone];
 }
 
+/**
+ * PD-NOTIFY-003 clause 3: this start says again what an earlier one said, so the earlier entry gives way to it. A session's own
+ * notices are events, each of which happened; the rest are findings, made anew at every launch.
+ */
+const saidAgain = (earlier: NoticeEntry, now: NoticeEntry): boolean =>
+  earlier.earlier && now.sessionId === '' && earlier.sessionId === '' && earlier.severity === now.severity && earlier.title === now.title && earlier.project === now.project;
+
 export function createNoticeStore(deps: NoticeStoreDeps): NoticeStore {
   let seq = 0;
   let rank = 0;
@@ -177,6 +189,13 @@ export function createNoticeStore(deps: NoticeStoreDeps): NoticeStore {
     chain = next.then(() => undefined, () => undefined);
     return next;
   };
+  void enqueue(() => {
+    const kept = deps.history?.load() ?? [];
+    for (const e of kept) list.set(e.id, e);
+    for (const id of expired(kept, deps.now())) list.delete(id);
+    seq = Math.max(0, ...kept.map((e) => e.id));
+    rank = Math.max(0, ...kept.map((e) => e.rank));
+  });
   const forget = (id: number): void => { list.delete(id); unannounced.delete(id); elsewhere.delete(id); };
   /** Store the changed entries, drop what the bounds drop, and tell the windows once. */
   const apply = (changed: readonly NoticeEntry[], withdraw: readonly number[] = [], removed: readonly number[] = []): void => {
@@ -187,6 +206,7 @@ export function createNoticeStore(deps: NoticeStoreDeps): NoticeStore {
     const entries = changed.filter((e) => list.has(e.id));
     if (entries.length + dropped.length + withdraw.length === 0) return;
     deps.publish({ entries, removed: dropped, withdraw: [...new Set([...withdraw, ...dropped])] });
+    if (entries.length + dropped.length > 0) deps.history?.save([...list.values()]);
   };
   const named = (which: WhichEntries): readonly NoticeEntry[] => [...list.values()].filter((e) => (typeof which === 'number' ? e.id === which : which(e)));
   const announce = (id: number): void => {
@@ -217,7 +237,7 @@ export function createNoticeStore(deps: NoticeStoreDeps): NoticeStore {
           if (publishedKeys.has(input.key)) return { id: seq, shown: false };
           publishedKeys.add(input.key);
         }
-        const repeated = [...list.values()].find((e) => unsettled(e) && e.severity === input.severity && e.title === input.title && e.project === project && e.sessionId === sessionId);
+        const repeated = [...list.values()].find((e) => !e.earlier && unsettled(e) && e.severity === input.severity && e.title === input.title && e.project === project && e.sessionId === sessionId);
         const condition = input.condition ?? false;
         const entry: NoticeEntry = {
           id: repeated?.id ?? ++seq, severity: input.severity, title: input.title, message: input.message ?? '', detail: input.detail ?? '',
@@ -228,7 +248,7 @@ export function createNoticeStore(deps: NoticeStoreDeps): NoticeStore {
           open: condition || input.severity === 'error', condition, resolvedAt: null, earlier: false,
         };
         await record(entry);
-        apply([entry]);
+        apply([entry], [], [...list.values()].filter((e) => saidAgain(e, entry)).map((e) => e.id));
         if (input.announce !== false) announce(entry.id);
         return { id: entry.id, shown: true };
       });
@@ -308,5 +328,6 @@ export function createNoticeStore(deps: NoticeStoreDeps): NoticeStore {
     entry: (noticeId) => list.get(noticeId) ?? null,
     lastId: () => seq,
     settled: () => chain.then(() => undefined),
+    kept: async () => { await chain; await deps.history?.settled(); },
   };
 }

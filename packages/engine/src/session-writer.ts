@@ -1352,6 +1352,20 @@ export class SessionWriter {
   }
 
   /**
+   * PD-ORCH-027 clause 2: what the run has used against its limits, written as each request completes, so a pause, a quit
+   * or a crash and the run's continue in any later process count on from it.
+   */
+  saveRunLimits(runLimits: string): Result<void, WriteFailure> {
+    if (this.failedReason) return err({ code: 'history-failed', reason: this.failedReason });
+    try {
+      this.deps.dal.updateSessionRun(this.deps.sessionId, { run_limits: runLimits });
+      return ok(undefined);
+    } catch (cause) {
+      return this.fail(cause);
+    }
+  }
+
+  /**
    * PD-ORCH-005 clause 3 (OQ-103's last question, ruled under R-067): the explicit cancel (REQ-MONITOR-126) was accepted —
    * marked on the open iteration at once, before anything of it is carried out, so a host that dies before its teardown
    * leaves a store the next repair or continue reads as that cancel and never as a crash (`recordCrash`). At the stronger
@@ -1616,9 +1630,10 @@ export class SessionWriter {
    * REQ-ORCH-154: the answer, recorded with a `plan_gate_resolved` entry NAMING it, and the gate cleared in the
    * same durable act. `released` is approval's one-way flag; on revise the next cycle re-opens the gate and on
    * cancel the run comes to rest, so both leave it as it was. The status written is the one the session takes
-   * next: `idle` for approve and revise (a run launches immediately after), `paused` for cancel.
+   * next: `idle` for approve and revise (a run launches immediately after), `paused` for cancel. `launch` is kept with
+   * an answer that launches a run, so one that rests at its limit first is still carried out (PD-ORCH-027 clause 6).
    */
-  resolvePlanGate(cycle: number, decision: string, status: 'idle' | 'paused', released: boolean, stopReason: string | null): Result<number, WriteFailure> {
+  resolvePlanGate(cycle: number, decision: string, status: 'idle' | 'paused', released: boolean, stopReason: string | null, launch?: { readonly changes: string; readonly iterations: number }): Result<number, WriteFailure> {
     if (this.failedReason) return err({ code: 'history-failed', reason: this.failedReason });
     const { dal, sessionId, wall } = this.deps;
     const at = toIsoUtc(wall.instant());
@@ -1640,7 +1655,7 @@ export class SessionWriter {
           const summary = summarise({ stopReason, completed: 0, abandoned: 0, lastFailure: null });
           dal.updateSessionRun(sessionId, { stop_reason: stopReason, summary_status: summary.status, summary_severity: summary.severity, summary_text: summary.message });
         }
-        dal.insertTimeline(sessionId, this.nextTimelineOrdinal(), at, 'plan_gate_resolved', 'user', `The plan gate was resolved: ${decision} (cycle ${cycle}).`, JSON.stringify({ cycle, decision }), timelineId(), 'info');
+        dal.insertTimeline(sessionId, this.nextTimelineOrdinal(), at, 'plan_gate_resolved', 'user', `The plan gate was resolved: ${decision} (cycle ${cycle}).`, JSON.stringify({ cycle, decision, ...launch }), timelineId(), 'info');
       });
     } catch (cause) {
       return this.fail(cause);

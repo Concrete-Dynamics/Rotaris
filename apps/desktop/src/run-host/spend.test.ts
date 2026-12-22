@@ -36,6 +36,12 @@ describe('PD-ORCH-021 — the run host reads the money slider', () => {
     expect(configured(`${AGENTS}rotaris:\n  money_slider: strong_budget\n`, 'money_saver').spend?.startStop).toBe('money_saver');
   });
 
+  it('PD-ORCH-027 clauses 1 and 10: a run is held to the limits the settings state, and no stop of the slider moves them', () => {
+    expect(configured(AGENTS).runtime.runLimits).toEqual({ money: null, tokens: null });
+    const limited = `${AGENTS}runtime:\n  run_money_limit: 2.50\n  run_token_limit: 200000\n`;
+    for (const stop of ['money_saver', 'regular', 'token_burner'] as const) expect(configured(limited, stop).runtime.runLimits).toEqual({ money: '2.50', tokens: 200_000 });
+  });
+
   it('clause 3: the strategy is applied at the start, before the intent is known', () => {
     expect(configured(AGENTS, 'money_saver').runtime.runOverride).toBe('single');
     expect(configured(AGENTS, 'small_budget').runtime.runOverride).toBe('lead');

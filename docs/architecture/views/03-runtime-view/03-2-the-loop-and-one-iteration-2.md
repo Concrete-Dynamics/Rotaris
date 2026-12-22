@@ -89,3 +89,29 @@ event row) → the trimmed rows' refs deleted through the `checkpoint.prune` ask
 the bus (REQ-GIT-048: rows, then refs, then the event). `nothing-to-record` records nothing; a Git decline records the
 `checkpoint` warning issue with REQ-GIT-045's message and never aborts the run. The desktop restore flow (REQ-GIT-096..100)
 is main's orchestration over the same three processes and is drawn in the process view.
+
+**A run's limits (`PD-ORCH-027`, since 2026-12-22).** `RunDeps.runLimits` carries the settings' two (`runtime.run_money_limit`,
+`runtime.run_token_limit`); the ones chosen for the run alone stand over them. `RunLimitsCount` (`run/run-limits.ts`) holds
+what the run used: input and output tokens, and one exact sum per currency, never added together. `Run.onRequestUsage` counts
+every completed request there, whichever agent or helper made it, and writes the count to `sessions.run_limits` before it acts on
+it, so a continue, a new process or an automatic authentication restart goes on from it. A run that completes, fails, or is
+cancelled for good marks it over, and the next run starts at zero with no limit chosen for it.
+
+`holdToLimits` reads the count at the start, after each request and when a limit is changed. At 80 percent it raises one notice
+per limit and run. At 100 percent it takes `beginPause`, the user's pause's own path, once; requests in flight finish and are
+counted, and `teardown` writes the one row and raises the one notice with the final sum.
+
+| When the limit is reached | What follows |
+|---|---|
+| a user's pause or a stop is already under way | that rest stands and says nothing of the limit; no helper is asked meanwhile, and the continue's start finds the limit still reached. Where the plan gate refuses the pause, the limits are read again and the run rests on them |
+| before the first request (a continue nobody raised the limit for) | the run asks no model anything, records no intent, and rests at the loop's head, as a user's pause taken this early does: a declined iteration closes there |
+| in the strategy choice or the pre-flight | the same, under the plan gate too |
+| in a plan cycle, where a user's pause is refused (PD-ORCH-005 clause 11) | the cycle ends: requests in flight finish, its children end `cancelled` without a summarising call, and the continue plans again, whether the root was cut, failed or raised; a plan it had finished is kept at the gate instead |
+| at the plan gate | approve and revise are refused (`run-limit-reached`) before the gate is resolved, so the plan and its edit stay; cancel is not |
+| by the goal check's own request | a verdict that lets the answer stand is kept and the run completes; `unmet` returns the task to the queue |
+| by the answer that finishes the run's last task, with no prompt queued | the run completes, and the row and the notice say that nothing was paused |
+| by the same answer with a prompt queued | the run rests; its `run_end` entry carries `run_limit`, by which the continue takes up the prompt and does not append the finished request again |
+
+A plan decision whose run rests at the limit before an iteration takes it up, or before the further plan cycle opens its gate,
+is handed on by the continue or the message that follows (`decisionHeldAtLimit`), with the user's edit and stated changes. It is
+read from the store: the `plan_gate_resolved` entry carries the changes and the number of iterations at the decision.

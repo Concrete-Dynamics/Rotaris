@@ -62,6 +62,8 @@ export const VOCABULARY = {
   root_conversation_carried: 'PD-ORCH-022',
   // PD-ORCH-023 clause 6: one goal check, its verdict, and whether the run goes on because of it.
   goal_checked: 'PD-ORCH-023',
+  // PD-ORCH-027 clause 6: a run reached a limit of its own, with the limits and the sums.
+  run_limit_reached: 'PD-ORCH-027',
   waiting_on_tools: 'PD-ORCH-014', stall_recovered: 'PD-ORCH-014', corrective_message: 'PD-ORCH-014',
   // PD-CHAT-009 (OQ-157; R-071): the chat domain's words for the user's chat controls.
   steering_submitted: 'PD-CHAT-009', steering_injected: 'PD-CHAT-009', steering_not_delivered: 'PD-CHAT-009',

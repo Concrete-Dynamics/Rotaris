@@ -538,6 +538,8 @@ describe('engine/run/compression — in a run (REQ-ORCH-093, REQ-MONITOR-076/086
     const snapshots = pub.snapshots as { compression: { agent: string } | null }[];
     expect(snapshots.some((s) => s.compression !== null)).toBe(true);
     expect(snapshots.at(-1)!.compression).toBeNull();
+    // PD-ORCH-027 clause 2: the compressor's request counts toward the run's limits beside the root's three.
+    expect(JSON.parse(dal.getSession(sid)!.run_limits!)).toMatchObject({ tokens: 30 + 910 + 15 + 15 });
     // REQ-MONITOR-086: one completion, counted once — a second iteration must not re-count it.
     expect(timeline(sid).filter((t) => t.name === 'context_compressed')).toHaveLength(1);
   });

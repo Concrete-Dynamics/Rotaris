@@ -107,6 +107,12 @@ export interface Usage {
    * point). A provider that reports none leaves this absent, which is not the same as zero.
    */
   readonly cost?: string;
+  /**
+   * PD-ORCH-027 clause 4: the currency the provider named for `cost`, where it named one. No client fills it today: no
+   * endpoint the product asks names a currency beside its figure, so a figure without one is kept apart from any that has
+   * one and is never read as dollars.
+   */
+  readonly currency?: string;
 }
 
 export type FinishReason = 'stop' | 'length' | 'other';

@@ -2752,6 +2752,22 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
     const unauthorized = () => modelError({ code: 'http', status: 401, headline: 'Unauthorized', providerMessage: 'Incorrect API key provided', transient: false });
     const catalogue = () => [entry('a1', 'a', A1, ['small_model']), entry('f1', 'f', F1, [])];
 
+    it('PD-ORCH-027 clause 2: the restart is the failed run going on, so the limits chosen for that run and what it used stand', async () => {
+      const { sessions } = sessionsWith((_p, turn) => (turn === 1 ? toolCalls([{ callId: 'c1', name: 'none', args: {} }]) : turn === 2 ? failing(unauthorized()) : answer('done')), { catalogue: catalogue(), fallbackModel: { model: F1, thinking: 'unset' } });
+      const sid = (sessions.start(dal, 'C:/ws', 'do the thing', { runLimits: { tokenUsage: 1_000_000 } }) as { value: SessionId }).value;
+      const stored = () => JSON.parse(dal.getSession(sid)!.run_limits!) as { tokens: number };
+      expect((await sessions.running(sid)!).status).toBe('failed');
+      expect(stored()).toMatchObject({ over: true, tokens: 15 });
+      expect(sessions.restartOnFallback(sid).ok).toBe(true);
+      expect(stored()).toMatchObject({ over: false, tokens: 15, chosen: { tokens: 1_000_000 } });
+      expect((await sessions.running(sid)!).status).toBe('completed');
+      expect(stored()).toMatchObject({ over: true, tokens: 30 });
+      // The next prompt is a new run: it starts at zero, with nothing chosen for it.
+      expect(sessions.prompt(sid, 'again').ok).toBe(true);
+      await sessions.running(sid)!;
+      expect(stored()).toMatchObject({ tokens: 15, chosen: {} });
+    });
+
     it('pins the fallback keyed by the failed pair, restarts with the same prompt on it, and the pin outlives the run and a reload', async () => {
       const { sessions, client } = sessionsWith((_p, turn) => (turn === 1 ? failing(unauthorized()) : answer(`answer ${turn}`)), { catalogue: catalogue(), fallbackModel: { model: F1, thinking: 'unset' } });
       const sid = (sessions.start(dal, 'C:/ws', 'do the thing') as { value: SessionId }).value;

@@ -1,6 +1,6 @@
 import { Budget, millis, toIsoUtc, type Clocks, type MachineId, type Millis, type SessionId, type TimerHandle, type Timers } from '@rotaris/kernel';
 import type { IterationRow, SessionRow, ChildRow, StoreDal } from '@rotaris/store';
-import { AUTO_STRATEGY_FALLBACK, DEFAULT_CONTEXT_CAPACITY, GOAL_CHECK_LIMIT, interruptionPhrase, isAnswerOnly, runOverrideOfChoice, strategyChosenBody, type StrategyChoice, type ApprovalOption, type ApprovalPayload, type EntryRoot, type EntryToolsPayload, type Interruption, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RootExecutionRecord, type RunOverride, type WorkflowStatus, type IntentCategory, type MoneyStop } from '@rotaris/contracts';
+import { AUTO_STRATEGY_FALLBACK, DEFAULT_CONTEXT_CAPACITY, GOAL_CHECK_LIMIT, interruptionPhrase, isAnswerOnly, runOverrideOfChoice, strategyChosenBody, type StrategyChoice, type ApprovalOption, type ApprovalPayload, type EntryRoot, type EntryToolsPayload, type Interruption, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RootExecutionRecord, type RunOverride, type WorkflowStatus, type IntentCategory, type MoneyStop, type RunLimitsChange } from '@rotaris/contracts';
 import type { AgentBackend, ChatMessage, ContentPart, ModelError, ModelRef, ThinkingLevel, TurnReport } from '@rotaris/model';
 import type { EventBus } from './event-bus.js';
 import type { ProjectionOwner } from '../projection-owner.js';
@@ -28,6 +28,7 @@ import type { CheckpointPort } from '../checkpoint-port.js';
 import type { ArtifactStore } from '../artifacts/store.js';
 import { NO_PREFLIGHT_INTENT, type Preflight } from '../preflight.js';
 import { widenedCell, type RunSpend, type SpendApplied } from './spend.js'; // PD-ORCH-021
+import { limitAtEndWords, limitAtGateWords, limitPauseWords, limitUseText, nearLimitWords, NO_RUN_LIMITS, RunLimitsCount, type LimitUse, type LimitWords, type RunLimitKind, type RunLimits } from './run-limits.js'; // PD-ORCH-027
 import { clampBudget, DEFAULT_BUDGET, storeChildReport, writeCancelledTeardown } from '../children/ledger.js';
 import type { LoopSupervisor, SupervisorEscalation } from './supervisor.js';
 import { entryInstructionsFor, resolveRole, runOverrideLayer, type Persona, type PersonaResolver } from '../children/personas.js';
@@ -286,6 +287,8 @@ export interface RunDeps {
   readonly implementationRole?: ((persona: Persona, parentPersona: Persona | undefined) => boolean) | undefined;
   /** REQ-ORCH-084: the message limit in force for the session; null = disabled. */
   readonly messageLimit?: number | null | undefined;
+  /** PD-ORCH-027 clause 1: the limits the settings hold a run to; the ones chosen for this run alone stand over them. Absent means none. */
+  readonly runLimits?: RunLimits | undefined;
   /**
    * REQ-ORCH-029 / REQ-ORCH-025: whether the entry role acts as coordinator — every run except one taken under a `single`
    * override, where it is the worker. Absent means it does. Read by `Run.iterate` for REQ-ORCH-029's completion constraint.
@@ -542,6 +545,14 @@ export class Run {
   private pauseRequested = false;
   /** PD-ORCH-018 clause 7: the agent whose supervision escalated into the pause in force; null for a user's pause. */
   private supervisorPause: string | null = null;
+  /** PD-ORCH-027 clause 2: what this run used, through every pause and continue of it, and the limits chosen for it alone. */
+  private readonly limitCount: RunLimitsCount;
+  /** PD-ORCH-027 clause 6: the limits the run reached and is coming to rest by, as they stood then; null while it has reached none. */
+  private limitReached: { readonly limits: RunLimits; readonly kinds: ReadonlySet<RunLimitKind> } | null = null;
+  /** PD-ORCH-027 clause 6: whether the plan cycle's root stopped before its next step rather than finishing its plan. */
+  private planCycleCut = false;
+  /** PD-ORCH-027 clause 6 with PD-ORCH-023 clause 7: whether the goal check let this execution's answer stand. */
+  private goalSettled = false;
   /** REQ-ORCH-106: a child's explicit supervisor abort fails the iteration even if the root was still working. */
   private childSupervisorAbort: string | null = null;
   /**
@@ -737,6 +748,7 @@ export class Run {
     } else if (deps.resumeTodo && this.resumeFrom === null && deps.appendsTask !== false) this.todo.appendTask('Continued Prompts', deps.taskId, deps.taskLabel ?? deps.task);
     if (this.resumeFrom !== null) this.resumedMessageIds = this.todo.heldIds(this.resumeFrom.iteration);
     this.aggregates = Aggregates.rehydrate(stored);
+    this.limitCount = RunLimitsCount.from(stored?.run_limits).begin();
     this.lastUsageEmitted = usageTotals(this.aggregates.usagePayload());
     this.tokenSamples = parseTokenSamples(stored?.token_samples ?? '[]');
     // PD-ORCH-005: the count is never below the highest iteration recorded closed, so the next iteration's number is
@@ -799,7 +811,8 @@ export class Run {
    * a stop (clause 15): `forced` is never read here.
    */
   get restCause(): Interruption | null {
-    if (this.planHeld) return null;
+    // PD-ORCH-027 clause 6: except where a limit was reached, which does bring a plan cycle to rest; its agents end with it.
+    if (this.planHeld && this.limitReached === null) return null;
     if (this.stop.requested) {
       if (this.stop.final) return null;
       if (this.stop.reason === 'user_cancelled') return 'stop';
@@ -1109,9 +1122,15 @@ export class Run {
        * moves the row's `updated_at` past the classification (live-run finding G8: 8.6 s dropped from a 64.9 s run).
        */
       const runStartedAt = this.deps.readSession()?.updated_at ?? null;
+      /*
+       * PD-ORCH-027 clauses 2 and 6: a run continued at a limit nobody raised is held here, before it asks a model anything,
+       * and so is one whose strategy choice reached it. It comes to rest where a user's pause taken this early does, at the
+       * loop's head: a declined iteration closes, and the hooks and the children settled at the launch are told, as ever.
+       */
+      this.holdToLimits();
       // REQ-ORCH-005: the intent is in effect before the first iteration; while it is being decided the session reads `classifying`.
       // PD-ORCH-020: under `intelligent` the strategy is chosen first, from the request alone; everything below reads it.
-      if (this.deps.chooseStrategy) {
+      if (this.deps.chooseStrategy && !this.atLimit()) {
         let choice: StrategyChoice;
         try { choice = await this.deps.chooseStrategy(this.abort.signal); } catch (cause) { choice = { strategy: AUTO_STRATEGY_FALLBACK, reason: `the choice raised: ${String(cause)}`, fallback: true }; }
         this.override = runOverrideOfChoice(choice.strategy);
@@ -1122,13 +1141,17 @@ export class Run {
         writer.appendRow('system', said, true);
         if (this.override === 'lead') this.classifying = false;
       }
+      // PD-ORCH-027 clause 6: at a limit the request is not classified. No intent is recorded either, or the continue would
+      // carry the fallback as if one had been.
+      const unclassified = this.atLimit();
+      if (unclassified) this.classifying = false;
       // PD-ORCH-019 clause 2: a `lead` run is never classified, whether `lead` was configured or chosen.
-      if (this.deps.preflight && this.override !== 'lead') {
+      if (this.deps.preflight && this.override !== 'lead' && !unclassified) {
         try { this.preflight = await this.deps.preflight(this.abort.signal); } catch (cause) { this.deps.warn(`the pre-flight raised and the run continues on the fallback intent: ${String(cause)}`); }
         finally { this.classifying = false; }
       }
       // OQ-162 as ruled (R-071, PD-ORCH-005 revision 7 clause 40): the iteration this run resumes keeps the intent it started with.
-      if (this.deps.resumedPreflight && this.resumeFrom !== null) {
+      if (this.deps.resumedPreflight && this.resumeFrom !== null && !unclassified) {
         try { this.resumedPreflight = await this.deps.resumedPreflight(this.abort.signal); } catch (cause) { this.deps.warn(`the resumed iteration's pre-flight raised and it continues on this run's intent: ${String(cause)}`); }
       }
       // PD-ORCH-021 clause 4: the stop is read under the intent now known; a `lead` run classifies nothing and reads it whole.
@@ -1136,7 +1159,7 @@ export class Run {
         this.spendIntent = this.override === 'lead' ? null : (this.preflightInEffect?.intent ?? NO_PREFLIGHT_INTENT).category;
         this.spendApplied = this.deps.spend.at(this.deps.spend.startStop, this.spendIntent);
       }
-      if (this.deps.continuation) this.appendIntentRow(this.preflightInEffect);
+      if (this.deps.continuation && !unclassified) this.appendIntentRow(this.preflightInEffect);
       /*
        * REQ-ORCH-153: the hold is settled HERE — after the pre-flight, so the answer group is known, and ahead of
        * everything the gate withholds: the tool ports the first turn builds, the first hook command (`session_start`
@@ -1151,16 +1174,21 @@ export class Run {
       // PD-ORCH-005 clause 11: a pause accepted before the hold was settled is refused now that it is — a plan cycle leaves
       // no agent unfinished, so there is nothing for it to hold (found by phase 3's review).
       if (this.planHeld && this.pauseRequested) {
-        this.pauseRequested = false;
-        this.toolDeadline?.cancel();
         // A deadline that already passed cut nothing yet — no turn has run — and cuts nothing of the plan cycle's.
-        this.toolCut = new AbortController();
-        writer.appendTimeline('run_pause_refused', 'rotaris', 'The pause was not applied: this run is held at the plan gate, which leaves no agent unfinished (PD-ORCH-005 clause 11).', {});
-        writer.save('starting');
+        // PD-ORCH-027 clause 6: the limits are read again once the user's pause is gone, since one reached under it was not told.
+        if (this.limitReached === null) { this.withdrawPause(); this.holdToLimits(); }
+        // A limit's pause is not refused: the cycle would spend past it, and nothing of it has started, so the run rests
+        // without the hold and plans once continued.
+        if (this.limitReached !== null) this.planHeld = false;
+        else {
+          writer.appendTimeline('run_pause_refused', 'rotaris', 'The pause was not applied: this run is held at the plan gate, which leaves no agent unfinished (PD-ORCH-005 clause 11).', {});
+          writer.save('starting');
+        }
       }
       if (this.stop.requested) return await this.teardown(this.stop.reason ?? 'user_cancelled');
       const auditPayload = this.intentAudit(this.preflightInEffect);
-      if (this.deps.continuation) {
+      if (unclassified) { /* no intent to record: see above */ }
+      else if (this.deps.continuation) {
         // OQ-162 as ruled: a resumed iteration's carried intent is the one in effect; the request's classification is
         // recorded beside it, and in effect once that iteration closes (`nextIntentInEffect`).
         const next = this.resumedPreflight !== null ? { next_run_intent: this.preflight?.intent ?? NO_PREFLIGHT_INTENT } : {};
@@ -1208,6 +1236,8 @@ export class Run {
       let resuming = this.resumeFrom;
       for (;;) {
         if (this.stop.requested) { stopReason = this.stop.reason ?? 'user_cancelled'; break; }
+        // PD-ORCH-027 clause 6: a limit reached by the request that finished the run's work leaves nothing to pause.
+        if (this.pauseRequested && resuming === null && this.finishedAtLimit()) this.withdrawPause();
         if (this.pauseRequested) { stopReason = 'user_cancelled'; break; }
         // REQ-CHAT-040: every QUEUED prompt becomes a task before completion is judged, so a run never reports done while prompts wait.
         this.consumeQueued();
@@ -1367,12 +1397,13 @@ export class Run {
         this.todo.releaseHeld(iteration, false);
         summary = 'the run was cancelled before the agent finished';
         if (this.rootRecord) this.rootRecord.state = 'cancelled';
-      } else if (this.pauseRequested) {
+      } else if (this.pauseRequested && !this.answeredAtLimit(report, task)) {
         // REQ-MONITOR-123: the current step finished; the task stays pending for the continuation.
         outcome = 'cancelled';
         task.state = 'pending';
         this.todo.releaseHeld(iteration, false);
-        summary = this.supervisorPause === null ? 'the run paused at the user\'s request before the agent finished' : `the run was paused because ${this.supervisorPause} was circling`;
+        summary = this.limitReached !== null ? 'the run paused at its limit before the agent finished'
+          : this.supervisorPause === null ? 'the run paused at the user\'s request before the agent finished' : `the run was paused because ${this.supervisorPause} was circling`;
         if (this.rootRecord) this.rootRecord.state = 'cancelled';
       } else if (report.status === 'succeeded' && this.openRootPlan(task).length > 0) {
         /*
@@ -1751,6 +1782,7 @@ export class Run {
    * counted.
    */
   private readonly onRequestUsage = (u: PricedUsage): void => {
+    this.countAgainstLimits(u);
     // PD-MONITOR-001: the request's figure — reported, or priced at configured rates by the ladder — joins the run's
     // total here, beside the tokens of the same request, so the figure the event carries and the one persisted are one.
     this.aggregates.addRequest(u);
@@ -1760,6 +1792,85 @@ export class Run {
     this.lastUsageEmitted = totals;
     this.deps.writer.recordEvent('usage.update', payload, this.iterationsCompleted + 1);
   };
+
+  /**
+   * PD-ORCH-027 clause 2: every completed request of the run passes `onRequestUsage` — the root's and every child's, each
+   * attempt the ladder made, and every helper call (`countUsage`) — so it is counted here, once, and nowhere else. Written
+   * before anything it leads to, so a process that dies on the pause still knows what was used. A request that completes
+   * after the run's end is written has no run left to pause and must not write over what a next run counts.
+   */
+  private countAgainstLimits(u: PricedUsage): void {
+    if (this.endWritten || !this.limitCount.add(u)) return;
+    this.deps.writer.saveRunLimits(this.limitCount.encode());
+    this.holdToLimits();
+  }
+
+  /**
+   * PD-ORCH-027 clauses 5 and 6: the 80 percent notice and the pause, read at the run's start, after each request, and when a
+   * limit is changed under it. Requests in flight complete while the run comes to rest and are only counted: `limitReached`
+   * is the one pause, and its notice and row are given at the rest (`teardown`), with the sum those requests brought it to.
+   */
+  private holdToLimits(): void {
+    if (this.limitReached !== null) return;
+    const limits = this.limitCount.under(this.deps.runLimits ?? NO_RUN_LIMITS);
+    const near = this.limitCount.takeNear(limits);
+    if (near.length > 0) {
+      this.deps.writer.saveRunLimits(this.limitCount.encode());
+      for (const uses of near) this.tellLimit(nearLimitWords(uses));
+    }
+    const reached = this.limitCount.reaching(limits, 100);
+    if (reached.length === 0) return;
+    const accept = (): void => {
+      this.limitReached = { limits, kinds: new Set(reached.map((u) => u.kind)) };
+      this.deps.writer.appendTimeline('run_limit_reached', 'rotaris', `The run ${limitUseText(reached)}.`, { limits, used: reached });
+    };
+    /*
+     * Refused where a user's pause is, but for the plan gate. A pause or a stop already under way brings the run to rest as
+     * well, and the run's continue finds the limit still reached (`start`). A plan cycle would go on spending: PD-ORCH-005
+     * clause 11 refuses the user's pause there because the cycle ends at its gate by itself, so a limit ends the cycle
+     * instead, and `parkAtPlanGate` keeps the plan where the root had finished it.
+     */
+    this.beginPause(accept, true);
+  }
+
+  /** PD-ORCH-027 clause 7: the limits changed for this run alone, while it runs. False once its end is written. */
+  setLimits(change: RunLimitsChange): boolean {
+    if (this.endWritten) return false;
+    this.limitCount.choose(change);
+    if (!this.deps.writer.saveRunLimits(this.limitCount.encode()).ok) return false;
+    this.holdToLimits();
+    return true;
+  }
+
+  /** PD-ORCH-027 clause 6: whether nothing more is asked of a model for a limit's sake, whoever's pause is under way. */
+  private atLimit(): boolean {
+    return this.limitReached !== null || this.limitCount.reaching(this.limitCount.under(this.deps.runLimits ?? NO_RUN_LIMITS), 100).length > 0;
+  }
+
+  /**
+   * PD-ORCH-027 clause 6: whether the root, at a limit's pause, had already given the answer its task asked for. A user's
+   * pause returns such a task to the queue; here the continue would pay for the same work again. An answer a correction or
+   * the goal check is still owed for has not finished the task, and those requests are not made past the limit; a check whose
+   * own request reached the limit has been made, and an answer it let stand is finished.
+   */
+  private answeredAtLimit(report: { readonly status: string; readonly text: string }, task: Task): boolean {
+    return this.limitReached !== null && report.status === 'succeeded' && report.text.trim() !== '' && this.openRootPlan(task).length === 0
+      && (this.goalSettled || this.deps.goal?.judge === undefined || this.deps.goal.read() === null);
+  }
+
+  /** PD-ORCH-027 clause 6: whether the limit was reached as the run's last task was finished, with no queued prompt waiting. */
+  private finishedAtLimit(): boolean {
+    return this.limitReached !== null && this.todo.allTasksComplete && !(this.deps.dal?.queuedPromptsOf(this.sessionId).some((q) => q.status === 'QUEUED') ?? false);
+  }
+
+  private limitUses(): LimitUse[] {
+    return this.limitReached === null ? [] : this.limitCount.standing(this.limitReached.limits, this.limitReached.kinds);
+  }
+
+  /** PD-ORCH-027: a limit's words to the person. The notice names no action: the ones clause 6 offers are the surface's to add. */
+  private tellLimit(words: Pick<LimitWords, 'headline' | 'detail'>): void {
+    this.deps.notice?.({ severity: 'warning', headline: words.headline, detail: words.detail, sessionId: this.sessionId });
+  }
 
   /**
    * REQ-EVENTS-053, PD-MONITOR-001: a request the run made outside any agent's turn (`meteredBackend`), priced at the
@@ -2180,9 +2291,12 @@ export class Run {
        * per execution, and the answer after the last is judged once more so the person is told how it ended. `met` and
        * `undecided` let the answer stand: a check that cannot be made never holds a run open (clause 7). The goal is read
        * here, at the check, so one cleared during the run is not checked. The run may have been asked to rest while the
-       * judge was out, so the rest is read again before anything is written or sent.
+       * judge was out, so the rest is read again before anything is written or sent. PD-ORCH-027 clause 6: where that rest is
+       * the limit the check's own request reached, a verdict that lets the answer stand is kept, since it needs no further
+       * request and the continue would pay for the answer and its check again.
        */
       let sentBack = 0;
+      this.goalSettled = false;
       const goalFollowUp = async (result: TurnOutcome): Promise<string | null> => {
         const execution = iterationOverride === undefined;
         const port = this.deps.goal;
@@ -2193,8 +2307,10 @@ export class Run {
         const judged = said.length >= answer.length ? said : answer;
         let verdict: Awaited<ReturnType<NonNullable<SessionGoalPort['judge']>>>;
         try { verdict = await port.judge({ goal, request: task, answer: judged }, this.abort.signal); } catch (cause) { verdict = { kind: 'undecided', reason: `the check raised: ${String(cause instanceof Error ? cause.message : cause)}` }; }
-        if (!this.correctionDue(result, execution)) return null;
         const exhausted = verdict.kind === 'unmet' && sentBack >= GOAL_CHECK_LIMIT;
+        const stands = verdict.kind !== 'unmet' || exhausted;
+        if (!this.correctionDue(result, execution) && !(stands && this.limitReached !== null && !this.stop.requested && !this.abort.signal.aborted)) return null;
+        this.goalSettled = stands;
         writer.appendTimeline('goal_checked', 'rotaris', `Goal check for iteration ${iteration}: ${verdict.kind}${verdict.reason === '' ? '' : ` (${verdict.reason})`}.`, { iteration, verdict: verdict.kind, reason: verdict.reason, sent_back: sentBack, limit: GOAL_CHECK_LIMIT, continues: verdict.kind === 'unmet' && !exhausted });
         if (verdict.kind === 'undecided') {
           this.deps.warn(`iteration ${iteration}: the goal check gave no verdict (${verdict.reason}); the answer stands (PD-ORCH-023 clause 7)`);
@@ -2239,6 +2355,7 @@ export class Run {
       } else {
         // PD-ORCH-015: a final turn that wrote less than the execution's answer (a correction's "Recorded.") reports the answer.
         outcome = settled.report.status === 'succeeded' && answer.length > settled.report.text.trim().length ? { ...settled, report: { ...settled.report, text: answer } } : settled;
+        if (iterationOverride !== undefined) this.planCycleCut = outcome.paused === true;
         // REQ-MONITOR-102: the root's count on its iteration moves with the total, in one transaction. Its completed calls
         // were counted as they completed (OQ-116 as ruled); its turn's end adds the rest, and releases a plan cycle's root.
         const rest = Math.max(0, outcome.toolCallCount - rootLive);
@@ -2305,6 +2422,8 @@ export class Run {
         // acknowledged now would reach no record while its agent sits `paused`, to resume on the continue without it.
         this.steeringClosed = true;
       } else if (children) {
+        // PD-ORCH-027 clause 6: a plan cycle a limit ended lets the requests in flight finish; no child of it is resumed.
+        if (iterationOverride !== undefined && this.restCause === 'pause') await children.rest('pause');
         // REQ-ORCH-052: every exit path from an iteration leaves every child record terminal.
         const n = children.finalize(this.stop.requested ? 'cancelled: the run was stopped while this child was in flight' : 'cancelled during iteration cleanup');
         if (n > 0) this.deps.warn(`iteration ${iteration}: ${n} child(ren) settled cancelled at exit (REQ-ORCH-052)`);
@@ -2557,9 +2676,9 @@ export class Run {
     });
     return true;
   }
-  /** `accepted` runs once the pause is taken and saved, ahead of everything it withdraws: where the user's pause is announced. */
-  private beginPause(accepted: () => void): boolean {
-    if (this.endWritten || this.stop.requested || this.pauseRequested || this.planHeld) return false;
+  /** `accepted` runs once the pause is taken and saved, ahead of everything it withdraws: where the user's pause is announced. `endsPlanCycle`: a limit's (`holdToLimits`). */
+  private beginPause(accepted: () => void, endsPlanCycle = false): boolean {
+    if (this.endWritten || this.stop.requested || this.pauseRequested || (this.planHeld && !endsPlanCycle)) return false;
     this.pauseRequested = true;
     this.deps.writer.save('pausing');
     accepted();
@@ -2570,7 +2689,13 @@ export class Run {
     this.children?.beginRest();
     return true;
   }
-  /** The transcript line a pause's rest is announced with: the user's own pause, or PD-ORCH-018 clause 7's. */
+  /** Takes back an accepted pause that has nothing to hold: the run goes on as if none had been asked for. */
+  private withdrawPause(): void {
+    this.pauseRequested = false;
+    this.toolDeadline?.cancel();
+    this.toolCut = new AbortController();
+  }
+  /** The transcript line a pause's rest is announced with: the user's own pause, or PD-ORCH-018 clause 7's; a limit's is `limitPauseWords`. */
   private pausedRowText(): string {
     return this.supervisorPause === null
       ? 'Run paused at the user\'s request; continue it from the composer.'
@@ -3137,14 +3262,21 @@ export class Run {
       // REQ-NOTIFY-070: a plan cycle's turn is the root's model call too, so its failure records the model it was calling,
       // as an iteration's does — a first 401 here restarts on the fallback like any other (the repair of the plan-mode
       // finding on docs/archive/defects/a-401-ends-the-run-with-a-bare-failure-notice-and-no-authentication-recovery.md).
-      if (report.status === 'failed') this.recordRootModelFailure(report.error);
+      // PD-ORCH-027 clause 6: a cycle that failed as its limit was reached is not told as a failure; it rests, below.
+      if (report.status === 'failed' && this.limitReached === null) this.recordRootModelFailure(report.error);
     } catch (cause) {
-      this.lastFailure = String(cause);
-      this.failedModel = null;
+      if (this.limitReached !== null) this.deps.warn(`plan cycle ${cycle} raised while coming to rest at a limit, and is planned again by the continue: ${String(cause)}`);
+      else {
+        this.lastFailure = String(cause);
+        this.failedModel = null;
+      }
     }
     // A stopped cycle, and one whose turn produced no plan, end the run in teardown, whose own close records a prompt still
     // pending as not delivered because the run ended — reached before anything is awaited, as the park's close below is.
     if (this.stop.requested) return await this.teardown(this.stop.reason ?? 'user_cancelled');
+    // PD-ORCH-027 clause 6: a limit was reached before the cycle wrote its plan — cut at its next step, or its turn failed or
+    // raised, which outside the gate leaves the iteration open. The run rests, and its continue plans again.
+    if (this.limitReached !== null && (this.planCycleCut || plan === '')) return await this.teardown('user_cancelled');
     if (plan === '') {
       // Nothing to put a decision on. A gate with no plan would offer three answers over an empty surface, so the
       // run ends the way a failed root iteration does (REQ-ORCH-074) and the reason is the role's own.
@@ -3163,6 +3295,9 @@ export class Run {
     // as they do at a teardown — every call still open settles `failed` (REQ-MONITOR-228), and one that returns later writes nothing.
     this.closePorts();
     writer.appendRow('system', `A plan is ready for your decision (cycle ${cycle}). Approve to release execution, revise to ask for another plan, or cancel the run.`, true);
+    // PD-ORCH-027 clause 6: the plan was finished as the limit was reached, and the gate holds the run at no cost.
+    const atGate = this.limitReached === null ? null : limitAtGateWords(this.limitUses());
+    if (atGate !== null) writer.appendRow('system', atGate.row, true);
     this.sampler?.cancel();
     this.sampleTokens(false);
     const opened = writer.openPlanGate(cycle, plan, intent, this.todoJson(), this.deps.plan?.changes ?? '', {
@@ -3171,6 +3306,7 @@ export class Run {
     if (!opened.ok || writer.failed) return this.teardown('agent_session_aborted');
     // finacc3 F05: the hold is written; no control accepted from here saves an active status over it (`endWritten`).
     this.restWritten = true;
+    if (atGate !== null) this.tellLimit(atGate);
     owner.flushPending();
     try { await this.drain(); } catch (cause) { this.deps.warn(`forwarding the plan gate failed on ${this.sessionId}: ${String(cause)}`); }
     // REQ-HOOKS-126: the attachment goes the way it does at a pause; the hook engine withheld every command this
@@ -3507,7 +3643,9 @@ export class Run {
     try {
     const step = (name: string, fn: () => void) => { try { fn(); } catch (cause) { this.deps.warn(`teardown step ${name} failed on ${this.sessionId}: ${String(cause)}`); } };
 
-    step('run_end', () => { writer.appendTimeline('run_end', 'rotaris', `The run ended ${status}.`, { execution_status: status, stop_reason: stopReason }); });
+    // PD-ORCH-027 clause 6: `run_limit` marks a rest that is a limit's, which the continue reads (`Sessions.continueSession`).
+    const byLimit = this.limitReached !== null && classified.result === 'interrupted' && !this.stop.final;
+    step('run_end', () => { writer.appendTimeline('run_end', 'rotaris', `The run ended ${status}.`, { execution_status: status, stop_reason: stopReason, ...(byLimit ? { run_limit: true } : {}) }); });
     step('flush-publications', () => owner.flushPending());
     // (logging cleanup: none here. The session log (REQ-SESSION-142, `session-log.ts`) is the session's, not the run's: the
     // registry closes it when the run's `start()` settles (`Sessions`, `log?.close()`). Until 2026-10-13 this said the log
@@ -3517,7 +3655,12 @@ export class Run {
       // REQ-MONITOR-166: once more at the terminal state, then the sampler goes.
       this.sampler?.cancel();
       this.sampleTokens(false);
-      const systemRow = classified.result === 'interrupted' ? (this.pauseRequested && !this.stop.final ? this.pausedRowText() : 'Run paused: interrupted by user.')
+      // PD-ORCH-027 clause 2: a run that came to rest is continued as itself; one that ended, or was cancelled for good, is not.
+      if (classified.result !== 'interrupted' || this.stop.final) this.limitCount.end();
+      const uses = this.stop.final ? [] : this.limitUses();
+      const atLimit = uses.length === 0 ? null : classified.result === 'interrupted' ? limitPauseWords(uses) : classified.result === 'completed' ? limitAtEndWords(uses) : null;
+      if (atLimit !== null && classified.result === 'completed') writer.appendRow('system', atLimit.row, true);
+      const systemRow = classified.result === 'interrupted' ? (atLimit !== null ? atLimit.row : this.pauseRequested && !this.stop.final ? this.pausedRowText() : 'Run paused: interrupted by user.')
         : classified.result === 'failed' || classified.result === 'error' || status === 'failed' ? `Run failed: ${this.lastFailure ?? stopReason}`
           : summary.message;
       const r = writer.endRun({
@@ -3525,7 +3668,7 @@ export class Run {
         patch: {
           ...this.aggregates.patch(), token_samples: JSON.stringify(this.tokenSamples), stop_reason: stopReason, iterations_completed: this.iterationsCompleted,
           summary_status: summary.status, summary_severity: summary.severity, summary_text: summary.message,
-          todo: this.todoJson(), progress: JSON.stringify(this.progress()),
+          todo: this.todoJson(), progress: JSON.stringify(this.progress()), run_limits: this.limitCount.encode(),
         },
         events: [
           { kind: 'session.end', payload: { status: result.status, stop_reason: stopReason, iterations_completed: this.iterationsCompleted, duration_seconds: elapsed, tokens: result.tokens, cost: result.cost } },
@@ -3533,6 +3676,8 @@ export class Run {
         ],
       });
       if (r.ok) this.deps.onSaved?.(writer.lastGeneration);
+      // Clause 6: one notice, given once the rest is recorded, with the sum the row names.
+      if (r.ok && atLimit !== null) this.tellLimit(atLimit);
     });
     try { await this.drain(); } catch (cause) { this.deps.warn(`forwarding the terminal pair failed on ${this.sessionId}: ${String(cause)}`); }
     // REQ-HOOKS-054/087/088: the switched-off advisory to the notice channel, then the attachment removed — nothing when nothing happened.

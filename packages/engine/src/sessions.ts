@@ -1,5 +1,5 @@
 import { asSessionId, type Clocks, countNoun, err, type MachineId, millis, type Millis, ok, type Result, type SessionId, toIsoUtc } from '@rotaris/kernel';
-import { normaliseGoal, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
+import { normaliseGoal, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop, RunLimitsChangeSchema, type RunLimitsChoice } from '@rotaris/contracts';
 import { existsSync, rmSync } from 'node:fs';
 import { pathKey } from '@rotaris/platform';
 import { type ChildRow, RELEASE_PAGE_SIZE, type CheckpointRow, type SessionRow, type StoreDal, type TimelineRow } from '@rotaris/store';
@@ -31,6 +31,7 @@ import { DEFAULT_BUDGET, holdsModelSlot, storeChildReport, userCancellation, wri
 import { costLabelOf } from './run/cost-label.js';
 import type { RunSpend } from './run/spend.js';
 import { sessionGoalOf, type SessionGoalPort } from './run/goal.js'; // PD-ORCH-023
+import { limitDecisionWords, NO_RUN_LIMITS, RunLimitsCount, type RunLimits } from './run/run-limits.js'; // PD-ORCH-027
 import type { GoalCheckInput, GoalVerdict } from './intent/goal-check.js';
 import { recoveryEntryOf, sessionOutcomeOf, summaryFactsOf, SummaryWriter } from './run/summary.js';
 import { isActiveStatus } from './run/stop-conditions.js';
@@ -244,6 +245,8 @@ export interface RuntimePosture {
   readonly drainTimeoutMs?: number;
   /** REQ-ORCH-084: `runtime.message_limit`; null = disabled. */
   readonly messageLimit?: number | null;
+  /** PD-ORCH-027 clause 1: `runtime.run_money_limit` and `runtime.run_token_limit`; absent means a run has no limit. */
+  readonly runLimits?: RunLimits | undefined;
   /** REQ-ORCH-088 / REQ-CONFIG-114: `runtime.child_timeout` in milliseconds; absent means the engine's 1,200 s. */
   readonly childTimeoutMs?: number | undefined;
   /** PD-ORCH-004 / REQ-CONFIG-113: `runtime.child_stall_timeout` in milliseconds; absent means the engine's 90 s. */
@@ -559,6 +562,14 @@ interface PlanDecisionLaunch {
   readonly plan: string;
   readonly changes: string;
 }
+type PlanDecided = Omit<PlanDecisionLaunch, 'run'>;
+
+/** REQ-ORCH-154: a launch's payload with the plan decision it carries out, where it carries one. */
+const withDecision = (payload: string, d: PlanDecided | null): string => (d === null ? payload : `${payload}\n\n${planSection(d.decision, d.plan, d.changes)}`);
+/** REQ-ORCH-154: the further plan cycle a revise starts; an approve, or no decision, starts none of its own. */
+const furtherCycleOf = (d: PlanDecided | null): { readonly cycle: number; readonly changes: string } | undefined => (d?.decision === 'revise' ? { cycle: d.cycle + 1, changes: d.changes } : undefined);
+/** The session's iterations but those that failed: what tells whether a plan decision has been taken up since it was made. */
+const iterationsTakenUp = (dal: StoreDal, sessionId: SessionId): number => dal.iterationsOf(sessionId).filter((i) => i.outcome !== 'failed').length;
 
 /**
  * REQ-MONITOR-105 with ADR-0024: whether a call of a run of this process on the session may still be under way — some
@@ -915,6 +926,8 @@ export interface StartOptions {
   readonly initialTodo?: TodoDocument | undefined;
   /** PD-ORCH-021 clause 9: the stop the composer chip showed for a session not yet started; recorded as the session's own. */
   readonly moneyStop?: MoneyStop | undefined;
+  /** PD-ORCH-027 clause 1: the limits chosen for this run alone; one left out follows the settings. */
+  readonly runLimits?: RunLimitsChoice | undefined;
   /** PD-ORCH-023 clause 3: the goal set before the session existed (`/goal` in an empty composer, or a caller's); recorded as the session's own. */
   readonly goal?: string | undefined;
   /**
@@ -940,6 +953,37 @@ function chosenWithin(chosen: string | undefined, configured: string): string | 
 export interface LaunchChoices {
   readonly permissionMode?: string | undefined;
   readonly entryModel?: string | undefined;
+}
+
+/** PD-ORCH-027: the count of a session with no run under way, read, changed and written; a live run holds and writes its own (`Run.setLimits`). */
+function editRunLimits(dal: StoreDal, sessionId: SessionId, edit: (count: RunLimitsCount) => void): void {
+  const count = RunLimitsCount.from(dal.getSession(sessionId)?.run_limits);
+  edit(count);
+  dal.updateSessionRun(sessionId, { run_limits: count.encode() });
+}
+
+/** PD-ORCH-027 clause 6: whether the session rests at a limit its last run reached, and that run is not over: what a continue goes on with. */
+function restsAtRunLimit(dal: StoreDal, stored: SessionRow): boolean {
+  if (stored.execution_status !== 'paused' || RunLimitsCount.from(stored.run_limits).ended) return false;
+  const end = dal.latestTimelineEntry(stored.session_id as SessionId, 'run_end');
+  return end !== undefined && (JSON.parse(end.metadata) as { run_limit?: unknown }).run_limit === true;
+}
+
+/**
+ * PD-ORCH-027 clause 6 with REQ-ORCH-154: the plan decision a run came to rest at its limit without carrying out — an approved
+ * plan no iteration has taken up, or a revise whose further cycle opened no gate — so that the continue hands it on, the
+ * user's edit and their stated changes with it. An iteration that failed did not carry it out either: an authentication
+ * restart launches the same decision again after one. Read from the store, so it survives the process.
+ */
+function decisionHeldAtLimit(dal: StoreDal, stored: SessionRow): PlanDecided | null {
+  if (!restsAtRunLimit(dal, stored)) return null;
+  const sessionId = stored.session_id as SessionId;
+  const entry = dal.latestTimelineEntry(sessionId, 'plan_gate_resolved');
+  const last = dal.planCyclesOf(sessionId).at(-1);
+  if (entry === undefined || last === undefined) return null;
+  const said = JSON.parse(entry.metadata) as { cycle?: unknown; decision?: unknown; changes?: unknown; iterations?: unknown };
+  if (said.cycle !== last.cycle || (said.decision !== 'approve' && said.decision !== 'revise') || said.iterations !== iterationsTakenUp(dal, sessionId)) return null;
+  return { decision: said.decision, cycle: last.cycle, plan: last.edited ?? last.plan, changes: typeof said.changes === 'string' ? said.changes : '' };
 }
 
 /** PD-ORCH-023 clause 5: what the goal check's host is handed — the three texts, and the run's own signal, log and counters. */
@@ -1041,6 +1085,7 @@ export function toSessionRecord(r: SessionRow, queued: readonly { id: string; co
     stopReason: r.stop_reason,
     runType: r.run_type,
     moneyStop: r.money_stop !== null && isMoneyStop(r.money_stop) ? r.money_stop : null,
+    runLimits: RunLimitsCount.from(r.run_limits).choice,
     goal: sessionGoalOf(r.goal),
     improvementArtifactIds: parseList(r.improvement_artifact_ids),
     runStartedAt: r.run_started_at,
@@ -1649,6 +1694,8 @@ export class Sessions {
     }
     const writer = created.value;
     if (opts.moneyStop !== undefined) dal.setMoneyStop(sessionId, opts.moneyStop);
+    // PD-ORCH-027 clause 1: before the run is built, which reads the limits chosen for it from its row.
+    if (opts.runLimits !== undefined) editRunLimits(dal, sessionId, (c) => { c.choose(opts.runLimits!); });
     // PD-ORCH-023 clause 3: before the run is built, so its first entry role is given the goal.
     if (opts.goal !== undefined) dal.setGoal(sessionId, normaliseGoal(opts.goal));
     const storedAttachments = persistAttachments(this.deps.sessionFilesDir(dal, sessionId), inputs);
@@ -1724,7 +1771,7 @@ export class Sessions {
       ...(runtime?.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: runtime.childStallTimeoutMs as Millis }),
       ...(runtime?.pauseToolDeadlineMs === undefined ? {} : { pauseToolDeadlineMs: runtime.pauseToolDeadlineMs as Millis }),
       ...(this.deps.terminals ? { terminals: this.deps.terminals(sessionId) } : {}),
-      messageLimit: runtime?.messageLimit ?? null, coordinating: runtime?.runOverride !== 'single' && runtime?.runOverride !== 'lead', runOverride: runtime?.runOverride ?? null, ...this.strategyChoiceFor(live, runtime, { sessionId, workspaceRoot, prompt, warn, countUsage, helperModel }), onPaused: (info) => this.deps.onRunPaused?.(sessionId, info),
+      messageLimit: runtime?.messageLimit ?? null, ...(runtime?.runLimits ? { runLimits: runtime.runLimits } : {}), coordinating: runtime?.runOverride !== 'single' && runtime?.runOverride !== 'lead', runOverride: runtime?.runOverride ?? null, ...this.strategyChoiceFor(live, runtime, { sessionId, workspaceRoot, prompt, warn, countUsage, helperModel }), onPaused: (info) => this.deps.onRunPaused?.(sessionId, info),
       // REQ-ORCH-152/153: the plan gate as a launch input; the run settles the hold itself once the intent is known.
       ...(this.planLaunchFor(dal, sessionId, runtime) ?? {}),
       backend: model.backend, config: model.config, tools, permission, configurationSnapshot: setup.value.configurationSnapshot, pid: this.deps.pid, host: this.deps.host,
@@ -1833,7 +1880,8 @@ export class Sessions {
     const held = this.holdForContinue(s);
     if (!held.ok) return held;
     hold.release = held.value.release;
-    const payload = buildContinuationPayload(s.dal, stored, prompt, todo.value, s.artifacts);
+    const decided = decisionHeldAtLimit(s.dal, stored);
+    const payload = withDecision(buildContinuationPayload(s.dal, stored, prompt, todo.value, s.artifacts), decided);
     const attachments = persistAttachments(this.deps.sessionFilesDir(s.dal, sessionId), inputs);
     if (!attachments.ok) return err({ code: 'attachment-invalid', reason: attachments.reason });
     beginning?.();
@@ -1847,7 +1895,7 @@ export class Sessions {
     // PD-MCP-006 clause 8: the launch below consumes what an ACP prompt chose, and nothing else ever sets it.
     s.launchChoices = choices ?? null;
     try {
-      this.launchContinuation(s, prompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, attachments.content, undefined, { message: [{ kind: 'text', text: prompt }, ...attachments.content] });
+      this.launchContinuation(s, prompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, attachments.content, furtherCycleOf(decided), { message: [{ kind: 'text', text: prompt }, ...attachments.content] });
     } finally {
       // Consumed by the launch; never left for a later continue, plan decision or retry to inherit.
       s.launchChoices = null;
@@ -1912,6 +1960,23 @@ export class Sessions {
     const goal = raw === null ? null : normaliseGoal(raw);
     if (raw !== null && goal === null) return { ok: false };
     s.dal.setGoal(asSessionId(req.sessionId), goal);
+    s.owner.reconcile();
+    return { ok: true };
+  }
+
+  /**
+   * PD-ORCH-027 clauses 1 and 7: the limits of the session's run alone, never written to a configuration scope. A live run
+   * is held to them at once, so one below what it has used pauses it. At rest they stand for the run a continue takes up, or
+   * — where the last run ended — for the next one, which starts at zero.
+   */
+  private setRunLimits(s: Live | undefined, req: ControlRequest): ControlResult {
+    const change = RunLimitsChangeSchema.safeParse(req.args);
+    if (s === undefined || !change.success || storeFailureOf(s.dal, s.writer) !== null) return { ok: false };
+    if (s.run === null || s.run.isEnded) editRunLimits(s.dal, asSessionId(req.sessionId), (c) => { c.choose(change.data); });
+    else {
+      s.presence.returned(); // PD-TOOLS-005: a control of the live run is the user's input to it.
+      if (!s.run.setLimits(change.data)) return { ok: false };
+    }
     s.owner.reconcile();
     return { ok: true };
   }
@@ -2118,7 +2183,7 @@ export class Sessions {
       ...(runtime?.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: runtime.childStallTimeoutMs as Millis }),
       ...(runtime?.pauseToolDeadlineMs === undefined ? {} : { pauseToolDeadlineMs: runtime.pauseToolDeadlineMs as Millis }),
       ...(this.deps.terminals ? { terminals: this.deps.terminals(sessionId) } : {}),
-      messageLimit: runtime?.messageLimit ?? null, coordinating: runtime?.runOverride !== 'single' && runtime?.runOverride !== 'lead', runOverride: runtime?.runOverride ?? null, ...this.strategyChoiceFor(s, runtime, { sessionId, workspaceRoot, prompt, warn, countUsage, helperModel }), onPaused: (info) => this.deps.onRunPaused?.(sessionId, info),
+      messageLimit: runtime?.messageLimit ?? null, ...(runtime?.runLimits ? { runLimits: runtime.runLimits } : {}), coordinating: runtime?.runOverride !== 'single' && runtime?.runOverride !== 'lead', runOverride: runtime?.runOverride ?? null, ...this.strategyChoiceFor(s, runtime, { sessionId, workspaceRoot, prompt, warn, countUsage, helperModel }), onPaused: (info) => this.deps.onRunPaused?.(sessionId, info),
       // REQ-ORCH-152/153/154: a continuation holds again unless approval already released this run, and a revise
       // cycle passes its own number and the changes the user stated.
       ...(this.planLaunchFor(s.dal, sessionId, runtime, plan) ?? {}),
@@ -2133,7 +2198,7 @@ export class Sessions {
       ...(open ? { openIteration: { resume: openIteration !== 'decline', delivered: openIteration !== 'decline' && openIteration.message !== null } } : {}),
       // PD-ORCH-004 revision 4: the offers the payload's handoff covers, named or left out, told no later root again.
       handoffOffers: openOfferIds(s.dal, sessionId),
-      tools: null, permission, pid: this.deps.pid, host: this.deps.host, readSession: () => s.dal.getSession(sessionId), warn, info: (m: string) => { s.log?.info(m); this.deps.log?.(m); },
+      tools: null, permission, pid: this.deps.pid, host: this.deps.host, readSession: () => s.dal.getSession(sessionId), ...(this.deps.notice ? { notice: this.deps.notice } : {}), warn, info: (m: string) => { s.log?.info(m); this.deps.log?.(m); },
       continuation: true, ...(todo ? { resumeTodo: todo } : {}), ...(appendsTask && !restatesUnfinished ? {} : { appendsTask: false }), ...(hooks ? { hooks } : {}), settledBeforeStart, checkpoints,
       ...(supervisors ? { supervisorFor: (conversationId: string) => supervisors.forConversation(conversationId) } : {}),
       onSaved: (generation) => summary.rebuild(generation, () => summaryFactsOf(s.dal, sessionId)),
@@ -2254,6 +2319,8 @@ export class Sessions {
     if (req.op === 'setMoneyStop') return this.setMoneyStop(s, req);
     // PD-ORCH-023 clauses 1 to 3: the session goal, live or at rest; a running run reads it at its next root and its next check.
     if (req.op === 'setGoal') return this.setGoal(s, req);
+    // PD-ORCH-027 clauses 1 and 7: the limits of the session's run alone, live or at rest.
+    if (req.op === 'setRunLimits') return this.setRunLimits(s, req);
     // PD-ORCH-005 clause 16: one paused child is cancellable while its session rests, with no run behind it.
     if (req.op === 'cancelAgent' && (!run || run.isEnded)) return this.cancelPausedAtRest(s, req);
     // REQ-CHAT-040: a prompt a resting session holds stays editable in the panel; only a run's own consumption ends that.
@@ -2730,6 +2797,7 @@ export class Sessions {
       if (action === 'cancel') {
         const r = s.writer.resolvePause('paused', limit, 'cancel');
         if (!r.ok) return err({ code: r.error.code, reason: 'reason' in r.error ? r.error.reason : r.error.code });
+        editRunLimits(s.dal, sessionId, (c) => { c.end(); }); // PD-ORCH-027 clause 2: a cancelled run is not continued.
         s.owner.reconcile();
         return ok({ resumed: false, messageLimit: limit });
       }
@@ -2760,10 +2828,16 @@ export class Sessions {
     const lastPrompt = latestRequestOf(s.dal, stored);
     const todo = parseTodoDocument(stored);
     if (!todo.ok) return todo;
-    const payload = buildContinuationPayload(s.dal, stored, lastPrompt, todo.value, s.artifacts);
+    // PD-ORCH-027 clause 6: a plan decision the limit kept from being carried out goes on with this run, as its own launch had it.
+    const decided = decisionHeldAtLimit(s.dal, stored);
+    const payload = withDecision(buildContinuationPayload(s.dal, stored, lastPrompt, todo.value, s.artifacts), decided);
+    // PD-ORCH-027 clause 6: rested at a limit with the work finished and only queued prompts left, the run goes on with those.
+    // Its finished request is not appended again; `PD-ORCH-005` clause 26 stands for every other rest.
+    const onlyQueued = restsAtRunLimit(s.dal, stored) && todo.value !== undefined && Todo.fromDocument(todo.value).allTasksComplete && s.dal.queuedPromptsOf(sessionId).some((q) => q.status === 'QUEUED');
     const runtimeWithLimit: RunSetup = { ...setup.value, runtime: { ...setup.value.runtime, messageLimit: limit } };
     // OQ-162 as ruled (R-071): the Continue action brings nothing new, so it classifies nothing and carries the intent in effect.
-    this.launchContinuation(s, lastPrompt, payload, todo.value, previousIntent(s.dal, sessionId), runtimeWithLimit, [], undefined, opts.withoutPaused === true ? 'decline' : { message: null }, true, 'carry');
+    this.launchContinuation(s, lastPrompt, payload, todo.value, previousIntent(s.dal, sessionId), runtimeWithLimit, [], furtherCycleOf(decided), opts.withoutPaused === true ? 'decline' : { message: null }, decided === null && !onlyQueued, 'carry');
+    if (decided !== null && s.run !== null) s.planLaunch = { ...decided, run: s.run };
     return ok({ resumed: true, messageLimit: limit });
   }
 
@@ -2781,8 +2855,10 @@ export class Sessions {
    */
   private relaunchAfterAuthFailure(s: Live, sessionId: SessionId, lastPrompt: RestartPrompt, hold: HoldSlot, beginning: () => void): Result<void, { code: string; reason: string }> {
     const decided = s.planLaunch;
-    if (decided !== undefined && this.relaunchesPlanDecision(s)) return this.relaunchPlanDecision(s, sessionId, decided, hold, beginning);
-    const restarted = this.promptHeld(sessionId, lastPrompt.text, lastPrompt.inputs, hold, beginning);
+    // PD-ORCH-027 clause 2: the restart is the failed run going on, so it keeps that run's count and the limits chosen for it.
+    const begun = (): void => { editRunLimits(s.dal, sessionId, (c) => { c.reopen(); }); beginning(); };
+    if (decided !== undefined && this.relaunchesPlanDecision(s)) return this.relaunchPlanDecision(s, sessionId, decided, hold, begun);
+    const restarted = this.promptHeld(sessionId, lastPrompt.text, lastPrompt.inputs, hold, begun);
     return restarted.ok ? ok(undefined) : err(restarted.error);
   }
 
@@ -2810,7 +2886,7 @@ export class Sessions {
     if (!held.ok) return err(held.error);
     hold.release = held.value.release;
     const lastPrompt = latestRequestOf(s.dal, stored);
-    const payload = `${buildContinuationPayload(s.dal, stored, lastPrompt, todo.value, s.artifacts)}\n\n${planSection(decided.decision, decided.plan, decided.changes)}`;
+    const payload = withDecision(buildContinuationPayload(s.dal, stored, lastPrompt, todo.value, s.artifacts), decided);
     beginning();
     /*
      * The decision's own launch appends no task: the held run's todo carries the gated work (REQ-ORCH-004 / OQ-104). Its
@@ -2818,7 +2894,7 @@ export class Sessions {
      * is still pending and nothing is appended; after a failed approved run, whose iteration abandoned the task
      * (REQ-ORCH-074), the request is appended again so the plan is carried out, as a re-submitted prompt's is (OQ-182).
      */
-    this.launchContinuation(s, lastPrompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, [], decided.decision === 'revise' ? { cycle: decided.cycle + 1, changes: decided.changes } : undefined, { message: null }, true);
+    this.launchContinuation(s, lastPrompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, [], furtherCycleOf(decided), { message: null }, true);
     // The relaunched run is the decision's now: a further authentication restart of it relaunches the same decision again.
     if (s.run !== null) s.planLaunch = { ...decided, run: s.run };
     return ok(undefined);
@@ -3289,6 +3365,7 @@ export class Sessions {
     if (decision === 'cancel') {
       const r = s.writer.resolvePlanGate(cycle, decision, 'paused', false, 'user_cancelled');
       if (!r.ok) return err({ code: r.error.code, reason: 'reason' in r.error ? r.error.reason : r.error.code });
+      editRunLimits(s.dal, sessionId, (c) => { c.end(); }); // PD-ORCH-027 clause 2: a cancelled run is not continued.
       s.owner.reconcile();
       return ok({ relaunched: false, cycle });
     }
@@ -3300,17 +3377,23 @@ export class Sessions {
     if (busy) return err(busy);
     const todo = parseTodoDocument(stored);
     if (!todo.ok) return todo;
-    const resolved = s.writer.resolvePlanGate(cycle, decision, 'idle', decision === 'approve', null);
+    // PD-ORCH-027 clause 6: at its limit the run asks no model anything, so neither answer could be carried out. The gate stays
+    // held, with the user's edit on it, until the limit is raised.
+    const count = RunLimitsCount.from(stored.run_limits);
+    const reached = count.reaching(count.under(setup.value.runtime?.runLimits ?? NO_RUN_LIMITS), 100);
+    if (reached.length > 0) return err({ code: 'run-limit-reached', reason: limitDecisionWords(reached) });
+    const resolved = s.writer.resolvePlanGate(cycle, decision, 'idle', decision === 'approve', null, { changes, iterations: iterationsTakenUp(s.dal, sessionId) });
     if (!resolved.ok) return err({ code: resolved.error.code, reason: 'reason' in resolved.error ? resolved.error.reason : resolved.error.code });
     const lastPrompt = latestRequestOf(s.dal, stored);
-    const payload = `${buildContinuationPayload(s.dal, s.dal.getSession(sessionId)!, lastPrompt, todo.value, s.artifacts)}\n\n${planSection(decision, text, changes)}`;
+    const decided = { decision, cycle, plan: text, changes };
+    const payload = withDecision(buildContinuationPayload(s.dal, s.dal.getSession(sessionId)!, lastPrompt, todo.value, s.artifacts), decided);
     // REQ-ORCH-004 / REQ-ORCH-154 (OQ-104): a plan decision states no new top-level task — the held run's todo already
     // carries the gated work — so the relaunch appends none; appending the last request again would duplicate it. After
     // a hold that followed a resumed iteration (PD-ORCH-003 revision 2) that todo also carries the continue's message,
     // complete, or pending and taken up first.
-    this.launchContinuation(s, lastPrompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, [], decision === 'revise' ? { cycle: cycle + 1, changes } : undefined, { message: null }, false);
+    this.launchContinuation(s, lastPrompt, payload, todo.value, previousIntent(s.dal, sessionId), setup.value, [], furtherCycleOf(decided), { message: null }, false);
     // REQ-ORCH-154 with REQ-NOTIFY-070/074/076: what this run was launched to do, for an authentication restart of it.
-    if (s.run !== null) s.planLaunch = { run: s.run, decision, cycle, plan: text, changes };
+    if (s.run !== null) s.planLaunch = { ...decided, run: s.run };
     return ok({ relaunched: true, cycle });
   }
 

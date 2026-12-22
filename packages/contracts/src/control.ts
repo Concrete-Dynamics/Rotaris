@@ -45,6 +45,8 @@ export const CONTROL_OPS = [
   'setMoneyStop',
   // PD-ORCH-023 clauses 1 and 2: set the session goal (`args.goal`, null clears it), live or at rest.
   'setGoal',
+  // PD-ORCH-027 clauses 1 and 7: set the limits of the session's run alone (`args.money`, `args.tokenUsage`; null returns one to the setting), live or at rest.
+  'setRunLimits',
 ] as const;
 export type ControlOp = (typeof CONTROL_OPS)[number];
 

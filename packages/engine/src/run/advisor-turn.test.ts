@@ -94,6 +94,8 @@ describe('PD-TOOLS-022: the advisor inside a run', () => {
     // Three requests' usage on the session: the two of the agent's turn and the advisor's (REQ-EVENTS-053).
     const session = dal.getSession(sid)!;
     expect(session.tokens_input).toBe(client.requests.length * 10);
+    // PD-ORCH-027 clause 2: the consult counts toward the run's limits as every other request of the run does.
+    expect(JSON.parse(session.run_limits!)).toMatchObject({ tokens: session.tokens_input + session.tokens_output });
   });
 
   describe('clause 10: the corrective message names the advisor while the agent can still consult it', () => {

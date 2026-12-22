@@ -12,6 +12,12 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-22**
+
+**PD-ORCH-027, a run's limits (store v41).** Runtime §2 gains a section (what counts, the 80 percent notice, the pause, the
+plan gate), §5 the control `setRunLimits`, §7 `sessions.run_limits`. New: `engine/src/run/run-limits.ts`,
+`contracts/src/run-limits.ts`. A continued run now has the host's notice channel.
+
 Last reconciled with the code: **2026-12-21**
 
 **PD-ORCH-018 / REQ-ORCH-052 / REQ-ORCH-106.** Runtime §4 and state ownership record the shared cancellation

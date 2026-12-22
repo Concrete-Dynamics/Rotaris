@@ -213,7 +213,7 @@ describe('session.start discovers ahead of the run against the root the run exec
       mcp: { servers: { code_intelligence: { name: 'code_intelligence', entry, origin: 'default', availability: { available: true }, resolved: { command: '/opt/rotaris', args, builtin: true }, description: { transport: 'stdio', command: '/opt/rotaris', args, env: {}, cwd: ws } } }, origins: { code_intelligence: 'default' }, secrets: [], diagnostics: [] },
     } as unknown as LoadedConfiguration;
   };
-  const hostFor = (prepared: [LoadedConfiguration, string][]) => ({
+  const hostFor = (prepared: [LoadedConfiguration, string][], started: unknown[] = []) => ({
     lease: { isRefusing: () => false },
     stores: new Map([['W1', { root: ws, dal: {} }]]),
     log: () => undefined,
@@ -221,7 +221,7 @@ describe('session.start discovers ahead of the run against the root the run exec
     sessionRoots: new Map(), configuredRuns: new Map(), runBearers: new Map(), configured: new Map(), leased: new Map(),
     skills: { onSessionCreated: () => undefined, contextUnits: () => [] },
     mcp: { newConfiguration: () => undefined, prepare: async (c: LoadedConfiguration, root: string) => { prepared.push([c, root]); } },
-    sessions: { start: (_dal: unknown, _root: unknown, _prompt: unknown, o: { sessionId: string }) => ({ ok: true, value: o.sessionId }) },
+    sessions: { start: (_dal: unknown, _root: unknown, _prompt: unknown, o: { sessionId: string }) => { started.push(o); return { ok: true, value: o.sessionId }; } },
   }) as unknown as RunHost;
   const projectOf = (c: LoadedConfiguration): readonly string[] | null => {
     const d = c.mcp.servers['code_intelligence']!.description;
@@ -241,6 +241,15 @@ describe('session.start discovers ahead of the run against the root the run exec
     const d = prepared[0]![0].mcp.servers['code_intelligence']!.description;
     expect(d.transport === 'stdio' ? d.args : []).not.toContain(ws);
     expect(projectOf(prepared[1]![0])).toEqual(['--project', ws]);
+  });
+
+  it('PD-ORCH-027 clause 1: the limits a start carries reach the engine as they were stated', async () => {
+    launchedSetup = { cfg: cfg() };
+    const started: unknown[] = [];
+    await dispatch({ kind: 'session.start', workspaceId: 'W1', sessionId: 'S3', prompt: 'p', runLimits: { money: '5.00', tokenUsage: 9 } } as unknown as RunHostRequest, hostFor([], started));
+    await dispatch({ kind: 'session.start', workspaceId: 'W1', sessionId: 'S4', prompt: 'p' } as unknown as RunHostRequest, hostFor([], started));
+    expect(started[0]).toMatchObject({ runLimits: { money: '5.00', tokenUsage: 9 } });
+    expect(started[1]).not.toHaveProperty('runLimits');
   });
 });
 

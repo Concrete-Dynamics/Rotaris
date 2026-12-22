@@ -33,7 +33,11 @@ over a session or a day, the pause over ending the run or a cheaper model, and a
 an own price, the provider's quota and a token limit. What it costs: an unattended run stands still at its limit until
 someone answers; four numbers instead of one; and money spent before the first limit is set is not protected.
 
-**Recorded, not built.**
+**Built in part, 2026-12-22: a run's two limits, with no surface.** The two settings, the choice for one run (`setRunLimits`, and
+`runLimits` on a start), the count, the 80 percent notice, and the pause with its notice and row (store v41). The pause writes
+one `run_limit_reached` timeline entry with the limits and the sums. At a limit the plan gate refuses approve and revise and keeps
+the plan and its edit. Not built: the month's limit, the provider's share, clause 3's sentence where the limit is shown, clause 6's two actions, clause 9's offer,
+and Settings and the composer.
 
 > **New:** no live requirement limits what a run may spend.
 

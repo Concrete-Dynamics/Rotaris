@@ -84,6 +84,15 @@ describe('REQ-MCP-124: the inbound start is the ordinary start, through the same
     expect(start).not.toHaveProperty('initialTodo');
   });
 
+  it('PD-ORCH-027 clauses 1 and 11: the limits chosen for the run ride the start, and an inbound start carries none', async () => {
+    const h = harness();
+    await startSessionRun(h.deps, { workspaceId: 'ws-1', workspaceRoot: WORKSPACE, prompt: 'p', runLimits: { money: '5' } });
+    await startSessionRun(h.deps, { workspaceId: 'ws-1', workspaceRoot: WORKSPACE, prompt: 'q' });
+    const starts = h.hostAsked.filter((r) => r.kind === 'session.start');
+    expect(starts[0]).toMatchObject({ runLimits: { money: '5' } });
+    expect(starts[1]).not.toHaveProperty('runLimits');
+  });
+
   it('a desktop start may set a sandbox mode; the coordinator passes it through as a desktop choice', async () => {
     const h = harness();
     await startSessionRun(h.deps, { workspaceId: 'ws-1', workspaceRoot: WORKSPACE, prompt: 'p', sandboxMode: 'read-only' });

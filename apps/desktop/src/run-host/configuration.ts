@@ -119,6 +119,8 @@ export function runtimeFromConfiguration(cfg: LoadedConfiguration, verdict: Avai
     chooseStrategy: cfg.delegationStrategy === 'intelligent',
     retentionCap: r.event_retention_per_session,
     messageLimit: r.message_limit,
+    // PD-ORCH-027 clause 1: the two limits a run is held to, where the settings state them.
+    runLimits: { money: r.run_money_limit, tokens: r.run_token_limit },
     iterationLimit: r.max_iterations,
     consecutiveRetryLimit: r.task_consecutive_retry_limit,
     transientRetries: r.auto_retries_transient,

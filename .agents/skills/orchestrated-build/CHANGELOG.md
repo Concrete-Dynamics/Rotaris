@@ -3,6 +3,15 @@
 Every change to this skill, newest first: the date, what prompted it (with evidence), what changed, how it was
 verified. An entry that turns out wrong is corrected by a new entry, never edited away.
 
+## 2026-12-22 — the self-test drops an inherited GIT_DIR and pushes to its scratch origin by path
+
+**Prompted by** an incident on 2026-12-22: a gate started by `git rebase --exec` inherited `GIT_DIR`, which Git obeys
+over `git -C <scratch>`, so the self-test committed its fixtures into the working repository and pushed them, five times
+by force, to `main` on GitHub. **Changed:** `scripts/orchestration.mjs` `self-test` deletes the redirecting `GIT_*`
+variables before its first Git command, and names its scratch origin by path in both pushes. `vitest.config.ts` drops
+the same variables for every test file. **Verified** with `GIT_DIR` set to a decoy repository: before the change the
+self-test and `packages/workspace/src/git/view.test.ts` each changed the decoy; after it both pass and leave it as it was.
+
 ## 2026-12-15 — the suites a change owes run in the PR's remote checks, not on the builder's host
 
 **Prompted by** the owner (David), relayed with this change on 2026-12-15: remote proofs instead of routine local proof

@@ -1260,6 +1260,25 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    to: 41,
+    /*
+     * PD-SESSION-007 clause 8: what the session lists add to the listing record. `user_name` is the name the user gave,
+     * `title` the one written for the session by a model (clause 4); they are two columns because the product never replaces
+     * the first and an emptied one returns the second. `pinned` is 0 or 1. `archived_at` is when the session left the lists
+     * and `restored_at` when the user last brought it back, which is what keeps clause 7's rule from archiving it again at
+     * the next listing. `unlanded_files` counts the files changed in the session's own worktree and not landed; NULL is
+     * "never measured", which every session written before this version is, and no zero.
+     */
+    sql: `
+      ALTER TABLE sessions ADD COLUMN user_name TEXT;
+      ALTER TABLE sessions ADD COLUMN title TEXT;
+      ALTER TABLE sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE sessions ADD COLUMN archived_at TEXT;
+      ALTER TABLE sessions ADD COLUMN restored_at TEXT;
+      ALTER TABLE sessions ADD COLUMN unlanded_files INTEGER;
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.to;

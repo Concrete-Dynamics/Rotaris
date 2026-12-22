@@ -72,6 +72,15 @@ export interface SessionRow {
   readonly money_stop: string | null;
   /** v39 — PD-ORCH-023 clause 1: the session goal set with `/goal`; NULL where none is set. */
   readonly goal: string | null;
+  // v41 — PD-SESSION-007 clause 8: the user's name for the session, the title written for it, and its place in the lists.
+  readonly user_name: string | null;
+  readonly title: string | null;
+  readonly pinned: number;
+  readonly archived_at: string | null;
+  /** When the user last brought the session back from the archive; NULL after a new prompt did, or where none was. */
+  readonly restored_at: string | null;
+  /** Files changed in the session's own worktree and not landed; NULL where no run of it was measured. */
+  readonly unlanded_files: number | null;
   // v6 — REQ-ORCH-084/087: the message limit in force and the count reached while paused at it.
   readonly message_limit: number | null;
   readonly paused_at_count: number | null;
@@ -576,7 +585,7 @@ export class StoreDal {
         ON CONFLICT(session_id) DO UPDATE SET execution_status = excluded.execution_status, updated_at = excluded.updated_at`),
       touchSession: db.prepare('UPDATE sessions SET execution_status = ?, updated_at = ? WHERE session_id = ?'),
       // PD-GIT-004 clause 3: the session moved between runs into another worktree, or back to the workspace's folder (NULL).
-      setSessionWorktree: db.prepare('UPDATE sessions SET worktree = ?, updated_at = ? WHERE session_id = ?'),
+      setSessionWorktree: db.prepare('UPDATE sessions SET worktree = ?, updated_at = ?, unlanded_files = NULL WHERE session_id = ?'),
       openHistory: db.prepare('UPDATE sessions SET history_open = 1 WHERE session_id = ?'),
       // REQ-SESSION-168: a save copies the aggregates; COALESCE keeps a column the patch did not name.
       updateSessionRun: db.prepare(`
@@ -742,6 +751,12 @@ export class StoreDal {
       setMoneyStop: db.prepare('UPDATE sessions SET money_stop = ? WHERE session_id = ?'),
       // PD-ORCH-023 clause 1: the session goal, written alone so no run's save moves it.
       setGoal: db.prepare('UPDATE sessions SET goal = ? WHERE session_id = ?'),
+      // PD-SESSION-007: the user's acts and the product's count, written alone and without `updated_at`, which orders the lists.
+      setSessionName: db.prepare('UPDATE sessions SET user_name = ? WHERE session_id = ?'),
+      setSessionPinned: db.prepare('UPDATE sessions SET pinned = ? WHERE session_id = ?'),
+      archiveSession: db.prepare('UPDATE sessions SET archived_at = ? WHERE session_id = ? AND archived_at IS NULL'),
+      restoreSession: db.prepare('UPDATE sessions SET archived_at = NULL, restored_at = ? WHERE session_id = ? AND archived_at IS NOT NULL'),
+      setUnlandedFiles: db.prepare('UPDATE sessions SET unlanded_files = @files WHERE session_id = @id AND worktree IS @worktree AND unlanded_files IS NOT @files'),
       getChild: db.prepare('SELECT * FROM children WHERE session_id = ? AND task_id = ?'),
       // Acceptance order: children accepted in the same millisecond keep the order they were inserted in, which the
       // resume's re-claim of their write scopes depends on (PD-TOOLS-006 revision 2; found by phase 4's review).
@@ -1158,13 +1173,33 @@ export class StoreDal {
   setGoal(id: SessionId, goal: string | null): void {
     this.stmts['setGoal']!.run(goal, id);
   }
+  /** PD-SESSION-007 clause 5: the user's own name, or null to return the title. */
+  setSessionName(id: SessionId, name: string | null): void {
+    this.stmts['setSessionName']!.run(name, id);
+  }
+  /** PD-SESSION-007 clause 6. */
+  setSessionPinned(id: SessionId, pinned: boolean): void {
+    this.stmts['setSessionPinned']!.run(pinned ? 1 : 0, id);
+  }
+  /** PD-SESSION-007 clause 7: true when the session left the lists by this call; one already archived keeps its date. */
+  archiveSession(id: SessionId, at: string): boolean {
+    return this.stmts['archiveSession']!.run(at, id).changes === 1;
+  }
+  /** PD-SESSION-007 clause 7: back in the lists, by the user's act at `at` or, with null, by a new prompt, whose own update dates it. */
+  restoreSession(id: SessionId, at: string | null): boolean {
+    return this.stmts['restoreSession']!.run(at, id).changes === 1;
+  }
+  /** PD-SESSION-007 clause 1: the count for the binding it was measured on; true when the stored one moved, so neither for the same count nor for a session bound to another tree since. */
+  setUnlandedFiles(id: SessionId, worktree: string | null, files: number | null): boolean {
+    return this.stmts['setUnlandedFiles']!.run({ files, id, worktree }).changes === 1;
+  }
   getSession(id: SessionId): SessionRow | undefined {
     return this.stmts['getSession']!.get(id) as SessionRow | undefined;
   }
   upsertSession(row: Pick<SessionRow, 'session_id' | 'execution_status' | 'workspace_root' | 'created_at' | 'updated_at'> & Partial<Pick<SessionRow, 'worktree' | 'sandbox_mode' | 'run_type'>>): void {
     this.stmts['upsertSession']!.run({ ...row, worktree: row.worktree ?? null, sandbox_mode: row.sandbox_mode ?? null, run_type: row.run_type ?? null });
   }
-  /** PD-GIT-004 clause 3: the session's worktree binding replaced between runs, as JSON, or NULL for the workspace's own folder. */
+  /** PD-GIT-004 clause 3: the session's worktree binding replaced between runs, as JSON, or NULL for the workspace's own folder; the count of the old tree's changes goes with it (PD-SESSION-007). */
   setSessionWorktree(id: SessionId, worktree: string | null, updatedAt: string): void {
     this.stmts['setSessionWorktree']!.run(worktree, updatedAt, id);
   }

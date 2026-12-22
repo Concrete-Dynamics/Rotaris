@@ -133,6 +133,8 @@ export const INBOUND_START_FIELD_LEDGER = {
   goal: { disposition: 'served', via: 'rotaris_start_run' },
   attachments: open('May a caller attach images to its prompt? The desktop composer accepts up to ten.'),
   moneyStop: open('May a caller name a money stop (PD-ORCH-021)? REQ-MCP-126 reserves a per-run ceiling for the owner, and a caller-chosen stop above the Settings default would spend more than the user set.'),
+  // PD-ORCH-027 clause 11, evaluated: neither the start nor the `setRunLimits` control lets a caller set or raise a limit, and its run is held to the settings' limits as any run is.
+  runLimits: withheld('PD-ORCH-027', 'a caller neither sets nor raises a limit; its run is held to the ones the settings hold (REQ-MCP-123)'),
   isolation: withheld('REQ-MCP-124', 'a worktree is an execution field'),
   attach: withheld('REQ-MCP-124', 'a caller-chosen path is a caller-chosen workspace'),
   sandboxMode: withheld('REQ-MCP-124', 'the sandbox mode is the open desktop session’s'),

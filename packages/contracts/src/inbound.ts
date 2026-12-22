@@ -54,13 +54,15 @@ export function isInboundToolName(name: string): name is InboundToolName {
 }
 
 /**
- * REQ-MCP-124: the fields a caller SHALL NOT be able to set, each one a way of asking for a stronger execution or for
- * a workspace the caller chose. `rotaris_start_run` carries none of them, and a case that sends one is refused by the
+ * REQ-MCP-124: the fields a caller SHALL NOT be able to set, each one a way of asking for a stronger execution, for
+ * a workspace the caller chose or for a limit of its own. `rotaris_start_run` carries none of them, and a case that sends one is refused by the
  * strict schema with the key named. The list is written out so a test can assert the schema holds none of them.
  */
 export const INBOUND_FORBIDDEN_FIELDS = [
   'sandboxMode', 'boardPermissions', 'effectiveRoot', 'worktree', 'runType', 'initialTodo', 'isolation', 'attach',
   'workspaceId', 'workspace', 'workspaceRoot', 'sessionId',
+  // PD-ORCH-027 clause 11: a caller can neither set nor raise what its run may spend.
+  'runLimits',
 ] as const;
 
 /**

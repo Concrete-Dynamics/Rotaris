@@ -13,6 +13,8 @@ import { priceRequest, type PricedUsage } from './pricing.js';
 import { providerIdentity, type ModelChoice } from './resilience.js';
 import { CompressionRunner, type TurnCompression } from './compression.js';
 import { Conversation, type ConversationRecorder } from './conversation.js';
+import { contextComposition } from './context-metrics.js';
+import type { ContextPart } from './prompt-layers.js';
 import { interruptedResult } from './interruption.js';
 import type { FingerprintCheck } from './record.js';
 import type { AgentGrant } from '../children/personas.js';
@@ -248,6 +250,8 @@ export interface TurnDeps {
    * agent but a `swarm` run's coordinating entry role.
    */
   readonly runOverrideLayer?: string | undefined;
+  /** PD-MONITOR-014: the labeled context units the system prompt carries, for the inspector's estimated breakdown. */
+  readonly contextParts?: readonly ContextPart[] | undefined;
 }
 
 type ToolResultPart = { kind: 'tool-result'; callId: string; name: string; result: string; isError: boolean; observedPaths?: readonly string[]; unobserved?: true };
@@ -462,7 +466,11 @@ export async function runTurn(deps: TurnDeps, task: string | null, history: read
     if (deps.detached?.() === true) return { report: { ...report, usage }, messages: conv.snapshot(), toolCallCount, paused: true };
     // REQ-MONITOR-049 (Part R): the step's input count is this agent's latest prompt-token reading; the surface reads it from the record.
     // REQ-MONITOR-089: after a compression the reading FALLS, because the step that follows one reports the shorter prompt.
-    writer.activity.usage(deps.agentName, report.usage.input);
+    // PD-MONITOR-014: the estimated category split of the step's actual request rides beside the reading.
+    writer.activity.usage(deps.agentName, report.usage.input, contextComposition({
+      systemPrompt: stepDeps.systemPrompt, contextParts: deps.contextParts ?? [], tools: specs, messages: conv.snapshot(),
+      charsPerToken: deps.compression?.charsPerToken ?? 4,
+    }));
     if (report.usage.input > 0) condensed = false;
     if (report.status === 'failed') return { report: { ...report, usage }, messages: conv.snapshot(), toolCallCount };
     deps.supervisor?.observe({ kind: 'message', text: report.text });

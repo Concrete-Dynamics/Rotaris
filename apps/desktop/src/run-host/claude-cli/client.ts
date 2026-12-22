@@ -167,8 +167,13 @@ export function openingContent(messages: readonly ChatMessage[]): Block[] {
 
 function usageOf(u: unknown): Usage | null {
   if (u === null || typeof u !== 'object') return null;
-  const n = (k: string): number => { const v = (u as Record<string, unknown>)[k]; return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
-  return { input: n('input_tokens') + n('cache_creation_input_tokens') + n('cache_read_input_tokens'), output: n('output_tokens') };
+  const raw = u as Record<string, unknown>;
+  const n = (k: string): number => { const v = raw[k]; return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
+  const cacheRead = raw['cache_read_input_tokens'];
+  return {
+    input: n('input_tokens') + n('cache_creation_input_tokens') + n('cache_read_input_tokens'), output: n('output_tokens'),
+    ...(typeof cacheRead === 'number' && Number.isFinite(cacheRead) && cacheRead >= 0 ? { cacheRead: Math.round(cacheRead) } : {}),
+  };
 }
 
 function at(value: unknown, ...path: string[]): unknown {
@@ -383,9 +388,16 @@ export class ClaudeCliModelClient implements ModelClient {
             else if (at(delta, 'type') === 'input_json_delta' && asked.length > 0) yield ok<StreamPart>({ kind: 'tool-input', callId: asked[asked.length - 1]!.id });
           } else if (type === 'message_delta') {
             const u = usageOf(at(e, 'usage'));
-            if (u) current.usage = { input: Math.max(current.usage?.input ?? 0, u.input), output: Math.max(current.usage?.output ?? 0, u.output) };
+            if (u) {
+              const cacheRead = current.usage?.cacheRead === undefined && u.cacheRead === undefined ? undefined : Math.max(current.usage?.cacheRead ?? 0, u.cacheRead ?? 0);
+              current.usage = { input: Math.max(current.usage?.input ?? 0, u.input), output: Math.max(current.usage?.output ?? 0, u.output), ...(cacheRead === undefined ? {} : { cacheRead }) };
+            }
           } else if (type === 'message_stop') {
-            if (current.usage) { usage = { input: usage.input + current.usage.input, output: usage.output + current.usage.output }; usageSeen = true; current.usage = null; }
+            if (current.usage) {
+              const cacheRead = usage.cacheRead === undefined && current.usage.cacheRead === undefined ? undefined : (usage.cacheRead ?? 0) + (current.usage.cacheRead ?? 0);
+              usage = { input: usage.input + current.usage.input, output: usage.output + current.usage.output, ...(cacheRead === undefined ? {} : { cacheRead }) };
+              usageSeen = true; current.usage = null;
+            }
             if (asked.length > 0) {
               // The step ends here, once every call the message made has reached the bridge and waits there.
               closing = true;

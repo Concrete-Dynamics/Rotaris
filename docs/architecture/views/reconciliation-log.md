@@ -14,6 +14,8 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-22**
 
+**PD-MONITOR-014 (RQ-20261222-RBX0KK).** The inspector's context section becomes the compact context, usage/cache and provider/quota block (04-seams §8). Process view records `SessionRecord.usage`, `entryContext.known`/`composition` and `AgentRecord.contextKnown`/`contextComposition`; runtime view §7 records `sessions.usage_metrics` (v41). `Usage.cacheRead`, `ConfigSnapshot.modelProviders`, `ProviderRow.plan` and the run host's labeled context units join them. No package, process, message kind, command or fact ownership changed.
+
 **The notification bell (PD-NOTIFY-002, PD-SHELL-005 revision 4; 2026-12-22).** Process view: channel 4 is `notice:list`,
 and `notice.read/remove/close/openProject/list` stand in place of `notice.acknowledge` and `notice.current`. Seams §6 is
 rewritten from one slot to a list, §2 follows. State ownership: main holds the entries and which window shows them
@@ -24,7 +26,7 @@ notifications (PD-NOTIFY-004).
 **PD-SHELL-017 revision 3 / REQ-MONITOR-142.** Process §2 (message families): `SessionRecord` gains the optional
 `entrySettings`, the model key and reasoning level a live run's next iteration starts with (`Run.entrySettings`).
 
-Last reconciled with the code: **2026-12-21**
+Last reconciled with the code: **2026-12-22**
 
 **PD-CONFIG-012 revision 3.** State ownership names Settings › MCP servers as the page that holds the ACP switch.
 

@@ -4,6 +4,18 @@
  * reaches them without importing `run.ts` back (an import cycle, R-091); `run.ts` re-exports both.
  */
 
+/** PD-MONITOR-014: which inspector context row a labeled unit's characters belong to. `instructions` is everything in the prompt. */
+export type ContextPartKind = 'workspace' | 'skills' | 'instructions';
+export interface ContextPart {
+  readonly kind: ContextPartKind;
+  readonly text: string;
+}
+
+/** PD-MONITOR-014: the labeled pair for units a caller supplies without labels — counted as system instructions. */
+export function unlabeledContextParts(units: readonly string[]): readonly ContextPart[] {
+  return units.map((text) => ({ kind: 'instructions', text }));
+}
+
 /** REQ-ORCH-019/020: the playbook after the role's own instructions, once. */
 export function withPlaybook(systemPrompt: string, playbook: string): string {
   return playbook === '' ? systemPrompt : `${systemPrompt}\n\n${playbook}`;

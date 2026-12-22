@@ -103,7 +103,7 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
     expect(Object.keys(l.env).filter((k) => /TOKEN|KEY|SECRET/i.test(k))).toEqual([]);
     expect(JSON.stringify(l.args)).not.toContain('claude-code-local-tool');
     expect(JSON.parse(l.process.written[0]!)).toEqual({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'hi' }] } });
-    expect(parts).toEqual([{ kind: 'text', delta: 'Hello' }, { kind: 'usage', usage: { input: 102, output: 7 } }, { kind: 'finish', reason: 'stop' }]);
+    expect(parts).toEqual([{ kind: 'text', delta: 'Hello' }, { kind: 'usage', usage: { input: 102, output: 7, cacheRead: 100 } }, { kind: 'finish', reason: 'stop' }]);
     expect(l.process.killed).toBe(true);
     expect(w.released).toEqual([0]);
     expect(w.clock.pendingCount()).toBe(0);

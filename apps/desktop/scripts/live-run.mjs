@@ -1691,7 +1691,7 @@ if (wanted.includes('ask')) {
       ROTARIS_CAPTURE_PROMPT: 'Read src/todos.js in this workspace and reply, in one sentence, with the names of the functions it exports.',
       ROTARIS_CAPTURE_WAIT: settledWait('post_run'), ROTARIS_CAPTURE_WAIT_MS: String(ASK_WAIT_MS), ROTARIS_CAPTURE_AFTER_MS: '2500',
       // Acceptance A36: the inspector's ring caption, which `ask.png` showed denying the reading it stated one line above.
-      ROTARIS_CAPTURE_PROBE: ['.inspector__ring-caption', ...DURATION_PROBES, ENTRIES].join(';;'),
+      ROTARIS_CAPTURE_PROBE: ['.inspector-context__caption', ...DURATION_PROBES, ENTRIES].join(';;'),
     }, ASK_WAIT_MS + 90_000);
     const requests = [...new Set((log.match(/model request POST (\S+)/g) ?? []).map((line) => line.replace('model request POST ', '')))];
     // The lease's report is the run host's (REQ-PROVIDER-068, `LeaseReportLog`); main no longer restates it (a71-9).
@@ -1712,7 +1712,7 @@ if (wanted.includes('ask')) {
     check(/addTodo/.test(answer) && /toggleTodo/.test(answer), 'the answer names the functions the file exports', answer.trim().slice(0, 200));
     check(usage.length > 0, 'usage figures were recorded', JSON.stringify(usage[usage.length - 1] ?? null));
     // Acceptance A36 (REQ-MONITOR-089/065): the run-level agent's caption states its own context window and never denies it.
-    const caption = JSON.parse(/capture: probe \.inspector__ring-caption → (\[.*\])\s*$/m.exec(log)?.[1] ?? '[]')[0]?.text ?? '';
+    const caption = JSON.parse(/capture: probe \.inspector-context__caption → (\[.*\])\s*$/m.exec(log)?.[1] ?? '[]')[0]?.text ?? '';
     check(/This agent's own context window: [\d,.\s]+ of [\d,.\s]+ tokens\./.test(caption) && !/does not carry/.test(caption), 'the inspector\'s ring caption states the reading and does not deny it', caption);
     checkRunDuration('ask', log);
     /*

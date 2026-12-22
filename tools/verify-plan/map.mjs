@@ -310,6 +310,8 @@ export const RULES = Object.freeze([
   { paths: ['packages/contracts/src/hooks'], areas: ['notice'] },
   { paths: ['packages/contracts/src/providers', 'packages/contracts/src/auth-recovery', 'packages/contracts/src/reauth'],
     areas: ['run'] },
+  // PD-MONITOR-014: the usage, cache and context-composition schemas the run aggregates, store and inspector share.
+  { paths: ['packages/contracts/src/usage'], areas: ['run', 'mission'] },
   { paths: ['packages/contracts/src/initialization'], areas: ['configStartup'] },
   // PD-ORCH-026: the slider feeds the run budget, settings and the composer's layout-proof preview.
   { paths: ['packages/contracts/src/money-slider', 'packages/ui/src/MoneySlider', 'packages/ui/src/money-slider'],
@@ -341,7 +343,8 @@ export const RULES = Object.freeze([
     areas: ['library'] },
   { paths: ['packages/ui/src/markdown/'], areas: ['library', 'transcript'] },
   { paths: ['packages/ui/src/DelegationCards', 'packages/ui/src/AgentTree', 'packages/ui/src/AgentTable',
-    'packages/ui/src/Inspector', 'packages/ui/src/PersonaWindow', 'packages/ui/src/TimeoutLine',
+    'packages/ui/src/Inspector', 'packages/ui/src/InspectorContext', 'packages/ui/src/inspector-context',
+    'packages/ui/src/PersonaWindow', 'packages/ui/src/TimeoutLine',
     'packages/ui/src/agents', 'packages/ui/src/agent-', 'packages/ui/src/cancel-'], areas: ['mission'] },
   // REQ-MONITOR-194's selectors: the Run panel's and the composer's (Composer), the inspector's (the delegation suite), the recovery dialog's (The run).
   { paths: ['packages/ui/src/excluded-model-selectors'], areas: ['composer', 'mission', 'run'] },

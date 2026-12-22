@@ -159,7 +159,7 @@ describe('engine/run — aggregates are maintained, not recomputed (REQ-SESSION-
   it('rehydrates from the row, adds a request, and its patch copies every figure', () => {
     const a = Aggregates.rehydrate({ tokens_input: 5, tokens_output: 1, cost: '0', cost_qualifier: 'unknown', tool_calls: 0, compressions: 0 });
     a.addRequest({ input: 10, output: 4, pricing: 'unpriced' });
-    expect(a.patch()).toEqual({ tokens_input: 15, tokens_output: 5, cost: '0', cost_qualifier: 'unknown', tool_calls: 0, compressions: 0 });
+    expect(a.patch()).toEqual({ tokens_input: 15, tokens_output: 5, cost: '0', cost_qualifier: 'unknown', tool_calls: 0, compressions: 0, usage_metrics: JSON.stringify({ v: 1, cacheRead: 0, cacheInput: 0, latestRun: { input: 10, output: 4, cacheRead: 0, cacheInput: 0 } }) });
     expect(a.usagePayload().tokens.total).toBe(20);
     expect(Aggregates.rehydrate(undefined).totalTokens).toBe(0);
   });

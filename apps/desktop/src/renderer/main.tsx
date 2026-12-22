@@ -363,6 +363,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     onStash={(text) => prompts.push('stash', text)} stashCount={prompts.stash.length} onOpenStash={onOpenStash}
     onRecordPrompt={(text) => prompts.push('history', text)}
     personas={personas} entry={entry} compressionThresholdPercent={snapshot?.compressorThresholdPercentage ?? 60}
+    providers={providerRows} modelProviders={snapshot?.modelProviders ?? {}}
     onSelectAgent={(id, source) => { if (source === 'click' && popOut && id !== null && id !== RUN_AGENT_ID) { const agent = session?.agents.find((a) => a.id === id); if (agent) void openPersona(agent, false); } }}
     onOpenPersona={(agent, focusSteer) => { void openPersona(agent, focusSteer); }}
     models={models} modelReasoning={snapshot?.modelReasoning ?? {}} imageInputModels={snapshot?.imageInputModels ?? []}

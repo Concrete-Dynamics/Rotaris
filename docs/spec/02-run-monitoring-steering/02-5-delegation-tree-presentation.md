@@ -71,6 +71,11 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 > shown agent made, drawn as a diff — at most 50 changed lines, behind a preview with the count of what it holds back named in
 > words. The section adds a surface and changes nothing the sentences above state. It is not REQ-TRACE-417: a modified file
 > opening as a difference view is that requirement's, stands on the requirements board and is unbuilt.
+>
+> **Narrowed by [`PD-MONITOR-014`](../../product/directives/pd-monitor-014.md#pd-monitor-014), 2026-12-22.** The context ring and
+> its caption are redrawn as that directive's compact context block — a used / capacity · percent line, a stacked category bar
+> with the threshold tick, estimated category rows, the remaining caption and compression line, and the usage, cache, provider
+> and quota blocks below dividers. The rest of the panel stands.
 
 **REQ-MONITOR-053** — Given no agent is selected, the inspector must follow whichever known agent authored the latest transcript row, scanning backwards past user rows, intent rows, system rows, verifier rows, and rows with unknown authorship.
 
@@ -104,6 +109,9 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 > live and paused descendants.").
 
 **REQ-MONITOR-065** — The inspector's context meter must be labeled as one agent's own context window, never as a session-wide usage figure. An unknown or idle agent shows an empty ring (zero used against a nominal limit) with the threshold still marked.
+  > **Narrowed by [`PD-MONITOR-014`](../../product/directives/pd-monitor-014.md#pd-monitor-014), 2026-12-22.** The inspector draws
+  > that meter as the directive's stacked bar rather than a ring; an agent with no recorded reading shows em-dashes over an
+  > empty bar with the threshold still marked, while a recorded zero still reads zero.
 
 **REQ-MONITOR-066** — Given an agent whose model has since disappeared from the catalog, the model selector must still name that model as its current value rather than showing a wrong or blank one.
 
@@ -160,6 +168,9 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 **REQ-MONITOR-086** — Each compression completion raises the compressing agent's compression count by exactly one. A completion already counted must never be counted a second time, including after the session is resumed or the recorded event stream is read again. The per-agent count belongs to the persisted per-agent metrics (REQ-MONITOR-102) and is displayed per agent (REQ-MONITOR-281); a run-wide count, equal to the sum of the per-agent counts, is readable at any time during and after the run.
 
 **REQ-MONITOR-087** — Context meters must warn before the threshold: the fill turns to a warning color at 75% of the threshold and to a failure color at or above the threshold. The threshold position is drawn as a tick on the track, and the fill is notched at that tick once the threshold has been passed. When no threshold is supplied, meters assume the configured default threshold percentage of REQ-MONITOR-080; no surface holds a threshold default of its own.
+  > **Narrowed by [`PD-MONITOR-014`](../../product/directives/pd-monitor-014.md#pd-monitor-014), 2026-12-22.** On the inspector's
+  > stacked context bar the categorical segments keep their own inks instead of turning to the warning and failure colours; the
+  > threshold tick stays, and the summary's percentage takes those inks from 75 % of the threshold and at it.
 
 **REQ-MONITOR-088** — The overview's context card has a header caption naming the compression threshold percentage and one row per agent that has used context or is live: state dot, fixed-width name, a bar filled to the agent's context percentage with the threshold marked, and a monospaced `used / limit` pair with thousands separators. An agent with zero used tokens shows an em-dash in place of the used figure. The card has an explicit empty state explaining that context use appears once agents begin working.
 
@@ -168,6 +179,9 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 ### 10. Manual compression
 
 **REQ-MONITOR-090** — The run header offers a manual compress action described as compressing the context of every agent whose conversation is still live. It is enabled only while a run is executing in run state `running`; at any other time it stays visible but disabled, states as its reason that no run is active, and — if invoked anyway through a command or a keyboard path — reports that same reason instead of acting (REQ-MONITOR-271).
+  > **Extended by [`PD-MONITOR-014`](../../product/directives/pd-monitor-014.md#pd-monitor-014), 2026-12-22.** The inspector's
+  > Context block also offers the same manual compression action, labelled Compact, with the same enablement, reason and
+  > in-progress state.
 
 **REQ-MONITOR-091** — Given no agent conversations are currently active, when manual compression is requested, then it is refused and a message states that there is nothing to compress because no agent context is active.
 

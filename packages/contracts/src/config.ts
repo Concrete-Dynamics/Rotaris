@@ -438,6 +438,8 @@ export const ConfigSnapshotSchema = z.object({
   slots: z.array(SlotViewSchema),
   /** Configured model keys, synthetic entries excluded. */
   models: z.array(z.string()),
+  /** PD-MONITOR-014: each configured model key's sign-in/owning provider id (`auth_provider` else `provider`). */
+  modelProviders: z.record(z.string(), z.string()).optional(),
   /** REQ-CHAT-171/172: model keys whose provider declaration accepts image input. */
   imageInputModels: z.array(z.string()),
   /**

@@ -42,6 +42,17 @@ describe('AgentActivity — REQ-MONITOR-044/049/060 kept incrementally (Part R)'
     expect(a.activeTools('x')).toEqual(['terminal']);
     expect(a.callCount('x')).toBe(2);
   });
+  it('PD-MONITOR-014: distinguishes no reading from a recorded zero and keeps the latest composition', () => {
+    const a = new AgentActivity();
+    expect(a.contextKnown('helper')).toBe(false);
+    expect(a.contextComposition('helper')).toBeNull();
+    a.usage('helper', 0);
+    expect(a.contextKnown('helper')).toBe(true);
+    expect(a.contextUsed('helper')).toBe(0);
+    const composition = { messages: 10, workspaceFiles: 2, toolSchemas: 3, skillsCatalog: 1, systemInstructions: 4, charRatio: 4 };
+    a.usage('helper', 42, composition);
+    expect(a.contextComposition('helper')).toEqual(composition);
+  });
 });
 
 describe('toAgentRecord — the new fields of REQ-MONITOR-044 (Part R)', () => {

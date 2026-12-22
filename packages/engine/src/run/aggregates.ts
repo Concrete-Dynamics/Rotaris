@@ -1,7 +1,36 @@
 import type { SessionRow, SessionRunPatch } from '@rotaris/store';
-import type { CostQualifier } from '@rotaris/contracts';
+import type { CostQualifier, SessionUsage, UsageTotals } from '@rotaris/contracts';
 import { addAmounts } from '@rotaris/kernel';
 import { qualifierOf, tallyFrom, tallyRequest, type PricedUsage, type PricingTally } from './pricing.js';
+
+/** PD-MONITOR-014: what `sessions.usage_metrics` holds; malformed or absent JSON reads as no cache and no run. */
+export interface UsageMetricsStored {
+  readonly v: 1;
+  readonly cacheRead: number;
+  readonly cacheInput: number;
+  readonly latestRun: UsageTotals | null;
+}
+const nonneg = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+const totalsOf = (v: unknown): UsageTotals | null => {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  return { input: nonneg(o['input']), output: nonneg(o['output']), cacheRead: nonneg(o['cacheRead']), cacheInput: nonneg(o['cacheInput']) };
+};
+/** PD-MONITOR-014: read the persisted usage document; an unreadable one reads as no recorded usage. */
+export function parseUsageMetrics(raw: string | null | undefined): UsageMetricsStored {
+  try {
+    const v: unknown = JSON.parse(raw ?? '{}');
+    const o = v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    return { v: 1, cacheRead: nonneg(o['cacheRead']), cacheInput: nonneg(o['cacheInput']), latestRun: totalsOf(o['latestRun']) };
+  } catch {
+    return { v: 1, cacheRead: 0, cacheInput: 0, latestRun: null };
+  }
+}
+/** PD-MONITOR-014: the usage figures a session record carries. */
+export function sessionUsageOf(raw: string | null | undefined): SessionUsage {
+  const parsed = parseUsageMetrics(raw);
+  return { latestRun: parsed.latestRun, cacheRead: parsed.cacheRead, cacheInput: parsed.cacheInput };
+}
 
 /**
  * ADR-0008 "The metric aggregates are maintained, not recomputed":
@@ -29,14 +58,30 @@ export class Aggregates {
   private tally: PricingTally;
   private toolCalls: number;
   private compressions: number;
+  /** PD-MONITOR-014: session cache totals; `cacheInput === 0` means no request reported cached input. */
+  private cacheRead: number;
+  private cacheInput: number;
+  /** PD-MONITOR-014: the current (latest) run's totals, reset when a Run begins. */
+  private runStarted: boolean;
+  private runInput: number;
+  private runOutput: number;
+  private runCacheRead: number;
+  private runCacheInput: number;
 
-  private constructor(f: Omit<AggregateFigures, 'costQualifier'>, tally: PricingTally) {
+  private constructor(f: Omit<AggregateFigures, 'costQualifier'> & { readonly cacheRead: number; readonly cacheInput: number }, tally: PricingTally) {
     this.tokensInput = f.tokensInput;
     this.tokensOutput = f.tokensOutput;
     this.cost = f.cost;
     this.tally = tally;
     this.toolCalls = f.toolCalls;
     this.compressions = f.compressions;
+    this.cacheRead = f.cacheRead;
+    this.cacheInput = f.cacheInput;
+    this.runStarted = false;
+    this.runInput = 0;
+    this.runOutput = 0;
+    this.runCacheRead = 0;
+    this.runCacheInput = 0;
   }
 
   /**
@@ -44,13 +89,24 @@ export class Aggregates {
    * comes back from the qualifier and the token totals (`tallyFrom`), so a continuation keeps counting where the
    * previous run of the session stopped.
    */
-  static rehydrate(row: Pick<SessionRow, 'tokens_input' | 'tokens_output' | 'cost' | 'cost_qualifier' | 'tool_calls' | 'compressions'> | undefined): Aggregates {
+  static rehydrate(row: (Pick<SessionRow, 'tokens_input' | 'tokens_output' | 'cost' | 'cost_qualifier' | 'tool_calls' | 'compressions'> & { readonly usage_metrics?: string }) | undefined): Aggregates {
     const tokensInput = row?.tokens_input ?? 0;
     const tokensOutput = row?.tokens_output ?? 0;
+    const usage = parseUsageMetrics(row?.usage_metrics);
     return new Aggregates({
       tokensInput, tokensOutput, cost: row?.cost ?? '0',
       toolCalls: row?.tool_calls ?? 0, compressions: row?.compressions ?? 0,
+      cacheRead: usage.cacheRead, cacheInput: usage.cacheInput,
     }, tallyFrom(row?.cost_qualifier, tokensInput + tokensOutput > 0));
+  }
+
+  /** PD-MONITOR-014: a run begins — its latest-run totals start at zero; the session's cumulative figures continue. */
+  beginRun(): void {
+    this.runStarted = true;
+    this.runInput = 0;
+    this.runOutput = 0;
+    this.runCacheRead = 0;
+    this.runCacheInput = 0;
   }
 
   /**
@@ -65,8 +121,18 @@ export class Aggregates {
    * revision 2 a request the provider did not price is priced from configured rates before it reaches here.
    */
   addRequest(u: PricedUsage): void {
+    if (!this.runStarted) this.beginRun();
     this.tokensInput += u.input;
     this.tokensOutput += u.output;
+    this.runInput += u.input;
+    this.runOutput += u.output;
+    if (u.cacheRead !== undefined && Number.isFinite(u.cacheRead)) {
+      const read = Math.max(0, Math.round(u.cacheRead));
+      this.cacheRead += read;
+      this.cacheInput += Math.max(0, u.input);
+      this.runCacheRead += read;
+      this.runCacheInput += Math.max(0, u.input);
+    }
     if (u.cost !== undefined) this.cost = addAmounts(this.cost, u.cost);
     this.tally = tallyRequest(this.tally, u);
   }
@@ -102,9 +168,19 @@ export class Aggregates {
     return this.tokensInput + this.tokensOutput;
   }
 
+  /** PD-MONITOR-014: the latest-run and session cache figures the inspector reads. */
+  get usage(): SessionUsage {
+    return {
+      latestRun: this.runStarted ? { input: this.runInput, output: this.runOutput, cacheRead: this.runCacheRead, cacheInput: this.runCacheInput } : null,
+      cacheRead: this.cacheRead,
+      cacheInput: this.cacheInput,
+    };
+  }
+
   /** REQ-SESSION-168: what every persist copies. */
   patch(): SessionRunPatch {
-    return { tokens_input: this.tokensInput, tokens_output: this.tokensOutput, cost: this.cost, cost_qualifier: this.costQualifier, tool_calls: this.toolCalls, compressions: this.compressions };
+    const stored: UsageMetricsStored = { v: 1, cacheRead: this.cacheRead, cacheInput: this.cacheInput, latestRun: this.runStarted ? { input: this.runInput, output: this.runOutput, cacheRead: this.runCacheRead, cacheInput: this.runCacheInput } : null };
+    return { tokens_input: this.tokensInput, tokens_output: this.tokensOutput, cost: this.cost, cost_qualifier: this.costQualifier, tool_calls: this.toolCalls, compressions: this.compressions, usage_metrics: JSON.stringify(stored) };
   }
 
   /** REQ-EVENTS-053: the payload of a usage.update, never empty. */

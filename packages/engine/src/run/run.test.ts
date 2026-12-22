@@ -95,6 +95,10 @@ describe('engine/run — the run loop end to end against a real store and a scri
     const summary = join(dir, 'sessions', sid, 'summary.md');
     expect(existsSync(summary)).toBe(true);
     expect(readFileSync(summary, 'utf8')).toContain('completed');
+    // PD-MONITOR-014: a live snapshot carries the session's aggregate totals, never a row save that trails them.
+    const liveUsage = pub.seen.filter((p) => p.channel === 'snap').map((p) => p.payload as SessionSnapshot).filter((p) => p.session.usage?.latestRun?.input === 20);
+    expect(liveUsage.length).toBeGreaterThan(0);
+    for (const snap of liveUsage) expect(snap.session.tokenUsage).toEqual({ input: 20, output: 6 });
   });
 
   it('starts an improvement run from its supplied approved-proposal todo and persists that plan', async () => {

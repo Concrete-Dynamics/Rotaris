@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { SKILLS_GESTURE_REPLY_BOUND_MS, SKILLS_READ_REPLY_BOUND_MS, skillListing, skillListingBody, skillLoadMarkerBody, type SkillLoadedBy, type SkillsState, type SkillRow } from '@rotaris/contracts';
-import type { SessionWriter } from '@rotaris/engine';
+import type { ContextPart, SessionWriter } from '@rotaris/engine';
 import { millis, type Millis, type MonotonicClock, type Timers } from '@rotaris/kernel';
 import {
   asyncDiscoveryPorts, discoverInstructionFiles, DiscoveryStopped, discoverSkills, discoverSkillsAsync, enabledInstructionFiles, instructionContextUnit, loadManualSkill, mergeInstructionContext,
@@ -597,15 +597,23 @@ export class SkillHost {
    * the list is the seam where it will sit — an empty slot in a sequence, not a shape a later part has to re-cut.
    */
   contextUnits(workspaceRoot: string, sessionId?: string, executionRoot?: string): readonly string[] {
+    return this.contextUnitParts(workspaceRoot, sessionId, executionRoot).map((part) => part.text);
+  }
+
+  /**
+   * PD-MONITOR-014: the same units with the category each belongs to, so the inspector's estimated breakdown can
+   * attribute workspace files and the skills catalog honestly instead of folding every unit into system instructions.
+   */
+  contextUnitParts(workspaceRoot: string, sessionId?: string, executionRoot?: string): readonly ContextPart[] {
     const resolved = this.resolved(workspaceRoot, sessionId);
-    const units: string[] = [];
+    const parts: ContextPart[] = [];
     // REQ-WORKSPACE-047: ahead of the catalog, ahead of every force-loaded body. Empty merged content
     // constructs no unit — "with no context files, or injection disabled, no such unit SHALL be built".
     // The unit closes after its last file, so nothing the prompt carries next reads as that file's own (H4, 27a5127).
     const context = instructionContextUnit(this.workspaceContext(workspaceRoot, executionRoot, sessionId));
-    if (context !== '') units.push(context);
+    if (context !== '') parts.push({ kind: 'workspace', text: context });
     const catalog = skillCatalogBlock(resolved);
-    if (catalog !== null) units.push(catalog);
+    if (catalog !== null) parts.push({ kind: 'skills', text: catalog });
     for (const r of resolved) {
       if (!r.forceLoaded) continue;
       let body: string;
@@ -623,16 +631,16 @@ export class SkillHost {
       // since stopped parsing still contributes its text: the requirement conditions the block on the body
       // being readable, not on the frontmatter still being valid.
       const parsed = parseSkill(body);
-      units.push(skillBodyBlock(r.skill.name, r.skill.path, parsed.ok ? parsed.skill.body : body));
+      parts.push({ kind: 'skills', text: skillBodyBlock(r.skill.name, r.skill.path, parsed.ok ? parsed.skill.body : body) });
     }
     // [slot] persona memory (REQ-WORKSPACE-060) — not built.
-    const workspaceUnits = units.length;
+    const workspaceUnits = parts.length;
     // PD-TOOLS-012 revision 2 (OQ-230): the product statement, last, on every call — with no instruction file, no skill and
     // injection off too — so every agent of the session is told what the product's own directories are. The engine appends
     // the units after whatever prompt the persona carries, built in or configured (`withContextUnits`, run.ts and
     // orchestration.ts). Finding D4 of the final duress run at a68f121: a docs-writer with no terminal wrote that the hidden
     // directories were absent, and a tester with one put them in the user's report, the answer and a project memory.
-    units.push(PRODUCT_DIRECTORIES_UNIT);
+    parts.push({ kind: 'instructions', text: PRODUCT_DIRECTORIES_UNIT });
     /*
      * What this agent is actually being given, at the moment it is given it. It names the skills rather than
      * carrying any body text: a log is not a place to put a document, and REQ-WORKSPACE-066 is about what
@@ -644,7 +652,7 @@ export class SkillHost {
       const catalogued = resolved.filter((r) => r.inCatalog).map((r) => r.skill.name);
       this.deps.log(`skills: context units for ${sessionId ?? workspaceRoot}: catalog ${catalogued.length === 0 ? '(none)' : catalogued.join(', ')}; force-loaded ${forced.length === 0 ? '(none)' : forced.join(', ')}`);
     }
-    return units;
+    return parts;
   }
 }
 

@@ -797,7 +797,7 @@ await scenarioRun('child-timeout-no-fallback', async () => {
 const s6c = scenario('child-timeout-inspector', childYaml, { delegation: true, limits: { alpha: 100_000, beta: 300_000 }, personas: ['personas:', '  coding-agent:', '    fallback_model: beta'] });
 await scenarioRun('child-timeout-inspector', async () => {
   const model = '[data-testid="inspector-model"]';
-  const read = (d) => d.eval(`(() => { const caption = document.querySelector('.inspector__ring-caption')?.textContent ?? ''; return { name: document.querySelector('[data-testid="inspector-name"]')?.textContent ?? null, model: document.querySelector(${JSON.stringify(model)})?.dataset.value ?? null, limit: /of ([\\d,]+) tokens/.exec(caption)?.[1] ?? null }; })()`);
+  const read = (d) => d.eval(`(() => { const caption = document.querySelector('.inspector-context__caption')?.textContent ?? ''; return { name: document.querySelector('[data-testid="inspector-name"]')?.textContent ?? null, model: document.querySelector(${JSON.stringify(model)})?.dataset.value ?? null, limit: /of ([\\d,]+) tokens/.exec(caption)?.[1] ?? null }; })()`);
   const r = await drivenLaunch('child-timeout-inspector', s6c, { ROTARIS_SCRIPT: 'delegate:coding-agent:helper,answer', ROTARIS_CHILD_SCRIPT: 'hang,wait:3000,answer,answer' }, async (d, step, signal) => {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
     await step('Ctrl+1', d.chord('Ctrl+1'));

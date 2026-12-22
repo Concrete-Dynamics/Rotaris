@@ -89,6 +89,23 @@ export function redactHeaders(h: Record<string, string>): Record<string, string>
  * parse that yields a string, a number, a boolean, an array or null is therefore wrapped exactly as an unparseable text
  * is. What the gate judged is unchanged: it reads the call's own text, not this replay.
  */
+/**
+ * PD-MONITOR-014: the cached-input count only where the provider's own usage carried one. The SDK's mapped
+ * `cacheReadTokens` reads 0 when the field is absent (measured on ai 7.0.183 with an openai-compatible chunk
+ * carrying no `prompt_tokens_details`), so presence is decided from the raw usage — the chat-completions
+ * `prompt_tokens_details.cached_tokens` or the Responses API's `input_tokens_details.cached_tokens` — and an
+ * absent field stays unreported, never a reported zero.
+ */
+export function reportedCacheRead(raw: unknown, mapped: number | undefined): number | undefined {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const cachedOf = (details: unknown): unknown =>
+    details !== null && typeof details === 'object' && !Array.isArray(details) ? (details as Record<string, unknown>)['cached_tokens'] : undefined;
+  const value = [cachedOf(r['prompt_tokens_details']), cachedOf(r['input_tokens_details'])].find((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  if (typeof value !== 'number') return undefined;
+  return Math.round(typeof mapped === 'number' && Number.isFinite(mapped) && mapped >= 0 ? mapped : value);
+}
+
 function parseArgs(text: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(text);
@@ -382,7 +399,12 @@ export class AiSdkModelClient implements ModelClient {
             // finish, so the finished message equals the concatenation of the deltas received (REQ-CHAT-157).
             for (const out of normalise.flush()) yield ok<StreamPart>(out);
             const u = part.totalUsage;
-            usage = { input: u.inputTokens ?? 0, output: u.outputTokens ?? 0, ...(reportedCost === null ? {} : { cost: reportedCost }) };
+            const cacheRead = reportedCacheRead(u.raw, u.inputTokenDetails?.cacheReadTokens);
+            usage = {
+              input: u.inputTokens ?? 0, output: u.outputTokens ?? 0,
+              ...(cacheRead === undefined ? {} : { cacheRead }),
+              ...(reportedCost === null ? {} : { cost: reportedCost }),
+            };
             yield ok<StreamPart>({ kind: 'usage', usage });
             yield ok<StreamPart>({ kind: 'finish', reason: part.finishReason === 'stop' ? 'stop' : part.finishReason === 'length' ? 'length' : 'other' });
             break;

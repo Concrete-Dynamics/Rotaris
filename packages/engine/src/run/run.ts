@@ -1,6 +1,6 @@
 import { Budget, millis, toIsoUtc, type Clocks, type MachineId, type Millis, type SessionId, type TimerHandle, type Timers } from '@rotaris/kernel';
 import type { IterationRow, SessionRow, ChildRow, StoreDal } from '@rotaris/store';
-import { AUTO_STRATEGY_FALLBACK, DEFAULT_CONTEXT_CAPACITY, GOAL_CHECK_LIMIT, interruptionPhrase, isAnswerOnly, runOverrideOfChoice, strategyChosenBody, type StrategyChoice, type ApprovalOption, type ApprovalPayload, type EntryRoot, type EntryToolsPayload, type Interruption, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RootExecutionRecord, type RunOverride, type WorkflowStatus, type IntentCategory, type MoneyStop } from '@rotaris/contracts';
+import { AUTO_STRATEGY_FALLBACK, DEFAULT_CONTEXT_CAPACITY, GOAL_CHECK_LIMIT, interruptionPhrase, isAnswerOnly, runOverrideOfChoice, strategyChosenBody, type ContextComposition, type SessionUsage, type StrategyChoice, type ApprovalOption, type ApprovalPayload, type EntryRoot, type EntryToolsPayload, type Interruption, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RootExecutionRecord, type RunOverride, type WorkflowStatus, type IntentCategory, type MoneyStop } from '@rotaris/contracts';
 import type { AgentBackend, ChatMessage, ContentPart, ModelError, ModelRef, ThinkingLevel, TurnReport } from '@rotaris/model';
 import type { EventBus } from './event-bus.js';
 import type { ProjectionOwner } from '../projection-owner.js';
@@ -13,7 +13,7 @@ import { cut } from './cut.js';
 import { planRequestSection, resumedWorkSection } from './plan-text.js';
 import { recordSteeringInjected, runTurn, steeringMessage, type ToolPort, type TurnOutcome } from './turn.js';
 import { childCompletedFields, IterationChildren, refreshing } from '../children/orchestration.js';
-import { withContextUnits, withPlaybook } from './prompt-layers.js';
+import { unlabeledContextParts, withContextUnits, withPlaybook, type ContextPart } from './prompt-layers.js';
 import { goalLayer, goalLimitRowText, goalMetRowText, goalUnmetRowText, goalUnmetText, type SessionGoalPort } from './goal.js'; // PD-ORCH-023
 import type { DelegationOps } from '../children/delegation.js';
 import type { Budget as ChildBudget } from '../children/ledger.js';
@@ -329,6 +329,8 @@ export interface RunDeps {
    * Absent means no unit, which is what a run with no skills, no workspace context and no persona memory gets.
    */
   readonly contextUnits?: (() => readonly string[]) | undefined;
+  /** PD-MONITOR-014: the same units labeled for the inspector's estimated context breakdown. */
+  readonly contextUnitParts?: (() => readonly ContextPart[]) | undefined;
   /**
    * PD-ORCH-023: the session goal, read as each entry role is built (clause 4) and judged once it has answered (clauses 5
    * and 6). A port and never a captured value, so a goal the person sets or clears during the run governs what follows.
@@ -737,6 +739,8 @@ export class Run {
     } else if (deps.resumeTodo && this.resumeFrom === null && deps.appendsTask !== false) this.todo.appendTask('Continued Prompts', deps.taskId, deps.taskLabel ?? deps.task);
     if (this.resumeFrom !== null) this.resumedMessageIds = this.todo.heldIds(this.resumeFrom.iteration);
     this.aggregates = Aggregates.rehydrate(stored);
+    // PD-MONITOR-014: this run becomes the session's latest run; its own totals start at zero.
+    this.aggregates.beginRun();
     this.lastUsageEmitted = usageTotals(this.aggregates.usagePayload());
     this.tokenSamples = parseTokenSamples(stored?.token_samples ?? '[]');
     // PD-ORCH-005: the count is never below the highest iteration recorded closed, so the next iteration's number is
@@ -938,10 +942,28 @@ export class Run {
    * model's only before the cell exists. (Until 2026-10-02 it was always the requested model's:
    * the-entry-agents-context-limit-is-read-from-the-requested-model-not-the-one-it-runs-on.)
    */
-  get entryContext(): { readonly used: number; readonly limit: number } {
+  get entryContext(): { readonly used: number; readonly limit: number; readonly known: boolean; readonly composition: ContextComposition | null } {
     const model = this.rootCell?.model.model ?? this.entryModel;
     const advertised = this.deps.compression?.triggerFor(model).advertisedInputLimit ?? null;
-    return { used: this.deps.writer.activity.contextUsed(this.rootName), limit: advertised !== null && advertised > 0 ? advertised : DEFAULT_CONTEXT_CAPACITY };
+    return {
+      used: this.deps.writer.activity.contextUsed(this.rootName),
+      limit: advertised !== null && advertised > 0 ? advertised : DEFAULT_CONTEXT_CAPACITY,
+      known: this.deps.writer.activity.contextKnown(this.rootName),
+      composition: this.deps.writer.activity.contextComposition(this.rootName),
+    };
+  }
+
+  /** PD-MONITOR-014: the latest run's and the session's usage and cache totals, for the snapshot. */
+  get usage(): SessionUsage {
+    return this.aggregates.usage;
+  }
+  /**
+   * PD-MONITOR-014: the live session-wide input/output totals, so the snapshot's `Session total` never trails the live
+   * `Latest run` while the row's last save is still behind the aggregate (ADR-0008).
+   */
+  get tokenUsage(): { readonly input: number; readonly output: number } {
+    const figures = this.aggregates.figures;
+    return { input: figures.tokensInput, output: figures.tokensOutput };
   }
   /**
    * REQ-MONITOR-117/119/120: the entry agent's stalled figure — the seconds of silence its stall watch's latest evaluation
@@ -1954,6 +1976,7 @@ export class Run {
         // does — the getter is passed through, not a copy, which is what makes "a skill can never be visible to
         // one persona and hidden from another" true by construction rather than by two call sites agreeing.
         ...(this.deps.contextUnits ? { contextUnits: this.deps.contextUnits } : {}),
+        ...(this.deps.contextUnitParts ? { contextUnitParts: this.deps.contextUnitParts } : {}),
         ...(this.deps.supervisorFor ? { supervisorFor: this.deps.supervisorFor } : {}),
         ...(this.deps.personas ? { personas: this.deps.personas } : {}),
         steeringFor: (id: string) => this.steeringFor(id), steeringPending: (id: string) => this.steeringPending(id), shouldPause: () => this.pauseRequested,
@@ -2035,6 +2058,10 @@ export class Run {
       initial = false;
       // The run hands the root something to answer: its silence counts from here (as a child's, OQ-127).
       rootWatch.activity();
+      // PD-MONITOR-014: the units are read ONCE per construction — labeled where the host labels them — and their texts
+      // derived from that one read, so the prompt and the inspector's breakdown can never come from two different reads.
+      const entryContextParts = this.deps.contextUnitParts?.() ?? unlabeledContextParts(this.deps.contextUnits?.() ?? []);
+      const entryContextUnits = entryContextParts.map((part) => part.text);
       return runTurn({
       writer, owner, backend, tools, clocks: this.deps.clocks, persona: config.persona, agentName: rootName,
       // REQ-ORCH-019: the rendered playbook is part of the instructions the role is given — the entry role's form, whose
@@ -2043,7 +2070,8 @@ export class Run {
       // so a skill force-loaded since the last turn reaches this agent (REQ-CONFIG-166).
       // PD-ORCH-023 clause 4: the session goal is the last of those layers, read at this construction too, so a goal set,
       // replaced or cleared since the last turn is the one this turn is given.
-      systemPrompt: withContextUnits(withPlaybook(this.planHeld ? config.systemPrompt : entryInstructions, this.preflightInEffect?.playbookFor(config.persona, true) ?? ''), [...(this.deps.contextUnits?.() ?? []), goalLayer(this.deps.goal?.read() ?? null)]),
+      systemPrompt: withContextUnits(withPlaybook(this.planHeld ? config.systemPrompt : entryInstructions, this.preflightInEffect?.playbookFor(config.persona, true) ?? ''), [...entryContextUnits, goalLayer(this.deps.goal?.read() ?? null)]),
+      contextParts: entryContextParts,
       // REQ-ORCH-025: the run override's layer, which `runTurn` places after everything else, the MCP section included
       // (`withRunOverrideLayer`); pointed at the plan while the gate holds (REQ-ORCH-153). A run the mapping grants the
       // direct-work bundle gets none (PD-ORCH-006 rev 3, OQ-205 as ruled, R-072).
@@ -3642,3 +3670,4 @@ function storedText(value: unknown): string | null {
 
 /** The prompt layers live in `prompt-layers.ts` since R-091's cycle repair; the package's barrel still reaches them here. */
 export { withContextUnits, withPlaybook };
+export type { ContextPart, ContextPartKind } from './prompt-layers.js';

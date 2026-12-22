@@ -126,6 +126,30 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    id: 'PD-MONITOR-014',
+    note: 'the inspector\'s context window, usage, cache and provider telemetry block (PD-MONITOR-014, rebased onto origin/main)',
+    seams: Object.freeze({
+      // The provider rows carry the plan a provider reports; read by Settings' provider list and the inspector's provider block.
+      'apps/desktop/src/main/index.ts': { areas: ['configStartup', 'mission'],
+        before: id('100644', 'b159747d037af80cba34ab16e4779a68987e77c6'), after: id('100644', '3dcd0cc7102b5de43ca1812006637f4b19499eb6') },
+      // The main window composition root hands the Workspace the provider rows and the configured model-to-provider map.
+      'apps/desktop/src/renderer/main.tsx': { areas: ['mission', 'themeLayout'],
+        before: id('100644', '05753b8ecfacb5c829d45977da8d259b5c7c8d75'), after: id('100644', '0ba6cc29421ad7b2f21db3215da66b167041a52c') },
+      // The run host forwards the context units' category labels with the context units themselves.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: ['run', 'tools'],
+        before: id('100644', '732296b29bba8f29781623b36e1d0eba73a5bdc5'), after: id('100644', 'ea708174ef736f729dc9de6206aa8b8de68a748f') },
+      // The session record carries the estimated context composition, the usage totals and whether a reading is known.
+      'packages/contracts/src/channels.ts': { areas: ['run', 'mission'],
+        before: id('100644', 'a52eb4e9aa5f1ce49b5f8a77110c356450a29c4a'), after: id('100644', '8c0c02b2f86047814f16cfd845c6eb26692dd726') },
+      // The barrel exports the usage and context-composition schemas.
+      'packages/contracts/src/index.ts': { areas: ['run', 'mission'],
+        before: id('100644', '6cb252ba8189788c1d1c65d42607826b93482eea'), after: id('100644', '9af2ffc44b7b0e504ba372d7f876a0536f2cce3d') },
+      // Migration 41 adds `sessions.usage_metrics`; the store view 14-7 records the column in this commit.
+      'packages/store/src/schema.ts': { areas: ['run'],
+        before: id('100644', 'effa2288c072e86dec1cd7ff16d6932317d79b0b'), after: id('100644', '0c034e3f600abecaf57a4cf486a8849e0265ca6c') },
+    }),
+  },
+  {
     id: 'PD-MCP-006-r2',
     note: 'the reviewed source-build ACP Node entry at 5437f9525, shared chunking and startup',
     seams: Object.freeze({

@@ -12,6 +12,7 @@ Rules:
 
 | Surface | Brief | Last audit |
 |---|---|---|
+| Agent list, context rings, inspector | [`agent-list.md`](agent-list.md) — the inspector's context, usage, cache and provider block (`PD-MONITOR-014`) | none yet; built 2026-12-22 |
 | Workspace side chat | [side-chat.md](side-chat.md) | built 2026-12-20 |
 | Overview | [`overview.md`](overview.md), an index of [`overview/`](overview/) | 2026-11-02; its executable items implemented 2026-11-03 (items 1, 3–6, 8–10, 12–16, P1–P4) and 2026-11-05 (items 2 and 11, after OQ-537, OQ-539, OQ-540) |
 | Transcript rows, run header | [`transcript-rows.md`](transcript-rows.md) — an audit of the run header alone, with the brief's §1, §8, §10 and §11 | 2026-11-10 (R-097); built the same day on `feat/r-097-ui-ux-overhaul`, not landed |

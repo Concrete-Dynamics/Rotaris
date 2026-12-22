@@ -797,7 +797,7 @@ const s6 = scenario('inspector');
   const r = await launch('inspector', s6, {
     ROTARIS_SCRIPT: 'delegate:coding-agent:alpha,answer', ROTARIS_CHILD_SCRIPT: 'wait:5000,read,wait:6000,answer', ROTARIS_CAPTURE_PROMPT: 'inspect an agent',
     ROTARIS_CAPTURE_CLICKS: '.agent-row@4000;;.inspector__actions .btn>>Steer@9200',
-    ROTARIS_CAPTURE_PROBE_AT: '[data-testid="inspector-tag"]@3000;;[data-testid="inspector-name"]@3000;;[data-testid="inspector-chips"] .chip@3000;;[data-testid="inspector-tag"]@4500;;[data-testid="inspector-name"]@4500;;[data-testid="inspector-chips"] .chip@4500;;[data-testid="inspector-chips"] .chip@8500;;[data-testid="inspector-meta"]@8500;;[data-testid="inspector-controls-note"]@8500;;.ctx-ring@8500',
+    ROTARIS_CAPTURE_PROBE_AT: '[data-testid="inspector-tag"]@3000;;[data-testid="inspector-name"]@3000;;[data-testid="inspector-chips"] .chip@3000;;[data-testid="inspector-tag"]@4500;;[data-testid="inspector-name"]@4500;;[data-testid="inspector-chips"] .chip@4500;;[data-testid="inspector-chips"] .chip@8500;;[data-testid="inspector-meta"]@8500;;[data-testid="inspector-controls-note"]@8500;;[data-testid="inspector-context-bar"]@8500',
     ROTARIS_CAPTURE_PERSONA_STEER: 'keep going, but summarise first@11000',
     ROTARIS_CAPTURE_PERSONA_PROBE_AT: '[data-testid="persona-steer"]@12000;;[data-testid="persona-steer-error"]@12000',
     ROTARIS_CAPTURE_PNG_AT: `${join(output, 'inspector-live.png')}@8600`,
@@ -821,7 +821,7 @@ const s6 = scenario('inspector');
   expect(/^running · \d+s · 1 tool call$/.test(meta), `the meta line: "${meta}" (REQ-MONITOR-052)`);
   const note = probesAt(r.log, 8500, '[data-testid="inspector-controls-note"]')?.[0]?.text;
   expect(note === 'Model and reasoning are set per persona and edited in persona settings.', `the controls note for a child: "${note}" (REQ-MONITOR-058)`);
-  const ring = probesAt(r.log, 8500, '.ctx-ring')?.[0]?.data ?? {};
+  const ring = probesAt(r.log, 8500, '[data-testid="inspector-context-bar"]') /* PD-MONITOR-014: the inspector's ring is now its stacked context meter */?.[0]?.data ?? {};
   expect(ring['data-threshold'] === '60' && Number(ring['aria-valuenow']) >= 0, `the ring: ${JSON.stringify(ring)} (REQ-MONITOR-065)`);
   const steered = entries.find((t) => t.name === 'steering_submitted');
   const alpha = kids.find((k) => k.canonical_name === 'alpha');

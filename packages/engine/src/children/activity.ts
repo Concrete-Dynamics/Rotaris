@@ -8,6 +8,8 @@
  * Keyed by the agent's canonical name — the name the tool-call record carries (`agent_name`) and the name a child's
  * turn dispatches under (`turn.ts`), which for a child is `children.canonical_name` and for the entry role the persona.
  */
+import type { ContextComposition } from '@rotaris/contracts';
+
 export interface SeedCall {
   readonly agent_name: string;
   readonly call_id: string;
@@ -24,6 +26,10 @@ interface AgentEntry {
   readonly active: Map<string, string>;
   count: number;
   contextUsed: number;
+  /** PD-MONITOR-014: whether a provider prompt reading was recorded, so zero reads apart from unknown. */
+  contextKnown: boolean;
+  /** PD-MONITOR-014: the latest step's estimated category split, or null before any step. */
+  contextComposition: ContextComposition | null;
   /** REQ-MONITOR-086/281: completed compressions of this agent's context. */
   compressions: number;
 }
@@ -33,7 +39,7 @@ export class AgentActivity {
 
   private entry(agent: string): AgentEntry {
     let e = this.agents.get(agent);
-    if (!e) { e = { stalledSeconds: null, called: [], calledSet: new Set(), active: new Map(), count: 0, contextUsed: 0, compressions: 0 }; this.agents.set(agent, e); }
+    if (!e) { e = { stalledSeconds: null, called: [], calledSet: new Set(), active: new Map(), count: 0, contextUsed: 0, contextKnown: false, contextComposition: null, compressions: 0 }; this.agents.set(agent, e); }
     return e;
   }
 
@@ -54,9 +60,20 @@ export class AgentActivity {
     this.agents.get(agent)?.active.delete(callId);
   }
   /** REQ-MONITOR-049: the most recent prompt-token reading replaces the previous one; it is never summed. */
-  usage(agent: string, promptTokens: number): void {
+  usage(agent: string, promptTokens: number, composition?: ContextComposition | null): void {
     if (!Number.isFinite(promptTokens) || promptTokens < 0) return;
-    this.entry(agent).contextUsed = Math.round(promptTokens);
+    const e = this.entry(agent);
+    e.contextUsed = Math.round(promptTokens);
+    e.contextKnown = true;
+    if (composition !== undefined && composition !== null) e.contextComposition = composition;
+  }
+  /** PD-MONITOR-014: whether the agent has a recorded provider prompt reading. */
+  contextKnown(agent: string): boolean {
+    return this.agents.get(agent)?.contextKnown ?? false;
+  }
+  /** PD-MONITOR-014: the latest step's estimated category split, or null when no step measured one. */
+  contextComposition(agent: string): ContextComposition | null {
+    return this.agents.get(agent)?.contextComposition ?? null;
   }
   /** REQ-MONITOR-211: a settled agent has no active call; its called history stays. */
   clearActive(agent: string): void {

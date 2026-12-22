@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and ninety-five.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and ninety-six.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -145,6 +145,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-MONITOR-011](directives/pd-monitor-011.md) | the inspector names the changes its agent made, and draws them as a diff |
 | [PD-MONITOR-012](directives/pd-monitor-012.md) | the Overview shows spending over time, and the cloud balance stands in it |
 | [PD-MONITOR-013](directives/pd-monitor-013.md) | the delegation tree stands in groups, the agents at work first |
+| [PD-MONITOR-014](directives/pd-monitor-014.md) | the inspector draws the context window, usage, cache and provider telemetry compactly |
 
 ### NOTIFY
 

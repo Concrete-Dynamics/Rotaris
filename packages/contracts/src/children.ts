@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ContextCompositionSchema } from './usage.js'; // PD-MONITOR-014
 
 /**
  * The delegated-child machine, in ONE place (REQ-MONITOR-014, REQ-MONITOR-300, REQ-MONITOR-046,
@@ -195,6 +196,10 @@ export const AgentRecordSchema = z.object({
    */
   contextUsed: z.number().int().nonnegative(),
   contextLimit: z.number().int().nonnegative(),
+  /** PD-MONITOR-014: whether a provider prompt reading has been recorded; absent legacy records read as `contextUsed > 0`. */
+  contextKnown: z.boolean().optional(),
+  /** PD-MONITOR-014: the last model request's estimated category split, or null/absent when none was measured. */
+  contextComposition: ContextCompositionSchema.nullable().optional(),
   /**
    * REQ-MONITOR-086/281 (Part AH): completed compressions of this agent's context. The durable record is the
    * session's `context_compressed` timeline entries, which a resume counts once to seed this figure, so a

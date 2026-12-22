@@ -1230,7 +1230,7 @@ async function main(): Promise<void> {
     ];
   };
   const providerRows = (): ProviderRow[] => providers.list().map((r) => ({
-    id: r.id, displayName: r.displayName, method: r.method, methodLabel: r.methodLabel, authenticated: r.authenticated, status: r.status, displayMask: r.maskedKey, local: r.local,
+    id: r.id, displayName: r.displayName, method: r.method, methodLabel: r.methodLabel, authenticated: r.authenticated, status: r.status, displayMask: r.maskedKey, plan: r.plan, local: r.local,
     baseUrl: r.baseUrl, modelCount: r.modelCount, userDefined: r.userDefined, available: r.available, lastError: r.lastError, health: healthCache.get(r.id) ?? null,
   }));
   const presentProvider = async (mode: ProviderDialogPayload['mode'], providerId: string | null): Promise<void> => {

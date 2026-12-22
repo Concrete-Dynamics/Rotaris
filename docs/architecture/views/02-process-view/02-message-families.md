@@ -163,13 +163,12 @@ main sends `sessionId` on every start, minting the base tree's too, and marks it
 `session.subscribe` as the focused session's (REQ-NOTIFY-032); the message's shape is unchanged. `SessionListItem` gains `worktree`
 and `checkpointCount` (REQ-GIT-018); `SessionRecord` gains `worktreeBranch` for the status strip (REQ-GIT-122), and
 since 2026-10-02 `sandboxBackend` beside `sandboxed` (REQ-SANDBOX-121: the backend the latest run was confined by, '' when
-it was not; the strip's sandbox indicator reads both). A run of the session refused at the confinement gate republishes the
-record with both cleared until a run of it starts (REQ-NOTIFY-061, `Sessions.refusedAtStart`); the row is not written. Also since 2026-10-02
+it was not; the strip's sandbox indicator reads both). A run refused at the confinement gate republishes the record with both
+cleared until one starts (REQ-NOTIFY-061, `Sessions.refusedAtStart`); the row is not written. Also since 2026-10-02
 `modelOverrides` (REQ-CHAT-006, REQ-SESSION-026): each configured model key a session-wide override replaces, with the key
 it runs on, derived at every snapshot from the run's catalogue and the session's memory — for a session no run of this
 process has started, from its workspace's catalogue read once where its timeline holds an override, through the
-side-effect-free `SessionsDeps.restingCatalogue` port (the run host's `restingCatalogueOf`: the load, the live overlay and
-the snapshot fold, never the per-run `configure` with its MCP configuration load and run maps), against a memory of its own
+side-effect-free `SessionsDeps.restingCatalogue` port (the run host's `restingCatalogueOf`: the load, live overlay and snapshot fold; never the per-run `configure` with its MCP load and run maps), against a memory of its own
 (`Sessions.modelOverridesOf`) — so the composer's model chip names what the next run starts with, as the inspector does at
 rest; while a run is live the run-level agent's Model names **`entryModelKey`** instead (since 2026-10-03, REQ-MONITOR-052/066):
 the key the live root's ladder cell runs on (`Run.entryModelKey`, the key the cell carries, `AgentResilienceCell.key`), null with
@@ -185,3 +184,4 @@ same `restingCatalogue` read, now taken where the timeline holds a `model_exhaus
 the Run panel's Model, the inspector's Model field and the composer's next-run chip annotate each key with the
 reason and leave it choosable (`annotatedModelOptions`, `packages/ui/src/model-options.ts`), as the selector's current value
 too (`rechoosable`, `choiceFires`).
+PD-MONITOR-014 (2026-12-22): `SessionRecord` adds `usage` and `entryContext` `known`/`composition`; `AgentRecord` adds `contextKnown`/`contextComposition`. No kind or channel changed.

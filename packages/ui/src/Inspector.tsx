@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { RUN_AGENT_ID, type AgentRecord, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
+import { RUN_AGENT_ID, type AgentRecord, type ProviderRow, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
 import { agentArtifacts, agentDotState, agentTitle, cancelCascade, cancelOffered, cancelUnavailableReason, cascadeNote, chipStates, compressionLine, countNoun, followedAgent, inspectorEnablement, instanceOptions, instancesOf, mcpChipStates, mcpFateText, metaLine, resolvedTools } from './agents.js';
 import { TimeoutLine } from './TimeoutLine.js';
 import { elapsedLabel, elapsedShown } from './AgentTree.js';
 import { AgentArtifactLinks } from './ArtifactLinks.js';
 import { ContextRing } from './ContextRing.js';
+import { InspectorContext } from './InspectorContext.js';
 import { DiffBlock } from './DiffBlock.js';
 import { NO_CHANGES_AGAINST, agentChanges } from './agent-changes.js';
 import { markMotionStart } from './motion.js';
@@ -63,6 +64,9 @@ export interface InspectorProps {
   readonly onClose?: (() => void) | undefined;
   /** REQ-MONITOR-052 / REQ-LIBRARY-102 (live-run finding K1): follow an artifact link — the caller opens the artifact. */
   readonly onOpenArtifact?: ((id: string) => void) | undefined;
+  /** PD-MONITOR-014: the real provider list and the configured model-to-provider mapping for the provider block. */
+  readonly providers?: readonly ProviderRow[] | undefined;
+  readonly modelProviders?: Readonly<Record<string, string>> | undefined;
 }
 
 export const FOLLOWING_TAG = 'Following — tracking whichever agent wrote last';
@@ -75,7 +79,7 @@ export const NO_ARTIFACTS = 'This agent has produced and received no artifacts y
 export const NO_CHANGES = 'This agent has changed no file yet.';
 
 export function Inspector(props: InspectorProps) {
-  const { session, rows, personas, runLevel, selectedAgentId, onSelect, models, modelReasoning = {}, withheldModels = [], compressionThresholdPercent, runActive, resting, nowIso, onSteer, onCancel, onPopOut, onSetModel, onSetReasoning, drawer = false, onClose, onOpenArtifact } = props;
+  const { session, rows, personas, runLevel, selectedAgentId, onSelect, models, modelReasoning = {}, withheldModels = [], compressionThresholdPercent, runActive, resting, nowIso, onSteer, onCancel, onPopOut, onSetModel, onSetReasoning, drawer = false, onClose, onOpenArtifact, providers = [], modelProviders = {} } = props;
   const agents = useMemo(() => session?.agents ?? [], [session]);
   const selected = useMemo(() => (selectedAgentId === RUN_AGENT_ID ? runLevel : agents.find((a) => a.id === selectedAgentId) ?? null), [selectedAgentId, agents, runLevel]);
   // PD-ORCH-005 clause 4 with OQ-97: the run-level agent owns the rows its roots wrote, under whichever name each carries.
@@ -167,17 +171,7 @@ export function Inspector(props: InspectorProps) {
           <div className="inspector__scope text-secondary" data-testid="inspector-scope">
             {isRunLevel ? 'Scope: the run itself — the entry role at depth 0.' : `Scope: depth ${shown.depth}${shown.background ? ', background' : ''}${shown.category ? `, ${shown.category}` : ''} — reports to ${agents.find((a) => a.id === shown.parentId)?.name ?? 'the run'}.`}
           </div>
-          <section className="inspector__section" aria-label="Context window">
-          <span className="card-kicker">Context</span>
-          <div className="inspector__ring">
-            <ContextRing used={shown.contextUsed} limit={shown.contextLimit} thresholdPercent={compressionThresholdPercent} size={44} label={`${shown.name}'s context window`} />
-            <div className="inspector__ring-caption text-secondary">
-              <div>This agent's own context window: {shown.contextUsed.toLocaleString()} of {shown.contextLimit.toLocaleString()} tokens.</div>
-              <div>Compression at {compressionThresholdPercent}% of the limit. Not a session-wide figure.</div>
-              <div data-testid="inspector-compressions">{compressionLine(shown)}.</div>
-            </div>
-          </div>
-          </section>
+          <InspectorContext agent={shown} session={session} providers={providers} modelProviders={modelProviders} compressionThresholdPercent={compressionThresholdPercent} />
           <section className="inspector__section" aria-label="Model and reasoning">
           <span className="card-kicker">Model and reasoning</span>
           <div className="inspector__controls">

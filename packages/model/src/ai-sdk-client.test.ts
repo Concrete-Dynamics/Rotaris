@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { millis, type MonotonicClock, type Timers } from '@rotaris/kernel';
-import { AiSdkModelClient, outputDowngrade, redactHeaders, type FetchLike } from './ai-sdk-client.js';
+import { AiSdkModelClient, outputDowngrade, redactHeaders, reportedCacheRead, type FetchLike } from './ai-sdk-client.js';
 import { DefaultAgentBackend } from './default-backend.js';
 import type { DispatchRetry, ModelRequest, StreamPart } from './ports.js';
 
@@ -99,6 +99,43 @@ describe('model — the AI SDK adapter (ADR-0027) through one decorated fetch', 
     // A strict OpenAI-shaped API rejects an unrecognised body key with a 400, so the ask is never sent to one.
     expect(JSON.parse(seen[0]!)).not.toHaveProperty('usage');
     expect(parts.find((p) => p.kind === 'usage')).toEqual({ kind: 'usage', usage: { input: 3, output: 1 } });
+  });
+  it('PD-MONITOR-014: cached input tokens the provider reports ride out beside the gross input count', async () => {
+    const cachedChunk = JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 7, completion_tokens: 2, total_tokens: 9, prompt_tokens_details: { cached_tokens: 4 } } });
+    const fake: FetchLike = async () => sse([chatChunk('done', null), cachedChunk, '[DONE]']);
+    const client = new AiSdkModelClient({ timers: realTimers, monotonic: realMonotonic, baseUrl: 'https://acme.example/v1', fetch: fake });
+    const { parts, error } = await collect(client.stream(request('chat')));
+    expect(error).toBeNull();
+    expect(parts.find((p) => p.kind === 'usage')).toEqual({ kind: 'usage', usage: { input: 7, output: 2, cacheRead: 4 } });
+  });
+  it('PD-MONITOR-014: a reported zero stays zero, and usage with no cached-input detail carries no cacheRead at all', async () => {
+    const zeroChunk = JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', created: 0, model: 'm', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 7, completion_tokens: 2, total_tokens: 9, prompt_tokens_details: { cached_tokens: 0 } } });
+    const client = new AiSdkModelClient({ timers: realTimers, monotonic: realMonotonic, baseUrl: 'https://acme.example/v1', fetch: async () => sse([chatChunk('done', null), zeroChunk, '[DONE]']) });
+    const zero = await collect(client.stream(request('chat')));
+    expect(zero.parts.find((p) => p.kind === 'usage')).toEqual({ kind: 'usage', usage: { input: 7, output: 2, cacheRead: 0 } });
+    const bare = new AiSdkModelClient({ timers: realTimers, monotonic: realMonotonic, baseUrl: 'https://acme.example/v1', fetch: async () => sse([chatChunk('done', null), chatChunk(null, 'stop', { prompt_tokens: 7, completion_tokens: 2 }), '[DONE]']) });
+    const none = await collect(bare.stream(request('chat')));
+    expect(none.parts.find((p) => p.kind === 'usage')).toEqual({ kind: 'usage', usage: { input: 7, output: 2 } });
+  });
+  it('PD-MONITOR-014: the Responses protocol carries reported cached input, and none when its usage has no detail', async () => {
+    const done = (usage: object) => JSON.stringify({ type: 'response.completed', response: { id: 'r1', created_at: 0, model: 'acme-1', output: [], usage } });
+    const run = async (usage: object) => {
+      const client = new AiSdkModelClient({ timers: realTimers, monotonic: realMonotonic, baseUrl: 'https://acme.example/v1', fetch: async () => sse([done(usage)]) });
+      const { parts, error } = await collect(client.stream(request('responses')));
+      expect(error).toBeNull();
+      return parts.find((p) => p.kind === 'usage');
+    };
+    expect(await run({ input_tokens: 9, output_tokens: 2, input_tokens_details: { cached_tokens: 5 } })).toEqual({ kind: 'usage', usage: { input: 9, output: 2, cacheRead: 5 } });
+    expect(await run({ input_tokens: 9, output_tokens: 2, input_tokens_details: { cached_tokens: 0 } })).toEqual({ kind: 'usage', usage: { input: 9, output: 2, cacheRead: 0 } });
+    expect(await run({ input_tokens: 9, output_tokens: 2 })).toEqual({ kind: 'usage', usage: { input: 9, output: 2 } });
+  });
+  it('PD-MONITOR-014: presence is read from the raw usage of either protocol, never from the SDK default', () => {
+    expect(reportedCacheRead({ prompt_tokens: 7 }, 0)).toBeUndefined();
+    expect(reportedCacheRead(undefined, 0)).toBeUndefined();
+    expect(reportedCacheRead({ prompt_tokens_details: { cached_tokens: 0 } }, 0)).toBe(0);
+    expect(reportedCacheRead({ input_tokens: 9, input_tokens_details: { cached_tokens: 5 } }, 5)).toBe(5);
+    expect(reportedCacheRead({ input_tokens_details: { cached_tokens: 5 } }, undefined)).toBe(5);
+    expect(reportedCacheRead({ prompt_tokens_details: { cached_tokens: -1 } }, 0)).toBeUndefined();
   });
   it('REQ-ORCH-010: the strict rung leaves as a schema, and a rung the SDK drops is read back as a rejection', async () => {
     const seen: string[] = [];

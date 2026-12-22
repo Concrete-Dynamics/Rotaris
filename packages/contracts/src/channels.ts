@@ -4,6 +4,7 @@ import { IntentStatusSchema } from './intent.js';
 import { PlanGateSchema, ResumableSchema } from './control.js';
 import { ApprovalPayloadSchema, QuestionPromptSchema } from './tools.js';
 import { AgentRecordSchema } from './children.js';
+import { ContextCompositionSchema, SessionUsageSchema } from './usage.js'; // PD-MONITOR-014
 import { CONTRACT_SCHEMA_VERSION } from './version.js';
 import { ConfigSnapshotSchema } from './config.js';
 import { AcknowledgementActionSchema, AcknowledgementKindSchema, NoticeAnnouncementSchema, NoticeEntrySchema, NoticeSchema } from './notices.js';
@@ -431,7 +432,13 @@ export const SessionRecordSchema = z.object({
    * the first live run against a real provider. `limit` is the model's own advertised maximum where the
    * configuration states one, else REQ-MONITOR-080's default capacity.
    */
-  entryContext: z.object({ used: z.number().int().nonnegative(), limit: z.number().int().nonnegative() }),
+  entryContext: z.object({
+    used: z.number().int().nonnegative(), limit: z.number().int().nonnegative(),
+    /** PD-MONITOR-014: `known` distinguishes no reading from a recorded zero; `composition` is the estimated split. */
+    known: z.boolean().optional(), composition: ContextCompositionSchema.nullable().optional(),
+  }),
+  /** PD-MONITOR-014: latest-run and session-total cache figures, and the latest run's token totals. */
+  usage: SessionUsageSchema.optional(),
   /** REQ-MONITOR-060/061 (live-run finding K1): the run-level agent's resolved tools, history and active calls. */
   entryTools: EntryToolsSchema,
   /** REQ-MONITOR-044/052/068/069 (live-run finding K1): the session's artifacts, for the agent surfaces' links. */

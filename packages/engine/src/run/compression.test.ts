@@ -403,6 +403,21 @@ describe('engine/run/compression — in a run (REQ-ORCH-093, REQ-MONITOR-076/086
     expect(snapshots.at(-1)!.entryContext.used).toBe(10);
   });
 
+  it('PD-MONITOR-014: after the run ends the run-level agent keeps its last reading as known, never a dash or an invented zero', async () => {
+    const { sessions, pub } = sessionsWith((persona, turn) => {
+      if (persona === 'compressor') throw new Error('the compressing model must not be called');
+      return turn === 1 ? toolCalls([{ callId: 'c1', name: 'glob', args: {} }], 'looking', { input: 900, output: 10 }) : answer('done');
+    }, { triggerTokens: 600, preserveRecentTurns: 4 });
+    const sid = (sessions.start(dal, 'C:/ws', 'do the thing') as { value: SessionId }).value;
+    for (let i = 0; i < 60 && dal.getSession(sid)!.execution_status === 'running'; i++) await tick();
+    for (let i = 0; i < 5; i++) await tick(); // the run's settle hands its last reading to the session entry
+    expect(sessions.reconcile(sid)).toBe(true);
+    const last = (pub.snapshots as { entryContext: { used: number; known?: boolean; composition?: unknown } }[]).at(-1)!;
+    expect(last.entryContext.known).toBe(true);
+    expect(last.entryContext.used).toBe(10);
+    expect(last.entryContext.composition).not.toBeNull();
+  });
+
   it('compression that cannot help is latched off after ONE wasted pass, not repeated every step', async () => {
     /**
      * The first live run's shape: the provider counts ~9,300 prompt tokens against a 600 trigger while the

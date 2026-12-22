@@ -100,6 +100,12 @@ export interface Usage {
   readonly input: number;
   readonly output: number;
   /**
+   * PD-MONITOR-014: input tokens the provider reported as served from its prompt cache, a subset of `input`
+   * (which stays the gross prompt count). Present only when the provider's usage carried cached-input detail;
+   * absent means unreported, which is not the same as a reported zero.
+   */
+  readonly cacheRead?: number;
+  /**
    * PD-MONITOR-001: the cost of THIS request as the provider itself reported it, a decimal string,
    * present only when the provider answered with one. It is never computed here: the product asks
    * the endpoints whose protocol defines the field, carries what comes back, and adds figures to

@@ -121,7 +121,9 @@ export function runLevelAgent(session: SessionRecord | null, entry: { readonly p
     // the children alone, so a root's compressions were counted nowhere
     // (docs/archive/defects/the-inspector-and-a-persona-window-show-per-agent-metrics-without-the-compression-count.md).
     compressions: session.compressions,
-    reasoning: (busy ? session.entrySettings?.reasoning : null) ?? entry.reasoning, contextUsed: session.entryContext.used, contextLimit: session.entryContext.limit > 0 ? session.entryContext.limit : DEFAULT_CONTEXT_CAPACITY, grantedTools: runLevelGrant(session.entryTools.resolved, entry.tools, busy),
+    reasoning: (busy ? session.entrySettings?.reasoning : null) ?? entry.reasoning, contextUsed: session.entryContext.used, contextLimit: session.entryContext.limit > 0 ? session.entryContext.limit : DEFAULT_CONTEXT_CAPACITY,
+    contextKnown: session.entryContext.known ?? session.entryContext.used > 0, contextComposition: session.entryContext.composition ?? null,
+    grantedTools: runLevelGrant(session.entryTools.resolved, entry.tools, busy),
     // The run-level agent's set is already `runLevelGrant`'s choice; no row records its grant (REQ-MCP-065 is per child).
     grantRecorded: false, calledTools: [...session.entryTools.called], activeTools: busy ? [...session.entryTools.active] : [], delegationSessionId: null, inheritedContext: '', live: busy,
     // Part S's evidence (REQ-MCP-065/114) is per child; the run-level agent carries none in this build.

@@ -37,6 +37,8 @@ export const ProviderRowSchema = z.object({
   status: z.enum(CREDENTIAL_STATUS_NAMES),
   /** REQ-PROVIDER-107: the display mask of a stored value, or null when none is stored. */
   displayMask: z.string().nullable(),
+  /** PD-MONITOR-014: the plan the provider reports for its sign-in, when it reports one (Claude Code's subscription plan). */
+  plan: z.string().nullable().optional(),
   baseUrl: z.string().nullable(),
   modelCount: z.number().int().nonnegative(),
   userDefined: z.boolean(),

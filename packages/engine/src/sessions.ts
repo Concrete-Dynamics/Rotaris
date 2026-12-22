@@ -11,6 +11,8 @@ import { claimLockReaping, SessionWriter, toTranscriptRow, type CheckpointRecord
 import type { CheckpointPort, CheckpointPortContext } from './checkpoint-port.js';
 import { EventBus } from './run/event-bus.js';
 import { parseTokenSamples, Run, settleClosedIterations, type AgentTerminals, type ModelLookup, type PermissionPosture, type RunConfig, type RunDeps, type RunResult } from './run/run.js';
+import { sessionUsageOf } from './run/aggregates.js';
+import type { ContextPart } from './run/prompt-layers.js';
 import { answerOpenCalls, iterationAgents, recordCrash } from './run/crash.js';
 import { resumeNoticeOf } from './run/resume.js';
 import { offersHeldIn, openOfferIds, openOffersText } from './run/offers.js';
@@ -402,6 +404,8 @@ export interface RunSetup {
    * workspace context as not built and said the list held only the middle two.)
    */
   readonly contextUnits?: (() => readonly string[]) | undefined;
+  /** PD-MONITOR-014: the same units labeled for the inspector's estimated context breakdown. */
+  readonly contextUnitParts?: (() => readonly ContextPart[]) | undefined;
   /** PD-ORCH-021: the money slider as this run reads it; absent, the run runs as configured. */
   readonly spend?: RunSpend | undefined;
 }
@@ -483,7 +487,8 @@ interface Live {
   running: Promise<RunResult> | null;
   tools: ToolPort | null;
   log: SessionLog | null;
-  commitTarget?: { owner?: ProjectionOwner; run?: Run } | undefined;
+  /** PD-MONITOR-014: `restingEntryContext` is the run-level agent's last reading, kept from the run that ended until the next one starts. */
+  commitTarget?: { owner?: ProjectionOwner; run?: Run; restingEntryContext?: Run['entryContext'] } | undefined;
   /** Part Q: the session-wide memory (REQ-ORCH-091 a/d) — fresh for a new session, rehydrated from the timeline for a loaded one. */
   memory: ResilienceMemory | null;
   /**
@@ -1010,7 +1015,9 @@ export function toSessionRecord(r: SessionRow, queued: readonly { id: string; co
     // REQ-MONITOR-085: derived from the live run at every snapshot; a record read from the store alone carries none.
     compression: null,
     // REQ-MONITOR-089: likewise the entry role's own reading; a stored record carries no live tracker.
-    entryContext: { used: 0, limit: DEFAULT_CONTEXT_CAPACITY },
+    entryContext: { used: 0, limit: DEFAULT_CONTEXT_CAPACITY, known: false, composition: null },
+    // PD-MONITOR-014: persisted latest-run and session cache figures; a live run's lead them in readSession.
+    usage: sessionUsageOf(r.usage_metrics),
     // Live-run finding K1: likewise the entry role's tools and the session's artifact links (`entryToolsOf`, `artifactLinksOf`).
     entryTools: { resolved: [], called: [], active: [] },
     artifacts: [],
@@ -1330,6 +1337,7 @@ export function toAgentRecord(c: ChildRow, clocks: Clocks, facts: AgentFacts = {
     reasoning: facts.reasoningFor?.(c.persona) ?? 'medium',
     contextUsed: activity?.contextUsed(c.canonical_name) ?? 0,
     contextLimit: moved?.limit ?? facts.contextLimitFor?.(modelKey) ?? DEFAULT_CONTEXT_CAPACITY,
+    ...(activity ? { contextKnown: activity.contextKnown(c.canonical_name), contextComposition: activity.contextComposition(c.canonical_name) } : {}),
     // REQ-MONITOR-281 (Part AH): the per-agent compression count, live from the tracker and seeded from the timeline on open.
     compressions: activity?.compressions(c.canonical_name) ?? 0,
     grantedTools: parseList(c.granted_tools),
@@ -1578,7 +1586,7 @@ export class Sessions {
     const appender = this.deps.sessionLogAppender?.(dal, sessionId);
     const log = appender ? new SessionLog({ wall: this.deps.clocks.wall, level: this.deps.runtime?.sessionLogLevel ?? 'WARNING', append: appender }) : null;
     const warn = (m: string) => { log?.warn(m); this.deps.warn(m); };
-    const entry: { owner?: ProjectionOwner; run?: Run } = {};
+    const entry: { owner?: ProjectionOwner; run?: Run; restingEntryContext?: Run['entryContext'] } = {};
     const opened = SessionWriter.open({
       dal, sessionId, wall: this.deps.clocks.wall, retentionCap: this.deps.retentionCap, warn,
       // Found on Part Q's first execution: this hand-off reached the projection owner only, so a continuation run on a LOADED
@@ -1596,7 +1604,7 @@ export class Sessions {
     const writer = opened.value;
     const owner = new ProjectionOwner({
       sessionId, seq: this.seq, timers: this.deps.clocks.timers, publisher: this.deps.publisher,
-      readSession: () => { const current = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, current, writer); return { ...toSessionRecord(current, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, current), resumable, recoveryEntryOf(dal, current)), ...projectSessionTodos(current, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: current.execution_status, updatedAt: current.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(current, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(current, children, entry.run), compressions: runCompressionsOf(current, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
+      readSession: () => { const current = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, current, writer); return { ...toSessionRecord(current, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, current), resumable, recoveryEntryOf(dal, current)), ...(entry.run ? { tokenUsage: entry.run.tokenUsage } : {}), ...projectSessionTodos(current, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: current.execution_status, updatedAt: current.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(current, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? entry.restingEntryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY, known: false, composition: null }, usage: entry.run?.usage ?? sessionUsageOf(current.usage_metrics), entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(current, children, entry.run), compressions: runCompressionsOf(current, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
       readResident: () => dal.residentRows(sessionId).map((r) => ({ ...toTranscriptRow(r), ...(r.attachments === '[]' ? {} : { attachments: projectAttachments(this.deps.sessionFilesDir(dal, sessionId), r.attachments) }) })),
     });
     entry.owner = owner;
@@ -1634,7 +1642,7 @@ export class Sessions {
     for (const w of setup.value.warnings ?? []) warn(w);
     // session.start and row 0 commit before the run exists; their wire lines are held and replayed into the
     // run's forward queue so a consumer attached ahead of the start sees them too (REQ-EVENTS-069, REQ-SESSION-147).
-    const entry: { owner?: ProjectionOwner; run?: Run; held: Committed[] } = { held: [] };
+    const entry: { owner?: ProjectionOwner; run?: Run; restingEntryContext?: Run['entryContext']; held: Committed[] } = { held: [] };
     const created = SessionWriter.create(
       {
         dal, sessionId, wall: this.deps.clocks.wall, retentionCap: setup.value.retentionCap ?? this.deps.retentionCap, warn,
@@ -1659,7 +1667,7 @@ export class Sessions {
     if (!storedAttachments.ok) return err({ code: 'attachment-invalid', reason: storedAttachments.reason });
     const owner = new ProjectionOwner({
       sessionId, seq: this.seq, timers: this.deps.clocks.timers, publisher: this.deps.publisher,
-      readSession: () => { const row = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, row, writer); return { ...toSessionRecord(row, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, row), resumable, recoveryEntryOf(dal, row)), ...projectSessionTodos(row, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: row.execution_status, updatedAt: row.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(row, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(row, children, entry.run), compressions: runCompressionsOf(row, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
+      readSession: () => { const row = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, row, writer); return { ...toSessionRecord(row, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, row), resumable, recoveryEntryOf(dal, row)), ...(entry.run ? { tokenUsage: entry.run.tokenUsage } : {}), ...projectSessionTodos(row, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: row.execution_status, updatedAt: row.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(row, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? entry.restingEntryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY, known: false, composition: null }, usage: entry.run?.usage ?? sessionUsageOf(row.usage_metrics), entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(row, children, entry.run), compressions: runCompressionsOf(row, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
       readResident: () => dal.residentRows(sessionId).map((r) => ({ ...toTranscriptRow(r), ...(r.attachments === '[]' ? {} : { attachments: projectAttachments(this.deps.sessionFilesDir(dal, sessionId), r.attachments) }) })),
     });
     entry.owner = owner;
@@ -1721,6 +1729,7 @@ export class Sessions {
       // REQ-WORKSPACE-060 (ADR-0063): the session's always-active context units, as a getter the run calls at
       // every agent construction (REQ-CONFIG-166 reads the policy at creation, never mid-agent).
       ...(setup.value.contextUnits ? { contextUnits: setup.value.contextUnits } : {}),
+      ...(setup.value.contextUnitParts ? { contextUnitParts: setup.value.contextUnitParts } : {}),
       ...this.spendFor(setup.value, dal, sessionId),
       ...this.goalFor(dal, sessionId, { warn, countUsage, helperModel }),
       resilience: { memory: live.memory!, catalogue: setup.value.resilience?.catalogue ?? [], fallbackModel: setup.value.resilience?.fallbackModel ?? null },
@@ -1760,7 +1769,7 @@ export class Sessions {
     // PD-MCP-006 clause 8: an ACP client's chosen entry model, switched as the desktop's own switch does, before the first turn.
     if (opts.entryModel !== undefined && !run.setEntryModel(opts.entryModel)) warn(`The entry model ${opts.entryModel} chosen for this run is not one this workspace configures; the run starts on the configured model.`);
     // REQ-CONFIG-094: counted with every other session in this process (`modelSlotsFor`); its end settles what it held.
-    live.running = run.start().finally(() => { this.settleModelSlots(sessionId, dal, runRef); delete entry.run; log?.info(`run ended ${run.outcome?.status ?? 'unknown'}`); log?.close(); });
+    live.running = run.start().finally(() => { this.settleModelSlots(sessionId, dal, runRef); entry.restingEntryContext = run.entryContext; delete entry.run; log?.info(`run ended ${run.outcome?.status ?? 'unknown'}`); log?.close(); });
     return ok(sessionId);
   }
 
@@ -2115,6 +2124,7 @@ export class Sessions {
       // REQ-WORKSPACE-073 (ADR-0063): a continuation is where an invoked skill first reaches a model — the
       // command is typed between prompts, so the units MUST be re-read here and not carried from the launch.
       ...(setupIn.contextUnits ? { contextUnits: setupIn.contextUnits } : {}),
+      ...(setupIn.contextUnitParts ? { contextUnitParts: setupIn.contextUnitParts } : {}),
       ...this.spendFor(setupIn, s.dal, sessionId),
       ...this.goalFor(s.dal, sessionId, { warn, countUsage, helperModel }),
       resilience: { memory: s.memory, catalogue: setupIn.resilience?.catalogue ?? [], fallbackModel: setupIn.resilience?.fallbackModel ?? null },
@@ -2162,7 +2172,7 @@ export class Sessions {
     // PD-MCP-006 clause 8: the entry model the ACP prompt that launched this continuation chose, before its first turn.
     if (choices?.entryModel !== undefined && !run.setEntryModel(choices.entryModel)) warn(`The entry model ${choices.entryModel} chosen for this run is not one this workspace configures; the run continues on the configured model.`);
     // REQ-CONFIG-094: counted with every other session in this process (`modelSlotsFor`); its end settles what it held.
-    s.running = run.start().finally(() => { this.settleModelSlots(sessionId, s.dal, runRef); if (s.commitTarget) delete s.commitTarget.run; s.log?.info(`continued run ended ${run.outcome?.status ?? 'unknown'}`); s.log?.close(); });
+    s.running = run.start().finally(() => { this.settleModelSlots(sessionId, s.dal, runRef); if (s.commitTarget) { s.commitTarget.restingEntryContext = run.entryContext; delete s.commitTarget.run; } s.log?.info(`continued run ended ${run.outcome?.status ?? 'unknown'}`); s.log?.close(); });
   }
 
   // Part AO

@@ -205,7 +205,8 @@ const INSPECTOR_CHIPS = '[data-testid="inspector-chips"] .chip';
 const INSPECTOR_ARTIFACTS = '[data-testid="inspector-artifacts"]';
 const INSPECTOR_PRODUCED = '[data-testid="inspector-artifacts-produced"]';
 // Acceptance A36: the ring caption, which denied the run-level agent's prompt reading one line under the figure.
-const INSPECTOR_RING_CAPTION = '.inspector__ring-caption';
+// PD-MONITOR-014: the context caption moved from the ring into the inspector's compact context block (its View context disclosure opens expanded).
+const INSPECTOR_RING_CAPTION = '.inspector-context__caption';
 const INSPECTOR_META = '[data-testid="inspector-meta"]';
 const PROBES = [PROBE_ROWS, '[data-testid="library-artifacts"]', '[data-testid="library-artifacts-empty"]', '[data-testid="library-artifacts-inspect"]', '[data-testid="artifact-inspector"]', '[data-testid="artifact-inspector-meta"]', '[data-testid="artifact-inspector-status"]', '[data-testid="artifact-preview"]', '[data-testid="artifact-save"]'];
 const results = {};

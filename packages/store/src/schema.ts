@@ -1260,6 +1260,17 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    to: 41,
+    /*
+     * PD-MONITOR-014 clause 3: the session's cached-input totals and the latest run's token and cache totals, as one JSON
+     * document copied on every save beside the other aggregates (REQ-SESSION-168). `{}` on a store written before this
+     * version reads as no cache reported and no run; no separate column per cache counter is needed for any query.
+     */
+    sql: `
+      ALTER TABLE sessions ADD COLUMN usage_metrics TEXT NOT NULL DEFAULT '{}';
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.to;

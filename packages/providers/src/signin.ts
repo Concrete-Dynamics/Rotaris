@@ -112,6 +112,8 @@ export interface ProviderRow {
   readonly status: CredentialStatus;
   /** REQ-PROVIDER-107/140: the display mask, or null when no key is stored. */
   readonly maskedKey: string | null;
+  /** PD-MONITOR-014: the plan the provider reports for its sign-in, or null when it reports none. */
+  readonly plan: string | null;
   readonly baseUrl: string | null;
   readonly modelCount: number;
   readonly userDefined: boolean;
@@ -625,6 +627,7 @@ export class ProviderService {
         local: this.localSdk(id),
         authenticated: status === 'authenticated', status,
         maskedKey: cred && method === 'api-key' && !this.localSdk(id) && cred.access_token.length > 0 ? displayMask(cred.access_token) : null,
+        plan: cred?.extra['plan'] ?? null,
         baseUrl: id === 'concrete-cloud' ? this.cloudApiBase(cred) : cred?.extra['api_base'] ?? rec?.base_url ?? (entry.ok ? entry.value.baseUrl : null),
         modelCount: rec?.models.length ?? 0, userDefined: isInstanceId(id), available: entry.ok ? entry.value.available && (entry.value.connectionMode !== 'local-sdk' || this.localInstalled()) : true,
         lastError: this.lastError(id),

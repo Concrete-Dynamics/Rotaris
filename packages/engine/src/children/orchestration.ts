@@ -21,7 +21,7 @@ import { correctiveInstruction, hadCorrectiveMessage, recordCorrectiveMessage, S
 import { fileWriters, scopeWithoutWriterReason, validateWriteScope, WriteClaims, writeScopeBlock, writesFiles, type ClaimHit, type ScopeDisclosure } from './write-scope.js';
 import { admitTodoItem, openServedItems, type CallerPlan, type OpenServedItem } from './todo-item.js';
 import type { HookPort } from '../hooks-port.js';
-import { withContextUnits, withPlaybook } from '../run/prompt-layers.js';
+import { unlabeledContextParts, withContextUnits, withPlaybook, type ContextPart } from '../run/prompt-layers.js';
 import { STOP_GRACE } from '../run/grace.js';
 import type { LoopSupervisor, SupervisorEscalation } from '../run/supervisor.js';
 import type { TurnResilience } from '../run/ladder.js';
@@ -129,6 +129,8 @@ export interface ChildrenDeps {
    * next child built without touching one already running.
    */
   readonly contextUnits?: (() => readonly string[]) | undefined;
+  /** PD-MONITOR-014: the same units labeled for the inspector's estimated context breakdown. */
+  readonly contextUnitParts?: (() => readonly ContextPart[]) | undefined;
   /** REQ-ORCH-015: on the answer route the answered category is accepted at once. */
   readonly route?: 'answer' | 'work' | undefined;
   readonly supervisorFor?: ((conversationId: string) => LoopSupervisor) | undefined;
@@ -1523,11 +1525,14 @@ export class IterationChildren implements DelegationOps {
         // before this asked it for no output.
         stallWatch.activity();
         recordGrant();
+        // PD-MONITOR-014: one read of the units per construction; the prompt's texts are derived from it.
+        const childContextParts = deps.contextUnitParts?.() ?? unlabeledContextParts(deps.contextUnits?.() ?? []);
+        const childContextUnits = childContextParts.map((part) => part.text);
         return runTurn({
         writer: deps.writer, owner: deps.owner, backend: deps.backend, tools, clocks: deps.clocks, persona: row.persona, agentName: row.canonical_name,
         // REQ-WORKSPACE-060 (ADR-0063): the session's context units follow the role's instructions and its playbook,
         // read at THIS construction so a skill force-loaded since the last child reaches this one.
-        systemPrompt: withContextUnits(withPlaybook(persona?.systemPrompt ?? '', deps.playbookFor?.(row.persona) ?? ''), deps.contextUnits?.() ?? []), model: persona?.modelRef ?? deps.model, thinking: persona?.thinking ?? deps.thinking, modelTimeoutMs: deps.modelTimeoutMs, modelRetries: deps.modelRetries,
+        systemPrompt: withContextUnits(withPlaybook(persona?.systemPrompt ?? '', deps.playbookFor?.(row.persona) ?? ''), childContextUnits), contextParts: childContextParts, model: persona?.modelRef ?? deps.model, thinking: persona?.thinking ?? deps.thinking, modelTimeoutMs: deps.modelTimeoutMs, modelRetries: deps.modelRetries,
         // PD-ORCH-017: productive children are bounded by timeout and supervision, never by model-step count.
         credentialFor: deps.credentialFor, maxStepsPerTurn: null, warn: deps.warn, dispatched,
         ...(deps.supervisorFor ? { supervisor: deps.supervisorFor(row.task_id) } : {}),

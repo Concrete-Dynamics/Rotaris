@@ -4807,6 +4807,8 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .tools-list__group { break-inside: avoid; padding-top: var(--rt-space-5); }
 .settings__body .settings__section .tools-list__group > .settings__heading:not([data-mcp-websearch-setup] *) { margin-top: 0; border-bottom: 0; }
 .tools-list__rows, .tools-list__unsaved { list-style: none; margin: 0; padding: 0; }
+/* A locked box keeps a name a person reads: which tool, which persona. The box alone wears the disabled face. */
+.tools-list__row .check__input:disabled ~ .check__label, .roster__grid .check__input:disabled ~ .check__label { color: var(--rt-text-secondary); }
 /* One line a tool: its name, then what it does. */
 .tools-list__row .check { display: flex; min-height: var(--rt-space-8); }
 .tools-list__row .check__label { flex: 1; display: grid; grid-template-columns: calc(var(--rt-label-column) + var(--rt-space-6)) minmax(0, 1fr); align-items: baseline; gap: var(--rt-space-3); font-size: var(--rt-text-xs); }

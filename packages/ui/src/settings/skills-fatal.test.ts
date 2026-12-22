@@ -14,7 +14,7 @@ const REPORT = '/g/agents.yaml at hooks.entries.0.timeout_seconds (global scope)
 const props = {
   state: { enabled: true, skills: [], skipped: [] }, workspace: '/w', home: '/h',
   onLoadMode: () => undefined, onInvocationMode: () => undefined, onEnabled: () => undefined,
-  onRescan: async () => ({ ok: true as const, count: 0 }), onLoadFile: async () => ({ ok: true as const, cancelled: true }),
+  onRescan: async () => ({ ok: true as const, count: 0, skipped: 0 }), onLoadFile: async () => ({ ok: true as const, cancelled: true }),
 };
 
 describe('the Skills category on a configuration that does not load (OQ-279, REQ-CONFIG-478)', () => {

@@ -126,7 +126,9 @@ Each of these was decided; the authority is in brackets, and none of them is saf
   holds the discovery, the enabled set and the merge (pure over an injected home, platform and read port);
   `config/src/sections/instructions.ts` holds the `instructions:` policy. The run host composes the block at
   agent construction beside the skill catalog (`run-host/skills.ts`), and the settings screen reads both the
-  inventory and the policy off the one configuration snapshot.
+  inventory and the policy off the one configuration snapshot. Which file the policy uses, switches off or replaces
+  by an override is `contracts/src/instruction-files.ts` (`instructionFileStates`, `PD-CONFIG-017` revision 2): the
+  enabled set filters by it, and the settings screen states it per file.
 - **Project initialization lives in `config`, and its coordinator in `main`** — ADR-0064. The marker's one
   writer is the workspace service; the one shipped task's work is the run host's.
 - **Credentials and provider sign-in are `main`'s alone** — ADR-0030. The run host is *leased* a resolved

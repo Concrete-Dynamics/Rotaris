@@ -22,3 +22,9 @@ control, and [`PD-CONFIG-017`](../product/directives/pd-config-017.md#pd-config-
 - `packages/config/src/defaults.ts`, `packages/config/src/local-model.ts` — a file can state `personas.intent-classifier.model`; nothing reads it.
 - `packages/ui/src/settings/ConfigSettings.tsx` — `PersonasSettings` draws the model and reasoning controls for every role.
 - `packages/ui/src/settings/InstructionsFlow.tsx` — the role-prompt editor is offered for every role.
+
+## The Instructions half — repaired 2026-12-23 (PD-CONFIG-017 revision 2)
+
+Settings › Instructions no longer offers `intent-classifier` a prompt editor: chosen there, the order strip says the
+persona is told only Rotaris's own fixed classification prompt, and the Role prompt section says the prompt is fixed and
+draws no field. The Personas half, the model and reasoning controls on the row, stands; the note stays open for it.

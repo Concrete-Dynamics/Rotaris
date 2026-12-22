@@ -21,3 +21,11 @@ REQ-SHELL-145's contrast floor, as `theme-proof` reads it.
 - `packages/ui/src/settings/InstructionsFlow.tsx` — draws the arrow, `instr-flow__chain-arrow`.
 - `packages/ui/src/shell.css` — gives it `--rt-text-tertiary`.
 - `apps/desktop/scripts/theme-proof.mjs`, `apps/desktop/scripts/pixels.cjs` — the reading.
+
+## Outcome — repaired 2026-12-23 (PD-CONFIG-017 revision 2)
+
+The chain and its arrows are gone. The page states the assembly order once, as a strip whose separators (`›`,
+`aria-hidden`), values and closing line stand in `--rt-text-secondary`, and every other small text of the page's new block
+in `shell.css` does too. `theme-proof` was not run for the repair, on that host or another. The two theme preview texts the
+note also recorded are not part of it and stand in
+`docs/defects/two-theme-preview-texts-measure-under-the-text-floor-in-rotaris-dim-at-100-percent-scale-on-a-linux-host.md`.

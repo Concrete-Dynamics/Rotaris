@@ -65,7 +65,7 @@ export const SETTINGS_INDEX: readonly SettingMatch[] = [
   { label: 'Dictation', page: 'models', target: '[aria-label="Dictation"]' },
   { label: 'Personas', page: 'personas' },
   { label: 'Edit scope', page: 'personas', target: '#persona-scope' },
-  { label: 'Playbook catalogue', page: 'personas', target: '#playbooks' },
+  { label: 'Playbook catalogue', page: 'instructions', target: '#playbooks' }, // PD-CONFIG-011 revision 2 §3
   { label: 'Instructions', page: 'instructions' },
   { label: 'Portable skills', page: 'instructions', target: '[data-stage="skills"]' },
   { label: 'Enable skills', page: 'instructions', target: '[data-stage="skills"]' },

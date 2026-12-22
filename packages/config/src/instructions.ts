@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { instructionFileStates } from '@rotaris/contracts';
 import { hasEtcHierarchy, machineCodexDir } from './skills/roots.js';
 
 /**
@@ -127,17 +128,16 @@ export interface InstructionMergePorts {
  * suppressed by a file no longer being read — while the inventory still showed that base switched on.
  * A screen that says a file is on and an agent that is not given it is the worse failure of the two,
  * so an override suppresses its base only while the override is itself enabled. **OQ-64**, ruled this way
- * on 2026-09-27.
+ * on 2026-09-27. The rule is `contracts`' `instructionFileStates`, which Settings › Instructions reads too
+ * (PD-CONFIG-017 revision 2), so the page and the run cannot disagree about a file.
  */
 export function enabledInstructionFiles(
   files: readonly InstructionFileEntry[],
   master: boolean,
   overrides: Readonly<Record<string, string>>,
 ): readonly InstructionFileEntry[] {
-  if (!master) return [];
-  const on = files.filter((f) => (overrides[f.id] ?? 'on') === 'on');
-  const overriding = new Set(on.filter((f) => f.name.endsWith('.override.md')).map((f) => `${f.id.slice(0, f.id.indexOf(':'))}:${f.name.replace('.override.md', '.md')}`));
-  return on.filter((f) => !overriding.has(f.id));
+  const states = instructionFileStates(files, overrides, master);
+  return files.filter((f) => states[f.id]?.kind === 'used');
 }
 
 /** The largest prefix of whole lines fitting `budget` bytes, or `null` when the first line alone exceeds it. */

@@ -19,9 +19,8 @@ collected by `vitest.config.ts` — `*.test.ts` only, so a `.tsx` suffix collect
   its `seed` and `path`; a shape a property holds out is named by a predicate citing the note that records it.
 - **A few suites go red only under full-suite parallelism** — those driving a real PTY or child process. Re-run the file
   alone before believing a red from `pnpm test`.
-- **Coverage is measured outside the local gate, and CI runs it in place of the gate's plain test stage** (CI's gate job:
-  `pnpm symbols`, `pnpm typecheck` with `pnpm lint` side by side, then `pnpm test:coverage` — Vitest once; since 2026-12-15),
-  and its floor only rises —
+- **Coverage is measured outside the local gate, and CI runs it in place of the gate's plain test stage**: each test once, in
+  shards whose reports CI's `gate (pnpm check)` job merges before it applies the floor. The floor only rises —
   `pnpm test:coverage` fails below the four figures in `vitest.config.ts`, and a whole-suite run that measures more
   rewrites them, a rewrite committed with its change.
 - **`pnpm check` is the gate**, green before a commit. **`pnpm check:fast`** is a quick look before it and never its
@@ -35,7 +34,8 @@ collected by `vitest.config.ts` — `*.test.ts` only, so a `.tsx` suffix collect
 - **A first execution that found a defect or disproved a reason reports back into the record that decided it**, in
   place, the old reason kept beside the new, and appends a row to `docs/architecture/first-executions.md`; since
   2026-12-15 one that found nothing needs neither.
-- `pnpm live-run` spends the owner's money. It is never automatic; an agent asks first.
+- **`pnpm live-run` is never automatic.** Ask before any metered run; `AGENTS.md` names the one endpoint with standing
+  authorization.
 - **A change that cites a requirement for the first time lowers the baseline** in the same commit:
   `pnpm req-coverage --write-baseline` rewrites `tools/requirement-coverage/baseline.json`, which `pnpm lint` holds.
 

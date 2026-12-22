@@ -34,7 +34,7 @@ A surface with no §7 row takes its slug from the decision that creates it: wher
 # <Surface> — brief
 
 **Status:** proposed | approved <date> | built <date, commit> | verified <pack revision> | superseded by <path>
-**Written:** YYYY-MM-DD by <skill or person>, for [R-NNN](../../product/requests.md#r-nnn) or <the task>
+**Written:** YYYY-MM-DD by <skill or person>, for <the request record under `docs/product/request-records/`, or a legacy R-NNN> or <the task>
 **Surface:** <glossary name>; §7 row "<row>"; mockup section `<section>`; nearest built code `<path>`; theme `<name>`
 
 ## 1. Authority
@@ -77,7 +77,7 @@ A surface with no §7 row takes its slug from the decision that creates it: wher
 | 1 | Does the brief hold token names and no token values (no literal colour, pixel or duration)? | 01 §6 |
 | 2 | Does no line restate the specification or §1 — every rule a citation? | `docs/design/briefs/README.md` |
 | 3 | Is every term the glossary's, a generic pattern named by its field name once? | `packages/ui/CONTEXT.md` |
-| 4 | Does it propose no behaviour a requirement does not state? If it does, it is a request: classify it in `docs/product/requests.md` first. | `AGENTS.md` |
+| 4 | Does it propose no behaviour a requirement does not state? If it does, it is a request: record and classify it with `pnpm spec request new` first. | `AGENTS.md` |
 | 5 | Is every section's **Complete when** yes? | this file |
 
 Audits of the built surface are appended to the same file as `## Audit YYYY-MM-DD` ([surface-audit.md](surface-audit.md)). A brief whose audits outgrow the document budget moves its oldest audits to `<slug>/` parts (`docs/design/briefs/README.md`).

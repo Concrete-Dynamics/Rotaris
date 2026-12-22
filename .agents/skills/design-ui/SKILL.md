@@ -25,7 +25,7 @@ Take the mode from the argument and run its steps in order. Neither mode draws o
 3. `docs/design/README.md` §1 (the language) and §2 (what of the design material is adopted); where an adopted sheet and §1 disagree, §1 wins, because it is the document that adopts; `pnpm mockup` for craft, never for structure.
 4. `docs/research/design/` (index: its `README.md`) — guidance beneath all three; it overrides none (`docs/design/README.md` §6.1).
 
-Add no screen, tab, order or label **unless the round is one the owner authorised to change the information architecture** (R-098 standing; R-101 on 2026-11-14): then the change is decided in `docs/design/information-architecture.md`, minted as a directive naming the requirements it narrows before or in the commit that builds it, and the specification keeps its text. **2026-11-14: the language is §1 as `docs/design/README/08-8-the-2026-11-14-revision.md` revises it — a region on a view's ground is a ruled section, not a card.** Otherwise write a gap as an open-question candidate, raised in `docs/architecture/open-questions.md` from the next free number and never ruled here. Classify a change the owner asks for in `docs/product/requests.md` before step 1. Write in `packages/ui/CONTEXT.md`'s words; name a generic pattern by its field name once, say so, then use the glossary's word.
+Add no screen, tab, order or label **unless the round is one the owner authorised to change the information architecture** (R-098 standing; R-101 on 2026-11-14): then the change is decided in `docs/design/information-architecture.md`, minted as a directive naming the requirements it narrows before or in the commit that builds it, and the specification keeps its text. **2026-11-14: the language is §1 as `docs/design/README/08-8-the-2026-11-14-revision.md` revises it — a region on a view's ground is a ruled section, not a card.** Otherwise write a gap as an open-question candidate, raised in `docs/architecture/open-questions.md` from the next free number and never ruled here. Record and classify a change the owner asks for with `pnpm spec request new` before step 1. Write in `packages/ui/CONTEXT.md`'s words; name a generic pattern by its field name once, say so, then use the glossary's word.
 
 ## Brief — before drawing
 
@@ -58,7 +58,7 @@ Method and shape: [references/surface-audit.md](references/surface-audit.md).
 ## Done when
 
 1. Every claim in the written file cites a REQ, PD, §, token, component, rubric row or guide section, and no line restates one.
-2. Nothing was written outside `docs/design/briefs/` (its `README.md` included), the surface's §7 row, `docs/architecture/open-questions.md` (and the part it names), `docs/product/requests.md` and `docs/defects/` (a defect noticed on the way, as `AGENTS.md` requires).
+2. Nothing was written outside `docs/design/briefs/` (its `README.md` included), the surface's §7 row, `docs/architecture/open-questions.md` (and the part it names), `docs/product/request-records/` and `docs/defects/` (a defect noticed on the way, as `AGENTS.md` requires).
 3. The close is the handoff of `docs/clean-room/agent-workflow.md` ("The handoff") — Zustand, Beweise, Offen, Nächster Schritt — with every item and its number in the message: `.ui-review/` is ignored by git, and a later capture empties it.
 
 A lesson a loop pays for goes into the step, rubric row or brief section it amends as a dated bold note; a step whose failure can no longer happen says why before it is dropped. The corpus index is `docs/research/design/README.md`; this file keeps no copy of it.

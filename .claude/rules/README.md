@@ -18,7 +18,7 @@ Three constraints on a rule in this directory:
    `docs/architecture/views/04-seams.md`, the allowed edges in `01-component-view.md`, the vocabulary
    in `CONTEXT-MAP.md`, the evidence in `docs/proofs/README.md`. A rule that copies one of those is the copy that
    drifts.
-3. **It stays under roughly twenty-five lines.** A rule long enough to skim is long enough to ignore.
+3. **It stays under roughly fifty lines.** A rule long enough to skim is long enough to ignore.
 
 These files are repository content, like `.claude/skills/` and for the same reason: they are procedures
 the work depends on, and a fresh clone must carry them. Both are negations inside `.gitignore`'s

@@ -14,9 +14,9 @@ craft only. Where the two disagree, the specification wins. `docs/design/README.
 
 - **Build from `packages/ui/src/design-system/`.** A design-equivalent control written anywhere else in
   `packages/ui/src` or `apps/desktop/src/renderer` fails `pnpm lint` (`tools/check-ui-language.mjs`).
-- **Cite tokens by name.** Never a literal colour or pixel value. `pnpm theme-proof` holds two
-  counterfactuals that must stay red, and OQ-56 keeps one finding red on `rotaris-dim` **by decision** —
-  do not "fix" the disabled token.
+- **Cite tokens by name.** Never a literal colour or pixel value. `pnpm theme-proof`'s
+  counterfactuals (`text`, `focus`, `offscreen`) must stay red. The disabled token's 58% is the owner's ruling
+  (OQ-56, 2026-09-18) — do not retune it.
 - **Publish a layout contract on the root** — `layoutContractAttributes` from
   `design-system/layout-contract.ts`, and never a hand-written `data-ui-contract` (`pnpm lint` refuses one
   anywhere in the drawing roots; the audit iterates the relations array the publisher writes). `pnpm ui-audit` evaluates live geometry against it, and

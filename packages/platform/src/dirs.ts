@@ -124,6 +124,8 @@ export function dataLayout(dirs: UserDirs, platform: NodeJS.Platform = process.p
      * `.partial` while it runs), and an earlier build's `installer-handoff.json` until the cleanup removes it. Main's alone.
      */
     updates: join(dirs.data, 'updates'),
+    /** PD-NOTIFY-003: the notification bell's entries, kept across restarts. Main's alone. */
+    notices: join(dirs.data, 'notices.json'),
     machineId: join(dirs.data, 'machine-id'),
     // REQ-PROVIDER-014 fixes `tokens/`; the name reserved here before the store was built was `credentials`,
     // which no requirement names — corrected when ADR-0029 was first executed (Part K, 2026-09-05).

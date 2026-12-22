@@ -23,7 +23,7 @@ after a restart, read or unread as they were.
 a project's store, because a store that cannot be opened is one of the things a notice reports. What it costs: technical
 detail, paths included, stays on the machine for up to 30 days after the process that wrote it.
 
-**Recorded, not built.**
+**Built, 2026-12-22.** `main/notice-history.ts` keeps `<data>/notices.json`; its test restarts the store over a real file.
 
 > **Supersedes:** REQ-NOTIFY-027
 

@@ -521,6 +521,8 @@ const settledStatus = (run, key) => run.result.bundles.find((b) => b.key === key
 
 /** Every behaviour the skill relies on, each pinned by an assertion that fails when the behaviour breaks. */
 export async function selfTest({ quiet = false } = {}) {
+  // Inherited from a hook or `git rebase --exec`, these make the scratch repository below the caller's own, pushes included.
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX']) delete process.env[name]
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-'))
   try {
     const rawProfile = JSON.parse(fs.readFileSync(path.join(SKILL, 'profiles', 'rotaris-crw.json'), 'utf8'))
@@ -793,7 +795,7 @@ export async function selfTest({ quiet = false } = {}) {
     const commitFile = (name, text) => { fs.writeFileSync(path.join(work, name), text); gitIn(work, 'add', name); gitIn(work, 'commit', '-q', '-m', name); return gitIn(work, 'rev-parse', 'HEAD') }
     commitFile('a.txt', '0\n')
     const B = commitFile('a.txt', '1\n')
-    gitIn(work, 'push', '-q', 'origin', 'HEAD:main')
+    gitIn(work, 'push', '-q', originDir, 'HEAD:main') // by path, never by name: a redirected 'origin' was once the real one
     gitIn(work, 'checkout', '-q', '-b', 'st-b1')
     const c1 = commitFile('b.txt', 'b\n'), H = commitFile('c.txt', 'c\n')
     const treeOf = (c) => gitIn(work, 'rev-parse', c + '^{tree}')
@@ -809,7 +811,7 @@ export async function selfTest({ quiet = false } = {}) {
     const greenDispatch = async () => ({ proof: 'linux-acceptance-proof', step: 'the step', evidence: (at) => { dispatched.push(at); return { problems: [], run: { html_url: 'https://dispatch/1' } } } })
     /** One awaiting bundle at H, main moved to `tip` in the origin, and GitHub's answer `pr`; resolves to the bundle's seed. */
     const confirm = async (tip, { pr = mergedPR(tip), owed = ['git-proof'], fault = null, loadDispatch = greenDispatch } = {}) => {
-      gitIn(work, 'push', '-q', '--force', 'origin', tip + ':refs/heads/main') // the scratch origin only: integration simulated
+      gitIn(work, 'push', '-q', '--force', originDir, tip + ':refs/heads/main') // the scratch origin only: integration simulated
       const state = { seed: { b1: { key: 'b1', status: 'awaiting-pr', branch: 'st-b1', verifiedHead: H, ...(owed === 'absent' ? {} : { owedProofs: owed }) } } }
       await confirmPRs(state, { repo: work, main: 'main', prChecks: profile.run.prChecks, prEvidence: '/nonexistent' }, (file, args) => {
         if (file === 'gh') {

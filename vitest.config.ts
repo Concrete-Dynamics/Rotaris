@@ -2,6 +2,12 @@ import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import { globSync, readFileSync } from 'node:fs';
+import { REDIRECTING } from './tools/build-id/build-id.mjs';
+
+// `git rebase --exec` and Git's hooks export GIT_DIR and its companions, and `git -C <scratch>` obeys them over its own
+// folder: on 2026-12-22 a suite run that way committed into this repository and pushed its fixtures to `main`. They are
+// dropped here, before any worker is started, so every test file inherits an environment that names no repository.
+for (const name of REDIRECTING) delete process.env[name];
 
 // ADR-0001 consequence 5 / ADR-0056: the requirement-symbol artifact is
 // regenerated before collection, by the same generator the build uses.

@@ -38,6 +38,22 @@ describe('mock hygiene between the tests of one file (vitest.config.ts)', () => 
 });
 
 /**
+ * A suite started by `git rebase --exec` or a hook inherits GIT_DIR, which `git -C <scratch>` obeys over its own folder:
+ * on 2026-12-22 the fixtures' commits and pushes went to this repository and its remote. The configuration drops the
+ * redirecting variables before a worker starts.
+ */
+describe('no test inherits the repository of an enclosing git process (vitest.config.ts)', () => {
+  it('loading the configuration drops every redirecting variable', async () => {
+    const { REDIRECTING } = await import('./build-id/build-id.mjs');
+    for (const name of REDIRECTING) vi.stubEnv(name, '/nowhere');
+    vi.resetModules();
+    await import('../vitest.config.js');
+    expect(REDIRECTING).toContain('GIT_DIR');
+    expect(REDIRECTING.filter((name) => process.env[name] !== undefined)).toEqual([]);
+  });
+});
+
+/**
  * CI's gate runs the suite once, as `pnpm test:coverage` (.github/workflows/ci.yml, 2026-12-15): that run stands for
  * `pnpm check`'s test stage only while it is the same run with coverage on — the same wrapper, the same `vitest run`, no
  * filter, no other flag — and while the floor it fails below is held where the plan of that day measured it. The floor

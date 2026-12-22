@@ -266,6 +266,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       const s = stores.get(req.workspaceId);
       if (!s?.dal) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
       return launchSession(req, {
+        instructionsFor: (text) => skills.profileContext(s.root, req.worktree?.worktree_path ?? req.effectiveRoot ?? s.root, text),
         workspaceRoot: s.root, attended: presenters.attended, configuration: configurationDeps, settleConfinement,
         leaseCredentials: async (providers) => {
           const answer = await ask({ kind: 'credentials.lease', providerIds: [...providers] }, millis(LEASE_ASK_MS)).catch((e: Error) => { log(`credential lease: main did not answer the lease (${e.message})`, 'warn'); return null; });
@@ -306,7 +307,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
             // REQ-WORKSPACE-060 (ADR-0063): the session's context units reach the launch as a getter, read at every
             // agent construction. REQ-WORKSPACE-050: the catalog from the BASE workspace, the context files from the
             // root the run EXECUTES in — the worktree's own `AGENTS.md` where the branch changed it.
-            const r = sessions.start(s.dal!, s.root, req.prompt, { setup: { ...setup, contextUnits: () => skills.contextUnits(s.root, sessionId, executionRoot) }, sessionId, runType: req.runType ?? 'task_run', ...(req.worktree === undefined ? {} : { worktree: req.worktree }), ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }), ...(req.attachments === undefined ? {} : { attachments: req.attachments }), ...(req.initialTodo === undefined ? {} : { initialTodo: req.initialTodo }), ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }), ...(req.goal === undefined ? {} : { goal: req.goal }), ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }), ...(req.entryModel === undefined ? {} : { entryModel: req.entryModel }) });
+            const r = sessions.start(s.dal!, s.root, req.prompt, { setup: { ...setup, contextUnits: () => skills.contextUnits(s.root, sessionId, executionRoot, setup.configurationSnapshot?.['resolved_instructions']) }, sessionId, runType: req.runType ?? 'task_run', ...(req.worktree === undefined ? {} : { worktree: req.worktree }), ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }), ...(req.attachments === undefined ? {} : { attachments: req.attachments }), ...(req.initialTodo === undefined ? {} : { initialTodo: req.initialTodo }), ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }), ...(req.goal === undefined ? {} : { goal: req.goal }), ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }), ...(req.entryModel === undefined ? {} : { entryModel: req.entryModel }) });
             if (r.ok) log(`session ${r.value} started; row 0 recorded; the run is executing`);
             else restore();
             return r;

@@ -50,8 +50,19 @@ const isDeleted = (side) => side !== null && side.mode === DELETED.mode && /^(?:
  */
 const MAIN_WINDOW_AREAS = Object.freeze(['composer', 'configStartup', 'driver', 'git', 'library', 'mission', 'notice', 'overview', 'palette', 'requirements', 'run', 'terminal', 'themeLayout', 'tools', 'transcript']);
 
+// PD-CONFIG-020: the shared start also drives requirement-board and library improvement runs.
+const PROFILE_AREAS = Object.freeze(['acp', 'composer', 'configStartup', 'run', 'tools', 'transcript', 'themeLayout', 'record', 'driver', 'requirements', 'library']);
+
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
+  {
+    id: 'PD-CONFIG-020-A',
+    note: 'named profiles: launch, context and resume including board and improvement starts',
+    seams: Object.freeze({
+      'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', 'd19208881d1c911a5cb48930c25940d67ed3e109') },
+    }),
+  },
   {
     id: 'PD-NOTIFY-002',
     // The bell stands in every main window's title bar and a notice is a toast in every view, so each seam below reaches

@@ -248,3 +248,20 @@ export function mergeInstructionContext(
   }
   return blocks.join('\n\n');
 }
+
+/** PD-CONFIG-020: put profile instructions last, charging the same byte and separator budgets as files. */
+export function mergeProfileInstructions(
+  files: readonly InstructionFileEntry[],
+  ports: InstructionMergePorts,
+  warn: (message: string) => void,
+  instructions?: string,
+  limits: InstructionMergeLimits = {},
+): string {
+  if (!instructions) return mergeInstructionContext(files, ports, warn, limits);
+  const source = 'profile:instructions';
+  return mergeInstructionContext(
+    [...files, { id: source, name: source, path: source, source: 'profile' }],
+    { readFile: (path) => path === source ? instructions : ports.readFile(path) },
+    warn, limits,
+  );
+}

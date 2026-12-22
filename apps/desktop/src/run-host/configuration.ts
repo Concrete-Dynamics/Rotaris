@@ -3,7 +3,7 @@ import { isAbsolute, join } from 'node:path';
 import type { Clocks, Result } from '@rotaris/kernel';
 import { countNoun, err, ok } from '@rotaris/kernel';
 import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type RunOverride } from '@rotaris/contracts';
-import { compressionTrigger, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadConfiguration, moneyLeversOf, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot } from '@rotaris/config';
+import { compressionTrigger, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadProfileConfiguration, PROFILE_FILE, profileFromAudit, loadConfiguration, moneyLeversOf, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot } from '@rotaris/config';
 import { renderUnavailability, type AvailabilityVerdict, type PolicyRead } from '@rotaris/agent-tools';
 import { BUILT_IN_PERSONAS, parseLogLevel, resolveRole, RUN_CONFIG_DEFAULTS, TIER_ROLES, type AdvisorSetup, type CatalogueEntry, type ClassifierSlots, type HelperModel, type ModelChoice, type ModelLookup, type ModelSetup, type Persona, type PersonaResolver, type ResolvedTrigger, type RoleName, type RunSetup, type RuntimePosture, type TierRole } from '@rotaris/engine';
 import { childBudgetOf, runSpendOf, strategyAtStart } from './spend.js';
@@ -576,6 +576,11 @@ export interface ConfigureDeps {
 
 /** REQ-SANDBOX-122: the mode has exactly two sources — the layered key, and the launch dialog's override. */
 export interface PrepareOptions {
+  /** PD-CONFIG-020: only fresh launches consult defaults. */
+  readonly launch?: boolean;
+  readonly profileName?: string | null | undefined;
+  readonly audit?: string | undefined;
+  readonly instructionsFor?: ((text: string | undefined) => string) | undefined;
   readonly boardPermissions?: 'permissive' | undefined;
   readonly sandboxMode?: string | undefined;
   /**
@@ -630,6 +635,7 @@ export type ConfigureRefusal = { readonly reason: string; readonly cfg?: LoadedC
 
 /** Captured inputs and the credential boundary for one launch (REQ-TRACE-470/471). */
 export interface PreparedRun {
+  readonly profileProviders?: readonly string[];
   readonly authProviders: readonly string[];
   readonly entryAuthProvider: string | null;
   /**
@@ -695,10 +701,18 @@ export function effectiveSandboxMode(configured: string, override: string | unde
 
 /** Load and validate once, before the asynchronous credential lease. */
 export function prepareRun(workspaceRoot: string, attended: boolean, deps: ConfigureDeps, boardPermissions?: 'permissive', options?: PrepareOptions): Result<PreparedRun, ConfigureRefusal> {
-  const loaded = loadConfiguration({ globalDir: deps.globalDir, workspaceRoot, now: () => deps.clocks.monotonic.now(), builtinLaunch: deps.codeIntelligenceLaunch ?? null });
+  const input = { globalDir: deps.globalDir, workspaceRoot, now: () => deps.clocks.monotonic.now(), builtinLaunch: deps.codeIntelligenceLaunch ?? null };
+  let saved: ReturnType<typeof profileFromAudit> = null;
+  try {
+    if (options?.audit !== undefined) saved = profileFromAudit(options.audit);
+  } catch {
+    return err({ reason: 'Cannot restore the saved run profile. Check the launch audit before continuing.', code: 'unloaded' });
+  }
+  const loaded = options?.launch ? loadProfileConfiguration(input, options.profileName) : loadConfiguration({ ...input, restoreProfile: saved?.profile });
   // REQ-CONFIG-478 names the first problem; REQ-MCP-002 requires EVERY defect reported, so the rest follow it.
   if (!loaded.ok) return err({ reason: `The configuration could not be loaded: ${renderFatal(loaded.error)}${loaded.error.lines.length > 1 ? ` All problems: ${loaded.error.lines.join(' | ')}` : ''}`, code: 'unloaded' });
-  const live = overlayLiveState(loaded.value, deps.liveState());
+  const settings = deps.liveState();
+  const live = overlayLiveState(loaded.value, saved ? { ...settings, slots: {}, slotThinking: {} } : settings);
   if (!live.ok) return err({ reason: `The configuration could not be applied with the current settings: ${renderFatal(live.error)}`, cfg: loaded.value, code: 'unloaded' });
   /*
    * PD-ORCH-021: the money slider's stop for this run — the session's own, else the configured default — and the levers it reads,
@@ -751,10 +765,42 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     // REQ-CONFIG-246: with no person present, referential errors are always fatal to the run. A retrospective is no run, and
     // its setup reads no attendedness: the lines are its warnings whatever `attended` holds, written to the log at its capture
     // (PD-LIBRARY-002 revision 6, OQ-363). Until 2026-10-20 they refused it with no presenter.
+    if (moded.profile) return err({ reason: 'Profile ' + moded.profile.name + ': ' + moded.referential.join('; '), cfg: moded });
     if (!attended && options?.retrospective !== true) return err({ reason: `The configuration has ${countNoun(moded.referential.length, 'unresolved reference')} and no one is present to correct ${moded.referential.length === 1 ? 'it' : 'them'}: ${moded.referential.join('; ')}`, cfg: moded });
     warnings.push(...lines);
   }
   const scripted = scriptedDialect(deps.env);
+  const profileProviders = new Set<string>();
+  if (moded.profile) {
+    const origins = saved?.origins ?? moded.profileOrigins ?? {};
+    for (const [role, persona] of Object.entries(moded.personas)) {
+      const explicit = (field: string) => origins[JSON.stringify(['personas', role, field])] === PROFILE_FILE;
+      if (explicit('custom_tools') && persona.custom_tools.length) return err({ reason: 'Profile ' + moded.profile.name + ': no custom tool executor for ' + role + ': ' + persona.custom_tools.join(', '), cfg: moded });
+      for (const name of persona.mcp_servers) {
+        if (!explicit('mcp_servers') && origins[JSON.stringify(['personas', role, 'mcp_tools', name])] !== PROFILE_FILE) continue;
+        const server = moded.mcp.servers[name];
+        if (!server?.entry.enabled || !server.availability.available || server.unresolved.length) return err({ reason: 'Profile ' + moded.profile.name + ': check MCP server ' + name + ' for ' + role + ' in Settings', cfg: moded });
+      }
+    }
+    const keys = new Set([...Object.values(moded.slots), ...Object.values(moded.personas).flatMap((p) => [p.model, p.summary_model, p.fallback_model])]);
+    for (const key of keys) {
+      if (!key) continue;
+      const ref = modelRefOf(moded, key, scripted);
+      if (!ref) return err({ reason: 'Profile ' + moded.profile.name + ': check model and provider for ' + key + ' in Settings → Models', cfg: moded });
+      const current = moded.models[key];
+      const original = saved?.models[key];
+      if (saved && (!isPlainMap(original) || !current || original['provider'] !== current.provider || original['model_id'] !== current.model_id
+        || original['base_url'] !== current.base_url || original['auth_provider'] !== current.auth_provider)) {
+        return err({ reason: 'The saved profile model ' + key + ' changed. Restore its original provider and endpoint before continuing.', cfg: moded });
+      }
+      if (current && !scripted && !isScriptedProvider(ref.providerId) && !current.auth_provider && !current.api_key
+        && ((current.api_key_env && !deps.env[current.api_key_env]) || (!current.base_url && current.provider === 'openai'))) {
+        return err({ reason: 'Profile ' + moded.profile.name + ': configure the API key for ' + key + ' in Settings → Models.', cfg: moded });
+      }
+      const provider = current?.auth_provider;
+      if (provider && !scripted && !isScriptedProvider(ref.providerId)) profileProviders.add(provider);
+    }
+  }
   const personas = personaResolverFor(moded, scripted, (m) => warnings.push(m));
   /*
    * PD-ORCH-005 clause 4: a continue that resumes an open iteration sets the run up as the persona its root ran as,
@@ -801,7 +847,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
   const entryAuthProvider = isScripted ? null : entry?.auth_provider ?? null;
   const retrospective = retrospectiveOf(cfg, scripted);
   const retrospectiveAuthProvider = retrospective === null || scripted || isScriptedProvider(retrospective.model.providerId) ? null : cfg.models[retrospective.key]?.auth_provider ?? null;
-  return ok({ authProviders, entryAuthProvider, retrospectiveAuthProvider, complete: (leasedAtStart) => {
+  return ok({ ...(cfg.profile ? { profileProviders: [...profileProviders] } : {}), authProviders, entryAuthProvider, retrospectiveAuthProvider, complete: (leasedAtStart) => {
     // Read per request: a bearer main renewed while the run lasts replaces the one the run started with (REQ-PROVIDER-068).
     const current = (): Readonly<Record<string, string>> => deps.leasedCredentials?.overlay(leasedAtStart) ?? leasedAtStart;
     const bearers = leasedAtStart;
@@ -860,7 +906,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     };
     const tier = entryTierOf(cfg);
     const resolvedSystemPrompts = Object.fromEntries(Object.keys(cfg.personas).map((role) => [role, personas.resolve(role)?.persona.systemPrompt ?? '']));
-    const configurationSnapshot = launchConfigurationSnapshot(cfg, resolvedSystemPrompts);
+    const configurationSnapshot = launchConfigurationSnapshot(cfg, resolvedSystemPrompts, saved?.instructions ?? (cfg.profile ? options?.instructionsFor?.(cfg.profile.instructions) : undefined));
     // Part Q: the catalogue the same-tier rule reads, with the snapshot's per-provider picks as the discovered roles.
     const catalogue = catalogueOf(cfg, scripted, bearers, snapshotRead.ok ? snapshotRead.value : null);
     const fallbackName = cfg.slots.fallback_model;

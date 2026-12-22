@@ -84,23 +84,35 @@ export interface Merged {
 }
 
 /** REQ-CONFIG-031: layers fold in the order given, later winning, under the four classes. */
-export function mergeLayers(layers: readonly Layer[], classify: (key: string) => KeyClass = keyClass): Merged {
+export function mergeLayers(layers: readonly Layer[], classify: (key: string) => KeyClass = keyClass, origins?: Map<string, string>): Merged {
   const value: PlainMap = {};
   const warnings: MergeWarning[] = [];
+  // PD-CONFIG-020: observe actual assignments. Walking only surviving objects after the fold
+  // drops replaced subtrees, including dotted names that a string-prefix test would confuse.
+  const writes = origins ? new WeakMap<PlainMap, Map<string, string>>() : undefined;
   for (const layer of layers) {
+    const ops: MapOps<PlainMap> = writes ? {
+      ...PLAIN_OPS,
+      set(map, key, item) {
+        const fields = writes.get(map) ?? new Map<string, string>();
+        fields.set(key, layer.source);
+        writes.set(map, fields);
+        PLAIN_OPS.set(map, key, item);
+      },
+    } : PLAIN_OPS;
     for (const [key, incoming] of Object.entries(layer.value)) {
       switch (classify(key)) {
         case 'replace':
           // REQ-CONFIG-052: null and absent are the same thing for this class.
-          if (incoming !== null && incoming !== undefined) value[key] = clonePlain(incoming);
+          if (incoming !== null && incoming !== undefined) ops.set(value, key, clonePlain(incoming));
           break;
         case 'named': {
           if (!isPlainMap(incoming)) break;
           const existing = isPlainMap(value[key]) ? (value[key]) : {};
           for (const [name, entry] of Object.entries(incoming)) {
             const current = existing[name];
-            if (isPlainMap(entry) && isPlainMap(current)) overlayEntry(current, entry, PLAIN_OPS);
-            else existing[name] = clonePlain(entry);
+            if (isPlainMap(entry) && isPlainMap(current)) overlayEntry(current, entry, ops);
+            else ops.set(existing, name, clonePlain(entry));
           }
           value[key] = existing;
           break;
@@ -108,9 +120,9 @@ export function mergeLayers(layers: readonly Layer[], classify: (key: string) =>
         case 'section': {
           // REQ-CONFIG-054: a bare section key means unset and contributes nothing.
           if (incoming === null || incoming === undefined) break;
-          if (!isPlainMap(incoming)) { value[key] = clonePlain(incoming); break; }
+          if (!isPlainMap(incoming)) { ops.set(value, key, clonePlain(incoming)); break; }
           const current = isPlainMap(value[key]) ? (value[key]) : {};
-          overlaySection(current, incoming, PLAIN_OPS);
+          overlaySection(current, incoming, ops);
           value[key] = current;
           break;
         }
@@ -124,6 +136,18 @@ export function mergeLayers(layers: readonly Layer[], classify: (key: string) =>
           break;
       }
     }
+  }
+  if (origins && writes) {
+    origins.clear();
+    const visit = (map: PlainMap, path: string[], inherited?: string): void => {
+      for (const [key, item] of Object.entries(map)) {
+        const source = writes.get(map)?.get(key) ?? inherited;
+        const next = [...path, key];
+        if (isPlainMap(item) && Object.keys(item).length) visit(item, next, source);
+        else if (source !== undefined) origins.set(JSON.stringify(next), source);
+      }
+    };
+    visit(value, []);
   }
   return { value, warnings };
 }

@@ -75,6 +75,78 @@ describe('launch configuration ownership (REQ-TRACE-470/471, REQ-SESSION-138)', 
     });
   };
 
+  it('PD-CONFIG-020 restores a profiled launch from its audit after catalog deletion', async () => {
+    mkdirSync(configuration.globalDir, { recursive: true });
+    const path = join(configuration.globalDir, 'run-profiles.json');
+    const profile = { id: 'one', name: 'Planning', revision: 1, instructions: 'Plan first', agents: { personas: { 'coding-agent': { tools: ['read_file'] } } } };
+    writeFileSync(path, JSON.stringify({ version: 1, profiles: [profile], defaultId: profile.id, workspaces: {} }));
+    writeFileSync(file(dir), readFileSync(file(dir), 'utf8').replace('    auth_provider: provider-one', '').replace('threshold_percentage: 71', 'model: selected').concat('default_summary_model: selected\n'));
+    writeFileSync(join(dir, 'prompts', 'coding.md'), 'Resolved coding prompt. Secret: never print it.');
+    const baseText = readFileSync(file(dir), 'utf8');
+    writeFileSync(file(dir), baseText.replace('api_key: config-secret', 'api_key_env: MISSING_PROFILE_KEY'));
+    expect(await launch('no-key', async () => ({}))).toMatchObject({ kind: 'refused', detail: expect.stringContaining('API key') });
+    writeFileSync(file(dir), baseText);
+    const catalogText = readFileSync(path, 'utf8');
+    writeFileSync(path, catalogText.replace('"tools":["read_file"]', '"mcp_servers":["not-configured"]'));
+    expect(await launch('missing-server', async () => ({}))).toMatchObject({ kind: 'refused', detail: expect.stringContaining('not-configured') });
+    writeFileSync(path, catalogText);
+    const result = await launch('profiled', async () => ({}));
+    if (result.kind === 'refused') throw new Error(result.detail);
+    expect(result.kind).toBe('session.started');
+    const id = asSessionId('profiled');
+    await sessions.running(id);
+    const audit = dal.getLaunchAudit(id)?.payload;
+    expect(audit).toContain('Plan first');
+    expect(audit).not.toContain('config-secret');
+    rmSync(path);
+    writeFileSync(join(dir, 'prompts', 'coding.md'), 'Changed');
+    writeFileSync(file(dir), baseText.replace('name: Coding agent', 'name: Coding agent\n    read_only: true\n    purpose: New purpose'));
+    const resumed = prepareRun(dir, true, configuration, undefined, { audit });
+    if (!resumed.ok) throw new Error(resumed.error.reason);
+    const setup = resumed.value.complete({});
+    expect(setup.cfg.profile?.name).toBe('Planning');
+    expect(setup.cfg.personas['coding-agent']?.tools).toEqual(['read_file']);
+    expect(setup.personas?.resolve('coding-agent')?.persona.systemPrompt).toBe('Resolved coding prompt. Secret: *** print it.');
+    expect(setup.cfg.personas['coding-agent']).toMatchObject({ read_only: true, purpose: null });
+    writeFileSync(file(dir), baseText.replace('name: Coding agent', 'name: Coding agent\n    tools: [glob]'));
+    expect(prepareRun(dir, true, configuration, undefined, { audit })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('revoked') } });
+    writeFileSync(file(dir), baseText);
+    writeFileSync(file(dir), readFileSync(file(dir), 'utf8').replace('model_id: first', 'model_id: changed'));
+    expect(prepareRun(dir, true, configuration, undefined, { audit })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('changed') } });
+  });
+
+  it('PD-CONFIG-020 refuses an expired provider lease even after profile deletion', async () => {
+    mkdirSync(configuration.globalDir, { recursive: true });
+    const path = join(configuration.globalDir, 'run-profiles.json');
+    writeFileSync(path, JSON.stringify({ version: 1, defaultId: 'p', workspaces: {}, profiles: [{ name: 'Planning', id: 'p', revision: 1, agents: {} }] }));
+    writeFileSync(join(configuration.globalDir, 'project_settings.yaml'), `version: 1
+providers:
+  openai-compatible--openrouter:
+    id: openai-compatible--openrouter
+    display_name: OpenRouter
+    family: openai-compatible
+    base_url: https://openrouter.ai/api/v1
+    authenticated: true
+    large_model: openai-compatible--openrouter/anthropic/claude-haiku-4.5
+    medium_model: openai-compatible--openrouter/anthropic/claude-haiku-4.5
+    small_model: openai-compatible--openrouter/anthropic/claude-haiku-4.5
+    discovered_at: 2026-09-05T10:00:00.000Z
+    models:
+      - { id: openai-compatible--openrouter/anthropic/claude-haiku-4.5, capabilities: {}, limits: {}, pricing: {}, discovered_at: 2026-09-05T10:00:00.000Z }
+`);
+    writeFileSync(file(dir), readFileSync(file(dir), 'utf8').replace('provider-one', 'openai-compatible--openrouter').replace('threshold_percentage: 71', 'model: selected').concat('default_summary_model: selected\n'));
+    const result = await launch('leased-profile', async () => ({ 'openai-compatible--openrouter': 'mock-lease' }));
+    if (result.kind === 'refused') throw new Error(result.detail);
+    const id = asSessionId('leased-profile');
+    await sessions.running(id);
+    const audit = dal.getLaunchAudit(id)?.payload;
+    expect(audit).toContain('Planning');
+    expect(audit).not.toContain('mock-lease');
+    rmSync(path);
+    expect(await leaseForContinuation(dir, { workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}) }, audit))
+      .toMatchObject({ kind: 'refused', reply: { code: 'session.provider-auth' } });
+  });
+
   it('overlapping board and composer starts retain their captured settings across a delayed lease', async () => {
     const waiting = deferred<Readonly<Record<string, string>>>();
     const lease = vi.fn(() => waiting.promise);

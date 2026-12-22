@@ -13,6 +13,8 @@ export * from './defaults.js';
 export * from './slots.js';
 export * from './validate.js';
 export * from './load.js';
+export * from './run-profiles.js';
+export * from './profile-catalog.js';
 export * from './sections/field.js';
 export * from './sections/runtime.js';
 export * from './sections/models.js';

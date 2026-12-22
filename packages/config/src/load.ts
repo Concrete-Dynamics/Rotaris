@@ -1,7 +1,8 @@
+import { parseRunProfile, PROFILE_FILE, type RunProfile } from './run-profiles.js';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { LEGACY_ROLE_ALIASES, type DictationConfigView, type VerifierView } from '@rotaris/contracts';
+import { presetRank, LEGACY_ROLE_ALIASES, type DictationConfigView, type VerifierView } from '@rotaris/contracts';
 import { WORKSPACE_SCOPE_DIR } from '@rotaris/platform';
 import { err, ok, type Result } from '@rotaris/kernel';
 import { parseConfig, plainOf, triOf, asMap, vocabularyText, type ParsedConfig } from './document.js';
@@ -64,6 +65,8 @@ export function scopeFiles(globalDir: string, workspaceRoot: string): { global: 
 }
 
 export interface LoadedConfiguration {
+  readonly profile?: Omit<RunProfile, 'agents'>;
+  readonly profileOrigins?: Readonly<Record<string, string>>;
   readonly workspaceRoot: string;
   readonly defaultPersona: string;
   readonly slots: Readonly<Record<ModelSlot, string | null>>;
@@ -277,6 +280,10 @@ export function readDelegationStrategy(parsed: ParsedConfig | null): DelegationS
 }
 
 export interface LoadOptions {
+  /** PD-CONFIG-020: selected by the launch service; null means Standard. */
+  readonly profile?: RunProfile | null;
+  /** Only the decoded, field-filtered launch audit from the session store. */
+  readonly restoreProfile?: RunProfile | undefined;
   readonly globalDir: string;
   readonly workspaceRoot: string;
   /** Configured tool servers by name for referential validation; none in this build. */
@@ -375,15 +382,93 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
     }
   }
 
-  const merged = mergeLayers(layers);
+  let profile: LoadedConfiguration['profile'];
+  let frozen: PlainMap | undefined;
+  let strategy = readDelegationStrategy(workspaceAgents);
+  let profileStrategy = false;
+  if (opts.profile != null || opts.restoreProfile) {
+    try {
+      const { agents, ...metadata } = opts.restoreProfile ?? parseRunProfile(opts.profile);
+      profile = metadata;
+      const patch = canonicaliseRoles(agents);
+      // PD-CONFIG-020: profile contents (including a restored audit) confer no wider authority.
+      const base = mergeLayers(layers, keyClass).value;
+      const roles = isPlainMap(base['personas']) ? base['personas'] : {};
+      const runtime = isPlainMap(base['runtime']) ? base['runtime'] : {};
+      const mode = typeof runtime['permission_mode'] === 'string' ? runtime['permission_mode'] : null;
+      const run = patch['runtime'];
+      if (isPlainMap(run) && typeof run['permission_mode'] === 'string' && presetRank(run['permission_mode']) > presetRank(mode)) {
+        if (!opts.restoreProfile) throw new Error('Profile cannot relax workspace permission mode');
+        delete patch['runtime'];
+      }
+      const rotaris = patch['rotaris'];
+      if (isPlainMap(rotaris)) {
+        const picked = DELEGATION_STRATEGIES.find((value) => value === rotaris['delegation_strategy']);
+        if (!picked) throw new Error('Invalid profile delegation strategy');
+        strategy = picked;
+        profileStrategy = true;
+        delete patch['rotaris'];
+      }
+      if (isPlainMap(patch['personas'])) for (const [role, edit] of Object.entries(patch['personas'])) {
+        if (!isPlainMap(edit)) continue;
+        const prior = roles[role];
+        const before = isPlainMap(prior) ? prior : {};
+        const pin = typeof before['permission_mode'] === 'string' ? before['permission_mode'] : mode;
+        if (opts.restoreProfile) {
+          if (before['read_only'] === true) edit['read_only'] = true;
+          if (before['coordinator_only'] === true) edit['coordinator_only'] = true;
+          if (typeof pin === 'string' && presetRank(pin) < presetRank(typeof edit['permission_mode'] === 'string' ? edit['permission_mode'] : mode)) edit['permission_mode'] = pin;
+          for (const key of ['tools', 'custom_tools', 'mcp_servers', 'delegates_to'] as const) {
+            const limit = before[key];
+            const held = edit[key];
+            if (!Array.isArray(limit)) continue;
+            if (!Array.isArray(held)) {
+              if (key === 'tools' && limit.length) throw new Error('Check changed tool access for ' + role);
+              continue;
+            }
+            const allowed = held.filter((item) => limit.includes(item));
+            // An empty tools array means built-ins, NOT no tools. Never convert a withdrawal into a grant.
+            if (key === 'tools' && held.length && !allowed.length) throw new Error('Tool access revoked for ' + role);
+            edit[key] = allowed;
+          }
+          if (isPlainMap(before['mcp_tools']) && JSON.stringify(before['mcp_tools']) !== JSON.stringify(edit['mcp_tools'])) throw new Error('Check changed MCP grants for ' + role);
+        }
+        const next = typeof edit['permission_mode'] === 'string' ? edit['permission_mode'] : mode;
+        if ((Object.hasOwn(edit, 'permission_mode') && presetRank(next) > presetRank(pin))
+          || (edit['read_only'] === false && before['read_only'] !== false)
+          || (edit['coordinator_only'] === false && before['coordinator_only'] !== false)
+          || (edit['can_publish_artifacts'] === true && before['can_publish_artifacts'] !== true)
+          || (Object.hasOwn(edit, 'tool_restrictions') && before['tool_restrictions'] != null
+            && JSON.stringify(edit['tool_restrictions']) !== JSON.stringify(before['tool_restrictions']))) {
+          throw new Error('Profile cannot relax permission or tool restrictions for ' + role);
+        }
+      }
+      if (opts.restoreProfile) frozen = patch;
+      layers.push({ source: PROFILE_FILE, value: patch });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Invalid run profile';
+      return err({ file: join(opts.globalDir, PROFILE_FILE), scope: 'global', path: 'profiles', message, kind: 'schema', lines: [message] });
+    }
+  }
+  const origins = profile ? new Map<string, string>() : undefined;
+  const merged = mergeLayers(layers, keyClass, origins);
+  if (profileStrategy) origins?.set(JSON.stringify(['rotaris', 'delegation_strategy']), PROFILE_FILE);
+  if (frozen) {
+    merged.value['personas'] = frozen['personas'];
+    for (const slot of MODEL_SLOTS) for (const key of [slot, thinkingKeyOf(slot)]) {
+      if (frozen[key] == null) delete merged.value[key];
+      else merged.value[key] = frozen[key];
+    }
+  }
   const hooks = mergeHooks(hookLayers);
-  return resolveMerged(merged.value, {
-    workspaceRoot: opts.workspaceRoot, hooks, files, raw, problems, delegationStrategy: readDelegationStrategy(workspaceAgents),
+  const resolved = resolveMerged(merged.value, {
+    workspaceRoot: opts.workspaceRoot, hooks, files, raw, problems, delegationStrategy: strategy,
     mergeWarnings: [...snapshotWarnings, ...merged.warnings.map((w) => `${w.source}: ${w.message}`)], ...(opts.toolServers ? { toolServers: opts.toolServers } : {}),
     authenticatedProviders, discoveredSlots, snapshotCapabilities,
     loadMs: started === null || !opts.now ? null : opts.now() - started,
     mcp: { discovered: discovered.value, discoveryDiagnostics: discovered.diagnostics, globalDir: opts.globalDir, env, platform, onPath: opts.onPath, readFile: opts.readFile, builtinLaunch: opts.builtinLaunch },
   });
+  return resolved.ok && profile && origins ? ok({ ...resolved.value, profile, profileOrigins: Object.fromEntries(origins) }) : resolved;
 }
 
 export interface ResolveContext {

@@ -16,3 +16,11 @@ Part 6 of 9 of [the process view](../02-process-view.md), which indexes every pa
 action and steering text where applicable. Main checks the holder and workspace, reads the current phase,
 and forwards only `session.control` (pause or root steering) or `session.continue` (continue or double).
 The reply is `inbound.runControlled` or a refusal. Status carries `actions` and, while paused, `pauseReason`.
+
+**The permission modes compared (PD-CONFIG-015 revision 2 §§1, 6; 2026-12-22).** Renderer → main: `permissions.modes`, with
+no payload and no workspace; main relays it to the run host unchanged (bounded at 10 s), as it relays `confinement.status`,
+and answers its `permissions.modes {comparison}` as `ModeComparison`: six typical calls, each with its decision under
+`restricted`, `ask` and `autonomous`, and the read-only class. The run host answers because it is the one process holding
+the gate (`@rotaris/agent-tools`, which main may not import). `modeComparison` calls `buildPolicy` and `evaluate`, the
+functions a run's gate calls, for a fresh attended session, a public tool and a path inside the workspace, so no cell is a
+second copy of a rule. It reads no file and no configuration. The inbound ledger withholds the family (`REQ-MCP-124`).

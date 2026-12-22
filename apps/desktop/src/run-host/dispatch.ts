@@ -2,7 +2,7 @@ import { PROJECT_CHAT_ENTRY_CAP, SKILLS_DISABLED_MESSAGE, type ImprovementArtifa
 import { asSessionId, millis, sessionContentInLog, toIsoUtc, type WorkspaceId } from '@rotaris/kernel';
 import { openStore, StoreDal, forgetSpelling } from '@rotaris/store';
 import { ADOPTION_ROLE, analyzeImprovement, captureRetrospectiveJob, CATALOGUE, interpretAdoption, projectChatFallbackRouting as fallbackRoutingOf, relativeTime, routeProjectAsk, surveyStep, timelineId, workspaceUsage, type ProjectChatRouting } from '@rotaris/engine';
-import { renderUnavailability } from '@rotaris/agent-tools';
+import { modeComparison, renderUnavailability } from '@rotaris/agent-tools';
 import { clearHooksDecision, decideHooks, hooksSummaryFor, setHookToggle } from './hooks.js';
 import { REFS_ASK_BOUND } from './checkpoints.js';
 import { configurationForExecutionRoot, type McpHost } from './mcp.js';
@@ -920,6 +920,9 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       log(`confinement: re-checked — ${verdict.available ? `available (${verdict.backend})` : `unavailable — ${renderUnavailability(verdict).replace(/\n/g, ' ')}`}`);
       return { kind: 'confinement.status', verdict };
     }
+    // PD-CONFIG-015 revision 2 §§1, 6: the Permissions page's comparison, each cell the gate's own verdict.
+    case 'permissions.modes':
+      return { kind: 'permissions.modes', comparison: modeComparison() };
     // ADR-0035 (Part T) / REQ-MCP-099/112: the project setup — the steps run here; the reply is the status as it stands.
     case 'mcp.setup': {
       const s = stores.get(req.workspaceId);

@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { CommandRequestSchema } from './commands.js';
 import { DICTATION_AUDIO_MAX_BASE64, FREE_TEXT_MAX, isJsonBounded, jsonBounded, jsonLength, LIST_MAX, malformedClass, malformedHeadline, NAME_MAX, PATH_MAX, type MalformedClass } from './limits.js';
 import { RunHostRequestSchema } from './process-protocol.js';
+import { ModeComparisonSchema } from './permissions.js';
 
 /*
  * OQ-467 (ruled 2026-11-01 under R-072), PD-CHAT-011: every string a renderer command carries has a bound, and a request
@@ -66,6 +67,11 @@ describe('OQ-467: every field of the command union carries a bound', () => {
     // A refinement is not a JSON bound: only a schema `jsonBounded` made admits an `unknown` beneath it.
     expect(unbounded(z.object({ d: z.unknown() }).refine(() => true))).toEqual(['.d (unknown)']);
     expect(unbounded(jsonBounded(z.object({ d: z.unknown() })))).toEqual([]);
+  });
+
+  it('the answer of permissions.modes bounds its rows and every string (PD-CONFIG-015 revision 2 §6)', () => {
+    expect(unbounded(ModeComparisonSchema)).toEqual([]);
+    expect(maxOf((defOf(ModeComparisonSchema).shape as Record<string, unknown>)['rows'])).toBe(12);
   });
 
   it('names the ruling\'s figures', () => {

@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RunHostRequestSchema, type RunHostRequest } from '@rotaris/contracts';
+import { ProcessReplySchema, RunHostRequestSchema, type RunHostRequest } from '@rotaris/contracts';
 import { DISCOVERY_READS_IN_FLIGHT, SKILLS_DEFAULTS, type AsyncDiscoveryPorts, type DiscoveryPorts, type LoadedConfiguration } from '@rotaris/config';
 import { FakeClock, utf8ByteLength } from '@rotaris/kernel';
 import { forgetSpelling, migrateStore, openStore } from '@rotaris/store';
-import type { AvailabilityVerdict } from '@rotaris/agent-tools';
+import { modeComparison, type AvailabilityVerdict } from '@rotaris/agent-tools';
 import { configureRun, type ConfigureDeps } from './configuration.js';
 import { dispatch } from './dispatch.js';
 import { ADOPTION_ROLE } from '@rotaris/engine';
@@ -167,6 +167,15 @@ describe('presenter.revoke carries the quit to the presenter registry (PD-ORCH-0
     expect(await dispatch({ kind: 'presenter.revoke', windowId: '7', quitting: true }, host)).toEqual({ kind: 'ack' });
     expect(await dispatch({ kind: 'presenter.revoke', windowId: '8' }, host)).toEqual({ kind: 'ack' });
     expect(seen).toEqual([['7', true], ['8', false]]);
+  });
+});
+
+/** PD-CONFIG-015 revision 2 §§1, 6: the run host answers the Permissions page's comparison from the gate, reading no workspace. */
+describe('permissions.modes answers the gate’s own comparison', () => {
+  it('replies with modeComparison() and a contract the reply schema reads', async () => {
+    const reply = await dispatch({ kind: 'permissions.modes' }, {} as unknown as RunHost);
+    expect(reply).toEqual({ kind: 'permissions.modes', comparison: modeComparison() });
+    expect(ProcessReplySchema.parse(reply)).toEqual(reply);
   });
 });
 

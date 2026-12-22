@@ -15,6 +15,7 @@ export * from './scanner.js';
 export * from './egress.js';
 export * from './confinement/index.js';
 export * from './policy.js';
+export * from './mode-comparison.js'; // PD-CONFIG-015
 export * from './approvals.js';
 export * from './gate.js';
 export * from './advertised-schema.js';

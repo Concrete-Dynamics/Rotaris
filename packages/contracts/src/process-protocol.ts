@@ -15,6 +15,7 @@ import { ImageAttachmentInputSchema, SessionSnapshotSchema, TerminalFrameSchema,
 import { TERMINAL_COMMAND_SCHEMAS, TerminalStreamMetaSchema } from './terminal.js';
 import { ControlRequestSchema, ControlResultSchema, PLAN_DECISIONS } from './control.js';
 import { ApprovalPayloadSchema, PERMISSION_PRESETS } from './tools.js';
+import { ModeComparisonSchema } from './permissions.js'; // PD-CONFIG-015
 import { ArtifactsStateSchema } from './artifacts.js';
 import { GitViewStateSchema, RepositoryStateSchema, WorktreeBindingSchema } from './repository.js';
 import { CHECKPOINT_KINDS, CheckpointListSchema, PreviewEntrySchema } from './checkpoints.js';
@@ -245,6 +246,8 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
    * every interface thread, so no surface waits on it (REQ-SANDBOX-069, REQ-SANDBOX-129).
    */
   z.object({ kind: z.literal('confinement.status'), recheck: z.boolean().optional() }),
+  /** PD-CONFIG-015 revision 2 §§1, 6: the comparison of the three modes, computed by the gate's own evaluator. */
+  z.object({ kind: z.literal('permissions.modes') }),
   /**
    * Part U — the session browser's actions, answered by the run host because the rows and the lock are its (ADR-0005,
    * ADR-0058). `session.repair` without an id repairs every stale session; `session.delete` runs REQ-SESSION-166's order
@@ -685,6 +688,7 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
   McpSecretWriteOutcomeSchema.extend({ kind: z.literal('mcp.secretWritten') }),
   /** REQ-SANDBOX-071: the four fields are the complete answer, and every surface presents this same text. */
   z.object({ kind: z.literal('confinement.status'), verdict: ConfinementVerdictSchema }),
+  z.object({ kind: z.literal('permissions.modes'), comparison: ModeComparisonSchema }),
   /** ADR-0035 (Part T): the setup's status after the action was applied. */
   z.object({ kind: z.literal('mcp.setup'), status: McpSetupStatusSchema }),
   /**

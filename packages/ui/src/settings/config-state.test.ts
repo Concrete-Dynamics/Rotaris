@@ -510,6 +510,52 @@ describe('PD-CONFIG-015 — per-role permission posture in the pending state', (
     expect(savePayload(saved, confirmed).runtime).toEqual({ permission_mode: 'restricted' });
   });
 });
+
+describe('PD-CONFIG-015 revision 2 §3 — Remove override of a role\'s permission field', () => {
+  // The workspace states `read_only: false` over a global `true`, and pins the mode; the global file states publishing.
+  const role = { ...snapshot.roles[0]!, permissionMode: 'autonomous' as const, permissionModeOrigin: 'workspace' as const, readOnly: false, readOnlyOrigin: 'workspace' as const, canPublishArtifacts: true, canPublishArtifactsOrigin: 'global' as const };
+  const layered: ConfigSnapshot = { ...snapshot, roles: [role] };
+
+  it('a removal is an explicit pending state that Save sends as the unset, even for a workspace false', () => {
+    const saved = pendingFrom(layered);
+    const removed = applyChange(applyChange(saved, { kind: 'rolePermissionRemoval', role: 'tester', field: 'readOnly', removed: true }), { kind: 'rolePermissionRemoval', role: 'tester', field: 'permissionMode', removed: true });
+    expect(removed.rolePermissions['tester']?.removed).toEqual(['readOnly', 'permissionMode']);
+    expect(isDirty(saved, removed)).toBe(true);
+    expect(savePayload(saved, removed).roles).toEqual({ tester: { workspace: { unsetReadOnly: true, unsetPermissionMode: true } } });
+  });
+
+  it('Undo takes the removal back and leaves the form clean', () => {
+    const saved = pendingFrom(layered);
+    const removed = applyChange(saved, { kind: 'rolePermissionRemoval', role: 'tester', field: 'readOnly', removed: true });
+    const undone = applyChange(removed, { kind: 'rolePermissionRemoval', role: 'tester', field: 'readOnly', removed: false });
+    expect(isDirty(saved, undone)).toBe(false);
+    expect(savePayload(saved, undone).roles).toBeUndefined();
+  });
+
+  it('only a workspace value is removed', () => {
+    const saved = pendingFrom(layered);
+    expect(applyChange(saved, { kind: 'rolePermissionRemoval', role: 'tester', field: 'canPublishArtifacts', removed: true })).toBe(saved);
+  });
+
+  it('an edit of the removed field replaces the removal', () => {
+    const saved = pendingFrom(layered);
+    const removed = applyChange(saved, { kind: 'rolePermissionRemoval', role: 'tester', field: 'permissionMode', removed: true });
+    const picked = applyChange(removed, { kind: 'rolePermission', role: 'tester', permissionMode: 'ask' });
+    expect(picked.rolePermissions['tester']?.removed).toBeUndefined();
+    expect(savePayload(saved, picked).roles).toEqual({ tester: { workspace: { permissionMode: 'ask' } } });
+  });
+
+  it('a rebase keeps a removal while the workspace still states the field, and drops it once it does not', () => {
+    const saved = pendingFrom(layered);
+    const removed = applyChange(saved, { kind: 'rolePermissionRemoval', role: 'tester', field: 'readOnly', removed: true });
+    const unrelated = pendingFrom({ ...layered, runtime: { ...layered.runtime, max_depth: 4 } });
+    expect(rebasePending(saved, removed, unrelated).rolePermissions['tester']?.removed).toEqual(['readOnly']);
+    const gone = pendingFrom({ ...layered, roles: [{ ...role, readOnly: true, readOnlyOrigin: 'global' }] });
+    const rebased = rebasePending(saved, removed, gone);
+    expect(rebased.rolePermissions['tester']?.removed).toBeUndefined();
+    expect(isDirty(gone, rebased)).toBe(false);
+  });
+});
 describe('PD-SESSION-006 — session store per-scope pending edits', () => {
   const layeredSnapshot: ConfigSnapshot = {
     ...snapshot,

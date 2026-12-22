@@ -29,7 +29,8 @@ parts of clauses 2, 3, 5 and 6, each marked. Revision 1 is quoted where it is re
 3. **Inline per-role editing and fallback reset.** Selecting a role row SHALL expand an inline editor directly beneath it (at most one row open at a time) containing: (a) whenever that role holds an unresolved `permission_mode` fallback, a warning strip naming the unrecognised value with a **Reset value** action that clears the pin back to inheriting the run default; (b) a per-role mode control (`Inherit`, `Restricted`, `Ask`, `Autonomous`, confirming `Autonomous` on the terms of `REQ-CONFIG-327` / `PD-WORKSPACE-009`); (c) a `Read-only` switch (`personas.<role>.read_only`); (d) a `Publish artifacts` switch (`personas.<role>.can_publish_artifacts`); (e) a read-only readout of `personas.<role>.tool_restrictions`; and (f) the workspace-wide `Access outside workspace` switch (`runtime.allow_outside_workspace`, confirming on the terms of `REQ-CONFIG-327`).
    *Revision 2:* each of (b), (c) and (d) states its origin, and offers Remove override where the origin is the workspace,
    which says "Removed on Save" with Undo until Save. (e) reads `tool_restrictions` as what it is, the limit on the tools
-   of a named child the role starts, and names that child.
+   of a named child the role starts, and names that child; an entry naming the role itself limits its own tools
+   (`toolRestrictionsFor`, `packages/engine/src/children/personas.ts`).
 
    > *Revision 1 said, and no longer governs:* "(e) a read-only readout of `personas.<role>.tool_restrictions`", read as the
    > role's own tools.

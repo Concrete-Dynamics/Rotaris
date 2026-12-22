@@ -14,12 +14,15 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-23**
 
+**Permissions answers first (PD-CONFIG-015 revision 2 §§1–3; 2026-12-23).** Seams, a drawn surface (part 8):
+`settings/PermissionsSettings.tsx` opens on the comparison of the three modes, whose heads are the run default's control
+and whose cells the renderer asks of `permissions.modes` once a window; the posture strip is gone. The matrix gains Own
+mode, and the editor states each field's origin with a Remove override that saves an unset.
+
 **Settings › Instructions answers first (PD-CONFIG-017 revision 2, PD-CONFIG-011 revision 2 §3; 2026-12-23).** Seams §8
 (a drawn surface): the page is an order strip, then the instruction files, Skills, the role prompt and the playbook
 catalogue, which leaves Personas. The per-file outcome is `instructionFileStates` in contracts, read by config's enabled
 set and by the page.
-
-Last reconciled with the code: **2026-12-22**
 
 **Initialization answers first (PD-WORKSPACE-013 revision 2; 2026-12-22).** Component view, where the responsibilities sit:
 `settings/InitGrid.tsx` draws the tasks, the last setup and the language servers below the card and sends no `mcp.setup`; the

@@ -848,8 +848,9 @@ results.reloadClean = { opened: r0, afterReloadNoEdit: r1, afterEdit: r2, afterR
 // alone, REQ-CONFIG-288) writes `autonomous`: for this one field the last write wins over the unsaved selection, so the
 // control shows `autonomous` and, nothing else being edited, the form is clean
 // (`docs/archive/defects/a-permission-mode-written-elsewhere-loses-to-an-unsaved-settings-selection.md`).
+// PD-CONFIG-015 revision 2: the mode is chosen in the comparison's column heads, one radio per mode named by `data-mode`.
 const MODE_GROUP = '[aria-label="Permission mode, strictest first"]';
-const MODE_ACTIVE = `${MODE_GROUP} .seg-opt.is-active`;
+const MODE_ACTIVE = `${MODE_GROUP} [role="radio"][aria-checked="true"]`;
 // PD-CONFIG-012: the permission mode stands on Permissions and the circuit breaker on Runs, so the value the pair of
 // writes moves is one that stands beside the mode: access beyond the workspace, written on and then off, read as off.
 const OUTSIDE_OFF = '.toggle:not(.is-on)[aria-labelledby="outside-label"]';
@@ -859,7 +860,7 @@ const lastWrite = await launch('reload-last-write', rWorkspace, rLocal, rPrefere
   ROTARIS_CAPTURE_PROBE_AT: [2000, 3400, 4600, 6000].flatMap((ms) => lastProbes.map((sel) => `${sel}@${ms}`)).join(';;'),
   // 2400: the pair of writes, announced together. 3800: `restricted` picked here, unsaved. 5000: the composer's write.
   ROTARIS_CAPTURE_CONFIG_PAIR_AT: '{"runtime":{"allow_outside_workspace":true}}>>{"runtime":{"allow_outside_workspace":false}}@2400',
-  ROTARIS_CAPTURE_CLICKS: `${MODE_GROUP} [role="radio"]:nth-child(1)@3800`,
+  ROTARIS_CAPTURE_CLICKS: `${MODE_GROUP} [data-mode="restricted"]@3800`,
   ROTARIS_CAPTURE_EVAL_AT: `window.rotaris.command({ kind: 'config.setField', patch: { runtime: { permission_mode: 'autonomous' } } }).then((r) => r.ok)@5000`,
   ROTARIS_CAPTURE_PROBE: [...PROBES, ...lastProbes].join(';;'),
   ROTARIS_CAPTURE_AFTER_MS: '7000',
@@ -869,7 +870,7 @@ const lastReading = (ms) => {
   const read = Object.fromEntries(lastProbes.map((sel) => [sel, lastAt(ms, sel)]));
   const missing = lastProbes.filter((sel) => read[sel] === null);
   if (missing.length > 0) throw new Error(`reload-last-write: the probes at ${ms} ms did not run: ${missing.join(', ')}`);
-  return { unsavedFlag: read[STRIP_UNSAVED].length > 0, status: read['.save-bar__status'][0]?.text ?? '', outsideOff: read[OUTSIDE_OFF].length > 0, mode: read[MODE_ACTIVE][0]?.text ?? '' };
+  return { unsavedFlag: read[STRIP_UNSAVED].length > 0, status: read['.save-bar__status'][0]?.text ?? '', outsideOff: read[OUTSIDE_OFF].length > 0, mode: read[MODE_ACTIVE][0]?.data?.['data-mode'] ?? '' };
 };
 const pairLine = /capture: config-pair-at 2400 → (.*)$/m.exec(lastWrite.log)?.[1] ?? '';
 if (pairLine !== 'writes [true,true], 2 announcements delivered in one tick') throw new Error(`reload-last-write: the pair seam did not deliver two written announcements together: "${pairLine}" (see reload-last-write.log)`);

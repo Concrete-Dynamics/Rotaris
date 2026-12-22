@@ -6,11 +6,8 @@ import type { HookEntry } from '@rotaris/config';
 import { hookMatchesCall, indexByEvent, selectHooks } from './matcher.js';
 import { buildLifecyclePayload, buildToolPayload, capResultText, maskDeep, serializePayload } from './payload.js';
 import { advisory, decide, excerpt, refusal, withheldNotice, type Outcome } from './verdict.js';
+import { hook } from './hooks.test-support.js';
 import { applyGate, canonicalJson, clearDecision, fingerprint, readDecision, writeDecision } from './trust.js';
-
-export function hook(over: Partial<HookEntry> & { event: HookEntry['event'] }): HookEntry {
-  return { id: `${over.source ?? 'global'}:${over.index ?? 0}:${over.event}`, command: 'echo x', name: '', matcher: '', timeoutSeconds: 60, required: false, enabled: true, source: 'global', index: 0, ...over };
-}
 
 describe('REQ-HOOKS-021..029 matching', () => {
   it('lifecycle hooks fire whatever the matcher; an empty matcher selects every tool call; the tool-name glob applies only to a blank facet', () => {

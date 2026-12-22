@@ -305,6 +305,62 @@ personas:
   });
 });
 
+describe('an agent compresses at the capacity of the entry it runs on (REQ-CONFIG-134, REQ-MONITOR-078)', () => {
+  // One served model under three keys: as discovery folded it in, stating no limit, and as two entries the user wrote for it.
+  const BOX = `version: 1
+providers:
+  openai-compatible--box:
+    id: openai-compatible--box
+    display_name: Box
+    family: openai-compatible
+    base_url: http://127.0.0.1:8001/v1
+    authenticated: true
+    discovered_at: ${NOW}
+    models:
+      - { id: openai-compatible--box/ds41, capabilities: {}, limits: {}, pricing: {}, discovered_at: ${NOW} }
+`;
+  const entry = (threshold: string) => `{ provider: openai-compatible--box, model_id: ds41, base_url: 'http://127.0.0.1:8001/v1', max_input_tokens: 983040${threshold} }`;
+  const YAML = `large_model: wide
+personas:
+  orchestrator: { thinking: high }
+models:
+  wide: ${entry(', context_compression_threshold: 900000')}
+  narrow: ${entry(', context_compression_threshold: 40000')}
+  plain: ${entry('')}
+`;
+  const configured = () => {
+    mkdirSync(join(dir, 'config'), { recursive: true });
+    mkdirSync(join(dir, 'ws', '.rotaris'), { recursive: true });
+    writeFileSync(join(dir, 'config', 'project_settings.yaml'), BOX);
+    writeFileSync(join(dir, 'config', 'agents.yaml'), YAML);
+    const r = configureRun(join(dir, 'ws'), true, deps({ 'openai-compatible--box': 'any' }));
+    if (!r.ok) throw new Error(r.error.reason);
+    return r.value;
+  };
+  const triggerOf = (run: ReturnType<typeof configured>, key: string) => {
+    const r = run.models?.(key);
+    if (!r?.ok) throw new Error(`${key} did not resolve`);
+    return run.model.compression!.triggerFor(r.choice.model);
+  };
+
+  it('the entry the run was started on states the capacity, though a discovered entry names the same model first', () => {
+    const run = configured();
+    expect(run.model.compression!.triggerFor(run.model.config.model)).toMatchObject({ capacity: 900_000, tokens: 540_000, advertisedInputLimit: 983_040 });
+  });
+
+  it('entries that name one model at one endpoint each keep their own capacity', () => {
+    const run = configured();
+    expect(triggerOf(run, 'wide').capacity).toBe(900_000);
+    expect(triggerOf(run, 'narrow').capacity).toBe(40_000);
+    expect(triggerOf(run, 'plain')).toMatchObject({ capacity: 265_000, advertisedInputLimit: 983_040 }); // no threshold of its own: the smaller of limit and default
+    expect(triggerOf(run, 'openai-compatible--box/ds41')).toMatchObject({ capacity: 265_000, advertisedInputLimit: null });
+  });
+
+  it('a reference no entry stands behind resolves against the configured default', () => {
+    expect(configured().model.compression!.triggerFor({ providerId: 'elsewhere', modelId: 'ds41', dialect: 'chat' })).toMatchObject({ capacity: 265_000, advertisedInputLimit: null });
+  });
+});
+
 /**
  * Live-run finding D5 (REQ-CONFIG-094, REQ-MONITOR-049, REQ-MONITOR-020): a child is recorded under the `models:` key of
  * the model it runs on, so the cap and the context limit configuration states under that key are found. The live run's

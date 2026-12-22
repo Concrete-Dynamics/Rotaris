@@ -44,6 +44,12 @@ export interface ModelRef {
    * the table does not name takes `effortFor`'s built-in route. Absent means the built-in route for every level.
    */
   readonly reasoningEfforts?: Readonly<Partial<Record<ThinkingLevel, string | null>>> | undefined;
+  /**
+   * REQ-CONFIG-134 / REQ-MONITOR-078: the two figures of the entry this reference was built from that set where its
+   * conversation is compressed, carried here for the reason `reasoningEfforts` is. Several entries may name one model at
+   * one endpoint and state different figures, so they are never looked up by the model's id. Absent: no entry states one.
+   */
+  readonly contextBudget?: { readonly maxInputTokens: number | null; readonly compressionThreshold: number | null } | undefined;
 }
 
 /**

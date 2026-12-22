@@ -181,13 +181,14 @@ export function modelRefOf(cfg: LoadedConfiguration, name: string | null, script
   if (name === null) return null;
   const entry = cfg.models[name];
   if (!entry) return null;
-  if (scripted || isScriptedProvider(entry.provider)) return { providerId: entry.provider === '' ? SCRIPTED_PROVIDER : entry.provider, modelId: entry.model_id, dialect: 'chat', acceptsImageInput: entry.accepts_image_input };
+  const contextBudget = { maxInputTokens: entry.max_input_tokens, compressionThreshold: entry.context_compression_threshold };
+  if (scripted || isScriptedProvider(entry.provider)) return { providerId: entry.provider === '' ? SCRIPTED_PROVIDER : entry.provider, modelId: entry.model_id, dialect: 'chat', acceptsImageInput: entry.accepts_image_input, contextBudget };
   // PD-PROVIDER-002 / REQ-PROVIDER-005: the local-sdk provider's models have no endpoint, by declaration; the local tool answers them.
-  if (entry.provider === LOCAL_SDK_PROVIDER) return { providerId: entry.provider, modelId: entry.model_id, dialect: 'chat', acceptsImageInput: entry.accepts_image_input };
+  if (entry.provider === LOCAL_SDK_PROVIDER) return { providerId: entry.provider, modelId: entry.model_id, dialect: 'chat', acceptsImageInput: entry.accepts_image_input, contextBudget };
   const baseUrl = entry.base_url ?? PROVIDER_BASE_URLS[entry.provider];
   if (!baseUrl) return null;
   const dialect = entry.api_mode === 'responses' && !entry.disable_responses_api ? 'responses' : 'chat';
-  return { providerId: entry.provider, modelId: entry.model_id, dialect, baseUrl, acceptsImageInput: entry.accepts_image_input, reasoningEfforts: reasoningEffortsOf(entry) };
+  return { providerId: entry.provider, modelId: entry.model_id, dialect, baseUrl, acceptsImageInput: entry.accepts_image_input, reasoningEfforts: reasoningEffortsOf(entry), contextBudget };
 }
 
 const THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'low', 'medium', 'high', 'xhigh', 'max', 'unset'];
@@ -424,15 +425,14 @@ export function compressorOf(cfg: LoadedConfiguration, scripted: boolean): { mod
 
 /**
  * REQ-CONFIG-134 / REQ-MONITOR-078: the trigger for the model an agent actually calls, resolved by the ONE
- * implementation of the capacity ladder (`compressionTrigger`). A model this configuration does not name —
- * a discovered one, or one reached by a mid-run switch — resolves against the configured default capacity,
- * which is what REQ-MONITOR-078 (3) says to do when nothing better is known.
+ * implementation of the capacity ladder (`compressionTrigger`), from the figures of the entry the reference was built from
+ * (`ModelRef.contextBudget`). A reference no entry stands behind resolves against the configured default capacity, which is
+ * what REQ-MONITOR-078 (3) says to do when nothing better is known. (Until 2026-12-22 the figures were looked up by the
+ * model's id and the first entry holding it won: a model discovery had listed was compressed at the default capacity,
+ * whatever the entry the run was started on stated.)
  */
 export function compressionTriggerFor(cfg: LoadedConfiguration): (model: ModelRef) => ResolvedTrigger {
-  return (model) => {
-    const entry = Object.values(cfg.models).find((e) => e.model_id === model.modelId) ?? null;
-    return compressionTrigger(cfg.compressor, { context_compression_threshold: entry?.context_compression_threshold ?? null, max_input_tokens: entry?.max_input_tokens ?? null });
-  };
+  return (model) => compressionTrigger(cfg.compressor, { context_compression_threshold: model.contextBudget?.compressionThreshold ?? null, max_input_tokens: model.contextBudget?.maxInputTokens ?? null });
 }
 
 /**

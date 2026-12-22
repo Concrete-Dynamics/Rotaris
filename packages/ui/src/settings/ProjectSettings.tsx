@@ -2,10 +2,10 @@ import { countNoun } from '@rotaris/kernel';
 import { useState } from 'react';
 import type { ChangeEntry, Finding, InitializationStateView, McpSetupStatus, ParseError, TraceabilityFailure, VerificationReport } from '@rotaris/contracts';
 import { RESOLUTION_FAILED_DETAIL, RESOLUTION_FAILED_HEADLINE } from '@rotaris/contracts';
-import { Button as DesignButton, Card as DesignCard, Input as DesignInput } from '../design-system/index.js';
+import { Button as DesignButton, Card as DesignCard, Input as DesignInput, StatusDot, type StatusDotState } from '../design-system/index.js';
 import { Hint } from './page.js';
 import { InitGrid } from './InitGrid.js';
-import { projectInitCard } from './project-init.js';
+import { projectInitCard, projectInitControls, type InitFlight, type ProjectInitState } from './project-init.js';
 
 /**
  * Part AJ2 — the Project category's traceability card: the four toolchain operations of spec 08 §Toolchain
@@ -153,20 +153,16 @@ function describeCompare(value: { readonly entries: readonly ChangeEntry[]; read
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 /**
- * ADR-0064 — REQ-WORKSPACE-114's "Project initialization" card: exactly one of six states at a time,
- * chosen in the fixed order *running, failed, pending, deferred, completed, empty*. The reading is
- * `projectInitCard`, a pure function of REQ-WORKSPACE-105's nine values, so this component decides
- * nothing and the proof can assert every sentence without a window.
+ * ADR-0064 — REQ-WORKSPACE-114's "Project initialization" verdict: exactly one of six states at a time, chosen in the fixed
+ * order *running, failed, pending, deferred, completed, empty*. The reading is `projectInitCard`, a pure function of
+ * REQ-WORKSPACE-105's nine values, so this component decides nothing and the proof can assert every sentence without a window.
  *
- * REQ-WORKSPACE-115's refresh is the `initialization.read` behind the "Refresh" control: it shows the
- * persisted section as it is on disk at that moment and disturbs nothing else — a setting edited and
- * not yet saved is still there afterwards, because nothing here touches the settings store.
+ * REQ-WORKSPACE-115's refresh is the `initialization.read` behind the "Refresh" control: it shows the persisted section as it
+ * is on disk at that moment and disturbs nothing else, because nothing here touches the settings store.
  *
- * **`PD-WORKSPACE-013` (R-152) adds the readiness raster BELOW this card** and changes nothing of it: the six
- * states, their fixed order, the two controls and the resolution-failure surface stay exactly as REQ-WORKSPACE-114,
- * REQ-WORKSPACE-115 and REQ-WORKSPACE-102 fix them. The raster reads the same nine values and the setup status,
- * and its one row action is `mcp.setup`'s own start — not `initialization.start`, whose two surfaces and single
- * dialog REQ-WORKSPACE-113 fixes and which stays the card's button alone.
+ * PD-WORKSPACE-013 revision 2: the verdict stands first, with a dot beside its headline. After a failure no control is
+ * filled, and the main control is held, with its reason, while an initialization run or a code-intelligence setup is under
+ * way (`projectInitControls`). The two groups and the language servers follow (`InitGrid`); the page starts no setup.
  */
 export interface ProjectInitSettingsProps {
   readonly state: InitializationStateView | null;
@@ -174,64 +170,69 @@ export interface ProjectInitSettingsProps {
   readonly onRefresh: () => Promise<void>;
   /** REQ-WORKSPACE-102: "Check again" resolves once more; it does not consume the automatic resolution. */
   readonly onCheckAgain: () => Promise<void>;
-  /** PD-WORKSPACE-013: the code-intelligence setup's own status, as Settings › MCP servers reads it (REQ-MCP-099). */
+  /** The code-intelligence setup's own status, as Settings › MCP servers reads it (REQ-MCP-099). */
   readonly setup: McpSetupStatus | null;
-  /** PD-WORKSPACE-013: `mcp.setup` with `action: 'start'` — the raster's one row action, labelled by the status. */
-  readonly onSetUpAgain: () => Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
+  /** PD-WORKSPACE-013 revision 2: opens Settings › MCP servers at the code-intelligence card. */
+  readonly onOpenMcpSetup: () => void;
 }
 
-/**
- * PD-WORKSPACE-013: the raster's press as this page performs it — the setup is started through the press the page was
- * handed and, once that press has landed, the record's own reading is taken again (REQ-WORKSPACE-115's read, neither
- * more nor less; the task the run resolves is what the raster's own row shows). A refusal is passed on unchanged and
- * nothing is re-read: there is nothing new to read after a press that never happened, and the raster draws the
- * refusal's own words where the button stood. The derivation lives here, where a test drives it without a window
- * (`ProjectSettings.test.ts`), as `mcp-toggle.ts`'s decision does for the MCP category's own presses.
- */
-export async function pressSetUpAgain(
-  press: ProjectInitSettingsProps['onSetUpAgain'],
-  reRead: ProjectInitSettingsProps['onRefresh'],
-): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }> {
-  const r = await press();
-  if (r.ok) await reRead();
-  return r;
+const VERDICT_DOT: Readonly<Record<ProjectInitState, StatusDotState>> = { running: 'run', failed: 'fail', pending: 'wait', deferred: 'idle', completed: 'done', empty: 'idle' };
+
+export interface ProjectInitVerdictProps {
+  readonly state: InitializationStateView;
+  readonly setup: McpSetupStatus | null;
+  /** Which of Initialize and Check again has a request in flight. */
+  readonly flight: InitFlight;
+  /** A refused start's own words, null while there is none. */
+  readonly message: string | null;
+  readonly onStart: () => void;
+  readonly onRefresh: () => void;
+  readonly onCheckAgain: () => void;
 }
 
-export function ProjectInitSettings({ state, onInitialize, onRefresh, onCheckAgain, setup, onSetUpAgain }: ProjectInitSettingsProps) {
-  const [message, setMessage] = useState<string | null>(null);
-  if (state === null) return null;
+/** The verdict as drawn: no state of its own, so every hold and sentence is provable without a window. */
+export function ProjectInitVerdict({ state, setup, flight, message, onStart, onRefresh, onCheckAgain }: ProjectInitVerdictProps) {
   const card = projectInitCard(state.view, state.labels);
-  const start = async () => { setMessage(null); const r = await onInitialize(); if (!r.ok) setMessage(r.message); };
-  // PD-WORKSPACE-013: the raster's row action re-runs the setup main already follows; what the press does with the
-  // answer — the record's re-read on a landing press, and nothing on a refusal — is `pressSetUpAgain`'s.
-  const setUpAgain = async () => {
+  const controls = projectInitControls(card, { setupRunning: setup?.state === 'running', flight });
+  return (
+    <section className="init-verdict" aria-label="Project initialization" data-project-init data-init-state={card.state}>
+      <p className="init-verdict__head" role="status" data-init-headline><StatusDot state={VERDICT_DOT[card.state]} pulse={card.busy} />{card.headline}</p>
+      {card.lines.map((line, i) => <p key={i} className="init-verdict__detail" data-init-detail>{line}</p>)}
+      {card.busy ? <p className="init-verdict__detail" aria-busy="true" data-init-progress>Running the pending setup tasks.</p> : null}
+      <div className="init-verdict__actions">
+        <DesignButton type="button" className={`btn ${card.state === 'failed' ? 'btn-secondary' : 'btn-primary'} btn-compact`} disabled={controls.runDisabled} title={controls.runReason === '' ? undefined : controls.runReason} onClick={onStart} data-action="init-run">{card.button}</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={onRefresh} data-action="init-refresh"><i className="ph ph-arrow-clockwise" aria-hidden="true" />Refresh</DesignButton>
+        {controls.runDisabled && controls.runReason !== '' ? <p className="init-verdict__reason" data-init-reason>{controls.runReason}</p> : null}
+      </div>
+      {state.resolutionFailed ? (
+        <div className="init-verdict__resolution" data-init-resolution-failed>
+          <p role="alert" className="composer__error">{RESOLUTION_FAILED_HEADLINE}</p>
+          <p className="init-verdict__detail">{RESOLUTION_FAILED_DETAIL}</p>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={controls.checkDisabled} title={controls.checkReason === '' ? undefined : controls.checkReason} onClick={onCheckAgain} data-action="init-check-again">Check again</DesignButton>
+        </div>
+      ) : null}
+      {message !== null ? <p className="composer__error" role="alert" data-init-refused>{message}</p> : null}
+    </section>
+  );
+}
+
+export function ProjectInitSettings({ state, onInitialize, onRefresh, onCheckAgain, setup, onOpenMcpSetup }: ProjectInitSettingsProps) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [flight, setFlight] = useState<InitFlight>(null);
+  if (state === null) return null;
+  const start = async () => {
     setMessage(null);
-    return await pressSetUpAgain(onSetUpAgain, onRefresh);
+    setFlight('start');
+    try { const r = await onInitialize(); if (!r.ok) setMessage(r.message); } finally { setFlight(null); }
+  };
+  const check = async () => {
+    setFlight('check');
+    try { await onCheckAgain(); } finally { setFlight(null); }
   };
   return (
     <>
-      <DesignCard className="card settings__card" data-project-init data-init-state={card.state}>
-        <div className="providers-card__head">
-          <div className="card-kicker">Project initialization</div>
-          <div className="providers-card__actions">
-            <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title="Refresh" onClick={() => { void onRefresh(); }} data-action="init-refresh">Refresh</DesignButton>
-            <DesignButton type="button" className="btn btn-primary btn-compact" disabled={card.buttonDisabled} title={card.buttonReason === '' ? undefined : card.buttonReason} onClick={() => { void start(); }} data-action="init-run">{card.button}</DesignButton>
-          </div>
-        </div>
-        <p role="status" data-init-headline><strong>{card.headline}</strong></p>
-        {card.busy ? <p className="text-secondary" role="status" aria-busy="true" data-init-progress>Running the pending setup tasks. Each step is reported in the setup window.</p> : null}
-        {card.lines.map((line, i) => <p key={i} className="text-secondary" data-init-detail>{line}</p>)}
-        {card.buttonDisabled && card.buttonReason !== '' ? <p className="text-tertiary settings__hint" data-init-reason>{card.buttonReason}</p> : null}
-        {state.resolutionFailed ? (
-          <div data-init-resolution-failed>
-            <p role="alert" className="composer__error">{RESOLUTION_FAILED_HEADLINE}</p>
-            <p className="text-secondary">{RESOLUTION_FAILED_DETAIL}</p>
-            <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void onCheckAgain(); }} data-action="init-check-again">Check again</DesignButton>
-          </div>
-        ) : null}
-        {message !== null ? <p className="composer__error" role="alert" data-init-refused>{message}</p> : null}
-      </DesignCard>
-      <InitGrid state={state} setup={setup} onSetUpAgain={setUpAgain} />
+      <ProjectInitVerdict state={state} setup={setup} flight={flight} message={message} onStart={() => { void start(); }} onRefresh={() => { void onRefresh(); }} onCheckAgain={() => { void check(); }} />
+      <InitGrid state={state} setup={setup} onOpenMcpSetup={onOpenMcpSetup} />
     </>
   );
 }

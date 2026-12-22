@@ -12,6 +12,8 @@ import { classificationSentence, type InitializationView } from '@rotaris/contra
 /** REQ-WORKSPACE-114: the six, and the fixed order the first holding condition is chosen in. */
 export const PROJECT_INIT_STATES = ['running', 'failed', 'pending', 'deferred', 'completed', 'empty'] as const;
 export type ProjectInitState = (typeof PROJECT_INIT_STATES)[number];
+/** REQ-NOTIFY-008: why the main control is held while a run or a code-intelligence setup is under way. */
+export const INIT_SETUP_UNDER_WAY = 'A setup run is already under way.';
 
 export interface ProjectInitCard {
   readonly state: ProjectInitState;
@@ -23,6 +25,11 @@ export interface ProjectInitCard {
   readonly buttonReason: string;
   /** REQ-WORKSPACE-114: the *running* state alone carries an indeterminate indicator. */
   readonly busy: boolean;
+  /**
+   * PD-WORKSPACE-013 revision 2: what Setup and the navigation's warning say about this state, null where nothing waits on
+   * the user. One field, so the verdict, the glyph and its description cannot disagree.
+   */
+  readonly attention: string | null;
 }
 
 export function labelsOf(ids: readonly string[], labels: Readonly<Record<string, string>>): string {
@@ -46,18 +53,20 @@ export function projectInitCard(view: InitializationView, labels: Readonly<Recor
   const date = dateOf(view.lastRun);
 
   if (view.running) {
-    return { state: 'running', headline: 'Initializing project…', lines: [], button: 'Initializing…', buttonDisabled: true, buttonReason: 'A setup run is already under way.', busy: true };
+    return { state: 'running', headline: 'Initializing project…', lines: [], button: 'Initializing…', buttonDisabled: true, buttonReason: INIT_SETUP_UNDER_WAY, busy: true, attention: null };
   }
   if (view.lastError !== null && view.lastError !== '') {
     return {
       state: 'failed',
       headline: 'Initialization failed',
-      lines: [`${view.lastError} Nothing was recorded, so ${labelsOf(runnable, labels)} can be run again.`],
+      // PD-WORKSPACE-013 revision 2: the error, then what can be run again, as two lines.
+      lines: [view.lastError, `Nothing was recorded, so ${labelsOf(runnable, labels)} can be run again.`],
       button: 'Retry initialization', buttonDisabled: false, buttonReason: '', busy: false,
+      attention: 'Project initialization did not finish',
     };
   }
   if (view.pending.length > 0) {
-    return { state: 'pending', headline: 'Initialization pending', lines: [`Not run yet: ${labelsOf(view.pending, labels)}.`], button: 'Initialize project', buttonDisabled: false, buttonReason: '', busy: false };
+    return { state: 'pending', headline: 'Initialization pending', lines: [`Not run yet: ${labelsOf(view.pending, labels)}.`], button: 'Initialize project', buttonDisabled: false, buttonReason: '', busy: false, attention: 'Project initialization has not run' };
   }
   if (view.skipped.length > 0) {
     const lines = view.completed.length > 0 ? [`Completed: ${completedLabels} on ${date}.`] : [];
@@ -65,7 +74,7 @@ export function projectInitCard(view: InitializationView, labels: Readonly<Recor
       state: 'deferred',
       headline: 'Initialization deferred',
       lines: [...lines, `You skipped ${labelsOf(view.skipped, labels)}. Run them whenever you want.`],
-      button: 'Initialize project', buttonDisabled: false, buttonReason: '', busy: false,
+      button: 'Initialize project', buttonDisabled: false, buttonReason: '', busy: false, attention: null,
     };
   }
   if (view.completed.length > 0) {
@@ -79,7 +88,7 @@ export function projectInitCard(view: InitializationView, labels: Readonly<Recor
       lines: classification === '' ? [sentence] : [sentence, classification],
       button: 'Initialize project', buttonDisabled: true,
       buttonReason: 'Every initialization task for this workspace is already resolved.',
-      busy: false,
+      busy: false, attention: null,
     };
   }
   return {
@@ -88,8 +97,34 @@ export function projectInitCard(view: InitializationView, labels: Readonly<Recor
     lines: ['No initialization task applies to this workspace. A task appears here once the tool it depends on is configured — add it under MCP Servers and reload the workspace.'],
     button: 'Initialize project', buttonDisabled: true,
     buttonReason: 'No initialization task applies to this workspace.',
-    busy: false,
+    busy: false, attention: null,
   };
+}
+
+/** Which of the card's two requests is in flight: Initialize's `initialization.start` or Check again's `initialization.resolve`. */
+export type InitFlight = 'start' | 'check' | null;
+const FLIGHT_REASON: Readonly<Record<Exclude<InitFlight, null>, string>> = {
+  start: 'The initialization is starting.',
+  check: 'Checking the project setup again.',
+};
+
+export interface ProjectInitControls {
+  readonly runDisabled: boolean;
+  /** REQ-NOTIFY-008: the held control's condition; empty while it can be pressed. */
+  readonly runReason: string;
+  readonly checkDisabled: boolean;
+  readonly checkReason: string;
+}
+
+/**
+ * PD-WORKSPACE-013 revision 2 (narrowing REQ-CONFIG-391): the main control is held, with its reason, while a
+ * code-intelligence setup is under way — the run host takes one setup at a time and would record a second as this
+ * workspace's failure — and Initialize and Check again are each held while either request is in flight.
+ */
+export function projectInitControls(card: ProjectInitCard, at: { readonly setupRunning: boolean; readonly flight: InitFlight }): ProjectInitControls {
+  const flight = at.flight === null ? '' : FLIGHT_REASON[at.flight];
+  const runReason = card.buttonDisabled ? card.buttonReason : at.setupRunning ? INIT_SETUP_UNDER_WAY : flight;
+  return { runDisabled: card.buttonDisabled || at.setupRunning || at.flight !== null, runReason, checkDisabled: at.flight !== null, checkReason: flight };
 }
 
 export interface ProjectSidebarSection {

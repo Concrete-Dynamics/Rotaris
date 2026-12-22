@@ -149,7 +149,7 @@ export interface SettingsViewProps {
    */
   readonly instructions?: Omit<InstructionsFlowProps, 'snapshot' | 'workspace' | 'skills'> | undefined;
   /** Part AS: the Project category's initialization card (REQ-WORKSPACE-114/115). */
-  readonly projectInit?: ProjectInitSettingsProps | undefined;
+  readonly projectInit?: Omit<ProjectInitSettingsProps, 'onOpenMcpSetup'> | undefined;
 }
 
 export function SettingsView({ session, workspace, onBackup, onRestore, storeHeld = null, onEstablishStore, storeStatus = null, discoverySummary = null, hooks, playbooks, appearance, initialCategory = 'setup', onCategory, providerSignedIn = null, config, mcp, display, about, traceability /* Part AJ2 */, skills /* ADR-0063 */, instructions /* PD-WORKSPACE-002 */, projectInit /* Part AS */ }: SettingsViewProps) {
@@ -349,7 +349,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
             skills={skills ? <SkillsSettings {...skills} workspace={workspace} /> : null}
           />
         )
-        : pageId === 'initialization' ? page('solo', <div className="settings__section">{projectInit ? <ProjectInitSettings {...projectInit} /> : <p className="text-secondary">Open a workspace first.</p>}</div>)
+        : pageId === 'initialization' ? page('solo', <div className="settings__section">{projectInit ? <ProjectInitSettings {...projectInit} onOpenMcpSetup={() => openSetupItem('mcp', 'Code intelligence')} /> :<p className="text-secondary">Open a workspace first.</p>}</div>)
         : pageId === 'delegation' && config ? page('solo', <RuntimeSettings {...config} part="delegation" />)
         : pageId === 'runs' && config ? page('solo', <RuntimeSettings {...config} part="runs" />)
         : pageId === 'permissions' && config ? page('solo', <PermissionsSettings {...config} />)

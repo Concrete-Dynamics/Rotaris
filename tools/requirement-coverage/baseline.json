@@ -12,7 +12,7 @@
       ]
     },
     "CONFIG": {
-      "uncited": 163,
+      "uncited": 162,
       "requirements": [
         "REQ-CONFIG-002",
         "REQ-CONFIG-003",
@@ -136,7 +136,6 @@
         "REQ-CONFIG-386",
         "REQ-CONFIG-387",
         "REQ-CONFIG-389",
-        "REQ-CONFIG-391",
         "REQ-CONFIG-392",
         "REQ-CONFIG-393",
         "REQ-CONFIG-394",

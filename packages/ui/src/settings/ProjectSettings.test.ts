@@ -1,7 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
-import type { ChangeEntry, VerificationReport } from '@rotaris/contracts';
-import { OPERATION_LABEL, changeEntryLines, describeOperation, pressSetUpAgain, type OperationReply } from './ProjectSettings.js';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import {
+  CODE_INTELLIGENCE_SETUP_TASK_ID, EMPTY_INITIALIZATION_VIEW, EMPTY_RUN_REPORT, RESOLUTION_FAILED_DETAIL, RESOLUTION_FAILED_HEADLINE,
+  type ChangeEntry, type InitializationStateView, type InitializationView, type McpSetupStatus, type VerificationReport,
+} from '@rotaris/contracts';
+import { OPERATION_LABEL, ProjectInitVerdict, changeEntryLines, describeOperation, type OperationReply } from './ProjectSettings.js';
+import { INIT_SETUP_UNDER_WAY, projectInitCard, projectInitControls, type InitFlight } from './project-init.js';
 
 /**
  * Part AJ2 — the Project category's traceability card states every distinct result spec 08 §1481 requires a surface
@@ -117,25 +123,96 @@ describe.skipIf(!processResults || !existsSync(processResults))('the workspace s
 });
 
 /**
- * PD-WORKSPACE-013 (R-152) — the readiness raster's press as the Project page performs it: the setup is started
- * through the press the page was handed, and the record is read again once that press has landed — and never after a
- * refusal, where there is nothing new to read and the raster draws the refusal's own words where the button stood.
+ * PD-WORKSPACE-013 revision 2 — the verdict stands first: REQ-WORKSPACE-114's six states with a dot beside the headline, no
+ * filled control after a failure, and the main control held, with its reason, while an initialization run or a
+ * code-intelligence setup is under way. Initialize and Check again hold each other while either request is in flight.
  */
-describe("the raster's press at the Project page (PD-WORKSPACE-013)", () => {
-  it('starts the setup through the press it was handed, and reads the record again once it has landed', async () => {
-    const press = vi.fn(async () => ({ ok: true as const }));
-    const reRead = vi.fn(async () => {});
-    await expect(pressSetUpAgain(press, reRead)).resolves.toEqual({ ok: true });
-    expect(press).toHaveBeenCalledTimes(1);
-    expect(reRead).toHaveBeenCalledTimes(1);
+describe('the Initialization verdict (PD-WORKSPACE-013 revision 2)', () => {
+  const LABELS = { [CODE_INTELLIGENCE_SETUP_TASK_ID]: 'Code intelligence project setup' };
+  const state = (over: Partial<InitializationView> = {}, resolutionFailed = false): InitializationStateView => ({
+    view: { ...EMPTY_INITIALIZATION_VIEW, ...over }, labels: LABELS, descriptions: {}, report: EMPTY_RUN_REPORT, resolutionFailed, backgroundRun: false,
+  });
+  const setup = (s: McpSetupStatus['state']): McpSetupStatus => ({
+    provisioning: { store: 'C:/store', servers: [] }, state: s, steps: [], outcome: null, message: '', containsCode: true, invocation: '', startedAt: null, applicable: true,
+  });
+  const FAILED = { lastError: 'Code intelligence could not create this project\'s configuration.', pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] };
+  const draw = (s: InitializationStateView, o: { setup?: McpSetupStatus | null; flight?: InitFlight; message?: string | null } = {}) =>
+    renderToStaticMarkup(createElement(ProjectInitVerdict, {
+      state: s, setup: o.setup ?? null, flight: o.flight ?? null, message: o.message ?? null,
+      onStart: () => {}, onRefresh: () => {}, onCheckAgain: () => {},
+    }));
+  const button = (html: string, action: string): string => html.match(new RegExp(`<button[^>]*data-action="${action}"[^>]*>`))?.[0] ?? '';
+
+  it('Retry is held while setup.state is running', () => {
+    const card = projectInitCard(state(FAILED).view, LABELS);
+    expect(projectInitControls(card, { setupRunning: true, flight: null })).toMatchObject({ runDisabled: true, runReason: INIT_SETUP_UNDER_WAY });
+    expect(projectInitControls(card, { setupRunning: false, flight: null })).toMatchObject({ runDisabled: false, runReason: '' });
+    expect(INIT_SETUP_UNDER_WAY).toBe('A setup run is already under way.');
+    for (const s of [state(FAILED), state({ pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] }), state({ skipped: [CODE_INTELLIGENCE_SETUP_TASK_ID] })]) {
+      const held = draw(s, { setup: setup('running') });
+      expect(button(held, 'init-run')).toContain('disabled');
+      expect(button(held, 'init-run')).toContain(`title="${INIT_SETUP_UNDER_WAY}"`);
+      expect(held).toContain(`data-init-reason="true">${INIT_SETUP_UNDER_WAY}</p>`);
+      for (const st of [null, setup('finished'), setup('idle')]) expect(button(draw(s, { setup: st }), 'init-run')).not.toContain('disabled');
+    }
+    // A run the record says is under way holds it with REQ-WORKSPACE-114's own reason, whatever the setup reads.
+    expect(button(draw(state({ running: true, pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] }), { setup: setup('idle') }), 'init-run')).toContain('disabled');
   });
 
-  it('passes a refusal on unchanged and reads nothing: a press that never happened leaves nothing to read', async () => {
-    const refusal = 'The code-intelligence setup is already running for this workspace; wait for it to finish or cancel it first.';
-    const press = vi.fn(async () => ({ ok: false as const, message: refusal }));
-    const reRead = vi.fn(async () => {});
-    await expect(pressSetUpAgain(press, reRead)).resolves.toEqual({ ok: false, message: refusal });
-    expect(press).toHaveBeenCalledTimes(1);
-    expect(reRead).not.toHaveBeenCalled();
+  it('Check again and Initialize hold each other', () => {
+    const card = projectInitCard(state({ pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] }).view, LABELS);
+    const checking = projectInitControls(card, { setupRunning: false, flight: 'check' });
+    expect(checking).toMatchObject({ runDisabled: true, checkDisabled: true });
+    expect(checking.runReason).not.toBe('');
+    const starting = projectInitControls(card, { setupRunning: false, flight: 'start' });
+    expect(starting).toMatchObject({ runDisabled: true, checkDisabled: true });
+    expect(starting.checkReason).not.toBe('');
+    expect(projectInitControls(card, { setupRunning: false, flight: null })).toMatchObject({ runDisabled: false, checkDisabled: false, runReason: '', checkReason: '' });
+    const s = state({ pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] }, true);
+    expect(button(draw(s, { flight: 'check' }), 'init-run')).toContain('disabled');
+    expect(button(draw(s, { flight: 'start' }), 'init-check-again')).toContain('disabled');
+    expect(button(draw(s, { flight: 'start' }), 'init-check-again')).toContain(`title="${starting.checkReason}"`);
+    expect(button(draw(s), 'init-check-again')).not.toContain('disabled');
+    expect(button(draw(s), 'init-run')).not.toContain('disabled');
+  });
+
+  it('resolutionFailed draws exactly as given', () => {
+    for (const over of [{}, FAILED, { completed: [CODE_INTELLIGENCE_SETUP_TASK_ID] }, { skipped: [CODE_INTELLIGENCE_SETUP_TASK_ID] }]) {
+      const shown = draw(state(over, true));
+      expect(shown).toContain('data-init-resolution-failed');
+      expect(shown).toContain(RESOLUTION_FAILED_HEADLINE);
+      expect(shown).toContain(RESOLUTION_FAILED_DETAIL.replace(/'/g, '&#x27;'));
+      expect(shown).toContain('data-action="init-check-again"');
+      const hidden = draw(state(over, false));
+      expect(hidden).not.toContain('data-init-resolution-failed');
+      expect(hidden).not.toContain('data-action="init-check-again"');
+    }
+  });
+
+  it('after a failure no control is filled; otherwise Initialize is', () => {
+    const failed = draw(state(FAILED));
+    expect(failed).not.toContain('btn-primary');
+    expect(button(failed, 'init-run')).toContain('btn-secondary');
+    for (const over of [{ pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] }, { skipped: [CODE_INTELLIGENCE_SETUP_TASK_ID] }, { completed: [CODE_INTELLIGENCE_SETUP_TASK_ID] }]) {
+      expect(button(draw(state(over)), 'init-run')).toContain('btn-primary');
+    }
+  });
+
+  it('a dot beside the headline, the failed lines apart, the running line, and Refresh with its word', () => {
+    const failed = draw(state(FAILED));
+    expect(failed).toMatch(/<p[^>]*data-init-headline="true"[^>]*><span class="status-dot" data-state="fail"[^>]*><\/span>Initialization failed<\/p>/);
+    expect(failed.match(/data-init-detail="true"/g)).toHaveLength(2);
+    expect(failed).toContain('Nothing was recorded, so Code intelligence project setup can be run again.');
+    expect(failed).toContain('aria-label="Project initialization"');
+    expect(failed).not.toContain('card-kicker');
+    const refresh = failed.slice(failed.indexOf('data-action="init-refresh"'), failed.indexOf('</button>', failed.indexOf('data-action="init-refresh"')));
+    expect(refresh).toContain('ph ph-arrow-clockwise');
+    expect(refresh).toContain('Refresh');
+    expect(button(failed, 'init-refresh')).not.toContain('settings__glyph');
+    const running = draw(state({ running: true, pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] }));
+    expect(running).toContain('data-init-progress="true">Running the pending setup tasks.</p>');
+    expect(running).toMatch(/class="status-dot is-pulsing" data-state="run"/);
+    // A refused start is said where the controls stand.
+    expect(draw(state(FAILED), { message: 'No workspace is open' })).toContain('data-init-refused="true">No workspace is open</p>');
   });
 });

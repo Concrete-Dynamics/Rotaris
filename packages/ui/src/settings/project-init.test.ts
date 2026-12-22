@@ -27,9 +27,19 @@ describe('the Settings Project initialization card', () => {
     const card = projectInitCard(view({ lastError: 'Indexing failed.', pending: ['a'], skipped: ['b'] }), LABELS);
     expect(card.state).toBe('failed');
     expect(card.headline).toBe('Initialization failed');
-    expect(card.lines[0]).toBe('Indexing failed. Nothing was recorded, so Task A, Task B can be run again.');
+    // PD-WORKSPACE-013 revision 2: the error and what can be run again stand as two lines, in REQ-WORKSPACE-114's order.
+    expect(card.lines).toEqual(['Indexing failed.', 'Nothing was recorded, so Task A, Task B can be run again.']);
     expect(card.button).toBe('Retry initialization');
     expect(card.buttonDisabled).toBe(false);
+  });
+
+  it('attention is set for failed and pending only', () => {
+    expect(projectInitCard(view({ lastError: 'x', pending: ['a'] }), LABELS).attention).toBe('Project initialization did not finish');
+    expect(projectInitCard(view({ pending: ['a'] }), LABELS).attention).toBe('Project initialization has not run');
+    expect(projectInitCard(view({ running: true, pending: ['a'] }), LABELS).attention).toBeNull();
+    expect(projectInitCard(view({ skipped: ['b'] }), LABELS).attention).toBeNull();
+    expect(projectInitCard(view({ completed: ['a'] }), LABELS).attention).toBeNull();
+    expect(projectInitCard(view(), LABELS).attention).toBeNull();
   });
 
   it('shows pending above deferred', () => {

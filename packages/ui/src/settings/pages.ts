@@ -70,7 +70,8 @@ export const SETTINGS_INDEX: readonly SettingMatch[] = [
   { label: 'Portable skills', page: 'instructions', target: '[data-stage="skills"]' },
   { label: 'Enable skills', page: 'instructions', target: '[data-stage="skills"]' },
   { label: 'Project initialization', page: 'initialization' },
-  { label: 'Set up again', page: 'initialization', target: '[data-project-init]' },
+  // PD-WORKSPACE-013 revision 2: the setup's restart lives on MCP servers alone.
+  { label: 'Set up again', page: 'mcp', target: '[data-mcp-setup]' },
   { label: 'Delegation strategy', page: 'delegation', target: '#strategy' },
   { label: 'Who may delegate', page: 'delegation', target: '[data-delegation-roster]' },
   { label: 'Money slider', page: 'runs', target: '#money-default' },

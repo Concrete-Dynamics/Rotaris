@@ -4,9 +4,9 @@ import type { McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
  * REQ-MCP-099 / PD-WORKSPACE-013 (R-152) — the code-intelligence setup's own action, and the two words it carries.
  *
  * The action is `mcp.setup` with `action: 'start'`. Settings › MCP servers has drawn its words inline since ADR-0035
- * ("Set up code intelligence for this workspace", and "Set up again" once the status reads `finished`); the Settings ›
- * Initialization readiness raster presses that same command, so the words and the decision between them are stated once
- * here and both surfaces read them — two drawings of one press do not get to drift apart.
+ * ("Set up code intelligence for this workspace", and "Set up again" once the status reads `finished`). Since
+ * PD-WORKSPACE-013 revision 2 Settings › Initialization presses nothing: its link to that card reads `setupHasRun` for its
+ * own words, so the two surfaces cannot disagree about whether a setup has run.
  *
  * **Why the label depends on the status.** "Set up again" claims a setup that has already run. Where the status records
  * no run, the same press is the first one, and the application's own words for that case are the ones Settings › MCP servers
@@ -17,7 +17,7 @@ import type { McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
  * not name the workspace that ran it. Nothing read here states the status as a fact of a workspace: the persisted record
  * of REQ-WORKSPACE-078 is the only workspace-scoped state there is, and where that record names the setup task it is the
  * *task* row that states it. A second open workspace reads the same slot, so a workspace with no run of its own can read
- * "Set up again"; the label's own basis is stated where the raster draws it (`InitGrid.tsx`).
+ * "Set up again"; Settings › Initialization marks that status as possibly another workspace's (`InitGrid.tsx`).
  */
 
 /** REQ-MCP-099: the action's words once a setup has run — the restart. */

@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { PROVIDER_STATE_LABELS, type ProviderRow, type ProviderStateName } from '@rotaris/contracts';
+import { countNoun } from '@rotaris/kernel';
 import { Button as DesignButton, Checkbox as DesignCheckbox, Input as DesignInput, ConfirmDialog, EmptyState, Table as DesignTable, TableCard, Tooltip as DesignTooltip } from '../design-system/index.js';
+import type { ProviderUse } from './model-uses.js';
 
 /**
  * REQ-CONFIG-329's providers card and REQ-PROVIDER-140/141: one right-aligned "Add endpoint" action
@@ -36,6 +38,10 @@ const STATE_TONES: Readonly<Record<ProviderStateName | 'idle', { dot: string; wo
   coming_soon: { dot: 'var(--rt-text-tertiary)', word: 'var(--rt-text-tertiary)' },
   idle: { dot: 'var(--rt-text-tertiary)', word: 'var(--rt-text-tertiary)' },
 });
+/** The row's colour pair, for a line elsewhere that states the same health (PD-CONFIG-020 clause 4's repair). */
+export function providerStateTone(state: ProviderStateName): { readonly dot: string; readonly word: string } {
+  return STATE_TONES[state] ?? STATE_TONES.idle;
+}
 
 /**
  * What a press of Authenticate answers on a provider that signs in with a stored key, stated in the row's settings
@@ -92,9 +98,30 @@ export interface ProvidersCardProps {
   readonly onSignOut: (id: string) => Promise<{ ok: boolean; message: string }>;
   readonly onDelete: (id: string) => Promise<{ ok: boolean; message: string }>;
   readonly onRefreshAll: () => Promise<{ ok: boolean; message: string }>;
+  /**
+   * PD-CONFIG-002 revision 2: the providers the models use, in the order the configuration as read gives — never a pending
+   * edit's, so no row moves under the pointer. Absent or empty: no provider is used, and every row stands open by id.
+   */
+  readonly used?: readonly string[] | undefined;
+  /** What each provider is used for, pending picks included. */
+  readonly uses?: Readonly<Record<string, ProviderUse>> | undefined;
+  /** "Model slots", drawn while the rows no model uses show. */
+  readonly onJumpToSlots?: (() => void) | undefined;
+  /** PD-CONFIG-020 clause 4: a slot's repair pressing a key provider's Authenticate — the row's own answer, opened in the row. */
+  readonly keyRequest?: { readonly id: string; readonly seq: number } | null | undefined;
 }
 
-function Row({ row, props }: { row: ProviderRow; props: ProvidersCardProps }) {
+/** PD-CONFIG-002 revision 2: the uses line, parts joined by " · ", the identifiers in the mono face with the explanations. */
+function UsesLine({ use }: { readonly use: ProviderUse }) {
+  const parts = [
+    ...(use.entry === null ? [] : [<span key="entry"><strong>{`Required for ${use.entry.name}`}</strong><span className="mono settings__lede">{` ${use.entry.id}`}</span></span>]),
+    ...(use.slots.length === 0 ? [] : [<span key="slots">{use.slots.join(', ')}</span>]),
+    ...(use.personas.length === 0 ? [] : [<span key="personas">{use.personas.map((p, i) => <span key={p.id} className="provider-row__use">{`${i > 0 ? ', ' : ''}${p.name}`}<span className="mono settings__lede">{` ${p.id}`}</span></span>)}</span>]),
+  ];
+  return <div className="provider-row__uses">{parts.map((part, i) => <Fragment key={part.key}>{i > 0 ? ' · ' : null}{part}</Fragment>)}</div>;
+}
+
+function Row({ row, props, hidden, use }: { row: ProviderRow; props: ProvidersCardProps; hidden: boolean; use: ProviderUse | undefined }) {
   const [open, setOpen] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState(row.baseUrl ?? '');
@@ -121,9 +148,17 @@ function Row({ row, props }: { row: ProviderRow; props: ProvidersCardProps }) {
   const [keyFocus, setKeyFocus] = useState(0);
   useEffect(() => { if (keyFocus > 0) keyField.current?.focus(); }, [keyFocus]);
   const messageId = useId();
+  // PD-CONFIG-020 clause 4: a slot's repair asks for this row's key field; the row answers it as its own press does.
+  const asked = props.keyRequest?.id === row.id ? props.keyRequest.seq : 0;
+  const [answered, setAnswered] = useState(asked);
+  if (asked !== answered) {
+    setAnswered(asked);
+    const press = authenticatePress(row);
+    if (asked > 0 && press.kind === 'key-field') { setOpen(true); setMessage({ ok: true, text: press.message }); setKeyFocus((n) => n + 1); }
+  }
   return (
     <>
-      <tr data-provider={row.id} data-authenticated={row.authenticated ? 'yes' : 'no'} data-health={stateName}>
+      <tr data-provider={row.id} data-authenticated={row.authenticated ? 'yes' : 'no'} data-health={stateName} hidden={hidden}>
         <td>
           <div className="provider-row__status">
             <DesignTooltip content={row.health?.detail || word} placement="top">
@@ -133,6 +168,7 @@ function Row({ row, props }: { row: ProviderRow; props: ProvidersCardProps }) {
             <span className="mono text-tertiary settings__origin settings__lede">{row.id}</span>
             <span className="provider-row__word" style={{ color: tone.word }}>{word}</span>
           </div>
+          {use !== undefined && <UsesLine use={use} />}
           <div className={`provider-row__detail text-tertiary${row.health?.detail ? '' : ' settings__lede'}`}>{row.health?.detail || row.methodLabel}</div>
           {row.displayMask ? <div className="mono text-tertiary settings__origin" data-mask>{row.displayMask}</div> : null}
         </td>
@@ -169,7 +205,7 @@ function Row({ row, props }: { row: ProviderRow; props: ProvidersCardProps }) {
         </td>
       </tr>
       {open && (
-        <tr className="provider-settings" data-provider-settings={row.id}>
+        <tr className="provider-settings" data-provider-settings={row.id} hidden={hidden}>
           <td colSpan={2}>
             <div className="provider-settings__panel">
               <div className="card-kicker">{row.displayName} settings</div>
@@ -235,18 +271,48 @@ export const READING_PROVIDERS = 'Reading providers…';
 /** REQ-CONFIG-388's two statements, and REQ-NOTIFY-006's instruction: the control that puts a provider here, by its name. */
 export const NO_PROVIDERS_HINT = 'No providers were discovered. A provider or model endpoint must be configured before starting a run: use Add endpoint above.';
 
+const byId = (a: ProviderRow, b: ProviderRow): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
 export function ProvidersCard(props: ProvidersCardProps) {
   const [refreshing, setRefreshing] = useState<string | null>(null);
+  // PD-CONFIG-002 revision 2: the used rows in the given order, then every other row by id, behind one control in the head.
+  const sorted = [...props.rows].sort(byId);
+  const used = (props.used ?? []).flatMap((id) => sorted.filter((r) => r.id === id));
+  const unused = used.length === 0 ? [] : sorted.filter((r) => !used.includes(r));
+  const [moreOpen, setMoreOpen] = useState(false);
+  // An endpoint just added is no model's yet: the rows no model uses open so it is seen, as is a row a slot's repair asks for.
+  const ids = sorted.map((r) => r.id).join('\n');
+  const [seenIds, setSeenIds] = useState(ids);
+  if (ids !== seenIds) {
+    setSeenIds(ids);
+    const before = new Set(seenIds.split('\n'));
+    if (seenIds !== '' && unused.some((r) => !before.has(r.id))) setMoreOpen(true);
+  }
+  const [seenRequest, setSeenRequest] = useState(props.keyRequest?.seq ?? 0);
+  if ((props.keyRequest?.seq ?? 0) !== seenRequest) {
+    setSeenRequest(props.keyRequest?.seq ?? 0);
+    if (unused.some((r) => r.id === props.keyRequest?.id)) setMoreOpen(true);
+  }
+  const shown = used.length === 0 ? sorted : used;
+  const jump = props.onJumpToSlots !== undefined && sorted.length > 0 && (used.length === 0 || moreOpen);
   return (
     <TableCard
       className="providers-card"
-      title="Providers"
+      title={used.length === 0 ? 'Providers' : 'Providers your models use'}
       data-providers
       actions={
-        <div className="providers-card__actions">
-          <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title="Refresh catalogs" disabled={refreshing !== null} onClick={() => { setRefreshing('…'); void props.onRefreshAll().then((r) => setRefreshing(r.message)); }}>Refresh catalogs</DesignButton>
-          <DesignButton type="button" className="btn btn-primary btn-compact" onClick={props.onAdd} data-action="add-endpoint">Add endpoint</DesignButton>
-        </div>
+        <>
+          {unused.length > 0 && (
+            <DesignButton type="button" className="btn btn-ghost btn-compact providers-card__more" aria-expanded={moreOpen} title={unused.map((r) => r.displayName).join(', ')} onClick={() => setMoreOpen((o) => !o)}>
+              <i className={`ph ${moreOpen ? 'ph-caret-down' : 'ph-caret-right'}`} aria-hidden="true" />{countNoun(unused.length, 'more provider', 'more providers')}
+            </DesignButton>
+          )}
+          <div className="providers-card__actions">
+            {jump && <DesignButton type="button" className="btn btn-link btn-compact" aria-controls="model-slots-heading" onClick={props.onJumpToSlots}>Model slots <i className="ph ph-arrow-down" aria-hidden="true" /></DesignButton>}
+            <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title="Refresh catalogs" disabled={refreshing !== null} onClick={() => { setRefreshing('…'); void props.onRefreshAll().then((r) => setRefreshing(r.message)); }}>Refresh catalogs</DesignButton>
+            <DesignButton type="button" className="btn btn-primary btn-compact" onClick={props.onAdd} data-action="add-endpoint">Add endpoint</DesignButton>
+          </div>
+        </>
       }
       footer="Endpoints are user-wide: a provider added here is available to every workspace. Only a masked form of a stored key is ever shown."
     >
@@ -272,7 +338,9 @@ export function ProvidersCard(props: ProvidersCardProps) {
             <tr><th>Provider</th><th><span className="visually-hidden">Actions</span></th></tr>
           </thead>
           <tbody>
-            {props.rows.map((row) => <Row key={row.id} row={row} props={props} />)}
+            {shown.map((row) => <Row key={row.id} row={row} props={props} hidden={false} use={props.uses?.[row.id]} />)}
+            {unused.length > 0 && <tr className="providers-card__group" hidden={!moreOpen}><td colSpan={2}>No model uses these</td></tr>}
+            {unused.map((row) => <Row key={row.id} row={row} props={props} hidden={!moreOpen} use={props.uses?.[row.id]} />)}
           </tbody>
         </DesignTable>
       )}

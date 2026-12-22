@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
+import { globSync, readFileSync } from 'node:fs';
 
 // ADR-0001 consequence 5 / ADR-0056: the requirement-symbol artifact is
 // regenerated before collection, by the same generator the build uses.
@@ -40,7 +41,37 @@ export const REAL_PROCESS_SUITES: readonly string[] = [
  */
 export const realProcessWorkers = (cores: number): number => (cores < 8 ? 1 : Math.floor(cores / 2));
 const REAL_PROCESS_WORKERS = realProcessWorkers(availableParallelism());
+
+/**
+ * How many files of the other two projects run side by side: half the cores on a host with eight or more, Vitest's own
+ * choice below. Workers past that cost more than they bring: the shared project took 102 CPU seconds over 8 workers and
+ * 148 over 14 for four seconds of wall time (24 cores, 2026-12-22), and a developer's host runs other gates beside this.
+ */
+export const unitWorkers = (cores: number): number | undefined => (cores < 8 ? undefined : Math.floor(cores / 2));
+const UNIT_WORKERS = unitWorkers(availableParallelism());
 const EXCLUDED = ['**/node_modules/**', '**/dist/**', '**/out/**'];
+
+/**
+ * The product's unit suites, which share their workers (`isolate: false`): a worker loads a module once and keeps it for
+ * the files after, where a worker per file loaded the same graph some 520 times. Measured on 24 cores, 2026-12-22: the
+ * 146 files of ui, ui-core, contracts and kernel took 71 CPU seconds isolated and 19 shared. The tools' and the proof
+ * scripts' suites stay isolated: they spawn processes and set the environment, and share little to load.
+ */
+export const SHARED_SUITES: readonly string[] = ['packages/**/*.test.ts', 'apps/desktop/src/**/*.test.ts'];
+
+/**
+ * A file that replaces or reloads modules needs a worker of its own: in a shared one the module it mocks may already be
+ * loaded, and the mock would not take. Read from the source, so that a new file that mocks is isolated with no list to
+ * keep; without this the six files that failed on the first shared run were all of this kind.
+ */
+const REPLACES_MODULES = /\bvi\s*\.\s*(?:mock|doMock|unmock|doUnmock|hoisted|resetModules)\b/;
+export const replacesModules = (source: string): boolean => REPLACES_MODULES.test(source);
+export const isolatedUnitSuites = (): string[] =>
+  globSync([...SHARED_SUITES], { cwd: root, exclude: (name) => name === 'node_modules' || name === 'dist' || name === 'out' })
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => replacesModules(readFileSync(`${root}${file}`, 'utf8')))
+    .sort();
+const ISOLATED_UNIT_SUITES = isolatedUnitSuites();
 
 export default defineConfig({
   // The build-time verification flag (`apps/desktop/src/main/seams.d.ts`): true in every build but the packaged one, so
@@ -68,15 +99,17 @@ export default defineConfig({
     },
   },
   test: {
-    // Two projects over one configuration (`extends: true`): every file but the real-process suites, in parallel; then
-    // those suites alone, `REAL_PROCESS_WORKERS` files at a time (`sequence.groupOrder`: a higher group starts when the
-    // lower has finished).
+    // Three projects over one configuration (`extends: true`), each file in exactly one: the unit suites in shared
+    // workers and every other parallel file in a worker of its own, side by side; then the real-process suites alone,
+    // `REAL_PROCESS_WORKERS` files at a time (`sequence.groupOrder`: a higher group starts when the lower has finished).
     projects: [
-      { extends: true, test: { name: 'parallel', include: ['packages/**/*.test.ts', 'apps/**/*.test.ts', 'tools/**/*.test.ts'], exclude: [...EXCLUDED, ...REAL_PROCESS_SUITES], sequence: { groupOrder: 0 } } },
+      { extends: true, test: { name: 'shared', include: [...SHARED_SUITES], exclude: [...EXCLUDED, ...REAL_PROCESS_SUITES, ...ISOLATED_UNIT_SUITES], isolate: false, sequence: { groupOrder: 0 } } },
+      { extends: true, test: { name: 'parallel', include: ['apps/desktop/*.test.ts', 'apps/desktop/scripts/**/*.test.ts', 'tools/**/*.test.ts', ...ISOLATED_UNIT_SUITES], exclude: [...EXCLUDED, ...REAL_PROCESS_SUITES], sequence: { groupOrder: 0 } } },
       { extends: true, test: { name: 'real-process', include: [...REAL_PROCESS_SUITES], exclude: EXCLUDED, fileParallelism: REAL_PROCESS_WORKERS > 1, maxWorkers: REAL_PROCESS_WORKERS, sequence: { groupOrder: 1 } } },
     ],
     globalSetup: ['./tools/symbol-artifact/global-setup.ts'],
     environment: 'node',
+    ...(UNIT_WORKERS === undefined ? {} : { maxWorkers: UNIT_WORKERS }),
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // Mock hygiene (R-091, hardening F1): before each test every spy is restored and its calls cleared, and every

@@ -5,7 +5,7 @@ import type { HookFinishPayload, HookStartPayload } from '@rotaris/contracts';
 import { HookEngine, type HookSinks } from './engine.js';
 import { buildToolPayload, serializePayload } from './payload.js';
 import type { Outcome } from './verdict.js';
-import { hook } from './hooks.test.js';
+import { hook } from './hooks.test-support.js';
 
 /**
  * REQ-HOOKS-139 measures its bounds under one reference condition: "a single execution thread … timing the named operation

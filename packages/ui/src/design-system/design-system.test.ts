@@ -249,6 +249,14 @@ describe('production design-system layer', () => {
       expect(markup).not.toContain('aria-label=');
     });
 
+    it('draws a switch that is off with a visible track, and gives it a 24 px target at its drawn size', () => {
+      const css = readFileSync(fileURLToPath(new URL('../shell.css', import.meta.url)), 'utf8');
+      // The adopted off track is `--rt-surface-2` on the ground, which no reader can find; the strong boundary is held at 3:1.
+      expect(css).toMatch(/\.toggle:not\(\.is-on\) \{ box-shadow: inset 0 0 0 var\(--rt-hairline-width\) var\(--rt-boundary-strong\); \}/);
+      // 18 px drawn plus a space step above and below is the target; the switch itself keeps its size.
+      expect(css).toMatch(/\.toggle::before \{ content: ''; position: absolute; inset: calc\(-1 \* var\(--rt-space-1\)\) 0; \}/);
+    });
+
     it('marks the selected tab and the current nav item', () => {
       const tabs = render(design.Tabs, {
         tabs: [{ value: 'prompts', label: 'Prompts' }, { value: 'artifacts', label: 'Artifacts' }],
@@ -412,6 +420,58 @@ describe('production design-system layer', () => {
         'openai-compatible--openrouter/anthropic/claude-haiku-latest',
       ]);
       expect(design.filterSearchableOptions(options, 'no-such-model')).toEqual([]);
+    });
+
+    it('filters over the hint too, so a tier is found by the model it names (PD-CONFIG-011 revision 2)', () => {
+      const options = [
+        { value: 'large_model', label: 'Large tier', hint: 'claude-opus-5-6' },
+        { value: 'medium_model', label: 'Medium tier', hint: 'claude-sonnet-5-6' },
+        { value: 'claude-opus-5-6', label: 'claude-opus-5-6' },
+      ];
+      expect(design.filterSearchableOptions(options, 'OPUS').map((o) => o.value)).toEqual(['large_model', 'claude-opus-5-6']);
+      expect(design.filterSearchableOptions(options, 'sonnet').map((o) => o.value)).toEqual(['medium_model']);
+    });
+
+    const grouped = [
+      { value: '', label: 'Inherited (Medium tier)' },
+      { value: 'large_model', label: 'Large tier', hint: 'claude-opus-5-6', group: 'Tiers' },
+      { value: 'medium_model', label: 'Medium tier', hint: 'claude-sonnet-5-6', group: 'Tiers' },
+      { value: 'claude-opus-5-6', label: 'claude-opus-5-6', group: 'Specific model' },
+      { value: 'gpt-6.3', label: 'gpt-6.3', group: 'Specific model' },
+    ];
+    const open = (value: string) => render(design.SearchableSelect, { value, options: grouped, ariaLabel: 'Model for tester', onChange: () => undefined, defaultOpen: true });
+
+    it('searchable select draws group headings that are not options', () => {
+      const markup = open('medium_model');
+      const headings = [...markup.matchAll(/<div class="searchable-select__group" role="presentation"[^>]*>([^<]*)<\/div>/g)].map((m) => m[1]);
+      expect(headings).toEqual(['Tiers', 'Specific model']);
+      expect(markup.match(/role="option"/g)).toHaveLength(grouped.length);
+      // Each heading stands directly before the first option of its group, and the ungrouped first entry before both.
+      expect(markup.indexOf('data-value=""')).toBeLessThan(markup.indexOf('>Tiers<'));
+      expect(markup.indexOf('>Tiers<')).toBeLessThan(markup.indexOf('data-value="large_model"'));
+      expect(markup.indexOf('data-value="medium_model"')).toBeLessThan(markup.indexOf('>Specific model<'));
+      expect(markup.indexOf('>Specific model<')).toBeLessThan(markup.indexOf('data-value="claude-opus-5-6"'));
+    });
+
+    it('the saved option carries a check', () => {
+      const markup = open('medium_model');
+      expect(markup.match(/ph-check/g)).toHaveLength(1);
+      const row = markup.slice(markup.indexOf('data-value="medium_model"'), markup.indexOf('data-value="claude-opus-5-6"'));
+      expect(row).toContain('<span class="chip-menu__check" aria-hidden="true"><i class="ph ph-check"></i></span>');
+      // Every row keeps the check's column, so the labels stand on one edge whether or not a row is the current value.
+      expect(markup.match(/class="chip-menu__check"/g)).toHaveLength(grouped.length);
+    });
+
+    it('the active option carries data-active and a sign class', () => {
+      const markup = open('medium_model');
+      expect(markup.match(/data-active="true"/g)).toHaveLength(1);
+      const first = markup.slice(markup.lastIndexOf('<div', markup.indexOf('data-value=""')), markup.indexOf('>', markup.indexOf('data-value=""')));
+      expect(first).toContain('data-active="true"');
+      expect(first).toMatch(/class="[^"]*\bis-active\b[^"]*"/);
+      // The sign is drawn besides the tint, in a token held at 3:1 on the menu's surface in every theme
+      // (contracts/src/theme/static-contrast.ts, "focus on --rt-surface").
+      const css = readFileSync(fileURLToPath(new URL('../shell.css', import.meta.url)), 'utf8');
+      expect(css).toMatch(/\.searchable-select__option\[data-active\] \{[^}]*box-shadow: inset var\(--rt-focus-ring-width\) 0 0 var\(--rt-focus\)/);
     });
 
     it('debounces the filter interval at the product filter precedent', () => {

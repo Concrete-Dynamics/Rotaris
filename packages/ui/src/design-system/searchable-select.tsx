@@ -1,5 +1,5 @@
 import {
-  useEffect, useId, useLayoutEffect, useRef, useState,
+  Fragment, useEffect, useId, useLayoutEffect, useRef, useState,
   type ButtonHTMLAttributes, type ReactNode,
 } from 'react';
 import { layoutContractAttributes, type UiLayoutContract } from './layout-contract.js';
@@ -22,7 +22,9 @@ import { FILTER_DEBOUNCE_MS, useDebouncedValue } from './use-debounced-value.js'
  *
  * Craft is the slash popup's (`shell.css` `.slash-popup`): `--rt-surface` ground, hairline
  * border, `--rt-shadow-lg`, `--rt-radius-lg`, the `rt-rise` entrance. The active row is
- * `--rt-accent-tint-14` + `--rt-accent-200` (docs/design/README.md §1.2, per UIR-005).
+ * `--rt-accent-tint-14` + `--rt-accent-200` (docs/design/README.md §1.2, per UIR-005), and carries a bar in `--rt-focus`
+ * at its inline start, so the row the arrows marked is told by more than a tint (PD-CONFIG-011 revision 2). The current
+ * value carries PopoverMenu's check.
  *
  * Value discipline is the native select's: `value` is the bare model identifier and `onChange`
  * receives that identifier, never display text (REQ-CONFIG-432), and a choice of the current value
@@ -55,6 +57,11 @@ export interface SearchableOption {
    * Absent (every other row, every other selector) keeps the native select's discipline: a same-value choice fires nothing.
    */
   readonly rechoosable?: boolean | undefined;
+  /**
+   * PD-CONFIG-011 revision 2: the heading of the group this row belongs to ("Tiers", "Specific model"). A heading is drawn
+   * before the first row of its group that the filter keeps, and it is no option: the keyboard never lands on it.
+   */
+  readonly group?: string | undefined;
 }
 
 /**
@@ -101,11 +108,14 @@ export interface SearchableSelectProps extends Omit<ButtonHTMLAttributes<HTMLBut
 
 export const SEARCHABLE_SELECT_MAX_ROWS = 8;
 
-/** Case-insensitive substring over the bare identifier; order is the caller's (REQ-CONFIG-339's slot-first order survives). */
+/**
+ * Case-insensitive substring over the bare identifier, the label and the hint, so a tier is found by the model it names
+ * (PD-CONFIG-011 revision 2); order is the caller's (REQ-CONFIG-339's tier-first order survives).
+ */
 export function filterSearchableOptions(options: readonly SearchableOption[], query: string): readonly SearchableOption[] {
   const needle = query.trim().toLowerCase();
   if (needle === '') return options;
-  return options.filter((o) => o.label.toLowerCase().includes(needle) || o.value.toLowerCase().includes(needle));
+  return options.filter((o) => [o.label, o.value, o.hint ?? ''].some((text) => text.toLowerCase().includes(needle)));
 }
 
 function rowSuffix(option: SearchableOption): string {
@@ -299,32 +309,36 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
             />
           </div>
           <div ref={undefined} className="searchable-select__list" role="listbox" aria-label={ariaLabel} id={listId} data-testid="searchable-select-list">
-            {filtered.map((o) => {
-              const index = filtered.indexOf(o);
+            {filtered.map((o, index) => {
               const unavailable = o.unavailableReason !== undefined;
+              const heading = o.group !== undefined && o.group !== filtered[index - 1]?.group ? o.group : null;
               return (
-                <div
-                  key={o.value}
-                  role="option"
-                  aria-selected={o.value === value}
-                  aria-disabled={unavailable}
-                  // A hinted row is named by its label alone and described by its hint, as PopoverMenu's rows are, so the
-                  // name is never the label and hint run together ("alphaprovider reported…", fin8's verifier).
-                  aria-labelledby={o.hint !== undefined ? `${listId}-${index}-label` : undefined}
-                  aria-describedby={o.hint !== undefined && !unavailable ? `${listId}-${index}-hint` : undefined}
-                  aria-description={o.unavailableReason ?? undefined}
-                  title={o.unavailableReason ?? undefined}
-                  id={`${listId}-${index}`}
-                  data-index={index}
-                  data-value={o.value}
-                  className={classes('chip-menu__item', 'searchable-select__option', index === effectiveActive && 'is-active', o.value === value && 'is-chosen', unavailable && 'is-disabled')}
-                  onMouseEnter={() => { if (!unavailable) setActive(index); }}
-                  onClick={() => choose(index)}
-                >
-                  {unavailable && <i className="ph ph-warning-circle chip-menu__icon" aria-hidden="true" />}
-                  <span className="chip-menu__label" id={o.hint !== undefined ? `${listId}-${index}-label` : undefined}>{rowSuffix(o)}</span>
-                  {o.hint !== undefined && <span className="chip-menu__hint" id={`${listId}-${index}-hint`}>{o.hint}</span>}
-                </div>
+                <Fragment key={o.value}>
+                  {heading !== null && <div className="searchable-select__group" role="presentation">{heading}</div>}
+                  <div
+                    role="option"
+                    aria-selected={o.value === value}
+                    aria-disabled={unavailable}
+                    // A hinted row is named by its label alone and described by its hint, as PopoverMenu's rows are, so the
+                    // name is never the label and hint run together ("alphaprovider reported…", fin8's verifier).
+                    aria-labelledby={o.hint !== undefined ? `${listId}-${index}-label` : undefined}
+                    aria-describedby={o.hint !== undefined && !unavailable ? `${listId}-${index}-hint` : undefined}
+                    aria-description={o.unavailableReason ?? undefined}
+                    title={o.unavailableReason ?? undefined}
+                    id={`${listId}-${index}`}
+                    data-index={index}
+                    data-value={o.value}
+                    data-active={index === effectiveActive ? 'true' : undefined}
+                    className={classes('chip-menu__item', 'searchable-select__option', index === effectiveActive && 'is-active', o.value === value && 'is-chosen', unavailable && 'is-disabled')}
+                    onMouseEnter={() => { if (!unavailable) setActive(index); }}
+                    onClick={() => choose(index)}
+                  >
+                    <span className="chip-menu__check" aria-hidden="true">{o.value === value ? <i className="ph ph-check" /> : null}</span>
+                    {unavailable && <i className="ph ph-warning-circle chip-menu__icon" aria-hidden="true" />}
+                    <span className="chip-menu__label" id={o.hint !== undefined ? `${listId}-${index}-label` : undefined}>{rowSuffix(o)}</span>
+                    {o.hint !== undefined && <span className="chip-menu__hint" id={`${listId}-${index}-hint`}>{o.hint}</span>}
+                  </div>
+                </Fragment>
               );
             })}
             {filtered.length === 0 && <div className="cmdk-empty text-secondary" role="presentation" data-testid="searchable-select-empty">{emptyText}</div>}

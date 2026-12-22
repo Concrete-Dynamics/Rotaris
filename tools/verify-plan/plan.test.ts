@@ -71,6 +71,30 @@ describe('verification planner — complete suites', () => {
     expect(reviewOf(['apps/desktop/scripts/lib/notice-list.mjs'])).toEqual([]);
   });
 
+  it('a Settings page takes, beside the settings suites, the suites that press it (PD-CONFIG-012)', () => {
+    const areasOf = (files: readonly string[]) => files.map((file) => classifyPath(file).areas);
+    const each = (files: readonly string[], areas: readonly string[]) => {
+      for (const got of areasOf(files)) expect(got).toEqual(areas);
+      for (const file of files) expect(reviewOf([file]), file).toEqual([]);
+    };
+    each(['packages/ui/src/settings/ConfigSettings.tsx', 'packages/ui/src/settings/Providers.tsx', 'packages/ui/src/settings/Providers.test.ts'],
+      ['configStartup', 'themeLayout']);
+    each(['packages/ui/src/settings/InstructionsFlow.tsx', 'packages/ui/src/settings/instructions-flow.ts', 'packages/ui/src/settings/Inventories.tsx',
+      'packages/ui/src/settings/SkillsSettings.tsx'], ['configStartup', 'notice', 'themeLayout', 'tools']);
+    each(['packages/ui/src/settings/ProjectSettings.tsx', 'packages/ui/src/settings/InitGrid.tsx', 'packages/ui/src/settings/project-init.ts'],
+      ['configStartup', 'notice']);
+    each(['packages/ui/src/settings/PermissionsSettings.tsx', 'packages/ui/src/settings/SecurityPolicy.tsx'],
+      ['composer', 'configStartup', 'themeLayout', 'tools']);
+    // The suites by name: the layout suite for Models, the skills and injection suites for Instructions, the init and notice
+    // suites for Initialization, the sandbox and mode-reset suites for Permissions, and the settings suite for every page.
+    expect(proofsOf(['packages/ui/src/settings/Providers.tsx'])).toEqual(expect.arrayContaining(['layout-proof', 'settings-proof']));
+    expect(proofsOf(['packages/ui/src/settings/InstructionsFlow.tsx'])).toEqual(expect.arrayContaining(['injection-proof', 'notice-proof', 'settings-proof', 'skills-proof', 'theme-proof']));
+    expect(proofsOf(['packages/ui/src/settings/InitGrid.tsx'])).toEqual(expect.arrayContaining(['init-proof', 'notice-proof']));
+    expect(proofsOf(['packages/ui/src/settings/PermissionsSettings.tsx'])).toEqual(expect.arrayContaining(['mode-reset-proof', 'sandbox-proof', 'settings-proof']));
+    // Every other part of the page still takes the settings suites alone.
+    expect(classifyPath('packages/ui/src/settings/ToolsBoard.tsx').areas).toEqual(['configStartup']);
+  });
+
   it('a run-loop file takes the whole The run suite, not only part-h-proof', () => {
     const proofs = proofsOf(['packages/engine/src/run/run.ts']);
     expect(proofs).toEqual([...AREAS.run!.proofs].sort());

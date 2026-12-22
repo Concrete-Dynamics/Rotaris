@@ -308,7 +308,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
       </nav>
       <section className="settings__body" aria-label={current.label} data-settings-page={pageId} {...(explain ? { 'data-explain': '' } : {})} {...layoutContractAttributes(SETTINGS_BODY_LAYOUT)}>
         <header className="settings__head">
-          <h1 className="display">{current.label}</h1>
+          <h1 className="display" tabIndex={-1}>{current.label}</h1>
           {pageId === 'setup' ? null : (
             <DesignButton type="button" className="btn btn-ghost btn-icon settings__explain" aria-label="Show every explanation on this page" title="Show every explanation on this page" aria-pressed={explain} onClick={() => setExplain((v) => !v)}>
               <i className="ph ph-info" aria-hidden="true" />

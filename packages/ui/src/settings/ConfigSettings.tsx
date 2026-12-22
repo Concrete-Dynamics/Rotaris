@@ -74,21 +74,31 @@ export function runStartModeHint(planReleased: boolean): string {
 
 type Outcome = { ok: true } | { ok: false; reason: string };
 
+/**
+ * Save and Discard leave the page with the edits they acted on, and the focus they held would fall to the document: it
+ * goes to the title of the page the bar stands on (PD-CONFIG-012).
+ */
+export function focusPageHeading(bar: Element | null): void {
+  bar?.closest('.settings__body')?.querySelector<HTMLElement>('h1')?.focus();
+}
+
 /** REQ-CONFIG-270/280..283: visible from every category; the state in words, colour only reinforcing it. */
 export function SaveBar({ dirty, serviceAvailable, onSave, onDiscard }: Pick<ConfigSettingsProps, 'dirty' | 'serviceAvailable' | 'onSave' | 'onDiscard'>) {
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const self = useRef<HTMLDivElement>(null);
   const save = async () => {
     setSaving(true);
     const r = await onSave();
     setSaving(false);
     setFailure(r.ok ? null : r.reason);
+    if (r.ok) focusPageHeading(self.current);
   };
   return (
-    <div className="save-bar" role="group" aria-label="Settings save status and actions">
+    <div ref={self} className="save-bar" role="group" aria-label="Settings save status and actions">
       <span className={`save-bar__status${dirty ? ' is-dirty' : ''}`} role="status" aria-label="Settings save status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
       {dirty && serviceAvailable && <DesignButton type="button" className="btn btn-primary btn-compact" disabled={saving} onClick={() => { void save(); }}>{saving ? 'Saving…' : 'Save'}</DesignButton>}
-      {dirty && <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={onDiscard}>Discard</DesignButton>}
+      {dirty && <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { onDiscard(); focusPageHeading(self.current); }}>Discard</DesignButton>}
       {!serviceAvailable && dirty && <span className="text-secondary settings__hint">Settings are read-only in the current mode; changes can be discarded but not saved.</span>}
       {failure && <span className="composer__error" role="alert">Save failed: {failure} <DesignButton type="button" className="btn btn-link" onClick={() => { void save(); }}>Retry</DesignButton></span>}
     </div>

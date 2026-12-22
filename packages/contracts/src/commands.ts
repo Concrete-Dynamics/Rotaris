@@ -457,6 +457,11 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * product see it without restarting the application.
    */
   z.object({ kind: z.literal('confinement.status'), recheck: z.boolean().optional() }),
+  /**
+   * PD-CONFIG-015 revision 2 §§1, 6: Settings › Permissions' comparison of the three modes, answered `ModeComparison`. Main
+   * relays it to the run host, the one process that holds the gate; it names no workspace, since the comparison reads no file.
+   */
+  z.object({ kind: z.literal('permissions.modes') }),
   /** ADR-0035 (Part T) / REQ-MCP-099/112: the code-intelligence project-setup action — start, cancel, or read its status; the run host runs the steps. */
   z.object({ kind: z.literal('mcp.setup'), action: z.enum(['start', 'cancel', 'status']) }),
   /**

@@ -30,6 +30,10 @@ describe('R-135: every command the desktop can send has a disposition', () => {
     expect(inboundDispositionOf('requirements').disposition).toBe('withheld');
   });
 
+  it('withholds the Permissions page’s comparison of the modes (PD-CONFIG-015 revision 2 §6)', () => {
+    expect(inboundDispositionOf('permissions.modes')).toMatchObject({ disposition: 'withheld', cite: 'REQ-MCP-124' });
+  });
+
   it('holds no row for a family or a session command the schema no longer has', () => {
     const families = new Set(kinds.map((k) => (k.includes('.') ? k.slice(0, k.indexOf('.')) : k)));
     for (const family of Object.keys(INBOUND_FAMILY_LEDGER)) expect(families.has(family), family).toBe(true);

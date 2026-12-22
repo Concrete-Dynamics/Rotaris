@@ -65,6 +65,7 @@ import { initializationCommands, projectInitCommands } from './commands/initiali
 import { libraryCommands } from './commands/library.js';
 import { mcpCommands } from './commands/mcp.js';
 import { onboardingCommands } from './commands/onboarding.js';
+import { permissionsCommands } from './commands/permissions.js'; // PD-CONFIG-015
 import { createOnboarding } from './onboarding.js';
 import { providersCommands } from './commands/providers.js';
 import { requirementsCommands } from './commands/requirements.js';
@@ -2607,6 +2608,7 @@ async function main(): Promise<void> {
     ...libraryCommands(commandContext),
     ...mcpCommands(commandContext),
     ...onboardingCommands(commandContext),
+    ...permissionsCommands(commandContext),
     ...providersCommands(commandContext),
     ...requirementsCommands(commandContext),
     ...sessionCommands(commandContext),

@@ -23,6 +23,7 @@ Part 1 of 8 of [domain 06](../06-git-worktrees-checkpoints.md), which indexes ev
 - **REQ-GIT-006** — Given a request to create a session worktree, when the workspace directory is not the root of its own Git worktree, the operation SHALL fail with `Workspace must be the root of its Git worktree.`; when the workspace checkout is on a detached HEAD, it SHALL fail with `Detached HEAD cannot host an isolated session or integration.`
 
 - **REQ-GIT-007** — Creation defaults SHALL be: base branch = the workspace's currently checked-out branch; base revision = the workspace's current HEAD commit; branch name = `rotaris/session/<session-id>`. Callers MAY supply an explicit branch name, base revision, or base branch (requirement execution uses this to fork from a declared target instead of the current checkout).
+  > **Narrowed by [`PD-GIT-007`](../../product/directives/pd-git-007.md#pd-git-007), 2026-12-22.** A new session's tree starts with the user's uncommitted edits; the defaults stand.
 
 - **REQ-GIT-008** — When the target worktree path already exists, creation SHALL fail with `Worktree path already exists: <path>` and SHALL NOT retry under some other path, because the location is fixed by the session id; only branch names ever receive collision suffixes. On success a new linked Git worktree exists at the path, checked out on a newly created branch pointing at the base revision, and the session's durable worktree binding records it as created by the session.
 
@@ -43,6 +44,7 @@ Part 1 of 8 of [domain 06](../06-git-worktrees-checkpoints.md), which indexes ev
 ### Session State and Persistence
 
 - **REQ-GIT-015** — A session's durable worktree binding SHALL persist: worktree path, branch, base branch, base revision, a created-by-session flag (default true), a merge status (vocabulary exactly `ready`, `integrating`, `merged`, `merge_failed`; default `ready`), and an optional integration session id (default absent). This requirement is the product's single definition of the worktree binding record — those seven fields, the closed `merge_status` vocabulary, and every default — because this domain is what creates a binding (REQ-GIT-010, REQ-GIT-011, REQ-GIT-022) and what advances its merge status through integration (REQ-GIT-083, REQ-GIT-133). No requirement in any domain SHALL hold a second copy of those fields, that vocabulary, or those defaults; a requirement that needs them SHALL cite this one and state only what it adds.
+  > **Narrowed by [`PD-GIT-007`](../../product/directives/pd-git-007.md#pd-git-007), 2026-12-22.** The record gains one field, the session's start snapshot, absent on older bindings.
 
 - **REQ-GIT-016** — Each persisted checkpoint record SHALL carry: sequence (integer), Git ref name, commit id, creation timestamp, iteration number (default 0 when not produced by the iteration loop), attributed child-agent name (default empty), the list of file paths that differ between the checkpoint and its parent commit, and a kind, whose vocabulary is the one REQ-GIT-067 closes and which this requirement does not restate, defaulting to the `iteration` member of it.
 

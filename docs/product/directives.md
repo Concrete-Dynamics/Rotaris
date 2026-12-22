@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and eighty-three.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and ninety.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -94,6 +94,9 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-GIT-003](directives/pd-git-003.md) | the checkpoint picker names a session by its label |
 | [PD-GIT-004](directives/pd-git-004.md) | the entry agent moves its session into a Git worktree and out of it |
 | [PD-GIT-005](directives/pd-git-005.md) | the Git view draws the worktree flow and its band beside the table, and mints no reset |
+| [PD-GIT-006](directives/pd-git-006.md) | the Git view has a review page per session, where comments on lines go back to the session |
+| [PD-GIT-007](directives/pd-git-007.md) | a new session in a Git project starts in a worktree that holds the user's uncommitted edits |
+| [PD-GIT-008](directives/pd-git-008.md) | a session lands as one commit, by plain Git first and by an agent only on a conflict |
 
 ### HOOKS
 
@@ -139,6 +142,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-MONITOR-009](directives/pd-monitor-009.md) | the Overview is the one monitoring view: it holds the delegation graph, its run controls and the agent activity table, and the two delegation settings leave monitoring |
 | [PD-MONITOR-010](directives/pd-monitor-010.md) | the Overview's figures stand in one ruled band, and its regions are sections on the ground |
 | [PD-MONITOR-011](directives/pd-monitor-011.md) | the inspector names the changes its agent made, and draws them as a diff |
+| [PD-MONITOR-012](directives/pd-monitor-012.md) | the Overview shows spending over time, and the cloud balance stands in it |
 
 ### NOTIFY
 
@@ -176,6 +180,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-ORCH-024](directives/pd-orch-024.md) | a project chat on the Overview spawns sessions and reports their ends |
 | [PD-ORCH-025](directives/pd-orch-025.md) | outside the orchestrator strategy, the entry agent starts a separate session |
 | [PD-ORCH-026](directives/pd-orch-026.md) | archive finished children and allow unlimited successive delegations |
+| [PD-ORCH-027](directives/pd-orch-027.md) | a run and a month can have a limit, and reaching it pauses the run |
 
 ### PROVIDER
 
@@ -197,6 +202,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-SESSION-004](directives/pd-session-004.md) | the session log holds at most 32 MiB as one file, its oldest lines dropped |
 | [PD-SESSION-005](directives/pd-session-005.md) | an unreadable restore target's lock records are reported as unreadable, not counted |
 | [PD-SESSION-006](directives/pd-session-006.md) | Settings › Session store is a rules ledger editing checkpoints, retention and worktree storage per scope beside read-only store status |
+| [PD-SESSION-007](directives/pd-session-007.md) | sessions are grouped by state, titled by the small model, and can be renamed, pinned and archived |
 
 ### SHELL
 
@@ -224,6 +230,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-SHELL-020](directives/pd-shell-020.md) | the About page is a raster of six ruled regions, carries the Updates status and offers on-demand diagnostics capture |
 | [PD-SHELL-021](directives/pd-shell-021.md) | Appearance is a band of theme plates above four bands of reach, and its panel reset is real |
 | [PD-SHELL-022](directives/pd-shell-022.md) | the sidebar, the Run panel and the inspector are widened by dragging their inner edge, and the width is remembered |
+| [PD-SHELL-023](directives/pd-shell-023.md) | the command palette also finds sessions, messages, changed files and artifacts |
 
 ### STARTUP
 

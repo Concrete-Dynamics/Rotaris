@@ -168,7 +168,9 @@ if (wanted('palette')) {
   // "Toggle reasoning bodies" (REQ-CHAT-167) — taking it to 21. PD-SHELL-015 (2026-11-11) retired the Mission view and
   // with it "Open Mission", the seventh view entry: 20.
   // PD-WORKSPACE-011 (2026-12-02) added "Work without a project" (`workspace.openGeneral`): 21.
-  expect(all.length === 21, `an empty query listed ${all.length} commands, not the registry's 21 (REQ-SHELL-052, PD-SHELL-015, PD-WORKSPACE-011)`);
+  // PD-NOTIFY-002 (2026-12-22) added "Show notifications" and "Clear all notifications", neither with a chord
+  // (`docs/design/briefs/notification-bell.md`): 23.
+  expect(all.length === 23, `an empty query listed ${all.length} commands, not the registry's 23 (REQ-SHELL-052, PD-SHELL-015, PD-WORKSPACE-011, PD-NOTIFY-002)`);
   const openViews = all.map((m) => m.attrs['data-command']).filter((id) => typeof id === 'string' && id.startsWith('view.'));
   expect(JSON.stringify(openViews) === JSON.stringify(['view.workspace', 'view.overview', 'view.requirements', 'view.git', 'view.library', 'view.settings']), `the palette's view entries: ${JSON.stringify(openViews)} — six, in the rail's order, and none for Mission (PD-SHELL-015; Workspace first since PD-SHELL-016)`);
   expect(all[0].attrs['aria-selected'] === 'true' && all.slice(1).every((m) => m.attrs['aria-selected'] === 'false'), 'the first row was not the auto-selected one (REQ-SHELL-052)');
@@ -355,8 +357,9 @@ if (wanted('minimum')) {
   expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= 1000 && box.y + box.height <= 680, `the palette lies outside a 1000×680 content area: ${JSON.stringify(box)} (REQ-SHELL-022)`);
   const rows = inspectAt(r.log, 4000, '.cmdk-item')?.matches ?? [];
   // The same list as the empty-query assertion above, at the minimum window size: 19 since Part AT, 21 since N71, 20
-  // since PD-SHELL-015 retired "Open Mission" (2026-11-11), 21 since PD-WORKSPACE-011 added "Work without a project".
-  expect(rows.length === 21, `${rows.length} rows at the minimum size, not the registry's 21 (PD-SHELL-015, PD-WORKSPACE-011)`);
+  // since PD-SHELL-015 retired "Open Mission" (2026-11-11), 21 since PD-WORKSPACE-011 added "Work without a project", 23
+  // since PD-NOTIFY-002 added the bell's two.
+  expect(rows.length === 23, `${rows.length} rows at the minimum size, not the registry's 23 (PD-SHELL-015, PD-WORKSPACE-011, PD-NOTIFY-002)`);
   results.minimum = { rect: { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }, rows: rows.length, png: join(output, 'palette-minimum.png'), elapsedMs: r.elapsedMs };
   expect(unexpectedRendererErrors(r.errors).length === 0, `renderer errors: ${unexpectedRendererErrors(r.errors).join(' | ')}`);
 }

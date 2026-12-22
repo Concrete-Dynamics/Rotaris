@@ -12,6 +12,11 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-22**
+
+**PD-GIT-007.** Process view and runtime §1: every new session's start asks `worktree.prepareStart`, and one that brings no
+session into being `worktree.discardStart`; the files table names the start snapshot's ref; part 6 gives the derived bounds.
+
 Last reconciled with the code: **2026-12-21**
 
 **PD-ORCH-018 / REQ-ORCH-052 / REQ-ORCH-106.** Runtime §4 and state ownership record the shared cancellation

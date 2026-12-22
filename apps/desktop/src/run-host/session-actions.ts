@@ -56,17 +56,20 @@ export async function deleteSession(deps: SessionActionDeps, dal: StoreDal, work
   let refsDeleted = 0;
   let refsLeft: string | null = null;
   const namespace = `refs/rotaris/checkpoints/${rawId}/`;
-  if (!existsSync(prepared.treeRoot)) {
-    refsLeft = `${namespace} in ${prepared.treeRoot} (the tree is not there)`;
-    deps.log(`session ${rawId}: its tree ${prepared.treeRoot} no longer exists; any refs under ${namespace} stay where the repository went (REQ-GIT-151)`, 'warn');
+  // The refs are the repository's, so any tree of it answers for them; a session whose worktree is removed still has its
+  // start snapshot there, which goes with the session (PD-GIT-007 clause 4).
+  const treeRoot = existsSync(prepared.treeRoot) ? prepared.treeRoot : workspaceRoot;
+  if (!existsSync(treeRoot)) {
+    refsLeft = `${namespace} in ${treeRoot} (the tree is not there)`;
+    deps.log(`session ${rawId}: its tree ${treeRoot} no longer exists; any refs under ${namespace} stay where the repository went (REQ-GIT-151)`, 'warn');
   } else {
-    const answer = await deps.ask({ kind: 'checkpoint.deleteNamespace', workspaceRoot, treeRoot: prepared.treeRoot, sessionId: rawId }, REFS_ASK_BOUND).catch((e: Error) => ({ kind: 'refused' as const, code: 'ask', headline: e.message }));
+    const answer = await deps.ask({ kind: 'checkpoint.deleteNamespace', workspaceRoot, treeRoot, sessionId: rawId }, REFS_ASK_BOUND).catch((e: Error) => ({ kind: 'refused' as const, code: 'ask', headline: e.message }));
     if (answer.kind === 'checkpoint.namespaceDeleted') {
       refsDeleted = answer.deleted;
-      if (answer.detail !== undefined) { refsLeft = `${namespace} in ${prepared.treeRoot}: ${answer.detail}`; deps.log(`session ${rawId}: refs remain under ${namespace} in ${prepared.treeRoot} — ${answer.detail} (REQ-GIT-069, best-effort)`, 'warn'); }
+      if (answer.detail !== undefined) { refsLeft = `${namespace} in ${treeRoot}: ${answer.detail}`; deps.log(`session ${rawId}: refs remain under ${namespace} in ${treeRoot} — ${answer.detail} (REQ-GIT-069, best-effort)`, 'warn'); }
     } else {
-      refsLeft = `${namespace} in ${prepared.treeRoot}: ${answer.kind === 'refused' ? answer.headline : answer.kind}`;
-      deps.log(`session ${rawId}: refs remain under ${namespace} in ${prepared.treeRoot} — ${answer.kind === 'refused' ? answer.headline : answer.kind} (REQ-GIT-069, best-effort)`, 'warn');
+      refsLeft = `${namespace} in ${treeRoot}: ${answer.kind === 'refused' ? answer.headline : answer.kind}`;
+      deps.log(`session ${rawId}: refs remain under ${namespace} in ${treeRoot} — ${answer.kind === 'refused' ? answer.headline : answer.kind} (REQ-GIT-069, best-effort)`, 'warn');
     }
   }
   const done = deps.sessions.completeDelete(dal, sessionId);

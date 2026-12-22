@@ -1,13 +1,12 @@
-import type { ProcessReply, ServiceAsk } from '@rotaris/contracts';
+import { SESSION_START_WAIT_MS, type ProcessReply, type ServiceAsk } from '@rotaris/contracts';
 import { millis, type Millis } from '@rotaris/kernel';
 import type { SessionStartPort, WorktreeMovePort } from '@rotaris/agent-tools';
 
 /**
- * PD-GIT-004 / PD-ORCH-025: how long the run host waits for main. Creating a worktree runs Git through the workspace
- * service (`session-start.ts` gives it 120 s), and a start adds the run host's own credential lease.
+ * PD-GIT-004: how long the run host waits for main to make or check a worktree, which runs Git through the workspace
+ * service (`bindWorktree` in `session-start.ts` gives it 120 s). A session's start waits `SESSION_START_WAIT_MS`.
  */
 export const WORKTREE_MOVE_ASK_MS = 130_000;
-export const SESSION_START_ASK_MS = 180_000;
 
 export interface AgentSessionPortDeps {
   /** The BASE workspace the session's record lives under: the repository the worktrees belong to. */
@@ -52,7 +51,7 @@ export function worktreeMovePort(deps: AgentSessionPortDeps): WorktreeMovePort {
 export function sessionStartPort(deps: AgentSessionPortDeps): SessionStartPort {
   return {
     async start({ prompt, branch }) {
-      const reply = await deps.ask({ kind: 'session.agentStart', workspaceRoot: deps.workspaceRoot, sessionId: deps.sessionId, prompt, ...(branch === undefined ? {} : { branch }) }, millis(SESSION_START_ASK_MS)).catch(unanswered);
+      const reply = await deps.ask({ kind: 'session.agentStart', workspaceRoot: deps.workspaceRoot, sessionId: deps.sessionId, prompt, ...(branch === undefined ? {} : { branch }) }, millis(SESSION_START_WAIT_MS)).catch(unanswered);
       if (reply.kind !== 'session.agentStarted') {
         const why = refusalOf(reply);
         deps.log(`start_session: session ${deps.sessionId} started none: ${why}`, 'warn');

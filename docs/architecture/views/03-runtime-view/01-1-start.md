@@ -15,10 +15,11 @@ sequenceDiagram
   participant WS as workspace service (Git)
 
   W->>M: command session.start {prompt, isolation? {branch}, attach? {path}, sandboxMode?} — the launch dialog's choices ride the composer's next submission (REQ-SHELL-125)
-  opt isolation or attach (Part O, REQ-GIT-022)
-    M->>WS: (isolation only) config.read — the resolved view's loadOk and worktreeStorageSubpath (REQ-GIT-073); a view that did not load refuses the start here, `session.configuration` with the load's report, before anything is created (REQ-GIT-071/138)
-    M->>WS: worktree.create {target: session {sessionId: the id session.newId minted, subpath: worktreeStorageSubpath}} — collision-safe, under <ws>/.rotaris/<subpath>/<sid> (default worktrees) — or worktree.checkAttach {path}
-    WS-->>M: worktree.created {path, branch, baseBranch, baseRevision} | worktree.attachable | refused → "Error: could not create or attach the requested worktree: <detail>"; NO session exists (REQ-GIT-023 by construction)
+  rect rgb(245, 245, 245)
+    Note over M,WS: every new session (PD-GIT-007), its tree chosen by nobody, by `/new worktree` or by an attach (REQ-GIT-022)
+    M->>WS: (no attach) config.read — the resolved view's loadOk and worktreeStorageSubpath (REQ-GIT-073); a view that did not load refuses the start here, `session.configuration` with the load's report, before anything is created (REQ-GIT-071/138)
+    M->>WS: worktree.prepareStart {sessionId, branch, subpath, required | attach {path}} — a worktree, collision-safe, under <ws>/.rotaris/<subpath>/<sid> (default worktrees), the project folder's uncommitted edits copied into it, the start snapshot recorded; the folder itself is only read
+    WS-->>M: worktree.startPrepared {tree: a worktree, or the project folder where none can be had (clause 2)} | refused, with everything it made undone → "Error: could not create or attach the requested worktree: <detail>"; NO session exists (REQ-GIT-023 by construction)
   end
   M->>RH: session.start {workspaceId, prompt, sessionId?, effectiveRoot?, worktree?, sandboxMode?, boardPermissions?}
   RH->>RH: settleConfinement() — ADR-0022's probe, awaited BEFORE the run does anything else (REQ-SANDBOX-097); one per process, cached, bounded at 5.0 s, cleared only by the settings re-check (REQ-SANDBOX-067, -129). On win32 the platform check settles it and no subprocess is spawned (REQ-SANDBOX-066)

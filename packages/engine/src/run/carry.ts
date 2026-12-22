@@ -1,6 +1,7 @@
 import type { SessionId } from '@rotaris/kernel';
 import type { ChatMessage } from '@rotaris/model';
 import type { StoreDal } from '@rotaris/store';
+import { conversationOf } from './record.js';
 
 /**
  * PD-ORCH-022 (R-134) — the conversation a continuation's first root carries over.
@@ -25,6 +26,17 @@ export function previousRootTaskId(dal: StoreDal, sessionId: SessionId, exclude:
   let latest: { id: string; at: string } | null = null;
   for (const r of roots) if (latest === null || r.at >= latest.at) latest = r;
   return latest?.id ?? null;
+}
+
+/**
+ * PD-GIT-007 clause 6: whether a model has answered any entry agent of the session yet. Until one has, nobody has read what
+ * a run in a new worktree is told, so the next run says it again. A root whose record went with a cleared transcript is
+ * known by its iteration's outcome alone.
+ */
+export function rootEverAnswered(dal: StoreDal, sessionId: SessionId): boolean {
+  const iterations = dal.iterationsOf(sessionId);
+  if (iterations.some((r) => r.outcome === 'succeeded')) return true;
+  return [...iterations, ...dal.planRootsOf(sessionId)].some((r) => conversationOf(dal.agentConversation(sessionId, r.root_task_id)).some((m) => m.role === 'assistant'));
 }
 
 /**

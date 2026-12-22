@@ -1,4 +1,4 @@
-import { defaultSessionBranch, ISOLATION_REQUIRED_HINT, SANDBOX_MODE_NAMES, type CommandOutcome, type PermissionPreset, type ImageAttachmentInput, type MoneyStop, type ProcessReply, type RunHostRequest, type SandboxModeName, type WorktreeBinding } from '@rotaris/contracts';
+import { defaultSessionBranch, SANDBOX_MODE_NAMES, START_TREE_WAIT_MS, START_UNDO_LIMIT_MS, type CommandOutcome, type PermissionPreset, type ImageAttachmentInput, type MoneyStop, type ProcessReply, type RunHostRequest, type SandboxModeName, type WorkspaceServiceRequest, type WorktreeBinding } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
 import { millis } from '@rotaris/kernel';
 import { randomUUID } from 'node:crypto';
@@ -89,8 +89,8 @@ export interface SessionStartInput {
    * PD-ORCH-024 clause 3: a start made FOR a window's workspace and not BY the window — the project chat's. `window`
    * then names the workspace the shared fence re-reads (so a start for a window that is not the active one is fenced
    * against its own workspace, never the active window's) and nothing else: the window does not come to follow the
-   * session (`beginStart`), its minted session id is not taken, its persona windows stay, and the forced-isolation
-   * hint is not raised as a notice, since the chat's own entry names the session. Absent or false: the desktop's start.
+   * session (`beginStart`), its minted session id is not taken and its persona windows stay. Absent or false: the
+   * desktop's start.
    */
   readonly background?: boolean | undefined;
   /**
@@ -130,14 +130,6 @@ export interface SessionStartDeps {
   readonly openWorkspaceRead: CommandContext['openWorkspaceRead'];
   /** REQ-NOTIFY-060/061: the confinement refusal notice, built where it stands (the command facet owns it). */
   readonly confinementNotice: (r: { readonly headline: string; readonly detail?: string | undefined }) => ReportInput;
-}
-
-/** The outcome of a validated start attempt, before any process is asked: what to launch, and the session id it will take. */
-export interface ValidatedStart {
-  readonly binding: WorktreeBinding | undefined;
-  readonly sessionId: string;
-  /** The worktree placement main forced because another run shares the tree (`REQ-MONITOR-251`, `PD-GIT-001`); undefined when none was forced. */
-  readonly forcedSessionId: string | undefined;
 }
 
 /** A refusal with the code and wording the surface shows, in the coordinator's own words. */
@@ -218,39 +210,29 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     return { ok: false, code: 'session.worktree-options', headline: 'Choose either an isolated worktree or an existing worktree to attach, not both.' };
   }
 
-  let binding: WorktreeBinding | undefined;
-  let sessionId: string | undefined;
-  let effectiveIsolation = input.isolation;
-  const effectiveAttach = input.attach;
-  let forcedSessionId: string | undefined;
-  if (!effectiveIsolation && !effectiveAttach) {
-    const sharing = await sharingRunCount(deps, input.workspaceId);
-    if (sharing === null || sharing > 0) {
-      forcedSessionId = input.sessionId ?? (followerId === null ? undefined : mainWindows.takeMintedSession(followerId)) ?? randomUUID();
-      effectiveIsolation = { branch: defaultSessionBranch(forcedSessionId) };
-      log(`concurrent start while ${sharing === null ? 'the active-run count could not be read' : `${sharing} run(s) share this workspace's tree`}: force-creating isolated worktree ${effectiveIsolation.branch} (REQ-MONITOR-251, PD-GIT-001)`);
+  /*
+   * PD-GIT-007 clause 1: every start through here is a new session's, so it gets a worktree of its own, whoever starts it.
+   * PD-GIT-001's count now decides one thing: whether the project folder may be used where a worktree cannot be had.
+   */
+  if (!svc) { log('run refused before start: the workspace service is not running'); return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' }; }
+  const sessionId = input.sessionId ?? (followerId === null ? undefined : mainWindows.takeMintedSession(followerId)) ?? randomUUID();
+  const sharing = input.isolation || input.attach ? 0 : await sharingRunCount(deps, input.workspaceId);
+  if (sharing !== 0) log(`concurrent start while ${sharing === null ? 'the active-run count could not be read' : `${sharing} run(s) share this workspace's tree`}: the session may not work in the project folder (REQ-MONITOR-251, PD-GIT-001)`);
+  const prepared = await prepareStartTree(svc.link, root, sessionId, input.attach ? { attach: input.attach } : { branch: input.isolation?.branch ?? defaultSessionBranch(sessionId), required: input.isolation !== undefined || sharing !== 0 }, log);
+  if (!prepared.ok) {
+    if (prepared.code === 'session.configuration') {
+      deps.raiseNotice('error', prepared.headline, prepared.detail);
+      log(`run refused before start: the configuration did not load, so no worktree was created — ${(prepared.detail ?? '').split('\n')[0]}`);
+      return { ok: false, code: prepared.code, headline: prepared.headline, ...(prepared.detail === undefined ? {} : { detail: prepared.detail }) };
     }
+    const headline = `Error: could not create or attach the requested worktree: ${prepared.detail ?? prepared.headline}`;
+    deps.raiseNotice('error', headline);
+    log(`run refused before start: ${headline}`);
+    return { ok: false, code: 'session.worktree', headline, detail: prepared.detail ?? prepared.headline };
   }
-  const isolationBranch = effectiveIsolation?.branch;
-  if (isolationBranch !== undefined || effectiveAttach) {
-    if (!svc) { log('run refused before start: the workspace service is not running'); return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' }; }
-    const key = input.sessionId ?? forcedSessionId ?? (followerId === null ? undefined : mainWindows.takeMintedSession(followerId)) ?? randomUUID();
-    sessionId = key;
-    const made = await bindWorktree(svc.link, root, isolationBranch !== undefined ? { isolation: { branch: isolationBranch, key } } : { attach: { path: effectiveAttach?.path ?? '' } });
-    if (!made.ok) {
-      if (made.code === 'session.configuration') {
-        deps.raiseNotice('error', made.headline, made.detail);
-        log(`run refused before start: the configuration did not load, so no worktree was created — ${(made.detail ?? '').split('\n')[0]}`);
-        return { ok: false, code: made.code, headline: made.headline, ...(made.detail === undefined ? {} : { detail: made.detail }) };
-      }
-      const headline = `Error: could not create or attach the requested worktree: ${made.detail ?? made.headline}`;
-      deps.raiseNotice('error', headline);
-      log(`run refused before start: ${headline}`);
-      return { ok: false, code: 'session.worktree', headline, detail: made.detail ?? made.headline };
-    }
-    binding = made.binding;
-  }
-  sessionId ??= input.sessionId ?? randomUUID();
+  const binding = prepared.binding;
+  /** Clause 5: no session came to exist, so what this start made goes again (REQ-GIT-023); never waited for. */
+  const discard = () => { void discardStartTree(svc.link, root, sessionId, binding, log); };
   if (followerId !== null) mainWindows.beginStart(followerId, sessionId);
 
   /**
@@ -262,11 +244,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   const stillOpen = await deps.openWorkspaceRead(wcId);
   if (stillOpen === null || stillOpen.workspaceId !== input.workspaceId || canonicalPath(stillOpen.workspace) !== root) {
     if (followerId !== null) mainWindows.endStart(followerId, sessionId);
-    // The tree this request created is taken away again, since no session came to exist (REQ-GIT-023).
-    if (binding?.created_by_session && svc) {
-      const path = binding.worktree_path;
-      void svc.link.request({ kind: 'worktree.remove', workspaceRoot: root, path, force: true }, millis(60_000)).then((x) => log(`worktree ${path} removed after the refused start (${x.kind})`)).catch(() => undefined);
-    }
+    discard();
     log('run refused before start: the open workspace changed between the request and admission (REQ-MCP-124, the shared fence)');
     return { ok: false, code: 'session.workspace-changed', headline: 'The workspace changed before the run could start, so nothing was started' };
   }
@@ -306,10 +284,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
      * proves the throw sat BEFORE the dispatch: a `request.failed` raised AFTER the run started would then delete the
      * working tree of a run that is running.
      */
-    if (r.kind === 'refused' && isDefiniteStartRefusal(r.code) && binding?.created_by_session && svc) {
-      const path = binding.worktree_path;
-      void svc.link.request({ kind: 'worktree.remove', workspaceRoot: root, path, force: true }, millis(60_000)).then((x) => log(`worktree ${path} removed after the refused start (${x.kind})`)).catch(() => undefined);
-    }
+    if (r.kind === 'refused' && isDefiniteStartRefusal(r.code)) discard();
     /*
      * BLOCKER (REQ-MCP-124, REWORK 8, 2026-11-25): the observation-based removal is GONE ENTIRELY. Round 7 kept the tree
      * on a no-reply but took it away after two EMPTY listings over the host worst case. That is unfalsifiable false: the
@@ -334,7 +309,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   if (binding) log(`session ${r.sessionId} bound to ${binding.worktree_path} on ${binding.branch} (${binding.created_by_session ? 'created by the session' : 'attached'})`);
   /*
    * BLOCKER (REQ-MCP-126, 2026-11-25): everything below is POST-work on a run that ALREADY EXISTS — the notice cleanup,
-   * the configuration's fatal notice, the isolation hint, the persona windows. The confirmation was reported above, so a
+   * the configuration's fatal notice, the persona windows. The confirmation was reported above, so a
    * failure here is reported and does not travel out as if the start had not happened: a caller that freed a resource on
    * such a throw would free it for a run the host did start, which is how two runs come to exist. The start is still
    * `ok: true` — it did start — and the failure is logged as what it is.
@@ -342,7 +317,6 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   try {
     await notices.clearForRunStart(r.sessionId);
     if (deps.configFatal) await deps.configFatal.loaded(root);
-    if (forcedSessionId !== undefined && binding && input.background !== true) deps.raiseNotice('info', ISOLATION_REQUIRED_HINT, `This session runs on branch ${binding.branch}.`, undefined, r.sessionId);
     if (input.background !== true) window?.personaWindows.destroyAll('a new session started');
   } catch (cause) {
     log(`session ${r.sessionId} started, but the post-start work failed: ${cause instanceof Error ? cause.message : String(cause)}`, 'warn');
@@ -353,30 +327,70 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
 /** The link to a workspace service, as `bindWorktree` uses it. */
 type ServiceLink = CommandContext['services'] extends Map<string, infer S> ? S extends { readonly link: infer L } ? L : never : never;
 
-/** What `bindWorktree` is asked: a new worktree on `branch` (its folder named by `key`), or a check of an existing one. */
-export type WorktreeBindRequest = { readonly isolation: { readonly branch: string; readonly key: string } } | { readonly attach: { readonly path: string } };
-export type WorktreeBindOutcome = { readonly ok: true; readonly binding: WorktreeBinding } | { readonly ok: false; readonly code: string; readonly headline: string; readonly detail?: string };
+const unreachable = (cause: Error) => ({ kind: 'refused' as const, code: 'link.unreachable', headline: 'The workspace service did not answer', detail: cause.message });
+interface BindFailure { readonly ok: false; readonly code: string; readonly headline: string; readonly detail?: string }
+const failure = (r: ProcessReply): BindFailure => r.kind === 'refused'
+  ? { ok: false, code: r.code, headline: r.headline, detail: [r.headline, r.detail].filter(Boolean).join(': ') }
+  : { ok: false, code: 'reply.unexpected', headline: `unexpected reply ${r.kind}`, detail: `unexpected reply ${r.kind}` };
+
+/** REQ-GIT-005 / REQ-CONFIG-068: where new worktrees go. A configuration that does not load creates none. */
+async function worktreeStorage(link: ServiceLink, root: string): Promise<{ readonly ok: true; readonly subpath: string } | BindFailure> {
+  const config = await link.request({ kind: 'config.read', workspaceRoot: root }, millis(10_000)).catch(unreachable);
+  if (config.kind !== 'config.snapshot') return failure(config);
+  if (!config.snapshot.loadOk) return { ok: false, code: 'session.configuration', headline: 'The run was refused before it started', detail: config.snapshot.fatal ?? 'The configuration could not be loaded.' };
+  return { ok: true, subpath: config.snapshot.worktreeStorageSubpath };
+}
+
+type StartLog = SessionStartDeps['log'];
+type PreparedTree = Extract<ProcessReply, { kind: 'worktree.startPrepared' }>['tree'];
+const bindingOf = (tree: PreparedTree): WorktreeBinding | undefined => tree.placement === 'folder' ? undefined
+  : { worktree_path: tree.path, branch: tree.branch, base_branch: tree.baseBranch, base_revision: tree.baseRevision, created_by_session: tree.createdBySession, merge_status: 'ready', integration_session_id: null, start_snapshot: tree.snapshot, ...(tree.notCopied.length === 0 ? {} : { start_not_copied: tree.notCopied }) };
 
 /**
- * REQ-GIT-010 / REQ-GIT-011, and PD-GIT-004: the ONE way main turns a worktree choice into a session's binding — a new
- * worktree created under the workspace's worktree storage (the configuration read first, so a configuration that does
- * not load creates nothing), or an existing worktree of the repository checked for an attach. The start coordinator and
- * the agent's `enter_worktree` (`agent-worktree.ts`) both bind through it; each says a refusal in its own words.
+ * PD-GIT-007: the tree a new session starts in, made ready by the workspace service, as the session's binding; none where
+ * it works in the project folder (clause 2). A tree that is ready only after main stopped waiting belongs to no session
+ * and is undone when its answer comes (clause 5).
+ */
+async function prepareStartTree(link: ServiceLink, root: string, sessionId: string, choice: { readonly attach: { readonly path: string } } | { readonly branch: string; readonly required: boolean }, log: StartLog): Promise<{ readonly ok: true; readonly binding: WorktreeBinding | undefined } | BindFailure> {
+  let tree: Extract<WorkspaceServiceRequest, { kind: 'worktree.prepareStart' }>['tree'];
+  if ('attach' in choice) tree = { kind: 'attach', path: choice.attach.path };
+  else {
+    const storage = await worktreeStorage(link, root);
+    if (!storage.ok) return storage;
+    tree = { kind: 'new', branch: choice.branch, required: choice.required, subpath: storage.subpath };
+  }
+  const late = (r: ProcessReply) => { if (r.kind === 'worktree.startPrepared') void discardStartTree(link, root, sessionId, bindingOf(r.tree), log); };
+  const made = await link.request({ kind: 'worktree.prepareStart', workspaceRoot: root, sessionId, tree }, millis(START_TREE_WAIT_MS), late).catch(unreachable);
+  return made.kind === 'worktree.startPrepared' ? { ok: true, binding: bindingOf(made.tree) } : failure(made);
+}
+
+/** PD-GIT-007 clause 5: the snapshot, and the worktree and branch this start made; an attached tree is not its own to remove. */
+async function discardStartTree(link: ServiceLink, root: string, sessionId: string, binding: WorktreeBinding | undefined, log: StartLog): Promise<void> {
+  const worktree = binding?.created_by_session ? { path: binding.worktree_path, branch: binding.branch, baseRevision: binding.base_revision } : null;
+  const r = await link.request({ kind: 'worktree.discardStart', workspaceRoot: root, sessionId, worktree }, millis(START_UNDO_LIMIT_MS)).catch(unreachable);
+  const left = r.kind === 'worktree.startDiscarded' ? r.left.join('; ') : r.kind === 'refused' ? r.headline : r.kind;
+  if (left === '') log(`session ${sessionId} did not start; what its start made is removed${worktree === null ? '' : ` (${worktree.path})`} (PD-GIT-007)`);
+  else log(`session ${sessionId} did not start, and some of what its start made is left: ${left} (PD-GIT-007)`, 'warn');
+}
+
+/** What `bindWorktree` is asked: a new worktree on `branch` (its folder named by `key`), or a check of an existing one. */
+export type WorktreeBindRequest = { readonly isolation: { readonly branch: string; readonly key: string } } | { readonly attach: { readonly path: string } };
+export type WorktreeBindOutcome = { readonly ok: true; readonly binding: WorktreeBinding } | BindFailure;
+
+/**
+ * PD-GIT-004: the tree an agent's `enter_worktree` names (`agent-worktree.ts`) as a session's binding — a new worktree under
+ * the workspace's worktree storage (REQ-GIT-010), or an existing one checked for an attach (REQ-GIT-011). A session's START
+ * goes through `prepareStartTree` instead: only there do the user's edits come along and is a start snapshot recorded.
  */
 export async function bindWorktree(link: ServiceLink, root: string, request: WorktreeBindRequest): Promise<WorktreeBindOutcome> {
-  const unreachable = (cause: Error) => ({ kind: 'refused' as const, code: 'link.unreachable', headline: 'The workspace service did not answer', detail: cause.message });
-  const failure = (r: ProcessReply): WorktreeBindOutcome => r.kind === 'refused'
-    ? { ok: false, code: r.code, headline: r.headline, detail: [r.headline, r.detail].filter(Boolean).join(': ') }
-    : { ok: false, code: 'reply.unexpected', headline: `unexpected reply ${r.kind}`, detail: `unexpected reply ${r.kind}` };
   if ('attach' in request) {
     const checked = await link.request({ kind: 'worktree.checkAttach', workspaceRoot: root, path: request.attach.path }, millis(60_000)).catch(unreachable);
     if (checked.kind !== 'worktree.attachable') return failure(checked);
     return { ok: true, binding: { worktree_path: checked.path, branch: checked.branch, base_branch: checked.baseBranch, base_revision: checked.baseRevision, created_by_session: false, merge_status: 'ready', integration_session_id: null } };
   }
-  const config = await link.request({ kind: 'config.read', workspaceRoot: root }, millis(10_000)).catch(unreachable);
-  if (config.kind !== 'config.snapshot') return failure(config);
-  if (!config.snapshot.loadOk) return { ok: false, code: 'session.configuration', headline: 'The run was refused before it started', detail: config.snapshot.fatal ?? 'The configuration could not be loaded.' };
-  const made = await link.request({ kind: 'worktree.create', workspaceRoot: root, branch: request.isolation.branch, collisionSafe: true, target: { kind: 'session', sessionId: request.isolation.key, subpath: config.snapshot.worktreeStorageSubpath } }, millis(120_000)).catch(unreachable);
+  const storage = await worktreeStorage(link, root);
+  if (!storage.ok) return storage;
+  const made = await link.request({ kind: 'worktree.create', workspaceRoot: root, branch: request.isolation.branch, collisionSafe: true, target: { kind: 'session', sessionId: request.isolation.key, subpath: storage.subpath } }, millis(120_000)).catch(unreachable);
   if (made.kind !== 'worktree.created') return failure(made);
   return { ok: true, binding: { worktree_path: made.path, branch: made.branch, base_branch: made.baseBranch, base_revision: made.baseRevision, created_by_session: true, merge_status: 'ready', integration_session_id: null } };
 }

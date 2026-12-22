@@ -97,7 +97,11 @@ function harness(svc: (req: WorkspaceServiceRequest) => Promise<ProcessReply> | 
   return { logs, raised, reported, svcAsked, hostAsked, ctx, quit, focused, starts, cleared, loaded };
 }
 
-const created = { kind: 'worktree.created', path: `${WORKSPACE}/.rotaris/worktrees/minted-1`, branch: 'rotaris/session/minted-1', baseBranch: 'main', baseRevision: 'abc' } as const;
+const created = { placement: 'worktree', path: `${WORKSPACE}/.rotaris/worktrees/minted-1`, branch: 'rotaris/session/minted-1', baseBranch: 'main', baseRevision: 'abc', createdBySession: true, snapshot: 'snap', notCopied: [] as string[] } as const;
+/** PD-GIT-007: the workspace service's answer to a new session's start — its own worktree, or the project folder (clause 2). */
+const prepared: ProcessReply = { kind: 'worktree.startPrepared', tree: created };
+const inFolder: ProcessReply = { kind: 'worktree.startPrepared', tree: { placement: 'folder', why: 'no Git repository', snapshot: null } };
+const discarded = { kind: 'worktree.discardStart', workspaceRoot: canonicalPath(WORKSPACE), sessionId: 'minted-1', worktree: { path: created.path, branch: created.branch, baseRevision: 'abc' } } as const;
 
 /*
  * REQ-NOTIFY-060/061 with REQ-SANDBOX-120: the refused confinement mode's notice, for a start, a prompt and a continue.
@@ -112,7 +116,7 @@ describe('REQ-NOTIFY-061: a sandboxed launch that was refused', () => {
   const expected = { severity: 'error', title: 'The run was refused before it started', message: WORDING, detail: WORDING, persistent: true, action: { label: 'Open Workspace', action: { kind: 'open-view', view: 'workspace' } } };
 
   it('a start: the wording as received in the message and the copyable detail, an action returning to the workspace view, no retry', async () => {
-    const h = harness(() => ({ kind: 'ack' }), host);
+    const h = harness(configured(() => inFolder), host);
     const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Confine this.' }, windowOn('ws-1'));
     expect(out).toMatchObject({ ok: false, code: 'session.confinement' });
     expect(h.reported).toEqual([expected]);
@@ -154,16 +158,16 @@ describe('REQ-NOTIFY-061: a sandboxed launch that was refused', () => {
 
   // OQ-279: a run starts only on a configuration that loaded, so a start reports the workspace's clean load; a refusal does not.
   it('a run that starts clears the workspace\'s fatal-load notice, and a refused one leaves it (OQ-279)', async () => {
-    const started = harness(() => ({ kind: 'ack' }), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : { kind: 'session.started', sessionId: 'S1' }));
+    const started = harness(configured(() => inFolder), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : { kind: 'session.started', sessionId: 'S1' }));
     expect((await sessionCommands(started.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'))).ok).toBe(true);
     expect(started.loaded).toEqual([canonicalPath(WORKSPACE)]);
-    const refusedStart = harness(() => ({ kind: 'ack' }), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : { kind: 'refused', code: 'session.configuration', headline: 'The run was refused before it started', detail: 'The configuration could not be loaded.' }));
+    const refusedStart = harness(configured(() => inFolder), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : { kind: 'refused', code: 'session.configuration', headline: 'The run was refused before it started', detail: 'The configuration could not be loaded.' }));
     await sessionCommands(refusedStart.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'));
     expect(refusedStart.loaded).toEqual([]);
   });
 
   it('any other refusal keeps its own notice', async () => {
-    const h = harness(() => ({ kind: 'ack' }), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : { kind: 'refused', code: 'session.configuration', headline: 'The run was refused before it started', detail: 'The configuration could not be loaded.' }));
+    const h = harness(configured(() => inFolder), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : { kind: 'refused', code: 'session.configuration', headline: 'The run was refused before it started', detail: 'The configuration could not be loaded.' }));
     await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'));
     expect(h.reported).toEqual([]);
     expect(h.raised).toEqual([{ severity: 'error', headline: 'The run was refused before it started', detail: 'The configuration could not be loaded.' }]);
@@ -173,11 +177,11 @@ describe('REQ-NOTIFY-061: a sandboxed launch that was refused', () => {
 describe('session.start, driven without a process behind it', () => {
   it('a rejecting worktree link refuses with the cause instead of throwing (R0-2)', async () => {
     const h = harness(
-      configured(() => Promise.reject(new Error('no reply to worktree.create within 120000 ms'))),
+      configured(() => Promise.reject(new Error('no reply to worktree.prepareStart within 120000 ms'))),
       () => ({ kind: 'session.started', sessionId: 'minted-1' }),
     );
     const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Write the notes in a worktree.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'));
-    expect(out).toEqual({ ok: false, code: 'session.worktree', headline: expect.stringContaining('could not create or attach'), detail: expect.stringContaining('no reply to worktree.create') });
+    expect(out).toEqual({ ok: false, code: 'session.worktree', headline: expect.stringContaining('could not create or attach'), detail: expect.stringContaining('no reply to worktree.prepareStart') });
     // The refusal discipline: a notice, a log line, and nothing created behind them.
     expect(h.raised).toHaveLength(1);
     expect(h.raised[0]?.severity).toBe('error');
@@ -187,27 +191,28 @@ describe('session.start, driven without a process behind it', () => {
 
   it('REQ-MCP-124: an unanswered run host refuses and KEEPS the created worktree (the host may still start with it)', async () => {
     const h = harness(
-      configured((req) => (req.kind === 'worktree.remove' ? { kind: 'worktree.removed', path: created.path } : { ...created, kind: 'worktree.created' })),
+      configured((req) => (req.kind === 'worktree.discardStart' ? { kind: 'worktree.startDiscarded', left: [] } : prepared)),
       () => Promise.reject(new Error('no reply to session.start within 10000 ms')),
     );
     const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Write the notes in a worktree.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'));
     expect(out).toEqual({ ok: false, code: 'run-host.unreachable', headline: 'The session could not be started', detail: expect.stringContaining('no reply to session.start') });
     // MAJOR (2026-11-25): a NO-REPLY is not a definite refusal — the host may still start the run with exactly this
     // working directory, so the tree is NOT taken away (only a definite refusal removes it).
-    expect(h.svcAsked.map((r) => r.kind)).toEqual(['config.read', 'worktree.create']);
+    expect(h.svcAsked.map((r) => r.kind)).toEqual(['config.read', 'worktree.prepareStart']);
     expect(h.raised.some((n) => n.severity === 'error')).toBe(true);
     expect(h.logs.some((l) => l.startsWith('run refused:'))).toBe(true);
   });
 
   it('REQ-MCP-124: a run host that DEFINITELY refuses takes the created worktree away again', async () => {
     const h = harness(
-      configured((req) => (req.kind === 'worktree.remove' ? { kind: 'worktree.removed', path: created.path } : { ...created, kind: 'worktree.created' })),
+      configured((req) => (req.kind === 'worktree.discardStart' ? { kind: 'worktree.startDiscarded', left: [] } : prepared)),
       () => ({ kind: 'refused', code: 'session.no-model', headline: 'No model is configured' }),
     );
     const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Write the notes in a worktree.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'));
     expect(out).toEqual({ ok: false, code: 'session.no-model', headline: 'The session could not be started', detail: expect.stringContaining('No model is configured') });
     await new Promise((r) => setImmediate(r));
-    expect(h.svcAsked.map((r) => r.kind)).toEqual(['config.read', 'worktree.create', 'worktree.remove']);
+    expect(h.svcAsked.map((r) => r.kind)).toEqual(['config.read', 'worktree.prepareStart', 'worktree.discardStart']);
+    expect(h.svcAsked[2]).toEqual(discarded);
   });
 
   it('the early refusals are logged, not only returned', async () => {
@@ -225,7 +230,7 @@ describe('session.start, driven without a process behind it', () => {
 
   it('the isolated happy path carries the minted id and the binding to the run host', async () => {
     const h = harness(
-      configured(() => ({ ...created, kind: 'worktree.created' })),
+      configured(() => (prepared)),
       () => ({ kind: 'session.started', sessionId: 'minted-1' }),
     );
     const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Write the notes in a worktree.', isolation: { branch: 'rotaris/session/minted-1' }, sandboxMode: 'off' }, windowOn('ws-1'));
@@ -241,10 +246,9 @@ describe('session.start, driven without a process behind it', () => {
    * share a tree with — and forces the default tree on it. fin28's repair round 1 had it ask the instance's count (the empty
    * id), so a launch in an idle project was forced into a worktree by another project's run; that reading is replaced.
    */
-  const SHARED_TREE_HINT = 'Another run is already active, so this session gets its own Git worktree. Two runs sharing one working tree would overwrite each other\'s edits.';
-  it("a launch in an idle project while another project's run is active shares its own base tree (PD-GIT-001)", async () => {
+  it("a launch in an idle project while another project's run is active may work in its project folder where a worktree cannot be had (PD-GIT-001, PD-GIT-007 clause 2)", async () => {
     const h = harness(
-      configured(() => ({ ...created, kind: 'worktree.created' })),
+      configured(() => inFolder),
       (req) => (req.kind === 'runs.active'
         ? { kind: 'runs.count', workspaceId: req.workspaceId, count: req.workspaceId === '' ? 1 : 0 }
         : { kind: 'session.started', sessionId: (req as { sessionId: string }).sessionId }),
@@ -252,34 +256,33 @@ describe('session.start, driven without a process behind it', () => {
     const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'));
     expect(out.ok).toBe(true);
     expect(h.hostAsked[0]).toEqual({ kind: 'runs.active', workspaceId: 'ws-1', scope: 'sharing' });
-    expect(h.svcAsked).toEqual([]);
+    expect(h.svcAsked[1]).toMatchObject({ kind: 'worktree.prepareStart', tree: { kind: 'new', required: false } });
     expect(h.hostAsked.find((r) => r.kind === 'session.start')).not.toHaveProperty('effectiveRoot');
+    expect(h.hostAsked.find((r) => r.kind === 'session.start')).not.toHaveProperty('worktree');
     expect(h.raised).toEqual([]);
   });
 
-  it('a launch while a run shares this workspace\'s tree is forced into a worktree, and says so in an informational notice naming the branch (PD-GIT-001)', async () => {
+  it('a launch while a run shares this workspace\'s tree must have a worktree, and raises no notice: every new session has one (PD-GIT-001, PD-GIT-007)', async () => {
     const h = harness(
-      configured(() => ({ ...created, kind: 'worktree.created' })),
+      configured(() => (prepared)),
       (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: req.workspaceId, count: 1 } : { kind: 'session.started', sessionId: 'minted-1' }),
     );
     expect(await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'))).toEqual({ ok: true, value: { sessionId: 'minted-1' } });
     expect(h.hostAsked[0]).toEqual({ kind: 'runs.active', workspaceId: 'ws-1', scope: 'sharing' });
-    expect(h.svcAsked).toEqual([{ kind: 'config.read', workspaceRoot: canonicalPath(WORKSPACE) }, expect.objectContaining({ kind: 'worktree.create', branch: 'rotaris/session/minted-1' })]);
+    expect(h.svcAsked).toEqual([{ kind: 'config.read', workspaceRoot: canonicalPath(WORKSPACE) }, expect.objectContaining({ kind: 'worktree.prepareStart', tree: { kind: 'new', branch: 'rotaris/session/minted-1', required: true, subpath: 'worktrees' } })]);
     expect(h.hostAsked.find((r) => r.kind === 'session.start')).toMatchObject({ sessionId: 'minted-1', effectiveRoot: created.path });
-    expect(h.logs.some((l) => l.includes('force-creating isolated worktree rotaris/session/minted-1'))).toBe(true);
-    // Raised after the run start's clear, scoped to the new session, so the clear does not take it away.
+    expect(h.logs.some((l) => l.includes("1 run(s) share this workspace's tree"))).toBe(true);
     expect(h.cleared).toEqual(['minted-1']);
-    expect(h.raised).toEqual([{ severity: 'info', headline: SHARED_TREE_HINT, detail: `This session runs on branch ${created.branch}.` }]);
+    expect(h.raised).toEqual([]);
   });
 
   it('a count that cannot be read forces the worktree, as a run active does (PD-GIT-001)', async () => {
     const h = harness(
-      configured(() => ({ ...created, kind: 'worktree.created' })),
+      configured(() => (prepared)),
       (req) => (req.kind === 'runs.active' ? Promise.reject(new Error('no reply to runs.active within 5000 ms')) : { kind: 'session.started', sessionId: 'minted-1' }),
     );
     expect(await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'))).toEqual({ ok: true, value: { sessionId: 'minted-1' } });
-    expect(h.svcAsked).toEqual([{ kind: 'config.read', workspaceRoot: canonicalPath(WORKSPACE) }, expect.objectContaining({ kind: 'worktree.create', branch: 'rotaris/session/minted-1' })]);
-    expect(h.raised).toEqual([expect.objectContaining({ severity: 'info', headline: SHARED_TREE_HINT })]);
+    expect(h.svcAsked).toEqual([{ kind: 'config.read', workspaceRoot: canonicalPath(WORKSPACE) }, expect.objectContaining({ kind: 'worktree.prepareStart', tree: { kind: 'new', branch: 'rotaris/session/minted-1', required: true, subpath: 'worktrees' } })]);
   });
 
   it("session.newId answers the dialog's lock from the same count: required above zero or unreadable, not at zero (PD-GIT-001, REQ-GIT-119)", async () => {
@@ -303,29 +306,30 @@ describe('session.start, driven without a process behind it', () => {
   describe('REQ-GIT-073: the configured worktree_storage_subpath reaches worktree creation', () => {
     const started = (req: RunHostRequest): ProcessReply => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: req.workspaceId, count: 1 } : { kind: 'session.started', sessionId: 'minted-1' });
     it('an isolated start sends the subpath the workspace configuration resolves', async () => {
-      const h = harness(configured(() => ({ ...created, kind: 'worktree.created' }), snapshotReply('trees/sessions')), started);
+      const h = harness(configured(() => (prepared), snapshotReply('trees/sessions')), started);
       expect(await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'))).toEqual({ ok: true, value: { sessionId: 'minted-1' } });
       expect(h.svcAsked).toEqual([
         { kind: 'config.read', workspaceRoot: canonicalPath(WORKSPACE) },
-        { kind: 'worktree.create', workspaceRoot: canonicalPath(WORKSPACE), branch: 'rotaris/session/minted-1', collisionSafe: true, target: { kind: 'session', sessionId: 'minted-1', subpath: 'trees/sessions' } },
+        { kind: 'worktree.prepareStart', workspaceRoot: canonicalPath(WORKSPACE), sessionId: 'minted-1', tree: { kind: 'new', branch: 'rotaris/session/minted-1', required: true, subpath: 'trees/sessions' } },
       ]);
     });
     it('a start main forces into a worktree (PD-GIT-001) honours it too, and the default is sent as the default', async () => {
-      const forced = harness(configured(() => ({ ...created, kind: 'worktree.created' }), snapshotReply('elsewhere')), started);
+      const forced = harness(configured(() => (prepared), snapshotReply('elsewhere')), started);
       expect((await sessionCommands(forced.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'))).ok).toBe(true);
-      expect(forced.svcAsked[1]).toMatchObject({ kind: 'worktree.create', target: { kind: 'session', sessionId: 'minted-1', subpath: 'elsewhere' } });
-      const plain = harness(configured(() => ({ ...created, kind: 'worktree.created' })), started);
+      expect(forced.svcAsked[1]).toMatchObject({ kind: 'worktree.prepareStart', sessionId: 'minted-1', tree: { kind: 'new', required: true, subpath: 'elsewhere' } });
+      const plain = harness(configured(() => (prepared)), started);
       expect((await sessionCommands(plain.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'))).ok).toBe(true);
-      expect(plain.svcAsked[1]).toMatchObject({ target: { kind: 'session', sessionId: 'minted-1', subpath: 'worktrees' } });
+      expect(plain.svcAsked[1]).toMatchObject({ sessionId: 'minted-1', tree: { subpath: 'worktrees' } });
     });
     it('an attach reads no configuration: the tree is the one the user named', async () => {
-      const h = harness(() => ({ kind: 'worktree.attachable', path: 'D:/trees/mine', branch: 'feature', baseBranch: 'main', baseRevision: 'abc' }), started);
+      const h = harness(() => ({ kind: 'worktree.startPrepared', tree: { ...created, path: 'D:/trees/mine', branch: 'feature', createdBySession: false } }), started);
       expect((await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.', attach: { path: 'D:/trees/mine' } }, windowOn('ws-1'))).ok).toBe(true);
-      expect(h.svcAsked.map((r) => r.kind)).toEqual(['worktree.checkAttach']);
+      expect(h.svcAsked.map((r) => r.kind)).toEqual(['worktree.prepareStart']);
+      expect(h.svcAsked[0]).toMatchObject({ tree: { kind: 'attach', path: 'D:/trees/mine' } });
     });
     it('REQ-GIT-071 / REQ-GIT-138: a configuration that does not load refuses the start before any worktree is created', async () => {
       const report = 'worktree_storage_subpath: "requirements/worktrees" resolves to .rotaris/requirements/worktrees, inside the requirement checkout directory (REQ-GIT-138)';
-      const h = harness(configured(() => ({ ...created, kind: 'worktree.created' }), snapshotReply('worktrees', report)), started);
+      const h = harness(configured(() => (prepared), snapshotReply('worktrees', report)), started);
       const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'));
       expect(out).toEqual({ ok: false, code: 'session.configuration', headline: 'The run was refused before it started', detail: report });
       expect(h.svcAsked.map((r) => r.kind)).toEqual(['config.read']);
@@ -334,7 +338,7 @@ describe('session.start, driven without a process behind it', () => {
       expect(h.logs.some((l) => l.startsWith('run refused before start: the configuration did not load'))).toBe(true);
     });
     it('an unanswered configuration read refuses the start as an unanswered worktree request does', async () => {
-      const h = harness((req) => (req.kind === 'config.read' ? Promise.reject(new Error('no reply to config.read within 10000 ms')) : { ...created, kind: 'worktree.created' }), started);
+      const h = harness((req) => (req.kind === 'config.read' ? Promise.reject(new Error('no reply to config.read within 10000 ms')) : prepared), started);
       const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'));
       expect(out).toEqual({ ok: false, code: 'session.worktree', headline: expect.stringContaining('could not create or attach'), detail: expect.stringContaining('no reply to config.read') });
       expect(h.svcAsked.map((r) => r.kind)).toEqual(['config.read']);
@@ -342,11 +346,12 @@ describe('session.start, driven without a process behind it', () => {
     });
   });
 
-  it('a launch with no run active anywhere shares the base tree (REQ-GIT-120)', async () => {
-    const h = harness(configured(() => ({ ...created, kind: 'worktree.created' })), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: req.workspaceId, count: 0 } : { kind: 'session.started', sessionId: 'minted-1' }));
+  it('PD-GIT-007 clause 1: a launch with no run active anywhere gets a worktree of its own too, with its start snapshot in the binding', async () => {
+    const h = harness(configured(() => prepared), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: req.workspaceId, count: 0 } : { kind: 'session.started', sessionId: 'minted-1' }));
     expect(await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'))).toEqual({ ok: true, value: { sessionId: 'minted-1' } });
-    expect(h.svcAsked).toEqual([]);
-    expect(h.hostAsked.find((r) => r.kind === 'session.start')).not.toHaveProperty('effectiveRoot');
+    expect(h.svcAsked[1]).toEqual({ kind: 'worktree.prepareStart', workspaceRoot: canonicalPath(WORKSPACE), sessionId: 'minted-1', tree: { kind: 'new', branch: 'rotaris/session/minted-1', required: false, subpath: 'worktrees' } });
+    expect(h.hostAsked.find((r) => r.kind === 'session.start')).toMatchObject({ sessionId: 'minted-1', effectiveRoot: created.path, worktree: { worktree_path: created.path, branch: created.branch, base_branch: 'main', base_revision: 'abc', created_by_session: true, start_snapshot: 'snap' } });
+    expect(h.raised).toEqual([]);
   });
 });
 
@@ -359,27 +364,27 @@ describe('REQ-NOTIFY-030/032: the window that starts a session follows it from t
   const idle = (started: (req: RunHostRequest) => ProcessReply) => (req: RunHostRequest): ProcessReply => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : started(req));
 
   it('a base-tree start carries a main-minted id, marked as the window\'s start before the run host is asked', async () => {
-    const h = harness(() => ({ kind: 'ack' }), idle((req) => ({ kind: 'session.started', sessionId: (req as { sessionId: string }).sessionId })));
+    const h = harness(configured(() => inFolder), idle((req) => ({ kind: 'session.started', sessionId: (req as { sessionId: string }).sessionId })));
     const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'));
     const asked = h.hostAsked.find((r) => r.kind === 'session.start') as { sessionId?: string } | undefined;
-    expect(asked?.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(asked?.sessionId).toBe('minted-1');
     expect(out).toEqual({ ok: true, value: { sessionId: asked?.sessionId } });
     // Marked before the start was sent (only the runs.active probe had gone), and never unmarked.
     expect(h.starts).toEqual([{ op: 'begin', wcId: 7, sessionId: asked?.sessionId, hostAskedBefore: 1 }]);
   });
 
   it('an isolated start marks the minted id it binds', async () => {
-    const h = harness(configured(() => ({ ...created, kind: 'worktree.created' })), () => ({ kind: 'session.started', sessionId: 'minted-1' }));
+    const h = harness(configured(() => (prepared)), () => ({ kind: 'session.started', sessionId: 'minted-1' }));
     await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Write the notes in a worktree.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'));
     expect(h.starts).toEqual([{ op: 'begin', wcId: 7, sessionId: 'minted-1', hostAskedBefore: 0 }]);
   });
 
   it('a refused or unanswered start unmarks it: the window follows no session that never came to exist', async () => {
-    const refused = harness(() => ({ kind: 'ack' }), idle(() => ({ kind: 'refused', code: 'session.configuration', headline: 'The run was refused before it started' })));
+    const refused = harness(configured(() => inFolder), idle(() => ({ kind: 'refused', code: 'session.configuration', headline: 'The run was refused before it started' })));
     await sessionCommands(refused.ctx)['session.start']({ kind: 'session.start', prompt: 'Hello.' }, windowOn('ws-1'));
     expect(refused.starts.map((s) => s.op)).toEqual(['begin', 'end']);
     expect(refused.starts[1]?.sessionId).toBe(refused.starts[0]?.sessionId);
-    const unanswered = harness(configured(() => ({ ...created, kind: 'worktree.created' })), () => Promise.reject(new Error('no reply to session.start within 10000 ms')));
+    const unanswered = harness(configured(() => (prepared)), () => Promise.reject(new Error('no reply to session.start within 10000 ms')));
     await sessionCommands(unanswered.ctx)['session.start']({ kind: 'session.start', prompt: 'Write the notes in a worktree.', isolation: { branch: 'rotaris/session/minted-1' } }, windowOn('ws-1'));
     expect(unanswered.starts).toEqual([{ op: 'begin', wcId: 7, sessionId: 'minted-1', hostAskedBefore: 0 }, { op: 'end', wcId: 7, sessionId: 'minted-1', hostAskedBefore: 1 }]);
   });

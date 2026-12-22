@@ -606,9 +606,3 @@ export interface RendererBridge {
   readonly onProjectChatChanged: (fn: (p: unknown) => void) => () => void;
 }
 export const BRIDGE_KEY = 'rotaris' as const;
-
-/**
- * REQ-GIT-119's hint, one text for the two places that say it (PD-GIT-001): the launch dialog's locked isolation, and the
- * informational notice main raises when `session.start` forces a launch into a worktree the dialog did not show.
- */
-export const ISOLATION_REQUIRED_HINT = 'Another run is already active, so this session gets its own Git worktree. Two runs sharing one working tree would overwrite each other\'s edits.';

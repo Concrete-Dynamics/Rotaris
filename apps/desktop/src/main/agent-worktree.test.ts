@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { ProcessReply, WorktreeBinding } from '@rotaris/contracts';
+import { NEW_WORKTREE_NOTE, type ProcessReply, type WorktreeBinding } from '@rotaris/contracts';
 import { continuationPrompt, createAgentWorktree, worktreeKey, type AgentWorktreeAsk } from './agent-worktree.js';
 import type { WorktreeBindRequest } from './session-start.js';
 
 const binding = (path: string, branch: string, created = true): WorktreeBinding => ({ worktree_path: path, branch, base_branch: 'main', base_revision: 'abc', created_by_session: created, merge_status: 'ready', integration_session_id: null });
 
-function harness(options: { readonly rebound?: ProcessReply; readonly removed?: ProcessReply; readonly previous?: WorktreeBinding | null } = {}) {
+function harness(options: { readonly rebound?: ProcessReply; readonly removed?: ProcessReply; readonly previous?: WorktreeBinding | null; readonly taken?: readonly string[] } = {}) {
   const calls: string[] = [];
   const notices: string[] = [];
   const coordinator = createAgentWorktree({
@@ -13,6 +13,7 @@ function harness(options: { readonly rebound?: ProcessReply; readonly removed?: 
     bind: async (root, request: WorktreeBindRequest) => {
       if ('attach' in request) { calls.push(`attach:${request.attach.path}`); return { ok: true, binding: binding(request.attach.path, 'other', false) }; }
       calls.push(`create:${request.isolation.branch}@${request.isolation.key}`);
+      if (options.taken?.includes(request.isolation.key)) return { ok: false, code: 'worktree.create', headline: `Worktree path already exists: ${request.isolation.key}` };
       return { ok: true, binding: binding(`${root}/.rotaris/worktrees/${request.isolation.key}`, request.isolation.branch) };
     },
     remove: async (_root, path) => { calls.push(`remove:${path}`); return options.removed ?? { kind: 'worktree.removed', path }; },
@@ -80,5 +81,14 @@ describe('an agent\'s worktree move is made at once and carried out at its run\'
     expect(worktreeKey('0123456789', undefined)).toBe('0123456789');
     expect(worktreeKey('0123456789', 'Feature/Export CSV')).toBe('01234567-feature-export-csv');
     expect(continuationPrompt(null, '/repo', 'go')).toBe('This session now works in the workspace folder /repo.\n\ngo');
+    // PD-GIT-007 clause 6: a new tree says what it lacks; an existing one the agent entered does not.
+    expect(continuationPrompt(binding('/t', 'b'), '/repo', 'go')).toBe(`This session now works in the worktree /t on branch b.\n\n${NEW_WORKTREE_NOTE}\n\ngo`);
+    expect(continuationPrompt(binding('/t', 'b', false), '/repo', 'go')).toBe('This session now works in the worktree /t on branch b.\n\ngo');
+  });
+
+  it('a session that already has the worktree of its id gets its default one in the next free folder (PD-GIT-007)', async () => {
+    const h = harness({ taken: ['s1', 's1-2'] });
+    expect(await h.coordinator.held(enter())).toMatchObject({ kind: 'worktree.agentHeld', path: '/repo/.rotaris/worktrees/s1-3' });
+    expect(h.calls).toEqual(['create:rotaris/session/s1@s1', 'create:rotaris/session/s1@s1-2', 'create:rotaris/session/s1@s1-3']);
   });
 });

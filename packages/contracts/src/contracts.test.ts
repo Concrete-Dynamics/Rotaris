@@ -314,3 +314,12 @@ describe('delegation targets (OQ-228, REQ-MCP-014, REQ-ORCH-126)', () => {
     expect(isDelegationTarget('toString')).toBe(true);
   });
 });
+
+describe('the worktree binding\'s start snapshot (PD-GIT-007 clause 4)', () => {
+  it('is absent from a binding made before the directive, which still loads as it was, and kept where it is recorded', async () => {
+    const { WorktreeBindingSchema } = await import('./repository.js');
+    const earlier = { worktree_path: '/w', branch: 'b', base_branch: 'main', base_revision: 'abc', created_by_session: true, merge_status: 'ready', integration_session_id: null };
+    expect(WorktreeBindingSchema.parse(earlier)).toEqual(earlier);
+    expect(WorktreeBindingSchema.parse({ ...earlier, start_snapshot: 'def' })).toEqual({ ...earlier, start_snapshot: 'def' });
+  });
+});

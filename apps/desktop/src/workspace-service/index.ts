@@ -1,8 +1,8 @@
-import { configKeyClass, configKeyClassSentence, configKeySegments, CONTRACT_SCHEMA_VERSION, ProcessRequestEnvelopeSchema, ServiceAnswerEnvelopeSchema, WorkspaceServiceRequestSchema, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope, type WorkspaceServiceRequest } from '@rotaris/contracts';
+import { configKeyClass, configKeyClassSentence, configKeySegments, CONTRACT_SCHEMA_VERSION, notCopiedText, ProcessRequestEnvelopeSchema, ServiceAnswerEnvelopeSchema, WorkspaceServiceRequestSchema, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope, type WorkspaceServiceRequest } from '@rotaris/contracts';
 import { countNoun, fileStamp, millis, toIsoUtc, type Millis, type WorkspaceId } from '@rotaris/kernel';
 import { dataLayout, nodeClocks, readOrMintMachineId, resolveUserDirs, holdMessagesFor, injectChildFault, superviseUtilityProcess } from '@rotaris/platform';
 import { walCheckpointBeforeClose, walCheckpoint, establishWorkspaceId, forgetSpelling, IDLE_WAL_CHECKPOINT_MS, IdleWalCheckpoint, readStoreStatus, readWorkspaceId, REFUSAL_LEASE_MS, workspaceIdFile, type WalCheckpointResult, type ResolvedStore, type RunHostControl } from '@rotaris/store';
-import { assessRestore, backupWorkspace, capture as captureCheckpoint, checkAttach, createWorktree, deleteNamespace, deleteRefs, listRefs, performRestore, preview as previewCheckpoint, readGitView, readRepository, removeWorktree, restore as restoreCheckpoint, sessionWorktreePath, validateBranchName } from '@rotaris/workspace';
+import { assessRestore, backupWorkspace, capture as captureCheckpoint, checkAttach, createWorktree, deleteNamespace, deleteRefs, discardStart, listRefs, performRestore, prepareStart, preview as previewCheckpoint, readGitView, readRepository, removeWorktree, restore as restoreCheckpoint, sessionWorktreePath, validateBranchName, type PrepareStartInput } from '@rotaris/workspace';
 import { bootstrapConfigFile, commitAgentConfigKey, commitConfigFields, commitDesktopSave, readSnapshot, scopeFiles } from '@rotaris/config';
 import { homedir } from 'node:os';
 import { mkdirSync } from 'node:fs';
@@ -141,6 +141,15 @@ const inFlight = new Set<Promise<unknown>>();
 function tracked<T>(p: Promise<T>): Promise<T> {
   inFlight.add(p);
   return p.finally(() => { inFlight.delete(p); });
+}
+/** The tree a start asks for, its branch checked (REQ-GIT-009, a derived name) and its place found (REQ-GIT-005), as `worktree.create` does. */
+function startTreeOf(req: Extract<WorkspaceServiceRequest, { kind: 'worktree.prepareStart' }>): { ok: true; value: PrepareStartInput['tree'] } | { ok: false; refusal: ProcessReply } {
+  if (req.tree.kind === 'attach') return { ok: true, value: req.tree };
+  const checked = validateBranchName(req.tree.branch, { derived: true });
+  if (!checked.ok) return { ok: false, refusal: { kind: 'refused', code: 'worktree.branch', headline: checked.error, detail: checked.detail } };
+  const path = sessionWorktreePath(req.workspaceRoot, req.tree.subpath, req.sessionId);
+  if (!path.ok) return { ok: false, refusal: { kind: 'refused', code: 'worktree.storage', headline: path.error } };
+  return { ok: true, value: { kind: 'new', branch: checked.name, path: path.value, required: req.tree.required } };
 }
 function openOwn(workspaceRoot: string): ProcessReply {
   // A path that is not a folder is said as that, before the identifier read would call it unreadable (`not-a-folder.ts`).
@@ -321,6 +330,24 @@ async function handle(req: WorkspaceServiceRequest): Promise<ProcessReply> {
       if (!r.ok) { log(`attach refused (${req.path}): ${r.error}`, 'warn'); return { kind: 'refused', code: 'worktree.attach', headline: r.error }; }
       log(`attachable: ${req.path} on ${r.value.branch} (base ${r.value.baseBranch}@${r.value.baseRevision.slice(0, 8)})`);
       return { kind: 'worktree.attachable', path: r.value.path, branch: r.value.branch, baseBranch: r.value.baseBranch, baseRevision: r.value.baseRevision };
+    }
+    case 'worktree.prepareStart': {
+      // PD-GIT-007: tracked, so a shutdown waits for the undoing of a start that fails rather than killing Git in its middle.
+      const t0 = clocks.monotonic.now();
+      const tree = startTreeOf(req);
+      if (!tree.ok) return tree.refusal;
+      const r = await tracked(prepareStart({ root: req.workspaceRoot, sessionId: req.sessionId, tree: tree.value }, { clocks }));
+      const took = `${Math.round(clocks.monotonic.now() - t0)} ms`;
+      if (!r.ok) { log(`start of session ${req.sessionId} refused: ${r.error.split('\n').join(' | ')}; ${took} (PD-GIT-007)`, 'warn'); return { kind: 'refused', code: 'worktree.start', headline: r.error }; }
+      const at = r.value;
+      if (at.placement === 'folder') { log(`session ${req.sessionId} works in the project folder (${at.why}); start snapshot ${at.snapshot?.slice(0, 8) ?? 'none'}; ${took} (PD-GIT-007)`); return { kind: 'worktree.startPrepared', tree: { placement: 'folder', why: at.why, snapshot: at.snapshot } }; }
+      log(`${at.createdBySession ? 'worktree created' : 'attached'}: ${at.branch} at ${at.path} from ${at.baseBranch}@${at.baseRevision.slice(0, 8)}, ${at.edits} uncommitted change(s) copied, start snapshot ${at.snapshot.slice(0, 8)}${at.notCopied.length === 0 ? '' : `; not copied, being repositories of their own: ${notCopiedText(at.notCopied)}`}; ${took} (PD-GIT-007)`);
+      return { kind: 'worktree.startPrepared', tree: { placement: 'worktree', path: at.path, branch: at.branch, baseBranch: at.baseBranch, baseRevision: at.baseRevision, createdBySession: at.createdBySession, snapshot: at.snapshot, notCopied: [...at.notCopied] } };
+    }
+    case 'worktree.discardStart': {
+      const r = await tracked(discardStart({ root: req.workspaceRoot, sessionId: req.sessionId, worktree: req.worktree }, { clocks }));
+      log(`start of session ${req.sessionId} undone${r.left.length === 0 ? '' : `; left: ${r.left.join('; ')}`} (PD-GIT-007)`, r.left.length === 0 ? 'info' : 'warn');
+      return { kind: 'worktree.startDiscarded', left: [...r.left] };
     }
     case 'checkpoint.capture': {
       // ADR-0039 / REQ-GIT-034: the ref is created here; the row is the run host's, after this answer (capture = ref then row).

@@ -144,18 +144,18 @@ status strip while it names an isolated worktree's branch (REQ-WORKSPACE-020; ac
 history rows with the local flag; a
 `gitAvailable: false` answer raises the fixed-identity notice `git.missing` "Working without Git", REQ-GIT-104);
 `worktree.create {branch, path}` (the user's own path, REQ-GIT-115); `worktree.remove {path, force}` (a refusal Git
-would lift with `--force` comes back as code `worktree.needs-force`, REQ-GIT-117); (`worktree.chooseAttach` is gone,
-PD-SHELL-019); `worktree.probePath {path}` (answered by main from the
-filesystem, for the dialog's live message); `session.newId` (main mints `randomUUID` and holds it for the next
-isolated start, `/new worktree` since PD-SHELL-019); and `session.start` gains `isolation {branch}` | `attach {path}` and `sandboxMode`. Main →
+would lift with `--force` comes back as code `worktree.needs-force`, REQ-GIT-117); `worktree.probePath {path}` (answered by main from the
+filesystem, for the dialog's message); `session.newId` (main mints `randomUUID` and holds it for the next
+start, `/new worktree` since PD-SHELL-019); and `session.start` gains `isolation {branch}` | `attach {path}` and `sandboxMode`. Main →
 workspace service: `git.view {workspaceRoot}` → `git.state`; `worktree.create {workspaceRoot, branch, collisionSafe,
 baseRevision?, target: path {path} | session {sessionId, subpath?}}` → `worktree.created {path, branch, baseBranch,
 baseRevision}` | `refused` (the Git failure text as the headline); `worktree.remove {workspaceRoot, path, force}` →
 `worktree.removed` | `refused {…, needsForce}`; `worktree.checkAttach {workspaceRoot, path}` → `worktree.attachable
 {path, branch, baseBranch, baseRevision}` | `refused`. Main → run host: `session.start` gains `sessionId`,
 `effectiveRoot`, `worktree` (REQ-GIT-015's binding) and `sandboxMode`; the binding is made BEFORE the run host is
-asked, so a binding failure leaves no session behind (REQ-GIT-023 by construction). *Since 2026-10-13 (fin41):* an
-isolated start first asks the service `config.read` and sends the snapshot's `worktreeStorageSubpath` as the session
+asked, so a binding failure leaves no session behind (REQ-GIT-023 by construction). *2026-12-22: a start asks
+`worktree.prepareStart` instead ([part 5](05-message-families-5.md)).* *2026-10-13 (fin41):* an
+isolated start first asks `config.read` and sends the snapshot's `worktreeStorageSubpath` as the session
 target's `subpath` (REQ-GIT-073, REQ-CONFIG-068); a snapshot with `loadOk: false` refuses the start in main as
 `session.configuration`, the load's report its detail, and nothing is created (REQ-GIT-071/138). An attach reads no
 configuration. *Since 2026-10-06 (finacc2's A1):*

@@ -1,12 +1,13 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it } from 'vitest';
-import { nodeClocks, canonicalPath } from '@rotaris/platform';
+import { nodeClocks } from '@rotaris/platform';
 import { inboundAskRouter } from './inbound-project-chat.js';
-import { type InboundAnswer, type InboundAskHandler, type InboundListenerAsk, type InboundListenerReply, type ProcessEvent, type ProcessReply, type RunHostRequest, type SessionSnapshot, type WorkspaceServiceRequest } from '@rotaris/contracts';
+import { type InboundAnswer, type InboundAskHandler, type InboundListenerAsk, type InboundListenerReply, type ProcessEvent, type ProcessReply, type RunHostRequest, type SessionSnapshot } from '@rotaris/contracts';
 import { InboundListenerLink, portOfChild } from './inbound-exposure.js';
 import { createInboundCoordinator, InboundSurfaceRuns } from './inbound-runs.js';
 import { createInboundStatusReader, stoppedSession } from './inbound-status.js';
 import type { SessionStartDeps } from './session-start.js';
+import { folderServices } from './folder-service.test-support.js';
 import { createInboundHost } from '../inbound-listener/host.js';
 import { InboundToken } from '../inbound-listener/guards.js';
 import { listenerAsk, readAnswerEnvelope, readListenerEnvelope } from '../inbound-listener/protocol.js';
@@ -64,7 +65,7 @@ function startDeps(): { readonly deps: SessionStartDeps; readonly hostAsked: Run
     log: () => undefined,
     // The run host records the session id the start named and echoes it back, as production does (`dispatch.ts`: `req.sessionId ?? randomUUID()`).
     runHost: { request: async (req: RunHostRequest) => { hostAsked.push(req); return req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : { kind: 'session.started', sessionId: req.kind === 'session.start' ? req.sessionId ?? 'S-WIRED' : 'S-WIRED' }; } },
-    services: new Map([[canonicalPath('/work'), { link: { request: async (_req: WorkspaceServiceRequest) => ({ kind: 'ack' }) } }]]),
+    services: folderServices('/work'),
     mainWindows: { takeMintedSession: () => null, beginStart: () => undefined, endStart: () => undefined },
     notices: { report: async () => ({ id: 1, shown: true }), clearForRunStart: async () => undefined },
     raiseNotice: () => undefined,
@@ -153,7 +154,7 @@ function wired(): {
 }
 
 /** Let the port's synchronous emit chain (and its microtasks) settle. */
-const settle = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); };
+const settle = async (): Promise<void> => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); };
 /** REWORK 4: the start is answered AT THE RESERVATION and runs behind the answer, so a case that reads the confirmed run must let that background start (through the port and the run host) settle first. */
 const settle2 = async (): Promise<void> => { for (let i = 0; i < 60; i += 1) await Promise.resolve(); };
 

@@ -1,10 +1,11 @@
 import { asSessionId, type Clocks, countNoun, err, type MachineId, millis, type Millis, ok, type Result, type SessionId, toIsoUtc } from '@rotaris/kernel';
-import { normaliseGoal, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
+import { newWorktreeNote, notCopiedText, normaliseGoal, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
 import { existsSync, rmSync } from 'node:fs';
 import { pathKey } from '@rotaris/platform';
 import { type ChildRow, RELEASE_PAGE_SIZE, type CheckpointRow, type SessionRow, type StoreDal, type TimelineRow } from '@rotaris/store';
 import type { AgentBackend, ChatMessage, ContentPart, ModelRef, ThinkingLevel } from '@rotaris/model';
 import { conversationOf } from './run/record.js';
+import { rootEverAnswered } from './run/carry.js';
 import { ProjectionOwner, type Publisher } from './projection-owner.js';
 import { SequenceCounters } from './sequence.js';
 import { claimLockReaping, SessionWriter, toTranscriptRow, type CheckpointRecordInput, type Committed, type RestoreRecordInput } from './session-writer.js';
@@ -650,6 +651,14 @@ function workflowsOf(run: { workflows(): WorkflowStatus[] } | null | undefined, 
 
 function storeFailureOf(dal: StoreDal, writer: SessionWriter): string | null {
   return SessionWriter.storeFailure(dal) ?? writer.failed ?? null;
+}
+
+/**
+ * PD-GIT-007 clause 6: what the entry agent is told of the new worktree its session started in, beside the prompt and never
+ * in the transcript's row. An attached tree and a requirement unit's are not new, and hold no start snapshot of their making.
+ */
+function newTreeNote(binding: WorktreeBinding | null | undefined): ContentPart[] {
+  return binding?.created_by_session === true && binding.start_snapshot !== undefined ? [{ kind: 'text', text: newWorktreeNote(binding.start_not_copied) }] : [];
 }
 
 /** REQ-GIT-019/022: the run's effective root is the worktree while the record stays anchored to the base. */
@@ -1709,8 +1718,10 @@ export class Sessions {
     // PD-ORCH-019 clause 2: a `lead` run is never classified, so it is given no pre-flight at all.
     const preflight = runtime?.runOverride === 'lead' ? undefined : this.deps.preflight;
     const slots = this.modelSlotsFor(sessionId, dal, runRef);
+    // PD-GIT-007 clause 3: the edits came along and these did not; the log says it, and the agent's note.
+    if (opts.worktree?.start_not_copied?.length) warn(`This session's worktree does not hold the uncommitted work of the repositories inside the project folder: ${notCopiedText(opts.worktree.start_not_copied)} (PD-GIT-007)`);
     const run = new Run({
-      sessionId, workspaceRoot, effectiveRoot, task: prompt, taskContent: [...(prompt === '' ? [] : [{ kind: 'text' as const, text: prompt }]), ...storedAttachments.content], taskId: mintTodoId(new Set()), writer, owner, bus: this.bus, clocks: this.deps.clocks,
+      sessionId, workspaceRoot, effectiveRoot, task: prompt, taskContent: [...(prompt === '' ? [] : [{ kind: 'text' as const, text: prompt }]), ...storedAttachments.content, ...newTreeNote(opts.worktree)], taskId: mintTodoId(new Set()), writer, owner, bus: this.bus, clocks: this.deps.clocks,
       ...(setup.value.personas ? { personas: setup.value.personas } : {}),
       ...(this.deps.implementationRole ? { implementationRole: this.deps.implementationRole } : {}),
       ...(setup.value.models ? { models: setup.value.models } : {}),
@@ -2103,8 +2114,10 @@ export class Sessions {
       if (s.memory.exhausted.size > 0 || s.memory.overrideCount > 0) s.log?.info(`resilience memory rehydrated: ${s.memory.exhausted.size} exhausted pair(s), ${s.memory.overrideCount} override(s)`);
     }
     const slots = this.modelSlotsFor(sessionId, s.dal, runRef);
+    // PD-GIT-007 clause 6: once a model has answered, the note is in the conversation this run's root carries (PD-ORCH-022).
+    const unheard = rootEverAnswered(s.dal, sessionId) ? [] : newTreeNote(effectiveRootOf(storedRow).binding);
     const run = new Run({
-      sessionId, workspaceRoot, effectiveRoot, task: payload, taskContent: [{ kind: 'text', text: payload }, ...attachmentContent], taskLabel: prompt, taskId: continuedTaskId(s.dal, sessionId, todo),
+      sessionId, workspaceRoot, effectiveRoot, task: payload, taskContent: [{ kind: 'text', text: payload }, ...attachmentContent, ...unheard], taskLabel: prompt, taskId: continuedTaskId(s.dal, sessionId, todo),
       ...(setupIn.personas ? { personas: setupIn.personas } : {}),
       ...(this.deps.implementationRole ? { implementationRole: this.deps.implementationRole } : {}),
       ...(setupIn.models ? { models: setupIn.models } : {}),

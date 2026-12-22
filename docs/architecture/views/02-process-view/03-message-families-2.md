@@ -117,7 +117,9 @@ project.~~ *Replaced 2026-10-07 by PD-GIT-001 (OQ-224; fin29).* `session.newId` 
 whose tree is its folder, inside it or around it; a run of an unrelated project never counts). `session.newId` answers
 `{sessionId, isolationRequired}` — above zero or unreadable — and the launch dialog shows that answer as REQ-GIT-119's lock;
 `session.start` forces the default tree for a launch without an explicit tree on the same answer and, when it forces, raises
-an informational notice scoped to the new session carrying REQ-GIT-119's hint and the branch. The run host refuses to start
+an informational notice scoped to the new session carrying REQ-GIT-119's hint and the branch. *Since 2026-12-22 every start
+asks for a tree of its own, so the count only decides whether the project folder may be used where none can be had, and the
+notice is gone (PD-GIT-007).* The run host refuses to start
 a further run of a base-tree session (a message at rest, Continue, the retry, the plan gate's relaunch) while that count,
 with the session excluded, is above zero, with REQ-GIT-120's words.
 

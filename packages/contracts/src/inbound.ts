@@ -3,6 +3,7 @@ import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { FREE_TEXT_MAX, NAME_MAX } from './limits.js';
 import { PRESENTATION_STATUSES, STOP_REASONS } from './status.js';
 import { PROJECT_CHAT_ASK_MAX } from './project-chat.js';
+import { START_TREE_WAIT_MS } from './repository.js'; // PD-GIT-007 clause 8
 
 /**
  * THE INBOUND SURFACE — the one MCP server the product serves for external agents, and the tools on it: the run's three
@@ -41,6 +42,14 @@ export const INBOUND_HOST_CREDENTIAL_LEASE_MS = 45_000;
 export const INBOUND_START_BOUND_MS = INBOUND_HOST_CREDENTIAL_LEASE_MS + 15_000;
 /** REQ-MCP-123/124 (BLOCKER 1): how long the LISTENER waits for main's answer, above main's own start bound plus a margin, so a start main confirms normally is delivered to the caller rather than timed out by the listener. */
 export const INBOUND_LISTENER_ASK_BOUND_MS = INBOUND_START_BOUND_MS + 30_000;
+/**
+ * PD-GIT-007 clause 8: how long a caller OUTSIDE main waits for a whole session start — an agent's `start_session` and an ACP
+ * client's prompt. The next link of the same chain: main's wait for the tree and for the run host, with 45 s for its own
+ * short questions before them (the running count, the configuration, the open workspace). A caller that gives up sooner is
+ * told that nothing started while main goes on, and its second try makes a second session. The MCP listener is not one:
+ * its start answers with a handle at once.
+ */
+export const SESSION_START_WAIT_MS = START_TREE_WAIT_MS + INBOUND_START_BOUND_MS + 45_000;
 
 /**
  * REQ-MCP-123, extended by PD-ORCH-024 clause 7 and narrowed by PD-MCP-005 clause 2: the surface serves exactly these

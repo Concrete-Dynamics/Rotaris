@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { INBOUND_RUN_ALREADY_ACTIVE, type InboundRunAnswer, type InboundRunAsk } from '@rotaris/contracts';
 import { createInboundCoordinator, InboundSurfaceRuns, type ObservedState } from './inbound-runs.js';
 import type { SessionStartDeps } from './session-start.js';
+import { folderServices } from './folder-service.test-support.js';
 import { isDefiniteFollowUpRefusal } from './start-refusal.js';
 
 /**
@@ -46,7 +47,7 @@ function coordinator(h: Host): { readonly ask: (a: InboundRunAsk) => Promise<Inb
         throw new Error(`unexpected request ${req.kind}`);
       },
     },
-    services: new Map(), mainWindows: { takeMintedSession: () => null, beginStart: () => undefined, endStart: () => undefined },
+    services: folderServices('/work'), mainWindows: { takeMintedSession: () => null, beginStart: () => undefined, endStart: () => undefined },
     notices: { report: async () => ({ id: 1, shown: true }), clearForRunStart: async (id: string) => { h.cleared.push(id); } },
     raiseNotice: () => undefined, recoveryFor: () => [],
     openWorkspaceRead: async () => (h.fence === undefined ? h.open : h.fence),
@@ -60,7 +61,7 @@ function coordinator(h: Host): { readonly ask: (a: InboundRunAsk) => Promise<Inb
   return { ask: c.ask, observe: c.observeSnapshot };
 }
 
-const settle = async (): Promise<void> => { for (let i = 0; i < 16; i += 1) await Promise.resolve(); };
+const settle = async (): Promise<void> => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); };
 const H = (n: number): string => `inr_${n.toString(16).padStart(32, '0')}`;
 
 /** Start a run and bring it to a completed end by its terminal result, carrying `answer`. */

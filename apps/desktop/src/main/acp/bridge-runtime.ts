@@ -1,4 +1,4 @@
-import { ACP_MAX_MESSAGE_BYTES } from '@rotaris/contracts';
+import { ACP_MAX_MESSAGE_BYTES, SESSION_START_WAIT_MS } from '@rotaris/contracts';
 import { createLineFramer, millis, type Timers } from '@rotaris/kernel';
 import { createBridgeConnect } from './bridge-link.js';
 import { BridgeProtocol } from './bridge-protocol.js';
@@ -38,7 +38,8 @@ export function runAcpBridge(deps: BridgeRuntimeDeps): Promise<number> {
         dataDir: deps.dataDir,
         timers: deps.timers,
         welcomeMs: millis(10_000),
-        requestMs: millis(300_000),
+        // A prompt that starts a session is answered once it has started, whatever its tree takes (PD-GIT-007 clause 8).
+        requestMs: millis(SESSION_START_WAIT_MS + 30_000),
         log,
         onClosed: (reason) => { log(reason); protocol.onLinkClosed(reason); },
       }),

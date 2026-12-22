@@ -164,7 +164,7 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   `worktree_storage_subpath`'s (`worktreeStorageCollision`, beside the template check): a value resolving to the fixed
   requirement checkout directory `.rotaris/requirements/worktrees` or inside it fails the load as a whole (since 2026-10-13,
   fin41; a value containing it loads, ruled (OQ-263, confirmed as built)). The key is read by main at an isolated start through the snapshot's
-  `worktreeStorageSubpath` and sent on `worktree.create`'s session target (REQ-GIT-073); until 2026-10-13 it was read by
+  `worktreeStorageSubpath` and sent on `worktree.prepareStart` (REQ-GIT-073; `worktree.create`'s session target until 2026-12-22); until 2026-10-13 it was read by
   nothing but the loader.
 - **The `skills:` block (ADR-0063)** — registered for the first time (`packages/config/src/sections/skills.ts`)
   and read at load onto `LoadedConfiguration.skills`. It is **Tier C with one Tier A writer** (the Settings Skills

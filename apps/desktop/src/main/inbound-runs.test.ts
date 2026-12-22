@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { InboundRunAnswer, InboundRunAsk } from '@rotaris/contracts';
 import { createInboundCoordinator, InboundSurfaceRuns, mintInboundRunHandle, RECONCILE_MAX_STEPS, type ObservedState } from './inbound-runs.js';
 import type { SessionStartDeps } from './session-start.js';
+import { folderServices } from './folder-service.test-support.js';
 
 /**
  * REQ-MCP-123/124/126/130: main's side of the surface — the single-run slot, the handle scope, and the wiring to the
@@ -94,7 +95,7 @@ function coordinator(h: Harness, mint?: () => string): { readonly ask: (a: Inbou
         return h.hostStart(req);
       },
     },
-    services: new Map(), mainWindows: { takeMintedSession: () => null, beginStart: () => undefined, endStart: () => undefined },
+    services: folderServices('/work'), mainWindows: { takeMintedSession: () => null, beginStart: () => undefined, endStart: () => undefined },
     notices: { report: async () => ({ id: 1, shown: true }), clearForRunStart: async () => { if (h.clearForRunStartThrows) throw new Error('the notice cleanup failed'); } },
     raiseNotice: () => undefined, recoveryFor: () => [],
     openWorkspaceRead: async () => { if (h.fenceThrows) throw new Error('the fence read failed'); return h.open; },
@@ -119,7 +120,7 @@ function coordinator(h: Harness, mint?: () => string): { readonly ask: (a: Inbou
 }
 
 /** Let the coordinator's background start settle (its awaits and microtasks). */
-const settle = async (): Promise<void> => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); };
+const settle = async (): Promise<void> => { for (let i = 0; i < 40; i += 1) await Promise.resolve(); };
 
 /** Drive one reconcile step and let it settle. */
 const driveStep = async (h: Harness): Promise<void> => { const step = h.steps.shift(); step?.(); await settle(); };
@@ -223,6 +224,7 @@ describe('REQ-MCP-123 (BLOCKER 1, REWORK 4): the handle is returned at the RESER
     expect(status.kind).toBe('inbound.runStatus');
     expect(status.kind === 'inbound.runStatus' && status.status.state).toBe('starting');
     // The host then confirms; the SAME handle becomes the live run (REWORK 4, point 4: one object per handle).
+    await settle();
     h.listings.set(h.started[0]!, { status: 'running', awaitingInput: false });
     held.resolve({ kind: 'session.started', sessionId: h.started[0]! });
     await settle();

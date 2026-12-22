@@ -503,6 +503,17 @@ export const WorkspaceServiceRequestSchema = z.discriminatedUnion('kind', [
   /** REQ-GIT-011: an attach candidate validated before the session moves (PD-GIT-004's `enter_worktree` with a path). */
   z.object({ kind: z.literal('worktree.checkAttach'), workspaceRoot: z.string(), path: z.string().min(1) }),
   /**
+   * PD-GIT-007: the tree a new session starts in, with its start snapshot — a new worktree holding the user's uncommitted
+   * edits, an existing one, or the project folder where clause 2 leaves the session there. `required`: the start asked for a
+   * worktree, or another run shares the folder (PD-GIT-001), so clause 2's cases refuse it.
+   */
+  z.object({
+    kind: z.literal('worktree.prepareStart'), workspaceRoot: z.string(), sessionId: z.string().min(1),
+    tree: z.discriminatedUnion('kind', [z.object({ kind: z.literal('new'), branch: z.string().min(1), required: z.boolean(), subpath: z.string().optional() }), z.object({ kind: z.literal('attach'), path: z.string().min(1) })]),
+  }),
+  /** PD-GIT-007 clause 5: a start that came to nothing takes its snapshot, and the worktree and branch it made, with it. */
+  z.object({ kind: z.literal('worktree.discardStart'), workspaceRoot: z.string(), sessionId: z.string().min(1), worktree: z.object({ path: z.string().min(1), branch: z.string().min(1), baseRevision: z.string().min(1) }).nullable() }),
+  /**
    * ADR-0039 (Part P): the Git side of checkpoints, in the one process that spawns Git (ADR-0038 c.4). `treeRoot` is
    * the session's own tree (REQ-GIT-053); `workspaceRoot` names the service. A capture (REQ-GIT-034) creates the ref
    * or reports nothing to record; the refs listing feeds REQ-GIT-046's numbering; the preview and the restore are
@@ -673,6 +684,16 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('worktree.removed'), path: z.string() }),
   /** REQ-GIT-011: what an attach binding records — the attached tree's branch, the base checkout's branch and commit. */
   z.object({ kind: z.literal('worktree.attachable'), path: z.string(), branch: z.string(), baseBranch: z.string(), baseRevision: z.string() }),
+  /** PD-GIT-007: where the new session works. `notCopied` names the repositories inside the folder whose uncommitted work stayed there (clause 3). `why` says the clause 2 case; its `snapshot` is null where there is no repository. */
+  z.object({
+    kind: z.literal('worktree.startPrepared'),
+    tree: z.discriminatedUnion('placement', [
+      z.object({ placement: z.literal('worktree'), path: z.string(), branch: z.string(), baseBranch: z.string(), baseRevision: z.string(), createdBySession: z.boolean(), snapshot: z.string(), notCopied: z.array(z.string()) }),
+      z.object({ placement: z.literal('folder'), why: z.string(), snapshot: z.string().nullable() }),
+    ]),
+  }),
+  /** `left`: what could not be removed, each named. */
+  z.object({ kind: z.literal('worktree.startDiscarded'), left: z.array(z.string()) }),
   /** `needsForce` (REQ-GIT-111/117): Git refused a removal because the tree holds modified or untracked files. */
   z.object({ kind: z.literal('refused'), code: z.string(), headline: z.string(), detail: z.string().optional(), needsForce: z.boolean().optional() }),
   z.object({ kind: z.literal('hooks.summary'), summary: HooksSummarySchema }),

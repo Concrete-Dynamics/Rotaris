@@ -1,4 +1,4 @@
-import { defaultSessionBranch, type ProcessReply, type ServiceAsk, type WorktreeBinding } from '@rotaris/contracts';
+import { defaultSessionBranch, NEW_WORKTREE_NOTE, type ProcessReply, type ServiceAsk, type WorktreeBinding } from '@rotaris/contracts';
 import type { WorktreeBindOutcome, WorktreeBindRequest } from './session-start.js';
 
 /**
@@ -58,10 +58,13 @@ export function worktreeKey(sessionId: string, branch: string | undefined): stri
   return `${sessionId.slice(0, 8)}-${slug === '' ? 'worktree' : slug}`;
 }
 
-/** The text a session continues with: where it now works, then the agent's own words. */
+/** How many folders are tried for a new worktree whose own is taken. */
+const FOLDER_ATTEMPTS = 20;
+
+/** The text a session continues with: where it now works, what a new tree lacks (PD-GIT-007 clause 6), then the agent's own words. */
 export function continuationPrompt(binding: WorktreeBinding | null, root: string, prompt: string): string {
   const where = binding === null ? `This session now works in the workspace folder ${root}.` : `This session now works in the worktree ${binding.worktree_path} on branch ${binding.branch}.`;
-  return `${where}\n\n${prompt}`;
+  return [where, ...(binding?.created_by_session === true ? [NEW_WORKTREE_NOTE] : []), prompt].join('\n\n');
 }
 
 export function createAgentWorktree(deps: AgentWorktreeDeps): AgentWorktree {
@@ -79,10 +82,19 @@ export function createAgentWorktree(deps: AgentWorktreeDeps): AgentWorktree {
       let move: HeldMove;
       if (ask.kind === 'worktree.agentEnter') {
         if (ask.branch !== undefined && ask.path !== undefined) return { kind: 'refused', code: 'worktree.options', headline: 'Name either a branch for a new worktree or the path of an existing one, not both' };
-        const request: WorktreeBindRequest = ask.path !== undefined
-          ? { attach: { path: deps.canonicalPath(ask.path) } }
-          : { isolation: { branch: ask.branch ?? defaultSessionBranch(ask.sessionId), key: worktreeKey(ask.sessionId, ask.branch) } };
-        const made = await deps.bind(root, request);
+        let made: WorktreeBindOutcome;
+        if (ask.path !== undefined) made = await deps.bind(root, { attach: { path: deps.canonicalPath(ask.path) } });
+        else {
+          // PD-GIT-007 gives the session a worktree under its own id at its start, so the default folder is usually taken; the
+          // next free one is used, as the default branch takes its suffix (REQ-GIT-010).
+          const branch = ask.branch ?? defaultSessionBranch(ask.sessionId);
+          const key = worktreeKey(ask.sessionId, ask.branch);
+          let attempt = 1;
+          do {
+            made = await deps.bind(root, { isolation: { branch, key: attempt === 1 ? key : `${key}-${attempt}` } });
+            attempt += 1;
+          } while (!made.ok && made.headline.startsWith('Worktree path already exists') && attempt <= FOLDER_ATTEMPTS);
+        }
         if (!made.ok) return { kind: 'refused', code: made.code, headline: made.headline, ...(made.detail === undefined ? {} : { detail: made.detail }) };
         if (deps.canonicalPath(made.binding.worktree_path) === root) return { kind: 'refused', code: 'worktree.base', headline: `${root} is the workspace's own folder; use exit_worktree to return to it` };
         move = { root, binding: made.binding, removeLeft: false, prompt: ask.prompt };

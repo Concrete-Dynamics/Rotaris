@@ -32,7 +32,7 @@ function fakePort(initial: Record<string, unknown> = {}): ConfigurationPort & { 
 describe('the key classes (PD-CONFIG-014 clause 4)', () => {
   it('an ordinary key changes what a run does, an authority key what it may do, and a credential is never reached', () => {
     for (const k of ['default_persona', 'medium_model', 'runtime.max_iterations', 'personas.coding-agent.model', 'models.local.temperature', 'skills.enabled', 'display.show_tool_inputs', 'instructions.overrides']) expect(configKeyClass(k), k).toBe('ordinary');
-    for (const k of ['runtime.permission_mode', 'runtime.sandbox_mode', 'runtime.allow_outside_workspace', 'runtime.network_allowed_hosts', 'mcp_servers', 'mcp_servers.browser.command', 'hooks', 'project_init', 'personas.coding-agent.tools', 'personas.coding-agent', 'models.local.base_url', 'runtime', 'dictation.base_url']) expect(configKeyClass(k), k).toBe('authority');
+    for (const k of ['runtime.permission_mode', 'runtime.run_money_limit', 'runtime.run_token_limit', 'runtime.sandbox_mode', 'runtime.allow_outside_workspace', 'runtime.network_allowed_hosts', 'mcp_servers', 'mcp_servers.browser.command', 'hooks', 'project_init', 'personas.coding-agent.tools', 'personas.coding-agent', 'models.local.base_url', 'runtime', 'dictation.base_url']) expect(configKeyClass(k), k).toBe('authority');
     for (const k of ['models.local.api_key', 'mcp_servers.x.env.GITHUB_TOKEN', 'dictation.bearer']) expect(configKeyClass(k), k).toBe('never');
     for (const k of ['', 'no_such_key', 'workspace_root', 'medium_model.extra', 'a..b', 'x'.repeat(300)]) expect(configKeyClass(k), k).toBe('unknown');
   });

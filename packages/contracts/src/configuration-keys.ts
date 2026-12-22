@@ -42,12 +42,14 @@ const ORDINARY_SECTIONS: ReadonlySet<string> = new Set(['compressor', 'circuit_b
  */
 const AUTHORITY_TOP: ReadonlySet<string> = new Set(['mcp_servers', 'hooks', 'initialization', 'project_init', 'verifier', 'integration', 'worktree_storage_subpath', 'rotaris']);
 
-/** `runtime:` keys that decide what a later run may do: approvals, the fence, the sandbox and the network. */
+/** `runtime:` keys that decide what a later run may do: approvals, the fence, the sandbox, the network and the spending limits. */
 const AUTHORITY_RUNTIME: ReadonlySet<string> = new Set([
   'permission_mode', 'allow_outside_workspace', 'additional_read_only_roots', 'allow_unsandboxed_autonomous',
   'headless_approval_policy', 'approval_timeout_seconds',
   'sandbox_mode', 'sandbox_allow_network', 'sandbox_writable_roots',
   'network_egress_policy', 'network_allowed_hosts', 'network_denied_hosts',
+  // PD-ORCH-027: what a later run may spend. An agent that could raise it would lift the limit its own runs are held to.
+  'run_money_limit', 'run_token_limit',
 ]);
 
 /** A role's fields that grant or withhold tools, servers, delegation and approvals. */

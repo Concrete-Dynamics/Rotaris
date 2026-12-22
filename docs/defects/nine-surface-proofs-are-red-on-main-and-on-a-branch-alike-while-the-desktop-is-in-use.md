@@ -27,6 +27,28 @@ Not established: whether the cause is the keyboard focus another window holds, t
 `transcript-proof`, `rows-proof` and `mission-proof` — the same line on both trees, twice — are a regression on `main`
 rather than the host. They were not run on an idle desktop on this head.
 
+**Seen again on 2026-11-30, wider, and the discrimination was taken to the end.** Verifying the shipped-defaults commit
+`7d1ac514` (PD-CONFIG-015, PD-TOOLS-023, PD-ORCH-025) on a different Linux agent host — load average 4.5 on 24 cores,
+the owner's desktop in use — `pnpm verify:plan --base=origin/main` named eight suites and **six were red**: `composer`,
+`config`, `requirements`, `theme`, `tool-shapes`, `transcript` (only `directive` and `terminal` green). The failing lines
+were a third shape again, all *navigation rather than press*: `driver: nothing matched ".overview" within 15000 ms` in
+all fifteen `theme-proof` readings, `the Requirements view's chord (Ctrl+3, PD-SHELL-015) did not show it (view
+workspace)`, `the step "Permissions" was never pressed` (and the three steps after it), `the run did not reach its
+result inside the capture's wait`, `expected 1 displayed row, saw 0`.
+
+`origin/main`'s own build was then made in a detached worktree of the pristine commit (`028e0ede`: `git worktree add
+--detach`, `pnpm install --prefer-offline`, `node node_modules/electron/install.js`, `pnpm build`) and the same eight
+suites were run there, one after another. **All eight returned the same exit status and the same failing line as the
+branch**: the six reds above and the two greens. That settles the three lines the 2026-11-19 run left open — they are
+this host, not a regression — and it is the cheaper order: build the baseline once, run the suite there, and compare.
+The application itself said the shipped values were read (`run host: configuration: loaded …; permission_mode=autonomous;
+strategy=intelligent; … child_timeout=1500 s`), so the configuration load was never what these reds read.
+
+What is still not established is the mechanism: a launch presents its window and the log shows `driver: waitFor .app-shell
+→ ok` and `theme applied nocturne to every live window`, yet the view switch that follows is what fails — whether the
+driver's chord arrives, or the switch runs and the surface never paints, is not known. The load and the focus are still
+not told apart.
+
 ## Specs
 
 None contradicted that is known. A proof is evidence of the product (AGENTS.md, "The proof scripts"); these reds are

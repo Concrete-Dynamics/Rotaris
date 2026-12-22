@@ -16,7 +16,8 @@ vi.mock('electron', () => ({ shell: { openPath: (path: string) => opener.open(pa
 function facet(storeRefusal: CommandContext['storeRefusal']) {
   const asked: RunHostRequest[] = [];
   const runHost: CommandContext['runHost'] = { request: async (req) => { asked.push(req); return { kind: 'session.list', sessions: [] } as unknown as ProcessReply; } };
-  const commands = libraryCommands({ runHost, storeRefusal } as unknown as Parameters<typeof libraryCommands>[0]);
+  const mainWindows = { forEach: (visit: (w: { followedSessionId: string | null }) => void) => { for (const followedSessionId of ['S-1', null, 'S-2']) visit({ followedSessionId }); } };
+  const commands = libraryCommands({ runHost, storeRefusal, mainWindows } as unknown as Parameters<typeof libraryCommands>[0]);
   return { commands, asked };
 }
 const at = (workspaceId: string | undefined): CommandAt => ({
@@ -37,6 +38,31 @@ describe('session.list over a store the open refused (REQ-SESSION-202, REQ-SESSI
     const f = facet(() => undefined);
     expect(await f.commands['session.list']({ kind: 'session.list' }, at(undefined))).toEqual({ ok: false, code: 'workspace.none', headline: 'Open a workspace before browsing sessions' });
     expect(await f.commands['session.list']({ kind: 'session.list' }, at('ws-A'))).toEqual({ ok: true, value: { sessions: [] } });
+  });
+});
+
+/** PD-SESSION-007 clauses 5 to 7: main's hop of the acts on a session's place in the lists. */
+describe('the session lists’ commands (PD-SESSION-007)', () => {
+  it('a window reading its list names the sessions every window follows, which the product’s own archiving reads', async () => {
+    const f = facet(() => undefined);
+    await f.commands['session.list']({ kind: 'session.list' }, at('ws-A'));
+    expect(f.asked).toEqual([{ kind: 'session.list', workspaceId: 'ws-A', followed: ['S-1', 'S-2'] }]);
+  });
+
+  it('hands each act to the run host, answers its refusal with its reason, and asks nothing without a workspace', async () => {
+    const asked: RunHostRequest[] = [];
+    let answer: ProcessReply = { kind: 'ack' };
+    const runHost: CommandContext['runHost'] = { request: async (req) => { asked.push(req); return answer; } };
+    const commands = libraryCommands({ runHost } as unknown as Parameters<typeof libraryCommands>[0]);
+    expect(await commands['session.rename']({ kind: 'session.rename', sessionId: 'S', name: 'Importer' }, at('ws-A'))).toEqual({ ok: true });
+    await commands['session.pin']({ kind: 'session.pin', sessionId: 'S', pinned: true }, at('ws-A'));
+    await commands['session.archive']({ kind: 'session.archive', sessionId: 'S' }, at('ws-A'));
+    await commands['session.unarchive']({ kind: 'session.unarchive', sessionId: 'S' }, at('ws-A'));
+    expect(asked.map((r) => (r.kind === 'session.organise' ? r.change : r.kind))).toEqual([{ act: 'rename', name: 'Importer' }, { act: 'pin', pinned: true }, { act: 'archive', archived: true }, { act: 'archive', archived: false }]);
+    answer = { kind: 'refused', code: 'session.run-active', headline: 'A running session cannot be archived.' };
+    expect(await commands['session.archive']({ kind: 'session.archive', sessionId: 'S' }, at('ws-A'))).toEqual({ ok: false, code: 'session.run-active', headline: 'The session was not archived', detail: 'A running session cannot be archived.' });
+    expect(await commands['session.pin']({ kind: 'session.pin', sessionId: 'S', pinned: true }, at(undefined))).toMatchObject({ ok: false, code: 'workspace.none' });
+    expect(asked).toHaveLength(5);
   });
 });
 

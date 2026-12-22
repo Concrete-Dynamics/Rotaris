@@ -7,6 +7,7 @@ import { clearHooksDecision, decideHooks, hooksSummaryFor, setHookToggle } from 
 import { REFS_ASK_BOUND } from './checkpoints.js';
 import { configurationForExecutionRoot, type McpHost } from './mcp.js';
 import { deleteSession, exportRecords, exportTrajectories, repairSessions, sessionFiles } from './session-actions.js';
+import { listSessions, organiseSession, treeHolders } from './session-lists.js'; // PD-SESSION-007
 import { CHECKPOINTS_DEFAULTS, liveStateProblems, type LiveState } from '@rotaris/config';
 import { classifierSlotsOf, improvementCollectorOf, modelRefOf, retrospectiveOf, thinkingOf } from './configuration.js';
 import { entriesOfRouting, routeInputOf, rowOfInput, stateOfRows } from './project-chat.js'; // PD-ORCH-024
@@ -237,7 +238,23 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
     case 'session.list': {
       const s = stores.get(req.workspaceId);
       if (!s?.dal) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
-      return { kind: 'session.list', sessions: sessions.list(s.dal, s.root) };
+      return { kind: 'session.list', sessions: listSessions(sessions, s.dal, s.root, req, (m) => log(m, 'warn')) };
+    }
+    case 'session.organise': {
+      const s = stores.get(req.workspaceId);
+      if (!s?.dal) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
+      return organiseSession(sessions, s.dal, s.root, req);
+    }
+    case 'session.treeHolders': {
+      const s = stores.get(req.workspaceId);
+      if (!s?.dal) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
+      return treeHolders(sessions, s.dal, s.root, req.path);
+    }
+    case 'session.treeRemoved': {
+      const s = stores.get(req.workspaceId);
+      if (!s?.dal) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
+      sessions.treeRemoved(s.dal, req.sessionIds.map(asSessionId));
+      return { kind: 'ack' };
     }
     case 'workspace.usage': {
       // REQ-SHELL-044/045: the status strip's tokens and cost, from the stored sessions' own aggregates.

@@ -1,7 +1,7 @@
 import { canonicalPath } from '@rotaris/platform';
 import { millis } from '@rotaris/kernel';
 import { shell } from 'electron';
-import { type CommandOutcome, type CommandRequest } from '@rotaris/contracts';
+import { type CommandOutcome, type CommandRequest, type RunHostRequest } from '@rotaris/contracts';
 import { openFile } from '../open-folder.js';
 import { refusal, type CommandAt, type CommandContext, type CommandHandlers } from './context.js';
 
@@ -12,7 +12,7 @@ import { refusal, type CommandAt, type CommandContext, type CommandHandlers } fr
  */
 export function libraryCommands(
   ctx: Pick<CommandContext, 'announceRepairs' | 'chooseExportPath' | 'clocks' | 'libraryRevision' | 'log' | 'mainWindows' | 'raiseNotice' | 'runHost' | 'services' | 'storeRefusal'>,
-): Pick<CommandHandlers, 'session.list' | 'artifacts.list' | 'artifacts.body' | 'artifacts.save' | 'session.repair' | 'session.delete' | 'session.export' | 'session.exportTrajectory' | 'session.openLog' | 'session.revealFiles' | 'prompts.read' | 'prompts.push' | 'prompts.take' | 'prompts.roots.read'> {
+): Pick<CommandHandlers, 'session.list' | 'session.rename' | 'session.pin' | 'session.archive' | 'session.unarchive' | 'artifacts.list' | 'artifacts.body' | 'artifacts.save' | 'session.repair' | 'session.delete' | 'session.export' | 'session.exportTrajectory' | 'session.openLog' | 'session.revealFiles' | 'prompts.read' | 'prompts.push' | 'prompts.take' | 'prompts.roots.read'> {
   const { announceRepairs, chooseExportPath, clocks, libraryRevision, log, mainWindows, raiseNotice, runHost, services } = ctx;
   const onSessionExport = async (req: Extract<CommandRequest, { kind: 'session.export' | 'session.exportTrajectory' }>, { w, awaitWorkspace }: CommandAt): Promise<CommandOutcome> => {
     // REQ-SESSION-189/199: a file the user chooses; nothing is written until then; not a channel.
@@ -30,6 +30,12 @@ export function libraryCommands(
     if (r.kind !== 'session.exported') { if (r.kind === 'refused') raiseNotice('error', 'The export could not be written', [r.headline, r.detail].filter(Boolean).join(': ')); return refusal(r, 'The export could not be written'); }
     raiseNotice(r.warnings.length > 0 ? 'warning' : 'info', `Wrote ${r.documents} ${req.kind === 'session.export' ? 'records document' : `trajectory document${r.documents === 1 ? '' : 's'}`} to ${r.destination}.`, r.warnings.length > 0 ? r.warnings.join(' ') : undefined);
     return { ok: true, value: { destination: r.destination, bytes: r.bytes, documents: r.documents, warnings: r.warnings, elapsedMs: r.elapsedMs } };
+  };
+  const organise = async ({ w, awaitWorkspace }: CommandAt, sessionId: string, change: Extract<RunHostRequest, { kind: 'session.organise' }>['change'], failed: string): Promise<CommandOutcome> => {
+    await awaitWorkspace();
+    if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before changing its sessions' };
+    const r = await runHost.request({ kind: 'session.organise', workspaceId: w.workspaceId, sessionId, change }, millis(5_000));
+    return r.kind === 'ack' ? { ok: true } : refusal(r, failed);
   };
   const onSessionOpenLog = async (req: Extract<CommandRequest, { kind: 'session.openLog' | 'session.revealFiles' }>, { w, awaitWorkspace }: CommandAt): Promise<CommandOutcome> => {
     // REQ-SESSION-191: the log opened for reading, the files revealed in the platform's file manager; a missing file is reported, never faked.
@@ -70,7 +76,7 @@ export function libraryCommands(
     return { ok: true, value: r.kind === 'prompts.state' ? { state: r.state } : { text: r.text, state: r.state } };
   };
   return {
-    'session.list': async (_req, { w, awaitWorkspace }) => {
+    'session.list': async (req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
       if (!w.workspaceId) {
         // REQ-SESSION-202 / REQ-SESSION-043: a store the open refused is reported as what was found, never as an empty list.
@@ -78,9 +84,17 @@ export function libraryCommands(
         if (held) return { ok: false, code: held.code, headline: held.headline, ...(held.detail === undefined ? {} : { detail: held.detail }) };
         return { ok: false, code: 'workspace.none', headline: 'Open a workspace before browsing sessions' };
       }
-      const r = await runHost.request({ kind: 'session.list', workspaceId: w.workspaceId }, millis(5_000));
+      // PD-SESSION-007 clause 7: a window reading its list is when the product archives; a landed session a window follows stays.
+      const followed: string[] = [];
+      mainWindows.forEach((window) => { if (window.followedSessionId !== null) followed.push(window.followedSessionId); });
+      const r = await runHost.request({ kind: 'session.list', workspaceId: w.workspaceId, followed, ...(req.recount === true ? { recount: true as const } : {}) }, millis(5_000));
       return r.kind === 'session.list' ? { ok: true, value: { sessions: r.sessions } } : refusal(r, 'The session list could not be loaded');
     },
+    // ---- PD-SESSION-007 clauses 5 to 7: a session's place in the lists. The run host writes the listing record. ----
+    'session.rename': (req, at) => organise(at, req.sessionId, { act: 'rename', name: req.name }, 'The session was not renamed'),
+    'session.pin': (req, at) => organise(at, req.sessionId, { act: 'pin', pinned: req.pinned }, req.pinned ? 'The session was not pinned' : 'The session was not unpinned'),
+    'session.archive': (req, at) => organise(at, req.sessionId, { act: 'archive', archived: true }, 'The session was not archived'),
+    'session.unarchive': (req, at) => organise(at, req.sessionId, { act: 'archive', archived: false }, 'The session was not brought back'),
     // ---- Part Y: the Library's Artifacts tab (REQ-LIBRARY-108/131..136). Main relays; the run host owns the store and the files. ----
     'artifacts.list': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();

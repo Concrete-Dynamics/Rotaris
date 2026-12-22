@@ -2,7 +2,7 @@ import { SideChatMessagesSchema, SIDE_CHAT_LIMIT } from './side-chat.js';
 import { CONFIG_SCOPES, ConfigSnapshotSchema, DesktopSaveSchema, SANDBOX_MODE_NAMES } from './config.js';
 import { AcknowledgementKindSchema, NoticeSeveritySchema } from './notices.js';
 import { z } from 'zod';
-import { FREE_TEXT_MAX, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
+import { FREE_TEXT_MAX, LIST_MAX, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
 import { HOOK_AGENT_IDS, HooksSummarySchema } from './hooks.js';
 import { McpHealthSchema, McpListingSchema, McpSecretWriteOutcomeSchema, McpSecretsViewSchema, McpSetupStatusSchema } from './mcp.js';
 import { ConfinementVerdictSchema } from './confinement.js';
@@ -25,6 +25,7 @@ import { PromptsRootsResultSchema } from './slash.js'; // Part AO
 import { SkillsStateSchema } from './skills.js'; // ADR-0063
 import { ImprovementAnalysisJobSchema, ImprovementArtifactSchema, ImprovementCommandSchema, RunTypeSchema } from './improvements.js';
 import { StoreStatusSchema } from './store-status.js'; // PD-SESSION-006
+import { SESSION_NAME_MAX } from './session-groups.js'; // PD-SESSION-007
 
 /**
  * The message protocols between main and its two utility processes
@@ -131,7 +132,27 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('circuit_breaker.status'), workspaceId: z.string() }),
   /** ADR-0037 Tier B: the settings store's current values, handed to the run host ahead of the next run start. */
   z.object({ kind: z.literal('config.liveState'), state: z.record(z.string(), z.unknown()) }),
-  z.object({ kind: z.literal('session.list'), workspaceId: z.string() }),
+  /**
+   * `followed` (PD-SESSION-007 clause 7): the sessions this workspace's windows follow, sent by a window's own listing alone.
+   * With it the run host first archives what the product archives by itself; without it (the inbound surface, the project
+   * chat) the listing writes nothing. `recount`: the user opened the session browser, so the sessions ready for review are counted again.
+   */
+  z.object({ kind: z.literal('session.list'), workspaceId: z.string(), followed: z.array(z.string()).max(LIST_MAX).optional(), recount: z.literal(true).optional() }),
+  /** PD-SESSION-007 clauses 5 to 7: one act of the user on a session's listing record. An empty name returns the title. */
+  z.object({
+    kind: z.literal('session.organise'), workspaceId: z.string(), sessionId: z.string().min(1),
+    change: z.discriminatedUnion('act', [
+      z.object({ act: z.literal('rename'), name: z.string().max(SESSION_NAME_MAX) }),
+      z.object({ act: z.literal('pin'), pinned: z.boolean() }),
+      z.object({ act: z.literal('archive'), archived: z.boolean() }),
+    ]),
+  }),
+  /**
+   * PD-SESSION-007 clause 1: a worktree the user deletes. `session.treeHolders` names the sessions bound to it, asked while it
+   * stands, because two spellings of a directory resolve to one only while it exists; `session.treeRemoved` says it is gone, so they have nothing there to review.
+   */
+  z.object({ kind: z.literal('session.treeHolders'), workspaceId: z.string(), path: z.string().min(1).max(PATH_MAX) }),
+  z.object({ kind: z.literal('session.treeRemoved'), workspaceId: z.string(), sessionIds: z.array(z.string().min(1)).max(LIST_MAX) }),
   /** REQ-SHELL-044/045: the strip's tokens and cost over the workspace's stored sessions (`workspaceUsage`). */
   z.object({ kind: z.literal('workspace.usage'), workspaceId: z.string() }),
   z.object({ kind: z.literal('session.resume'), workspaceId: z.string(), sessionId: z.string().min(1) }),
@@ -507,6 +528,8 @@ export const WorkspaceServiceRequestSchema = z.discriminatedUnion('kind', [
   }),
   /** REQ-GIT-111: remove the registration and the directory; `force` only from the second confirmation of REQ-GIT-117. */
   z.object({ kind: z.literal('worktree.remove'), workspaceRoot: z.string(), path: z.string().min(1), force: z.boolean() }),
+  /** PD-SESSION-007 clause 1: how many files the binding's tree holds changed and not landed; a read that writes nothing. */
+  z.object({ kind: z.literal('worktree.unlanded'), workspaceRoot: z.string(), binding: WorktreeBindingSchema }),
   /** REQ-GIT-011: an attach candidate validated before the session moves (PD-GIT-004's `enter_worktree` with a path). */
   z.object({ kind: z.literal('worktree.checkAttach'), workspaceRoot: z.string(), path: z.string().min(1) }),
   /**
@@ -570,6 +593,8 @@ export const ServiceAskSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('checkpoint.prune'), workspaceRoot: z.string(), treeRoot: z.string(), sessionId: z.string().min(1), refs: z.array(z.object({ ref: z.string(), commit: z.string() })) }),
   /** Part U / REQ-SESSION-166 step 2: the delete's ref cleanup, relayed like the other three (ADR-0002 c.4). */
   z.object({ kind: z.literal('checkpoint.deleteNamespace'), workspaceRoot: z.string(), treeRoot: z.string(), sessionId: z.string().min(1) }),
+  /** PD-SESSION-007 clause 1: measured when a run in a worktree of its own comes to rest, relayed like the checkpoints' (ADR-0002 c.4). */
+  z.object({ kind: z.literal('worktree.unlanded'), workspaceRoot: z.string(), binding: WorktreeBindingSchema }),
   /** REQ-LIBRARY-034: run host freezes bounded workspace history before publishing a job. */
   z.object({ kind: z.literal('improvements.command'), workspaceRoot: z.string(), command: ImprovementCommandSchema }),
   /** Domain 22 (PD-TRACE-001): the adoption run's interpretation, forwarded by main to the run host (REQ-ADOPT-012). */
@@ -678,6 +703,10 @@ export const ProcessReplySchema = z.discriminatedUnion('kind', [
   /** REQ-GIT-008: the tree exists at the path on the (possibly suffixed, REQ-GIT-010) branch; the base facts feed the binding. */
   z.object({ kind: z.literal('worktree.created'), path: z.string(), branch: z.string(), baseBranch: z.string(), baseRevision: z.string() }),
   z.object({ kind: z.literal('worktree.removed'), path: z.string() }),
+  /** PD-SESSION-007 clause 1: the sessions bound to the tree `session.treeHolders` named. */
+  z.object({ kind: z.literal('session.treeHolders'), sessionIds: z.array(z.string()) }),
+  /** PD-SESSION-007 clause 1: the count, or null with the reason where Git could not answer. */
+  z.object({ kind: z.literal('worktree.unlandedCounted'), files: z.number().int().nonnegative().nullable(), detail: z.string().optional() }),
   /** REQ-GIT-011: what an attach binding records — the attached tree's branch, the base checkout's branch and commit. */
   z.object({ kind: z.literal('worktree.attachable'), path: z.string(), branch: z.string(), baseBranch: z.string(), baseRevision: z.string() }),
   /** `needsForce` (REQ-GIT-111/117): Git refused a removal because the tree holds modified or untracked files. */
@@ -780,6 +809,11 @@ export type ProcessReplyEnvelope = z.infer<typeof ProcessReplyEnvelopeSchema>;
 export const ProcessEventSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ready'), process: ProcessKindSchema, pid: z.number().int() }),
   z.object({ kind: z.literal('log'), level: z.enum(['debug', 'info', 'warn', 'error']), message: z.string() }),
+  /**
+   * PD-SESSION-007: a session stands in another place in the lists than it did — a run started, rested or waits for the user, a
+   * count of changed files moved, the product archived one. Coalesced in the run host; main tells every window on channel 19.
+   */
+  z.object({ kind: z.literal('session.listsChanged') }),
   /** A publication, already stamped by the projection owner. Main relays; it adds nothing (ADR-0043 #2). */
   z.object({ kind: z.literal('publish.increment'), payload: TranscriptIncrementSchema }),
   z.object({ kind: z.literal('publish.snapshot'), payload: SessionSnapshotSchema }),

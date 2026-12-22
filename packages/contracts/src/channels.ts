@@ -14,6 +14,7 @@ import { TerminalStreamMetaSchema } from './terminal.js';
 import { ReauthPromptPublishSchema } from './reauth.js';
 import { ImprovementActivitySchema, RunTypeSchema } from './improvements.js';
 import { ProjectChatChangedSchema } from './project-chat.js';
+import { SessionListsChangedSchema } from './session-groups.js'; // PD-SESSION-007
 import { InitializationStateSchema } from './initialization.js'; // Part AS
 
 /**
@@ -66,6 +67,10 @@ export type TimelineSeverity = z.infer<typeof TimelineSeveritySchema>;
  *     the workspace from the window, so the payload names none), which is also what a window that mounts later does. Taken because the ledger moves on main's account — a session the
  *     chat started ends while no window asked anything — and no existing channel carries a workspace's fact of that kind:
  *     `library:changed` is closed to REQ-LIBRARY-105's four changes, and channels 1 and 2 belong to one followed session.
+ * 19. session-lists:changed — main → every window: a session stands in another place in the lists (PD-SESSION-007). A revision and
+ *     never the rows, as channel 18 is: each window reads its own workspace's list again with `session.list`. Taken because a
+ *     count of changed files lands, and a session no window follows starts, rests or asks, while no window asked anything;
+ *     channels 1 and 2 reach only the windows that receive that session.
  *
  * Channels 1 and 2 share ONE per-session counter (REQ-MONITOR-214), stamped in
  * the run host by the projection owner at publication. Main relays it
@@ -95,6 +100,7 @@ export const CHANNEL = {
   sessionFocus: 'session:focus', // PD-SHELL-001 revision 3 (OQ-292): focus a notice's session in the window holding its workspace
   updateState: 'update:state', // PD-SHELL-018 (R-117): the update's phase for the title-bar indicator, to every main window
   projectChatChanged: 'project-chat:changed', // PD-ORCH-024 (R-137): the project chat's ledger moved, to the windows holding its workspace
+  sessionListsChanged: 'session-lists:changed', // PD-SESSION-007: a session's place in the lists moved
   command: 'command',
 } as const;
 export type ChannelName = (typeof CHANNEL)[keyof typeof CHANNEL];
@@ -665,6 +671,7 @@ export const CHANNEL_SCHEMAS = {
   [CHANNEL.sessionFocus]: SessionFocusSchema, // PD-SHELL-001 revision 3 (OQ-292)
   [CHANNEL.updateState]: UpdateStatePublishSchema, // PD-SHELL-018 (R-117)
   [CHANNEL.projectChatChanged]: ProjectChatChangedSchema, // PD-ORCH-024 (R-137)
+  [CHANNEL.sessionListsChanged]: SessionListsChangedSchema, // PD-SESSION-007
 } as const;
 
 /** The two channels that share one per-session counter. Order across BOTH must be preserved by the relay. */

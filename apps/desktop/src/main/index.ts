@@ -427,7 +427,7 @@ async function main(): Promise<void> {
   // ADR-0039 / ADR-0002 c.4: the run host's three checkpoint asks are relayed to the workspace service of that root and answered back.
   runHost.onAsk(async (a) => {
     // Part U: `checkpoint.deleteNamespace` is the delete's ref cleanup (REQ-SESSION-166 step 2), relayed like the other three.
-    if (a.kind === 'checkpoint.capture' || a.kind === 'checkpoint.refs' || a.kind === 'checkpoint.prune' || a.kind === 'checkpoint.deleteNamespace' || a.kind === 'improvements.command') {
+    if (a.kind === 'checkpoint.capture' || a.kind === 'checkpoint.refs' || a.kind === 'checkpoint.prune' || a.kind === 'checkpoint.deleteNamespace' || a.kind === 'worktree.unlanded' || a.kind === 'improvements.command') {
       const svc = services.get(canonicalPath(a.workspaceRoot));
       if (!svc) return { kind: 'refused', code: 'workspace.none', headline: `no workspace service is running for ${a.workspaceRoot}` };
       return svc.link.request(a, millis(a.kind === 'checkpoint.capture' ? 320_000 : 60_000));
@@ -645,7 +645,7 @@ async function main(): Promise<void> {
           // PD-TRACE-002 clause 3: one step of the survey, on the host where the model resolves; the root is the canonical one, as above.
           case 'survey.step': return runHost.request({ kind: 'survey.step', workspaceRoot: key, messages: a.messages }, millis(195_000));
           // Named so that a kind added to the ask union is routed or refused on purpose (R-091): main routes none of these from a workspace service.
-          case 'checkpoint.capture': case 'checkpoint.refs': case 'checkpoint.prune': case 'checkpoint.deleteNamespace': case 'improvements.command': case 'credentials.lease': case 'config.agentWrite': case 'workspace.agentSwitch': case 'worktree.agentEnter': case 'worktree.agentExit': case 'session.agentStart':
+          case 'checkpoint.capture': case 'checkpoint.refs': case 'checkpoint.prune': case 'checkpoint.deleteNamespace': case 'worktree.unlanded': case 'improvements.command': case 'credentials.lease': case 'config.agentWrite': case 'workspace.agentSwitch': case 'worktree.agentEnter': case 'worktree.agentExit': case 'session.agentStart':
           default: return Promise.resolve({ kind: 'refused', code: 'ask.unhandled', headline: `main does not answer ${a.kind} from a workspace service` } as ProcessReply);
         }
       });
@@ -1519,6 +1519,8 @@ async function main(): Promise<void> {
   });
   cancelImprovementWorkspace = (workspaceRoot) => improvementCoordinator.cancelWorkspace(workspaceRoot);
 
+  /** Channel 19's revision (PD-SESSION-007). */
+  let sessionListsRevision = 0;
   // ADR-0044: main RELAYS a publication unchanged; the number on it is the run host's.
   runHost.onEvent((e) => {
     // PD-SHELL-009: the notices of a session a window's close stopped are held back until its run's own end, whose outcome
@@ -1526,6 +1528,7 @@ async function main(): Promise<void> {
     const heldBackByClose = quit.holdsBack(e);
     if (e.kind === 'publish.increment') relay.relaySequenced(CHANNEL.transcriptIncrement, e.payload);
     else if (e.kind === 'publish.snapshot') relay.relaySequenced(CHANNEL.sessionSnapshot, e.payload);
+    else if (e.kind === 'session.listsChanged') { sessionListsRevision += 1; relay.broadcast(CHANNEL.sessionListsChanged, { v: CONTRACT_SCHEMA_VERSION, revision: sessionListsRevision }); } // PD-SESSION-007
     else if (e.kind === 'improvement.job') improvementCoordinator.enqueue(e.job);
     else if (e.kind === 'presenter.poll') {
       // ADR-0019: the reply carries the windows main holds; answered at once, never from a blocked loop.

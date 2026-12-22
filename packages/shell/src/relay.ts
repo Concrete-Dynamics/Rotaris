@@ -39,6 +39,7 @@ export class UpdateRelay {
     [CHANNEL.sessionFocus]: 0, // channel 16 (PD-SHELL-001 revision 3, OQ-292), on the same rule
     [CHANNEL.updateState]: 0, // channel 17 (PD-SHELL-018, R-117), on the same rule
     [CHANNEL.projectChatChanged]: 0, // channel 18 (PD-ORCH-024, R-137), on the same rule
+    [CHANNEL.sessionListsChanged]: 0, // channel 19 (PD-SESSION-007), on the same rule
   };
 
   attach(sink: RendererSink): void {

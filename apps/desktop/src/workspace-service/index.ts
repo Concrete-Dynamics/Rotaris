@@ -15,6 +15,7 @@ import { bootstrapAtOpen } from './open-bootstrap.js';
 import { assessEstablish, performEstablish } from './store-establish.js';
 import { openStoreAtOpen, RestoreInFlight } from './store-open.js';
 import { handleSecretWrite } from './secrets.js';
+import { unlandedCounts } from './unlanded.js'; // PD-SESSION-007
 
 /**
  * WORKSPACE SERVICE — one utilityProcess per open workspace, keyed by
@@ -136,6 +137,7 @@ function closeOwn(): void {
   forgetSpelling(open.dir);
   open = null;
 }
+const counts = unlandedCounts({ clocks });
 /** REQ-GIT-101: every in-flight checkpoint Git operation, so a shutdown waits for it rather than killing Git mid-call. */
 const inFlight = new Set<Promise<unknown>>();
 function tracked<T>(p: Promise<T>): Promise<T> {
@@ -334,6 +336,8 @@ async function handle(req: WorkspaceServiceRequest): Promise<ProcessReply> {
       const r = await tracked(listRefs(req.treeRoot, req.sessionId, { clocks }));
       return r.ok ? { kind: 'checkpoint.refs', ok: true, entries: [...r.entries] } : { kind: 'checkpoint.refs', ok: false, entries: [], detail: r.detail };
     }
+    // PD-SESSION-007 clause 1: a read a shutdown ends and never waits for.
+    case 'worktree.unlanded': return counts.answer(req.binding);
     case 'checkpoint.preview': {
       const r = await tracked(previewCheckpoint(req.treeRoot, { sessionId: req.sessionId, sequence: req.sequence, commit: req.commit, includeUntracked: req.includeUntracked, candidates: req.candidates }, { clocks }));
       log(`checkpoint preview ${req.sessionId}/${req.sequence}: ${r.treeState}, ${r.entries.length} entr${r.entries.length === 1 ? 'y' : 'ies'}, ${r.dirty.length} dirty; ${r.invocations} git invocations in ${r.elapsedMs} ms`);
@@ -396,6 +400,7 @@ async function handle(req: WorkspaceServiceRequest): Promise<ProcessReply> {
       return { kind: 'improvements.result', value: result.value, ...(result.changed === undefined ? {} : { changed: result.changed }) };
     }
     case 'shutdown': {
+      counts.stop();
       // REQ-GIT-101: an in-flight checkpoint Git operation finishes first; the wait is bounded by REQ-GIT-033's limits alone.
       if (inFlight.size > 0) { log(`shutdown: waiting for ${inFlight.size} in-flight checkpoint operation(s)`); await Promise.allSettled([...inFlight]); }
       closeOwn();

@@ -42,6 +42,7 @@ const bridge: RendererBridge = Object.freeze({
   onUpdateState: subscribe(CHANNEL.updateState),
   // Channel 18 — the project chat's ledger moved (PD-ORCH-024, R-137): a revision; the window reads the ledger again.
   onProjectChatChanged: subscribe(CHANNEL.projectChatChanged),
+  onSessionListsChanged: subscribe(CHANNEL.sessionListsChanged),
 });
 
 contextBridge.exposeInMainWorld(BRIDGE_KEY, bridge);

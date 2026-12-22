@@ -22,6 +22,7 @@ import { AUTH_RECOVERY_COMMAND_SCHEMAS } from './auth-recovery.js'; // REQ-NOTIF
 import { DIAGNOSTICS_COMMAND_SCHEMAS } from './diagnostics.js'; // REQ-SHELL-163, REQ-STARTUP-129
 import { NoticeSeveritySchema } from './notices.js'; // Part AO
 import { DICTATION_AUDIO_MAX_BASE64, FREE_TEXT_MAX, jsonBounded, LIST_MAX, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467, PD-CHAT-011
+import { SESSION_NAME_MAX } from './session-groups.js'; // PD-SESSION-007
 
 /**
  * REQ-SHELL-069: the pane-layout views registered so far — the Overview's, the Git view's (REQ-GIT-153) and,
@@ -124,7 +125,8 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * unreadable (REQ-GIT-119).
    */
   z.object({ kind: z.literal('session.newId') }),
-  z.object({ kind: z.literal('session.list') }),
+  /** `recount` (PD-SESSION-007 clause 1): the user opened the session browser, so what is ready for review is counted again. */
+  z.object({ kind: z.literal('session.list'), recount: z.literal(true).optional() }),
   /**
    * Part Y — the Library's Artifacts tab and its inspector (REQ-LIBRARY-108/131..136). Main relays each to the
    * run host, which owns the store and the session's files, exactly as it relays `timeline.append`.
@@ -526,6 +528,14 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('session.repair'), sessionId: z.string().max(NAME_MAX).min(1).optional() }),
   z.object({ kind: z.literal('session.delete'), sessionId: z.string().max(NAME_MAX).min(1) }),
   z.object({ kind: z.literal('session.export'), sessionId: z.string().max(NAME_MAX).min(1) }),
+  /**
+   * PD-SESSION-007 clauses 5 to 7: the user's acts on a session's place in the lists. `session.rename` with an empty name
+   * returns the title; `session.archive` is refused while the session runs; `session.unarchive` brings one back.
+   */
+  z.object({ kind: z.literal('session.rename'), sessionId: z.string().max(NAME_MAX).min(1), name: z.string().max(SESSION_NAME_MAX) }),
+  z.object({ kind: z.literal('session.pin'), sessionId: z.string().max(NAME_MAX).min(1), pinned: z.boolean() }),
+  z.object({ kind: z.literal('session.archive'), sessionId: z.string().max(NAME_MAX).min(1) }),
+  z.object({ kind: z.literal('session.unarchive'), sessionId: z.string().max(NAME_MAX).min(1) }),
   z.object({ kind: z.literal('session.exportTrajectory'), sessionIds: z.array(z.string().max(NAME_MAX).min(1)).min(1).max(LIST_MAX) }),
   z.object({ kind: z.literal('session.openLog'), sessionId: z.string().max(NAME_MAX).min(1) }),
   z.object({ kind: z.literal('session.revealFiles'), sessionId: z.string().max(NAME_MAX).min(1) }),
@@ -603,6 +613,7 @@ export interface RendererBridge {
   /** Channel 17 (PD-SHELL-018, R-117): the updater's phase for the title-bar indicator — downloading, ready or none. */
   readonly onUpdateState: (fn: (p: unknown) => void) => () => void;
   /** Channel 18 (PD-ORCH-024, R-137): the project chat of this window's workspace changed — a revision; the window reads the ledger again. */
+  readonly onSessionListsChanged: (fn: (p: unknown) => void) => () => void;
   readonly onProjectChatChanged: (fn: (p: unknown) => void) => () => void;
 }
 export const BRIDGE_KEY = 'rotaris' as const;

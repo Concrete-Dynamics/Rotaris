@@ -106,6 +106,11 @@ export const INBOUND_SESSION_LEDGER = {
   'session.planRearm': withheld('REQ-MCP-125', A_PERSON_ANSWERS),
   'session.chooseNextModel': withheld('REQ-MCP-124', 'the model is the open desktop session’s choice'),
   'session.delete': withheld('REQ-MCP-130', NO_CAPABILITY),
+  // PD-SESSION-007 clause 9, evaluated: the lists are the desktop's own, so a caller names, pins and archives nothing.
+  'session.rename': withheld('REQ-MCP-123', DESKTOP_ONLY),
+  'session.pin': withheld('REQ-MCP-123', DESKTOP_ONLY),
+  'session.archive': withheld('REQ-MCP-123', DESKTOP_ONLY),
+  'session.unarchive': withheld('REQ-MCP-123', DESKTOP_ONLY),
   'session.export': withheld('REQ-MCP-130', NO_CAPABILITY),
   'session.exportTrajectory': withheld('REQ-MCP-130', NO_CAPABILITY),
   'session.readAttachment': withheld('REQ-MCP-130', NO_CAPABILITY),

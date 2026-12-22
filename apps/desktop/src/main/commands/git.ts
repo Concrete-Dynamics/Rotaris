@@ -9,9 +9,9 @@ import { refusal, type CommandContext, type CommandHandlers } from './context.js
  * the window's own workspace and never shells out.
  */
 export function gitCommands(
-  ctx: Pick<CommandContext, 'log' | 'raiseNoticeKeyed' | 'services'>,
+  ctx: Pick<CommandContext, 'log' | 'raiseNoticeKeyed' | 'runHost' | 'services'>,
 ): Pick<CommandHandlers, 'git.read' | 'worktree.create' | 'worktree.remove' | 'worktree.probePath'> {
-  const { log, raiseNoticeKeyed, services } = ctx;
+  const { log, raiseNoticeKeyed, runHost, services } = ctx;
   return {
     'git.read': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
@@ -42,6 +42,10 @@ export function gitCommands(
       if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before deleting a worktree' };
       const svc = services.get(canonicalPath(w.workspace));
       if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+      // PD-SESSION-007 clause 1: no session has changes to review in a tree that is gone. Which ones it had is asked while it
+      // stands: a path compares by what it resolves to. The deletion waits for no more than that answer and stands whatever comes of it.
+      const missed = (what: string) => { log(`the sessions of the deleted worktree ${req.path} keep their count of changed files: ${what}`, 'warn'); };
+      const holders = await runHost.request({ kind: 'session.treeHolders', workspaceId: w.workspaceId, path: req.path }, millis(5_000)).catch((cause: Error) => cause);
       const r = await svc.link.request({ kind: 'worktree.remove', workspaceRoot: canonicalPath(w.workspace), path: req.path, force: req.force }, millis(120_000));
       if (r.kind !== 'worktree.removed') {
         // REQ-GIT-117: the one refusal force would cure is named by its code; everything else is Git's wording.
@@ -49,6 +53,11 @@ export function gitCommands(
         return refusal(r, 'The worktree could not be deleted');
       }
       log(`worktree deleted by the user: ${r.path}${req.force ? ' (forced)' : ''}`);
+      if (holders instanceof Error || holders.kind !== 'session.treeHolders') missed(holders instanceof Error ? holders.message : holders.kind === 'refused' ? holders.headline : holders.kind);
+      else if (holders.sessionIds.length > 0) {
+        const told = await runHost.request({ kind: 'session.treeRemoved', workspaceId: w.workspaceId, sessionIds: holders.sessionIds }, millis(5_000)).catch((cause: Error) => cause);
+        if (told instanceof Error || told.kind !== 'ack') missed(told instanceof Error ? told.message : told.kind === 'refused' ? told.headline : told.kind);
+      }
       return { ok: true, value: { path: r.path } };
     },
     'worktree.probePath': (req) => {

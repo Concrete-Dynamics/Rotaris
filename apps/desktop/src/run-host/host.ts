@@ -11,6 +11,7 @@ import { createHookPort } from './hooks.js';
 import { runPreflight } from './intent.js';
 import { createLoopClassifier } from './loop.js';
 import { createCheckpointPort } from './checkpoints.js';
+import { listsPublisher, unlandedCounter } from './session-lists.js'; // PD-SESSION-007
 import { McpHost } from './mcp.js';
 import { CHECKPOINTS_DEFAULTS, loadConfiguration, renderFatal, RUNTIME_DEFAULTS, type LiveState } from '@rotaris/config';
 import { codeIntelligenceLaunchFor } from './code-intelligence-launch.js';
@@ -398,6 +399,8 @@ export function createRunHost() {
     if (!r.ok) log(`the configuration of ${workspaceRoot} did not load on the reload a tool-server write asked for: ${r.reason}`, 'warn');
     return r;
   };
+  // PD-SESSION-007: the windows read their session lists again when one of them moved.
+  const lists = listsPublisher(clocks.timers, () => { send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'session.listsChanged' } }); });
   const sessions = new Sessions({
     clocks,
     pid: process.pid,
@@ -440,7 +443,7 @@ export function createRunHost() {
     sessionFilesDir: (dal, sid) => join(dirname(dal.db.name), 'sessions', sid),
     publisher: {
       increment: (payload) => send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'publish.increment', payload } }),
-      snapshot: (payload) => send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'publish.snapshot', payload } }),
+      snapshot: (payload) => { send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'publish.snapshot', payload } }); lists.observe(payload); },
     },
     onRunResult: (sessionId, result, helperModel) => {
       const run = configuredRuns.get(sessionId);
@@ -534,6 +537,9 @@ export function createRunHost() {
     hooks: (ctx) => createHookPort(ctx, { clocks, globalDir: configDir, env: hostEnv }),
     // ADR-0039: the capture at iteration close — Git through main to the workspace service, the row through the writer.
     checkpoints: (ctx) => createCheckpointPort(ctx, { clocks, ask, section: configuredRuns.get(ctx.sessionId)?.cfg.checkpoints ?? CHECKPOINTS_DEFAULTS, log: (m) => log(m) }),
+    // PD-SESSION-007 clause 1: the changed files of a session's own worktree, counted by the workspace service's Git.
+    measureUnlanded: unlandedCounter(ask),
+    listsChanged: () => lists.changed(),
     // Part V: the engine's headline is the title and its prose the message body (REQ-NOTIFY-005: the detail block is for diagnostic output, which none of the three run notices carries); every run notice is dismissible.
     // PD-SHELL-001 revision 3 (OQ-292): stamped with the session's recorded root, so main names where it lives (`runNoticeEvent`).
     notice: (n) => send({ v: CONTRACT_SCHEMA_VERSION, event: runNoticeEvent(n, sessionRoots) }),

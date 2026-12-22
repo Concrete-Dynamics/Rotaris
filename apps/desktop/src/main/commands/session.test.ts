@@ -34,7 +34,7 @@ interface Harness {
   readonly reported: ReportInput[];
   readonly svcAsked: WorkspaceServiceRequest[];
   readonly hostAsked: RunHostRequest[];
-  readonly ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'configFatal' | 'dialogs' | 'log' | 'mainWindows' | 'notices' | 'openWorkspaceRead' | 'pauseWindows' | 'quitting' | 'raiseNotice' | 'recoveryFor' | 'relay' | 'runFailures' | 'runHost' | 'services' | 'storeRefusal' | 'withdrawnByClose'>;
+  readonly ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'configFatal' | 'dialogs' | 'log' | 'mainWindows' | 'notices' | 'openWorkspaceRead' | 'pauseWindows' | 'quitting' | 'raiseNotice' | 'raiseTransient' | 'recoveryFor' | 'relay' | 'runFailures' | 'runHost' | 'services' | 'storeRefusal' | 'withdrawnByClose'>;
   /** REQ-NOTIFY-030/032: the sessions whose held failure `session.subscribe` released. */
   readonly focused: string[];
   /** PD-ORCH-005 clause 9: what `quitting()` answers. */
@@ -88,6 +88,7 @@ function harness(svc: (req: WorkspaceServiceRequest) => Promise<ProcessReply> | 
     notices: { clearForRunStart: async (sid: string) => { cleared.push(sid); }, report: async (input: ReportInput) => { reported.push(input); return { id: reported.length, shown: true }; } } as unknown as CommandContext['notices'],
     pauseWindows: new Map(),
     raiseNotice: (...args: Parameters<CommandContext['raiseNotice']>) => { raised.push({ severity: args[0], headline: args[1], detail: args[2] }); },
+    raiseTransient: () => undefined,
     recoveryFor: () => [],
     relay: {} as CommandContext['relay'],
     runFailures: { focused: async (sid: string) => { focused.push(sid); } } as unknown as CommandContext['runFailures'],

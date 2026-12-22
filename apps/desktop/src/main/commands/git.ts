@@ -3,15 +3,18 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { millis } from '@rotaris/kernel';
 import { refusal, type CommandContext, type CommandHandlers } from './context.js';
 
+/** REQ-GIT-104's notice, by which its end is found again. */
+const WITHOUT_GIT = 'Working without Git';
+
 /**
  * GIT AND WORKTREES — the repository a window is looking at, and the worktrees a session may be started in
  * (REQ-GIT-137/140/141, ADR-0040). Git itself runs in the workspace service; main addresses the service for
  * the window's own workspace and never shells out.
  */
 export function gitCommands(
-  ctx: Pick<CommandContext, 'log' | 'raiseNoticeKeyed' | 'services'>,
+  ctx: Pick<CommandContext, 'log' | 'notices' | 'services'>,
 ): Pick<CommandHandlers, 'git.read' | 'worktree.create' | 'worktree.remove' | 'worktree.probePath'> {
-  const { log, raiseNoticeKeyed, services } = ctx;
+  const { log, notices, services } = ctx;
   return {
     'git.read': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
@@ -25,7 +28,14 @@ export function gitCommands(
       // PD-MONITOR-002, live-run finding a71-9: "git view: N reads in M ms (…)" is the workspace service's line, which
       // performed the reads; main relays the answer and does not write the same fact a second time.
       // REQ-GIT-104 / ADR-0038 c.1: a fixed identity, so refreshes replace rather than stack it; a non-repository raises nothing.
-      if (!st.gitAvailable && raiseNoticeKeyed('git.missing', 'info', 'Working without Git', 'Git is not installed or not on PATH, so this workspace has no history and no worktrees. Everything else works, and Rotaris makes its changes in place instead of in a worktree of its own.')) log('notice: Working without Git');
+      // A lasting condition of the machine, not of one project (PD-NOTIFY-002 clause 7): the first read that finds Git ends it.
+      if (st.gitAvailable) void notices.resolve((e) => e.title === WITHOUT_GIT);
+      else {
+        void notices.report({
+          severity: 'info', title: WITHOUT_GIT, key: 'git.missing', project: null, condition: true,
+          detail: 'Git is not installed or not on PATH, so this workspace has no history and no worktrees. Everything else works, and Rotaris makes its changes in place instead of in a worktree of its own.',
+        }).then((r) => { if (r.shown) log(`notice: ${WITHOUT_GIT}`); });
+      }
       return { ok: true, value: st };
     },
     'worktree.create': async (req, { w }) => {

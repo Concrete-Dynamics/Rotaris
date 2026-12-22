@@ -11,9 +11,9 @@ import { refusal, type CommandContext, type CommandHandlers } from './context.js
  * command surface over it.
  */
 export function workspaceCommands(
-  ctx: Pick<CommandContext, 'capturing' | 'chooseSave' | 'clocks' | 'establishFlow' | 'log' | 'mainWindows' | 'raiseNotice' | 'restoreFlow' | 'runHost' | 'services' | 'storeRefusal'>,
+  ctx: Pick<CommandContext, 'capturing' | 'chooseSave' | 'clocks' | 'establishFlow' | 'log' | 'mainWindows' | 'raiseNotice' | 'raiseTransient' | 'restoreFlow' | 'runHost' | 'services' | 'storeRefusal'>,
 ): Pick<CommandHandlers, 'workspace.backup' | 'workspace.restore' | 'workspace.establishStore' | 'workspace.choose' | 'workspace.openFolder' | 'workspace.usage' | 'workspace.storeStatus'> {
-  const { capturing, chooseSave, clocks, establishFlow, log, mainWindows, raiseNotice, restoreFlow, runHost, services, storeRefusal } = ctx;
+  const { capturing, chooseSave, clocks, establishFlow, log, mainWindows, raiseNotice, raiseTransient, restoreFlow, runHost, services, storeRefusal } = ctx;
   return {
     /**
      * REQ-SHELL-040 / REQ-WORKSPACE-019: the strip's workspace-path link — the folder of the window that asked, in the OS
@@ -88,7 +88,7 @@ export function workspaceCommands(
       if (!destination) return { ok: true, value: { cancelled: true } };
       const r = await svc.link.request({ kind: 'workspace.backup', workspaceRoot: canonicalPath(w.workspace), destination }, millis(600_000));
       if (r.kind !== 'workspace.backedUp') { if (r.kind === 'refused') raiseNotice('error', 'The backup could not be taken', [r.headline, r.detail].filter(Boolean).join(': ')); return refusal(r, 'The backup could not be taken'); }
-      raiseNotice('info', `Backed up ${r.sessions} session${r.sessions === 1 ? '' : 's'} to ${r.destination}.`);
+      raiseTransient(w, 'ok', `Backed up ${r.sessions} session${r.sessions === 1 ? '' : 's'} to ${r.destination}.`);
       return { ok: true, value: { destination: r.destination, sessions: r.sessions, bytes: r.bytes } };
     },
     'workspace.restore': (_req, { w }) => {

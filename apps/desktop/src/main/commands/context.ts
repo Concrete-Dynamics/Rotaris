@@ -140,7 +140,6 @@ export interface CommandContext {
   /** PD-NOTIFY-002: which main window's bell lists an entry, and where one was announced. */
   readonly noticeWindows: NoticeWindows;
   readonly raiseNotice: (severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string) => void;
-  readonly raiseNoticeKeyed: (key: string, severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string) => boolean;
   readonly recoveryFor: (action: string | undefined, workspace?: string, sessionId?: string) => Recovery;
   /**
    * OQ-279 (ruled 2026-10-13 under R-072): a workspace's fatal configuration load, raised as a persistent notice when it opens
@@ -148,7 +147,7 @@ export interface CommandContext {
    */
   readonly configFatal?: Pick<ConfigFatalNotices, 'observe' | 'loaded'> | undefined;
   /** Channel 8: a transient acknowledgement in ONE main window's stack (REQ-NOTIFY-013) — the window a command came from, for one. */
-  readonly raiseTransient: (w: MainWindowState, kind: AcknowledgementKind, title: string) => void;
+  readonly raiseTransient: (w: MainWindowState, kind: AcknowledgementKind, title: string, body?: string) => void;
   /** PD-ORCH-005 clause 9: the application is quitting — the process exiting, or no main window staying (`exit.ts`). */
   readonly quitting: () => boolean;
   /**

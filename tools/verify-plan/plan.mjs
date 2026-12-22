@@ -16,7 +16,7 @@
 //
 // Usage (`pnpm verify:plan [flags]`):
 //   (none)              working tree + index + untracked against merge-base with main
-//                       (origin/main if main is missing)
+//                       (origin/main if main is missing or behind it)
 //   --base=<ref>        merge-base of HEAD and this ref (tries origin/<ref> if the ref is missing)
 //   --files <path>…     classify these paths; do not read git. Flags after --files stay flags.
 //   --json              the plan as JSON
@@ -42,7 +42,7 @@ export { AREAS, NEVER_AUTOMATIC, RULES };
 
 const USAGE = `pnpm verify:plan [flags]
   (none)              working tree + index + untracked against merge-base with main
-                      (origin/main if main is missing)
+                      (origin/main if main is missing or behind it)
   --base=<ref>        merge-base of HEAD and this ref (tries origin/<ref> if the ref is missing)
   --files <path>…     classify these paths; do not read git. Flags after --files stay flags.
   --json              the plan as JSON
@@ -579,7 +579,9 @@ export function parseArgs(args) {
 /**
  * `main` on a clone that only has `origin/main` is the usual miss. A simple
  * name that is not a local ref tries `origin/<name>` next; anything else is
- * used as given.
+ * used as given. A local ref its `origin/` copy already contains is stale: a
+ * host whose primary checkout is never written keeps an old `main`, and a plan
+ * against it names everything that landed since. The newer copy is used.
  * @param {string} requested
  * @param {GitRun} git
  */
@@ -591,12 +593,23 @@ export function resolveCompareRef(requested, git) {
   for (const ref of tried) {
     try {
       git(['rev-parse', '--verify', ref]);
-      return ref;
+      return ref === requested && tried.length > 1 && behindOrigin(requested, git) ? `origin/${requested}` : ref;
     } catch {
       missing.push(ref);
     }
   }
   throw new Error(`verify-plan: no ref '${requested}' (tried ${missing.join(', ')})`);
+}
+
+/** Whether `origin/<name>` exists and holds every commit of the local `<name>`. @param {string} name @param {GitRun} git */
+function behindOrigin(name, git) {
+  try {
+    git(['rev-parse', '--verify', '--quiet', `origin/${name}`]);
+    git(['merge-base', '--is-ancestor', name, `origin/${name}`]);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** @param {string} root */

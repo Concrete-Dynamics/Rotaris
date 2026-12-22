@@ -433,6 +433,25 @@ describe('verification planner — argv and git', () => {
     expect(resolveCompareRef('main', git)).toBe('origin/main');
   });
 
+  it('resolveCompareRef passes over a local ref its origin copy already contains, and keeps one with commits of its own', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'rotaris-verify-plan-stale-'));
+    const git = fixtureGit(repo);
+    try {
+      git(['init', '-q', '--initial-branch=main']);
+      git(['commit', '-q', '--allow-empty', '-m', 'old']);
+      expect(resolveCompareRef('main', git)).toBe('main');
+      git(['switch', '-q', '-c', 'topic']);
+      git(['commit', '-q', '--allow-empty', '-m', 'landed since']);
+      git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+      expect(resolveCompareRef('main', git)).toBe('origin/main');
+      git(['switch', '-q', 'main']);
+      git(['commit', '-q', '--allow-empty', '-m', 'only here']);
+      expect(resolveCompareRef('main', git)).toBe('main');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
   it('resolveCompareRef does not invent origin/ for a non-simple ref', () => {
     const git = (args: string[]) => {
       throw new Error(`missing ${args.join(' ')}`);

@@ -46,6 +46,12 @@ export interface GitInvocation {
   readonly setEnv?: Readonly<Record<string, string>>;
   /** Bytes written to the child's standard input, then closed; absent means no standard input at all. */
   readonly stdin?: string | Buffer;
+  /**
+   * Standard output one character per BYTE (latin1) rather than UTF-8 with replacement: for path listings handed back to
+   * Git or to the file system, where a name that is not valid UTF-8 must arrive as the bytes it is (PD-GIT-007 clause 3:
+   * no edit is dropped because of its file's name). Messages stay UTF-8 (REQ-GIT-013).
+   */
+  readonly byteOutput?: boolean;
   /** The executable; `git` on the search path by default (ADR-0038 consequence 1). */
   readonly executable?: string;
 }
@@ -75,6 +81,14 @@ export function subcommandIndex(args: readonly string[]): number {
     return i;
   }
   return -1;
+}
+
+/**
+ * A command's limit inside an operation that has one of its own (`deadline`, on the monotonic clock): what is left of it,
+ * and never under a second, so an operation past its deadline still ends in a timeout that says so.
+ */
+export function limitWithin(limitMs: number, clock: MonotonicClock, deadline: number | undefined): Millis {
+  return millis(deadline === undefined ? limitMs : Math.min(limitMs, Math.max(1_000, Math.ceil(deadline - Number(clock.now())))));
 }
 
 /** REQ-GIT-033: the subcommand and its arguments in invocation order, single spaces, no quoting, eliding or truncation; the global options before it are not "arguments passed to the subcommand". */
@@ -107,6 +121,7 @@ export function invokeGit(inv: GitInvocation): Promise<GitResult> {
     let settled = false;
     let timedOut = false;
     const decode = (b: Buffer[]) => Buffer.concat(b).toString('utf8');
+    const decodeOut = () => Buffer.concat(out).toString(inv.byteOutput === true ? 'latin1' : 'utf8');
     let child: ReturnType<typeof spawn>;
     try {
       // `-C` names the working tree; `--git-dir` is derived by Git from it, and REQ-GIT-031's variables cannot redirect either.
@@ -134,8 +149,8 @@ export function invokeGit(inv: GitInvocation): Promise<GitResult> {
       if (settled) return;
       settled = true;
       timer.cancel();
-      if (timedOut) resolve({ outcome: 'timed-out', stdout: decode(out), stderr: decode(errs), elapsedMs: elapsed() });
-      else resolve({ outcome: 'exited', status: code ?? -1, stdout: decode(out), stderr: decode(errs), elapsedMs: elapsed() });
+      if (timedOut) resolve({ outcome: 'timed-out', stdout: decodeOut(), stderr: decode(errs), elapsedMs: elapsed() });
+      else resolve({ outcome: 'exited', status: code ?? -1, stdout: decodeOut(), stderr: decode(errs), elapsedMs: elapsed() });
     });
   });
 }

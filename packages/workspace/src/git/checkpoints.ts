@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, rmSync, unlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { type Clocks, countNoun, type Millis, millis } from '@rotaris/kernel';
-import { invokeGit, renderGitCommand, type GitResult } from './invoke.js';
+import { invokeGit, limitWithin, renderGitCommand, type GitResult } from './invoke.js';
 import { excludedPath } from './paths.js';
 
 /**
@@ -32,9 +32,17 @@ export interface CheckpointDeps {
   readonly executable?: string;
   readonly refTimeoutMs?: Millis;
   readonly treeTimeoutMs?: Millis;
+  /** When the whole operation is to end, on the monotonic clock; each command's limit is cut to what is left of it. */
+  readonly deadline?: number | undefined;
 }
 
 export const checkpointRef = (sessionId: string, sequence: number, namespace = CHECKPOINT_NAMESPACE): string => `${namespace}/${sessionId}/${sequence}`;
+
+/**
+ * PD-GIT-007 clause 4: a session's start snapshot, beside its checkpoints and removed with them. No number, so neither the
+ * retention's trim nor REQ-GIT-046's numbering ever meets it.
+ */
+export const startSnapshotRef = (sessionId: string): string => `${CHECKPOINT_NAMESPACE}/${sessionId}/start`;
 
 /** REQ-GIT-036: the character set, non-empty, not starting `.`, not ending `.lock` — before any Git call; null when usable. */
 export function refCheck(sessionId: string): string | null {
@@ -156,11 +164,30 @@ export function parseDiffTree(text: string): PreviewEntry[] {
 const nulList = (text: string): string[] => text.split('\0').filter((p) => p !== '');
 const okText = (r: GitResult): string | null => (r.outcome === 'exited' && r.status === 0 ? r.stdout : null);
 
+/** `diff-index`/`diff-files`/`diff-tree --raw -z --no-renames`, split at its NULs: the entry's new side and its status. */
+export function rawEntries(items: readonly string[]): { readonly status: string; readonly oldMode: string; readonly mode: string; readonly sha: string; readonly path: string }[] {
+  const out: { status: string; oldMode: string; mode: string; sha: string; path: string }[] = [];
+  for (let i = 0; i + 1 < items.length; i += 2) {
+    const [oldMode = '', mode = '', , sha = '', status = ''] = items[i]!.split(' ');
+    out.push({ status: status.charAt(0), oldMode: oldMode.slice(1), mode, sha, path: items[i + 1]! });
+  }
+  return out;
+}
+
+/** A path as Git's bytes (one latin1 character each), as the file system takes it. */
+export const bytePath = (root: string, path: string): Buffer => Buffer.concat([Buffer.from(root, 'utf8'), Buffer.from('/'), Buffer.from(path, 'latin1')]);
+/** The entry itself and never what a link points at. */
+function existsAt(root: string, path: string): boolean {
+  try { lstatSync(bytePath(root, path)); return true; } catch { return false; }
+}
+
 /** One operation's Git session: a counter, the two limits, and the private index files it made, removed at the end. */
-class Session {
+export class GitSession {
   invocations = 0;
   private readonly made: string[] = [];
   private n = 0;
+  /** The all-zero object id, as long as this repository's ids are (SHA-1 or SHA-256); read off HEAD. */
+  private noObject = '0'.repeat(40);
   constructor(private readonly root: string, private readonly sessionId: string, private readonly deps: CheckpointDeps) {}
 
   /** ADR-0039 §1: under the product's directory, which REQ-GIT-003 excludes, so the index cannot capture itself. */
@@ -172,20 +199,20 @@ class Session {
     this.made.push(file);
     return file;
   }
-  async git(args: readonly string[], limit: 'ref' | 'tree', extra: { index?: string; stdin?: string; identity?: boolean; cwd?: string } = {}): Promise<{ result: GitResult; args: readonly string[]; limitMs: number }> {
+  async git(args: readonly string[], limit: 'ref' | 'tree', extra: { index?: string; stdin?: string | Buffer; identity?: boolean; cwd?: string; bytes?: boolean } = {}): Promise<{ result: GitResult; args: readonly string[]; limitMs: number }> {
     this.invocations += 1;
-    const limitMs = Number(limit === 'ref' ? this.deps.refTimeoutMs ?? CHECKPOINT_REF_TIMEOUT : this.deps.treeTimeoutMs ?? CHECKPOINT_TREE_TIMEOUT);
+    const limitMs = limitWithin(limit === 'ref' ? this.deps.refTimeoutMs ?? CHECKPOINT_REF_TIMEOUT : this.deps.treeTimeoutMs ?? CHECKPOINT_TREE_TIMEOUT, this.deps.clocks.monotonic, this.deps.deadline);
     const setEnv: Record<string, string> = { ...(extra.index ? { GIT_INDEX_FILE: extra.index } : {}), ...(extra.identity ? CHECKPOINT_IDENTITY : {}) };
     const full = [...GC_OFF, ...args];
     const result = await invokeGit({
-      args: full, workspaceRoot: extra.cwd ?? this.root, timeoutMs: millis(limitMs), timers: this.deps.clocks.timers, clock: this.deps.clocks.monotonic,
+      args: full, workspaceRoot: extra.cwd ?? this.root, timeoutMs: limitMs, timers: this.deps.clocks.timers, clock: this.deps.clocks.monotonic,
       ...(this.deps.env ? { env: this.deps.env } : {}), ...(this.deps.executable ? { executable: this.deps.executable } : {}),
-      ...(Object.keys(setEnv).length > 0 ? { setEnv } : {}), ...(extra.stdin === undefined ? {} : { stdin: extra.stdin }),
+      ...(Object.keys(setEnv).length > 0 ? { setEnv } : {}), ...(extra.stdin === undefined ? {} : { stdin: extra.stdin }), ...(extra.bytes === true ? { byteOutput: true } : {}),
     });
     return { result, args: full, limitMs };
   }
   /** A successful text, or the failure text of REQ-GIT-033. */
-  async text(args: readonly string[], limit: 'ref' | 'tree', extra: Parameters<Session['git']>[2] = {}): Promise<{ ok: true; text: string } | { ok: false; detail: string }> {
+  async text(args: readonly string[], limit: 'ref' | 'tree', extra: Parameters<GitSession['git']>[2] = {}): Promise<{ ok: true; text: string } | { ok: false; detail: string }> {
     const r = await this.git(args, limit, extra);
     const text = okText(r.result);
     return text === null ? { ok: false, detail: checkpointFailureText(r.result, r.args, r.limitMs) } : { ok: true, text };
@@ -198,55 +225,142 @@ class Session {
   /** HEAD's commit, or null when unborn; a Git failure is `false`. */
   async head(): Promise<string | null | false> {
     const r = await this.git(['rev-parse', '--verify', '--quiet', 'HEAD'], 'ref');
-    if (r.result.outcome === 'exited' && r.result.status === 0) return r.result.stdout.trim();
+    if (r.result.outcome === 'exited' && r.result.status === 0) {
+      const head = r.result.stdout.trim();
+      this.noObject = '0'.repeat(head.length);
+      return head;
+    }
     if (r.result.outcome === 'exited' && r.result.stdout.trim() === '' && r.result.stderr.trim() === '') return null;
     return false;
   }
+  /** A path listing as bytes: one latin1 character per byte, so a name that is not UTF-8 goes back to Git unchanged. */
+  private async list(args: readonly string[], extra: Parameters<GitSession['git']>[2] = {}): Promise<{ ok: true; items: string[] } | { ok: false; detail: string }> {
+    const r = await this.text(args, 'tree', { ...extra, bytes: true });
+    return r.ok ? { ok: true, items: nulList(r.text) } : r;
+  }
   /**
-   * REQ-GIT-034 / ADR-0039 §2: the working tree's capture set — tracked paths (ignored-but-tracked included) minus the
-   * ones deleted in the tree, plus the untracked-not-ignored ones when asked — filtered by OUR predicate, staged into a
-   * fresh private index, written as a tree. Git records the mode, a symlink's target and a submodule's commit itself.
+   * A private index holding `head`'s tree without every excluded path (ADR-0039 §4). A workspace that is a SUBFOLDER of
+   * its repository (`prefix`) is seeded with that folder alone, so a capture there holds the folder and nothing beside it.
    */
-  async stageWorkingTree(includeUntracked: boolean): Promise<{ ok: true; tree: string; paths: string[]; index: string } | { ok: false; detail: string }> {
-    const tracked = await this.text(['ls-files', '-z'], 'tree');
-    if (!tracked.ok) return tracked;
-    const deleted = await this.text(['ls-files', '-z', '--deleted'], 'tree');
-    if (!deleted.ok) return deleted;
-    const gone = new Set(nulList(deleted.text));
-    const set = new Set(nulList(tracked.text).filter((p) => !gone.has(p)));
-    if (includeUntracked) {
-      const others = await this.text(['ls-files', '-z', '--others', '--exclude-standard'], 'tree');
-      if (!others.ok) return others;
-      for (const p of nulList(others.text)) set.add(p);
-    }
-    const paths = sortPaths([...set].filter((p) => !excludedPath(p)));
+  private async seedIndex(head: string, prefix: string): Promise<{ ok: true; index: string; stripped: boolean } | { ok: false; detail: string }> {
     const index = this.privateIndex();
-    if (paths.length > 0) {
-      const staged = await this.text(['update-index', '--add', '--remove', '-z', '--stdin'], 'tree', { index, stdin: `${paths.join('\0')}\0` });
+    const treeish = prefix === '' ? head : `${head}:${prefix.replace(/\/$/, '')}`;
+    const top = await this.git(['ls-tree', '--full-tree', '--name-only', '-z', treeish], 'tree');
+    const names = okText(top.result);
+    if (names === null) {
+      // The folder is in no commit yet: there is nothing to seed. At the root it is a failure like any other.
+      return prefix !== '' && top.result.outcome === 'exited' ? { ok: true, index, stripped: false } : { ok: false, detail: checkpointFailureText(top.result, top.args, top.limitMs) };
+    }
+    const read = await this.text(['read-tree', ...(prefix === '' ? [] : [`--prefix=${prefix}`]), treeish], 'tree', { index });
+    if (!read.ok) return read;
+    if (!nulList(names).some(excludedPath)) return { ok: true, index, stripped: false };
+    const listed = await this.list(['ls-files', '-z'], { index });
+    if (!listed.ok) return listed;
+    const removed = await this.indexInfo(index, prefix, listed.items.filter(excludedPath).map((path) => ({ path, entry: null })));
+    return removed.ok ? { ok: true, index, stripped: true } : removed;
+  }
+  /** Entries set (`mode sha`) or removed (null) in `index` without reading a file; the paths are the tree root's, so `prefix` leads. */
+  async indexInfo(index: string | undefined, prefix: string, entries: readonly { readonly path: string; readonly entry: string | null }[]): Promise<{ ok: true } | { ok: false; detail: string }> {
+    if (entries.length === 0) return { ok: true };
+    const stdin = Buffer.from(entries.map((e) => `${e.entry ?? `0 ${this.noObject}`}\t${prefix}${e.path}\0`).join(''), 'latin1');
+    const r = await this.text(['update-index', '-z', '--index-info'], 'tree', { ...(index === undefined ? {} : { index }), stdin });
+    return r.ok ? { ok: true } : r;
+  }
+  /**
+   * REQ-GIT-034 / ADR-0039 §2: the working tree as a Git tree — HEAD's content with every path that differs taken from
+   * the working tree: the tracked ones (ignored-but-tracked included), the deleted ones left out, the untracked-not-ignored
+   * ones when asked — filtered by OUR predicate, in a private index. Git records the mode and a symlink's target itself.
+   *
+   * WHAT differs is asked of the repository's own index, read only: an entry Git calls unchanged is taken as the index
+   * has it and never read again, so the cost follows the edits and not the size of the repository. Until 2026-12-22 every
+   * tracked file was hashed into an EMPTY private index, which PD-GIT-007 cannot live with, for it also got three things
+   * wrong that every session's own worktree meets: a submodule not checked out (its folder is empty in a new worktree)
+   * failed the whole capture ("is a directory - add files inside instead"); a file committed with CRLF under `text=auto`
+   * was recorded as changed though nobody touched it; and an executable bit was lost where the file system has none.
+   *
+   * `repositories` names what no tree of this one can hold: the repositories of their own inside the folder.
+   */
+  async stageWorkingTree(includeUntracked: boolean, head: string | null): Promise<{ ok: true; tree: string; empty: boolean; repositories: readonly string[] } | { ok: false; detail: string }> {
+    const tagged = await this.list(['ls-files', '-v', '-z']);
+    if (!tagged.ok) return tagged;
+    const shown = await this.text(['rev-parse', '--show-prefix'], 'ref', { bytes: true });
+    if (!shown.ok) return shown;
+    const prefix = shown.text.replace(/\n$/, '');
+    /**
+     * Read from the working tree; left out; set as the repository's index has them. A path that is staged AND edited since is
+     * in the first and the last: its entry is set before its file is read, for where Git does not trust the file system with
+     * the executable bit or a link (`core.fileMode`, `core.symlinks`), that entry is the only place the mode stands.
+     */
+    const fromTree = new Set<string>();
+    const gone = new Set<string>();
+    const fromIndex = new Map<string, string>();
+    let index: string;
+    if (head === null) {
+      index = this.privateIndex();
+      const entries = await this.list(['ls-files', '-s', '-z']);
+      if (!entries.ok) return entries;
+      for (const line of entries.items) {
+        const [, mode, sha, stage, path] = /^(\d+) ([0-9a-f]+) (\d)\t([\s\S]*)$/.exec(line) ?? [];
+        if (mode === undefined || sha === undefined || path === undefined) continue;
+        if (stage === '0') fromIndex.set(path, `${mode} ${sha}`); else fromTree.add(path);
+      }
+    } else {
+      const seeded = await this.seedIndex(head, prefix);
+      if (!seeded.ok) return seeded;
+      index = seeded.index;
+      const staged = await this.list(['diff-index', '--cached', '--raw', '-z', '--no-renames', '--relative', '--ignore-submodules=dirty', head]);
+      if (!staged.ok) return staged;
+      for (const e of rawEntries(staged.items)) {
+        if (e.status === 'D') gone.add(e.path);
+        else if (e.status === 'U') fromTree.add(e.path);
+        else fromIndex.set(e.path, `${e.mode} ${e.sha}`);
+      }
+    }
+    const unstaged = await this.list(['diff-files', '--raw', '-z', '--no-renames', '--relative', '--ignore-submodules=dirty']);
+    if (!unstaged.ok) return unstaged;
+    for (const e of rawEntries(unstaged.items)) {
+      // An unmerged path is reported twice, once as unmerged; its file, when there is one, is what the tree holds.
+      if (e.status === 'D') { gone.add(e.path); fromTree.delete(e.path); fromIndex.delete(e.path); } else if (!gone.has(e.path)) fromTree.add(e.path);
+    }
+    // A path the user told Git to assume unchanged (a lower-case tag) or to skip (S) is compared by nobody, so its file is
+    // read. A skipped path WITHOUT a file is left out of the checkout, by a sparse checkout or by the user's own flag, and
+    // Git calls it unchanged: it stays as the index has it. It was recorded as deleted until 2026-12-22 (PD-GIT-007).
+    for (const line of tagged.items) {
+      const tag = line.charAt(0);
+      const skipped = tag.toUpperCase() === 'S';
+      if (!skipped && tag === tag.toUpperCase()) continue;
+      const path = line.slice(2);
+      if (existsAt(this.root, path)) { fromTree.add(path); gone.delete(path); } else if (!skipped) { gone.add(path); fromTree.delete(path); fromIndex.delete(path); }
+    }
+    const repositories: string[] = [];
+    if (includeUntracked) {
+      const others = await this.list(['ls-files', '-z', '--others', '--exclude-standard']);
+      if (!others.ok) return others;
+      // A trailing slash is a repository of its own inside the tree, which no tree of this one can hold.
+      for (const p of others.items) {
+        if (!p.endsWith('/')) { fromTree.add(p); gone.delete(p); } else if (!excludedPath(p)) repositories.push(p);
+      }
+    }
+    const kept = (paths: Iterable<string>) => [...paths].filter((p) => !excludedPath(p)).sort();
+    const set = await this.indexInfo(index, prefix, [
+      ...kept(gone).map((path) => ({ path, entry: null })),
+      ...kept(fromIndex.keys()).map((path) => ({ path, entry: fromIndex.get(path)! })),
+    ]);
+    if (!set.ok) return set;
+    const read = kept(fromTree);
+    if (read.length > 0) {
+      const staged = await this.text(['-c', 'core.safecrlf=false', 'update-index', '--add', '--remove', '--replace', '-z', '--stdin'], 'tree', { index, stdin: Buffer.from(`${read.join('\0')}\0`, 'latin1') });
       if (!staged.ok) return staged;
     }
     const tree = await this.text(['write-tree'], 'tree', { index });
     if (!tree.ok) return tree;
-    return { ok: true, tree: tree.text.trim(), paths, index };
+    return { ok: true, tree: tree.text.trim(), empty: head === null && read.length === 0 && kept(fromIndex.keys()).length === 0, repositories };
   }
-  /** ADR-0039 §4: HEAD's tree with every excluded path removed — built only when HEAD's top level has one. */
+  /** ADR-0039 §4: HEAD's tree with every excluded path removed — written anew only when HEAD's top level has one. */
   async filteredHeadTree(head: string): Promise<{ ok: true; tree: string } | { ok: false; detail: string }> {
-    const headTree = await this.text(['rev-parse', `${head}^{tree}`], 'ref');
-    if (!headTree.ok) return headTree;
-    const top = await this.text(['ls-tree', '--name-only', '-z', head], 'tree');
-    if (!top.ok) return top;
-    if (!nulList(top.text).some(excludedPath)) return { ok: true, tree: headTree.text.trim() };
-    const index = this.privateIndex();
-    const read = await this.text(['read-tree', head], 'tree', { index });
-    if (!read.ok) return read;
-    const listed = await this.text(['ls-files', '-z'], 'tree', { index });
-    if (!listed.ok) return listed;
-    const excluded = nulList(listed.text).filter(excludedPath);
-    if (excluded.length > 0) {
-      const removed = await this.text(['update-index', '--force-remove', '-z', '--stdin'], 'tree', { index, stdin: `${excluded.join('\0')}\0` });
-      if (!removed.ok) return removed;
-    }
-    const tree = await this.text(['write-tree'], 'tree', { index });
+    const seeded = await this.seedIndex(head, '');
+    if (!seeded.ok) return seeded;
+    const tree = seeded.stripped ? await this.text(['write-tree'], 'tree', { index: seeded.index }) : await this.text(['rev-parse', `${head}^{tree}`], 'ref');
     return tree.ok ? { ok: true, tree: tree.text.trim() } : tree;
   }
   dispose(): void {
@@ -256,7 +370,7 @@ class Session {
 
 /** REQ-GIT-042: true exactly when Git runs and the root is inside a working tree; false without raising. */
 export async function available(treeRoot: string, deps: CheckpointDeps): Promise<boolean> {
-  const s = new Session(treeRoot, 'probe', deps);
+  const s = new GitSession(treeRoot, 'probe', deps);
   const version = await s.text(['--version'], 'ref');
   if (!version.ok) return false;
   return s.inside();
@@ -268,7 +382,7 @@ export type RefListing = { readonly ok: true; readonly entries: readonly { seque
 export async function listRefs(treeRoot: string, sessionId: string, deps: CheckpointDeps, namespace = CHECKPOINT_NAMESPACE): Promise<RefListing> {
   const bad = refCheck(sessionId);
   if (bad) return { ok: false, detail: bad, invocations: 0 };
-  const s = new Session(treeRoot, sessionId, deps);
+  const s = new GitSession(treeRoot, sessionId, deps);
   const r = await s.text(['for-each-ref', '--format=%(refname)%00%(objectname)', `${namespace}/${sessionId}/`], 'ref');
   if (!r.ok) return { ok: false, detail: r.detail, invocations: s.invocations };
   return { ok: true, entries: parseRefListing(r.text, sessionId, namespace), invocations: s.invocations };
@@ -277,7 +391,7 @@ export async function listRefs(treeRoot: string, sessionId: string, deps: Checkp
 /** REQ-GIT-038: the ref's commit, or null when the ref is gone (never an error for that). */
 export async function resolveRef(treeRoot: string, sessionId: string, sequence: number, deps: CheckpointDeps, namespace = CHECKPOINT_NAMESPACE): Promise<string | null> {
   if (refCheck(sessionId) || sequenceCheck(sequence)) return null;
-  const s = new Session(treeRoot, sessionId, deps);
+  const s = new GitSession(treeRoot, sessionId, deps);
   const r = await s.git(['rev-parse', '--verify', '--quiet', `${checkpointRef(sessionId, sequence, namespace)}^{commit}`], 'ref');
   return r.result.outcome === 'exited' && r.result.status === 0 ? r.result.stdout.trim() : null;
 }
@@ -305,7 +419,7 @@ export type CaptureOutcome =
  */
 export async function capture(treeRoot: string, input: CaptureInput, deps: CheckpointDeps): Promise<CaptureOutcome> {
   const started = Number(deps.clocks.monotonic.now());
-  const s = new Session(treeRoot, input.sessionId, deps);
+  const s = new GitSession(treeRoot, input.sessionId, deps);
   const done = <T extends Omit<CaptureOutcome, 'invocations' | 'elapsedMs'>>(o: T): T & { invocations: number; elapsedMs: number } => { s.dispose(); return { ...o, invocations: s.invocations, elapsedMs: Math.round(Number(deps.clocks.monotonic.now()) - started) }; };
   const bad = refCheck(input.sessionId) ?? sequenceCheck(input.sequence);
   if (bad) return done({ outcome: 'failed', detail: bad });
@@ -313,11 +427,11 @@ export async function capture(treeRoot: string, input: CaptureInput, deps: Check
     if (!(await s.inside())) return done({ outcome: 'unavailable', detail: notUsableTree(treeRoot) });
     const head = await s.head();
     if (head === false) return done({ outcome: 'failed', detail: 'HEAD could not be read' });
-    const staged = await s.stageWorkingTree(input.includeUntracked);
+    const staged = await s.stageWorkingTree(input.includeUntracked, head);
     if (!staged.ok) return done({ outcome: 'failed', detail: staged.detail });
     if (head === null) {
       // REQ-GIT-034: no commits and an empty recorded tree is "nothing to record".
-      if (staged.paths.length === 0) return done({ outcome: 'nothing-to-record' });
+      if (staged.empty) return done({ outcome: 'nothing-to-record' });
     } else {
       const filtered = await s.filteredHeadTree(head);
       if (!filtered.ok) return done({ outcome: 'failed', detail: filtered.detail });
@@ -364,7 +478,7 @@ export interface PreviewOutcome {
 /** REQ-GIT-039/055/056/057: the checkpoint's tree against the working tree as a capture would stage it, and the drift check. */
 export async function preview(treeRoot: string, input: PreviewInput, deps: CheckpointDeps): Promise<PreviewOutcome> {
   const started = Number(deps.clocks.monotonic.now());
-  const s = new Session(treeRoot, input.sessionId, deps);
+  const s = new GitSession(treeRoot, input.sessionId, deps);
   const done = (o: Omit<PreviewOutcome, 'text' | 'invocations' | 'elapsedMs'>): PreviewOutcome => {
     s.dispose();
     return { ...o, text: previewText(input.sequence, o.entries, o.dirty, o.blockedReason), invocations: s.invocations, elapsedMs: Math.round(Number(deps.clocks.monotonic.now()) - started) };
@@ -378,7 +492,9 @@ export async function preview(treeRoot: string, input: PreviewInput, deps: Check
     if (!(live.result.outcome === 'exited' && live.result.status === 0)) return refuse('ref-gone', `Checkpoint ${input.sequence} is recorded for session ${input.sessionId} but its Git snapshot is gone, so it can no longer be restored.`);
     const target = await s.text(['rev-parse', `${input.commit}^{tree}`], 'ref');
     if (!target.ok) return refuse('inspect-failed', `Git could not inspect checkpoint ${input.sequence}: ${target.detail}`);
-    const staged = await s.stageWorkingTree(input.includeUntracked);
+    const head = await s.head();
+    if (head === false) return refuse('inspect-failed', `Git could not inspect checkpoint ${input.sequence}: HEAD could not be read`);
+    const staged = await s.stageWorkingTree(input.includeUntracked, head);
     if (!staged.ok) return refuse('inspect-failed', `Git could not inspect checkpoint ${input.sequence}: ${staged.detail}`);
     // REQ-GIT-039: checkpoint → working tree at 50 % rename similarity, copies off; the letter states what the restore does.
     const diff = await s.text(['diff-tree', '-r', '-z', '-M50%', target.text.trim(), staged.tree], 'tree');
@@ -433,7 +549,7 @@ export type RestoreOutcome =
  */
 export async function restore(treeRoot: string, input: RestoreInput, deps: CheckpointDeps): Promise<RestoreOutcome> {
   const started = Number(deps.clocks.monotonic.now());
-  const s = new Session(treeRoot, input.sessionId, deps);
+  const s = new GitSession(treeRoot, input.sessionId, deps);
   const done = <T extends Omit<RestoreOutcome, 'invocations' | 'elapsedMs'>>(o: T): T & { invocations: number; elapsedMs: number } => { s.dispose(); return { ...o, invocations: s.invocations, elapsedMs: Math.round(Number(deps.clocks.monotonic.now()) - started) }; };
   try {
     const index = s.privateIndex();
@@ -465,7 +581,7 @@ export async function restore(treeRoot: string, input: RestoreInput, deps: Check
 
 /** REQ-GIT-041: delete the named refs with the compare-and-swap on the recorded commit; a moved ref is left alone. */
 export async function deleteRefs(treeRoot: string, sessionId: string, refs: readonly { readonly ref: string; readonly commit: string }[], deps: CheckpointDeps): Promise<{ deleted: number; failed: { ref: string; detail: string }[] }> {
-  const s = new Session(treeRoot, sessionId, deps);
+  const s = new GitSession(treeRoot, sessionId, deps);
   let deleted = 0;
   const failed: { ref: string; detail: string }[] = [];
   for (const r of refs) {
@@ -484,7 +600,23 @@ export async function prune(treeRoot: string, sessionId: string, keep: number, d
   const r = await deleteRefs(treeRoot, sessionId, victims, deps);
   return r.failed.length > 0 ? { deleted: r.deleted, detail: r.failed.map((f) => `${f.ref}: ${f.detail}`).join('; ') } : { deleted: r.deleted };
 }
-export const deleteNamespace = (treeRoot: string, sessionId: string, deps: CheckpointDeps, namespace = CHECKPOINT_NAMESPACE): Promise<{ deleted: number; detail?: string }> => prune(treeRoot, sessionId, 0, deps, namespace);
+/** Every ref of the session, its start snapshot among them (PD-GIT-007 clause 4: "removed with the session"). */
+export async function deleteNamespace(treeRoot: string, sessionId: string, deps: CheckpointDeps, namespace = CHECKPOINT_NAMESPACE): Promise<{ deleted: number; detail?: string }> {
+  const pruned = await prune(treeRoot, sessionId, 0, deps, namespace);
+  if (namespace !== CHECKPOINT_NAMESPACE) return pruned;
+  const commit = await startSnapshotOf(treeRoot, sessionId, deps);
+  if (commit === null) return pruned;
+  const r = await deleteRefs(treeRoot, sessionId, [{ ref: startSnapshotRef(sessionId), commit }], deps);
+  const detail = [pruned.detail, ...r.failed.map((f) => `${f.ref}: ${f.detail}`)].filter((d) => d !== undefined).join('; ');
+  return { deleted: pruned.deleted + r.deleted, ...(detail === '' ? {} : { detail }) };
+}
+
+/** PD-GIT-007 clause 4: the commit a session started from, or null when none is on record; any tree of the repository answers. */
+export async function startSnapshotOf(treeRoot: string, sessionId: string, deps: CheckpointDeps): Promise<string | null> {
+  if (refCheck(sessionId)) return null;
+  const r = await new GitSession(treeRoot, sessionId, deps).git(['rev-parse', '--verify', '--quiet', `${startSnapshotRef(sessionId)}^{commit}`], 'ref');
+  return r.result.outcome === 'exited' && r.result.status === 0 ? r.result.stdout.trim() : null;
+}
 
 /** A tree root that exists on disk; the Git question (REQ-GIT-042) is asked separately. */
 export const treeRootExists = (path: string): boolean => existsSync(path);

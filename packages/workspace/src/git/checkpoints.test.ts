@@ -354,6 +354,6 @@ describe.skipIf(!gitPresent)('ADR-0039 against scratch repositories', () => {
     // `Math.ceil(0 / 1000)` is the applicable limit, rendered as the sentence requires.
     const r = await capture(ws, { sessionId: SID, sequence: 1, includeUntracked: true, message: 'm' }, { clocks: firesZeroAtOnce(clocks), treeTimeoutMs: millis(0) });
     expect(r.outcome).toBe('failed');
-    if (r.outcome === 'failed') expect(r.detail).toMatch(/^Git timed out after 0s: ls-files -z$/);
+    if (r.outcome === 'failed') expect(r.detail).toMatch(/^Git timed out after 0s: ls-files -v -z$/);
   });
 });

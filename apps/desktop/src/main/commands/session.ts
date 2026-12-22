@@ -22,9 +22,9 @@ export function confinementRefusalNotice(r: { readonly headline: string; readonl
  * a refusal into a notice where the surface has nowhere to show one.
  */
 export function sessionCommands(
-  ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'configFatal' | 'dialogs' | 'log' | 'mainWindows' | 'notices' | 'openWorkspaceRead' | 'pauseWindows' | 'quitting' | 'raiseNotice' | 'recoveryFor' | 'relay' | 'runFailures' | 'runHost' | 'services' | 'storeRefusal' | 'withdrawnByClose'>,
+  ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'configFatal' | 'dialogs' | 'log' | 'mainWindows' | 'notices' | 'openWorkspaceRead' | 'pauseWindows' | 'quitting' | 'raiseNotice' | 'raiseTransient' | 'recoveryFor' | 'relay' | 'runFailures' | 'runHost' | 'services' | 'storeRefusal' | 'withdrawnByClose'>,
 ): Pick<CommandHandlers, 'session.continue' | 'session.planEdit' | 'session.planDecision' | 'session.planRearm' | 'session.chooseNextModel' | 'session.start' | 'session.newId' | 'session.resume' | 'session.focusFromNotice' | 'session.focusReady' | 'session.control' | 'session.prompt' | 'session.retry' | 'session.readAttachment' | 'session.subscribe' | 'session.unsubscribe' | 'session.release' | 'session.reconcile' | 'session.pageOlder'> {
-  const { capturing, clocks, dialogs, log, mainWindows, notices, openWorkspaceRead, pauseWindows, quitting, raiseNotice, relay, runFailures, runHost, withdrawnByClose } = ctx;
+  const { capturing, clocks, dialogs, log, mainWindows, notices, openWorkspaceRead, pauseWindows, quitting, raiseNotice, raiseTransient, relay, runFailures, runHost, withdrawnByClose } = ctx;
   /** PD-GIT-001: the runs a launch in the workspace would share a tree with, or null when the run host's count cannot be read. */
   const sharingRunCount = async (workspaceId: string): Promise<number | null> => {
     const active = await runHost.request({ kind: 'runs.active', workspaceId, scope: 'sharing' }, millis(5_000)).catch(() => null);
@@ -132,7 +132,7 @@ export function sessionCommands(
         if (r.kind === 'refused' && r.code !== 'session.run-active') raiseNotice('error', r.headline, r.detail);
         return refusal(r, 'The session could not be loaded');
       }
-      raiseNotice('info', `Loaded session ${r.sessionId}.`);
+      raiseTransient(w, 'ok', `Loaded session ${r.sessionId}.`);
       // REQ-SHELL-078 read for a loaded session too: the windows were opened onto the previous session's agents and would otherwise show them (Part R's reading, ADR-0048 note).
       if (w.followedSessionId !== null && w.followedSessionId !== r.sessionId) w.personaWindows.destroyAll('a different session was loaded');
       return { ok: true, value: { sessionId: r.sessionId } };

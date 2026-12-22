@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GitViewState, WorkspaceServiceRequest } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
 import { gitCommands } from './git.js';
+import { newestOf, quietNoticeStore } from '../notices.test-support.js';
 import type { CommandAt, CommandContext, MainWindowState } from './context.js';
 
 /**
@@ -16,14 +17,16 @@ const view: GitViewState = {
   failed: [], reads: 9, readMs: 73,
 };
 
-function harness(state: GitViewState) {
+function harness(initial: GitViewState) {
+  let state = initial;
+  const notices = quietNoticeStore();
   const lines: string[] = [];
   const asked: WorkspaceServiceRequest[] = [];
   const link = { request: async (req: WorkspaceServiceRequest) => { asked.push(req); return { kind: 'git.state', state }; } };
   const services = new Map([[canonicalPath(ROOT), { link }]]) as unknown as CommandContext['services'];
-  const facet = gitCommands({ log: (m) => { lines.push(m); }, raiseNoticeKeyed: () => true, services });
+  const facet = gitCommands({ log: (m) => { lines.push(m); }, notices, services });
   const at: CommandAt = { w: { workspaceId: 'ws-1', workspace: ROOT, followedSessionId: null } as MainWindowState, senderId: 1, awaitWorkspace: async () => undefined };
-  return { facet, at, lines, asked };
+  return { facet, at, lines, asked, notices, now: (next: GitViewState) => { state = next; } };
 }
 
 describe('git.read — the Git view, relayed from the workspace service', () => {
@@ -38,6 +41,20 @@ describe('git.read — the Git view, relayed from the workspace service', () => 
   it('still says the notice it raises when Git is missing — that line is main\'s own fact', async () => {
     const h = harness({ ...view, gitAvailable: false, isRepository: false, branch: null, baseBranch: null });
     await h.facet['git.read']({ kind: 'git.read' }, h.at);
+    await h.facet['git.read']({ kind: 'git.read' }, h.at);
+    await h.notices.settled();
     expect(h.lines).toEqual(['notice: Working without Git']);
+    expect(h.notices.entries()).toHaveLength(1);
+    expect(newestOf(h.notices)).toMatchObject({ project: null, condition: true, open: true, count: 1 });
+  });
+
+  it('marks that notice Resolved at the first read that finds Git (PD-NOTIFY-002 clause 7)', async () => {
+    const h = harness({ ...view, gitAvailable: false, isRepository: false, branch: null, baseBranch: null });
+    await h.facet['git.read']({ kind: 'git.read' }, h.at);
+    h.now(view);
+    await h.facet['git.read']({ kind: 'git.read' }, h.at);
+    await h.notices.settled();
+    expect(newestOf(h.notices)).toMatchObject({ open: false, read: true });
+    expect(newestOf(h.notices)?.resolvedAt).not.toBeNull();
   });
 });

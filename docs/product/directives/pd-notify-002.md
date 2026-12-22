@@ -44,7 +44,7 @@
     REQ-NOTIFY-012's margins; the newest is on top and earlier ones move down.
 13. **What is a notice.** A routine success that carries no action and reports what the user just did in the window they
     did it in is an acknowledgement alone, as REQ-NOTIFY-003 allows. A failure, a refusal and an outcome with an action
-    stay notices.
+    stay notices, and so do the two restores that name the checkpoint which undoes them (REQ-GIT-100, REQ-LIBRARY-171).
 
 A rule that withholds a notice while another is current holds nothing back any more
 ([`PD-PROVIDER-003`](pd-provider-003.md#pd-provider-003) clause 3).
@@ -62,7 +62,8 @@ The corner moved because an error that stays covered the composer's Send at 1000
 ([brief](../../design/briefs/notification-bell.md) §10).
 A project's failure is announced elsewhere only while no window holds that project, since the owner chose a list per project.
 
-**Recorded, not built.**
+**Built, 2026-12-22.** The list is `main/notices.ts`, which window shows what `main/notice-windows.ts`, the bell and its panel
+`packages/ui/src/NotificationBell.tsx`.
 
 > **Supersedes:** REQ-NOTIFY-024, REQ-NOTIFY-026, REQ-NOTIFY-034, REQ-NOTIFY-040, REQ-NOTIFY-042, REQ-NOTIFY-259
 > **Narrows:** REQ-NOTIFY-003, REQ-NOTIFY-012, REQ-NOTIFY-016, REQ-NOTIFY-017, REQ-NOTIFY-020, REQ-NOTIFY-021, REQ-NOTIFY-029, REQ-NOTIFY-035, REQ-NOTIFY-041, REQ-NOTIFY-043, REQ-NOTIFY-058, REQ-SHELL-024, REQ-SHELL-114

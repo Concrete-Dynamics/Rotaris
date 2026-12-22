@@ -14,9 +14,9 @@ export const RETROSPECTIVE_PENDING_REASON = 'A retrospective is already queued o
  * decision be taken back before the artifact is closed.
  */
 export function improvementsCommands(
-  ctx: Pick<CommandContext, 'chooseExportPath' | 'clocks' | 'enqueueImprovement' | 'improvementActivity' | 'improvementRuns' | 'improvementUndo' | 'libraryRevision' | 'log' | 'notices' | 'raiseNotice' | 'retrospectivePending' | 'runHost' | 'services'>,
+  ctx: Pick<CommandContext, 'chooseExportPath' | 'clocks' | 'enqueueImprovement' | 'improvementActivity' | 'improvementRuns' | 'improvementUndo' | 'libraryRevision' | 'log' | 'notices' | 'raiseNotice' | 'raiseTransient' | 'retrospectivePending' | 'runHost' | 'services'>,
 ): Pick<CommandHandlers, 'improvements.start' | 'improvements.retrospective' | 'improvements.activity' | 'improvements.rollbackPreview' | 'improvements.rollback' | 'improvements' | 'improvements.undoReview' | 'improvements.export'> {
-  const { chooseExportPath, clocks, enqueueImprovement, improvementActivity, improvementRuns, improvementUndo, libraryRevision, log, notices, raiseNotice, retrospectivePending, runHost, services } = ctx;
+  const { chooseExportPath, clocks, enqueueImprovement, improvementActivity, improvementRuns, improvementUndo, libraryRevision, log, notices, raiseNotice, raiseTransient, retrospectivePending, runHost, services } = ctx;
   /** PD-LIBRARY-002 revision 2 (e): the workspaces whose retrospective is being captured, before the FIFO holds it. */
   const capturing = new Set<string>();
   return {
@@ -118,7 +118,7 @@ export function improvementsCommands(
       }
       if (prepared.checkpoint === null && prepared.checkpoint_reason !== null) raiseNotice('warning', `Improvement ${req.artifactId} has no rollback point`, prepared.checkpoint_reason);
       if (prepared.plan.phases.length === 0) {
-        raiseNotice('success', `Applied approved gate proposals from ${req.artifactId}.`, 'The artifact contained no approved agent tasks.');
+        raiseTransient(w, 'ok', `Applied approved gate proposals from ${req.artifactId}.`, 'The artifact contained no approved agent tasks.');
         return { ok: true, value: { sessionId: null, gateOnly: true } };
       }
       // REQ-LIBRARY-060: the plan as the builder shaped it, each task under its proposal's id. Those ids are the request's,
@@ -197,8 +197,8 @@ export function improvementsCommands(
         const undoId = randomUUID();
         improvementUndo.set(undoId, { artifactId: command.request.artifact_id, proposalId: command.request.proposal_id, previous: result.previous, current: result.current, summary: proposal?.summary ?? command.request.proposal_id });
         raiseNotice('success', `Proposal marked ${result.current.replaceAll('_', ' ')}`, proposal?.summary, [{ label: 'Undo', action: { kind: 'revert-proposal-review', id: undoId } }]);
-      } else if (command.action === 'edit' && reply.changed === true) raiseNotice('success', 'Proposal updated.');
-      else if (command.action === 'delete' && reply.changed === true) raiseNotice('success', 'Proposal deleted.');
+      } else if (command.action === 'edit' && reply.changed === true) raiseTransient(w, 'ok', 'Proposal updated.');
+      else if (command.action === 'delete' && reply.changed === true) raiseTransient(w, 'ok', 'Proposal deleted.');
       return { ok: true, value: reply.value };
     },
     'improvements.undoReview': async (req, { w, awaitWorkspace }) => {
@@ -234,7 +234,7 @@ export function improvementsCommands(
         return { ok: false, code: 'improvements.undo-failed', headline: 'Could not update proposal' };
       }
       libraryRevision.bump('improvement-artifacts');
-      raiseNotice('success', `Proposal returned to ${undo.previous.replaceAll('_', ' ')}`, undo.summary);
+      raiseTransient(w, 'ok', `Proposal returned to ${undo.previous.replaceAll('_', ' ')}`, undo.summary);
       return { ok: true, value: restored.value };
     },
     'improvements.export': async (req, { w, awaitWorkspace }) => {
@@ -268,7 +268,7 @@ export function improvementsCommands(
         raiseNotice('error', 'The improvement artifacts could not be exported', written.reason);
         return { ok: false, code: 'improvements.export-write', headline: 'The improvement artifacts could not be exported', detail: written.reason };
       }
-      raiseNotice('success', `Exported ${records.length} improvement artifact${records.length === 1 ? '' : 's'}.`, destination);
+      raiseTransient(w, 'ok', `Exported ${records.length} improvement artifact${records.length === 1 ? '' : 's'}.`, destination);
       return { ok: true, value: { cancelled: false, destination, bytes: written.bytes } };
     },
   };

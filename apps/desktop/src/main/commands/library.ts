@@ -11,9 +11,9 @@ import { refusal, type CommandAt, type CommandContext, type CommandHandlers } fr
  * run host's; main chooses the destination file when one is written out.
  */
 export function libraryCommands(
-  ctx: Pick<CommandContext, 'announceRepairs' | 'chooseExportPath' | 'clocks' | 'libraryRevision' | 'log' | 'mainWindows' | 'raiseNotice' | 'runHost' | 'services' | 'storeRefusal'>,
+  ctx: Pick<CommandContext, 'announceRepairs' | 'chooseExportPath' | 'clocks' | 'libraryRevision' | 'log' | 'mainWindows' | 'raiseNotice' | 'raiseTransient' | 'runHost' | 'services' | 'storeRefusal'>,
 ): Pick<CommandHandlers, 'session.list' | 'artifacts.list' | 'artifacts.body' | 'artifacts.save' | 'session.repair' | 'session.delete' | 'session.export' | 'session.exportTrajectory' | 'session.openLog' | 'session.revealFiles' | 'prompts.read' | 'prompts.push' | 'prompts.take' | 'prompts.roots.read'> {
-  const { announceRepairs, chooseExportPath, clocks, libraryRevision, log, mainWindows, raiseNotice, runHost, services } = ctx;
+  const { announceRepairs, chooseExportPath, clocks, libraryRevision, log, mainWindows, raiseNotice, raiseTransient, runHost, services } = ctx;
   const onSessionExport = async (req: Extract<CommandRequest, { kind: 'session.export' | 'session.exportTrajectory' }>, { w, awaitWorkspace }: CommandAt): Promise<CommandOutcome> => {
     // REQ-SESSION-189/199: a file the user chooses; nothing is written until then; not a channel.
     await awaitWorkspace();
@@ -28,7 +28,9 @@ export function libraryCommands(
       ? { kind: 'session.export', workspaceId: w.workspaceId, sessionId: req.sessionId, destination }
       : { kind: 'session.exportTrajectory', workspaceId: w.workspaceId, sessionIds: [...req.sessionIds], destination }, millis(120_000));
     if (r.kind !== 'session.exported') { if (r.kind === 'refused') raiseNotice('error', 'The export could not be written', [r.headline, r.detail].filter(Boolean).join(': ')); return refusal(r, 'The export could not be written'); }
-    raiseNotice(r.warnings.length > 0 ? 'warning' : 'info', `Wrote ${r.documents} ${req.kind === 'session.export' ? 'records document' : `trajectory document${r.documents === 1 ? '' : 's'}`} to ${r.destination}.`, r.warnings.length > 0 ? r.warnings.join(' ') : undefined);
+    const wrote = `Wrote ${r.documents} ${req.kind === 'session.export' ? 'records document' : `trajectory document${r.documents === 1 ? '' : 's'}`} to ${r.destination}.`;
+    if (r.warnings.length > 0) raiseNotice('warning', wrote, r.warnings.join(' '));
+    else raiseTransient(w, 'ok', wrote);
     return { ok: true, value: { destination: r.destination, bytes: r.bytes, documents: r.documents, warnings: r.warnings, elapsedMs: r.elapsedMs } };
   };
   const onSessionOpenLog = async (req: Extract<CommandRequest, { kind: 'session.openLog' | 'session.revealFiles' }>, { w, awaitWorkspace }: CommandAt): Promise<CommandOutcome> => {
@@ -128,7 +130,10 @@ export function libraryCommands(
       if (r.kind !== 'session.deleted') { if (r.kind === 'refused') raiseNotice('error', 'The session was not deleted', r.headline); return refusal(r, 'The session was not deleted'); }
       if (r.refsLeft !== null) log(`session ${req.sessionId}: checkpoint refs remain under ${r.refsLeft} (REQ-GIT-069, best-effort)`);
       if (w.followedSessionId === req.sessionId) { mainWindows.clearFollowedSession(w.wcId, req.sessionId); w.personaWindows.destroyAll('the followed session was deleted'); }
-      if (r.existed) raiseNotice('info', `Deleted session ${req.sessionId}.`, `${r.refsDeleted} checkpoint ref${r.refsDeleted === 1 ? '' : 's'} removed${r.refsLeft === null ? '' : `; some refs remain under ${r.refsLeft}`}.`);
+      const deleted = `Deleted session ${req.sessionId}.`;
+      const refs = `${r.refsDeleted} checkpoint ref${r.refsDeleted === 1 ? '' : 's'} removed`;
+      if (r.existed && r.refsLeft === null) raiseTransient(w, 'ok', deleted, `${refs}.`);
+      else if (r.existed) raiseNotice('info', deleted, `${refs}; some refs remain under ${r.refsLeft}.`);
       return { ok: true, value: { sessionId: r.sessionId, existed: r.existed, refsDeleted: r.refsDeleted, refsLeft: r.refsLeft, filesRemoved: r.filesRemoved, unreadable: r.unreadable, elapsedMs: r.elapsedMs } };
     },
     'session.export': onSessionExport,

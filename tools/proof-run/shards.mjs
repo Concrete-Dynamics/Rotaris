@@ -1,14 +1,16 @@
 // @ts-check
-// Approximate Linux seconds from Actions run 50674220757. Only scheduling uses
-// these estimates. New suites get a weight and run even without a measurement.
+// Approximate Linux seconds, the slowest reading of Actions runs 50674220757, 50879462158, 50898305813 and 50924686052.
+// `mission` is an estimate from two local readings. Only scheduling uses these figures. New suites get a weight and run
+// even without a measurement.
 const seconds = new Map(Object.entries({
-  approvals: 79, artifacts: 164, attachments: 10, 'chat-controls': 96, checkpoint: 216,
-  'code-intel': 856, composer: 96, compression: 70, continuation: 85, delegation: 41,
-  dictation: 11, directive: 2, driver: 13, edits: 9, fetch: 61, git: 78, injection: 173,
-  layout: 12, mcp: 168, 'mode-reset': 65, palette: 100, 'part-h': 219, 'part-j': 207,
-  'persona-chip': 184, 'plan-gate': 72, questions: 287, resilience: 434, 'restore-kill': 4,
-  rows: 15, sandbox: 54, sessions: 97, skills: 78, slash: 31, 'store-resolution': 14,
-  'terminal-stream': 10, theme: 295, todo: 5, 'tool-shapes': 28, transcript: 346, 'update-depth': 36,
+  acp: 24, approvals: 79, artifacts: 164, attachments: 10, 'chat-controls': 96, checkpoint: 216,
+  'code-intel': 863, composer: 96, compression: 71, config: 34, continuation: 85, delegation: 41, dictation: 11,
+  directive: 2, driver: 13, edits: 9, 'exit-trace': 114, fetch: 62, git: 78, init: 171, injection: 173,
+  layout: 13, mcp: 170, mission: 300, 'mode-reset': 65, onboarding: 43, palette: 100, 'part-h': 219, 'part-j': 207,
+  'persona-chip': 184, 'plan-gate': 231, portable: 31, questions: 290, resilience: 434, 'restore-kill': 4,
+  retrospective: 190, rows: 15, sandbox: 54, sessions: 97, settings: 158, skills: 78, slash: 72,
+  'store-resolution': 15, terminal: 17, 'terminal-stream': 10, theme: 305, todo: 5, 'tool-shapes': 28,
+  transcript: 346, 'update-depth': 36, updater: 16, workspace: 117,
 }));
 
 /** @param {string} id */

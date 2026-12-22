@@ -211,11 +211,13 @@ const empty = await launch('empty', {
 // one holds 200 rows already RELEASED into a page, so REQ-CHAT-165's paging has something to bring back.
 const NEEDLE = 'NEEDLEINSIDEFOLD';
 const LONG_OUTPUT = Array.from({ length: 30 }, (_, i) => `output line ${i + 1}`).join('\n');
+/** Planted within the hour: a session of "Done" older than 14 days is archived when the window reads its list (PD-SESSION-007 clause 7). */
+const hourAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 function plant(sid, total, opts = {}) {
   return withDb((db) => {
     const wsRoot = db.prepare('SELECT workspace_root FROM sessions LIMIT 1').get()?.workspace_root ?? workspace;
     db.prepare('INSERT INTO sessions (session_id, execution_status, workspace_root, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-      .run(sid, 'completed', wsRoot, opts.createdAt ?? '2026-09-06T09:00:00.000Z', opts.updatedAt ?? '2026-09-06T09:05:00.000Z');
+      .run(sid, 'completed', wsRoot, opts.createdAt ?? hourAgo(60), opts.updatedAt ?? hourAgo(55));
     const insert = db.prepare(`INSERT INTO transcript_rows
       (session_id, row_index, kind, settled, body, at, persona, name, ts, page, tool_name, tool_status, call_key, duration_ms, started_at, input, output)
       VALUES (@sid, @i, @kind, 1, @body, @at, @persona, @name, @ts, @page, @toolName, @toolStatus, @callKey, @durationMs, @startedAt, @input, @output)`);
@@ -252,7 +254,7 @@ function plantLiveRun(sid) {
   return withDb((db) => {
     const wsRoot = db.prepare('SELECT workspace_root FROM sessions LIMIT 1').get()?.workspace_root ?? workspace;
     db.prepare('INSERT INTO sessions (session_id, execution_status, workspace_root, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-      .run(sid, 'running', wsRoot, '2026-09-06T09:00:00.000Z', '2026-09-06T09:05:00.000Z');
+      .run(sid, 'running', wsRoot, hourAgo(60), hourAgo(55));
     const insert = db.prepare(`INSERT INTO transcript_rows
       (session_id, row_index, kind, settled, body, at, persona, name, ts, page, tool_name, tool_status, call_key, duration_ms, started_at, input, output)
       VALUES (@sid, @i, @kind, @settled, @body, @at, @persona, @name, @ts, NULL, @toolName, @toolStatus, @callKey, @durationMs, @startedAt, NULL, @output)`);
@@ -301,7 +303,7 @@ function plantNotices(sid) {
   return withDb((db) => {
     const wsRoot = db.prepare('SELECT workspace_root FROM sessions LIMIT 1').get()?.workspace_root ?? workspace;
     db.prepare('INSERT INTO sessions (session_id, execution_status, workspace_root, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
-      .run(sid, 'completed', wsRoot, '2026-09-06T09:00:00.000Z', '2026-09-06T09:05:00.000Z');
+      .run(sid, 'completed', wsRoot, hourAgo(60), hourAgo(55));
     const insert = db.prepare(`INSERT INTO transcript_rows (session_id, row_index, kind, settled, body, at, ts, page)
       VALUES (@sid, @i, 'system', 1, @body, @at, @ts, NULL)`);
     const planned = [];

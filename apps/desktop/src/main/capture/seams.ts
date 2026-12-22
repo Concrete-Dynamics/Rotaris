@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { type BrowserWindow, screen } from 'electron';
 import { millis, textOf } from '@rotaris/kernel';
-import { CHANNEL, CONTRACT_SCHEMA_VERSION, viewPosition, type NoticeAction, type NoticeSeverity } from '@rotaris/contracts';
+import { CHANNEL, CONTRACT_SCHEMA_VERSION, viewPosition, type NoticeAction, type NoticeSeverity, type SessionListItemPayload } from '@rotaris/contracts';
 import { inputEvent, submitEvents, textEvents } from './probe.js';
 import { type CaptureHost, type CaptureStep, type CaptureTarget, captureViewPosition, centre, centreWhen, chordEvent, clickAt, doubleClickAt, gripOffset, onStep, parseSelectors, parseSteps, pause, pressCategory, releaseProbe, selectWait, settleAt, settled, stepFailed, targetProbe } from './host.js';
 
@@ -52,7 +52,12 @@ export function installSeams(host: CaptureHost, options: SeamOptions): void {
       const control = await centreWhen(host, `document.querySelector('.title-bar__sessions')`, 5_000, 'the "Sessions" control');
       if (!control) { log('capture: no "Sessions" control on screen within 5000 ms'); return; }
       clickAt(win, control);
-      const rowFinder = resumeWanted === 'latest' ? `document.querySelector('.session-browser tr[data-session-id] button')` : `document.querySelector('.session-browser tr[data-session-id=${JSON.stringify(resumeWanted)}] button')`;
+      // `latest` is the latest update and not the browser's first row: the rows stand in groups (PD-SESSION-007 clause 1), so
+      // the id is taken from the listing, which arrives latest first, and its row is found as a named one is.
+      const listed = resumeWanted === 'latest' ? await host.command({ kind: 'session.list' }) : null;
+      const rows = listed?.ok ? (listed.value as { sessions: readonly SessionListItemPayload[] }).sessions : [];
+      const wanted = resumeWanted === 'latest' ? rows.find((s) => s.archivedAt === null)?.sessionId ?? 'latest' : resumeWanted;
+      const rowFinder = `document.querySelector('.session-browser tr[data-session-id=${JSON.stringify(wanted)}] button')`;
       const open = await centreWhen(host, rowFinder, 10_000, `the session row for "${resumeWanted}"`);
       if (!open) { log(`capture: no session row for "${resumeWanted}" in the browser within 10000 ms`); return; }
       clickAt(win, open);

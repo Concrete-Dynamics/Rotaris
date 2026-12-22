@@ -146,10 +146,12 @@ const tablesWithSession = () => withDb((db) => db.prepare("SELECT m.name FROM sq
 // The identifier where the product mints it on THIS platform (`dataLayout().machineId`), not the Windows spelling alone
 // (`docs/archive/defects/sessions-proof-reads-the-machine-identifier-at-the-windows-path-on-every-platform.md`).
 const machineId = () => readFileSync(machineIdFileFor(local), 'utf8').split(/\r?\n/).map((s) => s.trim()).find((s) => s.length > 0 && !s.startsWith('#'));
+/** Planted within the hour: a session of "Done" older than 14 days is archived when the window reads its list (PD-SESSION-007 clause 7). */
+const hourAgo = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 /** A session a dead process would have left: rows only. */
 const plantSession = (sid, status, opts = {}) => withDb((db) => {
   const wsRoot = opts.workspaceRoot ?? db.prepare('SELECT workspace_root FROM sessions LIMIT 1').get().workspace_root;
-  db.prepare('INSERT INTO sessions (session_id, execution_status, workspace_root, created_at, updated_at, worktree) VALUES (?, ?, ?, ?, ?, ?)').run(sid, status, wsRoot, opts.createdAt ?? '2026-09-05T09:00:00.000Z', opts.updatedAt ?? '2026-09-05T09:05:00.000Z', opts.worktree ?? null);
+  db.prepare('INSERT INTO sessions (session_id, execution_status, workspace_root, created_at, updated_at, worktree) VALUES (?, ?, ?, ?, ?, ?)').run(sid, status, wsRoot, opts.createdAt ?? hourAgo(60), opts.updatedAt ?? hourAgo(55), opts.worktree ?? null);
   db.prepare("INSERT INTO transcript_rows (session_id, row_index, kind, settled, body, at, persona, name, ts) VALUES (?, 0, 'user', 1, ?, '', NULL, NULL, '')").run(sid, opts.prompt ?? `planted prompt of ${sid}`);
   if (opts.progress !== undefined) db.prepare('UPDATE sessions SET progress = ? WHERE session_id = ?').run(opts.progress, sid);
   if (opts.lock) db.prepare('INSERT INTO session_locks (session_id, pid, host, acquired_at) VALUES (?, ?, ?, ?)').run(sid, opts.lock.pid, opts.lock.host ?? machineId(), '2026-09-05T09:00:00.000Z');

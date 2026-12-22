@@ -274,3 +274,19 @@ describe('ROTARIS_CAPTURE_VIEW names a primary view by identifier or by its plac
     expect(['mission', '7', 'home', '1.5'].map(captureViewPosition)).toEqual([null, null, null, null]);
   });
 });
+
+describe('ROTARIS_CAPTURE_RESUME=latest over a browser that lists in groups (PD-SESSION-007 clause 1)', () => {
+  it('presses Open on the latest session that is not archived, by its id and never by its place', async () => {
+    delete process.env['ROTARIS_CAPTURE_VIEW'];
+    const clock = new FakeClock();
+    const lines: string[] = [];
+    const finders: string[] = [];
+    const webContents = { sendInputEvent: () => undefined, executeJavaScript: (script: string) => { finders.push(script); return Promise.resolve({ x: 1, y: 1 }); } };
+    const sessions = [{ sessionId: 'gone', archivedAt: 't' }, { sessionId: 'newest', archivedAt: null }, { sessionId: 'older', archivedAt: null }];
+    const host = { win: { webContents }, clocks: clock, log: (m: string) => { lines.push(m); }, personaWindows: { list: () => [] }, command: async () => ({ ok: true, value: { sessions } }) } as unknown as CaptureHost;
+    installSeams(host, { prompt: undefined, resumeWanted: 'latest' });
+    await run(clock, 3_000);
+    expect(finders.at(-1)).toContain('tr[data-session-id=\"newest\"] button');
+    expect(lines).toContain('capture: opened session "latest" from the browser');
+  });
+});

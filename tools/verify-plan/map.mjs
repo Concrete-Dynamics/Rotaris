@@ -356,6 +356,10 @@ export const RULES = Object.freeze([
   { paths: ['packages/ui/src/QuestionStepper', 'packages/ui/src/questions'], areas: ['tools'] },
   { paths: ['packages/ui/src/TodoPane', 'packages/ui/src/todo.test'], areas: ['tools'] },
   { paths: ['packages/ui/src/SessionBrowser'], areas: ['run'] },
+  // PD-SESSION-007: which group a session stands in, the words of its row, and when the windows read their list again. The
+  // browser's rows are sessions-proof's (run) and the sidebar's the layout suites'.
+  { paths: ['packages/contracts/src/session-groups', 'packages/ui/src/session-rows', 'packages/ui/src/session-browser.test',
+    'apps/desktop/src/run-host/session-lists'], areas: ['run', 'themeLayout'] },
   { paths: ['packages/ui/src/PauseDialog'], areas: ['run'] },
   { paths: ['packages/ui/src/CheckpointDialogs', 'packages/ui/src/checkpoint-dialogs-css'], areas: ['run'] },
   { paths: ['packages/ui/src/AuthRecoveryDialog', 'packages/ui/src/auth-recovery', 'packages/ui/src/ReauthPrompt',

@@ -39,6 +39,8 @@ export interface AppearanceSettingsProps {
   /** REQ-CONFIG-400: default inherited from the operating system's own setting until chosen here. */
   readonly reducedMotion: boolean;
   readonly onReducedMotion: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** PD-NOTIFY-004 clause 4 (`notifications/desktop`), default on; `supported` is whether this system shows any (clause 5). */
+  readonly desktopNotifications: { readonly on: boolean; readonly supported: boolean; readonly onChange: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }> };
   /** REQ-SHELL-073 / REQ-MONITOR-072 (`interface/agentPopout`), default off. */
   readonly agentPopout: boolean;
   readonly onAgentPopout: (value: boolean) => void;
@@ -128,7 +130,7 @@ function Band({ id, title, reach, hint, children }: { readonly id: string; reado
   );
 }
 
-export function AppearanceSettings({ themes, activeTheme, onTheme, reducedMotion, onReducedMotion, agentPopout, onAgentPopout, terminalPopout, onTerminalPopout, worktreeCleanupPrompt, onWorktreeCleanupPrompt, onResetPanels, display, config }: AppearanceSettingsProps) {
+export function AppearanceSettings({ themes, activeTheme, onTheme, reducedMotion, onReducedMotion, desktopNotifications, agentPopout, onAgentPopout, terminalPopout, onTerminalPopout, worktreeCleanupPrompt, onWorktreeCleanupPrompt, onResetPanels, display, config }: AppearanceSettingsProps) {
   const [notice, setNotice] = useState<{ readonly kind: 'ok' | 'error'; readonly text: string } | null>(null);
   const active = themes.find((theme) => theme.name === activeTheme) ?? themes[0];
   const settle = (r: { ok: true } | { ok: false; reason: string }, done?: string) => {
@@ -145,6 +147,15 @@ export function AppearanceSettings({ themes, activeTheme, onTheme, reducedMotion
       <DesignButton type="button" className={`toggle${reducedMotion ? ' is-on' : ''}`} role="switch" aria-labelledby="reduce-motion-label" aria-description={`Reduce motion is ${reducedMotion ? 'enabled' : 'disabled'}.`} aria-checked={reducedMotion} data-testid="reduce-motion-toggle" onClick={() => { void onReducedMotion(!reducedMotion).then((r) => settle(r)); }} />
       <Hint about="Reduce motion">Every animation collapses to its end state. The operating-system setting is inherited until you choose here.</Hint>
     </div>,
+    <Toggle
+      key="desktop-notifications"
+      id="desktop-notifications"
+      testId="desktop-notifications"
+      label="Desktop notifications"
+      hint="When no Rotaris window has focus, tell me that a run needs an answer or has ended, that something failed, or that an update is ready."
+      on={desktopNotifications.on}
+      onChange={(v) => { void desktopNotifications.onChange(v).then((r) => settle(r)); }}
+    />,
   ];
   const thisWindow: readonly ReactNode[] = [
     <AgentPopOutToggle key="agent-popout" on={agentPopout} onChange={onAgentPopout} />,
@@ -187,6 +198,7 @@ export function AppearanceSettings({ themes, activeTheme, onTheme, reducedMotion
 
       <Band id="every-window" title="Every window" reach={countWord(everyWindow.length)} hint="Kept with your desktop preferences: these take effect as you change them, they persist across windows and restarts, and Discard does not undo them.">
         {everyWindow}
+        {!desktopNotifications.supported && <p className="text-secondary settings__hint" data-testid="desktop-notifications-unsupported">This system shows no desktop notifications. The bell in the title bar lists everything.</p>}
       </Band>
 
       <Band id="this-window" title="This window" reach={countWord(thisWindow.length)} hint="What this window and the surfaces it opens do. Each is written the moment its control moves, outside Save and Discard.">

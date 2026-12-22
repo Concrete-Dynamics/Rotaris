@@ -17,6 +17,7 @@ const props = (over: Partial<AppearanceSettingsProps> = {}): AppearanceSettingsP
   onTheme: async () => ({ ok: true as const }),
   reducedMotion: false,
   onReducedMotion: async () => ({ ok: true as const }),
+  desktopNotifications: { on: true, supported: true, onChange: async () => ({ ok: true as const }) },
   agentPopout: false,
   onAgentPopout: () => undefined,
   terminalPopout: false,
@@ -77,9 +78,15 @@ describe('Settings › Appearance (PD-SHELL-021)', () => {
     // The two bands the Display rows make count those rows' own exported lists.
     expect(settings('transcript-rows')).toBe(TRANSCRIPT_ROWS.length);
     expect(settings('tool-call-rows')).toBe(TOOL_ROWS.length);
-    // One row is "1 setting", several are "N settings": the words are the page's, not only the figure.
-    expect(reach('every-window')).toBe('1 setting');
+    expect(reach('every-window')).toBe('2 settings');
     expect(reach('this-window')).toMatch(/^\d+ settings$/);
+  });
+
+  it('carries the one desktop notifications switch, and says where the system shows none (PD-NOTIFY-004 clauses 4 and 5)', () => {
+    expect(draw()).toContain('data-testid="desktop-notifications"');
+    expect(draw()).toContain('Desktop notifications is enabled.');
+    expect(draw()).not.toContain('desktop-notifications-unsupported');
+    expect(draw({ desktopNotifications: { on: false, supported: false, onChange: async () => ({ ok: true as const }) } })).toContain('This system shows no desktop notifications.');
   });
 
   it('offers REQ-CONFIG-400\'s Interface controls, the agent pop-out among them, each written at once', () => {

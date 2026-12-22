@@ -21,7 +21,8 @@ A run waiting for an answer is not a notice: in the window the sidebar states it
 it is the most costly event to miss, and the product had no way to say so outside its own window. What it costs: on
 Windows a notification needs a Start Menu shortcut carrying the application's identity, so the portable build may show none.
 
-**Recorded, not built.** The behaviour on a real Windows and a real Linux desktop is a manual check of the pull request.
+**Built, 2026-12-22.** `main/desktop-notifications.ts` decides what is told. The behaviour on a real Windows and a real
+Linux desktop is a manual check of the pull request; a captured or driven launch logs the text and shows none.
 
 > **New:** no live requirement covers a notification outside the window. The preference is a row of the key registry.
 

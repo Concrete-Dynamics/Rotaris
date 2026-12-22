@@ -22,6 +22,9 @@ Invariants:
   the window whose command is being answered (`commandProject` in `index.ts`). A window lists its own project's and those of none.
 - **A lasting condition says so and says when it ends.** `condition: true` keeps the entry open whatever the user closes, and
   the code that found the condition calls `resolve` when it finds it ended. A condition nobody resolves stays open for good.
+- **The desktop is told by main alone** (PD-NOTIFY-004): `main/desktop-notifications.ts` hears each published error, each
+  session snapshot, each `run.result` and the updater's phase, and speaks only while no window has focus. A notice at `error`
+  reaches the desktop by being published; nothing calls for it.
 - **A routine success is no notice**: it is `raiseTransient` alone, in the window it was done in (clause 13).
 - **An update in place** (REQ-SHELL-118): `NoticeStore.update(noticeId, patch)` changes the entry with that id on the same
   serialised chain and answers false when it was removed. A patch that raises the severity to `warning` or `error`, or renames

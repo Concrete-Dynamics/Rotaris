@@ -1,4 +1,4 @@
-import { BrowserWindow, app, nativeTheme, shell } from 'electron';
+import { BrowserWindow, Notification, app, nativeTheme, shell } from 'electron';
 import { CHANNEL, CONTRACT_SCHEMA_VERSION, type DisplayPreferenceKey } from '@rotaris/contracts';
 import { buildIdentifier, thirdPartyLicensesPath } from '../about.js';
 import { productVersion } from '../version.js';
@@ -65,6 +65,8 @@ export function shellCommands(
         home: homedir(),
         // PD-WORKSPACE-011: the window stands on the general workspace, so the chrome names that and not a folder.
         general: mainWindows.isGeneral(w.workspace),
+        // PD-NOTIFY-004 clause 5: the switch in Settings › Appearance says so where the system shows none.
+        desktopNotifications: Notification.isSupported(),
       } };
     },
     /**
@@ -162,7 +164,7 @@ export function shellCommands(
       } else if (req.key === 'ui/reduced_motion' || req.key === 'appearance/themeChosen') {
         if (typeof req.value !== 'boolean') return { ok: false, code: 'preference.type', headline: 'Reduce motion requires a boolean value' };
         await preferences.write(req.key, req.value);
-      } else if (req.key === 'interface/agentPopout' || req.key === 'interface/terminalPopout' || req.key === 'interface/worktreeCleanupPrompt' || req.key === 'display/showReasoning' || req.key === 'display/autoCollapseTools') {
+      } else if (req.key === 'interface/agentPopout' || req.key === 'interface/terminalPopout' || req.key === 'interface/worktreeCleanupPrompt' || req.key === 'notifications/desktop' || req.key === 'display/showReasoning' || req.key === 'display/autoCollapseTools') {
         // Part AA: REQ-CHAT-167's `display/showReasoning` and REQ-CHAT-067's `display/autoCollapseTools`, both booleans and both off by default.
         // PD-SHELL-021: the Interface toggles of REQ-CONFIG-400 reached from Settings › Appearance — the agent pop-out
         // (REQ-SHELL-073), the terminal auto-open (REQ-SHELL-109; the same ONE key the terminal window's own control writes

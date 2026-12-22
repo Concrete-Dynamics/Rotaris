@@ -27,7 +27,7 @@ export interface SetupAttention {
 export function setupAttention(input: {
   readonly config?: ConfigSettingsProps | undefined;
   readonly mcp?: McpSettingsProps | undefined;
-  readonly projectInit?: ProjectInitSettingsProps | undefined;
+  readonly projectInit?: Pick<ProjectInitSettingsProps, 'state'> | undefined;
   readonly storeHeld: 'missing' | 'corrupt' | null;
   readonly providerSignedIn: boolean | null;
 }): readonly SetupAttention[] {
@@ -41,9 +41,9 @@ export function setupAttention(input: {
   if (search !== null && search.unresolved.length > 0) out.push({ id: 'web-search', kind: 'waits', title: 'Web search needs a key', detail: search.availabilityDetail, page: 'mcp', action: 'Set up' });
   const init = input.projectInit?.state ?? null;
   if (init !== null) {
+    // PD-WORKSPACE-013 revision 2: the verdict's own attention, so Setup, the glyph and its description read one function.
     const card = projectInitCard(init.view, init.labels);
-    if (card.state === 'failed') out.push({ id: 'init', kind: 'waits', title: 'Project initialization did not finish', detail: card.headline, page: 'initialization', action: 'Open' });
-    if (card.state === 'pending') out.push({ id: 'init', kind: 'waits', title: 'Project initialization has not run', detail: card.headline, page: 'initialization', action: 'Open' });
+    if (card.attention !== null) out.push({ id: 'init', kind: 'waits', title: card.attention, detail: card.headline, page: 'initialization', action: 'Open' });
   }
   if (snapshot !== null && snapshot.loadOk) {
     const runtimeFallback = snapshot.runtime.permissionModeFallback ?? null;

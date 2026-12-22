@@ -939,7 +939,9 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
   const { config, guardDialog } = useConfiguration(workspace);
   const confinement = useConfinement();
   const providers = useProviders();
-  const mcp = useMcp();
+  // Part AS — REQ-WORKSPACE-114/115: the Project category's initialization card and its two controls.
+  const init = useInitialization();
+  const mcp = useMcp(init.state?.view.running === true);
   const providersCard = <ProvidersCard {...providers} />;
   const dictationCredentialProps = useDictationCredential();
   const dictationCredential = <DictationCredentialField {...dictationCredentialProps} />;
@@ -1092,24 +1094,15 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
       return r.ok ? { ok: true as const, cancelled: (r.value as { cancelled?: boolean } | null)?.cancelled === true } : { ok: false as const, reason: r.detail ?? r.headline };
     },
   }), [workspace]);
-  // Part AS — REQ-WORKSPACE-114/115: the Project category's initialization card and its two controls.
-  const init = useInitialization();
   /*
-   * PD-WORKSPACE-013 (R-152): the readiness raster drawn below that card reads the same nine values and the
-   * code-intelligence setup's own status (`mcp.setup` with `action: 'status'`, the reading the Tools category
-   * makes), and its one row action starts that same setup — the press Settings › MCP servers shows as "Set up again".
-   * It is `mcp.setup` and not `initialization.start`: REQ-WORKSPACE-113 fixes the two surfaces of the manual
-   * re-initialization and their one dialog, and a row action that opened it would be a third.
+   * PD-WORKSPACE-013 revision 2: below that card stand this workspace's tasks and the last code-intelligence setup, read
+   * from the setup's own status (`mcp.setup` with `action: 'status'`, the MCP servers page's reading). The page starts no
+   * setup; its link opens MCP servers.
    */
-  const { setup: setupStatus, onSetupStart } = mcp;
-  const setUpAgain = useCallback(async () => {
-    const r = await onSetupStart();
-    return r.ok ? { ok: true as const } : { ok: false as const, message: r.message };
-  }, [onSetupStart]);
+  const setupStatus = mcp.setup;
   const projectInit = useMemo(() => ({
-    state: init.state, onInitialize: init.onInitialize, onRefresh: init.onRefresh, onCheckAgain: init.onCheckAgain,
-    setup: setupStatus, onSetUpAgain: setUpAgain,
-  }), [init.state, init.onInitialize, init.onRefresh, init.onCheckAgain, setupStatus, setUpAgain]);
+    state: init.state, onInitialize: init.onInitialize, onRefresh: init.onRefresh, onCheckAgain: init.onCheckAgain, setup: setupStatus,
+  }), [init.state, init.onInitialize, init.onRefresh, init.onCheckAgain, setupStatus]);
   /*
    * ADR-0063 — the Skills category. The catalog is the run host's (`skills.read`); the POLICY is configuration
    * and joins the pending settings like every other destination-1 value, so Save writes it through Tier A
@@ -1961,7 +1954,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
 
 /** REQ-CONFIG-329 / REQ-PROVIDER-140/141: the provider list and its actions, answered by main. */
 /** ADR-0034 (Part S): the MCP category's data and actions — every read answered by the run host through main; probes one server at a time (REQ-MCP-092). */
-function useMcp(): McpSettingsProps {
+function useMcp(initRunning: boolean): McpSettingsProps {
   const [listing, setListing] = useState<McpListing | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2029,7 +2022,9 @@ function useMcp(): McpSettingsProps {
     const r = await bridge.command({ kind: 'mcp.setup', action: 'status' });
     if (r.ok) setSetup(r.value as McpSetupStatus);
   }, []);
-  useEffect(() => { queueMicrotask(() => { void readSetup(); }); }, [readSetup]);
+  // PD-WORKSPACE-013 revision 2: read at mount and again whenever an initialization run starts or ends, since that run
+  // performs the setup and nothing else would make this window read its outcome.
+  useEffect(() => { queueMicrotask(() => { void readSetup(); }); }, [readSetup, initRunning]);
   useEffect(() => {
     if (setup?.state !== 'running') return undefined;
     const timer = setInterval(() => { void readSetup(); }, 500);

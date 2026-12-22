@@ -4695,69 +4695,47 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .roster__grid { display: grid; width: 100%; grid-template-columns: repeat(auto-fill, minmax(calc(var(--rt-field-min) + var(--rt-space-10)), 1fr)); align-items: start; gap: var(--rt-space-2) var(--rt-space-4); }
 #strategy { max-width: calc(2 * var(--rt-field-min)); }
 
-/* Settings › Initialization: the readiness raster drawn below REQ-WORKSPACE-114's card (PD-WORKSPACE-013, R-152).
-   A rule table on the ground — no card, no box — with one ruled group per source of facts, the state word in the
-   middle column carried by the adopted StatusDot, and one compact action in the right-hand column where this build
-   has a command for the unit. Type, space, ink and rules come from the theme's tokens: no metric is written here,
-   and a row that records no state draws no dot and no colour of its own (REQ-MCP-118). Widths collapse to the
-   three columns that carry a fact under the shell's own narrow breakpoint. */
-.init-grid { margin: var(--rt-space-4) 0 0; }
-.init-grid__lede { margin: 0 0 var(--rt-space-3); color: var(--rt-text-secondary); }
-.init-grid__table { width: 100%; border-collapse: collapse; table-layout: auto; }
-.init-grid__table th {
-  text-align: left;
-  font-size: var(--rt-text-2xs);
-  font-weight: var(--rt-weight-medium);
-  letter-spacing: var(--rt-tracking-label);
-  text-transform: uppercase;
-  color: var(--rt-text-tertiary);
-  padding: var(--rt-space-2);
-  border-bottom: var(--rt-hairline-width) solid var(--rt-border);
-  white-space: nowrap;
-}
-.init-grid__table th:first-child,
-.init-grid__table td:first-child { padding-left: 0; }
-.init-grid__table th:last-child,
-.init-grid__table td:last-child { padding-right: 0; }
-.init-grid__table th.init-grid__group {
-  padding-top: var(--rt-space-5);
-  white-space: normal;
-  text-transform: none;
-  letter-spacing: normal;
-}
-.init-grid__group-title {
-  display: block;
-  font-size: var(--rt-text-xs);
-  font-weight: var(--rt-weight-medium);
-  letter-spacing: var(--rt-tracking-label);
-  text-transform: uppercase;
-  color: var(--rt-text-secondary);
-}
-.init-grid__row { border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
-.init-grid__row td { padding: var(--rt-space-2); vertical-align: middle; font-size: var(--rt-text-sm); }
-.init-grid__unit-cell { max-width: calc(2 * var(--rt-prose-measure)); }
-.init-grid__unit { display: block; color: var(--rt-text); font-weight: var(--rt-weight-medium); overflow-wrap: anywhere; }
-.init-grid__note {
-  display: block;
-  margin-top: var(--rt-space-1);
-  max-width: calc(2 * var(--rt-prose-measure));
-  font-size: var(--rt-text-2xs);
-  font-weight: var(--rt-weight-body);
-  color: var(--rt-text-tertiary);
-  line-height: var(--rt-leading-body);
-  overflow-wrap: anywhere;
-}
-.init-grid__state-cell { white-space: nowrap; }
-.init-grid__state { display: inline-flex; align-items: center; gap: var(--rt-space-1); color: var(--rt-text-secondary); }
-.init-grid__measure { color: var(--rt-text-tertiary); font-variant-numeric: tabular-nums; }
-.init-grid__origin { color: var(--rt-text-secondary); overflow-wrap: anywhere; }
-.init-grid__none { color: var(--rt-text-tertiary); }
-.init-grid__action-cell { text-align: right; white-space: nowrap; }
-.init-grid__action-cell .btn { vertical-align: middle; }
-@media (width < 48rem) {
-  .init-grid__table th:nth-child(3),
-  .init-grid__origin { display: none; }
-}
+/* Settings › Initialization answers first (PD-WORKSPACE-013 revision 2): the verdict on the ground with a dot beside its
+   headline, then two ruled groups whose heads name their source once, then the language servers closed. One left edge,
+   text held to two measures; no card, no box, and a language row draws no state of its own (REQ-MCP-118). */
+.init-verdict { display: flex; flex-direction: column; gap: var(--rt-space-2); padding: var(--rt-space-5) 0 var(--rt-space-6); }
+.init-verdict p { margin: 0; }
+.init-verdict__head { display: flex; align-items: center; gap: var(--rt-space-2); font-size: var(--rt-text-md); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+.init-verdict__head .status-dot { flex: none; }
+.init-verdict__detail { max-width: calc(2 * var(--rt-prose-measure)); font-size: var(--rt-text-base); line-height: var(--rt-leading-body); color: var(--rt-text-secondary); overflow-wrap: anywhere; }
+.init-verdict__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2); margin-top: var(--rt-space-2); }
+.init-verdict__actions .ph { margin-right: var(--rt-space-1); }
+.init-verdict__reason { font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+.init-verdict__resolution { display: flex; flex-direction: column; align-items: flex-start; gap: var(--rt-space-1); margin-top: var(--rt-space-2); }
+.init-grid, .init-grid__fold { border-top: var(--rt-hairline-width) solid var(--rt-border); }
+.init-grid { padding: var(--rt-space-3) 0 var(--rt-space-4); }
+.init-grid__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-3); min-height: var(--rt-control-height-compact); max-width: calc(2 * var(--rt-prose-measure)); margin-bottom: var(--rt-space-1); }
+.init-grid__title { display: inline-flex; align-items: center; gap: var(--rt-space-2); margin: 0; font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+.init-grid__meta { font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+.init-grid__link { margin-left: auto; }
+.init-grid__link .ph { margin-left: var(--rt-space-1); }
+.init-grid__lede, .init-grid__none { margin: 0 0 var(--rt-space-2); max-width: calc(2 * var(--rt-prose-measure)); font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+.init-grid__none { font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
+.init-grid__table { width: 100%; max-width: calc(2 * var(--rt-prose-measure)); border-collapse: collapse; table-layout: fixed; }
+.init-grid__table td { padding: var(--rt-space-2) var(--rt-space-3) var(--rt-space-2) 0; font-size: var(--rt-text-sm); color: var(--rt-text); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); vertical-align: middle; overflow-wrap: anywhere; }
+.init-grid__table td:first-child { width: 52%; }
+.init-grid__table tr:last-child td { border-bottom: 0; }
+.init-grid__state { display: inline-flex; align-items: center; gap: var(--rt-space-2); color: var(--rt-text-secondary); white-space: nowrap; }
+.init-grid__time { font-family: var(--rt-font-mono); font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); font-variant-numeric: tabular-nums; }
+.init-grid__fold { padding: var(--rt-space-3) 0; }
+.init-grid__fold > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-3); min-height: var(--rt-control-height-compact); cursor: pointer; border-radius: var(--rt-radius-sm); }
+.init-grid__fold > summary::-webkit-details-marker { display: none; }
+.init-grid__fold > summary:focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: var(--rt-focus-ring-width); }
+.init-grid__fold > summary .ph { color: var(--rt-text-tertiary); }
+.init-grid__fold[open] > summary .ph-caret-right { transform: rotate(90deg); }
+.init-grid__fold-body { max-width: calc(2 * var(--rt-prose-measure)); padding: var(--rt-space-2) 0 0 calc(var(--rt-text-sm) + var(--rt-space-2)); }
+.init-grid__text { margin: 0 0 var(--rt-space-2); font-size: var(--rt-text-sm); line-height: var(--rt-leading-body); color: var(--rt-text-secondary); overflow-wrap: anywhere; }
+.init-grid__packages { table-layout: auto; margin-bottom: var(--rt-space-2); }
+.init-grid__packages th { padding: 0 var(--rt-space-3) var(--rt-space-1) 0; text-align: left; font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-medium); letter-spacing: var(--rt-tracking-label); text-transform: uppercase; color: var(--rt-text-tertiary); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+.init-grid__packages td { vertical-align: top; }
+.init-grid__packages td:first-child { width: auto; }
+.init-grid__packages .mono { font-size: var(--rt-text-xs); }
+.init-grid__source { color: var(--rt-text-secondary); }
 
 /* ── PD-CONFIG-017: Settings › Instructions draws the prompt assembly as a flow (04-entwurf) ── */
 .instr-flow { display: flex; flex-direction: column; gap: var(--rt-space-4); }

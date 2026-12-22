@@ -14,6 +14,10 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-22**
 
+**Initialization answers first (PD-WORKSPACE-013 revision 2; 2026-12-22).** Component view, where the responsibilities sit:
+`settings/InitGrid.tsx` draws the tasks, the last setup and the language servers below the card and sends no `mcp.setup`; the
+setup's start is the MCP servers card's alone.
+
 **The permission modes compared (PD-CONFIG-015 revision 2 §§1, 6; 2026-12-22).** Process view, message families (part 5b):
 `permissions.modes` renderer → main → run host, answered `ModeComparison` from the gate's own `buildPolicy` and `evaluate`
 (`agent-tools/src/mode-comparison.ts`); main gains the `permissions` facet.

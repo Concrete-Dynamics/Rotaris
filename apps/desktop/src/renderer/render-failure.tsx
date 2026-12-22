@@ -13,7 +13,7 @@ import { RENDER_FAILURE_WORDS, RenderFailureBoundary } from '@rotaris/ui';
  * root is now made here: wrapped in `RenderFailureBoundary`, whose fallback offers "Reload this window" (`window.reload`), and
  * created with `onCaughtError`, `onUncaughtError` and `onRecoverableError`. The two failures — an error the boundary caught,
  * one no boundary caught — each send ONE `notice.report` to main at `error`: the renderer raises a persistent notice by
- * asking main, never by drawing one (ADR-0049 decision B). Main raises it in its one slot and writes it to the log at the
+ * asking main, never by drawing one (ADR-0049 decision B). Main lists it and writes it to the log at the
  * notice's level (`main/commands/shell.ts`).
  *
  * The third is not a failure. React recovered by drawing the tree again, the window looks as it did and nothing was lost, so
@@ -39,7 +39,7 @@ export const RENDER_FAILURE_DETAIL_MAX = 16_000;
 /**
  * How many failure reports one document sends at most. A tree that throws is drawn once more by React and then held in the
  * boundary's fallback, so one error is one report; the bound is for a fault that repeats (an effect that throws on every
- * publication), which would otherwise replace the one notice slot again and again.
+ * publication), which would otherwise raise its notice again and again.
  */
 export const RENDER_FAILURE_REPORTS_MAX = 5;
 /**

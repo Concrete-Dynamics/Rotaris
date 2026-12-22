@@ -116,7 +116,7 @@ describe('REQ-NOTIFY-061: a sandboxed launch that was refused', () => {
     const h = harness(() => ({ kind: 'ack' }), host);
     const out = await sessionCommands(h.ctx)['session.start']({ kind: 'session.start', prompt: 'Confine this.' }, windowOn('ws-1'));
     expect(out).toMatchObject({ ok: false, code: 'session.confinement' });
-    expect(h.reported).toEqual([expected]);
+    expect(h.reported).toEqual([{ ...expected, project: canonicalPath(WORKSPACE) }]);
     expect(h.raised).toEqual([]);
   });
 

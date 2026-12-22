@@ -43,8 +43,7 @@
  *                 completed", naming the artifact), and a verdict with no detail prints no "— undefined". Since fin45 (PD-LIBRARY-002
  *                 revision 5, OQ-300) `ask-retrospective-unauth` presses the gesture again with the credential file moved aside
  *                 for one launch: one "Provider authentication required" notice naming the retrospective, with "Open Models
- *                 settings", and no artifact. Since fin46 (finding L6) that press waits for the open's "No model provider is
- *                 authenticated yet" banner, which otherwise could replace the refusal in the single slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002).
+ *                 settings", and no artifact.
  *   3. edit     — one real run that implements REQ-103 and runs the suite in the terminal. Asserted from the
  *                 files on disk, from `git diff`, and by running `node --test` again in this script. The work is
  *                 split between two children writing IN PARALLEL, each under a declared write scope (PD-TOOLS-006):
@@ -269,7 +268,7 @@ import { runApprovalsScenario, runAwayScenario, runPlanGateScenario } from './li
 import { runCutScenario } from './lib/cut-scenario.mjs';
 import { runCrlfScenario } from './lib/crlf-scenario.mjs';
 import { fieldSaveReading, runtimeFieldSteps } from './lib/settings-runtime-field.mjs';
-import { passOutcome, postRunVerdict, refusalClicks, refusalPressOrder, refusalWait, retrospectiveArtifactVerdict, retrospectiveInstructionFiles, retrospectiveRefusalVerdict, runsStarted, settledAfterMs, settledWait, unauthorizedRequests } from './lib/analysis-reading.mjs';
+import { passOutcome, postRunVerdict, refusalClicks, refusalWait, retrospectiveArtifactVerdict, retrospectiveInstructionFiles, retrospectiveRefusalVerdict, runsStarted, settledAfterMs, settledWait, unauthorizedRequests } from './lib/analysis-reading.mjs';
 import { verdictLine } from './lib/verdict-line.mjs';
 import { MANIFEST_FILE, writeEvidenceManifest } from './lib/evidence-manifest.mjs';
 import { settleLaunch } from './lib/settle-launch.mjs';
@@ -282,6 +281,7 @@ import { ARTIFACTS_TAB } from './lib/library-refresh.mjs';
 import { HANDOFF_ARTIFACT_CAP, reportAnswerReading, attachReading, delegatesToReading, followUpReading, handoffArtifact, handoffReading, requestOf, leadReading, swarmReading } from './lib/delegation-readings.mjs';
 import { frontmatterOfRow, leadingFrontmatter } from './lib/artifact-frontmatter.mjs';
 import { DEFAULT_SHELL_COMMAND_TIMEOUT_S, LONG_OUTPUT_LINES, PTY_INPUT_LINE_BYTES, attemptCount, diagnosticOf, endedShellReading, hardCapReading, hereStringLinesReturned, interruptedPollReading, longCommandReading, longOutputReading, notReachedNote, outputOf, pairNotReachedNote, pausedBehindReading, reachedShape, replacedShellReading, shapeSends, terminalRunEndReading, terminalShapes, terminalWaitMs, unexpandableReading } from './lib/terminal-shapes.mjs';
+import { ENTRIES, probedEntries } from './lib/notice-list.mjs';
 
 const require = createRequire(import.meta.url);
 const repo = resolve(import.meta.dirname, '..', '..', '..');
@@ -1691,7 +1691,7 @@ if (wanted.includes('ask')) {
       ROTARIS_CAPTURE_PROMPT: 'Read src/todos.js in this workspace and reply, in one sentence, with the names of the functions it exports.',
       ROTARIS_CAPTURE_WAIT: settledWait('post_run'), ROTARIS_CAPTURE_WAIT_MS: String(ASK_WAIT_MS), ROTARIS_CAPTURE_AFTER_MS: '2500',
       // Acceptance A36: the inspector's ring caption, which `ask.png` showed denying the reading it stated one line above.
-      ROTARIS_CAPTURE_PROBE: ['.inspector__ring-caption', ...DURATION_PROBES, '[data-testid="notice"]'].join(';;'),
+      ROTARIS_CAPTURE_PROBE: ['.inspector__ring-caption', ...DURATION_PROBES, ENTRIES].join(';;'),
     }, ASK_WAIT_MS + 90_000);
     const requests = [...new Set((log.match(/model request POST (\S+)/g) ?? []).map((line) => line.replace('model request POST ', '')))];
     // The lease's report is the run host's (REQ-PROVIDER-068, `LeaseReportLog`); main no longer restates it (a71-9).
@@ -1734,7 +1734,7 @@ if (wanted.includes('ask')) {
     // N58: the post-run analysis finished — one artifact for this session, with proposals or the timed-out notes, and the
     // notice that outcome owes (REQ-LIBRARY-124, REQ-NOTIFY-100's detail for a timeout).
     const analysisMs = settledAfterMs(log);
-    const askNotices = JSON.parse(/capture: probe \[data-testid="notice"\] → (\[.*\])\s*$/m.exec(log)?.[1] ?? '[]');
+    const askNotices = probedEntries(log);
     const askArtifacts = read === null ? [] : improvementArtifacts().filter((a) => a.source_session_id === read.session.session_id);
     const analysis = passOutcome(askArtifacts[0]?.artifact ?? null, askNotices);
     check(analysisMs !== null, 'the post-run analysis was seen running and ended before the capture quit (REQ-LIBRARY-125/127)', analysisMs === null ? `the wait for it ran out at ${ASK_WAIT_MS} ms` : `${analysisMs} ms from the prompt's submission`);
@@ -1747,7 +1747,7 @@ if (wanted.includes('ask')) {
     if (analysisVerdict === 'note') noted(analysis.outcome === 'parse-failed' ? 'the post-run analysis stored one artifact for the run; the model\'s answer could not be read twice (REQ-LIBRARY-022, PD-LIBRARY-005)' : 'the post-run analysis stored one artifact for the run and proposed nothing (REQ-LIBRARY-124)', analysisDetail);
     else check(analysisVerdict === 'pass', 'the post-run analysis stored one artifact for the run, with proposals or the timed-out notes (REQ-LIBRARY-023/123)', analysisDetail);
     if (analysis.outcome === 'timed-out') noted('the post-run analysis reached its limit before it proposed anything', `${analysis.limitS} s (LIVE_RUN_ANALYST_TIMEOUT_S ${ANALYST_TIMEOUT_S}); live-run-1 F4 measured 22 to 134 s per call`);
-    if (askArtifacts.length === 1) check(analysis.noticeMatches === true, 'the notice on screen is the one the analysis outcome owes (REQ-LIBRARY-124, REQ-NOTIFY-100, PD-LIBRARY-005)', askNotices.map((n) => n.text.slice(0, 160)).join(' | ') || 'no notice on screen');
+    if (askArtifacts.length === 1) check(analysis.noticeMatches === true, 'the notice listed is the one the analysis outcome owes (REQ-LIBRARY-124, REQ-NOTIFY-100, PD-LIBRARY-005)', askNotices.map((n) => n.text.slice(0, 160)).join(' | ') || 'no notice listed');
     // The summary joins the scenario's record rather than being written onto it before it exists.
     results.scenarios.ask = { ...(askTraffic === null ? {} : { traffic: askTraffic }), status: read?.session.execution_status, iterations: read?.session.iterations_completed, tokens: { input: read?.session.tokens_input, output: read?.session.tokens_output }, tools: tools.map((row) => row.tool_name), answer: answer.trim().slice(0, 400), analysis: { ...analysis, settledAfterMs: analysisMs, analystTimeoutS: ANALYST_TIMEOUT_S, control: analystSaved } };
     if (read) preserveRun('ask', read.session.session_id);
@@ -1766,10 +1766,10 @@ if (wanted.includes('ask')) {
         ROTARIS_CAPTURE_VIEW: 'library',
         ROTARIS_CAPTURE_CLICKS: '[data-testid="library-tab"][data-tab="proposals"]@~10000;;[data-testid="library-retrospective"]:not([aria-disabled="true"])@~20000',
         ROTARIS_CAPTURE_WAIT: settledWait('retrospective'), ROTARIS_CAPTURE_WAIT_MS: String(RETRO_WAIT_MS), ROTARIS_CAPTURE_AFTER_MS: '2500',
-        ROTARIS_CAPTURE_PROBE: '[data-testid="notice"]',
+        ROTARIS_CAPTURE_PROBE: ENTRIES,
       }, RETRO_WAIT_MS + 90_000);
       const retroArtifacts = improvementArtifacts().filter((a) => a.source_kind === 'retrospective');
-      const retroNotices = JSON.parse(/capture: probe \[data-testid="notice"\] → (\[.*\])\s*$/m.exec(retroLog)?.[1] ?? '[]');
+      const retroNotices = probedEntries(retroLog);
       const retro = passOutcome(retroArtifacts[0]?.artifact ?? null, retroNotices, { retrospective: true });
       const files = retrospectiveInstructionFiles(retroLog);
       check(settledAfterMs(retroLog) !== null, 'the retrospective pressed in the Library ran and ended before the capture quit (PD-LIBRARY-002)', settledAfterMs(retroLog) === null ? `the wait for it ran out at ${RETRO_WAIT_MS} ms (see ask-retrospective/app.log)` : `${settledAfterMs(retroLog)} ms`);
@@ -1788,7 +1788,7 @@ if (wanted.includes('ask')) {
       check(files !== null && files.rootOnly, 'the retrospective was handed the workspace root\'s instruction files and no other base\'s (PD-LIBRARY-002 revision 2, OQ-235)', files === null ? 'no "at the workspace root" line in ask-retrospective/app.log' : `${files.handed} of ${files.enabled}: ${files.ids.join(', ') || 'none'}`);
       // PD-LIBRARY-005 (OQ-285): a crashed or unparseable collector owes "The retrospective could not be completed" naming its
       // artifact, a timed-out one the limit detail, any other outcome PD-LIBRARY-002 revision 2 (c)'s notice (`passOutcome`).
-      if (retroArtifacts.length === 1) check(retro.noticeMatches === true, 'the notice on screen is the one the retrospective\'s outcome owes (PD-LIBRARY-002 revision 2 (c), PD-LIBRARY-005)', retroNotices.map((n) => n.text.slice(0, 260)).join(' | ') || 'no notice on screen');
+      if (retroArtifacts.length === 1) check(retro.noticeMatches === true, 'the notice listed is the one the retrospective\'s outcome owes (PD-LIBRARY-002 revision 2 (c), PD-LIBRARY-005)', retroNotices.map((n) => n.text.slice(0, 260)).join(' | ') || 'no notice listed');
       if (retro.outcome === 'parse-failed') noted('the retrospective\'s model answered twice in a shape the parser could not read (REQ-LIBRARY-022); its warning is checked above', `notes ${JSON.stringify(retro.notes)}`);
       results.scenarios['ask-retrospective'] = { ...retro, settledAfterMs: settledAfterMs(retroLog), instructionFiles: files };
 
@@ -1806,19 +1806,16 @@ if (wanted.includes('ask')) {
       try {
         refusedLog = await launch('ask-retrospective-unauth', {
           ROTARIS_CAPTURE_VIEW: 'library',
-          // L6 (fin46): the press is held behind the open's provider banner, so the refusal is the notice left standing.
           ROTARIS_CAPTURE_CLICKS: refusalClicks(),
           ROTARIS_CAPTURE_WAIT: refusalWait(), ROTARIS_CAPTURE_WAIT_MS: '60000', ROTARIS_CAPTURE_AFTER_MS: '2500',
-          ROTARIS_CAPTURE_PROBE: '[data-testid="notice"]',
+          ROTARIS_CAPTURE_PROBE: ENTRIES,
         }, 150_000);
       } finally {
         renameSync(withheld, tokensFile);
       }
-      const pressOrder = refusalPressOrder(refusedLog);
-      check(pressOrder.after, 'ask-retrospective-unauth: the gesture was pressed after the provider banner, so the refusal is the newest notice in the slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002)', `${pressOrder.detail} (see ask-retrospective-unauth/app.log)`);
-      const refusedNotices = JSON.parse(/capture: probe \[data-testid="notice"\] → (\[.*\])\s*$/m.exec(refusedLog)?.[1] ?? '[]');
+      const refusedNotices = probedEntries(refusedLog);
       const refusal = retrospectiveRefusalVerdict(refusedNotices, retroBefore, improvementArtifacts().filter((a) => a.source_kind === 'retrospective').length);
-      check(refusal.passed, 'a retrospective pressed with the entry provider\'s credential withheld posts one "Provider authentication required" notice naming the retrospective, with "Open Models settings", and stores nothing (PD-LIBRARY-002 revision 5, OQ-300)', `${refusal.detail}: ${refusedNotices.map((n) => n.text.slice(0, 260)).join(' | ') || 'no notice on screen'}`);
+      check(refusal.passed, 'a retrospective pressed with the entry provider\'s credential withheld posts one "Provider authentication required" notice naming the retrospective, with "Open Models settings", and stores nothing (PD-LIBRARY-002 revision 5, OQ-300)', `${refusal.detail}: ${refusedNotices.map((n) => n.text.slice(0, 260)).join(' | ') || 'no notice listed'}`);
       const refusedCompletions = proxy === null ? null : readTraffic('ask-retrospective-unauth').filter((r) => String(r.path ?? '').includes('/chat/completions')).length;
       check(!/run host: model request /.test(refusedLog) && (refusedCompletions ?? 0) === 0, 'ask-retrospective-unauth: no model request was sent', refusedCompletions === null ? 'from ask-retrospective-unauth/app.log (no recording proxy)' : `${refusedCompletions} completion(s) in the recorded traffic`);
       results.scenarios['ask-retrospective-unauth'] = refusal;

@@ -1070,6 +1070,7 @@
     "defects/pnpm-package-announced-a-seam-free-build-it-had-not-made.md": "661591fd53f3bc66ae847b8221c1aa934af066fc00d27ca77904ab6b5374c440",
     "defects/pnpm-package-on-a-fresh-checkout-fails-for-the-requirement-symbols-it-never-generates.md": "efefcdaf6094f1a68aeffc0e1713908706c2bf26d189a3c1824c11cb333f9939",
     "defects/pnpm-preflight-passes-the-display-check-for-a-display-no-client-can-reach.md": "64be648175b5977c2398d94d55cb33e83067ddad57a4143d9755f2ea5b4e9ecc",
+    "defects/portable-proofs-b4-warning-is-replaced-by-a-live-update-offer-once-a-newer-release-is-published.md": "6e34dab80d3345f43b9bc24c0a26ab544e8d25845600d828f8f601e585ab7a35",
     "defects/preference-read-back-guesses-a-synthetic-copys-origin-by-provider-and-model-id.md": "54e6256c2bd7dfc13d116b49d8a55068e660242afed47e36815c2625c2e27eea",
     "defects/process-exit-left-no-diagnosable-trace.md": "3a29441cf9dc6bda2d64b25dbd2b5b0396960688ab5fde8128320d04bbf3f3a1",
     "defects/processidentitys-comment-does-not-say-an-exec-with-an-empty-argument-vector-goes-unwatched.md": "ce6f7d42043c2a7bce09a85e484388c815dd14cbcb7abbfef5e36503b28e1026",

@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { cleanEnvironment, configDirFor, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { logTail, overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { choose, startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
+import { ENTRIES, noticeNow, pressNoticeAction } from './lib/notice-list.mjs';
 import { backgroundSetupStarted, SETUP_ANSWERED } from './lib/initialization-marker.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
@@ -88,8 +89,7 @@ function scenario(name, agentsYaml, opts = {}) {
     ...(opts.delegation ? [] : ['rotaris:', '  delegation_strategy: single']),
     // The project-setup task answered (REQ-WORKSPACE-081/111): `enabled: false` above does not make it inapplicable
     // (REQ-WORKSPACE-090), and without the bundled runtime its background run fails and publishes "Project setup did not
-    // finish" into the ONE notice slot `cancel` and `fatal` read (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) — read by `cancel` in place of
-    // REQ-NOTIFY-063's notice, and passed by `fatal` as "not a provider limit"
+    // finish", which the one-notice banner of that time drew in place of the notices `cancel` and `fatal` read
     // (`docs/archive/defects/resilience-proofs-cancel-scenario-reads-a-failed-project-setup-in-place-of-the-limit-notice.md`).
     ...SETUP_ANSWERED, '',
   ].join('\n'));
@@ -122,7 +122,7 @@ async function launch(name, s, extra, opts = {}) {
   if (result.overran) throw new Error(`${overrunMessage(name, result, log)}\n(see ${name}.log)`);
   if (result.status !== 0) throw new Error(`${name} exited ${result.status ?? result.signal ?? result.error?.message ?? 'unknown'}; see ${name}.log`);
   // The precondition the section establishes, checked rather than assumed: a background setup's notice is not this proof's subject.
-  if (backgroundSetupStarted(log)) throw new Error(`${name}: the workspace's initialization started code-intelligence-setup in the background, so its notice may stand in the slot this proof reads; see ${name}.log`);
+  if (backgroundSetupStarted(log)) throw new Error(`${name}: the workspace's initialization started code-intelligence-setup in the background, so its notice may be listed; see ${name}.log`);
   if (opts.expectPng !== false && !existsSync(png)) throw new Error(`${name} produced no screenshot`);
   return { log, png, elapsedMs: Date.now() - started };
 }
@@ -211,7 +211,7 @@ async function drivenOverride(s, { boundMs = 180_000 } = {}) {
   writeFileSync(join(output, 'override.steps.json'), `${JSON.stringify(trail, null, 2)}\n`);
   const problems = [];
   if (failure) problems.push(`override: ${failure.message} (see override.steps.json)`);
-  if (backgroundSetupStarted(log)) problems.push('override: the workspace\'s initialization started code-intelligence-setup in the background, so its notice may stand in the notice slot');
+  if (backgroundSetupStarted(log)) problems.push('override: the workspace\'s initialization started code-intelligence-setup in the background, so its notice may be listed');
   if (stopped.overran) problems.push(stopOverrunMessage('override', stopped, log).split('\n--- ')[0]);
   else if (stopped.exit.code !== 0) problems.push(`override exited ${stopped.exit.code ?? stopped.exit.signal} on the driver's quit`);
   if (!existsSync(png)) problems.push(`override produced no screenshot (the closing picture: ${stopped.screenshot})`);
@@ -307,7 +307,7 @@ await scenarioRun('quota-wait', async () => {
 // 2. A 429 with no retry-after: a 60 s wait computed locally; cancel from the header ends the run user_cancelled with REQ-NOTIFY-063's notice.
 const s2 = scenario('cancel', []);
 await scenarioRun('cancel', async () => {
-  const r = await launch('cancel', s2, { ROTARIS_SCRIPT: 'fail:429,answer', ROTARIS_CAPTURE_PROMPT: 'limit then cancel', ROTARIS_CAPTURE_PROBE_AT: '.wait-header@~6000', ROTARIS_CAPTURE_PNG_WHEN: '.wait-header', ROTARIS_CAPTURE_PNG_AT: `${join(output, 'cancel-waiting.png')}@~6000`, ROTARIS_CAPTURE_CLICKS: '.wait-header .btn-danger>>Cancel the run@~10000;;.dialog-actions .btn-danger>>Cancel the run@~10000', ROTARIS_CAPTURE_PROBE: '.notice-slot;;.wait-header', ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_AFTER_MS: '1200' });
+  const r = await launch('cancel', s2, { ROTARIS_SCRIPT: 'fail:429,answer', ROTARIS_CAPTURE_PROMPT: 'limit then cancel', ROTARIS_CAPTURE_PROBE_AT: '.wait-header@~6000', ROTARIS_CAPTURE_PNG_WHEN: '.wait-header', ROTARIS_CAPTURE_PNG_AT: `${join(output, 'cancel-waiting.png')}@~6000`, ROTARIS_CAPTURE_CLICKS: '.wait-header .btn-danger>>Cancel the run@~10000;;.dialog-actions .btn-danger>>Cancel the run@~10000', ROTARIS_CAPTURE_PROBE: `.wait-header;;${ENTRIES}`, ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_AFTER_MS: '1200' });
   const db = open(s2);
   const row = session(db);
   const kinds = issues(db, row.session_id);
@@ -322,8 +322,8 @@ await scenarioRun('cancel', async () => {
   const error = events[0]?.result?.error ?? null;
   expect(typeof error === 'string' && /rate limiting model alpha/.test(error), `the result does not carry the condition: ${JSON.stringify(events[0])}`);
   const probed = probes(r.log, 'probe');
-  const notice = probed.find((p) => p.selector === '.notice-slot')?.found[0];
-  expect(notice !== undefined && /provider limit was reached/.test(notice.text) && /session is preserved/.test(notice.text) && /Open Models settings/.test(notice.text), `REQ-NOTIFY-063's notice was not raised: ${JSON.stringify(notice)}`);
+  const notice = probed.find((p) => p.selector === ENTRIES)?.found.find((n) => /provider limit was reached/.test(n.text));
+  expect(notice !== undefined && /session is preserved/.test(notice.text) && /Open Models settings/.test(notice.text), `REQ-NOTIFY-063's notice was not raised: ${JSON.stringify(notice)}`);
   expect((probed.find((p) => p.selector === '.wait-header')?.found ?? []).length === 0, 'the wait header outlived the run');
   results.cancel = { session: row, error, notice: notice.text, headerDuringWait: header.text, png: r.png, elapsedMs: r.elapsedMs };
 });
@@ -892,7 +892,7 @@ async function drivenLaunch(name, s, extra, body, { boundMs = 240_000 } = {}) {
   writeFileSync(join(output, `${name}.steps.json`), `${JSON.stringify(trail, null, 2)}\n`);
   const problems = [];
   if (failure) problems.push(`${name}: ${failure.message} (see ${name}.steps.json)`);
-  if (backgroundSetupStarted(log)) problems.push(`${name}: the workspace's initialization started code-intelligence-setup in the background, so its notice may stand in the notice slot`);
+  if (backgroundSetupStarted(log)) problems.push(`${name}: the workspace's initialization started code-intelligence-setup in the background, so its notice may be listed`);
   if (stopped.overran) problems.push(stopOverrunMessage(name, stopped, log).split('\n--- ')[0]);
   else if (stopped.exit.code !== 0) problems.push(`${name} exited ${stopped.exit.code ?? stopped.exit.signal} on the driver's quit`);
   if (problems.length > 0) throw new Error(`${problems.join('; ')}\n--- the launch's last words ---\n${logTail(log)}\n(see ${name}.log)`);
@@ -937,9 +937,6 @@ const s7b = scenario('fatal', []);
 await scenarioRun('fatal', async () => {
   const r = await drivenLaunch('fatal', s7b, { ROTARIS_SCRIPT: 'fail:401:only=scripted+scripted-b' }, async (d, step, signal) => {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
-    // The first-launch notice (REQ-WORKSPACE-152 (3)) is raised 800 ms after the workspace opens, into the ONE slot this
-    // scenario reads (REQ-NOTIFY-024, superseded by PD-NOTIFY-002): it is waited for first, so it cannot replace the failure's notice afterwards.
-    await step('the first-launch notice', until(() => d.probe('.notice-slot'), (found) => Array.isArray(found) && /No model provider is authenticated yet/.test(found[0]?.text ?? ''), { timeoutMs: 30_000, what: 'the first-launch notice', signal }));
     await step('Ctrl+1', d.chord('Ctrl+1'));
     await step('the composer', d.waitFor('.composer__input'));
     await step('Ctrl+L', d.chord('Ctrl+L'));
@@ -950,10 +947,10 @@ await scenarioRun('fatal', async () => {
     await step('the dialog drawn', d.waitFor('[data-testid="auth-recovery-models"]', { window: 'auth-recovery', timeoutMs: 30_000 }));
     const first = await step('the dialog read', d.send('eval', { expression: RECOVERY_READING, window: 'auth-recovery' }));
     await step('the dialog picture', d.send('screenshot', { path: join(output, 'fatal-dialog.png'), window: 'auth-recovery' }));
-    const noticeWhileOpen = await step('the notice beside it', until(() => d.probe('.notice-slot'), (found) => Array.isArray(found) && /Authentication failed/.test(found[0]?.text ?? ''), { timeoutMs: 15_000, what: 'the authentication notice', signal }));
+    const noticeWhileOpen = await step('the notice beside it', until(() => noticeNow(d, /Authentication failed/), (n) => n?.title !== undefined, { timeoutMs: 15_000, what: 'the authentication notice', signal }));
     await step('Cancel', d.click('[data-action="cancel"]', { window: 'auth-recovery' }));
     await step('the dialog closed', until(() => recoveryWindows(d), (w) => w.length === 0, { timeoutMs: 15_000, what: 'the recovery window closing', signal }));
-    const afterCancel = { row: await step('the run after Cancel', settled(s7b, signal, 'the run after Cancel')), notice: await step('the notice after Cancel', d.probe('.notice-slot')) };
+    const afterCancel = { row: await step('the run after Cancel', settled(s7b, signal, 'the run after Cancel')), notice: await step('the notice after Cancel', noticeNow(d, /Authentication failed/)) };
     // A second failure of the session reopens the dialog (REQ-NOTIFY-072's "a second authentication failure").
     await step('Ctrl+L again', d.chord('Ctrl+L'));
     await step('the caret back in the composer', until(() => d.eval(`document.activeElement?.classList.contains('composer__input') === true`), (v) => v === true, { what: 'the composer holding focus again', signal }));
@@ -1000,11 +997,11 @@ await scenarioRun('fatal', async () => {
   expect(!firstKeys.includes('alpha') && firstKeys.includes('beta') && firstKeys.includes('gpt-4o') && v.first.models.every((m) => m.provider !== 'scripted'), `the dialog does not list the other providers' models, and only those: ${JSON.stringify(v.first.models)}`);
   expect(v.first.models.find((m) => m.key === 'beta')?.label === 'beta · scripted-b' && v.first.models[0].checked === 'true' && v.first.retryDisabled === false, `the models are not labelled with their providers, or none is chosen: ${JSON.stringify(v.first.models)}`);
   // The authentication class's notice stands beside the dialog: its own title, the failure text as detail, the workspace action.
-  const notice = v.noticeWhileOpen.find(Boolean);
-  expect(notice !== undefined && /Authentication failed/.test(notice.text) && notice.text.includes(error) && /Dismiss/.test(notice.text) && /Back to the workspace/.test(notice.text), `the authentication notice is not on screen: ${JSON.stringify(notice)}`);
+  const notice = v.noticeWhileOpen;
+  expect(notice.detail?.includes(error) === true && notice.open && notice.removable && notice.action === 'Back to the workspace', `the authentication notice is not listed as open: ${JSON.stringify(notice)}`);
   // REQ-NOTIFY-080: Cancel closed the dialog and did nothing else.
   expect(v.afterCancel.row.execution_status === 'failed' && v.afterCancel.row.session_id === v.failedOnce.session_id, `the run did not stay failed after Cancel: ${JSON.stringify(v.afterCancel.row)}`);
-  expect(v.afterCancel.notice.find(Boolean)?.text === notice.text, `the notice did not stay on screen after Cancel: ${JSON.stringify(v.afterCancel.notice)}`);
+  expect(v.afterCancel.notice?.id === notice.id && v.afterCancel.notice.open, `the notice did not stay open after Cancel: ${JSON.stringify(v.afterCancel.notice)}`);
   // REQ-NOTIFY-075: the hand-chosen beta failed too, and the dialog came back naming beta. REQ-NOTIFY-068: neither beta nor
   // alpha is listed — each failed authentication with the credentials its provider still holds — so gpt-4o is what is left.
   const thirdKeys = v.third.models.map((m) => m.key);
@@ -1013,7 +1010,7 @@ await scenarioRun('fatal', async () => {
   // REQ-SESSION-026: the pins are recorded, each keyed by the pair that failed.
   expect(overrides.some((o) => o.provider === 'scripted' && o.model === 'alpha' && o.model_key === 'beta' && o.cause === 'authentication')
     && overrides.some((o) => o.provider === 'scripted-b' && o.model === 'beta' && o.model_key === 'gpt-4o' && o.cause === 'authentication'), `the pins are not recorded: ${JSON.stringify(overrides)}`);
-  results.fatal = { status: row.execution_status, error, dialog: v.first, notice: notice.text, afterCancel: v.afterCancel.row.execution_status, reopenedFor: v.third.title, calls, overrides, png: join(output, 'fatal-dialog.png'), elapsedMs: r.elapsedMs };
+  results.fatal = { status: row.execution_status, error, dialog: v.first, notice, afterCancel: v.afterCancel.row.execution_status, reopenedFor: v.third.title, calls, overrides, png: join(output, 'fatal-dialog.png'), elapsedMs: r.elapsedMs };
 });
 
 // 9. REQ-NOTIFY-076/077/202 (the 401 note's part D): the dialog's re-authenticate path. The entry model `gamma` signs in
@@ -1035,7 +1032,6 @@ const s9 = scenario('reauth', [], { models: [`  gamma: { provider: openai-compat
 await scenarioRun('reauth', async () => {
   const r = await drivenLaunch('reauth', s9, { ROTARIS_SCRIPT: 'fail:401:unless-key=fresh-key' }, async (d, step, signal) => {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
-    await step('the first-launch notice', until(() => d.probe('.notice-slot'), (found) => Array.isArray(found) && /No model provider is authenticated yet/.test(found[0]?.text ?? ''), { timeoutMs: 30_000, what: 'the first-launch notice', signal }));
     const signedIn = await step('the instance signed in with stale-key', d.command({ kind: 'provider.signIn', providerId: 'openai-compatible', label: 'Proof', baseUrl: catalogBase, apiKey: 'stale-key' }));
     await step('Ctrl+1', d.chord('Ctrl+1'));
     await step('the composer', d.waitFor('.composer__input'));
@@ -1088,22 +1084,20 @@ catalog.close();
 // (REQ-NOTIFY-032 holds a failure of a session no window follows; `run-failure-notice.test.ts` pins that half).
 const s10 = scenario('generic', []);
 await scenarioRun('generic', async () => {
-  const NOTICE = `(() => { const n = document.querySelector('.notice-slot [data-testid="notice"]'); return n === null ? null : { severity: n.getAttribute('data-severity'), session: n.getAttribute('data-session'), title: n.querySelector('[data-testid="notice-title"]')?.textContent ?? null, message: n.querySelector('[data-testid="notice-message"]')?.textContent ?? null, detail: n.querySelector('[data-testid="notice-detail"]')?.textContent ?? null, action: n.querySelector('.notice__action')?.textContent ?? null, actionKind: n.querySelector('.notice__action')?.getAttribute('data-action') ?? null, dismiss: n.querySelector('.notice__dismiss') !== null }; })()`;
   const VIEW = `document.querySelector('.app-shell')?.getAttribute('data-view') ?? null`;
   const r = await drivenLaunch('generic', s10, { ROTARIS_SCRIPT: 'fail' }, async (d, step, signal) => {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
-    await step('the first-launch notice', until(() => d.probe('.notice-slot'), (found) => Array.isArray(found) && /No model provider is authenticated yet/.test(found[0]?.text ?? ''), { timeoutMs: 30_000, what: 'the first-launch notice', signal }));
     await step('Ctrl+1', d.chord('Ctrl+1'));
     await step('the composer', d.waitFor('.composer__input'));
     await step('Ctrl+L', d.chord('Ctrl+L'));
     await step('the caret in the composer', until(() => d.eval(`document.activeElement?.classList.contains('composer__input') === true`), (v) => v === true, { what: 'the composer holding focus', signal }));
     await step('the prompt', d.type('a request the provider rejects', { enter: true }));
     const failed = await step('the run failed', settled(s10, signal, 'the run failing'));
-    const notice = await step('the generic notice', until(() => d.eval(NOTICE), (n) => n !== null && n.title === 'The run failed', { timeoutMs: 30_000, what: 'the generic failure notice', signal }));
+    const notice = await step('the generic notice', until(() => noticeNow(d, 'The run failed'), (n) => n?.title === 'The run failed', { timeoutMs: 30_000, what: 'the generic failure notice', signal }));
     const windows = await step('no recovery window', recoveryWindows(d));
     await step('Ctrl+2', d.chord('Ctrl+2')); // the Overview: away from the Workspace, which Ctrl+1 opens since PD-SHELL-016
     const away = await step('another view', until(() => d.eval(VIEW), (v) => v !== null && v !== 'workspace', { timeoutMs: 10_000, what: 'a view other than the workspace', signal }));
-    await step('Back to the workspace', d.click('.notice-slot .notice__action'));
+    await step('Back to the workspace', pressNoticeAction(d, notice));
     const back = await step('the workspace view', until(() => d.eval(VIEW), (v) => v === 'workspace', { timeoutMs: 10_000, what: 'the workspace view after the action', signal }));
     return { failed, notice, windows, away, back };
   });
@@ -1117,7 +1111,7 @@ await scenarioRun('generic', async () => {
   // REQ-NOTIFY-064/065: severity error, the two statements, the failure text exactly as detail, persistent, the workspace action.
   expect(v.notice.severity === 'error' && v.notice.title === 'The run failed' && v.notice.message === 'The session and the draft were kept.', `the generic notice does not say the run failed and the session and the draft were kept: ${JSON.stringify(v.notice)}`);
   expect(v.notice.detail === error, `the generic notice does not carry the failure text as detail: ${JSON.stringify(v.notice.detail)} vs ${JSON.stringify(error)}`);
-  expect(v.notice.dismiss === true && v.notice.session === row.session_id, `the generic notice is not persistent or not scoped to the session: ${JSON.stringify(v.notice)}`);
+  expect(v.notice.removable && v.notice.session === row.session_id, `the generic notice is not removable or not scoped to the session: ${JSON.stringify(v.notice)}`);
   expect(v.notice.action === 'Back to the workspace' && v.notice.actionKind === 'open-view' && v.back === 'workspace' && v.away !== 'workspace', `the action does not return to the workspace view: ${JSON.stringify({ notice: v.notice, away: v.away, back: v.back })}`);
   expect(v.windows.length === 0, `a recovery dialog opened for a failure that is not an authentication failure: ${JSON.stringify(v.windows)}`);
   // REQ-NOTIFY-032: the session this window started is the focused one, however early its run fails (A1 of finacc2).
@@ -1152,11 +1146,11 @@ await scenarioRun('auth-fallback', async () => {
   // focus and is enabled — the prompt traps nothing and covers nothing it leaves usable. Written onto the body for the probe.
   const composerUsable = "(() => { const ta = document.querySelector('textarea.composer__input'); if (!ta) return false; const r = ta.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); ta.focus(); document.body.dataset.composerUsable = [hit === ta || ta.contains(hit) || (hit !== null && hit.closest('.slash-field') !== null), document.activeElement === ta, !ta.disabled, !(document.querySelector('[data-testid=\"reauth-prompt\"]')?.hasAttribute('aria-modal') ?? true)].join(':'); return true; })()";
   // ADR-0048 again: the prompt stays open until answered, so it may overlay NO control — not the window's own (every
-  // title-bar and notice-slot button is the element under its own centre, `chromeUsable`), and not the view's: every
+  // title-bar button is the element under its own centre, `chromeUsable`), and not the view's: every
   // control in the window that is on screen and outside the prompt is tested at its centre, and `underPrompt` lists those
   // whose centre is the prompt's — it must be empty. The prompt's own controls are tested the same way (`promptControls`):
   // its answers never scroll away, whatever the size. `size` and `promptRect` say what was measured.
-  const chromeUsable = "(() => { const p = document.querySelector('[data-testid=\"reauth-prompt\"]'); if (p === null) return false; const label = (b) => (b.getAttribute('aria-label') || b.textContent || b.title || b.getAttribute('data-testid') || b.tagName).trim().slice(0, 60); const centre = (b) => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; }; const centreHit = (b) => { const c = centre(b); const hit = document.elementFromPoint(c.x, c.y); return hit === b || b.contains(hit) ? 'ok' : (p.contains(hit) ? 'UNDER-PROMPT' : 'covered'); }; const onScreen = (b) => { const c = centre(b); return c.w > 0 && c.h > 0 && c.x >= 0 && c.y >= 0 && c.x < innerWidth && c.y < innerHeight; }; const chrome = [...document.querySelectorAll('.title-bar button, .notice-slot button')]; const controls = [...document.querySelectorAll('button, input, select, textarea, a[href], [role=\"separator\"][tabindex], [tabindex]:not([tabindex=\"-1\"])')].filter(onScreen); document.body.dataset.chromeUsable = chrome.map((b) => label(b) + '=' + centreHit(b)).join('|'); document.body.dataset.underPrompt = controls.filter((b) => !p.contains(b) && centreHit(b) === 'UNDER-PROMPT').map(label).join('|'); document.body.dataset.outsideControls = String(controls.filter((b) => !p.contains(b)).length); document.body.dataset.promptControls = [...p.querySelectorAll('button, input')].map((b) => label(b) + ' ' + (onScreen(b) ? centreHit(b) : 'off-screen')).join('|'); const r = p.getBoundingClientRect(); document.body.dataset.promptRect = [r.left, r.top, r.width, r.height].map(Math.round).join(','); document.body.dataset.size = innerWidth + 'x' + innerHeight; return chrome.length > 0; })()";
+  const chromeUsable = "(() => { const p = document.querySelector('[data-testid=\"reauth-prompt\"]'); if (p === null) return false; const label = (b) => (b.getAttribute('aria-label') || b.textContent || b.title || b.getAttribute('data-testid') || b.tagName).trim().slice(0, 60); const centre = (b) => { const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; }; const centreHit = (b) => { const c = centre(b); const hit = document.elementFromPoint(c.x, c.y); return hit === b || b.contains(hit) ? 'ok' : (p.contains(hit) ? 'UNDER-PROMPT' : 'covered'); }; const onScreen = (b) => { const c = centre(b); return c.w > 0 && c.h > 0 && c.x >= 0 && c.y >= 0 && c.x < innerWidth && c.y < innerHeight; }; const chrome = [...document.querySelectorAll('.title-bar button')]; const controls = [...document.querySelectorAll('button, input, select, textarea, a[href], [role=\"separator\"][tabindex], [tabindex]:not([tabindex=\"-1\"])')].filter(onScreen); document.body.dataset.chromeUsable = chrome.map((b) => label(b) + '=' + centreHit(b)).join('|'); document.body.dataset.underPrompt = controls.filter((b) => !p.contains(b) && centreHit(b) === 'UNDER-PROMPT').map(label).join('|'); document.body.dataset.outsideControls = String(controls.filter((b) => !p.contains(b)).length); document.body.dataset.promptControls = [...p.querySelectorAll('button, input')].map((b) => label(b) + ' ' + (onScreen(b) ? centreHit(b) : 'off-screen')).join('|'); const r = p.getBoundingClientRect(); document.body.dataset.promptRect = [r.left, r.top, r.width, r.height].map(Math.round).join(','); document.body.dataset.size = innerWidth + 'x' + innerHeight; return chrome.length > 0; })()";
   // REQ-ORCH-153 beside the prompt: the gate's three answers are each the element under their own centre (`gateAnswers`).
   const gateUsable = "(() => { const g = document.querySelector('[data-testid=\"plan-gate\"]'); if (g === null) return false; const ids = ['plan-approve', 'plan-revise', 'plan-cancel']; document.body.dataset.gateAnswers = ids.map((id) => { const b = document.querySelector('[data-testid=\"' + id + '\"]'); if (b === null) return id + '=absent'; const r = b.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2; if (!(r.width > 0 && r.height > 0 && y >= 0 && y < innerHeight)) return id + '=off-screen'; const hit = document.elementFromPoint(x, y); return id + '=' + (hit === b || b.contains(hit) ? 'ok' : 'not-hit'); }).join('|'); const r = g.getBoundingClientRect(); document.body.dataset.gateRect = [r.left, r.top, r.width, r.height].map(Math.round).join(','); document.body.dataset.gateCollapsed = String(g.classList.contains('plan-gate--collapsed')); const d = document.querySelector('.reauth-prompt__detail'); document.body.dataset.promptDetailDrawn = String(d !== null && getComputedStyle(d).display !== 'none'); document.body.dataset.gateChildren = [...g.children].map((c) => c.className.split(' ')[0] + '=' + Math.round(c.getBoundingClientRect().height)).join('|'); return true; })()";
   const ackSeen = "(document.body.dataset.ackSeen ||= [...document.querySelectorAll('[data-testid=\"acknowledgement\"]')].map((a) => a.textContent).find((t) => t.includes('Authentication failed')) ?? '')";
@@ -1172,7 +1166,7 @@ await scenarioRun('auth-fallback', async () => {
       ROTARIS_SCRIPT: `fail:401:only=${v.provider}`, ROTARIS_CAPTURE_PROMPT: 'bad key, then the fallback', ROTARIS_CAPTURE_SUBSCRIBE_DELAY_MS: '600',
       ...(v.resize === null ? {} : { ROTARIS_CAPTURE_RESIZE: `${v.resize}@200` }),
       ROTARIS_CAPTURE_WAIT: `js:${ackSeen} !== '' && ${v.plan ? `document.querySelector('[data-testid="plan-gate-plan"]') !== null` : `document.querySelector('[data-testid="run-header"]')?.dataset.state === 'completed'`} && document.querySelector('[data-testid="reauth-prompt"]') !== null${v.resize === null ? '' : ` && innerWidth + 'x' + innerHeight === '${v.resize}'`} && ${composerUsable} && ${chromeUsable}${v.plan ? ` && ${gateUsable}` : ''}`, ROTARIS_CAPTURE_WAIT_MS: '90000',
-      ROTARIS_CAPTURE_PROBE: 'body;;.notice-slot;;[data-testid="reauth-prompt"];;[data-action="reauth-keep"];;[data-testid="reauth-error"]', ROTARIS_CAPTURE_AFTER_MS: '800',
+      ROTARIS_CAPTURE_PROBE: `body;;[data-testid="reauth-prompt"];;[data-action="reauth-keep"];;[data-testid="reauth-error"];;${ENTRIES}`, ROTARIS_CAPTURE_AFTER_MS: '800',
     }, { timeout: 180_000 });
     const db = open(s8);
     const row = session(db);
@@ -1194,13 +1188,13 @@ await scenarioRun('auth-fallback', async () => {
     const body = probes(r.log, 'probe').find((p) => p.selector === 'body')?.found[0];
     const ack = body?.data['data-ack-seen'] ?? '';
     expect(ack.includes(`Authentication failed on ${primary}`) && /scripted-b\/beta/.test(ack), `${v.name}: the acknowledgement did not name both models: ${JSON.stringify(ack)}`);
-    const notice = probes(r.log, 'probe').find((p) => p.selector === '.notice-slot')?.found[0];
-    expect(notice === undefined || !/The run failed|Authentication failed\b(?! on)/.test(notice.text), `${v.name}: the restarted run left a failure notice on screen: ${JSON.stringify(notice)}`);
+    const notices = probes(r.log, 'probe').find((p) => p.selector === ENTRIES)?.found;
+    expect(Array.isArray(notices) && !notices.some((n) => /The run failed|Authentication failed\b(?! on)/.test(n.text)), `${v.name}: the restarted run left a failure notice: ${JSON.stringify(notices)}`);
     // REQ-NOTIFY-032 is for "a run other than the focused one": the session this window started is the focused one, however
     // early its run fails, so its warning is never raised about it, and a restart (REQ-NOTIFY-058) leaves none standing. Until
     // 2026-10-06 a 401 arriving before the window's subscription raised it, and the check above let its words through
     // (docs/archive/defects/a-run-that-fails-before-its-window-subscribes-raises-the-background-failure-warning-about-the-session-on-screen.md).
-    expect(notice === undefined || !/Session \S+ failed|The session on screen is unaffected/.test(notice.text), `${v.name}: REQ-NOTIFY-032's warning about another session is on screen about the session this window started: ${JSON.stringify(notice)}`);
+    expect(!notices.some((n) => /Session \S+ failed|The session on screen is unaffected/.test(n.text)), `${v.name}: REQ-NOTIFY-032's warning about another session was raised about the session this window started: ${JSON.stringify(notices)}`);
     expect(!/run failure: session \S+ is not focused/.test(r.log), `${v.name}: main read the failure of the session this window started as another session's (REQ-NOTIFY-032): see ${v.name}.log`);
     // REQ-NOTIFY-070 ahead of REQ-NOTIFY-072: the first failure with a usable fallback restarts and opens no recovery dialog.
     expect(!/authentication recovery: the dialog is open for session/.test(r.log), `${v.name}: the recovery dialog opened for a first failure with a usable fallback: see ${v.name}.log`);
@@ -1234,7 +1228,7 @@ await scenarioRun('auth-fallback', async () => {
     }
     const chrome = body?.data['data-chrome-usable'] ?? '';
     const chromeControls = chrome.split('|').filter((c) => c !== '');
-    expect(chromeControls.length >= 4 && chromeControls.every((c) => c.endsWith('=ok')) && chromeControls.some((c) => c.startsWith('Close')), `${v.name}: a title-bar or notice control is not usable beside the non-modal prompt: ${chrome}`);
+    expect(chromeControls.length >= 4 && chromeControls.every((c) => c.endsWith('=ok')) && chromeControls.some((c) => c.startsWith('Close')), `${v.name}: a title-bar control is not usable beside the non-modal prompt: ${chrome}`);
     // The placement itself: no control outside the prompt has the prompt at its centre, and the prompt's own controls are
     // usable where they stand (the key field and both answers, which never scroll away).
     const underPrompt = body?.data['data-under-prompt'] ?? '';
@@ -1260,7 +1254,6 @@ await scenarioRun('auth-fallback-dialog', async () => {
   const PROMPT_OPEN = `document.querySelector('[data-testid="reauth-prompt"]')?.getAttribute('data-session') ?? null`;
   const r = await drivenLaunch('auth-fallback-dialog', s13, { ROTARIS_SCRIPT: 'fail:401:only=scripted+scripted-b' }, async (d, step, signal) => {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
-    await step('the first-launch notice', until(() => d.probe('.notice-slot'), (found) => Array.isArray(found) && /No model provider is authenticated yet/.test(found[0]?.text ?? ''), { timeoutMs: 30_000, what: 'the first-launch notice', signal }));
     await step('Ctrl+1', d.chord('Ctrl+1'));
     await step('the composer', d.waitFor('.composer__input'));
     await step('Ctrl+L', d.chord('Ctrl+L'));
@@ -1314,7 +1307,6 @@ await scenarioRun('auth-fallback-revise', async () => {
   const CHANGES = 'USE-THE-ZEBRA-LIBRARY';
   const r = await drivenLaunch('auth-fallback-revise', s12, { ROTARIS_SCRIPT: 'fail:401:only=deepseek' }, async (d, step, signal) => {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
-    await step('the first-launch notice', until(() => d.probe('.notice-slot'), (found) => Array.isArray(found) && /No model provider is authenticated yet/.test(found[0]?.text ?? ''), { timeoutMs: 30_000, what: 'the first-launch notice', signal }));
     await step('Ctrl+1', d.chord('Ctrl+1'));
     await step('the composer', d.waitFor('.composer__input'));
     await step('Ctrl+L', d.chord('Ctrl+L'));

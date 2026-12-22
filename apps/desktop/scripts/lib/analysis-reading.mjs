@@ -36,14 +36,14 @@ const PARSE_FAILED = /^collector parse failed: /;
 const escaped = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * What a pass left, read from its artifact and the notice on screen when the capture ended (`notices`: the
- * `[data-testid="notice"]` probe's rows). `outcome` is `proposals` (REQ-LIBRARY-124's success notice), `timed-out` (the
+ * What a pass left, read from its artifact and the notices listed when the capture ended (`notices`: the
+ * rows `probedEntries` reads). `outcome` is `proposals` (REQ-LIBRARY-124's success notice), `timed-out` (the
  * empty artifact REQ-LIBRARY-023's timeout writes: the info notice, its detail naming the limit — PD-CONFIG-003 revision 2's
  * for the post-run pass, PD-LIBRARY-005's "The retrospective reached its <t>-second limit" for the retrospective),
  * `crashed` (the empty artifact REQ-LIBRARY-023 writes for any other crash) and `parse-failed` (REQ-LIBRARY-022's, the answer
  * unreadable twice) — each owing PD-LIBRARY-005's failure warning, its pass's title with the artifact's id in its detail and
  * no zero-proposal title beside it — `empty` (no proposal for another reason) or `none` (no artifact at all).
- * `noticeMatches` says whether the notice on screen is the one the outcome owes, and is null where the outcome owes none.
+ * `noticeMatches` says whether the notice listed is the one the outcome owes, and is null where the outcome owes none.
  */
 export function passOutcome(artifact, notices, { retrospective = false } = {}) {
   if (artifact === null || artifact === undefined) return { outcome: 'none', proposals: 0, notes: null, noticeMatches: null };
@@ -147,63 +147,21 @@ export const RETROSPECTIVE_AUTH_HEADLINE = 'Provider authentication required';
 export const RETROSPECTIVE_AUTH_DETAIL = 'Authenticate at least one configured provider before running a retrospective.';
 export const RETROSPECTIVE_AUTH_ACTION = 'Open Models settings';
 
-/** The capture's wait for `ask-retrospective-unauth`: a notice on screen naming the refusal's headline. */
+/** The capture's wait for `ask-retrospective-unauth`: the toast of the refusal, an error's and so pinned (PD-NOTIFY-002). */
 export function refusalWait() {
-  return `js:[...document.querySelectorAll('[data-testid="notice"]')].some((n) => (n.textContent || '').includes(${JSON.stringify(RETROSPECTIVE_AUTH_HEADLINE)}))`;
+  return `js:[...document.querySelectorAll('[data-testid="acknowledgement"]')].some((n) => (n.textContent || '').includes(${JSON.stringify(RETROSPECTIVE_AUTH_HEADLINE)}))`;
 }
 
-/**
- * REQ-WORKSPACE-152 (3)'s first-launch notice, which the open's notice slot posts once it counts no authenticated provider
- * (`apps/desktop/src/main/index.ts`, `NO_PROVIDER_HEADLINE`). With the credential file withheld it is posted in every
- * `ask-retrospective-unauth` launch.
- */
-export const PROVIDER_BANNER_HEADLINE = 'No model provider is authenticated yet';
-
-const RETROSPECTIVE_PRESS = '[data-testid="library-retrospective"]:not([aria-disabled="true"])';
-
-/**
- * `ROTARIS_CAPTURE_CLICKS` for `ask-retrospective-unauth`: the Proposals tab, then the gesture, held until the provider banner
- * is on screen. Acceptance finding L6 (fin46; the default run at `b9e3005`): pressed as soon as the gesture was enabled, the
- * press won the race with the open's banner, which then replaced the refusal in the single slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) 100 ms
- * later, and the wait for the refusal read 0 notices over a product that had posted one. Held behind the banner, the refusal
- * is the newest notice and the one that stands. The banner is matched by its accessible name (`Notice.tsx`:
- * `<severity word>: <title>`), since a selector reads no text; a banner that never comes leaves the press unmade, which
- * `refusalPressOrder` names.
- */
+/** `ROTARIS_CAPTURE_CLICKS` for `ask-retrospective-unauth`: the Proposals tab, then the gesture once it is enabled. */
 export function refusalClicks(deadlineMs = 30_000) {
-  return `[data-testid="library-tab"][data-tab="proposals"]@~10000;;body:has([data-testid="notice"][aria-label$=${JSON.stringify(PROVIDER_BANNER_HEADLINE)}]) ${RETROSPECTIVE_PRESS}@~${deadlineMs}`;
-}
-
-const stamped = (line) => {
-  const m = /^\[\w+ (\d{4}-\d\d-\d\dT[\d:.]+Z)\]/.exec(line);
-  return m ? Date.parse(m[1]) : null;
-};
-
-/**
- * Whether `ask-retrospective-unauth`'s press came after the provider banner, read from the launch's log: the shell's
- * `notice: No model provider is authenticated yet` line and the capture's `clicked "…library-retrospective…"` line. `after` is
- * true only when both are there and the press is not earlier than the banner.
- */
-export function refusalPressOrder(log) {
-  const lines = String(log).split('\n');
-  const bannerLine = lines.find((l) => l.includes(`notice: ${PROVIDER_BANNER_HEADLINE}`));
-  const pressLine = lines.find((l) => /capture: clicked ".*\[data-testid="library-retrospective"\]/.test(l));
-  const bannerAt = bannerLine === undefined ? null : stamped(bannerLine);
-  const pressedAt = pressLine === undefined ? null : stamped(pressLine);
-  const banner = bannerLine !== undefined;
-  const pressed = pressLine !== undefined;
-  const after = bannerAt !== null && pressedAt !== null && pressedAt >= bannerAt;
-  const detail = !banner ? 'no provider banner in the log, so the press was held and never made'
-    : !pressed ? 'the banner was posted but the gesture was never pressed'
-      : `pressed ${pressedAt === null || bannerAt === null ? '?' : pressedAt - bannerAt} ms after the banner`;
-  return { banner, pressed, after, detail };
+  return `[data-testid="library-tab"][data-tab="proposals"]@~10000;;[data-testid="library-retrospective"]:not([aria-disabled="true"])@~${deadlineMs}`;
 }
 
 /**
  * PD-LIBRARY-002 revision 5 (OQ-300), the live run's `ask-retrospective-unauth`: a retrospective pressed with the entry
  * provider's credential withheld owes ONE notice titled with REQ-WORKSPACE-137's headline, the retrospective's sentence as its
  * body and the "Open Models settings" action, and stores no retrospective artifact. `notices` are the capture's probe of
- * `[data-testid="notice"]` (each `{ text }`); `artifactsBefore` and `artifactsAfter` count the retrospective artifacts.
+ * the notification list (each `{ text }`); `artifactsBefore` and `artifactsAfter` count the retrospective artifacts.
  */
 export function retrospectiveRefusalVerdict(notices, artifactsBefore, artifactsAfter) {
   const texts = (notices ?? []).map((n) => String(n?.text ?? ''));

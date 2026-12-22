@@ -239,12 +239,13 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     const made = await bindWorktree(svc.link, root, isolationBranch !== undefined ? { isolation: { branch: isolationBranch, key } } : { attach: { path: effectiveAttach?.path ?? '' } });
     if (!made.ok) {
       if (made.code === 'session.configuration') {
-        deps.raiseNotice('error', made.headline, made.detail);
+        deps.raiseNotice('error', made.headline, made.detail, undefined, undefined, root);
         log(`run refused before start: the configuration did not load, so no worktree was created — ${(made.detail ?? '').split('\n')[0]}`);
         return { ok: false, code: made.code, headline: made.headline, ...(made.detail === undefined ? {} : { detail: made.detail }) };
       }
-      const headline = `Error: could not create or attach the requested worktree: ${made.detail ?? made.headline}`;
-      deps.raiseNotice('error', headline);
+      const failed = 'Error: could not create or attach the requested worktree';
+      const headline = `${failed}: ${made.detail ?? made.headline}`;
+      deps.raiseNotice('error', failed, made.detail ?? made.headline, undefined, undefined, root);
       log(`run refused before start: ${headline}`);
       return { ok: false, code: 'session.worktree', headline, detail: made.detail ?? made.headline };
     }
@@ -325,8 +326,8 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
      * responsible for the tree, or leaves it to session open.
      */
     if (r.kind === 'refused') {
-      if (r.code === 'session.confinement') void notices.report(deps.confinementNotice(r));
-      else deps.raiseNotice('error', r.headline, r.detail, r.code === 'session.no-model' || r.code === 'session.provider-auth' ? deps.recoveryFor('config.models') : undefined);
+      if (r.code === 'session.confinement') void notices.report({ ...deps.confinementNotice(r), project: root });
+      else deps.raiseNotice('error', r.headline, r.detail, r.code === 'session.no-model' || r.code === 'session.provider-auth' ? deps.recoveryFor('config.models') : undefined, undefined, root);
       log(`run refused: ${r.headline}${r.detail ? ` — ${r.detail}` : ''}`);
     }
     return { ok: false, code: r.kind === 'refused' ? r.code : 'reply.unexpected', headline: 'The session could not be started', detail: r.kind === 'refused' ? [r.headline, r.detail].filter(Boolean).join(': ') : `unexpected reply ${r.kind}` };
@@ -342,7 +343,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   try {
     await notices.clearForRunStart(r.sessionId);
     if (deps.configFatal) await deps.configFatal.loaded(root);
-    if (forcedSessionId !== undefined && binding && input.background !== true) deps.raiseNotice('info', ISOLATION_REQUIRED_HINT, `This session runs on branch ${binding.branch}.`, undefined, r.sessionId);
+    if (forcedSessionId !== undefined && binding && input.background !== true) deps.raiseNotice('info', ISOLATION_REQUIRED_HINT, `This session runs on branch ${binding.branch}.`, undefined, r.sessionId, root);
     if (input.background !== true) window?.personaWindows.destroyAll('a new session started');
   } catch (cause) {
     log(`session ${r.sessionId} started, but the post-start work failed: ${cause instanceof Error ? cause.message : String(cause)}`, 'warn');

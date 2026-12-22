@@ -555,7 +555,7 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   // Part AL2 — the terminal WINDOW's five commands (REQ-SHELL-080/081/108..111), answered by main's window registry.
   ...TERMINAL_WINDOW_COMMAND_SCHEMAS,
   // Part AO — REQ-CHAT-160's read of the three prompt roots (relayed to the workspace service), and `notice.report`: a
-  // renderer surface raising a PERSISTENT notice through main's one slot (ADR-0049 defect fifty-seven; REQ-CHAT-021 first
+  // renderer surface raising a notice through main's store (ADR-0049 defect fifty-seven; REQ-CHAT-021 first
   // needed it). `sessionId` absent or empty means the focused run (REQ-NOTIFY-028); the record of REQ-NOTIFY-268 follows.
   ...PROMPTS_COMMAND_SCHEMAS,
   z.object({ kind: z.literal('notice.report'), severity: NoticeSeveritySchema, title: z.string().max(NAME_MAX).min(1), message: z.string().max(FREE_TEXT_MAX).optional(), detail: z.string().max(FREE_TEXT_MAX).optional(), persistent: z.boolean(), sessionId: z.string().max(NAME_MAX).optional() }),

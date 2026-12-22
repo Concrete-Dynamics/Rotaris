@@ -21,7 +21,7 @@ export interface NoticeHistory {
 const VERSION = 1;
 
 /** Clause 2: the actions that open something. Every other one acts on the process that raised the notice. */
-const OPENS: ReadonlySet<NoticeActionKind> = new Set<NoticeActionKind>(['focus-session', 'open-view', 'open-settings', 'open-library', 'open-hook-review']);
+const OPENS: ReadonlySet<NoticeActionKind> = new Set<NoticeActionKind>(['focus-session', 'open-view', 'open-settings', 'open-library', 'open-hook-review', 'open-project-init']);
 
 /** One entry as a later start lists it: settled, its meter gone, and its action only where it opens something. */
 export function fromEarlierStart(entry: NoticeEntry): NoticeEntry {

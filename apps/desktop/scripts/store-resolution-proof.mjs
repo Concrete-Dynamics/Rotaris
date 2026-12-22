@@ -50,6 +50,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, join } from 'node:path';
 import { buildDesktop, electron, evidenceDirectory, findDatabases } from './lib/harness.mjs';
 import { startApp, stopApp, until } from './lib/driver.mjs';
+import { noticeNow, noticesNow, noticeTitled, pressNoticeAction } from './lib/notice-list.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
 const output = evidenceDirectory('store-resolution-proof');
@@ -93,7 +94,6 @@ const launch = (name, extra = {}) => startApp({
   root, workspace, timeoutMs: 90_000,
   extra: { ROTARIS_SCRIPT: 'answer', ROTARIS_CAPTURE_PNG: join(output, `${name}.capture.png`), ROTARIS_CAPTURE_AFTER_MS: '170000', ...extra },
 });
-const noticeNow = (d) => d.eval(`(() => { const n = document.querySelector('[data-testid="notice"]'); return n ? { title: n.querySelector('[data-testid="notice-title"]')?.textContent ?? null, detail: n.querySelector('[data-testid="notice-detail"]')?.textContent ?? null, action: n.querySelector('.notice__action')?.textContent ?? null } : null; })()`);
 const establishShown = (d) => d.eval(`[...document.querySelectorAll('.settings__action button')].some((b) => b.textContent.trim() === 'Start a new session store…')`);
 const listing = (d) => d.command({ kind: 'session.list' });
 const stop = async (launched, name) => {
@@ -110,8 +110,9 @@ const emptyThePlace = () => {
 };
 /** The notice's own action, pressed: Settings at Project, the place this condition is resolved (OQ-281). */
 const followNotice = async (d, label) => {
-  const n = await until(() => noticeNow(d), (v) => v?.title === MISSING_TITLE, { timeoutMs: 30_000, what: `the store-missing notice (${label})` });
-  await d.click('.notice__action', { text: 'Open Project settings' });
+  const n = await until(() => noticeNow(d, MISSING_TITLE), (v) => v?.title === MISSING_TITLE, { timeoutMs: 30_000, what: `the store-missing notice (${label})` });
+  check(`${label}: the notice offers the project's settings`, n.action === 'Open Project settings', JSON.stringify(n));
+  await pressNoticeAction(d, n);
   await d.waitFor('.app-shell[data-view="settings"]', { timeoutMs: 10_000 });
   const selected = await until(() => d.eval(`document.querySelector('.nav-list__item.is-selected')?.textContent ?? null`), (v) => v === 'Session store', { timeoutMs: 10_000, what: 'Settings at Project' });
   const offered = await until(() => establishShown(d), (v) => v === true, { timeoutMs: 10_000, what: '"Start a new session store…" offered' });
@@ -161,8 +162,8 @@ check('A: the place is left holding no store', !firstEmptying.left.includes('wor
   check('B: the restore is admitted under the refusal and the backup\'s session is listed', restored.ok && restored.value.sessions.length === 1, `${restored.value.sessions.length} session(s)`);
   const boxes = boxLines().slice(before);
   check('B: the first question says what was found, with Cancel the default', boxes.length === 1 && boxes[0].includes('"Restore the session store"') && boxes[0].includes("The place for this workspace's session store exists and the store is not in it. Restoring moves what is in that place aside, keeps it, and puts the backup's 1 session there.") && boxes[0].includes('default 0'), boxes.join(' || '));
-  const after = await until(() => noticeNow(d), (n) => n?.title !== MISSING_TITLE, { timeoutMs: 15_000, what: 'the refusal notice withdrawn' });
-  check('B: the refusal\'s notice is withdrawn; the restore\'s names the kept place', after === null || /What was in the place for this workspace's session store was kept at /.test(after.title ?? ''), JSON.stringify(after));
+  const after = await until(() => noticesNow(d), (all) => noticeTitled(all, /^Restored /) !== null && noticeTitled(all, MISSING_TITLE) === null, { timeoutMs: 15_000, what: 'the refusal notice withdrawn' });
+  check('B: the refusal\'s notice is marked resolved; the restore\'s names the kept place', after.some((n) => n.title === MISSING_TITLE && n.resolved) && noticeTitled(after, /What was in the place for this workspace's session store was kept at /) !== null, JSON.stringify(after));
   const withdrawn = await until(() => establishShown(d), (v) => v === false, { timeoutMs: 10_000, what: '"Start a new session store…" withdrawn' });
   check('B: the new-store action is withdrawn once the store is in place', withdrawn === false, 'withdrawn');
   const kept = readdirSync(dirname(firstEmptying.place)).filter((n) => n.includes('.displaced-'));
@@ -193,7 +194,7 @@ results.secondEmptying = secondEmptying;
   check('C: both questions are the ruling\'s, with Cancel the default', boxes.length === 2 && boxes.every((b) => b.includes('"Start a new session store"') && b.includes(`The place for this workspace's session store exists (${secondEmptying.place}) and the store is not in it.`) && b.includes('Starting a new store recovers nothing that may have been there.') && b.includes('buttons ["Cancel","Start a new store"] default 0')) && box(0).includes('→ answered 0') && box(1).includes('→ answered 1'), boxes.join(' || '));
   const keptNow = readdirSync(workspacesRoot).filter((n) => n.includes('.displaced-') && !asideBefore.includes(n));
   check('C: what was found is kept, whole, at the path the question named', keptNow.length === 1 && box(1).includes(`moved aside to ${join(workspacesRoot, keptNow[0])} and kept`) && readdirSync(join(workspacesRoot, keptNow[0])).sort().join(',') === secondEmptying.left.join(','), `${JSON.stringify(keptNow)}`);
-  const notice = await until(() => noticeNow(d), (n) => n?.title === 'A new session store was started', { timeoutMs: 15_000, what: 'the new-store notice' });
+  const notice = await until(() => noticeNow(d, 'A new session store was started'), (n) => n?.title === 'A new session store was started', { timeoutMs: 15_000, what: 'the new-store notice' });
   check('C: an info notice names the kept place', (notice.detail ?? '').includes(join(workspacesRoot, keptNow[0])), JSON.stringify(notice));
   check('C: the store is in its place again', existsSync(join(secondEmptying.place, 'workspace.db')), secondEmptying.place);
   results.establish = { cancelled, boxes, kept: keptNow, notice };
@@ -217,7 +218,7 @@ for (const [name, withCopy] of [['cut-restore', true], ['cut-restore-no-copy', f
   const d = launched.driver;
   await d.waitFor('.app-shell', { timeoutMs: 60_000 });
   const headline = `The restore begun at ${stamp} did not finish`;
-  const notice = await until(() => noticeNow(d), (n) => n?.title === headline, { timeoutMs: 30_000, what: `the cut-restore notice (${name})` });
+  const notice = await until(() => noticeNow(d, headline), (n) => n?.title === headline, { timeoutMs: 30_000, what: `the cut-restore notice (${name})` });
   const kept = ` The prepared copy is kept at ${staging}.`;
   const expected = `The sessions this workspace had here were put back, and nothing from the backup was applied. Restore again from Settings to apply it.${withCopy ? kept : ''}`;
   check(`D: ${name}: one info notice says the restore did not finish, what was put back, and ${withCopy ? 'where the prepared copy is kept' : 'names no copy that is gone'}`, notice.detail === expected, JSON.stringify(notice));
@@ -248,8 +249,9 @@ const damageTheStore = () => {
   return { file, place, bytes: readFileSync(file), left: readdirSync(place).sort() };
 };
 const followCorruptNotice = async (d, label) => {
-  const n = await until(() => noticeNow(d), (v) => v?.title === CORRUPT_TITLE, { timeoutMs: 30_000, what: `the store-corrupt notice (${label})` });
-  await d.click('.notice__action', { text: 'Open Project settings' });
+  const n = await until(() => noticeNow(d, CORRUPT_TITLE), (v) => v?.title === CORRUPT_TITLE, { timeoutMs: 30_000, what: `the store-corrupt notice (${label})` });
+  check(`${label}: the notice offers the project's settings`, n.action === 'Open Project settings', JSON.stringify(n));
+  await pressNoticeAction(d, n);
   await d.waitFor('.app-shell[data-view="settings"]', { timeoutMs: 10_000 });
   const selected = await until(() => d.eval(`document.querySelector('.nav-list__item.is-selected')?.textContent ?? null`), (v) => v === 'Session store', { timeoutMs: 10_000, what: 'Settings at Project' });
   const offered = await until(() => setAsideShown(d), (v) => v === true, { timeoutMs: 10_000, what: '"Set the damaged store aside and start a new one…" offered' });
@@ -281,8 +283,8 @@ const keptBeside = (place, before) => readdirSync(dirname(place)).filter((n) => 
   check('E1: the first question is the unreadable target\'s, with Cancel the default (PD-SESSION-005)', boxes.length === 1 && boxes[0].includes('"Restore the session store"') && boxes[0].includes('The session store this backup restores into failed its integrity check: ') && boxes[0].includes('How many sessions it holds cannot be read, and neither can whether it holds lock records naming another machine, or how many.') && boxes[0].includes('nothing on this machine writes under one, because this store was not handed to any run here') && boxes[0].includes('a run there may be writing to it now, and the restore replaces what it writes') && boxes[0].includes('default 0'), boxes.join(' || '));
   const kept = keptBeside(damaged.place, asideBefore);
   check('E1: the damaged store is kept beside its place, byte for byte, never opened', kept.length === 1 && readdirSync(join(dirname(damaged.place), kept[0])).sort().join(',') === damaged.left.join(',') && readFileSync(join(dirname(damaged.place), kept[0], 'workspace.db')).equals(damaged.bytes), `${JSON.stringify(kept)} holding ${kept.length ? JSON.stringify(readdirSync(join(dirname(damaged.place), kept[0])).sort()) : '-'}`);
-  const after = await until(() => noticeNow(d), (n) => n?.title !== CORRUPT_TITLE, { timeoutMs: 15_000, what: 'the corrupt notice withdrawn' });
-  check('E1: the refusal\'s notice is withdrawn; the restore\'s names the damaged store kept', after === null || /The damaged store was kept, unchanged, at /.test(after.title ?? ''), JSON.stringify(after));
+  const after = await until(() => noticesNow(d), (all) => noticeTitled(all, /^Restored /) !== null && noticeTitled(all, CORRUPT_TITLE) === null, { timeoutMs: 15_000, what: 'the corrupt notice withdrawn' });
+  check('E1: the refusal\'s notice is marked resolved; the restore\'s names the damaged store kept', after.some((n) => n.title === CORRUPT_TITLE && n.resolved) && noticeTitled(after, /The damaged store was kept, unchanged, at /) !== null, JSON.stringify(after));
   const withdrawn = await until(() => setAsideShown(d), (v) => v === false, { timeoutMs: 10_000, what: 'the set-aside action withdrawn' });
   check('E1: the set-aside action is withdrawn once a store opens', withdrawn === false, 'withdrawn');
   results.corruptRestore = { notice: followed.notice, boxes, after, kept };
@@ -309,7 +311,7 @@ const keptBeside = (place, before) => readdirSync(dirname(place)).filter((n) => 
   check('E2: both questions are the ruling\'s third wording, with Cancel the default', boxes.length === 2 && boxes.every((b) => b.includes('"Set the damaged store aside and start a new one"') && b.includes(`The session store for this workspace (${damaged.place}) failed its integrity check: `) && b.includes('How many sessions it holds cannot be read. Starting a new store recovers nothing: every session in the damaged store will no longer be listed, and this machine holds no other copy of them.') && b.includes('restoring it instead returns the sessions it holds') && b.includes('buttons ["Cancel","Set aside and start a new store"] default 0')) && box(0).includes('→ answered 0') && box(1).includes('→ answered 1'), boxes.join(' || '));
   const keptNow = keptBeside(damaged.place, asideBefore);
   check('E2: the damaged store is kept, whole and byte for byte, at the path the question named', keptNow.length === 1 && box(1).includes(`moved aside to ${join(workspacesRoot, keptNow[0])}, unchanged, and kept`) && readdirSync(join(workspacesRoot, keptNow[0])).sort().join(',') === damaged.left.join(',') && readFileSync(join(workspacesRoot, keptNow[0], 'workspace.db')).equals(damaged.bytes), JSON.stringify(keptNow));
-  const notice = await until(() => noticeNow(d), (n) => n?.title === 'A new session store was started', { timeoutMs: 15_000, what: 'the new-store notice' });
+  const notice = await until(() => noticeNow(d, 'A new session store was started'), (n) => n?.title === 'A new session store was started', { timeoutMs: 15_000, what: 'the new-store notice' });
   check('E2: an info notice names the damaged store kept', (notice.detail ?? '').startsWith(`The damaged store was moved aside, unchanged, and kept at ${join(workspacesRoot, keptNow[0])}.`), JSON.stringify(notice));
   results.corruptSetAside = { cancelled, boxes, kept: keptNow, notice };
   await stop(launched, 'corrupt-set-aside');

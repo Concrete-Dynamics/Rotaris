@@ -10,10 +10,11 @@ after a restart, read or unread as they were.
 1. **Bounds.** An entry is dropped once it is 30 days old or once its project holds more than 200, the oldest read ones
    first. The entries of no project count as one project. An entry stating a condition still holding is not dropped.
 2. **After a restart** an entry offers its action only where that action opens something: a session, a view, a Settings
-   category, a Library tab, a review. An action that acts on the process that raised it — retry, restart, install or
+   category, the project's setup, a Library tab, a review. An action that acts on the process that raised it — retry, restart, install or
    cancel an update, save settings — is not offered.
 3. **Conditions.** A condition is known only to the process that found it. An entry whose condition was open when Rotaris
-   ended is listed as from an earlier start and is not open; the product publishes it again if it still finds it.
+   ended is listed as from an earlier start and is not open; the product publishes it again if it still finds it, and the
+   new entry then takes the earlier one's place. So does a notice of no session that repeats an unread one word for word.
 4. **What is written.** Title, message and detail pass the product's redaction before they are written. Removing an entry
    removes it from the file.
 5. **A file that cannot be read or written** SHALL never stop a launch or a publication: the list starts empty or stays in

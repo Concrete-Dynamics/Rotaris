@@ -43,6 +43,7 @@ import { spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
+import { noticeTitled, READ_NOTICES } from './lib/notice-list.mjs';
 import { backgroundSetupStarted, SETUP_ANSWERED } from './lib/initialization-marker.mjs';
 
 const require = createRequire(import.meta.url);
@@ -113,7 +114,7 @@ function scenario(name) {
     'mcp_servers:', '  code_intelligence: { enabled: false }',
     // The project-setup task answered (REQ-WORKSPACE-081/111): `enabled: false` above does not make it inapplicable
     // (REQ-WORKSPACE-090), and without the bundled runtime its background run fails and publishes "Project setup did not
-    // finish" into the ONE notice slot this proof reads (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) — read by compress-two as its own pass's notice.
+    // finish", which is not this proof's subject.
     ...SETUP_ANSWERED, '',
   ].join('\n'));
   return { root, workspace, local, preferences };
@@ -134,7 +135,7 @@ async function launch(name, s, extra, timeoutMs = 150_000) {
   if (result.overran) throw new Error(`${overrunMessage(name, result, log)}\n(see ${name}.log)`);
   if (result.status !== 0) throw new Error(`${name} exited ${result.status ?? result.signal ?? 'unknown'}\n${log.split('\n').slice(-40).join('\n')}`);
   // The precondition the marker establishes, checked rather than assumed: a background setup's notice is not this proof's subject.
-  if (backgroundSetupStarted(log)) throw new Error(`${name}: the workspace's initialization started code-intelligence-setup in the background, so its notice may stand in the slot this proof reads; see ${name}.log`);
+  if (backgroundSetupStarted(log)) throw new Error(`${name}: the workspace's initialization started code-intelligence-setup in the background, so its notice may be listed; see ${name}.log`);
   const inspects = {};
   for (const line of log.split('\n')) {
     const m = /capture: inspect-at (\d+) (.+?) → (\{.*\})\s*$/.exec(line);
@@ -160,8 +161,6 @@ const text = (r, needle, at) => r.texts[`${needle}@${at}`] === true;
 const setComposer = (value) => `(() => { const el = document.querySelector('.composer__input'); if (!el) return 'no composer'; const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; setter.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); el.focus(); return el.value.length; })()`;
 const readCompress = `(() => { const b = document.querySelector('[data-testid="run-compress"]'); return b ? { text: b.textContent, disabled: b.disabled, title: b.title, pending: b.dataset.pending } : null; })()`;
 const readClear = `(() => { const b = document.querySelector('[data-testid="transcript-clear"]'); return b ? { text: b.textContent, disabled: b.disabled, title: b.title } : null; })()`;
-/** The shell's ONE persistent notice slot (ADR-0049); the composer draws none of its own once `raiseNotice` is wired. */
-const readNotice = `(() => { const n = document.querySelector('[data-testid="notice"]'); if (!n) return null; return { title: n.querySelector('[data-testid="notice-title"]')?.textContent ?? null, message: n.querySelector('[data-testid="notice-message"]')?.textContent ?? null, detail: n.querySelector('[data-testid="notice-detail"]')?.textContent ?? null, severity: n.dataset.severity ?? null, inComposer: n.closest('[data-testid="composer-notice"]') !== null }; })()`;
 const readRows = `(() => ({ rows: document.querySelectorAll('.transcript article.row').length, user: [...document.querySelectorAll('.transcript article.row')].filter((r) => /\\brow--user\\b/.test(r.className)).length, empty: document.body.innerText.includes('No transcript yet') }))()`;
 const readDialog = `(() => { const d = document.querySelector('[data-testid="clear-transcript-dialog"]'); if (!d) return null; return { text: d.innerText, buttons: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()) }; })()`;
 const readPopup = `(() => { const p = document.querySelector('[data-testid="slash-popup"]'); if (!p) return { open: false }; const rows = [...p.querySelectorAll('[role="option"]')]; const row = (name) => { const r = rows.find((x) => x.dataset.command === name); return r ? { kind: r.dataset.kind, text: r.textContent, available: r.dataset.available } : null; }; return { open: true, names: rows.map((r) => r.dataset.command), greet: row('greet-me'), prefixed: row('prompts:greet-me'), broken: row('broken') }; })()`;
@@ -199,7 +198,7 @@ const T1 = { arm: 13900, press: 14000, pressing: 14300, done: 15500 };
   const r = await launch('compress-two', s, {
     ...TWO,
     ROTARIS_CAPTURE_CLICKS: `[data-testid="run-compress"]@${T1.press}`,
-    ROTARIS_CAPTURE_EVAL_AT: [`${readCompress}@${T1.press - 200}`, `${armCompressObserver}@${T1.arm}`, `${readCompressObserved}@${T1.pressing}`, `${readCompress}@${T1.done}`, `${readNotice}@${T1.done + 50}`].join(';;'),
+    ROTARIS_CAPTURE_EVAL_AT: [`${readCompress}@${T1.press - 200}`, `${armCompressObserver}@${T1.arm}`, `${readCompressObserved}@${T1.pressing}`, `${readCompress}@${T1.done}`, `${READ_NOTICES}@${T1.done + 50}`].join(';;'),
     ROTARIS_CAPTURE_TEXT_AT: `Compressing active agent contexts…@${T1.pressing};;Compressed context for 2 active agents.@${T1.done}`,
   });
   const before = evalAt(r, T1.press - 200);
@@ -212,7 +211,7 @@ const T1 = { arm: 13900, press: 14000, pressing: 14300, done: 15500 };
   expect(text(r, 'Compressing active agent contexts…', T1.pressing), 'the start toast "Compressing active agent contexts…" was not shown');
   expect(text(r, 'Compressed context for 2 active agents.', T1.done), '"Compressed context for 2 active agents." was not shown (REQ-CHAT-080)');
   expect(done?.text === 'Compress context' && done.pending === '0', `on completion the label is restored: ${JSON.stringify(done)}`);
-  expect(evalAt(r, T1.done + 50) === null, `no persistent notice on a complete pass: ${JSON.stringify(evalAt(r, T1.done + 50))}`);
+  expect(Array.isArray(evalAt(r, T1.done + 50)) && noticeTitled(evalAt(r, T1.done + 50), 'Context compression incomplete') === null, `no notice on a complete pass: ${JSON.stringify(evalAt(r, T1.done + 50))}`);
   const db = openStore(s.local);
   const row = newestSession(db);
   const entries = timelineOf(db, row.session_id).filter((t) => t.name === 'context_compressed');
@@ -238,14 +237,13 @@ const T1 = { arm: 13900, press: 14000, pressing: 14300, done: 15500 };
   const r = await launch('compress-partial', s, {
     ...TWO, ROTARIS_COMPRESSOR_SCRIPT: 'fail-if:CHILD-SLICE-MARKER',
     ROTARIS_CAPTURE_CLICKS: `[data-testid="run-compress"]@${T1.press}`,
-    ROTARIS_CAPTURE_EVAL_AT: [`${readNotice}@${T1.done}`, `${readCompress}@${T1.done + 20}`].join(';;'),
+    ROTARIS_CAPTURE_EVAL_AT: [`${READ_NOTICES}@${T1.done}`, `${readCompress}@${T1.done + 20}`].join(';;'),
     ROTARIS_CAPTURE_TEXT_AT: `Compressed context for@${T1.done}`,
   });
-  const notice = evalAt(r, T1.done);
-  expect(notice?.title === 'Context compression incomplete' && notice.severity === 'error', `the persistent incomplete notice: ${JSON.stringify(notice)}`);
+  const notice = noticeTitled(evalAt(r, T1.done), 'Context compression incomplete');
+  expect(notice?.severity === 'error', `the incomplete notice: ${JSON.stringify(evalAt(r, T1.done))}`);
   expect(notice.message === '1 of 2 active agent contexts compressed; 1 failed.', `the notice's message: ${JSON.stringify(notice.message)}`);
   expect(typeof notice.detail === 'string' && /child-a/.test(notice.detail) && /scripted compressor failure/.test(notice.detail), `the detail block should list the failing agent with its reason (REQ-MONITOR-094): ${JSON.stringify(notice.detail)}`);
-  expect(!notice.inComposer, 'the notice must be the shell\'s one slot, not a composer-drawn banner');
   expect(!text(r, 'Compressed context for', T1.done), 'a partial pass must not toast the completion count');
   expect(evalAt(r, T1.done + 20)?.text === 'Compress context' && evalAt(r, T1.done + 20)?.pending === '0', `the control must be restored after a partial pass: ${JSON.stringify(evalAt(r, T1.done + 20))}`);
   const db = openStore(s.local);
@@ -285,8 +283,8 @@ const controls = scenario('controls');
     ].join(';;'),
     ROTARIS_CAPTURE_EVAL_AT: [
       `${readCompress}@${T3.idle}`, `${readClear}@${T3.idle + 20}`, `${readRows}@${T3.idle + 50}`,
-      `${readNotice}@${T3.paletteToast}`,
-      `${setComposer('/compress')}@${T3.slashCompress}`, `${readNotice}@${T3.slashNotice}`, `${readComposer}@${T3.slashNotice + 50}`,
+      `${READ_NOTICES}@${T3.paletteToast}`,
+      `${setComposer('/compress')}@${T3.slashCompress}`, `${READ_NOTICES}@${T3.slashNotice}`, `${readComposer}@${T3.slashNotice + 50}`,
       // REQ-CHAT-021 restored "/compress" after the refusal; the field is emptied before "/" is typed, so the popup's rule sees a bare slash.
       `${setComposer('')}@${T3.slash - 100}`, `${typeSlashWhenRegistered}@${T3.slash}`, `${readPopup}@${T3.popup}`, `${readPromptSignal}@${T3.popup + 20}`, `${setComposer('')}@${T3.cleared}`,
       `${setComposer('/greet-me one "two words" NAME=v')}@${T3.greet}`,
@@ -312,12 +310,12 @@ const controls = scenario('controls');
   expect(evalAt(r, T3.idle + 50)?.rows === 0 && evalAt(r, T3.idle + 50)?.empty === true, `the transcript should start empty with its empty state: ${JSON.stringify(evalAt(r, T3.idle + 50))}`);
   // The palette's entry, run while idle: a toast with the reason, no persistent notice (REQ-MONITOR-097/271).
   expect(text(r, 'No run is active.', T3.paletteToast), 'the palette\'s "Compress context" should toast "No run is active." while idle');
-  // The slot may hold the product's own first-launch notice (REQ-WORKSPACE-152) at this point; what it must not hold is the refusal.
-  const paletteNotice = evalAt(r, T3.paletteToast);
-  expect(paletteNotice === null || (paletteNotice.title !== 'Command not run' && paletteNotice.message !== 'No run is active.'), `the palette refusal is a toast, not a persistent notice: ${JSON.stringify(paletteNotice)}`);
-  // `/compress` while idle: the composer's gate, reported through the ONE persistent slot by `notice.report` (REQ-CHAT-021, ADR-0049).
-  const slashNotice = evalAt(r, T3.slashNotice);
-  expect(slashNotice?.title === 'Command not run' && slashNotice.message === 'No run is active.' && slashNotice.severity === 'warning' && slashNotice.inComposer === false, `"/compress" idle should raise "Command not run" in the shell's slot: ${JSON.stringify(slashNotice)}`);
+  // The list may hold the product's own first-launch notice (REQ-WORKSPACE-152) at this point; what it must not hold is the refusal.
+  const paletteNotices = evalAt(r, T3.paletteToast);
+  expect(Array.isArray(paletteNotices) && paletteNotices.every((n) => n.title !== 'Command not run' && n.message !== 'No run is active.'), `the palette refusal is a toast alone, not listed: ${JSON.stringify(paletteNotices)}`);
+  // `/compress` while idle: the composer's gate, reported by `notice.report` (REQ-CHAT-021, ADR-0049).
+  const slashNotice = noticeTitled(evalAt(r, T3.slashNotice), 'Command not run');
+  expect(slashNotice?.message === 'No run is active.' && slashNotice.severity === 'warning', `"/compress" idle should raise "Command not run": ${JSON.stringify(evalAt(r, T3.slashNotice))}`);
   expect(evalAt(r, T3.slashNotice + 50)?.value === '/compress', 'the exact text should be restored to the composer');
   expect(/diagnostics: notice #\d+ warning "Command not run" — No run is active\./.test(r.log), 'main should have recorded the renderer-raised notice (REQ-NOTIFY-268, no session applies)');
   // The prompt file in the catalogue (REQ-CHAT-160/025) and the malformed one skipped with a logged reason.

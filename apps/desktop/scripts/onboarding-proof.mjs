@@ -48,6 +48,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { buildDesktop, evidenceDirectory } from './lib/harness.mjs';
 import { startApp, stopApp, stopOverrunMessage, until } from './lib/driver.mjs';
+import { noticeNow } from './lib/notice-list.mjs';
 
 const output = evidenceDirectory('onboarding-proof');
 rmSync(output, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -160,7 +161,7 @@ const ON = { ROTARIS_CAPTURE_ONBOARDING: 'on', ROTARIS_CAPTURE_PROJECT_FOLDER: p
     check('the setup is a modal surface with its Skip control', await d.eval(`document.querySelector('.first-run[role=dialog][aria-modal=true] [data-action=skip-setup]') !== null`) === true);
     const read = await d.command({ kind: 'onboarding.read' });
     check('main reads the setup as owed and no project as chosen', read.ok && read.value.owed === true && read.value.project.chosen === false, JSON.stringify(read.value?.project));
-    // The 650 ms of REQ-SHELL-011 and the 800 ms of the notice slot have both passed before the log is read.
+    // The 650 ms of REQ-SHELL-011 and the 800 ms of the open's notices have both passed before the log is read.
     await new Promise((resolve) => setTimeout(resolve, 2_500));
     const early = logOf(started);
     check('the deferred chooser is not scheduled (clause 4)', /is not scheduled: the setup asks for the project/.test(early) && !/offering the first-launch project chooser/.test(early));
@@ -257,7 +258,7 @@ const ON = { ROTARIS_CAPTURE_ONBOARDING: 'on', ROTARIS_CAPTURE_PROJECT_FOLDER: p
     check('the shell takes focus again', await d.eval(INERT) === false);
     const state = await until(() => Promise.resolve(prefs(started)['onboarding/state']), (s) => s === 'done', { timeoutMs: 10_000, what: 'the stored state' }).catch(() => prefs(started)['onboarding/state']);
     check('the state is stored as done', state === 'done', String(state));
-    const notice = await d.waitFor('.notice-slot', { timeoutMs: 10_000 }).then(() => until(() => d.eval(`document.querySelector('.notice-slot')?.textContent ?? ''`), (t) => /No model provider is authenticated yet/.test(t), { timeoutMs: 10_000, what: 'the no-provider notice' })).then(() => true, () => false);
+    const notice = await until(() => noticeNow(d, 'No model provider is authenticated yet'), (n) => n?.title !== undefined, { timeoutMs: 20_000, what: 'the no-provider notice' }).then(() => true, () => false);
     check('the no-provider notice is published once the setup ended with none (clause 4)', notice);
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     const after = await noThemeSurface(d);

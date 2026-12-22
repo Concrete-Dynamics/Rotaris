@@ -5,7 +5,7 @@
  * checkout without the bundled code-intelligence runtime
  * (`docs/archive/defects/chat-controls-proof-reads-a-failed-project-setup-as-the-compress-passs-notice.md`): the
  * workspace had never been initialized, so the one registered task started in the background at open
- * (REQ-WORKSPACE-083), failed, and its notice took the one slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002). What is decided here is that the
+ * (REQ-WORKSPACE-083), failed, and its notice took the place of the one a proof read. What is decided here is that the
  * section `lib/initialization-marker.mjs` states leaves that task neither pending nor background under the product's
  * `readInitializationState` and `deriveSets`, and that the proof writes it and checks the launch honoured it. Whether the
  * built app then starts no setup is the proof's own guard to measure.
@@ -70,19 +70,19 @@ describe('the answered project-setup section a proof writes (REQ-WORKSPACE-081, 
 });
 
 /**
- * Each proof that reads the notice slot without project setup as its subject, with the line its `launch()` ends before.
+ * Each proof that reads notices without project setup as its subject, with the line its `launch()` ends before.
  * `notice-proof` read "Project setup did not finish" in place of REQ-NOTIFY-224's hook-review notice
  * (`docs/archive/defects/notice-proof-reads-a-failed-project-setup-in-place-of-the-hook-review-notice.md`), and
  * `resilience-proof`'s `cancel` in place of REQ-NOTIFY-063's limit notice, while its `fatal` passed on it
  * (`docs/archive/defects/resilience-proofs-cancel-scenario-reads-a-failed-project-setup-in-place-of-the-limit-notice.md`).
  */
-const SLOT_READERS = [
-  { proof: 'chat-controls-proof', ids: 'REQ-CHAT-080, REQ-NOTIFY-024, superseded by PD-NOTIFY-002', launchEnd: 'const match =' },
-  { proof: 'notice-proof', ids: 'REQ-NOTIFY-224, REQ-NOTIFY-024, superseded by PD-NOTIFY-002', launchEnd: 'const escape =' },
-  { proof: 'resilience-proof', ids: 'REQ-NOTIFY-063, REQ-NOTIFY-024, superseded by PD-NOTIFY-002', launchEnd: 'return { log, png, elapsedMs' },
+const NOTICE_READERS = [
+  { proof: 'chat-controls-proof', ids: 'REQ-CHAT-080', launchEnd: 'const match =' },
+  { proof: 'notice-proof', ids: 'REQ-NOTIFY-224', launchEnd: 'const escape =' },
+  { proof: 'resilience-proof', ids: 'REQ-NOTIFY-063', launchEnd: 'return { log, png, elapsedMs' },
 ];
 
-describe.each(SLOT_READERS)('$proof keeps a background project setup out of the notice slot it reads ($ids)', ({ proof, launchEnd }) => {
+describe.each(NOTICE_READERS)('$proof keeps a background project setup out of the notices it reads ($ids)', ({ proof, launchEnd }) => {
   const text = readFileSync(resolve(import.meta.dirname, '..', `${proof}.mjs`), 'utf8');
 
   it('writes the answered section into every scenario\'s workspace configuration', () => {
@@ -97,7 +97,7 @@ describe.each(SLOT_READERS)('$proof keeps a background project setup out of the 
   });
 });
 
-describe('resilience-proof guards its driven launch as well (REQ-NOTIFY-024, superseded by PD-NOTIFY-002)', () => {
+describe('resilience-proof guards its driven launch as well', () => {
   const text = readFileSync(resolve(import.meta.dirname, '..', 'resilience-proof.mjs'), 'utf8');
 
   it('the override launch, driven rather than spawned, fails when its log shows the setup started anyway', () => {
@@ -107,14 +107,14 @@ describe('resilience-proof guards its driven launch as well (REQ-NOTIFY-024, sup
   });
 });
 
-describe('resilience-proof reads its fatal scenario\'s notice as the 401\'s own (REQ-NOTIFY-024, superseded by PD-NOTIFY-002)', () => {
+describe('resilience-proof reads its fatal scenario\'s notice as the 401\'s own', () => {
   const text = readFileSync(resolve(import.meta.dirname, '..', 'resilience-proof.mjs'), 'utf8');
 
   it('the fatal scenario asserts the 401\'s OWN notice, not merely one that is not a limit (REQ-NOTIFY-064, REQ-NOTIFY-065)', () => {
-    // "Not a provider limit" alone passed on the failed project setup's notice standing in the one slot.
+    // "Not a provider limit" alone passed on the failed project setup's notice standing in its place.
     const start = text.indexOf("await scenarioRun('fatal'");
     const fatal = text.slice(start, text.indexOf('results.fatal =', start));
     expect(fatal).toMatch(/\/HTTP 401\/\.test\(error\)/);
-    expect(fatal).toMatch(/notice\.text\.includes\(error\) && \/Dismiss\/\.test\(notice\.text\)/);
+    expect(fatal).toMatch(/notice\.detail\?\.includes\(error\) === true && notice\.open/);
   });
 });

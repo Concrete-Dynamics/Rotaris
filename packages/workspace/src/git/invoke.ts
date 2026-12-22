@@ -48,7 +48,11 @@ export interface GitInvocation {
   readonly stdin?: string | Buffer;
   /** The executable; `git` on the search path by default (ADR-0038 consequence 1). */
   readonly executable?: string;
+  /** Ends the invocation when it aborts, and refuses to start one after: for a read nobody waits for once the process closes. Absent for every write. */
+  readonly signal?: AbortSignal | undefined;
 }
+
+const STOPPED = 'the application is closing';
 
 export type GitResult =
   | { readonly outcome: 'exited'; readonly status: number; readonly stdout: string; readonly stderr: string; readonly elapsedMs: number }
@@ -101,6 +105,7 @@ export function invokeGit(inv: GitInvocation): Promise<GitResult> {
   const started = Number(inv.clock.now());
   const elapsed = () => Number(inv.clock.now()) - started;
   if (isNetworkSubcommand(inv.args)) return Promise.resolve({ outcome: 'refused', reason: `git ${renderGitCommand(inv.args)} opens a network connection and is refused (REQ-GIT-001)`, elapsedMs: elapsed() });
+  if (inv.signal?.aborted) return Promise.resolve({ outcome: 'refused', reason: STOPPED, elapsedMs: elapsed() });
   return new Promise((resolve) => {
     const out: Buffer[] = [];
     const errs: Buffer[] = [];
@@ -117,6 +122,9 @@ export function invokeGit(inv: GitInvocation): Promise<GitResult> {
       return;
     }
     const timer = inv.timers.after(millis(Number(inv.timeoutMs)), () => { timedOut = true; try { child.kill(); } catch { /* already gone */ } });
+    let stopped = false;
+    const stop = () => { stopped = true; try { child.kill(); } catch { /* already gone */ } };
+    inv.signal?.addEventListener('abort', stop, { once: true });
     child.stdout?.on('data', (b: Buffer) => out.push(b));
     child.stderr?.on('data', (b: Buffer) => errs.push(b));
     if (inv.stdin !== undefined && child.stdin) {
@@ -128,13 +136,16 @@ export function invokeGit(inv: GitInvocation): Promise<GitResult> {
       if (settled) return;
       settled = true;
       timer.cancel();
+      inv.signal?.removeEventListener('abort', stop);
       resolve({ outcome: 'cannot-start', reason: e.message, elapsedMs: elapsed() });
     });
     child.on('close', (code) => {
       if (settled) return;
       settled = true;
       timer.cancel();
-      if (timedOut) resolve({ outcome: 'timed-out', stdout: decode(out), stderr: decode(errs), elapsedMs: elapsed() });
+      inv.signal?.removeEventListener('abort', stop);
+      if (stopped) resolve({ outcome: 'refused', reason: STOPPED, elapsedMs: elapsed() });
+      else if (timedOut) resolve({ outcome: 'timed-out', stdout: decode(out), stderr: decode(errs), elapsedMs: elapsed() });
       else resolve({ outcome: 'exited', status: code ?? -1, stdout: decode(out), stderr: decode(errs), elapsedMs: elapsed() });
     });
   });

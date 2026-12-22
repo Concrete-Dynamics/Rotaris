@@ -21,6 +21,7 @@ export * from './git/paths.js';
 export * from './git/view.js';
 export * from './git/worktrees.js';
 export * from './git/checkpoints.js';
+export * from './git/unlanded.js'; // PD-SESSION-007
 export * from './backup.js';
 export * from './restore.js';
 export * from './delivery/index.js'; // Part AK

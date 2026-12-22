@@ -12,6 +12,7 @@ The slug is the surface's row in `docs/design/README.md` §7. `--views=` takes `
 |---|---|---|---|
 | `title-bar-and-rail` | Title bar, nav rail | all (omit `--views=`) | — |
 | `notice-banner` | Notice banner, acknowledgements | all (omit `--views=`) | a notice or an acknowledgement that is not standing: publish it by its command (`notice.report`) or, for the update's faces, by the face seam its build adds, then `waitFor` `[data-testid="notice"]` or `[data-testid="acknowledgement"]` |
+| `notification-bell` | Notification bell, acknowledgements | all (omit `--views=`) | the open panel and a standing acknowledgement: publish by `notice.report`, press the bell, then `waitFor` `[data-testid="notification-panel"]` or `[data-testid="acknowledgement"]` |
 | `overview` | Overview | 1 | the delegation graph and the agent table during a run: drive a scripted run with delegated agents, `waitFor` `.agent-table__row` |
 | `transcript-rows` | Transcript rows, run header | 2 | each row category: drive a scripted run, `waitFor` the row |
 | `composer` | Queue, composer, slash catalogue | 2 | the slash popup is a captured overlay; queue states by `type --enter` |

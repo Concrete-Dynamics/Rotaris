@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UpdateStateSchema, type UpdateState } from '@rotaris/contracts';
-import { createNoticeStore } from '../notices.js';
+import { newestOf, quietNoticeStore } from '../notices.test-support.js';
 import { createFaceSeam, UPDATE_FACE_NAMES } from './face-seam.js';
 import { CANCEL_DOWNLOAD, INSTALLED_TITLE, NOT_INSTALLED_TITLE, offerTitle, OPEN_RELEASE_PAGE, REFUSED_MESSAGE, updatedToTitle } from './updater.js';
 
@@ -8,7 +8,7 @@ import { CANCEL_DOWNLOAD, INSTALLED_TITLE, NOT_INSTALLED_TITLE, offerTitle, OPEN
 function seam() {
   const states: UpdateState[] = [];
   const acks: string[] = [];
-  const notices = createNoticeStore({ broadcast: () => undefined, pushAcknowledgement: (a) => { acks.push(a.title); }, record: async () => true, log: () => undefined, focusedSession: () => 's1' });
+  const notices = quietNoticeStore({ pushAcknowledgement: (a) => { acks.push(a.title); } });
   return { states, acks, notices, seam: createFaceSeam({ notices, publishState: (s) => { states.push(s); } }) };
 }
 
@@ -16,15 +16,15 @@ describe('the update face seam — the title-bar and notice-banner briefs §11',
   it('publishes each face the updater draws, and the indicator state that goes with it', async () => {
     const h = seam();
     expect((await h.seam.show('offer')).state.phase).toBe('none');
-    expect(h.notices.current()).toMatchObject({ title: offerTitle('0.2.0') });
+    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0') });
     const down = await h.seam.show('downloading');
-    expect(down.state).toEqual({ phase: 'downloading', version: '0.2.0', measured: '41%', noticeId: 1 });
-    expect(h.notices.current()).toMatchObject({ id: 1, progress: 41, action: { label: CANCEL_DOWNLOAD } });
+    expect(down.state).toEqual({ phase: 'downloading', version: '0.2.0', measured: '41%' });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, progress: 41, action: { label: CANCEL_DOWNLOAD } });
     await h.seam.show('ready');
-    expect(h.notices.current()).toMatchObject({ id: 1, title: INSTALLED_TITLE });
-    expect(h.notices.current()?.progress).toBeUndefined();
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, title: INSTALLED_TITLE });
+    expect(newestOf(h.notices)?.progress).toBeUndefined();
     await h.seam.show('refused');
-    expect(h.notices.current()).toMatchObject({ title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE });
+    expect(newestOf(h.notices)).toMatchObject({ title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE });
     await h.seam.show('acknowledgement', '0.3.0');
     await h.notices.settled();
     expect(h.acks).toEqual([updatedToTitle('0.3.0')]);
@@ -36,10 +36,10 @@ describe('the update face seam — the title-bar and notice-banner briefs §11',
     const h = seam();
     const shown = await h.seam.show('link-only', '0.3.0');
     expect(shown.state.phase).toBe('none');
-    expect(h.notices.current()).toMatchObject({ severity: 'info', title: offerTitle('0.3.0'), persistent: true, action: { label: OPEN_RELEASE_PAGE, action: { kind: 'open-release-page' } } });
+    expect(newestOf(h.notices)).toMatchObject({ severity: 'info', title: offerTitle('0.3.0'), persistent: true, action: { label: OPEN_RELEASE_PAGE, action: { kind: 'open-release-page' } } });
     await h.seam.show('link-only-withheld', '0.3.0');
-    expect(h.notices.current()).toMatchObject({ title: offerTitle('0.3.0') });
-    expect(h.notices.current()?.action).toBeUndefined();
+    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.3.0') });
+    expect(newestOf(h.notices)?.action).toBeUndefined();
     for (const state of h.states) expect(state.phase).toBe('none');
   });
 

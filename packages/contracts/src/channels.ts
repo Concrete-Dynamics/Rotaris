@@ -6,7 +6,7 @@ import { ApprovalPayloadSchema, QuestionPromptSchema } from './tools.js';
 import { AgentRecordSchema } from './children.js';
 import { CONTRACT_SCHEMA_VERSION } from './version.js';
 import { ConfigSnapshotSchema } from './config.js';
-import { AcknowledgementActionSchema, AcknowledgementKindSchema, NoticeSchema } from './notices.js';
+import { AcknowledgementActionSchema, AcknowledgementKindSchema, NoticeAnnouncementSchema, NoticeEntrySchema, NoticeSchema } from './notices.js';
 import { RequirementsChangedSchema } from './requirements.js'; // Part AK
 import { MoneyStopSchema } from './money-slider.js'; // PD-ORCH-021
 import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
@@ -33,7 +33,7 @@ export type TimelineSeverity = z.infer<typeof TimelineSeveritySchema>;
  *  1. transcript:increment — session id, SEQUENCE, earliest-changed index, rows, diffs, personas
  *  2. session:snapshot     — session id, SEQUENCE, the whole-session update
  *  3. terminal:frames      — stream id, per-stream sequence (REQ-SHELL-104), kind, payload
- *  4. notice:current       — the single current notice or null (ADR-0049)
+ *  4. notice:list          — what changed in the bell of the window it is sent to (PD-NOTIFY-002, ADR-0049)
  *  5. command              — request/response; see commands.ts
  *  8. acknowledgement:publish — main → ONE window: a transient acknowledgement for that window's stack
  *     (Part V; REQ-NOTIFY-003's transient half of a main-originated or run-host-originated event, REQ-MCP-044)
@@ -81,7 +81,7 @@ export const CHANNEL = {
   transcriptIncrement: 'transcript:increment',
   sessionSnapshot: 'session:snapshot',
   terminalFrames: 'terminal:frames',
-  noticeCurrent: 'notice:current',
+  noticeList: 'notice:list',
   themeChanged: 'theme:changed',
   configChanged: 'config:changed',
   acknowledgementPublish: 'acknowledgement:publish',
@@ -528,13 +528,19 @@ export const TerminalFrameSchema = z.object({
 });
 export type TerminalFrame = z.infer<typeof TerminalFrameSchema>;
 
-/** ADR-0049 / REQ-NOTIFY-023: the one persistent notice; its shape lives in `notices.ts` beside the action vocabulary. */
+/**
+ * Channel 4 (PD-NOTIFY-002, ADR-0049): what changed in the bell of the window it is sent to. `entries` are whole and replace
+ * the window's copy by `id`; `removed` leave its list; `withdraw` names notices whose acknowledgement closes, whether or not
+ * the window lists them. `notice.list` answers the same shape with every entry the window lists.
+ */
 export { NoticeSchema };
-export const NoticeCurrentSchema = z.object({
+export const NoticeListSchema = z.object({
   v: schemaVersion,
-  current: NoticeSchema.nullable(),
+  entries: z.array(NoticeEntrySchema),
+  removed: z.array(z.number().int().positive()),
+  withdraw: z.array(z.number().int().positive()),
 });
-export type NoticeCurrent = z.infer<typeof NoticeCurrentSchema>;
+export type NoticeList = z.infer<typeof NoticeListSchema>;
 
 /**
  * Channel 8 (Part V): a transient acknowledgement main pushes to one window's stack (REQ-NOTIFY-013 — the stack is per
@@ -549,6 +555,8 @@ export const AcknowledgementPublishSchema = z.object({
   timeoutMs: z.number().int().optional(),
   /** Stage C: at most one action, and only the one `AcknowledgementActionSchema` allows (`PD-WORKSPACE-001`). */
   action: AcknowledgementActionSchema.optional(),
+  /** PD-NOTIFY-002 clause 5: set where the acknowledgement announces a notice. */
+  notice: NoticeAnnouncementSchema.optional(),
 });
 export type AcknowledgementPublish = z.infer<typeof AcknowledgementPublishSchema>;
 
@@ -605,9 +613,7 @@ export type SessionFocus = z.infer<typeof SessionFocusSchema>;
  * indicator draws it. `downloading` from the moment a download of REQ-STARTUP-169 starts until it ends (the transfer and the
  * verification, REQ-STARTUP-170); `ready` while a verified pending update waits (REQ-STARTUP-174), `inPlace` where the
  * target was already replaced (UD-8, OQ-553); `none` at every other time. `measured` is REQ-STARTUP-118's exact figure, the
- * one the notice's message carries. `noticeId` is the update notice's retained identifier (REQ-NOTIFY-217), or null: the
- * renderer compares it with `notice:current`'s to decide whether the indicator announces a phase change itself, so main
- * re-emits nothing when another notice is published. Main owns every fact here; the renderer draws and dispatches.
+ * one the notice's message carries. Main owns every fact here; the renderer draws and dispatches.
  */
 export const UPDATE_PHASES = ['none', 'downloading', 'ready'] as const;
 export const UpdateStateSchema = z.object({
@@ -615,13 +621,12 @@ export const UpdateStateSchema = z.object({
   version: z.string().max(NAME_MAX).min(1).optional(),
   measured: z.string().max(NAME_MAX).min(1).optional(),
   inPlace: z.boolean().optional(),
-  noticeId: z.number().int().positive().nullable(),
 });
 export type UpdateState = z.infer<typeof UpdateStateSchema>;
 export const UpdateStatePublishSchema = UpdateStateSchema.extend({ v: schemaVersion });
 export type UpdateStatePublish = z.infer<typeof UpdateStatePublishSchema>;
 /** The phase at rest: no download runs and no verified update waits. */
-export const UPDATE_STATE_NONE: UpdateState = Object.freeze({ phase: 'none', noticeId: null });
+export const UPDATE_STATE_NONE: UpdateState = Object.freeze({ phase: 'none' });
 
 /**
  * PD-SHELL-020 (R-147): the updater's already-held local state for Settings › About's Updates region (`update.about`).
@@ -651,7 +656,7 @@ export const CHANNEL_SCHEMAS = {
   [CHANNEL.transcriptIncrement]: TranscriptIncrementSchema,
   [CHANNEL.sessionSnapshot]: SessionSnapshotSchema,
   [CHANNEL.terminalFrames]: TerminalFrameSchema,
-  [CHANNEL.noticeCurrent]: NoticeCurrentSchema,
+  [CHANNEL.noticeList]: NoticeListSchema,
   [CHANNEL.themeChanged]: ThemeChangedSchema,
   [CHANNEL.configChanged]: ConfigChangedSchema,
   [CHANNEL.acknowledgementPublish]: AcknowledgementPublishSchema,

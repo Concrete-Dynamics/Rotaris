@@ -31,7 +31,7 @@ describe('"Search transcript" — REQ-SHELL-049 Ctrl+F, one binding on every sur
     commandById('transcript.search')!.run({
       activeView: 'git',
       switchView: (id) => { calls.push(`switchView:${id}`); },
-      openSettings: () => undefined, openLibrary: () => undefined, openPalette: () => undefined, openKeyboardHelp: () => undefined,
+      openSettings: () => undefined, openLibrary: () => undefined, openPalette: () => undefined, openNotifications: () => undefined, openKeyboardHelp: () => undefined,
       focusComposer: () => undefined, submitRun: () => undefined,
       openTranscriptSearch: () => { calls.push('openTranscriptSearch'); },
     });

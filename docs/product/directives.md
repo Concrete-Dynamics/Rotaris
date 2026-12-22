@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and ninety-one.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and ninety-four.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -150,6 +150,9 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | Directive | What it decides |
 |---|---|
 | [PD-NOTIFY-001](directives/pd-notify-001.md) | an acknowledgement's lifetime holds while the pointer rests on the stack |
+| [PD-NOTIFY-002](directives/pd-notify-002.md) | a bell collects every notice, an acknowledgement announces it, and there is no banner |
+| [PD-NOTIFY-003](directives/pd-notify-003.md) | the bell's entries are kept across restarts, for 30 days and 200 per project |
+| [PD-NOTIFY-004](directives/pd-notify-004.md) | while no Rotaris window has focus, four events reach the desktop |
 
 ### ORCH
 
@@ -246,7 +249,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-STARTUP-007](directives/pd-startup-007.md) | a reviewed exception may supply the licence identifier a dependency ships the text of and does not declare |
 | [PD-STARTUP-008](directives/pd-startup-008.md) | an update downloads by itself and takes effect at the next start or by `Restart now` |
 | [PD-STARTUP-009](directives/pd-startup-009.md) | each hand-over has its own interval, and a holder that is live and never answers is reclaimed |
-| [PD-STARTUP-010](directives/pd-startup-010.md) | the preparation warning outlasts the no-provider notice |
+| [PD-STARTUP-010](directives/pd-startup-010.md) | the preparation warning outlasts the no-provider notice (withdrawn 2026-12-21) |
 | [PD-STARTUP-011](directives/pd-startup-011.md) | a run directory carries the application log, and a window whose default base cannot be created writes under the per-user data directory |
 | [PD-STARTUP-012](directives/pd-startup-012.md) | a release publishes its SBOM beside its artifacts, signed with them |
 | [PD-STARTUP-013](directives/pd-startup-013.md) | a release publishes for Linux x86_64 beside Windows: the Debian package, with the AppImage deferred on Ubuntu 24.04 (revision 2) |

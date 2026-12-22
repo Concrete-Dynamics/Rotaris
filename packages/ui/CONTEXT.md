@@ -115,7 +115,7 @@ _Avoid_: skill catalog (the model-facing block — [Workspace](../workspace/CONT
 The system-notice row that marks a skill entering an agent's context — the agent's read of its catalogued `SKILL.md`,
 or the user's [force-load](../workspace/CONTEXT.md) — saying which skill and who loaded it; once per agent per run, saved
 with the session. It records an event, not a present state. — `PD-CHAT-016`
-_Avoid_: banner (the update banner's word), notice (the persistent notice slot's), in-context indicator
+_Avoid_: banner (the update banner's word), notice (the bell's entry), in-context indicator
 
 **Transcript**:
 The live rendering of a session's rows. There is exactly one transcript store, on disk or anywhere
@@ -159,6 +159,13 @@ The persistent feedback surface, carrying an id, a severity, a title, a message,
 an optional action and an owning session. — `REQ-NOTIFY-023`
 _Avoid_: alert, banner (the update **banner** is its own named surface), notification
 _Noted 2026-11-03 ([OQ-510](../../docs/archive/architecture/open-questions/70-spikes-and-later-questions-37-continued-2.md#oq-510)): REQ-NOTIFY-019's kind word `Notice`, the accessible name of an `info` acknowledgement, is the specification's own exception; elsewhere a notice is the persistent surface of REQ-NOTIFY-023, and the avoided words above still bind copy the specification leaves to the implementation._
+
+**Bell**:
+The title bar's control that opens the list of notices, headed "Notifications", and carries how many are unread. — `PD-NOTIFY-002`
+_Avoid_: notification centre, inbox, tray
+
+**Entry**:
+One notice as the bell lists it, with whether it is unread, open or resolved. — `PD-NOTIFY-002`
 
 **Notice severity**:
 `info`, `success`, `warning`, `error`, ascending. — `REQ-NOTIFY-023`

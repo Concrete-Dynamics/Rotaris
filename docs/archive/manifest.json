@@ -1496,6 +1496,8 @@
     "defects/workspace-proof-reds-on-chromiums-profile-under-a-relative-xdg-on-this-host.md": "a9a212a708e0092c12d9a0c6c516ba2dd835d737262c53bb39839925eacf5390",
     "defects/workspace-proofs-unanswered-setup-start-ends-as-the-run-host-stopping-on-this-host.md": "d3d4ff50678ad3c851b9ee01e76dbdd43bc8f669f5876753ddc2f36bed547cfe",
     "defects/workspace-traceability-test-support-is-named-as-product-modules.md": "39a5a070f758f8cc3e966098940a0731a084734df29151dcbf05fc8a6c82c0dc",
-    "defects/write-files-first-use-refusal-recurred-under-duress.md": "1175def648825b970e83ffa4ade6871aabd9ffc75f1b8f016639dc9119441d2d"
+    "defects/write-files-first-use-refusal-recurred-under-duress.md": "1175def648825b970e83ffa4ade6871aabd9ffc75f1b8f016639dc9119441d2d",
+    "spec/19-notifications-errors-recovery/01-requirements.md": "85fb9974fd861b600de8ee79f0a9de82643b73f8b1cc3d0901f7184f089d541c",
+    "spec/19-notifications-errors-recovery/01-requirements.md#req-notify-024": "d4d413354496f01b022881e4c7bca4e1ffe91675599db923737d85f7bfaa276b"
   }
 }

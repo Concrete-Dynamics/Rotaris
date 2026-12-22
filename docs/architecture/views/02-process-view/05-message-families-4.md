@@ -56,7 +56,7 @@ gate: the shipped set requires no consent (REQ-WORKSPACE-088, REQ-WORKSPACE-104)
 
 **Main → renderer (`CHANNEL`).** Since 2026-09-09 channel 3 has a producer and a delivery bound (Part AL, above), which since 2026-09-11 is one budget across every window rather than one per window (Part T″, above), and channel 10 carries the board's generation (Part AK, above). `transcript:increment` and `session:snapshot` share one per-session
 sequence stamped in the run host and relayed unchanged (REQ-MONITOR-214); `terminal:frames` has its own
-per-stream sequence; `notice:current` is the single notice or null, to the windows attached at the publication (a window built later reads the current one with `notice.current` at boot, 2026-10-14); `acknowledgement:publish` (channel 8, Part V) is a transient for ONE
+per-stream sequence; `notice:list` is what changed in the entries a window lists (its project's and those of none), with the acknowledgements to take down (2026-12-22); `acknowledgement:publish` (channel 8, Part V) is a transient for ONE
 window's own stack — the stack is per window and is not the notice store (ADR-0049); `library:changed` (channel 9,
 Part X) is the library revision, to every live window; `initialization:state` (channel 12, Part AS) is
 one workspace's nine values of REQ-WORKSPACE-105, their labels and descriptions, and its live run report, to the main

@@ -26,6 +26,8 @@ export type AcknowledgementKind = z.infer<typeof AcknowledgementKindSchema>;
 export const SEVERITY_GLYPHS: Readonly<Record<NoticeSeverity, string>> = { info: 'i', success: '✓', warning: '!', error: '×' };
 /** REQ-NOTIFY-018: which severity's glyph each acknowledgement kind draws. */
 export const ACKNOWLEDGEMENT_SEVERITY: Readonly<Record<AcknowledgementKind, NoticeSeverity>> = { info: 'info', ok: 'success', warn: 'warning', fail: 'error' };
+/** PD-NOTIFY-002 clause 5: the kind of the acknowledgement that announces a notice of each severity. */
+export const SEVERITY_ACKNOWLEDGEMENT: Readonly<Record<NoticeSeverity, AcknowledgementKind>> = { info: 'info', success: 'ok', warning: 'warn', error: 'fail' };
 /** REQ-NOTIFY-019: the kind words, announced before the title. */
 export const ACKNOWLEDGEMENT_KIND_WORDS: Readonly<Record<AcknowledgementKind, string>> = { info: 'Notice', ok: 'Done', warn: 'Warning', fail: 'Failed' };
 
@@ -108,7 +110,7 @@ export type NoticeActionKind = NoticeAction['kind'];
 
 /**
  * REQ-NOTIFY-023: the persistent notice. `message` and `detail` may be empty (REQ-NOTIFY-037 draws only the non-empty
- * rows); `persistent` decides the dismiss control and nothing else (REQ-NOTIFY-040); ONE action, label plus the
+ * rows); `persistent` is REQ-NOTIFY-023's field, which the bell does not read (PD-NOTIFY-002 clause 9); ONE action, label plus the
  * member it invokes (REQ-SHELL-114); `sessionId` empty means the focused run (REQ-NOTIFY-028).
  *
  * `action.disabled` (2026-09-28, the updater — first-release-plan.md §4.6): REQ-SHELL-118 has the update offer's
@@ -133,3 +135,43 @@ export const NoticeSchema = z.object({
   sessionId: z.string(),
 });
 export type Notice = z.infer<typeof NoticeSchema>;
+
+/**
+ * PD-NOTIFY-002 — a published notice as the bell keeps it: the notice, whose it is, and what became of it.
+ *
+ * `project` is the folder the main windows hold it by, null for a notice of no project (clause 4). `rank` rises with every
+ * publication, so the newest entry has the highest and a wall clock set back reorders nothing. `count` is how often the same
+ * notice was raised (clause 10). `open` is an error not yet settled, or a lasting `condition` still holding (clause 7).
+ * `resolvedAt` is set when the product found the condition ended. `earlier` marks an entry an earlier start of Rotaris raised
+ * (PD-NOTIFY-003 clause 3).
+ */
+export const NoticeEntrySchema = NoticeSchema.extend({
+  project: z.string().nullable(),
+  rank: z.number().int().positive(),
+  at: z.string().min(1),
+  count: z.number().int().positive(),
+  read: z.boolean(),
+  open: z.boolean(),
+  condition: z.boolean(),
+  resolvedAt: z.string().min(1).nullable(),
+  earlier: z.boolean(),
+});
+export type NoticeEntry = z.infer<typeof NoticeEntrySchema>;
+
+/** PD-NOTIFY-003 clause 1: how many entries one project keeps, and for how long. */
+export const NOTICE_ENTRIES_PER_PROJECT = 200;
+export const NOTICE_ENTRY_DAYS = 30;
+
+/**
+ * PD-NOTIFY-002 clause 5: what makes an acknowledgement the announcement of a notice. The window keys it by `id`, so a repeat
+ * renews the one on screen; `stays` is an error's (clause 6); `action` is the notice's own. `elsewhere` is true in a window that
+ * does not hold the notice's project: its one action is then to open that project, which main finds by `id`.
+ */
+export const NoticeAnnouncementSchema = z.object({
+  id: z.number().int().positive(),
+  count: z.number().int().positive(),
+  stays: z.boolean(),
+  elsewhere: z.boolean(),
+  action: NoticeSchema.shape.action,
+});
+export type NoticeAnnouncement = z.infer<typeof NoticeAnnouncementSchema>;

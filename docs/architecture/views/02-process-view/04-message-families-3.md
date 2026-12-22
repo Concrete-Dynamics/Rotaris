@@ -85,7 +85,7 @@ server per request so the category probes sequentially under main's bound), `mcp
 override, REQ-MCP-094; never on disk), `mcp.secrets {server?}` (the read side: server, key, the `***` mask, scope). Main
 relays each to the run host as `mcp.list {workspaceId}` → `mcp.list {listing}`, `mcp.probe {workspaceId, name?}` →
 `mcp.probe {results}`, `mcp.setEnabled` → `ack`, `mcp.secrets {workspaceId, server?}` → `mcp.secrets {view}`. The run
-host's `notice.publish` event gains `ttlMs` (REQ-MCP-044's 8 s auto-dismiss on the one notice slot).
+host's `notice.publish` event gains `ttlMs` (REQ-MCP-044's 8 s auto-dismiss, since withdrawn).
 **Since 2026-11-09 the write side is built (REQ-MCP-084/110/111; ADR-0034 part S's owed half):** renderer → main gains
 `mcp.setSecret {server, key, value, scope?}` and `mcp.unsetSecret {server, key, scope?}` — the value travels INWARD on the
 same sanctioned pattern as `provider.signIn`/`providers.save`, and no channel schema carries a secret-looking field. Main

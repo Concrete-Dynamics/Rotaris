@@ -77,6 +77,7 @@ export function childLossNotice(child: SupervisedChild, how: ChildLoss, facts: C
     return {
       severity: 'error',
       persistent: true,
+      project: null,
       title: how === 'did-not-start' ? 'The run host did not start' : 'The run host stopped',
       message: how === 'did-not-start'
         ? 'No run can start until the application is restarted. Your sessions and settings are unchanged.'
@@ -87,6 +88,7 @@ export function childLossNotice(child: SupervisedChild, how: ChildLoss, facts: C
   return {
     severity: 'error',
     persistent: true,
+    project: child.workspace,
     title: how === 'did-not-start' ? `The workspace service for ${child.workspace} did not start` : `The workspace service for ${child.workspace} stopped`,
     message: 'Reopening the workspace restores it.',
     detail: `workspace service for ${child.workspace}: ${ended}`,

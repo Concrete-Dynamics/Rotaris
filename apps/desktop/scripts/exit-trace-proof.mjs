@@ -340,7 +340,7 @@ if (WINDOWS) {
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
   /*
    * The open's slot first (REQ-WORKSPACE-141: 800 ms after the open, its notices — no provider, the initialization's banner)
-   * and then a quiet log: one notice slot is drawn (REQ-NOTIFY-024), so a notice the slot raises after the kill would stand
+   * and then a quiet log: one notice slot is drawn (REQ-NOTIFY-024, superseded by PD-NOTIFY-002), so a notice the slot raises after the kill would stand
    * in place of the loss notice this launch reads. The first run (2026-11-05) killed inside the slot, and its loss notice
    * was published (`diagnostics: notice #1`) and then replaced on screen by "Project setup did not finish" 450 ms later.
    */

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { Notice, UpdateState } from '@rotaris/contracts';
-import { NoticeBanner } from './Notice.js';
+import type { NoticeEntry, UpdateState } from '@rotaris/contracts';
+import { NotificationEntry } from './NotificationBell.js';
 import { UpdateIndicator, updateIndicatorAction, updateIndicatorDescription, updateIndicatorLabel, updatePhaseAnnouncement } from './UpdateIndicator.js';
 
 /**
@@ -11,16 +11,17 @@ import { UpdateIndicator, updateIndicatorAction, updateIndicatorDescription, upd
  * a download runs and while a verified update waits, absent otherwise; its words are the brief's §6 and §7, character for
  * character; its action is the notice's own member. And REQ-NOTIFY-043's meter on the notice (the notice-banner brief §3.1).
  */
-const markup = (state: UpdateState, currentNoticeId: number | null = null): string => renderToStaticMarkup(createElement(UpdateIndicator, { state, currentNoticeId }));
+const markup = (state: UpdateState): string => renderToStaticMarkup(createElement(UpdateIndicator, { state }));
+/** The update's entry in the bell (PD-SHELL-005 revision 4). */
+const entryMarkup = (entry: NoticeEntry): string => renderToStaticMarkup(createElement(NotificationEntry, { entry, now: Date.parse(entry.at), onRemove: () => undefined }));
 const decoded = (html: string): string => html.replaceAll('&#x27;', "'").replaceAll('&quot;', '"').replaceAll('&amp;', '&');
 
-const downloading: UpdateState = { phase: 'downloading', version: '0.2.0', measured: '41%', noticeId: 1 };
-const ready: UpdateState = { phase: 'ready', version: '0.2.0', inPlace: true, noticeId: 1 };
+const downloading: UpdateState = { phase: 'downloading', version: '0.2.0', measured: '41%' };
+const ready: UpdateState = { phase: 'ready', version: '0.2.0', inPlace: true };
 
 describe('PD-SHELL-018 — the update indicator\'s states', () => {
   it('is absent at rest and present while downloading or ready', () => {
-    expect(markup({ phase: 'none', noticeId: null })).toBe('');
-    expect(markup({ phase: 'none', noticeId: 4 })).toBe('');
+    expect(markup({ phase: 'none' })).toBe('');
     expect(markup(downloading)).toContain('data-testid="update-indicator"');
     expect(markup(downloading)).toContain('data-phase="downloading"');
     expect(markup(ready)).toContain('data-phase="ready"');
@@ -65,7 +66,7 @@ describe('PD-SHELL-018 — the update indicator\'s states', () => {
     expect(html).toContain('aria-description="Stops the download of Rotaris 0.2.0 and removes what it wrote. It downloads again the next time Rotaris starts."');
   });
 
-  it('is never a live region for its figure; a phase change has its own hidden status, empty until a change the banner does not say', () => {
+  it('is never a live region for its figure; a phase change has its own hidden status, empty until a change', () => {
     const html = markup(downloading);
     expect(html).not.toMatch(/class="update-indicator"[^>]*role="status"/);
     expect(html).toContain('role="status" data-testid="update-announcement"></span>');
@@ -84,40 +85,40 @@ describe('PD-SHELL-018 — the update indicator\'s states', () => {
 });
 
 describe('REQ-NOTIFY-043 — the download notice\'s meter (the notice-banner brief §3.1, §6)', () => {
-  const notice = (over: Partial<Notice>): Notice => ({ id: 1, severity: 'info', title: 'Downloading Rotaris 0.2.0', message: '41% — verifying against the published checksum when it finishes.', detail: '', persistent: true, sessionId: '', action: { label: 'Cancel download', action: { kind: 'cancel-update' } }, ...over });
+  const notice = (over: Partial<NoticeEntry>): NoticeEntry => ({ project: null, rank: 1, at: '2026-12-22T12:00:00.000Z', count: 1, read: false, open: false, condition: false, resolvedAt: null, earlier: false, id: 1, severity: 'info', title: 'Downloading Rotaris 0.2.0', message: '41% — verifying against the published checksum when it finishes.', detail: '', persistent: true, sessionId: '', action: { label: 'Cancel download', action: { kind: 'cancel-update' } }, ...over });
 
   it('draws a meter named `{percent}% downloaded` under the message while the notice carries a progress figure', () => {
-    const html = renderToStaticMarkup(createElement(NoticeBanner, { notice: notice({ progress: 41 }) }));
+    const html = entryMarkup(notice({ progress: 41 }));
     expect(html).toContain('role="meter"');
     expect(html).toContain('aria-label="41% downloaded"');
     expect(html).toContain('aria-valuenow="41"');
     expect(html.indexOf('notice-message')).toBeLessThan(html.indexOf('notice-meter'));
   });
 
-  it('draws none where the size is unknown, and keeps the Dismiss beside `Cancel download` (UD-3, OQ-552)', () => {
-    const html = renderToStaticMarkup(createElement(NoticeBanner, { notice: notice({ message: '12 MB — verifying against the published checksum when it finishes.' }) }));
+  it('draws none where the size is unknown, and keeps the remove control beside `Cancel download` (UD-3, OQ-552)', () => {
+    const html = entryMarkup(notice({ message: '12 MB — verifying against the published checksum when it finishes.' }));
     expect(html).not.toContain('role="meter"');
     expect(html).toContain('data-action="cancel-update"');
-    expect(html).toContain('notice__dismiss');
+    expect(html).toContain('entry__remove');
   });
 });
 
 describe('PD-STARTUP-014 — the link-only notice\'s action (the notice-banner brief §6 row 5)', () => {
-  const notice = (over: Partial<Notice>): Notice => ({ id: 2, severity: 'info', title: 'Rotaris 0.2.0 is available', message: 'Faster startup', detail: '', persistent: true, sessionId: '', action: { label: 'Open release page', action: { kind: 'open-release-page' } }, ...over });
+  const notice = (over: Partial<NoticeEntry>): NoticeEntry => ({ project: null, rank: 1, at: '2026-12-22T12:00:00.000Z', count: 1, read: false, open: false, condition: false, resolvedAt: null, earlier: false, id: 2, severity: 'info', title: 'Rotaris 0.2.0 is available', message: 'Faster startup', detail: '', persistent: true, sessionId: '', action: { label: 'Open release page', action: { kind: 'open-release-page' } }, ...over });
 
   it('draws `Open release page` with the arrow that marks leaving for the browser after it, hidden from the accessible name', () => {
-    const html = renderToStaticMarkup(createElement(NoticeBanner, { notice: notice({}) }));
+    const html = entryMarkup(notice({}));
     expect(html).toContain('data-action="open-release-page"');
-    expect(html).toMatch(/Open release page <i class="ph ph-arrow-square-out" aria-hidden="true"><\/i><\/button>/);
-    expect(html).toContain('notice__dismiss');
+    expect(html).toMatch(/Open release page<i class="ph ph-arrow-square-out" aria-hidden="true"><\/i><\/button>/);
+    expect(html).toContain('entry__remove');
   });
 
   it('draws no action where the page was refused, and no arrow on any other action', () => {
     const { action: _withheld, ...rest } = notice({});
-    const withheld = renderToStaticMarkup(createElement(NoticeBanner, { notice: rest }));
+    const withheld = entryMarkup(rest);
     expect(withheld).not.toContain('data-action=');
-    expect(withheld).toContain('notice__dismiss');
-    const offer = renderToStaticMarkup(createElement(NoticeBanner, { notice: notice({ action: { label: 'Update now', action: { kind: 'install-update' } } }) }));
+    expect(withheld).toContain('entry__remove');
+    const offer = entryMarkup(notice({ action: { label: 'Update now', action: { kind: 'install-update' } } }));
     expect(offer).not.toContain('ph-arrow-square-out');
   });
 });

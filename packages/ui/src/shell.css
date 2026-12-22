@@ -4,7 +4,7 @@
 
 .app-shell {
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto 1fr auto;
   height: 100vh;
   background: var(--rt-bg);
   color: var(--rt-text);
@@ -120,9 +120,6 @@
   border: 2px solid var(--rt-accent);
   box-shadow: 4px -2px 0 -3px var(--rt-axis-x-500), -2px 4px 0 -3px var(--rt-axis-y-500);
 }
-
-.notice-slot { min-height: 0; }
-.notice-slot:not(:empty) { padding: var(--rt-space-2, 8px) var(--rt-space-3, 12px); background: var(--rt-surface); }
 
 /* `position: relative`: the window dialog (AppShell's `windowDialog`, REQ-WORKSPACE-106) is placed against this region. */
 .body { position: relative; display: grid; grid-template-columns: auto 1fr; min-height: 0; }
@@ -833,7 +830,7 @@
 .composer__actions > :not(.composer__chips):not(.composer__hint) { flex: 0 0 auto; }
 .composer__actions > .composer__hint { flex: 1 1 auto; }
 
-/* ── The one persistent notice (REQ-SHELL-114/116, design G1: rule + glyph, never a filled background) ── */
+/* ── The composer's own message, and what the bell's entries share with it (design G1: rule + glyph, never a filled background) ── */
 .notice { display: flex; align-items: flex-start; gap: var(--rt-space-3, 12px); padding: var(--rt-space-2, 8px) var(--rt-space-3, 12px); border: var(--rt-hairline-width) solid var(--rt-border); border-left: var(--rt-notice-rule-width) solid var(--rt-info-300); border-radius: var(--rt-radius-md, 6px); background: var(--rt-surface); animation: rt-rise var(--rt-duration-slow) var(--rt-ease-out); }
 .notice--success { border-left-color: var(--rt-axis-y-300); }
 .notice--warning { border-left-color: var(--rt-warn); }
@@ -852,19 +849,61 @@
    fill's width; its track and fill are painted here, the design system's components sheet carrying no meter rule. */
 .notice__meter { width: 100%; height: var(--rt-space-1); border-radius: var(--rt-radius-pill); background: var(--rt-border); overflow: hidden; }
 .notice__meter .meter-fill { display: block; height: 100%; background: var(--rt-accent); }
-/* UIR-008: the banner's controls share one cross-centred row, so they share a baseline. Each was a
-   direct child of the `flex-start` banner before and only the dismiss centred itself, which put the
-   two centres 5.42 px apart on every view at both sizes. */
-.notice__actions { display: flex; align-items: center; gap: var(--rt-space-2); align-self: center; }
+.notice__dismiss { align-self: center; }
+.notice-count { margin-left: var(--rt-space-1); font: var(--rt-text-xs) var(--rt-font-mono); color: var(--rt-text-tertiary); }
+
+/* ── The notification bell and its panel (PD-NOTIFY-002; docs/design/briefs/notification-bell.md) ── */
+.bell { -webkit-app-region: no-drag; flex: none; gap: var(--rt-space-1); min-width: var(--rt-control-height-compact); padding-inline: var(--rt-space-2); color: var(--rt-text-secondary); }
+.bell .ph { font-size: var(--rt-icon-size); }
+.bell:not([data-unread='0']), .bell[data-open='1'] { color: var(--rt-text); }
+.bell[data-open='1'] { background: var(--rt-hover); }
+.bell[data-error='1'] .ph { color: var(--rt-danger-300); }
+.bell__count { font: var(--rt-weight-medium) var(--rt-text-xs) var(--rt-font-mono); }
+/* One earned surface; its entries are lines parted by hairlines, never cards (brief §8). It covers the view and never moves it. */
+.popover-panel.bell-panel {
+  z-index: 40; gap: 0; padding: 0; margin: 0;
+  top: calc(var(--rt-title-bar-height) + var(--rt-space-1)); right: var(--rt-space-2);
+  width: min(var(--rt-notification-panel-width), calc(100vw - 2 * var(--rt-space-2)));
+  max-height: calc(100vh - var(--rt-title-bar-height) - var(--rt-status-bar-height) - var(--rt-space-4));
+}
+.bell-panel__content { display: flex; flex-direction: column; min-height: 0; }
+.bell-panel__head { flex: none; display: flex; align-items: baseline; justify-content: space-between; padding: var(--rt-space-3) var(--rt-space-4); border-bottom: var(--rt-hairline-width) solid var(--rt-border); }
+.bell-panel__title { margin: 0; font: var(--rt-weight-medium) var(--rt-text-base) var(--rt-font-display); color: var(--rt-text); outline: none; }
+.bell-panel__list { min-height: 0; overflow-y: auto; }
+.bell-panel__group { margin: 0; padding: var(--rt-space-3) var(--rt-space-4) var(--rt-space-1); font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-medium); color: var(--rt-text-tertiary); }
+.bell-panel__entries { margin: 0; padding: 0; list-style: none; }
+.bell-panel__empty { margin: 0; padding: var(--rt-space-8) var(--rt-space-6); text-align: center; font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
+.bell-panel__empty small { display: block; margin-top: var(--rt-space-1); font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+.entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--rt-space-3); padding: var(--rt-space-3) var(--rt-space-4); border-left: var(--rt-notice-rule-width) solid transparent; }
+.entry + .entry { border-top: var(--rt-hairline-width) solid var(--rt-divider); }
+.entry.notice--error[data-open='1'] { border-left-color: var(--rt-danger-300); }
+.entry.notice--warning[data-open='1'] { border-left-color: var(--rt-warn); }
+.entry.notice--info .notice__glyph { color: var(--rt-info-300); }
+.entry[data-resolved='1'] .notice__glyph { color: var(--rt-text-tertiary); }
+.entry__text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--rt-space-1); min-width: 0; }
+.entry__title { max-width: 100%; font-size: var(--rt-text-sm); color: var(--rt-text-secondary); overflow-wrap: anywhere; }
+.entry[data-new='1'] .entry__title, .entry[data-open='1'] .entry__title { color: var(--rt-text); font-weight: var(--rt-weight-medium); }
+.entry__message { font-size: var(--rt-text-xs); line-height: var(--rt-leading-body); color: var(--rt-text-secondary); overflow-wrap: anywhere; }
+.entry[data-resolved='1'] :is(.entry__title, .entry__message) { color: var(--rt-text-tertiary); }
+.entry__meta { max-width: 100%; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry__action { padding-inline: 0; }
+.entry .notice__details { align-self: stretch; }
+.entry .notice__detail { overflow-wrap: anywhere; }
+.entry__remove { align-self: start; border: 0; border-radius: var(--rt-radius-sm); background: transparent; color: var(--rt-text-tertiary); padding: var(--rt-space-1); font-size: var(--rt-text-xs); line-height: 1; cursor: pointer; }
+.entry__remove:hover { background: var(--rt-hover); color: var(--rt-text); }
+.entry__remove:focus-visible, .bell:focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: calc(-1 * var(--rt-focus-ring-width)); }
 
 /* ── The ONE transient acknowledgement surface (REQ-NOTIFY-011..022, REQ-SHELL-112/113; craft from the design
    system's Toast + ToastStack). Anchored to this WINDOW's content area, never the screen: a fixed inset follows
-   the window on move and resize with no user action (REQ-NOTIFY-012). ── */
+   the window on move and resize with no user action (REQ-NOTIFY-012). Top right, under the bell, the newest on top
+   (PD-NOTIFY-002 clause 12): an error stays, and at the bottom it covered the composer's Send. ── */
 .ack-stack {
-  position: fixed; right: var(--rt-space-4, 16px); bottom: var(--rt-space-4, 16px); z-index: 60;
+  position: fixed; right: var(--rt-space-4, 16px); top: calc(var(--rt-title-bar-height) + var(--rt-space-4)); z-index: 60;
   display: flex; flex-direction: column; gap: var(--rt-space-2, 8px); align-items: flex-end;
   pointer-events: none;
 }
+/* Beside the bell's open panel, never over it. */
+.ack-stack[data-beside='1'] { right: calc(var(--rt-notification-panel-width) + var(--rt-space-2) + var(--rt-space-4)); }
 /* REQ-NOTIFY-013: 520 px alone, 360 px stacked, each reduced to the host width less the two margins. */
 .ack { width: min(520px, calc(100vw - 2 * var(--rt-space-4, 16px))); }
 .ack--stacked { width: min(360px, calc(100vw - 2 * var(--rt-space-4, 16px))); }

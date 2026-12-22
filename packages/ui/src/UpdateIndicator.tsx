@@ -9,7 +9,7 @@ import { withoutTrailingSeparators } from './workspace-label.js';
  * `docs/design/briefs/title-bar-and-rail.md`.
  *
  * Present while a download of REQ-STARTUP-169 runs (`downloading`) and while a verified pending update waits (`ready`),
- * absent at every other time, whatever notice holds the banner. Downloading, it conveys the version and REQ-STARTUP-118's
+ * absent at every other time. Downloading, it conveys the version and REQ-STARTUP-118's
  * measured figure and offers the cancel (REQ-STARTUP-170); ready, that the version is ready, with `Restart now` behind
  * REQ-STARTUP-174's guards — main asks them, this control only dispatches the same action member the notice carries
  * (REQ-SHELL-115: one identifier, one result from either place). It takes no focus and opens nothing on its own.
@@ -17,8 +17,8 @@ import { withoutTrailingSeparators } from './workspace-label.js';
  * Its words are the brief's §6 and §7; its drawing §8: bare text in secondary ink at the bar's small step, the figure in
  * the mono face, colour only on the icon (`--rt-run` downloading, `--rt-done` ready), the action a compact ghost button —
  * no box, no fill, no motion. It is not a live region for its figure (a percent repainted per whole number would be
- * announced up to a hundred times); a phase change is announced through one visually hidden status, and only while the
- * update notice is not the current notice (`noticeId` against `currentNoticeId`), since otherwise the banner says it.
+ * announced up to a hundred times); a phase change is announced through one visually hidden status, since the bell's entry
+ * changes in place without saying so (PD-SHELL-005 revision 4).
  *
  * Give-way (§8), measured against the bar's free width and never a written breakpoint: the workspace slot is what is left
  * once every other title-bar item has its natural width (its zero flex basis, `shell.css`); while it is narrower than the
@@ -30,8 +30,6 @@ export type UpdateIndicatorForm = 'full' | 'compact' | 'icon';
 
 export interface UpdateIndicatorProps {
   readonly state: UpdateState;
-  /** The identifier of the notice holding the banner, or null (channel 4) — for the announcement rule above. */
-  readonly currentNoticeId: number | null;
   readonly onAction?: ((action: NoticeAction) => void) | undefined;
   /** The workspace chip's full path (AppShell's `workspacePath`): its last segment is the chip's floor below. */
   readonly workspacePath?: string | undefined;
@@ -63,7 +61,7 @@ export function updateIndicatorAction(state: UpdateState): { readonly name: stri
   };
 }
 
-/** §7: what the visually hidden status says on a phase change, while the banner does not. */
+/** §7: what the visually hidden status says on a phase change. */
 export const updatePhaseAnnouncement = (state: UpdateState): string => (state.phase === 'ready' ? `Rotaris ${state.version ?? ''} is ready. Restart now is in the title bar.` : `Rotaris ${state.version ?? ''} is downloading.`);
 
 /** §8's relations: one line with its neighbour, inside the bar; the action centred on the label it serves. */
@@ -91,7 +89,7 @@ function chipFloor(slot: HTMLElement, workspacePath: string): number {
   return Math.max(0, spent) + canvas.measureText(`…/${tail}`).width;
 }
 
-export function UpdateIndicator({ state, currentNoticeId, onAction, workspacePath = '' }: UpdateIndicatorProps) {
+export function UpdateIndicator({ state, onAction, workspacePath = '' }: UpdateIndicatorProps) {
   const descriptionId = useId();
   const root = useRef<HTMLDivElement | null>(null);
   const [form, setForm] = useState<UpdateIndicatorForm>('full');
@@ -165,13 +163,12 @@ export function UpdateIndicator({ state, currentNoticeId, onAction, workspacePat
     next?.focus();
   }, [actionKind]);
 
-  // §7: a phase change is announced here only while the update notice does not hold the banner.
+  // §7: a phase change is announced here.
   useEffect(() => {
     if (state.phase === lastPhase.current) return;
     lastPhase.current = state.phase;
-    const bannerSaysIt = state.noticeId === null || state.noticeId === currentNoticeId;
-    setAnnouncement(present && !bannerSaysIt ? updatePhaseAnnouncement(state) : '');
-  }, [state, currentNoticeId, present]);
+    setAnnouncement(present ? updatePhaseAnnouncement(state) : '');
+  }, [state, present]);
 
   if (!present) return null;
   const description = updateIndicatorDescription(state);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createNoticeStore, type ReportInput } from './notices.js';
+import type { ReportInput } from './notices.js';
+import { quietNoticeStore } from './notices.test-support.js';
 import type { FallbackOutcome } from './auth-fallback.js';
 import {
   AUTHENTICATION_FAILED, authenticationFailureNotice, genericFailureNotice, PROVIDER_LIMIT_REACHED, quotaFailureNotice, RUN_FAILED,
@@ -32,7 +33,7 @@ describe('main/run-failure-notice — REQ-NOTIFY-064\'s generic notice and the o
   it('REQ-NOTIFY-032: the unfocused failure is a persistent warning naming the session, the failure text exactly as detail, focusing the session', () => {
     expect(unfocusedFailureNotice('S2', '  HTTP 401\n  Incorrect API key  ', '/work/atlas')).toEqual({
       severity: 'warning', title: 'Session S2 failed', message: 'The session on screen is unaffected. Open the failed session to see its recovery.',
-      detail: '  HTTP 401\n  Incorrect API key  ', persistent: true, action: { label: 'Open the session', action: { kind: 'focus-session', sessionId: 'S2', workspace: '/work/atlas' } }, sessionId: 'S2',
+      detail: '  HTTP 401\n  Incorrect API key  ', persistent: true, action: { label: 'Open the session', action: { kind: 'focus-session', sessionId: 'S2', workspace: '/work/atlas' } }, sessionId: 'S2', project: '/work/atlas',
     });
   });
 
@@ -51,7 +52,7 @@ describe('main/run-failure-notice — REQ-NOTIFY-031: a run other than the focus
   it('a persistent notice naming the session and the state it reached, `success` for completed and `info` otherwise, focusing the session', () => {
     expect(unfocusedEndingNotice('S2', 'completed', '/work/atlas')).toEqual({
       severity: 'success', title: 'Session S2 completed', message: 'The session on screen is unaffected. Open the finished session to review it.',
-      persistent: true, action: { label: 'Open the session', action: { kind: 'focus-session', sessionId: 'S2', workspace: '/work/atlas' } }, sessionId: 'S2',
+      persistent: true, action: { label: 'Open the session', action: { kind: 'focus-session', sessionId: 'S2', workspace: '/work/atlas' } }, sessionId: 'S2', project: '/work/atlas',
     });
     expect(unfocusedEndingNotice('S3', 'stopped', '/work/atlas')).toMatchObject({ severity: 'info', title: 'Session S3 stopped', persistent: true, sessionId: 'S3' });
     // The state is the normalised vocabulary (REQ-NOTIFY-048/049): a raw persisted status is never rendered.
@@ -88,13 +89,15 @@ describe('main/run-failure-notice — RunFailurePublisher: the class publication
     const reported: ReportInput[] = [];
     const recovered: string[] = [];
     const order: string[] = [];
-    const publisher = new RunFailurePublisher({
+    const closed: string[] = [];
+  const publisher = new RunFailurePublisher({
       isFocused: (sid) => focused.has(sid),
       report: (n) => { reported.push(n); order.push(`notice:${n.title}`); },
       fallBack: async (sid) => { const r = automatic(sid); order.push(`fallback:${r.kind}`); return r; },
       recoverAuthentication: async (sid) => { recovered.push(sid); order.push('dialog'); return recovery(sid); },
       closePrompts: () => { order.push('prompts-closed'); },
       clearForRunStart: (sid) => { order.push(`run-start:${sid}`); },
+      closeBackgroundNotice: (sid) => { closed.push(sid); },
       log: () => undefined,
     });
     return { publisher, reported, recovered, order };
@@ -250,12 +253,14 @@ describe('main/run-failure-notice — RunFailurePublisher: the class publication
  * docs/archive/defects/a-run-that-fails-before-its-window-subscribes-raises-the-background-failure-warning-about-the-session-on-screen.md:
  * resilience-proof's auth-fallback-plan left REQ-NOTIFY-032's warning on screen beside the prompt of REQ-NOTIFY-071, because
  * the held class's publication was the restart, which reports nothing and cleared nothing. Driven here through the one
- * notice store main has, so what is checked is the notice on screen.
+ * notice store main has, so what is checked is what stays unread in the bell.
  */
-describe('main/run-failure-notice — REQ-NOTIFY-032 with REQ-NOTIFY-058/070: two notices about one failure are never on screen at once', () => {
+describe('main/run-failure-notice — REQ-NOTIFY-032 with REQ-NOTIFY-058/070: two notices about one failure never ask for attention at once', () => {
   const restart = { kind: 'restarted', restart: { failed: { provider: 'a', model: 'a1', key: 'a1' }, fallback: { provider: 'f', model: 'f1', key: 'f1' } } } as const;
   function wired(focused: Set<string>, automatic: FallbackOutcome) {
-    const store = createNoticeStore({ broadcast: () => undefined, pushAcknowledgement: () => undefined, record: async () => true, log: () => undefined, focusedSession: () => null });
+    const store = quietNoticeStore();
+    /** What still asks for attention, newest first. */
+    const unread = () => store.entries().filter((e) => !e.read).map((e) => e.title);
     const publisher = new RunFailurePublisher({
       isFocused: (sid) => focused.has(sid),
       report: (n) => { void store.report(n); },
@@ -263,9 +268,10 @@ describe('main/run-failure-notice — REQ-NOTIFY-032 with REQ-NOTIFY-058/070: tw
       recoverAuthentication: async () => ({ opened: true }),
       closePrompts: () => undefined,
       clearForRunStart: (sid) => { void store.clearForRunStart(sid); },
+      closeBackgroundNotice: (sid) => { void store.close((e) => e.sessionId === sid && !e.read && e.severity !== 'error'); },
       log: () => undefined,
     });
-    return { store, publisher };
+    return { store, publisher, unread };
   }
 
   it('a held first authentication failure that restarts on the fallback when focused leaves no warning standing', async () => {
@@ -273,12 +279,12 @@ describe('main/run-failure-notice — REQ-NOTIFY-032 with REQ-NOTIFY-058/070: tw
     const h = wired(focused, restart);
     await h.publisher.failed('S2', 'authentication', 'HTTP 401');
     await h.store.settled();
-    expect(h.store.current()?.title).toBe('Session S2 failed');
+    expect(h.unread()).toEqual(['Session S2 failed']);
     focused.add('S2');
     await h.publisher.focused('S2');
     await h.store.settled();
-    // The restart's acknowledgement and the non-modal prompt are the failure's report now; the warning is gone.
-    expect(h.store.current()).toBeNull();
+    // The restart's acknowledgement and the non-modal prompt are the failure's report now; the warning is read.
+    expect(h.unread()).toEqual([]);
   });
 
   it('a restart clears only the restarted session\'s notice and an unscoped one, never another session\'s (REQ-NOTIFY-029)', async () => {
@@ -286,7 +292,7 @@ describe('main/run-failure-notice — REQ-NOTIFY-032 with REQ-NOTIFY-058/070: tw
     await h.store.report({ severity: 'warning', title: 'Session S9 failed', sessionId: 'S9' });
     await h.publisher.failed('S1', 'authentication', 'HTTP 401');
     await h.store.settled();
-    expect(h.store.current()?.title).toBe('Session S9 failed');
+    expect(h.unread()).toEqual(['Session S9 failed']);
   });
 
   it('every other held class still replaces the warning with its own notice when focused', async () => {
@@ -296,6 +302,6 @@ describe('main/run-failure-notice — REQ-NOTIFY-032 with REQ-NOTIFY-058/070: tw
     focused.add('S2');
     await h.publisher.focused('S2');
     await h.store.settled();
-    expect(h.store.current()?.title).toBe(AUTHENTICATION_FAILED);
+    expect(h.unread()).toEqual([AUTHENTICATION_FAILED]);
   });
 });

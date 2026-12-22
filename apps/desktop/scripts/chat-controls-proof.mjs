@@ -113,7 +113,7 @@ function scenario(name) {
     'mcp_servers:', '  code_intelligence: { enabled: false }',
     // The project-setup task answered (REQ-WORKSPACE-081/111): `enabled: false` above does not make it inapplicable
     // (REQ-WORKSPACE-090), and without the bundled runtime its background run fails and publishes "Project setup did not
-    // finish" into the ONE notice slot this proof reads (REQ-NOTIFY-024) — read by compress-two as its own pass's notice.
+    // finish" into the ONE notice slot this proof reads (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) — read by compress-two as its own pass's notice.
     ...SETUP_ANSWERED, '',
   ].join('\n'));
   return { root, workspace, local, preferences };

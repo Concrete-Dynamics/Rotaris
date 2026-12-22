@@ -4,7 +4,8 @@ import { FakeClock, millis } from '@rotaris/kernel';
 import type { UpdateState } from '@rotaris/contracts';
 import { formatChecksumManifest } from '@rotaris/release-naming';
 import type { AppLogLevel } from '../app-log.js';
-import { createNoticeStore, type NoticeRecord } from '../notices.js';
+import type { NoticeRecord } from '../notices.js';
+import { newestOf, quietNoticeStore } from '../notices.test-support.js';
 import type { Classification } from './classify.js';
 import { FEED_ACCEPT, FEED_ENDPOINT, FEED_TIMEOUT_MS, SUMMARY_FALLBACK } from './feed.js';
 import { formatHandOffRecord, parseHandOffRecord, type HandOffRecordFile, type NetworkResponse, type UpdateNetwork } from './install.js';
@@ -123,9 +124,9 @@ function harness(options: { cost?: 'metered' | 'not-metered' | 'unknown' | 'thro
   const logged: string[] = [];
   const log = (level: AppLogLevel, message: string) => { logged.push(`${level}: ${message}`); };
   const recorded: NoticeRecord[] = [];
-  const broadcasts: (number | null)[] = [];
-  const notices = createNoticeStore({
-    broadcast: (c) => { broadcasts.push(c.current?.id ?? null); },
+  const broadcasts: number[] = [];
+  const notices = quietNoticeStore({
+    publish: (c) => { broadcasts.push(...c.entries.map((e) => e.id)); },
     pushAcknowledgement: () => undefined,
     record: async (e) => { recorded.push(e); return true; },
     log: (line) => logged.push(`notice-store: ${line}`),
@@ -214,7 +215,7 @@ function harness(options: { cost?: 'metered' | 'not-metered' | 'unknown' | 'thro
   const store = notices;
   // Delegating at each call, so a test that replaces `h.notices.update` to watch the patches is watching the updater's.
   const withAcks: UpdaterDeps['notices'] = {
-    report: (input) => store.report(input), update: (id, patch) => store.update(id, patch), current: () => store.current(),
+    report: (input) => store.report(input), update: (id, patch, announce) => store.update(id, patch, announce), entry: (id) => store.entry(id),
     acknowledge: (kind, title) => { acknowledged.push(`${kind}:${title}`); store.acknowledge(kind, title); },
   };
   const updater = createUpdater({
@@ -230,7 +231,7 @@ describe('activation — REQ-STARTUP-106, REQ-STARTUP-114, REQ-STARTUP-057, REQ-
     const h = harness({ classification: dev });
     expect(await h.updater.activate({ windowId: 1 })).toBe('not-updatable');
     expect(h.srv.requests).toEqual([]);
-    expect(h.notices.current()).toBeNull();
+    expect(newestOf(h.notices)).toBeNull();
     expect(h.logged).toEqual([`info: update check: this build is not updatable — ${dev.updatable ? '' : dev.reason}; no request is made (REQ-STARTUP-106)`]);
   });
 
@@ -244,7 +245,7 @@ describe('activation — REQ-STARTUP-106, REQ-STARTUP-114, REQ-STARTUP-057, REQ-
     const h = harness();
     expect(await h.updater.activate({ windowId: 1 })).toBe('offered');
     expect(h.srv.requests).toEqual([{ url: FEED_ENDPOINT, accept: FEED_ACCEPT, timeoutMs: FEED_TIMEOUT_MS }]);
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), message: 'Faster startup', persistent: true, action: { label: UPDATE_NOW, action: { kind: 'install-update' } } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), message: 'Faster startup', persistent: true, action: { label: UPDATE_NOW, action: { kind: 'install-update' } } });
     expect(h.updater.state()).toMatchObject({ kind: 'offered', noticeId: 1, offer: { version: '0.2.0', asset: { name: PORTABLE } } });
     expect(h.logged.some((l) => l.includes('Rotaris 0.2.0 is available'))).toBe(true);
   });
@@ -252,7 +253,7 @@ describe('activation — REQ-STARTUP-106, REQ-STARTUP-114, REQ-STARTUP-057, REQ-
   it('with no summary the message is the fallback sentence (REQ-STARTUP-116)', async () => {
     const h = harness({ feed: { body: '' } });
     await h.updater.activate({ windowId: 1 });
-    expect(h.notices.current()?.message).toBe(SUMMARY_FALLBACK);
+    expect(newestOf(h.notices)?.message).toBe(SUMMARY_FALLBACK);
   });
 
   it('every check failure is invisible — one internal log line and no notice: a non-200 status, a transport failure, a body that is not a release, a prerelease flag', async () => {
@@ -267,7 +268,7 @@ describe('activation — REQ-STARTUP-106, REQ-STARTUP-114, REQ-STARTUP-057, REQ-
     ] as const) {
       const h = harness({ feed });
       expect(await h.updater.activate({ windowId: 1 })).toBe('failed');
-      expect(h.notices.current()).toBeNull();
+      expect(newestOf(h.notices)).toBeNull();
       const silent = h.logged.filter((l) => l.includes('update check failed silently'));
       expect(silent, JSON.stringify(feed)).toHaveLength(1);
       expect(silent[0], JSON.stringify(feed)).toContain(reason);
@@ -284,13 +285,13 @@ describe('activation — REQ-STARTUP-106, REQ-STARTUP-114, REQ-STARTUP-057, REQ-
   it('a release lacking this flavour\'s file offers nothing — a real answer, not an error', async () => {
     const h = harness({ feed: { assets: [{ name: SETUP, size: 5 }, { name: 'SHA256SUMS.txt' }, { name: 'SHA256SUMS.txt.sig' }] } });
     expect(await h.updater.activate({ windowId: 1 })).toBe('none');
-    expect(h.notices.current()).toBeNull();
+    expect(newestOf(h.notices)).toBeNull();
   });
 
   it('an offer of the waved-off version is silently ignored; any newer version notifies again (REQ-STARTUP-116/117)', async () => {
     const same = harness({ dismissed: '0.2.0' });
     expect(await same.updater.activate({ windowId: 1 })).toBe('dismissed');
-    expect(same.notices.current()).toBeNull();
+    expect(newestOf(same.notices)).toBeNull();
     const newer = harness({ dismissed: '0.1.5' });
     expect(await newer.updater.activate({ windowId: 1 })).toBe('offered');
   });
@@ -318,12 +319,12 @@ describe('activation — REQ-STARTUP-106, REQ-STARTUP-114, REQ-STARTUP-057, REQ-
     const h = harness();
     await h.updater.activate({ windowId: 1 });
     await h.updater.install();
-    const installed = h.notices.current();
+    const installed = newestOf(h.notices);
     expect(installed).toMatchObject({ title: INSTALLED_TITLE, action: { label: RESTART_NOW } });
     const opsBefore = [...h.vol.ops];
     // A hand-over launch's added window or a replacement window goes through the same post-show activation.
     expect(await h.updater.activate({ windowId: 2 })).toBe('already-applied');
-    expect(h.notices.current()).toEqual(installed);
+    expect(newestOf(h.notices)).toEqual(installed);
     expect(h.updater.state().kind).toBe('applied');
     expect(h.logged.some((l) => l.includes('is already installed and waits for Restart now'))).toBe(true);
     // Nothing re-applied: the backup of the running version is untouched, and the restart is still offered.
@@ -336,10 +337,10 @@ describe('activation — REQ-STARTUP-106, REQ-STARTUP-114, REQ-STARTUP-057, REQ-
     const h = harness({ classification: installer });
     await h.updater.activate({ windowId: 1 });
     await h.updater.install();
-    const handedOff = h.notices.current();
+    const handedOff = newestOf(h.notices);
     expect(handedOff).toMatchObject({ title: FINISH_TITLE });
     expect(await h.updater.activate({ windowId: 2 })).toBe('already-applied');
-    expect(h.notices.current()).toEqual(handedOff);
+    expect(newestOf(h.notices)).toEqual(handedOff);
     expect(h.updater.state().kind).toBe('handed-off');
   });
 
@@ -369,7 +370,7 @@ describe('the download reported into the same notice — REQ-STARTUP-118, REQ-ST
     const unsubscribe = ((): (() => void) => {
       const seen = new Set<string>();
       const timer = setInterval(() => {
-        const c = h.notices.current();
+        const c = newestOf(h.notices);
         if (c === null) return;
         const key = `${c.id}|${c.title}|${c.message}|${c.action?.disabled ?? ''}|${c.persistent}`;
         if (!seen.has(key)) { seen.add(key); faces.push({ title: c.title, message: c.message, disabled: c.action?.disabled, persistent: c.persistent }); }
@@ -385,9 +386,9 @@ describe('the download reported into the same notice — REQ-STARTUP-118, REQ-ST
     const messages = h.broadcasts.length;
     expect(messages).toBeGreaterThanOrEqual(5);
     // OQ-553: replaced in place, the ready notice is `Update installed` with the ruled message and `Restart now`.
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'success', title: INSTALLED_TITLE, message: installedInPlaceMessage('0.2.0'), persistent: true, action: { label: RESTART_NOW, action: { kind: 'restart' } } });
-    expect(h.notices.current()?.progress).toBeUndefined();
-    expect(h.notices.current()?.action?.disabled).toBeUndefined();
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'success', title: INSTALLED_TITLE, message: installedInPlaceMessage('0.2.0'), persistent: true, action: { label: RESTART_NOW, action: { kind: 'restart' } } });
+    expect(newestOf(h.notices)?.progress).toBeUndefined();
+    expect(newestOf(h.notices)?.action?.disabled).toBeUndefined();
     expect(h.updater.state()).toMatchObject({ kind: 'applied', noticeId: 1 });
     expect(h.vol.files.get(TARGET)).toBe(`copy of ${ROOT}/0.2.0/${PORTABLE}`);
   });
@@ -415,20 +416,20 @@ describe('the download reported into the same notice — REQ-STARTUP-118, REQ-ST
     const messages: string[] = [];
     const original = h.notices.update.bind(h.notices);
     const progresses: (number | null | undefined)[] = [];
-    (h.notices as { update: typeof h.notices.update }).update = async (id, patch) => { if (patch.message !== undefined) messages.push(patch.message); progresses.push(patch.progress); return original(id, patch); };
+    (h.notices as { update: typeof h.notices.update }).update = async (id, patch, announce) => { if (patch.message !== undefined) messages.push(patch.message); progresses.push(patch.progress); return original(id, patch, announce); };
     await h.updater.install();
     expect(messages.slice(0, 3)).toEqual([downloadingMessage('0 MB'), downloadingMessage('1 MB'), downloadingMessage('2 MB')]);
     // REQ-NOTIFY-043: no size stated, no meter — the `{N} MB` figure is the message's alone.
     expect(progresses.every((p) => p === undefined || p === null)).toBe(true);
   });
 
-  it('when the offer notice was replaced meanwhile, the download is reported on a fresh notice rather than nowhere', async () => {
+  it('a notice published meanwhile takes nothing from the update: the download and the ready state stay on its one entry (PD-NOTIFY-002)', async () => {
     const h = harness();
     await h.updater.activate({ windowId: 1 });
     await h.notices.report({ severity: 'warning', title: 'something else' });
     await h.updater.install();
-    expect(h.notices.current()).toMatchObject({ id: 3, title: INSTALLED_TITLE });
-    expect(h.updater.state()).toMatchObject({ kind: 'applied', noticeId: 3 });
+    expect(h.notices.entry(1)).toMatchObject({ title: INSTALLED_TITLE });
+    expect(h.updater.state()).toMatchObject({ kind: 'applied', noticeId: 1 });
   });
 });
 
@@ -438,8 +439,8 @@ describe('the applied outcomes — REQ-STARTUP-119, REQ-STARTUP-120, REQ-STARTUP
     await h.updater.activate({ windowId: 1 });
     expect(await h.updater.install()).toEqual({ ok: true, value: { outcome: 'handed-off', quitRequired: true } });
     expect(h.spawned).toEqual([`${ROOT}/0.2.0/${SETUP}`]);
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'success', title: FINISH_TITLE, message: 'Rotaris will close so the installer can replace it.', persistent: true });
-    expect(h.notices.current()?.action).toBeUndefined();
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'success', title: FINISH_TITLE, message: 'Rotaris will close so the installer can replace it.', persistent: true });
+    expect(newestOf(h.notices)?.action).toBeUndefined();
     expect(h.closed()).toBe(0);
     h.clock.advance(INSTALLER_AUTO_CLOSE_MS - 1);
     expect(h.closed()).toBe(0);
@@ -456,10 +457,10 @@ describe('the applied outcomes — REQ-STARTUP-119, REQ-STARTUP-120, REQ-STARTUP
     await h.updater.activate({ windowId: 1 });
     const result = await h.updater.install();
     expect(result).toMatchObject({ ok: false, code: 'update.signature', headline: NOT_INSTALLED_TITLE });
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE, persistent: true });
-    expect(h.notices.current()?.action).toBeUndefined();
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE, persistent: true });
+    expect(newestOf(h.notices)?.action).toBeUndefined();
     expect(REFUSED_MESSAGE).toBe('Rotaris is unchanged. You can download the release manually.');
-    expect(h.notices.current()?.detail).toContain('this build carries no verification key');
+    expect(newestOf(h.notices)?.detail).toContain('this build carries no verification key');
     expect(h.recorded).toHaveLength(1);
     expect(h.recorded[0]).toMatchObject({ noticeId: 1, severity: 'error', title: NOT_INSTALLED_TITLE });
     expect(h.updater.state()).toMatchObject({ kind: 'failed', noticeId: 1 });
@@ -474,7 +475,7 @@ describe('the applied outcomes — REQ-STARTUP-119, REQ-STARTUP-120, REQ-STARTUP
     await h.updater.activate({ windowId: 1 });
     expect(await h.updater.install()).toMatchObject({ ok: false, code: 'update.download' });
     expect(h.updater.state().kind).toBe('failed');
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, message: NOT_INSTALLED_MESSAGE, action: { label: TRY_AGAIN, action: { kind: 'install-update' } } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, message: NOT_INSTALLED_MESSAGE, action: { label: TRY_AGAIN, action: { kind: 'install-update' } } });
     // The same offer, tried again — here it fails the same way, which is what a retry against the same release does.
     expect(await h.updater.install()).toMatchObject({ ok: false, code: 'update.download' });
     expect(h.srv.requests.filter((r) => r.url.endsWith('/SHA256SUMS.txt'))).toHaveLength(2);
@@ -485,7 +486,7 @@ describe('the applied outcomes — REQ-STARTUP-119, REQ-STARTUP-120, REQ-STARTUP
     await h.updater.activate({ windowId: 1 });
     expect(await h.updater.install()).toMatchObject({ ok: false, code: 'update.signature' });
     expect(await h.updater.install()).toMatchObject({ ok: false, code: 'update.refused' });
-    await h.notices.dismiss();
+    await h.notices.remove([1]);
     expect(await h.updater.activate({ windowId: 2 })).toBe('withheld');
     expect(h.srv.requests.filter((r) => r.url.endsWith('/SHA256SUMS.txt'))).toHaveLength(1);
   });
@@ -589,7 +590,7 @@ describe('an earlier build\'s installer hand-off record — REQ-STARTUP-178 (hon
     expect(await h.updater.activate({ windowId: 1 })).toBe('none');
     expect(h.staging.dirs.has('/tmp/rotaris-update-9')).toBe(false);
     expect(h.handOff.text()).toBeNull();
-    expect(h.notices.current()).toBeNull();
+    expect(newestOf(h.notices)).toBeNull();
     expect(h.logged).toContain('info: update check: an earlier build\'s installer hand-off staging directory was removed (REQ-STARTUP-178)');
   });
 
@@ -612,7 +613,7 @@ describe('an earlier build\'s installer hand-off record — REQ-STARTUP-178 (hon
     h.staging.dirs.add('/tmp/rotaris-update-9');
     await h.updater.activate({ windowId: 1 });
     expect(h.handOff.text()).toBe(record);
-    expect(h.notices.current()).toBeNull();
+    expect(newestOf(h.notices)).toBeNull();
     expect(h.logged).toContain('info: update check: an earlier build\'s installer hand-off staging directory was left for a later launch (REQ-STARTUP-178)');
   });
 
@@ -637,15 +638,17 @@ describe('dismissing the offer — REQ-STARTUP-116, REQ-STARTUP-117, REQ-SHELL-1
     expect(await h.updater.activate({ windowId: 1 })).toBe('dismissed');
   });
 
-  it('dismissing an unrelated notice, or the offer\'s id once another notice has replaced it, records nothing', async () => {
+  it('removing an unrelated entry records nothing; removing the offer under a later notice still records its version', async () => {
     const h = harness();
     await h.updater.activate({ windowId: 1 });
     await h.updater.noticeDismissed(99);
     expect(h.dismissed()).toBeUndefined();
     await h.notices.report({ severity: 'info', title: 'another' });
-    await h.updater.noticeDismissed(1);
+    await h.updater.noticeDismissed(2);
     expect(h.dismissed()).toBeUndefined();
     expect(h.updater.state().kind).toBe('offered');
+    await h.updater.noticeDismissed(1);
+    expect(h.dismissed()).toBe('0.2.0');
   });
 
   it('dismissing the failure notice the offer became only hides it and records nothing (the notice-banner brief §3.1: rows 4 and 4′ hide)', async () => {
@@ -670,13 +673,13 @@ describe('`Restart now` — REQ-STARTUP-121', () => {
     // The portable's in-place apply closes nothing, so `Update now` asked nothing — not even the count.
     expect(h.asked).toEqual([]);
     expect(h.reads()).toBe(0);
-    const notice = h.notices.current();
+    const notice = newestOf(h.notices);
     expect(notice).toMatchObject({ title: INSTALLED_TITLE });
     expect(await h.updater.restart()).toEqual(UPDATE_DECLINED);
     expect(h.asked).toEqual(['restart@click:1']);
     expect(h.started).toEqual([]);
     expect(h.closed()).toBe(0);
-    expect(h.notices.current()).toEqual(notice);
+    expect(newestOf(h.notices)).toEqual(notice);
     expect(h.updater.state().kind).toBe('applied');
     expect(h.updater.inFlight()).toBe(false);
     expect(h.logged.some((l) => /update restart: a run is active and the user returned to the window at the click/.test(l))).toBe(true);
@@ -713,7 +716,7 @@ describe('`Restart now` — REQ-STARTUP-121', () => {
     expect(declined.asked).toEqual(['install@click:1']);
     expect(declined.srv.requests.length).toBe(requestsBefore);
     expect(declined.spawned).toEqual([]);
-    expect(declined.notices.current()).toMatchObject({ title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(newestOf(declined.notices)).toMatchObject({ title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
     expect(declined.updater.state().kind).toBe('offered');
     expect(declined.updater.inFlight()).toBe(false);
     declined.clock.advance(INSTALLER_AUTO_CLOSE_MS * 10);
@@ -743,7 +746,7 @@ describe('`Restart now` — REQ-STARTUP-121', () => {
     expect(h.spawned).toEqual([]);
     // The verified download is discarded; the offer is back in the same notice with its action.
     expect(h.staging.tree()).toEqual([]);
-    expect(h.notices.current()).toMatchObject({ id: 1, title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
     expect(h.updater.state().kind).toBe('offered');
     expect(h.updater.inFlight()).toBe(false);
     h.clock.advance(INSTALLER_AUTO_CLOSE_MS * 10);
@@ -857,8 +860,8 @@ describe('`Restart now` — REQ-STARTUP-121', () => {
     const result = await h.updater.restart();
     expect(result).toMatchObject({ ok: false, code: 'update.restart', headline: NOT_INSTALLED_TITLE, detail: `could not start the updated Rotaris at ${TARGET}: EACCES: cannot execute` });
     expect(h.closed()).toBe(0);
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, action: { label: TRY_AGAIN } });
-    expect(h.notices.current()?.detail).toBe(`could not start the updated Rotaris at ${TARGET}: EACCES: cannot execute`);
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, action: { label: TRY_AGAIN } });
+    expect(newestOf(h.notices)?.detail).toBe(`could not start the updated Rotaris at ${TARGET}: EACCES: cannot execute`);
   });
 
   it('a successor that started but could not be given the record surfaces `Update not installed`, closes nothing, and frees the in-flight guard', async () => {
@@ -869,7 +872,7 @@ describe('`Restart now` — REQ-STARTUP-121', () => {
     expect(await h.updater.restart()).toMatchObject({ ok: false, code: 'update.restart', headline: NOT_INSTALLED_TITLE, detail: sentence });
     expect(h.closed()).toBe(0);
     expect(h.updater.inFlight()).toBe(false);
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, detail: sentence, action: { label: TRY_AGAIN } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, detail: sentence, action: { label: TRY_AGAIN } });
     // The guard is free: `Try again` runs the sequence again rather than answering `update.busy`.
     expect(await h.updater.install()).not.toMatchObject({ code: 'update.busy' });
   });
@@ -908,7 +911,7 @@ describe('the unsaved-settings guard at the update\'s closes — OQ-311, REQ-SHE
     const declined = harness({ runs: [1], unsaved: [false] });
     await declined.updater.activate({ windowId: 1 });
     await declined.updater.install();
-    const notice = declined.notices.current();
+    const notice = newestOf(declined.notices);
     expect(notice).toMatchObject({ title: INSTALLED_TITLE, action: { label: RESTART_NOW } });
     expect(await declined.updater.restart()).toEqual(UPDATE_DECLINED_UNSAVED);
     expect(declined.unsavedAsked).toEqual(['restart@click']);
@@ -916,7 +919,7 @@ describe('the unsaved-settings guard at the update\'s closes — OQ-311, REQ-SHE
     expect(declined.reads()).toBe(0);
     expect(declined.started).toEqual([]);
     expect(declined.closed()).toBe(0);
-    expect(declined.notices.current()).toEqual(notice);
+    expect(newestOf(declined.notices)).toEqual(notice);
     expect(declined.updater.state().kind).toBe('applied');
     expect(declined.updater.inFlight()).toBe(false);
     expect(declined.logged.some((l) => /update restart: a window's unsaved settings were not saved or discarded at the click; nothing is started/.test(l))).toBe(true);
@@ -933,7 +936,7 @@ describe('the unsaved-settings guard at the update\'s closes — OQ-311, REQ-SHE
   it('Update now on the installer flavour asks the settings before the runs; Cancel at the click downloads nothing, asks no run box, and leaves the offer', async () => {
     const declined = harness({ classification: installer, runs: [1], unsaved: false });
     await declined.updater.activate({ windowId: 1 });
-    const offer = declined.notices.current();
+    const offer = newestOf(declined.notices);
     const requestsBefore = declined.srv.requests.length;
     expect(await declined.updater.install()).toEqual(UPDATE_DECLINED_UNSAVED);
     expect(declined.unsavedAsked).toEqual(['install@click']);
@@ -941,7 +944,7 @@ describe('the unsaved-settings guard at the update\'s closes — OQ-311, REQ-SHE
     expect(declined.reads()).toBe(0);
     expect(declined.srv.requests.length).toBe(requestsBefore);
     expect(declined.spawned).toEqual([]);
-    expect(declined.notices.current()).toEqual(offer);
+    expect(newestOf(declined.notices)).toEqual(offer);
     expect(declined.updater.state().kind).toBe('offered');
     expect(declined.updater.inFlight()).toBe(false);
 
@@ -956,11 +959,11 @@ describe('the unsaved-settings guard at the update\'s closes — OQ-311, REQ-SHE
     const h = harness({ classification: installer, feed: { assetStatus: 503 }, unsaved: [true, false] });
     await h.updater.activate({ windowId: 1 });
     expect(await h.updater.install()).toMatchObject({ ok: false });
-    const failure = h.notices.current();
+    const failure = newestOf(h.notices);
     expect(failure).toMatchObject({ title: NOT_INSTALLED_TITLE, action: { label: TRY_AGAIN } });
     expect(await h.updater.install()).toEqual(UPDATE_DECLINED_UNSAVED);
     expect(h.unsavedAsked).toEqual(['install@click', 'install@click']);
-    expect(h.notices.current()).toEqual(failure);
+    expect(newestOf(h.notices)).toEqual(failure);
     expect(h.updater.state().kind).toBe('failed');
     expect(h.spawned).toEqual([]);
   });
@@ -976,7 +979,7 @@ describe('the unsaved-settings guard at the update\'s closes — OQ-311, REQ-SHE
     expect(h.asked).toEqual([]);
     expect(h.spawned).toEqual([]);
     expect(h.staging.tree()).toEqual([]);
-    expect(h.notices.current()).toMatchObject({ id: 1, title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
     expect(h.updater.state().kind).toBe('offered');
     expect(h.updater.inFlight()).toBe(false);
     h.clock.advance(INSTALLER_AUTO_CLOSE_MS * 10);
@@ -988,12 +991,12 @@ describe('the unsaved-settings guard at the update\'s closes — OQ-311, REQ-SHE
     const h = harness({ unsaved: [true, false] });
     await h.updater.activate({ windowId: 1 });
     await h.updater.install();
-    const notice = h.notices.current();
+    const notice = newestOf(h.notices);
     expect(await h.updater.restart()).toEqual(UPDATE_DECLINED_UNSAVED);
     expect(h.unsavedAsked).toEqual(['restart@click', 'restart@hand-off']);
     expect(h.started).toEqual([]);
     expect(h.closed()).toBe(0);
-    expect(h.notices.current()).toEqual(notice);
+    expect(newestOf(h.notices)).toEqual(notice);
     expect(h.updater.state().kind).toBe('applied');
   });
 
@@ -1031,7 +1034,7 @@ describe('the unsaved-settings guard at the update\'s closes — OQ-311, REQ-SHE
     expect(await h.updater.restart()).toMatchObject({ ok: false, code: 'update.restart', headline: NOT_INSTALLED_TITLE });
     expect(h.unsavedAsked).toEqual(['restart@click', 'restart@hand-off']);
     expect(h.closed()).toBe(0);
-    expect(h.notices.current()).toMatchObject({ severity: 'error', title: NOT_INSTALLED_TITLE, action: { label: TRY_AGAIN } });
+    expect(newestOf(h.notices)).toMatchObject({ severity: 'error', title: NOT_INSTALLED_TITLE, action: { label: TRY_AGAIN } });
   });
 
   it('the declined outcome cites REQ-SHELL-124 and OQ-311 and is a cancellation, not a failure', () => {
@@ -1054,7 +1057,7 @@ describe('guard (2) at the update\'s closes — OQ-361, REQ-SHELL-119 guard (2),
     const h = harness({ runs: [1], integrating: true });
     await h.updater.activate({ windowId: 1 });
     await h.updater.install();
-    const notice = h.notices.current();
+    const notice = newestOf(h.notices);
     expect(notice).toMatchObject({ title: INSTALLED_TITLE, action: { label: RESTART_NOW } });
     expect(await h.updater.restart()).toEqual(UPDATE_DECLINED_INTEGRATION);
     expect(h.order).toEqual(['unsaved:restart@click', 'integration:restart@click']);
@@ -1062,7 +1065,7 @@ describe('guard (2) at the update\'s closes — OQ-361, REQ-SHELL-119 guard (2),
     expect(h.reads()).toBe(0);
     expect(h.started).toEqual([]);
     expect(h.closed()).toBe(0);
-    expect(h.notices.current()).toEqual(notice);
+    expect(newestOf(h.notices)).toEqual(notice);
     expect(h.updater.state().kind).toBe('applied');
     expect(h.updater.inFlight()).toBe(false);
     expect(h.logged.some((l) => /^info: update restart: a worktree integration is running at the click; nothing is started and the notice stays as it was/.test(l))).toBe(true);
@@ -1072,26 +1075,26 @@ describe('guard (2) at the update\'s closes — OQ-361, REQ-SHELL-119 guard (2),
     const h = harness({ integrating: [false, true] });
     await h.updater.activate({ windowId: 1 });
     await h.updater.install();
-    const notice = h.notices.current();
+    const notice = newestOf(h.notices);
     expect(await h.updater.restart()).toEqual(UPDATE_DECLINED_INTEGRATION);
     expect(h.integrationAsked).toEqual(['restart@click', 'restart@hand-off']);
     expect(h.started).toEqual([]);
     expect(h.closed()).toBe(0);
-    expect(h.notices.current()).toEqual(notice);
+    expect(newestOf(h.notices)).toEqual(notice);
     expect(h.updater.state().kind).toBe('applied');
   });
 
   it('installer Update now refused at the click: nothing is downloaded and the offer stays as it was', async () => {
     const h = harness({ classification: installer, runs: [1], integrating: true });
     await h.updater.activate({ windowId: 1 });
-    const offer = h.notices.current();
+    const offer = newestOf(h.notices);
     const requestsBefore = h.srv.requests.length;
     expect(await h.updater.install()).toEqual(UPDATE_DECLINED_INTEGRATION);
     expect(h.order).toEqual(['unsaved:install@click', 'integration:install@click']);
     expect(h.reads()).toBe(0);
     expect(h.srv.requests.length).toBe(requestsBefore);
     expect(h.spawned).toEqual([]);
-    expect(h.notices.current()).toEqual(offer);
+    expect(newestOf(h.notices)).toEqual(offer);
     expect(h.updater.state().kind).toBe('offered');
     expect(h.updater.inFlight()).toBe(false);
   });
@@ -1106,7 +1109,7 @@ describe('guard (2) at the update\'s closes — OQ-361, REQ-SHELL-119 guard (2),
     // Stopped before the run count was re-read at the hand-off: only the click's read happened.
     expect(h.reads()).toBe(1);
     expect(h.staging.tree()).toEqual([]);
-    expect(h.notices.current()).toMatchObject({ id: 1, title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
     expect(h.updater.state().kind).toBe('offered');
     h.clock.advance(INSTALLER_AUTO_CLOSE_MS * 10);
     expect(h.closed()).toBe(0);

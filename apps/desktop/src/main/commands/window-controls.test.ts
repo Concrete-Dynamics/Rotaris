@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createNoticeStore, type NoticeRecord } from '../notices.js';
+import type { NoticeRecord } from '../notices.js';
+import { quietNoticeStore } from '../notices.test-support.js';
 import { windowCommands } from './windows.js';
 
 function harness(maximized = false, mainSender = true) {
@@ -75,17 +76,17 @@ describe('window.reload', () => {
 });
 
 /**
- * OQ-475 (ruled 2026-11-04; REQ-NOTIFY-003, REQ-NOTIFY-024, REQ-NOTIFY-268, PD-MONITOR-002): an error React recovered from is
+ * OQ-475 (ruled 2026-11-04; REQ-NOTIFY-003, REQ-NOTIFY-268, PD-MONITOR-002): an error React recovered from is
  * ONE `warning` line in main's log and nothing else. Until the ruling it arrived as a persistent `warning` notice, which took
- * the one slot from whatever stood there and wrote a redraw nobody saw into the focused run's timeline. The store here is the
+ * the place of whatever stood there and wrote a redraw nobody saw into the focused run's timeline. The store here is the
  * real one, holding a refusal and following a run, so a handler that touched it would show.
  */
 describe('window.recovered', () => {
   it('writes exactly one warning line naming the window, the error and the detail, and leaves the notice and the record untouched', async () => {
     const recorded: NoticeRecord[] = [];
-    const notices = createNoticeStore({ broadcast: () => undefined, pushAcknowledgement: () => undefined, record: async (entry) => { recorded.push(entry); return true; }, log: () => undefined, focusedSession: () => 's-focused' });
+    const notices = quietNoticeStore({ record: async (entry) => { recorded.push(entry); return true; }, focusedSession: () => 's-focused' });
     await notices.report({ severity: 'error', title: 'The run was refused', sessionId: 's-focused' });
-    const before = notices.current();
+    const before = notices.entries();
     recorded.length = 0;
     const lines: { message: string; level: string | undefined }[] = [];
     const handlers = windowCommands({ log: (message, level) => { lines.push({ message, level }); }, windowFor: () => undefined, reloadWindow: () => true });
@@ -94,7 +95,7 @@ describe('window.recovered', () => {
     expect(await handlers['window.recovered']({ kind: 'window.recovered', error: 'TypeError: drawn again', detail }, at)).toEqual({ ok: true });
     expect(lines).toEqual([{ level: 'warn', message: `window 12 recovered from a drawing error; React drew it again and nothing is shown (OQ-475): TypeError: drawn again\n${detail}` }]);
     await notices.settled();
-    expect(notices.current()).toEqual(before);
+    expect(notices.entries()).toEqual(before);
     expect(recorded).toEqual([]);
   });
 

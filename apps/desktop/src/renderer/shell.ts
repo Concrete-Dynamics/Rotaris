@@ -18,7 +18,7 @@ import { createSessionActions } from './session-actions.js';
  *
  * The channels are wired here, once: the replica (ADR-0043) has exactly two writers, channels 1 and 2, and a gap or a
  * decline asks main for a whole read through channel 5 whose answer arrives as ordinary traffic on those same two.
- * The one current notice arrives on channel 4 (ADR-0049), acknowledgements on channel 8, terminal frames on 3.
+ * The bell's entries arrive on channel 4 (PD-NOTIFY-002, ADR-0049), acknowledgements on channel 8, terminal frames on 3.
  *
  * Sandboxed throughout: no Node, no filesystem, no store handle — everything any of it knows comes through the one
  * frozen namespace the preload exposes (ADR-0044).
@@ -158,13 +158,12 @@ Object.assign(window as unknown as Record<string, unknown>, {
 });
 /** The role this window was opened under (ADR-0056: one bundle, the role by route); a main window carries none. */
 const windowRole = new URLSearchParams(window.location.search).get('role') ?? 'main';
-bridge.onNotice((p) => notices.getState().apply(p));
-// ADR-0049 / PD-WORKSPACE-005: the notice current before this window existed, which channel 4 will not repeat — asked once,
-// after the listener above, and applied only if no publication arrived first (`seed`). A window added after a publication
-// used to show none (docs/archive/defects/a-main-window-added-after-a-notice-was-published-does-not-show-it.md). Only a main
-// window draws the notice, so only a main window asks: a persona, terminal or dialog window boots without the request
-// (fin44's review of `fin44-notice-reach`; until 2026-10-14 every window importing this module sent it).
-if (windowRole === 'main') void bridge.command({ kind: 'notice.current' }).then((outcome) => { if (outcome.ok) notices.getState().seed(outcome.value); }, () => undefined);
+bridge.onNotice((p) => { const change = notices.getState().apply(p); if (change !== null) acknowledgements.getState().withdraw(change.withdraw); });
+// PD-NOTIFY-002: what was published before this window existed, which channel 4 will not repeat — asked once, after the listener
+// above, and merged under whatever that brought first (`seed`). Asking also tells main that this window can show an
+// acknowledgement. Only a main window has a bell, so only a main window asks: a persona, terminal or dialog window boots
+// without the request (docs/archive/defects/a-main-window-added-after-a-notice-was-published-does-not-show-it.md).
+if (windowRole === 'main') void bridge.command({ kind: 'notice.list' }).then((outcome) => { if (outcome.ok) notices.getState().seed(outcome.value); }, () => undefined);
 bridge.onAcknowledgement((p) => acknowledgements.getState().apply(p));
 /**
  * Part AL2 — the terminal in THIS window (REQ-SHELL-079..111; ADR-0021 first executed through a window, ADR-0047's

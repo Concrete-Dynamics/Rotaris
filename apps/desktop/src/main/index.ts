@@ -9,6 +9,7 @@ import { integrationAllowsClose, integrationAllowsUpdate, noWorktreeIntegration 
 import { askRendererGuard, askUnsavedInTurn, createElectronMainWindowAdapter, createElectronProjectFolderChooser, MainWindows, removeApplicationMenu, RENDERER_UNSAVED_PROBE_SCRIPT, type CloseGuard, type UnsavedGuardAnswer } from './main-windows.js';
 import { createLiveStateArbiter } from './live-state.js';
 import { createNoticeStore } from './notices.js';
+import { createNoticeWindows } from './notice-windows.js';
 import { AuthRecovery } from './auth-recovery.js'; // REQ-NOTIFY-072..080 (the 401 note's parts C and D)
 import { createAuthFallback } from './auth-fallback.js'; // REQ-NOTIFY-070/071/078 (the 401 note's parts A and B)
 import { RunFailurePublisher, runEndingPublication } from './run-failure-notice.js'; // REQ-NOTIFY-060/064 with REQ-NOTIFY-030/032
@@ -24,6 +25,7 @@ import { requirementColumnFoldsKey, type PreferenceKey, claimInstance, inheritIn
 // Part AP — the board's run coordinator (spec 08 §Runs Started from the Board; ADR-0041).
 import { createRequirementsRuns } from './requirements-runs.js';
 import { createImprovementCoordinator } from './improvements.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { homedir, tmpdir } from 'node:os';
 import { FrameDeliveryLimiter } from './terminal.js';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, utilityProcess, type UtilityProcess } from 'electron';
@@ -103,7 +105,7 @@ import { withoutRuntimeRequests } from './runtime-requests.js'; // REQ-STARTUP-1
 import { placeChromiumProfile } from './chromium-profile.js'; // REQ-STARTUP-145
 import { preparationNotice, readPreparationFinding } from './preparation-notice.js'; // REQ-STARTUP-165 (c)
 // The answer every command ends in, and the inventory the facets above are given (ADR-0019, REQ-SHELL-020).
-import { hooksReviewOpenReport } from './hooks-review-notice.js'; // OQ-293
+import { hooksReviewOpenReport, resolveHooksReview } from './hooks-review-notice.js'; // OQ-293
 import { recoveryFor } from './notice-recovery.js';
 import { runNoticeReport } from './run-notice.js'; // Part V, OQ-293
 import { refusal, type ApprovalDialogState, type CommandContext, type CommandHandlers, type MainWindowState, type Recovery } from './commands/context.js';
@@ -672,20 +674,20 @@ async function main(): Promise<void> {
       // REQ-SESSION-197: so is an identifier present but unreadable, which is never minted over, and a path that is not a
       // folder (`WORKSPACE_REFUSALS`). OQ-281: a store-missing notice opens Settings at Project, where the place is resolved;
       // its id is kept to withdraw it, here when another condition replaces it and below when an open succeeds.
-      const raised = holdOpenRefusal(key, opened, storeRefusals, (n) => notices.report({ severity: n.severity, title: n.headline, ...(n.detail === undefined ? {} : { detail: n.detail }), ...(n.action === undefined ? {} : { action: n.action }) })
-        .then((r) => r.id).catch(() => null), (id) => notices.dismiss(id));
+      const raised = holdOpenRefusal(key, opened, storeRefusals, (n) => notices.report({ severity: n.severity, title: n.headline, project: key, condition: true, ...(n.detail === undefined ? {} : { detail: n.detail }), ...(n.action === undefined ? {} : { action: n.action }) })
+        .then((r) => r.id).catch(() => null), (id) => notices.resolve(id));
       if (raised) log(`notice: ${raised.headline}`);
       return undefined;
     }
-    // OQ-281: an open that succeeds resolves a held refusal — it is cleared, and its error notice withdrawn (compare-and-clear,
-    // REQ-NOTIFY-026: a notice raised since stays).
+    // OQ-281: an open that succeeds resolves a held refusal — it is cleared, and its error notice reads `Resolved`
+    // (PD-NOTIFY-002 clause 7).
     const resolved = storeRefusals.get(key);
     storeRefusals.delete(key);
-    if (resolved) void resolved.noticeId.then((id) => { if (id !== null) { log(`store: the open of ${key} succeeded; the refusal "${resolved.held.headline}" is cleared and its notice #${id} withdrawn (OQ-281)`); return notices.dismiss(id); } return undefined; }).catch(() => undefined);
+    if (resolved) void resolved.noticeId.then((id) => { if (id !== null) { log(`store: the open of ${key} succeeded; the refusal "${resolved.held.headline}" is cleared and its notice #${id} resolved (OQ-281)`); return notices.resolve(id); } return undefined; }).catch(() => undefined);
     // OQ-266: a restore cut between its renames was reversed by this open, before anything was created; said once.
     if (opened.cutRestore) {
       const n = cutRestoreNotice(opened.cutRestore);
-      raiseNotice(n.severity, n.headline, n.detail);
+      raiseNotice(n.severity, n.headline, n.detail, undefined, undefined, key);
     }
     // W-18: the run host is HANDED the resolved path; it never reads the identifier file. A reply missed within the bound is a
     // warning and an unacknowledged hand-off, never a rejection out of the launch (`workspace-handoff.ts`, OQ-386).
@@ -711,13 +713,12 @@ async function main(): Promise<void> {
         void requirementsRuns.opened(key, opened.workspaceId).then((r) => { if (r.started.length + r.abandoned.length > 0) log(`requirements: the open of ${key} dispatched ${r.started.length} run(s), ${r.abandoned.length} abandoned`); }).catch((cause: unknown) => log(`requirements: the dispatch at the open of ${key} failed (${String(cause)})`));
         // OQ-279: "a workspace opens" is its configuration loading (REQ-CONFIG-478); a fatal load is said now, as a persistent
         // error notice naming the file, its scope and the key, not first at the refusal of the first prompt. It is published
-        // after this slot's other notices, so it is the one standing in the single slot (REQ-NOTIFY-024): the first
-        // `notice-proof` 1b run found the no-provider notice, raised in the same slot, replacing it.
+        // after this slot's other notices, so it stands on top.
         const configRead = svc.link.request({ kind: 'config.read', workspaceRoot: key }, millis(10_000))
           .then((r) => (r.kind === 'config.snapshot' ? r.snapshot : null))
           .catch((cause: unknown) => { log(`config: the read at the open of ${key} failed (${String(cause)})`); return null; });
         // OQ-462 (3): a run host that is gone refuses at once; a refusal is no summary read, so it raises nothing more here
-        // — no "no model provider" notice in the one slot over the loss notice (REQ-NOTIFY-024).
+        // — no "no model provider" notice beside the loss notice.
         const hooksSummary = runHost.request({ kind: 'hooks.summary', workspaceId: opened.workspaceId }, millis(10_000)).then((r) => (r.kind === 'refused' ? null : r)).catch(() => null);
         void Promise.all([configRead, hooksSummary]).then(([snapshot, r]) => {
           // OQ-293: named for its project, REQ-HOOKS-101's sentence in the message row, built as the run's own is (`hooks-review-notice.ts`);
@@ -749,17 +750,28 @@ async function main(): Promise<void> {
   const relay = new UpdateRelay();
   // Verification only: the capture may wait for the first terminal result (ROTARIS_CAPTURE_WAIT=result).
   let resultSeen = false;
+  /** The project a main window holds, as the bell keys it; null for the window holding none. */
+  const projectOfWindow = (w: { readonly workspace: string }): string | null => (w.workspace === '(no workspace)' ? null : w.workspace);
+  /** The project of the window whose command is being answered: a notice the command raises later, after an await, is that window's. */
+  const commandProject = new AsyncLocalStorage<string | null>();
+  const noticeWindows = createNoticeWindows({
+    windows: () => (mainWindows?.ordered() ?? []).filter((w) => !w.win.isDestroyed()).map((w) => ({
+      wcId: w.wcId, project: projectOfWindow(w),
+      send: (channel, payload) => { relay.count(channel); w.win.webContents.send(channel, payload); },
+    })),
+    samePath,
+  });
   /**
-   * ADR-0049 executed in full (Part V): the ONE notice store of this process (`main/notices.ts`) — a serialised
-   * publication chain, record-then-render for a warning or an error, compare-and-clear, and the run-start clear of
-   * REQ-NOTIFY-029/058. Nothing here publishes to channel 4 directly; the two entry points are `notices.report` and
+   * PD-NOTIFY-002, ADR-0049: the ONE notice store of this process (`main/notices.ts`) — the ordered list every bell shows its
+   * part of. Which window is told what is `notice-windows.ts`'s. The two entry points are `notices.report` and
    * `notices.acknowledge`, which is ADR-0049 decision 5's single entry point.
    *
    * REQ-NOTIFY-028: an unscoped notice belongs to the run the main window follows, which is the session its renderer
    * last subscribed to.
    */
   const notices = createNoticeStore({
-    broadcast: (current) => relay.broadcast(CHANNEL.noticeCurrent, current),
+    publish: (change) => { noticeWindows.publish(change); },
+    announce: (entry) => noticeWindows.announce(entry),
     pushAcknowledgement: (a) => relay.broadcast(CHANNEL.acknowledgementPublish, a),
     // REQ-NOTIFY-268: the entry goes to the session's timeline, which the run host owns (ADR-0002); main never writes it.
     record: async (entry) => {
@@ -774,6 +786,15 @@ async function main(): Promise<void> {
     },
     log,
     focusedSession: () => activeWindow()?.followedSessionId ?? null,
+    projectOf: (sessionId) => {
+      const showing = sessionId === '' ? undefined : mainWindows?.showingSession(sessionId, relay.subscribersOf(sessionId).map((sink) => sink.id));
+      if (showing !== undefined) return projectOfWindow(showing);
+      const asking = commandProject.getStore();
+      if (asking !== undefined) return asking;
+      const active = activeWindow();
+      return active === undefined ? null : projectOfWindow(active);
+    },
+    now: () => toIsoUtc(clocks.wall.instant()),
   });
   // OQ-462 (1): a child's loss is told through this store; one raised before it existed is published now. Since OQ-473 the
   // store no longer waits on the run host's `hello`, so a miss at its 20 s bound normally finds it attached.
@@ -904,10 +925,10 @@ async function main(): Promise<void> {
   });
   const improvementUndo = new Map<string, { artifactId: string; proposalId: string; previous: ProposalStatus; current: ProposalStatus; summary: string }>();
   const improvementRuns = new Map<string, { artifactId: string; workspaceRoot: string }>();
-  const raiseNotice = (severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string) => {
-    void notices.report({ severity, title: headline, ...(detail === undefined ? {} : { detail }), ...(recovery === undefined || recovery.length === 0 ? {} : { action: recovery[0]! }), ...(sessionId === undefined ? {} : { sessionId }) });
+  const raiseNotice = (severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string, project?: string | null) => {
+    void notices.report({ severity, title: headline, ...(project === undefined ? {} : { project }), ...(detail === undefined ? {} : { detail }), ...(recovery === undefined || recovery.length === 0 ? {} : { action: recovery[0]! }), ...(sessionId === undefined ? {} : { sessionId }) });
   };
-  /** REQ-NOTIFY-224: once per key within this application session; nothing persists across a restart (REQ-NOTIFY-027). */
+  /** REQ-NOTIFY-224: once per key within this application session; the keys do not survive a restart, the entries do (PD-NOTIFY-003). */
   const raiseNoticeKeyed = (key: string, severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string): boolean => {
     void notices.report({ severity, title: headline, key, ...(detail === undefined ? {} : { detail }), ...(recovery === undefined || recovery.length === 0 ? {} : { action: recovery[0]! }), ...(sessionId === undefined ? {} : { sessionId }) });
     // The chain answers whether the key had been published; the caller's own log line is the only consumer and the
@@ -921,7 +942,7 @@ async function main(): Promise<void> {
    */
   const configFatal = new ConfigFatalNotices({
     report: (input) => notices.report(input),
-    dismiss: (id) => notices.dismiss(id),
+    resolve: (id) => notices.resolve(id),
     action: recoveryFor('config.fatal')[0],
     log,
   });
@@ -960,7 +981,7 @@ async function main(): Promise<void> {
   const raiseNoProviderNotice = (): void => {
     if (providers.list().some((row) => row.authenticated)) return;
     const recovery = recoveryFor('providers.add');
-    void notices.report({ severity: 'info', title: NO_PROVIDER_HEADLINE, key: 'providers.none', message: NO_PROVIDER_MESSAGE, ...(recovery.length === 0 ? {} : { action: recovery[0]! }) });
+    void notices.report({ severity: 'info', title: NO_PROVIDER_HEADLINE, key: 'providers.none', project: null, condition: true, message: NO_PROVIDER_MESSAGE, ...(recovery.length === 0 ? {} : { action: recovery[0]! }) });
     log(`notice: ${NO_PROVIDER_HEADLINE}`);
   };
   /** REQ-WORKSPACE-152 (3)'s second clause, the message row under that title; it agrees with the one action and names no other route. */
@@ -1139,6 +1160,7 @@ async function main(): Promise<void> {
     recoverAuthentication: async (sessionId, failure) => await authRecovery.onAuthenticationFailure(sessionId, failure),
     closePrompts: () => { authFallback.closeAllPrompts('the recovery dialog opened, REQ-NOTIFY-079'); },
     clearForRunStart: (sessionId) => { void notices.clearForRunStart(sessionId); },
+    closeBackgroundNotice: (sessionId) => { void notices.close((e) => e.sessionId === sessionId && !e.read && e.severity !== 'error'); },
     log: (message) => log(message),
   });
 
@@ -1240,6 +1262,8 @@ async function main(): Promise<void> {
   };
   /** After any change to the credential store or the snapshot: the workspace's starter file if absent, the load again, every window told. */
   const afterProviderChange = async (): Promise<void> => {
+    // PD-NOTIFY-002 clause 7: a provider is authenticated, so the first-launch notice's condition has ended.
+    if (providers.list().some((row) => row.authenticated)) void notices.resolve((e) => e.title === NO_PROVIDER_HEADLINE);
     const target = activeWindow();
     if (!target?.workspaceId || target.workspace === '(no workspace)') return;
     const root = canonicalPath(target.workspace);
@@ -1249,13 +1273,12 @@ async function main(): Promise<void> {
     // A credential reaches every workspace: the active one's reloaded snapshot to its window, each other window its own (`announceConfig`).
     if (r?.kind === 'config.snapshot') void configAnnouncer(mainWindows, services, configFatal)(root, r.snapshot);
     // ADR-0037 Tier B: the run host's next load folds the snapshot itself; nothing to hand over.
-    if (notices.current()?.title === NO_PROVIDER_HEADLINE && providers.list().some((row) => row.authenticated)) void notices.dismiss(notices.current()?.id);
   };
   /**
    * PD-PROVIDER-003 — once per launch, after the first window is shown and never in its way: the Claude Code tool is
    * connected when it is found signed in and was never connected here (clause 2), and REQ-PROVIDER-118's health check
    * runs for every provider holding a credential, side by side (clause 3). Each row shows what its check found. One warning names every provider whose check ended
-   * other than healthy, and it is published only when no other notice is current.
+   * other than healthy.
    */
   let providerLaunchCheckStarted = false;
   const providerLaunchCheck = async (): Promise<void> => {
@@ -1266,7 +1289,7 @@ async function main(): Promise<void> {
       if (connected?.outcome === 'signed-in') {
         authRecovery.credentialsChanged(connected.id);
         log(`providers: launch check connected ${connected.displayName}, found signed in on this computer`);
-        raiseNotice('info', `${connected.displayName} was connected`, `Claude Code is installed and signed in on this computer, so Rotaris uses it; it offers ${connected.discovered === 1 ? '1 model' : `${connected.discovered} models`}. Review the model slots under Settings → Models, or sign out of it there.`, recoveryFor('config.models'));
+        raiseNotice('info', `${connected.displayName} was connected`, `Claude Code is installed and signed in on this computer, so Rotaris uses it; it offers ${connected.discovered === 1 ? '1 model' : `${connected.discovered} models`}. Review the model slots under Settings → Models, or sign out of it there.`, recoveryFor('config.models'), undefined, null);
       } else if (connected?.outcome === 'failed') {
         log(`providers: launch check could not connect the Claude Code tool: ${connected.message}`, 'warn');
       }
@@ -1281,8 +1304,8 @@ async function main(): Promise<void> {
       // A check left at `checking` by a provider the store no longer lists is cleared rather than left spinning.
       for (const [id, h] of healthCache) if (h.state === 'checking' && !health.has(id)) healthCache.delete(id);
       if (connected?.outcome === 'signed-in' || health.size > 0) await afterProviderChange();
-      if (failing.length > 0 && !notices.current()) {
-        raiseNotice('warning', failing.length === 1 ? 'A model provider did not pass its launch check' : `${failing.length} model providers did not pass their launch check`, failing.join(' · '), recoveryFor('config.models'));
+      if (failing.length > 0) {
+        raiseNotice('warning', failing.length === 1 ? 'A model provider did not pass its launch check' : `${failing.length} model providers did not pass their launch check`, failing.join(' · '), recoveryFor('config.models'), undefined, null);
       }
     } catch (cause) {
       log(`providers: launch check failed: ${String(cause)}`, 'warn');
@@ -1417,7 +1440,7 @@ async function main(): Promise<void> {
       reviewPayloads.delete(wc);
       if (!entry.decided) {
         entry.decided = true;
-        void runHost.request({ kind: 'hooks.decide', workspaceId, trusted: false }, millis(10_000)).then((d) => log(`hook review closed without a choice → refused (${d.kind})`)).catch(() => undefined);
+        void runHost.request({ kind: 'hooks.decide', workspaceId, trusted: false }, millis(10_000)).then((d) => { log(`hook review closed without a choice → refused (${d.kind})`); if (d.kind === 'ack') void resolveHooksReview(notices, entry.workspace); }).catch(() => undefined);
       }
     });
     try {
@@ -1561,8 +1584,7 @@ async function main(): Promise<void> {
     }
     else if (e.kind === 'notice.publish') {
       // REQ-NOTIFY-028: the run host names the session its notice concerns, so a notice about one run survives the
-      // start of another (REQ-NOTIFY-029). No timer clears anything here any more: REQ-NOTIFY-040 allows a notice to
-      // leave only by replacement, a run-start clear, or the user's dismissal.
+      // start of another (REQ-NOTIFY-029).
       // PD-SHELL-001 revision 3 (OQ-292): the session's own action names the root the run host recorded it under; OQ-293: so
       // does the run's unreviewed-hooks notice, built by the open slot's composer (`run-notice.ts`).
       void notices.report(runNoticeReport(e, () => activeWindow()?.workspace));
@@ -1677,7 +1699,7 @@ async function main(): Promise<void> {
       for (const holder of mainWindows.holding(root)) holder.win.webContents.send(CHANNEL.initializationState, { v: CONTRACT_SCHEMA_VERSION, ...state });
     },
     // PD-WORKSPACE-005 revision 2 (OQ-262): the banner's `open-project-init` action travels with it.
-    banner: (headline, message, detail, action) => { void notices.report({ severity: 'error', title: headline, message, ...(detail === '' ? {} : { detail }), ...(action === undefined ? {} : { action }) }); },
+    banner: (headline, message, detail, action) => { void notices.report({ severity: 'error', title: headline, message, ...(action?.action.kind === 'open-project-init' ? { project: action.action.workspace } : {}), ...(detail === '' ? {} : { detail }), ...(action === undefined ? {} : { action }) }); },
     modelReachable: () => providers.list().some((row) => row.authenticated),
     quitting,
   });
@@ -1915,13 +1937,15 @@ async function main(): Promise<void> {
     reportFailure: (windowId, title, audience) => {
       const owner = windowFor(windowId);
       if (audience === 'window' && owner) raiseTransient(owner, 'fail', title);
-      else raiseNotice('error', title);
+      else raiseNotice('error', title, undefined, undefined, undefined, null);
     },
     log,
     // R-091 (hardening §3.2 row 5): a main window's renderer lost — reloaded once, or left after a second loss within the bound,
     // or a reload that failed — is told by ONE persistent error notice per loss, its words in `renderer-loss-notice.ts`.
     rendererLost: (window, loss, outcome, error) => {
-      void notices.report(rendererLossNotice(loss, outcome, window, error));
+      // Nothing in that window listens until its page asks for the list again.
+      noticeWindows.deaf(window.wcId);
+      void notices.report({ ...rendererLossNotice(loss, outcome, window, error), project: projectOfWindow(window) });
     },
     // OQ-476 (ruled 2026-11-04): `killed` is reloaded and told like a crash now, so a renderer lost once the quit has begun
     // is left to the quit, as OQ-462 rules for a child (`QuitState.ending`).
@@ -1943,7 +1967,7 @@ async function main(): Promise<void> {
         log(`main window ${window.wcId} shown ${Math.round(clocks.monotonic.now() - runHostForkedAt)} ms after the run host's fork; its hello ${helloState} (OQ-473)`);
       }
       if (preparationFinding !== undefined) {
-        void notices.report(preparationNotice(preparationFinding)).then((r) => { if (r.shown) log(`launch preparation: warning notice #${r.id} raised after the show (REQ-STARTUP-165 (c))`); });
+        void notices.report({ ...preparationNotice(preparationFinding), project: null }).then((r) => { if (r.shown) log(`launch preparation: warning notice #${r.id} raised after the show (REQ-STARTUP-165 (c))`); });
       }
       void updater.activate({ windowId: window.wcId });
       void providerLaunchCheck();
@@ -2190,7 +2214,7 @@ async function main(): Promise<void> {
     mainWindows, windowFor, ownerOfAuxiliary, dialogs, dialogPayloads, liveState,
     pauseWindows, pausePayloads, presentPause, reviewPayloads, authRecovery, authRecoveryPayloads, runFailures,
     measurePersonaPaint, terminalWindowCommand, surface,
-    notices, raiseNotice, raiseNoticeKeyed, recoveryFor, configFatal, raiseTransient: (w, kind, title) => raiseTransient(w, kind, title), announceRepairs, updater,
+    notices, noticeWindows, raiseNotice, raiseNoticeKeyed, recoveryFor, configFatal, raiseTransient: (w, kind, title) => raiseTransient(w, kind, title), announceRepairs, updater,
     providers, healthCache, providerPayloads, providerChoices, providerSignIns, openSignInPage, providerRows, presentProvider, afterProviderChange, dictationCredential,
     firstLaunchSetup: onboarding, raiseNoProviderNotice,
     preferences, diagnostics, currentTheme: () => currentTheme, setTheme: (name) => (currentTheme = resolveTheme(name)), themeBackground, requirementsPreferenceKey, userDirs: dirs,
@@ -2603,7 +2627,14 @@ async function main(): Promise<void> {
    * seam's `commandThrowing` alone, a table in which every handler throws (`everyHandlerThrows`), so the built app's
    * `command.failed` path is measured with main's own window resolution, settling and log.
    */
-  const dispatchOver = (table: typeof handlers) => (raw: unknown, senderId = activeWindow()?.wcId ?? -1): Promise<CommandOutcome> => dispatchCommand(raw, senderId, {
+  const dispatchOver = (table: typeof handlers) => {
+    const dispatch = dispatchIn(table);
+    return (raw: unknown, senderId = activeWindow()?.wcId ?? -1): Promise<CommandOutcome> => {
+      const asking = mainWindows.forCommand(senderId, parentOf);
+      return asking === undefined ? dispatch(raw, senderId) : commandProject.run(projectOfWindow(asking), () => dispatch(raw, senderId));
+    };
+  };
+  const dispatchIn = (table: typeof handlers) => (raw: unknown, senderId: number): Promise<CommandOutcome> => dispatchCommand(raw, senderId, {
     /**
      * A2 — REQ-SHELL-020: a command is answered for the window that RAISED it, so every workspace-scoped read
      * resolves against the sender rather than against "the main window". `MainWindows.forCommand` holds the

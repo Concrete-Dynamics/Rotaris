@@ -123,6 +123,7 @@ Part 1 of 7 of [domain 12](../12-desktop-shell-windows.md), which indexes every 
   > **Narrowed by [`PD-SHELL-016`](../../product/directives/pd-shell-016.md#pd-shell-016), 2026-11-14.** The six views stand in the order Workspace, Overview,
   > Requirements, Git, Library, Settings: Workspace and Overview change places and nothing else moves.
 - **REQ-SHELL-024**: Vertical layout, top to bottom: title bar; a persistent-notice banner slot; a horizontal region of navigation rail beside the active view; status strip.
+  > **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md).** No banner slot.
 - **REQ-SHELL-025**: View switching semantics: switching to an unknown view identifier is a silent no-op. Leaving the Settings view with unsaved changes triggers the save/discard/cancel dialog (REQ-SHELL-124) and cancelling aborts the navigation. A successful switch updates the rail's selected state and the recorded active view (which other behaviors, such as Escape handling, read).
 - **REQ-SHELL-026**: The view shown at startup is Overview.
   > **Narrowed by [`PD-SHELL-016`](../../product/directives/pd-shell-016.md#pd-shell-016), 2026-11-14.** The view shown at startup is the Workspace (clause 4,

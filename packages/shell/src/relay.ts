@@ -24,7 +24,7 @@ export class UpdateRelay {
     [CHANNEL.transcriptIncrement]: 0,
     [CHANNEL.sessionSnapshot]: 0,
     [CHANNEL.terminalFrames]: 0,
-    [CHANNEL.noticeCurrent]: 0,
+    [CHANNEL.noticeList]: 0,
     [CHANNEL.themeChanged]: 0,
     [CHANNEL.configChanged]: 0,
     [CHANNEL.acknowledgementPublish]: 0,

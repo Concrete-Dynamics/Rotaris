@@ -23,9 +23,11 @@ export function runNoticeReport(e: NoticePublish, activeWorkspace: () => string 
   const common = {
     severity: e.severity, persistent: e.persistent, sessionId: e.sessionId,
     ...(e.key === undefined ? {} : { key: e.key }),
+    // The session's own project, where the run host recorded it; else the store asks which window shows the session.
+    ...(e.workspaceRoot === undefined || e.workspaceRoot === '' ? {} : { project: e.workspaceRoot }),
   };
   if (e.action === 'hooks.review') {
-    if (e.workspaceRoot !== undefined && e.workspaceRoot !== '') return { ...common, ...hooksReviewNotice(e.workspaceRoot, e.message) };
+    if (e.workspaceRoot !== undefined && e.workspaceRoot !== '') return { ...common, condition: true, ...hooksReviewNotice(e.workspaceRoot, e.message) };
     // No recorded root (none reaches here today: every session's root is recorded before it starts). The workspace whose hooks
     // it counts is then unknown, and OQ-293's action names that workspace, never the focused window's: the engine's words with
     // no action (fin44's review of `fin44-hooks-and-config`; until 2026-10-14 the active window's workspace was named).

@@ -40,9 +40,9 @@ export function announceDisplayPreference(key: DisplayPreferenceKey, value: bool
 }
 
 export function shellCommands(
-  ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'currentTheme' | 'log' | 'mainWindows' | 'notices' | 'preferences' | 'processes' | 'requirementsPreferenceKey' | 'runHost' | 'services' | 'setTheme' | 'themeBackground' | 'updater' | 'userDirs'>,
-): Pick<CommandHandlers, 'shell.hello' | 'shell.openExternal' | 'shell.openThirdPartyLicenses' | 'shell.openConfigFile' | 'theme.get' | 'theme.set' | 'prefs.get' | 'prefs.set' | 'composer.readDraft' | 'composer.writeDraft' | 'notice.acknowledge' | 'notice.current' | 'notice.report'> {
-  const { capturing, clocks, currentTheme, log, mainWindows, notices, preferences, processes, requirementsPreferenceKey, runHost, services, setTheme, themeBackground, updater, userDirs } = ctx;
+  ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'currentTheme' | 'log' | 'mainWindows' | 'noticeWindows' | 'notices' | 'preferences' | 'processes' | 'requirementsPreferenceKey' | 'runHost' | 'services' | 'setTheme' | 'themeBackground' | 'updater' | 'userDirs'>,
+): Pick<CommandHandlers, 'shell.hello' | 'shell.openExternal' | 'shell.openThirdPartyLicenses' | 'shell.openConfigFile' | 'theme.get' | 'theme.set' | 'prefs.get' | 'prefs.set' | 'composer.readDraft' | 'composer.writeDraft' | 'notice.close' | 'notice.list' | 'notice.openProject' | 'notice.read' | 'notice.remove' | 'notice.report'> {
+  const { capturing, clocks, currentTheme, log, mainWindows, noticeWindows, notices, preferences, processes, requirementsPreferenceKey, runHost, services, setTheme, themeBackground, updater, userDirs } = ctx;
   return {
     'shell.hello': async (_req, { w }) => {
       const cb = w.workspaceId
@@ -200,30 +200,40 @@ export function shellCommands(
       await preferences.write(composerDraftKey(w.workspace), req.text);
       return { ok: true };
     },
-    'notice.acknowledge': async (req) => {
-      // REQ-STARTUP-116/117, REQ-SHELL-114/118: dismissing the update-offer notice FIRST records the offered version as
-      // waved off, and dismissing any other notice records nothing — the updater knows which notice is its own and
-      // answers before the clear, so the version is written before the notice naming it is gone.
-      const dismissing = req.noticeId ?? notices.current()?.id;
-      if (dismissing !== undefined) await updater.noticeDismissed(dismissing);
-      // REQ-NOTIFY-026: with an identifier this is a compare-and-clear, so dismissing a notice already superseded
-      // leaves its successor standing; without one it clears whatever is current.
-      await notices.dismiss(req.noticeId);
+    /** PD-NOTIFY-002 clause 9: entries removed one by one or by "Clear all". */
+    'notice.remove': async (req) => {
+      // REQ-STARTUP-116/117: removing the update offer FIRST records the offered version as waved off; the updater knows which
+      // entry is its own, and records nothing for any other.
+      for (const id of req.noticeIds) await updater.noticeDismissed(id);
+      await notices.remove(req.noticeIds);
       return { ok: true };
+    },
+    /** Clause 8: a panel closed over these entries. */
+    'notice.read': async (req) => { await notices.read(req.noticeIds); return { ok: true }; },
+    /** Clause 7: the user closed the entry's acknowledgement. It records no version (PD-SHELL-005 revision 4). */
+    'notice.close': async (req) => { await notices.close(req.noticeId); return { ok: true }; },
+    /** Clause 5: open the project of a notice announced where no window held it. The window names the entry, never a folder. */
+    'notice.openProject': async (req) => {
+      const project = notices.entry(req.noticeId)?.project ?? null;
+      if (project === null) return { ok: false, code: 'notice.gone', headline: 'This notification is no longer listed' };
+      const reached = await mainWindows.reach(project);
+      if (!reached.ok) return reached.outcome;
+      log(`notice #${req.noticeId}: ${reached.added ? 'added' : 'surfaced'} window ${reached.window.wcId} for ${project} (PD-NOTIFY-002)`);
+      return { ok: true, value: { window: reached.window.wcId, added: reached.added } };
     },
     // Part AO — `notice.report`: a renderer surface raising a persistent notice through the ONE store (ADR-0049 decision B's
     // missing entry for a renderer, defect fifty-seven); the record of REQ-NOTIFY-268 and the scoping of REQ-NOTIFY-028 apply
     // as to every other publication. And `prompts.roots.read`: REQ-CHAT-160's three roots, read by the workspace service.
     /**
-     * ADR-0049 / PD-WORKSPACE-005 ("shown in every open main window"): the notice current in the one store, for a window that
-     * did not exist when it was published — channel 4 reaches only the windows attached at publication. Answered after the
-     * store's chain has applied every publication accepted before the question, in channel 4's own shape, so the renderer
-     * seeds its store with it (`NoticeState.seed`). Until 2026-10-14 a main window added after a publication showed no notice
-     * (docs/archive/defects/a-main-window-added-after-a-notice-was-published-does-not-show-it.md).
+     * PD-NOTIFY-002: the entries the asking main window's bell lists, once the store's chain has applied every publication
+     * accepted before the question. The window listens from here on, so what no window could announce is announced now.
      */
-    'notice.current': async () => {
+    'notice.list': async (_req, { senderId }) => {
       await notices.settled();
-      return { ok: true, value: { v: CONTRACT_SCHEMA_VERSION, current: notices.current() } };
+      const opened = noticeWindows.open(senderId, notices.entries());
+      if (opened === null) return { ok: false, code: 'window.notMain', headline: 'Only a main window has a bell' };
+      void notices.windowReady(opened.holds);
+      return { ok: true, value: opened.list };
     },
     /*
      * R-091 (hardening §3.2 row 4): a renderer's own failure — a component that threw while drawing, which its root's error

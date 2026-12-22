@@ -20,7 +20,7 @@ const bridge: RendererBridge = Object.freeze({
   onTranscriptIncrement: subscribe(CHANNEL.transcriptIncrement),
   onSessionSnapshot: subscribe(CHANNEL.sessionSnapshot),
   onTerminalFrame: subscribe(CHANNEL.terminalFrames),
-  onNotice: subscribe(CHANNEL.noticeCurrent),
+  onNotice: subscribe(CHANNEL.noticeList),
   onThemeChanged: subscribe(CHANNEL.themeChanged),
   onConfigChanged: subscribe(CHANNEL.configChanged),
   onAcknowledgement: subscribe(CHANNEL.acknowledgementPublish),

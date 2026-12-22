@@ -1,4 +1,5 @@
 import { millis } from '@rotaris/kernel';
+import { resolveHooksReview } from '../hooks-review-notice.js';
 import { refusal, type CommandContext, type CommandHandlers } from './context.js';
 
 /**
@@ -7,9 +8,9 @@ import { refusal, type CommandContext, type CommandHandlers } from './context.js
  * review, relays the answer, and closes the window once the run host has acknowledged it.
  */
 export function hooksCommands(
-  ctx: Pick<CommandContext, 'clocks' | 'log' | 'openHookReview' | 'reviewPayloads' | 'runHost'>,
+  ctx: Pick<CommandContext, 'clocks' | 'log' | 'notices' | 'openHookReview' | 'reviewPayloads' | 'runHost'>,
 ): Pick<CommandHandlers, 'hooks.summary' | 'hooks.review' | 'playbooks.catalogue' | 'hooks.reviewPayload' | 'hooks.reviewDecide' | 'hooks.clearDecision' | 'hooks.setToggle'> {
-  const { clocks, log, openHookReview, reviewPayloads, runHost } = ctx;
+  const { clocks, log, notices, openHookReview, reviewPayloads, runHost } = ctx;
   return {
     'hooks.summary': async (req, { w }) => {
       if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace to see its hooks' };
@@ -39,6 +40,7 @@ export function hooksCommands(
       const r = await runHost.request({ kind: 'hooks.decide', workspaceId: p.workspaceId, trusted: req.trusted }, millis(10_000));
       if (r.kind !== 'ack') return refusal(r, 'The decision could not be saved');
       p.decided = true;
+      await resolveHooksReview(notices, p.workspace);
       log(`hook review → ${req.trusted ? 'allowed' : 'refused'} for ${p.workspace}`);
       clocks.timers.after(millis(50), () => { if (!p.win.isDestroyed()) p.win.close(); });
       return { ok: true };

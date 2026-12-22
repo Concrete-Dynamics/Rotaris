@@ -59,3 +59,12 @@ export function startRetrospective(): boolean {
   retrospectiveStarter();
   return true;
 }
+
+/** PD-NOTIFY-002 clause 9: the palette's "Clear all notifications", the panel's "Clear all" for the entries this window lists. */
+let notificationClearer: (() => void) | null = null;
+export function bindNotificationClearer(fn: (() => void) | null): void { notificationClearer = fn; }
+export function clearAllNotifications(): boolean {
+  if (notificationClearer === null) return false;
+  notificationClearer();
+  return true;
+}

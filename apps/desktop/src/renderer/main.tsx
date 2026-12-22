@@ -6,7 +6,8 @@ import { useStore } from 'zustand';
 import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, type AcpSurfaceState, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
-import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, workspaceDisplayLabel, dictationSaveProblem, storeSaveProblem, type SessionStoreDiscoverySummary, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT, declaredPaneLayouts } from '@rotaris/ui';
+import { clearable } from '@rotaris/ui-core';
+import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, bindNotificationClearer, workspaceDisplayLabel, dictationSaveProblem, storeSaveProblem, type SessionStoreDiscoverySummary, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT, declaredPaneLayouts } from '@rotaris/ui';
 import { pressMcpToggle } from './mcp-toggle.js';
 // Part AO — the prompt roots' reader (REQ-CHAT-160) the composer's binder calls (`bindPromptRootsReader`, in the `@rotaris/ui` import above), and the shape it answers.
 // ADR-0063 — portable skills: the catalog reader (`askUntilDiscovered`, `bindSkillsReader`, `readWhileMounted`, in the `@rotaris/ui` import above), the Settings tab's props and the composer's commands.
@@ -173,6 +174,10 @@ bindSkillsReader(async () => {
 // evaluates no gate on this route, and adds a window rather than displacing one.
 bindProjectFolderOpener(() => { void bridge.command({ kind: 'workspace.choose', newWindow: true }); });
 bindGeneralWorkspaceOpener(() => { void bridge.command({ kind: 'workspace.choose', general: true }); }); // PD-WORKSPACE-011
+/** PD-NOTIFY-002: what the user did to the bell's entries. Main owns them; the change comes back on channel 4. */
+const readNotices = (noticeIds: readonly number[]): void => { void bridge.command({ kind: 'notice.read', noticeIds: [...noticeIds] }); };
+const removeNotices = (noticeIds: readonly number[]): void => { void bridge.command({ kind: 'notice.remove', noticeIds: [...noticeIds] }); };
+bindNotificationClearer(() => { const ids = clearable(notices.getState().entries); if (ids.length > 0) removeNotices(ids); });
 
 // Part AT — PD-LIBRARY-002: the retrospective's one route, bound once for the three surfaces that raise it. Main
 // answers the refusals with the notices the directive fixes (no model configured, nothing to look back over), so
@@ -1417,7 +1422,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
     return r.ok ? { ok: true as const } : { ok: false as const, reason: r.detail ?? r.headline };
   }, []);
   const session = useStore(replica, (s) => s.session);
-  const notice = useStore(notices, (s) => s.current);
+  const noticeEntries = useStore(notices, (s) => s.entries);
   const [theme, setTheme] = useState(initialTheme);
   const [reducedMotion, setReducedMotion] = useState(() => initialReducedMotion ?? motionReduced());
   const [browserOpen, setBrowserOpen] = useState(false);
@@ -1883,8 +1888,11 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
         requirements: <RequirementsBoard bridge={bridge} workspace={workspace} onOpenSession={openRequirementSession} />, // Part AK2 — the Requirements view, the third since PD-SHELL-015 (REQ-TRACE-230/381): the board over the bridge; the host lives in `ui/requirements/host.tsx`.
         settings: <Settings workspace={workspace === '(no workspace)' ? null : workspace} home={home} theme={theme} reducedMotion={reducedMotion} settingsCategory={settingsCategory} onTheme={changeTheme} onMotion={changeMotion} terminalPopout={terminalPopout} onTerminalPopout={changeTerminalPopout} worktreeCleanupPrompt={worktreeCleanupPrompt} onWorktreeCleanupPrompt={changeWorktreeCleanupPrompt} onResetPanels={onResetPanels} popOut={popOut} onPopOut={changePopOut} />,
       }}
-      notice={notice}
-      onAcknowledge={(noticeId) => { void bridge.command({ kind: 'notice.acknowledge', noticeId }); }}
+      notices={noticeEntries}
+      onNoticesRead={readNotices}
+      onNoticesRemove={removeNotices}
+      onNoticeClose={(noticeId) => { void bridge.command({ kind: 'notice.close', noticeId }); }}
+      onNoticeOpenProject={(noticeId) => { void reportNoticeActionRefusal(bridge, 'open-project', bridge.command({ kind: 'notice.openProject', noticeId })); }}
       onAction={dispatchNoticeAction}
       acknowledgements={acknowledgements}
       onOpenSessions={() => { void loadSessions(); }}
@@ -1900,7 +1908,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
        * navigating elsewhere does not dismiss a decision the product is waiting on and the rest of the application stays
        * navigable while it is open. It opens by itself at most once per workspace open (REQ-WORKSPACE-105), and otherwise
        * only when the user asks — from the Workspace sidebar's Project section or from Settings › Project
-       * (REQ-WORKSPACE-113). The shell's `windowDialog` slot stands it below the title bar and the notice slot.
+       * (REQ-WORKSPACE-113). The shell's `windowDialog` slot stands it below the title bar.
        */
       sidebarLayout={sidebarLayout}
       onSidebarLayout={onSidebarLayout}

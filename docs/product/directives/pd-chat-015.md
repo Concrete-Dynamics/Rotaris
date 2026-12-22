@@ -4,7 +4,8 @@
 
 ### PD-CHAT-015 — the transcript is the run's conversation and its threads, and a row is a turn with one left edge
 
-*Revision 2 (2026-11-25, [R-133](../requests.md#r-133)) — **a settled tool segment is quiet**, clause 6. Revision 1
+*Revision 3 (2026-12-22, [RQ-20261221-ED9BDM](../request-records/rq-20261221-ed9bdm.md)) — **an agent's tab is named by its task**, clause 3.
+Revision 2 (2026-11-25, [R-133](../requests.md#r-133)) — **a settled tool segment is quiet**, clause 6. Revision 1
 (2026-11-20, [R-109](../requests.md#r-109)) is quoted where it is replaced, never deleted.*
 
 **1. One left edge.** A transcript row SHALL NOT be laid out in a timestamp column and a role column, and SHALL NOT
@@ -25,11 +26,14 @@ of the transcript whenever the run holds an agent:
 - **Run**, the default: the reader's rows, the run-owned kinds of REQ-CHAT-069, and the rows of the run-level agent,
   with every agent the run-level agent delegated to drawn as **one thread line** where that agent's first row stands
   in the record. A row of a persona the record names no agent for belongs to the run.
-- **an agent's tab**, one per agent in the tree's order, named by its persona: that agent's own transcript as
+- **an agent's tab**, one per agent in the tree's order, named by its task's title, with its persona in the tab's title
+  text and its persona's colour on the tab's dot (revision 3): that agent's own transcript as
   REQ-CHAT-069's "This task" defines it, with REQ-CHAT-068's delegation-context header above it, and with every agent
   *it* delegated to drawn as one thread line in the same way. The tab of the agent shown, and of any agent not yet
   ended, states that agent's state and live elapsed time (REQ-MONITOR-111, and `PD-ORCH-005` clause 23 for a paused
   agent); every tab carries them as its title. Choosing a tab selects that agent.
+  > *Revision 2 said, and no longer governs:* "named by its persona". A run of nine `coding-agent` tasks had nine tabs
+  > of one name.
 - **All activity**: every row in the order recorded, as REQ-CHAT-069's "All activity" has always been.
 
 **4. The thread line.** A thread line is REQ-CHAT-046's delegation category drawn in the transcript; it has no recorded

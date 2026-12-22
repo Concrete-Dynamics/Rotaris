@@ -466,6 +466,12 @@ export const SessionRecordSchema = z.object({
    */
   entryModelKey: z.string().nullable(),
   /**
+   * PD-SHELL-017 revision 3: the model key and reasoning level the live run's next iteration starts with, an accepted
+   * `setModel` or `setReasoning` included from the moment it is accepted (REQ-MONITOR-142), so the control that made the
+   * switch shows it. `entryModelKey` stays the model the root runs on now. Absent for a record read with no live run.
+   */
+  entrySettings: z.object({ model: z.string().nullable(), reasoning: z.string() }).optional(),
+  /**
    * REQ-MONITOR-117/119/120: the entry agent's stall, as `AgentRecord.stalledSeconds` carries a child's — the seconds with
    * no model event or token while its watch finds it stalled, else null. Null for a record read with no live run.
    */

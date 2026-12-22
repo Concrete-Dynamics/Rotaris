@@ -350,7 +350,7 @@
  */
 .searchable-select { max-width: 100%; }
 .searchable-select .chip-menu__value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.searchable-select__panel { gap: var(--rt-space-1); overflow: hidden; }
+.searchable-select__panel { gap: var(--rt-space-1); overflow: hidden; width: max-content; max-width: calc(100vw - 2 * var(--rt-space-2)); }
 .searchable-select__filter { display: flex; align-items: center; gap: var(--rt-space-2); padding: var(--rt-space-1) var(--rt-space-2); border-bottom: var(--rt-hairline-width) solid var(--rt-border); }
 .searchable-select__filter .ph { flex: none; font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
 .searchable-select__input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; padding: 0 0 0 var(--rt-space-1); }
@@ -358,8 +358,6 @@
 .searchable-select__list { overflow: auto; max-height: calc(var(--rt-space-16) * 2); min-height: 0; display: flex; flex-direction: column; padding: var(--rt-space-1); }
 .searchable-select__option.is-disabled { color: var(--rt-text-disabled); cursor: default; }
 .searchable-select__option .chip-menu__icon { flex: none; font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
-/* The run header's live-run selectors, slimmed the same way (PD-CHAT-001's icon clause). */
-.run-controls__icon { font-size: var(--rt-text-sm, 14px); color: var(--rt-text-tertiary); }
 /*
  * ADR-0045 (Part Z): the transcript is a scroll container of absolutely positioned slots, so the pane owns the
  * scrolling and `.transcript` becomes the frame the toolbar, the intent line and the wait header share with it.
@@ -524,6 +522,7 @@
 .thread-tab__dot { flex: none; width: var(--rt-status-dot-size); height: var(--rt-status-dot-size); border-radius: 50%; background: var(--rt-row-persona, var(--rt-accent-300)); }
 .thread-tab__state { font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
 .thread-tab__state[data-running] { color: var(--rt-run); }
+.thread-tab__title { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
 .thread-tab { display: inline-flex; align-items: center; gap: var(--rt-space-2); }
 .thread-tabs .tab { color: var(--rt-text-secondary); border-bottom: var(--rt-notice-rule-width) solid transparent; }
 .thread-tabs .tab.is-active { color: var(--rt-text); border-bottom-color: var(--rt-accent); }
@@ -1289,7 +1288,7 @@
 .input:hover { border-color: var(--rt-boundary-strong); }
 .agent-tree--empty { font-size: var(--rt-text-xs, 12px); }
 /* The row's rule and its inset are named once, so the Overview's graph card can pull them out (`.mission__graph .agent-row`, below). */
-.agent-row { --agent-row-rule: 3px; --agent-row-pad: 6px; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: var(--agent-row-pad); padding: 4px var(--agent-row-pad); border-left: var(--agent-row-rule) solid transparent; border-radius: var(--rt-radius-sm, 4px); cursor: pointer; font-size: var(--rt-text-xs, 12px); color: var(--rt-text-secondary); }
+.agent-row { --agent-row-rule: 3px; --agent-row-pad: 6px; display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 0 var(--agent-row-pad); padding: 4px var(--agent-row-pad); border-left: var(--agent-row-rule) solid transparent; border-radius: var(--rt-radius-sm, 4px); cursor: pointer; font-size: var(--rt-text-xs, 12px); color: var(--rt-text-secondary); }
 .agent-row:hover { background: var(--rt-hover); }
 .agent-row.is-selected { border-left-color: var(--rt-accent-300); background: var(--rt-accent-tint-10); }
 .agent-row.is-live .agent-row__persona { color: var(--rt-text); }
@@ -1300,9 +1299,16 @@
    `--rt-danger-300` (not `--rt-fail`); cancelled on `--rt-warn`, the waiting hue; the base and idle on `--rt-text-tertiary`, plain
    text colour; and running pulsing on `--rt-duration-slow` (240 ms) where §1.8 gives `.status-dot.is-pulsing` 1.6 s. PD-ORCH-005
    clause 13 holds in the mapping: a paused agent's dot is the waiting family, never pulsing. */
-.agent-row__main { display: flex; flex-direction: column; min-width: 0; }
+/* PD-MONITOR-013: the persona shares the first line with the state; the task's title takes the whole second line, since it
+   is what tells nine agents of one persona apart. */
+.agent-row__main { display: contents; }
+.agent-row__persona { grid-column: 3; min-width: 0; }
+.agent-row__meta { grid-area: 1 / 4; align-self: center; }
+.agent-group { display: flex; flex-direction: column; gap: var(--rt-space-1); }
+.agent-group + .agent-group { margin-top: var(--rt-space-2); }
+.agent-group__head { font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
 .agent-row__persona { font-weight: var(--rt-weight-medium, 500); }
-.agent-row__task { color: var(--rt-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-row__task { grid-area: 2 / 3 / auto / -1; min-width: 0; color: var(--rt-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-row__meta { font-size: var(--rt-text-2xs, 10px); color: var(--rt-text-tertiary); white-space: nowrap; }
 /* REQ-ORCH-089's stalled badge (the repair of a-stalled-child-is-never-shown-stalled): the design system's `tag-wait`, as the
    mockup's agents panel qualifies a waiting row ("waiting · approval") — the run is still waiting on the agent — sized to
@@ -1911,7 +1917,7 @@
    the tree's rows pull theirs out the same way and then stand one step in under the run, the selection tint keeping its room. */
 .mission__graph .agent-tree { padding-inline-start: var(--rt-space-3); }
 .mission__graph .agent-row { margin-inline-start: calc(-1 * (var(--agent-row-rule) + var(--agent-row-pad))); column-gap: 0; }
-.mission__graph .agent-row > * + * { margin-inline-start: var(--agent-row-pad); }
+.mission__graph .agent-row > * + *, .mission__graph .agent-row__persona, .mission__graph .agent-row__task { margin-inline-start: var(--agent-row-pad); }
 .mission__graph .agent-row__prefix:empty + .status-dot { margin-inline-start: 0; }
 /* Audit item 10: a card's own empty case — the title in the empty-state tier over the hint as card body, within the prose measure. */
 .ov-card__empty { display: flex; flex-direction: column; gap: var(--rt-space-1); }
@@ -2210,8 +2216,6 @@
    fixes the grouping (one selector per configured persona), and the mockup draws no tab grid. */
 .inspector__picker { display: flex; align-items: center; }
 .inspector__picker .chip-menu { max-width: 100%; }
-.inspector__instances { display: flex; flex-wrap: wrap; gap: var(--rt-space-1, 4px); }
-.inspector__instance.is-active { color: var(--rt-accent-200); border-color: var(--rt-accent-300); }
 .inspector__body { display: flex; flex-direction: column; gap: var(--rt-space-3, 12px); }
 .inspector__title { display: flex; align-items: center; gap: var(--rt-space-2, 8px); }
 .inspector__name { font-family: var(--rt-font-display, 'Space Grotesk', sans-serif); font-size: var(--rt-text-base, 14px); color: var(--rt-text); }
@@ -2329,8 +2333,8 @@
 .agent-table__row.is-selected { background: var(--rt-accent-tint-10); box-shadow: inset 3px 0 0 var(--rt-accent-300); }
 .agent-table__state { white-space: nowrap; }
 .agent-table__state .status-dot { margin-right: 6px; vertical-align: middle; }
-.agent-table__name { display: flex; flex-direction: column; gap: 1px; }
-.agent-table__canonical { font-size: var(--rt-text-2xs, 10px); }
+/* PD-MONITOR-013: the title alone, wide enough to read; the canonical name, which wrapped it over five more lines, is the cell's tooltip. */
+.agent-table__name { min-width: 22ch; }
 /* A persona is one identifier: the table's automatic layout broke "coding-agent" at its hyphen (fin36). */
 /* …and is bounded, so a long configured persona is cut with an ellipsis (its title carries it) rather than widening the
    table past its card; 24ch clears every built-in persona (fin38). */
@@ -2360,7 +2364,7 @@
   .mission__table .agent-table__row > td[data-label] { padding-bottom: var(--rt-space-2); }
   .mission__table .agent-table__row > .agent-table__actions, .mission__table .agent-table__row > .agent-table__activity, .mission__table .agent-table__row > .agent-table__compressions { padding-inline-end: 0; }
   .mission__table .agent-table__state { grid-area: state; }
-  .mission__table .agent-table__row > .agent-table__name { grid-area: name; display: flex; flex-direction: row; align-items: baseline; gap: var(--rt-space-2); }
+  .mission__table .agent-table__row > .agent-table__name { grid-area: name; min-width: 0; }
   .mission__table .agent-table__elapsed { grid-area: elapsed; }
   .mission__table .agent-table__actions { grid-area: actions; }
   .mission__table .agent-table__persona { grid-area: persona; max-width: none; color: var(--rt-text-secondary); }
@@ -3734,7 +3738,8 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .run-panel__close { order: 3; }
 /* A selected agent's two acts take a line of their own under the heading, and never wrap one under the other. */
 .run-panel .agents__spacer { flex: 1 0 100%; height: 0; }
-.run-panel .agents__cancel { height: var(--rt-control-height-compact); padding-inline: var(--rt-space-2); font-size: var(--rt-text-xs); }
+/* PD-MONITOR-013: a title longer than its button is cut on one line, and the button's tooltip holds it whole. */
+.run-panel .agents__cancel { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: var(--rt-control-height-compact); padding-inline: var(--rt-space-2); font-size: var(--rt-text-xs); }
 .run-panel__head { flex: none; }
 
 /* PD-SHELL-017, after the first independent review (2026-11-18). */
@@ -3757,7 +3762,6 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .run-panel__switches .run-header__end { display: block; }
 .run-panel__switches .run-controls { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); align-items: center; gap: var(--rt-space-2); }
 .run-panel__switches .run-controls > .visually-hidden { position: absolute; }
-.run-panel__switches .run-controls__icon { display: none; }
 .run-panel__switches .chip-control__select { width: 100%; min-width: 0; }
 .run-panel__switches .chip-control__select:disabled, .run-panel__switches .chip-control__select[aria-disabled='true'] { opacity: 0.6; cursor: default; }
 /* Below 1180 px the drawer hangs under the band, so the toggle that opened it stays in reach, and what it covers is dimmed. */
@@ -3801,7 +3805,10 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .inspector__scroll { flex: 1 1 auto; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; gap: var(--rt-space-2); padding: var(--rt-space-3); }
 .inspector__mode { display: flex; }
 .inspector__who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-2); }
-.inspector .inspector__picker, .inspector .inspector__instances { display: inline-flex; flex-wrap: wrap; gap: var(--rt-space-1); }
+.inspector .inspector__picker { display: inline-flex; flex: none; max-width: 100%; }
+/* Revision 3: the persona's agents are one selector that takes the rest of the line, or a line of its own when the persona's name leaves too little. */
+.inspector .inspector__instances { flex: 1 1 var(--rt-label-column); min-width: 0; }
+.inspector .inspector__instances .searchable-select { width: 100%; min-width: 0; height: var(--rt-control-height-compact); min-height: 0; padding-block: 0; font-size: var(--rt-text-xs); }
 .inspector .inspector__body { display: flex; flex-direction: column; gap: var(--rt-space-2); margin-top: var(--rt-space-2); }
 .inspector .inspector__title { gap: var(--rt-space-2); }
 .inspector .inspector__name { font-size: var(--rt-text-md); font-weight: 600; letter-spacing: 0; }
@@ -3810,7 +3817,7 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .inspector__count { margin-left: var(--rt-space-1); letter-spacing: 0; text-transform: none; }
 .inspector .inspector__ring-caption > :first-child { color: var(--rt-text); }
 .inspector .inspector__ring-caption > :not(:first-child) { color: var(--rt-text-tertiary); }
-.inspector .inspector__controls { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--rt-space-1) var(--rt-space-2); }
+.inspector .inspector__controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--rt-space-1) var(--rt-space-2); }
 .inspector .inspector__controls > label { grid-row: 1; color: var(--rt-text-tertiary); }
 .inspector .inspector__controls > .inspector__note { color: var(--rt-text-tertiary); }
 .inspector .inspector__cascade:empty { display: none; }
@@ -3822,8 +3829,10 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .panel-toggle.is-active { color: var(--rt-accent-200); background: var(--rt-accent-tint-10); }
 .panel-toggle--end > .ph { transform: scaleX(-1); }
 .run-header > .panel-toggle { margin-left: calc(-1 * var(--rt-space-2)); }
-/* At the Run panel's width the two live-run selectors take a line each, whole. */
-.run-panel__switches .run-controls { grid-template-columns: minmax(0, 1fr); }
+/* At the Run panel's width the two live-run selectors take a line each: its name, then the value in force (revision 3). */
+.run-panel__switches .run-controls { grid-template-columns: max-content minmax(0, 1fr); }
+.run-controls__label { font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.run-controls__note { grid-column: 1 / -1; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); overflow-wrap: anywhere; }
 /* An MCP server's line is a name and three facts about it, set as text. */
 .inspector .inspector__mcp > .card-kicker { font-size: var(--rt-text-xs); letter-spacing: 0; text-transform: none; color: var(--rt-text-secondary); }
 .inspector .inspector__mcp { display: flex; flex-direction: column; gap: var(--rt-space-1); margin-top: var(--rt-space-2); }

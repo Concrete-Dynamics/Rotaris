@@ -12,6 +12,11 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-22**
+
+**PD-SHELL-017 revision 3 / REQ-MONITOR-142.** Process §2 (message families): `SessionRecord` gains the optional
+`entrySettings`, the model key and reasoning level a live run's next iteration starts with (`Run.entrySettings`).
+
 Last reconciled with the code: **2026-12-21**
 
 **PD-ORCH-018 / REQ-ORCH-052 / REQ-ORCH-106.** Runtime §4 and state ownership record the shared cancellation

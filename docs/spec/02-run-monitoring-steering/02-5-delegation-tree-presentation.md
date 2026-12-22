@@ -5,6 +5,8 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 ### 5. Delegation tree presentation
 
 **REQ-MONITOR-036** — The agent tree is a depth-first list of rows, each carrying the agent, a box-drawing prefix, and a depth. Prefixes use `├─ ` and `└─ ` with `│  ` and three-space continuations; root rows have an empty prefix and depth 0.
+  > **Narrowed by [`PD-MONITOR-013`](../../product/directives/pd-monitor-013.md#pd-monitor-013), 2026-12-22.** The rows
+  > stand under the headings Active, Failed and Finished, and siblings run most active first, ended ones latest first.
 
 **REQ-MONITOR-037** — An agent whose recorded parent is the run itself, or whose recorded parent id is unknown, must render as a root row rather than being dropped.
 
@@ -59,7 +61,7 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 
 **REQ-MONITOR-052** — The inspector for an agent shows: a state-colored status dot that pulses while live; the agent name; a meta line of the form `{state} · {elapsed or em-dash} · {N} tool calls`; a context ring showing used against limit with the compression threshold marked; a caption naming it the context window and stating the compression threshold percentage; a model selector; a reasoning selector offering low / medium / high; a scope note; tool chips; artifact links; a cascade note; and Steer, Cancel, and Pop out actions.
 
-> **Narrowed by [`PD-SHELL-017`](../../product/directives/pd-shell-017.md#pd-shell-017), 2026-11-18.** The tool chips stand in one counted disclosure, the tools in use and used named on a line above it; with no agent to show, the dot, the ring and the three acts are not drawn.
+> **Narrowed by [`PD-SHELL-017`](../../product/directives/pd-shell-017.md#pd-shell-017), 2026-11-18.** The tool chips stand in one counted disclosure, the tools in use and used named on a line above it; with no agent to show, the dot, the ring and the three acts are not drawn. Revision 3 (2026-12-22): the agent is named by its task's title, and a persona's agents are one selector.
   > **Extended by [`PD-CONFIG-003`](../../product/directives/pd-config-003.md#pd-config-003) revision 3, 2026-10-07 (revision 4, 2026-10-13: a one-second limit reads "1 second").** Directly under the meta line, unchanged in form, the
   > inspector of an agent cut off at its per-agent timeout shows one line giving the limit and naming
   > Settings › Runtime › Per-agent timeout.

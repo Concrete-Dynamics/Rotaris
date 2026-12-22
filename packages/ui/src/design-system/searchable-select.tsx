@@ -161,6 +161,8 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
       setBox(panelPlacement(
         { left: r.left, bottom: r.bottom, width: r.width },
         { width: window.innerWidth, height: window.innerHeight },
+        // A label longer than the trigger makes the panel wider than it: its right edge stays in the window too.
+        panel.current?.offsetWidth,
       ));
     };
     measure();

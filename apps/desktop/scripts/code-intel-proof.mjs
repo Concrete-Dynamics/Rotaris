@@ -386,12 +386,12 @@ if (want(4)) {
 
 // ---- 5. project setup from the MCP category ------------------------------------------------------------------------
 // Settings is opened with its chord (Ctrl+6 since PD-SHELL-015), and every press waits for what it presses: the category
-// only if MCP Servers is not the selected one, Start as soon as it is drawn enabled, which is once the setup status has
+// only if MCP servers is not the selected one, Start as soon as it is drawn enabled, which is once the setup status has
 // arrived. Until PD-NOTIFY-002 the open's notice was a banner drawn above the view, and a press read before it drew was
 // deflected (`docs/archive/defects/code-intel-proofs-setup-launches-press-at-fixed-offsets.md`,
 // `docs/archive/defects/the-capture-seams-settings-category-press-can-be-deflected-by-a-notice.md`); a toast moves nothing.
 // `settledPresses` refuses a launch whose Start was never pressed.
-const NAV_TO_MCP = `.nav-list__item:not(.is-selected)>>Tools@~20000`;
+const NAV_TO_MCP = `.nav-list__item:not(.is-selected)>>MCP servers@~20000`;
 const PRESS_START = `button[data-action="setup-start"]:not([disabled])@~30000`;
 const PRESS_CANCEL = `button[data-action="setup-cancel"]@~30000`;
 const SETUP_ENV = (after, extra = {}) => ({ ROTARIS_CAPTURE_CHORDS: 'Ctrl+6@600', ROTARIS_CAPTURE_CLICKS: `${NAV_TO_MCP};;${PRESS_START}`, ROTARIS_CAPTURE_PROBE: '[data-setup-step];;[data-setup-message];;[data-setup-refused];;[data-setup-invocation];;[data-language-server-store];;[data-language-server]', ROTARIS_CAPTURE_AFTER_MS: String(after), ...extra });

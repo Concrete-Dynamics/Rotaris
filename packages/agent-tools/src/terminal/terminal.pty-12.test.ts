@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { shell, PS, SH, clocks, root, ctx, diag, output, earlierOutput, args, disposeTerminalFixture, pausedSession } from './terminal.test-support.js';
 
 /**
- * Part 12 of 14 of the real-PTY cases of `terminal.test.ts`, which were one describe in that file. They are spread over
+ * Part 12 of 15 of the real-PTY cases of `terminal.test.ts`, which were one describe in that file. They are spread over
  * files so that the real-process project can run them side by side on a host with cores to spare (`vitest.config.ts`,
  * `REAL_PROCESS_WORKERS`); each file has a manager, a shell session and a scratch root of its own, from
  * `terminal.test-support.ts`. A new case goes into the part its neighbours are in, or into the shortest one.

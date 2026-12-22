@@ -6,6 +6,7 @@ export * from './process-protocol.js';
 export * from './views.js';
 export * from './notices.js';
 export * from './status.js';
+export * from './session-groups.js'; // PD-SESSION-007
 export * from './tools.js';
 export * from './children.js';
 export * from './hooks.js';

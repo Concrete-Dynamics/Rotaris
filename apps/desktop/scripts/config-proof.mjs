@@ -132,8 +132,7 @@ const results = {};
 
 // 1. Settings → Runtime: the outside-workspace toggle with its confirmation, then Save; bytes outside the written key unchanged.
 // Driven, not captured, for the reason Discard is (scenario 3): the capture seam matched Save at a box measured once, the
-// "No model provider is authenticated yet" notice filled the notice slot 23 ms later and moved the save bar down, and the
-// press 1 ms after that was logged as "clicked" while the file stayed unwritten (the pull request's Linux proof job,
+// notice banner of that time appeared 23 ms later and moved the save bar down, and the press 1 ms after that was logged as "clicked" while the file stayed unwritten (the pull request's Linux proof job,
 // 2026-12-16). Each press below is the driver's settled click, confirmed landed (`clickLanded`), and each step waits for the
 // state the one before it produced.
 const s1 = scenario('runtime-save');
@@ -146,14 +145,12 @@ const readRuntime = () => d1.eval(`(() => {
   const toggle = document.querySelector(${JSON.stringify(OUTSIDE)});
   const save = [...document.querySelectorAll(${JSON.stringify(SAVE)})].find((b) => b.textContent.trim() === 'Save');
   const yes = [...document.querySelectorAll(${JSON.stringify(YES)})].find((b) => b.textContent.trim() === 'Yes');
-  const slot = document.querySelector('.notice-slot');
   const box = save ? save.getBoundingClientRect() : null;
   return {
     status: document.querySelector('.save-bar__status')?.textContent.trim() ?? null,
     outside: toggle ? toggle.getAttribute('aria-checked') : null,
     confirming: yes !== undefined,
     save: box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null,
-    noticeSlotHeight: slot ? slot.getBoundingClientRect().height : null,
   };
 })()`);
 let runtime1;
@@ -173,9 +170,7 @@ try {
   if (after.outside !== 'true') throw new Error(`Save left Allow outside workspace at ${after.outside}; it was turned on before the save`);
   runtime1 = {
     presses: { permissions: category, toggle, yes, save },
-    // What moved: the Save box when the save bar first offered it, and the notice slot then and at the end.
     saveBoxFirstOffered: changed.save,
-    noticeSlotHeight: { whenOffered: changed.noticeSlotHeight, atEnd: after.noticeSlotHeight },
   };
 } finally {
   stopped1 = await stopApp(driven1, { screenshot: join(output, 'runtime-save.png') });
@@ -220,9 +215,9 @@ results.modelsSave = { workspaceFile: ws2 };
 
 // 3. Discard: a toggle changed, then Discard; nothing written (REQ-CONFIG-279, REQ-CONFIG-281, REQ-CONFIG-282).
 // Seeded as a workspace already initialized, so no other writer of this file is due during the launch (see INITIALIZED).
-// Driven, not captured: the capture seam presses each control at a box measured once, and the "No model provider is
-// authenticated yet" notice can fill the shell's notice slot between that measurement and the press, moving the save bar
-// down under it, so Discard was reported clicked while the press met the banner
+// Driven, not captured: the capture seam presses each control at a box measured once, and the notice
+// banner of that time (gone since PD-NOTIFY-002) could move the save bar down between that measurement and the press, so
+// Discard was reported clicked while the press met the banner
 // (docs/archive/defects/config-proofs-discard-leaves-the-save-status-unsaved.md). The driver's settled click presses a box
 // only once it has held still and is the element at its own centre, and says whether the press met it (`clickLanded`);
 // every step below waits for the state the one before it produced.
@@ -234,13 +229,11 @@ const DISCARD = '.save-bar .btn-secondary';
 const readBar = () => d3.eval(`(() => {
   const toggle = document.querySelector(${JSON.stringify(KEEP_GOING)});
   const discard = [...document.querySelectorAll(${JSON.stringify(DISCARD)})].find((b) => b.textContent.trim() === 'Discard');
-  const slot = document.querySelector('.notice-slot');
   const box = discard ? discard.getBoundingClientRect() : null;
   return {
     status: document.querySelector('.save-bar__status')?.textContent.trim() ?? null,
     keepGoing: toggle ? toggle.getAttribute('aria-checked') : null,
     discard: box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null,
-    noticeSlotHeight: slot ? slot.getBoundingClientRect().height : null,
   };
 })()`);
 let discard3;
@@ -260,9 +253,7 @@ try {
   discard3 = {
     presses: { runtime: category, toggle, discard: press },
     keepGoing: { before: before.keepGoing, changed: changed.keepGoing, after: after.keepGoing },
-    // What moved: the Discard box when the save bar first offered it, and the notice slot then and at the end.
     discardBoxFirstOffered: changed.discard,
-    noticeSlotHeight: { whenOffered: changed.noticeSlotHeight, atEnd: after.noticeSlotHeight },
   };
 } finally {
   stopped3 = await stopApp(driven3, { screenshot: join(output, 'discard.png') });

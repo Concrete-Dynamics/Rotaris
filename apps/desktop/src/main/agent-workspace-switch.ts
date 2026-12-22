@@ -25,7 +25,8 @@ export interface AgentWorkspaceSwitchDeps {
   readonly switchFrom: (from: string, target: string) => Promise<CommandOutcome>;
   /** Starts a session with `prompt` in the workspace window `wcId` holds, and has that window follow it. */
   readonly start: (wcId: number, prompt: string) => Promise<CommandOutcome>;
-  readonly raiseNotice: (severity: 'info' | 'warning', headline: string, detail?: string) => void;
+  /** Raised in the project it concerns: the one the run was in, or the one it opened. */
+  readonly raiseNotice: (severity: 'info' | 'warning', headline: string, detail: string, project: string) => void;
   readonly log: (message: string, level?: 'info' | 'warn') => void;
 }
 
@@ -59,7 +60,7 @@ export function createAgentWorkspaceSwitch(deps: AgentWorkspaceSwitchDeps): Agen
       heldBySession.delete(sessionId);
       if (executionStatus !== 'completed') {
         deps.log(`the workspace change to ${held.path} session ${sessionId} asked for is dropped: its run came to rest ${executionStatus} (PD-WORKSPACE-012)`);
-        deps.raiseNotice('info', 'The workspace was not changed', `The run that asked to open ${held.path} did not complete (${executionStatus}), so the project stays as it is.`);
+        deps.raiseNotice('info', 'The workspace was not changed', `The run that asked to open ${held.path} did not complete (${executionStatus}), so the project stays as it is.`, held.from);
         return;
       }
       const outcome = await deps.switchFrom(held.from, held.path);
@@ -74,7 +75,7 @@ export function createAgentWorkspaceSwitch(deps: AgentWorkspaceSwitchDeps): Agen
       const started = await deps.start(value.wcId, held.prompt);
       if (!started.ok) {
         deps.log(`the session an agent asked for in ${held.path} was not started: ${started.headline}`, 'warn');
-        deps.raiseNotice('warning', 'The session for the new project was not started', [started.headline, started.detail].filter(Boolean).join(': '));
+        deps.raiseNotice('warning', 'The session for the new project was not started', [started.headline, started.detail].filter(Boolean).join(': '), held.path);
       }
     },
     pending: () => [...heldBySession.keys()],

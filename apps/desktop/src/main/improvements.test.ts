@@ -86,7 +86,7 @@ describe("REQ-LIBRARY-024/035/125 improvement coordinator", () => {
         };
       },
       activity: () => undefined,
-      stored: (record) => stored.push(record.artifact.artifact_id),
+      stored: (record, of) => stored.push(`${record.artifact.artifact_id} in ${of.workspace_root}`),
       failed: () => undefined,
       log: () => undefined,
     });
@@ -108,7 +108,7 @@ describe("REQ-LIBRARY-024/035/125 improvement coordinator", () => {
       artifact: artifact(second),
     });
     await vi.waitFor(() =>
-      expect(stored).toEqual([first.artifact_id, second.artifact_id]),
+      expect(stored).toEqual([`${first.artifact_id} in ${first.workspace_root}`, `${second.artifact_id} in ${second.workspace_root}`]),
     );
     expect(serviceCalls).toEqual([
       "save-collected",

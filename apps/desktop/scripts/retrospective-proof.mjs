@@ -85,6 +85,7 @@ import { startApp } from './lib/driver.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { fieldSaveReading, runtimeFieldSteps } from './lib/settings-runtime-field.mjs';
 import { passOutcome, retrospectiveInstructionFiles, settledAfterMs, settledWait } from './lib/analysis-reading.mjs';
+import { ENTRIES, ENTRY_TITLES, entryAction, noticeNow, pressNoticeAction, probedEntries } from './lib/notice-list.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -126,9 +127,8 @@ function workspaceAt(name, { medium = 'scripted', large = 'scripted', timeout = 
     /*
      * The project-initialization section as a workspace that has already been set up holds it
      * (REQ-WORKSPACE-088/115). Without it the one registered task runs in the background on every launch,
-     * fails for want of the bundled code-intelligence runtime, and publishes its own error notice — which,
-     * since exactly one notice is current (REQ-NOTIFY-024, superseded by PD-NOTIFY-002), would replace the notice this proof is reading
-     * and make every notice assertion a race. Nothing here is a test seam: it is the product's own state.
+     * fails for want of the bundled code-intelligence runtime, and publishes an error notice of its own, which this
+     * proof is not about. Nothing here is a test seam: it is the product's own state.
      */
     'initialization:', '  completed: [code-intelligence-setup]', '  skipped: []',
     '  last_run: "2026-09-01T00:00:00.000+00:00"', '  classification: code', '',
@@ -295,33 +295,20 @@ async function untilInspected(d, selector, predicate, timeoutMs) {
 /**
  * The notice whose text matches, returned AS IT MATCHED rather than re-probed afterwards.
  *
- * Exactly one notice is current (REQ-NOTIFY-024, superseded by PD-NOTIFY-002), so any later publication replaces it: a proof that waits
- * for its notice and then asks the DOM again is reading whatever arrived in between. This returns null when
- * none matched inside the bound.
+ * Read from the notification list (PD-NOTIFY-002), which loses none; newest first. Null when none matched inside the bound.
  */
 async function noticeMatching(d, pattern, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const found = (await d.probe('[data-testid="notice"]')).find((notice) => pattern.test(notice.text));
+    const found = (await d.probe(ENTRIES)).find((notice) => pattern.test(notice.text));
     if (found) return found;
     if (Date.now() > deadline) return null;
     await sleep(200);
   }
 }
 
-/**
- * Let the launch's own notices finish before a gesture raises one.
- *
- * Found by this proof's first execution: with no provider authenticated, startup publishes "No model provider
- * is authenticated yet" about a second in, and exactly one notice is current (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) — so a gesture
- * made before it lands has its answer replaced within ~80 ms, and the assertion reads the startup notice
- * instead. That is the product behaving as specified; waiting for the last startup notice is what makes the
- * measurement about the gesture.
- */
-async function settleStartupNotices(d) {
-  await noticeMatching(d, /No model provider is authenticated/, 30_000);
-  await sleep(400);
-}
+/** The one action of a notice `noticeMatching` returned, or null. */
+const actionOf = async (d, notice) => (notice === null ? null : one(d, entryAction(notice.data['data-notice-id'])));
 
 /** Open the Library at its Proposals tab, from wherever the shell happens to be. */
 async function openProposals(d) {
@@ -339,7 +326,6 @@ async function launch(name, workspace, extra, body, timeoutMs = 120_000) {
   const d = started.driver;
   try {
     await d.waitFor('.app-shell', { timeoutMs });
-    await settleStartupNotices(d);
     return await body(d, root);
   } finally {
     await d.quit().catch(() => undefined);
@@ -385,8 +371,6 @@ await (async () => {
   const d = started.driver;
   try {
     await d.waitFor('.app-shell', { timeoutMs: 60_000 });
-    await settleStartupNotices(d);
-
     // The indicators are absent before any pass runs — the half that tells an indicator from a fixture.
     const before = await probe(d, '[data-testid="improvement-activity-title-bar"]');
     check('no indicator is drawn while no analysis runs (REQ-LIBRARY-126)', before.length === 0, `${before.length} indicator(s) on screen before the gesture`);
@@ -430,7 +414,7 @@ await (async () => {
     const refused = await noticeMatching(d, /A retrospective is already queued or running/, 15_000);
     check('the palette\'s retrospective, raised while one runs, posts one info notice and starts nothing (PD-LIBRARY-002 revision 2 (e))',
       refused !== null && refused.data['data-severity'] === 'info',
-      refused === null ? `no such notice; the current one reads "${(await probe(d, '[data-testid="notice-title"]')).map((n) => n.text).join(' | ')}"` : `severity=${refused.data['data-severity']} — "${refused.text.slice(0, 80)}"`);
+      refused === null ? `no such notice; the current one reads "${(await probe(d, ENTRY_TITLES)).map((n) => n.text).join(' | ')}"` : `severity=${refused.data['data-severity']} — "${refused.text.slice(0, 80)}"`);
     await d.screenshot(join(output, 'pending-refused.png'));
     // `inspect` rather than `probe`: `role` is neither a data- nor an aria- attribute, and the accessible
     // role is half of what REQ-LIBRARY-125 fixes.
@@ -476,8 +460,8 @@ await (async () => {
     // ── The outcome: the completion notice, then the proposals on the Library's tab.
     const completion = await noticeMatching(d, /retrospective proposals? ready/, 90_000);
     check('the completion notice says which pass proposed (REQ-LIBRARY-124 with PD-LIBRARY-002)', completion !== null,
-      completion === null ? `no such notice; the current one reads "${(await probe(d, '[data-testid="notice-title"]')).map((n) => n.text).join(' | ')}"` : `"${completion.text.slice(0, 80)}"`);
-    const action = await one(d, '.notice__action');
+      completion === null ? `no such notice; the current one reads "${(await probe(d, ENTRY_TITLES)).map((n) => n.text).join(' | ')}"` : `"${completion.text.slice(0, 80)}"`);
+    const action = await actionOf(d, completion);
     check('the completion notice offers the review action', action !== null && action.data['data-action'] === 'open-library', action === null ? 'no action on the notice' : `${action.data['data-action']} — "${action.text}"`);
 
     const gone = await until(d, '[data-testid="improvement-activity-title-bar"]', (m) => m.length === 0, 30_000);
@@ -585,21 +569,20 @@ await (async () => {
       firstNotice !== null && firstNotice.data['data-severity'] === 'info',
       firstNotice === null ? 'no notice named the missing model' : `severity=${firstNotice.data['data-severity']} id=${firstNotice.data['data-notice-id']} — "${firstNotice.text.slice(0, 80)}"`);
     const firstId = Number(firstNotice?.data['data-notice-id'] ?? -1);
-    const settings = await one(d, '.notice__action');
+    const settings = await actionOf(d, firstNotice);
     check('the notice carries the action that opens the slot that would resolve it',
       settings !== null && settings.data['data-action'] === 'open-settings',
       settings === null ? 'no action on the notice' : `${settings.data['data-action']} — "${settings.text}"`);
     await d.screenshot(join(output, 'no-model-notice.png'));
 
-    // The SECOND gesture: a new notice, not a suppressed repeat. A keyed notice would leave the id unmoved.
+    // The SECOND gesture: a new entry, not a suppressed repeat; the first was read above, so it is settled (PD-NOTIFY-002 clause 10).
     await d.click('[data-testid="library-retrospective"]', { timeoutMs: 15_000 });
-    const second = await until(d, '[data-testid="notice"]', (m) => m.some((n) => Number(n.data['data-notice-id']) > firstId && /needs a model/.test(n.text)), 30_000);
-    const secondNotice = (await probe(d, '[data-testid="notice"]')).find((n) => /needs a model/.test(n.text)) ?? null;
-    const secondId = Number(secondNotice?.data['data-notice-id'] ?? -1);
-    check('every gesture is answered — the second raises its own notice rather than being suppressed', second && secondId === firstId + 1, `first notice #${firstId}, second #${secondId}`);
+    let second = null;
+    for (const deadline = Date.now() + 30_000; !(second?.id > firstId) && Date.now() < deadline; await sleep(200)) second = await noticeNow(d, /needs a model/);
+    check('every gesture is answered — the second raises its own notice rather than being suppressed', second?.id > firstId, `first notice #${firstId}, second #${second?.id}`);
 
     // The action reaches Settings at the category holding the slot (REQ-SHELL-115's vocabulary).
-    await d.click('.notice__action', { timeoutMs: 15_000 });
+    if (second !== null) await pressNoticeAction(d, second);
     const opened = await until(d, '.app-shell', (m) => m.some((shell) => shell.data['data-view'] === 'settings'), 15_000);
     const body = await one(d, '.settings__body');
     check('the notice action opens Settings at Models', opened && body !== null && /model/i.test(body.data['aria-label'] ?? ''), `view=${((await probe(d, '.app-shell'))[0] ?? { data: {} }).data['data-view']}, category="${body?.data['aria-label'] ?? 'none'}"`);
@@ -625,7 +608,7 @@ await (async () => {
     const notice = await noticeMatching(d, /found nothing to propose/, 20_000);
     check('the timeout takes the zero-proposal outcome, said in an informational notice (REQ-LIBRARY-124)',
       notice !== null && notice.data['data-severity'] === 'info',
-      notice === null ? (await probe(d, '[data-testid="notice-title"]')).map((n) => n.text).join(' | ') : `severity=${notice.data['data-severity']} — "${notice.text.slice(0, 80)}"`);
+      notice === null ? (await probe(d, ENTRY_TITLES)).map((n) => n.text).join(' | ') : `severity=${notice.data['data-severity']} — "${notice.text.slice(0, 80)}"`);
     // PD-LIBRARY-005 (OQ-285): the timed-out retrospective's detail states its limit and names no control (it has none).
     check('the timed-out retrospective\'s notice states its limit and names no control (PD-LIBRARY-005)',
       notice !== null && notice.text.includes('The retrospective reached its 5-second limit before it proposed anything.') && !/Settings ›/.test(notice.text) && !/Nothing was proposed/.test(notice.text),
@@ -770,10 +753,10 @@ await (async () => {
 
   const askLog = await capture('live-shape-ask', {
     ROTARIS_IMPROVEMENT_SCRIPT: 'wait:6000', ROTARIS_CAPTURE_PROMPT: 'tidy the workspace and say so',
-    ROTARIS_CAPTURE_WAIT: settledWait('post_run'), ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '2500', ROTARIS_CAPTURE_PROBE: '[data-testid="notice"]',
+    ROTARIS_CAPTURE_WAIT: settledWait('post_run'), ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '2500', ROTARIS_CAPTURE_PROBE: ENTRIES,
   }, 150_000);
   const askArtifacts = artifactsIn(root);
-  const notices = JSON.parse(/capture: probe \[data-testid="notice"\] → (\[.*\])\s*$/m.exec(askLog)?.[1] ?? '[]');
+  const notices = probedEntries(askLog);
   const post = passOutcome(askArtifacts.find((a) => a.source_kind === 'post_run')?.artifact ?? null, notices);
   check('the run read the timeout Settings saved, and the capture held until its post-run analysis had ended (the live `ask` wait)',
     /improvement_collector_timeout=300 s/.test(askLog) && settledAfterMs(askLog) !== null && post.outcome === 'proposals' && post.noticeMatches === true,
@@ -782,11 +765,11 @@ await (async () => {
   const retroLog = await capture('live-shape-retrospective', {
     ROTARIS_IMPROVEMENT_SCRIPT: 'wait:4000', ROTARIS_CAPTURE_VIEW: 'library',
     ROTARIS_CAPTURE_CLICKS: '[data-testid="library-tab"][data-tab="proposals"]@~10000;;[data-testid="library-retrospective"]:not([aria-disabled="true"])@~20000',
-    ROTARIS_CAPTURE_WAIT: settledWait('retrospective'), ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '2500', ROTARIS_CAPTURE_PROBE: '[data-testid="notice"]',
+    ROTARIS_CAPTURE_WAIT: settledWait('retrospective'), ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '2500', ROTARIS_CAPTURE_PROBE: ENTRIES,
   }, 150_000);
   const all = artifactsIn(root);
   const retroRow = all.find((a) => a.source_kind === 'retrospective') ?? null;
-  const retroNotices = JSON.parse(/capture: probe \[data-testid="notice"\] → (\[.*\])\s*$/m.exec(retroLog)?.[1] ?? '[]');
+  const retroNotices = probedEntries(retroLog);
   const retro = passOutcome(retroRow?.artifact ?? null, retroNotices, { retrospective: true });
   const files = retrospectiveInstructionFiles(retroLog);
   check('the Library\'s gesture pressed through the capture seams ran the retrospective to its end, its artifact read the run\'s session, and it was handed the root\'s instruction file alone (the live `ask-retrospective` steps)',
@@ -809,10 +792,10 @@ await (async () => {
     JSON.stringify(saved10));
   const slowLog = await capture('live-shape-timeout', {
     ROTARIS_IMPROVEMENT_SCRIPT: 'timeout', ROTARIS_CAPTURE_PROMPT: 'tidy the workspace once more',
-    ROTARIS_CAPTURE_WAIT: settledWait('post_run'), ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '2500', ROTARIS_CAPTURE_PROBE: '[data-testid="notice"]',
+    ROTARIS_CAPTURE_WAIT: settledWait('post_run'), ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '2500', ROTARIS_CAPTURE_PROBE: ENTRIES,
   }, 150_000);
   const newest = artifactsIn(root).find((a) => a.source_kind === 'post_run') ?? null;
-  const slowNotices = JSON.parse(/capture: probe \[data-testid="notice"\] → (\[.*\])\s*$/m.exec(slowLog)?.[1] ?? '[]');
+  const slowNotices = probedEntries(slowLog);
   const slow = passOutcome(newest?.artifact ?? null, slowNotices);
   check('an analysis past its 10 s limit stores the empty artifact, and its notice names the limit and the control (REQ-LIBRARY-023/124, REQ-NOTIFY-100, PD-CONFIG-003 revision 2)',
     /improvement_collector_timeout=10 s/.test(slowLog) && settledAfterMs(slowLog) !== null && slow.outcome === 'timed-out' && slow.limitS === 10 && slow.noticeMatches === true,
@@ -833,12 +816,12 @@ for (const [script, notesPrefix, reasonText] of [['crash', 'collector crashed: '
     await openProposals(d);
     await d.click('[data-testid="library-retrospective"]', { timeoutMs: 15_000 });
     seen = await noticeMatching(d, /The retrospective could not be completed|The retrospective found nothing to propose/, 60_000);
-    actions = (await probe(d, '.notice__action')).length;
+    actions = (await actionOf(d, seen)) === null ? 0 : 1;
     await until(d, '[data-testid="improvement-activity-title-bar"]', (m) => m.length === 0, 30_000);
-    // The wait above accepts either title and returns the first it meets; once the pass has ended, every notice on screen is
-    // read, so a zero-proposal notice raised beside the warning (after it, replacing it) fails here (fin44's review).
+    // The wait above accepts either title and returns the first it meets; once the pass has ended, every notice of the list is
+    // read, so a zero-proposal notice raised beside the warning fails here (fin44's review).
     await sleep(500);
-    zeroAfter = (await probe(d, '[data-testid="notice"]')).filter((notice) => /found nothing to propose/.test(notice.text)).map((notice) => notice.text.slice(0, 120));
+    zeroAfter = (await probe(d, ENTRIES)).filter((notice) => /found nothing to propose/.test(notice.text)).map((notice) => notice.text.slice(0, 120));
     await d.screenshot(join(output, `${name}.png`));
     return root;
   });
@@ -854,7 +837,7 @@ for (const [script, notesPrefix, reasonText] of [['crash', 'collector crashed: '
       && seen.text.includes(reasonText) && seen.text.includes(`${id} holds no proposals.`) && !/found nothing to propose/.test(seen.text)
       && outcome.outcome === (script === 'crash' ? 'crashed' : 'parse-failed') && outcome.noticeMatches === true,
     seen === null ? 'no retrospective notice' : `severity=${seen.data['data-severity']}, ${actions} action(s) — "${seen.text.slice(0, 260)}"; reading ${outcome.outcome}, matches ${outcome.noticeMatches}`);
-  check(`${script}: once the pass has ended, no notice on screen says "found nothing to propose" (PD-LIBRARY-005)`,
+  check(`${script}: once the pass has ended, no notice says "found nothing to propose" (PD-LIBRARY-005)`,
     Array.isArray(zeroAfter) && zeroAfter.length === 0, zeroAfter === null ? 'not read' : zeroAfter.length === 0 ? 'none' : zeroAfter.join(' | '));
   const log = readFileSync(join(output, `${name}.log`), 'utf8');
   check(`${script}: the failure is written to the application log as a warning (REQ-LIBRARY-035(b), PD-LIBRARY-005)`,
@@ -877,10 +860,10 @@ for (const [script, notesPrefix, reasonText] of [['crash', 'collector crashed: '
     await d.click('.composer__input', { timeoutMs: 20_000 });
     await d.type('tidy the workspace and say so', { enter: true });
     seen = await noticeMatching(d, /The completed run could not be reviewed for improvements|Improvement analysis complete — no proposals/, 90_000);
-    actions = (await probe(d, '.notice__action')).length;
+    actions = (await actionOf(d, seen)) === null ? 0 : 1;
     await until(d, '[data-testid="improvement-activity-title-bar"]', (m) => m.length === 0, 30_000);
     await sleep(500);
-    zeroAfter = (await probe(d, '[data-testid="notice"]')).filter((notice) => /Improvement analysis complete — no proposals/.test(notice.text)).map((notice) => notice.text.slice(0, 120));
+    zeroAfter = (await probe(d, ENTRIES)).filter((notice) => /Improvement analysis complete — no proposals/.test(notice.text)).map((notice) => notice.text.slice(0, 120));
     await d.screenshot(join(output, `${name}.png`));
     return root;
   }, 150_000);
@@ -899,7 +882,7 @@ for (const [script, notesPrefix, reasonText] of [['crash', 'collector crashed: '
       && seen.text.includes(`${id} holds no proposals.`) && !/Improvement analysis complete — no proposals/.test(seen.text)
       && outcome.outcome === 'crashed' && outcome.noticeMatches === true,
     seen === null ? 'no post-run notice' : `severity=${seen.data['data-severity']}, ${actions} action(s) — "${seen.text.slice(0, 280)}"; reading ${outcome.outcome}, matches ${outcome.noticeMatches}`);
-  check('post-run crash: once the pass has ended, no notice on screen says "Improvement analysis complete — no proposals"',
+  check('post-run crash: once the pass has ended, no notice says "Improvement analysis complete — no proposals"',
     Array.isArray(zeroAfter) && zeroAfter.length === 0, zeroAfter === null ? 'not read' : zeroAfter.length === 0 ? 'none' : zeroAfter.join(' | '));
   const log = readFileSync(join(output, `${name}.log`), 'utf8');
   check('post-run crash: the failure is written to the application log as a warning (REQ-LIBRARY-035(b), PD-LIBRARY-005)',
@@ -924,12 +907,12 @@ for (const [script, notesPrefix, reasonText] of [['crash', 'collector crashed: '
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline && !indicator && refused === null) {
       indicator = (await probe(d, '[data-testid="improvement-activity-title-bar"]')).length > 0;
-      refused = (await probe(d, '[data-testid="notice"]')).find((n) => /could not be started|configuration could not be loaded|needs a model/.test(n.text)) ?? null;
+      refused = (await probe(d, ENTRIES)).find((n) => /could not be started|configuration could not be loaded|needs a model/.test(n.text)) ?? null;
       if (!indicator && refused === null) await sleep(200);
     }
     ended = await until(d, '[data-testid="improvement-activity-title-bar"]', (m) => m.length === 0, 60_000);
     await sleep(500);
-    refused ??= (await probe(d, '[data-testid="notice"]')).find((n) => /could not be started|configuration could not be loaded|needs a model/.test(n.text)) ?? null;
+    refused ??= (await probe(d, ENTRIES)).find((n) => /could not be started|configuration could not be loaded|needs a model/.test(n.text)) ?? null;
     await d.screenshot(join(output, `${name}.png`));
     return root;
   });
@@ -981,12 +964,12 @@ for (const [script, notesPrefix, reasonText] of [['crash', 'collector crashed: '
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline && !indicator && refused === null) {
       indicator = (await probe(d, '[data-testid="improvement-activity-title-bar"]')).length > 0;
-      refused = (await probe(d, '[data-testid="notice"]')).find((n) => /could not be started|configuration could not be loaded|refused the retrospective/.test(n.text)) ?? null;
+      refused = (await probe(d, ENTRIES)).find((n) => /could not be started|configuration could not be loaded|refused the retrospective/.test(n.text)) ?? null;
       if (!indicator && refused === null) await sleep(200);
     }
     ended = await until(d, '[data-testid="improvement-activity-title-bar"]', (m) => m.length === 0, 60_000);
     await sleep(500);
-    refused ??= (await probe(d, '[data-testid="notice"]')).find((n) => /could not be started|configuration could not be loaded|refused the retrospective/.test(n.text)) ?? null;
+    refused ??= (await probe(d, ENTRIES)).find((n) => /could not be started|configuration could not be loaded|refused the retrospective/.test(n.text)) ?? null;
     await d.screenshot(join(output, `${name}.png`));
     // The run start keeps its gate: the same configuration and verdict refuse a run before it starts.
     await d.click('.nav-item', { text: 'Workspace', timeoutMs: 15_000 });
@@ -1047,12 +1030,12 @@ for (const [script, notesPrefix, reasonText] of [['crash', 'collector crashed: '
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline && !indicator && refused === null) {
       indicator = (await probe(d, '[data-testid="improvement-activity-title-bar"]')).length > 0;
-      refused = (await probe(d, '[data-testid="notice"]')).find((n) => refusing.test(n.text)) ?? null;
+      refused = (await probe(d, ENTRIES)).find((n) => refusing.test(n.text)) ?? null;
       if (!indicator && refused === null) await sleep(200);
     }
     ended = await until(d, '[data-testid="improvement-activity-title-bar"]', (m) => m.length === 0, 60_000);
     await sleep(500);
-    refused ??= (await probe(d, '[data-testid="notice"]')).find((n) => refusing.test(n.text)) ?? null;
+    refused ??= (await probe(d, ENTRIES)).find((n) => refusing.test(n.text)) ?? null;
     await d.screenshot(join(output, `${name}.png`));
     // The run start keeps its refusal: the same configuration refuses a run before it starts.
     await d.click('.nav-item', { text: 'Workspace', timeoutMs: 15_000 });

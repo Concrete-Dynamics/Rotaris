@@ -100,7 +100,7 @@ export interface HeldOpenRefusal {
  * refused open, as it was before this condition was held (`store-resolution-proof` measures that path).
  *
  * A hold this replaces — any other condition for the root, or the same store refusal raised again — has its notice withdrawn
- * through `dismiss` as the new one is raised: the map keeps one notice id per root, so a notice it no longer holds could never
+ * through `dismiss` once the new one stands, unless the notice store counted the new one onto it as a repeat: the map keeps one notice id per root, so a notice it no longer holds could never
  * be withdrawn by the open that later succeeds, and would stand beside a working workspace saying what is no longer found.
  */
 export function holdOpenRefusal(
@@ -115,9 +115,10 @@ export function holdOpenRefusal(
     held.set(root, { held: workspace, noticeId: prior.noticeId });
     return undefined;
   }
-  if (prior !== undefined) void prior.noticeId.then((id) => (id === null ? undefined : dismiss(id))).catch(() => undefined);
   const notice = storeRefusalNotice(refusal);
-  held.set(root, { held: refusal, noticeId: report(notice) });
+  const raised = report(notice);
+  held.set(root, { held: refusal, noticeId: raised });
+  if (prior !== undefined) void Promise.all([prior.noticeId, raised]).then(([before, now]) => (before === null || before === now ? undefined : dismiss(before))).catch(() => undefined);
   return notice;
 }
 

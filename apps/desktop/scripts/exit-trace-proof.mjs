@@ -16,7 +16,7 @@
  *                `run host exited (9)` and `CHILD PROCESS GONE (Utility rotaris-run-host: killed, exit 9)`, both at
  *                `error`, and not "main ended it" (`ChildrenEndedByMain`, `exit.ts`: only a kill main sent itself is
  *                `info`). Main still answers, and (OQ-462, ruled 2026-11-01) the person is told: ONE error notice "The run
- *                host stopped" with a dismiss and no action, and a submit after it is refused at once with the draft kept.
+ *                host stopped" with removable, no action, and a submit after it is refused at once with the draft kept.
  *                Then the main window's renderer is crashed (SIGSEGV; SIGKILL on Linux): main writes
  *                `RENDERER GONE (<reason>, exit <n>) for <its URL>` at `error`. On Windows (R-091, hardening §3.2 row 5)
  *                main then reloads the window once and raises "This window stopped and was reloaded"; a second crash
@@ -91,6 +91,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { drainGroup, exitWithin, logTail } from './lib/bounded-launch.mjs';
 import { endLaunch, startApp, stopApp, stopOverrunMessage, until, within } from './lib/driver.mjs';
+import { noticeNow, noticesNow } from './lib/notice-list.mjs';
 import { buildDesktop, evidenceDirectory } from './lib/harness.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
@@ -200,8 +201,6 @@ const logOf = (started) => readFileSync(started.logFile, 'utf8');
 /** Main's own lines, as `<level> <message>`: the forwarded children's lines carry their own prefix. */
 const mainLines = (log) => log.split('\n').flatMap((line) => { const m = /^\[main [^\]]+\] (\w+)\s+(.*)$/.exec(line); return m ? [{ level: m[1], message: m[2] }] : []; });
 const goneAtError = (log) => mainLines(log).filter((l) => l.level === 'error' && /GONE \(/.test(l.message));
-/** The persistent notice on screen (REQ-NOTIFY-023): its title, detail, severity, and whether it carries an action. */
-const READ_NOTICE = `(() => { const n = document.querySelector('[data-testid="notice"]'); if (!n) return null; return { title: n.querySelector('[data-testid="notice-title"]')?.textContent ?? null, message: n.querySelector('[data-testid="notice-message"]')?.textContent ?? null, detail: n.querySelector('[data-testid="notice-detail"]')?.textContent ?? null, severity: n.dataset.severity ?? null, action: n.querySelector('.notice__action') !== null, dismiss: n.querySelector('.notice__dismiss') !== null }; })()`;
 /** The composer's draft and the error line under it. */
 const READ_COMPOSER = `(() => { const t = document.querySelector('textarea.composer__input'); if (!t) return null; const e = t.closest('.composer')?.querySelector('.composer__error') ?? document.querySelector('.composer__error'); return { text: t.value, error: e ? e.textContent : null }; })()`;
 /** The transient acknowledgements on screen (REQ-SHELL-112). */
@@ -240,8 +239,8 @@ const results = {};
   check('…and Electron\'s child-process-gone at error, as a loss main did not cause', gone?.level === 'error' && gone.message === `CHILD PROCESS GONE (Utility rotaris-run-host: killed, exit ${KILL_EXIT})`, gone ? `${gone.level} ${gone.message}` : 'no line');
   check('main still answers after its run host is gone', (await started.driver.eval('1 + 1').catch((e) => String(e))) === 2);
   // OQ-462 (1), ruled 2026-11-01: ONE error notice for the loss, naming the process and saying it stopped, with no action.
-  const lostNotice = await until(() => started.driver.eval(READ_NOTICE).catch(() => null), (n) => n?.title === 'The run host stopped', { timeoutMs: 15_000, what: 'the run host\'s loss notice' }).catch(() => null);
-  check('OQ-462 (1): the person is told — one error notice "The run host stopped", a dismiss and no action, the status and pid in its detail', lostNotice?.severity === 'error' && lostNotice.action === false && lostNotice.dismiss === true && new RegExp(`pid \\d+ exited with status ${KILL_EXIT}`).test(lostNotice.detail ?? ''), JSON.stringify(lostNotice));
+  const lostNotice = await until(() => noticeNow(started.driver, 'The run host stopped').catch(() => null), (n) => n?.title === 'The run host stopped', { timeoutMs: 15_000, what: 'the run host\'s loss notice' }).catch(() => null);
+  check('OQ-462 (1): the person is told — one error notice "The run host stopped", removable, no action, the status and pid in its detail', lostNotice?.severity === 'error' && lostNotice.action === null && lostNotice.removable && new RegExp(`pid \\d+ exited with status ${KILL_EXIT}`).test(lostNotice.detail ?? ''), JSON.stringify(lostNotice));
   // OQ-462 (3): a submit is refused at once — no ProcessLink bound waited out — and the composer keeps its draft.
   await started.driver.click('.nav-item', { text: 'Workspace' });
   await started.driver.click('textarea.composer__input');
@@ -283,8 +282,8 @@ const results = {};
     const reloadLine = await until(() => reloadLines()[0] ?? null, (l) => l !== null, { timeoutMs: 30_000, what: 'the reload after the lost renderer' }).catch(() => null);
     const shellBack = await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 }).then(() => true, () => false);
     check('R-091: the crashed renderer is reloaded once — main writes the reload, and the shell is drawn again', reloadLine !== null && shellBack, reloadLine ? `${reloadLine.level} ${reloadLine.message}` : 'no reload line');
-    const lossNotice = await until(() => started.driver.eval(READ_NOTICE).catch(() => null), (n) => n?.title === 'This window stopped and was reloaded', { timeoutMs: 15_000, what: 'the lost renderer\'s notice' }).catch(() => null);
-    check('R-091: the reloaded window shows the persistent error notice, no action, the reason and the exit code in its detail (REQ-NOTIFY-023)', lossNotice?.severity === 'error' && lossNotice.action === false && /The renderer process was gone: crashed, exit code -?\d+\./.test(lossNotice.detail ?? ''), JSON.stringify(lossNotice));
+    const lossNotice = await until(() => noticeNow(started.driver, 'This window stopped and was reloaded').catch(() => null), (n) => n?.title === 'This window stopped and was reloaded', { timeoutMs: 15_000, what: 'the lost renderer\'s notice' }).catch(() => null);
+    check('R-091: the reloaded window lists the error notice, no action, the reason and the exit code in its detail (REQ-NOTIFY-023)', lossNotice?.severity === 'error' && lossNotice.action === null && /The renderer process was gone: crashed, exit code -?\d+\./.test(lossNotice.detail ?? ''), JSON.stringify(lossNotice));
     const reloaded = renderersOf(started.child.pid);
     crashRenderers(reloaded);
     const left = await until(() => mainLines(logOf(started)).find((l) => /^main window \d+: its renderer is gone again \(crashed, exit -?\d+\) within 60000 ms of its reload; the window is left as it is, not reloaded again$/.test(l.message)) ?? null, (l) => l !== null, { timeoutMs: 30_000, what: 'the second loss within the bound' }).catch(() => null);
@@ -338,19 +337,8 @@ const results = {};
 if (WINDOWS) {
   const started = await launch({ root: join(output, 'kill'), workspace, timeoutMs: 90_000 });
   await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 });
-  /*
-   * The open's slot first (REQ-WORKSPACE-141: 800 ms after the open, its notices — no provider, the initialization's banner)
-   * and then a quiet log: one notice slot is drawn (REQ-NOTIFY-024, superseded by PD-NOTIFY-002), so a notice the slot raises after the kill would stand
-   * in place of the loss notice this launch reads. The first run (2026-11-05) killed inside the slot, and its loss notice
-   * was published (`diagnostics: notice #1`) and then replaced on screen by "Project setup did not finish" 450 ms later.
-   */
+  // The open's own work first (REQ-WORKSPACE-141), so the renderer is ended in a window at rest.
   await until(() => mainLines(logOf(started)).some((l) => /^providers: \d+ authenticated/.test(l.message)), (v) => v, { timeoutMs: 30_000, what: 'the open\'s slot' }).catch(() => false);
-  const noticeCount = () => mainLines(logOf(started)).filter((l) => /^diagnostics: notice #\d+ /.test(l.message)).length;
-  for (let seen = noticeCount(), quietSince = Date.now(), until20 = Date.now() + 20_000; Date.now() - quietSince < 2_000 && Date.now() < until20;) {
-    await new Promise((r) => setTimeout(r, 250));
-    const now = noticeCount();
-    if (now !== seen) { seen = now; quietSince = Date.now(); }
-  }
   const killRenderers = (renderers) => { for (const r of renderers) { try { process.kill(r.pid); } catch { /* gone already */ } } };
   const reloadLines = () => mainLines(logOf(started)).filter((l) => /^main window \d+ reloaded: its renderer was lost \(killed, exit 1\)/.test(l.message));
   const renderers = renderersOf(started.child.pid);
@@ -361,8 +349,8 @@ if (WINDOWS) {
   const reloadLine = await until(() => reloadLines()[0] ?? null, (l) => l !== null, { timeoutMs: 30_000, what: 'the reload after the killed renderer' }).catch(() => null);
   const shellBack = await started.driver.waitFor('.app-shell', { timeoutMs: 60_000 }).then(() => true, () => false);
   check('OQ-476: the killed renderer is reloaded once — main writes the reload, and the shell is drawn again', reloadLine !== null && shellBack, reloadLine ? `${reloadLine.level} ${reloadLine.message}` : 'no reload line');
-  const lossNotice = await until(() => started.driver.eval(READ_NOTICE).catch(() => null), (n) => n?.title === 'This window stopped and was reloaded', { timeoutMs: 15_000, what: 'the killed renderer\'s notice' }).catch(() => null);
-  check('OQ-476: the reloaded window shows the persistent error notice, no action, `killed` and exit code 1 in its detail (REQ-NOTIFY-003, REQ-NOTIFY-023)', lossNotice?.severity === 'error' && lossNotice.action === false && /The renderer process was gone: killed, exit code 1\./.test(lossNotice.detail ?? ''), JSON.stringify(lossNotice));
+  const lossNotice = await until(() => noticeNow(started.driver, 'This window stopped and was reloaded').catch(() => null), (n) => n?.title === 'This window stopped and was reloaded', { timeoutMs: 15_000, what: 'the killed renderer\'s notice' }).catch(() => null);
+  check('OQ-476: the reloaded window lists the error notice, no action, `killed` and exit code 1 in its detail (REQ-NOTIFY-003, REQ-NOTIFY-023)', lossNotice?.severity === 'error' && lossNotice.action === null && /The renderer process was gone: killed, exit code 1\./.test(lossNotice.detail ?? ''), JSON.stringify(lossNotice));
   const reloaded = renderersOf(started.child.pid);
   killRenderers(reloaded);
   const left = await until(() => mainLines(logOf(started)).find((l) => /^main window \d+: its renderer is gone again \(killed, exit 1\) within 60000 ms of its reload; the window is left as it is, not reloaded again$/.test(l.message)) ?? null, (l) => l !== null, { timeoutMs: 30_000, what: 'the second kill within the bound' }).catch(() => null);
@@ -607,8 +595,8 @@ for (const [name, spec, missLine, noticeTitle] of [
   const unhandled = mainLines(logOf(started)).filter((l) => /^UNHANDLED rejection in main|^UNCAUGHT in main/.test(l.message));
   check(`${name}: no unhandled rejection or uncaught exception in main`, unhandled.length === 0, unhandled.map((l) => l.message).join(' | ') || 'none');
   if (noticeTitle !== null) {
-    const notice = await until(() => started.driver.eval(READ_NOTICE).catch(() => null), (n) => n?.title === noticeTitle, { timeoutMs: 20_000, what: 'the did-not-start notice' }).catch(() => null);
-    check(`${name}: one error notice "${noticeTitle}", no action, saying no run can start until a restart`, notice?.severity === 'error' && notice.action === false && /No run can start until the application is restarted/.test(notice.message ?? '') && new RegExp(`no answer to its hello within ${READY_BOUND_MS} ms`).test(notice.detail ?? ''), JSON.stringify(notice));
+    const notice = await until(() => noticeNow(started.driver, noticeTitle).catch(() => null), (n) => n?.title === noticeTitle, { timeoutMs: 20_000, what: 'the did-not-start notice' }).catch(() => null);
+    check(`${name}: one error notice "${noticeTitle}", no action, saying no run can start until a restart`, notice?.severity === 'error' && notice.action === null && /No run can start until the application is restarted/.test(notice.message ?? '') && new RegExp(`no answer to its hello within ${READY_BOUND_MS} ms`).test(notice.detail ?? ''), JSON.stringify(notice));
     const askedAt = Date.now();
     const answer = await started.driver.command({ kind: 'session.list' }).catch((e) => ({ error: String(e) }));
     check(`${name}: a request that reaches the run host is answered at once, not after a bound`, Date.now() - askedAt < 3_000, `${Date.now() - askedAt} ms: ${JSON.stringify(answer).slice(0, 200)}`);
@@ -617,8 +605,8 @@ for (const [name, spec, missLine, noticeTitle] of [
     check(`${name}: the open's refusal is the transient "The project could not be opened"`, Array.isArray(acks) && acks.includes('The project could not be opened'), JSON.stringify(acks));
     // The service's exit follows main's kill within the end bound; any notice it would raise has been raised by then.
     await new Promise((r) => setTimeout(r, 3_000));
-    const notice = await started.driver.eval(READ_NOTICE).catch(() => null);
-    check(`${name}: no persistent notice for the service — its open is refused on its own surface`, !/workspace service/i.test(notice?.title ?? ''), JSON.stringify(notice));
+    const notices = await noticesNow(started.driver).catch(() => []);
+    check(`${name}: no notice for the service — its open is refused on its own surface`, !notices.some((n) => /workspace service/i.test(n.title)), JSON.stringify(notices));
   }
   const stopped = await stopApp(started);
   if (stopped.overran) throw new Error(stopOverrunMessage(name, stopped, logOf(started)));
@@ -662,8 +650,8 @@ for (const [name, spec, missLine, noticeTitle] of [
   check('slow-ready: a run-host request after the hello is answered', listed?.ok === true, `${listedMs} ms: ${JSON.stringify(listed).slice(0, 200)}`);
   check(`slow-ready: OQ-473 (1): the hello is accepted late, at or after the seam's ${SLOW_MS} ms and within the ${READY_BOUND_MS} ms bound, and main logs its latency from the fork`, latency !== null && latency.ms >= SLOW_MS - 500 && latency.ms < READY_BOUND_MS && latency.boundMs === READY_BOUND_MS, JSON.stringify(latency));
   const lossLines = mainLines(logOf(started)).filter((l) => /did not answer its hello|^notice: The run host /.test(l.message));
-  const notice = await started.driver.eval(READ_NOTICE).catch(() => null);
-  check('slow-ready: no missed bound and no loss notice', lossLines.length === 0 && !/run host/i.test(notice?.title ?? ''), `${lossLines.map((l) => l.message).join(' | ') || 'no line'}; notice ${JSON.stringify(notice)}`);
+  const notices = await noticesNow(started.driver).catch(() => []);
+  check('slow-ready: no missed bound and no loss notice', lossLines.length === 0 && !notices.some((n) => /run host/i.test(n.title)), `${lossLines.map((l) => l.message).join(' | ') || 'no line'}; notices ${JSON.stringify(notices)}`);
   // A run completes on the scripted dialect's default answer.
   await started.driver.click('.nav-item', { text: 'Workspace' });
   await started.driver.click('textarea.composer__input');
@@ -707,8 +695,8 @@ for (const [name, spec, missLine, noticeTitle] of [
   // A main window reloads through `MainWindows`, which hands back the session it followed (R-091, hardening §3.2 row 5).
   const reloadLine = await until(() => mainLines(logOf(started)).find((l) => /^main window \d+ reloaded: its renderer asked \("Reload this window", R-091\)/.test(l.message)) ?? null, (l) => l !== null, { timeoutMs: 15_000, what: 'the reload line' }).catch(() => undefined);
   check('render-fault: "Reload this window" asks main, which reloads the window, and the shell is drawn again', reloaded && reloadLine !== undefined && reloadLine !== null, reloadLine ? `${reloadLine.level} ${reloadLine.message}` : 'no reload line');
-  const notice = await until(() => started.driver.eval(READ_NOTICE).catch(() => null), (n) => n?.title === 'This window stopped drawing', { timeoutMs: 15_000, what: 'the notice for the fault' }).catch(() => null);
-  check('render-fault: the reloaded window shows the persistent error notice, the error and the component stack in its detail (REQ-NOTIFY-005, REQ-NOTIFY-023)', notice?.severity === 'error' && notice.dismiss === true && (notice.detail ?? '').includes(FAULT) && /Component stack:/.test(notice.detail ?? ''), JSON.stringify(notice)?.slice(0, 400));
+  const notice = await until(() => noticeNow(started.driver, 'This window stopped drawing').catch(() => null), (n) => n?.title === 'This window stopped drawing', { timeoutMs: 15_000, what: 'the notice for the fault' }).catch(() => null);
+  check('render-fault: the reloaded window lists the error notice, the error and the component stack in its detail (REQ-NOTIFY-005, REQ-NOTIFY-023)', notice?.severity === 'error' && notice.removable && (notice.detail ?? '').includes(FAULT) && /Component stack:/.test(notice.detail ?? ''), JSON.stringify(notice)?.slice(0, 400));
   check('render-fault: still one error line for the one fault after the reload', rendererErrors(logOf(started)).length - before === 1);
   const stopped = await stopApp(started);
   if (stopped.overran) throw new Error(stopOverrunMessage('render-fault', stopped, logOf(started)));

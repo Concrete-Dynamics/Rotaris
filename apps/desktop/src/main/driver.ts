@@ -4,7 +4,8 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { millis, type MonotonicClock, type Timers } from '@rotaris/kernel';
 import type { BrowserWindow } from 'electron';
 import type { CommandOutcome } from '@rotaris/contracts';
-import { inputEvent, submitEvents, textEvents } from './capture/probe.js';
+import { bellReading } from './bell-reading.js';
+import { inputEvent, PROBE_TEXT, submitEvents, textEvents } from './capture/probe.js';
 import { SECURITY_PREFERENCE_KEYS } from './secure-web-preferences.js';
 
 /**
@@ -207,7 +208,7 @@ const DESCRIBE_ELEMENT = `(el) => el ? (el.tagName.toLowerCase() + (typeof el.cl
  * A settled click's measurement (`settle: true`). The plain locator measures once, and `click` presses at that box's
  * centre some milliseconds later; when the document above the target changes in between, the press lands on whatever
  * moved under it. Driver-proof's 13c met exactly that on 2026-10-06: the Mission table's Pop out stood at y=199 for the
- * first frames after Ctrl+3 and at y=274, then y=296, once the provider notice filled the notice slot, so a press
+ * first frames after Ctrl+3 and at y=274, then y=296, once a notice banner (gone since PD-NOTIFY-002) was drawn above it, so a press
  * measured before the notice opened no persona window and reported success
  * (`docs/archive/defects/driver-proof-clicks-pop-out-at-a-box-the-notice-banner-moves.md`).
  *
@@ -281,7 +282,7 @@ function inspectScript(selector: string): string {
 
 /** The probe payload the `*-proof` scripts already read: text, value where a control has one, and the data/aria attributes. */
 function probeScript(selector: string): string {
-  return `(() => [...document.querySelectorAll(${JSON.stringify(selector)})].map((el) => ({ text: (el.textContent || '').trim().slice(0, 400), ...('value' in el && (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ? { value: String(el.value) } : {}), data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-') || a.name.startsWith('aria-')).map((a) => [a.name, a.value])) })))()`;
+  return `(() => [...document.querySelectorAll(${JSON.stringify(selector)})].map((el) => ({ text: (${PROBE_TEXT})((el.textContent || '').trim()), ...('value' in el && (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ? { value: String(el.value) } : {}), data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-') || a.name.startsWith('aria-')).map((a) => [a.name, a.value])) })))()`;
 }
 
 /** `Ctrl+Shift+K`, and `Ctrl++` for the key that is itself a plus. The same parse the capture seams use. */
@@ -479,7 +480,7 @@ export function startDriver(endpointFile: string, deps: DriverDeps): Driver {
       }
       case 'probe': {
         if (!request.selector) throw new Error('probe needs a selector');
-        return evaluate(probeScript(request.selector), target);
+        return evaluate(bellReading(request.selector, probeScript(request.selector)), target);
       }
       case 'eval': {
         if (!request.expression) throw new Error('eval needs an expression');

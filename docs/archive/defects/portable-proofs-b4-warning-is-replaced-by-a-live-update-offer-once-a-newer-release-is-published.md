@@ -23,6 +23,9 @@ Possibly REQ-STARTUP-165 (c) against REQ-NOTIFY-024: a person launching an artif
 update is published, sees the warning for one frame before the offer replaces it. Whether the warning should outrank or
 outlast the offer is not ruled; an open question, not this note's to decide.
 
+**Answered 2026-12-22.** PD-NOTIFY-002 clause 2: a publication replaces nothing. The warning and the offer are two entries of
+the bell's list, each announced by its own acknowledgement, so neither hides the other.
+
 ## Relevant files
 
 - `apps/desktop/scripts/portable-proof.mjs` — B4's launch, `ROTARIS_CAPTURE_PROBE_AT` on the warning `@100~8000`.

@@ -267,7 +267,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     openSessions: () => { slashOpeners.openSessions?.(); },
     openWorktree: () => setWorktreeOpen(true),
     hasGit: git.state?.gitAvailable === true && git.state.isRepository,
-    // Part AO — REQ-CHAT-021's persistent notice through main's one slot (`notice.report`, ADR-0049 defect fifty-seven).
+    // Part AO — REQ-CHAT-021's notice through main's store (`notice.report`, ADR-0049 defect fifty-seven).
     raiseNotice: (n) => { void bridge.command({ kind: 'notice.report', severity: 'warning', title: n.title, message: n.message, persistent: true }); },
     /*
      * ADR-0063 — REQ-WORKSPACE-073: the typed skill command's effect. Main names the open workspace and the

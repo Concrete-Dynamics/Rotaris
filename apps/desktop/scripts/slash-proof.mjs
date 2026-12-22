@@ -56,6 +56,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { cleanEnvironment, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
+import { noticeTitled, READ_NOTICES } from './lib/notice-list.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { parseEvals, readEval } from './lib/capture-evals.mjs';
@@ -199,11 +200,9 @@ const readComposer = `(() => { const el = document.querySelector('.composer__inp
 const GROUND = `(() => { for (let n = input; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; const slash = /\\/\\s*([\\d.]+%?)\\s*\\)$/.exec(c); const rgba = /^rgba\\([^)]*,\\s*([\\d.]+)\\)$/.exec(c); const alpha = slash ? (slash[1].endsWith('%') ? Number(slash[1].slice(0, -1)) / 100 : Number(slash[1])) : rgba ? Number(rgba[1]) : 1; if (alpha > 0) return { colour: c, alpha, from: n === input ? 'input' : String(n.className || n.tagName.toLowerCase()) }; } return { colour: null, alpha: 0, from: null }; })()`;
 const readToken = `(() => { const t = document.querySelector('[data-testid="slash-token"]'); const a = document.querySelector('[data-testid="slash-argument"]'); const input = document.querySelector('.composer__input'); if (!t || !input) return { state: null }; const g = ${GROUND}; const s = getComputedStyle(t); return { state: t.dataset.state, text: t.textContent, color: s.color, weight: s.fontWeight, argument: a ? getComputedStyle(a).color : null, argumentText: a ? a.textContent : null, surface: g.colour, surfaceFrom: g.from, surfaceAlpha: g.alpha, inputBackground: getComputedStyle(input).backgroundColor, inputColor: getComputedStyle(input).color, caret: getComputedStyle(input).caretColor, popup: document.querySelector('[data-testid="slash-popup"]') !== null }; })()`;
 const readPopup = `(() => { const p = document.querySelector('[data-testid="slash-popup"]'); if (!p) return { open: false }; const l = p.querySelector('[data-testid="slash-popup-list"]'); const rows = [...l.querySelectorAll('[role="option"]')]; const pr = p.getBoundingClientRect(); const ir = document.querySelector('.composer__input').getBoundingClientRect(); return { open: true, rows: rows.length, unavailable: rows.filter((r) => r.dataset.available === '0').length, first: rows[0]?.dataset.command, active: rows.findIndex((r) => r.getAttribute('aria-selected') === 'true'), rowHeight: rows[0]?.offsetHeight, listClient: l.clientHeight, listScroll: l.scrollHeight, popup: { left: pr.left, width: pr.width, bottom: pr.bottom }, input: { left: ir.left, width: ir.width, top: ir.top }, focusInPopup: p.contains(document.activeElement), focusInComposer: document.activeElement === document.querySelector('.composer__input'), kinds: [...new Set(rows.map((r) => r.dataset.kind))], names: rows.map((r) => r.dataset.command) }; })()`;
-// Part AO: the notice is the shell's ONE persistent slot now (`notice.report`, ADR-0049's fourth execution) — the composer draws none of its own.
-const readNotice = `(() => { const n = document.querySelector('[data-testid="notice"]'); if (!n) return null; return { title: n.querySelector('[data-testid="notice-title"]')?.textContent, message: n.querySelector('[data-testid="notice-message"]')?.textContent, dismiss: n.querySelector('.notice__dismiss') !== null, severity: n.dataset.severity }; })()`;
-// Part AO: the one slot keeps a notice until it is dismissed, replaced or cleared by a run start (REQ-NOTIFY-058; PD-NOTIFY-002); an executed
-// command raises none and clears none, so "no notice" reads as "not a NEW notice" — the slot still holds the last refusal.
-const sameNotice = (a, b) => (a === null && b === null) || (a !== null && b !== null && a.title === b.title && a.message === b.message);
+/** The newest refusal in the notification list; an executed command raises none, so "no new refusal" is the same entry, said as often. */
+const refusalAt = (r, at) => noticeTitled(evalAt(r, at, READ_NOTICES), 'Command not run');
+const sameNotice = (a, b) => a !== null && b !== null && a.id === b.id && a.count === b.count;
 const readActive = `(() => { const a = document.activeElement; return a ? { tag: a.tagName.toLowerCase(), testId: a.getAttribute('data-testid'), className: a.className } : null; })()`;
 /** The configured catalogue as the model chip offers it — the source REQ-CHAT-032's "Available:" clause must follow, in its order. Read from the opened searchable picker, whose listbox rows carry the bare ids. */
 const openChipModels = `(() => { const t = document.querySelector('[data-testid="chip-model"] [data-ui-component="SearchableSelect"]'); if (!t) return 'no chip'; t.click(); return 'opened'; })()`;
@@ -220,7 +219,7 @@ const DATASET_THEME = 'document.documentElement.dataset.theme';
 
 const T = {
   focus: 1600, slash: 1900, popup: 2400, mod: 2700, partial: 3100, el: 3300, resolved: 3700, tab: 3900, completed: 4200,
-  zzz: 4400, unknown: 4800, model: 5000, modelEnter: 5200, usage: 5800, usageNotice: 5850, modelsOpen: 5900, models: 5950, modelsClose: 5975, modelsClosed: 5980, modelNope: 6000, modelNopeEnter: 6200, unknownModel: 6800,
+  zzz: 4400, unknown: 4800, model: 5000, modelEnter: 5200, usage: 5800, usageNotice: 5550, modelsOpen: 5900, models: 5950, modelsClose: 5975, modelsClosed: 5980, modelNope: 6000, modelNopeEnter: 6200, unknownModel: 6800,
   stop: 7000, stopEnter: 7200, noRun: 7800, stash1: 8000, stash1Enter: 8200, count1: 8700, stash2: 8900, stash2Enter: 9100, count2: 9600,
   pop: 9800, popEnter: 10000, dialog: 10500, popClick: 10700, popped: 11300, toolbar: 11500, popClick2: 12000, appended: 12600,
   popEmpty: 12800, popEmptyEnter: 13000, stashEmpty: 13600, setModel: 13800, setModelEnter: 14000, modelSet: 14700,
@@ -246,25 +245,25 @@ const run = await launch('catalogue', workspace, local, preferences, {
   ROTARIS_CAPTURE_EVAL_AT: [
     `${readPopup}@${T.popup}`, `${readToken}@${T.partial}`, `${readPopup}@${T.partial + 100}`, `${readToken}@${T.resolved}`, `${readPopup}@${T.resolved + 100}`,
     `${readComposer}@${T.completed}`, `${readToken}@${T.completed + 100}`, `${setComposer('/zzz')}@${T.zzz}`, `${readToken}@${T.unknown}`,
-    `${setComposer('/model')}@${T.model}`, `${readComposer}@${T.usage}`, `${readNotice}@${T.usageNotice}`,
-    `${openChipModels}@${T.modelsOpen}`, `${readChipModels}@${T.models}`, `${readChipClosed}@${T.modelsClosed}`, `${setComposer('/model nope')}@${T.modelNope}`, `${readNotice}@${T.unknownModel}`, `${readComposer}@${T.unknownModel + 100}`,
-    `${setComposer('/stop')}@${T.stop}`, `${readNotice}@${T.noRun}`, `${readComposer}@${T.noRun + 100}`,
-    `${setComposer('/stash keep this')}@${T.stash1}`, `${readComposer}@${T.count1}`, `${readNotice}@${T.count1 + 100}`,
+    `${setComposer('/model')}@${T.model}`, `${readComposer}@${T.usage}`, `${READ_NOTICES}@${T.usageNotice}`,
+    `${openChipModels}@${T.modelsOpen}`, `${readChipModels}@${T.models}`, `${readChipClosed}@${T.modelsClosed}`, `${setComposer('/model nope')}@${T.modelNope}`, `${READ_NOTICES}@${T.unknownModel}`, `${readComposer}@${T.unknownModel + 100}`,
+    `${setComposer('/stop')}@${T.stop}`, `${READ_NOTICES}@${T.noRun}`, `${readComposer}@${T.noRun + 100}`,
+    `${setComposer('/stash keep this')}@${T.stash1}`, `${readComposer}@${T.count1}`, `${READ_NOTICES}@${T.count1 + 20}`,
     `${setComposer('/stash second one')}@${T.stash2}`,
     `${setComposer('/pop')}@${T.pop}`, `${readActive}@${T.dialog}`, `${readComposer}@${T.popped}`,
     `${readComposer}@${T.appended}`,
-    `${setComposer('/pop')}@${T.popEmpty}`, `${readNotice}@${T.stashEmpty}`,
-    `${setComposer('/model scripted-2')}@${T.setModel}`, `${readNotice}@${T.modelSet}`,
+    `${setComposer('/pop')}@${T.popEmpty}`, `${READ_NOTICES}@${T.stashEmpty}`,
+    `${setComposer('/model scripted-2')}@${T.setModel}`, `${READ_NOTICES}@${T.modelSet}`,
     `${setComposer('')}@${T.clear}`, `${readComposer}@${T.escaped}`, `${readPopup}@${T.escaped + 100}`,
-    `${setComposer('/theme NOCTURNE')}@${T.theme}`, `${DATASET_THEME}@${T.themeApplied}`, `${readNotice}@${T.themeApplied + 50}`,
+    `${setComposer('/theme NOCTURNE')}@${T.theme}`, `${DATASET_THEME}@${T.themeApplied}`, `${READ_NOTICES}@${T.themeApplied - 150}`,
     `${setComposer('/theme rotaris-dim')}@${T.themeBack}`, `${DATASET_THEME}@${T.themeRestored}`,
-    `${setComposer('/logout zzz')}@${T.logout}`, `${readNotice}@${T.logoutNotice}`,
+    `${setComposer('/logout zzz')}@${T.logout}`, `${READ_NOTICES}@${T.logoutNotice}`,
     `${setComposer('/sessions')}@${T.sessions}`, `${readActive}@${T.browser}`,
     `${setComposer('/new')}@${T.newSession}`, `${readComposer}@${T.launch}`,
     `${setComposer('/worktree')}@${T.worktree}`,
     `${setComposer('/ hello')}@${T.hello}`, `${readToken}@${T.hello + 100}`,
-    `${setComposer('/compress')}@${T.compress}`, `${readNotice}@${T.compressFailed}`,
-    `${setComposer('/stop')}@${T.stop2}`, `${readNotice}@${T.stopped}`,
+    `${setComposer('/compress')}@${T.compress}`, `${READ_NOTICES}@${T.compressFailed}`,
+    `${setComposer('/stop')}@${T.stop2}`, `${READ_NOTICES}@${T.stopped}`,
   ].join(';;'),
   ROTARIS_CAPTURE_INSPECT_AT: [
     `[data-testid="slash-popup"] [role="option"]@${T.popup + 100}`,
@@ -357,9 +356,9 @@ expect(completed?.popup === false && completed.argumentText === ' ', `after comp
 results.tab = afterTab;
 
 // ── Enter on exactly `/model` submits; the outcome is the usage failure, the text restored, the persistent notice raised (REQ-CHAT-019/020/021/032) ──
-const usageNotice = evalAt(run, T.usageNotice, readNotice);
+const usageNotice = refusalAt(run, T.usageNotice);
 const usageComposer = evalAt(run, T.usage, readComposer);
-expect(usageNotice?.title === 'Command not run' && usageNotice.message === 'Usage: /model <name>' && usageNotice.dismiss === true, `the usage notice: ${JSON.stringify(usageNotice)}`);
+expect(usageNotice?.title === 'Command not run' && usageNotice.message === 'Usage: /model <name>' && usageNotice.removable, `the usage notice: ${JSON.stringify(usageNotice)}`);
 expect(usageComposer?.value === '/model' && usageComposer.start === 6 && usageComposer.end === 6, `the exact text should be restored with the caret at its end: ${JSON.stringify(usageComposer)}`);
 results.usage = { notice: usageNotice, composer: usageComposer };
 
@@ -370,20 +369,20 @@ const configured = evalAt(run, T.models, readChipModels);
 expect(Array.isArray(configured) && configured.includes('scripted') && configured.includes('scripted-2') && configured.indexOf('scripted') < configured.indexOf('scripted-2'), `the configured catalogue should hold the two scripted models in file order: ${JSON.stringify(configured)}`);
 const chipClosed = evalAt(run, T.modelsClosed, readChipClosed);
 expect(chipClosed?.closed === true, `the model chip picker did not close on Escape: ${JSON.stringify(chipClosed)}`);
-const unknownModel = evalAt(run, T.unknownModel, readNotice);
+const unknownModel = refusalAt(run, T.unknownModel);
 expect(Array.isArray(configured) && configured.includes('scripted') && configured.includes('scripted-2') && configured.indexOf('scripted') < configured.indexOf('scripted-2'), `the configured catalogue should hold the two scripted models in file order: ${JSON.stringify(configured)}`);
 expect(unknownModel?.message === `Unknown model 'nope'. Available: ${configured.join(', ')}`, `the unknown-model message should name the configured catalogue in its order: ${JSON.stringify(unknownModel)} vs ${JSON.stringify(configured)}`);
 expect(evalAt(run, T.unknownModel + 100, readComposer)?.value === '/model nope', 'the unknown-model text should be restored');
 results.unknownModel = { message: unknownModel.message, configured, chipClosed };
 
 // ── `/stop` while idle ──
-const noRun = evalAt(run, T.noRun, readNotice);
+const noRun = refusalAt(run, T.noRun);
 expect(noRun?.message === 'No run is active.' && noRun.title === 'Command not run', `the idle /stop notice: ${JSON.stringify(noRun)}`);
 expect(evalAt(run, T.noRun + 100, readComposer)?.value === '/stop', 'the /stop text should be restored');
 results.stopIdle = noRun;
 
 // ── `/stash <prompt>` twice, `/pop` into the emptied composer, the toolbar's Pop into the non-empty one (REQ-LIBRARY-142, REQ-CHAT-042..044) ──
-expect(evalAt(run, T.count1, readComposer)?.value === '' && sameNotice(evalAt(run, T.count1 + 100, readNotice), noRun), `after /stash the composer is empty and no NEW notice is raised (Part AO: the last refusal stands in the one slot): ${JSON.stringify(evalAt(run, T.count1, readComposer))} ${JSON.stringify(evalAt(run, T.count1 + 100, readNotice))}`);
+expect(evalAt(run, T.count1, readComposer)?.value === '' && sameNotice(refusalAt(run, T.count1 + 20), noRun), `after /stash the composer is empty and no NEW notice is raised: ${JSON.stringify(evalAt(run, T.count1, readComposer))} ${JSON.stringify(refusalAt(run, T.count1 + 20))}`);
 expect(match(run, '[data-testid="transcript-stash"]', T.count1)?.attrs['data-count'] === '1', 'the stash count should be 1 after the first /stash');
 expect(match(run, '[data-testid="transcript-stash"]', T.count2)?.attrs['data-count'] === '2', 'the stash count should be 2 after the second /stash');
 expect(match(run, '[data-testid="stash-dialog"]', T.dialog) !== null, '/pop should open the stash dialog');
@@ -395,13 +394,13 @@ expect(match(run, '[data-testid="transcript-stash"]', T.popped)?.attrs['data-cou
 const appended = evalAt(run, T.appended, readComposer);
 expect(appended?.value === 'second one\n\nkeep this', `popping into a non-empty composer should append after one blank line: ${JSON.stringify(appended?.value)}`);
 expect(match(run, '[data-testid="transcript-stash"]', T.appended)?.attrs['data-count'] === '0', 'the second Pop should empty the stash');
-const stashEmpty = evalAt(run, T.stashEmpty, readNotice);
+const stashEmpty = refusalAt(run, T.stashEmpty);
 expect(stashEmpty?.message === 'No stashed prompts. Use Stash beside the composer first.', `/pop against an empty stash is unavailable with the dialog's own sentence: ${JSON.stringify(stashEmpty)}`);
 results.stash = { popped: popped.value, appended: appended.value, emptyReason: stashEmpty.message };
 
 // ── `/model scripted-2` succeeds: the chip shows the new name and the notice is shown ──
 const chip = match(run, '[data-testid="chip-model"] [data-ui-component="SearchableSelect"]', T.modelSet);
-expect(chip?.text?.includes('scripted-2') && sameNotice(evalAt(run, T.modelSet, readNotice), stashEmpty), `the model chip should offer scripted-2 and no NEW failure notice be raised (Part AO): ${JSON.stringify(chip?.text)} ${JSON.stringify(evalAt(run, T.modelSet, readNotice))}`);
+expect(chip?.text?.includes('scripted-2') && sameNotice(refusalAt(run, T.modelSet), stashEmpty), `the model chip should offer scripted-2 and no NEW failure notice be raised (Part AO): ${JSON.stringify(chip?.text)} ${JSON.stringify(refusalAt(run, T.modelSet))}`);
 expect(run.texts[`Model set to scripted-2.@${T.modelSet}`] === true, '"Model set to scripted-2." was not shown');
 results.modelSet = true;
 
@@ -412,10 +411,10 @@ expect(evalAt(run, T.escaped + 100, readPopup)?.open === false, 'Escape should d
 results.escape = escaped.value;
 
 // ── The renderer-wired commands: `/theme` (case-insensitive, applied), `/logout` (the provider domain's vocabulary), `/sessions`, `/new`, `/worktree` (REQ-CHAT-031, REQ-CHAT-159) ──
-expect(evalAt(run, T.themeApplied, DATASET_THEME) === 'nocturne' && sameNotice(evalAt(run, T.themeApplied + 50, readNotice), stashEmpty), `"/theme NOCTURNE" should apply nocturne with no NEW failure notice (Part AO): ${JSON.stringify(evalAt(run, T.themeApplied, DATASET_THEME))} ${JSON.stringify(evalAt(run, T.themeApplied + 50, readNotice))}`);
+expect(evalAt(run, T.themeApplied, DATASET_THEME) === 'nocturne' && sameNotice(refusalAt(run, T.themeApplied - 150), stashEmpty), `"/theme NOCTURNE" should apply nocturne with no NEW failure notice (Part AO): ${JSON.stringify(evalAt(run, T.themeApplied, DATASET_THEME))} ${JSON.stringify(refusalAt(run, T.themeApplied - 150))}`);
 expect(run.texts[`Theme set to nocturne.@${T.themeApplied}`] === true, '"Theme set to nocturne." was not shown');
 expect(evalAt(run, T.themeRestored, DATASET_THEME) === 'rotaris-dim', `"/theme rotaris-dim" should restore the default theme: ${JSON.stringify(evalAt(run, T.themeRestored, DATASET_THEME))}`);
-const logoutNotice = evalAt(run, T.logoutNotice, readNotice);
+const logoutNotice = refusalAt(run, T.logoutNotice);
 expect(logoutNotice?.title === 'Command not run' && (logoutNotice.message.startsWith("Unknown provider 'zzz'. Available: ") || logoutNotice.message === 'No providers are configured. Choose one in Settings.'), `"/logout zzz" should name the rejected value and list the providers, or state that none are configured: ${JSON.stringify(logoutNotice)}`);
 expect(match(run, '.session-browser', T.browser) !== null, '/sessions should open the session browser');
 expect(match(run, '.session-browser', T.newSession) === null, 'Escape should have closed the session browser');
@@ -435,7 +434,7 @@ expect(run.texts[`/ hello@${T.running}`] === true, 'the prompt "/ hello" should 
 results.escapePrompt = { runState };
 
 // ── `/compress` during the run: Part AO armed it — the pass runs and raises no refusal (the count is a toast, measured in `chat-controls-proof`); `/stop` during the run: accepted, the run cancels, no notice ──
-const compress = evalAt(run, T.compressFailed, readNotice);
+const compress = refusalAt(run, T.compressFailed);
 // This asked for two things at once and only one of them is the scenario's to decide. Whether an agent context has
 // registered by the moment `/compress` is typed is a race the harness cannot win: with two seconds more slack than it
 // first had, this passed once and failed once, and the failure carried the engine's own `No active agent contexts are
@@ -449,14 +448,10 @@ expect(dispatched && !unsupported, `/compress during the run must reach the arme
 results.compress = { dispatched, notice: compress };
 const stopped = match(run, '[data-testid="run-state"]', T.stopped)?.text;
 expect(typeof stopped === 'string' && stopped !== 'Run active' && /control cancel on \S+ → ok/.test(run.log), `/stop during the run should be accepted and stop it: run state ${JSON.stringify(stopped)}`);
-// Part AO: the run start cleared the unscoped "Command not run" (REQ-NOTIFY-058) — measured above at `T.compressFailed` — and the
-// executed /stop raises no refusal of its own. What the ONE slot holds once the run rests is the RUN's own notice, "The run came to
-// rest at the user's request." (REQ-ORCH-082 rule 1's words since 2026-09-29, OQ-118; "The run came to rest because a person
-// stopped it." before), raised by the run host through main's notice store. A first reading had this read `=== null`,
-// which is the composer banner's rule and never the slot's; the falsified reading is kept in ADR-0049's fourth-execution note.
-const atRest = evalAt(run, T.stopped, readNotice);
-expect((atRest === null || atRest.title !== 'Command not run') && match(run, '[data-testid="composer-notice"]', T.stopped) === null,
-  `an executed /stop raises no refusal and the composer draws no banner of its own; the slot may hold the run's own rest notice: ${JSON.stringify(atRest)}`);
+// The run start takes the toasts down and keeps the entries (PD-NOTIFY-002), and the executed /stop raises no refusal of its own.
+const atRest = refusalAt(run, T.stopped);
+expect((compress === null ? atRest === null : sameNotice(atRest, compress)) && match(run, '[data-testid="composer-notice"]', T.stopped) === null,
+  `an executed /stop raises no refusal and the composer draws no banner of its own: ${JSON.stringify(atRest)}`);
 results.run = { compress: compress === null ? null : compress.message, afterStop: stopped, atRest: atRest === null ? null : atRest.title };
 
 /* ═══ Part C2 (wave 3) ═══════════════════════════════════════════════════════════════════════════════════════════
@@ -624,9 +619,9 @@ const wired = await launch('wired', wiredProfile.workspace, wiredProfile.local, 
   ROTARIS_CAPTURE_EVAL_AT: [
     `${setComposer('/')}@${W.firstPopup}`, `${slashRow('pop')}@${W.popRow}`, `${setComposer('')}@${W.clearA}`,
     `${providersList}@${W.listBefore}`, `${saveProviderKeyAndList}@${W.saveAndList}`,
-    `${setComposer('/logout deepseek')}@${W.logout}`, `${readNotice}@${W.notice}`, `${listUntilSignedOut}@${W.listAfterOut}`,
+    `${setComposer('/logout deepseek')}@${W.logout}`, `${READ_NOTICES}@${W.notice}`, `${listUntilSignedOut}@${W.listAfterOut}`,
     `${setComposer('/')}@${W.secondPopup}`, `${slashRow('pop')}@${W.popRow2}`, `${setComposer('')}@${W.clearB}`,
-    `${setComposer('/logout zzz')}@${W.unknown}`, `${readNotice}@${W.unknownNotice}`,
+    `${setComposer('/logout zzz')}@${W.unknown}`, `${READ_NOTICES}@${W.unknownNotice}`,
     `${promptSignal}@${W.signalBefore}`, `${writeSetting}@${W.setField}`, `${promptSignalWhen(2)}@${W.signalAfter}`,
     `${setComposer('/')}@${W.thirdPopup}`, `${slashRow('late-arrival')}@${W.promptRow}`,
   ].join(';;'),
@@ -642,8 +637,8 @@ expect(saveAndList?.saved?.ok === true, `the credential store should have taken 
 const providersAuthenticated = saveAndList.rows ?? [];
 expect(providersAuthenticated.find((p) => p.id === 'deepseek')?.authenticated === true, `deepseek should be authenticated once the key is stored: ${JSON.stringify(providersAuthenticated)}`);
 expect(wired.texts[`Signed out of deepseek.@${W.logoutToast}`] === true, 'REQ-CHAT-159: "/logout deepseek" must report what it signed out of');
-const logoutNoticeWired = evalAt(wired, W.notice, readNotice);
-expect(logoutNoticeWired === null || logoutNoticeWired.title !== 'Command not run', `a successful /logout raises no refusal: ${JSON.stringify(logoutNoticeWired)}`);
+const logoutNoticeWired = refusalAt(wired, W.notice);
+expect(Array.isArray(evalAt(wired, W.notice, READ_NOTICES)) && logoutNoticeWired === null, `a successful /logout raises no refusal: ${JSON.stringify(logoutNoticeWired)}`);
 const signedOutRead = evalAt(wired, W.listAfterOut, listUntilSignedOut);
 const providersSignedOut = signedOutRead?.rows ?? [];
 expect(providersSignedOut.find((p) => p.id === 'deepseek')?.authenticated === false, `the command should have signed deepseek out (read back over ${signedOutRead?.waitedMs} ms): ${JSON.stringify(signedOutRead)}`);
@@ -658,7 +653,7 @@ const credentialFiles = [];
 })(wiredProfile.local);
 expect(credentialFiles.length === 0, `the credential file must be gone after /logout: ${credentialFiles.join(', ')}`);
 // REQ-CHAT-159's "available" clause names the provider registry's own rows, in its own order.
-const unknownProvider = evalAt(wired, W.unknownNotice, readNotice);
+const unknownProvider = refusalAt(wired, W.unknownNotice);
 const providerIds = providersSignedOut.map((p) => p.id);
 expect(unknownProvider?.message === `Unknown provider 'zzz'. Available: ${providerIds.join(', ')}`,
   `the rejected value and the real providers in their source's order: ${JSON.stringify(unknownProvider)} vs ${JSON.stringify(providerIds)}`);

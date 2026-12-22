@@ -8,7 +8,7 @@ import { redact } from '@rotaris/kernel';
 import { parseEvals, readEval } from './capture-evals.mjs';
 import { cellPaintProbe } from './cell-paint.mjs';
 
-const readNotice = `(() => { const n = document.querySelector('[data-testid="notice"]'); return n ? { title: n.textContent } : null; })()`;
+const readNotice = `(() => { const n = document.querySelector('[data-testid="acknowledgement"]'); return n ? { title: n.textContent } : null; })()`;
 const openChip = `(() => { const t = document.querySelector('[data-testid="chip-model"]'); if (!t) return 'no chip'; t.click(); return 'opened'; })()`;
 const line = (at: number, expression: string, value: unknown) => `[main] capture: eval-at ${at} ${expression} → ${JSON.stringify(value)}`;
 

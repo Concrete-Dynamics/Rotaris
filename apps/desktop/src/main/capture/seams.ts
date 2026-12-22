@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { type BrowserWindow, screen } from 'electron';
 import { millis, textOf } from '@rotaris/kernel';
 import { CHANNEL, CONTRACT_SCHEMA_VERSION, viewPosition, type NoticeAction, type NoticeSeverity } from '@rotaris/contracts';
+import { bellReading } from '../bell-reading.js';
 import { inputEvent, submitEvents, textEvents } from './probe.js';
 import { type CaptureHost, type CaptureStep, type CaptureTarget, captureViewPosition, centre, centreWhen, chordEvent, clickAt, doubleClickAt, gripOffset, onStep, parseSelectors, parseSteps, pause, pressCategory, releaseProbe, selectWait, settleAt, settled, stepFailed, targetProbe } from './host.js';
 
@@ -371,7 +372,7 @@ export function installSeams(host: CaptureHost, options: SeamOptions): void {
   // can read a state that is gone by the capture — the wait header's countdown (Part Q's proof).
   for (const step of steps(process.env['ROTARIS_CAPTURE_PROBE_AT'])) {
     onStep(host, step, async () => {
-      const found = await win.webContents.executeJavaScript(`(() => [...document.querySelectorAll(${JSON.stringify(step.selector)})].map((el) => ({ text: (el.textContent || '').trim().slice(0, 400), data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-') || a.name.startsWith('aria-value')).map((a) => [a.name, a.value])) })))()`) as unknown;
+      const found = await win.webContents.executeJavaScript(bellReading(step.selector, `(() => [...document.querySelectorAll(${JSON.stringify(step.selector)})].map((el) => ({ text: (el.textContent || '').trim().slice(0, 400), data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-') || a.name.startsWith('aria-value')).map((a) => [a.name, a.value])) })))()`)) as unknown;
       // The label keeps the REQUESTED form, `~` included, so a reader of the log can tell a sampled instant
       // from a waited-for one, and `probes(log, 'probe-at <n>')` in a proof still matches what it asked for.
       log(`capture: probe-at ${step.until ? '~' : ''}${step.at} ${step.selector} → ${JSON.stringify(found)}`);
@@ -445,7 +446,7 @@ export function installSeams(host: CaptureHost, options: SeamOptions): void {
       try {
         // The same probes as the final capture, logged under a `shot-probe` prefix, so what the dialog showed is asserted, not eyeballed.
         for (const selector of parseSelectors(process.env['ROTARIS_CAPTURE_PROBE'])) {
-          const found = await win.webContents.executeJavaScript(`(() => [...document.querySelectorAll(${JSON.stringify(selector)})].map((el) => ({ text: (el.tagName === 'TEXTAREA' ? el.value : (el.textContent || '')).trim().slice(0, 600), data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-') || a.name.startsWith('aria-') || a.name === 'disabled' || a.name === 'title').map((a) => [a.name, a.value])) })))()`) as unknown;
+          const found = await win.webContents.executeJavaScript(bellReading(selector, `(() => [...document.querySelectorAll(${JSON.stringify(selector)})].map((el) => ({ text: (el.tagName === 'TEXTAREA' ? el.value : (el.textContent || '')).trim().slice(0, 600), data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-') || a.name.startsWith('aria-') || a.name === 'disabled' || a.name === 'title').map((a) => [a.name, a.value])) })))()`, true)) as unknown;
           log(`capture: shot-probe ${selector} → ${JSON.stringify(found)}`);
         }
         writeFileSync(step.selector, (await win.webContents.capturePage()).toPNG());

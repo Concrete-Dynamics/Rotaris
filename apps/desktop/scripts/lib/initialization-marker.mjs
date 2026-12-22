@@ -6,8 +6,7 @@
  * `code_intelligence` entry is configured, whatever its `enabled` says (REQ-WORKSPACE-090, REQ-MCP-037) — starts by
  * itself in the background (REQ-WORKSPACE-083). In a checkout without the bundled code-intelligence runtime
  * (`pnpm code-intel:bundle`, git-ignored) its `create` exits 127 and the product publishes "Project setup did not finish"
- * (REQ-WORKSPACE-103). Exactly one notice is current (REQ-NOTIFY-024, superseded by PD-NOTIFY-002), so that notice then stands in the slot a proof
- * reads, and the proof reports it as a failure of its own subject
+ * (REQ-WORKSPACE-103), which a proof about something else has met as a failure of its own subject
  * (`docs/archive/defects/chat-controls-proof-reads-a-failed-project-setup-as-the-compress-passs-notice.md`).
  *
  * `skipped` rather than `completed`: nothing was set up, and a skipped task is not pending, so reopening never starts it

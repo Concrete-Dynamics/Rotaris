@@ -32,6 +32,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cleanEnvironment, hostSwitches, oneDatabase, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { ENTRIES, ENTRY_TITLES } from './lib/notice-list.mjs';
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3');
@@ -69,7 +70,7 @@ const PROBES = [
   '.app-shell', '[data-testid="library"]', '.library__title', '[data-testid="library-search"]', '[data-testid="library-tab"]',
   '[data-testid="library-stash-row"]', '[data-testid="library-history-row"]', '[data-testid="library-stash-empty"]', '[data-testid="library-history-empty"]',
   '[data-testid="library-artifacts"]', '[data-testid="library-proposals-placeholder"]', '[data-testid="library-divider"]',
-  '[data-testid="composer-stash"]', '[data-testid="transcript-stash"]', '.composer__input', '[data-testid="notice"]', '[data-testid="notice-title"]',
+  '[data-testid="composer-stash"]', '[data-testid="transcript-stash"]', '.composer__input', ENTRY_TITLES,
 ];
 
 async function launch(name, workspace, local, preferences, extra, timeoutMs = 180_000) {
@@ -337,9 +338,9 @@ if (capStored.history.at(-1) !== 'entry 2') throw new Error(`the oldest survivin
 if (capStored.history.includes('entry 1')) throw new Error('the oldest entry was not discarded');
 if (capStored.stash.length !== 0) throw new Error(`201 history writes touched the stash (${capStored.stash.length} rows); REQ-LIBRARY-138 keeps the two lists independent`);
 // "Silent truncation" (REQ-LIBRARY-139): the trim said nothing — no notice about the prompts, and no line in the
-// log about a discard. (A scratch profile has no provider credentials, so the startup notice about that is on
-// screen; it is not this launch's subject and is named here rather than asserted away.)
-const capNotices = texts(capped.probes, '[data-testid="notice-title"]');
+// log about a discard. (A scratch profile has no provider credentials, so the startup notice about that is
+// listed; it is not this launch's subject and is named here rather than asserted away.)
+const capNotices = texts(capped.probes, ENTRY_TITLES);
 const promptNotice = capNotices.find((t) => /prompt|history|discard|truncat|cap/i.test(t));
 if (promptNotice !== undefined) throw new Error(`the cap raised a notice: ${JSON.stringify(promptNotice)}`);
 if (/discard|truncat/i.test(capped.log.replace(/^.*capture: prompts.*$/gm, ''))) throw new Error('the trim wrote a line of its own; REQ-LIBRARY-139 makes it silent');
@@ -350,14 +351,13 @@ results.cap = { pushed: 201, stored: capStored.history.length, newest: capStored
 // ── 6. A notice action opens the named tab (REQ-SHELL-115, REQ-LIBRARY-102/103) ────────────────────
 const noticeProfile = profile('notice');
 const notice = await launch('notice', noticeProfile.workspace, noticeProfile.local, noticeProfile.preferences, {
-  // Reported late enough that the scratch profile's own start-up notice (no provider authenticated) has already
-  // been raised and replaced, so the slot holds this one when the action is activated.
+  // Pressed on its entry in the notification list (PD-NOTIFY-002), among the scratch profile's own start-up notice.
   ROTARIS_CAPTURE_NOTICES: `${JSON.stringify({ op: 'report', severity: 'info', title: 'Artifacts were published', persistent: true, action: { label: 'Open Library', action: { kind: 'open-library', tab: 'artifacts' } } })}@3000`,
-  ROTARIS_CAPTURE_PROBE_AT: '[data-testid="notice-title"]@3400;;.app-shell@3400',
-  ROTARIS_CAPTURE_CLICKS: '.notice__action@3800',
+  ROTARIS_CAPTURE_PROBE_AT: `${ENTRY_TITLES}@3400;;.app-shell@3400`,
+  ROTARIS_CAPTURE_CLICKS: `[data-testid="notification-bell"]@3800;;${ENTRIES}[aria-label="Notice: Artifacts were published"] [data-testid="notice-action"]@4300`,
   ROTARIS_CAPTURE_AFTER_MS: '5400',
 });
-if (notice.at['[data-testid="notice-title"]@3400']?.[0]?.text !== 'Artifacts were published') throw new Error(`the notice on screen before the click was ${JSON.stringify(notice.at['[data-testid="notice-title"]@3400'])}`);
+if (!(notice.at[`${ENTRY_TITLES}@3400`] ?? []).some((title) => title.text === 'Artifacts were published')) throw new Error(`the notices listed before the click were ${JSON.stringify(notice.at[`${ENTRY_TITLES}@3400`])}`);
 if (notice.at['.app-shell@3400']?.[0]?.data?.['data-view'] === 'library') throw new Error('the Library was already showing before the action was activated');
 const opened = first(notice.probes, '[data-testid="library"]');
 if (opened === null) throw new Error('the notice action did not open the Library');

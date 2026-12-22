@@ -20,7 +20,8 @@ export interface ImprovementCoordinatorDeps {
     bound: Millis,
   ) => Promise<ProcessReply> | undefined;
   readonly activity: (activity: ImprovementActivity) => void;
-  readonly stored: (record: ImprovementArtifactRecord) => void;
+  /** The job names the workspace the pass looked at; the artifact does not. */
+  readonly stored: (record: ImprovementArtifactRecord, job: ImprovementAnalysisJob) => void;
   /**
    * REQ-LIBRARY-124: a job that ended without an artifact for any reason other than cancellation. The
    * reason is the user's, not the log's — what the run host or the workspace service said, in its words.
@@ -196,7 +197,7 @@ export function createImprovementCoordinator(
           );
         return;
       }
-      deps.stored(reread.value as ImprovementArtifactRecord);
+      deps.stored(reread.value as ImprovementArtifactRecord, job);
     } catch (cause) {
       if (!running.cancelled && !closing)
         failed(

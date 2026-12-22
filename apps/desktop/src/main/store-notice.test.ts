@@ -160,6 +160,16 @@ describe('an identifier the open could not read, and a path that is not a folder
     expect(dismissed).toEqual([1]);
   });
 
+  it('withdraws nothing where the notice store counted the new one onto the notice held (PD-NOTIFY-002 clause 10)', async () => {
+    const held = new Map<string, HeldOpenRefusal>();
+    const { dismissed, dismiss } = ports();
+    const sameEntry = async (): Promise<number> => 7;
+    holdOpenRefusal('/s', missing, held, sameEntry, dismiss);
+    holdOpenRefusal('/s', missing, held, sameEntry, dismiss);
+    await settled();
+    expect(dismissed).toEqual([]);
+  });
+
   it('raises again once a successful open has cleared the hold, and withdraws nothing for it — that open already did', async () => {
     const held = new Map<string, HeldOpenRefusal>();
     const { reported, dismissed, report, dismiss } = ports();

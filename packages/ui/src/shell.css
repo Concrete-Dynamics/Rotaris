@@ -1572,8 +1572,8 @@
 /*
  * REQ-WORKSPACE-106 / ADR-0048 — the project setup dialog: non-modal and window-level, placed against the rail-and-view
  * region (`.body`, AppShell's `windowDialog` slot) at its top corner with the language's `--rt-space-4` inset, so it
- * begins below the title bar and the notice slot at any notice height. Until 2026-10-02 it was `position: fixed` at the
- * WINDOW's corner and lay over the title bar's Sessions, Minimize, Maximize and Close window and the notice's Dismiss
+ * begins below the title bar. Until 2026-10-02 it was `position: fixed` at the
+ * WINDOW's corner and lay over the title bar's Sessions, Minimize, Maximize and Close window and the notice banner's Dismiss
  * (measured in the built app; the-project-setup-dialog-is-drawn-over-the-title-bar-window-controls.md). It still lies
  * over the view's top corner, as any overlay that stays open until answered lies over something (OQ-187).
  * Bounded by the region, it scrolls when shorter than it needs and keeps its answers at its floor.

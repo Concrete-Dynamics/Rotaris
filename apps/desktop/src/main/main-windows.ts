@@ -759,8 +759,8 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
 
   /**
    * ESC-34 / REQ-NOTIFY-044: a notice action naming a workspace reaches THAT workspace "without asking the user anything
-   * further". Notices are application-wide (every main window shows the one slot), so the action may be activated in a
-   * window holding another workspace, or after the window that raised it switched away. The window holding the workspace
+   * further". The action may be activated in a
+   * window holding another workspace (a notice of no project, a desktop notification), or after the window that raised it switched away. The window holding the workspace
    * is surfaced (REQ-STARTUP-163's rule, as the chooser and the hand-over take it); where none holds it, a window is added
    * for it on PD-SHELL-001's add route — no gate evaluated and no window closed, so nothing is asked and nothing the user
    * has open is lost. Replacing the activating window instead would run REQ-SHELL-021's gates, whose unsaved-settings

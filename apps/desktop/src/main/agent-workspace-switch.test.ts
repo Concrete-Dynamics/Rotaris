@@ -11,7 +11,7 @@ function harness(options: { readonly directories?: readonly string[]; readonly s
     isDirectory: (path) => directories.has(path),
     switchFrom: async (from, target) => { calls.push(`switch:${from}>${target}`); return options.switched ?? { ok: true, value: { workspace: target, wcId: 7 } }; },
     start: async (wcId, prompt) => { calls.push(`start:${wcId}:${prompt}`); return options.started ?? { ok: true, value: { sessionId: 's2' } }; },
-    raiseNotice: (severity, headline) => { notices.push(`${severity}:${headline}`); },
+    raiseNotice: (severity, headline, _detail, project) => { notices.push(`${severity}:${headline} (${project})`); },
     log: () => undefined,
   });
   return { coordinator, calls, notices };
@@ -63,7 +63,7 @@ describe('an agent\'s workspace change is held for its run\'s end and carried ou
       h.coordinator.held(ask());
       await h.coordinator.runEnded('s1', status);
       expect(h.calls).toEqual([]);
-      expect(h.notices).toEqual(['info:The workspace was not changed']);
+      expect(h.notices).toEqual(['info:The workspace was not changed (/a)']);
       expect(h.coordinator.pending()).toEqual([]);
     }
   });
@@ -88,6 +88,6 @@ describe('an agent\'s workspace change is held for its run\'s end and carried ou
     const h = harness({ started: { ok: false, code: 'x', headline: 'refused' } });
     h.coordinator.held(ask());
     await h.coordinator.runEnded('s1', 'completed');
-    expect(h.notices).toEqual(['warning:The session for the new project was not started']);
+    expect(h.notices).toEqual(['warning:The session for the new project was not started (/b)']);
   });
 });

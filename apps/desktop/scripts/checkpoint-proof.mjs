@@ -41,6 +41,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cleanEnvironment, configDirFor, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { ENTRY_DETAILS, ENTRY_TITLES } from './lib/notice-list.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 import { describeLingeringHolder, lockHolderAfterExit } from './lib/lock-holder.mjs';
 
@@ -68,7 +69,7 @@ if (!existsSync(electron)) throw new Error(`Electron executable is absent: ${ele
 const PROBES = [
   '[data-testid="git-checkpoint-row"]', '[data-testid="git-checkpoints-empty"]', '[data-testid="git-restore"]', '[data-testid="git-checkpoint-session"]', '[data-testid="git-checkpoint-table"]',
   '[data-testid="checkpoint-confirm"]', '[data-testid="checkpoint-summary"]', '[data-testid="checkpoint-preview-text"]', '[data-testid="checkpoint-warning"]', '[data-testid="checkpoint-overwrite"]', '[data-testid="checkpoint-restore-confirm"]', '[data-testid="checkpoint-consent-reason"]',
-  '[data-testid="checkpoint-progress-text"]', '[data-testid="checkpoint-message"]', '[data-testid="acknowledgement-title"]', '.notice__headline', '.notice__detail', '.notice__body', '.composer__error', '.app-shell', '[data-testid="git-branch"]',
+  '[data-testid="checkpoint-progress-text"]', '[data-testid="checkpoint-message"]', '[data-testid="acknowledgement-title"]', '[data-testid="acknowledgement"]', ENTRY_TITLES, ENTRY_DETAILS, '.composer__error', '.app-shell', '[data-testid="git-branch"]',
 ];
 
 async function launch(name, workspace, local, preferences, extra, timeoutMs = 150_000) {
@@ -282,10 +283,10 @@ const restored = await launch('restore', workspace, local, preferences, {
   if (ev.length !== 1 || ev[0].restored !== true || ev[0].safety_sequence !== 3 || ev[0].changed_paths !== 1 || ev[0].blocked_reason !== '') throw new Error(`event: ${JSON.stringify(ev)}`);
   const after4 = fingerprintAfter(workspace);
   if (differing(before4, after4).length > 0) throw new Error(`REQ-GIT-061: the restore moved the user's Git state in ${differing(before4, after4).join(', ')}`);
-  const headlines = text(restored.probes, '.notice__headline');
+  const headlines = text(restored.probes, ENTRY_TITLES);
   if (!headlines.some((h) => h === 'Restored checkpoint 1')) throw new Error(`the notice headlines are ${JSON.stringify(headlines)}`);
-  const body = [...text(restored.probes, '.notice__detail'), ...text(restored.probes, '.notice__body')].join(' ');
-  if (!body.includes('1 file changed. Safety checkpoint 3 holds the pre-restore state.')) throw new Error(`the notice body reads "${body}"`);
+  const body = text(restored.probes, ENTRY_DETAILS).join(' ');
+  if (!body.includes('1 file changed. Safety checkpoint 3 holds the pre-restore state.')) throw new Error(`the notice details read "${body}"`);
   const painted = ckptRows(restored.probes);
   if (painted.length !== 3 || painted[2].data['data-kind'] !== 'pre_restore') throw new Error(`the card after the restore: ${JSON.stringify(painted.map((p) => p.text))}`);
   results.restore = { preview: previewLine(restored.log), restore: restoreLine(restored.log), safetyCommit: rows[2].commit_id, lastRestored: 1, notice: 'Restored checkpoint 1', previewFace: face, dialogPng, png: restored.png };
@@ -389,7 +390,7 @@ const repaired = await launch('repaired', workspace, local, preferences, {
   db.close();
   if (lock) throw new Error('the orphaned lock was not released');
   if (timelineOf(sid, 'session.interrupted_recovered').length !== 1) throw new Error('no session.interrupted_recovered timeline entry');
-  const headlines = text(repaired.probes, '.notice__headline');
+  const headlines = text(repaired.probes, ENTRY_TITLES);
   if (!/marked interrupted \(REQ-GIT-094\)/.test(repaired.log) || !/notice: Session marked interrupted/.test(repaired.log)) throw new Error('the repair and its notice were not logged');
   results.repaired = { status: 'interrupted', lockReleased: true, noticeRaised: true, noticeOnScreenAtCapture: headlines.some((h) => h === 'Session marked interrupted'), png: repaired.png };
 }
@@ -413,7 +414,7 @@ const iso = latestSession();
   // the sentence, so the next silence names its refusal instead.
   if (iso.worktree === null) {
     const composerError = text(isolated.probes, '.composer__error')[0] ?? '';
-    const noticeHeadlines = text(isolated.probes, '.notice__headline').join(' | ');
+    const noticeHeadlines = text(isolated.probes, ENTRY_TITLES).join(' | ');
     throw new Error(`the isolated session carries no binding${composerError !== '' ? `; the composer reads "${composerError}"` : ''}${noticeHeadlines !== '' ? `; notices read "${noticeHeadlines}"` : ''}`);
   }
   const binding = JSON.parse(iso.worktree);

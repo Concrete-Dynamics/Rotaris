@@ -1,5 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { millis } from '@rotaris/kernel';
+import { bellReading } from '../bell-reading.js';
 import { type CaptureHost, captureViewPosition, parseSelectors, parseSteps, pause, settleAt, settled, stepFailed } from './host.js';
 
 /**
@@ -190,7 +191,7 @@ export function installFinish(host: CaptureHost, capture: string, prompt: string
     for (const selector of probes) {
       // `value` rides along for a control (a select, an input), since its text is every option it offers (Part R's proof reads the strategy selector).
       // `fontSize` is the computed one, so a proof can hold two texts to one type token (the About caption, 2026-09-28) without a second seam.
-      const found = await host.win.webContents.executeJavaScript(`(() => [...document.querySelectorAll(${JSON.stringify(selector)})].map((el) => ({ text: (${PROBE_TEXT})((el.textContent || '').trim()), fontSize: getComputedStyle(el).fontSize, ...('value' in el && (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ? { value: String(el.value) } : {}), data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-') || a.name.startsWith('aria-value')).map((a) => [a.name, a.value])) })))()`) as unknown;
+      const found = await host.win.webContents.executeJavaScript(bellReading(selector, `(() => [...document.querySelectorAll(${JSON.stringify(selector)})].map((el) => ({ text: (${PROBE_TEXT})((el.textContent || '').trim()), fontSize: getComputedStyle(el).fontSize, ...('value' in el && (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ? { value: String(el.value) } : {}), data: Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-') || a.name.startsWith('aria-value')).map((a) => [a.name, a.value])) })))()`, true)) as unknown;
       host.log(`capture: probe ${selector} → ${JSON.stringify(found)}`);
     }
     const img = await host.win.webContents.capturePage();

@@ -168,11 +168,12 @@ export function expired(entries: readonly NoticeEntry[], now: string): readonly 
 }
 
 /**
- * PD-NOTIFY-003 clause 3: this start says again what an earlier one said, so the earlier entry gives way to it. A session's own
- * notices are events, each of which happened; the rest are findings, made anew at every launch.
+ * PD-NOTIFY-003 clause 3: this start says again what an earlier one said, so the earlier entry gives way to it: a condition
+ * found again, or the same words the user has not read yet. Anything else happened then and stays listed.
  */
 const saidAgain = (earlier: NoticeEntry, now: NoticeEntry): boolean =>
-  earlier.earlier && now.sessionId === '' && earlier.sessionId === '' && earlier.severity === now.severity && earlier.title === now.title && earlier.project === now.project;
+  earlier.earlier && now.sessionId === '' && earlier.sessionId === '' && earlier.severity === now.severity && earlier.title === now.title && earlier.project === now.project
+  && ((earlier.condition && now.condition) || (!earlier.read && earlier.message === now.message && earlier.detail === now.detail));
 
 export function createNoticeStore(deps: NoticeStoreDeps): NoticeStore {
   let seq = 0;

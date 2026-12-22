@@ -61,6 +61,16 @@ describe('verification planner — complete suites', () => {
     }
   });
 
+  it('routes the notification bell to the Notices suite, and the proofs\' reading of it to the suites that import it (PD-NOTIFY-002)', () => {
+    for (const file of ['packages/ui/src/NotificationBell.tsx', 'packages/ui/src/notification-bell.test.ts']) {
+      expect(classifyPath(file).areas).toEqual(['notice']);
+      expect(reviewOf([file])).toEqual([]);
+    }
+    const importers = proofsOf(['apps/desktop/scripts/lib/notice-list.mjs']);
+    expect(importers).toEqual(expect.arrayContaining(['notice-proof', 'slash-proof', 'retrospective-proof']));
+    expect(reviewOf(['apps/desktop/scripts/lib/notice-list.mjs'])).toEqual([]);
+  });
+
   it('a run-loop file takes the whole The run suite, not only part-h-proof', () => {
     const proofs = proofsOf(['packages/engine/src/run/run.ts']);
     expect(proofs).toEqual([...AREAS.run!.proofs].sort());

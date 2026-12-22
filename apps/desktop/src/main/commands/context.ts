@@ -139,7 +139,7 @@ export interface CommandContext {
   readonly notices: NoticeStore;
   /** PD-NOTIFY-002: which main window's bell lists an entry, and where one was announced. */
   readonly noticeWindows: NoticeWindows;
-  readonly raiseNotice: (severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string) => void;
+  readonly raiseNotice: (severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string, project?: string | null) => void;
   readonly recoveryFor: (action: string | undefined, workspace?: string, sessionId?: string) => Recovery;
   /**
    * OQ-279 (ruled 2026-10-13 under R-072): a workspace's fatal configuration load, raised as a persistent notice when it opens

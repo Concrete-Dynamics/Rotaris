@@ -18,7 +18,7 @@ function harness(options: { readonly rebound?: ProcessReply; readonly removed?: 
     remove: async (_root, path) => { calls.push(`remove:${path}`); return options.removed ?? { kind: 'worktree.removed', path }; },
     rebind: async (sessionId, worktree) => { calls.push(`rebind:${sessionId}:${worktree?.worktree_path ?? 'base'}`); return options.rebound ?? { kind: 'session.worktreeRebound', previous: options.previous ?? null }; },
     continueSession: async (sessionId, prompt) => { calls.push(`prompt:${sessionId}:${prompt.split('\n')[0]}`); return { kind: 'ack' }; },
-    raiseNotice: (severity, headline) => { notices.push(`${severity}:${headline}`); },
+    raiseNotice: (severity, headline, _detail, session) => { notices.push(`${severity}:${headline} (${session.id} in ${session.project})`); },
     log: () => undefined,
   });
   return { coordinator, calls, notices };
@@ -47,7 +47,7 @@ describe('an agent\'s worktree move is made at once and carried out at its run\'
     await h.coordinator.held(enter());
     await h.coordinator.runEnded('s1', 'stopped');
     expect(h.calls).toEqual(['create:rotaris/session/s1@s1', 'remove:/repo/.rotaris/worktrees/s1']);
-    expect(h.notices).toEqual(['info:The session stayed where it was']);
+    expect(h.notices).toEqual(['info:The session stayed where it was (s1 in /repo)']);
   });
 
   it('a later call replaces the earlier one and removes the tree only the earlier one created', async () => {
@@ -66,14 +66,14 @@ describe('an agent\'s worktree move is made at once and carried out at its run\'
     await refused.coordinator.held({ kind: 'worktree.agentExit', workspaceRoot: '/repo', sessionId: 's1', remove: true, prompt: 'x' });
     await refused.coordinator.runEnded('s1', 'completed');
     expect(refused.calls).toEqual(['rebind:s1:base']);
-    expect(refused.notices).toEqual(['warning:The session stayed where it was']);
+    expect(refused.notices).toEqual(['warning:The session stayed where it was (s1 in /repo)']);
   });
 
   it('keeps a left tree with uncommitted work, and says so', async () => {
     const h = harness({ previous: binding('/repo/wt', 'b'), removed: { kind: 'refused', code: 'worktree.remove', headline: 'the worktree has uncommitted changes' } });
     await h.coordinator.held({ kind: 'worktree.agentExit', workspaceRoot: '/repo', sessionId: 's1', remove: true });
     await h.coordinator.runEnded('s1', 'completed');
-    expect(h.notices).toEqual(['info:The worktree was kept']);
+    expect(h.notices).toEqual(['info:The worktree was kept (s1 in /repo)']);
   });
 
   it('names a branch\'s worktree folder apart from the session\'s default one, and says where the session now works', () => {

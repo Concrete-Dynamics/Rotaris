@@ -1,4 +1,5 @@
 import { isBusy, isParkedStatus, presentationStatus, STATUS_LABELS, type NoticeEntry, type SessionRecord, type UpdateState } from '@rotaris/contracts';
+import { redact } from '@rotaris/kernel';
 import { projectNameOf } from './project-name.js';
 import type { RunEndingPublication } from './run-failure-notice.js';
 
@@ -31,6 +32,19 @@ export interface DesktopNotificationsDeps {
   /** Clause 3. */
   readonly open: (target: DesktopNotificationTarget) => Promise<void>;
   readonly log: (message: string, level?: 'warn') => void;
+}
+
+/** An absolute path of either kind, two segments or more: a slash command is none. */
+const PATH = /(?:^|[\s("'`“])(?:[A-Za-z]:[\\/]|\\\\|~?\/[^\s/]+\/)\S/;
+
+/**
+ * Clause 2 for an error's title: masked, its first line, its project by name. Most titles are fixed words; one that still
+ * carries a path says no more than that something failed, since a path cannot be cut out of a sentence reliably.
+ */
+function headlineOf({ title, project }: Pick<NoticeEntry, 'title' | 'project'>): string {
+  const [first = ''] = redact(title).split('\n');
+  const named = project === null ? first : first.replaceAll(project, projectNameOf(project));
+  return PATH.test(named) ? 'Something failed in Rotaris' : named;
 }
 
 /** What a run waits for, or null: an approval, a question or a plan decision. */
@@ -82,7 +96,7 @@ export function createDesktopNotifications(deps: DesktopNotificationsDeps) {
       if (entry.rank <= lastRank) return;
       lastRank = entry.rank;
       if (entry.severity !== 'error') return;
-      await tell(entry.title, { project: entry.project, sessionId: entry.sessionId === '' ? null : entry.sessionId });
+      await tell(headlineOf(entry), { project: entry.project, sessionId: entry.sessionId === '' ? null : entry.sessionId });
     },
     async update(state: UpdateState): Promise<void> {
       if (state.phase !== 'ready' || state.version === readyVersion) return;

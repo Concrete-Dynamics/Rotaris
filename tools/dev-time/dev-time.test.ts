@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { REDIRECTING } from '../build-id/build-id.mjs';
 import {
   DISABLE_ENV,
+  GATE_OVERLAP,
   GATE_STAGES,
   HOME_ENV,
   KINDS,
@@ -27,6 +28,7 @@ import {
   formatDuration,
   formatRecordLine,
   formatReport,
+  gateOverlaps,
   gitFacts,
   hostFacts,
   listPending,
@@ -37,6 +39,7 @@ import {
   recordSpan,
   redsClosed,
   runGate,
+  runGateOverlapped,
   runMeasured,
   shellCommand,
   shellLine,
@@ -486,6 +489,50 @@ describe('R-075: the gate runs four stages; each records itself, the run as gate
     expect(total).toBeNull();
     expect(saved).toBe(false);
     expect(readRecords(store)).toMatchObject({ missing: true, records: [] });
+  });
+});
+
+describe('R-075: the gate on a host with room — lint beside the unit tests, the real-process suites alone', () => {
+  const runner = (red: string | null = null) => {
+    const ran: { names: readonly string[]; via: string | undefined }[] = [];
+    const run = (names: readonly string[], env: NodeJS.ProcessEnv): Promise<number> => {
+      ran.push({ names, via: env[VIA_ENV] });
+      return Promise.resolve(red !== null && names.includes(red) ? 3 : 0);
+    };
+    return { ran, run };
+  };
+
+  it('covers the four stages and nothing else, in their order', () => {
+    expect(GATE_OVERLAP).toEqual([['symbols'], ['typecheck'], ['lint', 'test-unit'], ['test-real-process']]);
+    expect([...new Set(GATE_OVERLAP.flat().map((name) => name.replace(/^test-.*$/, 'test')))]).toEqual([...GATE_STAGES]);
+  });
+
+  it('takes eight cores and 14 GB free, and one stage at a time on a host with less', () => {
+    const gb = 2 ** 30;
+    expect(gateOverlaps({ cores: 24, freeBytes: 20 * gb })).toBe(true);
+    expect(gateOverlaps({ cores: 8, freeBytes: 14 * gb })).toBe(true);
+    expect(gateOverlaps({ cores: 4, freeBytes: 20 * gb })).toBe(false);
+    expect(gateOverlaps({ cores: 24, freeBytes: 13 * gb })).toBe(false);
+  });
+
+  it('runs the groups in order, marks them check, and records the run as one gate:check', async () => {
+    const { ran, run } = runner();
+    const { code, saved } = await runGateOverlapped({ storeDir: store, cwd: root, env: FIXTURE_ENV, run });
+    expect(code).toBe(0);
+    expect(ran.map((r) => r.names)).toEqual(GATE_OVERLAP);
+    expect(ran.map((r) => r.via)).toEqual(['check', 'check', 'check', 'check']);
+    expect(saved).toBe(true);
+    expect(readRecords(store).records.map((record) => [`${record.kind}:${record.label}`, record.command, record.exitCode])).toEqual([['gate:check', 'pnpm check', 0]]);
+  });
+
+  it('a red group stops the run with its code; keepGoing runs the rest and still answers red', async () => {
+    const stopped = runner('lint');
+    expect((await runGateOverlapped({ storeDir: store, cwd: root, env: FIXTURE_ENV, run: stopped.run })).code).toBe(3);
+    expect(stopped.ran).toHaveLength(3);
+    const kept = runner('typecheck');
+    expect((await runGateOverlapped({ storeDir: store, cwd: root, env: FIXTURE_ENV, keepGoing: true, run: kept.run })).code).toBe(3);
+    expect(kept.ran).toHaveLength(4);
+    expect(readRecords(store).records.map((record) => record.exitCode)).toEqual([3, 3]);
   });
 });
 

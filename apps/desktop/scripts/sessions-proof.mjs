@@ -28,8 +28,9 @@
  *                       document's keys, the events in order, the resumed warning; C then B ticked → Export selected → the
  *                       three-key wrapper, `count: 2`, C before B, the capped warning.
  *   7. unreadable       G planted with corrupt state → listed as unreadable with the detail, Open refused, Delete works, the rest usable.
- *   8. delete           A given a second ref by hand; F planted bound to a worktree that is gone; Delete A → every table's rows
- *                       gone, both refs gone, the files gone; Delete F → still deletes, the warning logged (REQ-GIT-151).
+ *   8. delete           A given a second ref by hand; F planted bound to a worktree that is gone, with one ref; Delete A → every
+ *                       table's rows gone, both refs and the start snapshot gone, the files gone; Delete F → its ref is
+ *                       deleted through the project folder, whose repository holds it (PD-GIT-007 clause 4).
  *   9. isolated         New session → isolation → write,answer → E in a worktree, its ref in the shared repository.
  *  10. delete-isolated  Delete E → its ref gone from the shared repository's namespace.
  *
@@ -135,7 +136,10 @@ writeFileSync(join(workspace, '.gitignore'), '.rotaris/\n.serena/\n');
 writeFileSync(join(workspace, 'README.md'), '# Sessions proof workspace\n');
 git(workspace, 'add', 'README.md', '.gitignore');
 git(workspace, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'first');
-const refsOf = (cwd, sid) => git(cwd, 'for-each-ref', '--format=%(refname) %(objectname)', `refs/rotaris/checkpoints/${sid}/`).split(/\r?\n/).filter((l) => l !== '').map((l) => l.split(' '));
+const allRefsOf = (cwd, sid) => git(cwd, 'for-each-ref', '--format=%(refname) %(objectname)', `refs/rotaris/checkpoints/${sid}/`).split(/\r?\n/).filter((l) => l !== '').map((l) => l.split(' '));
+/** The checkpoints' refs; the session's start snapshot (PD-GIT-007 clause 4) lies beside them under `start` and is no checkpoint. */
+const refsOf = (cwd, sid) => allRefsOf(cwd, sid).filter(([ref]) => !ref.endsWith('/start'));
+const startRefOf = (cwd, sid) => allRefsOf(cwd, sid).find(([ref]) => ref.endsWith('/start')) ?? null;
 
 const dbFile = () => { const databases = findDatabases(local); if (databases.length !== 1) throw new Error(`expected one workspace database below ${local}; found ${databases.length}`); return databases[0]; };
 const withDb = (fn) => { const db = new Database(dbFile()); try { return fn(db); } finally { db.close(); } };
@@ -170,6 +174,7 @@ const A = latestSession().session_id;
   expect(sessionRow(A).execution_status === 'completed', `seed ended ${sessionRow(A).execution_status}`);
   expect(countIn('checkpoints', A) === 1, `A has ${countIn('checkpoints', A)} checkpoint rows`);
   expect(refsOf(workspace, A).length === 1, 'A has no ref');
+  expect(startRefOf(workspace, A) !== null, 'A has no start snapshot (PD-GIT-007 clause 4)');
   const files = join(dirname(dbFile()), 'sessions', A);
   expect(existsSync(join(files, 'summary.md')), `no summary.md under ${files}`);
   // REQ-SESSION-140: the file carries the requirement's sections in its order — until fin22 it carried none of the task
@@ -464,6 +469,7 @@ withDb((db) => db.prepare("INSERT INTO checkpoints (session_id, sequence, ref, c
 const goneTree = join(root, 'moved-away', 'F-tree');
 plantSession('F-moved', 'completed', { worktree: JSON.stringify({ worktree_path: goneTree, branch: 'feat/gone', base_branch: 'main', base_revision: head, created_at: '2026-09-05T09:00:00.000Z', mode: 'isolated' }) });
 withDb((db) => db.prepare("INSERT INTO checkpoints (session_id, sequence, ref, commit_id, created_at, iteration, child_name, files, kind) VALUES ('F-moved', 1, 'refs/rotaris/checkpoints/F-moved/1', ?, 't', 1, '', '[]', 'iteration')").run(head));
+git(workspace, 'update-ref', 'refs/rotaris/checkpoints/F-moved/1', head);
 const filesA = join(dirname(dbFile()), 'sessions', A);
 const tables = tablesWithSession();
 // Part Y (v12) added `artifacts`: fifteen tables carried a session_id, and the cascade took each of them. Part AK (v15)
@@ -500,7 +506,7 @@ const del = await launch('delete', {
   const dialog = del.shots['[data-testid="session-delete-confirm"]']?.[0]?.text ?? '';
   expect(/permanently/.test(dialog) && dialog.includes(`Session ${A}`) && /cannot be undone/.test(dialog), `the confirmation reads "${dialog.slice(0, 200)}"`);
   const first = atText(del, 5800, '[data-testid="session-report"]');
-  expect(first.includes(`Deleted session ${A} permanently: 2 checkpoint refs removed; files removed.`), `A's delete report reads "${first}"`);
+  expect(first.includes(`Deleted session ${A} permanently: 3 checkpoint refs removed; files removed.`), `A's delete report reads "${first}"`);
   expect(sessionRow(A) === undefined, 'A still exists');
   const after = Object.fromEntries(tables.map((t) => [t, countIn(t, A)]));
   expect(cascaded.every((t) => after[t] === 0), `rows left for A: ${JSON.stringify(after)}`);
@@ -512,18 +518,18 @@ const del = await launch('delete', {
   // belongs to A and leaves with it.
   const record = ['iterations', 'agent_messages', 'agent_terminals', 'agent_fingerprints'];
   expect(record.every((t) => plantedBefore[t] > 0 && after[t] === 0), `A's agent record: ${record.map((t) => `${t} ${plantedBefore[t]} before, ${after[t]} after`).join('; ')}`);
-  expect(refsOf(workspace, A).length === 0, `A's refs after: ${JSON.stringify(refsOf(workspace, A))}`);
+  expect(allRefsOf(workspace, A).length === 0, `A's refs after: ${JSON.stringify(allRefsOf(workspace, A))}`);
   expect(!existsSync(filesA), `A's files remain at ${filesA}`);
   expect(refsOf(workspace, 'B-nolock').length === 0 && sessionRow('B-nolock') !== undefined && countIn('permission_audit', 'B-nolock') === CAP, 'another session was touched');
   const second = atText(del, 9200, '[data-testid="session-report"]');
-  expect(second.includes('Deleted session F-moved permanently: 0 checkpoint refs removed; refs remain under refs/rotaris/checkpoints/F-moved/'), `F's delete report reads "${second}"`);
+  expect(second.includes('Deleted session F-moved permanently: 1 checkpoint ref removed;') && !second.includes('refs remain'), `F's delete report reads "${second}"`);
   expect(sessionRow('F-moved') === undefined, 'F still exists');
-  expect(/no longer exists; any refs under refs\/rotaris\/checkpoints\/F-moved\/ stay where the repository went \(REQ-GIT-151\)/.test(del.log), 'the moved-repository warning was not logged');
+  expect(allRefsOf(workspace, 'F-moved').length === 0, "F's ref survives although the project folder's repository holds it");
   const rows = at(del, 9200, '.session-browser tr[data-session-id]').map((r) => r.data['data-session-id']);
   expect(!rows.includes(A) && !rows.includes('F-moved') && rows.includes('B-nolock'), `rows after: ${JSON.stringify(rows)}`);
   const lines = [...del.log.matchAll(/session (\S+) deleted[^:]*: (\d+) checkpoint row\(s\) with the record, (\d+) ref\(s\) deleted, files (\w+); (\d+) ms/g)].map((m) => ({ sessionId: m[1], checkpointRows: Number(m[2]), refsDeleted: Number(m[3]), files: m[4], ms: Number(m[5]) }));
-  expect(lines.length === 2 && lines[0].refsDeleted === 2 && lines[0].checkpointRows === 2, `delete lines: ${JSON.stringify(lines)}`);
-  results.delete = { cascaded, facts, plantedBefore, after, refsAfter: 0, filesRemoved: true, timings: lines, movedRepositoryWarned: true, dialogText: dialog, png: del.png, dialogPng: join(output, 'delete-confirm.png'), reportPng: join(output, 'delete-report.png') };
+  expect(lines.length === 2 && lines[0].refsDeleted === 3 && lines[0].checkpointRows === 2 && lines[1].refsDeleted === 1, `delete lines: ${JSON.stringify(lines)}`);
+  results.delete = { cascaded, facts, plantedBefore, after, refsAfter: 0, filesRemoved: true, timings: lines, goneTreeRefsDeleted: true, dialogText: dialog, png: del.png, dialogPng: join(output, 'delete-confirm.png'), reportPng: join(output, 'delete-report.png') };
 }
 
 // 9 + 10. isolated — E in a worktree with its ref in the shared repository; then deleted from the browser.
@@ -536,6 +542,7 @@ const isolated = await launch('isolated', {
 const E = latestSession();
 {
   expect(E.worktree !== null, 'the isolated session carries no binding');
+  expect(startRefOf(workspace, E.session_id)?.[1] === JSON.parse(E.worktree).start_snapshot, `E's start snapshot: ${JSON.stringify(startRefOf(workspace, E.session_id))} against the binding ${E.worktree}`);
   expect(refsOf(workspace, E.session_id).length === 1, `E's ref: ${JSON.stringify(refsOf(workspace, E.session_id))}`);
   results.isolated = { sessionId: E.session_id, worktree: JSON.parse(E.worktree).worktree_path, png: isolated.png };
 }
@@ -546,10 +553,10 @@ const delIso = await launch('delete-isolated', {
 });
 {
   const report = atText(delIso, 5800, '[data-testid="session-report"]');
-  expect(report.includes(`Deleted session ${E.session_id} permanently: 1 checkpoint ref removed`), `E's delete report reads "${report}"`);
-  expect(refsOf(workspace, E.session_id).length === 0, 'the isolated session\'s ref survives in the shared repository');
+  expect(report.includes(`Deleted session ${E.session_id} permanently: 2 checkpoint refs removed`), `E's delete report reads "${report}"`);
+  expect(allRefsOf(workspace, E.session_id).length === 0, 'the isolated session\'s ref survives in the shared repository');
   expect(sessionRow(E.session_id) === undefined, 'E still exists');
-  expect(new RegExp(`checkpoint namespace ${E.session_id} in .*: 1 ref\\(s\\) deleted`).test(delIso.log), 'the service did not report the namespace deletion');
+  expect(new RegExp(`checkpoint namespace ${E.session_id} in .*: 2 ref\\(s\\) deleted`).test(delIso.log), 'the service did not report the namespace deletion');
   const tree = JSON.parse(E.worktree).worktree_path;
   results.deleteIsolated = { refGoneFromSharedRepo: true, worktreeLeft: existsSync(tree), png: delIso.png };
 }

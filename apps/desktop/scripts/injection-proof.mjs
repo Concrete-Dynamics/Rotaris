@@ -34,8 +34,11 @@
  *   3. switched  — a scripted run. ABSENCE: the switched-off file contributes nothing, not even its source comment.
  *                  OQ-64 AS RULED: the override switched off returns its base, `AGENTS.md`, to the merge.
  *   4. isolated  — New session with isolation on: the run executes in `.rotaris/worktrees/<sid>`, and its workspace
- *                  blocks come from THAT tree — the committed text as its checkout wrote it (CRLF under Git for
- *                  Windows' `core.autocrlf=true`), under the worktree's paths — while the policy
+ *                  blocks come from THAT tree — the working copy's text, since the uncommitted edits come along
+ *                  (PD-GIT-007 clause 3), as its checkout wrote it (CRLF under Git for Windows'
+ *                  `core.autocrlf=true`), under the worktree's paths. `CLAUDE.md` alone reads differently in
+ *                  the two trees: it carries Git's `ident` attribute, so the checkout writes the blob's name
+ *                  where the folder holds a bare `$Id$`, and the text itself says which tree was read. The policy
  *                  (the two switches of launch 2) and every other base stay the base workspace's (REQ-WORKSPACE-050).
  *                  The code-intelligence server is launched against the worktree (REQ-MCP-034), and so are the two
  *                  fixture servers the orchestrator carries (PD-MCP-002): `fs_probe`'s filesystem fill-in and both
@@ -185,6 +188,13 @@ const files = {
 };
 const sourceLabel = (id) => ({ workspace: 'workspace', global: 'global', 'user-agents': 'user (~/.agents)', 'user-opencode': 'user (~/.config/opencode)', 'user-openhands': 'user (~/.openhands)', 'machine-codex': 'machine (/etc/codex)' })[id.slice(0, id.indexOf(':'))];
 const WORKSPACE_IDS = ['workspace:AGENTS.md', 'workspace:AGENTS.override.md', 'workspace:CLAUDE.md'];
+/**
+ * The one file whose text tells the project folder from a worktree that holds the same edits, or a run that read the folder
+ * and wrote the worktree's paths would pass: under the `ident` attribute a checkout writes `$Id: <blob> $` for `$Id$`.
+ */
+const UNLIKE = 'workspace:CLAUDE.md';
+const IDENT = 'checked out as $Id$';
+const workspaceBody = (id, copy) => `${body(id, copy)}${id === UNLIKE ? `${IDENT}\n` : ''}`;
 const PRESENT = Object.keys(files);
 
 // The workspace: a repository whose committed instruction files differ from the working copy, so a run in a worktree
@@ -195,10 +205,13 @@ git('init', '-q', '-b', 'main');
 // Both directories the load's amendment keeps ignored (REQ-CONFIG-013 / REQ-MCP-089), as `git-proof` does.
 write(join(workspace, '.gitignore'), '.rotaris/\n.serena/\n');
 write(join(workspace, 'README.md'), '# Injection proof workspace\n');
-for (const id of WORKSPACE_IDS) write(files[id], body(id, 'committed'));
-git('add', '.gitignore', 'README.md', 'AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md');
+for (const id of WORKSPACE_IDS) write(files[id], workspaceBody(id, 'committed'));
+write(join(workspace, '.gitattributes'), 'CLAUDE.md ident\n');
+git('add', '.gitattributes', '.gitignore', 'README.md', 'AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md');
 git('-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'the instruction files, committed');
-for (const id of WORKSPACE_IDS) write(files[id], body(id, 'base working copy'));
+for (const id of WORKSPACE_IDS) write(files[id], workspaceBody(id, 'base working copy'));
+// Launches 1 to 3 read the project folder's own files: on a detached HEAD a new session works there (PD-GIT-007 clause 2).
+git('checkout', '-q', '--detach');
 for (const id of PRESENT.filter((i) => !WORKSPACE_IDS.includes(i))) write(files[id], body(id, 'base'));
 // One skill, so REQ-WORKSPACE-047's "ahead of the skill catalog" has a catalog to be ahead of.
 write(join(workspace, '.agents', 'skills', 'proof-skill', 'SKILL.md'), '---\nname: proof-skill\ndescription: A skill so the catalog unit exists.\n---\nPROOF_SKILL_BODY\n');
@@ -306,6 +319,8 @@ if (!afterSystem.includes(blockOf(files['workspace:AGENTS.md'], baseText('worksp
 results.push({ launch: 'switched', received: sourcesOf(afterSystem), absent: [SWITCHED_OFF, OVERRIDE_OFF], oq64: 'switching the override off returned workspace:AGENTS.md to the merge' });
 
 // ── 4. isolated ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// Back on its branch, a new session gets its worktree; the working copy's edits stay, since the commit is the same.
+git('checkout', '-q', 'main');
 // Only this launch's server records are read below: the files start empty here.
 for (const f of [serverLaunches, lspCalls]) writeFileSync(f, '');
 const isolated = await launch('isolated', profile, workspace, {
@@ -321,23 +336,26 @@ if (!bound) fail('isolated: the run host did not report an isolated execution ro
 const worktree = bound[2];
 if (!existsSync(join(worktree, 'AGENTS.md'))) fail(`isolated: the execution root ${worktree} holds no checked-out AGENTS.md`);
 const isoSystem = contextCalls(isolated.records, 'isolated')[0].system;
-// REQ-WORKSPACE-050: the workspace files from the EXECUTION root — the committed text, under the worktree's paths —
-// with the base's policy still governing them by identity, and every other base exactly as the base run had it.
+// REQ-WORKSPACE-050: the workspace files from the EXECUTION root — the working copy's text, which came along with the
+// session (PD-GIT-007 clause 3), with `UNLIKE`'s blob name, which the folder does not hold; under the worktree's
+// paths, with the base's policy still governing them by identity, and every other base exactly as the base run had it.
 const isoPath = (id) => (WORKSPACE_IDS.includes(id) ? join(worktree, files[id].slice(workspace.length + 1)) : files[id]);
-// The committed text as the worktree's checkout wrote it: under `core.autocrlf=true` (Git for Windows' system default)
-// with CRLF endings, which the product reads as they are. A file that is no checkout of the commit fails here.
+// The text as the worktree's checkout wrote it: under `core.autocrlf=true` (Git for Windows' system default)
+// with CRLF endings, which the product reads as they are. A file at the commit's text, or the folder's own `UNLIKE`, fails here.
+const arrived = (id) => workspaceBody(id, 'base working copy').replace('$Id$', `$Id: ${git('hash-object', 'CLAUDE.md')} $`);
 const checkedOut = {};
 for (const id of WORKSPACE_IDS) {
   const onDisk = existsSync(isoPath(id)) ? readFileSync(isoPath(id), 'utf8') : null;
-  checkedOut[id] = onDisk === null ? null : checkoutOf(body(id, 'committed'), onDisk);
-  if (checkedOut[id] === null) fail(`isolated: the worktree's ${isoPath(id)} is not the committed text of ${id} (read ${JSON.stringify(onDisk)})`);
+  checkedOut[id] = onDisk === null ? null : checkoutOf(arrived(id), onDisk);
+  if (checkedOut[id] === null) fail(`isolated: the worktree's ${isoPath(id)} is not the working copy's text of ${id} as a checkout writes it (read ${JSON.stringify(onDisk)})`);
 }
 const isoText = (id) => (WORKSPACE_IDS.includes(id) ? checkedOut[id] : baseText(id));
 assertReceived('isolated', isoSystem, afterExpected, [SWITCHED_OFF, OVERRIDE_OFF], isoText, isoPath);
 for (const id of WORKSPACE_IDS) {
   if (sourcesOf(isoSystem).includes(files[id])) fail(`isolated: ${id} was read from the base workspace rather than the worktree`);
 }
-if (isoSystem.includes('(base working copy)')) fail('isolated: the base workspace\'s working copy reached a run executing in its worktree');
+if (isoSystem.includes('(committed)')) fail('isolated: the committed text reached the run, so the uncommitted edits did not come along (PD-GIT-007 clause 3)');
+if (isoSystem.includes(IDENT) || !baseText(UNLIKE).includes(IDENT)) fail(`isolated: the project folder's own ${UNLIKE} reached a run executing in its worktree, or the two trees hold one text`);
 if (!/enabled for .+ \(the worktree of .+, REQ-WORKSPACE-050\)/.test(isolated.log)) fail('isolated: the run host did not name the worktree it read from');
 // The catalog stays the base workspace's (the other half of REQ-WORKSPACE-050's sentence).
 if (!isoSystem.includes(`(SKILL.md: ${join(workspace, '.agents', 'skills', 'proof-skill', 'SKILL.md')})`)) fail('isolated: the skill catalog was not discovered from the base workspace');

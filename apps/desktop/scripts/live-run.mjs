@@ -787,7 +787,8 @@ const workspaceFixture = DURESS_FIXTURE === null ? fixture : resolve(DURESS_FIXT
 if (!existsSync(workspaceFixture)) throw new Error(`--duress-fixture names no directory: ${workspaceFixture}`);
 cpSync(workspaceFixture, workspace, { recursive: true, filter: (from) => !/[\\/](?:node_modules|\.git)$/.test(from) });
 const GIT_IDENTITY = { GIT_AUTHOR_NAME: 'rotaris-live-run', GIT_AUTHOR_EMAIL: 'live-run@rotaris.invalid', GIT_COMMITTER_NAME: 'rotaris-live-run', GIT_COMMITTER_EMAIL: 'live-run@rotaris.invalid' };
-const git = (...args) => execFileSync('git', args, { cwd: workspace, encoding: 'utf8', env: { ...process.env, ...GIT_IDENTITY } }).trim();
+const gitIn = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...GIT_IDENTITY } }).trim();
+const git = (...args) => gitIn(workspace, ...args);
 try { execFileSync('git', ['--version'], { stdio: 'ignore' }); } catch { console.error('the live run needs git on PATH: the workspace is a repository and the edit is read back from `git diff`.'); process.exit(1); }
 git('init', '-q', '-b', 'main');
 git('add', '.');
@@ -1118,6 +1119,8 @@ function readFenceRoot(sessionId) {
   try { return fenceRootOf(db.prepare('SELECT workspace_root, worktree FROM sessions WHERE session_id = ?').get(sessionId) ?? {}) ?? workspace; }
   finally { db.close(); }
 }
+/** The folder a session works in: a worktree of its own since PD-GIT-007, so what a run wrote is read there and never in `workspace`. */
+const treeOf = (sessionId) => (sessionId === undefined ? workspace : readFenceRoot(sessionId));
 
 /**
  * The tool-call record of EVERY session the run preserved, read once at the end (`lib/tool-frictions.mjs`'s
@@ -1849,8 +1852,9 @@ if (wanted.includes('edit')) {
   checkRunDuration('edit', log);
   const tools = (read?.rows ?? []).filter((row) => row.kind === 'tool');
   const names = [...new Set(tools.map((row) => row.tool_name))];
-  const source = readFileSync(join(workspace, 'src', 'todos.js'), 'utf8');
-  const suite = readFileSync(join(workspace, 'src', 'todos.test.js'), 'utf8');
+  const tree = treeOf(read?.session.session_id);
+  const source = readFileSync(join(tree, 'src', 'todos.js'), 'utf8');
+  const suite = readFileSync(join(tree, 'src', 'todos.test.js'), 'utf8');
   check(read?.session.execution_status === 'completed', 'the session completed', `${read?.session.execution_status} (${read?.session.stop_reason})`);
   check(tools.length > 0 && tools.every((row) => row.settled === 1), 'every tool call settled', names.join(', '));
   /*
@@ -1876,12 +1880,13 @@ if (wanted.includes('edit')) {
   check(/export (function|const) clearCompleted/.test(source), 'clearCompleted is exported from src/todos.js');
   check(/clearCompleted/.test(suite), 'src/todos.test.js tests it');
   // The independent reading: this script runs the suite itself, whatever the agent reported.
-  const suiteRun = spawnSync(process.execPath, ['--test'], { cwd: workspace, encoding: 'utf8', timeout: 120_000 });
+  const suiteRun = spawnSync(process.execPath, ['--test'], { cwd: tree, encoding: 'utf8', timeout: 120_000 });
   writeFileSync(join(scenarioDir('edit'), 'node-test.log'), `${suiteRun.stdout ?? ''}\n${suiteRun.stderr ?? ''}`);
-  check(suiteRun.status === 0, 'node --test is green in the workspace afterwards', `exit ${suiteRun.status ?? suiteRun.signal}`);
-  const diff = git('diff', head, '--stat');
-  writeFileSync(join(scenarioDir('edit'), 'diff.txt'), `${git('diff', head)}\n`);
+  check(suiteRun.status === 0, 'node --test is green in the session\'s tree afterwards', `exit ${suiteRun.status ?? suiteRun.signal}`);
+  const diff = gitIn(tree, 'diff', head, '--stat');
+  writeFileSync(join(scenarioDir('edit'), 'diff.txt'), `${gitIn(tree, 'diff', head)}\n`);
   check(diff !== '', 'git sees the change', diff.split('\n').pop() ?? '');
+  check(tree !== workspace && git('diff', head, '--stat') === '', 'the run worked in a worktree of its own and the project folder is unchanged (PD-GIT-007 clauses 1 and 3)', tree);
   /*
    * PD-TOOLS-006 in the same run, asserted from the store and the recorded traffic, never from the model's prose:
    * the two scoped children were delegated, were live at the same time, and were each told the live scopes at start.
@@ -1908,7 +1913,7 @@ if (wanted.includes('edit')) {
   check(refusals.every((c) => c.status === 'blocked' && /which is still running: '.+'\. The write was not executed\./.test(c.result)), 'every write-scope refusal was blocked and named its holder', `${refusals.length} refusal(s)`);
   noted('writes the gate refused for a live scope', refusals.length === 0 ? 'none — no agent tried to write into another agent\'s scope' : refusals.map((c) => `${c.agent_name} → ${c.tool_name}`).join(', '));
   mkdirSync(join(scenarioDir('edit'), 'changed'), { recursive: true });
-  cpSync(join(workspace, 'src'), join(scenarioDir('edit'), 'changed'), { recursive: true });
+  cpSync(join(tree, 'src'), join(scenarioDir('edit'), 'changed'), { recursive: true });
   results.scenarios.edit = { writeScopes: { scopedChildren: scopedIds.length, overlapped, told: told.length, refusals: refusals.length }, cost: { total: read?.session.cost ?? null, qualifier: read?.session.cost_qualifier ?? null }, status: read?.session.execution_status, iterations: read?.session.iterations_completed, tokens: { input: read?.session.tokens_input, output: read?.session.tokens_output }, tools: names, toolCallTotal: read?.session.tool_calls ?? null, toolCallsByAgent: byAgent, diffstat: diff, suiteExit: suiteRun.status };
   if (read) preserveRun('edit', read.session.session_id);
   await budgetGate();
@@ -2006,7 +2011,8 @@ if (wanted.includes('resume')) {
     if (unreadable.length > 0) noted('children whose last entry offered no plain fragment to look for', unreadable.map((c) => c.id).join(', '));
     rest = { pausedChildren: pausedChildren.length, runningAtPause: pause.atPress, pauseBoundRanOut: pause.boundRanOut, iteration: iterationPaused?.meta.iteration ?? null, records: records.map((r) => ({ id: r.id, before: r.before.length, after: r.after.length })), carried, shown, iterations };
   } finally { db.close(); }
-  const notes = ['notes-functions.md', 'notes-tests.md'].map((name) => ({ name, text: existsSync(join(workspace, 'docs', name)) ? readFileSync(join(workspace, 'docs', name), 'utf8') : '' }));
+  const tree = treeOf(read?.session.session_id);
+  const notes = ['notes-functions.md', 'notes-tests.md'].map((name) => ({ name, text: existsSync(join(tree, 'docs', name)) ? readFileSync(join(tree, 'docs', name), 'utf8') : '' }));
   check(notes.every((n) => n.text.trim() !== ''), 'both notes were written after the continue', notes.map((n) => `${n.name}: ${n.text.length} chars`).join(', '));
   results.scenarios.resume = { ...rest, status: read?.session.execution_status, tokens: { input: read?.session.tokens_input, output: read?.session.tokens_output } };
   if (read) preserveRun('resume', read.session.session_id);
@@ -2214,8 +2220,10 @@ if (wanted.includes('requirements')) {
 
   // The work itself, in the worktree the run was confined to — never in the workspace the board sits in.
   const worktrees = git('worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9).trim());
-  check(worktrees.length >= 2, 'the run was confined to a worktree of its own', worktrees.map((w) => w.split(/[\\/]/).pop()).join(', '));
-  const unit = worktrees.slice(1).find((w) => existsSync(join(w, 'src', 'todos.js')));
+  // The run's own record names its tree: every composer session above has a worktree as well since PD-GIT-007.
+  const recorded = typeof run?.session_id === 'string' ? treeOf(run.session_id) : workspace;
+  const unit = recorded !== workspace && existsSync(join(recorded, 'src', 'todos.js')) ? recorded : undefined;
+  check(unit !== undefined && worktrees.length >= 2, 'the run was confined to a worktree of its own', `${recorded}; ${worktrees.map((w) => w.split(/[\\/]/).pop()).join(', ')}`);
   // REQ-MCP-034: the record naming a worktree is not the run being confined to it — the code-intelligence server must have
   // been LAUNCHED against that tree's root, every time (finding D1 at 1763f7f: the record named the worktree and the server
   // answered from the main checkout). Read from the run host's launch lines, which name the project the launch carried.
@@ -2344,8 +2352,9 @@ if (wanted.includes('frictions')) {
   }
   // The probe file served its purpose in the record above; the sandbox stays clean for the scenarios after it.
   if (read) {
-    check(existsSync(join(workspace, 'friction-probe.txt')), 'the probe file landed in the workspace', 'friction-probe.txt');
-    rmSync(join(workspace, 'friction-probe.txt'), { force: true });
+    const probeFile = join(treeOf(read.session.session_id), 'friction-probe.txt');
+    check(existsSync(probeFile), 'the probe file landed in the session\'s tree', probeFile);
+    rmSync(probeFile, { force: true });
   }
   noted('the stream-stall abort is not covered here', 'the `faults` scenario induces it through the recording proxy; the observed shape is recorded in docs/archive/defects/single-retry-stream-stall-aborted-a-76-minute-run.md');
   // The exit trace's crash handlers are not induced here: no live launch crashes a process. They are fired in the built app
@@ -2576,7 +2585,7 @@ if (wanted.includes('faults')) {
       check(during.length === 0, 'no agent was reported stalled while it streamed a tool call\'s arguments (REQ-ORCH-089, REQ-MONITOR-119)', during.length === 0
         ? `${argsIssues.filter((issue) => issue.kind === 'stall').length} \`stall\` issue(s) in the session, none inside ${windows.length} paced window(s)`
         : during.map(({ issue, window }) => `${issue.actor}: ${String(issue.message).slice(0, 100)} at ${issue.recorded_at}, inside a ${(window.spanMs / 1000).toFixed(1)} s window of ${window.events} piece(s)`).join('; '));
-      noted('what the faults-args run settled as', `${argsRead.session.execution_status} / ${argsRead.session.stop_reason}; PACED.md ${existsSync(join(workspace, 'PACED.md')) ? 'written' : 'not written'}`);
+      noted('what the faults-args run settled as', `${argsRead.session.execution_status} / ${argsRead.session.stop_reason}; PACED.md ${existsSync(join(treeOf(argsRead.session.session_id), 'PACED.md')) ? 'written' : 'not written'}`);
       preserveRun('faults-args', argsRead.session.session_id);
       results.scenarios['faults-args'] = { fired: argsFired.length, thresholdS: ARGS_STALL_S, paceMs: ARGS_PACE_MS, windows, stallsWhileStreaming: during.map(({ issue }) => ({ actor: issue.actor, recordedAt: issue.recorded_at, message: issue.message })), status: argsRead.session.execution_status, stopReason: argsRead.session.stop_reason };
     }
@@ -2961,7 +2970,7 @@ if (wanted.includes('terminal')) {
 
 // ── 8b. At a permission mode that asks ───────────────────────────────────────────────────────────────────
 // `lib/approval-scenarios.mjs` holds each scenario; the script hands it what it owns.
-const approvalContext = () => ({ launch, check, noted, readSession, readSessionLog, oneDatabase, preserveRun, budgetGate, withRuntimeKey, agentsFile, workspace, scenarioDir, results, RUN_WAIT_MS });
+const approvalContext = () => ({ launch, check, noted, readSession, readSessionLog, oneDatabase, preserveRun, budgetGate, withRuntimeKey, agentsFile, treeOf, scenarioDir, results, RUN_WAIT_MS });
 if (wanted.includes('away')) await runAwayScenario(approvalContext());
 if (wanted.includes('approvals')) await runApprovalsScenario(approvalContext());
 if (wanted.includes('plan-gate')) await runPlanGateScenario(approvalContext());
@@ -3437,13 +3446,11 @@ if (wanted.includes('intelligent')) {
  * standing at its root after the run is a FAIL ("the product's project file was removed"), and the application log's placements
  * and removals of the file are a NOTE beside it. The reading it replaces, kept beside it: "(OQ-362, open)".
  *
- * It renames a symbol every later scenario's prompts may read, so it runs after the default set and the workspace's three files
- * are restored afterwards.
+ * It renames in the session's own worktree (PD-GIT-007), so no later scenario reads the renamed symbol.
  */
 if (wanted.includes('rename')) {
-  const before = Object.fromEntries(RENAME_FILES.map((f) => [f, readFileSync(join(workspace, f), 'utf8')]));
   let renameRecord = { notReached: true };
-  try {
+  {
     const log = await launch('rename', {
       ROTARIS_CAPTURE_PROMPT: [
         `Rename the function \`${RENAME_FROM}\` declared in src/todos.js to \`${RENAME_TO}\`, everywhere it is used. Delegate exactly one`,
@@ -3468,13 +3475,14 @@ if (wanted.includes('rename')) {
         children = db.prepare('SELECT canonical_name, persona, state, report FROM children WHERE session_id = ? ORDER BY spawned_at').all(sessionId);
         artifacts = db.prepare("SELECT edited_files FROM artifacts WHERE session_id = ? AND kind = 'child_report'").all(sessionId);
       } finally { db.close(); }
-      const files = Object.fromEntries(RENAME_FILES.map((f) => [f, existsSync(join(workspace, f)) ? readFileSync(join(workspace, f), 'utf8') : null]));
+      const tree = treeOf(sessionId);
+      const files = Object.fromEntries(RENAME_FILES.map((f) => [f, existsSync(join(tree, f)) ? readFileSync(join(tree, f), 'utf8') : null]));
       mkdirSync(join(scenarioDir('rename'), 'changed'), { recursive: true });
       for (const f of RENAME_FILES) if (files[f] !== null) writeFileSync(join(scenarioDir('rename'), 'changed', basename(f)), files[f]);
-      writeFileSync(join(scenarioDir('rename'), 'diff.txt'), `${git('diff', '--', ...RENAME_FILES)}\n`);
+      writeFileSync(join(scenarioDir('rename'), 'diff.txt'), `${gitIn(tree, 'diff', '--', ...RENAME_FILES)}\n`);
       const calls = readToolCalls(sessionId);
       const r = renameReading({ calls, files, children, artifacts });
-      const suiteRun = spawnSync(process.execPath, ['--test'], { cwd: workspace, encoding: 'utf8', timeout: 120_000 });
+      const suiteRun = spawnSync(process.execPath, ['--test'], { cwd: tree, encoding: 'utf8', timeout: 120_000 });
       writeFileSync(join(scenarioDir('rename'), 'node-test.log'), `${suiteRun.stdout ?? ''}\n${suiteRun.stderr ?? ''}`);
       renameRecord = { sessionId, status: read.session.execution_status, children: children.map((c) => `${c.canonical_name} (${c.persona}) ${c.state}`), ...r, suiteExit: suiteRun.status };
       if (!r.reached) {
@@ -3482,27 +3490,25 @@ if (wanted.includes('rename')) {
       } else {
         check(r.first.status === 'ok', 'rename: the first rename_symbol call is ok', `${r.agent}: ${r.first.status} — ${JSON.stringify(r.first.result)}`);
         noted(`rename: ${r.agent} ${r.searchedFirst ? 'searched for the symbol\'s references before its first rename' : 'renamed with no reference search of its own before it (a cold rename; PD-MCP-004\'s search is the run host\'s and writes no row)'}`, `${r.renames} rename call(s); the first said ${JSON.stringify(r.first.result)}`);
-        const projectFiles = ['tsconfig.json', 'jsconfig.json'].filter((f) => existsSync(join(workspace, f)));
+        const projectFiles = ['tsconfig.json', 'jsconfig.json'].filter((f) => existsSync(join(tree, f)));
         if (r.cold) check(!r.coldLeftBehind, 'rename: the cold rename reached the importing files on its own (PD-MCP-004)', `left behind: ${r.leftBehind.join(', ') || 'none'}; written by another tool after it: ${r.mendedAfter.join(', ') || 'none'} — the run host's reference search before the rename, and the product's own jsconfig.json for it where no project file covers the files (PD-MCP-004 revision 2, OQ-362, ruled 2026-10-20), did not make it reach them; the workspace root holds ${projectFiles.join(' and ') || 'no tsconfig.json or jsconfig.json'} after the run (docs/archive/defects/a-symbol-rename-that-is-the-servers-first-cross-file-request-renames-the-declaring-file-alone.md)`);
         // PD-MCP-004 revision 2 (OQ-362): the fixture has no project file, so the run host placed a jsconfig.json of the product's
         // own at the root for each rename's search and rename, and removed it when the rename had answered; none may be left.
         const placements = log.split('\n').filter((l) => /mcp: (placed|adopted) the product's project file /.test(l)).length;
         const removals = log.split('\n').filter((l) => /mcp: removed the product's project file /.test(l)).length;
-        const productFileLeft = existsSync(join(workspace, 'jsconfig.json'));
+        const productFileLeft = existsSync(join(tree, 'jsconfig.json'));
         check(!productFileLeft, 'rename: the product\'s project file was removed (PD-MCP-004 revision 2)', `the workspace root ${productFileLeft ? 'holds a' : 'holds no'} jsconfig.json after the run (the fixture has none); the application log holds ${placements} placement(s) and ${removals} removal(s) of the product's project file`);
         noted('rename: the application log\'s placements and removals of the product\'s project file (PD-MCP-004 revision 2, written at info)', `${placements} placement(s), ${removals} removal(s) for ${r.renames} rename call(s)`);
         check(r.leftBehind.length === 0 && r.carrying.length === RENAME_FILES.length, `rename: ${RENAME_FILES.join(', ')} call and import ${RENAME_TO} and no longer ${RENAME_FROM} (REQ-MCP-015)`, `carrying ${r.carrying.join(', ') || 'none'}; still naming ${RENAME_FROM}: ${r.leftBehind.join(', ') || 'none'}${r.cold ? ' (cold rename, PD-MCP-004)' : ''}`);
         check(r.reportFiles !== null && r.reportMissing.length === 0, 'rename: the renaming child\'s stored report lists every file the rename changed (OQ-245, PD-ORCH-004, REQ-ORCH-109)', `edited_files ${JSON.stringify(r.reportFiles)}; missing ${JSON.stringify(r.reportMissing)}`);
         check(r.artifactMissing.length === 0, 'rename: the child-report artifact lists every file the rename changed (REQ-LIBRARY-088)', `${JSON.stringify(r.artifactFiles)}; missing ${JSON.stringify(r.artifactMissing)}`);
-        check(suiteRun.status === 0, 'rename: node --test is green in the workspace afterwards', `exit ${suiteRun.status ?? suiteRun.signal}`);
+        check(suiteRun.status === 0, 'rename: node --test is green in the session\'s tree afterwards', `exit ${suiteRun.status ?? suiteRun.signal}`);
         const summaryFile = join(scenarioDir('rename'), 'summary.md');
         const summary = existsSync(summaryFile) ? readFileSync(summaryFile, 'utf8') : '';
         const unnamed = r.carrying.filter((f) => !summary.includes(f));
         noted('rename: whether the session\'s summary.md names the files (REQ-SESSION-140 has no edited-files section, so this is the model\'s prose)', unnamed.length === 0 ? `all of ${r.carrying.join(', ')}` : `not named: ${unnamed.join(', ')}`);
       }
     }
-  } finally {
-    for (const [f, text] of Object.entries(before)) writeFileSync(join(workspace, f), text);
   }
   results.scenarios.rename = renameRecord;
   await budgetGate();

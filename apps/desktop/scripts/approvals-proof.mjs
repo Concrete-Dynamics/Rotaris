@@ -115,7 +115,7 @@ function readRecord(local) {
   const file = oneDatabase(local);
   const db = new Database(file, { readonly: true });
   try {
-    const session = db.prepare('SELECT session_id, execution_status, stop_reason FROM sessions ORDER BY created_at DESC, rowid DESC LIMIT 1').get();
+    const session = db.prepare('SELECT session_id, execution_status, stop_reason, worktree FROM sessions ORDER BY created_at DESC, rowid DESC LIMIT 1').get();
     const parse = (text) => { try { return JSON.parse(text); } catch { return {}; } };
     const audit = db.prepare("SELECT ordinal, recorded_at, agent_id, persona, tool_name, decision, rule_id, source, entry FROM permission_audit WHERE session_id = ? AND kind = 'decision' ORDER BY ordinal").all(session.session_id)
       .map((r) => ({ ...r, ...parse(r.entry), at: Date.parse(r.recorded_at) }));
@@ -160,7 +160,10 @@ if (wanted.includes('session')) {
   if (notes.length !== 2 || notes.some((c) => c.status !== 'ok') || notes.map((c) => c.operation).join(',') !== 'create,edit') fail(`the two writes of NOTES.md read ${JSON.stringify(notes)}`);
   const writeRequests = record.events.filter((e) => e.kind === 'approval.requested' && (e.payload?.tool_name ?? e.payload?.data?.tool_name) === 'write_file');
   if (writeRequests.length !== 1) fail(`${writeRequests.length} approval requests for write_file, not one: the edit asked`);
-  const onDisk = readFileSync(join(where.workspace, 'NOTES.md'), 'utf8');
+  // PD-GIT-007 clause 1: the session works in a worktree of its own, and the project folder keeps its files.
+  if (!record.session.worktree) fail('the session carries no worktree of its own');
+  if (existsSync(join(where.workspace, 'NOTES.md'))) fail('NOTES.md was written in the project folder');
+  const onDisk = readFileSync(join(JSON.parse(record.session.worktree).worktree_path, 'NOTES.md'), 'utf8');
   if (!onDisk.includes('scripted agent (edited)')) fail(`the edit did not reach the disk: ${JSON.stringify(onDisk)}`);
   // The away mark in the audit: the terminal call's dialog, left, ends by timeout and the run writes user_away.
   const r = awayStretch({ audit: record.audit, events: record.events, timeline: record.timeline, log });

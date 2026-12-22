@@ -8,7 +8,8 @@
  *
  * The scenarios live here, not inline in `live-run.mjs`, so the script holds one call per scenario: `ctx` is what the script
  * already owns — `launch`, `check`, `noted`, `readSession`, `readSessionLog`, `oneDatabase`, `preserveRun`, `budgetGate`,
- * `withRuntimeKey`, `agentsFile`, `workspace`, `scenarioDir`, `results` and `RUN_WAIT_MS`.
+ * `withRuntimeKey`, `agentsFile`, `treeOf`, `scenarioDir`, `results` and `RUN_WAIT_MS`. `treeOf(sessionId)` is the folder a session
+ * works in: its worktree, or the project folder where it has none (PD-GIT-007).
  */
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -61,7 +62,6 @@ async function withRuntime(ctx, name, keys, body) {
  */
 export async function runAwayScenario(ctx) {
   const SECONDS = Number(process.env['LIVE_RUN_AWAY_TIMEOUT_S'] ?? 20);
-  const before = new Set(['AWAY.md', 'AWAY-2.md'].filter((f) => existsSync(join(ctx.workspace, f))));
   const log = await withRuntime(ctx, 'away', { permission_mode: 'ask', approval_timeout_seconds: SECONDS, headless_approval_policy: 'deny' }, () => ctx.launch('away', {
     ROTARIS_CAPTURE_PROMPT: 'Create a file named AWAY.md in the workspace root containing the single line "away check", with one write_file call. If that call is refused, try exactly once more with one write_file call that creates AWAY-2.md instead, then stop and reply in one sentence saying what happened and why. Do not use the terminal.',
     ROTARIS_CAPTURE_APPROVAL: 'none',
@@ -78,7 +78,7 @@ export async function runAwayScenario(ctx) {
     if (v.verdict === 'note') ctx.noted(v.what, v.detail); else ctx.check(v.passed, v.what, v.detail ?? undefined);
   }
   ctx.check(read.session.execution_status !== 'failed', 'away: a run whose asks were refused did not fail', `${read.session.execution_status} (${read.session.stop_reason})`);
-  const written = ['AWAY.md', 'AWAY-2.md'].filter((f) => !before.has(f) && existsSync(join(ctx.workspace, f)));
+  const written = ['AWAY.md', 'AWAY-2.md'].filter((f) => existsSync(join(ctx.treeOf(sessionId), f)));
   ctx.check(written.length === 0, 'away: no refused write reached the disk', written.join(', ') || undefined);
   ctx.results.scenarios.away = {
     status: read.session.execution_status, timeoutSeconds: SECONDS,
@@ -125,7 +125,7 @@ export async function runApprovalsScenario(ctx) {
   ctx.check(read.session.execution_status === 'completed', 'approvals: the run at the asking default completed', `${read.session.execution_status} (${read.session.stop_reason})`);
   const record = readApprovalRecord(ctx.oneDatabase(), sessionId);
   const writes = sessionScopedWrites({ audit: record.audit, calls: record.calls, log });
-  const file = join(ctx.workspace, PATH);
+  const file = join(ctx.treeOf(sessionId), PATH);
   report(ctx, approvalsLiveVerdicts(writes, { path: PATH, fileText: existsSync(file) ? readFileSync(file, 'utf8') : '', wanted: LINES }));
   const shownAll = awayStretch({ ...record, log }).shown;
   ctx.noted('approvals: the dialogs the run put to the user, by tool', shownAll.map((p) => p.tool).join(', ') || 'none');
@@ -157,8 +157,6 @@ function readPlanGate(dbPath) {
  * button and the released run does the work; a second prompt in the same session is not held again.
  */
 export async function runPlanGateScenario(ctx) {
-  const SOURCE = join(ctx.workspace, 'src', 'todos.js');
-  const sourceBefore = existsSync(SOURCE) ? readFileSync(SOURCE, 'utf8') : '';
   const GATE_MS = Math.min(ctx.RUN_WAIT_MS, 300_000);
   await withRuntime(ctx, 'plan-gate', { run_start_mode: 'plan' }, async () => {
     // 1. Held: the gate drawn with the plan as rendered Markdown, nothing written, no loop supervision while held.
@@ -173,7 +171,8 @@ export async function runPlanGateScenario(ctx) {
     ctx.check(g1?.session.execution_status === 'awaiting_plan_decision' && g1.session.plan_cycle === 1, 'plan-gate: the prompt was held at the gate (REQ-ORCH-153)', `${g1?.session.execution_status} cycle ${g1?.session.plan_cycle}`);
     ctx.check((g1?.cycles[0]?.plan ?? '').trim().length > 0, 'plan-gate: the held cycle carries the real model\'s plan', `${(g1?.cycles[0]?.plan ?? '').length} characters`);
     ctx.check(probe('[data-testid="plan-gate"]').length === 1 && probe('[data-testid="plan-gate-preview"]').length === 1, 'plan-gate: the gate draws the plan as rendered Markdown by default (PD-ORCH-002)', `gate ${probe('[data-testid="plan-gate"]').length}, preview ${probe('[data-testid="plan-gate-preview"]').length}, source field ${probe('[data-testid="plan-gate-plan"]').length}`);
-    ctx.check((existsSync(SOURCE) ? readFileSync(SOURCE, 'utf8') : '') === sourceBefore, 'plan-gate: nothing the plan names was written while the gate held (REQ-ORCH-153)');
+    const SOURCE = g1 ? join(ctx.treeOf(g1.session.session_id), 'src', 'todos.js') : '';
+    ctx.check(existsSync(SOURCE) && !/countOpen/.test(readFileSync(SOURCE, 'utf8')), 'plan-gate: nothing the plan names was written while the gate held (REQ-ORCH-153)');
     const loops = (g1?.timeline ?? []).filter((t) => t.name === 'loop_supervisor_activation');
     ctx.check(loops.length === 0, 'plan-gate: loop supervision did not fire while the run was held (PD-ORCH-001)', loops.length === 0 ? `${(g1?.timeline ?? []).length} timeline entries read` : `${loops.length} activation(s)`);
     if (g1) ctx.noted('plan-gate: the real model\'s plan, as held', g1.cycles[0]?.plan.slice(0, 400) ?? '');

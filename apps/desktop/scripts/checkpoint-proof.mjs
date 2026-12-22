@@ -6,6 +6,10 @@
  * whose `.rotaris/` is ignored. The launches, in order (a "resume" launch opens the stored session from the session
  * browser and continues it from the composer, so numbering climbs across a resume — REQ-GIT-051):
  *
+ * PD-GIT-007: a new session on a branch gets a worktree of its own, so the launches that measure the project folder run on a
+ * detached HEAD, where a session works in the folder (clause 2); `main` is checked out again before the isolated ones, and the `attached`
+ * launch at the end measures the folder with a branch checked out.
+ *
  *   capture-1   write,answer → checkpoint 1 (iteration 1): the ref, the fixed identity, REQ-GIT-047's message, HEAD,
  *               the branch and the index file's bytes unchanged, NOTES.md in the files list, the timeline entry, the event.
  *   capture-2   resume + readnotes,edit,answer (the edit tool wants the file read first in this process) → checkpoint 2 (iteration 2); the card lists two rows with local-time labels.
@@ -145,13 +149,14 @@ writeFileSync(join(workspace, '.gitignore'), '.rotaris/\n.serena/\n');
 writeFileSync(join(workspace, 'README.md'), '# Checkpoint proof workspace\n');
 git(workspace, 'add', 'README.md', '.gitignore');
 commit('first');
+git(workspace, 'checkout', '-q', '--detach');
 /**
  * REQ-GIT-004's observables of the user's state. The index bytes are read LAST, after the Git commands here, and compared
  * with a read taken FIRST afterwards: Git's own reads may refresh the index file's stat cache, and the claim under test is
  * that the application's operation did not touch it — so no Git command of this script sits between the two reads.
  */
 const fingerprint = (cwd) => {
-  const facts = { head: git(cwd, 'rev-parse', 'HEAD'), symbolic: git(cwd, 'symbolic-ref', 'HEAD'), branches: git(cwd, 'branch', '--list', '--format=%(refname) %(objectname)'), reflog: git(cwd, 'reflog', 'show', '--format=%H %gs', 'HEAD'), staged: git(cwd, 'diff', '--cached', '--name-status') };
+  const facts = { head: git(cwd, 'rev-parse', 'HEAD'), symbolic: git(cwd, 'rev-parse', '--symbolic-full-name', 'HEAD'), branches: git(cwd, 'branch', '--list', '--format=%(refname) %(objectname)'), reflog: git(cwd, 'reflog', 'show', '--format=%H %gs', 'HEAD'), staged: git(cwd, 'diff', '--cached', '--name-status') };
   return { ...facts, index: readFileSync(join(cwd, '.git', 'index')).toString('hex') };
 };
 const fingerprintAfter = (cwd) => {
@@ -159,7 +164,10 @@ const fingerprintAfter = (cwd) => {
   return { ...fingerprint(cwd), index };
 };
 const differing = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k]);
-const refsOf = (cwd, sid) => git(cwd, 'for-each-ref', '--format=%(refname) %(objectname)', `refs/rotaris/checkpoints/${sid}/`).split(/\r?\n/).filter((l) => l !== '').map((l) => l.split(' '));
+const allRefsOf = (cwd, sid) => git(cwd, 'for-each-ref', '--format=%(refname) %(objectname)', `refs/rotaris/checkpoints/${sid}/`).split(/\r?\n/).filter((l) => l !== '').map((l) => l.split(' '));
+/** The checkpoints' refs; the session's start snapshot (PD-GIT-007 clause 4) lies beside them under `start` and is no checkpoint. */
+const refsOf = (cwd, sid) => allRefsOf(cwd, sid).filter(([ref]) => !ref.endsWith('/start'));
+const startRefOf = (cwd, sid) => allRefsOf(cwd, sid).find(([ref]) => ref.endsWith('/start')) ?? null;
 const openDb = () => { const databases = findDatabases(local); if (databases.length !== 1) throw new Error(`expected one workspace database below ${local}; found ${databases.length}`); return new Database(databases[0], { readonly: true }); };
 const latestSession = () => { const db = openDb(); const s = db.prepare('SELECT session_id, execution_status, worktree, last_restored_sequence FROM sessions ORDER BY created_at DESC, rowid DESC LIMIT 1').get(); db.close(); return s; };
 const checkpointsOf = (sid) => { const db = openDb(); const rows = db.prepare('SELECT * FROM checkpoints WHERE session_id = ? ORDER BY sequence').all(sid); db.close(); return rows; };
@@ -181,6 +189,9 @@ const session = latestSession();
 const sid = session.session_id;
 {
   if (session.execution_status !== 'completed') throw new Error(`the run ended ${session.execution_status}`);
+  if (session.worktree !== null) throw new Error(`a session started on a detached HEAD was given a worktree (PD-GIT-007 clause 2): ${session.worktree}`);
+  const start = startRefOf(workspace, sid);
+  if (start === null || git(workspace, 'rev-parse', `${start[1]}^{tree}`) !== git(workspace, 'rev-parse', 'HEAD^{tree}')) throw new Error(`the folder session's start snapshot is not the tree it started from (PD-GIT-007 clause 4): ${JSON.stringify(start)}`);
   const rows = checkpointsOf(sid);
   if (rows.length !== 1 || rows[0].sequence !== 1 || rows[0].kind !== 'iteration' || rows[0].iteration !== 1 || rows[0].child_name !== '') throw new Error(`checkpoint rows after iteration 1: ${JSON.stringify(rows)}`);
   if (!JSON.parse(rows[0].files).includes('NOTES.md')) throw new Error(`NOTES.md is not in the files list: ${rows[0].files}`);
@@ -399,6 +410,8 @@ writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), agentsYaml([]));
 // NOTES.md leaves HEAD first, so the worktree the session creates from HEAD has none and the scripted `write` (a create) lands.
 git(workspace, 'rm', '-q', 'NOTES.md');
 commit('notes removed');
+// Back on the branch: from here a new session gets a worktree of its own (PD-GIT-007 clause 1).
+git(workspace, 'checkout', '-q', '-B', 'main');
 if (existsSync(join(workspace, 'NOTES.md'))) throw new Error('NOTES.md still in the base tree');
 const isolated = await launch('isolated', workspace, local, preferences, {
   ROTARIS_SCRIPT: 'write,answer',
@@ -419,6 +432,7 @@ const iso = latestSession();
   const binding = JSON.parse(iso.worktree);
   const rows = checkpointsOf(iso.session_id);
   if (rows.length !== 1 || rows[0].sequence !== 1) throw new Error(`isolated rows: ${JSON.stringify(rows)}`);
+  if (startRefOf(workspace, iso.session_id)?.[1] !== binding.start_snapshot) throw new Error(`the start snapshot's ref and the binding disagree: ${JSON.stringify(startRefOf(workspace, iso.session_id))} against ${binding.start_snapshot}`);
   const refs = refsOf(workspace, iso.session_id);
   if (refs.length !== 1 || refs[0][1] !== rows[0].commit_id) throw new Error(`the isolated ref is not in the shared repository: ${JSON.stringify(refs)}`);
   for (const r of [...checkpointsOf(sid), ...rows]) {
@@ -505,7 +519,7 @@ const disabled = await launch('disabled', workspace, local, preferences, {
 
 // hook-capture (N68, 2026-10-13) — REQ-HOOKS-082: an `iteration_end` hook's edit to the working tree is in THAT
 // iteration's checkpoint. Its own profile, so nothing above is disturbed: a global `iteration_end` hook (global entries
-// run without a workspace review, ADR-0015) writes HOOK.txt in the workspace after the scripted agent wrote NOTES.md, and
+// run without a workspace review, ADR-0015) writes HOOK.txt in the run's tree after the scripted agent wrote NOTES.md, and
 // the run's only — so last — iteration's checkpoint must hold both. Until the repair the capture ran before the hook, so
 // HOOK.txt reached no checkpoint at all.
 {
@@ -539,18 +553,64 @@ const disabled = await launch('disabled', workspace, local, preferences, {
     const dbs = findDatabases(hlocal);
     if (dbs.length !== 1) throw new Error(`hook-capture: expected one workspace database below ${hlocal}; found ${dbs.length}`);
     const hdb = new Database(dbs[0], { readonly: true });
-    const hs = hdb.prepare('SELECT session_id, execution_status FROM sessions ORDER BY created_at DESC, rowid DESC LIMIT 1').get();
+    const hs = hdb.prepare('SELECT session_id, execution_status, worktree FROM sessions ORDER BY created_at DESC, rowid DESC LIMIT 1').get();
     const hrows = hdb.prepare('SELECT * FROM checkpoints WHERE session_id = ? ORDER BY sequence').all(hs.session_id);
     const hookRuns = hdb.prepare("SELECT count(*) AS n FROM events WHERE session_id = ? AND kind = 'hook.finish'").get(hs.session_id).n;
     hdb.close();
     if (hs.execution_status !== 'completed') throw new Error(`hook-capture: the run ended ${hs.execution_status} (see hook-capture.log)`);
-    if (!existsSync(join(hws, 'HOOK.txt'))) throw new Error(`hook-capture: the iteration_end hook did not run (no HOOK.txt; ${hookRuns} hook.finish event(s); see hook-capture.log)`);
+    const htree = hs.worktree ? JSON.parse(hs.worktree).worktree_path : hws;
+    if (!existsSync(join(htree, 'HOOK.txt'))) throw new Error(`hook-capture: the iteration_end hook did not run (no HOOK.txt; ${hookRuns} hook.finish event(s); see hook-capture.log)`);
     if (hrows.length !== 1 || hrows[0].iteration !== 1) throw new Error(`hook-capture: checkpoint rows ${JSON.stringify(hrows)}`);
     const files = JSON.parse(hrows[0].files);
     if (!files.includes('NOTES.md') || !files.includes('HOOK.txt')) throw new Error(`REQ-HOOKS-082: iteration 1's checkpoint lists ${JSON.stringify(files)} — the iteration_end hook's HOOK.txt is not in it`);
     if (git(hws, 'show', `${hrows[0].commit_id}:HOOK.txt`) !== 'formatted by the iteration_end hook') throw new Error('REQ-HOOKS-082: the checkpoint tree does not hold the hook\'s HOOK.txt');
     results.hookCapture = { sessionId: hs.session_id, checkpoint: hrows[0].sequence, iteration: hrows[0].iteration, files, hookFinishEvents: hookRuns, png: hooked.png };
   }
+}
+
+// attached: the folder capture with a branch checked out. The launches above measure the folder on a detached HEAD, because
+// a session on a branch gets a worktree (PD-GIT-007 clause 1), so they cannot say that a capture leaves an ATTACHED branch
+// alone (REQ-GIT-004). A workspace that is a subfolder of its repository keeps its session in the folder by the other
+// exception of clause 2, and there HEAD is `main`. Its own profile, so nothing above is disturbed.
+{
+  const aroot = join(output, 'attached');
+  const arepo = join(aroot, 'repository');
+  const aws = join(arepo, 'app');
+  const alocal = join(aroot, 'local');
+  const aprefs = join(aroot, 'preferences');
+  answerThemeQuestion(aprefs);
+  mkdirSync(join(aws, '.rotaris'), { recursive: true });
+  mkdirSync(alocal, { recursive: true });
+  writeFileSync(join(aws, '.rotaris', 'agents.yaml'), agentsYaml(['checkpoints:', '  enabled: true']));
+  git(arepo, 'init', '-q', '-b', 'main');
+  git(arepo, 'config', 'core.autocrlf', 'false');
+  writeFileSync(join(arepo, '.gitignore'), '.rotaris/\n.serena/\n');
+  writeFileSync(join(aws, '.gitignore'), '.rotaris/\n.serena/\n');
+  writeFileSync(join(aws, 'README.md'), '# Checkpoint proof workspace (attached)\n');
+  git(arepo, 'add', '.gitignore', 'app/.gitignore', 'app/README.md');
+  git(arepo, '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'first');
+  const before = fingerprint(arepo);
+  if (before.symbolic !== 'refs/heads/main') throw new Error(`attached: HEAD is ${before.symbolic}, so this launch would not measure an attached branch`);
+  const attached = await launch('attached', aws, alocal, aprefs, {
+    ROTARIS_SCRIPT: 'write,answer', ROTARIS_CAPTURE_PROMPT: 'Write the notes.',
+    ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: '90000', ROTARIS_CAPTURE_AFTER_MS: '1500',
+  });
+  const after = fingerprintAfter(arepo);
+  if (differing(before, after).length > 0) throw new Error(`REQ-GIT-004: with ${before.symbolic} checked out the user's Git state changed in ${differing(before, after).join(', ')}: ${JSON.stringify({ before, after })}`);
+  const dbs = findDatabases(alocal);
+  if (dbs.length !== 1) throw new Error(`attached: expected one workspace database below ${alocal}; found ${dbs.length}`);
+  const adb = new Database(dbs[0], { readonly: true });
+  const as = adb.prepare('SELECT session_id, execution_status, worktree FROM sessions ORDER BY created_at DESC, rowid DESC LIMIT 1').get();
+  const arows = adb.prepare('SELECT * FROM checkpoints WHERE session_id = ? ORDER BY sequence').all(as.session_id);
+  adb.close();
+  if (as.execution_status !== 'completed') throw new Error(`attached: the run ended ${as.execution_status} (see attached.log)`);
+  if (as.worktree !== null) throw new Error(`attached: a session in a subfolder of its repository was given a worktree (PD-GIT-007 clause 2): ${as.worktree}`);
+  if (!existsSync(join(aws, 'NOTES.md'))) throw new Error('attached: the run did not write NOTES.md in the project folder');
+  // What was captured is read too: a fingerprint that stayed the same because nothing was captured says nothing.
+  if (arows.length !== 1 || !JSON.parse(arows[0].files).some((f) => f.endsWith('NOTES.md'))) throw new Error(`attached: checkpoint rows ${JSON.stringify(arows)}`);
+  const refs = refsOf(arepo, as.session_id);
+  if (refs.length !== 1 || refs[0][1] !== arows[0].commit_id || startRefOf(arepo, as.session_id) === null) throw new Error(`attached: the session's refs are ${JSON.stringify(allRefsOf(arepo, as.session_id))}`);
+  results.attached = { sessionId: as.session_id, symbolic: after.symbolic, commit: arows[0].commit_id, files: JSON.parse(arows[0].files), fingerprintUnchanged: true, png: attached.png };
 }
 
 writeFileSync(join(output, 'results.json'), `${JSON.stringify(results, null, 2)}\n`);

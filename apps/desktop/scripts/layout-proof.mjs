@@ -34,7 +34,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildDesktop, evidenceDirectory } from './lib/harness.mjs';
 import { endLaunch, startApp, until } from './lib/driver.mjs';
 
@@ -55,10 +55,12 @@ writeFileSync(join(workspace, '.rotaris', 'agents.yaml'), [
   'mcp_servers:', '  code_intelligence: { enabled: false }',
   'rotaris:', '  delegation_strategy: single', '',
 ].join('\n'));
-// Its own repository on `main`, a SHORT branch name: section 7 asserts the branch name is drawn whole while the path beside
+// A repository on `main`, a SHORT branch name: section 7 asserts the branch name is drawn whole while the path beside
 // it is shortened. Without it the workspace sat inside this checkout and showed whatever branch the checkout was on.
+// The repository is the workspace's PARENT folder: a session started at a repository's root gets a worktree of its own and
+// the strip would name that long branch, while one started below the root works in the folder (PD-GIT-007 clause 2).
 const git = (...args) => execFileSync('git', ['-c', 'user.name=layout-proof', '-c', 'user.email=layout-proof@localhost', ...args], { cwd: workspace, stdio: 'ignore' });
-git('init', '-q', '-b', 'main');
+git('init', '-q', '-b', 'main', dirname(workspace));
 git('add', 'README.md');
 git('commit', '-q', '-m', 'layout proof');
 

@@ -93,7 +93,7 @@ const role = (name: string): RoleView => ({
 });
 const snapshot: ConfigSnapshot = {
   workspaceRoot: '/general-workspace', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
-  slots: [], models: [], imageInputModels: [], modelReasoning: {},
+  slots: [], models: [], modelProviders: {}, imageInputModels: [], modelReasoning: {},
   roles: BUILT_IN_ROLE_NAMES.map(role),
   runtime, rawRuntime: { workspace: null, global: null },
   circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, max_redirects: 5, escalation: 'warn', model: 'small_model' },

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { Clocks, Result } from '@rotaris/kernel';
 import { countNoun, err, ok } from '@rotaris/kernel';
-import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type RunOverride } from '@rotaris/contracts';
+import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, SLOT_STAND_INS, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type RunOverride } from '@rotaris/contracts';
 import { compressionTrigger, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadConfiguration, moneyLeversOf, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot } from '@rotaris/config';
 import { renderUnavailability, type AvailabilityVerdict, type PolicyRead } from '@rotaris/agent-tools';
 import { BUILT_IN_PERSONAS, parseLogLevel, resolveRole, RUN_CONFIG_DEFAULTS, TIER_ROLES, type AdvisorSetup, type CatalogueEntry, type ClassifierSlots, type HelperModel, type ModelChoice, type ModelLookup, type ModelSetup, type Persona, type PersonaResolver, type ResolvedTrigger, type RoleName, type RunSetup, type RuntimePosture, type TierRole } from '@rotaris/engine';
@@ -457,7 +457,7 @@ export function summariserOf(cfg: LoadedConfiguration, scripted: boolean): { mod
 
 /** REQ-LIBRARY-037/040: explicit collector slot, then the medium-tier slot. */
 export function improvementCollectorOf(cfg: LoadedConfiguration, scripted: boolean): { key: string; model: ModelRef; thinking: ThinkingLevel } | null {
-  const slot = cfg.slots.improvement_collector_model ? 'improvement_collector_model' : 'medium_model';
+  const slot = cfg.slots.improvement_collector_model ? 'improvement_collector_model' : SLOT_STAND_INS.improvement_collector_model.from;
   const name = cfg.slots[slot];
   const model = modelRefOf(cfg, name, scripted);
   if (!name || !model) return null;
@@ -485,7 +485,7 @@ export function postRunAnalystOf(collector: { readonly key: string; readonly mod
  * the sibling, which the directive adopts. A workspace where neither resolves captures no pass at all.
  */
 export function retrospectiveOf(cfg: LoadedConfiguration, scripted: boolean): { key: string; model: ModelRef; thinking: ThinkingLevel } | null {
-  const slot = cfg.slots.retrospective_model ? 'retrospective_model' : 'medium_model';
+  const slot = cfg.slots.retrospective_model ? 'retrospective_model' : SLOT_STAND_INS.retrospective_model.from;
   const name = cfg.slots[slot];
   const model = modelRefOf(cfg, name, scripted);
   if (!name || !model) return null;
@@ -504,7 +504,7 @@ export function retrospectiveOf(cfg: LoadedConfiguration, scripted: boolean): { 
  */
 export function advisorOf(cfg: LoadedConfiguration, scripted: boolean, modelTimeoutS: number): AdvisorSetup | null {
   if (!cfg.advisor.enabled || cfg.advisor.max_uses < 1) return null;
-  const slot = cfg.slots.advisor_model ? 'advisor_model' : 'large_model';
+  const slot = cfg.slots.advisor_model ? 'advisor_model' : SLOT_STAND_INS.advisor_model.from;
   const name = cfg.slots[slot];
   const model = modelRefOf(cfg, name, scripted);
   if (!name || !model) return null;

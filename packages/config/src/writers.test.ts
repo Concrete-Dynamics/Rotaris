@@ -75,6 +75,26 @@ describe('REQ-CONFIG-252 every writer preserves comments, blank lines, indentati
     expect(text).toContain('circuit_breaker:\n  enabled: false\n');
     expect(text).toContain('rotaris:\n  delegation_strategy: single\n');
   });
+  it('PD-CONFIG-020 clause 3: a null slot deletes the key and leaves no literal null', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, `${FIXTURE}advisor_model: gpt-4o\nadvisor_model_thinking: high\n`);
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { slots: { small_model: null, advisor_model: null }, slotThinking: { advisor_model: null } });
+    expect(r.ok).toBe(true);
+    const text = readFileSync(s.wsFile, 'utf8');
+    expect(text).not.toContain('small_model');
+    expect(text).not.toContain('advisor_model');
+    expect(text).not.toContain('null');
+    expect(text).toContain('# keep this header\n\ndefault_persona: orchestrator # trailing comment on a key\n');
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
+    expect(loaded.ok && slotPreferences(loaded.value).find((p) => p.slot === 'small_model')).toMatchObject({ value: 'gpt-4o-mini', origin: 'default' });
+  });
+  it('PD-CONFIG-020 clause 3: a null slotThinking still deletes, and a slot the save does not name is left alone', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'large_model: gpt-4o\nlarge_model_thinking: high\nsmall_model: gpt-4o-mini\n');
+    const r = await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { slots: { medium_model: '' }, slotThinking: { large_model: null } });
+    expect(r.ok).toBe(true);
+    expect(readFileSync(s.wsFile, 'utf8')).toBe('large_model: gpt-4o\nsmall_model: gpt-4o-mini\n');
+  });
   it('PD-ORCH-018 clause 9: the desktop save writes the changed review keys under circuit_breaker and leaves the rest of it as stated', async () => {
     const s = scope();
     writeFileSync(s.wsFile, `${FIXTURE}circuit_breaker:\n  # keep the count low\n  tool_call_threshold: 9\n`);

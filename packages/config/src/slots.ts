@@ -1,3 +1,4 @@
+import { SLOT_STAND_INS } from '@rotaris/contracts';
 import { isTierAlias, MODEL_SLOTS, PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX, TIER_ALIASES, type ModelSlot, type ReasoningLevel, type TierAlias } from './keys.js';
 import type { ModelEntry } from './sections/models.js';
 import type { PersonaEntry } from './sections/personas.js';
@@ -55,8 +56,8 @@ export function resolveSlotBase(slots: Readonly<Record<ModelSlot, string | null>
 export function resolveSlotsAndReasoning(draft: SlotDraft): SlotResolution {
   const warnings: string[] = [];
   const origins: Record<string, string> = {};
-  // REQ-CONFIG-067: an unset fallback resolves to whatever small_model resolves to, before referential validation.
-  if (draft.slots.fallback_model === null || draft.slots.fallback_model === '') draft.slots.fallback_model = draft.slots.small_model;
+  // REQ-CONFIG-067: an unset fallback resolves to whatever its stand-in (PD-CONFIG-020, Small) resolves to, before referential validation.
+  if (draft.slots.fallback_model === null || draft.slots.fallback_model === '') draft.slots.fallback_model = draft.slots[SLOT_STAND_INS.fallback_model.from];
 
   const aliases = registeredAliases(draft.slots);
   const substitute = (value: string | null): string | null => (value !== null && aliases[value] !== undefined ? aliases[value] : value);

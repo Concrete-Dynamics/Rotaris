@@ -19,13 +19,17 @@ import { applyChange, isDirty, modelChangeClearsThinking, pendingFrom, reasoning
 
 const runtime = { max_depth: 3, max_active_children: 6, child_timeout: 1200, max_iterations: 20, allow_outside_workspace: false, permission_mode: 'ask', improvement_collector_enabled: true, improvement_collector_timeout: 60, retrospective_timeout: 120, keep_going: false, run_start_mode: 'auto' as const, memory_diagnostics_enabled: false, sandbox_mode: 'off' as const, sandbox_writable_roots: [], sandbox_allow_network: false, network_egress_policy: 'ask' as const, network_allowed_hosts: [], network_denied_hosts: [], additional_read_only_roots: [], tool_call_timeout: 30, approval_timeout_seconds: 300 };
 
+/** Large as the workspace states it, with the built-in model beneath (PD-CONFIG-020's read-back), and Small as built in. */
+const large = (value: string, thinking: string | null): ConfigSnapshot['slots'][number] => {
+  const thinkingOrigin = thinking === null ? 'default' : 'workspace';
+  return { slot: 'large_model', value, origin: 'workspace', thinking, thinkingOrigin, follows: null, afterRemoval: { value: 'gpt-4o', origin: 'default', follows: null, thinking, thinkingOrigin } };
+};
+const small: ConfigSnapshot['slots'][number] = { slot: 'small_model', value: 'gpt-4o-mini', origin: 'default', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: null };
+
 const snapshotWith = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   workspaceRoot: '/ws', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
-  slots: [
-    { slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: null },
-    { slot: 'small_model', value: 'gpt-4o-mini', origin: 'default', thinking: null },
-  ],
-  models: ['ds41', 'gpt-4o-mini'], imageInputModels: [],
+  slots: [large('ds41', null), small],
+  models: ['ds41', 'gpt-4o-mini'], modelProviders: { ds41: null, 'gpt-4o-mini': null }, imageInputModels: [],
   modelReasoning: { ds41: ['low', 'high', 'max'], 'gpt-4o-mini': [] },
   roles: [],
   runtime,
@@ -98,13 +102,13 @@ describe('REQ-CONFIG-332 — the slot reasoning control offers exactly the model
   });
 
   it('a stored level the catalog no longer offers is appended under its own name and shown as the selection (REQ-CONFIG-332/093)', () => {
-    const snapshot = snapshotWith({ slots: [{ slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: 'medium' }] });
+    const snapshot = snapshotWith({ slots: [large('ds41', 'medium')] });
     const markup = render(snapshot);
     // `medium` is appended (it is not among the offered low/high/max) and the control selects it.
     expect(optionValues(markup, 'large_model')).toEqual(['', 'low', 'high', 'max', 'medium']);
     expect(markup).toMatch(/<option value="medium" selected="">Medium<\/option>/);
     // A stored `auto` is appended under its own label and never as the unset entry (REQ-CONFIG-254).
-    const auto = render(snapshotWith({ slots: [{ slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: 'auto' }] }));
+    const auto = render(snapshotWith({ slots: [large('ds41', 'auto')] }));
     expect(optionValues(auto, 'large_model')).toEqual(['', 'low', 'high', 'max', 'auto']);
     expect(auto).toContain('<option value="auto" selected="">Auto (stored)</option>');
   });
@@ -118,7 +122,7 @@ describe('REQ-CONFIG-332 — the slot reasoning control offers exactly the model
   });
 
   it('re-selecting the current level does not dirty the form (REQ-CONFIG-335)', () => {
-    const snapshot = snapshotWith({ slots: [{ slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: 'high' }] });
+    const snapshot = snapshotWith({ slots: [large('ds41', 'high')] });
     const saved = pendingFrom(snapshot);
     expect(applyChange(saved, { kind: 'slotThinking', slot: 'large_model', value: 'high' })).toBe(saved);
     expect(isDirty(saved, applyChange(saved, { kind: 'slotThinking', slot: 'large_model', value: 'high' }))).toBe(false);
@@ -127,7 +131,7 @@ describe('REQ-CONFIG-332 — the slot reasoning control offers exactly the model
 
 describe('REQ-CONFIG-334 — a model change clears a now-unoffered strength, disclosed and never silent', () => {
   it('changing the slot’s model to one that does not offer the stored strength clears it and states which one and why', () => {
-    const snapshot = snapshotWith({ slots: [{ slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: 'high' }], modelReasoning: { ds41: ['low', 'high', 'max'], 'gpt-4o-mini': [] } });
+    const snapshot = snapshotWith({ slots: [large('ds41', 'high')], modelReasoning: { ds41: ['low', 'high', 'max'], 'gpt-4o-mini': [] } });
     const saved = pendingFrom(snapshot);
     // The user picks gpt-4o-mini, which offers nothing: `high` is cleared and the clearing recorded.
     const change = slotModelPick('large_model', 'gpt-4o-mini', 'ds41', saved.slots.large_model, [], 'high');
@@ -145,7 +149,7 @@ describe('REQ-CONFIG-334 — a model change clears a now-unoffered strength, dis
   });
 
   it('a model change that keeps the stored strength offered clears nothing and discloses nothing', () => {
-    const snapshot = snapshotWith({ slots: [{ slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: 'high' }] });
+    const snapshot = snapshotWith({ slots: [large('ds41', 'high')] });
     const saved = pendingFrom(snapshot);
     const change = slotModelPick('large_model', 'other', 'ds41', saved.slots.large_model, ['low', 'high'], 'high');
     const pending = applyChange(saved, change);
@@ -154,7 +158,7 @@ describe('REQ-CONFIG-334 — a model change clears a now-unoffered strength, dis
   });
 
   it('a model change clears a strength the new model does not offer even when it offers others, and next a change that clears nothing drops the earlier note', () => {
-    const snapshot = snapshotWith({ slots: [{ slot: 'large_model', value: 'a', origin: 'workspace', thinking: 'max' }] });
+    const snapshot = snapshotWith({ slots: [large('a', 'max')] });
     const saved = pendingFrom(snapshot);
     let pending = applyChange(saved, slotModelPick('large_model', 'b', 'a', saved.slots.large_model, ['low', 'high'], 'max'));
     expect(pending.slotThinking.large_model).toBeNull();
@@ -166,7 +170,7 @@ describe('REQ-CONFIG-334 — a model change clears a now-unoffered strength, dis
   it('the stored level auto is exempt and is never cleared by a model change (REQ-CONFIG-093/332/334)', () => {
     expect(modelChangeClearsThinking([], 'auto')).toBeNull();
     expect(modelChangeClearsThinking(['low'], 'auto')).toBeNull();
-    const snapshot = snapshotWith({ slots: [{ slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: 'auto' }] });
+    const snapshot = snapshotWith({ slots: [large('ds41', 'auto')] });
     const saved = pendingFrom(snapshot);
     const pending = applyChange(saved, slotModelPick('large_model', 'gpt-4o-mini', 'ds41', saved.slots.large_model, [], 'auto'));
     expect(pending.slotThinking.large_model).toBe('auto');
@@ -174,7 +178,7 @@ describe('REQ-CONFIG-334 — a model change clears a now-unoffered strength, dis
   });
 
   it('a pick that does not move the model in effect is a plain set: the file’s own value is not “cleared” (REQ-CONFIG-332’s repopulation rule)', () => {
-    const snapshot = snapshotWith({ slots: [{ slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: 'medium' }] });
+    const snapshot = snapshotWith({ slots: [large('ds41', 'medium')] });
     const saved = pendingFrom(snapshot);
     // The user picks the leave-as-configured entry while the file already resolves to ds41: nothing moves, so the
     // stored `medium` — appended by the repopulation rule — stands and no disclosure is written.
@@ -185,7 +189,7 @@ describe('REQ-CONFIG-334 — a model change clears a now-unoffered strength, dis
   });
 
   it('choosing a level afterwards drops the disclosure: the row no longer states a level the user has just replaced', () => {
-    const snapshot = snapshotWith({ slots: [{ slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: 'high' }] });
+    const snapshot = snapshotWith({ slots: [large('ds41', 'high')] });
     const saved = pendingFrom(snapshot);
     let pending = applyChange(saved, slotModelPick('large_model', 'gpt-4o-mini', 'ds41', saved.slots.large_model, [], 'high'));
     expect(pending.clearedThinking.large_model).toBe('high');
@@ -199,10 +203,7 @@ describe('REQ-CONFIG-340 — the role reasoning column reads the same set throug
   const roleSnapshot = snapshotWith({
     roles: [{ role: 'tester', rawModel: 'large_model', modelOrigin: 'workspace', effectiveModel: 'ds41', inherited: false, builtInDefault: 'medium_model', rawThinking: 'high', thinkingOrigin: 'workspace', tier: null, tools: [], declaredTools: [], permissionMode: null, permissionModeOrigin: 'default', permissionModeFallback: null, readOnly: false, readOnlyOrigin: 'default', canPublishArtifacts: false, canPublishArtifactsOrigin: 'default', toolRestrictions: null, toolRestrictionsOrigin: 'default', purpose: null, delegatesTo: [], coordinatorOnly: false, systemPrompt: null, systemPromptFile: null, modelFamilyVariants: null }],
 
-    slots: [
-      { slot: 'large_model', value: 'ds41', origin: 'workspace', thinking: null },
-      { slot: 'small_model', value: 'gpt-4o-mini', origin: 'default', thinking: null },
-    ],
+    slots: [large('ds41', null), small],
   });
 
   it('a role pointing at a tier gets that tier’s model’s levels: default, provider_default, then the model’s own', () => {

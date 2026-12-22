@@ -23,10 +23,11 @@ const baseSnapshot: ConfigSnapshot = {
   moneySlider: { stop: 'regular', origin: 'default' },
   moneyLevers: null,
   slots: [
-    { slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null },
-    { slot: 'small_model', value: 'gpt-4o-mini', origin: 'workspace', thinking: null },
+    { slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: null },
+    { slot: 'small_model', value: 'gpt-4o-mini', origin: 'workspace', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: { value: 'gpt-4o-mini', origin: 'default', follows: null, thinking: null, thinkingOrigin: 'default' } },
   ],
   models: ['gpt-4o', 'gpt-4o-mini'],
+  modelProviders: { 'gpt-4o': null, 'gpt-4o-mini': null },
   imageInputModels: [],
   modelReasoning: {},
   roles: [],

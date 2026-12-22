@@ -37,8 +37,8 @@ const ROLES: RoleView[] = [
 
 const snapshotWith = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   workspaceRoot: '/ws', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
-  slots: [{ slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null }],
-  models: ['gpt-4o'], imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'high'] },
+  slots: [{ slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: null }],
+  models: ['gpt-4o'], modelProviders: { 'gpt-4o': null }, imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'high'] },
   roles: ROLES, runtime, rawRuntime: { workspace: null, global: null },
   circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, max_redirects: 5, escalation: 'warn', model: 'small_model' },
   advisor: { enabled: true, max_uses: 3 }, compressorThresholdPercentage: 60,

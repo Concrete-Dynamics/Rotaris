@@ -113,6 +113,15 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   bypass; `apps/desktop/src/main/live-state.test.ts` pins the rule. Nothing REQ-CONFIG-262 is about is lost: while the
   screen is open a run still reads its pending values, and REQ-CONFIG-286's guard settles the form before it can be
   left.
+- **A slot no layer states takes its stand-in's model, by one rule (PD-CONFIG-020, 2026-12-22).** `SLOT_STAND_INS`
+  (`packages/contracts/src/config.ts`): Fallback and Summaries on Small, whose own reasoning key still applies; the
+  improvement analysis and the retrospective on Medium, the advisor on Large, each taking the stand-in's level as well.
+  The loader's unset-fallback pass (`resolveSlotsAndReasoning`), the run host's `improvementCollectorOf`,
+  `retrospectiveOf` and `advisorOf`, and the snapshot's read-back (`slotPreferences`) read it; until then each held its
+  own literal. The read-back names, per slot, the stand-in it `follows` and, for a value the workspace states, what
+  applies once that key is gone (`afterRemoval`). Removing an override is Tier A alone: Save sends the slot as null, which
+  the desktop save turns into a deleted key, with the reasoning key where the level then follows the stand-in; the live
+  state keeps the saved value until then, so a run started before Save reads the override.
 - **Tier C** — everything else is read at the next load; nothing watches a file. **The `display:` section** —
   REQ-CHAT-166's four transcript caps, the reader `SECTION_KEYS` declared and nothing stood behind until Part Z —
   is Tier C: it is read by `loadConfiguration`, carried on the configuration snapshot, and reaches every window over

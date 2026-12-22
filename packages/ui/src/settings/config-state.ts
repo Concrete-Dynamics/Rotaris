@@ -1,4 +1,4 @@
-import { declaredToolsOf, dictationFieldProblem, STORE_CONFIG_DEFAULT, worktreeSubpathProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type ConfigSnapshot, type RoleView, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload, type StoreConfigResolved, type StoreConfigScope, type StoreConfigView, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
+import { declaredToolsOf, dictationFieldProblem, slotStandInOf, STORE_CONFIG_DEFAULT, worktreeSubpathProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type EditableSlotName, type ConfigSnapshot, type RoleView, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload, type StoreConfigResolved, type StoreConfigScope, type StoreConfigView, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
 
 /**
  * REQ-CONFIG-332 / REQ-CONFIG-093 / REQ-CONFIG-254: what a reasoning-strength control shows and does, derived from the
@@ -107,6 +107,14 @@ export interface PendingSettings {
    * "disclosed, never silent".
    */
   readonly clearedThinking: Readonly<Partial<Record<ModelSlotName, string>>>;
+  /** PD-CONFIG-020 clause 3: the workspace overrides Save deletes. A run started before Save still reads them. */
+  readonly removedSlots: readonly EditableSlotName[];
+  /**
+   * PD-CONFIG-020 clause 3: the slots the workspace states, as the snapshot read them — the only ones Remove override
+   * applies to — with the saved value a removal puts back in the pick's place and whether Save then deletes the slot's
+   * reasoning key too. Read from the snapshot, never edited, so a reload decides what stays removable.
+   */
+  readonly removableSlots: Readonly<Partial<Record<EditableSlotName, { readonly value: string | null; readonly thinking: string | null; readonly withReasoning: boolean }>>>;
   readonly runtime: {
     readonly max_depth: number;
     readonly max_active_children: number;
@@ -248,6 +256,46 @@ export interface StorePendingDiff {
 
 const SLOT_KEYS: readonly ModelSlotName[] = ['default_summary_model', 'improvement_collector_model', 'retrospective_model', 'gatekeeper_model', 'advisor_model', 'small_model', 'medium_model', 'large_model', 'fallback_model'];
 
+type SlotView = ConfigSnapshot['slots'][number];
+
+/**
+ * PD-CONFIG-020 clause 3: whether removing the slot's workspace override deletes its workspace reasoning key too — where
+ * the loader's read-back says that key no longer stands afterwards, because the stand-in's level then applies.
+ */
+export function removalTakesReasoning(view: SlotView): boolean {
+  return view.thinkingOrigin === 'workspace' && view.afterRemoval !== null && view.afterRemoval.thinkingOrigin !== 'workspace';
+}
+
+/** PD-CONFIG-020: the model and reasoning a slot holds once Save has written the screen's values, and what stands behind them. */
+export interface EffectiveSlot {
+  readonly model: string | null;
+  readonly thinking: string | null;
+  readonly follows: EditableSlotName | null;
+  readonly origin: SlotView['origin'];
+}
+
+/**
+ * PD-CONFIG-020 clause 2: a slot as Save would leave it — a pending pick, a pending removal (the read-back's `afterRemoval`),
+ * or the snapshot's value — with a slot that follows its stand-in (`SLOT_STAND_INS`) taking that slot's effective model, and
+ * its level where the reasoning follows too.
+ */
+export function effectiveSlot(slot: EditableSlotName, snapshot: ConfigSnapshot, pending: PendingSettings): EffectiveSlot {
+  const view = snapshot.slots.find((s) => s.slot === slot);
+  const ownThinking = pending.slotThinking[slot] ?? null;
+  const following = (from: EditableSlotName, origin: SlotView['origin']): EffectiveSlot => {
+    const standIn = effectiveSlot(from, snapshot, pending);
+    return { model: standIn.model, thinking: slotStandInOf(slot)?.reasoning === true ? standIn.thinking : ownThinking, follows: from, origin };
+  };
+  if (view === undefined) return { model: pending.slots[slot] ?? null, thinking: ownThinking, follows: null, origin: 'default' };
+  if (pending.removedSlots.includes(slot) && view.afterRemoval !== null) {
+    const after = view.afterRemoval;
+    return after.follows !== null ? following(after.follows, after.origin) : { model: after.value, thinking: ownThinking, follows: null, origin: after.origin };
+  }
+  const picked = pending.slots[slot];
+  if (picked !== null && picked !== '' && picked !== view.value) return { model: picked, thinking: ownThinking, follows: null, origin: 'workspace' };
+  return view.follows !== null ? following(view.follows, view.origin) : { model: view.value, thinking: ownThinking, follows: null, origin: view.origin };
+}
+
 /** The pending state a snapshot populates: the file's values, so the form starts clean by definition (REQ-CONFIG-425). */
 export function pendingFrom(snapshot: ConfigSnapshot): PendingSettings {
   const slots = {} as Record<ModelSlotName, string | null>;
@@ -257,8 +305,14 @@ export function pendingFrom(snapshot: ConfigSnapshot): PendingSettings {
     slots[slot] = view?.value ?? null;
     thinking[slot] = view?.thinking ?? null;
   }
+  const removableSlots: Partial<Record<EditableSlotName, { value: string | null; thinking: string | null; withReasoning: boolean }>> = {};
+  for (const slot of EDITABLE_SLOTS) {
+    const view = snapshot.slots.find((s) => s.slot === slot);
+    if (view?.origin !== 'workspace' || view.afterRemoval === null) continue;
+    removableSlots[slot] = { value: view.value, thinking: view.thinking, withReasoning: removalTakesReasoning(view) };
+  }
   return {
-    slots, slotThinking: thinking, clearedThinking: {},
+    slots, slotThinking: thinking, clearedThinking: {}, removedSlots: [], removableSlots,
     runtime: {
       max_depth: snapshot.runtime.max_depth, max_active_children: snapshot.runtime.max_active_children, child_timeout: snapshot.runtime.child_timeout, max_iterations: snapshot.runtime.max_iterations,
       allow_outside_workspace: snapshot.runtime.allow_outside_workspace, permission_mode: snapshot.runtime.permission_mode,
@@ -378,8 +432,10 @@ export function rebasePending(previousSaved: PendingSettings, pending: PendingSe
   // ADR-0063: the skills block rebases as a whole rather than per key. A per-key rebase would need a third
   // state per skill ("the user removed an override"), which nothing produces: the screen only ever sets a
   // mode, and the sparse write below is what turns a baseline choice into a removal.
+  // PD-CONFIG-020: a removal stands while the reloaded snapshot still has the workspace state the slot.
+  const removedSlots = pending.removedSlots.filter((slot) => fresh.removableSlots[slot] !== undefined);
   return {
-    slots, slotThinking: thinking, clearedThinking: cleared, runtime, display,
+    slots, slotThinking: thinking, clearedThinking: cleared, removedSlots, removableSlots: fresh.removableSlots, runtime, display,
     skills: sameValue(pending.skills, previousSaved.skills) ? fresh.skills : pending.skills,
     // PD-WORKSPACE-002: the instructions block rebases as a whole rather than per key, like the skills
     // block above and for the same reason — the screen only ever sets a state, and the sparse write below
@@ -446,6 +502,8 @@ export function isDirty(saved: PendingSettings, pending: PendingSettings): boole
 export type PendingChange =
   | { readonly kind: 'slot'; readonly slot: ModelSlotName; readonly value: string | null; readonly clears?: string | null }
   | { readonly kind: 'slotThinking'; readonly slot: ModelSlotName; readonly value: string | null }
+  /** PD-CONFIG-020 clause 3: Remove override (`removed: true`) and its Undo. */
+  | { readonly kind: 'slotRemoval'; readonly slot: EditableSlotName; readonly removed: boolean }
   | { readonly kind: 'runtime'; readonly key: keyof PendingSettings['runtime']; readonly value: PendingSettings['runtime'][keyof PendingSettings['runtime']] }
   | { readonly kind: 'circuitBreaker'; readonly value: boolean }
   | { readonly kind: 'circuitBreakerReview'; readonly key: keyof CircuitBreakerReviewView; readonly value: CircuitBreakerReviewView[keyof CircuitBreakerReviewView] }
@@ -489,19 +547,39 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
       return { ...pending, storeEdits: next };
     }
     case 'slot': {
+      // PD-CONFIG-020: a model picked for a removed slot is a new override, and takes the removal's place.
+      const removedSlots = pending.removedSlots.filter((slot) => slot !== change.slot);
+      const removalDropped = removedSlots.length !== pending.removedSlots.length && change.value !== null && change.value !== '';
+      const base = removalDropped ? { ...pending, removedSlots } : pending;
       // REQ-CONFIG-334: a model change carries `clears` — the strength the move cleared, or null when it cleared
       // nothing (which drops a previous disclosure so the row never states a clearing it did not cause). A change that
       // cleared a strength lands the slot's strength unset and records the disclosure for the row to name.
       if (change.clears === undefined) {
-        if (pending.slots[change.slot] === change.value) return pending;
-        return { ...pending, slots: { ...pending.slots, [change.slot]: change.value } };
+        if (pending.slots[change.slot] === change.value && !removalDropped) return pending;
+        return { ...base, slots: { ...pending.slots, [change.slot]: change.value } };
       }
       const thinking = change.clears === null ? pending.slotThinking[change.slot] : null;
-      if (pending.slots[change.slot] === change.value && pending.slotThinking[change.slot] === thinking && (pending.clearedThinking[change.slot] ?? null) === change.clears) return pending;
+      if (pending.slots[change.slot] === change.value && pending.slotThinking[change.slot] === thinking && (pending.clearedThinking[change.slot] ?? null) === change.clears && !removalDropped) return pending;
       const clearedThinking = { ...pending.clearedThinking };
       if (change.clears === null) delete clearedThinking[change.slot];
       else clearedThinking[change.slot] = change.clears;
-      return { ...pending, slots: { ...pending.slots, [change.slot]: change.value }, slotThinking: { ...pending.slotThinking, [change.slot]: thinking }, clearedThinking };
+      return { ...base, slots: { ...pending.slots, [change.slot]: change.value }, slotThinking: { ...pending.slotThinking, [change.slot]: thinking }, clearedThinking };
+    }
+    case 'slotRemoval': {
+      // PD-CONFIG-020 clause 3: only a workspace value is removed. The pick goes back to the saved value, so the live
+      // state a run starts with before Save names the saved override (ADR-0037 Tier B), and Undo leaves the form clean.
+      const removable = pending.removableSlots[change.slot];
+      const isRemoved = pending.removedSlots.includes(change.slot);
+      if (removable === undefined || isRemoved === change.removed) return pending;
+      if (!change.removed) return { ...pending, removedSlots: pending.removedSlots.filter((slot) => slot !== change.slot) };
+      // A level the dropped pick cleared (REQ-CONFIG-334) comes back with the saved model.
+      const cleared = pending.clearedThinking[change.slot] !== undefined;
+      const clearedThinking = { ...pending.clearedThinking };
+      delete clearedThinking[change.slot];
+      return {
+        ...pending, removedSlots: [...pending.removedSlots, change.slot], slots: { ...pending.slots, [change.slot]: removable.value }, clearedThinking,
+        ...(cleared ? { slotThinking: { ...pending.slotThinking, [change.slot]: removable.thinking } } : {}),
+      };
     }
     case 'slotThinking': {
       // REQ-CONFIG-335/093: a re-selection of the entry already shown changes nothing (the disclosure included).
@@ -599,7 +677,8 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
 
 /**
  * REQ-CONFIG-256: what a save writes — only the keys that differ from the last saved values; a slot only
- * when non-empty; a companion set to unset removes the key.
+ * when non-empty, or null where its workspace override is removed (PD-CONFIG-020 clause 3), with its companion where
+ * the reasoning then follows the stand-in; a companion set to unset removes the key.
  */
 export function savePayload(saved: PendingSettings, pending: PendingSettings): DesktopSavePayload {
   const out: { -readonly [K in keyof DesktopSavePayload]: DesktopSavePayload[K] } = {};
@@ -607,8 +686,11 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
   // PD-CONFIG-007: the vocabulary is the contract's (`REASONING_LEVEL_NAMES`), so `off` and `xhigh` travel here too.
   const thinking: Partial<Record<ModelSlotName, ReasoningLevelName | null>> = {};
   for (const slot of EDITABLE_SLOTS) {
-    if (pending.slots[slot] !== saved.slots[slot] && pending.slots[slot] !== null && pending.slots[slot] !== '') slots[slot] = pending.slots[slot];
-    if (pending.slotThinking[slot] !== saved.slotThinking[slot]) thinking[slot] = (pending.slotThinking[slot] ?? null) as ReasoningLevelName | null;
+    const removed = pending.removedSlots.includes(slot);
+    if (removed) slots[slot] = null;
+    else if (pending.slots[slot] !== saved.slots[slot] && pending.slots[slot] !== null && pending.slots[slot] !== '') slots[slot] = pending.slots[slot];
+    if (removed && pending.removableSlots[slot]?.withReasoning === true) thinking[slot] = null;
+    else if (pending.slotThinking[slot] !== saved.slotThinking[slot]) thinking[slot] = (pending.slotThinking[slot] ?? null) as ReasoningLevelName | null;
   }
   if (Object.keys(slots).length > 0) out.slots = slots;
   if (Object.keys(thinking).length > 0) out.slotThinking = thinking;

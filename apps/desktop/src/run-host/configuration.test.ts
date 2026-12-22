@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeClock, redact } from '@rotaris/kernel';
-import { authProvidersOf, classifierSlotsOf, configureRun, credentialFactory, modelRefOf, postRunAnalystOf, prepareRun, restingCatalogueOf, contextLimitsOf, credentialResolver, egressReader, entryTierOf, personaResolverFor, reasoningEffortsOf, runtimeFromConfiguration } from './configuration.js';
+import { advisorOf, authProvidersOf, classifierSlotsOf, configureRun, credentialFactory, improvementCollectorOf, modelRefOf, postRunAnalystOf, prepareRun, restingCatalogueOf, retrospectiveOf, contextLimitsOf, credentialResolver, egressReader, entryTierOf, personaResolverFor, reasoningEffortsOf, runtimeFromConfiguration } from './configuration.js';
 import { childModelKey } from '@rotaris/engine';
 import { nodeClocks } from '@rotaris/platform';
-import { loadConfiguration, readModelEntry, type ModelEntry } from '@rotaris/config';
+import { loadConfiguration, readModelEntry, readSnapshot, type LiveState, type ModelEntry } from '@rotaris/config';
+import type { ConfigSnapshot } from '@rotaris/contracts';
 
 /**
  * ADR-0030 at the run-host root: a model naming an `auth_provider` resolves the bearer main leased, per request;
@@ -464,6 +465,71 @@ describe('a resting session reads the catalogue a run would, as a read (REQ-CHAT
     mkdirSync(join(dir, 'config'), { recursive: true });
     writeFileSync(join(dir, 'config', 'agents.yaml'), 'models: [this is: not a map');
     expect(restingCatalogueOf(join(dir, 'ws'), deps({}))).toBeNull();
+  });
+});
+
+/*
+ * PD-CONFIG-020 clause 2: the three background passes read their stand-in from the one rule in contracts. These pin what each
+ * resolved before the literals moved there: its own slot where one is stated, else its stand-in with the stand-in's level.
+ */
+describe('improvement, retrospective and advisor resolve as before (PD-CONFIG-020, REQ-LIBRARY-040, PD-LIBRARY-002, PD-TOOLS-022)', () => {
+  const load = (agents: string) => {
+    mkdirSync(join(dir, 'config'), { recursive: true });
+    mkdirSync(join(dir, 'ws', '.rotaris'), { recursive: true });
+    writeFileSync(join(dir, 'ws', '.rotaris', 'agents.yaml'), agents);
+    const r = loadConfiguration({ globalDir: join(dir, 'config'), workspaceRoot: join(dir, 'ws'), keepIgnored: false });
+    if (!r.ok) throw new Error(r.error.lines.join(' | '));
+    return r.value;
+  };
+  it('unstated, each takes its stand-in\'s model and level: Medium, Medium, Large', () => {
+    const cfg = load('medium_model_thinking: high\nlarge_model_thinking: low\nimprovement_collector_model_thinking: max\n');
+    expect(improvementCollectorOf(cfg, false)).toMatchObject({ key: '__startup_slot__:medium_model', model: { providerId: 'openai', modelId: 'gpt-4o-mini' }, thinking: 'high' });
+    expect(retrospectiveOf(cfg, false)).toMatchObject({ key: '__startup_slot__:medium_model', model: { providerId: 'openai', modelId: 'gpt-4o-mini' }, thinking: 'high' });
+    expect(advisorOf(cfg, false, 600)).toMatchObject({ label: 'gpt-4o', model: { providerId: 'openai', modelId: 'gpt-4o' }, thinking: 'low', maxUses: 3 });
+  });
+  it('stated, each takes its own slot and its own level', () => {
+    const cfg = load('medium_model_thinking: high\nimprovement_collector_model: gpt-4o\nimprovement_collector_model_thinking: low\nretrospective_model: gpt-4o\nadvisor_model: gpt-4o-mini\nadvisor_model_thinking: max\n');
+    expect(improvementCollectorOf(cfg, false)).toMatchObject({ key: '__startup_slot__:improvement_collector_model', model: { modelId: 'gpt-4o' }, thinking: 'low' });
+    expect(retrospectiveOf(cfg, false)).toMatchObject({ key: 'gpt-4o', model: { modelId: 'gpt-4o' } });
+    expect(advisorOf(cfg, false, 600)).toMatchObject({ label: 'gpt-4o-mini', model: { modelId: 'gpt-4o-mini' }, thinking: 'max' });
+  });
+});
+
+/*
+ * PD-CONFIG-020 clause 4 and PD-CONFIG-002 revision 2: Settings › Models says which provider the entry role requires from the
+ * snapshot's `modelProviders`; that must name the provider the launch check reads (`entryAuthProvider`), pending picks included.
+ */
+describe('modelProviders of the entry model equals entryAuthProvider (PD-CONFIG-020, PD-CONFIG-002)', () => {
+  const ENDPOINT = 'models:\n  second:\n    provider: openai-compatible\n    model_id: tiny\n    base_url: https://second.example/v1\n    auth_provider: openai-compatible--second\n';
+  const isolated = () => ({ home: join(dir, 'home'), machineDir: join(dir, 'machine'), platform: 'linux' as const });
+  /** The entry role's model as the page reads it: the tier it follows, with a pending pick of that tier first. */
+  const entryModelOf = (snap: ConfigSnapshot, picks: Readonly<Record<string, string>> = {}): string => {
+    const role = snap.roles.find((r) => r.role === snap.defaultPersona)!;
+    const stated = role.rawModel ?? role.builtInDefault ?? role.effectiveModel;
+    return picks[stated] ?? snap.slots.find((s) => s.slot === stated)?.value ?? stated;
+  };
+  const check = (agents: string | null, snapshot: string | null, live: LiveState = {}) => {
+    mkdirSync(join(dir, 'config'), { recursive: true });
+    mkdirSync(join(dir, 'ws', '.rotaris'), { recursive: true });
+    if (snapshot !== null) writeFileSync(join(dir, 'config', 'project_settings.yaml'), snapshot);
+    if (agents !== null) writeFileSync(join(dir, 'ws', '.rotaris', 'agents.yaml'), agents);
+    const run = configureRun(join(dir, 'ws'), true, { ...deps({}), liveState: () => live });
+    if (!run.ok) throw new Error(run.error.reason);
+    const snap = readSnapshot(join(dir, 'config'), join(dir, 'ws'), undefined, isolated());
+    const picks = Object.fromEntries(Object.entries(live.slots ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string'));
+    return { required: snap.modelProviders[entryModelOf(snap, picks)], entryAuthProvider: run.value.entryAuthProvider };
+  };
+  it('a discovered model', () => {
+    expect(check(null, SNAPSHOT)).toEqual({ required: 'openai-compatible--openrouter', entryAuthProvider: 'openai-compatible--openrouter' });
+  });
+  it('a discovered model under a live overlay of large_model', () => {
+    expect(check(ENDPOINT, SNAPSHOT, { slots: { large_model: 'second' } })).toEqual({ required: 'openai-compatible--second', entryAuthProvider: 'openai-compatible--second' });
+  });
+  it('a user endpoint', () => {
+    expect(check(`${ENDPOINT}large_model: second\nlarge_model_thinking: high\n`, null)).toEqual({ required: 'openai-compatible--second', entryAuthProvider: 'openai-compatible--second' });
+  });
+  it('an env-key model', () => {
+    expect(check(null, null)).toEqual({ required: null, entryAuthProvider: null });
   });
 });
 

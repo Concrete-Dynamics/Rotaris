@@ -525,7 +525,7 @@ function applyRoleEdit(doc: Document, root: YAMLMap, role: string, edit: RoleFie
 
 /**
  * The desktop save (REQ-CONFIG-256..260): the enumerated key set into the workspace file — a slot only when
- * non-empty, a null companion removing the key — and the global file additionally for global-scoped role
+ * non-empty, a null slot (PD-CONFIG-020) or companion removing the key — and the global file additionally for global-scoped role
  * edits. Validated before any file is touched (REQ-CONFIG-260): the first complaint, one sentence.
  */
 export async function saveDesktop(files: { workspace: string; global: string }, save: DesktopSave, deps: WriterDeps = {}): Promise<Result<DesktopSaveOutcome, WriteRefusal>> {
@@ -560,7 +560,9 @@ export async function saveDesktop(files: { workspace: string; global: string }, 
   const wsLeadingComment = leadingCommentOf(root);
   for (const slot of MODEL_SLOTS) {
     const value = save.slots?.[slot];
-    if (value !== undefined && value !== '') root.set(slot, doc.createNode(value));
+    // PD-CONFIG-020 clause 3: a null slot is a removed override, and deletes the key; an empty one leaves it alone.
+    if (value === null) root.delete(slot);
+    else if (value !== undefined && value !== '') root.set(slot, doc.createNode(value));
     const thinking = save.slotThinking?.[slot];
     if (thinking === null) root.delete(thinkingKeyOf(slot));
     else if (thinking !== undefined) root.set(thinkingKeyOf(slot), doc.createNode(thinking));

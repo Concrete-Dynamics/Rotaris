@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
+import { applyChange, clampForDisplay, dictationSaveProblem, effectiveSlot, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
 import { DICTATION_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 
 const snapshot: ConfigSnapshot = {
   workspaceRoot: 'C:/ws', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
   slots: [
-    { slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null },
-    { slot: 'small_model', value: 'gpt-4o-mini', origin: 'workspace', thinking: 'auto' },
+    { slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: null },
+    { slot: 'small_model', value: 'gpt-4o-mini', origin: 'workspace', thinking: 'auto', thinkingOrigin: 'workspace', follows: null, afterRemoval: { value: 'gpt-4o-mini', origin: 'default', follows: null, thinking: 'auto', thinkingOrigin: 'workspace' } },
   ],
-  models: ['gpt-4o', 'gpt-4o-mini'], imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'medium', 'high', 'max'], 'gpt-4o-mini': ['low', 'medium', 'high', 'max'] },
+  models: ['gpt-4o', 'gpt-4o-mini'], modelProviders: { 'gpt-4o': null, 'gpt-4o-mini': null }, imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'medium', 'high', 'max'], 'gpt-4o-mini': ['low', 'medium', 'high', 'max'] },
   roles: [{ role: 'tester', rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model', rawThinking: null, thinkingOrigin: 'default', tier: 'medium_model', tools: ['read_file'], declaredTools: ['read_file'], permissionMode: null, permissionModeOrigin: 'default', permissionModeFallback: null, readOnly: false, readOnlyOrigin: 'default', canPublishArtifacts: false, canPublishArtifactsOrigin: 'default', toolRestrictions: null, toolRestrictionsOrigin: 'default', purpose: null, delegatesTo: [], coordinatorOnly: false, systemPrompt: null, systemPromptFile: null, modelFamilyVariants: null }],
 
   runtime: { max_depth: 3, max_active_children: 6, child_timeout: 1200, max_iterations: 20, allow_outside_workspace: false, permission_mode: 'ask', improvement_collector_enabled: true, improvement_collector_timeout: 60, retrospective_timeout: 120, keep_going: false, run_start_mode: 'auto', memory_diagnostics_enabled: false, sandbox_mode: 'off', sandbox_writable_roots: [], sandbox_allow_network: false, network_egress_policy: 'ask', network_allowed_hosts: [], network_denied_hosts: [], additional_read_only_roots: [], tool_call_timeout: 30, approval_timeout_seconds: 300 },
@@ -74,6 +74,84 @@ describe('the pending settings state (REQ-CONFIG-279..287, 335, 419, 425)', () =
   });
 });
 
+/** PD-CONFIG-020 clauses 2 and 3: a slot's stand-in, and a workspace override the screen removes on Save. */
+describe('PD-CONFIG-020: Remove override and the slot a stand-in gives', () => {
+  type View = ConfigSnapshot['slots'][number];
+  const view = (slot: View['slot'], value: string | null, origin: View['origin'], extra: Partial<View> = {}): View => ({ slot, value, origin, thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: null, ...extra });
+  const models: ConfigSnapshot = {
+    ...snapshot,
+    slots: [
+      view('large_model', 'gpt-4o', 'default', { thinking: 'low', thinkingOrigin: 'global' }),
+      view('medium_model', 'gpt-4o-mini', 'default'),
+      view('small_model', 'gpt-4o-mini', 'workspace', { afterRemoval: { value: 'gpt-4o', origin: 'default', follows: null, thinking: null, thinkingOrigin: 'default' } }),
+      view('fallback_model', 'gpt-4o-mini', 'default', { follows: 'small_model' }),
+      view('advisor_model', 'gpt-4o-mini', 'workspace', { thinking: 'high', thinkingOrigin: 'workspace', afterRemoval: { value: null, origin: 'default', follows: 'large_model', thinking: null, thinkingOrigin: 'default' } }),
+      view('retrospective_model', 'gpt-4o', 'workspace', { thinking: 'low', thinkingOrigin: 'workspace', afterRemoval: { value: 'gpt-4o-mini', origin: 'global', follows: null, thinking: 'low', thinkingOrigin: 'workspace' } }),
+    ],
+  };
+
+  it('removeSlot saves slots[k]=null and, for advisor, slotThinking null', () => {
+    const saved = pendingFrom(models);
+    const advisor = applyChange(saved, { kind: 'slotRemoval', slot: 'advisor_model', removed: true });
+    expect(isDirty(saved, advisor)).toBe(true);
+    expect(savePayload(saved, advisor)).toEqual({ slots: { advisor_model: null }, slotThinking: { advisor_model: null } });
+    // Over a Global model the workspace level still applies after the removal, so only the model key goes (amendment 6).
+    const retrospective = applyChange(saved, { kind: 'slotRemoval', slot: 'retrospective_model', removed: true });
+    expect(savePayload(saved, retrospective)).toEqual({ slots: { retrospective_model: null } });
+    // Only a workspace value is removed here: a default or a Global one is left as it is.
+    expect(applyChange(saved, { kind: 'slotRemoval', slot: 'large_model', removed: true })).toBe(saved);
+    expect(applyChange(saved, { kind: 'slotRemoval', slot: 'fallback_model', removed: true })).toBe(saved);
+    // Undo takes the removal back and leaves the form clean.
+    const undone = applyChange(advisor, { kind: 'slotRemoval', slot: 'advisor_model', removed: false });
+    expect(isDirty(saved, undone)).toBe(false);
+    expect(savePayload(saved, undone)).toEqual({});
+  });
+
+  it('Leave as configured saves nothing', () => {
+    const saved = pendingFrom(models);
+    const left = applyChange(saved, { kind: 'slot', slot: 'small_model', value: null });
+    expect(savePayload(saved, left)).toEqual({});
+    expect(left.removedSlots).toEqual([]);
+  });
+
+  it('liveStateOf omits removals', () => {
+    const saved = pendingFrom(models);
+    // A pick made before the removal goes with it, so a run started before Save reads the saved override.
+    const removed = applyChange(applyChange(saved, { kind: 'slot', slot: 'small_model', value: 'gpt-4o' }), { kind: 'slotRemoval', slot: 'small_model', removed: true });
+    expect(liveStateOf(removed)).toEqual(liveStateOf(saved));
+    expect(savePayload(saved, removed)).toEqual({ slots: { small_model: null } });
+    // A pick made after it replaces the removal.
+    const picked = applyChange(removed, { kind: 'slot', slot: 'small_model', value: 'gpt-4o' });
+    expect(picked.removedSlots).toEqual([]);
+    expect(savePayload(saved, picked)).toEqual({ slots: { small_model: 'gpt-4o' } });
+  });
+
+  it('rebase drops a removal whose origin changed', () => {
+    const saved = pendingFrom(models);
+    const removed = applyChange(saved, { kind: 'slotRemoval', slot: 'small_model', removed: true });
+    const still = pendingFrom(models);
+    expect(rebasePending(saved, removed, still).removedSlots).toEqual(['small_model']);
+    const moved = pendingFrom({ ...models, slots: models.slots.map((s) => (s.slot === 'small_model' ? { ...s, origin: 'global' as const, afterRemoval: null } : s)) });
+    const rebased = rebasePending(saved, removed, moved);
+    expect(rebased.removedSlots).toEqual([]);
+    expect(isDirty(moved, rebased)).toBe(false);
+  });
+
+  it('effectiveSlot of fallback follows a pending small pick', () => {
+    const saved = pendingFrom(models);
+    expect(effectiveSlot('fallback_model', models, saved)).toEqual({ model: 'gpt-4o-mini', thinking: null, follows: 'small_model', origin: 'default' });
+    const picked = applyChange(saved, { kind: 'slot', slot: 'small_model', value: 'gpt-4o' });
+    expect(effectiveSlot('fallback_model', models, picked)).toEqual({ model: 'gpt-4o', thinking: null, follows: 'small_model', origin: 'default' });
+    expect(effectiveSlot('small_model', models, picked)).toEqual({ model: 'gpt-4o', thinking: null, follows: null, origin: 'workspace' });
+    // A removed slot reads what applies after Save: the advisor then follows Large, its level included.
+    const removed = applyChange(saved, { kind: 'slotRemoval', slot: 'advisor_model', removed: true });
+    expect(effectiveSlot('advisor_model', models, removed)).toEqual({ model: 'gpt-4o', thinking: 'low', follows: 'large_model', origin: 'default' });
+    expect(effectiveSlot('advisor_model', models, saved)).toEqual({ model: 'gpt-4o-mini', thinking: 'high', follows: null, origin: 'workspace' });
+    // Removing Small moves Fallback with it.
+    expect(effectiveSlot('fallback_model', models, applyChange(saved, { kind: 'slotRemoval', slot: 'small_model', removed: true }))).toMatchObject({ model: 'gpt-4o', follows: 'small_model' });
+  });
+});
+
 describe('REQ-CONFIG-419/423: a reload from elsewhere keeps only what the user changed', () => {
   it('rebases field by field: an untouched slot takes the file’s new value, a touched one stays, a touched runtime key stays', async () => {
     const { rebasePending, pendingFrom, applyChange } = await import('./config-state.js');
@@ -91,7 +169,7 @@ describe('REQ-CONFIG-419/423: a reload from elsewhere keeps only what the user c
     const { rebasePending, pendingFrom, applyChange, isDirty } = await import('./config-state.js');
     const saved = pendingFrom(snapshot);
     // The sign-in's reload: the file gains a discovered model; the user edited nothing.
-    const fresh = pendingFrom({ ...snapshot, slots: [...snapshot.slots, { slot: 'medium_model', value: 'katalyst/m', origin: 'workspace', thinking: null }] });
+    const fresh = pendingFrom({ ...snapshot, slots: [...snapshot.slots, { slot: 'medium_model', value: 'katalyst/m', origin: 'workspace', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: { value: 'gpt-4o-mini', origin: 'default', follows: null, thinking: null, thinkingOrigin: 'default' } }] });
     expect(isDirty(fresh, rebasePending(saved, saved, fresh))).toBe(false);
     // An identical reload is clean too.
     expect(isDirty(saved, rebasePending(saved, saved, pendingFrom(snapshot)))).toBe(false);
@@ -147,7 +225,7 @@ describe('REQ-CONFIG-419/423: a reload from elsewhere keeps only what the user c
     const saved = pendingFrom(snapshot);
     const pending = applyChange(saved, { kind: 'runtime', key: 'permission_mode', value: 'plan' });
     // A sign-in's reload: the file gains a model; its permission mode is the one Settings last saved.
-    const fresh = pendingFrom({ ...snapshot, slots: [...snapshot.slots, { slot: 'medium_model', value: 'katalyst/m', origin: 'workspace', thinking: null }] });
+    const fresh = pendingFrom({ ...snapshot, slots: [...snapshot.slots, { slot: 'medium_model', value: 'katalyst/m', origin: 'workspace', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: { value: 'gpt-4o-mini', origin: 'default', follows: null, thinking: null, thinkingOrigin: 'default' } }] });
     const rebased = rebasePending(saved, pending, fresh);
     expect(rebased.runtime.permission_mode).toBe('plan');
     expect(isDirty(fresh, rebased)).toBe(true);

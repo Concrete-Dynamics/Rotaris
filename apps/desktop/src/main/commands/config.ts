@@ -59,7 +59,9 @@ export function configCommands(
       const current = await svc.link.request({ kind: 'config.read', workspaceRoot: root }, millis(10_000));
       if (current.kind === 'config.snapshot') {
         const slots = new Map<string, string | null>(current.snapshot.slots.map((slot) => [slot.slot, slot.value]));
-        if (req.kind === 'config.save') for (const [slot, value] of Object.entries(req.save.slots ?? {})) slots.set(slot, value);
+        // PD-CONFIG-020 clause 3: a null slot removes the workspace override, leaving what the layers beneath give it.
+        const afterRemoval = (slot: string): string | null => current.snapshot.slots.find((s) => s.slot === slot)?.afterRemoval?.value ?? null;
+        if (req.kind === 'config.save') for (const [slot, value] of Object.entries(req.save.slots ?? {})) slots.set(slot, value === null ? afterRemoval(slot) : value);
         if (!slots.get('improvement_collector_model') && !slots.get('medium_model')) {
           return { ok: false, code: 'config.improvement-model', headline: 'medium_model must be configured to enable the post-run improvement collector.' };
         }

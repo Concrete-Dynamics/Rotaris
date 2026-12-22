@@ -17,6 +17,9 @@ an agent following it is told to run proof suites its change does not touch, or 
 Not repaired here (noticed while building hardening bundle H2). One repair would prefer `origin/main` when it is ahead of
 `main`, or say in the plan's head which ref it resolved and how far it is behind its upstream.
 
+**Repaired 2026-12-22.** `resolveCompareRef` uses `origin/<name>` whenever it already contains the local `<name>`, so a
+stale `main` is passed over and one with commits of its own is kept. `plan.test.ts` pins both over a real repository.
+
 ## Specs
 
 None: a development tool. It works against `AGENTS.md`'s "run the whole suite a part touches" rule, which the planner

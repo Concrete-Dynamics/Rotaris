@@ -359,6 +359,15 @@ export const RULES = Object.freeze([
   // PD-MONITOR-009: the Overview draws the delegation cards, so a change to it re-runs their proof too.
   { paths: ['packages/ui/src/OverviewView'], areas: ['overview', 'mission'] },
   { paths: ['packages/ui/src/SettingsView', 'packages/ui/src/settings/'], areas: ['configStartup'] },
+  // PD-CONFIG-012: the Settings pages that suites outside the settings area press (`tools/proof-registry/registry.mjs`).
+  // The longest matching path alone applies, so each part repeats `configStartup`.
+  { paths: ['packages/ui/src/settings/ConfigSettings', 'packages/ui/src/settings/Providers'], areas: ['configStartup', 'themeLayout'] },
+  { paths: ['packages/ui/src/settings/InstructionsFlow', 'packages/ui/src/settings/instructions-flow', 'packages/ui/src/settings/Inventories',
+    'packages/ui/src/settings/SkillsSettings'], areas: ['configStartup', 'notice', 'themeLayout', 'tools'] },
+  { paths: ['packages/ui/src/settings/ProjectSettings', 'packages/ui/src/settings/InitGrid', 'packages/ui/src/settings/project-init'],
+    areas: ['configStartup', 'notice'] },
+  { paths: ['packages/ui/src/settings/PermissionsSettings', 'packages/ui/src/settings/SecurityPolicy'],
+    areas: ['composer', 'configStartup', 'themeLayout', 'tools'] },
   { paths: ['packages/ui/src/PlanGate', 'packages/ui/src/plan-gate'], areas: ['run'] },
   { paths: ['packages/ui/src/ApprovalDialog'], areas: ['tools'] },
   { paths: ['packages/ui/src/QuestionStepper', 'packages/ui/src/questions'], areas: ['tools'] },

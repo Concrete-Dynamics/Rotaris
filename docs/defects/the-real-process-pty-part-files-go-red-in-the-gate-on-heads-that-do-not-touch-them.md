@@ -1,6 +1,6 @@
 ## The real-process PTY part files go red in the gate on heads that do not touch them
 
-`packages/agent-tools/src/terminal/terminal.pty-01..14.test.ts` hold the real-PTY cases. They were spread over part
+`packages/agent-tools/src/terminal/terminal.pty-01..15.test.ts` hold the real-PTY cases. They were spread over part
 files on 2026-11-20 by the `test-suite-speed` change (until then they stood in `terminal.test.ts`), and
 `REAL_PROCESS_SUITES` in `vitest.config.ts` runs them one file at a time, after every other test file. They are the
 family that goes red in a `gate (pnpm check)` job on the hosted Windows runner, on heads that change nothing under

@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and ninety-five.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and ninety-six.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -68,15 +68,16 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-CONFIG-008](directives/pd-config-008.md) | the Settings category list stands under four headings |
 | [PD-CONFIG-009](directives/pd-config-009.md) | the providers card draws one filled control, the add-endpoint action in its head |
 | [PD-CONFIG-010](directives/pd-config-010.md) | the dictation endpoint's bearer is a stored credential, typed into the field |
-| [PD-CONFIG-011](directives/pd-config-011.md) | what stands first inside a Settings category, and what stands once: providers before slots, one role column, the playbook catalogue closed, a skill as one entry |
+| [PD-CONFIG-011](directives/pd-config-011.md) | what stands first inside a Settings category, and what stands once: providers before slots, personas grouped by the tier they follow, the playbook catalogue closed and on Instructions, a skill as one entry (revision 2) |
 | [PD-CONFIG-012](directives/pd-config-012.md) | The Settings view is Setup and fifteen pages in run order, and a page is a ledger |
 | [PD-CONFIG-013](directives/pd-config-013.md) | the web search panel writes the provider it is pointed at: `mcp_servers.web_search.url`, that field alone |
 | [PD-CONFIG-014](directives/pd-config-014.md) | an agent changes Rotaris's own configuration through one `configure` tool: typed keys, the scoped per-field writer, authority keys always asked, the file tools closed to `.rotaris/` and `.git/` |
-| [PD-CONFIG-015](directives/pd-config-015.md) | the Permissions page presents the run posture and a roles-by-permissions matrix with inline per-role permission editing |
+| [PD-CONFIG-015](directives/pd-config-015.md) | the Permissions page compares the three permission modes and presents a roles-by-permissions matrix with inline per-role permission editing (revision 2) |
 | [PD-CONFIG-016](directives/pd-config-016.md) | Settings › Delegation draws one row per persona: whether it may start other agents, and which |
-| [PD-CONFIG-017](directives/pd-config-017.md) | Settings › Instructions draws the prompt assembly as a six-stage flow and edits a role's `system_prompt`, its `system_prompt_file` path and its `model_family_variants` from stage 1 |
+| [PD-CONFIG-017](directives/pd-config-017.md) | Settings › Instructions answers what an agent is told, then edits a role's `system_prompt`, its `system_prompt_file` path and its `model_family_variants` (revision 2) |
 | [PD-CONFIG-018](directives/pd-config-018.md) | Settings › Review is the one view of the verification suite: the checks, the judgments and gates, and the improvement loop — and calibrating the gate is not built |
 | [PD-CONFIG-019](directives/pd-config-019.md) | Settings › Tools is one checklist of every tool for the chosen persona, and states the run's policy once |
+| [PD-CONFIG-020](directives/pd-config-020.md) | Settings › Models names each slot by its job, shows what it inherits, and removes a workspace override |
 
 
 ### EVENTS
@@ -308,7 +309,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-WORKSPACE-010](directives/pd-workspace-010.md) | a first launch opens on a setup of three steps that ends in the first prompt |
 | [PD-WORKSPACE-011](directives/pd-workspace-011.md) | a launch with no folder opens on the product's own general workspace |
 | [PD-WORKSPACE-012](directives/pd-workspace-012.md) | the entry agent may ask for another folder as the workspace, and the user approves it |
-| [PD-WORKSPACE-013](directives/pd-workspace-013.md) | Initialization carries a readiness raster beside the card, with one action on the row this build can start again |
+| [PD-WORKSPACE-013](directives/pd-workspace-013.md) | Initialization answers first, then this workspace's tasks and the last setup, and sends a restart to MCP servers (revision 2) |
 
 ---
 <!--

@@ -18,7 +18,8 @@ Last reconciled with the code: **2026-12-22**
 and `notice.read/remove/close/openProject/list` stand in place of `notice.acknowledge` and `notice.current`. Seams §6 is
 rewritten from one slot to a list, §2 follows. State ownership: main holds the entries and which window shows them
 (`main/notice-windows.ts`, new), each main window a copy. The entries outlive the process in `<data>/notices.json`
-(PD-NOTIFY-003): a row in the files on disk and in durable state.
+(PD-NOTIFY-003): a row in the files on disk and in durable state. Seams §6 names the third way out of main, the desktop's
+notifications (PD-NOTIFY-004).
 
 Last reconciled with the code: **2026-12-21**
 

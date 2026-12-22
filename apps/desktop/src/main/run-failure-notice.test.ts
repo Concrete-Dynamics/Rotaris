@@ -193,10 +193,11 @@ describe('main/run-failure-notice — RunFailurePublisher: the class publication
   it('REQ-NOTIFY-031: a focused session\'s non-failure ending publishes its own notice; an unfocused one\'s raises the notice naming the session in its place', async () => {
     const h = harness(new Set(['S1']));
     const own = { severity: 'info' as const, title: 'The run completed.' };
-    h.publisher.endedOtherwise('S1', own, 'completed');
+    h.publisher.endedOtherwise('S1', own, 'completed', undefined, '/work/atlas');
     h.publisher.endedOtherwise('S2', own, 'completed');
     h.publisher.endedOtherwise('S3', { severity: 'warning', title: 'Completed with a task abandoned', detail: 'a task was abandoned' }, 'stopped');
-    expect(h.reported).toEqual([own, unfocusedEndingNotice('S2', 'completed', undefined), unfocusedEndingNotice('S3', 'stopped', undefined)]);
+    // Its own notice names the session's project, whichever window is active (PD-NOTIFY-002 clause 4).
+    expect(h.reported).toEqual([{ ...own, project: '/work/atlas' }, unfocusedEndingNotice('S2', 'completed', undefined), unfocusedEndingNotice('S3', 'stopped', undefined)]);
     expect(h.recovered).toEqual([]);
   });
 

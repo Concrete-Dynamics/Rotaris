@@ -77,6 +77,9 @@ Ruled out: approvals and questions keep their own surfaces; the bell carries non
 | Remove, accessible name | `Remove “{title}”` | the full title |
 | Another project | title `{project}: {title}`, action `Open project` | wraps |
 | Switch | `Desktop notifications` — `When no Rotaris window has focus, tell me that a run needs an answer or has ended, that something failed, or that an update is ready.` | — |
+| Switch, where the system shows none | `This system shows no desktop notifications. The bell in the title bar lists everything.` | — |
+| Desktop notification, title | `A run needs your approval`, `A run has a question for you`, `A plan waits for your decision`, `Run completed`, `Run failed`, `Run stopped`, the error's title, `Rotaris 1.4.0 is ready` | — |
+| Desktop notification, body | `{project} · {session}` | nothing else (PD-NOTIFY-004 clause 2) |
 
 ## 7. Accessibility obligations
 

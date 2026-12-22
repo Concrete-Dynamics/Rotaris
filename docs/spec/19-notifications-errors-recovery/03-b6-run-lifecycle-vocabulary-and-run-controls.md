@@ -33,6 +33,8 @@ Part 3 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 
 **REQ-NOTIFY-058** — A run starting sets its session status to running, clears any notice that is unscoped or scoped to that same session, records the sandbox verdict for that session, attaches its output streams and shows the workspace view.
 
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** "Clears" is read as clause 11 states: the acknowledgements close, the entries are read and stay.
+
 **REQ-NOTIFY-059** — The focused run reaching `completed` raises a persistent success notice inviting review of the transcript and the session artifacts, with an action opening the artifacts library. The terminal members of the vocabulary of REQ-NOTIFY-048 are exactly `completed`, `failed` and `stopped`. `failed` raises nothing under this requirement; its detail arrives through the classification of REQ-NOTIFY-060. `stopped` produces only a transient acknowledgement naming that status. A focused run coming to rest in `idle` or `paused`, neither of which is terminal, likewise produces only a transient acknowledgement naming that status, except where another requirement fixes a different report for that condition, as REQ-NOTIFY-266 does at the message limit and as REQ-ORCH-153 does at the plan gate, whose own decision surface is that report. Every state a run comes to rest in is therefore reported exactly once.
 
 ### B7. Transient failures and bounded operations

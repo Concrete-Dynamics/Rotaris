@@ -18,6 +18,8 @@ Part 1 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 
 **REQ-NOTIFY-259** — Each window presents one persistent notice at a time; the most recent publication is the one presented; a starting run clears only unscoped notices and notices scoped to that same session; and a dismissal identified by notice identifier cannot remove a notice published after it.
 
+> **Superseded by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** Every notice is kept as an entry of the bell, and none replaces another. The text above states the behavioural target and no longer what this product does.
+
 **REQ-NOTIFY-260** — A failed operation keeps everything it was given. Composer drafts, the failed session, submitted prompts, produced artifacts, worktrees and branches all remain afterwards.
 
 **REQ-NOTIFY-261** — A fact is worded once, by the component holding it, and carried unchanged by every surface reporting it. This binds the missing-quality-gate warning, blocker reasons, checkpoint preview verbs, the awaiting-input sentence, refused board transitions and sandbox launch refusals.
@@ -48,6 +50,8 @@ Part 1 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 ### A4. Choosing a channel
 
 **REQ-NOTIFY-003** — A transient acknowledgement on its own is sufficient reporting only for an event that is none of the following: a failure, a refusal, an outcome carrying a recovery action. Each of those three is additionally published as a persistent notice and so stays readable after the acknowledgement lifetime of REQ-NOTIFY-011 has elapsed. This obligation is discharged at publication: the notice surface holds one notice, and a later publication may replace it under REQ-NOTIFY-024. Retrievability afterwards is carried by the record REQ-NOTIFY-268 requires, not by the notice surface. Any other event may be acknowledged transiently and reported nowhere else.
+
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** A persistent notice is an entry of the bell that no later publication replaces; the rule on which events need one stands.
   > **Extended by [`PD-WORKSPACE-001`](../../product/directives/pd-workspace-001.md#pd-workspace-001), 2026-09-12.** This still
   > governs every other event. The directive's own offer — choosing the project folder a window already has
   > open — carries a recovery action and is nevertheless reported transiently and nowhere else, because what it
@@ -69,7 +73,11 @@ Part 1 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 
 **REQ-NOTIFY-012** — A transient acknowledgement is placed with respect to its host window rather than the screen. It anchors to the bottom-right corner of the host window's content area, keeping a 16 px margin from that window's right edge and a 16 px margin from its bottom edge, clears the title bar, and is drawn over all other content of that window so that nothing covers it. Where the host is narrower than the bounded width of REQ-NOTIFY-013 plus those margins, the width is reduced and the margins are kept. Moving or resizing the window restores the same position relative to the window with no user action. This requirement is the product's single definition of where a transient acknowledgement is placed — the corner it anchors to, the margins it keeps, the fact that it is drawn over all other content of its host, and the narrowing that happens where the host is too narrow: a document that shows acknowledgements cites this identifier rather than restating any of them, contributing only which window is the host. No surface anchors an acknowledgement to a corner of its own.
 
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-22.** The stack anchors to the top right corner, under the bell (clause 12); the margins, the drawing order and the narrowing stand.
+
 **REQ-NOTIFY-013** — There is one acknowledgement surface, the stacked one of REQ-NOTIFY-016 through REQ-NOTIFY-022; a lone acknowledgement is that stack holding one member, and no separate single-acknowledgement surface exists. A transient acknowledgement wraps its text within a bounded width: at most 520 px while exactly one is visible, and at most 360 px while two or three are, in each case reduced to the host width less its margins where the host is narrower. A stack growing from one member to two narrows the acknowledgement already standing rather than replacing it or reordering it. This requirement is the product's single definition of the transient acknowledgement surface itself: there is one such surface in the product, its structure and its bounded widths are stated here, and a document that raises a transient acknowledgement cites this identifier rather than declaring a surface, a stack, or a width of its own. A surface that needs different behaviour extends this requirement rather than adding a second acknowledgement surface beside it.
+
+> **Extended by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** An acknowledgement that announces a notice carries that notice's one action, from REQ-NOTIFY-044's vocabulary.
   > **Extended by [`PD-WORKSPACE-001`](../../product/directives/pd-workspace-001.md#pd-workspace-001), 2026-09-12.** Taken up on this
   > requirement's own terms — the sentence above is the instruction the directive followed, and no second
   > acknowledgement surface exists. A transient acknowledgement may now carry **at most one action**, drawn as a
@@ -84,7 +92,11 @@ Part 1 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 
 **REQ-NOTIFY-016** — Three acknowledgements are visible at most; publishing a fourth removes the oldest immediately. Stacking is reached whenever an acknowledgement is published while another is still visible, which is an ordinary condition of the product rather than an optional surface.
 
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** The acknowledgement of an error is not removed by a fourth publication; at most two of them stay (clause 6).
+
 **REQ-NOTIFY-017** — In a stack, the newest acknowledgement occupies the slot nearest the anchoring corner and earlier ones move away from it: with the bottom-right anchor of REQ-NOTIFY-012 the newest is lowest and earlier ones move upward, separated by an 8 px gap. No existing acknowledgement is reordered or replaced where it stands.
+
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-22.** With the top right anchor the newest is on top and earlier ones move down (clause 12).
 
 **REQ-NOTIFY-018** — An acknowledgement carries one of four kinds, given here in ascending severity: `info`, `ok`, `warn`, `fail`. The glyph a kind uses is the glyph the corresponding notice severity uses.
 
@@ -92,7 +104,11 @@ Part 1 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 
 **REQ-NOTIFY-020** — A timeout of zero or less leaves the acknowledgement on screen until something removes it, and the countdown can be restarted. Only the close control accepts interaction. Closing an acknowledgement in the same instant its timer expires removes it once and raises nothing.
 
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** Beside the close control, the one action of a notice accepts interaction (clause 5).
+
 **REQ-NOTIFY-021** — The close control's accessible name identifies the acknowledgement it removes. One clear operation removes every visible acknowledgement at once; changing view and shutting down each perform it.
+
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** A change of view leaves the acknowledgement of an error standing (clause 6).
 
 **REQ-NOTIFY-022** — A transient acknowledgement animates into place by default: it enters by translating in from the window edge it anchors to, which is the right edge under REQ-NOTIFY-012, over 12 px and 160 ms while its opacity rises from zero to full, and it leaves by the reverse over 120 ms. The travel distance and the two durations are motion tokens of the active theme (REQ-SHELL-129) and the figures given here are the default theme's, so a theme declaring different ones is followed; the shape of the movement — the edge it comes from, the opacity rise, and the reversal on leaving — is not a theme's to change. Where reduced motion is in force — which is resolved by REQ-SHELL-135 and not by any rule of this document's own — its first painted frame is already at its final position at full opacity and nothing moves or fades afterwards. Reduced motion changes motion only: the same message appears, it leaves after the same 4200 ms, and no acknowledgement is suppressed, delayed or reordered. This requirement is the product's single definition of acknowledgement motion: a document that describes how an acknowledgement arrives or leaves cites this identifier rather than restating a direction, a distance or a duration.
 
@@ -105,17 +121,19 @@ Part 1 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 **REQ-NOTIFY-023** — A persistent notice carries an identifier; a severity, being one of `info`, `success`, `warning`, `error` in ascending order; a title; a message body, possibly empty; a block of technical detail the user can copy, possibly empty; a `persistent` flag; an action label together with the identifier of the action it invokes, either of which may be empty; and a session identifier, possibly empty. The `persistent` flag has one observable effect, given in REQ-NOTIFY-040: whether a dismiss control is offered. A notice with the flag clear stays on screen exactly as long as one with it set.
 
 **REQ-NOTIFY-024** — One notice is current at any moment, and it is the one published most recently. A publication replaces whatever notice was current, whichever session either concerns, and the replaced notice does not return unprompted. Replacement is a distinct event from clearing: the scoping rules of REQ-NOTIFY-028 and REQ-NOTIFY-029 govern what a starting run clears, and they exempt nothing from being replaced. Single-slot replacement is canonical and no notice is queued, restored or re-presented; a notice replaced before the user read it stays retrievable only through the record of REQ-NOTIFY-268.
+*(Text archived: [docs/archive/spec/19-notifications-errors-recovery/01-requirements.md#req-notify-024](../../archive/spec/19-notifications-errors-recovery/01-requirements.md#req-notify-024) — superseded by PD-NOTIFY-002)*
 
-> **Narrowed by [`PD-STARTUP-010`](../../product/directives/pd-startup-010.md#pd-startup-010), 2026-11-01.** For one pair
-> alone — REQ-STARTUP-165 (c)'s preparation warning and the notice that no model provider is authenticated — the warning
-> is the current notice once both are published, and the no-provider notice is presented once more after the warning is
-> dismissed or cleared, if it still applies. No other notice returns.
+> **Superseded by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** Every notice is kept as an entry of the bell, and none replaces another. The text above states the behavioural target and no longer what this product does.
 
 **REQ-NOTIFY-025** — Notice identifiers are unique within an application session and increase monotonically. The notice store belongs to the application process rather than to any window: re-creating the main window within one process neither resets the identifier sequence nor discards the current notice, and the newly created window renders whatever notice is current under REQ-NOTIFY-024. An identifier is unique across every window of that process, so a clear request carrying an identifier under REQ-NOTIFY-026 stays meaningful after a window has been re-created.
 
 **REQ-NOTIFY-026** — A clear request carrying no identifier removes whatever notice is current. A clear request carrying an identifier removes the current notice only where the identifiers match, so dismissing a notice already superseded leaves its successor standing.
 
+> **Superseded by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** Entries are removed by identifier, or all listed ones together (clause 9).
+
 **REQ-NOTIFY-027** — A notice outlives the acknowledgement lifetime of REQ-NOTIFY-011 without limit and stays until dismissed or superseded. Notices are not written to disk: no notice published before an application restart appears after it. An application session is one run of the application process; closing and re-creating a window does not end one, and only ending the process discards the notice store.
+
+> **Superseded by [`PD-NOTIFY-003`](../../product/directives/pd-notify-003.md#pd-notify-003), 2026-12-21.** Entries are kept across restarts, for 30 days and 200 per project.
 
 **REQ-NOTIFY-033** — A notice raised by work the user did not start appears without the user clicking, refreshing or changing view. Publications are totally ordered: whatever thread or component raises them, they are applied one at a time and in the order they were accepted, each one assigned its identifier under REQ-NOTIFY-025 and its clearing rules applied under REQ-NOTIFY-029 before the next is accepted, so no two publications interleave. Where several are published within one turn of the event loop, every one is applied, the one on screen once the burst has been applied is the last of them, and no earlier publication surfaces after a later one. Painting may be coalesced: a notice superseded within the same turn need never be drawn, and the absence of an intermediate frame is not a failure of this requirement.
 
@@ -128,7 +146,11 @@ Part 1 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 
 **REQ-NOTIFY-034** — The application window renders the current notice as a single inline banner at the top of the window, below the title bar. A secondary or popped-out window renders its own banner, and activating an action in that banner is handled identically to activating the same action in the main window.
 
+> **Superseded by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** No window draws a banner; a main window has a bell in its title bar.
+
 **REQ-NOTIFY-035** — A persistent notice signals severity with a border and a glyph, never by filling its background with the severity colour. It carries a 1 px border on all four sides and a 3 px rule down its left edge, both in the severity's colour, with the glyph in the severity's text colour. Against the surface behind them, border and left rule hold at least 3:1 contrast, and glyph and body text at least 4.5:1, in every theme offered.
+
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** In the panel an entry carries the left rule and the glyph; the border on the other three sides is the list's hairline.
 
 **REQ-NOTIFY-036** — Severity glyphs are `i` for info, `✓` for success, `!` for warning and `×` for error, and are the same glyphs the corresponding acknowledgement kinds use.
 
@@ -140,17 +162,27 @@ Part 1 of 7 of [domain 19](../19-notifications-errors-recovery.md), which indexe
 
 **REQ-NOTIFY-040** — A dismiss control appears exactly where the notice's `persistent` flag is set; activating it clears that notice and, under REQ-NOTIFY-026, cannot clear a notice that has since replaced it. A notice with the flag clear offers no dismiss control and cannot be removed by the user directly. No notice leaves on a timer: a notice leaves the surface only by replacement under REQ-NOTIFY-024, by a clear performed under REQ-NOTIFY-029 or REQ-NOTIFY-058, or, where the flag is set, by the user dismissing it.
 
+> **Superseded by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** Clauses 7 to 11 state how an entry is read, settled and removed. No entry leaves on a timer; PD-NOTIFY-003 bounds how long it is kept.
+
 **REQ-NOTIFY-041** — The banner's accessible name opens with the notice's severity word — `info`, `success`, `warning` or `error` — and continues with its title. Its accessible description is the message body followed by the technical detail; where only one of the two is present the description is that one; where neither is present the banner exposes no accessible description. In both the name and the description the parts are joined so that assistive technology announces them as distinct phrases; the joining text is the implementation's and belongs to no part's own content.
+
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** The name and the description are those of the entry in the panel; there is no banner.
 
 **REQ-NOTIFY-042** — Clearing the current notice hides the banner and releases the identifier it held.
 
+> **Superseded by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** There is no current notice and no banner to hide.
+
 **REQ-NOTIFY-043** — The banner can carry a thin progress meter. It is hidden unless asked for, and is removed whenever a different notice is displayed. Where no percentage is known the bar is absent rather than estimated. Percentages are clamped to the range 0 to 100. The fill is drawn in the accent colour at every value. The meter's label is also its accessible name, and the banner text states the same count in words.
+
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** The meter stands on the entry that asks for it and leaves with that entry.
 
 ### A8. Which session a notice belongs to
 
 **REQ-NOTIFY-028** — A notice with an empty session identifier belongs to whichever run is focused. A notice carrying a session identifier concerns that other session and is treated as unread.
 
 **REQ-NOTIFY-029** — A starting run clears the standing notice only where that notice's session identifier is empty or equal to the starting session's. A notice about a different session survives an unrelated run start, whatever order the start and completion events arrive in across threads.
+
+> **Narrowed by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md#pd-notify-002), 2026-12-21.** A starting run closes the acknowledgements of the notices named above and marks their entries read; it removes none (clause 11).
 
 **REQ-NOTIFY-030** — Changing the focused session moves every recovery affordance with it. Afterwards, a retry resubmits the newly focused session's draft, or that session's last submitted prompt where the draft is empty, and never the previously focused session's; the newly focused session still has its first automatic authentication fallback available under REQ-NOTIFY-070, whether or not the previously focused session spent one; the sandbox indicator describes the newly focused session; and the live output on screen belongs to that session alone.
 

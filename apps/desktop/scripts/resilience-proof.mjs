@@ -88,7 +88,7 @@ function scenario(name, agentsYaml, opts = {}) {
     ...(opts.delegation ? [] : ['rotaris:', '  delegation_strategy: single']),
     // The project-setup task answered (REQ-WORKSPACE-081/111): `enabled: false` above does not make it inapplicable
     // (REQ-WORKSPACE-090), and without the bundled runtime its background run fails and publishes "Project setup did not
-    // finish" into the ONE notice slot `cancel` and `fatal` read (REQ-NOTIFY-024) — read by `cancel` in place of
+    // finish" into the ONE notice slot `cancel` and `fatal` read (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) — read by `cancel` in place of
     // REQ-NOTIFY-063's notice, and passed by `fatal` as "not a provider limit"
     // (`docs/archive/defects/resilience-proofs-cancel-scenario-reads-a-failed-project-setup-in-place-of-the-limit-notice.md`).
     ...SETUP_ANSWERED, '',
@@ -938,7 +938,7 @@ await scenarioRun('fatal', async () => {
   const r = await drivenLaunch('fatal', s7b, { ROTARIS_SCRIPT: 'fail:401:only=scripted+scripted-b' }, async (d, step, signal) => {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
     // The first-launch notice (REQ-WORKSPACE-152 (3)) is raised 800 ms after the workspace opens, into the ONE slot this
-    // scenario reads (REQ-NOTIFY-024): it is waited for first, so it cannot replace the failure's notice afterwards.
+    // scenario reads (REQ-NOTIFY-024, superseded by PD-NOTIFY-002): it is waited for first, so it cannot replace the failure's notice afterwards.
     await step('the first-launch notice', until(() => d.probe('.notice-slot'), (found) => Array.isArray(found) && /No model provider is authenticated yet/.test(found[0]?.text ?? ''), { timeoutMs: 30_000, what: 'the first-launch notice', signal }));
     await step('Ctrl+1', d.chord('Ctrl+1'));
     await step('the composer', d.waitFor('.composer__input'));

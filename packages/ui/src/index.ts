@@ -6,6 +6,7 @@ export * from './workspace-host.js';
 export * from './display-host.js';
 export * from './workspace-label.js';
 export * from './Notice.js';
+export * from './NotificationBell.js';
 export * from './Acknowledgements.js';
 export * from './NavRail.js';
 export * from './commands/index.js';

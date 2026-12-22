@@ -14,6 +14,9 @@ failure UD-4 keeps silent leaves the offer**: the persistence sentence and the f
 when the notice changes is added, and REQ-STARTUP-118 joins the Narrows list for its "non-persistent". The text each
 replaces is quoted beside it.*
 
+*Revision 4 (2026-12-21, [RQ-20261221-2XWN99](../request-records/rq-20261221-2xwn99.md)) — **the update notice is one entry of the bell**: "When the notice changes" is replaced,
+since no other notice can take its place ([`PD-NOTIFY-002`](pd-notify-002.md#pd-notify-002)).*
+
 While the download of an update runs, the update notice SHALL keep its identity and be updated in place, never replaced,
 as REQ-SHELL-118 states, and SHALL carry REQ-STARTUP-118's words: the title `Downloading Rotaris {version}` and the
 message `{measured} — verifying against the published checksum when it finishes.` It SHALL NOT be persistent while the download runs, so no dismissal can wave off a version whose install is in flight —
@@ -44,12 +47,19 @@ waved-off rule are unchanged.
 > **Revision 2 said, and no longer governs where UD-4 is silent:** "A failure SHALL turn the same notice into
 > REQ-STARTUP-120's `Update not installed`, in place."
 
-**When the notice changes — revision 3.** Every change named here — a repaint, the ready notice, the offer, a failure —
-SHALL be made in place while the update notice is the current notice (REQ-NOTIFY-024). Where it is not, having been
-dismissed or replaced, a repaint, the ready state and the offer a silent failure leaves SHALL publish nothing, the
-indicator of `PD-SHELL-018` carrying the state; a failure UD-4 shows, and a failed apply, SHALL be published, replacing
-whatever holds the slot; the offer a cancel leaves SHALL be published only where no notice holds the slot. Which
-requirements that departs from is `PD-STARTUP-008` revision 3's (OQ-554).
+**When the notice changes — revision 4.** Every change named here SHALL be made in place on the update's one entry, whatever
+was published since. The offer, the installer's hand-off (`Finish the update`) and a failure UD-4 shows SHALL also be announced as an acknowledgement; a repaint, the
+ready state, and the offer a cancel or a silent failure leaves SHALL NOT. Removing the entry hides it, as UD-3 states, and
+a later change other than a shown failure does not bring it back; a shown failure is published as a new entry. Closing the
+acknowledgement records no version.
+
+> **Revision 3 said, and no longer governs:**
+> Every change named here — a repaint, the ready notice, the offer, a failure —
+> SHALL be made in place while the update notice is the current notice (REQ-NOTIFY-024). Where it is not, having been
+> dismissed or replaced, a repaint, the ready state and the offer a silent failure leaves SHALL publish nothing, the
+> indicator of `PD-SHELL-018` carrying the state; a failure UD-4 shows, and a failed apply, SHALL be published, replacing
+> whatever holds the slot; the offer a cancel leaves SHALL be published only where no notice holds the slot. Which
+> requirements that departs from is `PD-STARTUP-008` revision 3's (OQ-554).
 
 **As built.** The updater's notices (`apps/desktop/src/main/updater/`), ADR-0054's "the same notice by identity, never by
 replacement".
@@ -80,3 +90,4 @@ sees the update's later states only in the title bar.
 *Revision 3 raised by the consortium under the owner's delegation, 2026-11-21; logged as [R-072](../requests.md#r-072), the
 ruling of [OQ-552](../../archive/architecture/open-questions/71-spikes-and-later-questions-38-continued-6.md#oq-552), for [R-117](../requests.md#r-117). Its case on REQ-STARTUP-118 is the download notice's
 persistence alone; no other directive narrows that requirement.*
+*Revision 4 raised by the owner, 2026-12-21; logged as [RQ-20261221-2XWN99](../request-records/rq-20261221-2xwn99.md).*

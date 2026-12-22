@@ -91,7 +91,7 @@ export function windowCommands(
     /*
      * OQ-475 (ruled 2026-11-04; REQ-NOTIFY-003, PD-MONITOR-002): an error React recovered from by drawing the tree again — the
      * window looks as it did and nothing was lost — is ONE `warning` line in main's log and nothing else: no notice (it would
-     * take the one slot, REQ-NOTIFY-024), no record in a run's timeline (REQ-NOTIFY-268), so this facet is not even handed
+     * ask for attention in the bell, PD-NOTIFY-002), no record in a run's timeline (REQ-NOTIFY-268), so this facet is not even handed
      * the notice store. `warning` is PD-MONITOR-002's level for a degraded, uninterrupted condition, at the default threshold.
      * The text crossed from a renderer, so it passes the one redaction pass (REQ-TOOLS-171) here again; the pass is idempotent.
      */

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { UpdateAboutStateSchema, UpdateStateSchema, type UpdateState } from '@rotaris/contracts';
 import { FakeClock } from '@rotaris/kernel';
 import { formatChecksumManifest } from '@rotaris/release-naming';
-import { createNoticeStore } from '../notices.js';
+import { newestOf, quietNoticeStore } from '../notices.test-support.js';
 import type { Classification } from './classify.js';
 import { FEED_ENDPOINT } from './feed.js';
 import type { NetworkResponse, UpdateNetwork } from './install.js';
@@ -102,8 +102,11 @@ function harness(options: Options = {}) {
   const wire: string[] = [];
   const states: UpdateState[] = [];
   const acknowledged: string[] = [];
-  const notices = createNoticeStore({
-    broadcast: (c) => { wire.push(`notice:${c.current === null ? 'none' : `${c.current.id}:${c.current.title}`}`); },
+  /** The entries shown as an acknowledgement, in order (PD-NOTIFY-002 clause 5). */
+  const announced: number[] = [];
+  const notices = quietNoticeStore({
+    publish: (c) => { wire.push(...c.entries.map((e) => `notice:${e.id}:${e.title}`)); },
+    announce: (e) => { announced.push(e.id); return 'own'; },
     pushAcknowledgement: (a) => { acknowledged.push(`${a.kind}:${a.title}`); },
     record: async () => true,
     log: () => undefined,
@@ -131,7 +134,7 @@ function harness(options: Options = {}) {
     for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
   };
   return {
-    updater, notices, disk, files, clock, logged, wire, states, acknowledged, requests, release, fail: (m: string) => fail(new Error(m)), downloading,
+    updater, notices, disk, files, clock, logged, wire, states, acknowledged, announced, requests, release, fail: (m: string) => fail(new Error(m)), downloading,
     dismissed: () => dismissed,
     record: (): PendingRecord | null => { const t = disk.text(`${ROOT}/${PENDING_RECORD_NAME}`); return t === null ? null : parsePendingRecord(t); },
     assetRequests: () => requests.filter((u) => u.endsWith(`/${ASSET}`)).length,
@@ -144,9 +147,9 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     expect(await h.updater.activate({ windowId: 1 })).toBe('downloaded');
     expect(h.assetRequests()).toBe(1);
     expect(h.files.get(TARGET)).toBe(`copy of ${ROOT}/0.2.0/${ASSET}`);
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'success', title: INSTALLED_TITLE, message: installedInPlaceMessage('0.2.0'), persistent: true, action: { label: RESTART_NOW, action: { kind: 'restart' } } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'success', title: INSTALLED_TITLE, message: installedInPlaceMessage('0.2.0'), persistent: true, action: { label: RESTART_NOW, action: { kind: 'restart' } } });
     expect(installedInPlaceMessage('0.2.0')).toBe('Rotaris 0.2.0 has been downloaded, verified and installed. It runs the next time Rotaris starts, or now with Restart now.');
-    expect(h.updater.updateState()).toEqual({ phase: 'ready', version: '0.2.0', inPlace: true, noticeId: 1 });
+    expect(h.updater.updateState()).toEqual({ phase: 'ready', version: '0.2.0', inPlace: true });
     expect(h.logged).toContain('info: update check: Rotaris 0.2.0 is available (Rotaris-0.2.0-windows-x64-portable.exe); downloading it with no click (REQ-STARTUP-169)');
   });
 
@@ -154,10 +157,10 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     const h = harness({ holdAsset: true });
     const run = h.updater.activate({ windowId: 1 });
     await h.downloading();
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'info', title: downloadingTitle('0.2.0'), persistent: true, action: { label: CANCEL_DOWNLOAD, action: { kind: 'cancel-update' } } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: downloadingTitle('0.2.0'), persistent: true, action: { label: CANCEL_DOWNLOAD, action: { kind: 'cancel-update' } } });
     // REQ-NOTIFY-043: the meter from the first face, at the whole percent written so far (the first piece is under 1 MiB).
-    expect(h.notices.current()?.progress).toBe(0);
-    expect(h.updater.updateState()).toMatchObject({ phase: 'downloading', version: '0.2.0', noticeId: 1 });
+    expect(newestOf(h.notices)?.progress).toBe(0);
+    expect(h.updater.updateState()).toMatchObject({ phase: 'downloading', version: '0.2.0' });
     h.release();
     expect(await run).toBe('downloaded');
   });
@@ -174,7 +177,7 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     expect(await h.updater.activate({ windowId: 1 })).toBe('offered');
     expect(h.assetRequests()).toBe(0);
     expect(h.requests).toEqual([FEED_ENDPOINT]);
-    expect(h.notices.current()).toMatchObject({ title: offerTitle('0.2.0'), persistent: true, action: { label: UPDATE_NOW, action: { kind: 'install-update' } } });
+    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0'), persistent: true, action: { label: UPDATE_NOW, action: { kind: 'install-update' } } });
     expect(h.logged.some((l) => l.includes('metered, so the download does not start on its own (UD-1)'))).toBe(true);
     expect(await h.updater.install()).toEqual({ ok: true, value: { outcome: 'replaced' } });
     expect(h.assetRequests()).toBe(1);
@@ -191,7 +194,7 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     plantPending(same.disk, { version: '0.2.0', flavour: 'portable', platformKey: 'windows-x64', asset: { name: ASSET, size: 0, sha256: digest }, state: 'verified', downloadedBy: '0.1.0', verifiedAt: '2026-11-21T00:00:00.000Z', applyAttempts: 0 }, payload);
     expect(await same.updater.activate({ windowId: 1 })).toBe('pending-waits');
     expect(same.assetRequests()).toBe(0);
-    expect(same.notices.current()).toBeNull();
+    expect(newestOf(same.notices)).toBeNull();
 
     const older = harness();
     plantPending(older.disk, { version: '0.1.5', flavour: 'portable', platformKey: 'windows-x64', asset: { name: 'Rotaris-0.1.5-windows-x64-portable.exe', size: 0, sha256: digest }, state: 'verified', downloadedBy: '0.1.0', verifiedAt: '2026-11-21T00:00:00.000Z', applyAttempts: 0 }, payload);
@@ -204,7 +207,7 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     const h = harness({ classification: installer });
     expect(await h.updater.activate({ windowId: 1 })).toBe('offered');
     expect(h.assetRequests()).toBe(0);
-    expect(h.notices.current()?.action?.label).toBe(UPDATE_NOW);
+    expect(newestOf(h.notices)?.action?.label).toBe(UPDATE_NOW);
   });
 });
 
@@ -223,8 +226,8 @@ describe('the cancel — REQ-STARTUP-170, UD-2', () => {
     expect(h.record()).toBeNull();
     expect(h.dismissed()).toBeUndefined();
     expect(h.files.get(TARGET)).toBe('v0.1.0');
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
-    expect(h.updater.updateState()).toEqual({ phase: 'none', noticeId: 1 });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(h.updater.updateState()).toEqual({ phase: 'none' });
     expect(h.logged.some((l) => l.startsWith('warn:') || l.startsWith('error:'))).toBe(false);
   });
 
@@ -234,13 +237,13 @@ describe('the cancel — REQ-STARTUP-170, UD-2', () => {
     await h.downloading();
     await h.updater.cancel();
     await run;
-    // A second window's check in the same process, the offer replaced meanwhile: offered again, not downloaded.
-    await h.notices.report({ severity: 'info', title: 'something else' });
+    // A second window's check in the same process, the entry removed meanwhile: offered again, not downloaded.
+    await h.notices.remove([1]);
     expect(await h.updater.activate({ windowId: 2 })).toBe('offered');
     expect(h.assetRequests()).toBe(1);
     expect(h.logged.some((l) => l.includes('cancelled, or failed on its transport, earlier in this process'))).toBe(true);
     // The offer a cancel leaves is REQ-STARTUP-116's: its Dismiss waves the version off, as REQ-STARTUP-117 states.
-    const offer = h.notices.current()!;
+    const offer = newestOf(h.notices)!;
     await h.updater.noticeDismissed(offer.id);
     expect(h.dismissed()).toBe('0.2.0');
   });
@@ -272,22 +275,22 @@ describe('dismissing only hides — UD-3, OQ-552', () => {
     const run = h.updater.activate({ windowId: 1 });
     await h.downloading();
     await h.updater.noticeDismissed(1);
-    await h.notices.dismiss(1);
+    await h.notices.remove([1]);
     expect(h.dismissed()).toBeUndefined();
-    expect(h.updater.updateState()).toMatchObject({ phase: 'downloading', noticeId: 1 });
+    expect(h.updater.updateState()).toMatchObject({ phase: 'downloading' });
     expect(h.logged).toContain('info: update notice #1 dismissed in its downloading face: hidden only, nothing recorded (UD-3)');
     h.release();
     expect(await run).toBe('downloaded');
-    // The ready state does not publish into the slot the user emptied (OQ-554): the indicator carries it.
-    expect(h.notices.current()).toBeNull();
-    expect(h.updater.updateState()).toEqual({ phase: 'ready', version: '0.2.0', inPlace: true, noticeId: 1 });
+    // The ready state does not bring back the entry the user removed (PD-SHELL-005 revision 4): the indicator carries it.
+    expect(newestOf(h.notices)).toBeNull();
+    expect(h.updater.updateState()).toEqual({ phase: 'ready', version: '0.2.0', inPlace: true });
   });
 
   it('a Dismiss of the ready notice records nothing and keeps the pending update and `Restart now` (UD-3)', async () => {
     const h = harness();
     await h.updater.activate({ windowId: 1 });
     await h.updater.noticeDismissed(1);
-    await h.notices.dismiss(1);
+    await h.notices.remove([1]);
     expect(h.dismissed()).toBeUndefined();
     expect(h.record()).toMatchObject({ version: '0.2.0', state: 'swapped' });
     expect(h.updater.state().kind).toBe('applied');
@@ -295,54 +298,47 @@ describe('dismissing only hides — UD-3, OQ-552', () => {
   });
 });
 
-describe('which transitions take the banner back — OQ-554, PD-SHELL-005 rev. 3 "When the notice changes"', () => {
-  /** Start a held download, then let another notice take the slot. */
-  async function replaced(options: Options = {}) {
+describe('how each transition reaches the bell — PD-SHELL-005 revision 4 "When the notice changes"', () => {
+  /** Start a held download, then let the user remove its entry. */
+  async function removed(options: Options = {}) {
     const h = harness({ holdAsset: true, ...options });
     const run = h.updater.activate({ windowId: 1 });
     await h.downloading();
-    await h.notices.report({ severity: 'warning', title: 'A run needs attention' });
+    await h.notices.remove([1]);
     return { h, run };
   }
 
-  it('progress repaints in place only: while another notice holds the slot it stays, and the indicator\'s figure moves', async () => {
-    const { h, run } = await replaced();
-    const before = h.states.at(-1)?.measured;
-    h.release();
-    await run;
-    expect(h.notices.current()).toMatchObject({ id: 2, title: 'A run needs attention' });
-    const figures = h.states.filter((s) => s.phase === 'downloading').map((s) => s.measured);
-    expect(figures.at(-1)).not.toBe(before);
-    expect(figures).toContain('100%');
-  });
-
-  it('ready while another notice holds the slot publishes nothing; the indicator alone carries it, with `Restart now`', async () => {
-    const { h, run } = await replaced();
-    h.release();
-    expect(await run).toBe('downloaded');
-    expect(h.notices.current()).toMatchObject({ id: 2, title: 'A run needs attention' });
-    expect(h.updater.updateState()).toEqual({ phase: 'ready', version: '0.2.0', inPlace: true, noticeId: 1 });
-    expect(h.logged.some((l) => l.includes('by the title-bar indicator alone'))).toBe(true);
-  });
-
-  it('a cancel while another notice holds the slot publishes nothing, and the version is held for the process (UD-2, OQ-554 (c))', async () => {
-    const { h, run } = await replaced();
-    await h.updater.cancel();
-    await run;
-    expect(h.notices.current()).toMatchObject({ id: 2, title: 'A run needs attention' });
-    expect(h.updater.updateState().phase).toBe('none');
-    expect(h.logged.some((l) => l.includes('another notice holds the banner, so the offer is not shown'))).toBe(true);
-  });
-
-  it('a cancel after the download notice was dismissed publishes the offer into the empty slot (OQ-554 (c))', async () => {
+  it('changes the one entry in place while other notices are published, and announces neither the progress nor the ready state', async () => {
     const h = harness({ holdAsset: true });
     const run = h.updater.activate({ windowId: 1 });
     await h.downloading();
-    await h.updater.noticeDismissed(1);
-    await h.notices.dismiss(1);
+    await h.notices.report({ severity: 'warning', title: 'A run needs attention' });
+    h.release();
+    expect(await run).toBe('downloaded');
+    expect(h.notices.entries().map((e) => [e.id, e.title])).toEqual([[2, 'A run needs attention'], [1, INSTALLED_TITLE]]);
+    expect(h.announced).toEqual([2]);
+  });
+
+  it('a removed entry stays removed: progress and the ready state move the indicator alone', async () => {
+    const { h, run } = await removed();
+    const before = h.states.at(-1)?.measured;
+    h.release();
+    await run;
+    expect(newestOf(h.notices)).toBeNull();
+    const figures = h.states.filter((s) => s.phase === 'downloading').map((s) => s.measured);
+    expect(figures.at(-1)).not.toBe(before);
+    expect(figures).toContain('100%');
+    expect(h.updater.updateState()).toEqual({ phase: 'ready', version: '0.2.0', inPlace: true });
+    expect(h.logged.some((l) => l.includes('by the title-bar indicator alone'))).toBe(true);
+  });
+
+  it('a cancel after the entry was removed does not bring it back, and the version is held for the process (UD-2)', async () => {
+    const { h, run } = await removed();
     await h.updater.cancel();
     await run;
-    expect(h.notices.current()).toMatchObject({ id: 2, title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(newestOf(h.notices)).toBeNull();
+    expect(h.updater.updateState().phase).toBe('none');
+    expect(h.logged.some((l) => l.includes('its entry was removed, so the offer is not shown'))).toBe(true);
   });
 
   it('a transport failure of a download the user did not start is silent: the offer in place while current (UD-4, OQ-552 (3))', async () => {
@@ -351,41 +347,44 @@ describe('which transitions take the banner back — OQ-554, PD-SHELL-005 rev. 3
     await h.downloading();
     h.fail('ECONNRESET');
     expect(await run).toBe('download-ended');
-    expect(h.notices.current()).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
     expect(h.disk.tree()).toEqual([]);
     expect(h.updater.updateState().phase).toBe('none');
     expect(h.logged.some((l) => l.startsWith('warn: update download: Rotaris 0.2.0 failed on its transport') && l.includes('not shown (UD-4)'))).toBe(true);
   });
 
-  it('…and nothing at all while another notice holds the slot', async () => {
-    const { h, run } = await replaced();
+  it('…and unannounced, and nothing at all once the entry was removed', async () => {
+    const { h, run } = await removed();
     h.fail('ECONNRESET');
     await run;
-    expect(h.notices.current()).toMatchObject({ id: 2, title: 'A run needs attention' });
+    expect(newestOf(h.notices)).toBeNull();
+    expect(h.announced).toEqual([]);
   });
 
   it('a non-200 answer to the asset is a transport failure too, and silent for a download the user did not start', async () => {
     const h = harness({ assetStatus: 503 });
     expect(await h.updater.activate({ windowId: 1 })).toBe('download-ended');
-    expect(h.notices.current()).toMatchObject({ title: offerTitle('0.2.0') });
+    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0') });
   });
 
-  it('an integrity refusal is shown, replacing whatever holds the slot, as `Update not installed` with no action (UD-4, OQ-555, OQ-554 (b))', async () => {
-    const { h, run } = await replaced({ wrongDigest: true });
+  it('an integrity refusal is announced, on a new entry where the user removed the update\'s, as `Update not installed` with no action (UD-4, OQ-555)', async () => {
+    const { h, run } = await removed({ wrongDigest: true });
     h.release();
     expect(await run).toBe('download-ended');
-    expect(h.notices.current()).toMatchObject({ id: 3, severity: 'error', title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE, persistent: true });
-    expect(h.notices.current()?.action).toBeUndefined();
-    expect(h.notices.current()?.detail).toContain('does not match the published hash');
+    expect(newestOf(h.notices)).toMatchObject({ id: 2, severity: 'error', open: true, title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE });
+    expect(h.announced).toEqual([2]);
+    expect(newestOf(h.notices)?.action).toBeUndefined();
+    expect(newestOf(h.notices)?.detail).toContain('does not match the published hash');
     expect(h.updater.updateState().phase).toBe('none');
   });
 
-  it('a failed `Restart now` is always shown, replacing whatever holds the slot, with `Try again` (REQ-STARTUP-179, OQ-554 (b))', async () => {
+  it('a failed `Restart now` is always announced, on the update\'s own entry, with `Try again` (REQ-STARTUP-179)', async () => {
     const h = harness({ successorFails: true });
     await h.updater.activate({ windowId: 1 });
     await h.notices.report({ severity: 'info', title: 'Something else' });
     expect(await h.updater.restart()).toMatchObject({ ok: false, code: 'update.restart' });
-    expect(h.notices.current()).toMatchObject({ id: 3, severity: 'error', title: NOT_INSTALLED_TITLE, message: NOT_INSTALLED_MESSAGE, action: { label: TRY_AGAIN } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, message: NOT_INSTALLED_MESSAGE, action: { label: TRY_AGAIN } });
+    expect(h.announced).toEqual([2, 1]);
   });
 });
 
@@ -406,7 +405,7 @@ describe('channel 17 — PD-SHELL-018, the title-bar brief §3.1', () => {
   });
 
   it('is `none`, with no version and no figure, at rest', () => {
-    expect(harness().updater.updateState()).toEqual({ phase: 'none', noticeId: null });
+    expect(harness().updater.updateState()).toEqual({ phase: 'none' });
   });
 });
 

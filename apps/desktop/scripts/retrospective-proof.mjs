@@ -127,7 +127,7 @@ function workspaceAt(name, { medium = 'scripted', large = 'scripted', timeout = 
      * The project-initialization section as a workspace that has already been set up holds it
      * (REQ-WORKSPACE-088/115). Without it the one registered task runs in the background on every launch,
      * fails for want of the bundled code-intelligence runtime, and publishes its own error notice — which,
-     * since exactly one notice is current (REQ-NOTIFY-024), would replace the notice this proof is reading
+     * since exactly one notice is current (REQ-NOTIFY-024, superseded by PD-NOTIFY-002), would replace the notice this proof is reading
      * and make every notice assertion a race. Nothing here is a test seam: it is the product's own state.
      */
     'initialization:', '  completed: [code-intelligence-setup]', '  skipped: []',
@@ -295,7 +295,7 @@ async function untilInspected(d, selector, predicate, timeoutMs) {
 /**
  * The notice whose text matches, returned AS IT MATCHED rather than re-probed afterwards.
  *
- * Exactly one notice is current (REQ-NOTIFY-024), so any later publication replaces it: a proof that waits
+ * Exactly one notice is current (REQ-NOTIFY-024, superseded by PD-NOTIFY-002), so any later publication replaces it: a proof that waits
  * for its notice and then asks the DOM again is reading whatever arrived in between. This returns null when
  * none matched inside the bound.
  */
@@ -313,7 +313,7 @@ async function noticeMatching(d, pattern, timeoutMs) {
  * Let the launch's own notices finish before a gesture raises one.
  *
  * Found by this proof's first execution: with no provider authenticated, startup publishes "No model provider
- * is authenticated yet" about a second in, and exactly one notice is current (REQ-NOTIFY-024) — so a gesture
+ * is authenticated yet" about a second in, and exactly one notice is current (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) — so a gesture
  * made before it lands has its answer replaced within ~80 ms, and the assertion reads the startup notice
  * instead. That is the product behaving as specified; waiting for the last startup notice is what makes the
  * measurement about the gesture.

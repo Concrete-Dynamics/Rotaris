@@ -108,7 +108,7 @@ export const CANCEL_BOUND_MS = 2_000;
 /** UD-8: the flavours whose target is replaced while the application runs, and so the ones whose download starts by itself. */
 export const IN_PLACE_FLAVOURS: readonly string[] = Object.freeze(['portable', 'appimage']);
 
-export type UpdaterNotices = Pick<NoticeStore, 'report' | 'update' | 'current' | 'acknowledge'>;
+export type UpdaterNotices = Pick<NoticeStore, 'report' | 'update' | 'entry' | 'acknowledge'>;
 
 export interface UpdaterDeps {
   /** Decided once per process (REQ-STARTUP-106): stable across launches, no user input. */
@@ -377,11 +377,11 @@ export const UPDATE_FACES = Object.freeze({
 });
 
 /**
- * OQ-554's three ways a transition reaches the banner: `in-place` changes the update notice only while it is current and
- * publishes nothing otherwise; `publish` replaces whatever holds the slot (a first publication, a failure the record shows);
- * `into-empty-slot` publishes only where no notice holds the slot (the offer a cancel leaves).
+ * PD-SHELL-005 revision 4: how a transition reaches the bell. Both change the update's one entry in place. `announced` — the
+ * offer, a shown failure, the hand-off — also shows it as an acknowledgement, and publishes it anew where the user removed it.
+ * `quiet` — a repaint, the ready state, the offer a cancel or a silent failure leaves — does neither.
  */
-export type Publication = 'in-place' | 'publish' | 'into-empty-slot';
+export type Publication = 'announced' | 'quiet';
 
 /** The feed's body read whole; a body past 1 MiB is not a release payload. */
 async function readText(body: AsyncIterable<Uint8Array>): Promise<string> {
@@ -436,9 +436,9 @@ export function createUpdater(deps: UpdaterDeps): Updater {
 
   /** Channel 17's payload for the state as it stands (PD-SHELL-018). */
   const stateOf = (): UpdateState => {
-    if (state.kind === 'downloading') return { phase: 'downloading', version: state.offer.version, measured: state.measured, noticeId: state.noticeId };
-    if (state.kind === 'applied') return { phase: 'ready', version: state.offer.version, inPlace: true, noticeId: state.noticeId };
-    return state.kind === 'idle' ? UPDATE_STATE_NONE : { phase: 'none', noticeId: state.noticeId };
+    if (state.kind === 'downloading') return { phase: 'downloading', version: state.offer.version, measured: state.measured };
+    if (state.kind === 'applied') return { phase: 'ready', version: state.offer.version, inPlace: true };
+    return UPDATE_STATE_NONE;
   };
   /** Set the state and emit it — before the notice changes for the same transition (OQ-554, the title-bar brief §3.1). */
   const enter = (next: UpdaterState): void => {
@@ -456,17 +456,15 @@ export function createUpdater(deps: UpdaterDeps): Updater {
   };
 
   /**
-   * REQ-SHELL-118: in place while the update notice is still current. Where it is not, OQ-554's rule decides (`Publication`):
-   * a fresh publication, one only into an empty slot, or nothing. Answers the identifier the update notice now has — the
-   * one handed in when nothing was published, so the retained identifier (REQ-NOTIFY-217) survives a transition that showed
-   * nothing.
+   * REQ-SHELL-118: in place on the update's one entry (`Publication`). Answers the identifier the entry now has — the one
+   * handed in when nothing was published, so the retained identifier (REQ-NOTIFY-217) survives a transition that showed nothing.
    */
   const show = async (noticeId: number | null, face: Face, publication: Publication): Promise<number | null> => {
     const patch: NoticePatch = { severity: face.severity, title: face.title, message: face.message, detail: face.detail, persistent: face.persistent, action: face.action, progress: face.progress };
-    if (noticeId !== null && await deps.notices.update(noticeId, patch)) return noticeId;
-    if (publication === 'in-place') return noticeId;
-    if (publication === 'into-empty-slot' && deps.notices.current() !== null) return noticeId;
+    if (noticeId !== null && await deps.notices.update(noticeId, patch, publication === 'announced')) return noticeId;
+    if (noticeId !== null && publication === 'quiet') return noticeId;
     const published = await deps.notices.report({
+      project: null, announce: publication === 'announced',
       severity: face.severity, title: face.title, message: face.message, detail: face.detail, persistent: face.persistent,
       ...(face.action === null ? {} : { action: face.action }),
       ...(face.progress === null ? {} : { progress: face.progress }),
@@ -532,13 +530,13 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       deps.log('info', `update check: Rotaris ${offer.version} was waved off earlier; the offer is silently ignored (REQ-STARTUP-116)`);
       return 'dismissed';
     }
-    if (state.kind === 'link-offered' && state.offer.version === offer.version && deps.notices.current()?.id === state.noticeId) {
+    if (state.kind === 'link-offered' && state.offer.version === offer.version && state.noticeId !== null && deps.notices.entry(state.noticeId) !== null) {
       deps.log('info', `update check: Rotaris ${offer.version} is already offered on notice #${state.noticeId}`);
       return 'already-offered';
     }
     const page = checkReleasePage(offer.page);
     if (!page.ok) deps.log('warn', `update check: the release page the feed states for Rotaris ${offer.version} is refused — ${page.reason}; the offer is shown with no action (PD-STARTUP-014, OQ-556)`);
-    const noticeId = await show(null, UPDATE_FACES.linkOnly(offer, page.ok), 'publish');
+    const noticeId = await show(null, UPDATE_FACES.linkOnly(offer, page.ok), 'announced');
     enter({ kind: 'link-offered', offer, noticeId });
     deps.log('info', `update check: Rotaris ${offer.version} is available; offered ${page.ok ? `with ${OPEN_RELEASE_PAGE} (${page.url})` : 'with no action'} on notice #${noticeId}; nothing is matched, downloaded or applied (PD-STARTUP-014)`);
     return 'offered';
@@ -593,7 +591,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       deps.log('info', `update check: Rotaris ${state.offer.version} is already ${state.kind === 'applied' ? 'installed and waits for Restart now' : 'handed off'}; Rotaris ${offer.version} is not offered again (REQ-STARTUP-119)`);
       return 'already-applied';
     }
-    if ((state.kind === 'offered' || state.kind === 'failed') && state.offer.version === offer.version && deps.notices.current()?.id === state.noticeId) {
+    if ((state.kind === 'offered' || state.kind === 'failed') && state.offer.version === offer.version && state.noticeId !== null && deps.notices.entry(state.noticeId) !== null) {
       deps.log('info', `update check: Rotaris ${offer.version} is already offered on notice #${state.noticeId}`);
       return 'already-offered';
     }
@@ -608,7 +606,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     }
     const why = await automaticDownloadWithheld(offer, updatable);
     if (why !== null) {
-      const noticeId = await show(null, UPDATE_FACES.offer(offer), 'publish');
+      const noticeId = await show(null, UPDATE_FACES.offer(offer), 'announced');
       enter({ kind: 'offered', offer, noticeId });
       deps.log('info', `update check: Rotaris ${offer.version} is available (${offer.asset.name}); ${why}; offered with Update now on notice #${noticeId} (REQ-STARTUP-116)`);
       return 'offered';
@@ -657,17 +655,16 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     const signal = abort!.signal;
     const first: DownloadProgress = { bytesSoFar: 0, claimedTotal: offer.asset.size };
     let measured = measuredLabel(first);
-    // The download's first face is a publication — the check found the release, or the user asked for it (§4.1's first row).
     enter({ kind: 'downloading', offer, noticeId: startingNoticeId, measured, userStarted });
-    let noticeId = await show(startingNoticeId, UPDATE_FACES.downloading(offer.version, measured, progressOf(first)), 'publish');
+    let noticeId = await show(startingNoticeId, UPDATE_FACES.downloading(offer.version, measured, progressOf(first)), 'quiet');
     enter({ kind: 'downloading', offer, noticeId, measured, userStarted });
     let repaint: Promise<unknown> = Promise.resolve();
     const onProgress = (p: DownloadProgress): void => {
       const next = measuredLabel(p);
       if (next === measured) return;
       measured = next;
-      // Repainted only when the whole number changes, into the same notice by identity and only while it is current
-      // (REQ-STARTUP-118, REQ-SHELL-118, OQ-554): the indicator's figure first, then the notice's.
+      // Repainted only when the whole number changes, on the same entry (REQ-STARTUP-118, REQ-SHELL-118): the indicator's
+      // figure first, then the entry's.
       if (state.kind === 'downloading') enter({ ...state, measured: next });
       const id = noticeId;
       if (id !== null) repaint = repaint.then(() => deps.notices.update(id, { message: downloadingMessage(next), progress: progressOf(p) }));
@@ -690,19 +687,19 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     if (!result.ok && result.stage === 'declined') {
       // Declining keeps the update offered: the offer's face comes back in the same notice, and nothing was started.
       enter({ kind: 'offered', offer, noticeId });
-      noticeId = await show(noticeId, UPDATE_FACES.offer(offer), 'into-empty-slot');
+      noticeId = await show(noticeId, UPDATE_FACES.offer(offer), 'quiet');
       if (noticeId !== null) enter({ kind: 'offered', offer, noticeId });
       return declinedBy;
     }
     if (!result.ok && result.kind === 'abandoned') {
       if (cancelAsked) {
-        // REQ-STARTUP-170, UD-2: not a failure. The notice becomes the offer — in place, else into an empty slot, else not
-        // at all (OQ-554 (c)) — and the version is held for this process; nothing is recorded.
+        // REQ-STARTUP-170, UD-2: not a failure. The entry becomes the offer in place,
+        // and the version is held for this process; nothing is recorded.
         held.add(offer.version);
         enter({ kind: 'offered', offer, noticeId });
-        const shown = await show(noticeId, UPDATE_FACES.offer(offer), 'into-empty-slot');
+        const shown = await show(noticeId, UPDATE_FACES.offer(offer), 'quiet');
         if (shown !== null) enter({ kind: 'offered', offer, noticeId: shown });
-        deps.log('info', `update download: Rotaris ${offer.version} cancelled; every byte it wrote was removed and nothing was recorded; ${shown !== null && deps.notices.current()?.id === shown ? `the offer stands on notice #${shown}` : 'another notice holds the banner, so the offer is not shown'}, and no download of it starts on its own again in this process (REQ-STARTUP-170, UD-2, OQ-554)`);
+        deps.log('info', `update download: Rotaris ${offer.version} cancelled; every byte it wrote was removed and nothing was recorded; ${shown !== null && deps.notices.entry(shown) !== null ? `the offer stands on notice #${shown}` : 'its entry was removed, so the offer is not shown'}, and no download of it starts on its own again in this process (REQ-STARTUP-170, UD-2, OQ-554)`);
         return { ok: true, value: { outcome: 'cancelled' } };
       }
       // The quit's bound ended it (REQ-STARTUP-175, REQ-SHELL-121): nothing to show, the next launch downloads again.
@@ -711,37 +708,36 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       return { ok: false, code: 'update.download', headline: 'The update download was abandoned', detail: result.sentence };
     }
     if (!result.ok && result.kind === 'transport' && !userStarted) {
-      // UD-4 (OQ-552 (3)): a transport failure of a download the user did not start is not shown. While the update notice
-      // is current it becomes the offer in place; otherwise nothing is published. Either way the indicator leaves, the
-      // version is held for this process, and the next launch downloads it again.
+      // UD-4 (OQ-552 (3)): a transport failure of a download the user did not start is not shown. The
+      // entry becomes the offer in place; the indicator leaves, the version is held for this process, and the next launch downloads it again.
       held.add(offer.version);
       enter({ kind: 'offered', offer, noticeId });
-      await show(noticeId, UPDATE_FACES.offer(offer), 'in-place');
+      await show(noticeId, UPDATE_FACES.offer(offer), 'quiet');
       deps.log('warn', `update download: Rotaris ${offer.version} failed on its transport — ${result.sentence}; not shown (UD-4); the next launch downloads it again`);
       return { ok: false, code: `update.${result.stage}`, headline: NOT_INSTALLED_TITLE, detail: result.sentence };
     }
     if (!result.ok) {
-      // A failure the record shows publishes, replacing whatever holds the slot (OQ-554 (b)). A refusal on authenticity or
+      // A failure the record shows is announced (PD-SHELL-005 revision 4). A refusal on authenticity or
       // integrity carries no action and is never retried for that release by this process (REQ-STARTUP-179, OQ-555).
       const refusal = result.kind === 'refusal';
       if (refusal) refusedReleases.add(offer.version);
       deps.log('warn', `update install: ${result.stage} step failed — ${result.sentence} (REQ-STARTUP-120${refusal ? ', REQ-STARTUP-179: not retried for this release by this process' : ''})`);
       enter({ kind: 'failed', offer, noticeId });
-      noticeId = await show(noticeId, refusal ? UPDATE_FACES.refused(result.sentence) : UPDATE_FACES.failure(result.sentence), 'publish');
+      noticeId = await show(noticeId, refusal ? UPDATE_FACES.refused(result.sentence) : UPDATE_FACES.failure(result.sentence), 'announced');
       enter({ kind: 'failed', offer, noticeId });
       return { ok: false, code: `update.${result.stage}`, headline: NOT_INSTALLED_TITLE, detail: result.sentence };
     }
     if (result.applied.outcome === 'replaced') {
-      // UD-8, OQ-553: replaced in place on verification — the ready state, in place only (OQ-554); where the update notice is
-      // not current the indicator alone carries it, with `Restart now`.
+      // UD-8, OQ-553: replaced in place on verification — the ready state, in place and unannounced; where the user
+      // removed the entry the indicator alone carries it, with `Restart now`.
       enter({ kind: 'applied', offer, noticeId });
-      noticeId = await show(noticeId, UPDATE_FACES.installedInPlace(offer.version), 'in-place');
+      noticeId = await show(noticeId, UPDATE_FACES.installedInPlace(offer.version), 'quiet');
       enter({ kind: 'applied', offer, noticeId });
-      deps.log('info', `update install: Rotaris ${offer.version} replaced ${updatable.target}; the pending update is ${result.pending.state} and its backup kept until the replaced artifact paints; Restart now is offered${deps.notices.current()?.id === noticeId ? ` on notice #${noticeId}` : ' by the title-bar indicator alone, the update notice not being current'} (REQ-STARTUP-119, REQ-STARTUP-176, OQ-553, OQ-554)`);
+      deps.log('info', `update install: Rotaris ${offer.version} replaced ${updatable.target}; the pending update is ${result.pending.state} and its backup kept until the replaced artifact paints; Restart now is offered${noticeId !== null && deps.notices.entry(noticeId) !== null ? ` on notice #${noticeId}` : ' by the title-bar indicator alone, the entry having been removed'} (REQ-STARTUP-119, REQ-STARTUP-176, OQ-553, OQ-554)`);
       return { ok: true, value: { outcome: 'replaced' } };
     }
     enter({ kind: 'handed-off', offer, noticeId });
-    noticeId = await show(noticeId, UPDATE_FACES.handedOff(result.applied.message), 'publish');
+    noticeId = await show(noticeId, UPDATE_FACES.handedOff(result.applied.message), 'announced');
     enter({ kind: 'handed-off', offer, noticeId });
     deps.log('info', `update install: handed off to ${result.applied.quitRequired ? 'the installer; the window closes after the single 1200 ms delay' : 'the platform'}; it runs from the pending update, ${result.pending.state}, which the updated build's first launch removes (REQ-STARTUP-119, REQ-STARTUP-178)`);
     if (result.applied.quitRequired && autoClose === null) {
@@ -765,9 +761,9 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       // `Update not installed` notice of REQ-STARTUP-120.
       const sentence = `could not start the updated Rotaris at ${target}: ${messageOf(cause)}`;
       deps.log('error', `update restart: ${sentence}; this instance keeps the record and its window (REQ-STARTUP-121)`);
-      // REQ-STARTUP-179: a failed `Restart now` is always visible — it publishes, replacing what holds the slot (OQ-554 (b)).
+      // REQ-STARTUP-179: a failed `Restart now` is always visible: it is announced.
       enter({ kind: 'failed', offer, noticeId });
-      const id = await show(noticeId, UPDATE_FACES.failure(sentence), 'publish');
+      const id = await show(noticeId, UPDATE_FACES.failure(sentence), 'announced');
       enter({ kind: 'failed', offer, noticeId: id });
       return { ok: false, code: 'update.restart', headline: NOT_INSTALLED_TITLE, detail: sentence };
     }
@@ -961,7 +957,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       return { ok: true, value: { opened: true, url: page.url } };
     },
     async noticeDismissed(noticeId) {
-      if (state.kind === 'idle' || state.noticeId !== noticeId || deps.notices.current()?.id !== noticeId) return;
+      if (state.kind === 'idle' || state.noticeId !== noticeId || deps.notices.entry(noticeId) === null) return;
       if (state.kind !== 'offered' && state.kind !== 'link-offered') {
         // UD-3 (OQ-552): dismissing the download notice, the ready notice or a failure only hides it — the download runs on,
         // the pending update stays and its apply follows, and no version is recorded. The indicator carries the state.

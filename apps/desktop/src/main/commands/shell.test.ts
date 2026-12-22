@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PANE_LAYOUT_VIEWS, PreferenceStore, paneLayoutKeys } from '@rotaris/platform';
 import { FakeClock } from '@rotaris/kernel';
 import { CHANNEL, CONTRACT_SCHEMA_VERSION } from '@rotaris/contracts';
+import { createNoticeWindows } from '../notice-windows.js';
+import { quietNoticeStore } from '../notices.test-support.js';
 import type { CommandAt, CommandContext, MainWindowState } from './context.js';
 
 /**
@@ -88,22 +90,58 @@ describe('prefs.set announces a stored display preference to every window — RE
 });
 
 /**
- * ADR-0049 / PD-WORKSPACE-005: `notice.current` answers the notice current in main's one store once every publication accepted
- * before it has been applied, so a window opened after a publication can show it
+ * PD-NOTIFY-002: the bell's commands. `notice.list` answers what the asking window's bell lists once every publication accepted
+ * before the question has been applied, so a window opened after a publication shows it
  * (docs/archive/defects/a-main-window-added-after-a-notice-was-published-does-not-show-it.md).
  */
-describe('notice.current answers the notice a window opened after its publication should show', () => {
-  it('waits for the store\'s chain, then answers its current notice in channel 4\'s shape', async () => {
-    const steps: string[] = [];
-    const current = { id: 3, severity: 'error', title: 'Project setup did not finish: atlas-billing', message: '', detail: '', persistent: true, sessionId: '' };
-    const notices = { settled: async () => { steps.push('settled'); }, current: () => { steps.push('current'); return current; } };
-    const withStore = shellCommands({
-      capturing: false, currentTheme: () => ({ name: 'rotaris-dim' }) as never, log: () => undefined, notices: notices as never, preferences, processes: [],
+describe('the bell\'s commands (PD-NOTIFY-002)', () => {
+  function bell(reach: unknown = { ok: true, added: true, window: { wcId: 9 } }) {
+    const sent: { wcId: number; channel: string; payload: unknown }[] = [];
+    const main = [{ wcId: 7, project: '/w/atlas' }, { wcId: 8, project: '/w/other' }];
+    const windowsOf = createNoticeWindows({ windows: () => main.map((w) => ({ ...w, send: (channel, payload) => { sent.push({ wcId: w.wcId, channel, payload }); } })), samePath: (a, b) => a === b });
+    const store = quietNoticeStore({ publish: (c) => { windowsOf.publish(c); }, announce: (e) => windowsOf.announce(e) });
+    const reached: string[] = [];
+    const dismissed: number[] = [];
+    const commands = shellCommands({
+      capturing: false, currentTheme: () => ({ name: 'rotaris-dim' }) as never, log: () => undefined, notices: store, noticeWindows: windowsOf, preferences, processes: [],
       requirementsPreferenceKey: (k: string) => k, runHost: {} as never, services: new Map() as never, setTheme: (() => ({})) as never,
-      themeBackground: () => '#000', updater: {} as never,
+      themeBackground: () => '#000', mainWindows: { reach: async (root: string) => { reached.push(root); return reach; } },
+      updater: { noticeDismissed: async (id: number) => { dismissed.push(id); } },
     } as unknown as Parameters<typeof shellCommands>[0]);
-    expect(await withStore['notice.current']({ kind: 'notice.current' }, at)).toEqual({ ok: true, value: { v: CONTRACT_SCHEMA_VERSION, current } });
-    expect(steps).toEqual(['settled', 'current']);
+    return { commands, store, sent, reached, dismissed };
+  }
+  const from = (senderId: number) => ({ w: {}, senderId, awaitWorkspace: async () => undefined }) as never;
+
+  it('notice.list waits for the store\'s chain, answers the window\'s own project and the application\'s, and announces what waited', async () => {
+    const h = bell();
+    void h.store.report({ severity: 'error', title: 'atlas failed', project: '/w/atlas' });
+    void h.store.report({ severity: 'info', title: 'an update', project: null });
+    void h.store.report({ severity: 'error', title: 'other failed', project: '/w/other' });
+    const answer = await h.commands['notice.list']({ kind: 'notice.list' }, from(7));
+    expect(answer).toMatchObject({ ok: true, value: { removed: [], withdraw: [] } });
+    expect((answer as { value: { entries: { title: string }[] } }).value.entries.map((e) => e.title)).toEqual(['an update', 'atlas failed']);
+    await h.store.settled();
+    // No window listened before: both of this window's are announced here, the other project's waits for its own window.
+    expect(h.sent.filter((m) => m.channel === CHANNEL.acknowledgementPublish).map((m) => [m.wcId, (m.payload as { title: string }).title])).toEqual([[7, 'atlas failed'], [7, 'an update']]);
+    expect(await h.commands['notice.list']({ kind: 'notice.list' }, from(99))).toMatchObject({ ok: false, code: 'window.notMain' });
+  });
+
+  it('notice.remove tells the updater before the entry is gone (REQ-STARTUP-116/117); notice.close tells it nothing', async () => {
+    const h = bell();
+    const { id } = await h.store.report({ severity: 'info', title: 'an update', project: null });
+    await h.commands['notice.close']({ kind: 'notice.close', noticeId: id }, from(7));
+    expect([h.dismissed, h.store.entry(id)?.read]).toEqual([[], true]);
+    await h.commands['notice.remove']({ kind: 'notice.remove', noticeIds: [id] }, from(7));
+    expect([h.dismissed, h.store.entry(id)]).toEqual([[id], null]);
+  });
+
+  it('notice.openProject reaches the entry\'s own project, and refuses an entry that is gone or belongs to none', async () => {
+    const h = bell();
+    const { id } = await h.store.report({ severity: 'error', title: 'failed', project: '/w/closed' });
+    expect(await h.commands['notice.openProject']({ kind: 'notice.openProject', noticeId: id }, from(7))).toEqual({ ok: true, value: { window: 9, added: true } });
+    expect(h.reached).toEqual(['/w/closed']);
+    const none = await h.store.report({ severity: 'info', title: 'an update', project: null });
+    for (const noticeId of [none.id, 404]) expect(await h.commands['notice.openProject']({ kind: 'notice.openProject', noticeId }, from(7))).toMatchObject({ ok: false, code: 'notice.gone' });
   });
 });
 

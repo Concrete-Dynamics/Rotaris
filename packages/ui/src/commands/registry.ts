@@ -1,7 +1,7 @@
 import { PRIMARY_VIEWS, type ViewId } from '@rotaris/contracts';
 import { openTerminalWindow } from '../terminal/host.js'; // Part AL2
 import { compressFromPalette } from '../slash/host.js'; // Part AO
-import { openGeneralWorkspace, openProjectFolderInNewWindow, startRetrospective } from '../workspace-host.js'; // Stage C — PD-SHELL-001; Part AT — PD-LIBRARY-002
+import { clearAllNotifications, openGeneralWorkspace, openProjectFolderInNewWindow, startRetrospective } from '../workspace-host.js'; // Stage C — PD-SHELL-001; Part AT — PD-LIBRARY-002
 import { toggleReasoningBodies } from '../display-host.js'; // REQ-CHAT-167
 
 /**
@@ -24,6 +24,8 @@ export interface CommandContext {
   openLibrary(tab: 'proposals'): void;
   openPalette(): void;
   openKeyboardHelp(): void;
+  /** PD-NOTIFY-002: the bell's panel. */
+  openNotifications(): void;
   /** REQ-CHAT-002 / REQ-SHELL-049: after the switch to Workspace, put the caret in the composer once it is mounted. */
   focusComposer(): void;
   /** REQ-SHELL-049 / REQ-SHELL-050: the window-wide fallback submit — only while the send control is enabled. */
@@ -126,6 +128,9 @@ export const COMMANDS: readonly Command[] = [
   // reports the new state through the renderer's binding (`display-host.ts`); a window with nothing bound does nothing,
   // on the terms `Open terminal` above states. Settings → Display is the third surface and writes the same key.
   { id: 'display.toggleReasoning', label: 'Toggle reasoning bodies', keywords: ['reasoning', 'thinking', 'thoughts', 'show', 'hide', 'display', 'preference'], available: always, run: () => { void toggleReasoningBodies(); } },
+  // PD-NOTIFY-002: the bell from the keyboard. Shortcut-less, since REQ-SHELL-049's list of chords is closed.
+  { id: 'notifications.show', label: 'Show notifications', keywords: ['bell', 'alerts', 'errors', 'messages', 'notices'], available: always, run: (ctx) => ctx.openNotifications() },
+  { id: 'notifications.clear', label: 'Clear all notifications', keywords: ['bell', 'dismiss', 'remove', 'empty', 'notices'], available: always, run: () => { clearAllNotifications(); } },
 ];
 
 /** REQ-SHELL-048's last sentence applied to REQ-SHELL-049's table: what is not offered, and why. Owed, not dropped. */

@@ -26,8 +26,8 @@ Every cross-process shape is a schema in `contracts`, and the two directions are
   sequence numbers are the producer's, payloads pass through untouched (ADR-0044).
 - **A delivery bound is one budget across every window taken together**, never one per window. Getting
   that backwards was defect T2-1.
-- **One notice slot.** A second persistent notice replaces; it does not stack. A transient
-  acknowledgement carries exactly one action. Both vocabularies are closed enumerations — widening one
+- **A notice is an entry of one list** (PD-NOTIFY-002): it replaces nothing, names its project, and a lasting condition
+  is `resolve`d by the code that raised it. A transient acknowledgement carries at most one action. Both vocabularies are closed enumerations — widening one
   is a decision, not an edit.
 - **A new family, `session.*` kind or `session.start` field owes a row in `inbound-ledger.ts`** (R-135): `withheld`
   with its requirement unless a directive serves it. The inbound surface is closed (REQ-MCP-123/124).

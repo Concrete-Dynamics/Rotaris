@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { THEMES } from '@rotaris/contracts';
 import { statusStripSandboxItem, stripItems, type StripFacts } from './composer.js';
 
 const css = readFileSync(new URL('./shell.css', import.meta.url), 'utf8');
@@ -307,5 +308,19 @@ describe('minimum-window layout regressions', () => {
     expect(empty).toContain('text-align: center');
     expect(empty).toContain('width: auto');
     expect(empty).toContain('white-space: normal');
+  });
+});
+
+describe('the tokens the stylesheet reads', () => {
+  it('are all defined by every theme, except the four a defect note lists', () => {
+    // A rule that reads an undefined token is dropped without an error: the notification panel drew at 667 px that way.
+    const read = new Set([...css.matchAll(/var\((--rt-[\w-]+)\)/g)].map((m) => m[1] ?? ''));
+    const local = new Set([...css.matchAll(/(--rt-[\w-]+)\s*:/g)].map((m) => m[1] ?? ''));
+    for (const theme of THEMES) {
+      const defined = JSON.stringify(theme);
+      expect([...read].filter((t) => !local.has(t) && !defined.includes(`"${t}"`)).sort(), theme.name)
+        // docs/defects/four-style-tokens-are-read-by-the-stylesheet-and-defined-nowhere.md
+        .toEqual(['--rt-surface-3', '--rt-text-lg', '--rt-text-primary', '--rt-warning-300']);
+    }
   });
 });

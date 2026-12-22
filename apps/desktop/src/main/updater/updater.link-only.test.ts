@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeClock } from '@rotaris/kernel';
 import type { UpdateState } from '@rotaris/contracts';
 import type { AppLogLevel } from '../app-log.js';
-import { createNoticeStore } from '../notices.js';
+import { newestOf, quietNoticeStore } from '../notices.test-support.js';
 import { classifyInstallation, type Classification } from './classify.js';
 import { FEED_ACCEPT, FEED_ENDPOINT, FEED_TIMEOUT_MS, SUMMARY_FALLBACK } from './feed.js';
 import { memoryDisk, plantPending } from './memory-disk.test-support.js';
@@ -43,8 +43,7 @@ function harness(options: Options = {}) {
   const states: UpdateState[] = [];
   const disk = memoryDisk();
   let dismissed = options.dismissed;
-  const notices = createNoticeStore({
-    broadcast: () => undefined,
+  const notices = quietNoticeStore({
     pushAcknowledgement: (a) => { acks.push(`${a.kind}:${a.title}${a.body === undefined ? '' : `:${a.body}`}`); },
     record: async () => true,
     log: () => undefined,
@@ -109,8 +108,8 @@ describe('the link-only check — PD-STARTUP-014, REQ-STARTUP-105, REQ-STARTUP-1
   it('a newer release raises `Rotaris {version} is available` with the summary and `Open release page`, and no indicator', async () => {
     const h = harness();
     await h.updater.activate({ windowId: 1 });
-    expect(h.notices.current()).toMatchObject({ severity: 'info', title: offerTitle('0.2.0'), message: 'Faster startup', persistent: true, action: { label: OPEN_RELEASE_PAGE, action: { kind: 'open-release-page' } } });
-    expect(h.notices.current()?.progress).toBeUndefined();
+    expect(newestOf(h.notices)).toMatchObject({ severity: 'info', title: offerTitle('0.2.0'), message: 'Faster startup', persistent: true, action: { label: OPEN_RELEASE_PAGE, action: { kind: 'open-release-page' } } });
+    expect(newestOf(h.notices)?.progress).toBeUndefined();
     expect(h.updater.state()).toMatchObject({ kind: 'link-offered', offer: { version: '0.2.0', page: PAGE } });
     // PD-SHELL-018: the title-bar indicator has nothing to draw for a link-only offer.
     expect(h.updater.updateState().phase).toBe('none');
@@ -122,14 +121,14 @@ describe('the link-only check — PD-STARTUP-014, REQ-STARTUP-105, REQ-STARTUP-1
     const h = harness({ feed: { text: JSON.stringify({ tag_name: 'v0.2.0', draft: false, prerelease: false, body: '', html_url: PAGE, assets: [] }) } });
     expect(await h.updater.activate({ windowId: 1 })).toBe('offered');
     // REQ-STARTUP-116: an empty summary falls back.
-    expect(h.notices.current()).toMatchObject({ message: SUMMARY_FALLBACK });
+    expect(newestOf(h.notices)).toMatchObject({ message: SUMMARY_FALLBACK });
   });
 
   it('offers nothing for the running version or an older one (REQ-STARTUP-109)', async () => {
     for (const running of ['0.2.0', '0.3.0']) {
       const h = harness({ running });
       expect(await h.updater.activate({ windowId: 1 })).toBe('none');
-      expect(h.notices.current()).toBeNull();
+      expect(newestOf(h.notices)).toBeNull();
       expect(h.requests).toHaveLength(1);
     }
   });
@@ -138,7 +137,7 @@ describe('the link-only check — PD-STARTUP-014, REQ-STARTUP-105, REQ-STARTUP-1
     for (const feed of [{ draft: true }, { prerelease: true }, { status: 503 }, { fails: 'getaddrinfo ENOTFOUND api.github.com' }, { text: '<html>' }]) {
       const h = harness({ feed });
       expect(await h.updater.activate({ windowId: 1 }), JSON.stringify(feed)).toBe('failed');
-      expect(h.notices.current()).toBeNull();
+      expect(newestOf(h.notices)).toBeNull();
       expect(h.acks).toEqual([]);
       expect(h.logged.filter((l) => l.includes('failed silently'))).toHaveLength(1);
       expect(h.logged.find((l) => l.includes('failed silently'))).toMatch(/^info: /);
@@ -148,23 +147,23 @@ describe('the link-only check — PD-STARTUP-014, REQ-STARTUP-105, REQ-STARTUP-1
   it('a waved-off version stays silent, and a newer one offers again (REQ-STARTUP-116, REQ-STARTUP-117)', async () => {
     const h = harness({ dismissed: '0.2.0' });
     expect(await h.updater.activate({ windowId: 1 })).toBe('dismissed');
-    expect(h.notices.current()).toBeNull();
+    expect(newestOf(h.notices)).toBeNull();
     h.setFeed({ version: '0.3.0', page: 'https://github.com/Concrete-Dynamics/Rotaris/releases/tag/v0.3.0' });
     expect(await h.updater.activate({ windowId: 2 })).toBe('offered');
-    expect(h.notices.current()).toMatchObject({ title: offerTitle('0.3.0') });
+    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.3.0') });
   });
 
   it('dismissing the link-only notice waves its version off; the next check is silent', async () => {
     const h = harness();
     await h.updater.activate({ windowId: 1 });
-    const id = h.notices.current()!.id;
+    const id = newestOf(h.notices)!.id;
     await h.updater.noticeDismissed(id);
     expect(h.dismissed()).toBe('0.2.0');
     expect(h.updater.state().kind).toBe('idle');
     expect(h.logged.some((l) => l.includes('Rotaris 0.2.0 is remembered as waved off (REQ-STARTUP-117)'))).toBe(true);
-    await h.notices.dismiss(id);
+    await h.notices.remove([id]);
     expect(await h.updater.activate({ windowId: 2 })).toBe('dismissed');
-    expect(h.notices.current()).toBeNull();
+    expect(newestOf(h.notices)).toBeNull();
   });
 
   it('a second window\'s check while the offer stands is not offered twice (REQ-STARTUP-114)', async () => {
@@ -178,8 +177,8 @@ describe('the link-only check — PD-STARTUP-014, REQ-STARTUP-105, REQ-STARTUP-1
     for (const page of ['http://github.com/Concrete-Dynamics/Rotaris/releases/tag/v0.2.0', 'https://evil.example/x', 'https://github.com/Concrete-Dynamics/Rotaris/issues/1', undefined]) {
       const h = harness({ feed: { page } });
       expect(await h.updater.activate({ windowId: 1 })).toBe('offered');
-      expect(h.notices.current()).toMatchObject({ title: offerTitle('0.2.0') });
-      expect(h.notices.current()?.action).toBeUndefined();
+      expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0') });
+      expect(newestOf(h.notices)?.action).toBeUndefined();
       expect(h.logged.filter((l) => /^warn: update check: the release page the feed states for Rotaris 0\.2\.0 is refused — .*; the offer is shown with no action/.test(l))).toHaveLength(1);
       // Its press, were one to arrive, opens nothing.
       expect(await h.updater.openReleasePage()).toMatchObject({ ok: true, value: { opened: false } });
@@ -225,7 +224,7 @@ describe('`open-release-page` — PD-SHELL-018 revision 2, OQ-556, REQ-SHELL-040
     expect(h.logged.filter((l) => l.startsWith('info: update release page: opened'))).toEqual([`info: update release page: opened ${PAGE} for Rotaris 0.2.0 in the default browser (PD-STARTUP-014)`]);
     // The offer stands: the notice and the state are unchanged by the press.
     expect(h.updater.state().kind).toBe('link-offered');
-    expect(h.notices.current()).toMatchObject({ title: offerTitle('0.2.0') });
+    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0') });
   });
 
   it('opens the page as WHATWG serialises it, the default port dropped', async () => {
@@ -240,13 +239,13 @@ describe('`open-release-page` — PD-SHELL-018 revision 2, OQ-556, REQ-SHELL-040
     expect(await h.updater.openReleasePage()).toEqual({ ok: true, value: { opened: false, reason: 'no link-only offer is held' } });
     expect(h.logged).toEqual(['info: update release page: pressed with no link-only offer held (idle); nothing is opened (OQ-556)']);
     await h.updater.activate({ windowId: 1 });
-    await h.updater.noticeDismissed(h.notices.current()!.id);
+    await h.updater.noticeDismissed(newestOf(h.notices)!.id);
     h.logged.length = 0;
     await h.updater.openReleasePage();
     expect(h.logged).toEqual(['info: update release page: pressed with no link-only offer held (idle); nothing is opened (OQ-556)']);
     expect(h.opened).toEqual([]);
     expect(h.acks).toEqual([]);
-    expect(h.notices.current()).toMatchObject({ title: offerTitle('0.2.0') });
+    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0') });
   });
 
   it('a press on an updatable build\'s state opens nothing either', async () => {
@@ -265,7 +264,7 @@ describe('`open-release-page` — PD-SHELL-018 revision 2, OQ-556, REQ-SHELL-040
       expect(h.acks[0]).toMatch(new RegExp(`^fail:${RELEASE_PAGE_NOT_OPENED}:${PAGE.replace(/[.?]/g, '\\$&')} — `));
       expect(h.logged.some((l) => l.startsWith(`warn: update release page: ${PAGE} — `) && l.endsWith('(REQ-SHELL-040)'))).toBe(true);
       // The action stays: pressed again, it is tried again.
-      expect(h.notices.current()).toMatchObject({ action: { action: { kind: 'open-release-page' } } });
+      expect(newestOf(h.notices)).toMatchObject({ action: { action: { kind: 'open-release-page' } } });
       await h.updater.openReleasePage();
       expect(h.opened).toEqual([PAGE, PAGE]);
     }

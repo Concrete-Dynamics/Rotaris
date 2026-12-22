@@ -169,7 +169,7 @@ export function createRunHost() {
     clocks, log: (m, level) => log(m, level ?? 'info'), parentEnv: hostEnv,
     // REQ-STARTUP-158: this bundle sits in out/main beside main's, so this is the one file main's About reads too.
     productVersion: installedProductVersion(import.meta.dirname),
-    // Part V: REQ-MCP-044's warning is a transient on the acknowledgement channel (REQ-NOTIFY-040 forbids the timed clear it had) — and the issue record it also writes.
+    // Part V: REQ-MCP-044's warning is a transient on the acknowledgement channel (no notice leaves on a timer, PD-NOTIFY-002) — and the issue record it also writes.
     acknowledge: (a) => send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'acknowledgement.publish', kindOf: a.kind, title: a.title, ...(a.body === undefined ? {} : { body: a.body }) } }),
     // Part AS (ADR-0064): every step and the end, pushed — what ADR-0064's task runner follows instead of a cadence.
     publishSetup: (status) => send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'mcp.setupStatus', status } }),

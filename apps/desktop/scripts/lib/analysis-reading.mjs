@@ -164,7 +164,7 @@ const RETROSPECTIVE_PRESS = '[data-testid="library-retrospective"]:not([aria-dis
 /**
  * `ROTARIS_CAPTURE_CLICKS` for `ask-retrospective-unauth`: the Proposals tab, then the gesture, held until the provider banner
  * is on screen. Acceptance finding L6 (fin46; the default run at `b9e3005`): pressed as soon as the gesture was enabled, the
- * press won the race with the open's banner, which then replaced the refusal in the single slot (REQ-NOTIFY-024) 100 ms
+ * press won the race with the open's banner, which then replaced the refusal in the single slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) 100 ms
  * later, and the wait for the refusal read 0 notices over a product that had posted one. Held behind the banner, the refusal
  * is the newest notice and the one that stands. The banner is matched by its accessible name (`Notice.tsx`:
  * `<severity word>: <title>`), since a selector reads no text; a banner that never comes leaves the press unmade, which

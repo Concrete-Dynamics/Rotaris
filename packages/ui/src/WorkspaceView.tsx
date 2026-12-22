@@ -2,7 +2,7 @@ import { DictationControl, type DictationHost } from './DictationControl.js';
 import { insertTranscript } from './dictation.js';
 import { caretLines } from './caret-lines.js'; // PD-CHAT-018
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { DELEGATION_STRATEGY_NAMES, isBusy, PERMISSION_PRESETS, type DelegationStrategyName, type MoneyStop, resolveTheme, RUN_AGENT_ID, THEME_NAMES, type AgentRecord, type ControlOp, type ImageAttachment, type ImageAttachmentInput, PROJECT_SETUP_SEND_REASON, PROJECT_SETUP_SUBMIT_DETAIL, PROJECT_SETUP_SUBMIT_HEADLINE, type InitializationStateView, type Notice, type PermissionPreset, type PlanDecision, type QuestionAnswers, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
+import { DELEGATION_STRATEGY_NAMES, isBusy, PERMISSION_PRESETS, type DelegationStrategyName, type MoneyStop, resolveTheme, RUN_AGENT_ID, THEME_NAMES, type AgentRecord, type ControlOp, type ImageAttachment, type ImageAttachmentInput, PROJECT_SETUP_SEND_REASON, PROJECT_SETUP_SUBMIT_DETAIL, PROJECT_SETUP_SUBMIT_HEADLINE, type InitializationStateView, type PermissionPreset, type PlanDecision, type QuestionAnswers, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
 import { projectSidebarSection } from './settings/project-init.js'; // Part AS
 import { err, ok } from '@rotaris/kernel';
 import {
@@ -1765,14 +1765,13 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           void addFiles([...e.dataTransfer.files]);
         }}>
         {/*
-          * Part AN — REQ-CHAT-021: the PERSISTENT notice titled "Command not run", not a transient toast. ADR-0049
-          * keeps the one persistent notice in main and gives a renderer no command to publish into it, so until that
-          * command exists (raised in the handoff) the composer draws the notice itself, with the shell's own banner,
-          * on its own column; it leaves only when dismissed or when the next slash submission replaces it.
+          * Part AN — REQ-CHAT-021: the persistent message titled "Command not run", not a transient. It belongs to what
+          * was just typed, so the composer draws it on its own column (PD-NOTIFY-002 clause 1 leaves it standing); it
+          * leaves only when dismissed or when the next slash submission replaces it.
           */}
         {commandNotice && (
           <div className="composer__notice" data-testid="composer-notice">
-            <NoticeBanner notice={{ id: commandNotice.id, severity: 'warning', title: COMMAND_NOT_RUN_TITLE, message: commandNotice.message, detail: '', persistent: true, sessionId: '' } satisfies Notice} onAcknowledge={() => setCommandNotice(null)} />
+            <NoticeBanner severity="warning" title={COMMAND_NOT_RUN_TITLE} message={commandNotice.message} onDismiss={() => setCommandNotice(null)} />
           </div>
         )}
         {error && (

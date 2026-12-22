@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- The notification bell (PD-NOTIFY-002): a static mock for `../notification-bell.md`, drawn with the product's own
+     stylesheets. Design only; every project, session and message is synthetic.
+     Scenes by `?scene=`: panel, corner-top, corner-bottom, rest, empty, minimum, elsewhere. -->
+<html lang="en" data-dark="true">
+<head>
+<meta charset="utf-8"><title>Notification bell — mock</title>
+<link rel="stylesheet" href="../../../../.ui-review/notification-bell/tokens.css">
+<link rel="stylesheet" href="../../../../node_modules/@phosphor-icons/web/src/regular/style.css">
+<link rel="stylesheet" href="../../system/base.css">
+<link rel="stylesheet" href="../../system/components.css">
+<link rel="stylesheet" href="../../../../packages/ui/src/fonts.css">
+<link rel="stylesheet" href="../../../../packages/ui/src/shell.css">
+<link rel="stylesheet" href="notification-bell.mock.css">
+</head>
+<body><div id="root"></div>
+<script>
+'use strict';
+const G = { info: 'i', success: '✓', warning: '!', error: '×' };
+const E = {
+  provider: { s: 'error', t: 'The model provider refused the request', n: 4, m: 'The key for Anthropic was not accepted. Runs with its models cannot start.', meta: 'Fix the flaky terminal test · 2 min', a: 'Open Models settings', d: 'HTTP 401 invalid_api_key\nrequest_id req_01synthetic', isNew: 1, open: 1, showDetail: 1 },
+  update: { s: 'info', t: 'Downloading Rotaris 0.2.0', m: '41% — verifying against the published checksum when it finishes.', meta: 'Rotaris · 4 min', a: 'Cancel download', bar: 41, isNew: 1 },
+  done: { s: 'success', t: 'A background run completed', m: 'The session on screen is unaffected.', meta: 'Rename the export command across every package and its documentation · 9 min', a: 'Open session', isNew: 1 },
+  hooks: { s: 'warning', t: '3 hooks have not been reviewed', m: 'They run shell commands from the repository and stay skipped until you allow them.', meta: 'webshop · 1 h', a: 'Review hooks' },
+  config: { s: 'error', t: 'The configuration could not be loaded', m: 'Resolved 14:20', meta: 'webshop · yesterday', resolved: 1 },
+  backup: { s: 'info', t: 'Backed up 12 sessions', m: '', meta: 'webshop · yesterday', a: 'Show folder' },
+};
+const entry = (e) => `<article class="entry notice--${e.s}" ${e.isNew ? 'data-new="1"' : ''} ${e.open ? 'data-open="1"' : ''} ${e.resolved ? 'data-resolved="1"' : ''}>
+  <span class="notice__glyph">${G[e.s]}</span>
+  <div class="entry__text"><span class="entry__title">${e.t}${e.n ? `<span class="entry__count">×${e.n}</span>` : ''}</span>
+    ${e.m ? `<span class="entry__message">${e.m}</span>` : ''}
+    ${e.bar ? `<span class="notice__meter"><span class="meter-fill" style="width:${e.bar}%"></span></span>` : ''}
+    <span class="entry__meta">${e.meta}</span>
+    ${e.a || e.d ? `<div class="entry__row">${e.a ? `<button class="btn btn-ghost btn-compact">${e.a}</button>` : ''}${e.d ? '<span class="entry__details">▾ Details</span>' : ''}</div>` : ''}
+    ${e.showDetail ? `<pre>${e.d}</pre>` : ''}</div>
+  <button class="entry__remove"><i class="ph ph-x"></i></button></article>`;
+const ack = (k, g, t, m, a, n = 2) => `<div class="ack ack--${k} ${n > 1 ? 'ack--stacked' : ''}"><span class="ack__glyph">${g}</span><div class="ack__text"><span class="ack__title">${t}</span>${m ? `<span class="ack__body text-secondary">${m}</span>` : ''}${a ? `<button class="ack__action">${a}</button>` : ''}</div><button class="ack__close">×</button></div>`;
+const panel = (inner, clear = true) => `<section class="bell-panel"><header class="bell-panel__head"><h2 class="bell-panel__title">Notifications</h2>${clear ? '<button class="btn btn-link" style="min-height:0;font-size:var(--rt-text-xs)">Clear all</button>' : ''}</header><div class="bell-panel__list">${inner}</div></section>`;
+const full = panel(`<h3 class="bell-panel__group">New</h3>${['provider', 'update', 'done'].map((k) => entry(E[k])).join('')}<h3 class="bell-panel__group">Earlier</h3>${['hooks', 'config', 'backup'].map((k) => entry(E[k])).join('')}`);
+const ERRORS = [ack('fail', '×', 'The model provider refused the request <span class="entry__count">×4</span>', 'The key for Anthropic was not accepted.', 'Open Models settings'), ack('fail', '×', 'The checkpoint could not be restored', 'The worktree has changes that are not committed.'), ack('ok', '✓', 'A background run completed', 'The session on screen is unaffected.', 'Open session')];
+const SCENES = {
+  panel: { unread: 3, error: 1, open: 1, extra: full },
+  'corner-bottom': { unread: 5, error: 1, extra: `<div class="ack-stack">${ERRORS.join('')}</div>` },
+  'corner-top': { unread: 5, error: 1, extra: `<div class="ack-stack ack-stack--top">${[...ERRORS].reverse().join('')}</div>` },
+  rest: { unread: 0 },
+  empty: { unread: 0, open: 1, extra: panel('<p class="bell-panel__empty" style="margin:0">No notifications for this project.<small>Failures, finished background runs and updates are listed here.</small></p>', false) },
+  minimum: { unread: 12, error: 1, open: 1, update: 1, extra: full },
+  elsewhere: { unread: 0, extra: `<div class="ack-stack ack-stack--top">${ack('fail', '×', 'webshop: a background run failed', 'Rename the export command', 'Open project', 1)}</div>` },
+};
+const q = new URLSearchParams(location.search).get('scene') ?? 'panel'; const s = SCENES[q];
+document.getElementById('root').innerHTML = `<div class="app-shell">
+<header class="title-bar"><span class="brand-mark"></span><span class="title-bar__name">Rotaris</span><span class="title-bar__version mono">v0.1.0</span>
+<div class="title-bar__workspace-slot"><button class="title-bar__workspace btn"><i class="ph ph-folder"></i><span class="title-bar__workspace-path mono">~/Development/${q === 'elsewhere' ? 'api-gateway' : 'webshop'}</span></button></div>
+${s.update ? '<div class="update-indicator"><span class="update-indicator__status"><i class="ph ph-download-simple update-indicator__icon"></i><span class="update-indicator__label">Downloading 0.2.0</span><span class="update-indicator__figure mono">41%</span></span><button class="btn btn-ghost btn-compact update-indicator__action">Cancel</button></div>' : ''}
+<button class="btn btn-ghost title-bar__sessions">Sessions</button>
+<button class="bell ${s.open ? 'is-open' : ''}" data-unread="${s.unread ? 1 : 0}" data-error="${s.error ?? 0}"><i class="ph ${s.error ? 'ph-bell-ringing' : 'ph-bell'}"></i>${s.unread ? `<span>${s.unread}</span>` : ''}</button>
+<div class="window-controls"><button class="btn window-control"><i class="ph ph-minus"></i></button><button class="btn window-control"><i class="ph ph-square"></i></button><button class="btn window-control"><i class="ph ph-x"></i></button></div></header>
+<div class="mock-body"><nav class="mock-side"><span class="is-on"><i class="ph ph-chat-circle"></i>Workspace</span><span><i class="ph ph-squares-four"></i>Overview</span><span><i class="ph ph-list-checks"></i>Requirements</span><span><i class="ph ph-git-branch"></i>Git</span></nav>
+<main class="mock-main"><strong style="color:var(--rt-text)">Fix the flaky terminal test</strong><p>The view starts directly under the title bar and never moves when a notification arrives. This text stands in for the transcript.</p><p>The test reads the environment of the machine it runs on. I will clear the four variables before the session starts and run the suite again.</p><div class="mock-composer"><span>Ask for a change, or type / for commands</span><div><span class="mono">claude-opus · intelligent</span><button class="btn btn-primary btn-compact">Send</button></div></div></main></div>
+<footer class="mock-foot">main · idle</footer>${s.extra ?? ''}</div>`;
+</script></body></html>

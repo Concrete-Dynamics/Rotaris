@@ -319,11 +319,11 @@ export function PopoverMenu({ value, icon, ariaLabel, options, onChoose, classNa
  * closes it, as a press outside does.
  */
 export interface PopoverPanelProps {
-  /** Phosphor class for the trigger's leading icon. */
-  readonly icon: string;
-  /** The trigger's value text. */
-  readonly value: string;
-  /** The trigger's accessible name, and the dialog's. */
+  /** Phosphor class for the strip trigger's leading icon. */
+  readonly icon?: string | undefined;
+  /** The strip trigger's value text. */
+  readonly value?: string | undefined;
+  /** The dialog's accessible name, and the strip trigger's. */
   readonly ariaLabel: string;
   readonly 'aria-describedby'?: string | undefined;
   readonly title?: string | undefined;
@@ -337,12 +337,32 @@ export interface PopoverPanelProps {
   readonly panelTestId?: string | undefined;
   /** Test seam only: render with the panel open. The product always starts closed. */
   readonly defaultOpen?: boolean | undefined;
+  /** Another trigger than the composer strip's button: a button that takes these properties. */
+  readonly renderTrigger?: ((trigger: PopoverTriggerProps) => ReactNode) | undefined;
+  /** The caller holds the open state (a panel something else than its trigger can open). */
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
+  /** `css`: `panelClassName` places the panel. Absent, it stands at its trigger. */
+  readonly placement?: 'css' | undefined;
+}
+
+export interface PopoverTriggerProps {
+  readonly ref: (element: HTMLButtonElement | null) => void;
+  readonly 'aria-haspopup': 'dialog';
+  readonly 'aria-expanded': boolean;
+  readonly 'aria-controls': string | undefined;
+  readonly 'data-open': '0' | '1';
+  readonly 'data-popover-panel-trigger': '';
+  readonly onKeyDown: (e: React.KeyboardEvent) => void;
+  readonly onClick: () => void;
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function PopoverPanel({ icon, value, ariaLabel, title, tone, className, initialFocus, children, panelClassName, panelTestId, defaultOpen, ...rest }: PopoverPanelProps) {
-  const [open, setOpen] = useState(defaultOpen ?? false);
+export function PopoverPanel({ icon = '', value = '', ariaLabel, title, tone, className, initialFocus, children, panelClassName, panelTestId, defaultOpen, renderTrigger, open: held, onOpenChange, placement, ...rest }: PopoverPanelProps) {
+  const [own, setOwn] = useState(defaultOpen ?? false);
+  const open = held ?? own;
+  const setOpen = useCallback((next: boolean) => { setOwn(next); onOpenChange?.(next); }, [onOpenChange]);
   // The trigger as state, not a ref: `close` reaches it, and `close` is handed to the content during render.
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -350,7 +370,7 @@ export function PopoverPanel({ icon, value, ariaLabel, title, tone, className, i
   const [box, setBox] = useState<PanelBox | null>(null);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || placement === 'css') return;
     const field = trigger;
     if (!field) return;
     const measure = () => {
@@ -364,7 +384,7 @@ export function PopoverPanel({ icon, value, ariaLabel, title, tone, className, i
     observer?.observe(field);
     window.addEventListener('resize', measure);
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
-  }, [open, trigger]);
+  }, [open, trigger, placement]);
 
   // Focus moves into the panel once it is drawn.
   useEffect(() => {
@@ -376,7 +396,7 @@ export function PopoverPanel({ icon, value, ariaLabel, title, tone, className, i
   const close = useCallback((refocus: boolean) => {
     setOpen(false);
     if (refocus) trigger?.focus();
-  }, [trigger]);
+  }, [trigger, setOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -394,27 +414,32 @@ export function PopoverPanel({ icon, value, ariaLabel, title, tone, className, i
     if (open && e.key === 'Escape') { e.preventDefault(); close(true); }
   };
 
+  const triggerProps: PopoverTriggerProps = {
+    ref: setTrigger,
+    'aria-haspopup': 'dialog',
+    'aria-expanded': open,
+    'aria-controls': open ? panelId : undefined,
+    'data-open': open ? '1' : '0',
+    'data-popover-panel-trigger': '',
+    onKeyDown: onTriggerKey,
+    onClick: () => { if (open) close(true); else setOpen(true); },
+  };
   return (
     <>
-      <StripMenuButton
-        ref={setTrigger}
-        icon={icon}
-        value={value}
-        ariaLabel={ariaLabel}
-        aria-describedby={rest['aria-describedby']}
-        title={title}
-        tone={tone}
-        className={classes(open && 'is-open', className)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
-        data-open={open ? '1' : '0'}
-        data-popover-panel-trigger=""
-        onKeyDown={onTriggerKey}
-        onClick={() => { if (open) close(true); else setOpen(true); }}
-      >
-        <i className="ph ph-caret-down strip-btn__caret" aria-hidden="true" />
-      </StripMenuButton>
+      {renderTrigger !== undefined ? renderTrigger(triggerProps) : (
+        <StripMenuButton
+          {...triggerProps}
+          icon={icon}
+          value={value}
+          ariaLabel={ariaLabel}
+          aria-describedby={rest['aria-describedby']}
+          title={title}
+          tone={tone}
+          className={classes(open && 'is-open', className)}
+        >
+          <i className="ph ph-caret-down strip-btn__caret" aria-hidden="true" />
+        </StripMenuButton>
+      )}
       {open && (
         <div
           ref={panel}

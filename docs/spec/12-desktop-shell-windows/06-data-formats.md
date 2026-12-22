@@ -55,6 +55,7 @@ This table is the registry REQ-SHELL-006 makes closed: every key the product may
 | `updates/dismissedVersion` | the single remembered waved-off version | unset |
 | `onboarding/state` | where the first-launch setup stands for the installation, `started` or `done`; meaning owned by [`PD-WORKSPACE-010`](../../product/directives/pd-workspace-010.md#pd-workspace-010), which added the row on 2026-11-21 | unset |
 | `acp/enabled` | whether the ACP surface is switched on — `true` binds its owner-private endpoint at launch, anything else is off; meaning owned by [`PD-MCP-006`](../../product/directives/pd-mcp-006.md#pd-mcp-006) clause 2, which added the row on 2026-12-16 | `false` |
+| `notifications/desktop` | whether desktop notifications are sent while no window has focus; boolean; meaning owned by [`PD-NOTIFY-004`](../../product/directives/pd-notify-004.md#pd-notify-004) | true |
 | `diagnostics/level` | diagnostics capture level for windows built afterwards; one of `off`, `light`, `deep` | `off` |
 | `diagnostics/outputDir` | absolute folder diagnostics runs are written under; unset means the product default | unset |
 | `workspaces/{workspace-key}/composerDraft` | per-workspace composer draft, debounced writes, keyed by workspace path | `""` |

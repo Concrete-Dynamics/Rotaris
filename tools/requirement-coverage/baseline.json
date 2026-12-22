@@ -463,16 +463,14 @@
       ]
     },
     "NOTIFY": {
-      "uncited": 160,
+      "uncited": 157,
       "requirements": [
         "REQ-NOTIFY-002",
         "REQ-NOTIFY-004",
         "REQ-NOTIFY-007",
         "REQ-NOTIFY-009",
-        "REQ-NOTIFY-034",
         "REQ-NOTIFY-039",
         "REQ-NOTIFY-041",
-        "REQ-NOTIFY-042",
         "REQ-NOTIFY-046",
         "REQ-NOTIFY-052",
         "REQ-NOTIFY-053",
@@ -618,7 +616,6 @@
         "REQ-NOTIFY-255",
         "REQ-NOTIFY-256",
         "REQ-NOTIFY-257",
-        "REQ-NOTIFY-259",
         "REQ-NOTIFY-260",
         "REQ-NOTIFY-261",
         "REQ-NOTIFY-262",

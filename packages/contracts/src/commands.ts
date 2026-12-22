@@ -229,14 +229,20 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('session.pageOlder'), sessionId: z.string().max(NAME_MAX), beforeIndex: z.number().int() }),
   /** ADR-0010 channel 1 over channel 5: the shell resolves focus to a session id before sending (ADR-0013). */
   z.object({ kind: z.literal('session.control'), request: ControlRequestSchema }),
-  /** REQ-NOTIFY-026: compare-and-clear with an id; no id clears whatever notice is current (Part V). */
-  z.object({ kind: z.literal('notice.acknowledge'), noticeId: z.number().int().optional() }),
   /**
-   * ADR-0049 / PD-WORKSPACE-005: the notice current in main's one store, answered in channel 4's shape (`{v, current}`) once
-   * every publication accepted before the question is applied. A window asks it once, at boot, after registering for channel 4,
-   * so a window opened after a publication shows the notice every older window shows (2026-10-14).
+   * PD-NOTIFY-002 — what a person does to the bell, each naming entries by identifier and none a project: the panel closed over
+   * these entries (clause 8), they were removed one by one or by "Clear all" (clause 9), the acknowledgement of one was closed
+   * (clause 7), or the project of a notice announced elsewhere is to be opened (clause 5), which main reads from its own entry.
    */
-  z.object({ kind: z.literal('notice.current') }),
+  z.object({ kind: z.literal('notice.read'), noticeIds: z.array(z.number().int()).max(LIST_MAX) }),
+  z.object({ kind: z.literal('notice.remove'), noticeIds: z.array(z.number().int()).max(LIST_MAX) }),
+  z.object({ kind: z.literal('notice.close'), noticeId: z.number().int() }),
+  z.object({ kind: z.literal('notice.openProject'), noticeId: z.number().int() }),
+  /**
+   * PD-NOTIFY-002: the entries the asking window's bell lists, in channel 4's shape, once every publication accepted before the
+   * question is applied. A window asks once, at boot, after registering for channel 4; main then announces what no window could.
+   */
+  z.object({ kind: z.literal('notice.list') }),
   /**
    * The updater (first-release-plan.md §4.6, 2026-09-28) — the two notice actions REQ-NOTIFY-044 named with no target
    * until now. `update.install` is `Update now` on the offer notice and `Try again` on the failure notice
@@ -500,8 +506,8 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('window.reload') }),
   /**
    * OQ-475 (ruled 2026-11-04; REQ-NOTIFY-001, REQ-NOTIFY-003, PD-MONITOR-002): an error React recovered from on its own, by
-   * drawing the window's tree again. It is shown to no one — none of REQ-NOTIFY-003's three, and a notice would take the one
-   * slot (REQ-NOTIFY-024) and a run's timeline (REQ-NOTIFY-268) — so this is a renderer's LOG-ONLY path to main, the sibling
+   * drawing the window's tree again. It is shown to no one — none of REQ-NOTIFY-003's three, and a notice would take a place in
+   * the bell (PD-NOTIFY-002) and a run's timeline (REQ-NOTIFY-268) — so this is a renderer's LOG-ONLY path to main, the sibling
    * of `notice.report` that raises nothing: main writes ONE `warning` line and touches neither the notice store nor any
    * record. It carries the two parts `renderFailureReport` builds — the error's headline and the detail block (the window,
    * the component stack, the script stack), both redacted before they leave the renderer — and no severity: the level is

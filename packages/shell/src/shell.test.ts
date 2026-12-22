@@ -67,7 +67,7 @@ describe('shell — the relay (ADR-0044, ADR-0013)', () => {
     const got: unknown[] = [];
     relay.attach({ id: 1, send: () => { throw new Error('Render frame was disposed before WebFrameMain could be accessed'); } });
     relay.attach({ id: 2, send: (_c, p) => got.push(p) });
-    expect(() => relay.broadcast(CHANNEL.noticeCurrent, { v: 1 })).not.toThrow();
+    expect(() => relay.broadcast(CHANNEL.noticeList, { v: 1 })).not.toThrow();
     expect(got).toHaveLength(1);
     expect(relay.hasSink(1)).toBe(false);
     expect(relay.hasSink(2)).toBe(true);

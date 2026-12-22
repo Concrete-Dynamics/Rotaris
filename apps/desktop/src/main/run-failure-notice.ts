@@ -55,6 +55,9 @@ function openTheSession(sessionId: string, workspace: string | undefined): Pick<
   return workspace === undefined || workspace === '' ? {} : { action: { label: 'Open the session', action: { kind: 'focus-session', sessionId, workspace } } };
 }
 
+/** PD-NOTIFY-002 clause 4: the entry belongs to the session's own project, where the run host recorded it. */
+const projectOf = (workspace: string | undefined): Pick<ReportInput, 'project'> => (workspace === undefined || workspace === '' ? {} : { project: workspace });
+
 /**
  * REQ-NOTIFY-032: a run other than the focused one failed. Severity `warning` (REQ-NOTIFY-065 does not reach it), persistent,
  * naming the session, the failure text exactly as the run reported it as copyable detail, and the action focusing that
@@ -65,7 +68,7 @@ export function unfocusedFailureNotice(sessionId: string, failure: string, works
   return {
     severity: 'warning', title: `Session ${sessionId} failed`,
     message: 'The session on screen is unaffected. Open the failed session to see its recovery.',
-    detail: failure, persistent: true, ...openTheSession(sessionId, workspace), sessionId,
+    detail: failure, persistent: true, ...openTheSession(sessionId, workspace), sessionId, ...projectOf(workspace),
   };
 }
 
@@ -81,7 +84,7 @@ export function unfocusedEndingNotice(sessionId: string, executionStatus: string
   return {
     severity: state === 'completed' ? 'success' : 'info', title: `Session ${sessionId} ${state}`,
     message: 'The session on screen is unaffected. Open the finished session to review it.',
-    persistent: true, ...openTheSession(sessionId, workspace), sessionId,
+    persistent: true, ...openTheSession(sessionId, workspace), sessionId, ...projectOf(workspace),
   };
 }
 
@@ -156,6 +159,8 @@ export interface RunFailurePublisherDeps {
    * session (`NoticeStore.clearForRunStart`). Called for REQ-NOTIFY-070's restart, which is a run of the session starting.
    */
   readonly clearForRunStart: (sessionId: string) => void;
+  /** The session came on screen: close REQ-NOTIFY-031/032's notice about it (`NoticeStore.close`). */
+  readonly closeBackgroundNotice: (sessionId: string) => void;
   readonly log: (message: string) => void;
 }
 
@@ -199,6 +204,8 @@ export class RunFailurePublisher {
     if (held === undefined) return;
     this.held.delete(sessionId);
     this.deps.log(`run failure: session ${sessionId} is focused; its ${held.failureClass} recovery is published`);
+    // Two notices about one failure never ask for attention at once: the one that named the session in the background is done.
+    this.deps.closeBackgroundNotice(sessionId);
     await this.publish(sessionId, held.failureClass, held.failure);
   }
 
@@ -210,7 +217,7 @@ export class RunFailurePublisher {
    * REQ-NOTIFY-093: where the run ended on a provider limit (`quota`, the limit's text — a cancelled quota wait), a session
    * not on screen also holds the `quota` class, so focusing it publishes REQ-NOTIFY-063's notice and its model-settings
    * action (REQ-NOTIFY-030), exactly as a held failure class arrives under REQ-NOTIFY-032; a later ending supersedes it
-   * (`ended`). The notice slot holds one notice, so the two about this ending are never on screen at once. Until
+   * (`ended`). Until
    * 2026-10-02 nothing was held, and the limit reached the user only as a plain ending
    * (docs/archive/defects/a-background-run-ended-on-a-provider-limit-loses-its-quota-notice.md).
    */

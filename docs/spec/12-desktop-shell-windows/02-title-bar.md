@@ -5,6 +5,7 @@ Part 2 of 7 of [domain 12](../12-desktop-shell-windows.md), which indexes every 
 ### Title bar
 
 - **REQ-SHELL-033**: The title bar is a fixed-height strip (44 px in the default theme) with a bottom hairline, containing left to right: the brand mark (22×22, accessible name "Rotaris"), the wordmark "Rotaris", a version label `v{version}` in small monospace, the workspace chip (centered region), the session chip, and the improvement-analysis indicator.
+  > **Extended by [`PD-NOTIFY-002`](../../product/directives/pd-notify-002.md), 2026-12-21.** Adds a bell.
   > **Extended by [`PD-SHELL-003`](../../product/directives/pd-shell-003.md#pd-shell-003), revised 2026-09-24.** The product-drawn title bar additionally ends with the main window's minimize, maximize/restore and close controls on Windows, Linux and macOS; the contents and ordering above remain intact ahead of them.
   >
   > **Extended by [`PD-SHELL-018`](../../product/directives/pd-shell-018.md#pd-shell-018), 2026-11-21.** While an update downloads or waits to be applied, an update

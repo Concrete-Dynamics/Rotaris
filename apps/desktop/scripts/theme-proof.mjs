@@ -19,6 +19,11 @@
  * Overview, Requirements, Git, Library, Settings); Mission, `view-3` until then, is no view and `view-7` is no capture.
  * PD-SHELL-016 (2026-11-14): Workspace and Overview change places, so `view-1` is the Workspace and `view-2` the Overview (the
  * 7-text minimum above was measured on the Overview, then `view-1`), and the Workspace is reached by Ctrl+1.
+ * PD-NOTIFY-002 clauses 5 and 12 (2026-12-22): a notice is announced as a toast at the top right, drawn over the view and
+ * opaque, where the banner had moved the view down. The toast takes no pointer (REQ-NOTIFY-020), so a hit test sees through
+ * it: the texts under the startup notice's toast were read as visible and measured 1:1, and the toast's own title and message
+ * were never measured. A text under a toast is now covered, the startup toast has a capture of its own (`toast`), and the
+ * views are captured once it has left.
  * PD-CONFIG-008: the Settings categories are read from the drawn items, so the four group headings change no index.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -50,7 +55,11 @@ if (!skipBuild) buildDesktop(output);
 
 const METADATA = `(() => {
   const rect = (element) => { const r = element.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height }; };
-  const visible = (element) => { const r=element.getBoundingClientRect(); const s=getComputedStyle(element); const x=Math.max(0,Math.min(innerWidth-1,r.x+r.width/2)); const y=Math.max(0,Math.min(innerHeight-1,r.y+r.height/2)); const hit=document.elementFromPoint(x,y); return r.width>0 && r.height>0 && r.right>0 && r.bottom>0 && r.left<innerWidth && r.top<innerHeight && s.visibility!=='hidden' && s.display!=='none' && (hit===element || element.contains(hit)); };
+  // A toast takes no pointer, so \`elementFromPoint\` answers with what is under it: its texts are on top, and a text it overlaps is covered.
+  const TOAST = '[data-testid="acknowledgement"]';
+  const toastBoxes = [...document.querySelectorAll(TOAST)].map((element) => element.getBoundingClientRect());
+  const underToast = (r) => toastBoxes.some((t) => r.left<t.right && r.right>t.left && r.top<t.bottom && r.bottom>t.top);
+  const visible = (element) => { const r=element.getBoundingClientRect(); const s=getComputedStyle(element); const onToast=element.closest(TOAST)!==null; if (!onToast && underToast(r)) return false; const x=Math.max(0,Math.min(innerWidth-1,r.x+r.width/2)); const y=Math.max(0,Math.min(innerHeight-1,r.y+r.height/2)); const hit=document.elementFromPoint(x,y); return r.width>0 && r.height>0 && r.right>0 && r.bottom>0 && r.left<innerWidth && r.top<innerHeight && s.visibility!=='hidden' && s.display!=='none' && (onToast || hit===element || element.contains(hit)); };
   // REQ-SHELL-160 (a): a text is read only where it is painted. \`visible\` still decides which texts are admitted.
   // What is read of an admitted text is its on-screen part: its box cut by the window and by every ancestor that clips
   // along an axis, up to a fixed-position one, which only the window clips. \`visible\` clamps the box's centre into the
@@ -70,7 +79,7 @@ const METADATA = `(() => {
   // the shell around it, so the contrast verdict can ask that every surface had text of its own measured
   // (lib/contrast-coverage.mjs).
   const SURFACE = ${JSON.stringify(ROOTS.join(','))};
-  const texts = [...document.body.querySelectorAll('*')].filter((element) => element.children.length===0 && (element.textContent||'').trim() && visible(element)).map((element) => { const s=getComputedStyle(element); return { text:(element.textContent||'').trim(), rect:rect(element), shown:shownOf(element), color:s.color, background:s.backgroundColor, fontSize:parseFloat(s.fontSize), fontWeight:s.fontWeight, disabled:element.matches(OFF) || Boolean(element.closest(OFF)), animating:animating(element), inSurface:element.closest(SURFACE)!==null }; });
+  const texts = [...document.body.querySelectorAll('*')].filter((element) => element.children.length===0 && (element.textContent||'').trim() && visible(element)).map((element) => { const s=getComputedStyle(element); return { text:(element.textContent||'').trim(), rect:rect(element), shown:shownOf(element), color:s.color, background:s.backgroundColor, fontSize:parseFloat(s.fontSize), fontWeight:s.fontWeight, disabled:element.matches(OFF) || Boolean(element.closest(OFF)), animating:animating(element), inSurface:element.closest(SURFACE)!==null, onToast:element.closest(TOAST)!==null }; });
   const controls = [...document.querySelectorAll('button,input,select,textarea,[tabindex]')].filter(visible).map((element) => ({ name:element.getAttribute('aria-label') || (element.textContent||'').trim() || element.getAttribute('name') || element.tagName, rect:rect(element), focused:element===document.activeElement }));
   const icons = [...document.querySelectorAll('.nav-item i')].map((element) => ({ rect:rect(element), color:getComputedStyle(element).color }));
   const labels = [...document.querySelectorAll('.nav-item span')].map((element) => ({ text:(element.textContent||'').trim(), rect:rect(element), scrollWidth:element.scrollWidth, clientWidth:element.clientWidth }));
@@ -175,6 +184,11 @@ for (const theme of selectedThemes) {
         previous = digest;
         writeFileSync(join(runDir, `${name}.json`), `${JSON.stringify({ ...metadata, capture: { digest, stale } }, null, 2)}\n`);
       };
+      // The startup notice's toast: measured while it shows, then waited out, so no view is captured with a part of it covered.
+      await d.waitFor('[data-testid="acknowledgement"]', { timeoutMs: 30_000 });
+      await take('toast');
+      const toastLeft = await d.eval(`(async () => { for (let i = 0; i < 100; i += 1) { if (document.querySelector('[data-testid="acknowledgement"]') === null) return true; await new Promise((resolve) => setTimeout(resolve, 100)); } return false; })()`);
+      if (toastLeft !== true) throw new Error('a toast still covers the views ten seconds after it was captured');
       for (let view = 1; view <= ROOTS.length; view += 1) {
         await d.chord(`Ctrl+${view}`);
         await d.waitFor(ROOTS[view - 1], { timeoutMs: 15_000 });
@@ -227,11 +241,11 @@ for (const theme of selectedThemes) {
       if (started && existsSync(started.logFile)) writeFileSync(join(runDir, 'process.log'), readFileSync(started.logFile, 'utf8'));
     }
 
-    const captures = [];
+    const captures = ['toast'];
     for (let view = 1; view <= ROOTS.length; view += 1) captures.push(`view-${view}`);
     for (let category = 1; existsSync(join(runDir, `settings-${String(category).padStart(2, '0')}.png`)); category += 1) captures.push(`settings-${String(category).padStart(2, '0')}`);
     const contrast = [];
-    let complete = captures.length >= ROOTS.length;
+    let complete = captures.length >= ROOTS.length + 1;
     let railFit = true;
     let iconScale = true;
     const skippedText = [];
@@ -247,7 +261,9 @@ for (const theme of selectedThemes) {
       const png = decodePng(pngFile);
       const coverage = { name, texts: [] };
       coverageSurfaces.push(coverage);
-      for (const text of metadata.texts) {
+      // The toast's capture answers for the toast alone; what stands behind it has a capture of its own.
+      const texts = name === 'toast' ? metadata.texts.filter((text) => text.onToast).map((text) => ({ ...text, inSurface: true })) : metadata.texts;
+      for (const text of texts) {
         const skip = (why) => { skippedText.push({ capture: name, text: text.text.slice(0, 40), why }); coverage.texts.push({ inSurface: text.inSurface === true, skip: why }); };
         if (text.rect.width < 2 || text.rect.height < 2) { skip('smaller than two pixels'); continue; }
         // A string photographed mid-fade is a photograph of a quarter of its own colour. The startup

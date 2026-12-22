@@ -1,8 +1,9 @@
 // `tools/worktree/`'s tests' own fixture: a scratch repository (a bare origin, a primary clone) in a temporary
 // directory, the git runs both wrappers make, and the heavy steps stubbed. Nothing here touches this repository,
 // and no product module imports it.
+import { afterAll } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { REDIRECTING } from '../build-id/build-id.mjs';
@@ -48,9 +49,20 @@ export interface ScratchRepo {
   subjects(ref: string): string[];
 }
 
-/** A bare origin and a primary checkout on `main`, holding one commit (`fixture`, `a.txt`). */
-export function scratchRepo(): ScratchRepo {
-  const base = mkdtempSync(join(tmpdir(), 'worktree-tools-'));
+/**
+ * What every scratch repository starts as, built once per test file and copied for each test: a bare origin and a primary
+ * checkout on `main`, holding one commit (`fixture`, `a.txt`). A dozen git processes built it anew for each test, and on
+ * a hosted Windows runner those were most of what a test here cost.
+ */
+let template: string | null = null;
+afterAll(() => {
+  if (template !== null) rmSync(template, { recursive: true, force: true });
+  template = null;
+});
+function builtTemplate(): string {
+  if (template !== null) return template;
+  const base = mkdtempSync(join(tmpdir(), 'worktree-template-'));
+  template = base;
   const origin = join(base, 'origin.git');
   const primary = join(base, 'primary');
   gitOk(base, 'init', '--bare', '--initial-branch=main', origin);
@@ -62,6 +74,23 @@ export function scratchRepo(): ScratchRepo {
     ['core.autocrlf', 'false'],
   ];
   for (const [key, value] of settings) gitOk(primary, 'config', key, value);
+  writeFileSync(join(primary, 'a.txt'), 'one\ntwo\nthree\n');
+  writeFileSync(join(primary, '.gitignore'), 'node_modules/\n');
+  gitOk(primary, 'add', '-A');
+  gitOk(primary, 'commit', '-q', '-m', 'fixture');
+  gitOk(primary, 'push', '-q', 'origin', 'main');
+  return base;
+}
+
+/** A bare origin and a primary checkout on `main`, holding one commit (`fixture`, `a.txt`). */
+export function scratchRepo(): ScratchRepo {
+  const from = builtTemplate();
+  const base = mkdtempSync(join(tmpdir(), 'worktree-tools-'));
+  const origin = join(base, 'origin.git');
+  const primary = join(base, 'primary');
+  cpSync(from, base, { recursive: true, preserveTimestamps: true });
+  // The clone names its origin by path: the copy's own, or a push would reach the template.
+  gitOk(primary, 'remote', 'set-url', 'origin', origin);
   const repo: ScratchRepo = {
     base,
     origin,
@@ -86,8 +115,6 @@ export function scratchRepo(): ScratchRepo {
       return gitOk(base, `--git-dir=${origin}`, 'log', '--format=%s', ref).split('\n');
     },
   };
-  repo.commit(primary, 'fixture', { 'a.txt': 'one\ntwo\nthree\n', '.gitignore': 'node_modules/\n' });
-  repo.push(primary);
   return repo;
 }
 

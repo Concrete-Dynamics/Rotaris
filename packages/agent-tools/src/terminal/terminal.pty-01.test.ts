@@ -8,7 +8,7 @@ import type { ConfinementPort } from '../confinement/index.js';
 import { shell, PS, SH, clocks, root, bashAsSh, ctx, manager, tool, diag, output, args, posixSession, backendSession, disposeTerminalFixture, l1Case, slowStart } from './terminal.test-support.js';
 
 /**
- * Part 1 of 14 of the real-PTY cases of `terminal.test.ts`, which were one describe in that file. They are spread over
+ * Part 1 of 15 of the real-PTY cases of `terminal.test.ts`, which were one describe in that file. They are spread over
  * files so that the real-process project can run them side by side on a host with cores to spare (`vitest.config.ts`,
  * `REAL_PROCESS_WORKERS`); each file has a manager, a shell session and a scratch root of its own, from
  * `terminal.test-support.ts`. A new case goes into the part its neighbours are in, or into the shortest one.

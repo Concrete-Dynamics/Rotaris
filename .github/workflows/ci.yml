@@ -17,8 +17,8 @@
 #            unchanged and is what a person runs locally) laid out for a runner: `pnpm symbols`; `pnpm typecheck` and
 #            `pnpm lint` side by side (`pnpm dev-time parallel`: independent processes that write nothing the other reads;
 #            `pnpm lint` runs its own record, UI-language and eslint groups side by side, package.json).
-#            Four independent Windows runners run disjoint Vitest shards alongside the static job. Each preserves
-#            real-process isolation. The required gate waits for both, checks the exact report set, then merges
+#            Four independent Windows runners run disjoint Vitest shards alongside the static job, split by what each file
+#            costs there (`tools/vitest-shards.ts`). Each preserves real-process isolation. The required gate waits for both, checks the exact report set, then merges
 #            coverage and enforces the original global floors without executing tests again.
 #            Linux distributes complete suites by observed duration across up to eight isolated runners. The
 #            required proofs check waits for the plan and all workers. No failed or skipped dependency passes.

@@ -5,7 +5,7 @@ import { parseSnapshot, snapshotCommand } from './foreground.js';
 import { shell, PS, SH, root, bashAsSh, ctx, diag, output, args, posixSession, backendSession, disposeTerminalFixture, wideEchoCase } from './terminal.test-support.js';
 
 /**
- * Part 8 of 14 of the real-PTY cases of `terminal.test.ts`, which were one describe in that file. They are spread over
+ * Part 8 of 15 of the real-PTY cases of `terminal.test.ts`, which were one describe in that file. They are spread over
  * files so that the real-process project can run them side by side on a host with cores to spare (`vitest.config.ts`,
  * `REAL_PROCESS_WORKERS`); each file has a manager, a shell session and a scratch root of its own, from
  * `terminal.test-support.ts`. A new case goes into the part its neighbours are in, or into the shortest one.

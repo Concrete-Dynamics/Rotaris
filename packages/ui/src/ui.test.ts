@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useShellState } from './shell-state.js';
 import { NavRail, SIDEBAR_SESSION_LIMIT } from './NavRail.js';
+import { sessionWords } from './session-rows.js';
 import { applyTheme, assertDistinctRoleColours, deriveShade, filterSessions, motionReduced, setStoredMotionPreference, agentCounts, agentStatesLine, clampRight, OVERVIEW_DIVIDER_WIDTH, formatTokens, sessionDot, tokenTotal, branchStripItem, clampGitRight, filesCell, headerBranch, joinBindings, mergeEligible, stateColumnFit, filesColumnFit, statePhrase, branchLineFloor, branchColumnFit, tableFit, branchFitKey, stateFitKey, pickerLabel, syncLabel, worktreeDialogMessage, NOT_A_REPOSITORY, REFRESHING_LABEL, formatRemaining, waitHeaderText, waitModelOptions, keepWaitingAction, EXCLUDED_MODEL_HINT, composerPlaceholder, checkpointsEmptyText, effectivePicked, restoreDisabledReason, CHECKPOINTS_NO_SESSION, CHECKPOINTS_EMPTY, RESTORE_NO_SESSION, RESTORE_NO_ROW } from './index.js';
 import { defaultSessionBranch, resolveTheme, isBusy, presentationStatus, EXECUTION_STATUSES, PRESENTATION_STATUSES, PRIMARY_VIEWS, VIEW_GROUPS } from '@rotaris/contracts';
 
@@ -386,11 +387,48 @@ describe('ui — the navigation sidebar (PD-SHELL-016)', () => {
     expect(markup).toContain('data-session="a" data-current="1" aria-current="true"');
     expect(markup).toContain('<span class="nav-session__meta">running</span>');
     expect(markup).toContain('<span class="nav-session__meta">needs you</span>');
-    expect(markup).toContain('<span class="nav-session__meta">2 h ago</span>');
+    expect(markup).toContain('<span class="nav-session__meta">completed · 2 h ago</span>');
     expect(markup).toContain('3 more in List sessions.');
     // The views stand first and never move; the list stands under them and above Settings, in the document as on screen.
     expect(markup.indexOf('aria-label="Library"')).toBeLessThan(markup.indexOf('data-testid="sidebar-sessions"'));
     expect(markup.indexOf('data-testid="sidebar-sessions"')).toBeLessThan(markup.indexOf('aria-label="Settings"'));
+  });
+
+  it('PD-SESSION-007 clauses 1, 2 and 7: the four groups in their order, an empty one not drawn, the twelve filled in that order, archived ones gone', () => {
+    const own = { worktree: { worktree_path: '/t', branch: 'b', base_branch: 'main', base_revision: 'r', created_by_session: true, merge_status: 'ready' as const, integration_session_id: null }, unlandedFiles: 3 };
+    const rows = [row('done'), row('pin', { pinned: true }), row('review', own), row('run', { status: 'running', busy: true }), row('pause', { status: 'paused' }), row('gone', { archivedAt: '2026-12-01T00:00:00.000Z', awaitingInput: true })];
+    const markup = draw({ sessions: { ...sessions(rows), onReview: () => undefined } });
+    expect([...markup.matchAll(/data-session-group="([a-z]+)"/g)].map((m) => m[1])).toEqual(['needs', 'running', 'review', 'done']);
+    expect([...markup.matchAll(/class="nav-rail__session-group-name">([^<]+)</g)].map((m) => m[1])).toEqual(['Needs you', 'Running', 'Ready to review', 'Done']);
+    expect([...markup.matchAll(/data-session="([a-z]+)"/g)].map((m) => m[1])).toEqual(['pause', 'run', 'review', 'pin', 'done']);
+    // An archived session needs nobody: neither its row nor the note and the dot name it.
+    expect(markup).toContain('>1 needs you</span>');
+    expect(markup).not.toContain('more in List sessions');
+    const two = draw({ sessions: sessions([...Array.from({ length: 12 }, (_, i) => row(`d${i}`)), row('late', { status: 'paused' }), row('x', { archivedAt: 't' })]) });
+    expect([...two.matchAll(/data-session="([a-z0-9]+)"/g)].map((m) => m[1])[0]).toBe('late');
+    expect(two.match(/class="nav-session"/g)).toHaveLength(SIDEBAR_SESSION_LIMIT);
+    expect(two).toContain('1 more in List sessions.');
+    expect(two).not.toContain('data-session-group="review"');
+    expect(draw({ sessions: sessions([row('x', { archivedAt: 't' })]) })).toContain('Every session is archived. List sessions can show them.');
+  });
+
+  it('PD-SESSION-007 clauses 1 and 3: a row says its state in words, and a row ready to review carries the review control beside its own button', () => {
+    const own = { worktree: { worktree_path: '/t', branch: 'b', base_branch: 'main', base_revision: 'r', created_by_session: true, merge_status: 'ready' as const, integration_session_id: null } };
+    const words = (over: Partial<SessionListItemPayload>, current = false) => sessionWords(row('s', over), current);
+    expect(words({ awaitingInput: true, status: 'running', busy: true })).toBe('needs you');
+    expect(words({ status: 'awaiting_plan_decision' })).toBe('plan needs a decision');
+    expect(words({ status: 'paused_message_limit' })).toBe('paused at its message limit');
+    expect(words({ status: 'paused' })).toBe('paused · 2 h ago');
+    expect(words({ status: 'running', stale: true })).toBe('stale · 2 h ago');
+    expect(words({ status: 'failed', ...own, unlandedFiles: 1 })).toBe('failed · 1 file');
+    expect(words({ status: 'interrupted' })).toBe('interrupted · 2 h ago');
+    const rows = [row('r', { ...own, unlandedFiles: 12, label: 'Fix the importer', pinned: true })];
+    const markup = draw({ sessions: { ...sessions(rows), onReview: () => undefined } });
+    expect(markup).toContain('completed · 12 files</span></button><button');
+    expect(markup).toContain('aria-label="Review Fix the importer" title="Review the 12 files this session changed"');
+    expect(markup).toContain('<span class="visually-hidden">pinned, </span>');
+    expect(draw({ sessions: sessions(rows) })).not.toContain('sidebar-session-review');
+    expect(draw({ sessions: { ...sessions([row('a', { ...own, unlandedFiles: 0 })]), onReview: () => undefined } })).not.toContain('sidebar-session-review');
   });
 
   it('clause 5: the folded form\'s one sessions control names the followed session and the most urgent state of the others', () => {

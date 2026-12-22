@@ -200,7 +200,8 @@
 /* The followed session is marked by its ink and weight: the selection fill is the active view's alone, so the column never shows two rows selected. */
 .nav-session[data-current='1'] { color: var(--rt-text); font-weight: var(--rt-weight-medium); }
 .nav-session__label { grid-area: label; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-session__meta { grid-area: meta; font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-body); color: var(--rt-text-tertiary); white-space: nowrap; }
+.nav-session__meta { grid-area: meta; overflow: hidden; text-overflow: ellipsis; font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-body); color: var(--rt-text-tertiary); white-space: nowrap; }
+.nav-session__meta > .ph { margin-right: var(--rt-space-1); vertical-align: -0.125em; }
 .nav-rail__sessions-empty, .nav-rail__sessions-more { margin: 0; padding: var(--rt-space-1) var(--rt-space-2); font-size: var(--rt-text-xs); line-height: var(--rt-leading-body); color: var(--rt-text-tertiary); }
 .nav-rail__foot { flex: none; }
 .nav-rail__group[data-group='project'] { flex: none; }
@@ -1628,6 +1629,7 @@
 .session-browser__name, .session-browser__detail { display: block; }
 .session-browser__name { color: var(--rt-text); overflow-wrap: anywhere; }
 .session-browser__detail { margin-top: var(--rt-space-1); color: var(--rt-text-tertiary); font-size: var(--rt-text-2xs); overflow-wrap: anywhere; }
+.session-browser__status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-2); }
 .session-browser__stale { color: var(--rt-warn); border-color: var(--rt-warn); }
 .session-browser__error { margin: 0; color: var(--rt-danger-300); font-size: var(--rt-text-xs); }
 .session-browser__empty, .session-browser__loading { padding: var(--rt-space-5); text-align: center; color: var(--rt-text-tertiary); }
@@ -1656,6 +1658,13 @@
 .session-browser__menu { position: absolute; right: 0; top: calc(100% + var(--rt-space-1)); z-index: 2; display: flex; flex-direction: column; align-items: stretch; min-width: 180px; padding: var(--rt-space-1); background: var(--rt-surface); }
 .session-browser__menu-item { justify-content: flex-start; text-align: left; white-space: nowrap; }
 .session-browser__menu-item--danger { color: var(--rt-danger-300); }
+/* PD-SESSION-007: a group's heading row, the pin and the name edited in place. */
+.session-browser__group > th { padding-top: var(--rt-space-4); color: var(--rt-text); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); letter-spacing: 0; text-align: left; text-transform: none; }
+.session-browser__group-count { margin-left: var(--rt-space-1); color: var(--rt-text-tertiary); font-weight: var(--rt-weight-body); }
+.session-browser__pinned { margin-left: var(--rt-space-2); }
+.session-browser__rename { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2); }
+.session-browser__rename > .input { flex: 1 1 var(--rt-label-column); min-width: 0; }
+.session-browser__rename-hint { flex: 1 0 100%; color: var(--rt-text-secondary); font-size: var(--rt-text-2xs); }
 .visually-hidden { position: absolute; width: var(--rt-hairline-width); height: var(--rt-hairline-width); padding: 0; margin: calc(-1 * var(--rt-hairline-width)); overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 /* Settings — destination 1 (REQ-CONFIG-270, 280, 329, 338, 471). */
@@ -3530,6 +3539,15 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .composer__actions .btn { white-space: nowrap; }
 .nav-rail[data-folded='0'] .nav-rail__session-region { border-top: var(--rt-hairline-width) solid var(--rt-border); padding-top: var(--rt-space-3); }
 .nav-rail__session-list > li { position: relative; }
+/* PD-SESSION-007: the four groups. The group and its list draw no box of their own, so the followed row's containing block is
+   the whole list and it holds its place past its own group, as it did when the list was one. */
+.nav-rail__session-groups { display: flex; flex-direction: column; gap: var(--rt-hairline-width); }
+.nav-rail__session-group, .nav-rail__session-group > .nav-rail__session-list { display: contents; }
+.nav-rail__session-group-name { padding: var(--rt-space-3) var(--rt-space-2) var(--rt-space-1); font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-medium); color: var(--rt-text-secondary); }
+.nav-rail__session-group:first-child > .nav-rail__session-group-name { padding-top: var(--rt-space-1); }
+/* The review control stands at the end of the row's second line, beside the row's own button and never inside it. */
+.nav-session__review { position: absolute; right: var(--rt-space-1); bottom: 0; min-height: var(--rt-space-6); padding: 0 var(--rt-space-1); font-size: var(--rt-text-2xs); }
+.nav-rail__session-list > li[data-review] .nav-session__meta { padding-right: var(--rt-space-12); }
 
 /* The heading names the sessions this window does not follow ("1 needs you", "2 running"), and holds its place while the region scrolls. */
 .nav-rail__sessions-note { margin-right: auto; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); white-space: nowrap; }

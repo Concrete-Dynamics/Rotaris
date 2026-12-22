@@ -1552,8 +1552,9 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
     return { ok: true as const };
   }, []);
   // PD-SHELL-016 clause 3: the sidebar's sessions — this workspace's `session.list`, read when the window opens, when the
-  // followed session changes or stops being busy (the Overview's own triggers, REQ-MONITOR-174), and after every act of the
-  // session browser. A refused read says so in the sidebar and leaves the browser to state the reason.
+  // followed session changes, after every act of the session browser, and when channel 19 says a session of this process moved
+  // in the lists, whether a window follows it or not (PD-SESSION-007). A refused read says so in the sidebar and leaves the
+  // browser to state the reason.
   const [sidebarRows, setSidebarRows] = useState<readonly SessionListItemPayload[]>([]);
   const [sidebarState, setSidebarState] = useState<'idle' | 'loading' | 'error'>('loading');
   const readSidebarSessions = useCallback(async (): Promise<void> => {
@@ -1562,13 +1563,13 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
     if (result.ok) { setSidebarRows((result.value as { sessions: SessionListItemPayload[] }).sessions); setSidebarState('idle'); }
     else setSidebarState('error');
   }, [workspace]);
-  const sidebarKey = session ? `${session.id}:${isBusy(session.executionStatus) ? 'busy' : session.executionStatus}` : 'none';
+  const sidebarKey = session?.id ?? 'none';
   useEffect(() => { queueMicrotask(() => { void readSidebarSessions(); }); }, [readSidebarSessions, sidebarKey]);
   const loadSessions = useCallback(async (): Promise<readonly SessionListItemPayload[]> => {
     setBrowserOpen(true);
     setBrowserLoading(true);
     setBrowserError(null);
-    const result = await bridge.command({ kind: 'session.list' });
+    const result = await bridge.command({ kind: 'session.list', recount: true });
     setBrowserLoading(false);
     if (!result.ok) {
       setBrowserError(result.detail ?? result.headline);
@@ -1605,6 +1606,8 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
     const result = await bridge.command({ kind: 'session.list' });
     if (result.ok) { const rows = (result.value as { sessions: SessionListItemPayload[] }).sessions; setBrowserSessions(rows); setSidebarRows(rows); setSidebarState('idle'); }
   }, []);
+  // PD-SESSION-007: one read serves the sidebar and the browser over it.
+  useEffect(() => bridge.onSessionListsChanged(() => { void refreshSessions(); }), [refreshSessions]);
   const outcomeOf = <T,>(r: CommandOutcome): { ok: true; value?: T } | { ok: false; reason: string } => (r.ok ? { ok: true, value: r.value as T } : { ok: false, reason: r.detail ?? r.headline });
   const deleteSession = useCallback(async (sessionId: string) => {
     const r = await bridge.command({ kind: 'session.delete', sessionId });
@@ -1636,6 +1639,9 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
     requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.composer__input')?.focus()));
     return { ok: true };
   }, []);
+
+  // PD-SESSION-007 clause 3: the review of a session's changes is the Git view until PD-GIT-007's page exists.
+  const reviewSession = useCallback((_sessionId: string) => { setBrowserOpen(false); useShellState.getState().switchView('git'); }, []);
 
   /*
    * Channel 16 — PD-SHELL-001 revision 3 (OQ-292): main reached THIS window because it holds the workspace a `focus-session`
@@ -1893,6 +1899,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
         // A row focuses its session and shows the Workspace; a refusal is the browser's to state, so it opens with the list.
         onOpen: (sessionId) => { void openSession(sessionId).then((r) => { if (r.ok) useShellState.getState().switchView('workspace'); else void loadSessions(); }); },
         onBrowse: () => { void loadSessions(); },
+        onReview: reviewSession,
         onNew: () => { void startNewSession(); },
       }}
       /*
@@ -1925,6 +1932,10 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
         onExportTrajectory={async (sessionIds) => outcomeOf<ExportOutcome>(await bridge.command({ kind: 'session.exportTrajectory', sessionIds: [...sessionIds] }))}
         onOpenLog={async (sessionId) => outcomeOf(await bridge.command({ kind: 'session.openLog', sessionId }))}
         onRevealFiles={async (sessionId) => outcomeOf(await bridge.command({ kind: 'session.revealFiles', sessionId }))}
+        onRename={async (sessionId, name) => outcomeOf(await bridge.command({ kind: 'session.rename', sessionId, name }))}
+        onPin={async (sessionId, pinned) => outcomeOf(await bridge.command({ kind: 'session.pin', sessionId, pinned }))}
+        onArchive={async (sessionId, archived) => outcomeOf(await bridge.command({ kind: archived ? 'session.archive' : 'session.unarchive', sessionId }))}
+        onReview={reviewSession}
         onBackup={() => workspaceAction('workspace.backup')}
 
 

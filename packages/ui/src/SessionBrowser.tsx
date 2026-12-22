@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { RepairReportPayload, SessionListItemPayload } from '@rotaris/contracts';
+import { groupSessions, SESSION_GROUP_LABELS, SESSION_NAME_MAX, type RepairReportPayload, type SessionListItemPayload } from '@rotaris/contracts';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { Button as DesignButton, Card as DesignCard, Checkbox as DesignCheckbox, Input as DesignInput, Table as DesignTable, Tag as DesignTag } from './design-system/index.js';
+import { reviewFiles } from './session-rows.js';
 
 /** Every action answers a value or a reason; nothing throws across the bridge (ADR-0044). */
 export type ActionOutcome<T = unknown> = { readonly ok: true; readonly value?: T } | { readonly ok: false; readonly reason: string };
@@ -22,15 +23,23 @@ export interface SessionBrowserProps {
   readonly onExportTrajectory?: ((sessionIds: readonly string[]) => Promise<ActionOutcome<ExportOutcome>>) | undefined;
   readonly onOpenLog?: ((sessionId: string) => Promise<ActionOutcome>) | undefined;
   readonly onRevealFiles?: ((sessionId: string) => Promise<ActionOutcome>) | undefined;
+  /** PD-SESSION-007 clauses 5 to 7: the name (empty returns the title), the pin, and the archive with its way back. */
+  readonly onRename?: ((sessionId: string, name: string) => Promise<ActionOutcome>) | undefined;
+  readonly onPin?: ((sessionId: string, pinned: boolean) => Promise<ActionOutcome>) | undefined;
+  readonly onArchive?: ((sessionId: string, archived: boolean) => Promise<ActionOutcome>) | undefined;
+  /** PD-SESSION-007 clause 3: opens the review of a session's changes. */
+  readonly onReview?: ((sessionId: string) => void) | undefined;
   readonly onBackup?: (() => Promise<ActionOutcome>) | undefined;
   readonly onRestore?: (() => Promise<ActionOutcome>) | undefined;
 }
+
+const reviewTag = (files: string): string => `${files} to review`;
 
 /** REQ-SHELL-126: local search spans every piece of text presented in a browser row. */
 export function filterSessions(sessions: readonly SessionListItemPayload[], query: string): readonly SessionListItemPayload[] {
   const needle = query.trim().toLocaleLowerCase();
   if (needle === '') return sessions;
-  return sessions.filter((session) => [session.label, session.status, session.branch, session.relativeTime, session.detail, session.sessionId, ...(session.stale ? ['stale'] : []), ...(session.awaitingInput ? ['awaiting input'] : []), ...(session.unreadable ? ['unreadable', session.unreadable] : [])]
+  return sessions.filter((session) => [session.label, session.status, session.branch, session.relativeTime, session.detail, session.sessionId, ...(session.stale ? ['stale'] : []), ...(session.awaitingInput ? ['awaiting input'] : []), ...(session.pinned ? ['pinned'] : []), ...(reviewFiles(session) === null ? [] : [reviewTag(reviewFiles(session)!)]), ...(session.unreadable ? ['unreadable', session.unreadable] : [])]
     .some((value) => value.toLocaleLowerCase().includes(needle)));
 }
 
@@ -57,8 +66,29 @@ const sentence = (o: ExportOutcome, what: string): string => {
   return `Wrote ${n} ${what}${n === 1 ? '' : 's'} to ${o.destination ?? 'the chosen file'}.${o.warnings && o.warnings.length > 0 ? ` ${o.warnings.join(' ')}` : ''}`;
 };
 
+/** What stands where no row does: nothing stored, nothing found, or everything found archived and not shown. */
+function emptySentence(stored: number, query: string, archived: number): string {
+  if (stored === 0) return 'This workspace has no stored sessions here.';
+  if (query.trim() === '') return 'Every session of this workspace is archived.';
+  return archived > 0 ? 'Only archived sessions match this search.' : 'No sessions match this search.';
+}
+
+/** PD-SESSION-007 clause 5: the name, edited where it stands. Return saves, Escape leaves it, an empty field returns the title. */
+function RenameForm({ value, onChange, onSave, onCancel }: { value: string; onChange: (value: string) => void; onSave: () => void; onCancel: () => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => { field.current?.focus(); field.current?.select(); }, []);
+  return (
+    <form className="session-browser__rename" data-testid="session-rename-form" onSubmit={(event) => { event.preventDefault(); onSave(); }}>
+      <DesignInput ref={field} className="input" type="text" aria-label="Session name" aria-describedby="session-rename-hint" maxLength={SESSION_NAME_MAX} value={value} onChange={(event) => onChange(event.target.value)} />
+      <DesignButton type="submit" className="btn btn-secondary btn-compact">Save</DesignButton>
+      <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={onCancel}>Cancel</DesignButton>
+      <span id="session-rename-hint" className="session-browser__rename-hint">Leave it empty to list the session by its title.</span>
+    </form>
+  );
+}
+
 /** REQ-SHELL-126/127, REQ-SESSION-118/182/191/041/200: the window-modal browser and its actions (Part U). */
-export function SessionBrowser({ sessions, loading, error = null, onOpen, onDismiss, onRefresh, onRepair, onDelete, onExportRecords, onExportTrajectory, onOpenLog, onRevealFiles, onBackup, onRestore }: SessionBrowserProps) {
+export function SessionBrowser({ sessions, loading, error = null, onOpen, onDismiss, onRefresh, onRepair, onDelete, onExportRecords, onExportTrajectory, onOpenLog, onRevealFiles, onRename, onPin, onArchive, onReview, onBackup, onRestore }: SessionBrowserProps) {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -67,21 +97,44 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
   const [confirmDelete, setConfirmDelete] = useState<SessionListItemPayload | null>(null);
   const [selected, setSelected] = useState<readonly string[]>([]);
   const [disclosure, setDisclosure] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [renaming, setRenaming] = useState<{ readonly sessionId: string; readonly value: string } | null>(null);
   const search = useRef<HTMLInputElement>(null);
-  const shown = useMemo(() => filterSessions(sessions, query), [sessions, query]);
+  const table = useRef<HTMLDivElement>(null);
+  // PD-SESSION-007 clauses 1 and 7: the four groups over what the search leaves, and the archived sessions only when asked for.
+  const { groups, archived } = useMemo(() => {
+    const matching = filterSessions(sessions, query);
+    return { groups: groupSessions(matching), archived: matching.filter((s) => s.archivedAt !== null) };
+  }, [sessions, query]);
+  const anyArchived = useMemo(() => sessions.some((s) => s.archivedAt !== null), [sessions]);
+  const sections = [
+    ...groups.map(({ group, rows }) => ({ id: group, label: SESSION_GROUP_LABELS[group], rows })),
+    ...(showArchived && archived.length > 0 ? [{ id: 'archived', label: 'Archived', rows: archived }] : []),
+  ];
   const stale = useMemo(() => sessions.filter((s) => s.stale).length, [sessions]);
 
+  /** Focus back on the row an act was made on, or on the search where the act took the row out of the list. */
+  const toActions = useCallback((sessionId: string) => {
+    requestAnimationFrame(() => {
+      const row = [...(table.current?.querySelectorAll<HTMLElement>('tr[data-session-id]') ?? [])].find((r) => r.dataset['sessionId'] === sessionId);
+      (row?.querySelector<HTMLElement>('[data-testid="session-actions"]') ?? search.current)?.focus();
+    });
+  }, []);
+
   useEffect(() => { search.current?.focus(); }, []);
+  // The menu is drawn inside the scrolling table: one opened on a low row is brought into view whole.
+  useEffect(() => { if (menuFor !== null) table.current?.querySelector('[data-testid="session-actions-menu"]')?.scrollIntoView({ block: 'nearest' }); }, [menuFor]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || busy !== null) return;
       if (confirmDelete) return; // the dialog owns Escape
       if (menuFor !== null) { event.preventDefault(); setMenuFor(null); return; }
+      if (renaming !== null) { event.preventDefault(); setRenaming(null); toActions(renaming.sessionId); return; }
       onDismiss();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onDismiss, busy, menuFor, confirmDelete]);
+  }, [onDismiss, busy, menuFor, confirmDelete, renaming, toActions]);
 
   const run = useCallback(async <T,>(key: string, action: () => Promise<ActionOutcome<T>>, done: (value: T | undefined) => readonly string[] | null): Promise<void> => {
     setBusy(key);
@@ -108,6 +161,13 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
     if (!v.existed) return [`Session ${session.sessionId} was already gone; nothing was deleted.`];
     return [`Deleted session ${session.sessionId} permanently${v.unreadable ? ' (its stored state was unreadable)' : ''}: ${v.refsDeleted} checkpoint ref${v.refsDeleted === 1 ? '' : 's'} removed${v.refsLeft ? `; refs remain under ${v.refsLeft}` : ''}; files ${v.filesRemoved ? 'removed' : 'absent'}.`];
   });
+  const organise = (session: SessionListItemPayload, act: () => Promise<ActionOutcome>, said: string) => run(`organise:${session.sessionId}`, act, () => [said]).then(() => toActions(session.sessionId));
+  const saveName = (session: SessionListItemPayload, value: string) => {
+    setRenaming(null);
+    // Saved as it was offered, nothing was renamed: a title is not made the user's own name by closing the field.
+    if (!onRename || value.trim() === (session.name ?? session.label)) { toActions(session.sessionId); return; }
+    void organise(session, () => onRename(session.sessionId, value), value.trim() === '' ? 'The name was removed; the session is listed by its title again.' : `Renamed ${session.label} to ${value.trim()}.`);
+  };
   const toggleSelected = (sessionId: string) => setSelected((s) => (s.includes(sessionId) ? s.filter((id) => id !== sessionId) : [...s, sessionId]));
 
   const modal = busy !== null;
@@ -117,7 +177,7 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
         <header className="session-browser__head">
           <div>
             <h2 id="session-browser-title" className="dialog-title">Sessions</h2>
-            <p className="dialog-body">Open, repair, export or delete this workspace's stored sessions; back up or restore the whole store.</p>
+            <p className="dialog-body">Open, name, pin, archive, repair, export or delete this workspace's stored sessions; back up or restore the whole store.</p>
           </div>
           <DesignButton type="button" className="btn btn-ghost" aria-label="Close sessions" onClick={onDismiss} disabled={modal}>Close</DesignButton>
         </header>
@@ -127,6 +187,7 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
             <DesignInput ref={search} className="input" type="search" placeholder="Filter by name, status, or branch…" value={query} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <div className="session-browser__actions" role="group" aria-label="Workspace actions">
+            {anyArchived && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-show-archived" aria-pressed={showArchived} onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Hide archived' : 'Show archived'} ({archived.length})</DesignButton>}
             {onRepair && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-repair-all" disabled={modal} title={stale === 0 ? 'No session is marked stale; the answer says so.' : `${stale} stale session${stale === 1 ? '' : 's'}`} onClick={() => { void repair(null); }}>{busy === 'repair:all' ? 'Repairing…' : `Repair all stale${stale > 0 ? ` (${stale})` : ''}`}</DesignButton>}
             {onExportTrajectory && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-export-selected" disabled={modal || selected.length === 0} title={selected.length === 0 ? 'Select sessions with the checkboxes to export their trajectories together, in the order selected.' : `${selected.length} selected, in selection order`} onClick={() => { void exportTrajectories(selected); }}>Export selected trajectories…{selected.length > 0 ? ` (${selected.length})` : ''}</DesignButton>}
             {onBackup && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-backup" disabled={modal} onClick={() => { void run('backup', onBackup, () => ['The store was backed up to the file you chose.']); }}>Back up store…</DesignButton>}
@@ -148,24 +209,36 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
             {report.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}
           </ul>
         )}
-        <div className="session-browser__table-wrap">
+        <div ref={table} className="session-browser__table-wrap">
           <DesignTable className="table session-browser__table">
             <thead><tr><th><span className="visually-hidden">Select for export</span></th><th>Session</th><th>Status</th><th>Branch</th><th>Updated</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
-            <tbody>
-              {shown.map((session) => {
+            {sections.map((section) => (
+            <tbody key={section.id} data-session-group={section.id}>
+              <tr className="session-browser__group"><th scope="rowgroup" colSpan={6}>{section.label} <span className="session-browser__group-count">{section.rows.length}</span></th></tr>
+              {section.rows.map((session) => {
                 const unreadable = session.unreadable !== null;
                 const rowBusy = busy !== null && busy.endsWith(`:${session.sessionId}`);
+                const files = reviewFiles(session);
+                const isArchived = session.archivedAt !== null;
                 return (
                   <tr key={session.sessionId} data-session-id={session.sessionId} data-stale={session.stale ? 'true' : 'false'} data-unreadable={unreadable ? 'true' : 'false'}>
                     <td className="session-browser__select">
                       {onExportTrajectory && <DesignCheckbox className="check session-browser__check" aria-label={`Select session ${session.label} for trajectory export`} checked={selected.includes(session.sessionId)} disabled={modal} onChange={() => toggleSelected(session.sessionId)} />}
                     </td>
-                    <td><span className="session-browser__name">{session.label}</span><span className="session-browser__detail mono">{session.detail}</span></td>
                     <td>
+                      {renaming?.sessionId === session.sessionId
+                        ? <RenameForm value={renaming.value} onChange={(value) => setRenaming({ sessionId: session.sessionId, value })} onSave={() => saveName(session, renaming.value)} onCancel={() => { setRenaming(null); toActions(session.sessionId); }} />
+                        : <span className="session-browser__name">{session.label}{session.pinned && <DesignTag kind="outline" className="session-browser__pinned">pinned</DesignTag>}</span>}
+                      <span className="session-browser__detail mono">{session.detail}</span>
+                    </td>
+                    <td>
+                      <span className="session-browser__status">
                       {session.status}
                       {session.stale && <DesignTag kind="outline" className="session-browser__stale">stale</DesignTag>}
                       {session.awaitingInput && <DesignTag kind="neutral">awaiting input</DesignTag>}
                       {session.status === 'waiting' && <DesignTag kind="wait">waiting on a provider limit</DesignTag>}
+                      {files !== null && !isArchived && <DesignTag kind="neutral">{reviewTag(files)}</DesignTag>}
+                      </span>
                       {/* REQ-SESSION-041: listed, said to be unreadable, with the parse detail; Open refused, Delete offered. */}
                       {unreadable && <><DesignTag kind="fail" className="session-browser__unreadable-tag">unreadable</DesignTag><span className="session-browser__unreadable mono" data-testid="session-unreadable-detail">{session.unreadable}</span></>}
                     </td>
@@ -176,11 +249,16 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
                       <div className="session-browser__row-actions">
                       {/* Open stays the row's FIRST button: main's resume seam clicks it by position (ROTARIS_CAPTURE_RESUME). */}
                       <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-open" disabled={modal || unreadable} aria-disabled={unreadable} data-refused={unreadable ? 'true' : 'false'} title={unreadable ? `This session cannot be opened: ${session.unreadable}` : undefined} onClick={() => { void open(session.sessionId); }}>{busy === `open:${session.sessionId}` ? 'Opening…' : 'Open'}</DesignButton>
-                      {(onRepair || onDelete || onExportRecords || onExportTrajectory || onOpenLog || onRevealFiles) && (
+                      {onReview && files !== null && !isArchived && <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="session-review" disabled={modal} aria-label={`Review ${session.label}`} onClick={() => onReview(session.sessionId)}>Review</DesignButton>}
+                      {onArchive && isArchived && <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="session-unarchive" disabled={modal} aria-label={`Bring back ${session.label}`} onClick={() => { void organise(session, () => onArchive(session.sessionId, false), `${session.label} is back in the lists.`); }}>Bring back</DesignButton>}
+                      {(onRename || onPin || onArchive || onRepair || onDelete || onExportRecords || onExportTrajectory || onOpenLog || onRevealFiles) && (
                         <span className="session-browser__menu-anchor">
                           <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="session-actions" aria-haspopup="true" aria-expanded={menuFor === session.sessionId} aria-label={`Actions for session ${session.label}`} disabled={modal} onClick={() => setMenuFor((m) => (m === session.sessionId ? null : session.sessionId))}>{rowBusy ? 'Working…' : 'Actions'}</DesignButton>
                           {menuFor === session.sessionId && (
                             <DesignCard className="session-browser__menu card elev-md" role="group" aria-label={`Actions for session ${session.label}`} data-testid="session-actions-menu">
+                              {onRename && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-rename" onClick={() => { setMenuFor(null); setRenaming({ sessionId: session.sessionId, value: session.name ?? session.label }); }}>Rename…</DesignButton>}
+                              {onPin && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-pin" onClick={() => { void organise(session, () => onPin(session.sessionId, !session.pinned), session.pinned ? `${session.label} is no longer pinned.` : `${session.label} is pinned: it stands first in its group and is never archived by itself.`); }}>{session.pinned ? 'Unpin' : 'Pin'}</DesignButton>}
+                              {onArchive && !isArchived && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-archive" disabled={session.busy} title={session.busy ? 'A running session cannot be archived.' : undefined} onClick={() => { void organise(session, () => onArchive(session.sessionId, true), `${session.label} is archived. Nothing was deleted; Show archived lists it.`); }}>Archive</DesignButton>}
                               {onRepair && session.stale && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-repair" onClick={() => { void repair(session.sessionId); }}>Repair</DesignButton>}
                               {onExportRecords && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-export-records" onClick={() => { void exportRecords(session.sessionId); }}>Export records…</DesignButton>}
                               {onExportTrajectory && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-export-trajectory" onClick={() => { void exportTrajectories([session.sessionId]); }}>Export trajectory…</DesignButton>}
@@ -196,8 +274,9 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
                   </tr>
                 );
               })}
-              {!loading && shown.length === 0 && <tr><td colSpan={6} className="session-browser__empty">{sessions.length === 0 ? 'This workspace has no stored sessions here.' : 'No sessions match this search.'}</td></tr>}
             </tbody>
+            ))}
+            {!loading && sections.length === 0 && <tbody><tr><td colSpan={6} className="session-browser__empty">{emptySentence(sessions.length, query, archived.length)}</td></tr></tbody>}
           </DesignTable>
           {loading && <p className="session-browser__loading" role="status">Loading sessions…</p>}
         </div>

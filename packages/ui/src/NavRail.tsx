@@ -1,8 +1,9 @@
 import { Fragment } from 'react';
-import type { SessionListItemPayload, ViewGroup, ViewId } from '@rotaris/contracts';
+import { groupSessions, SESSION_GROUP_LABELS, sessionGroupOf, takeSessions, type SessionListItemPayload, type ViewGroup, type ViewId } from '@rotaris/contracts';
 import { describeWithShortcut, type KeyboardPlatform } from './commands/registry.js';
 import { Button as DesignButton } from './design-system/index.js';
 import { sessionDot } from './OverviewView.js';
+import { reviewFiles, sessionWords } from './session-rows.js';
 
 /**
  * The navigation sidebar (PD-SHELL-016), fed its views by the caller from REQ-SHELL-023's single definition and its
@@ -22,6 +23,9 @@ import { sessionDot } from './OverviewView.js';
  * the folded form sizes to it.
  * REQ-SHELL-058: where an item carries a chord, the accessible description is the tooltip sentence with the
  * platform-formatted chord in parentheses; the tooltip itself stays REQ-SHELL-028's exact sentence.
+ *
+ * The sessions stand in PD-SESSION-007's four groups, filled in their order up to the limit; archived ones are not here. A
+ * "Ready to review" row carries a second control beside its own, which opens the review of its changes.
  *
  * The sessions list is OQ-506's surface for the returning operator, carried from the Overview's card to every view
  * (PD-SHELL-016 clause 3): a row focuses its session and shows the Workspace. It lists and never manages — repair,
@@ -44,6 +48,8 @@ export interface NavRailSessions {
   /** The session this window follows, or null. */
   readonly currentId: string | null;
   readonly onOpen: (sessionId: string) => void;
+  /** PD-SESSION-007 clause 3: opens the review of a session's changes; absent draws no such control. */
+  readonly onReview?: ((sessionId: string) => void) | undefined;
   /** Opens the session browser (REQ-SHELL-126). */
   readonly onBrowse: () => void;
   /** Opens the start-session dialog (REQ-SHELL-125). */
@@ -94,17 +100,32 @@ function ViewButton({ it, active, onSelect, platform }: { it: NavRailItem; activ
   );
 }
 
-/** What stands under a session's label: what it is doing while that matters now, and otherwise when it last moved. */
-function sessionMeta(row: SessionListItemPayload, current: boolean): string {
-  if (row.awaitingInput) return 'needs you';
-  // A run this window does not follow carries REQ-MONITOR-171's informational dot, and its word says the same.
-  if (row.busy) return current ? 'running' : 'running in background';
-  return row.relativeTime;
+/** One session of the list: its row, and beside it the review control of a session with changes not landed. */
+function SessionRow({ row, current, onOpen, onReview }: { row: SessionListItemPayload; current: boolean; onOpen: (sessionId: string) => void; onReview: ((sessionId: string) => void) | undefined }) {
+  const dot = sessionDot(row, current);
+  const words = sessionWords(row, current);
+  const files = onReview ? reviewFiles(row) : null;
+  return (
+    <li data-review={files === null ? undefined : '1'}>
+      <DesignButton
+        type="button" className="nav-session" data-session={row.sessionId} data-current={current ? '1' : '0'}
+        aria-current={current ? 'true' : undefined}
+        title={`${row.label} — ${words}${row.pinned ? ', pinned' : ''}`}
+        onClick={() => onOpen(row.sessionId)}
+      >
+        <span className={`status-dot ov-dot--${dot.tone}${dot.pulse ? ' is-pulsing' : ''}`} aria-hidden="true" />
+        <span className="nav-session__label">{row.label}</span>
+        <span className="nav-session__meta">{row.pinned && <><i className="ph ph-push-pin" aria-hidden="true" /><span className="visually-hidden">pinned, </span></>}{words}</span>
+      </DesignButton>
+      {files !== null && onReview && <DesignButton type="button" className="btn btn-link nav-session__review" data-testid="sidebar-session-review" aria-label={`Review ${row.label}`} title={`Review the ${files} this session changed`} onClick={() => onReview(row.sessionId)}>Review</DesignButton>}
+    </li>
+  );
 }
 
-function sessionsEmptySentence(state: NavRailSessions['state']): string {
+function sessionsEmptySentence(state: NavRailSessions['state'], archived: boolean): string {
   if (state === 'loading') return 'Reading sessions…';
   if (state === 'error') return 'The session list could not be read. List sessions shows why.';
+  if (archived) return 'Every session is archived. List sessions can show them.';
   return 'No sessions yet. A run you start is kept here.';
 }
 
@@ -112,14 +133,15 @@ export function NavRail({ items, active, onSelect, platform = 'windows', groups,
   const headed = groups ? groups.filter((g) => g.id !== 'system') : [{ id: 'work' as ViewGroup, label: null }];
   const members = (group: ViewGroup) => (groups ? items.filter((it) => it.group === group) : items);
   const foot = groups ? items.filter((it) => it.group === 'system') : [];
-  const listed = sessions ? sessions.rows.slice(0, SIDEBAR_SESSION_LIMIT) : [];
+  const { groups: listed, left } = takeSessions(sessions ? groupSessions(sessions.rows) : [], SIDEBAR_SESSION_LIMIT);
   // The folded form's one sessions control: `needs` outranks `running`, and the followed session is not counted, since its state is the view's own.
-  const others = sessions ? sessions.rows.filter((row) => row.sessionId !== sessions.currentId) : [];
-  const attention = others.some((row) => row.awaitingInput) ? 'needs' : others.some((row) => row.busy) ? 'running' : 'none';
+  const others = sessions ? sessions.rows.filter((row) => row.sessionId !== sessions.currentId && row.archivedAt === null) : [];
+  // Both statements read the groups' own rule, so the dot, the note and the first group never disagree.
+  const needing = others.filter((row) => sessionGroupOf(row) === 'needs').length;
+  const attention = needing > 0 ? 'needs' : others.some((row) => row.busy) ? 'running' : 'none';
   const followed = sessions ? sessions.rows.find((row) => row.sessionId === sessions.currentId) ?? null : null;
   // The open form's own statement of the sessions this window does not follow: the heading holds its place while the region
   // scrolls, so a session that needs the operator is named even when its row is scrolled out of view.
-  const needing = others.filter((row) => row.awaitingInput).length;
   const runningElsewhere = others.filter((row) => row.busy && !row.awaitingInput).length;
   const othersNote = needing > 0 ? `${needing} need${needing === 1 ? 's' : ''} you` : runningElsewhere > 0 ? `${runningElsewhere} running` : null;
   const browseTitle = `List sessions${followed ? ` — following ${followed.label}` : ''}${attention === 'needs' ? '; another session needs you' : attention === 'running' ? '; another session is running' : ''}`;
@@ -156,33 +178,23 @@ export function NavRail({ items, active, onSelect, platform = 'windows', groups,
               <header className="nav-rail__sessions-head">
                 <span className="nav-rail__heading">Sessions</span>
                 {othersNote !== null && <span className="nav-rail__sessions-note" data-testid="sidebar-sessions-note" data-attention={attention}>{othersNote}</span>}
-                <DesignButton type="button" className="btn btn-link nav-rail__all" onClick={sessions.onBrowse} title="Open the session browser: search, repair, export and delete">List sessions</DesignButton>
+                <DesignButton type="button" className="btn btn-link nav-rail__all" onClick={sessions.onBrowse} title="Open the session browser: search, rename, pin, archive, repair, export and delete">List sessions</DesignButton>
               </header>
               {listed.length === 0
-                ? <p className="nav-rail__sessions-empty" data-testid="sidebar-sessions-empty">{sessionsEmptySentence(sessions.state)}</p>
+                ? <p className="nav-rail__sessions-empty" data-testid="sidebar-sessions-empty">{sessionsEmptySentence(sessions.state, sessions.rows.length > 0)}</p>
                 : (
-                  <ul className="nav-rail__session-list">
-                    {listed.map((row) => {
-                      const current = row.sessionId === sessions.currentId;
-                      const dot = sessionDot(row, current);
-                      return (
-                        <li key={row.sessionId}>
-                          <DesignButton
-                            type="button" className="nav-session" data-session={row.sessionId} data-current={current ? '1' : '0'}
-                            aria-current={current ? 'true' : undefined}
-                            title={`${row.label} — ${sessionMeta(row, current)}`}
-                            onClick={() => sessions.onOpen(row.sessionId)}
-                          >
-                            <span className={`status-dot ov-dot--${dot.tone}${dot.pulse ? ' is-pulsing' : ''}`} aria-hidden="true" />
-                            <span className="nav-session__label">{row.label}</span>
-                            <span className="nav-session__meta">{sessionMeta(row, current)}</span>
-                          </DesignButton>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <div className="nav-rail__session-groups">
+                    {listed.map(({ group, rows }) => (
+                      <section key={group} className="nav-rail__session-group" aria-labelledby={`sidebar-group-${group}`} data-session-group={group}>
+                        <span id={`sidebar-group-${group}`} className="nav-rail__session-group-name">{SESSION_GROUP_LABELS[group]}</span>
+                        <ul className="nav-rail__session-list">
+                          {rows.map((row) => <SessionRow key={row.sessionId} row={row} current={row.sessionId === sessions.currentId} onOpen={sessions.onOpen} onReview={sessions.onReview} />)}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
                 )}
-              {sessions.rows.length > listed.length && <p className="nav-rail__sessions-more">{sessions.rows.length - listed.length} more in List sessions.</p>}
+              {left > 0 && <p className="nav-rail__sessions-more">{left} more in List sessions.</p>}
             </section>
           </div>
         )}

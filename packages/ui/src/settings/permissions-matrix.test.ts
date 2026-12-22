@@ -1,15 +1,17 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DICTATION_CONFIG_DEFAULT, type ConfigSnapshot, type RoleView } from '@rotaris/contracts';
+import { DICTATION_CONFIG_DEFAULT, type ConfigSnapshot, type ModeComparison, type RoleView } from '@rotaris/contracts';
 import { SettingsView } from '../SettingsView.js';
-import { pendingFrom } from './config-state.js';
-import type { ConfigSettingsProps } from './ConfigSettings.js';
+import { applyChange, pendingFrom } from './config-state.js';
+import type { ConfigSettingsProps, ModeComparisonRead } from './ConfigSettings.js';
 import {
+  chooseFilter,
   filterPermissionRoles,
   PermissionsSettings,
-  postureSummaryOf,
-  roleCapabilitiesOf,
+  RoleEditor,
+  roleHasOverride,
+  toolChannelsOf,
 } from './PermissionsSettings.js';
 import { changedFromDefaults, setupAttention } from './Setup.js';
 
@@ -42,7 +44,7 @@ function roleFixture(overrides: Partial<RoleView> & { readonly role: string }): 
   };
 }
 
-function makeSnapshot(roles: readonly RoleView[], runtimePatch: Partial<ConfigSnapshot['runtime']> = {}): ConfigSnapshot {
+function makeSnapshot(roles: readonly RoleView[], runtimePatch: Partial<ConfigSnapshot['runtime']> = {}, rawRuntime: ConfigSnapshot['rawRuntime'] = { workspace: null, global: null }): ConfigSnapshot {
   return {
     workspaceRoot: '/ws',
     loadOk: true,
@@ -81,7 +83,7 @@ function makeSnapshot(roles: readonly RoleView[], runtimePatch: Partial<ConfigSn
       approval_timeout_seconds: 300,
       ...runtimePatch,
     },
-    rawRuntime: { workspace: null, global: null },
+    rawRuntime,
     circuitBreakerEnabled: true,
     circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, max_redirects: 5, escalation: 'warn', model: 'small_model' },
     advisor: { enabled: true, max_uses: 3 },
@@ -100,208 +102,263 @@ function makeSnapshot(roles: readonly RoleView[], runtimePatch: Partial<ConfigSn
   };
 }
 
+/** The run host's answer as S7's test pins it: the gate's own verdicts for the six calls. */
+const COMPARISON: ModeComparison = {
+  rows: [
+    { id: 'read-file', label: 'Read a file', call: 'read_file src/routes/orders.ts', verdicts: { restricted: 'allow', ask: 'allow', autonomous: 'allow' } },
+    { id: 'edit-file', label: 'Edit a file', call: 'write_file src/routes/orders.ts', verdicts: { restricted: 'deny', ask: 'ask', autonomous: 'allow' } },
+    { id: 'run-command', label: 'Run a command', call: 'git status', verdicts: { restricted: 'deny', ask: 'ask', autonomous: 'allow' } },
+    { id: 'install-package', label: 'Install a package', call: 'pnpm add zod', verdicts: { restricted: 'ask', ask: 'ask', autonomous: 'allow' } },
+    { id: 'reach-network', label: 'Reach the network', call: 'curl https://api.stripe.com/v1/charges', verdicts: { restricted: 'deny', ask: 'ask', autonomous: 'allow' } },
+    { id: 'force-push', label: 'Force-push', call: 'git push --force origin main', verdicts: { restricted: 'deny', ask: 'deny', autonomous: 'deny' } },
+  ],
+  readOnlyTools: ['grep', 'glob', 'fetch', 'haet_read', 'read_file', 'git_read', 'artifact_read', 'artifact_list', 'artifact_write', 'advisor'],
+};
+const READ: ModeComparisonRead = { state: 'read', comparison: COMPARISON };
+
+const ROLES = [
+  roleFixture({ role: 'orchestrator', declaredTools: ['read_file', 'write_file', 'terminal', 'delegate', 'todo'], toolRestrictions: { 'ui-verifier': ['read_file', 'grep', 'terminal'] }, toolRestrictionsOrigin: 'workspace' }),
+  roleFixture({ role: 'codebase-analyst', declaredTools: ['read_file', 'grep', 'glob'] }),
+  roleFixture({ role: 'coding-agent', declaredTools: ['read_file', 'write_file', 'terminal'], permissionMode: 'autonomous', permissionModeOrigin: 'workspace' }),
+  roleFixture({ role: 'docs-writer', declaredTools: ['read_file', 'write_file'], permissionMode: 'restricted', permissionModeOrigin: 'workspace', permissionModeFallback: 'autonomus' }),
+];
+
 const okOutcome = async () => ({ ok: true as const });
+function propsOf(snapshot: ConfigSnapshot, modes: ModeComparisonRead | undefined = READ): ConfigSettingsProps {
+  return {
+    snapshot,
+    pending: pendingFrom(snapshot),
+    dirty: false,
+    loading: false,
+    error: null,
+    serviceAvailable: true,
+    onChange: () => {},
+    onSave: okOutcome,
+    onDiscard: () => {},
+    onSetField: okOutcome,
+    confinement: { available: true, backend: 'bubblewrap', reason: '', remediation: '' },
+    permissionModes: modes,
+  };
+}
+const render = (props: ConfigSettingsProps) => renderToStaticMarkup(createElement(PermissionsSettings, props));
+const visible = (html: string) => html.replace(/<span class="visually-hidden">[^<]*<\/span>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-describe('PD-CONFIG-015 — Permissions posture matrix helpers', () => {
-  it('derives the four tool capability channels and strips write/shell when read_only is enabled', () => {
-    const coder = roleFixture({
-      role: 'coding-agent',
-      declaredTools: ['read_file', 'write_file', 'terminal', 'todo'],
-    });
-    const full = roleCapabilitiesOf(coder, false);
-    expect(full.activeCount).toBe(4);
-    expect(full.implicitReadOnly).toBe(false);
-    expect(full.channels.map((c) => [c.id, c.active, c.stripped])).toEqual([
-      ['read', true, false],
-      ['write', true, false],
-      ['shell', true, false],
-      ['delegate', true, false],
-    ]);
-
-    const narrowed = roleCapabilitiesOf(coder, true);
-    expect(narrowed.activeCount).toBe(2);
-    expect(narrowed.channels.map((c) => [c.id, c.active, c.stripped])).toEqual([
-      ['read', true, false],
-      ['write', false, true],
-      ['shell', false, true],
-      ['delegate', true, false],
-    ]);
-
-    const analyst = roleFixture({
-      role: 'codebase-analyst',
-      declaredTools: ['read_file', 'grep', 'glob', 'git_read'],
-    });
-    const readOnlyBuiltIn = roleCapabilitiesOf(analyst, false);
-    expect(readOnlyBuiltIn.activeCount).toBe(1);
-    expect(readOnlyBuiltIn.implicitReadOnly).toBe(true);
+describe('PD-CONFIG-015 revision 2 §1 — the three permission modes compared', () => {
+  it('the cells render the given verdicts and mark the chosen column', () => {
+    const html = render(propsOf(makeSnapshot(ROLES)));
+    const cells = [...html.matchAll(/<div class="perm-cmp__v[^"]*" data-row="([^"]+)" data-mode="([^"]+)"[^>]*>(.*?)<\/div>/g)];
+    expect(cells).toHaveLength(18);
+    const word = { allow: 'Allowed', ask: 'Asks you', deny: 'Refused' } as const;
+    for (const row of COMPARISON.rows) {
+      for (const mode of ['restricted', 'ask', 'autonomous'] as const) {
+        const cell = cells.find((c) => c[1] === row.id && c[2] === mode);
+        expect(cell?.[3], `${row.id} under ${mode}`).toContain(word[row.verdicts[mode]]);
+        expect(cell?.[3]).toContain(`<span class="visually-hidden">${mode[0]!.toUpperCase()}${mode.slice(1)}: </span>`);
+        expect(cell?.[0].includes('is-chosen')).toBe(mode === 'ask');
+      }
+    }
+    expect(visible(html)).toContain('For a fresh, attended session and a role that follows this mode and has the tool.');
   });
 
-  it('summarises run default, confinement, overrides and fallback gaps in the top posture strip', () => {
-    const roles = [
-      roleFixture({ role: 'orchestrator', declaredTools: ['read_file', 'write_file', 'terminal', 'delegate'] }),
-      roleFixture({ role: 'coding-agent', permissionMode: 'ask', permissionModeOrigin: 'workspace' }),
-      roleFixture({ role: 'docs-writer', canPublishArtifacts: true, canPublishArtifactsOrigin: 'workspace' }),
-      roleFixture({ role: 'refactorer', permissionMode: 'restricted', permissionModeOrigin: 'workspace', permissionModeFallback: 'elevated' }),
-    ];
-    const snapshot = makeSnapshot(roles);
+  it('the heads are the one radiogroup with data-mode', () => {
+    const html = render(propsOf(makeSnapshot(ROLES), { state: 'reading' }));
+    expect(html.match(/role="radiogroup" aria-label="Permission mode, strictest first"/g)).toHaveLength(1);
+    const group = /<div class="perm-cmp__heads"[^>]*role="radiogroup" aria-label="Permission mode, strictest first"[^>]*>(.*?)<\/div><\/div>/.exec(html)?.[1] ?? '';
+    const radios = [...group.matchAll(/<button[^>]*class="seg-opt perm-mode"[^>]*role="radio"[^>]*aria-checked="(true|false)"[^>]*data-mode="([^"]+)"[^>]*tabindex="(-1|0)"/g)];
+    expect(radios.map((r) => [r[2], r[1], r[3]])).toEqual([['restricted', 'false', '-1'], ['ask', 'true', '0'], ['autonomous', 'false', '-1']]);
+    // Until the run host answers the cells say so, and the heads stay operable.
+    expect(visible(html)).toContain('Reading…');
+    expect(group).not.toContain('disabled');
+  });
+
+  it('a refused comparison is said in words beneath operable heads', () => {
+    const html = render(propsOf(makeSnapshot(ROLES), { state: 'refused', reason: 'the run host is not running' }));
+    expect(visible(html)).toContain('The comparison could not be read: the run host is not running.');
+    expect(html).toContain('data-mode="autonomous"');
+  });
+
+  it('each row explains what bounds the call and how far an approval for the session reaches', () => {
+    const text = visible(render(propsOf(makeSnapshot(ROLES))));
+    expect(text).toContain('Inside the workspace the mode alone decides; outside it the file tools refuse the path unless access outside the workspace allows it.');
+    expect(text).toContain('An approval for the session covers this exact command line, by the same persona.');
+    expect(text).toContain('A starter rule refuses it in every mode. Never asked, so it cannot be approved.');
+  });
+
+  it('the fallback banner names the global file for a global origin', () => {
+    const snapshot = makeSnapshot(ROLES, { permission_mode: 'restricted', permissionModeFallback: 'turbo' }, { workspace: null, global: { permission_mode: 'turbo' } });
+    const html = render(propsOf(snapshot));
+    expect(visible(html)).toContain('The global configuration file sets the mode to turbo , which is not a mode. Runs start Restricted until it is fixed.');
+    expect(html).toContain('Reset to Ask');
+    expect(html).toMatch(/class="perm-cmp is-fallback"/);
+    expect(html).toMatch(/role="radio" aria-checked="true" data-mode="restricted"/);
+    const ws = render(propsOf(makeSnapshot(ROLES, { permission_mode: 'restricted', permissionModeFallback: 'turbo' }, { workspace: { permission_mode: 'turbo' }, global: null })));
+    expect(visible(ws)).toContain('The workspace file sets the mode to turbo');
+  });
+
+  it('Show the other 2 sets Own mode', () => {
+    const snapshot = makeSnapshot(ROLES);
+    const text = visible(render(propsOf(snapshot)));
+    expect(text).toContain('2 of 4 roles follow it');
+    expect(text).toContain('Show the other 2');
     const pending = pendingFrom(snapshot);
-
-    const summary = postureSummaryOf(
-      pending.runtime,
-      pending.runtimePermissionModeFallback,
-      snapshot.roles,
-      pending.rolePermissions,
-      { available: true, backend: 'bubblewrap', reason: '', remediation: '' },
-    );
-    expect(summary).toMatchObject({
-      modeLabel: 'Ask',
-      modeStep: 2,
-      runtimeFallback: null,
-      confinementLabel: 'Workspace write',
-      confinementTone: 'ok',
-      confinementMeta: '2 roots',
-      confinementFill: 72,
-      fallbackCount: 1,
-      overrideCount: 2,
-      roleCount: 4,
-    });
-
-    expect(filterPermissionRoles(snapshot.roles, pending.rolePermissions, 'all').map((r) => r.role)).toEqual([
-      'orchestrator', 'coding-agent', 'docs-writer', 'refactorer',
-    ]);
-    expect(filterPermissionRoles(snapshot.roles, pending.rolePermissions, 'overridden').map((r) => r.role)).toEqual([
-      'coding-agent', 'docs-writer',
-    ]);
-    expect(filterPermissionRoles(snapshot.roles, pending.rolePermissions, 'gaps').map((r) => r.role)).toEqual([
-      'refactorer',
-    ]);
+    expect(chooseFilter({ filter: 'all', open: null }, 'own', snapshot.roles, pending.rolePermissions)).toEqual({ filter: 'own', open: null });
+    expect(filterPermissionRoles(snapshot.roles, pending.rolePermissions, 'own', null).map((r) => r.role)).toEqual(['coding-agent', 'docs-writer']);
+    // A filter chosen closes an editor whose row it leaves; one whose row it keeps stays open.
+    expect(chooseFilter({ filter: 'all', open: 'orchestrator' }, 'own', snapshot.roles, pending.rolePermissions)).toEqual({ filter: 'own', open: null });
+    expect(chooseFilter({ filter: 'all', open: 'coding-agent' }, 'own', snapshot.roles, pending.rolePermissions)).toEqual({ filter: 'own', open: 'coding-agent' });
   });
 
-  it('surfaces permission fallbacks in Setup attention and role permission overrides in Setup changed list', () => {
-    const snapshot = makeSnapshot([
-      roleFixture({ role: 'coding-agent', permissionMode: 'autonomous', permissionModeOrigin: 'workspace', readOnly: true, readOnlyOrigin: 'global' }),
-      roleFixture({ role: 'refactorer', permissionMode: 'restricted', permissionModeOrigin: 'workspace', permissionModeFallback: 'elevated' }),
-    ]);
-    const configProps: ConfigSettingsProps = {
-      snapshot,
-      pending: pendingFrom(snapshot),
-      dirty: false,
-      loading: false,
-      error: null,
-      serviceAvailable: true,
-      onChange: () => {},
-      onSave: okOutcome,
-      onDiscard: () => {},
-      onSetField: okOutcome,
-    };
-
-    const attention = setupAttention({ config: configProps, storeHeld: null, providerSignedIn: true });
-    expect(attention.find((item) => item.id === 'permissions-fallback')).toMatchObject({
-      kind: 'waits',
-      page: 'permissions',
-      title: 'One permission mode fell back to restricted',
-    });
-
-    const changed = changedFromDefaults(snapshot);
-    expect(changed).toContainEqual({ label: 'coding-agent: permission mode', value: 'autonomous', scope: 'workspace', page: 'permissions', code: true });
-    expect(changed).toContainEqual({ label: 'coding-agent: read-only', value: 'on', scope: 'global', page: 'permissions', code: true });
-    expect(changed).toContainEqual({ label: 'refactorer: permission mode', value: 'elevated → restricted', scope: 'workspace', page: 'permissions', code: true });
+  it('with every role following the mode the footer offers nothing to show', () => {
+    const text = visible(render(propsOf(makeSnapshot([ROLES[0]!, ROLES[1]!]))));
+    expect(text).toContain('2 of 2 roles follow it');
+    expect(text).not.toContain('Show the other');
   });
 });
 
-describe('PD-CONFIG-015 — PermissionsSettings rendered surface and preserved proof hooks', () => {
-  it('renders posture strip, roles matrix, expanded fallback editor with Reset value, and preserves existing Settings/Sandbox proof hooks', () => {
-    const snapshot = makeSnapshot([
-      roleFixture({ role: 'orchestrator', declaredTools: ['read_file', 'write_file', 'terminal', 'delegate'] }),
-      roleFixture({ role: 'codebase-analyst', declaredTools: ['read_file', 'grep', 'glob'] }),
-      roleFixture({ role: 'docs-writer', declaredTools: ['read_file', 'write_file'], canPublishArtifacts: true, canPublishArtifactsOrigin: 'workspace' }),
-      roleFixture({ role: 'refactorer', declaredTools: ['read_file', 'write_file', 'terminal'], permissionMode: 'restricted', permissionModeOrigin: 'workspace', permissionModeFallback: 'elevated' }),
-    ]);
-    const configProps: ConfigSettingsProps = {
-      snapshot,
-      pending: pendingFrom(snapshot),
-      dirty: false,
-      loading: false,
-      error: null,
-      serviceAvailable: true,
-      onChange: () => {},
-      onSave: okOutcome,
-      onDiscard: () => {},
-      onSetField: okOutcome,
-      confinement: { available: true, backend: 'bubblewrap', reason: '', remediation: '' },
-    };
+describe('PD-CONFIG-015 revision 2 §§2–3 — the roles and their permissions', () => {
+  it('read-only withholds Delegate from readOnlyTools', () => {
+    const orchestrator = ['read_file', 'write_file', 'terminal', 'delegate', 'todo', 'advisor'];
+    expect(toolChannelsOf(orchestrator, false, COMPARISON.readOnlyTools)).toEqual({ active: ['Read', 'Write', 'Terminal', 'Delegate'], withheld: [], declared: 6 });
+    expect(toolChannelsOf(['read_file', 'write_file', 'terminal', 'delegate', 'todo'], true, COMPARISON.readOnlyTools)).toEqual({ active: ['Read'], withheld: ['Write', 'Terminal', 'Delegate'], declared: 5 });
+    // `artifact_write` is publishing, not Write, and the read-only class keeps it.
+    expect(toolChannelsOf(['read_file', 'artifact_write'], true, COMPARISON.readOnlyTools)).toEqual({ active: ['Read'], withheld: [], declared: 2 });
+    // Until the gate's class is known nothing is named withheld.
+    expect(toolChannelsOf(['read_file', 'write_file'], true, null)).toEqual({ active: [], withheld: [], declared: 2 });
 
-    const html = renderToStaticMarkup(createElement(PermissionsSettings, configProps));
+    const snapshot = makeSnapshot([roleFixture({ role: 'orchestrator', declaredTools: ['read_file', 'write_file', 'terminal', 'delegate'], readOnly: true, readOnlyOrigin: 'workspace' })]);
+    const text = visible(render(propsOf(snapshot)));
+    expect(text).toContain('Read · Write, Terminal, Delegate withheld · 4 declared');
+    expect(text).toMatch(/On Workspace override/);
+  });
 
-    // Posture strip columns
-    expect(html).toContain('data-testid="posture-run-default"');
-    expect(html).toContain('data-testid="posture-confinement"');
-    expect(html).toContain('data-testid="posture-overrides-gaps"');
-    expect(html).toContain('2 of 3');
-    expect(html).toContain('Workspace write');
-    expect(html).toContain('1 fallback');
+  it('the read-only cell says read tools only from the gate\'s class, and No tools for a role with none', () => {
+    const snapshot = makeSnapshot([ROLES[1]!, roleFixture({ role: 'intent-classifier', declaredTools: [] })]);
+    expect(visible(render(propsOf(snapshot)))).toMatch(/Codebase Analyst codebase-analyst Inherited · Ask read tools Read · 3 declared/);
+    expect(visible(render(propsOf(snapshot)))).toMatch(/intent-classifier Inherited · Ask No tools No tools/);
+    expect(visible(render(propsOf(snapshot, { state: 'reading' })))).not.toContain('read tools');
+  });
 
-    // Matrix headings, filters, and expanded fallback row
-    expect(html).toContain('Roles and their permissions');
-    expect(html).toContain('All 4');
-    expect(html).toContain('Gaps (1)');
-    expect(html).toContain('data-role-detail="refactorer"');
-    expect(html).toContain('data-testid="reset-fallback-refactorer"');
-    expect(html).toContain('Reset value');
-    expect(html).toContain('aria-label="Permission mode for refactorer"');
-    expect(html).toContain('aria-label="Read-only for refactorer"');
-    expect(html).toContain('aria-label="Publish artifacts for refactorer"');
+  it('the Publish column stands only while a role publishes', () => {
+    expect(render(propsOf(makeSnapshot(ROLES)))).not.toContain('>Publish</th>');
+    const publishing = makeSnapshot([...ROLES, roleFixture({ role: 'docs', canPublishArtifacts: true, canPublishArtifactsOrigin: 'workspace' })]);
+    expect(render(propsOf(publishing))).toContain('>Publish</th>');
+  });
 
-    // Preserved proof selectors for settings-proof.mjs and sandbox-proof.mjs
-    expect(html).toContain('aria-label="Permission mode, strictest first"');
+  it('a role\'s name is a styled button with its display name and its identifier', () => {
+    const html = render(propsOf(makeSnapshot(ROLES)));
+    expect(html).toMatch(/<button[^>]*class="btn perm-matrix__trigger"[^>]*aria-expanded="false"[^>]*>.*?Codebase Analyst.*?<span class="mono perm-matrix__id">codebase-analyst<\/span>/);
+  });
+
+  it('Overridden counts every field a file states, a stated ask and a stated false included', () => {
+    const askStated = roleFixture({ role: 'tester', permissionMode: 'ask', permissionModeOrigin: 'global' });
+    const falseStated = roleFixture({ role: 'verifier', readOnly: false, readOnlyOrigin: 'workspace' });
+    const plain = roleFixture({ role: 'planner' });
+    const pending = pendingFrom(makeSnapshot([askStated, falseStated, plain]));
+    expect(roleHasOverride(askStated, pending.rolePermissions['tester']!)).toBe(true);
+    expect(roleHasOverride(falseStated, pending.rolePermissions['verifier']!)).toBe(true);
+    expect(roleHasOverride(plain, pending.rolePermissions['planner']!)).toBe(false);
+    expect(visible(render(propsOf(makeSnapshot(ROLES))))).toMatch(/All 4 Own mode 2 Overridden 3 Gaps 1/);
+  });
+
+  it('Inherit inside Own mode keeps the editor open', () => {
+    const snapshot = makeSnapshot(ROLES);
+    const inherited = applyChange(pendingFrom(snapshot), { kind: 'rolePermission', role: 'coding-agent', permissionMode: null });
+    expect(filterPermissionRoles(snapshot.roles, inherited.rolePermissions, 'own', 'coding-agent').map((r) => r.role)).toEqual(['coding-agent', 'docs-writer']);
+    expect(filterPermissionRoles(snapshot.roles, inherited.rolePermissions, 'own', null).map((r) => r.role)).toEqual(['docs-writer']);
+  });
+});
+
+describe('PD-CONFIG-015 revision 2 §3 — the role editor', () => {
+  const editor = (role: RoleView, change?: Parameters<typeof applyChange>[1]) => {
+    const saved = pendingFrom(makeSnapshot([role]));
+    const pending = change ? applyChange(saved, change) : saved;
+    return renderToStaticMarkup(createElement(RoleEditor, {
+      role, state: pending.rolePermissions[role.role]!, runMode: 'ask', allowOutside: false, readOnlyTools: COMPARISON.readOnlyTools,
+      onChange: () => {}, onPinAutonomous: () => {}, onOutside: () => {},
+    }));
+  };
+
+  it('tool limits name the child', () => {
+    const text = visible(editor(ROLES[0]!));
+    expect(text).toContain('ui-verifier started by it gets only read_file, grep, terminal');
+    expect(text).toContain('Set in the workspace file');
+    expect(visible(editor(ROLES[1]!))).toContain('Tool limits None set');
+    const self = visible(editor(roleFixture({ role: 'tester', toolRestrictions: { tester: [], verifier: ['read_file'] }, toolRestrictionsOrigin: 'global' })));
+    expect(self).toContain('It gets no tools');
+    expect(self).toContain('verifier started by it gets only read_file');
+    expect(self).toContain('Set in the global file');
+  });
+
+  it('Remove override only at workspace origin', () => {
+    const role = roleFixture({ role: 'tester', permissionMode: 'ask', permissionModeOrigin: 'workspace', readOnly: true, readOnlyOrigin: 'global', canPublishArtifacts: false, canPublishArtifactsOrigin: 'workspace' });
+    const html = editor(role);
+    expect(html).toContain('aria-label="Remove override: mode of tester"');
+    expect(html).toContain('aria-label="Remove override: publishing of tester"');
+    expect(html).not.toContain('aria-label="Remove override: read-only of tester"');
+    expect(visible(html)).toContain('Global override');
+    const removed = editor(role, { kind: 'rolePermissionRemoval', role: 'tester', field: 'permissionMode', removed: true });
+    expect(visible(removed)).toContain('Removed on Save');
+    expect(removed).toContain('aria-label="Undo the removal of tester&#x27;s mode"');
+    expect(removed).not.toContain('aria-label="Remove override: mode of tester"');
+    // A value edited and not yet saved is not offered for removal; it says it is not saved.
+    const edited = editor(role, { kind: 'rolePermission', role: 'tester', permissionMode: 'restricted' });
+    expect(edited).not.toContain('aria-label="Remove override: mode of tester"');
+    expect(visible(edited)).toContain('Not saved');
+  });
+
+  it('a gap names its value with Reset value and offers no removal of the mode', () => {
+    const html = editor(ROLES[3]!);
+    expect(html).toContain('data-testid="role-fallback-banner-docs-writer"');
+    expect(visible(html)).toContain('autonomus is not a mode');
+    expect(html).toContain('data-testid="reset-fallback-docs-writer"');
+    expect(html).not.toContain('aria-label="Remove override: mode of docs-writer"');
+    expect(html).toMatch(/role="radiogroup" aria-label="Permission mode for docs-writer"/);
+    expect(visible(html)).toContain('Inherit (Ask)');
+  });
+
+  it('publishing without artifact_write says what else it needs', () => {
+    const html = editor(roleFixture({ role: 'docs', canPublishArtifacts: true, canPublishArtifactsOrigin: 'workspace' }));
+    expect(visible(html)).toContain('Publishing also requires artifact_write .');
+  });
+});
+
+describe('PD-CONFIG-015 — what stays on the page', () => {
+  it('keeps the proof hooks, the run defaults and the security policy, and SettingsView routes here', () => {
+    const props = propsOf(makeSnapshot(ROLES));
+    const html = render(props);
+    expect(html).toContain('data-testid="permissions-posture-page"');
     expect(html.match(/id="outside-label"/g)).toHaveLength(1);
     expect(html.match(/aria-labelledby="outside-label"/g)).toHaveLength(1);
     expect(html).toContain('data-testid="redaction-row"');
     expect(html).toContain('data-testid="security-policy"');
     expect(html).toContain('data-testid="sandbox-mode"');
     expect(html).toContain('data-testid="egress-policy"');
+    // The page order: the comparison, the roles, the run defaults, the security policy.
+    const at = (needle: string) => html.indexOf(needle);
+    expect(at('Permission mode, strictest first')).toBeLessThan(at('Roles and their permissions'));
+    expect(at('Roles and their permissions')).toBeLessThan(at('Run defaults'));
+    expect(at('Run defaults')).toBeLessThan(at('data-testid="security-policy"'));
+    // The strip is gone.
+    expect(html).not.toContain('posture-run-default');
+    expect(html).not.toContain('of 3');
 
-    // SettingsView routes permissions page to PermissionsSettings and shows warning glyph in sidebar
-    const viewHtml = renderToStaticMarkup(createElement(SettingsView, {
-      session: null,
-      workspace: '/ws',
-      initialCategory: 'permissions',
-      config: configProps,
-      onBackup: okOutcome,
-      onRestore: okOutcome,
-    }));
+    const viewHtml = renderToStaticMarkup(createElement(SettingsView, { session: null, workspace: '/ws', initialCategory: 'permissions', config: props, onBackup: okOutcome, onRestore: okOutcome }));
     expect(viewHtml).toContain('data-testid="permissions-posture-page"');
-    expect(viewHtml).toMatch(/data-settings-page="permissions"[^>]*>Permissions<i class="ph ph-warning settings__attention"/);
   });
-});
 
-describe('PD-CONFIG-015 — runtime fallback banner and unavailable confinement posture', () => {
-  it('renders the runtime fallback banner with Reset to ask and flags unavailable confinement in the posture strip', () => {
-    const snapshot = makeSnapshot(
-      [roleFixture({ role: 'orchestrator', declaredTools: ['read_file', 'write_file', 'terminal', 'delegate'] })],
-      { permission_mode: 'restricted', permissionModeFallback: 'turbo', sandbox_mode: 'read-only', sandbox_writable_roots: [] },
-    );
-    const configProps: ConfigSettingsProps = {
-      snapshot,
-      pending: pendingFrom(snapshot),
-      dirty: false,
-      loading: false,
-      error: null,
-      serviceAvailable: true,
-      onChange: () => {},
-      onSave: okOutcome,
-      onDiscard: () => {},
-      onSetField: okOutcome,
-      confinement: { available: false, backend: 'unavailable', reason: 'no backend', remediation: 'install bubblewrap' },
-    };
-
-    const html = renderToStaticMarkup(createElement(PermissionsSettings, configProps));
-    expect(html).toContain('data-testid="runtime-fallback-banner"');
-    expect(html).toContain('turbo');
-    expect(html).toContain('Reset to ask');
-    expect(html).toContain('1 of 3');
-    expect(html).toContain('Read-only');
-    expect(html).toContain('unavailable');
-    expect(html).toContain('1 fallback');
+  it('the Setup attention for a fallback stays', () => {
+    const snapshot = makeSnapshot([
+      roleFixture({ role: 'coding-agent', permissionMode: 'autonomous', permissionModeOrigin: 'workspace', readOnly: true, readOnlyOrigin: 'global' }),
+      roleFixture({ role: 'refactorer', permissionMode: 'restricted', permissionModeOrigin: 'workspace', permissionModeFallback: 'elevated' }),
+    ]);
+    const props = propsOf(snapshot);
+    expect(setupAttention({ config: props, storeHeld: null, providerSignedIn: true }).find((item) => item.id === 'permissions-fallback')).toMatchObject({
+      kind: 'waits', page: 'permissions', title: 'One permission mode fell back to restricted',
+    });
+    const changed = changedFromDefaults(snapshot);
+    expect(changed).toContainEqual({ label: 'coding-agent: permission mode', value: 'autonomous', scope: 'workspace', page: 'permissions', code: true });
+    expect(changed).toContainEqual({ label: 'refactorer: permission mode', value: 'elevated → restricted', scope: 'workspace', page: 'permissions', code: true });
+    const viewHtml = renderToStaticMarkup(createElement(SettingsView, { session: null, workspace: '/ws', initialCategory: 'permissions', config: props, onBackup: okOutcome, onRestore: okOutcome }));
+    expect(viewHtml).toMatch(/data-settings-page="permissions"[^>]*>Permissions<i class="ph ph-warning settings__attention"/);
   });
 });

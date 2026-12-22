@@ -1,150 +1,79 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { PERMISSION_PRESETS, type ConfinementVerdict, type PermissionPreset, type RoleView } from '@rotaris/contracts';
-import { Button as DesignButton, Table as DesignTable, layoutContractAttributes, panelPlacement, PANEL_GAP, type PanelBox, type UiLayoutContract } from '../design-system/index.js';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { PERMISSION_PRESETS, TOOL_ALIASES, type Decision, type PermissionPreset, type RoleView } from '@rotaris/contracts';
+import { radioStep } from '../auth-recovery.js';
+import { Button as DesignButton, Table as DesignTable, layoutContractAttributes, type UiLayoutContract } from '../design-system/index.js';
+import { ORIGIN_WORDS } from '../design-system/origin.js';
 import { Confirm } from './Confirm.js';
-import { Fatal, RUNTIME_CONFIRMATIONS, type ConfigSettingsProps } from './ConfigSettings.js';
+import { Fatal, RUNTIME_CONFIRMATIONS, type ConfigSettingsProps, type ModeComparisonRead } from './ConfigSettings.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
-import type { PendingRolePermissions } from './config-state.js';
+import type { PendingChange, PendingRolePermissions, RolePermissionField } from './config-state.js';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { roleDescription, roleDisplayName } from './persona-names.js';
 
 /**
- * PD-CONFIG-015 (R-148): Settings › Permissions — the owner-approved Posture Matrix (`01-posture-matrix`).
- *
- * Structure:
- * 1. Run posture strip (run default, confinement, overrides & gaps) with `(i)` explanation popovers.
- * 2. Roles × permissions matrix (filterable: All / Overridden / Gaps; 6 columns: Role, Mode, Read-only,
- *    Publish, Tools 4-channel capability bar, Outside access) with at most one expanded row holding inline
- *    editors for `personas.<role>.permission_mode`, `read_only`, `can_publish_artifacts`, fallback reset,
- *    `tool_restrictions` readout, and workspace-wide outside access.
- * 3. Run defaults (`runtime.permission_mode`, `runtime.allow_outside_workspace`, fixed secret redaction) and
- *    Security policy (`SecurityPolicy.tsx`), preserving REQ-CONFIG-320/327 and REQ-SANDBOX-113..130 controls.
+ * PD-CONFIG-015 revision 2: Settings › Permissions answers first. The run default permission mode heads a table of six
+ * typical calls whose cells are the gate's own verdicts (`permissions.modes`, computed by the run host); the roles and
+ * their permissions follow with one inline editor; then the run defaults and the security policy.
  */
 
-const PERMISSIONS_POSTURE_LAYOUT: UiLayoutContract = {
-  id: 'permissions-posture-strip',
-  relations: [{ kind: 'containment' }],
+const PERMISSIONS_MODES_LAYOUT: UiLayoutContract = { id: 'permissions-modes', relations: [{ kind: 'containment' }] };
+const PERMISSIONS_MATRIX_LAYOUT: UiLayoutContract = { id: 'permissions-matrix', relations: [{ kind: 'containment' }] };
+
+export type PermissionsMatrixFilter = 'all' | 'own' | 'overridden' | 'gaps';
+
+const PRESET_LABEL: Readonly<Record<PermissionPreset, string>> = { restricted: 'Restricted', ask: 'Ask', autonomous: 'Autonomous' };
+const VERDICT_WORD: Readonly<Record<Decision, string>> = { allow: 'Allowed', ask: 'Asks you', deny: 'Refused' };
+
+/**
+ * PD-CONFIG-015 revision 2 §1: per row, what bounds the call beyond the mode and how far an approval for the session
+ * reaches — the path fence and the starter rules of `agent-tools/src/policy.ts`, and its session approvals: a path-scoped
+ * one for the public `write_file` and `haet_edit` (PD-TOOLS-004), else the exact call (REQ-TOOLS-024).
+ */
+const COMMAND_REACH = 'An approval for the session covers this exact command line, by the same persona.';
+const ROW_EXPLANATION: Readonly<Record<string, string>> = {
+  'read-file': 'Inside the workspace. Outside it, Restricted asks first, and the file tools refuse the path unless access outside the workspace allows it. An approval for the session covers the same call with the same arguments, by the same persona.',
+  'edit-file': 'Inside the workspace the mode alone decides; outside it the file tools refuse the path unless access outside the workspace allows it. An approval for the session covers further edits of the same files with the same tool, by the same persona.',
+  'run-command': `The mode alone decides. ${COMMAND_REACH}`,
+  'install-package': `A starter rule asks first; Autonomous does not carry it. ${COMMAND_REACH}`,
+  'reach-network': `Restricted refuses a network command; Ask asks about it. Where confinement closes the network, an allowed command still cannot connect. ${COMMAND_REACH}`,
+  'force-push': 'A starter rule refuses it in every mode. Never asked, so it cannot be approved.',
 };
 
-const PERMISSIONS_MATRIX_LAYOUT: UiLayoutContract = {
-  id: 'permissions-matrix',
-  relations: [{ kind: 'containment' }],
-};
+/** The four channels the Tools column names. `artifact_write` publishes; it is no channel of its own. */
+const CHANNELS: readonly (readonly [string, ReadonlySet<string>])[] = [
+  ['Read', new Set(['read_file', 'haet_read', 'grep', 'glob', 'git_read', 'artifact_read', 'artifact_list'])],
+  ['Write', new Set(['write_file', 'haet_edit', 'configure'])],
+  ['Terminal', new Set(['terminal'])],
+  ['Delegate', new Set(['delegate', 'todo', 'ask_questions', 'advisor'])],
+];
 
-export type PermissionsMatrixFilter = 'all' | 'overridden' | 'gaps';
-
-export interface RoleChannelState {
-  readonly id: 'read' | 'write' | 'shell' | 'delegate';
-  readonly label: string;
-  readonly declared: boolean;
-  readonly stripped: boolean;
-  readonly active: boolean;
+export interface ToolChannels {
+  readonly active: readonly string[];
+  readonly withheld: readonly string[];
+  readonly declared: number;
 }
 
-export interface RoleCapabilities {
-  readonly channels: readonly RoleChannelState[];
-  readonly activeCount: number;
-  readonly declaredToolCount: number;
-  readonly implicitReadOnly: boolean;
-  readonly summary: string;
+/**
+ * PD-CONFIG-015 revision 2 §2: the channels a role's declared tools fall in, and under read-only those whose every tool
+ * lies outside the gate's read-only class (`readOnlyTools`, the run host's `READ_ONLY_CLASS`), which the registry
+ * withholds. Until that class is known, a read-only role names no channel rather than guess one.
+ */
+export function toolChannelsOf(declaredTools: readonly string[], readOnly: boolean, readOnlyTools: readonly string[] | null): ToolChannels {
+  if (readOnly && readOnlyTools === null) return { active: [], withheld: [], declared: declaredTools.length };
+  const tools = declaredTools.map((t) => TOOL_ALIASES[t] ?? t);
+  const kept = (tool: string): boolean => !readOnly || (readOnlyTools ?? []).includes(tool);
+  const active: string[] = [];
+  const withheld: string[] = [];
+  for (const [label, members] of CHANNELS) {
+    const has = tools.filter((t) => members.has(t));
+    if (has.length > 0) (has.some(kept) ? active : withheld).push(label);
+  }
+  return { active, withheld, declared: declaredTools.length };
 }
 
-const READ_TOOLS: ReadonlySet<string> = new Set([
-  'read_file', 'haet_read', 'grep', 'glob', 'git_read', 'artifact_read', 'artifact_list',
-]);
-const WRITE_TOOLS: ReadonlySet<string> = new Set([
-  'write_file', 'haet_edit', 'haet', 'artifact_write', 'configure',
-]);
-const SHELL_TOOLS: ReadonlySet<string> = new Set(['terminal']);
-const DELEGATE_TOOLS: ReadonlySet<string> = new Set(['delegate', 'todo', 'ask_questions', 'advisor']);
-
-const PRESET_LABEL: Readonly<Record<PermissionPreset, string>> = {
-  restricted: 'Restricted',
-  ask: 'Ask',
-  autonomous: 'Autonomous',
-};
-
-const PRESET_STEP: Readonly<Record<PermissionPreset, number>> = {
-  restricted: 1,
-  ask: 2,
-  autonomous: 3,
-};
-
-function asPreset(value: string): PermissionPreset {
-  return (PERMISSION_PRESETS as readonly string[]).includes(value) ? (value as PermissionPreset) : 'restricted';
-}
-
-/** Derive the four orthogonal tool channels (Read, Write, Shell, Delegate) for one role row. */
-export function roleCapabilitiesOf(
-  role: Pick<RoleView, 'declaredTools' | 'toolRestrictions'>,
-  readOnly: boolean,
-): RoleCapabilities {
-  const declared = role.declaredTools;
-  const restrictedKeys = role.toolRestrictions !== null ? Object.keys(role.toolRestrictions) : [];
-  const restrictedAll = (tools: readonly string[]): boolean =>
-    tools.length > 0 && tools.every((name) => restrictedKeys.includes(name) && (role.toolRestrictions?.[name]?.length ?? 0) === 0);
-
-  const readDeclared = declared.filter((t) => READ_TOOLS.has(t));
-  const writeDeclared = declared.filter((t) => WRITE_TOOLS.has(t));
-  const shellDeclared = declared.filter((t) => SHELL_TOOLS.has(t));
-  const delegateDeclared = declared.filter((t) => DELEGATE_TOOLS.has(t));
-
-  const channels: readonly RoleChannelState[] = [
-    {
-      id: 'read',
-      label: 'Read',
-      declared: readDeclared.length > 0,
-      stripped: false,
-      active: readDeclared.length > 0,
-    },
-    {
-      id: 'write',
-      label: 'Write',
-      declared: writeDeclared.length > 0,
-      stripped: writeDeclared.length > 0 && (readOnly || restrictedAll(writeDeclared)),
-      active: writeDeclared.length > 0 && !readOnly && !restrictedAll(writeDeclared),
-    },
-    {
-      id: 'shell',
-      label: 'Shell',
-      declared: shellDeclared.length > 0,
-      stripped: shellDeclared.length > 0 && (readOnly || restrictedAll(shellDeclared)),
-      active: shellDeclared.length > 0 && !readOnly && !restrictedAll(shellDeclared),
-    },
-    {
-      id: 'delegate',
-      label: 'Delegate',
-      declared: delegateDeclared.length > 0,
-      stripped: delegateDeclared.length > 0 && restrictedAll(delegateDeclared),
-      active: delegateDeclared.length > 0 && !restrictedAll(delegateDeclared),
-    },
-  ];
-
-  const activeLabels = channels.filter((c) => c.active).map((c) => c.label);
-  const strippedLabels = channels.filter((c) => c.stripped).map((c) => c.label);
-  const implicitReadOnly = !readOnly && declared.length > 0 && declared.every((t) => READ_TOOLS.has(t));
-  const parts: string[] = [];
-  if (activeLabels.length > 0) parts.push(`Active: ${activeLabels.join(', ')}`);
-  else parts.push('No active tool groups');
-  if (strippedLabels.length > 0) parts.push(`Withheld by read-only or restrictions: ${strippedLabels.join(', ')}`);
-  parts.push(`${declared.length} declared ${declared.length === 1 ? 'tool' : 'tools'}`);
-  if (restrictedKeys.length > 0) parts.push(`Restrictions on: ${restrictedKeys.join(', ')}`);
-
-  return {
-    channels,
-    activeCount: activeLabels.length,
-    declaredToolCount: declared.length,
-    implicitReadOnly,
-    summary: parts.join(' · '),
-  };
-}
-
-/** Whether a role carries a non-default permission override (excluding a pure unrecognised-mode fallback). */
-export function roleHasOverride(role: RoleView, state: PendingRolePermissions): boolean {
-  const hasExplicitMode = state.permissionMode !== null && state.permissionModeFallback === null;
-  const hasRestrictions = role.toolRestrictions !== null && Object.keys(role.toolRestrictions).length > 0;
-  return hasExplicitMode || state.readOnly || state.canPublishArtifacts || hasRestrictions;
+/** A role with a mode of its own, a fallback included: it does not follow the run default (finding 40). */
+export function roleHasOwnMode(state: PendingRolePermissions): boolean {
+  return state.permissionMode !== null || state.permissionModeFallback !== null;
 }
 
 /** Whether a role carries an unresolved unrecognised permission_mode fallback gap. */
@@ -152,196 +81,70 @@ export function roleHasGap(state: PendingRolePermissions): boolean {
   return state.permissionModeFallback !== null;
 }
 
-/** Partition roles for the matrix filter bar (`All`, `Overridden`, `Gaps`). */
+/** Overridden: any field a file states — a stated `ask` or `false` included — or one this screen changed (finding 40). */
+export function roleHasOverride(role: RoleView, state: PendingRolePermissions): boolean {
+  const removed = state.removed ?? [];
+  const stated = (field: RolePermissionField, origin: string, edited: boolean): boolean => edited || (origin !== 'default' && !removed.includes(field));
+  return stated('permissionMode', state.permissionModeOrigin, state.permissionMode !== role.permissionMode || state.permissionModeFallback !== role.permissionModeFallback)
+    || stated('readOnly', state.readOnlyOrigin, state.readOnly !== role.readOnly)
+    || stated('canPublishArtifacts', state.canPublishArtifactsOrigin, state.canPublishArtifacts !== role.canPublishArtifacts)
+    || role.toolRestrictionsOrigin !== 'default';
+}
+
+function matchesFilter(role: RoleView, state: PendingRolePermissions | undefined, filter: PermissionsMatrixFilter): boolean {
+  if (filter === 'all') return true;
+  if (state === undefined) return false;
+  return filter === 'own' ? roleHasOwnMode(state) : filter === 'gaps' ? roleHasGap(state) : roleHasOverride(role, state);
+}
+
+/** The matrix's rows under a filter. The role whose editor is open stays until it closes, whatever an edit did to it (r2 #2). */
 export function filterPermissionRoles(
   roles: readonly RoleView[],
   rolePermissions: Readonly<Record<string, PendingRolePermissions>>,
   filter: PermissionsMatrixFilter,
+  open: string | null = null,
 ): readonly RoleView[] {
-  if (filter === 'all') return roles;
-  return roles.filter((role) => {
-    const state = rolePermissions[role.role];
-    if (state === undefined) return false;
-    return filter === 'gaps' ? roleHasGap(state) : roleHasOverride(role, state);
-  });
+  return roles.filter((role) => role.role === open || matchesFilter(role, rolePermissions[role.role], filter));
 }
 
-export interface PostureSummary {
-  readonly modeLabel: string;
-  readonly modeStep: number;
-  readonly runtimeFallback: string | null;
-  readonly confinementLabel: string;
-  readonly confinementTone: 'ok' | 'warn' | 'muted';
-  readonly confinementMeta: string;
-  readonly confinementFill: number;
-  readonly fallbackCount: number;
-  readonly overrideCount: number;
-  readonly roleCount: number;
+export interface MatrixView {
+  readonly filter: PermissionsMatrixFilter;
+  readonly open: string | null;
 }
 
-/** Derive the three top-band posture readings from the current pending settings and confinement verdict. */
-export function postureSummaryOf(
-  runtime: { readonly permission_mode: string; readonly sandbox_mode: string; readonly sandbox_writable_roots: readonly string[]; readonly network_egress_policy: string },
-  runtimeFallback: string | null,
-  roles: readonly RoleView[],
-  rolePermissions: Readonly<Record<string, PendingRolePermissions>>,
-  confinement: ConfinementVerdict | null,
-): PostureSummary {
-  const mode = asPreset(runtime.permission_mode);
-  const modeLabel = PRESET_LABEL[mode];
-  const modeStep = PRESET_STEP[mode];
-
-  const unavailable = confinement !== null && !confinement.available && runtime.sandbox_mode !== 'off';
-  let confinementLabel = 'Off';
-  let confinementTone: 'ok' | 'warn' | 'muted' = 'muted';
-  let confinementFill = 0;
-  if (runtime.sandbox_mode === 'read-only') {
-    confinementLabel = 'Read-only';
-    confinementTone = unavailable ? 'warn' : 'ok';
-    confinementFill = 100;
-  } else if (runtime.sandbox_mode === 'workspace-write') {
-    confinementLabel = 'Workspace write';
-    confinementTone = unavailable ? 'warn' : 'ok';
-    confinementFill = 72;
-  }
-
-  let confinementMeta: string;
-  if (unavailable) {
-    confinementMeta = 'unavailable';
-  } else if (runtime.sandbox_mode === 'off') {
-    confinementMeta = `egress: ${runtime.network_egress_policy}`;
-  } else if (runtime.sandbox_writable_roots.length > 0) {
-    const n = runtime.sandbox_writable_roots.length;
-    confinementMeta = `${n} ${n === 1 ? 'root' : 'roots'}`;
-  } else {
-    confinementMeta = 'workspace only';
-  }
-
-  let roleFallbacks = 0;
-  let overrideCount = 0;
-  for (const role of roles) {
-    const state = rolePermissions[role.role];
-    if (state === undefined) continue;
-    if (roleHasGap(state)) roleFallbacks += 1;
-    if (roleHasOverride(role, state)) overrideCount += 1;
-  }
-
-  return {
-    modeLabel,
-    modeStep,
-    runtimeFallback,
-    confinementLabel,
-    confinementTone,
-    confinementMeta,
-    confinementFill,
-    fallbackCount: roleFallbacks + (runtimeFallback !== null ? 1 : 0),
-    overrideCount,
-    roleCount: roles.length,
-  };
+/** A filter chosen: the open editor stays where its row stays, and closes where the filter leaves it out. */
+export function chooseFilter(view: MatrixView, filter: PermissionsMatrixFilter, roles: readonly RoleView[], rolePermissions: Readonly<Record<string, PendingRolePermissions>>): MatrixView {
+  const open = roles.find((role) => role.role === view.open);
+  return { filter, open: open !== undefined && matchesFilter(open, rolePermissions[open.role], filter) ? open.role : null };
 }
 
-/** Body-portaled `(i)` explanation popover anchored via the shared `panelPlacement` geometry. */
-function InfoPopover({
-  label,
-  description,
-  configKey,
-  meta,
-}: {
-  readonly label: string;
-  readonly description: string;
-  readonly configKey: string;
-  readonly meta?: string | undefined;
-}) {
-  const [open, setOpen] = useState(false);
-  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<PanelBox | null>(null);
-  const popoverId = useId();
-
-  const close = useCallback((refocus: boolean) => {
-    setOpen(false);
-    if (refocus) trigger?.focus();
-  }, [trigger]);
-
-  useLayoutEffect(() => {
-    if (!open || trigger === null) return;
-    const measure = () => {
-      const r = trigger.getBoundingClientRect();
-      const up = r.top > window.innerHeight - r.bottom;
-      setBox(panelPlacement(
-        { left: r.left, bottom: up ? r.top - PANEL_GAP : r.bottom, width: r.width },
-        { width: window.innerWidth, height: window.innerHeight },
-        panelRef.current?.offsetWidth ?? 320,
-      ));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    window.addEventListener('scroll', measure, true);
-    return () => {
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', measure, true);
-    };
-  }, [open, trigger]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!(e.target instanceof Node)) return;
-      if (panelRef.current?.contains(e.target) || trigger?.contains(e.target)) return;
-      close(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        close(true);
-      }
-    };
-    window.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open, close, trigger]);
-
-  const panel = open ? (
-    <div
-      ref={panelRef}
-      id={popoverId}
-      className="perm-popover"
-      role="dialog"
-      aria-label={`Explanation: ${label}`}
-      style={box ? { left: box.left, ...(box.top !== undefined ? { top: box.top } : { bottom: box.bottom }), maxHeight: box.maxHeight } : undefined}
-    >
-      <p className="perm-popover__desc">{description}</p>
-      <div className="perm-popover__meta">
-        <code className="mono perm-popover__key">{configKey}</code>
-        {meta ? <span className="perm-popover__note">{meta}</span> : null}
-      </div>
-    </div>
-  ) : null;
-
-  return (
-    <>
-      <DesignButton
-        ref={setTrigger}
-        type="button"
-        className="btn btn-ghost btn-icon perm-info-btn"
-        aria-label={`Explanation: ${label}`}
-        title={`Explanation: ${label}`}
-        aria-expanded={open}
-        aria-controls={open ? popoverId : undefined}
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-      >
-        <i className="ph ph-info" aria-hidden="true" />
-      </DesignButton>
-      {panel !== null && (typeof document !== 'undefined' ? createPortal(panel, document.body) : panel)}
-    </>
-  );
+function asPreset(value: string): PermissionPreset {
+  return (PERMISSION_PRESETS as readonly string[]).includes(value) ? (value as PermissionPreset) : 'restricted';
 }
+
+/** WAI-ARIA's radio group: the arrows and Home and End move to a radio and choose it, wrapping. */
+function moveRadio(event: KeyboardEvent<HTMLDivElement>): void {
+  const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+  const at = radios.indexOf(event.target as HTMLButtonElement);
+  if (at < 0) return;
+  const next = radioStep(radios.map((_, i) => String(i)), String(at), event.key);
+  if (next === null) return;
+  event.preventDefault();
+  const to = radios[Number(next)];
+  to?.focus();
+  to?.click();
+}
+
+const ORIGIN_LINE: Readonly<Partial<Record<string, 'Workspace override' | 'Global override'>>> = { workspace: 'Workspace override', global: 'Global override' };
+
+/** Where a value comes from, in words beside its glyph (PD-CONFIG-012 clause 5); nothing for a default. */
+function OriginWords({ of }: { readonly of: string }) {
+  const words = ORIGIN_LINE[of];
+  if (words === undefined) return null;
+  return <span className="perm-origin" data-origin={of}><i className={`ph ${ORIGIN_WORDS[of as 'workspace' | 'global'].glyph}`} aria-hidden="true" />{words}</span>;
+}
+
+const dash = <><span className="perm-quiet-dash" aria-hidden="true" /><span className="visually-hidden">no</span></>;
 
 type ConfirmState =
   | null
@@ -351,9 +154,18 @@ type ConfirmState =
 
 export function PermissionsSettings(props: ConfigSettingsProps) {
   const { snapshot, pending, onChange } = props;
-  const [filter, setFilter] = useState<PermissionsMatrixFilter>('all');
-  const [expandedRole, setExpandedRole] = useState<string | null>(() => snapshot?.roles.find((r) => r.permissionModeFallback !== null)?.role ?? null);
+  const [view, setView] = useState<MatrixView>(() => ({ filter: 'all', open: snapshot?.roles.find((r) => r.permissionModeFallback !== null)?.role ?? null }));
   const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const ownFilter = useRef<HTMLButtonElement>(null);
+  const focusOwn = useRef(false);
+  // PD-CONFIG-015 revision 2 §1: opening the page asks for the comparison where this window holds none yet.
+  const readModes = props.onReadPermissionModes;
+  useEffect(() => { readModes?.(); }, [readModes]);
+  useEffect(() => {
+    if (!focusOwn.current) return;
+    focusOwn.current = false;
+    ownFilter.current?.focus();
+  });
 
   if (!snapshot || !pending) {
     return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
@@ -362,189 +174,147 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
 
   const rt = pending.runtime;
   const runMode = asPreset(rt.permission_mode);
+  const fallback = pending.runtimePermissionModeFallback;
   const from = (key: string): ValueOrigin =>
     snapshot.rawRuntime.workspace !== null && key in snapshot.rawRuntime.workspace
       ? 'workspace'
       : snapshot.rawRuntime.global !== null && key in snapshot.rawRuntime.global
         ? 'global'
         : 'default';
+  const modes: ModeComparisonRead = props.permissionModes ?? { state: 'reading' };
+  const readOnlyTools = modes.state === 'read' ? modes.comparison.readOnlyTools : null;
+  const modePending = rt.permission_mode !== snapshot.runtime.permission_mode || fallback !== (snapshot.runtime.permissionModeFallback ?? null);
 
-  const posture = postureSummaryOf(rt, pending.runtimePermissionModeFallback, snapshot.roles, pending.rolePermissions, props.confinement ?? null);
-  const visibleRoles = filterPermissionRoles(snapshot.roles, pending.rolePermissions, filter);
-  const roleFallbackCount = snapshot.roles.filter((r) => {
-    const s = pending.rolePermissions[r.role];
-    return s !== undefined && roleHasGap(s);
-  }).length;
-  const roleOverrideCount = snapshot.roles.filter((r) => {
-    const s = pending.rolePermissions[r.role];
-    return s !== undefined && roleHasOverride(r, s);
-  }).length;
-
-  const toggleRow = (roleName: string) => {
-    setExpandedRole((current) => (current === roleName ? null : roleName));
+  const roles = snapshot.roles;
+  const stateOf = (role: RoleView): PendingRolePermissions => pending.rolePermissions[role.role] ?? {
+    permissionMode: role.permissionMode, permissionModeFallback: role.permissionModeFallback, permissionModeOrigin: role.permissionModeOrigin,
+    readOnly: role.readOnly, readOnlyOrigin: role.readOnlyOrigin, canPublishArtifacts: role.canPublishArtifacts, canPublishArtifactsOrigin: role.canPublishArtifactsOrigin,
   };
+  const count = (filter: PermissionsMatrixFilter): number => filterPermissionRoles(roles, pending.rolePermissions, filter).length;
+  const own = count('own');
+  const visibleRoles = filterPermissionRoles(roles, pending.rolePermissions, view.filter, view.open);
+  const publishColumn = roles.some((role) => { const s = stateOf(role); return s.canPublishArtifacts || s.canPublishArtifactsOrigin !== 'default'; });
+  const columns = publishColumn ? 6 : 5;
 
-  const formatRestrictions = (restrictions: Readonly<Record<string, readonly string[]>> | null): string | null => {
-    if (restrictions === null) return null;
-    const entries = Object.entries(restrictions);
-    if (entries.length === 0) return null;
-    return entries.map(([target, list]) => (list.length === 0 ? `${target}: blocked` : `${target}: ${list.join(', ')}`)).join(' · ');
+  const chooseRunMode = (mode: PermissionPreset) => {
+    if (mode === runMode && fallback === null) return;
+    if (mode === 'autonomous') setConfirm({ kind: 'autonomous' });
+    else onChange({ kind: 'runtime', key: 'permission_mode', value: mode });
   };
-
-  const remainingMeter = Math.max(0, posture.roleCount - posture.fallbackCount - posture.overrideCount);
+  const filterButton = (filter: PermissionsMatrixFilter, label: string) => {
+    const n = count(filter);
+    return (
+      <DesignButton
+        type="button"
+        ref={filter === 'own' ? ownFilter : undefined}
+        className={`btn btn-ghost btn-compact perm-filter${view.filter === filter ? ' is-active' : ''}${filter === 'gaps' && n > 0 ? ' has-gaps' : ''}`}
+        aria-pressed={view.filter === filter}
+        onClick={() => setView(chooseFilter(view, filter, roles, pending.rolePermissions))}
+      >
+        {label}{filter === 'all' || n > 0 ? ` ${n}` : ''}
+      </DesignButton>
+    );
+  };
 
   return (
     <div className="settings__section perm-page" data-testid="permissions-posture-page">
       <SettingsTitle>Permissions</SettingsTitle>
 
-      {/* 1. Run posture strip */}
-      <section className="perm-posture" aria-label="Run posture" {...layoutContractAttributes(PERMISSIONS_POSTURE_LAYOUT)}>
-        <div className="perm-posture__item" data-testid="posture-run-default">
-          <div className="perm-posture__head">
-            <span className="perm-posture__label">Run default</span>
-            <InfoPopover
-              label="Run default"
-              description="The permission mode a run starts in for every role that does not pin its own mode."
-              configKey={`runtime.permission_mode = "${rt.permission_mode}"`}
-              meta="Values: restricted, ask, autonomous · Default: ask · Strictest first"
-            />
-          </div>
-          <div className="perm-posture__val">
-            {posture.runtimeFallback !== null ? (
-              <span className="perm-state perm-state--warn"><span className="perm-dot" aria-hidden="true" />{posture.modeLabel}</span>
-            ) : (
-              <span>{posture.modeLabel}</span>
-            )}
-            <span className="text-tertiary mono">{posture.modeStep} of 3</span>
-          </div>
-          <div className="perm-meter-segs" aria-hidden="true">
-            {PERMISSION_PRESETS.map((preset, index) => {
-              const active = index < posture.modeStep;
-              const warn = active && posture.runtimeFallback !== null;
-              return <span key={preset} className={`perm-meter-seg${active ? (warn ? ' is-warn' : ' is-active') : ''}`} />;
-            })}
-          </div>
+      <section className="perm-modes" aria-labelledby="perm-modes-heading" {...layoutContractAttributes(PERMISSIONS_MODES_LAYOUT)}>
+        <div className="perm-modes__head">
+          <h2 className="perm-modes__title" id="perm-modes-heading">Permission mode</h2>
+          {modePending ? <span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved · next run uses this</span> : null}
+          <OriginWords of={from('permission_mode')} />
+          <Hint about="Permission mode">
+            Applies to every role without a mode of its own. A session&apos;s own mode, set in the composer, replaces it for that session.
+            {' '}<code className="mono">runtime.permission_mode</code>: restricted, ask or autonomous, strictest first; ask where no file sets it.
+          </Hint>
         </div>
 
-        <div className="perm-posture__item" data-testid="posture-confinement">
-          <div className="perm-posture__head">
-            <span className="perm-posture__label">Confinement</span>
-            <InfoPopover
-              label="Confinement"
-              description="Operating-system file and network boundary applied while agents run shell commands. Denied hosts override allowed hosts."
-              configKey={`runtime.sandbox_mode = "${rt.sandbox_mode}" · runtime.network_egress_policy = "${rt.network_egress_policy}"`}
-              meta="Modes: off, workspace-write, read-only · Egress: allow, ask, deny"
-            />
-          </div>
-          <div className="perm-posture__val">
-            <span className={`perm-state perm-state--${posture.confinementTone}`}>
-              <span className="perm-dot" aria-hidden="true" />
-              {posture.confinementLabel}
+        {fallback !== null ? (
+          <div className="perm-banner" role="status" data-testid="runtime-fallback-banner">
+            <span>
+              The {from('permission_mode') === 'global' ? 'global configuration' : 'workspace'} file sets the mode to <code className="mono">{fallback}</code>, which is not a mode. Runs start Restricted until it is fixed.
             </span>
-            <span className="text-tertiary mono">{posture.confinementMeta}</span>
+            <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => onChange({ kind: 'runtime', key: 'permission_mode', value: 'ask' })}>
+              Reset to Ask
+            </DesignButton>
           </div>
-          <div className="perm-meter-bar" aria-hidden="true">
-            {posture.confinementFill > 0 ? (
-              <span
-                className={`perm-meter-bar__fill perm-meter-bar__fill--${posture.confinementTone === 'warn' ? 'warn' : 'ok'}`}
-                style={{ flexGrow: posture.confinementFill }}
-              />
-            ) : null}
-            {posture.confinementFill < 100 ? (
-              <span className="perm-meter-bar__rest" style={{ flexGrow: 100 - posture.confinementFill }} />
-            ) : null}
+        ) : null}
+
+        <div className={`perm-cmp${fallback !== null ? ' is-fallback' : ''}`}>
+          <div className="perm-cmp__corner">Operation</div>
+          <div className="perm-cmp__heads" role="radiogroup" aria-label="Permission mode, strictest first" onKeyDown={moveRadio}>
+            {PERMISSION_PRESETS.map((mode) => (
+              <div key={mode} className={`perm-cmp__h${mode === runMode ? ' is-chosen' : ''}`}>
+                <DesignButton
+                  type="button"
+                  className="seg-opt perm-mode"
+                  role="radio"
+                  aria-checked={mode === runMode}
+                  data-mode={mode}
+                  tabIndex={mode === runMode ? 0 : -1}
+                  onClick={() => chooseRunMode(mode)}
+                >
+                  <i className={`ph ${mode === runMode ? 'ph-radio-button' : 'ph-circle'}`} aria-hidden="true" />
+                  {PRESET_LABEL[mode]}
+                </DesignButton>
+              </div>
+            ))}
           </div>
+          {modes.state === 'read' ? modes.comparison.rows.map((row) => (
+            <div key={row.id} className="perm-cmp__row">
+              <div className="perm-cmp__ex">
+                <span className="perm-cmp__what">{row.label}</span>
+                <code className="mono perm-cmp__call" title={row.call}>{row.call}</code>
+                {ROW_EXPLANATION[row.id] !== undefined ? <Hint about={row.label}>{ROW_EXPLANATION[row.id]}</Hint> : null}
+              </div>
+              {PERMISSION_PRESETS.map((mode) => (
+                <div key={mode} className={`perm-cmp__v${mode === runMode ? ' is-chosen' : ''}`} data-row={row.id} data-mode={mode}>
+                  <span className={`perm-state perm-verdict perm-verdict--${row.verdicts[mode]}`}>
+                    <span className="perm-dot" aria-hidden="true" />
+                    <span className="visually-hidden">{PRESET_LABEL[mode]}: </span>
+                    {VERDICT_WORD[row.verdicts[mode]]}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )) : (
+            <p className="perm-cmp__wait" role="status">
+              {modes.state === 'reading' ? 'Reading…' : `The comparison could not be read: ${modes.reason.replace(/\.$/, '')}.`}
+            </p>
+          )}
         </div>
 
-        <div className="perm-posture__item" data-testid="posture-overrides-gaps">
-          <div className="perm-posture__head">
-            <span className="perm-posture__label">Overrides and gaps</span>
-            <InfoPopover
-              label="Overrides and gaps"
-              description="Counts roles that override the run default (mode, read-only, artifact publishing, or tool restrictions) plus any unrecognised mode that fell back to restricted on load."
-              configKey="personas.<role>.{permission_mode, read_only, can_publish_artifacts, tool_restrictions}"
-              meta="An unrecognised mode falls back to restricted without failing configuration load"
-            />
-          </div>
-          <div className="perm-posture__val">
-            {posture.fallbackCount > 0 ? (
-              <span className="perm-state perm-state--warn">
-                <span className="perm-dot" aria-hidden="true" />
-                {posture.fallbackCount} {posture.fallbackCount === 1 ? 'fallback' : 'fallbacks'}
-                {posture.overrideCount > 0 ? ` · ${posture.overrideCount} ${posture.overrideCount === 1 ? 'override' : 'overrides'}` : ''}
-              </span>
-            ) : posture.overrideCount > 0 ? (
-              <span className="perm-state perm-state--accent">
-                <span className="perm-dot" aria-hidden="true" />
-                {posture.overrideCount} {posture.overrideCount === 1 ? 'override' : 'overrides'}
-              </span>
-            ) : (
-              <span className="perm-state perm-state--muted">All defaults</span>
-            )}
-            <span className="text-tertiary mono">{posture.roleCount} {posture.roleCount === 1 ? 'role' : 'roles'}</span>
-          </div>
-          <div className="perm-meter-bar" aria-hidden="true">
-            {posture.fallbackCount > 0 ? <span className="perm-meter-bar__fill perm-meter-bar__fill--warn" style={{ flexGrow: posture.fallbackCount }} /> : null}
-            {posture.overrideCount > 0 ? <span className="perm-meter-bar__fill perm-meter-bar__fill--accent" style={{ flexGrow: posture.overrideCount }} /> : null}
-            {remainingMeter > 0 || (posture.fallbackCount === 0 && posture.overrideCount === 0) ? (
-              <span className="perm-meter-bar__rest" style={{ flexGrow: Math.max(1, remainingMeter) }} />
+        <p className="perm-modes__foot">
+          <span>For a fresh, attended session and a role that follows this mode and has the tool.</span>
+          <span>
+            {roles.length - own} of {roles.length} {roles.length === 1 ? 'role follows' : 'roles follow'} it
+            {own > 0 ? (
+              <DesignButton
+                type="button"
+                className="btn btn-link perm-link"
+                aria-controls="perm-roles"
+                onClick={() => { focusOwn.current = true; setView(chooseFilter(view, 'own', roles, pending.rolePermissions)); }}
+              >
+                Show the other {own}
+              </DesignButton>
             ) : null}
-          </div>
-        </div>
+          </span>
+        </p>
       </section>
 
-      {pending.runtimePermissionModeFallback !== null ? (
-        <div className="perm-banner" role="status" data-testid="runtime-fallback-banner">
-          <span>
-            Unrecognised run default <code className="mono">{pending.runtimePermissionModeFallback}</code> fell back to <code className="mono">restricted</code> on load.
-          </span>
-          <DesignButton
-            type="button"
-            className="btn btn-ghost btn-compact"
-            onClick={() => onChange({ kind: 'runtime', key: 'permission_mode', value: 'ask' })}
-          >
-            Reset to ask
-          </DesignButton>
-        </div>
-      ) : null}
-
-      {/* 2. Roles × permissions matrix */}
-      <section className="perm-section" aria-label="Roles and their permissions" {...layoutContractAttributes(PERMISSIONS_MATRIX_LAYOUT)}>
+      <section className="perm-section" id="perm-roles" aria-label="Roles and their permissions" {...layoutContractAttributes(PERMISSIONS_MATRIX_LAYOUT)}>
         <div className="perm-section__head">
-          <h2 className="perm-section__heading">
-            Roles and their permissions
-            <InfoPopover
-              label="Roles and their permissions"
-              description="One row per role showing its effective permission mode, read-only posture, artifact publishing grant, tool capabilities, and outside-workspace access. Select a row to edit it inline."
-              configKey="personas.<role>.{permission_mode, read_only, can_publish_artifacts, tool_restrictions}"
-              meta="Changes save to this workspace's .rotaris/agents.yaml when you press Save"
-            />
-          </h2>
+          <h2 className="perm-section__heading">Roles and their permissions</h2>
+          <Hint about="Roles and their permissions">
+            One row per role: its mode, read-only, tools and outside access. Select a role to edit it; changes save to this workspace&apos;s file when you press Save.
+          </Hint>
           <div className="perm-filters" role="group" aria-label="Filter roles">
-            <DesignButton
-              type="button"
-              className={`btn btn-ghost btn-compact perm-filter${filter === 'all' ? ' is-active' : ''}`}
-              aria-pressed={filter === 'all'}
-              onClick={() => setFilter('all')}
-            >
-              All {snapshot.roles.length}
-            </DesignButton>
-            <DesignButton
-              type="button"
-              className={`btn btn-ghost btn-compact perm-filter${filter === 'overridden' ? ' is-active' : ''}`}
-              aria-pressed={filter === 'overridden'}
-              onClick={() => setFilter('overridden')}
-            >
-              Overridden{roleOverrideCount > 0 ? ` (${roleOverrideCount})` : ''}
-            </DesignButton>
-            <DesignButton
-              type="button"
-              className={`btn btn-ghost btn-compact perm-filter${filter === 'gaps' ? ' is-active' : ''}${roleFallbackCount > 0 ? ' has-gaps' : ''}`}
-              aria-pressed={filter === 'gaps'}
-              onClick={() => setFilter('gaps')}
-            >
-              Gaps{roleFallbackCount > 0 ? ` (${roleFallbackCount})` : ''}
-            </DesignButton>
+            {filterButton('all', 'All')}
+            {filterButton('own', 'Own mode')}
+            {filterButton('overridden', 'Overridden')}
+            {filterButton('gaps', 'Gaps')}
           </div>
         </div>
 
@@ -554,51 +324,30 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
               <th scope="col">Role</th>
               <th scope="col">Mode</th>
               <th scope="col">Read-only</th>
-              <th scope="col">Publish</th>
               <th scope="col">Tools</th>
+              {publishColumn ? <th scope="col">Publish</th> : null}
               <th scope="col">Outside access</th>
             </tr>
           </thead>
           <tbody>
             {visibleRoles.map((role) => {
-              const state: PendingRolePermissions = pending.rolePermissions[role.role] ?? {
-                permissionMode: role.permissionMode,
-                permissionModeFallback: role.permissionModeFallback,
-                permissionModeOrigin: role.permissionModeOrigin,
-                readOnly: role.readOnly,
-                readOnlyOrigin: role.readOnlyOrigin,
-                canPublishArtifacts: role.canPublishArtifacts,
-                canPublishArtifactsOrigin: role.canPublishArtifactsOrigin,
-              };
-              const isExpanded = expandedRole === role.role;
-              const isGap = roleHasGap(state);
-              const isOverridden = roleHasOverride(role, state);
-              const caps = roleCapabilitiesOf(role, state.readOnly);
-              const detailId = `perm-detail-${role.role}`;
-              const restrictionsText = formatRestrictions(role.toolRestrictions);
-
+              const state = stateOf(role);
+              const open = view.open === role.role;
               return (
-                <RoleMatrixRows
+                <RoleRows
                   key={role.role}
                   role={role}
                   state={state}
+                  open={open}
+                  columns={columns}
+                  publishColumn={publishColumn}
                   runMode={runMode}
                   allowOutside={rt.allow_outside_workspace}
-                  caps={caps}
-                  isExpanded={isExpanded}
-                  isGap={isGap}
-                  isOverridden={isOverridden}
-                  detailId={detailId}
-                  restrictionsText={restrictionsText}
-                  onToggle={() => toggleRow(role.role)}
-                  onChangeMode={(mode) => {
-                    if (mode === 'autonomous') setConfirm({ kind: 'role-autonomous', role: role.role });
-                    else onChange({ kind: 'rolePermission', role: role.role, permissionMode: mode });
-                  }}
-                  onResetFallback={() => onChange({ kind: 'rolePermission', role: role.role, clearFallback: true })}
-                  onToggleReadOnly={(next) => onChange({ kind: 'rolePermission', role: role.role, readOnly: next })}
-                  onTogglePublish={(next) => onChange({ kind: 'rolePermission', role: role.role, canPublishArtifacts: next })}
-                  onToggleOutside={(next) => {
+                  readOnlyTools={readOnlyTools}
+                  onToggle={() => setView({ ...view, open: open ? null : role.role })}
+                  onChange={onChange}
+                  onPinAutonomous={() => setConfirm({ kind: 'role-autonomous', role: role.role })}
+                  onOutside={(next) => {
                     if (next) setConfirm({ kind: 'outside' });
                     else onChange({ kind: 'runtime', key: 'allow_outside_workspace', value: false });
                   }}
@@ -610,40 +359,19 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
 
         {visibleRoles.length === 0 ? (
           <p className="perm-empty-line text-tertiary" role="status">
-            {filter === 'gaps'
+            {view.filter === 'gaps'
               ? 'No roles have an unresolved fallback gap.'
-              : filter === 'overridden'
-                ? 'No roles override the run default.'
-                : 'No roles configured.'}
+              : view.filter === 'own'
+                ? 'Every role follows the run default.'
+                : view.filter === 'overridden'
+                  ? 'No role is set differently in a file.'
+                  : 'No roles configured.'}
           </p>
         ) : null}
       </section>
 
-      {/* 3. Run defaults & Security policy — preserves REQ-CONFIG-320/327 and REQ-SANDBOX-113..130 */}
+      {/* Run defaults and Security policy — REQ-CONFIG-323/326 and REQ-SANDBOX-113..130 */}
       <h2 className="settings__heading">Run defaults</h2>
-      <div className="settings__action">
-        <span>Permission mode</span>
-        <div className="seg" role="radiogroup" aria-label="Permission mode, strictest first">
-          {PERMISSION_PRESETS.map((m) => (
-            <DesignButton
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={rt.permission_mode === m}
-              className={`seg-opt${rt.permission_mode === m ? ' is-active' : ''}`}
-              onClick={() => {
-                if (m === 'autonomous') setConfirm({ kind: 'autonomous' });
-                else onChange({ kind: 'runtime', key: 'permission_mode', value: m });
-              }}
-            >
-              {m}
-            </DesignButton>
-          ))}
-        </div>
-        <Origin of={from('permission_mode')} />
-        <Hint about="Permission mode">The preset a run starts from. Deferred to Save; it never reaches a live run — the composer's control does that.</Hint>
-      </div>
-
       <div className="settings__action">
         <span id="outside-label">Allow outside workspace</span>
         <DesignButton
@@ -716,325 +444,257 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
   );
 }
 
-interface RoleMatrixRowsProps {
-  readonly role: RoleView;
-  readonly state: PendingRolePermissions;
-  readonly runMode: PermissionPreset;
-  readonly allowOutside: boolean;
-  readonly caps: RoleCapabilities;
-  readonly isExpanded: boolean;
-  readonly isGap: boolean;
-  readonly isOverridden: boolean;
-  readonly detailId: string;
-  readonly restrictionsText: string | null;
+interface RoleRowsProps extends RoleEditorProps {
+  readonly open: boolean;
+  readonly columns: number;
+  readonly publishColumn: boolean;
   readonly onToggle: () => void;
-  readonly onChangeMode: (mode: PermissionPreset | null) => void;
-  readonly onResetFallback: () => void;
-  readonly onToggleReadOnly: (next: boolean) => void;
-  readonly onTogglePublish: (next: boolean) => void;
-  readonly onToggleOutside: (next: boolean) => void;
 }
 
-function RoleMatrixRows({
-  role,
-  state,
-  runMode,
-  allowOutside,
-  caps,
-  isExpanded,
-  isGap,
-  isOverridden,
-  detailId,
-  restrictionsText,
-  onToggle,
-  onChangeMode,
-  onResetFallback,
-  onToggleReadOnly,
-  onTogglePublish,
-  onToggleOutside,
-}: RoleMatrixRowsProps) {
-  const displayName = roleDisplayName(role.role);
-  const canDeclareArtifactWrite = role.declaredTools.includes('artifact_write');
+/** "On" or "Off" with its origin where a layer states it or this screen changed it; "Removed on Save" for a removal. */
+function flagCell(on: boolean, origin: string, removed: boolean, edited: boolean): ReactNode | null {
+  if (!removed && !edited && origin === 'default' && !on) return null;
+  const word = ORIGIN_LINE[origin];
+  return <><span>{on ? 'On' : 'Off'}</span>{removed ? <span className="perm-pending"> Removed on Save</span> : word !== undefined && !edited ? <span className="perm-k"> {word}</span> : null}</>;
+}
+
+function RoleRows({ role, state, open, columns, publishColumn, runMode, allowOutside, readOnlyTools, onToggle, onChange, onPinAutonomous, onOutside }: RoleRowsProps) {
+  const name = roleDisplayName(role.role);
+  const removed = state.removed ?? [];
+  const detailId = `perm-detail-${role.role}`;
+  const channels = toolChannelsOf(role.declaredTools, state.readOnly, readOnlyTools);
+  const modeWord = ORIGIN_LINE[state.permissionModeOrigin];
+
+  const modeCell = state.permissionModeFallback !== null ? (
+    <><span className="perm-state perm-state--warn"><span className="perm-dot" aria-hidden="true" />Restricted</span><span className="perm-k"> <code className="mono">{state.permissionModeFallback}</code> is not a mode</span></>
+  ) : (
+    <>
+      {state.permissionMode !== null ? <span>{PRESET_LABEL[state.permissionMode]}</span> : <span className="perm-inherit">Inherited · {PRESET_LABEL[runMode]}</span>}
+      {removed.includes('permissionMode') ? <span className="perm-pending"> Removed on Save</span> : modeWord !== undefined && state.permissionMode === role.permissionMode ? <span className="perm-k"> {modeWord}</span> : null}
+    </>
+  );
+  const readOnlyCell = flagCell(state.readOnly, state.readOnlyOrigin, removed.includes('readOnly'), state.readOnly !== role.readOnly)
+    ?? (channels.declared === 0
+      ? <span className="perm-tools--none">No tools</span>
+      : readOnlyTools !== null && role.declaredTools.every((t) => readOnlyTools.includes(TOOL_ALIASES[t] ?? t))
+        ? <span className="perm-state perm-state--muted">read tools</span>
+        : dash);
+  const toolParts: ReactNode[] = [];
+  if (channels.active.length > 0) toolParts.push(<span key="active" className="perm-tools">{channels.active.join(' · ')}</span>);
+  if (channels.withheld.length > 0) toolParts.push(<span key="withheld" className="perm-withheld">{channels.withheld.join(', ')} withheld</span>);
+  toolParts.push(<span key="declared" className="perm-k">{channels.declared} declared</span>);
 
   return (
     <>
-      <tr
-        className={`perm-matrix__row${isExpanded ? ' is-expanded' : ''}${isGap ? ' has-gap' : ''}`}
-        data-role={role.role}
-        data-expanded={isExpanded ? 'true' : 'false'}
-        onClick={onToggle}
-      >
+      <tr className={`perm-matrix__row${open ? ' is-expanded' : ''}`} data-role={role.role} data-expanded={open ? 'true' : 'false'} onClick={onToggle}>
         <td>
-          <span className="perm-matrix__persona">
-            <DesignButton
-              type="button"
-              className="perm-matrix__trigger"
-              aria-expanded={isExpanded}
-              aria-controls={detailId}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggle();
-              }}
-            >
-              <i className={`ph ${isExpanded ? 'ph-caret-down' : 'ph-caret-right'} perm-matrix__caret`} aria-hidden="true" />
-              <span className="perm-matrix__name">{displayName}</span>
-            </DesignButton>
-            {isExpanded ? (
-              <span className="perm-matrix__note">open</span>
-            ) : isOverridden ? (
-              <span className="perm-matrix__note">pinned</span>
-            ) : null}
-            <InfoPopover
-              label={displayName}
-              description={roleDescription(role)}
-              configKey={`personas.${role.role}`}
-              meta={`${caps.declaredToolCount} declared ${caps.declaredToolCount === 1 ? 'tool' : 'tools'} · ${allowOutside ? 'outside workspace allowed' : 'workspace only'}`}
-            />
-          </span>
+          <DesignButton
+            type="button"
+            className="btn perm-matrix__trigger"
+            aria-expanded={open}
+            aria-controls={open ? detailId : undefined}
+            onClick={(e) => { e.stopPropagation(); onToggle(); }}
+          >
+            <i className={`ph ${open ? 'ph-caret-down' : 'ph-caret-right'} perm-matrix__caret`} aria-hidden="true" />
+            <span className="perm-matrix__name">{name}</span>
+            {name !== role.role ? <span className="mono perm-matrix__id">{role.role}</span> : null}
+          </DesignButton>
         </td>
-
+        <td>{modeCell}</td>
+        <td>{readOnlyCell}</td>
         <td>
-          {isGap ? (
-            <span className="perm-matrix__mode-cell">
-              <span className="perm-state perm-state--warn">
-                <span className="perm-dot" aria-hidden="true" />
-                Restricted
-              </span>
-              <InfoPopover
-                label={`Mode for ${displayName}`}
-                description="The configured value was unrecognised and fell back to the strictest preset (restricted) on load so configuration loading did not fail."
-                configKey={`personas.${role.role}.permission_mode = "${state.permissionModeFallback}" → "restricted"`}
-                meta="Allowed values: restricted, ask, autonomous"
-              />
-            </span>
-          ) : state.permissionMode !== null ? (
-            <span className="perm-state perm-state--accent">
-              <span className="perm-dot" aria-hidden="true" />
-              {PRESET_LABEL[state.permissionMode]}
-            </span>
-          ) : (
-            <span className="perm-state perm-state--muted">
-              <span className="perm-dot" aria-hidden="true" />
-              inherits {PRESET_LABEL[runMode]}
-            </span>
-          )}
+          {channels.declared === 0 ? <span className="perm-tools--none">No tools</span> : toolParts.flatMap((part, i) => (i === 0 ? [part] : [<span key={`sep-${i}`} className="perm-k"> · </span>, part]))}
         </td>
-
+        {publishColumn ? <td>{flagCell(state.canPublishArtifacts, state.canPublishArtifactsOrigin, removed.includes('canPublishArtifacts'), state.canPublishArtifacts !== role.canPublishArtifacts) ?? dash}</td> : null}
         <td>
-          {state.readOnly ? (
-            <span className="perm-state perm-state--ok">
-              <span className="perm-dot" aria-hidden="true" />
-              yes
-            </span>
-          ) : caps.implicitReadOnly ? (
-            <span className="perm-state perm-state--muted">read tools</span>
-          ) : (
-            <>
-              <span className="perm-quiet-dash" aria-hidden="true" />
-              <span className="visually-hidden">no</span>
-            </>
-          )}
-        </td>
-
-        <td>
-          {state.canPublishArtifacts ? (
-            <span className="perm-state perm-state--warn">
-              <span className="perm-dot" aria-hidden="true" />
-              allowed
-            </span>
-          ) : (
-            <>
-              <span className="perm-quiet-dash" aria-hidden="true" />
-              <span className="visually-hidden">no</span>
-            </>
-          )}
-        </td>
-
-        <td>
-          <span className="perm-cap-bar" title={caps.summary}>
-            <span className="perm-cap-blocks" aria-hidden="true">
-              {caps.channels.map((ch) => (
-                <span
-                  key={ch.id}
-                  className={`perm-cap-block${ch.active ? ` is-${ch.id}` : ch.stripped ? ' is-stripped' : ''}`}
-                />
-              ))}
-            </span>
-            <span className="perm-cap-count mono">{caps.activeCount} of 4</span>
-          </span>
-        </td>
-
-        <td>
-          {allowOutside ? (
-            <span className="perm-state perm-state--warn">
-              <span className="perm-dot" aria-hidden="true" />
-              outside allowed
-            </span>
-          ) : (
-            <span className="perm-state perm-state--muted">workspace only</span>
-          )}
+          {allowOutside ? <span className="perm-state perm-state--warn">outside too</span> : <span className="perm-state perm-state--muted">workspace only</span>}
         </td>
       </tr>
-
-      {isExpanded ? (
+      {open ? (
         <tr id={detailId} className="perm-matrix__detail-row" data-role-detail={role.role}>
-          <td colSpan={6}>
-            <div className="perm-detail">
-              {isGap ? (
-                <div className="perm-banner" role="status" data-testid={`role-fallback-banner-${role.role}`}>
-                  <span>
-                    Unrecognised value <code className="mono">{state.permissionModeFallback}</code> fell back to <code className="mono">restricted</code> on load.
-                  </span>
-                  <DesignButton
-                    type="button"
-                    className="btn btn-ghost btn-compact"
-                    data-testid={`reset-fallback-${role.role}`}
-                    onClick={onResetFallback}
-                  >
-                    Reset value
-                  </DesignButton>
-                </div>
-              ) : null}
-
-              <div className="perm-detail__col">
-                <div className="perm-detail__row">
-                  <span className="perm-detail__label">
-                    Role mode
-                    <InfoPopover
-                      label={`Role mode for ${displayName}`}
-                      description="Pins the permission mode for this role, overriding the run default. Inherit follows runtime.permission_mode."
-                      configKey={`personas.${role.role}.permission_mode`}
-                      meta="Unset means inherit the run default"
-                    />
-                  </span>
-                  <div className="seg perm-seg" role="radiogroup" aria-label={`Permission mode for ${role.role}`}>
-                    <DesignButton
-                      type="button"
-                      role="radio"
-                      aria-checked={state.permissionMode === null}
-                      className={`seg-opt${state.permissionMode === null ? ' is-active' : ''}`}
-                      onClick={() => onChangeMode(null)}
-                    >
-                      Inherit
-                    </DesignButton>
-                    {PERMISSION_PRESETS.map((preset) => {
-                      const active = state.permissionMode === preset;
-                      const warnActive = active && isGap && preset === 'restricted';
-                      return (
-                        <DesignButton
-                          key={preset}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          className={`seg-opt${active ? ' is-active' : ''}${warnActive ? ' is-warn' : ''}`}
-                          onClick={() => onChangeMode(preset)}
-                        >
-                          {PRESET_LABEL[preset]}
-                        </DesignButton>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="perm-detail__row">
-                  <span className="perm-detail__label">
-                    Read-only
-                    <InfoPopover
-                      label={`Read-only for ${displayName}`}
-                      description="Restricts this role to read-only tools regardless of permission mode, withholding write and shell tools as well as mutating MCP tools."
-                      configKey={`personas.${role.role}.read_only = ${String(state.readOnly)}`}
-                    />
-                  </span>
-                  <DesignButton
-                    type="button"
-                    className={`toggle${state.readOnly ? ' is-on' : ''}`}
-                    role="switch"
-                    aria-label={`Read-only for ${role.role}`}
-                    aria-description={`Read-only for ${displayName} is ${state.readOnly ? 'enabled' : 'disabled'}.`}
-                    aria-checked={state.readOnly}
-                    onClick={() => onToggleReadOnly(!state.readOnly)}
-                  />
-                </div>
-
-                <div className="perm-detail__row">
-                  <span className="perm-detail__label">
-                    Publish artifacts
-                    <InfoPopover
-                      label={`Publish artifacts for ${displayName}`}
-                      description="Permits this role to publish finished artifacts when artifact_write is declared. No built-in role carries this grant by default."
-                      configKey={`personas.${role.role}.can_publish_artifacts = ${String(state.canPublishArtifacts)}`}
-                    />
-                  </span>
-                  <DesignButton
-                    type="button"
-                    className={`toggle${state.canPublishArtifacts ? ' is-on' : ''}`}
-                    role="switch"
-                    aria-label={`Publish artifacts for ${role.role}`}
-                    aria-description={`Publish artifacts for ${displayName} is ${state.canPublishArtifacts ? 'enabled' : 'disabled'}.`}
-                    aria-checked={state.canPublishArtifacts}
-                    onClick={() => onTogglePublish(!state.canPublishArtifacts)}
-                  />
-                </div>
-                {state.canPublishArtifacts && !canDeclareArtifactWrite ? (
-                  <p className="perm-detail__note text-tertiary">
-                    This role does not declare <code className="mono">artifact_write</code> yet; declare it in configuration to publish artifacts.
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="perm-detail__col">
-                <div className="perm-detail__row">
-                  <span className="perm-detail__label">
-                    Tool restrictions
-                    <InfoPopover
-                      label={`Tool restrictions for ${displayName}`}
-                      description="Narrows the tool set or restricts specific tools when this role runs or delegates."
-                      configKey={`personas.${role.role}.tool_restrictions`}
-                      meta="Empty means no restrictions"
-                    />
-                  </span>
-                  {restrictionsText !== null ? (
-                    <span className="mono perm-detail__value">{restrictionsText}</span>
-                  ) : (
-                    <span className="text-tertiary">none set</span>
-                  )}
-                </div>
-
-                <div className="perm-detail__row perm-detail__row--tools">
-                  <span className="perm-detail__label">Declared tools</span>
-                  <span className="mono perm-detail__tools text-secondary">
-                    {role.declaredTools.length > 0 ? role.declaredTools.join(', ') : 'none'}
-                  </span>
-                </div>
-
-                <div className="perm-detail__workspace">
-                  <div className="perm-detail__row">
-                    <span className="perm-detail__label">
-                      Access outside workspace
-                      <span className="perm-detail__scope text-tertiary">all roles</span>
-                      <InfoPopover
-                        label="Access outside workspace"
-                        description="Applies to the entire workspace rather than this role alone: lets agents read and write paths outside the workspace root."
-                        configKey={`runtime.allow_outside_workspace = ${String(allowOutside)}`}
-                        meta="Requires confirmation before enabling"
-                      />
-                    </span>
-                    <DesignButton
-                      type="button"
-                      className={`toggle${allowOutside ? ' is-on' : ''}`}
-                      role="switch"
-                      aria-label="Access outside workspace (workspace-wide)"
-                      aria-description={`Access outside workspace is ${allowOutside ? 'enabled' : 'disabled'}.`}
-                      aria-checked={allowOutside}
-                      onClick={() => onToggleOutside(!allowOutside)}
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
+          <td colSpan={columns}>
+            <RoleEditor role={role} state={state} runMode={runMode} allowOutside={allowOutside} readOnlyTools={readOnlyTools} onChange={onChange} onPinAutonomous={onPinAutonomous} onOutside={onOutside} />
           </td>
         </tr>
       ) : null}
     </>
+  );
+}
+
+export interface RoleEditorProps {
+  /** The role as saved. */
+  readonly role: RoleView;
+  /** Its pending permission fields. */
+  readonly state: PendingRolePermissions;
+  readonly runMode: PermissionPreset;
+  readonly allowOutside: boolean;
+  readonly readOnlyTools: readonly string[] | null;
+  readonly onChange: (change: PendingChange) => void;
+  /** Autonomous for one role is confirmed first (REQ-CONFIG-327). */
+  readonly onPinAutonomous: () => void;
+  /** The workspace-wide outside switch; switching it on is confirmed first. */
+  readonly onOutside: (next: boolean) => void;
+}
+
+const FIELD_WORD: Readonly<Record<RolePermissionField, string>> = { permissionMode: 'mode', readOnly: 'read-only', canPublishArtifacts: 'publishing' };
+
+/**
+ * PD-CONFIG-015 revision 2 §3: where a field's value comes from, and Remove override where the workspace states it and
+ * nothing is pending there. A removal says "Removed on Save" with Undo; what applies after it shows once saved, since
+ * the snapshot carries one resolved value per field and never the layer beneath.
+ */
+function FieldMeta({ role, field, origin, edited, removed, offer, onChange }: {
+  readonly role: string; readonly field: RolePermissionField; readonly origin: string; readonly edited: boolean; readonly removed: boolean; readonly offer: boolean; readonly onChange: (change: PendingChange) => void;
+}) {
+  if (removed) {
+    return (
+      <span className="perm-field__meta">
+        <span className="perm-pending">Removed on Save</span>
+        <DesignButton type="button" className="btn btn-link perm-link" aria-label={`Undo the removal of ${role}'s ${FIELD_WORD[field]}`} onClick={() => onChange({ kind: 'rolePermissionRemoval', role, field, removed: false })}>Undo</DesignButton>
+      </span>
+    );
+  }
+  if (edited) return <span className="perm-field__meta"><span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved</span></span>;
+  return (
+    <span className="perm-field__meta">
+      <OriginWords of={origin} />
+      {offer && origin === 'workspace' ? (
+        <DesignButton type="button" className="btn btn-link perm-link" aria-label={`Remove override: ${FIELD_WORD[field]} of ${role}`} onClick={() => onChange({ kind: 'rolePermissionRemoval', role, field, removed: true })}>Remove override</DesignButton>
+      ) : null}
+    </span>
+  );
+}
+
+/** PD-CONFIG-015 §3 with revision 2: one role's editor, drawn beneath its row. */
+export function RoleEditor({ role, state, runMode, allowOutside, onChange, onPinAutonomous, onOutside }: RoleEditorProps) {
+  const name = roleDisplayName(role.role);
+  const removed = state.removed ?? [];
+  const gap = state.permissionModeFallback !== null;
+  const modeValue = state.permissionMode ?? 'inherit';
+  const modeEdited = state.permissionMode !== role.permissionMode || state.permissionModeFallback !== role.permissionModeFallback;
+  const readOnlyEdited = state.readOnly !== role.readOnly;
+  const publishEdited = state.canPublishArtifacts !== role.canPublishArtifacts;
+  const limits = role.toolRestrictions === null ? [] : Object.entries(role.toolRestrictions);
+  const chooseMode = (value: 'inherit' | PermissionPreset) => {
+    if (value === modeValue && !gap) return;
+    if (value === 'autonomous') onPinAutonomous();
+    else onChange({ kind: 'rolePermission', role: role.role, permissionMode: value === 'inherit' ? null : value });
+  };
+
+  return (
+    <div className="perm-ed" data-role-editor={role.role}>
+      <p className="perm-ed__purpose">{roleDescription(role)}</p>
+      {gap ? (
+        <div className="perm-banner" role="status" data-testid={`role-fallback-banner-${role.role}`}>
+          <span><code className="mono">{state.permissionModeFallback}</code> is not a mode, so this role runs Restricted until it is fixed.</span>
+          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid={`reset-fallback-${role.role}`} onClick={() => onChange({ kind: 'rolePermission', role: role.role, clearFallback: true })}>
+            Reset value
+          </DesignButton>
+        </div>
+      ) : null}
+
+      <div className="perm-field">
+        <span className="perm-field__label">Mode</span>
+        <div className="perm-field__ctl">
+          <div className="seg perm-seg" role="radiogroup" aria-label={`Permission mode for ${role.role}`} onKeyDown={moveRadio}>
+            {(['inherit', ...PERMISSION_PRESETS] as const).map((value) => {
+              const on = value === modeValue;
+              return (
+                <DesignButton
+                  key={value}
+                  type="button"
+                  className={`seg-opt${on ? ' is-active' : ''}${on && gap ? ' is-warn' : ''}`}
+                  role="radio"
+                  aria-checked={on}
+                  data-mode={value}
+                  tabIndex={on ? 0 : -1}
+                  onClick={() => chooseMode(value)}
+                >
+                  {value === 'inherit' ? `Inherit (${PRESET_LABEL[runMode]})` : PRESET_LABEL[value]}
+                </DesignButton>
+              );
+            })}
+          </div>
+        </div>
+        <FieldMeta role={role.role} field="permissionMode" origin={state.permissionModeOrigin} edited={modeEdited} removed={removed.includes('permissionMode')} offer={!gap} onChange={onChange} />
+        <Hint about={`Mode for ${name}`}>Pins the permission mode for this role, overriding the run default. Inherit follows the run default.</Hint>
+      </div>
+
+      <div className="perm-field">
+        <span className="perm-field__label">Read-only</span>
+        <div className="perm-field__ctl">
+          <DesignButton
+            type="button"
+            className={`toggle${state.readOnly ? ' is-on' : ''}`}
+            role="switch"
+            aria-label={`Read-only for ${role.role}`}
+            aria-description={`Read-only for ${name} is ${state.readOnly ? 'enabled' : 'disabled'}.`}
+            aria-checked={state.readOnly}
+            onClick={() => onChange({ kind: 'rolePermission', role: role.role, readOnly: !state.readOnly })}
+          />
+        </div>
+        <FieldMeta role={role.role} field="readOnly" origin={state.readOnlyOrigin} edited={readOnlyEdited} removed={removed.includes('readOnly')} offer onChange={onChange} />
+        <Hint about={`Read-only for ${name}`}>Keeps this role to the gate&apos;s read-only tools whatever the mode: its write, terminal and delegation tools are withheld, and so are mutating MCP tools.</Hint>
+      </div>
+
+      <div className="perm-field">
+        <span className="perm-field__label">Publish artifacts</span>
+        <div className="perm-field__ctl">
+          <DesignButton
+            type="button"
+            className={`toggle${state.canPublishArtifacts ? ' is-on' : ''}`}
+            role="switch"
+            aria-label={`Publish artifacts for ${role.role}`}
+            aria-description={`Publish artifacts for ${name} is ${state.canPublishArtifacts ? 'enabled' : 'disabled'}.`}
+            aria-checked={state.canPublishArtifacts}
+            onClick={() => onChange({ kind: 'rolePermission', role: role.role, canPublishArtifacts: !state.canPublishArtifacts })}
+          />
+        </div>
+        <FieldMeta role={role.role} field="canPublishArtifacts" origin={state.canPublishArtifactsOrigin} edited={publishEdited} removed={removed.includes('canPublishArtifacts')} offer onChange={onChange} />
+        <Hint about={`Publish artifacts for ${name}`}>Permits this role to publish finished artifacts when artifact_write is declared. No built-in role carries this grant by default.</Hint>
+        {state.canPublishArtifacts && !role.declaredTools.includes('artifact_write') ? (
+          <p className="perm-field__note">Publishing also requires <code className="mono">artifact_write</code>.</p>
+        ) : null}
+      </div>
+
+      <div className="perm-field">
+        <span className="perm-field__label">Tool limits</span>
+        <div className="perm-field__ctl">
+          {limits.length === 0 ? <span className="perm-k">None set</span> : (
+            <ul className="perm-limits">
+              {limits.map(([child, tools]) => (
+                <li key={child}>
+                  {child === role.role ? 'It' : <><code className="mono">{child}</code> started by it</>} gets {tools.length === 0 ? 'no tools' : <>only <code className="mono">{tools.join(', ')}</code></>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <span className="perm-field__meta">{limits.length > 0 ? <span className="perm-k">Set in the {role.toolRestrictionsOrigin === 'global' ? 'global' : 'workspace'} file</span> : null}</span>
+        <Hint about={`Tool limits of ${name}`}>Each entry limits the tools of the role it names when this role starts it; an entry naming this role limits its own. Set in the file, not here.</Hint>
+      </div>
+
+      <div className="perm-field">
+        <span className="perm-field__label">Declared tools</span>
+        <div className="perm-field__ctl"><code className="mono perm-field__tools">{role.declaredTools.length > 0 ? role.declaredTools.join(', ') : 'none'}</code></div>
+      </div>
+
+      <div className="perm-field">
+        <span className="perm-field__label">Outside workspace</span>
+        <div className="perm-field__ctl">
+          <DesignButton
+            type="button"
+            className={`toggle${allowOutside ? ' is-on' : ''}`}
+            role="switch"
+            aria-label="Access outside workspace, all roles"
+            aria-description={`Access outside workspace is ${allowOutside ? 'enabled' : 'disabled'}.`}
+            aria-checked={allowOutside}
+            onClick={() => onOutside(!allowOutside)}
+          />
+        </div>
+        <span className="perm-field__meta"><span className="perm-k">All roles</span></span>
+        <Hint about="Access outside workspace">Applies to the entire workspace rather than this role alone: lets agents read and write paths outside the workspace root.</Hint>
+      </div>
+    </div>
   );
 }

@@ -209,6 +209,16 @@ export interface PendingRolePermissions {
   readonly readOnlyOrigin: ConfigSnapshot['roles'][number]['readOnlyOrigin'];
   readonly canPublishArtifacts: boolean;
   readonly canPublishArtifactsOrigin: ConfigSnapshot['roles'][number]['canPublishArtifactsOrigin'];
+  /** PD-CONFIG-015 revision 2 §3: the fields whose workspace key Save deletes (Remove override); absent while none is. */
+  readonly removed?: readonly RolePermissionField[];
+}
+export type RolePermissionField = 'permissionMode' | 'readOnly' | 'canPublishArtifacts';
+
+/** The removals with `field` taken out (`keep` false) or added; the list is left out once it is empty, so Undo leaves no trace. */
+function withRemoval(state: PendingRolePermissions, field: RolePermissionField, keep: boolean): PendingRolePermissions {
+  const { removed = [], ...rest } = state;
+  const next = keep ? [...removed.filter((f) => f !== field), field] : removed.filter((f) => f !== field);
+  return next.length === 0 ? rest : { ...rest, removed: next };
 }
 
 /**
@@ -461,13 +471,16 @@ export function rebasePending(previousSaved: PendingSettings, pending: PendingSe
       const curRole = pending.rolePermissions[role];
       if (prevRole === undefined || curRole === undefined) return [role, freshRole];
       const modeEdited = curRole.permissionMode !== prevRole.permissionMode || curRole.permissionModeFallback !== prevRole.permissionModeFallback;
-      return [role, {
+      const rebased: PendingRolePermissions = {
         ...freshRole,
         permissionMode: modeEdited ? curRole.permissionMode : freshRole.permissionMode,
         permissionModeFallback: modeEdited ? curRole.permissionModeFallback : freshRole.permissionModeFallback,
         readOnly: curRole.readOnly !== prevRole.readOnly ? curRole.readOnly : freshRole.readOnly,
         canPublishArtifacts: curRole.canPublishArtifacts !== prevRole.canPublishArtifacts ? curRole.canPublishArtifacts : freshRole.canPublishArtifacts,
-      }];
+      };
+      // PD-CONFIG-015 revision 2 §3: a removal stands while the reloaded snapshot still has the workspace state the field.
+      const originOf = { permissionMode: freshRole.permissionModeOrigin, readOnly: freshRole.readOnlyOrigin, canPublishArtifacts: freshRole.canPublishArtifactsOrigin };
+      return [role, (curRole.removed ?? []).reduce((s, field) => (originOf[field] === 'workspace' ? withRemoval(s, field, true) : s), rebased)];
     })),
     storeEdits: pending.storeEdits,
   };
@@ -519,6 +532,8 @@ export type PendingChange =
   | { readonly kind: 'dictation'; readonly key: keyof DictationConfigView; readonly value: string | null }
   | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[] | null; /** `null` on either list: the edit is dropped, and the file's own list stands. */ readonly tools?: readonly string[] | null; /** PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields the Instructions flow writes; `null` removes a key. */ readonly systemPrompt?: string | null; readonly systemPromptFile?: string | null; readonly modelFamilyVariants?: Readonly<Record<string, string>> | null }
   | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean }
+  /** PD-CONFIG-015 revision 2 §3: Remove override of a workspace value (`removed: true`) and its Undo. */
+  | { readonly kind: 'rolePermissionRemoval'; readonly role: string; readonly field: RolePermissionField; readonly removed: boolean }
   | { readonly kind: 'store'; readonly scope: 'workspace' | 'global'; readonly fields: PendingStoreFields };
 
 
@@ -662,13 +677,28 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
       // PD-CONFIG-015: per-role permission edits in the posture matrix, equality-guarded so re-selecting does not dirty.
       const current = pending.rolePermissions[change.role];
       if (current === undefined) return pending;
+      // A value chosen for a removed field is a new override, and takes the removal's place.
+      const kept = (['permissionMode', 'readOnly', 'canPublishArtifacts'] as const).reduce(
+        (s, field) => ((field === 'permissionMode' ? change.permissionMode !== undefined || change.clearFallback === true : change[field] !== undefined) ? withRemoval(s, field, false) : s),
+        current,
+      );
       const next: PendingRolePermissions = {
-        ...current,
+        ...kept,
         ...(change.permissionMode !== undefined ? { permissionMode: change.permissionMode, permissionModeFallback: null } : {}),
         ...(change.clearFallback ? { permissionMode: null, permissionModeFallback: null } : {}),
         ...(change.readOnly !== undefined ? { readOnly: change.readOnly } : {}),
         ...(change.canPublishArtifacts !== undefined ? { canPublishArtifacts: change.canPublishArtifacts } : {}),
       };
+      if (sameValue(current, next)) return pending;
+      return { ...pending, rolePermissions: { ...pending.rolePermissions, [change.role]: next } };
+    }
+    case 'rolePermissionRemoval': {
+      // PD-CONFIG-015 revision 2 §3: only a value the workspace states is removed; a fallback has its own Reset value.
+      const current = pending.rolePermissions[change.role];
+      if (current === undefined) return pending;
+      const origin = change.field === 'permissionMode' ? current.permissionModeOrigin : change.field === 'readOnly' ? current.readOnlyOrigin : current.canPublishArtifactsOrigin;
+      if (change.removed && (origin !== 'workspace' || (change.field === 'permissionMode' && current.permissionModeFallback !== null))) return pending;
+      const next = withRemoval(current, change.field, change.removed);
       if (sameValue(current, next)) return pending;
       return { ...pending, rolePermissions: { ...pending.rolePermissions, [change.role]: next } };
     }
@@ -810,7 +840,11 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
     const s = saved.rolePermissions[role];
     if (s === undefined) continue;
     const perm: { -readonly [K in keyof RoleFieldEditsPayload]: RoleFieldEditsPayload[K] } = {};
-    if (p.permissionMode !== s.permissionMode || p.permissionModeFallback !== s.permissionModeFallback) {
+    // PD-CONFIG-015 revision 2 §3: a removed field's workspace key is deleted, whatever its value — a `false` over a
+    // global `true` included, which no value the switch can take would delete.
+    const removed = p.removed ?? [];
+    if (removed.includes('permissionMode')) perm.unsetPermissionMode = true;
+    else if (p.permissionMode !== s.permissionMode || p.permissionModeFallback !== s.permissionModeFallback) {
       if (p.permissionMode === null) {
         if (s.permissionModeOrigin === 'global') perm.permissionMode = null;
         else perm.unsetPermissionMode = true;
@@ -818,12 +852,14 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
         perm.permissionMode = p.permissionMode;
       }
     }
-    if (p.readOnly !== s.readOnly) {
+    if (removed.includes('readOnly')) perm.unsetReadOnly = true;
+    else if (p.readOnly !== s.readOnly) {
       if (p.readOnly) perm.readOnly = true;
       else if (s.readOnlyOrigin === 'global') perm.readOnly = false;
       else perm.unsetReadOnly = true;
     }
-    if (p.canPublishArtifacts !== s.canPublishArtifacts) {
+    if (removed.includes('canPublishArtifacts')) perm.unsetCanPublishArtifacts = true;
+    else if (p.canPublishArtifacts !== s.canPublishArtifacts) {
       if (p.canPublishArtifacts) perm.canPublishArtifacts = true;
       else if (s.canPublishArtifactsOrigin === 'global') perm.canPublishArtifacts = false;
       else perm.unsetCanPublishArtifacts = true;

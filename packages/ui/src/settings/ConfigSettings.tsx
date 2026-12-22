@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
-import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow } from '@rotaris/contracts';
+import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow, type ModeComparison } from '@rotaris/contracts';
 import { ORIGIN_WORDS } from '../design-system/origin.js';
 import { authenticatePress, authenticateWords, ProvidersCard, providerStateTone, statesSignIn, type ProvidersCardProps } from './Providers.js';
 import { providerOrder, providerUses, SLOT_DETAILS, SLOT_LABELS, slotPurpose, slotRepair, tierPersonas, type SlotRepair } from './model-uses.js';
@@ -28,6 +28,12 @@ export { Confirm };
  * category is a fourth that commits by Save. `SettingsView` now renders it once, above the category body,
  * where no category's own content can push it out of view; that is the requirement's own wording.
  */
+/** PD-CONFIG-015 revision 2 §1: the run host's answer to `permissions.modes` as a window holds it — asked, answered or refused. */
+export type ModeComparisonRead =
+  | { readonly state: 'reading' }
+  | { readonly state: 'read'; readonly comparison: ModeComparison }
+  | { readonly state: 'refused'; readonly reason: string };
+
 export interface ConfigSettingsProps {
   readonly snapshot: ConfigSnapshot | null;
   readonly pending: PendingSettings | null;
@@ -58,6 +64,9 @@ export interface ConfigSettingsProps {
    */
   readonly confinement?: ConfinementVerdict | null;
   readonly onRecheckConfinement?: (() => Promise<void>) | undefined;
+  /** PD-CONFIG-015 revision 2 §1: the run host's comparison of the three modes, and the ask Permissions makes when it opens. */
+  readonly permissionModes?: ModeComparisonRead | undefined;
+  readonly onReadPermissionModes?: (() => void) | undefined;
   /**
    * PD-ORCH-003: the followed session holds an approved release, so its runs start without the plan gate whatever the
    * run-start mode says. The Runtime category states it beside the mode, so the control never reads as promising a

@@ -1318,6 +1318,8 @@
     "defects/the-panel-reset-leaves-the-sidebars-stored-width-in-place.md": "5837bc9f1f0ebb44c5bd6aece48c66ea4d7a54e154b028a7a74a8471b83bee25",
     "defects/the-pause-control-stays-disabled-after-the-first-pause.md": "200499cc97f6826fa2b97280230ca17bf46e87a0c7c0a719e46ff5df65f81ff8",
     "defects/the-per-model-cap-counts-only-one-iterations-children.md": "f12a1c21127810849dd4eb431fe05273300c7dfc9f381f0148c8573affa23d5c",
+    "defects/the-permissions-editor-reads-tool-restrictions-as-the-roles-own-tools.md": "fd95dd6bb522c04f7f0c5fc4fcdf1aafb584c5a8a5326817b7c9caf17f00f2d6",
+    "defects/the-permissions-tools-summary-keeps-delegate-under-read-only.md": "36e0ce70f74e45b2adcc6a52e003bbfff05786ff121ac5c81f02d6eba5b8e655",
     "defects/the-plan-gate-asks-for-a-plan-without-saying-so.md": "9cc7d00a5c1a10abff07869270d7a4d196d3265c61c4757ca62f7d6e2f4f9c1c",
     "defects/the-pool-capacity-assumes-no-row-is-shorter-than-thirty-pixels.md": "24a2ada480dc18b045a0fe092151b6ffff63af92c9cc1eee1d27ca0428ea2987",
     "defects/the-portable-swap-leaves-the-artifact-path-empty-between-its-two-renames.md": "003c15460bc88b359e600109fc7c91e4f6e9dbb965e5a079c4a68557e61a5773",

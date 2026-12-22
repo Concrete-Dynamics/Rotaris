@@ -364,6 +364,13 @@ export const SessionListItemSchema = z.object({
   worktree: WorktreeBindingSchema.nullable(), checkpointCount: z.number().int().nonnegative(),
   /** Part U / REQ-SESSION-041: the parse detail when the session's stored state cannot be decoded (Open refused, Delete offered); null when readable. */
   unreadable: z.string().nullable(),
+  /**
+   * PD-SESSION-007 clause 8: the user's own name and the title written for the session, each null where there is none — `label`
+   * is already the one of them a list shows — whether it is pinned, when it was archived, and the files changed in its own
+   * worktree and not landed (null where no run of it was measured).
+   */
+  name: z.string().nullable(), title: z.string().nullable(), pinned: z.boolean(), archivedAt: z.string().nullable(),
+  unlandedFiles: z.number().int().nonnegative().nullable(),
 });
 export type SessionListItemPayload = z.infer<typeof SessionListItemSchema>;
 

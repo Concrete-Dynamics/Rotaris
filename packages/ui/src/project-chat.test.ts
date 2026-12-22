@@ -7,7 +7,7 @@ import { PROJECT_CHAT_EMPTY, PROJECT_CHAT_READ_FAILED, ProjectChatCard, projectC
 
 /** PD-ORCH-024 clause 6: the card is a pure function of the ledger and the session list the Overview already holds. */
 const entry = (over: Partial<ProjectChatEntry>): ProjectChatEntry => ({ seq: 1, at: 't', kind: 'ask', text: '', askSeq: null, sessionId: null, title: null, spawnState: null, status: null, stopReason: null, cost: null, ...over });
-const row = (over: Partial<SessionListItemPayload>): SessionListItemPayload => ({ sessionId: 'A', label: 'l', status: 'running', branch: 'main', relativeTime: 'now', detail: '', awaitingInput: false, stale: false, tokens: 0, durationLabel: '', busy: true, requirementId: null, worktree: null, checkpointCount: 0, unreadable: null, ...over });
+const row = (over: Partial<SessionListItemPayload>): SessionListItemPayload => ({ sessionId: 'A', label: 'l', status: 'running', branch: 'main', relativeTime: 'now', detail: '', awaitingInput: false, stale: false, tokens: 0, durationLabel: '', busy: true, requirementId: null, worktree: null, checkpointCount: 0, unreadable: null, name: null, title: null, pinned: false, archivedAt: null, unlandedFiles: null, ...over });
 const ledger = [
   entry({ seq: 1, text: 'add export and dark mode' }), entry({ seq: 2, kind: 'reply', text: 'Two sessions.' }),
   entry({ seq: 3, kind: 'spawn', title: 'Add export', text: 'p', spawnState: 'started', sessionId: 'A' }), entry({ seq: 4, kind: 'spawn', title: 'Add dark mode', text: 'p', spawnState: 'started', sessionId: 'B' }),

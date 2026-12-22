@@ -23,7 +23,7 @@ const agent = (over: Partial<AgentRecord> = {}): AgentRecord => ({
   depth: 1, background: true, category: 'quick', spawnedAt: '2026-11-03T10:00:05.000Z', completedAt: '2026-11-03T10:00:55.000Z', toolCalls: 1, delegationTask: 'do the thing', reasoning: 'medium', contextUsed: 1000, contextLimit: DEFAULT_CONTEXT_CAPACITY,
   grantedTools: ['read_file'], calledTools: ['read_file'], activeTools: [], delegationSessionId: null, inheritedContext: '', live: false, grantRecorded: true, grantedMcp: {}, mcpServers: [], compressions: 0, interruption: null, stalledSeconds: null, timedOut: null, ...over,
 });
-const row = (over: Partial<SessionListItemPayload> = {}): SessionListItemPayload => ({ sessionId: 's1', label: 'Exercise the overview.', status: 'completed', branch: 'main', relativeTime: 'now', detail: 'C:\\ws', awaitingInput: false, stale: false, tokens: 336, durationLabel: '0:57', busy: false, requirementId: null, worktree: null, checkpointCount: 0, unreadable: null, ...over });
+const row = (over: Partial<SessionListItemPayload> = {}): SessionListItemPayload => ({ sessionId: 's1', label: 'Exercise the overview.', status: 'completed', branch: 'main', relativeTime: 'now', detail: 'C:\\ws', awaitingInput: false, stale: false, tokens: 336, durationLabel: '0:57', busy: false, requirementId: null, worktree: null, checkpointCount: 0, unreadable: null, name: null, title: null, pinned: false, archivedAt: null, unlandedFiles: null, ...over });
 const repository: RepositoryState = { gitAvailable: true, isRepository: true, branch: 'main', base: null, ahead: 0, behind: 0, touched: 1, uncommitted: 0, failed: [], readMs: 12 };
 const ok = async () => ({ ok: true as const });
 const delegation = (over: Partial<DelegationProps> = {}): DelegationProps => ({

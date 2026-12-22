@@ -1,5 +1,5 @@
 import { asSessionId, type Clocks, countNoun, err, type MachineId, millis, type Millis, ok, type Result, type SessionId, toIsoUtc } from '@rotaris/kernel';
-import { normaliseGoal, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
+import { normaliseGoal, sessionGroupOf, sessionLanded, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
 import { existsSync, rmSync } from 'node:fs';
 import { pathKey } from '@rotaris/platform';
 import { type ChildRow, RELEASE_PAGE_SIZE, type CheckpointRow, type SessionRow, type StoreDal, type TimelineRow } from '@rotaris/store';
@@ -46,7 +46,8 @@ import { createAdvisor, type AdvisorOps, type AdvisorSetup } from './run/advisor
 import { mintTodoId, taskTitle, Todo, type TodoDocument } from './run/todo.js';
 import type { Persona, PersonaResolver } from './children/personas.js';
 import type { AgentActivity } from './children/activity.js';
-import { decodeStoredTodo, editAgentTodo, encodeStoredTodo, isAgentTodoDocument, projectSessionTodos, sessionTaskTitle, type AgentTodoDocument } from './todo-view.js';
+import { decodeStoredTodo, editAgentTodo, encodeStoredTodo, isAgentTodoDocument, projectSessionTodos, type AgentTodoDocument } from './todo-view.js';
+import { archiveDue, normaliseSessionName, sessionLabelOf, UNLANDED_TRIES } from './session-lists.js'; // PD-SESSION-007
 import { randomUUID } from 'node:crypto';
 import { ModelSlots, type SlotHolder } from './children/model-slots.js';
 
@@ -342,6 +343,13 @@ export interface SessionsDeps {
   readonly report?: ((n: { readonly severity: 'warning' | 'error'; readonly title: string; readonly message: string; readonly detail: string; readonly sessionId: string }) => void) | undefined;
   /** ADR-0039: the session's checkpoint port, built by the root at run start; absent or null means no capture (REQ-GIT-044). */
   readonly checkpoints?: (ctx: CheckpointPortContext) => CheckpointPort | null;
+  /**
+   * PD-SESSION-007 clause 1: how many files the session's own worktree holds changed and not landed. The one place that
+   * says what "changed" is measured against is behind this port; absent means no session is ever measured.
+   */
+  readonly measureUnlanded?: ((input: { readonly sessionId: SessionId; readonly workspaceRoot: string; readonly binding: WorktreeBinding }) => Promise<Result<number, string>>) | undefined;
+  /** PD-SESSION-007: told when a write of this class moved a session in the lists; the host tells every window. */
+  readonly listsChanged?: (() => void) | undefined;
   /** REQ-ORCH-005: the pre-flight, built by the root; absent means the fallback intent and no playbook. */
   readonly preflight?: (ctx: PreflightContext) => Promise<Preflight>;
   /**
@@ -591,6 +599,23 @@ export interface SessionListItem {
   readonly checkpointCount: number;
   /** Part U / REQ-SESSION-041: the parse detail of a session whose stored state cannot be decoded; null when it can. */
   readonly unreadable: string | null;
+  /** PD-SESSION-007 clause 8: the user's name, the written title, the pin, when it was archived, and its changes not landed. */
+  readonly name: string | null;
+  readonly title: string | null;
+  readonly pinned: boolean;
+  readonly archivedAt: string | null;
+  readonly unlandedFiles: number | null;
+}
+
+/** PD-SESSION-007 clauses 5 to 7: what a user does to a session's place in the lists. */
+export type SessionChange =
+  | { readonly act: 'rename'; readonly name: string }
+  | { readonly act: 'pin'; readonly pinned: boolean }
+  | { readonly act: 'archive'; readonly archived: boolean };
+
+/** REQ-SESSION-031: an approval or a question of the session is pending, read from its listing record. */
+function awaitsInput(row: Pick<SessionRow, 'pending_approvals' | 'pending_questions'>): boolean {
+  return parsePending(row.pending_approvals).length > 0 || pendingQuestionCount(row.pending_questions) > 0;
 }
 
 /** Part U / REQ-SESSION-059/060: one repair as the browser reports it. */
@@ -1437,6 +1462,12 @@ export class Sessions {
   private readonly live = new Map<SessionId, Live>();
   /** OQ-60 as ruled: the `summary.md` rebuilds repairs queued, awaited at shutdown (`closeAll`) and by `summariesSettled`. */
   private readonly summaryRebuilds = new Set<Promise<void>>();
+  /** PD-SESSION-007 clause 1: the counts of changed files under way, one after another; never awaited by a run or by shutdown. */
+  private unlandedReads: Promise<void> = Promise.resolve();
+  /** Per session, what this process has asked for: the counts that failed in a row, whether one succeeded, and whether one is waiting its turn. */
+  private readonly unlandedAsks = new Map<SessionId, { failed: number; counted: boolean; waiting: boolean }>();
+  /** Set by `closeAll`: no count is started once the application closes. */
+  private closing = false;
   /** REQ-CONFIG-094: every session with a place on a model, counted together against each model's cap (acceptance A13). */
   private readonly modelSlots: ModelSlots;
   /**
@@ -1520,7 +1551,7 @@ export class Sessions {
       const binding = parseBinding(row.worktree);
       return {
         sessionId: row.session_id,
-        label: cut(sessionTaskTitle(row.todo) || row.session_id, 80),
+        label: sessionLabelOf(row),
         status: row.execution_status || 'idle',
         branch: binding?.branch ?? '—',
         worktree: binding,
@@ -1530,16 +1561,123 @@ export class Sessions {
         // REQ-SESSION-031: awaiting input while an approval OR a question is pending. The questions are the run host's mirror
         // (v35), since a prompt lives in the live run; until it, a run waiting on a question was listed without the tag
         // (docs/archive/defects/the-session-browser-shows-no-awaiting-input-for-a-run-waiting-on-a-question.md).
-        awaitingInput: parsePending(row.pending_approvals).length > 0 || pendingQuestionCount(row.pending_questions) > 0,
+        awaitingInput: awaitsInput(row),
         stale: isActiveStatus(row.execution_status) && !live,
         tokens: row.tokens_input + row.tokens_output,
         durationLabel: durationLabel(row.run_started_at, isActiveStatus(row.execution_status) && live ? new Date(now).toISOString() : row.updated_at),
         busy: isActiveStatus(row.execution_status) && live,
         requirementId: null,
         unreadable: stateUnreadable(row),
+        name: row.user_name,
+        title: row.title,
+        pinned: row.pinned === 1,
+        archivedAt: row.archived_at,
+        unlandedFiles: row.unlanded_files,
       };
     });
   }
+
+  /**
+   * PD-SESSION-007 clauses 5 to 7: one act of the user on a session's place in the lists. Each is one conditional write of
+   * the listing record that no run's save touches, as the money stop and the goal are, so it needs no session lock.
+   * Archiving is refused while the session runs, by the predicate the listing's `busy` reads.
+   */
+  organise(dal: StoreDal, workspaceRoot: string, sessionId: SessionId, change: SessionChange): Result<void, { readonly code: string; readonly reason: string }> {
+    const row = dal.getSession(sessionId);
+    if (!row || row.workspace_root !== workspaceRoot) return err({ code: 'no-session', reason: `No session exists under id ${sessionId} in this workspace.` });
+    if (change.act === 'rename') dal.setSessionName(sessionId, normaliseSessionName(change.name));
+    else if (change.act === 'pin') dal.setSessionPinned(sessionId, change.pinned);
+    else if (!change.archived) dal.restoreSession(sessionId, this.nowIso());
+    else {
+      if (isActiveStatus(row.execution_status) && this.liveness(dal, sessionId) !== 'not-live') return err({ code: 'run-active', reason: 'A running session cannot be archived. Stop it or wait until it ends.' });
+      dal.archiveSession(sessionId, this.nowIso());
+    }
+    this.deps.listsChanged?.();
+    return ok(undefined);
+  }
+
+  /**
+   * PD-SESSION-007 clause 7: what the product archives by itself, decided when a window reads its list — the only moment the
+   * answer shows — so it needs no timer. `followed` names the sessions the workspace's windows follow. A run under way in
+   * an archived session, reached by a route that sent no new prompt, brings it back. After this answer the changed files are
+   * counted where the stored count is no evidence: once for a session nobody measured (its run ended with the application, or
+   * before the count existed), and once in this process for one ready for review, whose work may have been landed or its tree
+   * removed outside Rotaris since. `recount`, sent as the user opens the browser, counts both again.
+   */
+  tidyLists(dal: StoreDal, workspaceRoot: string, followed: ReadonlySet<string>, recount = false): void {
+    const now = Number(this.deps.clocks.wall.instant());
+    let moved = false;
+    for (const row of dal.listSessions()) {
+      if (row.workspace_root !== workspaceRoot) continue;
+      const sessionId = asSessionId(row.session_id);
+      const worktree = parseBinding(row.worktree);
+      const running = isActiveStatus(row.execution_status) && this.liveness(dal, sessionId) !== 'not-live';
+      if (running) { if (row.archived_at !== null && dal.restoreSession(sessionId, null)) moved = true; continue; }
+      const facts = {
+        status: row.execution_status, awaitingInput: awaitsInput(row), worktree, unlandedFiles: row.unlanded_files,
+        pinned: row.pinned === 1, archivedAt: row.archived_at, restoredAt: row.restored_at, updatedAt: row.updated_at,
+      };
+      if (archiveDue(facts, now, followed.has(row.session_id)) && dal.archiveSession(sessionId, this.nowIso())) {
+        moved = true;
+        this.deps.log?.(`session ${sessionId} archived: ${sessionLanded(facts) ? 'its work has landed' : 'its last update is 14 days old'} (PD-SESSION-007)`);
+      } else if (worktree !== null && row.archived_at === null) {
+        const asked = this.unlandedAsks.get(sessionId);
+        const unmeasured = row.unlanded_files === null;
+        const open = (asked?.failed ?? 0) < UNLANDED_TRIES && (unmeasured || !asked?.counted);
+        if ((unmeasured || sessionGroupOf(facts) === 'review') && (recount || open)) this.measureUnlanded(dal, sessionId);
+      }
+    }
+    if (moved) this.deps.listsChanged?.();
+  }
+
+  /**
+   * PD-SESSION-007 clause 1: count the files a session's own worktree holds changed and not landed, and store the count for
+   * the binding it was taken on. Detached from the run whose rest asked for it and one at a time, because each is a Git
+   * read; one still waiting its turn answers for whoever asks again. A count that cannot be taken leaves the record as it
+   * was and is warned of; `tidyLists` asks again, `UNLANDED_TRIES` times in a row at most.
+   */
+  private measureUnlanded(dal: StoreDal, sessionId: SessionId): void {
+    const measure = this.deps.measureUnlanded;
+    if (!measure || this.closing) return;
+    const asked = this.unlandedAsks.get(sessionId) ?? { failed: 0, counted: false, waiting: false };
+    this.unlandedAsks.set(sessionId, asked);
+    if (asked.waiting) return;
+    asked.waiting = true;
+    const failed = (why: string) => { asked.failed += 1; this.deps.warn(`the changed files of ${sessionId} could not be counted: ${why} (PD-SESSION-007 clause 1)`); };
+    this.unlandedReads = this.unlandedReads.then(async () => {
+      asked.waiting = false;
+      // A run started since cleared the record and is counted at its own end; the older answer is not its count.
+      const superseded = () => this.closing || this.unlandedAsks.get(sessionId) !== asked;
+      if (superseded()) return;
+      try {
+        const row = dal.getSession(sessionId);
+        const binding = parseBinding(row?.worktree ?? null);
+        if (!row || binding === null) return;
+        const r = await measure({ sessionId, workspaceRoot: row.workspace_root, binding });
+        if (superseded()) return;
+        if (!r.ok) { failed(r.error); return; }
+        asked.failed = 0;
+        asked.counted = true;
+        if (dal.setUnlandedFiles(sessionId, row.worktree, r.value)) this.deps.listsChanged?.();
+      } catch (cause) { failed(String(cause)); }
+    });
+  }
+
+  /** PD-SESSION-007 clause 1: the sessions bound to the worktree at `path`; asked before it is removed, while `same` can still resolve both. */
+  treeHolders(dal: StoreDal, workspaceRoot: string, path: string, same: (a: string, b: string) => boolean): SessionId[] {
+    return dal.listSessions().flatMap((row) => {
+      const binding = row.workspace_root === workspaceRoot ? parseBinding(row.worktree) : null;
+      return binding !== null && same(binding.worktree_path, path) ? [asSessionId(row.session_id)] : [];
+    });
+  }
+
+  /** PD-SESSION-007 clause 1: the user removed the worktree of these sessions (`treeHolders`), so they have nothing there to review. */
+  treeRemoved(dal: StoreDal, sessionIds: readonly SessionId[]): void {
+    const moved = sessionIds.filter((id) => dal.setUnlandedFiles(id, dal.getSession(id)?.worktree ?? null, 0));
+    if (moved.length > 0) this.deps.listsChanged?.();
+  }
+
+  private nowIso(): string { return toIsoUtc(this.deps.clocks.wall.instant()); }
 
   /** REQ-SESSION-083/112/118: load, validate, claim, sweep, then expose the projection. */
   resume(dal: StoreDal, workspaceRoot: string, sessionId: SessionId): Result<ResumeSuccess, ResumeFailure> {
@@ -1756,7 +1894,7 @@ export class Sessions {
     // PD-MCP-006 clause 8: an ACP client's chosen entry model, switched as the desktop's own switch does, before the first turn.
     if (opts.entryModel !== undefined && !run.setEntryModel(opts.entryModel)) warn(`The entry model ${opts.entryModel} chosen for this run is not one this workspace configures; the run starts on the configured model.`);
     // REQ-CONFIG-094: counted with every other session in this process (`modelSlotsFor`); its end settles what it held.
-    live.running = run.start().finally(() => { this.settleModelSlots(sessionId, dal, runRef); delete entry.run; log?.info(`run ended ${run.outcome?.status ?? 'unknown'}`); log?.close(); });
+    live.running = run.start().finally(() => { this.settleModelSlots(sessionId, dal, runRef); delete entry.run; log?.info(`run ended ${run.outcome?.status ?? 'unknown'}`); log?.close(); this.measureUnlanded(dal, sessionId); });
     return ok(sessionId);
   }
 
@@ -1986,6 +2124,10 @@ export class Sessions {
     const workspaceRoot = storedRow.workspace_root;
     // REQ-GIT-019: a continuation of a bound session works in its tree (the caller already refused a missing one).
     const effectiveRoot = effectiveRootOf(storedRow).root;
+    // PD-SESSION-007: a run of an archived session brings it back (clause 7), and what its last run left is no longer the count.
+    s.dal.restoreSession(sessionId, null);
+    s.dal.setUnlandedFiles(sessionId, storedRow.worktree, null);
+    this.unlandedAsks.delete(sessionId);
     const permission = postureAtStart(runtime, this.deps.attended?.() ?? false);
     // REQ-NOTIFY-061: a run of the session starts, so its own confinement fact is the record's again (`refusedAtStart`).
     s.refusedConfinement = false;
@@ -2158,7 +2300,7 @@ export class Sessions {
     // PD-MCP-006 clause 8: the entry model the ACP prompt that launched this continuation chose, before its first turn.
     if (choices?.entryModel !== undefined && !run.setEntryModel(choices.entryModel)) warn(`The entry model ${choices.entryModel} chosen for this run is not one this workspace configures; the run continues on the configured model.`);
     // REQ-CONFIG-094: counted with every other session in this process (`modelSlotsFor`); its end settles what it held.
-    s.running = run.start().finally(() => { this.settleModelSlots(sessionId, s.dal, runRef); if (s.commitTarget) delete s.commitTarget.run; s.log?.info(`continued run ended ${run.outcome?.status ?? 'unknown'}`); s.log?.close(); });
+    s.running = run.start().finally(() => { this.settleModelSlots(sessionId, s.dal, runRef); if (s.commitTarget) delete s.commitTarget.run; s.log?.info(`continued run ended ${run.outcome?.status ?? 'unknown'}`); s.log?.close(); this.measureUnlanded(s.dal, sessionId); });
   }
 
   // Part AO
@@ -3447,6 +3589,7 @@ export class Sessions {
     const rebuilt = summary.settled();
     this.summaryRebuilds.add(rebuilt);
     void rebuilt.finally(() => this.summaryRebuilds.delete(rebuilt));
+    this.measureUnlanded(dal, sessionId);
     return { repaired: { sessionId, from: previous, to: 'interrupted', reason }, skipped: null };
   }
 
@@ -3573,7 +3716,7 @@ export class Sessions {
       const w = writer.recordRestore(input);
       if (!w.ok) throw new Error('reason' in w.error ? w.error.reason : w.error.code);
     });
-    if (r.ok) this.live.get(sessionId)?.owner.reconcile();
+    if (r.ok) { this.live.get(sessionId)?.owner.reconcile(); this.measureUnlanded(dal, sessionId); }
     return r;
   }
 
@@ -3772,12 +3915,18 @@ export class Sessions {
     await Promise.all([...this.summaryRebuilds]);
   }
 
+  /** For tests: every count of changed files asked for so far is stored or given up. */
+  async unlandedSettled(): Promise<void> {
+    await this.unlandedReads;
+  }
+
   /**
    * ADR-0014 / REQ-MONITOR-255 / REQ-MONITOR-131: every run is asked to stop BEFORE any is waited
    * on; the caller bounds the wait (the one 30 s allowance). Then every pending publication is
    * flushed and every lock a finished session still holds is released.
    */
   async closeAll(): Promise<void> {
+    this.closing = true;
     const waits: Promise<unknown>[] = [...this.summaryRebuilds];
     for (const s of this.live.values()) {
       if (s.run && !s.run.isEnded) { s.run.stop.request('application_shutdown'); if (s.running) waits.push(s.running.catch(() => undefined)); }

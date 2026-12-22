@@ -106,7 +106,7 @@ function wired(): {
   // The REAL status reader of main (`inbound-status.ts`): `session.list` for the state.
   const status = createInboundStatusReader({
     request: async (req: RunHostRequest): Promise<ProcessReply> => (req.kind === 'session.list'
-      ? { kind: 'session.list', sessions: [...listings.entries()].map(([sessionId, row]) => ({ sessionId, label: '', status: row.status, branch: '', relativeTime: '', detail: '', awaitingInput: row.awaitingInput, stale: false, tokens: 0, durationLabel: '', busy: false, requirementId: null, worktree: null, checkpointCount: 0, unreadable: null })) }
+      ? { kind: 'session.list', sessions: [...listings.entries()].map(([sessionId, row]) => ({ sessionId, label: '', status: row.status, branch: '', relativeTime: '', detail: '', awaitingInput: row.awaitingInput, stale: false, tokens: 0, durationLabel: '', busy: false, requirementId: null, worktree: null, checkpointCount: 0, unreadable: null, name: null, title: null, pinned: false, archivedAt: null, unlandedFiles: null })) }
       : { kind: 'ack' }),
     log: () => undefined,
   });

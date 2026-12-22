@@ -753,6 +753,7 @@ interface AppearanceProps {
   readonly onTerminalPopout: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>;
   readonly worktreeCleanupPrompt: boolean;
   readonly onWorktreeCleanupPrompt: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  readonly desktopNotifications: { readonly on: boolean; readonly supported: boolean; readonly onChange: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }> };
   readonly onResetPanels: () => Promise<{ ok: true } | { ok: false; reason: string }>;
 }
 
@@ -932,7 +933,7 @@ function useInitialization() {
   };
 }
 
-function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onTheme, onMotion, terminalPopout, onTerminalPopout, worktreeCleanupPrompt, onWorktreeCleanupPrompt, onResetPanels, popOut, onPopOut }: { workspace: string | null; home: string | undefined; popOut: boolean; onPopOut: (value: boolean) => void } & AppearanceProps) {
+function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onTheme, onMotion, terminalPopout, onTerminalPopout, worktreeCleanupPrompt, onWorktreeCleanupPrompt, desktopNotifications, onResetPanels, popOut, onPopOut }: { workspace: string | null; home: string | undefined; popOut: boolean; onPopOut: (value: boolean) => void } & AppearanceProps) {
   const session = useStore(replica, (s) => s.session);
   const sessionId = useStore(replica, (s) => s.sessionId);
   const { config, guardDialog } = useConfiguration(workspace);
@@ -1235,6 +1236,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
         onTerminalPopout,
         worktreeCleanupPrompt,
         onWorktreeCleanupPrompt,
+        desktopNotifications,
         onResetPanels,
       }}
       onCategory={(id) => { void bridge.command({ kind: 'prefs.set', key: 'interface/settingsTab', value: id }); }}
@@ -1399,7 +1401,7 @@ function dispatchNoticeAction(action: NoticeAction): void {
 /** REQ-SHELL-069's pane-layout keys — one per registered view, and PD-SHELL-022's `sidebar` beside them: REQ-SHELL-070's reset (PD-SHELL-021) writes them by name. */
 const PANE_LAYOUT_KEYS = { overview: 'panels/overview/state', git: 'panels/git/state', library: 'panels/library/state', workspace: 'panels/workspace/state', sidebar: 'panels/sidebar/state' } as const;
 
-function App({ initialOnboarding, version, workspace, home, generalWorkspace, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialSidebarLayout, initialPopOut, initialTerminalPopout, initialWorktreeCleanupPrompt }: { generalWorkspace: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; initialSidebarLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean; initialTerminalPopout: boolean; initialWorktreeCleanupPrompt: boolean }) {
+function App({ initialOnboarding, version, workspace, home, generalWorkspace, initialTheme, initialReducedMotion, settingsCategory, circuitBreakerAtBoot, circuitBreakerHostOff, initialLayout, initialGitLayout, initialLibraryLayout, initialWorkspaceLayout, initialSidebarLayout, initialPopOut, initialTerminalPopout, initialWorktreeCleanupPrompt, initialDesktopNotifications }: { initialDesktopNotifications: { readonly on: boolean; readonly supported: boolean }; generalWorkspace: boolean; initialOnboarding: OnboardingView | null; initialLayout: PaneLayout | undefined; initialGitLayout: PaneLayout | undefined; initialLibraryLayout: PaneLayout | undefined; initialWorkspaceLayout: PaneLayout | undefined; initialSidebarLayout: PaneLayout | undefined; version: string; workspace: string; home: string | undefined; initialTheme: Theme; initialReducedMotion: boolean | undefined; settingsCategory: string; circuitBreakerAtBoot: boolean; circuitBreakerHostOff: boolean; initialPopOut: boolean; initialTerminalPopout: boolean; initialWorktreeCleanupPrompt: boolean }) {
   // REQ-SHELL-073: the "agent pop-out" preference, persisted through the preference command; default off.
   const [popOut, setPopOut] = useState(initialPopOut);
   // REQ-CHAT-067 (Part Z): the tool-grouping display preference, default ON, in the desktop preference store;
@@ -1419,6 +1421,12 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
   const changeWorktreeCleanupPrompt = useCallback(async (value: boolean) => {
     setWorktreeCleanupPrompt(value);
     const r = await bridge.command({ kind: 'prefs.set', key: 'interface/worktreeCleanupPrompt', value });
+    return r.ok ? { ok: true as const } : { ok: false as const, reason: r.detail ?? r.headline };
+  }, []);
+  const [desktopNotifications, setDesktopNotifications] = useState(initialDesktopNotifications.on);
+  const changeDesktopNotifications = useCallback(async (value: boolean) => {
+    setDesktopNotifications(value);
+    const r = await bridge.command({ kind: 'prefs.set', key: 'notifications/desktop', value });
     return r.ok ? { ok: true as const } : { ok: false as const, reason: r.detail ?? r.headline };
   }, []);
   const session = useStore(replica, (s) => s.session);
@@ -1886,7 +1894,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
         git: <Git workspace={workspace} git={git} layout={gitLayout} onLayout={onGitLayout} />,
         library: <Library prompts={prompts} layout={libraryLayout} onLayout={onLibraryLayout} />,
         requirements: <RequirementsBoard bridge={bridge} workspace={workspace} onOpenSession={openRequirementSession} />, // Part AK2 — the Requirements view, the third since PD-SHELL-015 (REQ-TRACE-230/381): the board over the bridge; the host lives in `ui/requirements/host.tsx`.
-        settings: <Settings workspace={workspace === '(no workspace)' ? null : workspace} home={home} theme={theme} reducedMotion={reducedMotion} settingsCategory={settingsCategory} onTheme={changeTheme} onMotion={changeMotion} terminalPopout={terminalPopout} onTerminalPopout={changeTerminalPopout} worktreeCleanupPrompt={worktreeCleanupPrompt} onWorktreeCleanupPrompt={changeWorktreeCleanupPrompt} onResetPanels={onResetPanels} popOut={popOut} onPopOut={changePopOut} />,
+        settings: <Settings workspace={workspace === '(no workspace)' ? null : workspace} home={home} theme={theme} reducedMotion={reducedMotion} settingsCategory={settingsCategory} onTheme={changeTheme} onMotion={changeMotion} terminalPopout={terminalPopout} onTerminalPopout={changeTerminalPopout} worktreeCleanupPrompt={worktreeCleanupPrompt} onWorktreeCleanupPrompt={changeWorktreeCleanupPrompt} desktopNotifications={{ on: desktopNotifications, supported: initialDesktopNotifications.supported, onChange: changeDesktopNotifications }} onResetPanels={onResetPanels} popOut={popOut} onPopOut={changePopOut} />,
       }}
       notices={noticeEntries}
       onNoticesRead={readNotices}
@@ -2168,7 +2176,7 @@ function useDictationCredential(): DictationCredentialFieldProps {
 }
 
 async function boot(): Promise<void> {
-  const [themeReply, motionReply, categoryReply, layoutReply, gitLayoutReply, libraryLayoutReply, popOutReply, workspaceLayoutReply, sidebarLayoutReply, terminalPopoutReply, worktreePromptReply] = await Promise.all([
+  const [themeReply, motionReply, categoryReply, layoutReply, gitLayoutReply, libraryLayoutReply, popOutReply, workspaceLayoutReply, sidebarLayoutReply, terminalPopoutReply, worktreePromptReply, desktopNotificationsReply] = await Promise.all([
     bridge.command({ kind: 'theme.get' }),
     bridge.command({ kind: 'prefs.get', key: 'ui/reduced_motion' }),
     bridge.command({ kind: 'prefs.get', key: 'interface/settingsTab' }),
@@ -2180,12 +2188,14 @@ async function boot(): Promise<void> {
     bridge.command({ kind: 'prefs.get', key: 'panels/sidebar/state' }),
     bridge.command({ kind: 'prefs.get', key: 'interface/terminalPopout' }),
     bridge.command({ kind: 'prefs.get', key: 'interface/worktreeCleanupPrompt' }),
+    bridge.command({ kind: 'prefs.get', key: 'notifications/desktop' }),
   ]);
   const initialPopOut = popOutReply.ok ? (popOutReply.value as { value?: boolean }).value === true : false;
   // PD-SHELL-021: the two Interface toggles' stored values, read before the first paint like every other Settings value.
   // With nothing stored each answers its declared default (REQ-CONFIG-405), which is what `read` does in main.
   const initialTerminalPopout = terminalPopoutReply.ok ? (terminalPopoutReply.value as { value?: boolean }).value === true : false;
   const initialWorktreeCleanupPrompt = worktreePromptReply.ok ? (worktreePromptReply.value as { value?: boolean }).value !== false : true;
+  const desktopNotificationsOn = desktopNotificationsReply.ok ? (desktopNotificationsReply.value as { value?: boolean }).value !== false : true;
   const initialLayout = layoutReply.ok ? ((layoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
   const initialGitLayout = gitLayoutReply.ok ? ((gitLayoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
   const initialLibraryLayout = libraryLayoutReply.ok ? ((libraryLayoutReply.value as { value?: PaneLayout }).value ?? undefined) : undefined;
@@ -2222,7 +2232,7 @@ async function boot(): Promise<void> {
   // Stage B — `home` rides the hello reply because REQ-WORKSPACE-149 rule 1 is a display rule and a
   // sandboxed renderer has no `node:os` (ADR-0051). It is optional on the way in: a reply from an
   // older main, or the fallback below, simply collapses nothing and draws the absolute path.
-  const info = hello.ok ? (hello.value as { version: string; workspace: string; home: string | undefined; general?: boolean; processes: string[]; circuitBreakerArmed: boolean; circuitBreakerHostOff: boolean }) : { version: '?', workspace: '(no workspace)', home: undefined, processes: [], circuitBreakerArmed: false, circuitBreakerHostOff: false };
+  const info = hello.ok ? (hello.value as { version: string; workspace: string; home: string | undefined; general?: boolean; processes: string[]; circuitBreakerArmed: boolean; circuitBreakerHostOff: boolean; desktopNotifications?: boolean }) : { version: '?', workspace: '(no workspace)', home: undefined, processes: [], circuitBreakerArmed: false, circuitBreakerHostOff: false };
   // R-091 (hardening §3.2 row 4): the boundary around the whole shell and the root's error options that report through
   // `notice.report` (`render-failure.tsx`); the fault seam is verification only, compiled out of a packaged build.
   // PD-WORKSPACE-010: read before the first paint, so a first launch opens on the setup and never flashes the shell first.
@@ -2231,7 +2241,7 @@ async function boot(): Promise<void> {
   createReportingRoot(document.getElementById('root')!, 'main', bridge.command, reloadThisWindow).render(
     <StrictMode>
       {__ROTARIS_SEAMS__ ? <RenderFaultSeam /> : null}
-      <App initialOnboarding={initialOnboarding} version={info.version} workspace={info.workspace} home={info.home} generalWorkspace={info.general === true} initialTheme={bootTheme} initialReducedMotion={motionSetting} initialLayout={initialLayout} initialGitLayout={initialGitLayout} initialLibraryLayout={initialLibraryLayout} initialWorkspaceLayout={initialWorkspaceLayout} initialSidebarLayout={initialSidebarLayout} settingsCategory={settingsCategory} circuitBreakerAtBoot={info.circuitBreakerArmed} circuitBreakerHostOff={info.circuitBreakerHostOff} initialPopOut={initialPopOut} initialTerminalPopout={initialTerminalPopout} initialWorktreeCleanupPrompt={initialWorktreeCleanupPrompt} />
+      <App initialOnboarding={initialOnboarding} version={info.version} workspace={info.workspace} home={info.home} generalWorkspace={info.general === true} initialTheme={bootTheme} initialReducedMotion={motionSetting} initialLayout={initialLayout} initialGitLayout={initialGitLayout} initialLibraryLayout={initialLibraryLayout} initialWorkspaceLayout={initialWorkspaceLayout} initialSidebarLayout={initialSidebarLayout} settingsCategory={settingsCategory} circuitBreakerAtBoot={info.circuitBreakerArmed} circuitBreakerHostOff={info.circuitBreakerHostOff} initialPopOut={initialPopOut} initialTerminalPopout={initialTerminalPopout} initialWorktreeCleanupPrompt={initialWorktreeCleanupPrompt} initialDesktopNotifications={{ on: desktopNotificationsOn, supported: info.desktopNotifications !== false }} />
     </StrictMode>,
   );
 }

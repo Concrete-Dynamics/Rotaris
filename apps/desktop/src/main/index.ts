@@ -8,6 +8,7 @@ import type { PersonaWindows, TerminalWindows } from './windows.js'; // Part AL2
 import { integrationAllowsClose, integrationAllowsUpdate, noWorktreeIntegration } from './integration-guard.js';
 import { askRendererGuard, askUnsavedInTurn, createElectronMainWindowAdapter, createElectronProjectFolderChooser, MainWindows, removeApplicationMenu, RENDERER_UNSAVED_PROBE_SCRIPT, type CloseGuard, type UnsavedGuardAnswer } from './main-windows.js';
 import { createLiveStateArbiter } from './live-state.js';
+import { APP_USER_MODEL_ID, createDesktopNotifications } from './desktop-notifications.js';
 import { createNoticeHistory } from './notice-history.js';
 import { createNoticeStore } from './notices.js';
 import { createNoticeWindows } from './notice-windows.js';
@@ -29,7 +30,7 @@ import { createImprovementCoordinator } from './improvements.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { homedir, tmpdir } from 'node:os';
 import { FrameDeliveryLimiter } from './terminal.js';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -252,6 +253,8 @@ app.enableSandbox();
  * `process.on('exit')` is the last line the main process can write, so a log that ends with NONE of them is
  * itself the finding: the process went away without passing through its own shutdown.
  */
+// PD-NOTIFY-004: Windows shows a notification only for an identity a Start Menu shortcut carries, which the installer's does.
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(APP_USER_MODEL_ID);
 app.on('before-quit', () => { log('quit: requested (before-quit)'); });
 app.on('quit', (_e, code) => { log(`quit: exiting with status ${code}`); });
 // PD-MONITOR-002: a process lost for any reason but `clean-exit` is an `error`, so a log kept at `warning` or `error`
@@ -770,9 +773,41 @@ async function main(): Promise<void> {
    * REQ-NOTIFY-028: an unscoped notice belongs to the run the main window follows, which is the session its renderer
    * last subscribed to.
    */
+  /** Held until pressed or closed: a collected `Notification` never reports its press. */
+  const shownNotifications = new Set<Notification>();
+  // A capture or a driven launch is nobody's desk: it logs what it would have shown, and no proof speaks on the desktop it runs on.
+  const desktopQuiet = capturing || (__ROTARIS_SEAMS__ && Boolean(process.env['ROTARIS_DRIVER']));
+  const desktopNotifications = createDesktopNotifications({
+    enabled: () => preferences.read('notifications/desktop'),
+    attended: () => BrowserWindow.getFocusedWindow() !== null || activeWindow() === undefined,
+    sessionName: async (project, sessionId) => {
+      const workspaceId = orderedMainWindows().find((w) => samePath(w.workspace, project))?.workspaceId;
+      if (workspaceId === undefined || workspaceId === null) return null;
+      const r = await runHost.request({ kind: 'session.list', workspaceId }, millis(2_000));
+      return r?.kind === 'session.list' ? r.sessions.find((s) => s.sessionId === sessionId)?.label ?? null : null;
+    },
+    show: ({ title, body }, pressed) => {
+      if (desktopQuiet) { log(`desktop notification (not shown under verification): "${title}" — ${body}`); return; }
+      if (!Notification.isSupported()) return;
+      const notification = new Notification({ title, body });
+      const done = (): void => { shownNotifications.delete(notification); };
+      shownNotifications.add(notification);
+      notification.on('click', () => { done(); pressed(); });
+      notification.on('close', done);
+      notification.on('failed', (_event, error) => { done(); log(`desktop notification "${title}" was not shown (${error})`, 'warn'); });
+      notification.show();
+    },
+    open: async ({ project, sessionId }) => {
+      if (project === null) { const active = activeWindow(); if (active) mainWindows.surface(active.wcId); return; }
+      const reached = await mainWindows.reach(project);
+      if (!reached.ok) { log(`desktop notification: ${project} could not be reached (${reached.outcome.ok ? 'no window' : reached.outcome.headline})`, 'warn'); return; }
+      if (sessionId !== null) mainWindows.focusSession(reached.window.wcId, sessionId);
+    },
+    log,
+  });
   const notices = createNoticeStore({
     publish: (change) => { noticeWindows.publish(change); },
-    announce: (entry) => noticeWindows.announce(entry),
+    announce: (entry) => { void desktopNotifications.notice(entry); return noticeWindows.announce(entry); },
     pushAcknowledgement: (a) => relay.broadcast(CHANNEL.acknowledgementPublish, a),
     // REQ-NOTIFY-268: the entry goes to the session's timeline, which the run host owns (ADR-0002); main never writes it.
     record: async (entry) => {
@@ -828,7 +863,7 @@ async function main(): Promise<void> {
     // UD-1 (REQ-STARTUP-169): the platform's report of the connection's cost; `unknown` is not metered (`updater/electron.ts`).
     connectionCost: readConnectionCost,
     // PD-SHELL-018, channel 17: the title-bar indicator's phase, to every window on the relay, before the notice changes.
-    publishState: (state) => { relay.broadcast(CHANNEL.updateState, { v: CONTRACT_SCHEMA_VERSION, ...state }); },
+    publishState: (state) => { relay.broadcast(CHANNEL.updateState, { v: CONTRACT_SCHEMA_VERSION, ...state }); void desktopNotifications.update(state); },
     log: (level, message) => log(message, level),
     /*
      * PD-STARTUP-014 / OQ-556: the link-only offer's page, already checked by the updater, in the default browser — bounded
@@ -1148,8 +1183,9 @@ async function main(): Promise<void> {
    * main window follows gets REQ-NOTIFY-032's warning, and its class notice (and, for the authentication class, the recovery
    * dialog) waits for `session.subscribe` to follow it.
    */
+  const sessionOnScreen = (sessionId: string): boolean => mainWindows.showingSession(sessionId, relay.subscribersOf(sessionId).map((sink) => sink.id)) !== undefined;
   const runFailures = new RunFailurePublisher({
-    isFocused: (sessionId) => mainWindows.showingSession(sessionId, relay.subscribersOf(sessionId).map((sink) => sink.id)) !== undefined,
+    isFocused: sessionOnScreen,
     report: (notice) => { void notices.report(notice); },
     fallBack: async (sessionId, failure) => await authFallback.onAuthenticationFailure(sessionId, failure),
     recoverAuthentication: async (sessionId, failure) => await authRecovery.onAuthenticationFailure(sessionId, failure),
@@ -1543,7 +1579,7 @@ async function main(): Promise<void> {
     // notice is held too and ends the hold (`QuitState.holdsBack`).
     const heldBackByClose = quit.holdsBack(e);
     if (e.kind === 'publish.increment') relay.relaySequenced(CHANNEL.transcriptIncrement, e.payload);
-    else if (e.kind === 'publish.snapshot') relay.relaySequenced(CHANNEL.sessionSnapshot, e.payload);
+    else if (e.kind === 'publish.snapshot') { relay.relaySequenced(CHANNEL.sessionSnapshot, e.payload); void desktopNotifications.session(e.payload.session); }
     else if (e.kind === 'improvement.job') improvementCoordinator.enqueue(e.job);
     else if (e.kind === 'presenter.poll') {
       // ADR-0019: the reply carries the windows main holds; answered at once, never from a blocked loop.
@@ -1650,6 +1686,7 @@ async function main(): Promise<void> {
         // one that ended on a provider limit holds REQ-NOTIFY-063's notice for its focus (REQ-NOTIFY-093/030).
         runFailures.endedOtherwise(e.sessionId, publication.notice, e.result.execution_status, publication.quota, e.workspaceRoot);
       }
+      if (!heldBackByClose) void desktopNotifications.ended(e.sessionId, e.workspaceRoot, e.result.execution_status, publication, sessionOnScreen(e.sessionId));
       resultSeen = true;
       log(`run ${e.sessionId} ended ${e.result.status} (${e.result.stop_reason}) → ${e.result.execution_status}`);
     }

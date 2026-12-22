@@ -96,6 +96,8 @@ export const PREFERENCE_KEYS = {
    * switches it off. Only a literal `true` turns it on: a damaged or foreign value reads as off.
    */
   'acp/enabled': { type: 'boolean', default: false, owner: 'PD-MCP-006', coerce: (value: unknown) => value === true },
+  /** PD-NOTIFY-004 clause 4: desktop notifications while no window has focus, on until switched off. */
+  'notifications/desktop': { type: 'boolean', default: true, owner: 'PD-NOTIFY-004', coerce: (value: unknown) => value !== false && value !== 'false' },
   'requirements/fullPermissionNoticeSuppressed': { type: 'boolean', default: false, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => value === true || (typeof value === 'string' && value.trim().toLowerCase() === 'true') },
   'requirements/answerWaitSeconds': { type: 'number', default: 0, owner: 'REQ-CONFIG-405', coerce: (value: unknown) => { const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN; return Number.isFinite(n) && n >= 0 ? n : 0; } },
   /**

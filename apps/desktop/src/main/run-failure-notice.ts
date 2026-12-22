@@ -222,7 +222,7 @@ export class RunFailurePublisher {
    * (docs/archive/defects/a-background-run-ended-on-a-provider-limit-loses-its-quota-notice.md).
    */
   endedOtherwise(sessionId: string, notice: ReportInput, executionStatus: string, quota?: string, workspace?: string): void {
-    if (this.deps.isFocused(sessionId)) { this.deps.report(notice); return; }
+    if (this.deps.isFocused(sessionId)) { this.deps.report({ ...notice, ...projectOf(workspace) }); return; }
     this.deps.log(`run ending: session ${sessionId} is not focused; REQ-NOTIFY-031's notice is raised in place of its own${quota === undefined ? '' : ', and REQ-NOTIFY-063\'s waits for the focus'}`);
     if (quota !== undefined) this.held.set(sessionId, { failureClass: 'quota', failure: quota });
     this.deps.report(unfocusedEndingNotice(sessionId, executionStatus, workspace));

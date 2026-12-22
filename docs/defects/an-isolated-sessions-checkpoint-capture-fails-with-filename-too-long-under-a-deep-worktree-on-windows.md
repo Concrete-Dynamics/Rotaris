@@ -26,6 +26,10 @@ Seen twice: the rerun straight after, with the host otherwise quiet, failed the 
 It is deterministic in the path's length, not in the host's load; a checkout at a shorter path (the primary checkout, a
 worktree under `C:\dev\Rotaris-wt-…`) does not reach it, which is why the proof has passed on this host before.
 
+**Wider since 2026-12-22 ([`PD-GIT-007`](../product/directives/pd-git-007.md#pd-git-007)).** Every new session of a Git
+project has a worktree now, and its start snapshot is written through the same private index, so the same length stops the
+start itself: clause 5 refuses it with Git's sentence and nothing is left behind. Read from the code, not seen on Windows.
+
 ## Specs
 
 - ADR-0039 §1 / REQ-GIT-031: the capture goes through a private index (`GIT_INDEX_FILE`) so the repository's own index is

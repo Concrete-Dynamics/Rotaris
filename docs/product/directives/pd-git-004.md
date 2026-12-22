@@ -30,7 +30,7 @@
 **As built.** `enterWorktreeTool` / `exitWorktreeTool` (`packages/agent-tools/src/tools/worktree.ts`), joined in
 `createToolPort`; the run host's asks `worktree.agentEnter` / `worktree.agentExit`, answered `worktree.agentHeld`
 (`apps/desktop/src/run-host/agent-session-ports.ts`); main's coordinator `apps/desktop/src/main/agent-worktree.ts`, which binds
-through `bindWorktree` (`session-start.ts`, shared with the start) and is fed the run host's `run.result`; the run host's
+through `bindWorktree` (`session-start.ts`, shared with the start until PD-GIT-007) and is fed the run host's `run.result`; the run host's
 `session.rebindWorktree`, `Sessions.rebindWorktree` and the store's `setSessionWorktree`.
 
 **Why, and what it costs.** The owner asked that "the orchestrator / leading agent should be able to create worktrees and swap

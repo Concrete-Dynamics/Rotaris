@@ -4,6 +4,9 @@
 
 ### PD-GIT-001 — isolation counts the runs that could share the launch's working tree
 
+**2026-12-22.** [PD-GIT-007](pd-git-007.md#pd-git-007) gives every new session of a Git project a worktree, so nothing is forced and
+the third bullet's notice is gone. The count now decides only whether a start that can have no worktree may use the folder.
+
 In REQ-GIT-119, REQ-GIT-120 and REQ-MONITOR-251, a run SHALL count as active for a launch or a continue in a workspace when
 it is active (REQ-SHELL-122's test) and either **belongs to that workspace**, whatever tree it runs in, or **writes in a tree
 that is that workspace's folder, lies inside it or contains it**. Paths are compared whole component by component under the

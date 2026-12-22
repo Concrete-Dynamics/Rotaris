@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { err, ok } from '@rotaris/kernel';
 import { EMPTY_POLICY, hookOn, policyDir, readPolicy, withToggle, writePolicy } from './policy.js';
 import { buildSummary, invocationsOf, rowStatus } from './summary.js';
-import { hook } from './hooks.test.js';
+import { hook } from './hooks.test-support.js';
 
 describe('REQ-HOOKS-115/116 the external-hooks policy file', () => {
   const dirs: string[] = [];

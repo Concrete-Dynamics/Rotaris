@@ -14,6 +14,13 @@ collected by `vitest.config.ts` — `*.test.ts` only, so a `.tsx` suffix collect
 `scripts/`, where the name ends `.test-support.mjs` or `.cjs` for a script). Nothing one test stubs reaches the next:
 `vitest.config.ts` restores spies, clears calls and undoes `vi.stubEnv` and `vi.stubGlobal` before each test.
 
+- **The product's unit suites share their workers** (`vitest.config.ts`, project `shared`: `packages/` and `apps/desktop/src/`),
+  so a module is evaluated once for many files. A file that calls `vi.mock`, `vi.doMock`, `vi.hoisted` or `vi.resetModules`
+  is read from its source and isolated on its own; anything else a file changes (the environment, a global, a module's
+  state) it puts back. A helper two test files use lives in a `*.test-support.ts` that registers no hook as it loads, never
+  in a test file: imported from one, that file's tests come and go with the order of the files, and every run is green
+  (`tools/vitest-config.test.ts` holds both).
+- **CI's Windows shards are split by cost** (`tools/vitest-shards.ts`): a file well above a few seconds there gets a figure.
 - **A property test is seeded and sits beside its unit** (`<unit>.property.test.ts`, `fast-check`, pinned): a fixed
   `seed` and `numRuns` written in the file, so every run meets the same cases and a printed counterexample replays from
   its `seed` and `path`; a shape a property holds out is named by a predicate citing the note that records it.
@@ -23,8 +30,9 @@ collected by `vitest.config.ts` — `*.test.ts` only, so a `.tsx` suffix collect
   shards whose reports CI's `gate (pnpm check)` job merges before it applies the floor. The floor only rises —
   `pnpm test:coverage` fails below the four figures in `vitest.config.ts`, and a whole-suite run that measures more
   rewrites them, a rewrite committed with its change.
-- **`pnpm check` is the gate**, green before a commit. **`pnpm check:fast`** is a quick look before it and never its
-  replacement: `tsc -b` incremental, `lint:records` and `lint:ui`, eslint on changed files, and changed and adjacent tests;
+- **`pnpm check` is the gate**, green before a commit. With 8 cores and 14 GB free it runs lint beside the unit tests, then
+  the real-process suites alone; on a smaller or busier host, or with `pnpm check --sequential`, one stage at a time.
+  **`pnpm check:fast`** is a quick look before it and never its replacement: `tsc -b` incremental, `lint:records` and `lint:ui`, eslint on changed files, and changed and adjacent tests;
   its green licenses nothing a green `pnpm check` does. Never report green from a piped command (`cmd | tail` reports
   tail's status, and that has produced a false green here): redirect to a file and read the status.
 - **A proof script is evidence, not a test of the harness.** It launches the *built* app against a scratch profile; a red

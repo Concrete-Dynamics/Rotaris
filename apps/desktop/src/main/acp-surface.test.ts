@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONTRACT_SCHEMA_VERSION } from '@rotaris/contracts';
+import { FakeClock } from '@rotaris/kernel';
 import { nodeClocks, posixProtector, type AcpEndpointRecord } from '@rotaris/platform';
 import { createAcpSurface, type AcpEndpointChild } from './acp-surface.js';
 
@@ -31,13 +32,18 @@ function fakeEndpoint(options: { bindFails?: boolean; neverReady?: boolean } = {
   };
 }
 
-function surface(endpoint: ReturnType<typeof fakeEndpoint>, startOn = false) {
+/** The surface's own bound on a child that never says it is ready (`BOUND_MS`), passed on a fake clock. */
+const READY_BOUND_MS = 10_000;
+/** `enable` takes its turn in a queue before it forks: the bound runs from the fork, so wait until its timer is set. */
+const boundSet = (clock: FakeClock): Promise<void> => vi.waitFor(() => { expect(clock.pendingCount()).toBe(1); }, { interval: 1 });
+
+function surface(endpoint: ReturnType<typeof fakeEndpoint>, startOn = false, timers = nodeClocks().timers) {
   let pref = startOn;
   const records: (AcpEndpointRecord | null)[] = [];
   const released: string[] = [];
   const logs: string[] = [];
   const s = createAcpSurface({
-    log: (m) => logs.push(m), timers: nodeClocks().timers, pid: 4242, now: () => '2026-12-16T12:00:00.000Z',
+    log: (m) => logs.push(m), timers, pid: 4242, now: () => '2026-12-16T12:00:00.000Z',
     preference: { get: () => pref, set: (v) => { pref = v; } },
     fork: endpoint.fork,
     place: () => ({ ok: true, placement: { address: '/run/user/1/rotaris-acp-4242-ab.sock', ownDir: null } }),
@@ -129,10 +135,17 @@ describe('the ACP surface in main', () => {
 
   it('gives up when the endpoint process never says it is ready', async () => {
     const e = fakeEndpoint({ neverReady: true });
-    const { s } = surface(e);
-    const r = await s.enable();
-    expect(r).toMatchObject({ ok: false, code: 'acp.fork-failed' });
-  }, 15_000);
+    const clock = new FakeClock();
+    const { s } = surface(e, false, clock.timers);
+    let settled = false;
+    const enabling = s.enable().finally(() => { settled = true; });
+    await boundSet(clock);
+    clock.advance(READY_BOUND_MS - 1);
+    await new Promise((resolve) => { setImmediate(resolve); });
+    expect(settled).toBe(false);
+    clock.advance(1);
+    expect(await enabling).toMatchObject({ ok: false, code: 'acp.fork-failed' });
+  });
 
   it('ignores the late exit of a child it ended for missing its ready, once a fresh one serves', async () => {
     const exits: ((code: number) => void)[] = [];
@@ -153,16 +166,20 @@ describe('the ACP surface in main', () => {
       };
     };
     let pref = false;
+    const clock = new FakeClock();
     const s = createAcpSurface({
-      log: () => undefined, timers: nodeClocks().timers, pid: 1, now: () => 'now',
+      log: () => undefined, timers: clock.timers, pid: 1, now: () => 'now',
       preference: { get: () => pref, set: (v) => { pref = v; } },
       fork, place: () => ({ ok: true, placement: { address: '/run/x.sock', ownDir: null } }), release: () => undefined,
       mintToken: () => 'T'.repeat(43), writeRecord: async () => ({ ok: true }), removeRecord: () => undefined, protector: posixProtector(),
       coordinator: { openWorkspaces: () => [], checkAttach: async () => ({ ok: false, message: 'no' }), choices: async () => null, start: async () => ({ ok: true }), runHost: async () => ({ kind: 'ack' }), audit: () => undefined, mintSessionId: () => 's', canonical: (p) => p },
     });
-    expect((await s.enable()).ok).toBe(false);
+    const first = s.enable();
+    await boundSet(clock);
+    clock.advance(READY_BOUND_MS);
+    expect((await first).ok).toBe(false);
     expect((await s.enable()).ok).toBe(true);
     exits[0]!(1);
     expect(s.state()).toMatchObject({ listening: true, problem: null });
-  }, 15_000);
+  });
 });

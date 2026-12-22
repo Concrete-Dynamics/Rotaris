@@ -37,6 +37,7 @@ import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { app, buildDesktop, dataDirFor, electron, evidenceDirectory, hostSwitches, launchOptions, mainEntry } from './lib/harness.mjs';
+import { ENTRIES, ENTRY_TITLES } from './lib/notice-list.mjs';
 import { assemblePortable, buildLauncher, MARKER, readPortable } from './lib/portable.mjs';
 
 const output = evidenceDirectory('portable-proof');
@@ -241,9 +242,9 @@ async function application() {
   check('B0 the application artifact is assembled: one file, the runtime and the app inside it', readPortable(exe).files.length === made.files, `${made.token}: ${made.files} files, ${(made.payloadBytes / 2 ** 20).toFixed(1)} MiB → ${(made.bytes / 2 ** 20).toFixed(1)} MiB`);
 
   // The B launches are the real artifact, so they classify as updatable and check the real feed (REQ-STARTUP-105). Once a
-  // newer release is published its offer replaces the warning B4 waits for, one current notice at a time (REQ-NOTIFY-024, superseded by PD-NOTIFY-002):
-  // 2026-11-24, 0.1.0rc8's offer arrived 8 ms after the warning and B4 read "(no warning)"
-  // (docs/defects/portable-proofs-b4-warning-is-replaced-by-a-live-update-offer-once-a-newer-release-is-published.md).
+  // newer release is published its offer is on screen too, and the pictures depend on what is published that day. Until
+  // PD-NOTIFY-002 it also replaced the warning B4 waits for
+  // (docs/archive/defects/portable-proofs-b4-warning-is-replaced-by-a-live-update-offer-once-a-newer-release-is-published.md).
   // As updater-proof does, Chromium's network goes through a proxy this script owns; this one refuses every connection,
   // and a check whose request fails is silent (REQ-STARTUP-110), so no offer reaches the screen. Main reads nothing to decide
   // whether it checks (REQ-STARTUP-111), so the switch is the one lever, and it touches no product code.
@@ -260,9 +261,9 @@ async function application() {
   const recordFile = join(root, 'record.json');
   const dataDirectory = dataDirFor(local);
   const prepared = join(dataDirectory, 'prepared');
-  // REQ-STARTUP-165 (c): sampled before B1 and B2's capture, waited for on B4, because any later notice replaces it (REQ-NOTIFY-024, superseded by PD-NOTIFY-002).
-  const TITLE = '[data-testid="notice-title"]';
-  const WARNING = '[data-testid="notice"][data-severity="warning"]';
+  // REQ-STARTUP-165 (c): sampled before B1 and B2's capture, waited for on B4 by its toast, then read from the list (PD-NOTIFY-002).
+  const TITLE = ENTRY_TITLES;
+  const WARNING = `${ENTRIES}[data-severity="warning"]`;
   const NOT_PREPARED = 'could not prepare itself';
   const probedAt = (log, label, selector) => {
     const line = log.split('\n').find((l) => l.includes(`capture: probe-at ${label} ${selector} → `));

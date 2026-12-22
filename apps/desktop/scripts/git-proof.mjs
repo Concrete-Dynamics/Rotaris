@@ -77,6 +77,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
+import { ENTRY_TITLES } from './lib/notice-list.mjs';
 import { restatedFacts } from './lib/restated-facts.mjs';
 import { parseEvals, readEval } from './lib/capture-evals.mjs';
 import { cellPaintFindings, cellPaintProbe, cellsShortOfRow, controlsOutsideCell, runMarksElision, runShownWhole, runShowsLeadingChars } from './lib/cell-paint.mjs';
@@ -175,7 +176,7 @@ const BAND_TILE = '[data-testid="git-band-tile"]';
 const PROBES = [
   '.git__title', '[data-testid="git-branch"]', '[data-testid="git-sync"]', '[data-testid="git-worktrees"] tr.git__row', '[data-testid="git-tag-base"]', '[data-testid="git-tag-active"]',
   '[data-testid="git-worktrees-empty"]', '[data-testid="git-history"] tr.git__commit', '[data-testid="git-history-empty"]', '[data-testid="git-checkpoints-empty"]', '[data-testid="git-checkpoint-row"]',
-  '[data-testid="git-checkpoint-session"]', '[data-testid="git-divider"]', '[data-testid="acknowledgement-title"]', '[data-testid="strip-branch"]', '.notice__headline', '.app-shell',
+  '[data-testid="git-checkpoint-session"]', '[data-testid="git-divider"]', '[data-testid="acknowledgement-title"]', '[data-testid="strip-branch"]', ENTRY_TITLES, '.app-shell',
   '[data-testid="git-new-worktree"]', '[data-testid="git-merge"]', '[data-testid="worktree-dialog"]', '[data-testid="git-confirm-force"]', '[data-testid="git-failure"]',
   // REQ-SHELL-042 / REQ-WORKSPACE-020: the strip's branch icon, and the base checkout's tooltip sentence with its full stop.
   STRIP_BRANCH_ICON, STRIP_BRANCH_AHEAD_ONE, STRIP_BRANCH_MIDDLE,
@@ -505,7 +506,9 @@ await scenarios.run('delete', async () => {
   if (existsSync(derived)) throw new Error(`the worktree directory still exists at ${derived}`);
   const r = rows(p);
   if (r.some((x) => /feature\/proof/.test(x.text))) throw new Error('the feature/proof row is still in the table');
-  if (text(p, '[data-testid="acknowledgement-title"]')[0] !== 'Worktree deleted.') throw new Error(`the toast reads "${text(p, '[data-testid="acknowledgement-title"]')[0] ?? 'absent'}"`);
+  // Among the toasts: a notice is announced as one too (PD-NOTIFY-002 clause 5).
+  const toasts = text(p, '[data-testid="acknowledgement-title"]');
+  if (!toasts.includes('Worktree deleted.')) throw new Error(`the toasts read ${JSON.stringify(toasts)}`);
   if ((p['[data-testid="git-failure"]'] ?? []).length > 0) throw new Error('a failure dialog is open after the delete');
   results.delete = { rows: r.length, directoryGone: true, toast: 'Worktree deleted.', png: deleted.png };
 });
@@ -552,12 +555,12 @@ await scenarios.run('no-git', async () => {
   const restatedNoGit = restatedFacts(noGit.log);
   if (restatedNoGit.length > 0) throw new Error(`with no git a fact reached the log twice: ${restatedNoGit.map((r) => r.text).join(' | ')}`);
   if (/Error box|dialog/i.test(noGit.log.split('\n').filter((l) => /git view/.test(l)).join('\n'))) throw new Error('a dialog was raised for a missing git');
-  const headlines = text(p, '.notice__headline');
-  // ADR-0049 holds ONE current notice: the first-launch provider notice, raised 800 ms after the workspace opened, may have replaced it by capture time.
+  const headlines = text(p, ENTRY_TITLES);
+  if (!headlines.some((h) => /Working without Git/.test(h))) throw new Error(`the Working without Git notice is not listed: ${JSON.stringify(headlines)}`);
   // OQ-193's build reading, confirmed 2026-10-06 by R-071: the item conveys the state in words (REQ-GIT-161), and carries no branch icon, as it shows no branch name.
   if ((p[STRIP_BRANCH_ICON] ?? []).length !== 0) throw new Error('with no git the strip\'s branch item draws a branch icon');
   if (text(p, '[data-testid="strip-branch"]')[0] !== 'no git' || (p[STRIP_BRANCH_MIDDLE] ?? []).length !== 0) throw new Error(`with no git the strip's branch item reads "${text(p, '[data-testid="strip-branch"]')[0]}" (middle-shortened: ${(p[STRIP_BRANCH_MIDDLE] ?? []).length})`);
-  results.noGit = { header: 'not a git repository', noticeRaised: true, noticeOnScreenAtCapture: headlines.some((h) => /Working without Git/.test(h)), headlinesAtCapture: headlines, dialog: false, strip: text(p, '[data-testid="strip-branch"]')[0], png: noGit.png };
+  results.noGit = { header: 'not a git repository', noticeRaised: true, noticesListed: headlines, dialog: false, strip: text(p, '[data-testid="strip-branch"]')[0], png: noGit.png };
 });
 // 6b. A plain folder that is not a repository: the same header, and no notice. It must live OUTSIDE this repository —
 // a folder under `.proof/git-proof/` is inside the product's own checkout, and Git (asked, REQ-GIT-103) rightly says so.
@@ -571,8 +574,8 @@ await scenarios.run('not-a-repository', async () => {
   const notRepo = await launch('not-a-repository', plain, local, preferences, { ROTARIS_CAPTURE_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW: 'git', ROTARIS_CAPTURE_END_VIEW_MS: '800', ROTARIS_CAPTURE_AFTER_MS: '3500' });
   const p = notRepo.probes;
   if (text(p, '[data-testid="git-branch"]')[0] !== 'not a git repository') throw new Error(`for a plain folder the header reads "${text(p, '[data-testid="git-branch"]')[0]}"`);
-  if (/Working without Git/.test(notRepo.log)) throw new Error('a plain folder raised the Working without Git notice');
-  if (text(p, '.notice__headline').some((h) => /Working without Git/.test(h))) throw new Error('the Working without Git notice is on screen for a plain folder');
+  // Raised by this launch, that is: the bell still lists the entry of 6's start, which belongs to no project (PD-NOTIFY-003).
+  if (/notice: Working without Git/.test(notRepo.log)) throw new Error('a plain folder raised the Working without Git notice');
   if ((p['[data-testid="git-worktrees-empty"]'] ?? []).length !== 1 || (p['[data-testid="git-history-empty"]'] ?? []).length !== 1) throw new Error('the two empty states were not painted for a plain folder');
   if ((p[STRIP_BRANCH_ICON] ?? []).length !== 0) throw new Error('for a plain folder the strip\'s branch item draws a branch icon');
   if (text(p, '[data-testid="strip-branch"]')[0] !== 'no git repository' || (p[STRIP_BRANCH_MIDDLE] ?? []).length !== 0) throw new Error(`for a plain folder under a deep path the strip's branch item reads "${text(p, '[data-testid="strip-branch"]')[0]}" (middle-shortened: ${(p[STRIP_BRANCH_MIDDLE] ?? []).length})`);

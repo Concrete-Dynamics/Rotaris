@@ -307,15 +307,15 @@ describe('a probe keeps the end of a long text, where a notice names its artifac
   function probed(text: string): Promise<{ text: string }[]> {
     const png = environment('');
     delete process.env['ROTARIS_CAPTURE_WAIT'];
-    process.env['ROTARIS_CAPTURE_PROBE'] = '[data-testid="notice"]';
-    const element = { textContent: text, tagName: 'DIV', attributes: [{ name: 'data-testid', value: 'notice' }] };
+    process.env['ROTARIS_CAPTURE_PROBE'] = '[data-testid="notification-entry"]';
+    const element = { textContent: text, tagName: 'DIV', attributes: [{ name: 'data-testid', value: 'notification-entry' }] };
     const h = host(() => true);
     (h.host.win.webContents as unknown as { executeJavaScript: (code: string) => Promise<unknown> }).executeJavaScript = (code: string) =>
       Promise.resolve(runInNewContext(code, { document: { querySelectorAll: () => [element] }, getComputedStyle: () => ({ fontSize: '14px' }) }));
     installFinish(h.host, png, undefined);
     h.clock.advance(100);
     return settle().then(() => {
-      const line = h.lines.find((l) => l.startsWith('capture: probe [data-testid="notice"] → '));
+      const line = h.lines.find((l) => l.startsWith('capture: probe [data-testid="notification-entry"] → '));
       if (line === undefined) throw new Error(`no probe line: ${JSON.stringify(h.lines)}`);
       return JSON.parse(line.slice(line.indexOf('→ ') + 2)) as { text: string }[];
     });

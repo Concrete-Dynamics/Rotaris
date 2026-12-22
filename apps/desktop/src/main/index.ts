@@ -1523,7 +1523,7 @@ async function main(): Promise<void> {
       const mains = new Map(orderedMainWindows().map((main) => [main.win, main] as const));
       for (const window of BrowserWindow.getAllWindows()) sendImprovementActivity(window, mains.get(window)?.workspaceId, activity);
     },
-    stored: (record) => {
+    stored: (record, job) => {
       libraryRevision.bump('improvement-artifacts');
       /*
        * PD-LIBRARY-002: the same notice for both passes, saying which one produced the proposals. A
@@ -1543,7 +1543,7 @@ async function main(): Promise<void> {
          */
         const notice = emptyArtifactNotice(record.artifact, session);
         if (notice.level === 'warning') log(`improvement analysis ${record.artifact.artifact_id} (${record.artifact.source_kind}) stored no proposals because its collector failed: ${record.artifact.notes ?? ''}`, 'warn');
-        raiseNotice(notice.level, notice.title, notice.detail, undefined, session);
+        raiseNotice(notice.level, notice.title, notice.detail, undefined, session, job.workspace_root);
         return;
       }
       raiseNotice(
@@ -1555,6 +1555,7 @@ async function main(): Promise<void> {
         retrospective ? `Collected in ${record.artifact.artifact_id} from this workspace's own history.` : `Collected in ${record.artifact.artifact_id}.`,
         [{ label: 'Review proposals', action: { kind: 'open-library', tab: 'proposals' } }],
         session,
+        job.workspace_root,
       );
     },
     /**
@@ -1567,7 +1568,7 @@ async function main(): Promise<void> {
      */
     failed: (job, reason) => {
       // The title and detail are the ones an empty artifact of a failed collector shares (PD-LIBRARY-005, `improvement-notice.ts`).
-      raiseNotice('warning', passFailureTitle(job.pass), passFailureDetail(job.pass, job.source_session_id, reason), undefined, job.source_session_id ?? undefined);
+      raiseNotice('warning', passFailureTitle(job.pass), passFailureDetail(job.pass, job.source_session_id, reason), undefined, job.source_session_id ?? undefined, job.workspace_root);
     },
     log,
   });
@@ -1641,9 +1642,9 @@ async function main(): Promise<void> {
             libraryRevision.bump('improvement-artifacts');
             log(`improvement ${improvement.artifactId}: applied checkpoint recorded after session ${e.sessionId}`);
           } else {
-            raiseNotice('warning', `Improvement ${improvement.artifactId} completed without a post-run checkpoint`, reply.kind === 'refused' ? [reply.headline, reply.detail].filter(Boolean).join(': ') : `unexpected reply ${reply.kind}`, undefined, e.sessionId);
+            raiseNotice('warning', `Improvement ${improvement.artifactId} completed without a post-run checkpoint`, reply.kind === 'refused' ? [reply.headline, reply.detail].filter(Boolean).join(': ') : `unexpected reply ${reply.kind}`, undefined, e.sessionId, improvement.workspaceRoot);
           }
-        }).catch((cause: Error) => raiseNotice('warning', `Improvement ${improvement.artifactId} completed without a post-run checkpoint`, cause.message, undefined, e.sessionId));
+        }).catch((cause: Error) => raiseNotice('warning', `Improvement ${improvement.artifactId} completed without a post-run checkpoint`, cause.message, undefined, e.sessionId, improvement.workspaceRoot));
       }
       // REQ-SESSION-186 / REQ-NOTIFY-003: the terminal outcome, presented once, at the severity summarisation assigned.
       // REQ-NOTIFY-060: a FAILED run's failure is matched against four classes in order (`failure-class.ts`), the first match
@@ -1975,8 +1976,6 @@ async function main(): Promise<void> {
     // R-091 (hardening §3.2 row 5): a main window's renderer lost — reloaded once, or left after a second loss within the bound,
     // or a reload that failed — is told by ONE persistent error notice per loss, its words in `renderer-loss-notice.ts`.
     rendererLost: (window, loss, outcome, error) => {
-      // Nothing in that window listens until its page asks for the list again.
-      noticeWindows.deaf(window.wcId);
       void notices.report({ ...rendererLossNotice(loss, outcome, window, error), project: projectOfWindow(window) });
     },
     // OQ-476 (ruled 2026-11-04): `killed` is reloaded and told like a crash now, so a renderer lost once the quit has begun
@@ -2009,7 +2008,8 @@ async function main(): Promise<void> {
     // ADR-0037 Tier B / REQ-CONFIG-262: the window's DOCUMENT is gone — it closed, or its renderer was lost. A close
     // runs no React cleanup, so a Settings form the window had open would otherwise keep outranking the file at the
     // next run start. The arbiter decides whether this was the last holder (`live-state.ts`).
-    liveStateLost: (wcId) => { liveState.gone(wcId); },
+    // PD-NOTIFY-002 clause 5: nothing is announced to a document that is going; its successor asks for the list again.
+    liveStateLost: (wcId) => { liveState.gone(wcId); noticeWindows.deaf(wcId); },
     // PD-LIBRARY-002 revision 2 (e): a window that opens a workspace is told the activity as it stands, its own pending
     // retrospective among it, rather than waiting for the next publication.
     workspaceOpened: (window) => { sendImprovementActivity(window.win, window.workspaceId, improvementCoordinator.current()); },
@@ -2355,7 +2355,7 @@ async function main(): Promise<void> {
       if (sessionId !== undefined) log(`the session an agent asked for in ${view.workspace} is ${sessionId}; window ${wcId}'s focus was ${mainWindows.focusSession(wcId, sessionId)} (PD-WORKSPACE-012)`);
       return outcome;
     },
-    raiseNotice: (severity, headline, detail) => { raiseNotice(severity, headline, detail); },
+    raiseNotice: (severity, headline, detail, project) => { raiseNotice(severity, headline, detail, undefined, undefined, project); },
     log: (m, level) => log(m, level ?? 'info'),
   });
   runHost.onEvent((e) => { if (e.kind === 'run.result') void agentWorkspaceSwitch.runEnded(e.sessionId, e.result.execution_status).catch((cause: unknown) => log(`an agent's workspace change could not be carried out (${String(cause)})`, 'warn')); });
@@ -2377,7 +2377,7 @@ async function main(): Promise<void> {
     remove: async (root, path) => { const svc = serviceOf(root); return svc ? svc.link.request({ kind: 'worktree.remove', workspaceRoot: root, path, force: false }, millis(60_000)) : noService(root); },
     rebind: (sessionId, worktree) => runHost.request({ kind: 'session.rebindWorktree', sessionId, worktree }, millis(10_000)),
     continueSession: (sessionId, prompt) => runHost.request({ kind: 'session.prompt', sessionId, prompt }, millis(INBOUND_START_BOUND_MS)),
-    raiseNotice: (severity, headline, detail) => { raiseNotice(severity, headline, detail); },
+    raiseNotice: (severity, headline, detail, session) => { raiseNotice(severity, headline, detail, undefined, session.id, session.project); },
     log: (m, level) => log(m, level ?? 'info'),
   });
   runHost.onEvent((e) => { if (e.kind === 'run.result') void agentWorktree.runEnded(e.sessionId, e.result.execution_status).catch((cause: unknown) => log(`an agent's worktree move could not be carried out (${String(cause)})`, 'warn')); });

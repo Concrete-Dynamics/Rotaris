@@ -69,7 +69,7 @@ if (!existsSync(electron)) throw new Error(`Electron executable is absent: ${ele
 
 const PROBES = [
   '.session-browser tr[data-session-id]', '[data-testid="session-report"]', '[data-testid="session-browser-error"]', '[data-testid="session-disclosure"]',
-  '[data-testid="session-unreadable-detail"]', '[data-testid="session-delete-confirm"]', '.notice__headline', '.notice__detail', '.app-shell',
+  '[data-testid="session-unreadable-detail"]', '[data-testid="session-delete-confirm"]', '.app-shell',
 ];
 
 async function launch(name, extra, timeoutMs = 150_000) {
@@ -492,7 +492,7 @@ expect(refsOf(workspace, A).length === 2, `A's refs before: ${JSON.stringify(ref
 const del = await launch('delete', {
   ROTARIS_CAPTURE_CLICKS: `.title-bar__sessions@1200;;${rowSel(A)} [data-testid="session-actions"]@2400;;[data-testid="session-delete"]@3000;;.confirm-dialog .btn-danger@4200;;${rowSel('F-moved')} [data-testid="session-actions"]@6200;;[data-testid="session-delete"]@6800;;.confirm-dialog .btn-danger@7600`,
   ROTARIS_CAPTURE_SHOT: `${join(output, 'delete-confirm.png')}@3700`,
-  ROTARIS_CAPTURE_PROBE_AT: '[data-testid="session-report"]@5800;;[data-testid="session-report"]@9200;;.session-browser tr[data-session-id]@9200;;.notice__headline@9200',
+  ROTARIS_CAPTURE_PROBE_AT: '[data-testid="session-report"]@5800;;[data-testid="session-report"]@9200;;.session-browser tr[data-session-id]@9200',
   ROTARIS_CAPTURE_PNG_AT: `${join(output, 'delete-report.png')}@9300`,
   ROTARIS_CAPTURE_AFTER_MS: '10000',
 });

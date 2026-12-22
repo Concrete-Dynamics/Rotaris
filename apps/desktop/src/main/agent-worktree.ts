@@ -29,7 +29,8 @@ export interface AgentWorktreeDeps {
   readonly rebind: (sessionId: string, worktree: WorktreeBinding | null) => Promise<ProcessReply>;
   /** The run host's `session.prompt`: the session continues where it now is. */
   readonly continueSession: (sessionId: string, prompt: string) => Promise<ProcessReply>;
-  readonly raiseNotice: (severity: 'info' | 'warning', headline: string, detail?: string) => void;
+  /** The session's own notice, in the project it ran in. */
+  readonly raiseNotice: (severity: 'info' | 'warning', headline: string, detail: string, session: { readonly id: string; readonly project: string }) => void;
   readonly log: (message: string, level?: 'info' | 'warn') => void;
 }
 
@@ -101,10 +102,11 @@ export function createAgentWorktree(deps: AgentWorktreeDeps): AgentWorktree {
       const move = heldBySession.get(sessionId);
       if (move === undefined) return;
       heldBySession.delete(sessionId);
+      const session = { id: sessionId, project: move.root };
       const target = move.binding?.worktree_path ?? move.root;
       if (executionStatus !== 'completed') {
         deps.log(`the move of session ${sessionId} to ${target} is dropped: its run came to rest ${executionStatus} (PD-GIT-004)`);
-        deps.raiseNotice('info', 'The session stayed where it was', `The run that asked to move to ${target} did not complete (${executionStatus}).`);
+        deps.raiseNotice('info', 'The session stayed where it was', `The run that asked to move to ${target} did not complete (${executionStatus}).`, session);
         await discard(move, 'its run did not complete');
         return;
       }
@@ -112,7 +114,7 @@ export function createAgentWorktree(deps: AgentWorktreeDeps): AgentWorktree {
       if (rebound.kind !== 'session.worktreeRebound') {
         const why = rebound.kind === 'refused' ? rebound.detail ?? rebound.headline : `unexpected reply ${rebound.kind}`;
         deps.log(`session ${sessionId} did not move to ${target}: ${why} (PD-GIT-004)`, 'warn');
-        deps.raiseNotice('warning', 'The session stayed where it was', why);
+        deps.raiseNotice('warning', 'The session stayed where it was', why, session);
         await discard(move, 'the session did not take it');
         return;
       }
@@ -123,14 +125,14 @@ export function createAgentWorktree(deps: AgentWorktreeDeps): AgentWorktree {
         else {
           const removed = await deps.remove(move.root, left.worktree_path).catch((cause: Error): ProcessReply => ({ kind: 'refused', code: 'link.unreachable', headline: cause.message }));
           if (removed.kind === 'worktree.removed') deps.log(`the worktree ${left.worktree_path} session ${sessionId} left is removed; branch ${left.branch} stays (PD-GIT-004)`);
-          else deps.raiseNotice('info', 'The worktree was kept', `${left.worktree_path} was not removed: ${removed.kind === 'refused' ? removed.headline : removed.kind}. Its branch ${left.branch} is unchanged.`);
+          else deps.raiseNotice('info', 'The worktree was kept', `${left.worktree_path} was not removed: ${removed.kind === 'refused' ? removed.headline : removed.kind}. Its branch ${left.branch} is unchanged.`, session);
         }
       }
       if (move.prompt === undefined) return;
       const continued = await deps.continueSession(sessionId, continuationPrompt(move.binding, move.root, move.prompt)).catch((cause: Error): ProcessReply => ({ kind: 'refused', code: 'run-host.unreachable', headline: cause.message }));
       if (continued.kind === 'refused') {
         deps.log(`session ${sessionId} moved to ${target} but did not continue: ${continued.detail ?? continued.headline}`, 'warn');
-        deps.raiseNotice('warning', 'The session moved but did not continue', [continued.headline, continued.detail].filter(Boolean).join(': '));
+        deps.raiseNotice('warning', 'The session moved but did not continue', [continued.headline, continued.detail].filter(Boolean).join(': '), session);
       }
     },
     pending: () => [...heldBySession.keys()],

@@ -19,7 +19,7 @@ import { codeIntelligenceDiscovered } from './lib/code-intelligence-discovery.mj
  *  2. The edit is written through and approves nothing.
  *  3. **The pending decision survives the application closing** (REQ-ORCH-153): the window is gone, the store
  *     is read directly, and a second launch onto the same workspace finds the gate and the edit still there.
- *  4. Revise starts a further cycle carrying the changes the user stated; at the minimum beside a notice that cycle's
+ *  4. Revise starts a further cycle carrying the changes the user stated; at the minimum that cycle's
  *     "You asked for" line stands capped and scrolling, the plan still the largest part, and a revision field dragged
  *     taller keeps its height (PD-ORCH-002 revision 3).
  *     Since fin42 the capped line is also reached with Tab and scrolled with PageDown, and the revision field dragged taller
@@ -293,88 +293,75 @@ results.twoStates = {
 };
 
 /*
- * 2c. The same two facts at REQ-SHELL-022's minimum, 1000x680, with a persistent notice sharing the window: REQ-NOTIFY-032's
- * warning about ANOTHER session's failure, published through the real notice store in the words the product writes
- * (`unfocusedFailureNotice`). The notice slot stands above the view, so its height comes off the gate's row. Every part
- * of the gate but the plan kept its content height, and the whole loss fell on the plan: 41 px against the todo's 56 on
- * the first pass of this reading, 18 px against 56 in finacc2's acceptance (A2) with the re-authentication bar as well
- * (docs/archive/defects/the-expanded-plan-gate-gives-the-whole-loss-to-the-plan-when-a-notice-shares-the-window.md).
- * Repaired the same day: the plan has a floor above the todo's cap, every other part keeps its content height
- * (PD-ORCH-002 revision 2), and below the floor the gate scrolls with its answers pinned, so the three answers are asserted
- * hit here too (REQ-SHELL-048). The reading is taken in both modes: the edit field's floor is the adopted
- * `textarea.input` rule's, which outranks the class, and a floor written on the class read 80 px in the built app, not
- * the 72 it said (the bundle's verifier, 2026-10-06).
- * One notice is drawn at a time and the latest publication replaces it, and this launch raises its own on the way up (no
- * provider is authenticated; on a host without the code-intelligence bundle the project setup's failure), at times the
- * host decides: the first pass of this reading met each of them in turn, 75 px and 97 px. So the warning is published
- * three times, and each reading waits in the renderer for the size and for THAT notice on screen, then for two frames, so
- * neither a clock nor the order of the launch's own notices decides what it read.
+ * 2c. The same two facts at REQ-SHELL-022's minimum, 1000x680. Until PD-NOTIFY-002 a notice banner stood above the view and
+ * took its height off the gate's row, and the whole loss fell on the plan
+ * (docs/archive/defects/the-expanded-plan-gate-gives-the-whole-loss-to-the-plan-when-a-notice-shares-the-window.md); a
+ * notice takes no height now. What that defect led to is still read here: the plan has a floor above the todo's cap, every
+ * other part keeps its content height (PD-ORCH-002 revision 2), and the three answers are hit (REQ-SHELL-048). The reading is
+ * taken in both modes: the edit field's floor is the adopted `textarea.input` rule's, which outranks the class, and a floor
+ * written on the class read 80 px in the built app, not the 72 it said (the bundle's verifier, 2026-10-06). Each reading waits
+ * in the renderer for the size, then for two frames, so no clock decides what it read.
  */
-const OTHER_SESSION = 'ses_otherfailedsession';
-const AT_MINIMUM_WITH_NOTICE = `innerWidth + 'x' + innerHeight === '1000x680' && document.querySelector('[data-testid="plan-gate-preview"]') !== null && (document.querySelector('.notice-slot')?.innerText ?? '').includes('${OTHER_SESSION}')`;
-// Each reading marks the body once taken, and the launch waits for both marks: the wait ending on the notice alone let the
+const AT_MINIMUM = `innerWidth + 'x' + innerHeight === '1000x680' && document.querySelector('[data-testid="plan-gate-preview"]') !== null`;
+// Each reading marks the body once taken, and the launch waits for both marks: a wait ending on anything else let the
 // window close before the readings it was kept open for (the second pass of this reading, 2026-10-06).
-const whenReady = (probe, mark) => `(async () => { for (let i = 0; i < 400 && !(${AT_MINIMUM_WITH_NOTICE}); i += 1) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const read = ${probe}; document.body.dataset.${mark} = '1'; return read; })()`;
-const NOTICE_PROBE = "(() => { const n = document.querySelector('.notice-slot'); const b = n ? n.getBoundingClientRect() : null; const reach = ['plan-approve', 'plan-revise', 'plan-cancel'].map((id) => { const e = document.querySelector('[data-testid=\"' + id + '\"]'); if (!e) return id + '=absent'; const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return id + '=' + (hit === e || e.contains(hit) ? 'ok' : 'not-hit'); }).join('|'); const g = document.querySelector('[data-testid=\"plan-gate\"]'); return { size: innerWidth + 'x' + innerHeight, notice: b ? Math.round(b.height) : null, noticeText: n ? n.innerText.slice(0, 200) : '', reach, gateScrolls: g ? g.scrollHeight - g.clientHeight : null }; })()";
-// REQ-NOTIFY-032's warning in the words `unfocusedFailureNotice` writes.
-const OTHER_FAILED = `${JSON.stringify({ op: 'report', severity: 'warning', title: `Session ${OTHER_SESSION} failed`, message: 'The session on screen is unaffected. Open the failed session to see its recovery.', detail: 'HTTP 401 Unauthorized: the provider refused the key.', persistent: true, action: { label: 'Open the session', action: { kind: 'focus-session', sessionId: OTHER_SESSION, workspace } }, sessionId: OTHER_SESSION })}`;
+const whenReady = (probe, mark) => `(async () => { for (let i = 0; i < 400 && !(${AT_MINIMUM}); i += 1) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const read = ${probe}; document.body.dataset.${mark} = '1'; return read; })()`;
+const REACH_PROBE = "(() => { const reach = ['plan-approve', 'plan-revise', 'plan-cancel'].map((id) => { const e = document.querySelector('[data-testid=\"' + id + '\"]'); if (!e) return id + '=absent'; const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return id + '=' + (hit === e || e.contains(hit) ? 'ok' : 'not-hit'); }).join('|'); const g = document.querySelector('[data-testid=\"plan-gate\"]'); return { size: innerWidth + 'x' + innerHeight, reach, gateScrolls: g ? g.scrollHeight - g.clientHeight : null }; })()";
 const SMALL_STATE = whenReady(STATE_PROBE, 'smallState');
-const SMALL_NOTICE = whenReady(NOTICE_PROBE, 'smallNotice');
+const SMALL_REACH = whenReady(REACH_PROBE, 'smallReach');
 // The readings after the first two follow one another, each started by the user's own control once the reading before it
 // is marked: edit mode, then the revision field opened by its summary (one click, nothing typed, nothing dragged) in edit
 // mode, then the same open field in preview. The open field stands at its default height: its summary and a
 // `textarea.input` whose adopted floor is 80 px, about 102 px in all, which beat the plan's 72 px floor until the plan
 // was given a higher one while the field is open (the bundle's verifier, repair round 2, 2026-10-06).
-const followingState = (after, control, ready, mark) => `(async () => { for (let i = 0; i < 400 && !(${after.map((m) => `document.body.dataset.${m} === '1'`).join(' && ')}); i += 1) await new Promise((r) => setTimeout(r, 100)); document.querySelector('${control}')?.click(); for (let i = 0; i < 400 && !((${ready}) && ${AT_MINIMUM_WITH_NOTICE}); i += 1) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const field = document.querySelector('[data-testid="plan-gate-plan"]'); const g = document.querySelector('[data-testid="plan-gate"]'); const n = document.querySelector('.notice-slot'); const details = document.querySelector('.plan-gate__changes-details'); const reach = ['plan-approve', 'plan-revise', 'plan-cancel'].map((id) => { const e = document.querySelector('[data-testid="' + id + '"]'); if (!e) return id + '=absent'; const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return id + '=' + (hit === e || e.contains(hit) ? 'ok' : 'not-hit'); }).join('|'); const planBox = document.querySelector('.plan-gate__plan, .plan-gate__preview-wrap'); const read = { size: innerWidth + 'x' + innerHeight, edit: field !== null && field.classList.contains('plan-gate__plan'), open: details !== null && details.open, fieldMin: field ? getComputedStyle(field).minHeight : null, planMin: planBox ? getComputedStyle(planBox).minHeight : null, noticeText: n ? n.innerText.slice(0, 200) : '', reach, gateScrolls: g ? g.scrollHeight - g.clientHeight : null, children: g ? [...g.children].map((c) => ({ c: [...c.classList].find((k) => k.startsWith('plan-gate__')) || c.classList[0] || c.tagName, h: Math.round(c.getBoundingClientRect().height), grow: getComputedStyle(c).flexGrow, shrink: getComputedStyle(c).flexShrink })) : null }; document.body.dataset.${mark} = '1'; return read; })()`;
-const EDIT_STATE = followingState(['smallState', 'smallNotice'], '[data-testid="plan-gate-toggle-edit"]', "document.querySelector('.plan-gate__plan') !== null", 'smallEdit');
+const followingState = (after, control, ready, mark) => `(async () => { for (let i = 0; i < 400 && !(${after.map((m) => `document.body.dataset.${m} === '1'`).join(' && ')}); i += 1) await new Promise((r) => setTimeout(r, 100)); document.querySelector('${control}')?.click(); for (let i = 0; i < 400 && !((${ready}) && ${AT_MINIMUM}); i += 1) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const field = document.querySelector('[data-testid="plan-gate-plan"]'); const g = document.querySelector('[data-testid="plan-gate"]'); const details = document.querySelector('.plan-gate__changes-details'); const reach = ['plan-approve', 'plan-revise', 'plan-cancel'].map((id) => { const e = document.querySelector('[data-testid="' + id + '"]'); if (!e) return id + '=absent'; const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return id + '=' + (hit === e || e.contains(hit) ? 'ok' : 'not-hit'); }).join('|'); const planBox = document.querySelector('.plan-gate__plan, .plan-gate__preview-wrap'); const read = { size: innerWidth + 'x' + innerHeight, edit: field !== null && field.classList.contains('plan-gate__plan'), open: details !== null && details.open, fieldMin: field ? getComputedStyle(field).minHeight : null, planMin: planBox ? getComputedStyle(planBox).minHeight : null, reach, gateScrolls: g ? g.scrollHeight - g.clientHeight : null, children: g ? [...g.children].map((c) => ({ c: [...c.classList].find((k) => k.startsWith('plan-gate__')) || c.classList[0] || c.tagName, h: Math.round(c.getBoundingClientRect().height), grow: getComputedStyle(c).flexGrow, shrink: getComputedStyle(c).flexShrink })) : null }; document.body.dataset.${mark} = '1'; return read; })()`;
+const EDIT_STATE = followingState(['smallState', 'smallReach'], '[data-testid="plan-gate-toggle-edit"]', "document.querySelector('.plan-gate__plan') !== null", 'smallEdit');
 const EDIT_OPEN_STATE = followingState(['smallEdit'], '.plan-gate__changes-summary', "document.querySelector('.plan-gate__plan') !== null && document.querySelector('.plan-gate__changes-details')?.open === true", 'smallEditOpen');
 const PREVIEW_OPEN_STATE = followingState(['smallEditOpen'], '[data-testid="plan-gate-toggle-preview"]', "document.querySelector('.plan-gate__preview-wrap') !== null && document.querySelector('.plan-gate__changes-details')?.open === true", 'smallPreviewOpen');
-const log2c = await launch('notice-at-minimum', {
+const log2c = await launch('at-minimum', {
   ROTARIS_CAPTURE_RESUME: 'latest',
   ROTARIS_CAPTURE_RESIZE: '1000x680@200',
-  ROTARIS_CAPTURE_NOTICES: [1500, 6000, 12000].map((at) => `${OTHER_FAILED}@${at}`).join(';;'),
-  ROTARIS_CAPTURE_EVAL_AT: [SMALL_STATE, SMALL_NOTICE, EDIT_STATE, EDIT_OPEN_STATE, PREVIEW_OPEN_STATE].map((probe) => `${probe}@2000`).join(';;'),
-  ROTARIS_CAPTURE_WAIT: `js:${['smallState', 'smallNotice', 'smallEdit', 'smallEditOpen', 'smallPreviewOpen'].map((m) => `document.body.dataset.${m} === '1'`).join(' && ')}`,
+  ROTARIS_CAPTURE_EVAL_AT: [SMALL_STATE, SMALL_REACH, EDIT_STATE, EDIT_OPEN_STATE, PREVIEW_OPEN_STATE].map((probe) => `${probe}@2000`).join(';;'),
+  ROTARIS_CAPTURE_WAIT: `js:${['smallState', 'smallReach', 'smallEdit', 'smallEditOpen', 'smallPreviewOpen'].map((m) => `document.body.dataset.${m} === '1'`).join(' && ')}`,
   ROTARIS_CAPTURE_WAIT_MS: String(GATE_DEADLINE_MS),
   ROTARIS_CAPTURE_AFTER_MS: '1500',
 });
 const evals2c = parseEvals(log2c);
 const small = readEval(evals2c, 2000, SMALL_STATE);
-const slot = readEval(evals2c, 2000, SMALL_NOTICE);
-if (small === undefined || slot === undefined || small === null || slot === null) throw new Error(`the gate was not read at the minimum with a notice:\n${log2c}`);
-if (slot.size !== '1000x680') throw new Error(`the window was not measured at 1000x680: ${slot.size}`);
-if (!(slot.notice > 0) || !slot.noticeText.includes(OTHER_SESSION)) throw new Error(`REQ-NOTIFY-032's notice did not stand beside the gate: ${JSON.stringify(slot)}`);
-if (small.collapsed !== '' || small.children === null) throw new Error(`the gate did not stand expanded beside the notice: ${JSON.stringify(small.collapsed)}`);
+const answers = readEval(evals2c, 2000, SMALL_REACH);
+if (small === undefined || answers === undefined || small === null || answers === null) throw new Error(`the gate was not read at the minimum:\n${log2c}`);
+if (answers.size !== '1000x680') throw new Error(`the window was not measured at 1000x680: ${answers.size}`);
+if (small.collapsed !== '' || small.children === null) throw new Error(`the gate did not stand expanded at the minimum: ${JSON.stringify(small.collapsed)}`);
 const grewSmall = small.children.filter((c) => Number(c.grow) > 0 && c.h > 1).map((c) => c.c);
-if (grewSmall.length !== 1 || !/plan-gate__(preview-wrap|plan)/.test(grewSmall[0])) throw new Error(`at 1000x680 with a notice the plan is not the only element that grows: ${JSON.stringify(grewSmall)}`);
+if (grewSmall.length !== 1 || !/plan-gate__(preview-wrap|plan)/.test(grewSmall[0])) throw new Error(`at 1000x680 the plan is not the only element that grows: ${JSON.stringify(grewSmall)}`);
 const tallestSmall = small.children.reduce((a, b) => (b.h > a.h ? b : a));
-if (!/plan-gate__(preview-wrap|plan)/.test(tallestSmall.c)) throw new Error(`at 1000x680 with a ${slot.notice} px notice the plan is not the largest element of the gate (gate ${JSON.stringify(small.gate)}): ${small.children.map((c) => `${c.c}=${c.h}`).join('|')}`);
-if (slot.reach !== 'plan-approve=ok|plan-revise=ok|plan-cancel=ok') throw new Error(`at 1000x680 with a notice an answer of the gate is not reachable (REQ-SHELL-048): ${slot.reach}`);
+if (!/plan-gate__(preview-wrap|plan)/.test(tallestSmall.c)) throw new Error(`at 1000x680 the plan is not the largest element of the gate (gate ${JSON.stringify(small.gate)}): ${small.children.map((c) => `${c.c}=${c.h}`).join('|')}`);
+if (answers.reach !== 'plan-approve=ok|plan-revise=ok|plan-cancel=ok') throw new Error(`at 1000x680 an answer of the gate is not reachable (REQ-SHELL-048): ${answers.reach}`);
 // "Every other part of the gate is sized by its own content": nothing but the plan may shrink below it.
 const shrankSmall = small.children.filter((c) => Number(c.shrink) > 0 && !/plan-gate__(preview-wrap|plan)/.test(c.c)).map((c) => c.c);
-if (shrankSmall.length > 0) throw new Error(`at 1000x680 with a notice a part other than the plan yields below its content: ${JSON.stringify(shrankSmall)}`);
+if (shrankSmall.length > 0) throw new Error(`at 1000x680 a part other than the plan yields below its content: ${JSON.stringify(shrankSmall)}`);
 /** One of the readings after the first two: the plan the tallest part and the only one that grows, nothing else yielding below
  *  its content, and the three answers hit. `label` names it in the failure. */
 const assertFollowing = (probe, label, { edit: wantEdit, open: wantOpen }) => {
   const read = readEval(evals2c, 2000, probe);
-  if (read === undefined || read === null || read.children === null) throw new Error(`the gate was not read ${label} at the minimum with a notice:\n${log2c}`);
-  if (read.edit !== wantEdit || read.open !== wantOpen || read.size !== '1000x680' || !read.noticeText.includes(OTHER_SESSION)) throw new Error(`the gate was not read ${label} at 1000x680 beside REQ-NOTIFY-032's notice: ${JSON.stringify({ edit: read.edit, open: read.open, size: read.size, noticeText: read.noticeText })}`);
+  if (read === undefined || read === null || read.children === null) throw new Error(`the gate was not read ${label} at the minimum:\n${log2c}`);
+  if (read.edit !== wantEdit || read.open !== wantOpen || read.size !== '1000x680') throw new Error(`the gate was not read ${label} at 1000x680: ${JSON.stringify({ edit: read.edit, open: read.open, size: read.size })}`);
   const plan = wantEdit ? 'plan-gate__plan' : 'plan-gate__preview-wrap';
   const grew = read.children.filter((c) => Number(c.grow) > 0 && c.h > 1).map((c) => c.c);
-  if (grew.length !== 1 || grew[0] !== plan) throw new Error(`${label} at 1000x680 with a notice the plan is not the only element that grows: ${JSON.stringify(grew)}`);
+  if (grew.length !== 1 || grew[0] !== plan) throw new Error(`${label} at 1000x680 the plan is not the only element that grows: ${JSON.stringify(grew)}`);
   const tallest = read.children.reduce((x, y) => (y.h > x.h ? y : x));
   const others = read.children.filter((c) => c.c !== plan);
-  if (tallest.c !== plan || others.some((c) => c.h >= tallest.h)) throw new Error(`${label} at 1000x680 with a notice the plan is not the largest element of the gate (plan min-height ${read.planMin}, field min-height ${read.fieldMin}): ${read.children.map((c) => `${c.c}=${c.h}`).join('|')}`);
+  if (tallest.c !== plan || others.some((c) => c.h >= tallest.h)) throw new Error(`${label} at 1000x680 the plan is not the largest element of the gate (plan min-height ${read.planMin}, field min-height ${read.fieldMin}): ${read.children.map((c) => `${c.c}=${c.h}`).join('|')}`);
   const shrank = read.children.filter((c) => Number(c.shrink) > 0 && c.c !== plan).map((c) => c.c);
   if (shrank.length > 0) throw new Error(`${label} a part other than the plan yields below its content: ${JSON.stringify(shrank)}`);
-  if (read.reach !== 'plan-approve=ok|plan-revise=ok|plan-cancel=ok') throw new Error(`${label} at 1000x680 with a notice an answer of the gate is not reachable (REQ-SHELL-048): ${read.reach}`);
+  if (read.reach !== 'plan-approve=ok|plan-revise=ok|plan-cancel=ok') throw new Error(`${label} at 1000x680 an answer of the gate is not reachable (REQ-SHELL-048): ${read.reach}`);
   return { planMin: read.planMin, fieldMin: read.fieldMin, gateScrolls: read.gateScrolls, reach: read.reach, children: read.children };
 };
 const edit = assertFollowing(EDIT_STATE, 'in edit mode', { edit: true, open: false });
 const editOpen = assertFollowing(EDIT_OPEN_STATE, 'in edit mode with the revision field open', { edit: true, open: true });
 const previewOpen = assertFollowing(PREVIEW_OPEN_STATE, 'in preview with the revision field open', { edit: false, open: true });
-results.noticeAtMinimum = {
-  size: slot.size, notice: slot.notice, noticeText: slot.noticeText, gate: small.gate.h, plan: small.plan.h, gateScrolls: slot.gateScrolls, reach: slot.reach, children: small.children,
+results.atMinimum = {
+  size: answers.size, gate: small.gate.h, plan: small.plan.h, gateScrolls: answers.gateScrolls, reach: answers.reach, children: small.children,
   edit, editOpen, previewOpen,
 };
 
@@ -400,7 +387,7 @@ if (!revised.timeline.includes('plan_gate_resolved')) throw new Error('no plan_g
 results.revised = { cycles: revised.cycles.length, firstDecision: revised.cycles[0].decision, changes: revised.cycles[1].changes, released: revised.session.plan_released, plannedFileExists: false };
 
 /*
- * 3b. The second cycle at REQ-SHELL-022's minimum beside REQ-NOTIFY-032's warning, as reading 2c stands the first
+ * 3b. The second cycle at REQ-SHELL-022's minimum, as reading 2c stands the first
  * (PD-ORCH-002 revision 3, OQ-204, ruled 2026-10-07 under R-072). A later cycle's "You asked for" line is bounded like the
  * implied todo: at most its cap (64 px), scrolling inside itself and wrapping the unbroken run, so the gate never scrolls
  * sideways, and the plan is still the tallest part, the only one that grows, nothing else yielding below its content, the
@@ -409,13 +396,12 @@ results.revised = { cycles: revised.cycles.length, firstDecision: revised.cycles
  * `style.height`, 240 px): the field keeps it, the plan's floor reads 112 px and the plan is still the only part that grows
  * and nothing else yields; "largest" is not asserted there, the one case revision 3 lets yield.
  */
-const GATE_READ = `const g = document.querySelector('[data-testid="plan-gate"]'); const p = document.querySelector('[data-testid="plan-gate-prior"]'); const n = document.querySelector('.notice-slot'); const field = document.querySelector('.plan-gate__changes'); const details = document.querySelector('.plan-gate__changes-details'); const planBox = document.querySelector('.plan-gate__plan, .plan-gate__preview-wrap'); const reach = ['plan-approve', 'plan-revise', 'plan-cancel'].map((id) => { const e = document.querySelector('[data-testid="' + id + '"]'); if (!e) return id + '=absent'; const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return id + '=' + (hit === e || e.contains(hit) ? 'ok' : 'not-hit'); }).join('|'); const read = { size: innerWidth + 'x' + innerHeight, noticeText: n ? n.innerText.slice(0, 200) : '', prior: p ? { h: Math.round(p.getBoundingClientRect().height), scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, chars: (p.textContent || '').length } : null, gateScrollWidth: g ? g.scrollWidth : null, gateClientWidth: g ? g.clientWidth : null, gateScrolls: g ? g.scrollHeight - g.clientHeight : null, open: details !== null && details.open, fieldH: field ? Math.round(field.getBoundingClientRect().height) : null, planMin: planBox ? getComputedStyle(planBox).minHeight : null, reach, children: g ? [...g.children].map((c) => ({ c: [...c.classList].find((k) => k.startsWith('plan-gate__')) || c.classList[0] || c.tagName, h: Math.round(c.getBoundingClientRect().height), grow: getComputedStyle(c).flexGrow, shrink: getComputedStyle(c).flexShrink })) : null };`;
-const PRIOR_AT_MINIMUM = `(async () => { for (let i = 0; i < 400 && !((${AT_MINIMUM_WITH_NOTICE}) && document.querySelector('[data-testid="plan-gate-prior"]') !== null); i += 1) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); ${GATE_READ} document.body.dataset.revisedPrior = '1'; return read; })()`;
+const GATE_READ = `const g = document.querySelector('[data-testid="plan-gate"]'); const p = document.querySelector('[data-testid="plan-gate-prior"]'); const field = document.querySelector('.plan-gate__changes'); const details = document.querySelector('.plan-gate__changes-details'); const planBox = document.querySelector('.plan-gate__plan, .plan-gate__preview-wrap'); const reach = ['plan-approve', 'plan-revise', 'plan-cancel'].map((id) => { const e = document.querySelector('[data-testid="' + id + '"]'); if (!e) return id + '=absent'; const r = e.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return id + '=' + (hit === e || e.contains(hit) ? 'ok' : 'not-hit'); }).join('|'); const read = { size: innerWidth + 'x' + innerHeight, prior: p ? { h: Math.round(p.getBoundingClientRect().height), scrollHeight: p.scrollHeight, clientHeight: p.clientHeight, chars: (p.textContent || '').length } : null, gateScrollWidth: g ? g.scrollWidth : null, gateClientWidth: g ? g.clientWidth : null, gateScrolls: g ? g.scrollHeight - g.clientHeight : null, open: details !== null && details.open, fieldH: field ? Math.round(field.getBoundingClientRect().height) : null, planMin: planBox ? getComputedStyle(planBox).minHeight : null, reach, children: g ? [...g.children].map((c) => ({ c: [...c.classList].find((k) => k.startsWith('plan-gate__')) || c.classList[0] || c.tagName, h: Math.round(c.getBoundingClientRect().height), grow: getComputedStyle(c).flexGrow, shrink: getComputedStyle(c).flexShrink })) : null };`;
+const PRIOR_AT_MINIMUM = `(async () => { for (let i = 0; i < 400 && !((${AT_MINIMUM}) && document.querySelector('[data-testid="plan-gate-prior"]') !== null); i += 1) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); ${GATE_READ} document.body.dataset.revisedPrior = '1'; return read; })()`;
 const DRAGGED_AT_MINIMUM = `(async () => { for (let i = 0; i < 400 && document.body.dataset.revisedPrior !== '1'; i += 1) await new Promise((r) => setTimeout(r, 100)); document.querySelector('.plan-gate__changes-summary')?.click(); for (let i = 0; i < 400 && !(document.querySelector('.plan-gate__changes-details')?.open === true && document.querySelector('.plan-gate__changes') !== null); i += 1) await new Promise((r) => setTimeout(r, 100)); const f = document.querySelector('.plan-gate__changes'); if (f) f.style.height = '240px'; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); ${GATE_READ} document.body.dataset.revisedDragged = '1'; return read; })()`;
 const log3b = await launch('revised-at-minimum', {
   ROTARIS_CAPTURE_RESUME: 'latest',
   ROTARIS_CAPTURE_RESIZE: '1000x680@200',
-  ROTARIS_CAPTURE_NOTICES: [1500, 6000, 12000].map((at) => `${OTHER_FAILED}@${at}`).join(';;'),
   ROTARIS_CAPTURE_EVAL_AT: [PRIOR_AT_MINIMUM, DRAGGED_AT_MINIMUM].map((probe) => `${probe}@2000`).join(';;'),
   ROTARIS_CAPTURE_WAIT: "js:document.body.dataset.revisedPrior === '1' && document.body.dataset.revisedDragged === '1'",
   ROTARIS_CAPTURE_WAIT_MS: String(GATE_DEADLINE_MS),
@@ -425,8 +411,8 @@ const log3b = await launch('revised-at-minimum', {
   const evals3b = parseEvals(log3b);
   const prior = readEval(evals3b, 2000, PRIOR_AT_MINIMUM);
   const dragged = readEval(evals3b, 2000, DRAGGED_AT_MINIMUM);
-  if (!prior?.children || !dragged?.children) throw new Error(`the second cycle was not read at the minimum with a notice:\n${log3b}`);
-  if (prior.size !== '1000x680' || !prior.noticeText.includes(OTHER_SESSION)) throw new Error(`the second cycle was not read at 1000x680 beside REQ-NOTIFY-032's notice: ${JSON.stringify({ size: prior.size, noticeText: prior.noticeText })}`);
+  if (!prior?.children || !dragged?.children) throw new Error(`the second cycle was not read at the minimum:\n${log3b}`);
+  if (prior.size !== '1000x680') throw new Error(`the second cycle was not read at 1000x680: ${prior.size}`);
   const planOf = (read) => read.children.find((c) => /plan-gate__(preview-wrap|plan)$/.test(c.c))?.c;
   const grewOnly = (read, label) => {
     const plan = planOf(read);
@@ -442,9 +428,9 @@ const log3b = await launch('revised-at-minimum', {
   if (prior.prior.h > 64) throw new Error(`the "You asked for" line stands ${prior.prior.h} px, past its 64 px cap (PD-ORCH-002 revision 3): ${prior.children.map((c) => `${c.c}=${c.h}`).join('|')}`);
   if (!(prior.prior.scrollHeight > prior.prior.clientHeight)) throw new Error(`the capped "You asked for" line does not scroll inside itself: ${JSON.stringify(prior.prior)}`);
   if (prior.gateScrollWidth > prior.gateClientWidth) throw new Error(`the gate scrolls sideways (${prior.gateScrollWidth} > ${prior.gateClientWidth}): the unbroken run in the "You asked for" line does not wrap (REQ-SHELL-022)`);
-  const plan1 = grewOnly(prior, 'at the second cycle at 1000x680 with a notice');
+  const plan1 = grewOnly(prior, 'at the second cycle at 1000x680');
   const tallest = prior.children.reduce((x, y) => (y.h > x.h ? y : x));
-  if (tallest.c !== plan1 || prior.children.some((c) => c.c !== plan1 && c.h >= tallest.h)) throw new Error(`at the second cycle at 1000x680 with a notice the plan is not the largest element of the gate: ${prior.children.map((c) => `${c.c}=${c.h}`).join('|')}`);
+  if (tallest.c !== plan1 || prior.children.some((c) => c.c !== plan1 && c.h >= tallest.h)) throw new Error(`at the second cycle at 1000x680 the plan is not the largest element of the gate: ${prior.children.map((c) => `${c.c}=${c.h}`).join('|')}`);
   // Reading 2: the revision field dragged taller keeps the user's height; the plan at its raised floor, still the only grower.
   if (!dragged.open || !(dragged.fieldH >= 238)) throw new Error(`the revision field dragged to 240 px did not keep that height: ${JSON.stringify({ open: dragged.open, fieldH: dragged.fieldH })}`);
   if (dragged.planMin !== '112px') throw new Error(`with the revision field open the plan's floor reads ${dragged.planMin}, not 112px`);

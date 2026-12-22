@@ -95,6 +95,15 @@ describe('an error and an update (clause 1)', () => {
     expect(d.texts()).toEqual(['The run failed | atlas · Fix the parser', 'Settings could not be read | ']);
   });
 
+  it('tells no path, no secret and no second line that a title carries (clause 2)', async () => {
+    const d = desk();
+    const title = async (text: string, rank: number) => { await d.tell.notice(entry({ rank, title: text, sessionId: '' })); return d.shown.at(-1)?.title; };
+    expect(await title('The workspace service for /home/u/atlas stopped', 1)).toBe('The workspace service for atlas stopped');
+    for (const [i, text] of ['No access to /home/u/other files/x', 'No access to C:\\Users\\u\\x', 'No access to “~/notes/x”'].entries()) expect(await title(text, 2 + i)).toBe('Something failed in Rotaris');
+    expect(await title('The /compress command failed\nat line 3', 5)).toBe('The /compress command failed');
+    expect(await title('Refused: sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789', 6)).not.toContain('abcdefghijklmnop');
+  });
+
   it('tells an error once when a window announces it again later, and again when it repeats', async () => {
     const d = desk();
     await d.tell.notice(entry({ rank: 4 }));

@@ -200,6 +200,8 @@ export const RULES = Object.freeze([
   { paths: ['apps/desktop/src/main/library', 'apps/desktop/src/main/improvements', 'apps/desktop/src/main/improvement-export'],
     areas: ['library'] },
   { paths: ['apps/desktop/src/main/requirements'], areas: ['requirements'] },
+  // PD-NOTIFY-002 clause 13, read over the Git, Library and checkpoint commands: which successes are no notice.
+  { paths: ['apps/desktop/src/main/commands/routine-success.test.ts'], areas: ['git', 'library', 'notice', 'run'] },
   { paths: ['apps/desktop/src/main/commands/'],
     views: ['docs/architecture/views/04-seams.md'],
     review: 'a renderer command (04-seams §1) — name the proofs the kind belongs to' },
@@ -330,8 +332,10 @@ export const RULES = Object.freeze([
   { paths: ['packages/ui/src/composer', 'packages/ui/src/continue-action.test.ts', 'packages/ui/src/caret-lines', 'packages/ui/src/RunHeader'], areas: ['composer'] },
   { paths: ['packages/ui/src/slash/'], areas: ['composer'] },
   { paths: ['packages/ui/src/commands/'], areas: ['palette'] },
-  { paths: ['packages/ui/src/Notice', 'packages/ui/src/Acknowledgements', 'packages/ui/src/acknowledgements'],
-    areas: ['notice'] },
+  { paths: ['packages/ui/src/Notice', 'packages/ui/src/Acknowledgements', 'packages/ui/src/acknowledgements',
+    'packages/ui/src/NotificationBell', 'packages/ui/src/notification-bell'], areas: ['notice'] },
+  // The updater's indicator in the title bar, beside the bell its notice is an entry of (PD-SHELL-018).
+  { paths: ['packages/ui/src/UpdateIndicator', 'packages/ui/src/update-indicator'], areas: ['configStartup', 'notice'] },
   { paths: ['packages/ui/src/library/'], areas: ['library'] },
   { paths: ['packages/ui/src/ImprovementActivity', 'packages/ui/src/improvement-activity', 'packages/ui/src/ArtifactLinks'],
     areas: ['library'] },
@@ -381,6 +385,13 @@ export const RULES = Object.freeze([
 
   // --- desktop scripts / resources ---
   { paths: ['apps/desktop/scripts/lib/scenario-select'], areas: ['git'] },
+  // The readings below are imported by exactly these suites: the bell's list (PD-NOTIFY-002), the retrospective's answers, an
+  // answered project setup, and the capture seam's evaluated expressions.
+  { paths: ['apps/desktop/scripts/lib/notice-list'],
+    proofs: ['chat-controls-proof', 'checkpoint-proof', 'exit-trace-proof', 'git-proof', 'library-proof', 'notice-proof', 'onboarding-proof', 'portable-proof', 'resilience-proof', 'retrospective-proof', 'slash-proof', 'store-resolution-proof'] },
+  { paths: ['apps/desktop/scripts/lib/analysis-reading'], proofs: ['retrospective-proof'] },
+  { paths: ['apps/desktop/scripts/lib/initialization-marker'], proofs: ['chat-controls-proof', 'code-intel-proof', 'init-proof', 'notice-proof', 'resilience-proof'] },
+  { paths: ['apps/desktop/scripts/lib/capture-evals'], proofs: ['artifacts-proof', 'git-proof', 'notice-proof', 'plan-gate-proof', 'slash-proof'] },
   { paths: ['apps/desktop/scripts/lib/theme-answered.mjs', 'apps/desktop/scripts/lib/theme-answered.test.ts'],
     proofs: ['config-proof', 'exit-trace-proof', 'init-proof', 'settings-proof', 'updater-proof', 'workspace-proof'] },
   // RQ-20261215-F05A3Q: the AppImage launcher, the check that reads a packaged image, the renderer-sandbox reading and

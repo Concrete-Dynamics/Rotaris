@@ -51,11 +51,11 @@ describe('the notification history (PD-NOTIFY-003)', () => {
     const kept = (a: NoticeAction) => fromEarlierStart({ ...base, progress: 40, action: action(a) });
     for (const a of [
       { kind: 'focus-session', sessionId: 'S1', workspace: '/w' }, { kind: 'open-view', view: 'workspace' }, { kind: 'open-settings', category: 'models' },
-      { kind: 'open-library', tab: 'artifacts' }, { kind: 'open-hook-review', workspace: '/w' },
+      { kind: 'open-library', tab: 'artifacts' }, { kind: 'open-hook-review', workspace: '/w' }, { kind: 'open-project-init', workspace: '/w' },
     ] satisfies NoticeAction[]) expect(kept(a).action?.action).toEqual(a);
     for (const a of [
       { kind: 'retry-run' }, { kind: 'restart' }, { kind: 'install-update' }, { kind: 'cancel-update' }, { kind: 'save-settings' },
-      { kind: 'open-project-init', workspace: '/w' }, { kind: 'revert-proposal-review', id: 'x' },
+      { kind: 'open-release-page' }, { kind: 'revert-proposal-review', id: 'x' },
     ] satisfies NoticeAction[]) expect(kept(a)).not.toHaveProperty('action');
     expect(kept({ kind: 'restart' })).not.toHaveProperty('progress');
     expect(kept({ kind: 'restart' })).toMatchObject({ open: false, earlier: true });
@@ -72,6 +72,20 @@ describe('the notification history (PD-NOTIFY-003)', () => {
     expect(second.store.entries().map((e) => [e.title, e.count, e.earlier])).toEqual([
       ['The run failed', 1, false], ['No model provider is authenticated yet', 1, false], ['The run failed', 1, true],
     ]);
+  });
+
+  it('keeps an earlier event beside a new one of its title, and lets the same unread words stand once (clause 3)', async () => {
+    const stopped = (detail: string) => ({ severity: 'error', title: 'The run host stopped', project: null, detail }) as const;
+    const first = start();
+    await first.store.report(stopped('exit code 1'));
+    await first.store.kept();
+    const second = start();
+    await second.store.report(stopped('exit code 9'));
+    await second.store.kept();
+    expect(second.store.entries().map((e) => e.detail)).toEqual(['exit code 9', 'exit code 1']);
+    const third = start();
+    await third.store.report(stopped('exit code 9'));
+    expect(third.store.entries().map((e) => [e.detail, e.earlier])).toEqual([['exit code 9', false], ['exit code 1', true]]);
   });
 
   it('drops at the start what passed its 30 days, and holds 200 a project (clause 1)', async () => {

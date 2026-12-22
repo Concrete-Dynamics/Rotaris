@@ -27,7 +27,7 @@
 7. **Open and settled.** An `error` entry is open from its publication. An entry that states a lasting condition is
    settled only when the product finds the condition ended: it then reads `Resolved`, loses its action, counts as read
    and its acknowledgement closes. Any other error entry is also settled when the user closes its acknowledgement,
-   removes the entry, or starts a run in its session. Bringing a session on screen closes the acknowledgement of its
+   removes the entry, or starts a run that clause 11 names it for. Bringing a session on screen closes the acknowledgement of its
    background notice, so one failure asks for attention once.
 8. **Read.** Opening the panel marks which entries are new; closing it marks every entry it listed as read. Closing an
    acknowledgement by hand marks its entry read, except in another project's window (clause 5). While the

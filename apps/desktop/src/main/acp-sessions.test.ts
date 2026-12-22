@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AcpLinkDownFrame, AcpLinkEvent, AcpLinkReply, AcpLinkRequest, ApprovalPayload, CommandOutcome, ProcessEvent, ProcessReply, RunHostRequest } from '@rotaris/contracts';
+import { ACP_MODEL_CHOICES_MAX, AcpLinkReplySchema, type AcpLinkDownFrame, type AcpLinkEvent, type AcpLinkReply, type AcpLinkRequest, type ApprovalPayload, type CommandOutcome, type ProcessEvent, type ProcessReply, type RunHostRequest } from '@rotaris/contracts';
 import { BridgeProtocol } from './acp/bridge-protocol.js';
 import { AcpSessions, type AcpChoicesAt, type AcpStartInput } from './acp-sessions.js';
 
@@ -118,6 +118,20 @@ describe('AcpSessions — directories and the four sessions', () => {
     const w = world();
     await opened(w);
     expect(w.frames[0]).toEqual({ connection: 'c1', frame: { kind: 'welcome', v: 1, connection: 'c1', maxSessions: 4 } });
+  });
+
+  it('answers a new session within the link\'s contract however many models the workspace configures', async () => {
+    for (const [configured, offered] of [[551, 551], [ACP_MODEL_CHOICES_MAX + 7, ACP_MODEL_CHOICES_MAX]] as const) {
+      const w = world();
+      const models = Array.from({ length: configured }, (_, i) => `provider/model-${i}`);
+      w.choice = { models, model: models.at(-1)!, permissionMode: 'ask' };
+      await opened(w);
+      const reply = await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null });
+      expect(AcpLinkReplySchema.safeParse(reply).error).toBeUndefined();
+      const { model } = ready(reply);
+      expect(model.available).toHaveLength(offered);
+      expect(model.available).toContain(model.current);
+    }
   });
 
   it('opens a session in an open workspace\'s root or in a worktree of it, and refuses any other directory', async () => {

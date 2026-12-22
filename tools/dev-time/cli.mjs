@@ -14,11 +14,13 @@ import { execFile, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { availableParallelism, freemem } from 'node:os';
 import { promisify } from 'node:util';
 import {
   DISABLE_ENV,
   GATE_STAGES,
   KINDS,
+  TEST_PARTS,
   aggregate,
   cancelSpan,
   defaultStoreDir,
@@ -26,12 +28,14 @@ import {
   filterByDays,
   formatRecordLine,
   formatReport,
+  gateOverlaps,
   listPending,
   parseKindLabel,
   pnpmCommand,
   readRecords,
   redsClosed,
   runGate,
+  runGateOverlapped,
   runMeasured,
   shellCommand,
   shellLine,
@@ -47,7 +51,10 @@ const USAGE = `pnpm dev-time — where development time goes (R-075). Records ap
 ROTARIS_DEV_TIME_HOME moves that directory. The tool measures; it gates nothing.
 
   run [--quiet] [--shell] <kind>:<label> -- <command…>   measure one command
-  gate [--stage=<name>]… [--keep-going]   the four pnpm check stages; each records itself, the run as gate:check
+  gate [--stage=<name>]… [--keep-going] [--sequential]
+                                          the four pnpm check stages; each records itself, the run as gate:check. A host
+                                          with 8 cores and 14 GB free runs lint beside the unit tests, then the
+                                          real-process suites alone; --sequential keeps one stage at a time
   proof <script> [args…]                  a pnpm script by name (a proof script, the live run)
   parallel <script>…                      independent pnpm scripts side by side, each one's output printed whole as it ends
   fast                                    \`pnpm check:fast\`: symbols; incremental tsc, record and UI checks and eslint on the
@@ -129,12 +136,13 @@ function nearestScript(what, candidates) {
 /**
  * Jobs `[name, command]` side by side, each one's output kept whole and printed as it ends, every job run to its end.
  * @param {Array<[string, { file: string, args: string[], shell?: boolean }]>} jobs
+ * @param {NodeJS.ProcessEnv} [env]
  * @returns {Promise<number>} the first failure's code in the order named, else 0
  */
-async function sideBySide(jobs) {
+async function sideBySide(jobs, env = process.env) {
   const codes = await Promise.all(
     jobs.map(async ([name, { file, args, shell }]) => {
-      const done = await promisify(execFile)(file, args, { cwd: ROOT, shell: shell ?? false, windowsHide: true, maxBuffer: 1 << 28 }).then(
+      const done = await promisify(execFile)(file, args, { cwd: ROOT, env, shell: shell ?? false, windowsHide: true, maxBuffer: 1 << 28 }).then(
         (out) => ({ code: 0, ...out }),
         (error) => ({ code: typeof error.code === 'number' ? error.code : 1, stdout: error.stdout ?? '', stderr: error.stderr ?? error.message }),
       );
@@ -143,6 +151,19 @@ async function sideBySide(jobs) {
     }),
   );
   return codes.find((code) => code !== 0) ?? 0;
+}
+
+/**
+ * A stage of the gate as the overlapped layout spells it: its own script, or a part of the test stage, which measures
+ * itself through the same wrapper `pnpm test` does.
+ * @param {string} name
+ * @returns {{ file: string, args: string[], shell?: boolean }}
+ */
+function gateCommand(name) {
+  const projects = TEST_PARTS[name];
+  if (projects === undefined) return pnpmCommand(name);
+  const vitest = [join(ROOT, 'node_modules', 'vitest', 'vitest.mjs'), 'run', ...projects.flatMap((project) => ['--project', project])];
+  return { file: process.execPath, args: [fileURLToPath(import.meta.url), 'run', '--quiet', `gate:${name}`, '--', process.execPath, ...vitest] };
 }
 
 /**
@@ -221,7 +242,12 @@ switch (command) {
     /** @type {string[]} */
     const asked = [];
     let keepGoing = false;
+    let sequential = false;
     for (const arg of rest) {
+      if (arg === '--sequential') {
+        sequential = true;
+        continue;
+      }
       if (arg === '--keep-going') {
         keepGoing = true;
         continue;
@@ -233,10 +259,13 @@ switch (command) {
         if (!asked.includes(name)) asked.push(name);
         continue;
       }
-      usageError(`"${arg}" is not understood by \`gate\`; it takes [--stage=<name>]… and [--keep-going]`);
+      usageError(`"${arg}" is not understood by \`gate\`; it takes [--stage=<name>]…, [--keep-going] and [--sequential]`);
     }
     const stages = GATE_STAGES.filter((stage) => asked.length === 0 || asked.includes(stage));
-    const { code, total, saved } = runGate({ storeDir, stages, keepGoing });
+    const overlapped = !sequential && stages.length === GATE_STAGES.length && gateOverlaps({ cores: availableParallelism(), freeBytes: freemem() });
+    const { code, total, saved } = overlapped
+      ? await runGateOverlapped({ storeDir, keepGoing, run: (names, env) => sideBySide(names.map((name) => [name, gateCommand(name)]), env) })
+      : runGate({ storeDir, stages, keepGoing });
     if (total === null) {
       process.stderr.write(`[dev-time] ${stages.length} stage run${stages.length === 1 ? '' : 's'}; each stage records its own run — a subset gets no gate:check total\n`);
     } else if (saved) {

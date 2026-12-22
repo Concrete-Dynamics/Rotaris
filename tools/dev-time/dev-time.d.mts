@@ -192,6 +192,21 @@ export declare function runGate(options: {
   commandFor?: (script: string, args: string[]) => Command;
   spawn?: SpawnLike;
 }): { code: number; total: DevTimeRecord | null; saved: boolean };
+/** The gate's stages on a host with room: lint beside the unit tests, then the real-process suites alone. */
+export declare const GATE_OVERLAP: readonly (readonly string[])[];
+/** The parts of the test stage in that layout, each with the Vitest projects it runs. */
+export declare const TEST_PARTS: Readonly<Record<string, readonly string[]>>;
+/** Whether a host has the cores and the free memory for `GATE_OVERLAP`. */
+export declare function gateOverlaps(host: { cores: number; freeBytes: number }): boolean;
+/** The gate laid out in groups, a group's stages side by side; one `gate:check` record, as `runGate` writes. */
+export declare function runGateOverlapped(options: {
+  storeDir: string;
+  run: (scripts: readonly string[], env: NodeJS.ProcessEnv) => Promise<number>;
+  groups?: readonly (readonly string[])[];
+  keepGoing?: boolean;
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
+}): Promise<{ code: number; total: DevTimeRecord; saved: boolean }>;
 /**
  * Record one span measured elsewhere — a build inside a proof, a script's own wall time, a worktree step. The
  * record is built from the values given; `startedAt` is derived from `endedAt - durationMs` when not given. Never

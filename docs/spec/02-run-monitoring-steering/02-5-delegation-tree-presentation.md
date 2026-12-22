@@ -138,6 +138,7 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 **REQ-MONITOR-077** — Given a model call that fails because the context window was exceeded, the system must be able to recover by compressing and retrying rather than failing the agent outright.
 
 **REQ-MONITOR-078** — The effective threshold in tokens is the capacity multiplied by the threshold percentage divided by 100, where capacity is resolved in this priority order: (1) an explicit per-model compression threshold; (2) the smaller of the model's maximum input tokens and the configured default capacity; (3) the configured default capacity.
+  > **Narrowed by [`PD-PROVIDER-006`](../../product/directives/pd-provider-006.md#pd-provider-006), 2026-12-22.** Where the maximum input came from a length the model's server reported for itself, it is the capacity, not the smaller of it and the configured default, unless a configuration file states that default. Every other model is resolved as above.
 
 **REQ-MONITOR-079** — The threshold percentage is the primary interactive control and persists across application restarts. Switching models keeps the percentage and recomputes the token threshold against the new model's capacity.
 

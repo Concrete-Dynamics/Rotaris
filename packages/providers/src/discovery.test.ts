@@ -71,6 +71,13 @@ describe('generic discovery (REQ-PROVIDER-069/071/072)', () => {
     expect(full.limits).toEqual({ context_window: 1, max_output_tokens: 2 });
     expect(modelOfItem({ name: 'no id' }, 'p')).toBeNull();
   });
+  it('PD-PROVIDER-006: the length a serving engine reports is the limit where no key of the ladder yields one, and is marked as such', () => {
+    // The record vLLM answers GET /v1/models with (read from a live server, 2026-12-22), shortened to the keys read here.
+    const served = modelOfItem({ id: 'ds41', object: 'model', owned_by: 'vllm', max_model_len: 1_048_576 }, 'openai-compatible--box', KNOWN_LIMITS)!;
+    expect(served.limits).toEqual({ context_window: 1_048_576, max_model_len: 1_048_576 });
+    expect(modelOfItem({ id: 'm', context_length: 128_000, max_model_len: 1_048_576 }, 'p')!.limits).toEqual({ context_window: 128_000 });
+    expect(modelOfItem({ id: 'm', max_model_len: 0 }, 'p')!.limits).toEqual({});
+  });
 });
 
 /**

@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and ninety-five.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and ninety-six.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -196,6 +196,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-PROVIDER-003](directives/pd-provider-003.md) | each launch checks the signed-in providers, the Claude Code tool is connected when it is found, and its catalogue is the one the tool reports |
 | [PD-PROVIDER-004](directives/pd-provider-004.md) | Rotaris Cloud is available, at the address the backend is deployed on, and the user may point it at another server |
 | [PD-PROVIDER-005](directives/pd-provider-005.md) | the codex catalogue is asked as a current published Codex CLI release, and says which |
+| [PD-PROVIDER-006](directives/pd-provider-006.md) | the context length a model server reports is taken over, and an agent uses it |
 
 ### SESSION
 

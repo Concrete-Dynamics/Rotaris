@@ -12,6 +12,8 @@ import { resolveSlotsAndReasoning, registeredAliases, resolveSlotBase, synthetic
 import { readRuntimeSection, validateRuntimeField, RUNTIME_DEFAULTS } from './sections/runtime.js';
 import { effectivePricing, modelCapInForce, readModelEntry, providerEffort } from './sections/models.js';
 import { readCircuitBreakerSection, CIRCUIT_BREAKER_DEFAULTS } from './circuit-breaker-section.js';
+import { compressionTrigger } from './sections/compressor.js';
+import { overlayLiveState } from './tiers.js';
 import { checkpointsEnabledFor } from './sections/checkpoints.js';
 import { CODE_INTELLIGENCE_MARKER_SEGMENTS } from './mcp/code-intelligence.js';
 import type { ProblemSink } from './sections/field.js';
@@ -728,6 +730,75 @@ describe('the rest of the load', () => {
     expect(c.raw.global.models).toBeNull();
     const bad = loadConfiguration(scopes(null, 'hooks:\n  - event: nope\n    command: x\n'));
     expect(!bad.ok && bad.error.path).toBe('hooks.entries.0.event');
+  });
+});
+
+describe('PD-PROVIDER-006: a reported context length reaches the entries that name the model, and the compression trigger', () => {
+  const AT = '2026-12-22T18:00:00.000Z';
+  const BOX = 'http://127.0.0.1:8001/v1';
+  const snapshot = (limits: string, authenticated = true) => `version: 1
+providers:
+  openai-compatible--box:
+    id: openai-compatible--box
+    display_name: Box
+    family: openai-compatible
+    base_url: ${BOX}
+    authenticated: ${authenticated}
+    discovered_at: ${AT}
+    models:
+      - { id: openai-compatible--box/ds41, capabilities: {}, limits: ${limits}, pricing: {}, discovered_at: ${AT} }
+`;
+  const SERVED = '{ context_window: 1048576, max_model_len: 1048576 }';
+  const mine = (fields = '', base = `${BOX}/`) => `models:\n  mine: { provider: openai-compatible--box, model_id: ds41, base_url: '${base}'${fields} }\n`;
+  const load = (agents: string | null, limits = SERVED, authenticated = true) => {
+    const s = scopes(agents, null);
+    writeFileSync(join(s.globalDir, 'project_settings.yaml'), snapshot(limits, authenticated));
+    const r = loadConfiguration(s);
+    if (!r.ok) throw new Error(renderFatal(r.error));
+    return r.value;
+  };
+  const capacity = (cfg: LoadedConfiguration, key: string) => compressionTrigger(cfg.compressor, cfg.models[key]!).capacity;
+  const FOUND = 'openai-compatible--box/ds41';
+
+  it('the discovered entry is compressed at the length its server reports, not at the default capacity', () => {
+    const cfg = load(null);
+    expect(cfg.models[FOUND]!.max_input_tokens).toBe(1_048_576);
+    expect(capacity(cfg, FOUND)).toBe(1_048_576);
+  });
+
+  it('an entry the user wrote for that model takes the length too, less the room its answer needs', () => {
+    const cfg = load(mine(', max_output_tokens: 65536'));
+    expect(cfg.models['mine']).toMatchObject({ max_input_tokens: 983_040, max_output_tokens: 65_536 });
+    expect(capacity(cfg, 'mine')).toBe(983_040);
+    expect(load(mine(', max_output_tokens: 1048576')).models['mine']!.max_input_tokens).toBeNull(); // no room left: nothing to take
+  });
+
+  it('what the user states wins: a limit, a threshold, or the default capacity', () => {
+    const limited = load(mine(', max_input_tokens: 200000'));
+    expect(limited.models['mine']).toMatchObject({ max_input_tokens: 200_000, context_compression_threshold: null });
+    expect(capacity(limited, 'mine')).toBe(200_000);
+    expect(capacity(load(mine(', context_compression_threshold: 50000')), 'mine')).toBe(50_000);
+    const capped = load(`${mine()}compressor: { default_threshold: 100000 }\n`);
+    expect(capped.models['mine']!.max_input_tokens).toBe(1_048_576);
+    expect([capacity(capped, 'mine'), capacity(capped, FOUND)]).toEqual([100_000, 100_000]);
+  });
+
+  it('an entry at another address, or of a provider that is not signed in, takes nothing', () => {
+    expect(load(mine('', 'http://10.0.0.9:8001/v1')).models['mine']!.max_input_tokens).toBeNull();
+    expect(load(mine(), SERVED, false).models['mine']!.max_input_tokens).toBeNull();
+  });
+
+  it('a limit a catalogue lists reaches the entry, and keeps the default capacity as its cap (REQ-CONFIG-134)', () => {
+    const small = load(mine(), '{ context_window: 128000 }');
+    expect([small.models['mine']!.max_input_tokens, capacity(small, 'mine')]).toEqual([128_000, 128_000]);
+    const large = load(mine(), '{ context_window: 1000000 }');
+    expect([large.models['mine']!.max_input_tokens, capacity(large, 'mine'), capacity(large, FOUND)]).toEqual([1_000_000, 265_000, 265_000]);
+  });
+
+  it('a live overlay resolves the same figures (`resolveAgain`)', () => {
+    const r = overlayLiveState(load(mine()), { compressorThresholdPercentage: 90 });
+    if (!r.ok) throw new Error(renderFatal(r.error));
+    expect(compressionTrigger(r.value.compressor, r.value.models['mine']!)).toMatchObject({ capacity: 1_048_576, tokens: 943_718 });
   });
 });
 

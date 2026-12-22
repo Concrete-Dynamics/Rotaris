@@ -119,7 +119,7 @@ named in the output rather than inferred: none at all for an endpoint registered
 hardware — tokens counted and reported, nothing stopping on them, unless the invocation names a ceiling itself),
 else the provider's own figure where it answers `GET /key` (OpenRouter), else the registered prices over the
 store's token counts, else tokens alone against `--max-tokens`. `--context=<tokens>` covers an endpoint whose
-`/models` declares its window in a key discovery does not read (vLLM's `max_model_len`): it becomes
+`/models` declares its window in a key discovery does not read (vLLM's `max_model_len` until 2026-12-22, `PD-PROVIDER-006`): it becomes
 `max_input_tokens` on the written entry. An endpoint that
 discovers no catalogue is not a dead end: the sign-in takes the dialog's own "Continue anyway" and the script writes
 the `models:` entry the run needs (REQ-CONFIG-082..097, the shape `snapshotLayer` would have produced). Evidence

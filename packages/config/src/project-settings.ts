@@ -181,7 +181,8 @@ export function snapshotLayer(snapshot: ProjectSnapshot): { layer: PlainMap | nu
       if (rec.base_url !== undefined) entry['base_url'] = rec.base_url;
       const input = m.limits['context_window'];
       const output = m.limits['max_output_tokens'];
-      if (typeof input === 'number') entry['max_input_tokens'] = input;
+      // PD-PROVIDER-006: a length its server reported is applied with the entry's own fields in view (`withReportedLimits`).
+      if (typeof input === 'number' && m.limits['max_model_len'] === undefined) entry['max_input_tokens'] = input;
       if (typeof output === 'number') entry['max_output_tokens'] = output;
       if (m.capabilities?.accepts_image_input === true) entry['accepts_image_input'] = true;
       // REQ-CONFIG-088: both or neither; each already the decimal its text states (`exactPrices` at parse).
@@ -225,6 +226,47 @@ export function snapshotCandidateNames(key: string, entry: Pick<ModelEntry, 'mod
   // The re-qualified candidates follow, the sign-in provider's before the dispatch provider's; a repeat is tried once only.
   for (const provider of providers) for (const form of forms) names.push(`${provider}/${form}`);
   return [...new Set(names)];
+}
+
+/** PD-PROVIDER-006: what discovery knows of one model's input limit; `served` when the server stated its own length. */
+export interface ReportedLimit {
+  readonly tokens: number;
+  readonly served: boolean;
+  readonly baseUrl: string | null;
+}
+
+/** PD-PROVIDER-006: the reported input limits by qualified id, of authenticated providers only (REQ-CONFIG-203). */
+export function snapshotLimitRecords(snapshot: ProjectSnapshot): Readonly<Record<string, ReportedLimit>> {
+  const out: Record<string, ReportedLimit> = {};
+  for (const id of Object.keys(snapshot.providers).sort()) {
+    const rec = snapshot.providers[id]!;
+    if (!rec.authenticated) continue;
+    for (const m of rec.models) {
+      const tokens = m.limits['context_window'];
+      if (typeof tokens === 'number' && out[m.id] === undefined) out[m.id] = { tokens, served: m.limits['max_model_len'] !== undefined, baseUrl: rec.base_url ?? null };
+    }
+  }
+  return out;
+}
+
+const address = (url: string): string => url.trim().replace(/\/+$/, '');
+
+/**
+ * PD-PROVIDER-006 (REQ-CONFIG-096 and REQ-CONFIG-134 extended and narrowed): an entry that states no `max_input_tokens`
+ * takes the limit discovery reported for the model it names, tried under REQ-CONFIG-096's candidates and only at the
+ * address the model was discovered at. A length the server states for itself covers the prompt and the answer, so the
+ * entry's own `max_output_tokens` is taken off it; and it is the capacity the conversation is compressed against, where
+ * neither the entry nor the configuration states another (`servedIsCapacity`). A stated value is never overwritten.
+ */
+export function withReportedLimits(models: Readonly<Record<string, ModelEntry>>, reported: Readonly<Record<string, ReportedLimit>>, servedIsCapacity: boolean): Record<string, ModelEntry> {
+  return Object.fromEntries(Object.entries(models).map(([key, entry]) => {
+    if (entry.max_input_tokens !== null) return [key, entry];
+    const limit = snapshotCandidateNames(key, entry).map((name) => reported[name]).find((r) => r !== undefined && (entry.base_url === null || r.baseUrl === null || address(entry.base_url) === address(r.baseUrl)));
+    if (limit === undefined) return [key, entry];
+    const tokens = limit.served ? limit.tokens - (entry.max_output_tokens ?? 0) : limit.tokens;
+    if (tokens <= 0) return [key, entry];
+    return [key, { ...entry, max_input_tokens: tokens, context_compression_threshold: entry.context_compression_threshold ?? (limit.served && servedIsCapacity ? tokens : null) }];
+  }));
 }
 
 /**

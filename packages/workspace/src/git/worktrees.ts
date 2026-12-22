@@ -1,14 +1,15 @@
 import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { err, millis, ok, type Clocks, type Millis, type Result } from '@rotaris/kernel';
-import { invokeGit, renderGitCommand, type GitResult } from './invoke.js';
+import { invokeGit, limitWithin, renderGitCommand, type GitResult } from './invoke.js';
 import { resolvedPath, samePath } from './paths.js';
 // REQ-GIT-009 lives in contracts so the dialog's live check and this creation run one rule set (REQ-GIT-116).
 export { normalBranchForm, validateBranchName, derivedWorktreeDirectory, type BranchCheck } from '@rotaris/contracts';
 
 /**
  * ADR-0038's first WRITES: worktree creation, removal and the attach check (REQ-GIT-005..013, 110, 111), each
- * invocation through `invokeGit` and abandoned at 30 s (REQ-GIT-013). Everything above the helper is a pure mapping
+ * invocation through `invokeGit` and abandoned at 30 s (REQ-GIT-013; a session start's own checkout has the limit of a
+ * command that writes a tree instead, PD-GIT-007 clause 8). Everything above the helper is a pure mapping
  * from the raw result to the text a requirement fixes: the failure-text ladder of REQ-GIT-013, the long-path
  * replacement of REQ-GIT-012 (the ONE place Git's wording is replaced), the three collision phrases of REQ-GIT-010,
  * and the branch-name rules of REQ-GIT-009 — every one testable with no repository present.
@@ -20,15 +21,17 @@ export interface WorktreeDeps {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly executable?: string;
   readonly timeoutMs?: Millis;
+  /** When the whole operation is to end, on the monotonic clock (`limitWithin`). */
+  readonly deadline?: number | undefined;
   readonly platform?: NodeJS.Platform;
 }
 
 /** REQ-GIT-013: cannot start, then stderr, else stdout, else the fixed sentence; a timeout names the rendered command. */
-export function gitFailureText(result: GitResult, args: readonly string[]): string {
+export function gitFailureText(result: GitResult, args: readonly string[], limitMs: number = GIT_WRITE_TIMEOUT): string {
   switch (result.outcome) {
     case 'cannot-start': return `Could not run Git: ${result.reason}`;
     case 'refused': return `Could not run Git: ${result.reason}`;
-    case 'timed-out': return `Git timed out after 30s: ${renderGitCommand(args)}`;
+    case 'timed-out': return `Git timed out after ${Math.ceil(limitMs / 1000)}s: ${renderGitCommand(args)}`;
     case 'exited': {
       const stderr = result.stderr.trim();
       const stdout = result.stdout.trim();
@@ -75,6 +78,10 @@ export interface CreateWorktreeArgs {
   readonly collisionSafe: boolean;
   /** `session` takes REQ-GIT-008's refusal for an existing path; `manual` takes REQ-GIT-110's for a non-empty directory. */
   readonly route: 'session' | 'manual';
+  /** Told each branch name before Git is asked for it, so a caller that undoes a failed creation knows the last one tried. */
+  readonly onAttempt?: ((branch: string) => void) | undefined;
+  /** PD-GIT-007 clause 8: how long the checkout itself may take; absent, the 30 s of every other write (REQ-GIT-013). */
+  readonly addTimeoutMs?: Millis | undefined;
 }
 export interface CreatedWorktree { readonly path: string; readonly branch: string; readonly baseBranch: string; readonly baseRevision: string }
 
@@ -82,9 +89,11 @@ function isNonEmptyDirectory(path: string): boolean {
   try { return statSync(path).isDirectory() && readdirSync(path).length > 0; } catch { return false; }
 }
 
-async function run(args: readonly string[], cwd: string, deps: WorktreeDeps): Promise<{ result: GitResult; args: readonly string[] }> {
-  const result = await invokeGit({ args, workspaceRoot: cwd, timeoutMs: deps.timeoutMs ?? GIT_WRITE_TIMEOUT, timers: deps.clocks.timers, clock: deps.clocks.monotonic, ...(deps.env ? { env: deps.env } : {}), ...(deps.executable ? { executable: deps.executable } : {}) });
-  return { result, args };
+async function run(args: readonly string[], cwd: string, deps: WorktreeDeps, limit?: Millis): Promise<{ result: GitResult; args: readonly string[]; limitMs: number }> {
+  const within = (ms: Millis) => limitWithin(ms, deps.clocks.monotonic, deps.deadline);
+  const limitMs = within(limit ?? GIT_WRITE_TIMEOUT);
+  const result = await invokeGit({ args, workspaceRoot: cwd, timeoutMs: within(limit ?? deps.timeoutMs ?? GIT_WRITE_TIMEOUT), timers: deps.clocks.timers, clock: deps.clocks.monotonic, ...(deps.env ? { env: deps.env } : {}), ...(deps.executable ? { executable: deps.executable } : {}) });
+  return { result, args, limitMs };
 }
 const okText = (r: GitResult): string | null => (r.outcome === 'exited' && r.status === 0 ? r.stdout.trim() : null);
 
@@ -99,22 +108,23 @@ export async function createWorktree(a: CreateWorktreeArgs, deps: WorktreeDeps):
   if (a.route === 'manual' && isNonEmptyDirectory(a.path)) return err(`Worktree path is not empty: ${a.path}`);
   const top = await run(['rev-parse', '--show-toplevel'], a.root, deps);
   const topText = okText(top.result);
-  if (topText === null) return err(gitFailureText(top.result, top.args));
+  if (topText === null) return err(gitFailureText(top.result, top.args, top.limitMs));
   if (resolvedPath(topText, platform) !== resolvedPath(a.root, platform)) return err('Workspace must be the root of its Git worktree.');
   const head = await run(['rev-parse', '--abbrev-ref', 'HEAD'], a.root, deps);
   const headText = okText(head.result);
-  if (headText === null) return err(gitFailureText(head.result, head.args));
+  if (headText === null) return err(gitFailureText(head.result, head.args, head.limitMs));
   if (headText === 'HEAD') return err('Detached HEAD cannot host an isolated session or integration.');
   const baseBranch = headText;
   const revision = await run(['rev-parse', a.baseRevision ?? 'HEAD'], a.root, deps);
   const baseRevision = okText(revision.result);
-  if (baseRevision === null) return err(gitFailureText(revision.result, revision.args));
+  if (baseRevision === null) return err(gitFailureText(revision.result, revision.args, revision.limitMs));
   const attempts = a.collisionSafe ? COLLISION_ATTEMPTS : 1;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const branch = attempt === 1 ? a.branch : `${a.branch}-${attempt}`;
-    const added = await run(['worktree', 'add', '-b', branch, a.path, baseRevision], a.root, deps);
+    a.onAttempt?.(branch);
+    const added = await run(['worktree', 'add', '-b', branch, a.path, baseRevision], a.root, deps, a.addTimeoutMs);
     if (added.result.outcome === 'exited' && added.result.status === 0) return ok({ path: a.path, branch, baseBranch, baseRevision });
-    const text = gitFailureText(added.result, added.args);
+    const text = gitFailureText(added.result, added.args, added.limitMs);
     if (a.collisionSafe && added.result.outcome === 'exited' && isBranchCollision(text)) continue;
     return err(longPathText(a.root, text) ?? text);
   }
@@ -133,7 +143,7 @@ export function needsForceText(text: string): boolean {
 export async function removeWorktree(a: RemoveWorktreeArgs, deps: WorktreeDeps): Promise<Result<{ readonly path: string }, RemoveFailure>> {
   const removed = await run(['worktree', 'remove', ...(a.force ? ['--force'] : []), a.path], a.root, deps);
   if (!(removed.result.outcome === 'exited' && removed.result.status === 0)) {
-    const text = gitFailureText(removed.result, removed.args);
+    const text = gitFailureText(removed.result, removed.args, removed.limitMs);
     return err({ error: text, needsForce: !a.force && needsForceText(text) });
   }
   if (existsSync(a.path)) {

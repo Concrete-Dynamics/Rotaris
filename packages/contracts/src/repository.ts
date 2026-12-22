@@ -30,7 +30,7 @@ export const PaneLayoutSchema = z.object({ version: z.literal(1), panes: z.numbe
 export type PaneLayout = z.infer<typeof PaneLayoutSchema>;
 
 /**
- * REQ-GIT-015: the product's SINGLE definition of a session's worktree binding — the seven fields, the closed
+ * REQ-GIT-015: the product's SINGLE definition of a session's worktree binding — its seven fields and PD-GIT-007's one, the closed
  * `merge_status` vocabulary and every default. Created by isolation (REQ-GIT-010), by an attach (REQ-GIT-011) and
  * advanced by integration (REQ-GIT-133); carried in full on every listing record (REQ-GIT-018).
  */
@@ -44,8 +44,40 @@ export const WorktreeBindingSchema = z.object({
   created_by_session: z.boolean().default(true),
   merge_status: z.enum(MERGE_STATUSES).default('ready'),
   integration_session_id: z.string().nullable().default(null),
+  /**
+   * PD-GIT-007 clause 4: the session's start snapshot, the commit holding what the tree held before the agent's first act.
+   * Absent for a binding made before the directive, and for a tree no session started in (`enter_worktree`, a requirement
+   * unit's). A session in the project folder has no binding, so its snapshot is found by its ref (`startSnapshotRef`).
+   */
+  start_snapshot: z.string().optional(),
+  /** PD-GIT-007 clause 3: the repositories inside the project folder whose uncommitted work is not in this tree; absent when there are none. */
+  start_not_copied: z.array(z.string()).optional(),
 });
 export type WorktreeBinding = z.infer<typeof WorktreeBindingSchema>;
+
+/**
+ * PD-GIT-007 clause 8: how long a new session's tree may take — reading the edits, the checkout and the snapshot together —
+ * and how long the undoing of a start that failed. Said once, for three processes wait on it: the workspace service ends a
+ * start at the first, and main and the run host wait for what follows from both.
+ */
+export const START_TREE_LIMIT_MS = 600_000;
+/** Five Git commands of REQ-GIT-013's 30 s each, and the removal of the folder. */
+export const START_UNDO_LIMIT_MS = 180_000;
+/** How long main waits for the tree: the start, the undoing of one that failed, and 20 s for the last command cut and the reply. */
+export const START_TREE_WAIT_MS = START_TREE_LIMIT_MS + START_UNDO_LIMIT_MS + 20_000;
+
+/**
+ * PD-GIT-007 clause 6: what the entry agent of a run in a new worktree is told, one text for its two ways in: a session's
+ * start (`Sessions.start`) and the continuation after `enter_worktree` (main's `continuationPrompt`).
+ */
+export const NEW_WORKTREE_NOTE = 'The working tree of this session is a new Git worktree. Files that Git ignores, such as installed dependencies and .env files, are not in it. Install what your task needs with your ordinary tools.';
+/** PD-GIT-007 clause 3: the names of what stayed in the project folder, the first ten of them. */
+export function notCopiedText(paths: readonly string[]): string {
+  const more = paths.length > 10 ? ` and ${String(paths.length - 10)} more` : '';
+  return `${paths.slice(0, 10).map((p) => `\`${p}\``).join(', ')}${more}`;
+}
+export const newWorktreeNote = (notCopied: readonly string[] = []): string => notCopied.length === 0 ? NEW_WORKTREE_NOTE
+  : `${NEW_WORKTREE_NOTE} The user's project folder also holds repositories of its own, and work that is not committed in them was not copied: ${notCopiedText(notCopied)}.`;
 
 /**
  * REQ-GIT-085 / REQ-GIT-105..108: one worktree row and one history row as the workspace service collects them.

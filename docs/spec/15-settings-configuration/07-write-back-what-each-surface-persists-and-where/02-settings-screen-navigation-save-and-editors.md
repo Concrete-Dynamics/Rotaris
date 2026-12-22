@@ -31,6 +31,10 @@ Part 2 of 2 of [domain 15's write-back part](../07-write-back-what-each-surface-
   > is no longer one of the read-only three: it renders a fourth column carrying a per-file on/off switch, so
   > two generic inventories remain — Plugins and Tools. Its empty state is unchanged. The text above states
   > the behavioural target and is kept for that reason.
+  > **Narrowed by [`PD-CONFIG-017`](../../../product/directives/pd-config-017.md#pd-config-017) revision 2, 2026-12-22.** One case,
+  > disjoint from `PD-WORKSPACE-002`'s switch column: the Instructions inventory also renders a column "By settings"
+  > stating what the settings make of each file — Used, Off, Replaced by {file} or Not used. Plugins, Tools and the empty
+  > state govern as written.
 - **REQ-CONFIG-277** — Inventory contents: **Instructions** lists the workspace's `AGENTS.md` and `AGENTS.override.md` when present, source `workspace`, each described by its **absolute path**. **Plugins** lists every file under `<workspace>/.rotaris/plugins` that the host process can load as a plugin module, in sorted file-name order, source `workspace`, again described by absolute path. What a plugin file is, and which files that folder listing therefore reaches, is REQ-TOOLS-161's and REQ-TOOLS-165's; this document holds no second definition and fixes no file extension, language or packaging form for them. **Tools** lists the friendly tool names from the tool-name map, sorted by name, source `built-in`, with the implementing type name as description. Tools is populated **unconditionally**, including with no workspace; Instructions and Plugins are empty without one.
   > **Narrowed by [`PD-WORKSPACE-002`](../../../product/directives/pd-workspace-002.md#pd-workspace-002), 2026-09-21.**
   > **Instructions** lists every present instruction file — the workspace `AGENTS`/`CLAUDE` pairs, the global
@@ -44,6 +48,9 @@ Part 2 of 2 of [domain 15's write-back part](../07-write-back-what-each-surface-
   > persona's list drawn beside the shelf. The Instructions and Plugins entries above are unchanged.
   > *Revision 2, 2026-12-21: the names stand in groups by what they are for, each with what it does; the runtime target
   > is drawn while the page explains.*
+  > **Extended by [`PD-CONFIG-017`](../../../product/directives/pd-config-017.md#pd-config-017) revision 2, 2026-12-22.** The
+  > Instructions entries stand as `PD-WORKSPACE-002` narrows them; each row also states what the settings make of its file,
+  > never that a run read it. Plugins and Tools are unchanged.
 - **REQ-CONFIG-278** — With no workspace configured, the screen still constructs without error and the workspace-derived inventories show their empty states.
 
 ### Settings screen: save, discard and dirty state

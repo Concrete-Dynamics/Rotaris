@@ -137,6 +137,9 @@ Part 2 of 7 of [domain 13](../13-workspace-context-onboarding.md), which indexes
   > **Narrowed by [`PD-CONFIG-011`](../../product/directives/pd-config-011.md#pd-config-011), 2026-11-18.** One case: Path and Description are not columns of their own.
   > The Skill cell holds the name, the description and the path, each on its own line, with the tooltips and accessible
   > descriptions stated above; the columns are Skill, Source, Trigger, Invocation, Load. Everything else governs as written.
+  > *Revision 2, 2026-12-22: the Trigger column stands only while a listed skill states a trigger, and on Settings ›
+  > Instructions the skills stand under the page's "Skills" heading in place of the header card's title "Portable skills";
+  > the toggle, its accessible name and description, and the two header actions govern as written.*
 
 - **REQ-WORKSPACE-068** — Policy setters SHALL reject unsupported values with the errors "Unsupported skill load mode: …" / "Unsupported skill invocation mode: …", mark settings dirty, and emit a change notification. Saving SHALL write only non-default policies, keyed by normalized skill name, into `skills.overrides` and `skills.invocation_overrides`.
 

@@ -70,6 +70,28 @@ export const KINDS = Object.freeze(['setup', 'build', 'gate', 'proof', 'repair',
 /** `pnpm check`'s stages, in its own order (`symbols && typecheck && lint && test`). */
 export const GATE_STAGES = Object.freeze(['symbols', 'typecheck', 'lint', 'test']);
 
+/**
+ * The same four stages on a host with room (`gateOverlaps`): lint, one process on about two cores, beside the tests that
+ * do not read what the host has done; then the real-process suites, which do, alone as ever. `test-unit` and
+ * `test-real-process` together are the test stage (`TEST_PARTS`) and record themselves as `gate:<part>`.
+ */
+export const GATE_OVERLAP = Object.freeze([['symbols'], ['typecheck'], ['lint', 'test-unit'], ['test-real-process']]);
+
+/**
+ * The test stage in two parts, each the projects of `vitest.config.ts` it runs: between them every project once, which
+ * `tools/vitest-config.test.ts` holds.
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const TEST_PARTS = Object.freeze({ 'test-unit': ['shared', 'parallel'], 'test-real-process': ['real-process'] });
+
+/**
+ * Whether this host runs lint and the unit tests side by side: eight cores, and memory free for both at once — eslint
+ * peaked at 6.1 GB (2026-12-22) and the test workers at about 5 more. A host that is short of either, another gate
+ * running on it included, takes the stages one after another as before.
+ * @param {{ cores: number, freeBytes: number }} host
+ */
+export const gateOverlaps = ({ cores, freeBytes }) => cores >= 8 && freeBytes >= 14 * 2 ** 30;
+
 /** The environment variable that overrides the store directory (the tests' seam, and a machine's choice). */
 export const HOME_ENV = 'ROTARIS_DEV_TIME_HOME';
 
@@ -472,6 +494,15 @@ export function runGate({
     }
   }
   if (stages.length !== GATE_STAGES.length) return { code, total: null, saved: false };
+  return { code, ...recordGate({ storeDir, cwd, env, startedAt, began, code }) };
+}
+
+/**
+ * The whole run as one `gate:check`.
+ * @param {{ storeDir: string, cwd: string, env: NodeJS.ProcessEnv, startedAt: Date, began: bigint, code: number }} run
+ * @returns {{ total: Record<string, unknown>, saved: boolean }}
+ */
+function recordGate({ storeDir, cwd, env, startedAt, began, code }) {
   const total = buildRecord({
     kind: 'gate',
     label: 'check',
@@ -486,8 +517,28 @@ export function runGate({
     error: null,
     via: null,
   });
-  const saved = disabled(env) ? false : tryAppendRecord(storeDir, total);
-  return { code, total, saved };
+  return { total, saved: disabled(env) ? false : tryAppendRecord(storeDir, total) };
+}
+
+/**
+ * The gate laid out as `GATE_OVERLAP`: the groups in order, a group's stages side by side. `run` answers a group's exit
+ * code once every stage in it has ended, so a red lint does not hide a red test beside it; a red group stops the run
+ * unless `keepGoing`. The same stage context and the same one `gate:check` record as `runGate`.
+ * @param {{ storeDir: string, run: (scripts: readonly string[], env: NodeJS.ProcessEnv) => Promise<number>, groups?: readonly (readonly string[])[], keepGoing?: boolean, cwd?: string, env?: NodeJS.ProcessEnv }} options
+ * @returns {Promise<{ code: number, total: Record<string, unknown>, saved: boolean }>}
+ */
+export async function runGateOverlapped({ storeDir, run, groups = GATE_OVERLAP, keepGoing = false, cwd = process.cwd(), env = process.env }) {
+  const began = process.hrtime.bigint();
+  const startedAt = new Date();
+  let code = 0;
+  for (const scripts of groups) {
+    const ended = await run(scripts, { ...env, [VIA_ENV]: 'check' });
+    if (ended !== 0) {
+      if (code === 0) code = ended;
+      if (!keepGoing) break;
+    }
+  }
+  return { code, ...recordGate({ storeDir, cwd, env, startedAt, began, code }) };
 }
 
 /**

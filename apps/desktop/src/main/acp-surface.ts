@@ -1,5 +1,5 @@
 import {
-  AcpEndpointToMainSchema, CONTRACT_SCHEMA_VERSION, type AcpEndpointReply, type AcpEndpointRequest, type AcpLinkDownFrame, type AcpSurfaceState, type CommandOutcome, type ProcessEvent,
+  AcpEndpointToMainSchema, AcpLinkDownFrameSchema, CONTRACT_SCHEMA_VERSION, type AcpEndpointReply, type AcpEndpointRequest, type AcpLinkDownFrame, type AcpSurfaceState, type CommandOutcome, type ProcessEvent,
 } from '@rotaris/contracts';
 import { millis, type Timers } from '@rotaris/kernel';
 import type { AcpEndpointRecord, AcpPlacement, Protector } from '@rotaris/platform';
@@ -67,10 +67,22 @@ export function createAcpSurface(deps: AcpSurfaceDeps): AcpSurface {
   let nextId = 1;
   const pending = new Map<number, { readonly child: AcpEndpointChild; readonly resolve: (reply: AcpEndpointReply) => void }>();
 
+  /**
+   * The endpoint drops a frame outside the link's contract. A dropped reply would leave its client waiting for ever
+   * (PD-MCP-006), so it is replaced here by a refusal in words. Events are answers to nobody and are passed as they are.
+   */
+  const answerable = (frame: AcpLinkDownFrame): AcpLinkDownFrame => {
+    if (frame.kind !== 'reply') return frame;
+    const issue = AcpLinkDownFrameSchema.safeParse(frame).error?.issues[0];
+    if (issue === undefined) return frame;
+    deps.log(`acp: the answer to request ${frame.id} is outside the link's contract (${issue.path.join('.')}: ${issue.message}); its client is refused`, 'warn');
+    return { kind: 'reply', id: frame.id, reply: { kind: 'refused', code: 'unavailable', message: 'Rotaris could not send its answer over ACP; the application log names the reason' } };
+  };
+
   const sessions = new AcpSessions({
     ...deps.coordinator,
     log: deps.log,
-    deliver: (connection: string, frame: AcpLinkDownFrame) => { child?.port.postMessage({ v: CONTRACT_SCHEMA_VERSION, deliver: { connection, frame } }); },
+    deliver: (connection: string, frame: AcpLinkDownFrame) => { child?.port.postMessage({ v: CONTRACT_SCHEMA_VERSION, deliver: { connection, frame: answerable(frame) } }); },
     drop: (connection: string, reason: string) => { child?.port.postMessage({ v: CONTRACT_SCHEMA_VERSION, drop: { connection, reason } }); },
   });
   sessions.switchedOff();

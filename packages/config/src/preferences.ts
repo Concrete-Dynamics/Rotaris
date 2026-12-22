@@ -1,8 +1,8 @@
-import type { CONFIG_ORIGINS, PermissionPreset } from '@rotaris/contracts';
+import { slotStandInOf, type CONFIG_ORIGINS, type EditableSlotName, type PermissionPreset } from '@rotaris/contracts';
 import { canonicaliseRoles, isPlainMap, type PlainMap } from './merge.js';
 import { MODEL_SLOTS, PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX, thinkingKeyOf, type ModelSlot } from './keys.js';
 import type { LoadedConfiguration } from './load.js';
-import { BUILT_IN_ROLE_TIERS } from './defaults.js';
+import { BUILT_IN_ROLE_TIERS, builtInDefaults } from './defaults.js';
 import { syntheticOriginOf } from './slots.js';
 import { permissionModeFallbackOf } from './sections/personas.js';
 
@@ -26,6 +26,20 @@ export interface SlotPreference {
   readonly origin: Origin;
   /** REQ-CONFIG-254: the raw reasoning level, `auto` kept apart from unset. */
   readonly thinking: string | null;
+  /** PD-CONFIG-020: the layer that states `thinking`. */
+  readonly thinkingOrigin: Origin;
+  /** PD-CONFIG-020 clause 2: the stand-in the slot takes its model from, where no layer states the slot. */
+  readonly follows: EditableSlotName | null;
+  /** PD-CONFIG-020 clause 3: the slot once Save deletes its workspace key; null unless the workspace states it. */
+  readonly afterRemoval: SlotAfterRemoval | null;
+}
+
+export interface SlotAfterRemoval {
+  readonly value: string | null;
+  readonly origin: Origin;
+  readonly follows: EditableSlotName | null;
+  readonly thinking: string | null;
+  readonly thinkingOrigin: Origin;
 }
 
 /**
@@ -54,14 +68,17 @@ export function followRawSlot(raw: PlainMap | null, slot: string): string | null
 export function slotPreferences(config: LoadedConfiguration): readonly SlotPreference[] {
   const ws = config.raw.workspace.agents;
   const g = config.raw.global.agents;
-  return MODEL_SLOTS.map((slot) => {
+  const statedText = (raw: PlainMap | null, key: string): string | undefined => (raw && typeof raw[key] === 'string' ? raw[key] : undefined);
+  const read = MODEL_SLOTS.map((slot): Omit<SlotPreference, 'follows' | 'afterRemoval'> & { readonly gThinking: string | undefined } => {
     const fromWorkspace = followRawSlot(ws, slot);
     const fromGlobal = fromWorkspace === undefined ? followRawSlot(g, slot) : undefined;
     const thinkingKey = thinkingKeyOf(slot);
-    const thinkingRaw = ws && typeof ws[thinkingKey] === 'string' ? (ws[thinkingKey]) : g && typeof g[thinkingKey] === 'string' ? (g[thinkingKey]) : null;
+    const wsThinking = statedText(ws, thinkingKey);
+    const gThinking = statedText(g, thinkingKey);
+    const thinking = { thinking: wsThinking ?? gThinking ?? null, thinkingOrigin: (wsThinking !== undefined ? 'workspace' : gThinking !== undefined ? 'global' : 'default') as Origin, gThinking };
     // A raw value the file states — a concrete name, or null because the chain is a cycle or written null — is the file's.
-    if (fromWorkspace !== undefined) return { slot, value: fromWorkspace, origin: 'workspace', thinking: thinkingRaw };
-    if (fromGlobal !== undefined) return { slot, value: fromGlobal, origin: 'global', thinking: thinkingRaw };
+    if (fromWorkspace !== undefined) return { slot, value: fromWorkspace, origin: 'workspace', ...thinking };
+    if (fromGlobal !== undefined) return { slot, value: fromGlobal, origin: 'global', ...thinking };
     const resolved = config.slots[slot];
     // REQ-CONFIG-253: a synthetic copy unwraps to the `models:` key the loader recorded it was copied from — never to another
     // key that happens to name the same provider model (REQ-CONFIG-094: two keys are two entries).
@@ -70,7 +87,26 @@ export function slotPreferences(config: LoadedConfiguration): readonly SlotPrefe
     // value: a reasoning level a file states wraps the snapshot's key in the loader's synthetic copy (REQ-CONFIG-076),
     // and that copy still carries the value the snapshot contributed.
     const origin: Origin = value !== null && config.discoveredSlots[slot] === value ? 'discovered' : 'default';
-    return { slot, value, origin, thinking: thinkingRaw };
+    return { slot, value, origin, ...thinking };
+  });
+  const valueOf = (slot: string): string | null => read.find((p) => p.slot === slot)?.value ?? null;
+  const builtIn = builtInDefaults();
+  return read.map(({ gThinking, ...p }): SlotPreference => {
+    const standIn = slotStandInOf(p.slot);
+    // PD-CONFIG-020 clause 2: a slot no layer states takes its stand-in's model.
+    const follows = p.origin === 'default' ? standIn?.from ?? null : null;
+    if (p.origin !== 'workspace') return { ...p, follows, afterRemoval: null };
+    // PD-CONFIG-020 clause 3: the layers beneath the workspace, in REQ-CONFIG-031's order.
+    const fromGlobal = followRawSlot(g, p.slot);
+    const discovered = config.discoveredSlots[p.slot];
+    const builtInValue = builtIn[p.slot];
+    const below: Pick<SlotAfterRemoval, 'value' | 'origin' | 'follows'> = fromGlobal !== undefined ? { value: fromGlobal, origin: 'global', follows: null }
+      : discovered !== undefined ? { value: discovered, origin: 'discovered', follows: null }
+      : { value: typeof builtInValue !== 'string' ? null : (MODEL_SLOTS as readonly string[]).includes(builtInValue) ? valueOf(builtInValue) : builtInValue, origin: 'default', follows: standIn?.from ?? null };
+    // The reasoning key goes too where the stand-in's level then applies in its place (`SLOT_STAND_INS`, `reasoning`).
+    const takesThinking = standIn?.reasoning === true && below.follows !== null && p.thinkingOrigin === 'workspace';
+    const thinking = takesThinking ? { thinking: gThinking ?? null, thinkingOrigin: (gThinking !== undefined ? 'global' : 'default') as Origin } : { thinking: p.thinking, thinkingOrigin: p.thinkingOrigin };
+    return { ...p, follows, afterRemoval: { ...below, ...thinking } };
   });
 }
 

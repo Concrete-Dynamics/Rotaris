@@ -29,8 +29,8 @@ const role = (over: Partial<RoleView> & { readonly role: string }): RoleView => 
 
 const snapshotWith = (over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   workspaceRoot: '/ws', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
-  slots: [{ slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null }],
-  models: ['gpt-4o'], imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'high'] },
+  slots: [{ slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: null }],
+  models: ['gpt-4o'], modelProviders: { 'gpt-4o': null }, imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'high'] },
   roles: [
     role({ role: 'orchestrator', systemPrompt: 'Split every request into checkable slices.', systemPromptFile: '.rotaris/prompts/orchestrator.md', modelFamilyVariants: { claude: 'c.md' } }),
     role({ role: 'tester' }),

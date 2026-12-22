@@ -18,6 +18,11 @@ Last reconciled with the code: **2026-12-22**
 `permissions.modes` renderer → main → run host, answered `ModeComparison` from the gate's own `buildPolicy` and `evaluate`
 (`agent-tools/src/mode-comparison.ts`); main gains the `permissions` facet.
 
+**The slot stand-ins (PD-CONFIG-020; 2026-12-22).** Runtime view §8 (part 15): the model a slot takes where no layer
+states it is one rule, `SLOT_STAND_INS` in contracts, which the loader's fallback pass, the run host's three background
+passes and the snapshot's read-back (`follows`, `afterRemoval`) read in place of their own literals; a null slot in the
+desktop save now deletes the workspace key.
+
 **The notification bell (PD-NOTIFY-002, PD-SHELL-005 revision 4; 2026-12-22).** Process view: channel 4 is `notice:list`,
 and `notice.read/remove/close/openProject/list` stand in place of `notice.acknowledge` and `notice.current`. Seams §6 is
 rewritten from one slot to a list, §2 follows. State ownership: main holds the entries and which window shows them

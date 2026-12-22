@@ -28,7 +28,7 @@ const role = (over: Partial<RoleView> & { readonly role: string }): RoleView => 
 
 const snapshotWith = (tools: readonly string[] = ['read_file', 'terminal'], over: Partial<ConfigSnapshot> = {}): ConfigSnapshot => ({
   workspaceRoot: '/ws', loadOk: true, fatal: null, defaultPersona: 'coding-agent', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
-  slots: [], models: [], imageInputModels: [], modelReasoning: {},
+  slots: [], models: [], modelProviders: {}, imageInputModels: [], modelReasoning: {},
   roles: [
     role({ role: 'coding-agent', tools: [...tools], declaredTools: [...tools] }),
     role({ role: 'architect', tools: ['read_file'], declaredTools: ['read_file'] }),

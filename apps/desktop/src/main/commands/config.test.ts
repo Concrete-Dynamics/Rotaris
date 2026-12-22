@@ -211,6 +211,23 @@ describe('config.setField — an mcp_servers write asks the run host to reload (
    * (the entry is written by the scoped per-field path the press uses, never by the save bar), so a save can never
    * write one and has nothing to reload for.
    */
+  /**
+   * PD-CONFIG-020 clause 3: a null slot in a save is a removed workspace override, and the slot then holds what the layers
+   * beneath give it (`afterRemoval`). The collector's guard reads that, so removing Medium's override while switching the
+   * collector on is not refused for a Medium the built-in layer still supplies; a Medium that resolves to nothing still is.
+   */
+  it('a removed Medium override is read as what applies after it when the collector is switched on', async () => {
+    const slot = (value: string | null, afterRemoval: string | null) => ({ slot: 'medium_model', value, origin: 'workspace', thinking: null, thinkingOrigin: 'default', follows: null, afterRemoval: { value: afterRemoval, origin: 'default', follows: null, thinking: null, thinkingOrigin: 'default' } });
+    const facetWith = (medium: ReturnType<typeof slot>) => {
+      const service = { link: { request: async () => ({ kind: 'config.snapshot', snapshot: { workspaceRoot: A, runtime: {}, slots: [medium] } }) } };
+      const services = new Map([[canonicalPath(A), service]]) as unknown as CommandContext['services'];
+      return configCommands({ log: () => undefined, liveState: arbiter(), mainWindows: { ordered: () => [] } as unknown as CommandContext['mainWindows'], raiseNotice: () => undefined, services, runHost: runHostStub() });
+    };
+    const save = { kind: 'config.save' as const, save: { slots: { medium_model: null }, runtime: { improvement_collector_enabled: true } } };
+    expect((await facetWith(slot('mine', 'gpt-4o-mini'))['config.save'](save, at)).ok).toBe(true);
+    expect(await facetWith(slot('mine', null))['config.save'](save, at)).toMatchObject({ ok: false, code: 'config.improvement-model' });
+  });
+
   it('a config.save asks no reload — it cannot carry an mcp_servers key at all', async () => {
     const asked: RunHostRequest[] = [];
     const facet = facetOn(asked);

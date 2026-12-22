@@ -126,6 +126,27 @@ describe('REQ-MONITOR-060 / REQ-TOOLS-002: the role view names the tools each ro
   });
 });
 
+/** PD-CONFIG-020 clause 4 and PD-CONFIG-002 revision 2: Settings › Models reads each model's sign-in provider from the snapshot. */
+describe('PD-CONFIG-020: the snapshot names the sign-in provider of each configured model', () => {
+  it('modelProviders has the keys of models; an api_key_env model maps to null', () => {
+    const root = dir('rotaris-providers-');
+    mkdirSync(join(root, '.rotaris'), { recursive: true });
+    writeFileSync(join(root, '.rotaris', 'agents.yaml'), 'models:\n  mine:\n    provider: openai-compatible\n    model_id: tiny\n    base_url: https://mine.example/v1\n    auth_provider: openai-compatible--mine\nlarge_model: mine\nlarge_model_thinking: high\n');
+    const snapshot = readSnapshot(dir('rotaris-providers-global-'), root, undefined, isolated());
+    expect(Object.keys(snapshot.modelProviders).sort()).toEqual([...snapshot.models].sort());
+    expect(snapshot.modelProviders['mine']).toBe('openai-compatible--mine');
+    expect(snapshot.modelProviders['gpt-4o']).toBeNull();
+  });
+  it('a fatal snapshot carries {}', () => {
+    const root = dir('rotaris-providers-fatal-');
+    mkdirSync(join(root, '.rotaris'), { recursive: true });
+    writeFileSync(join(root, '.rotaris', 'agents.yaml'), 'runtime: [not, a, mapping\n');
+    const snapshot = readSnapshot(dir('rotaris-providers-global-'), root, undefined, isolated());
+    expect(snapshot.loadOk).toBe(false);
+    expect(snapshot.modelProviders).toEqual({});
+  });
+});
+
 /** PD-CONFIG-003 / REQ-MONITOR-286: the snapshot carries the per-agent timeout the Runtime category's third control reads. */
 describe('PD-CONFIG-003: the per-agent timeout reaches the snapshot', () => {
   it('a value a file states reaches the view in seconds; with none stated it is REQ-CONFIG-113\'s 1200', () => {

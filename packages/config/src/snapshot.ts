@@ -101,8 +101,10 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     // REQ-CONFIG-063 / REQ-CHAT-006 / REQ-CHAT-009: the configured default role, so the composer's chips can name
     // what the NEXT run starts as (there is no session yet to read it from). Shipped default `orchestrator`.
     defaultPersona: cfg.defaultPersona,
-    slots: slotPreferences(cfg).map((p) => ({ slot: p.slot, value: p.value, origin: p.origin, thinking: p.thinking })),
+    slots: slotPreferences(cfg).map((p) => ({ slot: p.slot, value: p.value, origin: p.origin, thinking: p.thinking, thinkingOrigin: p.thinkingOrigin, follows: p.follows, afterRemoval: p.afterRemoval === null ? null : { ...p.afterRemoval } })),
     models: modelKeys,
+    // PD-CONFIG-020 clause 4: the sign-in provider each configured model is leased under, which Settings › Models reads.
+    modelProviders: Object.fromEntries(modelKeys.map((key) => [key, cfg.models[key]!.auth_provider ?? null])),
     imageInputModels: modelKeys.filter((name) => cfg.models[name]!.accepts_image_input),
     modelReasoning: Object.fromEntries(modelKeys.map((key) => [key, [...offeredReasoningLevels(cfg.models[key]!, capabilityLevelsForEntry(key, cfg.models[key]!, cfg.snapshotCapabilities))]])),
     // PD-CONFIG-016: the Delegation matrix reads four more facts of each role than the Personas table does — the two
@@ -194,7 +196,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
     // The loader's own shipped default for a file that could not be read (REQ-CONFIG-063), never an empty string:
     // the chip still names the role a run would start as once the configuration is repaired.
     defaultPersona: 'orchestrator',
-    slots: [], models: [], imageInputModels: [], modelReasoning: {}, roles: [],
+    slots: [], models: [], modelProviders: {}, imageInputModels: [], modelReasoning: {}, roles: [],
     runtime: {
       max_depth: RUNTIME_DEFAULTS.max_depth, max_active_children: RUNTIME_DEFAULTS.max_active_children, child_timeout: RUNTIME_DEFAULTS.child_timeout, max_iterations: RUNTIME_DEFAULTS.max_iterations,
       allow_outside_workspace: RUNTIME_DEFAULTS.allow_outside_workspace, permission_mode: RUNTIME_DEFAULTS.permission_mode, permissionModeFallback: null,

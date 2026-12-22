@@ -24,6 +24,28 @@ export const MODEL_SLOT_NAMES = ['default_summary_model', 'improvement_collector
 export type ModelSlotName = (typeof MODEL_SLOT_NAMES)[number];
 /** REQ-CONFIG-256/329 and REQ-LIBRARY-040: the startup slots the screen edits. */
 export const EDITABLE_SLOTS = ['large_model', 'medium_model', 'small_model', 'fallback_model', 'default_summary_model', 'improvement_collector_model', 'retrospective_model', 'advisor_model'] as const;
+export type EditableSlotName = (typeof EDITABLE_SLOTS)[number];
+export interface SlotStandIn {
+  readonly from: EditableSlotName;
+  /** True where the stand-in's reasoning level is taken as well; false where the slot's own `_thinking` key still applies. */
+  readonly reasoning: boolean;
+}
+/**
+ * PD-CONFIG-020 clause 2: the slot whose model a slot takes where no layer states it — REQ-CONFIG-067's fallback and
+ * REQ-CONFIG-065's summary alias on Small, REQ-LIBRARY-040's collector and PD-LIBRARY-002's retrospective on Medium,
+ * PD-TOOLS-022 clause 5's advisor on Large. The one rule the loader, the run host and Settings › Models read.
+ */
+export const SLOT_STAND_INS = {
+  fallback_model: { from: 'small_model', reasoning: false },
+  default_summary_model: { from: 'small_model', reasoning: false },
+  improvement_collector_model: { from: 'medium_model', reasoning: true },
+  retrospective_model: { from: 'medium_model', reasoning: true },
+  advisor_model: { from: 'large_model', reasoning: true },
+} as const satisfies Partial<Record<EditableSlotName, SlotStandIn>>;
+/** PD-CONFIG-020: a slot's stand-in, or null for a slot that has none (the three tiers, `gatekeeper_model`). */
+export function slotStandInOf(slot: string): SlotStandIn | null {
+  return Object.hasOwn(SLOT_STAND_INS, slot) ? (SLOT_STAND_INS as Readonly<Record<string, SlotStandIn>>)[slot]! : null;
+}
 /** PD-CONFIG-007 (REQ-CONFIG-069 narrowed): the slot/model reasoning vocabulary, `off` and `xhigh` included — the mirror of `REASONING_LEVELS` in `@rotaris/config`. */
 export const REASONING_LEVEL_NAMES = ['auto', 'off', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ReasoningLevelName = (typeof REASONING_LEVEL_NAMES)[number];
@@ -109,6 +131,21 @@ export const SlotViewSchema = z.object({
   value: z.string().nullable(),
   origin: z.enum(CONFIG_ORIGINS),
   thinking: z.string().nullable(),
+  /** PD-CONFIG-020: the layer that states the slot's own `_thinking` key. */
+  thinkingOrigin: z.enum(CONFIG_ORIGINS),
+  /** PD-CONFIG-020 clause 2: the stand-in (`SLOT_STAND_INS`) whose model the slot takes, where no layer states the slot. */
+  follows: z.enum(EDITABLE_SLOTS).nullable(),
+  /**
+   * PD-CONFIG-020 clause 3: what the slot holds once Save has deleted its workspace key, and its reasoning key where the
+   * reasoning then follows the stand-in. Null unless the workspace states the slot.
+   */
+  afterRemoval: z.object({
+    value: z.string().nullable(),
+    origin: z.enum(CONFIG_ORIGINS),
+    follows: z.enum(EDITABLE_SLOTS).nullable(),
+    thinking: z.string().nullable(),
+    thinkingOrigin: z.enum(CONFIG_ORIGINS),
+  }).nullable(),
 });
 export const RoleViewSchema = z.object({
   role: z.string(),
@@ -438,6 +475,11 @@ export const ConfigSnapshotSchema = z.object({
   slots: z.array(SlotViewSchema),
   /** Configured model keys, synthetic entries excluded. */
   models: z.array(z.string()),
+  /**
+   * PD-CONFIG-020 clause 4 / PD-CONFIG-002 revision 2: per key of `models`, the `auth_provider` its entry names — the sign-in
+   * provider a run leases for it — else null (an `api_key_env` model, say). `{}` when the snapshot is fatal.
+   */
+  modelProviders: z.record(z.string(), z.string().nullable()),
   /** REQ-CHAT-171/172: model keys whose provider declaration accepts image input. */
   imageInputModels: z.array(z.string()),
   /**

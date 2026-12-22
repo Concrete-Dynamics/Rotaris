@@ -152,3 +152,18 @@ The owner, after the pull request of sections 1 to 7 was merged: "do the next pa
 | D-05 / E-14 / F-13 — the start marker over the first row. | **Repaired** in a change of its own: the marker is drawn in the first row's slot, above the row, and measured with it (`leadKey`); the pool's origin and its arithmetic are untouched. The defect note is archived. |
 | C-13, C-15, C-17, E-10 / F-06, F-08 to F-10, F-12's order | **Open**, `proposed`, as sections 2 to 6 state them. |
 
+## 9. The sessions in groups — 2026-12-22, [`PD-SESSION-007`](../../product/directives/pd-session-007.md#pd-session-007)
+
+**The question the list answers** changes from "what was last" to "what wants me". Four headings in the state's order, in sentence case under the "Sessions" kicker, so a heading reads as a part of the list and not as another section: Needs you, Running, Ready to review, Done. An empty group is not drawn. Both surfaces take the group, the order and the words from the same functions.
+
+| Part | Sidebar | Session browser |
+|---|---|---|
+| Heading | the name alone; the held "Sessions" heading keeps "2 need you" | the name and its count, one row across the table |
+| A row's second line | its state in words, then its age; a row to review gives its files instead of its age | the status, then a tag for stale, waiting or files to review |
+| Pinned | a pin before the words, and "pinned" for a screen reader | the tag "pinned" beside the name |
+| Acts | open, and Review on a row to review | Open, Review or Bring back; Rename, Pin and Archive in the row's Actions |
+| Archived | absent; "Every session is archived. List sessions can show them." where nothing else is left | behind "Show archived (n)", as a last section |
+
+**Copy.** The count under the sidebar's list stays "n more in List sessions." An act answers with one line above the table: "<name> is archived. Nothing was deleted; Show archived lists it." The name field says "Leave it empty to list the session by its title."
+
+**Looked at** in the built app on the dim palette, 19 sessions (18 of them planted), at 1440×900 and 1000×680, by the builder and by no other critic. Two findings, both repaired: the status and its tag touched ("runningstale") and wrapped differently from row to row, so they are one wrapping line with a gap; the Actions menu, now ten entries, opened below the table's edge on a low row, so it is brought into view when it opens. Measured after: the table does not scroll sideways at 1000×680 (872 of 872 px), the menu of the last row ends inside the table (789 of 790 px), a pinned row's second line fits beside Review in the 232 px sidebar (164 of 164 px), and a long name is cut with an ellipsis there and wraps in the browser. **Open:** at 1000×680 the sidebar's own region shows about two rows, as before this change.

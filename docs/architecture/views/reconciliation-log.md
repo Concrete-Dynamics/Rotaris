@@ -12,6 +12,10 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-22**
+
+**Sessions in groups, with rename, pin and archive ([`PD-SESSION-007`](../../product/directives/pd-session-007.md#pd-session-007) without clause 4; store v41; 2026-12-22).** `02-process-view/05-message-families-5.md`: four renderer commands, `session.organise`, `session.treeHolders` and `session.treeRemoved`, the `followed` and `recount` of `session.list`, the ask `worktree.unlanded` and the event `session.listsChanged`. `02-process-view.md` and `04-seams/02-2-a-main-renderer-channel.md`: channel 19, `session-lists:changed`. `03-runtime-view/14-7-the-store-the-run-writes-2.md`: the v41 columns. `04-seams/08-8-a-drawn-surface.md`: the one function that decides a session's group, and what refreshes the sidebar. `05-state-ownership/02-durable-and-the-rules.md`: who writes a session's place in the lists.
+
 Last reconciled with the code: **2026-12-21**
 
 **PD-ORCH-018 / REQ-ORCH-052 / REQ-ORCH-106.** Runtime §4 and state ownership record the shared cancellation
@@ -118,30 +122,6 @@ Last reconciled with the code: **2026-12-02**
 **The composer strip fits what it holds (R-141; `PD-CHAT-001` revision 5; 2026-12-02).** No view changes: the density is a renderer-local step over the built strip's own measurements (`packages/ui/src/strip-density.ts`); no command, channel, preference or store column moves.
 
 
-Last reconciled with the code: **2026-11-30**
-
-**A `lead` root's delegations are admitted against its own plan (PD-TOOLS-006 revision 6, REQ-ORCH-028, PD-ORCH-019; 2026-11-29; `../../archive/defects/a-lead-roots-delegation-naming-its-own-todo-item-is-refused-as-if-it-kept-no-list.md`).** `Run.todoPlanFor`'s root branch hands `admitTodoItem` and `openServedItemsOf` the root's own `agentTodo` instead of `coordinatorPlan()`, which is null for a root that does not coordinate; `listWritten` is unchanged, so (d) stays the coordinator's. `03-runtime-view/08-4-children-adr-0012-2.md`'s admission paragraph follows. No package, edge, process, channel, command, store table or fact ownership changed; the coordinator's gating of the task (REQ-ORCH-029, REQ-ORCH-075) still reads `coordinatorPlan()`.
-
-Last reconciled with the code: **2026-12-02**
-
-**The inbound surface serves a follow-up, a stop and the closing answer (R-138; [`PD-MCP-005`](../../product/directives/pd-mcp-005.md#pd-mcp-005); 2026-11-30).** Process view: the listener offers five tools (three of the run, two of the project chat) and its wire gains the `inbound.stopRun` ask. No new module and no new edge. Changed: `contracts/src/inbound.ts` (`run` on a start, `InboundStopRunInputSchema`, `result` on a status), `inbound-protocol.ts` (`InboundAnswer`), `RunResultSchema.answer` and `engine` `RunResult.answer`, `main/inbound-runs.ts` (a follow-up through `session.prompt`, a stop through `session.control`; a follow-up's handle ignores terminal readings until its launch is confirmed), `main/start-refusal.ts` (`isDefiniteFollowUpRefusal`). The ledger moves three rows from `open` to `served`.
-
----
-
-Last reconciled with the code: **2026-11-29**
-
-**A project chat on the Overview spawns sessions and reports their ends (R-137; [`PD-ORCH-024`](../../product/directives/pd-orch-024.md#pd-orch-024); 2026-11-29).** Process view: the run host gains the four `projectChat.*` requests and owns the ledger and the routing; main gains the chat coordinator, channel 18 `project-chat:changed` and the listener's two chat asks; the diagram's two edges say so. Runtime view §7 gains `project_chat_entries` (v40). Seams §2 counts eighteen channels. State ownership gains the ledger (durable, run host) and main's map of the sessions the chat started (volatile). New: `contracts/src/project-chat.ts`, `engine/src/project-chat/`, `run-host/project-chat.ts`, `main/{project-chat,inbound-project-chat}.ts`, `main/commands/project-chat.ts`, `ui/src/ProjectChat.tsx`. Changed: `session-start.ts` (`background`), `contracts/src/{inbound,inbound-protocol,inbound-ledger}.ts` and `inbound-listener/surface.ts` (four tools), `OverviewView.tsx`.
-
----
-
-Last reconciled with the code: **2026-11-29**
-**A session goal (R-136; [`PD-ORCH-023`](../../product/directives/pd-orch-023.md#pd-orch-023); store v39; 2026-11-29).** `03-runtime-view/02-2-the-loop-and-one-iteration.md` gains one paragraph (the goal layer, the goal check as the root's second follow-up), `14-7-the-store-the-run-writes-2.md` one row (`sessions.goal`). New: `contracts/src/goal.ts`, `engine/src/run/goal.ts` (`SessionGoalPort`, the texts), `engine/src/intent/goal-check.ts` (`checkGoal`). Changed: `CONTROL_OPS` gains `setGoal`; `session.start` (command, run-host request, inbound ask) and `rotaris_start_run` gain an optional `goal`; `SessionRecord.goal`; `runWithChildren`'s `followUp` may answer a promise; the slash catalogue gains `goal`.
-
-**The inbound surface has a ledger (R-135; 2026-11-29).** Seams §1 gains stop 1b. New: `contracts/src/inbound-ledger.ts`, one disposition per command family, `session.*` command and `session.start` field, total over `CommandRequestSchema`. The surface itself is unchanged.
-
----
-
-
 ## Older entries
 
 Until 2026-10-26 every entry stood in this one file, 3,697 lines by then. The entries before 2026-10-16 were moved
@@ -152,6 +132,7 @@ with the next number, and its row goes at the top of this table.
 
 | Part | "Last reconciled" dates it carries | Its newest entry |
 |---|---|---|
+| [33](reconciliation-log/33.md) | 2026-12-02, 2026-11-30, 2026-11-29 | A `lead` root's delegations are admitted against its own plan (PD-TOOLS-006 revision 6, REQ-ORCH-028, PD-ORCH-019; 2026-11-29) … |
 | [32](reconciliation-log/32.md) | 2026-11-25, 2026-11-24 | The product opens one loopback MCP surface for external agents (ADR-0067; REQ-MCP-119..130; 2026-11-25) |
 | [31](reconciliation-log/31.md) | 2026-11-24 | `intelligent` (R-131; [`PD-ORCH-020`](../../product/directives/pd-orch-020.md#pd-orch-020); 2026-11-24) |
 | [30](reconciliation-log/30.md) | 2026-11-21 | The capture seam's select step says when it chose nothing (2026-11-21) … |

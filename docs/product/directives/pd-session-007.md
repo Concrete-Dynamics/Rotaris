@@ -33,7 +33,9 @@ chose groups that tidy themselves over folders and over hand sorting. What it co
 small model call per session; and a session someone expects after two weeks is behind "archived", where the search of
 [`PD-SHELL-023`](pd-shell-023.md#pd-shell-023) still finds it.
 
-**Recorded, not built.**
+**Built in part, 2026-12-22: every clause but 4.** The record holds a place for the title and the label order reads it, and nothing
+writes one yet. The control of clause 3 opens the Git view, since the review page does not exist. "Landed" is a worktree binding whose merge
+status is `merged`, which no code sets yet.
 
 > **Narrows:** REQ-SESSION-030, REQ-SESSION-154
 > **Extends:** REQ-SESSION-042

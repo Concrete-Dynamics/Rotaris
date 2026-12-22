@@ -4,7 +4,13 @@ Part 2 of 8 of [the seams](../04-seams.md), which indexes every part.
 
 ## 2. A main → renderer channel
 
-Eighteen exist. A nineteenth is a real decision — ask whether an existing one carries it first. The eighteenth,
+Nineteen exist. A twentieth is a real decision — ask whether an existing one carries it first. The nineteenth,
+`session-lists:changed` (2026-12-22, PD-SESSION-007), was taken because a session moves in the lists when no window asked
+(a count of changed files lands, a session no window follows starts, rests or asks, the product archives one): channels 1
+and 2 reach only the windows that receive that session, and `library:changed` belongs to the library. It is channel 18's
+shape, a revision to every window, and each window reads `session.list` again. The run host decides when
+(`listsPublisher` in `apps/desktop/src/run-host/session-lists.ts`, event `session.listsChanged`) and gathers the moves of a
+quarter of a second into one. The eighteenth,
 `project-chat:changed` (2026-11-29, PD-ORCH-024 clause 1, R-137), was taken because the ledger moves when no window asked
 (a session ends, a queued one starts, an external agent posts): it is `library:changed`'s shape, a revision to every
 window, and each window reads its own workspace's ledger again with `projectChat.read`. The seventeenth,

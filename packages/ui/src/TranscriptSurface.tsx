@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { RUN_AGENT_ID, type AgentRecord, type EntryRoot, type TranscriptRow } from '@rotaris/contracts';
 import { elapsedLabel } from './AgentTree.js';
-import { countNoun, ownRow } from './agents.js';
+import { agentTitle, countNoun, ownRow, tableOrder } from './agents.js';
 import {
   Row, TranscriptSurfaceProvider, defaultExpanded, delegationSummary, expansionKey, isMessageRow, isReasoningRow, personaColourToken, placements, rowKey as memberRowKey, rowMenuEntries,
   type DisplayRow, type RowMenuEntry, type RowMenuRequest, type TranscriptSurface,
@@ -155,7 +155,7 @@ export function DelegationHeader({ agent }: { agent: AgentRecord }) {
           </DesignButton>
           {expanded && (
             <dl className="row__delegation" data-testid="delegation-detail">
-              {agent.name !== '' && (<><dt>Task</dt><dd>{agent.name}</dd></>)}
+              {agent.name !== '' && (<><dt>Task</dt><dd title={agent.name}>{agentTitle(agent)}</dd></>)}
               {agent.persona !== '' && (<><dt>Persona</dt><dd>{agent.persona}</dd></>)}
               {agent.category !== '' && (<><dt>Category</dt><dd>{agent.category}</dd></>)}
               <dt>Runs</dt><dd>{agent.background ? 'in the background' : 'blocking its parent'}</dd>
@@ -206,7 +206,7 @@ export function scopeDetail(agent: AgentRecord, nowIso: string | null): string {
  */
 export function ScopeToggle({ scope, agent, nowIso, onScope }: { scope: 'all' | 'task'; agent: AgentRecord | null; nowIso: string | null; onScope: (s: 'all' | 'task') => void }) {
   const available = agent !== null;
-  const label = agent === null ? 'This task' : `This task · ${agent.name}`;
+  const label = agent === null ? 'This task' : `This task · ${agentTitle(agent)}`;
   const detail = agent === null ? SCOPE_NO_AGENT : scopeDetail(agent, nowIso);
   return (
     <div className="seg row__scope" role="radiogroup" aria-label="Transcript scope" data-testid="scope-toggle" data-scope={scope}>
@@ -346,17 +346,18 @@ export function ThreadTabs({ scope, agents, selected, nowIso, onScope, onSelect 
   // "All activity" ends the strip and is pinned there by the stylesheet, so a run of many agents — whose tabs scroll — never pushes it out of reach.
   const tabs: TabItem[] = [
     { value: 'run', label: <span className="thread-tab" data-testid="scope-run"><i className="ph ph-chats" aria-hidden="true" />Run</span> },
-    ...agents.map((a): TabItem => {
+    ...tableOrder(agents).map((a): TabItem => {
       const shown = task?.id === a.id;
       const ended = a.completedAt !== null;
       const live = a.presentationState === 'running';
       return {
         value: `agent:${a.id}`,
         label: (
-          <span className="thread-tab" data-testid={shown ? 'scope-task' : 'scope-agent'} data-agent-id={a.id} title={`${a.name} — ${threadState(a, nowIso)}`}
+          <span className="thread-tab" data-testid={shown ? 'scope-task' : 'scope-agent'} data-agent-id={a.id} title={`${agentTitle(a)} — ${a.persona} · ${threadState(a, nowIso)}`}
             style={{ ['--rt-row-persona' as string]: `var(${personaColourToken(a.persona)}, var(--rt-accent-300))` }}>
             <span className="thread-tab__dot" aria-hidden="true" />
-            {a.persona}
+            {/* PD-CHAT-015 revision 3: the tab is its task's title; nine tabs reading `coding-agent` named nobody. The dot keeps the persona's colour. */}
+            <span className="thread-tab__title">{agentTitle(a)}</span>
             {/* The state is drawn where it is news — the shown agent's, and any agent still at work; every tab's title carries it. */}
             {(shown || !ended) && <span className="thread-tab__state mono" data-testid={shown ? 'scope-detail' : undefined} data-running={live ? '1' : undefined} data-state={a.presentationState}>{threadState(a, nowIso)}</span>}
           </span>

@@ -114,6 +114,18 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    id: 'PD-SHELL-017-r3',
+    note: 'one optional field on the session record, the live run\'s next-iteration model and reasoning (PD-SHELL-017 revision 3), and the searchable select measuring its own panel (PD-MONITOR-013)',
+    seams: Object.freeze({
+      'packages/contracts/src/channels.ts': { areas: ['composer', 'mission', 'run', 'driver'],
+        before: id('100644', '2f54d9f38fdf5a139ca0d61697dd0b46bb658994'), after: id('100644', '8036e011f9f4d461a81c22b112f21ae408a24b80') },
+      'packages/ui/src/design-system/searchable-select.tsx': { areas: ['composer', 'configStartup', 'mission', 'run', 'themeLayout'],
+        before: id('100644', 'debffd2618fa6432a0f6433f7f2f92e0636cde46'), after: id('100644', '4bb6493ecbe85cac4f5b47e85f2d1d0e0b35ca1b') },
+      'packages/ui/src/design-system/panel-placement.test.ts': { areas: ['themeLayout'],
+        before: id('100644', '42be2f40e803db348f81dd0a831002e926af6487'), after: id('100644', 'db57b7882aaa6777cd5d699a2242bab7d01d8436') },
+    }),
+  },
+  {
     id: 'PD-MCP-006-r2',
     note: 'the reviewed source-build ACP Node entry at 5437f9525, shared chunking and startup',
     seams: Object.freeze({

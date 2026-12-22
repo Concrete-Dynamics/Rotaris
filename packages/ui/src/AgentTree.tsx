@@ -1,8 +1,8 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { AgentRecord } from '@rotaris/contracts';
 import { markMotionStart } from './motion.js';
-import { treeRows } from './agent-tree-rows.js';
-import { agentDotState, stalledText, TIMED_OUT_TAG, timeoutLine } from './agents.js';
+import { AGENT_GROUP_LABELS, agentGroups } from './agent-tree-rows.js';
+import { agentDotState, countNoun, stalledText, TIMED_OUT_TAG, timeoutLine } from './agents.js';
 import { wholeSeconds } from './composer.js';
 import { StatusDot as DesignStatusDot, Tag as DesignTag, type UiLayoutContract } from './design-system/index.js';
 
@@ -13,9 +13,10 @@ import { StatusDot as DesignStatusDot, Tag as DesignTag, type UiLayoutContract }
  * a tooltip carrying the full task, selection on click, and the keyboard model — Up/Down through the
  * depth-first order, Left collapses or goes to the parent, Right expands or goes to the first child,
  * Home/End, no-ops at a boundary. The run's synthetic root is never a row (REQ-MONITOR-043). State is
- * always text as well as colour (REQ-SHELL-149). Structure from docs/spec; language from the design system.
+ * always text as well as colour (REQ-SHELL-149). PD-MONITOR-013: the rows stand in groups, Active, Failed and Finished,
+ * each a named `group` of the one tree, so the keyboard walks them as one list. Structure from docs/spec; language from the design system.
  */
-export { treeRows, type TreeRow } from './agent-tree-rows.js';
+export { AGENT_GROUP_LABELS, agentGroups, treeRows, type AgentGroup, type AgentGroupKey, type TreeRow } from './agent-tree-rows.js';
 
 /**
  * REQ-MONITOR-107/110/111 (resolution item 25; the note "a waiting agent's elapsed time is not shown", R-067, OQ-124): the
@@ -56,7 +57,8 @@ export interface AgentTreeProps {
 
 export function AgentTree({ agents, selected, onSelect, nowIso = null, firstDotUi }: AgentTreeProps) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const rows = treeRows(agents, collapsed);
+  const groups = agentGroups(agents, collapsed);
+  const rows = groups.flatMap((g) => g.rows);
   const index = rows.findIndex((r) => r.agent.id === selected);
   const move = (to: number) => { const r = rows[to]; if (r) onSelect(r.agent.id, 'key'); };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -86,37 +88,42 @@ export function AgentTree({ agents, selected, onSelect, nowIso = null, firstDotU
   if (agents.length === 0) return <div className="agent-tree agent-tree--empty text-secondary" aria-label="Agents">No delegated agents.</div>;
   return (
     <div className="agent-tree" role="tree" aria-label="Agents" tabIndex={0} onKeyDown={onKey}>
-      {rows.map((r, i) => {
-        const a = r.agent;
-        const isSelected = a.id === selected;
-        return (
-          <div
-            key={a.id}
-            role="treeitem"
-            aria-selected={isSelected}
-            aria-expanded={r.hasChildren ? !collapsed.has(a.id) : undefined}
-            aria-level={r.depth + 1}
-            className={`agent-row agent-row--${a.presentationState}${isSelected ? ' is-selected' : ''}${a.live ? ' is-live' : ''}`}
-            title={a.delegationTask || a.activity || a.name}
-            onClick={() => onSelect(a.id, 'click')}
-            data-task-id={a.id}
-            data-state={a.presentationState}
-          >
-            <span className="agent-row__prefix mono" aria-hidden="true">{r.prefix}</span>
-            {/* The design StatusDot, one state mapping for every agent surface (`agentDotState`); the ref marks the motion start so a reduced-motion preference stops the pulse (REQ-SHELL-135). */}
-            <DesignStatusDot ref={(element) => { if (element && a.presentationState === 'running') markMotionStart(element); }} state={agentDotState(a.presentationState)} pulse={a.presentationState === 'running'} {...(i === 0 && firstDotUi !== undefined ? { ui: firstDotUi } : {})} />
-            <span className="agent-row__main">
-              <span className="agent-row__persona">{a.persona}</span>
-              <span className="agent-row__task">{a.givenName}</span>
-            </span>
-            {/* REQ-ORCH-089's badge: the stall watch's figure closes the meta label, as the mockup's agents panel closes a waiting row with a `tag-wait` qualifier.
-                PD-CONFIG-003 revision 3: a failed agent its per-agent timeout stopped closes it with a `tag-fail` "timed out" in the same slot (a terminal agent is never stalled).
-                Either tag takes a line of its own under the state (`--stacked`): beside it, the stalled tag squeezed the persona onto two lines
-                as the timed-out tag did (docs/archive/defects/the-stalled-tag-beside-a-tree-rows-state-can-squeeze-the-persona-onto-two-lines.md). */}
-            <span className={`agent-row__meta mono${a.timedOut !== null || a.stalledSeconds !== null ? ' agent-row__meta--stacked' : ''}`}>{a.presentationState}{elapsedShown(a) ? ` · ${elapsedLabel(a, nowIso)}` : ''}{a.stalledSeconds !== null && <>{' '}<DesignTag kind="wait" className="agent-row__stalled" data-testid="agent-stalled">{stalledText(a.stalledSeconds)}</DesignTag></>}{a.timedOut !== null && <>{' '}<DesignTag kind="fail" className="agent-row__timed-out" data-testid="agent-timed-out" title={timeoutLine(a.timedOut)} aria-description={timeoutLine(a.timedOut)}>{TIMED_OUT_TAG}</DesignTag></>}</span>
-          </div>
-        );
-      })}
+      {groups.map((g) => (
+        <div key={g.key} role="group" className="agent-group" aria-label={`${AGENT_GROUP_LABELS[g.key]}, ${countNoun(g.count, 'agent')}`} data-group={g.key}>
+          <div className="agent-group__head" aria-hidden="true">{AGENT_GROUP_LABELS[g.key]} <span className="mono">{g.count}</span></div>
+          {g.rows.map((r) => {
+            const a = r.agent;
+            const isSelected = a.id === selected;
+            return (
+              <div
+                key={a.id}
+                role="treeitem"
+                aria-selected={isSelected}
+                aria-expanded={r.hasChildren ? !collapsed.has(a.id) : undefined}
+                aria-level={r.depth + 1}
+                className={`agent-row agent-row--${a.presentationState}${isSelected ? ' is-selected' : ''}${a.live ? ' is-live' : ''}`}
+                title={a.delegationTask || a.activity || a.name}
+                onClick={() => onSelect(a.id, 'click')}
+                data-task-id={a.id}
+                data-state={a.presentationState}
+              >
+                <span className="agent-row__prefix mono" aria-hidden="true">{r.prefix}</span>
+                {/* The design StatusDot, one state mapping for every agent surface (`agentDotState`); the ref marks the motion start so a reduced-motion preference stops the pulse (REQ-SHELL-135). */}
+                <DesignStatusDot ref={(element) => { if (element && a.presentationState === 'running') markMotionStart(element); }} state={agentDotState(a.presentationState)} pulse={a.presentationState === 'running'} {...(r === rows[0] && firstDotUi !== undefined ? { ui: firstDotUi } : {})} />
+                <span className="agent-row__main">
+                  <span className="agent-row__persona">{a.persona}</span>
+                  <span className="agent-row__task">{a.givenName}</span>
+                </span>
+                {/* REQ-ORCH-089's badge: the stall watch's figure closes the meta label, as the mockup's agents panel closes a waiting row with a `tag-wait` qualifier.
+                    PD-CONFIG-003 revision 3: a failed agent its per-agent timeout stopped closes it with a `tag-fail` "timed out" in the same slot (a terminal agent is never stalled).
+                    Either tag takes a line of its own under the state (`--stacked`): beside it, the stalled tag squeezed the persona onto two lines
+                    as the timed-out tag did (docs/archive/defects/the-stalled-tag-beside-a-tree-rows-state-can-squeeze-the-persona-onto-two-lines.md). */}
+                <span className={`agent-row__meta mono${a.timedOut !== null || a.stalledSeconds !== null ? ' agent-row__meta--stacked' : ''}`}>{a.presentationState}{elapsedShown(a) ? ` · ${elapsedLabel(a, nowIso)}` : ''}{a.stalledSeconds !== null && <>{' '}<DesignTag kind="wait" className="agent-row__stalled" data-testid="agent-stalled">{stalledText(a.stalledSeconds)}</DesignTag></>}{a.timedOut !== null && <>{' '}<DesignTag kind="fail" className="agent-row__timed-out" data-testid="agent-timed-out" title={timeoutLine(a.timedOut)} aria-description={timeoutLine(a.timedOut)}>{TIMED_OUT_TAG}</DesignTag></>}</span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

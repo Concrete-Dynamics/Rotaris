@@ -77,6 +77,12 @@ The same reviewer read the revision. Round 1, not satisfied, six findings: both 
 controls; "None used yet." repeated the count. All six were built: below a 1400 px window the inspector is the drawer on its
 side and the Run panel docks. Round 2: satisfied, all six seen fixed and nothing from the earlier rounds regressed.
 
+### Revision 3 — 2026-12-22
+
+Eleven agents in one run ([RQ-20261221-ED9BDM](../../product/request-records/rq-20261221-ed9bdm.md)). The agents stand in
+groups, active first ([`PD-MONITOR-013`](../../product/directives/pd-monitor-013.md#pd-monitor-013)); the two live switches
+are a name and the value in force; the inspector's instance buttons are one selector (PD-SHELL-017 revision 3).
+
 ## 6. Left open
 
 - The agents' "Steer" and "Cancel" and the inspector's carry the same words for two paths (the steer dialog, the persona window).

@@ -23,7 +23,7 @@ import { COMMAND_NOT_RUN_TITLE, defaultUnavailableReason, parseSlash, slashNameT
 import { SlashPopup, slashRowId } from './slash/SlashPopup.js';
 import type { NewSessionOptions, SlashCommand, SlashContext, SlashOutcome } from './slash/types.js';
 import { AgentTree } from './AgentTree.js';
-import { cancelOffered, restingView, steerOffered } from './agents.js';
+import { agentTitle, cancelOffered, entryInForce, restingView, steerOffered } from './agents.js';
 import { Inspector, type PersonaEntry } from './Inspector.js';
 import { useShellState } from './shell-state.js';
 import { DelegationHeader, ThreadTabs, scopedRows, threadState, threadedRows, type Acknowledger, type TranscriptScope } from './TranscriptSurface.js';
@@ -1712,7 +1712,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
             {narrow && <DesignButton type="button" className="btn btn-ghost btn-compact run-panel__close" aria-label="Close the run panel" onClick={() => setDrawer(null)}><i className="ph ph-x" aria-hidden="true" /></DesignButton>}
           </div>
           <div className="run-panel__switches">
-            <RunSwitches runState={runState} session={session} runActive={runActive} models={models} reasoningLevels={modelReasoning[entry?.model ?? ''] ?? []} onSetModel={onSetModel} onSetReasoning={onSetReasoning} onError={setError} />
+            <RunSwitches runState={runState} session={session} runActive={runActive} models={models} {...entryInForce(session, entry, runActive)} modelReasoning={modelReasoning} onSetModel={onSetModel} onSetReasoning={onSetReasoning} onError={setError} />
           </div>
           <section className="agents" aria-label="Delegation">
             <div className="agents__header">
@@ -1724,11 +1724,11 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
             <div className="agents__acts">
             {/* A paused agent is not live (PD-ORCH-005 clause 13, OQ-100): it offers no Steer, as the inspector offers none. */}
             {selected && steerOffered(selected, runActive) && onSteer && (
-              <DesignButton type="button" className="btn btn-secondary btn-compact agents__cancel" onClick={() => setSteering({ id: selected.id, name: selected.name })}>Steer {selected.name}</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact agents__cancel" title={`Steer ${agentTitle(selected)}`} onClick={() => setSteering({ id: selected.id, name: agentTitle(selected) })}>Steer {agentTitle(selected)}</DesignButton>
             )}
             {/* PD-ORCH-005 clause 16: a paused child is cancellable while its session rests; a live agent while its run is active. */}
             {selected && cancelOffered(selected, runActive, resting) && onCancelAgent && (
-              <DesignButton type="button" className="btn btn-danger btn-compact agents__cancel" onClick={() => setConfirming({ agent: { id: selected.id, name: selected.name } })}>Cancel {selected.name}</DesignButton>
+              <DesignButton type="button" className="btn btn-danger btn-compact agents__cancel" title={`Cancel ${agentTitle(selected)}`} onClick={() => setConfirming({ agent: { id: selected.id, name: agentTitle(selected) } })}>Cancel {agentTitle(selected)}</DesignButton>
             )}
             </div>
           </section>

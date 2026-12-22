@@ -20,11 +20,11 @@
  *                   the tooltip and the accessible description, the text area still editable (REQ-CHAT-156), the
  *                   queue header grammatical at one and at two (REQ-CHAT-168), and a send refused while the run
  *                   is cancelling with REQ-CHAT-007's exact sentence.
- *   4b. stop-run  — workspace B, a run inside a 20 s model call: the composer's own "Stop run" clicked; the label
- *                   reads "Cancelling…" and the control "Force stop" while the graceful stop waits for the call; the
+ *   4b. stop-run  — workspace B, a run inside a 20 s `pre_tool` hook: the composer's own "Stop run" clicked; the label
+ *                   reads "Cancelling…" and the control "Force stop" while the graceful stop waits for the hook; the
  *                   permission mode changed through its chip inside that window, and the label still "Cancelling…"
- *                   (OQ-165's hold, REQ-SESSION-186); the run ends `user_cancelled` and does not rest at `running` or
- *                   `cancelling`.
+ *                   (OQ-165's hold, REQ-SESSION-186); the run ends `user_cancelled`, makes no further model call and
+ *                   does not rest at `running` or `cancelling`.
  *   5. history    — three history entries pushed through the real command, then Up, Up, Down, Down over a typed
  *                   draft: the walk loads, clamps, walks back and restores the draft (REQ-CHAT-016).
  *   5b. lines     — PD-CHAT-018: over a three-line draft Up moves the caret a line until it stands on the top line,
@@ -45,7 +45,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { cleanEnvironment, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
+import { cleanEnvironment, configDirFor, findDatabases, hostSwitches, proofIsolationEnv } from './lib/harness.mjs';
 import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
 
@@ -348,23 +348,42 @@ results.run = {
 // ── 4b. The composer's Stop run, pressed, and the mode changed while the stop is pending (REQ-SESSION-186, OQ-165) ──
 // Until 2026-10-13 no proof pressed it: the stop's hold (`Run.stopAccepted`, first-executions 2026-10-06) was shown by
 // the engine's case driving `op: 'cancel'` through `Sessions.control`. Here the real button is clicked while the run is
-// inside a 20 s model call, in workspace B (A's session is the one launches 5 and 6 read). The first press stops
-// gracefully (REQ-SESSION-092): the call in flight is let finish, so the stop stays pending for most of the wait — the
-// window the 2026-10-06 defect lived in. Inside it the permission mode is changed through the chip, which saves the run;
-// before the repair that save wrote `running` over the stop's `cancelling`. The label must hold "Cancelling…" past the
-// mode change, the button offer "Force stop", and the run end `user_cancelled` once the call returns.
+// inside a 20 s `pre_tool` hook, in workspace B (A's session is the one launches 5 and 6 read). The first press stops
+// gracefully (REQ-SESSION-092): a model call in flight is cut at once and none is started, but a hook that has begun runs
+// to its end, so the stop stays pending for most of the wait — the window the 2026-10-06 defect lived in. Inside it the
+// permission mode is changed through the chip, which saves the run; before the repair that save wrote `running` over the
+// stop's `cancelling`. The label must hold "Cancelling…" past the mode change, the button offer "Force stop", and the run
+// end `user_cancelled` once the hook returns.
+// Until 2026-12-22 a 20 s model call held the window. It did so only because the call was started after the stop had been
+// accepted, which `fc405fe8a` ended (docs/archive/defects/composer-proof-is-red-on-main-because-its-pending-stop-relied-on-a-model-call-made-after-the-stop.md).
 const STOP_WAIT_MS = 20_000;
+// The hook stamps its start and its end, so the press is read against the window it must fall in. It stands in the scratch
+// profile's global file, which needs no workspace trust, and is removed after this launch.
+const holdStamps = join(root, 'hold.jsonl');
+const holdScript = join(root, 'hold.cjs');
+writeFileSync(holdScript, `const { appendFileSync } = require('node:fs');
+const stamp = (at) => appendFileSync(${JSON.stringify(holdStamps)}, JSON.stringify({ at, ms: Date.now() }) + '\\n');
+stamp('start');
+setTimeout(() => stamp('end'), ${STOP_WAIT_MS});
+`);
+const globalConfig = join(configDirFor(local), 'agents.yaml');
+mkdirSync(dirname(globalConfig), { recursive: true });
+writeFileSync(globalConfig, ['hooks:', '  entries:', '    - event: pre_tool', `      command: ${JSON.stringify(`node "${holdScript}"`)}`, '      timeout_seconds: 60', ''].join('\n'), { flag: 'wx' });
 const stopped = await launch('stop-run', workspaceB, local, preferences, {
-  ROTARIS_SCRIPT: `wait:${STOP_WAIT_MS},answer`,
+  ROTARIS_SCRIPT: 'read,answer',
   ROTARIS_CAPTURE_PROMPT: 'Run long enough to be stopped.',
   ROTARIS_CAPTURE_PROMPT_MS: '2500',
-  // `~`: pressed as soon as the control is on screen, inside the model call's wait.
-  ROTARIS_CAPTURE_CLICKS: '.btn-danger>>Stop run@~6000',
+  // Never before 6 s, when the hook is under way: a press before the first model call ends the run at once.
+  ROTARIS_CAPTURE_CLICKS: '.btn-danger>>Stop run@6000~8000',
   ROTARIS_CAPTURE_MODE: 'restricted', ROTARIS_CAPTURE_MODE_MS: '9000',
   ROTARIS_CAPTURE_INSPECT_AT: ['[data-testid="run-state"]@7500', '.btn-danger@7500', '[data-testid="run-state"]@14000', '[data-testid="chip-mode-label"]@14000'].join(';;'),
   ROTARIS_CAPTURE_WAIT: 'result', ROTARIS_CAPTURE_WAIT_MS: String(STOP_WAIT_MS + 45_000), ROTARIS_CAPTURE_AFTER_MS: '1500',
 }, STOP_WAIT_MS + 120_000);
+rmSync(globalConfig, { force: true });
 expect(stopped.log.includes('capture: clicked "Stop run"') && !stopped.log.includes('capture: "Stop run" is not under the pointer'), 'the Stop run press was not made on its own control — see stop-run.log');
+const holds = existsSync(holdStamps) ? readFileSync(holdStamps, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];
+const pressedAt = Date.parse(/\[main ([^\]]+)\][^\n]*capture: clicked "Stop run"/.exec(stopped.log)?.[1] ?? '');
+expect(holds.length === 2 && holds[0].ms < pressedAt && pressedAt < holds[1].ms, `Stop run was not pressed inside the one hook that holds the stop pending: pressed ${pressedAt}, hook ${JSON.stringify(holds)}`);
 expect(/control cancel on [0-9a-f-]+ → ok/.test(stopped.log), 'the press reached no `session.control` cancel — see stop-run.log');
 const pendingLabel = match(stopped, '[data-testid="run-state"]', 7500)?.text;
 expect(pendingLabel === 'Cancelling…', `after the press the run-state label reads ${JSON.stringify(pendingLabel)}, not "Cancelling…"`);
@@ -380,6 +399,8 @@ const stoppedRow = sdb.prepare('SELECT session_id, execution_status, stop_reason
 sdb.close();
 expect(stoppedRow?.stop_reason === 'user_cancelled', `the pressed stop did not end the run user_cancelled: ${JSON.stringify(stoppedRow)}`);
 expect(stoppedRow.execution_status !== 'running' && stoppedRow.execution_status !== 'cancelling', `the stopped session still reads ${stoppedRow.execution_status} once the run rests (OQ-165's hold must end with the run)`);
+const stopCalls = stopped.log.split('\n').filter((line) => /scripted model call: .*\(orchestrator\)/.test(line)).length;
+expect(stopCalls === 1, `the run made ${stopCalls} orchestrator model calls; the one before the stop is the only one allowed`);
 const stoppedLabel = first(stopped.probes, '[data-testid="run-state"]')?.text;
 expect(stoppedLabel !== 'Run active' && stoppedLabel !== 'Cancelling…', `the run-state label once the run rests reads ${JSON.stringify(stoppedLabel)}`);
 results.stopRun = {

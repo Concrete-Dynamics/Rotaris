@@ -963,6 +963,7 @@
     "defects/code-intel-proofs-setup-launches-collide-with-the-background-initialization.md": "1ddfcbe56538ce4681fbe69d2c888ad031ebff81572cff467ccc53544cb1f52d",
     "defects/code-intel-proofs-setup-launches-press-at-fixed-offsets.md": "6f9cd940d1f50c1a8cf55f2c75d450128973253e80a041b8cf20068eb4fcf7dd",
     "defects/codebase-md-and-the-release-plan-list-built-work-as-owed.md": "231ec0075866d7dc5e6304eb89a693a7ecaba4df8659497f2bdddaa5de18f791",
+    "defects/composer-proof-is-red-on-main-because-its-pending-stop-relied-on-a-model-call-made-after-the-stop.md": "12d4da9a2c741625c8290ca2ead7ff23592ae691fd41b63beb98df0959376d4f",
     "defects/compression-proof-never-clicks-pop-out-on-linux-and-goes-red-alone.md": "471cc7395fbcf1589489fdabaf6161bbf10d35c4574883f49391dd0e404469ab",
     "defects/config-dir-for-answers-the-linux-directory-on-macos.md": "e8290c270b3c31554939f762d38391a1a854d220869ab19ee62f140b47841dbb",
     "defects/config-proofs-discard-leaves-the-save-status-unsaved.md": "c319d1a1c0bfce808d046f4c4a3dde063f1019c0e9402cbf20ea3cb819553d9e",

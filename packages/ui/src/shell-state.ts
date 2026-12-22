@@ -82,6 +82,9 @@ export interface ShellState {
   closePalette: () => void;
   openKeyboardHelp: () => void;
   closeKeyboardHelp: () => void;
+  /** PD-NOTIFY-002: whether the bell's panel is open. */
+  readonly notificationsOpen: boolean;
+  setNotificationsOpen: (open: boolean) => void;
   /** REQ-SHELL-049's Ctrl+Return: the composer registers its submit and whether its send control is enabled; null while unmounted. */
   readonly composer: ComposerRegistration | null;
   registerComposer: (registration: ComposerRegistration | null) => void;
@@ -272,6 +275,10 @@ export const useShellState = create<ShellState>((set, get) => ({
   },
   closeKeyboardHelp() {
     if (get().helpOpen) set({ helpOpen: false });
+  },
+  notificationsOpen: false,
+  setNotificationsOpen(open) {
+    if (get().notificationsOpen !== open) set({ notificationsOpen: open });
   },
   composer: null,
   registerComposer(registration) {

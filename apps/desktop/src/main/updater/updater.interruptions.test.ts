@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { FakeClock, millis } from '@rotaris/kernel';
 import { formatChecksumManifest } from '@rotaris/release-naming';
-import { createNoticeStore } from '../notices.js';
+import { quietNoticeStore } from '../notices.test-support.js';
 import type { Classification } from './classify.js';
 import { FEED_ENDPOINT } from './feed.js';
 import type { NetworkResponse, UpdateNetwork } from './install.js';
@@ -59,7 +59,7 @@ function server(disk: MemoryDisk, kill?: string) {
 function launch(disk: MemoryDisk, version: string, kill?: string) {
   const clock = new FakeClock();
   const logged: string[] = [];
-  const notices = createNoticeStore({ broadcast: () => undefined, pushAcknowledgement: () => undefined, record: async () => true, log: () => undefined, focusedSession: () => 's1' });
+  const notices = quietNoticeStore({ log: () => undefined, focusedSession: () => 's1' });
   const updater = createUpdater({
     classification: appimage, runningVersion: version, network: server(disk, kill), updates: disk.area, files: disk.strategy,
     spawn: { spawnDetached: async () => undefined }, handOffRecord: { read: async () => null, clear: async () => undefined }, keys: [KEY],

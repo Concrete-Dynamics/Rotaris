@@ -1,5 +1,6 @@
 import type { NoticeAction } from '@rotaris/contracts';
-import type { ReportInput } from './notices.js';
+import { samePath } from '@rotaris/platform';
+import type { NoticeStore, ReportInput } from './notices.js';
 import { projectNameOf } from './project-name.js';
 
 /** REQ-NOTIFY-224's headline, before OQ-293's project name. */
@@ -38,5 +39,10 @@ export function hooksReviewNotice(root: string, notice: string): HooksReviewNoti
  * `warning`.
  */
 export function hooksReviewOpenReport(root: string, summary: { readonly workspace: string; readonly fingerprint: string; readonly notice: string }): ReportInput {
-  return { severity: 'warning', key: `hooks.review:${summary.workspace}:${summary.fingerprint}`, ...hooksReviewNotice(root, summary.notice) };
+  return { severity: 'warning', project: root, condition: true, key: `hooks.review:${summary.workspace}:${summary.fingerprint}`, ...hooksReviewNotice(root, summary.notice) };
+}
+
+/** PD-NOTIFY-002 clause 7: the workspace's hooks were reviewed, whatever was decided, so what the notice states has ended. */
+export function resolveHooksReview(notices: Pick<NoticeStore, 'resolve'>, workspace: string): Promise<void> {
+  return notices.resolve(({ action }) => action?.action.kind === 'open-hook-review' && samePath(action.action.workspace, workspace));
 }

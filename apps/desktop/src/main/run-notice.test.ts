@@ -37,7 +37,7 @@ describe('the run host\'s notices as main raises them (Part V, REQ-NOTIFY-028)',
 
   it('keeps every other notice\'s own words and action', () => {
     const settings = runNoticeReport({ kind: 'notice.publish', severity: 'warning', title: 'Hooks were switched off', message: 'm', detail: 'd', action: 'hooks.settings', sessionId: 'S-1', persistent: true, workspaceRoot: '/w/alpha' }, () => '/w/beta');
-    expect(settings).toEqual({ severity: 'warning', persistent: true, sessionId: 'S-1', title: 'Hooks were switched off', message: 'm', detail: 'd', action: { label: 'Open hook settings', action: { kind: 'open-settings', category: 'hooks' } } });
+    expect(settings).toEqual({ severity: 'warning', project: '/w/alpha', persistent: true, sessionId: 'S-1', title: 'Hooks were switched off', message: 'm', detail: 'd', action: { label: 'Open hook settings', action: { kind: 'open-settings', category: 'hooks' } } });
     const reopen = runNoticeReport({ kind: 'notice.publish', severity: 'error', title: 'Run recording failed; completion is unconfirmed', message: '', detail: 'x', action: 'session.reopen', sessionId: 'S-2', persistent: true, workspaceRoot: '/w/alpha' }, () => '/w/beta');
     expect(reopen.action).toEqual({ label: 'Reopen the session', action: { kind: 'focus-session', sessionId: 'S-2', workspace: '/w/alpha' } });
     expect(reopen.title).toBe('Run recording failed; completion is unconfirmed');

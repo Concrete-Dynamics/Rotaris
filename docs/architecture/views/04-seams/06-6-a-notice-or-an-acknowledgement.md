@@ -9,30 +9,30 @@ Two vocabularies, both closed. Widening either is a decision, not an edit.
 | # | File | What lands here |
 |---|---|---|
 | 1 | `packages/contracts/src/notices.ts` | `NOTICE_SEVERITIES` (persistent) and `ACKNOWLEDGEMENT_KINDS` (transient) are closed enumerations |
-| 2 | `apps/desktop/src/main/notices.ts` | the single current notice and its serialised chain |
-| 3 | channel `notice:current` or `acknowledgement:publish` | persistent versus transient |
-| 4 | `packages/ui/src/Notice.tsx`, `Acknowledgements.tsx` | the surface |
+| 2 | `apps/desktop/src/main/notices.ts`, `notice-windows.ts` | the entries and their serialised chain; which window lists and announces one |
+| 3 | channel `notice:list` or `acknowledgement:publish` | persistent versus transient |
+| 4 | `packages/ui/src/NotificationBell.tsx`, `Acknowledgements.tsx` | the surface |
 
 Invariants:
 
-- **One notice slot.** A second persistent notice replaces; it does not stack.
-- **The one exception is an update in place** (REQ-SHELL-118): `NoticeStore.update(noticeId, patch)` changes the
-  notice that is current — same id, on the same serialised chain — and answers false, drawing nothing, when that id is
-  no longer current (whatever replaced it stays, REQ-NOTIFY-024). A patch that raises the severity to `warning` or
-  `error`, or renames a notice at that severity, is recorded first, as a publication would be (REQ-NOTIFY-268). Only the
-  updater's offer uses it today (its download progress, its outcome, its failure); a new notice reaches for `report`.
-- **An update in place does not take the slot back** (OQ-554, PD-SHELL-005 revision 3, since 2026-11-21, R-117). The updater's
-  `show` publishes afresh only a first publication, a failure the record shows (replacing what holds the slot), and the offer
-  a cancel leaves into an EMPTY slot (`Publication`: `in-place`, `publish`, `into-empty-slot`); every other later transition
-  — a repaint, the ready state, the offer a silent transport failure leaves — changes the notice only while it is current
-  and otherwise publishes nothing, the title-bar indicator (channel 17, §2) carrying the state. A new notice that changes
-  over time and must not re-take the banner follows the same rule.
+- **A notice is an entry of one list** (PD-NOTIFY-002, since 2026-12-22; until then one slot, in which each replaced the
+  last). `NoticeStore.report` adds it, or raises the count of an unsettled entry with the same severity, title, project and
+  session. The bell draws the list; an acknowledgement announces an entry once, and an error's stays until it is closed.
+- **Say whose it is.** `project` is the workspace root, `null` for a notice of no project, and left out it is the project of
+  the window whose command is being answered (`commandProject` in `index.ts`). A window lists its own project's and those of none.
+- **A lasting condition says so and says when it ends.** `condition: true` keeps the entry open whatever the user closes, and
+  the code that found the condition calls `resolve` when it finds it ended. A condition nobody resolves stays open for good.
+- **A routine success is no notice**: it is `raiseTransient` alone, in the window it was done in (clause 13).
+- **An update in place** (REQ-SHELL-118): `NoticeStore.update(noticeId, patch)` changes the entry with that id on the same
+  serialised chain and answers false when it was removed. A patch that raises the severity to `warning` or `error`, or renames
+  a notice at that severity, is recorded first (REQ-NOTIFY-268). Only the updater's one entry uses it; its `Publication` says
+  whether a transition is announced again (PD-SHELL-005 revision 4), and a removed entry comes back for a shown failure alone.
 - **The meter is the notice's own field** (`progress`, REQ-NOTIFY-043, since 2026-11-21): a whole percent drawn by
-  `Notice.tsx` as a `MeterBar` under the message; only the update's download face sets it, and it leaves with the notice.
-- **Dismissing records a waved-off version from the update OFFER alone** (UD-3, OQ-552): `updater.noticeDismissed` writes
+  `NotificationBell.tsx` as a `MeterBar` under the message; only the update's download face sets it, and it leaves with the notice.
+- **Removing the entry records a waved-off version from the update OFFER alone** (UD-3, OQ-552): `updater.noticeDismissed` writes
   `updates/dismissedVersion` only when the notice is in its offer face; the download, ready and failure faces only hide.
 - **A disabled action carries its reason.** `action.disabled` in `packages/contracts/src/notices.ts` is the
-  accessible description REQ-SHELL-118 requires; its presence is the disabled state, and `Notice.tsx` renders the
+  accessible description REQ-SHELL-118 requires; its presence is the disabled state, and the entry renders the
   control disabled with that text as its description. There is no disabled action without a reason.
 - **A notice about a workspace's store is main's, raised from the open's answer** (`openWorkspaceInner`, since 2026-10-14):
   `workspace.opened`'s `cutRestore` becomes one info notice (OQ-266), and a refused store (`workspace.store-missing`,
@@ -44,7 +44,7 @@ Invariants:
   not permitted, an empty one, a folder in its place and a folder that cannot be entered each say only what was found), and a workspace path or `.rotaris` that is a file
   (`workspace.not-a-folder`, `workspace-service/not-a-folder.ts`, asked before the identifier is read), are held and raised
   the same way, once while held and with no action (REQ-SESSION-197; since 2026-10-31). A hold that replaces another for the
-  same root withdraws the notice it held (`holdOpenRefusal`'s `dismiss`). Every word is decided in `main/store-notice.ts`
+  same root resolves the notice it held (`holdOpenRefusal`). Every word is decided in `main/store-notice.ts`
   (`cutRestoreNotice`, `storeRefusalOf`, `workspaceRefusalOf`, `storeRefusalNotice`, `holdOpenRefusal`; pure, pinned by its
   test), which `openWorkspaceInner` only raises. A new condition of the open follows the same path: a refusal code in the
   workspace service, and a set in `main/store-notice.ts` — `STORE_REFUSALS` for the store's place, `WORKSPACE_REFUSALS` for
@@ -78,13 +78,13 @@ Invariants:
   `createRoot` in the renderer is a window that goes blank on a throw.
 - **An error React recovered from is no notice** (OQ-475, ruled 2026-11-04). `onRecoverableError` — React drew the tree again
   and nothing was lost — sends `window.recovered` (§1), never `notice.report`: it is none of REQ-NOTIFY-003's three, a notice
-  would replace whatever stood in the one slot (REQ-NOTIFY-024) and write a redraw into a run's timeline (REQ-NOTIFY-268).
+  would ask for attention in the bell and write a redraw into a run's timeline (REQ-NOTIFY-268).
   Main writes ONE `warning` line (`commands/windows.ts`) and nothing else. Its dedupe set and its cap of five per document
   (`RENDER_RECOVERED_LINES_MAX`) are its own, so a fault React keeps recovering from never spends the failures' budget. A
   renderer asks main for a log line by that sibling path; it still raises a persistent notice only by asking main.
 - A transient acknowledgement may carry **exactly one** action, from a closed one-member type.
 - **An action is dispatched in one place**, `dispatchNoticeAction` in `apps/desktop/src/renderer/main.tsx`; a member
-  whose target is not built is logged there and nothing else. `cancel-update` relays `update.cancel`, from the banner and the
+  whose target is not built is logged there and nothing else. `cancel-update` relays `update.cancel`, from the entry and the
   title-bar indicator alike (REQ-SHELL-115); `open-release-page` (PD-SHELL-018 revision 2, OQ-556) relays
   `update.openReleasePage` since the plan's Stage 3 (2026-11-21, PD-STARTUP-014): main holds the page beside the link-only
   offer, checks it again at the press (`checkReleasePage`, `updater/feed.ts`) and opens it through the bounded

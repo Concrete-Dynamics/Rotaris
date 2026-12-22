@@ -20,6 +20,7 @@ function context(): CommandContext & { readonly calls: string[] } {
     openSettings: (category) => { calls.push(`openSettings:${category}`); },
     openPalette: () => { calls.push('openPalette'); },
     openKeyboardHelp: () => { calls.push('openKeyboardHelp'); },
+    openNotifications: () => { calls.push('openNotifications'); },
     focusComposer: () => { calls.push('focusComposer'); },
     submitRun: () => { calls.push('submitRun'); },
     openTranscriptSearch: () => { calls.push('openTranscriptSearch'); },
@@ -58,6 +59,8 @@ describe('the command registry — REQ-SHELL-048/049, the ONE vocabulary', () =>
       ['workspace.openGeneral', 'Work without a project', null], // PD-WORKSPACE-011
       // N71 (2026-10-13): REQ-CHAT-167's palette entry, shortcut-less, back from the omitted list.
       ['display.toggleReasoning', 'Toggle reasoning bodies', null],
+      ['notifications.show', 'Show notifications', null], // PD-NOTIFY-002
+      ['notifications.clear', 'Clear all notifications', null],
     ]);
   });
 
@@ -97,6 +100,7 @@ describe('the command registry — REQ-SHELL-048/049, the ONE vocabulary', () =>
       'switchView:workspace', 'submitRun',
       'openKeyboardHelp', 'openSettings:about', 'openLibrary:proposals',
       'switchView:requirements', // Part AK2 — the chord shows the view and places focus on the move control (REQ-TRACE-390).
+      'openNotifications', // PD-NOTIFY-002
     ]);
   });
 });

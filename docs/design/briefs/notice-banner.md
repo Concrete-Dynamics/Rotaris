@@ -1,6 +1,6 @@
 # The notice banner and the acknowledgements — the update's faces — brief
 
-**Status:** proposed
+**Status:** superseded by [`notification-bell.md`](notification-bell.md) for where a notice is drawn (2026-12-22, PD-NOTIFY-002), until that is built; §6's update strings stand
 **Written:** 2026-11-21 by `design-ui` (brief), for [R-117](../../product/requests.md#r-117)'s stages that draw the update notice and the acknowledgement; moved here from [`title-bar-and-rail.md`](title-bar-and-rail.md) the same day by the ruling of [OQ-557](../../archive/architecture/open-questions/71-spikes-and-later-questions-38-continued-6.md#oq-557), and brought to the rulings of OQ-552 to OQ-556 ([R-072](../../product/requests.md#r-072))
 **Surface:** the **notice** the updater publishes into the banner (REQ-SHELL-114, G1 of `docs/design/README.md` §4.2) and the one **acknowledgement** UD-7 adds (REQ-SHELL-112); §7 row "Notice banner, acknowledgements"; mockup section `toast` for the acknowledgement's craft, none for the banner; nearest built code `packages/ui/src/Notice.tsx`, `Acknowledgements.tsx`, `apps/desktop/src/main/updater/updater.ts` (its faces); theme `rotaris-dim`
 

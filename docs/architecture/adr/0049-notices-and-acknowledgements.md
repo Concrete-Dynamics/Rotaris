@@ -306,3 +306,20 @@ Decision B is unchanged: a renderer still raises a persistent notice only by ask
 recovered from on its own is no notice at all, so a renderer asks main for a log line by a sibling command,
 `window.recovered`, which main writes as ONE `warning` line and which reaches neither this store nor the record of
 REQ-NOTIFY-268 (`main/commands/windows.ts`).
+
+## Amended 2026-12-21 — a list instead of one slot (PD-NOTIFY-002, PD-NOTIFY-003, PD-NOTIFY-004)
+
+The "Revisit if" condition arrived: the owner asked for a bell that collects notices. What changes and what does not:
+
+- **Kept:** alternative B. One store in main, one serialised chain, record before render, two entry points, the closed
+  action vocabulary, and one acknowledgement stack per window that is not the store.
+- **Replaced:** "holding at most one current notice". The store holds an ordered list; a window receives the entries of its
+  project and of no project. Compare-and-clear is no longer needed, since nothing is superseded.
+- **Added:** main decides which window announces a notice, since only main knows which window holds a project and which was
+  active last. A caller that states a lasting condition says so when it reports it, and reports its end.
+- **Added:** the entries are written to one document in the application's data directory, through the platform package's
+  atomic replace. *Rejected:* the project's session store, which cannot report that it cannot be opened; and the preference
+  store, whose key set is closed and whose documents are small.
+- **Added:** desktop notifications are sent from main, from the same chain, after the entry is recorded.
+
+The claim under "Executed in full" that the answer "is not a queue" was right for REQ-NOTIFY-024, which PD-NOTIFY-002 supersedes.

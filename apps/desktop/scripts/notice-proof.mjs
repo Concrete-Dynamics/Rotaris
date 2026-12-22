@@ -16,7 +16,7 @@ import { replicaRunStartDeclines, unexpectedRendererErrors } from './lib/rendere
  *
  *  1. THE LOST ADVISORY, reproduced and answered. A global hook that fails is switched off, so at teardown the run
  *     publishes the "Hooks need attention" advisory and its own outcome in one turn. The screen still holds the last
- *     of the burst — REQ-NOTIFY-024 makes single-slot replacement canonical — and the advisory is now READ BACK OUT
+ *     of the burst — REQ-NOTIFY-024, superseded by PD-NOTIFY-002 makes single-slot replacement canonical — and the advisory is now READ BACK OUT
  *     OF THE SESSION'S TIMELINE, which is what REQ-NOTIFY-268 requires and what ADR-0049's Part C note found missing.
  *  1b. An invalid hook entry (a global `timeout_seconds: 0`) fails the configuration load before the hook port sees it
  *     (REQ-HOOKS-012): the run is refused with REQ-CONFIG-478's report — file, scope, key path — on screen, and no hook
@@ -33,7 +33,7 @@ import { replicaRunStartDeclines, unexpectedRendererErrors } from './lib/rendere
  *     the key as the file spells it, `personas.oracle.purpose`, not the canonical `personas.codebase-analyst.purpose` the
  *     file does not hold (REQ-CONFIG-478, REQ-CONFIG-062).
  *  2. Scoping (REQ-NOTIFY-028/029/058): a notice about another session survives a run start; an unscoped one does not.
- *  3. Compare-and-clear (REQ-NOTIFY-026): dismissing a superseded identifier leaves its successor standing.
+ *  3. Compare-and-clear (REQ-NOTIFY-026, superseded by PD-NOTIFY-002): dismissing a superseded identifier leaves its successor standing.
  *  4. The ONE transient surface (REQ-NOTIFY-012/013/016/017/021): four published, three visible, newest nearest the
  *     corner, the widths and the 16 px inset measured against the window's own content box, and a view change clears.
  *  5. The presentations (REQ-NOTIFY-014/035/258): border and rule, never a filled background; the severity word in
@@ -121,7 +121,7 @@ function scenario(name, { globalHooks = null, workspaceHook = false, images = fa
     'runtime:', '  permission_mode: autonomous', ...runtime,
     // The project-setup task answered (REQ-WORKSPACE-081/111): `enabled: false` above does not make it inapplicable
     // (REQ-WORKSPACE-090), and without the bundled runtime its background run (REQ-WORKSPACE-083) fails and publishes
-    // "Project setup did not finish" into the ONE notice slot this proof reads (REQ-NOTIFY-024) — in `review-action`
+    // "Project setup did not finish" into the ONE notice slot this proof reads (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) — in `review-action`
     // 0.8 s after the hook-review notice it replaced (REQ-NOTIFY-224).
     ...SETUP_ANSWERED, '',
     // REQ-HOOKS-013: a WORKSPACE hook is never trusted without review, so the summary reports `review` and
@@ -211,7 +211,7 @@ if (want('1')) {
   expect(hookRuns.length > 0 && hookRuns.every((t) => t.severity === 'info' || t.severity === 'warning'), `REQ-HOOKS-119's severities: ${JSON.stringify(hookRuns.map((t) => t.severity))}`);
   expect(hookRuns.every((t) => JSON.parse(t.metadata).severity === undefined), `a hook_run entry still carries severity in its metadata: ${JSON.stringify(hookRuns.map((t) => t.metadata))}`);
   // The burst itself: the run's outcome and the advisory are published in the same turn of the loop, and the slot
-  // holds ONE of them (REQ-NOTIFY-024). Which of the two wins is acceptance order and this proof does not fix it; what
+  // holds ONE of them (REQ-NOTIFY-024, superseded by PD-NOTIFY-002). Which of the two wins is acceptance order and this proof does not fix it; what
   // it fixes is that both were published, exactly one is on screen, and the warning half is retrievable afterwards.
   const outcomeLogged = /run [0-9a-f-]+ ended /.test(r.log);
   const advisoryLogged = /notice from the run host: Hooks need attention/.test(r.log);
@@ -219,7 +219,7 @@ if (want('1')) {
   const onScreen = (r.log.match(/capture: probe \[data-testid="notice-title"\] → (\[.*\])/) ?? [])[1];
   const parsedScreen = onScreen ? JSON.parse(onScreen) : [];
   const shown = parsedScreen[0]?.text ?? null;
-  expect(parsedScreen.length === 1, `the slot holds ${parsedScreen.length} notices; exactly one is current (REQ-NOTIFY-024)`);
+  expect(parsedScreen.length === 1, `the slot holds ${parsedScreen.length} notices; exactly one is current (REQ-NOTIFY-024, superseded by PD-NOTIFY-002)`);
   results.advisory = {
     sessionStatus: session.execution_status,
     recordedNotices: noticeRows.map((t) => ({ title: t.message, severity: JSON.parse(t.metadata).severity })),
@@ -424,11 +424,11 @@ if (want('2')) {
       step(3800, { op: 'run-start', sessionId: 'session-a' }),
       // Its own session starting does clear it.
       step(4200, { op: 'run-start', sessionId: 'session-b' }),
-      // Two publications; dismissing the FIRST leaves the second standing (REQ-NOTIFY-026).
+      // Two publications; dismissing the FIRST leaves the second standing (REQ-NOTIFY-026, superseded by PD-NOTIFY-002).
       step(4600, { op: 'report', severity: 'info', title: 'first of two' }),
       step(5000, { op: 'report', severity: 'error', title: 'second of two', detail: 'a stack trace' }),
       // Identifier 4 is 'first of two' and 5 is 'second of two' (1 is the boot notice, 2 and 3 the two above): the
-      // dismissal names the SUPERSEDED one, which must leave its successor standing (REQ-NOTIFY-026).
+      // dismissal names the SUPERSEDED one, which must leave its successor standing (REQ-NOTIFY-026, superseded by PD-NOTIFY-002).
       step(5400, { op: 'dismiss', id: 4 }),
     ].join(';;'),
     ROTARIS_CAPTURE_INSPECT_AT: '[data-testid="notice"]@3200;;[data-testid="notice"]@4000;;[data-testid="notice"]@4400;;[data-testid="notice"]@5800;;[data-testid="notice-detail"]@5800',
@@ -440,7 +440,7 @@ if (want('2')) {
   expect(count(4000) === 1 && /about session b/.test(title(4000)), `a notice about another session did not survive an unrelated run start: ${title(4000)} (REQ-NOTIFY-029)`);
   expect(count(4400) === 0, 'the notice survived its own session starting (REQ-NOTIFY-029)');
   const after = inspectAt(r.log, 5800, '[data-testid="notice"]');
-  expect(after?.matches.length === 1 && /second of two/.test(after.matches[0].text), `dismissing a superseded identifier removed the wrong notice: ${JSON.stringify(after?.matches.map((m) => m.text))} (REQ-NOTIFY-026)`);
+  expect(after?.matches.length === 1 && /second of two/.test(after.matches[0].text), `dismissing a superseded identifier removed the wrong notice: ${JSON.stringify(after?.matches.map((m) => m.text))} (REQ-NOTIFY-026, superseded by PD-NOTIFY-002)`);
   expect(after.matches[0].attrs['data-severity'] === 'error' && after.matches[0].attrs['role'] === 'alert', `the error presentation: ${JSON.stringify(after.matches[0].attrs)}`);
   expect(/Error: second of two/.test(after.matches[0].attrs['aria-label']), `the accessible name omits the severity word: ${after.matches[0].attrs['aria-label']} (REQ-NOTIFY-258)`);
   const detail = inspectAt(r.log, 5800, '[data-testid="notice-detail"]');
@@ -1062,7 +1062,7 @@ if (want('7b')) {
 // the ending raised the run's summary ("The run completed.") whatever the focus, and after "New session" main still
 // counted the released session as the one on screen (`session.release`).
 // The improvement collector off: its own notice follows a completed run within seconds and would replace the one read here
-// in the single slot (REQ-NOTIFY-024), which is that notice's business and not this scenario's.
+// in the single slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002), which is that notice's business and not this scenario's.
 const s7 = scenario('background-ending', { runtime: ['  improvement_collector_enabled: false'] });
 if (want('8')) {
   const PROMPT = 'a run that finishes in the background';
@@ -1140,7 +1140,7 @@ if (want('9')) {
   try {
     await step('the shell', d.waitFor('.app-shell', { timeoutMs: 60_000 }));
     // The open counts providers and can publish "No model provider is authenticated yet" after this section has already
-    // started its run and cancelled it; under REQ-NOTIFY-024's one slot that late banner replaced the ending notice the
+    // started its run and cancelled it; under REQ-NOTIFY-024, superseded by PD-NOTIFY-002's one slot that late banner replaced the ending notice the
     // proof then clicks. Wait for it first, so the ending notice is the newest one this scenario reads (the same race
     // the retrospective launch fixed by holding its press until the banner stood: notices are ordered by publication).
     await step('the provider notice', until(() => readNotice(), (n) => n !== null && n.title === 'No model provider is authenticated yet', { timeoutMs: 30_000, what: "the open's provider notice" }));

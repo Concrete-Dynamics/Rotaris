@@ -34,6 +34,7 @@ import type { ProcessLink, UpdateRelay } from '@rotaris/shell';
 import type { MainWindows, MainWindowView } from '../main-windows.js';
 import type { PersonaWindows, TerminalWindows } from '../windows.js';
 import type { NoticeStore } from '../notices.js';
+import type { NoticeWindows } from '../notice-windows.js';
 import type { AppLogLevel } from '../app-log.js';
 import type { LibraryRevision } from '../library.js';
 import type { AuthFallback } from '../auth-fallback.js';
@@ -136,6 +137,8 @@ export interface CommandContext {
 
   // The notices main raises on its own account (REQ-SHELL-114).
   readonly notices: NoticeStore;
+  /** PD-NOTIFY-002: which main window's bell lists an entry, and where one was announced. */
+  readonly noticeWindows: NoticeWindows;
   readonly raiseNotice: (severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string) => void;
   readonly raiseNoticeKeyed: (key: string, severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string) => boolean;
   readonly recoveryFor: (action: string | undefined, workspace?: string, sessionId?: string) => Recovery;
@@ -165,8 +168,8 @@ export interface CommandContext {
   readonly announceRepairs: (repaired: readonly { readonly sessionId: string; readonly from: string; readonly reason: string }[]) => void;
   /**
    * The updater (first-release-plan.md §4.6, ADR-0054): the one held offer, the one operation in flight, and the
-   * two notice actions it answers (`update.install`, `update.restart`). `notice.acknowledge` asks it first, so the
-   * waved-off version is recorded before the offer notice is cleared (REQ-STARTUP-116/117).
+   * two notice actions it answers (`update.install`, `update.restart`). `notice.remove` asks it first, so the
+   * waved-off version is recorded before the offer's entry is gone (REQ-STARTUP-116/117).
    */
   readonly updater: Updater;
   /** REQ-NOTIFY-070/071/078: the first authentication failure's automatic fallback and its re-authentication prompt (`auth-fallback.ts`). */

@@ -82,3 +82,51 @@ describe('the acknowledgement stack — REQ-NOTIFY-011 to REQ-NOTIFY-021', () =>
     expect(s.getState().items).toHaveLength(1);
   });
 });
+
+describe('an acknowledgement that announces a notice — PD-NOTIFY-002 clauses 5, 6, 8 and 10', () => {
+  const notice = (id: number, over: object = {}) => ({ id, count: 1, stays: true, elsewhere: false, ...over });
+  const error = (s: ReturnType<typeof createAcknowledgementStore>, id: number, over: object = {}) => s.getState().publish({ kind: 'fail', title: `e${id}`, timeoutMs: 0, notice: notice(id, over) });
+
+  it('lets two errors stay, a third taking the oldest\'s place, and gives up the others first where the stack is full', () => {
+    const s = createAcknowledgementStore();
+    error(s, 1);
+    s.getState().publish({ kind: 'info', title: 'a' });
+    error(s, 2);
+    s.getState().publish({ kind: 'info', title: 'b' });
+    expect(titles(s)).toEqual(['e1', 'e2', 'b']);
+    error(s, 3);
+    expect(titles(s)).toEqual(['e2', 'b', 'e3']);
+  });
+
+  it('renews the one on screen for a repeat instead of adding a second', () => {
+    const s = createAcknowledgementStore();
+    error(s, 1);
+    s.getState().publish({ kind: 'info', title: 'a' });
+    error(s, 1, { count: 2 });
+    expect(s.getState().items.map((a) => [a.title, a.notice?.count])).toEqual([['a', undefined], ['e1', 2]]);
+  });
+
+  it('keeps an error over a change of view, and takes down what main withdraws', () => {
+    const s = createAcknowledgementStore();
+    error(s, 1); error(s, 2);
+    s.getState().publish({ kind: 'info', title: 'a' });
+    s.getState().clearAll();
+    expect(titles(s)).toEqual(['e1', 'e2']);
+    s.getState().withdraw([1, 9]);
+    expect(titles(s)).toEqual(['e2']);
+  });
+
+  it('shows no notice of its own while the panel is open, but a transient and another project\'s notice still', () => {
+    const s = createAcknowledgementStore();
+    error(s, 1);
+    s.getState().setPanelOpen(true);
+    expect(titles(s)).toEqual([]);
+    error(s, 2);
+    error(s, 3, { elsewhere: true });
+    s.getState().publish({ kind: 'ok', title: 'copied' });
+    expect(titles(s)).toEqual(['e3', 'copied']);
+    s.getState().setPanelOpen(false);
+    error(s, 4);
+    expect(titles(s)).toEqual(['e3', 'copied', 'e4']);
+  });
+});

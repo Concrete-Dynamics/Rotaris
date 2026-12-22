@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { PRIMARY_VIEWS, VIEW_GROUPS, type Notice, type NoticeAction, type PaneLayout, type ViewId } from '@rotaris/contracts';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { PRIMARY_VIEWS, VIEW_GROUPS, type NoticeAction, type NoticeEntry, type PaneLayout, type ViewId } from '@rotaris/contracts';
 import type { AcknowledgementStore } from '@rotaris/ui-core';
 import { NavRail, type NavRailSessions } from './NavRail.js';
 import { WorkspaceChip } from './WorkspaceChip.js';
 import { StatusStripItem } from './StatusStripItem.js';
 import { useShellState } from './shell-state.js';
 import { Acknowledgements } from './Acknowledgements.js';
-import { NoticeBanner } from './Notice.js';
+import { NotificationBell } from './NotificationBell.js';
 import { ImprovementActivity } from './ImprovementActivity.js';
 import { UpdateIndicator } from './UpdateIndicator.js';
 import { WindowControls } from './WindowControls.js';
@@ -27,20 +27,15 @@ const SHELL_LAYOUT = {
 } satisfies Record<string, UiLayoutContract>;
 
 /**
- * REQ-SHELL-024 — vertical layout, top to bottom: title bar; a
- * persistent-notice banner slot; the navigation sidebar beside the active view
+ * REQ-SHELL-024 as PD-NOTIFY-002 narrows it — vertical layout, top to bottom: title bar; the navigation sidebar beside the active view
  * (PD-SHELL-016: the views under their groups, the workspace's sessions, Settings
  * at the foot; folded, it is the rail); status strip. REQ-SHELL-048/049 (Part W): the ONE shortcut handler is
  * `useCommandShortcuts` over the command registry — Ctrl+1..6 (PD-SHELL-015, in PD-SHELL-016's order), Ctrl+K, Ctrl+,,
  * Ctrl+L, Ctrl+Return, F1 — and the two application-modal dialogs (the
  * palette, the keyboard help) are mounted here, once per main window.
  *
- * REQ-SHELL-114 / REQ-SHELL-116 / REQ-NOTIFY-005: one persistent notice at a
- * time, inline under the title bar, carrying severity (a rule and a glyph,
- * never a filled background — design G1), a headline that is one plain
- * sentence, optional selectable detail with a copy control, and a dismiss
- * control. The structure is the specification's, the language the design
- * system's. A view body is supplied by the caller through `views`.
+ * PD-NOTIFY-002: notices are the title bar's bell (`NotificationBell.tsx`) and the acknowledgements that announce them; no
+ * notice moves a view. A view body is supplied by the caller through `views`.
  */
 /**
  * REQ-SHELL-038/039: a strip item, built by `stripItems` (`composer.ts`) — inert text with its accessible name and its
@@ -70,9 +65,14 @@ export interface AppShellProps {
   readonly onChooseWorkspace?: ((newWindow: boolean) => void) | undefined;
   readonly statusItems: readonly StatusItem[];
   readonly views?: Partial<Record<ViewId, ReactNode>>;
-  /** ADR-0049: the one current notice, mirrored from main's store; the banner itself is `Notice.tsx`. */
-  readonly notice?: Notice | null;
-  readonly onAcknowledge?: ((id: number) => void) | undefined;
+  /** PD-NOTIFY-002: the entries of this window's bell, mirrored from main's store, newest first. */
+  readonly notices?: readonly NoticeEntry[] | undefined;
+  /** What the user did to them: read them (clause 8), removed them (clause 9), closed one's acknowledgement (clause 7). */
+  readonly onNoticesRead?: ((noticeIds: readonly number[]) => void) | undefined;
+  readonly onNoticesRemove?: ((noticeIds: readonly number[]) => void) | undefined;
+  readonly onNoticeClose?: ((noticeId: number) => void) | undefined;
+  /** Clause 5: open the project of a notice announced here because no window holds it. */
+  readonly onNoticeOpenProject?: ((noticeId: number) => void) | undefined;
   /** REQ-NOTIFY-044: the closed action vocabulary; the renderer root dispatches a member. */
   readonly onAction?: ((action: NoticeAction) => void) | undefined;
   /** REQ-NOTIFY-013 / REQ-SHELL-112: this window's ONE transient stack. */
@@ -84,8 +84,8 @@ export interface AppShellProps {
   readonly onModality?: ((active: boolean) => void) | undefined;
   /**
    * REQ-WORKSPACE-106 / ADR-0048: a non-modal, window-level dialog — the project setup consent dialog. Drawn in the
-   * rail-and-view region, at its top corner, so it is shown in every view and stands below the title bar's controls and
-   * the notice slot's answers at any notice height; until 2026-10-02 it was fixed at the window's corner, over them
+   * rail-and-view region, at its top corner, so it is shown in every view and stands below the title bar's controls;
+   * until 2026-10-02 it was fixed at the window's corner, over them
    * (`docs/archive/defects/the-project-setup-dialog-is-drawn-over-the-title-bar-window-controls.md`). Where it may stand
    * over the view's own controls was OQ-187, ruled 2026-10-06 (R-071): this floating placement is accepted, lying over
    * the view's top corner while it is open.
@@ -158,13 +158,16 @@ export function useCommandContext(): CommandContext {
     openLibrary: (tab) => useShellState.getState().openLibrary(tab),
     openPalette: () => useShellState.getState().openPalette(),
     openKeyboardHelp: () => useShellState.getState().openKeyboardHelp(),
+    openNotifications: () => useShellState.getState().setNotificationsOpen(true),
     focusComposer: () => nowOrAfterMount(() => { const input = composerInput(); if (!input) return false; input.focus(); return true; }),
     submitRun: () => nowOrAfterMount(() => { const composer = useShellState.getState().composer; if (!composer) return false; if (composer.enabled) composer.submit(); return true; }),
     openTranscriptSearch: () => nowOrAfterMount(() => { const open = useShellState.getState().transcriptSearch; if (!open) return false; open(); return true; }),
   }), [activeView]);
 }
 
-export function AppShell({ version, workspacePath, home, generalWorkspace, sessionName, onChooseWorkspace, statusItems, views = {}, notice = null, onAcknowledge, onAction, acknowledgements, onOpenSessions, sidebarSessions, onModality, windowControls, windowDialog, sidebarLayout, onSidebarLayout }: AppShellProps) {
+const NO_NOTICES: readonly NoticeEntry[] = [];
+
+export function AppShell({ version, workspacePath, home, generalWorkspace, sessionName, onChooseWorkspace, statusItems, views = {}, notices = NO_NOTICES, onNoticesRead, onNoticesRemove, onNoticeClose, onNoticeOpenProject, onAction, acknowledgements, onOpenSessions, sidebarSessions, onModality, windowControls, windowDialog, sidebarLayout, onSidebarLayout }: AppShellProps) {
   const activeView = useShellState((s) => s.activeView);
   const switchView = useShellState((s) => s.switchView);
   const sidebarFolded = useShellState((s) => s.sidebarFolded);
@@ -182,6 +185,16 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
   const updateState = useShellState((s) => s.updateState);
   const closePalette = useShellState((s) => s.closePalette);
   const closeKeyboardHelp = useShellState((s) => s.closeKeyboardHelp);
+  const notificationsOpen = useShellState((s) => s.notificationsOpen);
+  // Clause 8: closing the panel reads what it listed; opening it takes this window's announcements down.
+  const showNotifications = useCallback((open: boolean) => {
+    if (!open && useShellState.getState().notificationsOpen) {
+      const unread = notices.filter((e) => !e.read).map((e) => e.id);
+      if (unread.length > 0) onNoticesRead?.(unread);
+    }
+    useShellState.getState().setNotificationsOpen(open);
+  }, [notices, onNoticesRead]);
+  useEffect(() => { acknowledgements?.getState().setPanelOpen(notificationsOpen); }, [notificationsOpen, acknowledgements]);
   const ctx = useCommandContext();
   const platform = useMemo(() => detectPlatform(), []);
   useCommandShortcuts(ctx, platform);
@@ -213,15 +226,14 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
         <ImprovementActivity active={improvementAnalysis.active} pass={improvementAnalysis.pass} placement="title-bar" />
         {/* PD-SHELL-018 (R-117): the update indicator, after the improvement-analysis indicator and before the Sessions
             control and the window controls (the title-bar brief §3), present while a download runs and while a verified
-            update waits, whatever notice holds the banner (UD-10). Its action is the notice's own member, dispatched by
+            update waits, whatever the bell lists (UD-10). Its action is the notice's own member, dispatched by
             the same root. */}
-        <UpdateIndicator state={updateState} currentNoticeId={notice?.id ?? null} onAction={onAction} workspacePath={workspacePath} />
+        <UpdateIndicator state={updateState} onAction={onAction} workspacePath={workspacePath} />
         {onOpenSessions && <DesignButton type="button" className="btn btn-ghost title-bar__sessions" onClick={onOpenSessions}>Sessions</DesignButton>}
+        <NotificationBell entries={notices} open={notificationsOpen} onOpenChange={showNotifications} onAction={onAction} onRemove={onNoticesRemove}
+          sessionLabel={(sessionId) => sidebarSessions?.rows.find((row) => row.sessionId === sessionId)?.label ?? null} />
         {windowControls && <WindowControls {...windowControls} />}
       </header>
-      <div className="notice-slot" aria-live="polite">
-        {notice && <NoticeBanner notice={notice} onAcknowledge={onAcknowledge} onAction={onAction} />}
-      </div>
       <div className="body" style={{ ['--rt-sidebar-width' as string]: `${width}px` }} {...layoutContractAttributes(SHELL_LAYOUT.body)}>
         <NavRail items={railItems} groups={VIEW_GROUPS} active={activeView} onSelect={(id: ViewId) => switchView(id)} platform={platform} sessions={sidebarSessions} folded={folded} onToggleFold={toggleSidebar} />
         {!folded && onLayout && (
@@ -248,7 +260,7 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
           : <StatusStripItem key={s.testId} item={s} />
         ))}
       </footer>
-      {acknowledgements && <Acknowledgements store={acknowledgements} />}
+      {acknowledgements && <Acknowledgements store={acknowledgements} beside={notificationsOpen} onAction={onAction} onOpenProject={onNoticeOpenProject} onCloseNotice={onNoticeClose} />}
     </div>
   );
 }

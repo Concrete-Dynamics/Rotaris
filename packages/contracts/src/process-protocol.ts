@@ -795,8 +795,8 @@ export const ProcessEventSchema = z.discriminatedUnion('kind', [
   /** ADR-0015 / REQ-HOOKS-054/086: the run's notices for the host's channel (ADR-0049 owns the one current notice in main). */
   /**
    * Part V: the persistent notice's fields as REQ-NOTIFY-023 lists them — `sessionId` empty means the focused run
-   * (REQ-NOTIFY-028); `persistent` decides the dismiss control (REQ-NOTIFY-040). The `ttlMs` this event carried since Part S
-   * (REQ-MCP-044's 8 s auto-dismiss on the one slot) is gone: REQ-NOTIFY-040 says no notice leaves on a timer, so that
+   * (REQ-NOTIFY-028); `persistent` is REQ-NOTIFY-023's field. The `ttlMs` this event carried since Part S
+   * (REQ-MCP-044's 8 s auto-dismiss on the one slot) is gone: no notice leaves on a timer (PD-NOTIFY-002), so that
    * warning now rides `acknowledgement.publish` below. The disagreement this part raised — REQ-MCP-044's 8 s against
    * REQ-NOTIFY-011's single lifetime — was ruled on 2026-09-06 as ESC-33: REQ-MCP-044 was amended to cite the
    * lifetime rather than restate it, so what the build already did is now what the corpus says.

@@ -236,28 +236,34 @@ export function installSeams(host: CaptureHost, options: SeamOptions): void {
     })();
   }
 
-  // Part V's seams. ROTARIS_CAPTURE_NOTICES='<json>@ms;;…': one publication through the REAL store — the same
-  // `report`/`acknowledge`/`dismiss`/`clearForRunStart` the product calls, never a shortcut to the channel — so the
-  // proof exercises the queue, the record and the scoping rules rather than a stand-in for them.
-  // The JSON is `{op:'report'|'acknowledge'|'dismiss'|'run-start', …}`.
+  // Part V's seams. ROTARIS_CAPTURE_NOTICES='<json>@ms;;…': one operation on the REAL store — the same calls the product
+  // makes, never a shortcut to the channel — so the proof exercises the queue, the record and the scoping rules.
+  // The JSON is `{op:'report'|'acknowledge'|'close'|'remove'|'read'|'resolve'|'run-start', …}`; the four on an entry take `id`.
   for (const step of steps(process.env['ROTARIS_CAPTURE_NOTICES'])) {
     clocks.timers.after(millis(step.at), () => {
       let parsed: Record<string, unknown>;
       try { parsed = JSON.parse(step.selector) as Record<string, unknown>; }
       catch (cause) { log(`capture: notices at ${step.at} — unreadable step: ${String(cause)}`); return; }
       const op = textOf(parsed['op'] ?? 'report');
-      if (op === 'acknowledge') { host.notices.acknowledge(parsed['kind'] as 'info' | 'ok' | 'warn' | 'fail', String(parsed['title']), parsed['body'] === undefined ? undefined : textOf(parsed['body'])); log(`capture: notices at ${step.at} acknowledge ${String(parsed['title'])}`); return; }
-      if (op === 'dismiss') { void host.notices.dismiss(parsed['id'] === undefined ? undefined : Number(parsed['id'])).then(() => log(`capture: notices at ${step.at} dismiss ${textOf(parsed['id'] ?? 'current')} → current ${host.notices.current()?.id ?? 'null'}`)); return; }
-      if (op === 'run-start') { void host.notices.clearForRunStart(String(parsed['sessionId'])).then(() => log(`capture: notices at ${step.at} run-start ${String(parsed['sessionId'])} → current ${host.notices.current()?.id ?? 'null'}`)); return; }
-      void host.notices.report({
+      const { notices } = host;
+      if (op === 'acknowledge') { notices.acknowledge(parsed['kind'] as 'info' | 'ok' | 'warn' | 'fail', String(parsed['title']), parsed['body'] === undefined ? undefined : textOf(parsed['body'])); log(`capture: notices at ${step.at} acknowledge ${String(parsed['title'])}`); return; }
+      const listed = (): string => `entries ${notices.entries().map((e) => `#${e.id}${e.read ? '' : ' unread'}${e.open ? ' open' : ''}`).join(', ') || 'none'}`;
+      const id = Number(parsed['id']);
+      const onEntry: Readonly<Record<string, () => Promise<void>>> = {
+        close: () => notices.close(id), resolve: () => notices.resolve(id), remove: () => notices.remove([id]), read: () => notices.read([id]),
+        'run-start': () => notices.clearForRunStart(String(parsed['sessionId'])),
+      };
+      const act = onEntry[op];
+      if (act !== undefined) { void act().then(() => log(`capture: notices at ${step.at} ${op} ${textOf(parsed['id'] ?? parsed['sessionId'])} → ${listed()}`)); return; }
+      void notices.report({
         severity: (parsed['severity'] ?? 'info') as NoticeSeverity, title: String(parsed['title']),
         ...(parsed['message'] === undefined ? {} : { message: textOf(parsed['message']) }),
         ...(parsed['detail'] === undefined ? {} : { detail: textOf(parsed['detail']) }),
-        ...(parsed['persistent'] === undefined ? {} : { persistent: Boolean(parsed['persistent']) }),
         ...(parsed['sessionId'] === undefined ? {} : { sessionId: textOf(parsed['sessionId']) }),
+        ...(parsed['project'] === undefined ? {} : { project: parsed['project'] === null ? null : textOf(parsed['project']) }),
+        ...(parsed['condition'] === undefined ? {} : { condition: Boolean(parsed['condition']) }),
         ...(parsed['action'] === undefined ? {} : { action: parsed['action'] as { label: string; action: NoticeAction } }),
-        ...(parsed['acknowledge'] === undefined ? {} : { acknowledge: parsed['acknowledge'] as { kind: 'info' | 'ok' | 'warn' | 'fail'; body?: string } }),
-      }).then((r) => log(`capture: notices at ${step.at} report #${r.id} shown=${r.shown} → current ${host.notices.current()?.id ?? 'null'}`));
+      }).then((r) => log(`capture: notices at ${step.at} report #${r.id} shown=${r.shown} → ${listed()}`));
     });
   }
 

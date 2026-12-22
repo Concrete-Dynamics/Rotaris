@@ -17,8 +17,8 @@ import { RENDER_FAILURE_WORDS, RenderFailureBoundary } from '@rotaris/ui';
  * notice's level (`main/commands/shell.ts`).
  *
  * The third is not a failure. React recovered by drawing the tree again, the window looks as it did and nothing was lost, so
- * OQ-475's ruling (2026-11-04) shows it to no one: it is none of REQ-NOTIFY-003's three, and a notice would replace whatever
- * stood in the one slot (REQ-NOTIFY-024) and write a redraw into a run's timeline (REQ-NOTIFY-268). It sends
+ * OQ-475's ruling (2026-11-04) shows it to no one: it is none of REQ-NOTIFY-003's three, and a notice would ask for
+ * attention in the bell (PD-NOTIFY-002) and write a redraw into a run's timeline (REQ-NOTIFY-268). It sends
  * `window.recovered`, the log-only sibling of `notice.report`, which main writes as ONE `warning` line and nothing else
  * (`main/commands/windows.ts`). Until that ruling it was a persistent `warning` notice, "This window recovered from a drawing
  * error"; the title and its message are withdrawn.

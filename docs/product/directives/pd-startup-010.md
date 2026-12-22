@@ -4,6 +4,10 @@
 
 ### PD-STARTUP-010 — the preparation warning outlasts the no-provider notice
 
+*Withdrawn 2026-12-21 ([RQ-20261221-2XWN99](../request-records/rq-20261221-2xwn99.md)): [`PD-NOTIFY-002`](pd-notify-002.md#pd-notify-002) keeps every notice as an entry of its own, so neither of the two
+notices this directive orders can replace the other and none has to return. It carries no behaviour; the text below is
+kept as the record. REQ-NOTIFY-024, which it narrowed, does not govern again: PD-NOTIFY-002 supersedes it.*
+
 **The directive.** On a launch that owes both REQ-STARTUP-165 (c)'s warning — the artifact could not prepare itself and
 runs from its run-scoped placement — and the notice that no model provider is authenticated, the warning SHALL be the
 current notice once both have been published, and it SHALL stay current until the user dismisses it or a run clears it.
@@ -27,6 +31,6 @@ return unprompted", for the no-provider notice replaced by this warning.
 publishes the no-provider notice, which replaces it. The repair is owed with this directive's first execution; `pnpm
 portable-proof` B4 then asserts that the warning stays, and the open note moves to `fixed/` when it lands.
 
-> **Narrows:** REQ-NOTIFY-024
+> **New:** nothing is displaced; the directive is withdrawn.
 
 *Raised by the owner, 2026-11-01; logged as [R-090](../requests.md#r-090).*

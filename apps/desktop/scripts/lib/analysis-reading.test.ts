@@ -199,7 +199,7 @@ describe('the retrospective\'s authentication refusal (live-run `ask-retrospecti
   });
   /*
    * Acceptance finding L6 (fin46, the default run at b9e3005): the press won the race with the open's "No model provider is
-   * authenticated yet", which then replaced the refusal in the single slot (REQ-NOTIFY-024) and the check read 0 refusals.
+   * authenticated yet", which then replaced the refusal in the single slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002) and the check read 0 refusals.
    */
   const LOG_B9E3005 = [
     '[main 2026-10-14T13:40:15.851Z] info    capture: clicked "[data-testid="library-tab"][data-tab="proposals"]"',
@@ -214,7 +214,7 @@ describe('the retrospective\'s authentication refusal (live-run `ask-retrospecti
     '[main 2026-10-14T16:00:48.705Z] info    capture: clicked "[data-testid="library-retrospective"]:not([aria-disabled="true"])"',
     '[main 2026-10-14T16:00:48.711Z] info    diagnostics: notice #2 error "Provider authentication required"',
   ].join('\n');
-  it('the press waits for the provider banner, so the refusal is the newest notice in the slot (L6, REQ-NOTIFY-024)', () => {
+  it('the press waits for the provider banner, so the refusal is the newest notice in the slot (L6, REQ-NOTIFY-024, superseded by PD-NOTIFY-002)', () => {
     const clicks = refusalClicks();
     const steps = clicks.split(';;');
     expect(steps).toHaveLength(2);

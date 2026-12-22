@@ -241,7 +241,7 @@ async function application() {
   check('B0 the application artifact is assembled: one file, the runtime and the app inside it', readPortable(exe).files.length === made.files, `${made.token}: ${made.files} files, ${(made.payloadBytes / 2 ** 20).toFixed(1)} MiB → ${(made.bytes / 2 ** 20).toFixed(1)} MiB`);
 
   // The B launches are the real artifact, so they classify as updatable and check the real feed (REQ-STARTUP-105). Once a
-  // newer release is published its offer replaces the warning B4 waits for, one current notice at a time (REQ-NOTIFY-024):
+  // newer release is published its offer replaces the warning B4 waits for, one current notice at a time (REQ-NOTIFY-024, superseded by PD-NOTIFY-002):
   // 2026-11-24, 0.1.0rc8's offer arrived 8 ms after the warning and B4 read "(no warning)"
   // (docs/defects/portable-proofs-b4-warning-is-replaced-by-a-live-update-offer-once-a-newer-release-is-published.md).
   // As updater-proof does, Chromium's network goes through a proxy this script owns; this one refuses every connection,
@@ -260,7 +260,7 @@ async function application() {
   const recordFile = join(root, 'record.json');
   const dataDirectory = dataDirFor(local);
   const prepared = join(dataDirectory, 'prepared');
-  // REQ-STARTUP-165 (c): sampled before B1 and B2's capture, waited for on B4, because any later notice replaces it (REQ-NOTIFY-024).
+  // REQ-STARTUP-165 (c): sampled before B1 and B2's capture, waited for on B4, because any later notice replaces it (REQ-NOTIFY-024, superseded by PD-NOTIFY-002).
   const TITLE = '[data-testid="notice-title"]';
   const WARNING = '[data-testid="notice"][data-severity="warning"]';
   const NOT_PREPARED = 'could not prepare itself';

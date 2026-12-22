@@ -10,7 +10,7 @@ import type { ConfigSnapshot, NoticeAction } from '@rotaris/contracts';
  * the named file, then open the workspace again or start a run. Until 2026-10-14 the first the user heard of it was the
  * refusal of the first prompt.
  *
- * The notice is cleared (compare-and-clear, REQ-NOTIFY-026) once a later load of that workspace succeeds — a reloaded
+ * The notice is resolved (PD-NOTIFY-002 clause 7) once a later load of that workspace succeeds — a reloaded
  * snapshot announced with `loadOk: true`, or a run that starts, which it can only do on a configuration that loaded. A fault
  * that comes back after such a clean load raises the notice again: the key carries the workspace's load generation, which
  * each clean load after a raised notice advances, so REQ-NOTIFY-224's once-per-key does not swallow the recurrence.
@@ -27,10 +27,12 @@ export interface ConfigFatalDeps {
     readonly detail: string;
     readonly persistent: true;
     readonly key: string;
+    readonly project: string;
+    readonly condition: true;
     readonly action?: { readonly label: string; readonly action: NoticeAction } | undefined;
   }) => Promise<{ readonly id: number; readonly shown: boolean }>;
-  /** The notice store's compare-and-clear (REQ-NOTIFY-026). */
-  readonly dismiss: (noticeId: number) => Promise<void>;
+  /** The notice store's `resolve`: the condition the entry states has ended (PD-NOTIFY-002 clause 7). */
+  readonly resolve: (noticeId: number) => Promise<void>;
   /** The action the notice carries: `recoveryFor('config.fatal')`, to the Settings category drawing the Fatal card. */
   readonly action: { readonly label: string; readonly action: NoticeAction } | undefined;
   readonly log: (line: string) => void;
@@ -58,7 +60,7 @@ export class ConfigFatalNotices {
     const entry = this.#entry(root);
     if (entry.raised?.report === report) return;
     const r = await this.deps.report({
-      severity: 'error', title: CONFIG_FATAL_TITLE, message: CONFIG_FATAL_MESSAGE, detail: report, persistent: true,
+      severity: 'error', title: CONFIG_FATAL_TITLE, message: CONFIG_FATAL_MESSAGE, detail: report, persistent: true, project: root, condition: true,
       key: ConfigFatalNotices.keyOf(root, entry.generation, report),
       ...(this.deps.action === undefined ? {} : { action: this.deps.action }),
     });
@@ -67,15 +69,15 @@ export class ConfigFatalNotices {
     this.deps.log(`notice: ${CONFIG_FATAL_TITLE} for ${root} (#${r.id}) — ${report}`);
   }
 
-  /** A load of `root` that succeeded (a clean snapshot, or a run that started): the standing notice, if any, is cleared. */
+  /** A load of `root` that succeeded (a clean snapshot, or a run that started): the standing notice, if any, is resolved. */
   async loaded(root: string): Promise<void> {
     const entry = this.#entries.get(root);
     if (!entry?.raised) return;
     const id = entry.raised.id;
     entry.raised = null;
     entry.generation += 1;
-    await this.deps.dismiss(id);
-    this.deps.log(`notice: the configuration of ${root} loaded again; the fatal-load notice #${id} is cleared`);
+    await this.deps.resolve(id);
+    this.deps.log(`notice: the configuration of ${root} loaded again; the fatal-load notice #${id} is resolved`);
   }
 
   #entry(root: string): Entry {

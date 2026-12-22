@@ -29,7 +29,7 @@ describe('the unreviewed-hooks notice names its project (OQ-293, REQ-NOTIFY-224,
   it('raises the open slot\'s notice once per workspace and hook set, at warning, with the composer\'s words', () => {
     const r = hooksReviewOpenReport('/w/one', { workspace: '/w/one', fingerprint: 'f'.repeat(64), notice: SKIPPED });
     expect(r).toEqual({
-      severity: 'warning', key: `hooks.review:/w/one:${'f'.repeat(64)}`,
+      severity: 'warning', project: '/w/one', condition: true, key: `hooks.review:/w/one:${'f'.repeat(64)}`,
       title: 'Workspace hooks need review: one', message: SKIPPED, detail: 'Project folder: /w/one',
       action: { label: 'Review hooks', action: { kind: 'open-hook-review', workspace: '/w/one' } },
     });

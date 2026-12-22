@@ -44,7 +44,7 @@
  *                 revision 5, OQ-300) `ask-retrospective-unauth` presses the gesture again with the credential file moved aside
  *                 for one launch: one "Provider authentication required" notice naming the retrospective, with "Open Models
  *                 settings", and no artifact. Since fin46 (finding L6) that press waits for the open's "No model provider is
- *                 authenticated yet" banner, which otherwise could replace the refusal in the single slot (REQ-NOTIFY-024).
+ *                 authenticated yet" banner, which otherwise could replace the refusal in the single slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002).
  *   3. edit     — one real run that implements REQ-103 and runs the suite in the terminal. Asserted from the
  *                 files on disk, from `git diff`, and by running `node --test` again in this script. The work is
  *                 split between two children writing IN PARALLEL, each under a declared write scope (PD-TOOLS-006):
@@ -1815,7 +1815,7 @@ if (wanted.includes('ask')) {
         renameSync(withheld, tokensFile);
       }
       const pressOrder = refusalPressOrder(refusedLog);
-      check(pressOrder.after, 'ask-retrospective-unauth: the gesture was pressed after the provider banner, so the refusal is the newest notice in the slot (REQ-NOTIFY-024)', `${pressOrder.detail} (see ask-retrospective-unauth/app.log)`);
+      check(pressOrder.after, 'ask-retrospective-unauth: the gesture was pressed after the provider banner, so the refusal is the newest notice in the slot (REQ-NOTIFY-024, superseded by PD-NOTIFY-002)', `${pressOrder.detail} (see ask-retrospective-unauth/app.log)`);
       const refusedNotices = JSON.parse(/capture: probe \[data-testid="notice"\] → (\[.*\])\s*$/m.exec(refusedLog)?.[1] ?? '[]');
       const refusal = retrospectiveRefusalVerdict(refusedNotices, retroBefore, improvementArtifacts().filter((a) => a.source_kind === 'retrospective').length);
       check(refusal.passed, 'a retrospective pressed with the entry provider\'s credential withheld posts one "Provider authentication required" notice naming the retrospective, with "Open Models settings", and stores nothing (PD-LIBRARY-002 revision 5, OQ-300)', `${refusal.detail}: ${refusedNotices.map((n) => n.text.slice(0, 260)).join(' | ') || 'no notice on screen'}`);

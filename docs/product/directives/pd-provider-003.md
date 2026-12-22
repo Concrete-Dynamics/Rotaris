@@ -25,7 +25,8 @@
    credential verified and silently refreshed where it expired, the provider's free catalog call made, the discovered
    models persisted as a catalog refresh persists them. Each provider's row shows the state the check found. A check
    that ends other than healthy is logged with its detail and reported in one warning notice naming every such
-   provider, published only when no other notice is current. The check never blocks the window, a run or the composer,
+   provider~~, published only when no other notice is current~~ (every notice has its own entry since
+   [`PD-NOTIFY-002`](pd-notify-002.md#pd-notify-002)). The check never blocks the window, a run or the composer,
    and a launch with no stored credential makes no call.
 
 4. **Sign-out marks the snapshot record signed out.** Sign-out SHALL mark the provider's snapshot

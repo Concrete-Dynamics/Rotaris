@@ -171,7 +171,7 @@ describe('an identifier the open could not read, and a path that is not a folder
     expect(dismissed).toEqual([]);
   });
 
-  it('main\'s open passes every refused answer through holdOpenRefusal, raising through the notice store and withdrawing through it', () => {
+  it('main\'s open passes every refused answer through holdOpenRefusal, raising through the notice store and resolving through it', () => {
     // `index.ts` is a composition root over Electron and cannot be run in a test, so the wiring is read from its source, with
     // every run of whitespace folded to one space so a re-wrap keeps it green and a change of what is called turns it red.
     const source = readFileSync(join(import.meta.dirname, 'index.ts'), 'utf8').replace(/\s+/g, ' ');
@@ -179,7 +179,7 @@ describe('an identifier the open could not read, and a path that is not a folder
     expect(start).toBeGreaterThan(-1);
     const refusedBranch = source.slice(start, source.indexOf('return undefined; }', start));
     expect(refusedBranch).toContain("if (opened.kind !== 'workspace.opened') {");
-    expect(refusedBranch).toMatch(/holdOpenRefusal\(key, opened, storeRefusals, \(n\) => notices\.report\(\{ severity: n\.severity, title: n\.headline, [^]*?\.then\(\(r\) => r\.id\)\.catch\(\(\) => null\), \(id\) => notices\.dismiss\(id\)\);/);
+    expect(refusedBranch).toMatch(/holdOpenRefusal\(key, opened, storeRefusals, \(n\) => notices\.report\(\{ severity: n\.severity, title: n\.headline, project: key, condition: true, [^]*?\.then\(\(r\) => r\.id\)\.catch\(\(\) => null\), \(id\) => notices\.resolve\(id\)\);/);
     // The one place a refusal is held: nothing else in main writes the map.
     expect(source.match(/storeRefusals\.set\(/g)).toBeNull();
     expect(source.match(/holdOpenRefusal\(/g)).toHaveLength(1);

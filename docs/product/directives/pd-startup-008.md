@@ -52,7 +52,10 @@ heading. This directive states which derived requirements they displace, and the
     installed the next time Rotaris starts" (OQ-553). Where the update notice is not the current notice when the pending
     update is verified, it does not become the ready notice and nothing is published: the title-bar indicator of
     [`PD-SHELL-018`](pd-shell-018.md#pd-shell-018) carries the ready state and `Restart now` (OQ-554).
-14. **REQ-NOTIFY-222 and REQ-STARTUP-116** — *revision 3.* An update's later states change the banner only as
+14. **REQ-NOTIFY-222 and REQ-STARTUP-116** — *revision 4 (2026-12-21, [RQ-20261221-2XWN99](../request-records/rq-20261221-2xwn99.md)).* An update's later states change its one
+    entry in the bell as [`PD-SHELL-005`](pd-shell-005.md#pd-shell-005) revision 4's "When the notice changes" states. The
+    ready state is therefore always written to the entry unless the user removed it, item 13's last sentence included.
+    *Revision 3 said, and no longer governs:* An update's later states change the banner only as
     [`PD-SHELL-005`](pd-shell-005.md#pd-shell-005) revision 3's "When the notice changes" states: in place while the
     update notice is current; where it is not, the ready notice is not published, the offer a silent transport failure
     leaves is not published, and the offer a cancel leaves is published only where no notice holds the slot (OQ-554). A
@@ -168,3 +171,5 @@ Windows.
 *Revision 3 raised by the consortium under the owner's delegation, 2026-11-21; logged as [R-072](../requests.md#r-072), the
 rulings of [OQ-553](../../archive/architecture/open-questions/71-spikes-and-later-questions-38-continued-6.md#oq-553), [OQ-554](../../archive/architecture/open-questions/71-spikes-and-later-questions-38-continued-6.md#oq-554) and [OQ-555](../../archive/architecture/open-questions/71-spikes-and-later-questions-38-continued-6.md#oq-555), for
 [R-117](../requests.md#r-117). No other directive narrows REQ-STARTUP-174, REQ-STARTUP-120 or REQ-NOTIFY-221.*
+
+*Revision 4 (item 14) raised by the owner, 2026-12-21; logged as [RQ-20261221-2XWN99](../request-records/rq-20261221-2xwn99.md).*

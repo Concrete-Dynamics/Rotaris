@@ -8,6 +8,7 @@ import type { PersonaWindows, TerminalWindows } from './windows.js'; // Part AL2
 import { integrationAllowsClose, integrationAllowsUpdate, noWorktreeIntegration } from './integration-guard.js';
 import { askRendererGuard, askUnsavedInTurn, createElectronMainWindowAdapter, createElectronProjectFolderChooser, MainWindows, removeApplicationMenu, RENDERER_UNSAVED_PROBE_SCRIPT, type CloseGuard, type UnsavedGuardAnswer } from './main-windows.js';
 import { createLiveStateArbiter } from './live-state.js';
+import { createNoticeHistory } from './notice-history.js';
 import { createNoticeStore } from './notices.js';
 import { createNoticeWindows } from './notice-windows.js';
 import { AuthRecovery } from './auth-recovery.js'; // REQ-NOTIFY-072..080 (the 401 note's parts C and D)
@@ -795,6 +796,7 @@ async function main(): Promise<void> {
       return active === undefined ? null : projectOfWindow(active);
     },
     now: () => toIsoUtc(clocks.wall.instant()),
+    history: createNoticeHistory({ file: layout.notices, log }),
   });
   // OQ-462 (1): a child's loss is told through this store; one raised before it existed is published now. Since OQ-473 the
   // store no longer waits on the run host's `hello`, so a miss at its 20 s bound normally finds it attached.
@@ -927,13 +929,6 @@ async function main(): Promise<void> {
   const improvementRuns = new Map<string, { artifactId: string; workspaceRoot: string }>();
   const raiseNotice = (severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string, project?: string | null) => {
     void notices.report({ severity, title: headline, ...(project === undefined ? {} : { project }), ...(detail === undefined ? {} : { detail }), ...(recovery === undefined || recovery.length === 0 ? {} : { action: recovery[0]! }), ...(sessionId === undefined ? {} : { sessionId }) });
-  };
-  /** REQ-NOTIFY-224: once per key within this application session; the keys do not survive a restart, the entries do (PD-NOTIFY-003). */
-  const raiseNoticeKeyed = (key: string, severity: NoticeSeverity, headline: string, detail?: string, recovery?: Recovery, sessionId?: string): boolean => {
-    void notices.report({ severity, title: headline, key, ...(detail === undefined ? {} : { detail }), ...(recovery === undefined || recovery.length === 0 ? {} : { action: recovery[0]! }), ...(sessionId === undefined ? {} : { sessionId }) });
-    // The chain answers whether the key had been published; the caller's own log line is the only consumer and the
-    // store logs the suppression itself, so the synchronous answer here is "accepted", not "shown".
-    return true;
   };
   /**
    * OQ-279 (ruled 2026-10-13 under R-072): a workspace whose configuration fails to load opens, and the report is raised as
@@ -2214,7 +2209,7 @@ async function main(): Promise<void> {
     mainWindows, windowFor, ownerOfAuxiliary, dialogs, dialogPayloads, liveState,
     pauseWindows, pausePayloads, presentPause, reviewPayloads, authRecovery, authRecoveryPayloads, runFailures,
     measurePersonaPaint, terminalWindowCommand, surface,
-    notices, noticeWindows, raiseNotice, raiseNoticeKeyed, recoveryFor, configFatal, raiseTransient: (w, kind, title) => raiseTransient(w, kind, title), announceRepairs, updater,
+    notices, noticeWindows, raiseNotice, recoveryFor, configFatal, raiseTransient: (w, kind, title, body) => raiseTransient(w, kind, title, body), announceRepairs, updater,
     providers, healthCache, providerPayloads, providerChoices, providerSignIns, openSignInPage, providerRows, presentProvider, afterProviderChange, dictationCredential,
     firstLaunchSetup: onboarding, raiseNoProviderNotice,
     preferences, diagnostics, currentTheme: () => currentTheme, setTheme: (name) => (currentTheme = resolveTheme(name)), themeBackground, requirementsPreferenceKey, userDirs: dirs,
@@ -2841,6 +2836,8 @@ async function main(): Promise<void> {
       // REQ-STARTUP-046 / REQ-SHELL-121: an update check, download or install still in flight is waited for at most
       // 5000 ms; past that the download is abandoned and its partial file discarded, and the close completes.
       await updater.quiesce(millis(5_000));
+      // PD-NOTIFY-003: every write starts as its entry changes; one still under way ends here, while the run host answers.
+      await notices.kept();
       // REQ-GIT-101: a desktop checkpoint operation in flight finishes first — bounded only by REQ-GIT-033's limits.
       if (checkpointOp.current) { log('quit: waiting for the in-flight checkpoint operation (REQ-GIT-101)'); await checkpointOp.current.catch(() => undefined); }
       // PD-MONITOR-002: each `shutdown` is raced against its child's own exit (`shutdownAtQuit`, `exit.ts`). A child that

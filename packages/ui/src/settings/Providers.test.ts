@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ProviderRow } from '@rotaris/contracts';
 import { authenticatePress, authenticateWords, KEY_PROVIDER_FIRST_SENTENCE, KEY_PROVIDER_REPLACE_SENTENCE, NO_PROVIDERS_HINT, ProvidersCard, READING_PROVIDERS, type ProvidersCardProps } from './Providers.js';
+import { applyChange, pendingFrom } from './config-state.js';
+import { modelsSnapshot, PROVIDER_ROWS, providerOrder, providerRow, providersProps, renderModels } from './models-page.test-support.js';
 
 /**
  * PD-CONFIG-009 and the 2026-11-11 critique's UIR-307/308/309: the providers card draws one filled control, its rows'
@@ -17,6 +19,12 @@ const card = (rows: readonly ProviderRow[], over: Partial<ProvidersCardProps> = 
   rows, loading: false, error: null, onAdd: () => undefined, onReauthenticate: () => undefined, onCheck: async () => undefined,
   onSave: done, onValidate: done, onSignOut: done, onDelete: done, onRefreshAll: done, ...over,
 }));
+/** A provider row's uses line as read: its text, the mono identifiers included; null where the row has none. */
+const uses = (html: string, id: string): string | null => {
+  const row = new RegExp(`<tr data-provider="${id}"[\\s\\S]*?</tr>`).exec(html)?.[0] ?? '';
+  const line = /class="provider-row__uses">([\s\S]*?)<\/div>/.exec(row)?.[1];
+  return line === undefined ? null : line.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+};
 const filled = (html: string) => [...html.matchAll(/<button[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>([^<]*)</g)].map((m) => m[1]);
 const SIX: readonly ProviderRow[] = [
   row({ id: 'claude-code', displayName: 'Claude Code (subscription)' }),
@@ -70,6 +78,59 @@ describe('the providers card draws one filled control (PD-CONFIG-009, over REQ-C
     expect(html).not.toContain('data-providers-empty');
     expect(html).not.toContain('No providers were discovered');
     expect(filled(html)).toEqual(['Add endpoint']);
+  });
+});
+
+describe('the providers the models use stand first (PD-CONFIG-002 revision 2)', () => {
+  it('used rows first: entry provider, then use count, then id', () => {
+    // Claude Code serves the entry role's Large, Advisor and Architect; Codex and ds41 two uses each, Aaa one. DeepSeek none.
+    expect(providerOrder(renderModels())).toEqual([
+      { id: 'claude-code', hidden: false }, { id: 'codex', hidden: false }, { id: 'openai-compatible--ds41', hidden: false }, { id: 'aaa', hidden: false },
+      { id: 'deepseek', hidden: true },
+    ]);
+  });
+
+  it('a used row says what it is used for: the entry role, the slots in table order, the personas by id', () => {
+    const html = renderModels();
+    expect(html).toMatch(/<tr data-provider="claude-code"[^>]*>[\s\S]*?class="provider-row__uses"><span><strong>Required for Orchestrator<\/strong>/);
+    expect(uses(html, 'claude-code')).toBe('Required for Orchestrator orchestrator · Large, Advisor · Architect architect');
+    expect(uses(html, 'codex')).toBe('Summaries · Coding Agent coding-agent');
+    expect(uses(html, 'openai-compatible--ds41')).toBe('Small, Fallback');
+    expect(uses(html, 'deepseek')).toBeNull();
+  });
+
+  it('unused rows are hidden, mounted, behind \'{n} more providers\'', () => {
+    const html = renderModels();
+    expect(html).toContain('<div class="card-kicker">Providers your models use</div>');
+    expect(html).toMatch(/<button[^>]*class="btn btn-ghost btn-compact providers-card__more"[^>]*aria-expanded="false"[^>]*title="DeepSeek"[^>]*>[\s\S]*?1 more provider<\/button>/);
+    expect(html).toMatch(/<tr class="providers-card__group" hidden=""><td colSpan="2">No model uses these<\/td><\/tr>/i);
+    // "Model slots" stands while the unused rows show, and they are closed.
+    expect(html).not.toMatch(/>Model slots <i/);
+    const two = renderModels(undefined, undefined, providersProps([...PROVIDER_ROWS, providerRow({ id: 'copilot', displayName: 'GitHub Copilot' })]));
+    expect(two).toMatch(/title="GitHub Copilot, DeepSeek"[^>]*>[\s\S]*?2 more providers<\/button>/);
+  });
+
+  it('with no used provider every row is open and the kicker reads Providers', () => {
+    const html = card([SIX[4]!, SIX[0]!, ...SIX.slice(1, 4), SIX[5]!], { used: [], onJumpToSlots: () => undefined });
+    expect(html).toContain('<div class="card-kicker">Providers</div>');
+    expect(providerOrder(html)).toEqual(SIX.map((r) => ({ id: r.id, hidden: false })));
+    expect(html).not.toContain('more provider');
+    expect(html).not.toContain('No model uses these');
+    expect(html).toMatch(/<button[^>]*aria-controls="model-slots-heading"[^>]*>Model slots <i class="ph ph-arrow-down" aria-hidden="true"><\/i><\/button>/);
+  });
+
+  it('exactly one btn-primary', () => {
+    expect(filled(renderModels())).toEqual(['Add endpoint']);
+  });
+
+  it('the order does not change when a pending pick changes', () => {
+    const snapshot = modelsSnapshot();
+    const picked = applyChange(pendingFrom(snapshot), { kind: 'slot', slot: 'large_model', value: 'tiny' });
+    const html = renderModels(snapshot, picked);
+    expect(providerOrder(html)).toEqual(providerOrder(renderModels(snapshot)));
+    // The uses line follows the pick: Large and Advisor now run on Aaa's model, and the entry role with them.
+    expect(uses(html, 'aaa')).toBe('Required for Orchestrator orchestrator · Large, Advisor · Librarian librarian');
+    expect(uses(html, 'claude-code')).toBe('Architect architect');
   });
 });
 

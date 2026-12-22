@@ -3678,8 +3678,6 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .settings__body .settings__glyph.btn-link { color: var(--rt-text-secondary); text-decoration: none; }
 .settings__body .settings__glyph[aria-pressed='true'] { background: var(--rt-accent-tint-14); color: var(--rt-accent-200); }
 /* Models and Personas: put discovery above the ledger and give the model column the remaining width. */
-.settings__model-jump { padding-block: var(--rt-space-2); }
-.settings__model-jump .btn { padding-inline: var(--rt-space-1); }
 .settings__persona-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--rt-space-2) var(--rt-space-4); padding-block: var(--rt-space-3); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
 .settings__persona-toolbar label { font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); }
 .settings__persona-scope { flex: 1 1 var(--rt-field-min); align-self: center; gap: var(--rt-space-1) var(--rt-space-2); }
@@ -3691,8 +3689,35 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .settings__persona-results { font-size: var(--rt-text-xs); }
 .settings__persona-results:not(:empty) { padding-block: var(--rt-space-2); }
 :is(.settings__slots, .settings__roles) { table-layout: fixed; }
-.settings__slot-column { width: 29%; }
-.settings__strength-column { width: 27%; }
+/* PD-CONFIG-020 and PD-CONFIG-002 revision 2: Models names each slot by its job in two groups, says what a slot inherits
+   and what its provider needs, and opens with the providers the models use. Every line under a value is the same size. */
+.settings__slot-column { width: 36%; }
+.settings__strength-column { width: calc(var(--rt-field-min) + var(--rt-space-6)); }
+.settings__slots tr.settings__slot-group > th { padding: var(--rt-space-6) 0 var(--rt-space-1); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text-secondary); text-transform: none; letter-spacing: normal; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+.settings__slots tbody:first-of-type tr.settings__slot-group > th { padding-top: var(--rt-space-2); }
+.settings__slots td { vertical-align: top; }
+.settings__slots .settings__assignment-name { font-family: var(--rt-font-body); }
+.settings__slot-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--rt-space-2); }
+.settings__slot-label { font-size: var(--rt-text-base); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+.settings__slot-key { font-size: var(--rt-text-xs); font-weight: var(--rt-weight-body); color: var(--rt-text-tertiary); }
+.settings__slot-what { display: block; margin-top: calc(var(--rt-space-1) / 2); font-size: var(--rt-text-sm); font-weight: var(--rt-weight-body); color: var(--rt-text-secondary); }
+.settings__slot-what.settings__lede { color: var(--rt-text-tertiary); }
+:is(.settings__slot-origin, .settings__slot-repair) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--rt-space-1); margin-top: calc(var(--rt-space-1) / 2); font-size: var(--rt-text-xs); font-weight: var(--rt-weight-body); color: var(--rt-text-tertiary); }
+.settings__slot-origin.is-pending { color: var(--rt-text-secondary); }
+.settings__slot-origin.is-pending::before { content: ''; flex: none; width: var(--rt-space-2); height: var(--rt-space-2); border-radius: 50%; background: var(--rt-warn); }
+:is(.settings__slot-origin, .settings__slot-repair) .btn { min-height: var(--rt-space-6); height: auto; padding-inline: var(--rt-space-1); font-size: inherit; }
+.settings__slot-repair { margin-inline-start: var(--rt-space-2); }
+.settings__slot-level { display: block; padding: var(--rt-space-2) var(--rt-space-3) 0; font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.settings__slot-level + .settings__slot-origin { margin-inline-start: var(--rt-space-3); }
+.settings__slots .settings__assignment-picker { max-width: calc(var(--rt-field-min) * 2 + var(--rt-space-16)); }
+.providers-card .table-card-head > .card-kicker { margin-right: 0; }
+.providers-card__actions { margin-left: auto; }
+.providers-card__more { gap: var(--rt-space-1); }
+.providers-card__table tr.providers-card__group td { padding: var(--rt-space-2) 0 var(--rt-space-1); font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+.provider-row__uses { margin: calc(var(--rt-space-1) / 2) 0 0 calc(var(--rt-status-dot-size) + var(--rt-space-2)); font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
+.provider-row__uses strong { font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+.provider-row__uses .mono { font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+.provider-row__use { white-space: nowrap; }
 .settings__persona-column { width: 18%; }
 .settings__reasoning-column { width: 21%; }
 .settings__scope-column { width: 22%; }

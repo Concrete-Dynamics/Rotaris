@@ -139,7 +139,7 @@ describe('REQ-CONFIG-334 — a model change clears a now-unoffered strength, dis
     expect(pending.slotThinking.large_model).toBeNull();
     expect(pending.clearedThinking.large_model).toBe('high');
     const markup = render(snapshot, pending);
-    const row = new RegExp('<tbody>[\\s\\S]*?<tr>[\\s\\S]*?</tr>').exec(markup)?.[0] ?? markup;
+    const row = new RegExp('<tr data-slot="[^"]*"[\\s\\S]*?</tr>').exec(markup)?.[0] ?? '';
     expect(row).toContain('was cleared because the newly chosen model does not offer it');
     expect(row).toContain('High');
     // The selection falls back to the unset entry; the cleared strength is not kept as the selection.

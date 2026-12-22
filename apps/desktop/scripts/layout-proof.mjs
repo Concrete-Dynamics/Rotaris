@@ -412,8 +412,9 @@ try {
     Number(scroll) === 0, `offset: ${scroll}`);
   await d.click('.save-bar .btn-secondary', { text: 'Discard' });
 
-  // RQ-20261220-J1AGHZ: exercise the page-local navigation and lookup at the minimum window.
-  await d.click('.settings__model-jump button', { text: 'Jump to model slots' });
+  // RQ-20261220-J1AGHZ: exercise the page-local navigation and lookup at the minimum window. The fixture's models name no
+  // sign-in provider, so every provider row stands open and "Model slots" stands in the card's head (PD-CONFIG-002 revision 2).
+  await d.click('.providers-card__actions button', { text: 'Model slots' });
   const jump = JSON.parse(await d.eval(`JSON.stringify((() => {
     const heading = document.querySelector('#model-slots-heading');
     const pane = document.querySelector('.settings__content');

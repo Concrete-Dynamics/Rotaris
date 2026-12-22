@@ -1,8 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
-import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, EDITABLE_SLOTS, PERMISSION_PRESETS, RUN_START_MODE_NAMES, type ConfigSnapshot, type ConfinementVerdict, type ModelSlotName } from '@rotaris/contracts';
+import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow } from '@rotaris/contracts';
+import { ORIGIN_WORDS } from '../design-system/origin.js';
+import { authenticatePress, authenticateWords, ProvidersCard, providerStateTone, type ProvidersCardProps } from './Providers.js';
+import { providerOrder, providerUses, SLOT_DETAILS, SLOT_LABELS, slotPurpose, slotRepair, tierPersonas, type SlotRepair } from './model-uses.js';
+import { roleDisplayName } from './persona-names.js';
 import { STRATEGY_HINTS, STRATEGY_LABELS } from '../strategy-labels.js';
-import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, offeredForModel, reasoningChoice, reasoningModelKey, roleReasoningOptions, scopeCellOf, slotModelPick, type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
+import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, effectiveSlot, offeredForModel, pendingFrom, type EffectiveSlot, reasoningChoice, reasoningModelKey, roleReasoningOptions, scopeCellOf, slotModelPick, type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
 import { DelegationRoster } from './DelegationRoster.js'; // PD-CONFIG-016
 import { DictationSettings } from './DictationSettings.js';
@@ -37,8 +41,11 @@ export interface ConfigSettingsProps {
   readonly onDiscard: () => void;
   /** REQ-CONFIG-441: the immediate per-field write into a scope. */
   readonly onSetField: (scope: 'workspace' | 'global', patch: Record<string, unknown>) => Promise<{ ok: true } | { ok: false; reason: string }>;
-  /** REQ-CONFIG-329: the providers card, owned by the renderer root (main answers its commands). */
-  readonly providersCard?: ReactNode;
+  /**
+   * REQ-CONFIG-329: the providers card's rows and actions, owned by the renderer root (main answers its commands). Models
+   * draws the card, since what the models use orders it (PD-CONFIG-002 revision 2).
+   */
+  readonly providers?: ProvidersCardProps | undefined;
   /**
    * PD-CONFIG-010: the dictation endpoint's credential field, owned by the renderer root (main answers its commands). It
    * stands inside the Dictation section's endpoint block, between the model and the language.
@@ -121,24 +128,65 @@ export function Fatal({ snapshot }: { snapshot: ConfigSnapshot }) {
   );
 }
 
-/** REQ-CONFIG-329..335: the slots grid — slot, model, reasoning strength; "Provider default" for unset; a stored `auto` under its own label. */
+/** PD-CONFIG-020: the words a slot's origin line says, and after a removal what applies once Save has run. */
+const SLOT_ORIGIN_WORDS = { workspace: 'Workspace override', global: 'Global override', discovered: 'Discovered' } as const;
+function afterSaveSuffix(after: EffectiveSlot): string {
+  if (after.follows !== null) return ` (Inherited from ${SLOT_LABELS[after.follows]})`;
+  return after.origin === 'default' ? '' : ` (${SLOT_ORIGIN_WORDS[after.origin]})`;
+}
+
+/**
+ * PD-CONFIG-020 clause 4: under a slot's model, the repair its provider row's health asks for — the row's own sign-in
+ * action, or the picker where no provider serves the model.
+ */
+function SlotRepairLine({ slot, repair, onAuthenticate }: { readonly slot: EditableSlotName; readonly repair: SlotRepair; readonly onAuthenticate: (row: ProviderRow) => void }) {
+  const state = repair.kind === 'no-provider' ? 'error' : repair.kind;
+  const tone = providerStateTone(state);
+  const words = repair.kind === 'no-provider' ? 'No provider serves this model' : repair.kind === 'checking' ? 'Checking…' : repair.kind === 'error' ? 'Error' : 'Not authenticated';
+  const act = repair.kind === 'unauthenticated' ? 'Authenticate' : repair.kind === 'error' ? authenticateWords(repair.row).text : null;
+  return (
+    <div className="settings__slot-repair" data-repair={repair.kind} style={{ color: tone.word }}>
+      <span className="provider-row__dot" aria-hidden="true" style={{ background: tone.dot }} />
+      <span>{words}</span>
+      {repair.kind === 'no-provider' && <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`Choose a model for ${SLOT_LABELS[slot]}`} onClick={(e) => e.currentTarget.closest('td')?.querySelector<HTMLElement>('.settings__assignment-picker')?.focus()}>Choose a model</DesignButton>}
+      {act !== null && repair.kind !== 'no-provider' && <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`${act} ${repair.row.displayName} for ${SLOT_LABELS[slot]}`} onClick={() => onAuthenticate(repair.row)}>{act}</DesignButton>}
+    </div>
+  );
+}
+
+const SLOT_GROUPS: readonly { readonly name: string; readonly slots: readonly EditableSlotName[] }[] = [
+  { name: 'Persona tiers', slots: ['large_model', 'medium_model', 'small_model'] },
+  { name: 'Background work', slots: ['fallback_model', 'default_summary_model', 'improvement_collector_model', 'retrospective_model', 'advisor_model'] },
+];
+
+/**
+ * REQ-CONFIG-329..335, PD-CONFIG-020 and PD-CONFIG-002 revision 2: the providers the models use, then the eight slots by
+ * their job in two groups — slot, model, reasoning strength; "Provider default" for unset; a stored `auto` under its own label.
+ */
 export function ModelsSettings(props: ConfigSettingsProps) {
   const { snapshot, pending, onChange } = props;
   const slotsHeading = useRef<HTMLHeadingElement>(null);
+  // PD-CONFIG-002 revision 2: the order is the configuration's as read — at mount, after Save, after a reload — never a pending edit's.
+  const used = useMemo(() => (snapshot === null ? [] : providerOrder(providerUses(snapshot, pendingFrom(snapshot)))), [snapshot]);
+  const [keyRequest, setKeyRequest] = useState<{ readonly id: string; readonly seq: number } | null>(null);
   if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   const slotOf = (slot: ModelSlotName) => snapshot.slots.find((s) => s.slot === slot);
+  const providers = props.providers;
+  // A list still being read the first time, or one that failed, holds no row to name as missing.
+  const rows = providers !== undefined && providers.error === null && (!providers.loading || providers.rows.length > 0) ? providers.rows : null;
+  // PD-CONFIG-020 clause 4: the slot's repair presses the provider row's own Authenticate.
+  const authenticate = (row: ProviderRow) => {
+    if (authenticatePress(row).kind === 'flow') providers?.onReauthenticate(row.id);
+    else setKeyRequest((r) => ({ id: row.id, seq: (r?.seq ?? 0) + 1 }));
+  };
+  const jumpToSlots = () => {
+    slotsHeading.current?.focus({ preventScroll: true });
+    slotsHeading.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
+  };
   return (
     <div className="settings__section">
       <SettingsTitle>Models</SettingsTitle>
-      <div className="settings__model-jump">
-        <DesignButton type="button" className="btn btn-link" aria-controls="model-slots-heading" onClick={() => {
-          slotsHeading.current?.focus({ preventScroll: true });
-          slotsHeading.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
-        }}>
-          Jump to model slots <i className="ph ph-arrow-down" aria-hidden="true" />
-        </DesignButton>
-      </div>
       {snapshot.referential.length > 0 && (
         <DesignCard className="card settings__referential" role="status">
           <div className="card-kicker">Unresolved references</div>
@@ -150,62 +198,103 @@ export function ModelsSettings(props: ConfigSettingsProps) {
         * notice that sends a user here ("No model provider is authenticated yet") is about the providers; under the
         * seven slot rows they began 470 px down the page at 1400x900 and below the fold at the minimum window.
         */}
-      {props.providersCard ?? <p className="text-secondary">The provider list is not available in this window.</p>}
+      {providers === undefined
+        ? <p className="text-secondary">The provider list is not available in this window.</p>
+        : <ProvidersCard {...providers} used={used} uses={providerUses(snapshot, pending)} onJumpToSlots={jumpToSlots} keyRequest={keyRequest} />}
       <h2 className="settings__heading" id="model-slots-heading" ref={slotsHeading} tabIndex={-1}>Model slots</h2>
       <DesignTable className="table settings__grid settings__slots" aria-label="Model slots">
         <colgroup><col className="settings__slot-column" /><col /><col className="settings__strength-column" /></colgroup>
         <thead><tr><th scope="col">Slot</th><th scope="col">Model</th><th scope="col">Reasoning strength</th></tr></thead>
-        <tbody>
-          {EDITABLE_SLOTS.map((slot) => {
-            const view = slotOf(slot);
-            const value = pending.slots[slot] ?? '';
-            const thinking = pending.slotThinking[slot];
-            const options = snapshot.models.includes(value) || value === '' ? snapshot.models : [value, ...snapshot.models];
-            // REQ-CONFIG-332: the levels THIS model offers, from the catalog and nowhere else — the projection the
-            // snapshot carries (`modelReasoning`; `auto` never among them). The model in effect is the pending pick, or
-            // the value the file holds for the leave-as-configured entry. A stored level the model no longer offers is
-            // appended under its own name and shown as the selection (REQ-CONFIG-093/254/332); a model offering none
-            // leaves the unset entry alone, disabled, with the tooltip REQ-CONFIG-332 fixes.
-            const effective = value === '' ? view?.value ?? null : value;
-            const offered = offeredForModel(snapshot, effective);
-            const choice = reasoningChoice(offered, thinking);
-            const cleared = pending.clearedThinking[slot];
-            const clearedNote = cleared === undefined ? null : `The reasoning strength ${LEVEL_LABELS[cleared] ?? cleared} was cleared because the newly chosen model does not offer it.`;
-            const description = [
-              `Sets the reasoning or thinking strength used by ${slot}'s model.`,
-              ...(choice.editable ? [] : [`${slot}'s model exposes no configurable thinking strength.`]),
-              ...(clearedNote === null ? [] : [clearedNote]),
-            ].join(' ');
-            return (
-              <tr key={slot}>
-                <th scope="row" className="mono settings__assignment-name">
-                  <span>{slot}</span><span className="text-tertiary settings__origin settings__lede"> {view?.origin ?? 'default'}</span><Origin of={view?.origin === 'workspace' || view?.origin === 'global' ? view.origin : 'default'} />
-                </th>
-                <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || effective !== (view?.value ?? null) ? 'explicit' : 'default'}>
-                  <DesignSearchableSelect
-                    className="input settings__assignment-picker"
-                    ariaLabel={`Model for ${slot}`}
-                    value={value}
-                    options={[{ value: '', label: `Leave as configured${view?.value ? ` (${view.value})` : ''}` }, ...options.map((m) => ({ value: m, label: m }))]}
-                    onChange={(next) => {
-                      const picked = next === '' ? null : next;
-                      // REQ-CONFIG-334: the levels the NEWLY chosen model offers decide whether the stored strength is cleared.
-                      const offeredNext = offeredForModel(snapshot, picked ?? view?.value ?? null);
-                      onChange(slotModelPick(slot, picked, view?.value ?? null, pending.slots[slot], offeredNext, thinking));
-                    }}
-                  />
-                </td>
-                <td data-field-state={thinking == null || thinking === '' ? 'default' : 'explicit'}>
-                  <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning strength for ${slot}`} aria-description={description} value={choice.selection} disabled={!choice.editable} title={choice.editable ? undefined : 'This model exposes no configurable thinking strength.'} onChange={(e) => onChange({ kind: 'slotThinking', slot, value: e.currentTarget.value === '' ? null : e.currentTarget.value })}>
-                    <option value="">Provider default</option>
-                    {choice.levels.map((l) => <option key={l} value={l}>{LEVEL_LABELS[l] ?? l}</option>)}
-                  </DesignSelect>
-                  {clearedNote !== null && <span className="text-secondary settings__hint" data-testid={`reasoning-cleared-${slot}`}>{clearedNote}</span>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
+        {SLOT_GROUPS.map((group) => (
+          <tbody key={group.name}>
+            <tr className="settings__slot-group"><th scope="rowgroup" colSpan={3}>{group.name}</th></tr>
+            {group.slots.map((slot) => {
+              const view = slotOf(slot);
+              const value = pending.slots[slot] ?? '';
+              const thinking = pending.slotThinking[slot];
+              const options = snapshot.models.includes(value) || value === '' ? snapshot.models : [value, ...snapshot.models];
+              // PD-CONFIG-020 clause 2: the slot as Save would leave it — its pick, its removal, or the stand-in it follows.
+              const after = effectiveSlot(slot, snapshot, pending);
+              const shown = value === '' ? view?.value ?? null : value;
+              // REQ-CONFIG-332: the levels THIS model offers, from the catalog and nowhere else — the projection the
+              // snapshot carries (`modelReasoning`; `auto` never among them). The model in effect is the slot's as Save
+              // would leave it. A stored level the model no longer offers is appended under its own name and shown as the
+              // selection (REQ-CONFIG-093/254/332); a model offering none leaves the unset entry alone, disabled, with the
+              // tooltip REQ-CONFIG-332 fixes.
+              const offered = offeredForModel(snapshot, after.model);
+              const choice = reasoningChoice(offered, thinking);
+              const cleared = pending.clearedThinking[slot];
+              const clearedNote = cleared === undefined ? null : `The reasoning strength ${LEVEL_LABELS[cleared] ?? cleared} was cleared because the newly chosen model does not offer it.`;
+              // PD-CONFIG-020 clause 2: a stand-in's change never clears a dependant's stored level (REQ-CONFIG-334); the row says so.
+              const unoffered = after.follows !== null && after.model !== null && thinking != null && thinking !== '' && thinking !== 'auto' && !offered.includes(thinking)
+                ? `Stored strength ${LEVEL_LABELS[thinking] ?? thinking} is not offered by ${after.model}.` : null;
+              const description = [
+                `Sets the reasoning or thinking strength used by ${slot}'s model.`,
+                ...(choice.editable ? [] : [`${slot}'s model exposes no configurable thinking strength.`]),
+                ...(clearedNote === null ? [] : [clearedNote]),
+                ...(unoffered === null ? [] : [unoffered]),
+              ].join(' ');
+              const reasoningFollows = after.follows !== null && slotStandInOf(slot)?.reasoning === true;
+              const removed = pending.removedSlots.includes(slot);
+              const repair = slotRepair(after.model, snapshot, rows);
+              const names = slot === 'large_model' || slot === 'medium_model' || slot === 'small_model' ? tierPersonas(snapshot, slot) : [];
+              const detail = SLOT_DETAILS[slot];
+              return (
+                <tr key={slot} data-slot={slot}>
+                  <th scope="row" className="settings__assignment-name">
+                    <span className="settings__slot-name"><span className="settings__slot-label">{SLOT_LABELS[slot]}</span><span className="mono settings__slot-key">{slot}</span></span>
+                    <span className="settings__slot-what">{slotPurpose(slot, snapshot)}</span>
+                    {detail !== undefined && <span className="settings__slot-what settings__lede">{detail}</span>}
+                    {names.length > 0 && <span className="settings__slot-what settings__lede">{names.map((r, i) => <span key={r.role}>{`${i > 0 ? ', ' : ''}${roleDisplayName(r.role)} `}<span className="mono settings__slot-key">{r.role}</span></span>)}</span>}
+                    {removed ? (
+                      <span className="settings__slot-origin is-pending" data-origin-line="model">
+                        {`Workspace override removed${pending.removableSlots[slot]?.withReasoning === true ? ', with its reasoning' : ''}. After Save: ${after.model ?? 'no model'}${afterSaveSuffix(after)}`}
+                        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`Undo removing the override: ${slot}`} onClick={() => onChange({ kind: 'slotRemoval', slot, removed: false })}>Undo</DesignButton>
+                      </span>
+                    ) : after.follows !== null ? (
+                      <span className="settings__slot-origin" data-origin-line="model">{`Inherited from ${SLOT_LABELS[after.follows]}`}</span>
+                    ) : after.origin === 'workspace' || after.origin === 'global' ? (
+                      <span className="settings__slot-origin" data-origin-line="model">
+                        <i className={`ph ${ORIGIN_WORDS[after.origin].glyph}`} aria-hidden="true" />{SLOT_ORIGIN_WORDS[after.origin]}
+                        {pending.removableSlots[slot] !== undefined && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove override: ${slot}`} onClick={() => onChange({ kind: 'slotRemoval', slot, removed: true })}>Remove override</DesignButton>}
+                      </span>
+                    ) : after.origin === 'discovered' ? <span className="settings__slot-origin" data-origin-line="model">{SLOT_ORIGIN_WORDS.discovered}</span> : null}
+                  </th>
+                  <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || shown !== (view?.value ?? null) ? 'explicit' : 'default'}>
+                    <DesignSearchableSelect
+                      className="input settings__assignment-picker"
+                      ariaLabel={`Model for ${slot}`}
+                      value={value}
+                      options={[{ value: '', label: `Leave as configured${shown !== null ? ` (${shown})` : after.follows !== null && after.model !== null ? ` (${after.model})` : ''}` }, ...options.map((m) => ({ value: m, label: m }))]}
+                      onChange={(next) => {
+                        const picked = next === '' ? null : next;
+                        // REQ-CONFIG-334: the levels the NEWLY chosen model offers decide whether the stored strength is cleared.
+                        const offeredNext = offeredForModel(snapshot, picked ?? view?.value ?? null);
+                        onChange(slotModelPick(slot, picked, view?.value ?? null, pending.slots[slot], offeredNext, thinking));
+                      }}
+                    />
+                    {repair !== null && <SlotRepairLine slot={slot} repair={repair} onAuthenticate={authenticate} />}
+                  </td>
+                  {reasoningFollows && after.follows !== null ? (
+                    <td data-field-state="default">
+                      <span className="settings__slot-level">{LEVEL_LABELS[after.thinking ?? 'provider_default'] ?? after.thinking}</span>
+                      <span className="settings__slot-origin">{`Inherited from ${SLOT_LABELS[after.follows]}`}</span>
+                    </td>
+                  ) : (
+                    <td data-field-state={thinking == null || thinking === '' ? 'default' : 'explicit'}>
+                      <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning strength for ${slot}`} aria-description={description} value={choice.selection} disabled={!choice.editable} title={choice.editable ? undefined : 'This model exposes no configurable thinking strength.'} onChange={(e) => onChange({ kind: 'slotThinking', slot, value: e.currentTarget.value === '' ? null : e.currentTarget.value })}>
+                        <option value="">Provider default</option>
+                        {choice.levels.map((l) => <option key={l} value={l}>{LEVEL_LABELS[l] ?? l}</option>)}
+                      </DesignSelect>
+                      {clearedNote !== null && <span className="text-secondary settings__hint" data-testid={`reasoning-cleared-${slot}`}>{clearedNote}</span>}
+                      {unoffered !== null && <span className="text-secondary settings__hint">{unoffered}</span>}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        ))}
       </DesignTable>
       <DictationSettings value={pending.dictation} onChange={onChange} credential={props.dictationCredential} />
     </div>

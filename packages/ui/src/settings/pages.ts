@@ -63,6 +63,15 @@ export const SETTINGS_INDEX: readonly SettingMatch[] = [
   { label: 'Model slots', page: 'models', target: '.settings__slots' },
   { label: 'Reasoning strength', page: 'models', target: '.settings__slots' },
   { label: 'Dictation', page: 'models', target: '[aria-label="Dictation"]' },
+  // PD-CONFIG-020 clause 1: each slot by its name.
+  { label: 'Large tier', page: 'models', target: '[data-slot="large_model"]' },
+  { label: 'Medium tier', page: 'models', target: '[data-slot="medium_model"]' },
+  { label: 'Small tier', page: 'models', target: '[data-slot="small_model"]' },
+  { label: 'Fallback model', page: 'models', target: '[data-slot="fallback_model"]' },
+  { label: 'Summary model', page: 'models', target: '[data-slot="default_summary_model"]' },
+  { label: 'Improvement analysis model', page: 'models', target: '[data-slot="improvement_collector_model"]' },
+  { label: 'Retrospective model', page: 'models', target: '[data-slot="retrospective_model"]' },
+  { label: 'Advisor model', page: 'models', target: '[data-slot="advisor_model"]' },
   { label: 'Personas', page: 'personas' },
   { label: 'Edit scope', page: 'personas', target: '#persona-scope' },
   { label: 'Playbook catalogue', page: 'instructions', target: '#playbooks' }, // PD-CONFIG-011 revision 2 §3

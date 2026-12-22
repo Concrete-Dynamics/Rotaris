@@ -5,7 +5,7 @@ description: Build or substantially restyle a Rotaris desktop surface using the 
 
 # Build a Rotaris surface
 
-Treat the specification as information-architecture authority and `docs/design/` as visual-language authority. Read `AGENTS.md`, `CONTEXT-MAP.md`, `packages/ui/CONTEXT.md`, and the affected architecture view before editing. For new primary-view content or a redesign, start from the surface's brief (`$design-ui` writes it to `docs/design/briefs/<slug>.md`); a restyle inside an existing structure needs none. Classify an owner request in `docs/product/requests.md` when it can change product behavior.
+Treat the specification as information-architecture authority and `docs/design/` as visual-language authority. Read `AGENTS.md`, `CONTEXT-MAP.md`, `packages/ui/CONTEXT.md`, and the affected architecture view before editing. For new primary-view content or a redesign, start from the surface's brief (`$design-ui` writes it to `docs/design/briefs/<slug>.md`); a restyle inside an existing structure needs none. Record and classify an owner request with `pnpm spec request new` when it can change product behavior.
 
 ## Workflow
 

@@ -10,7 +10,7 @@ The method the Workspace was redesigned by on 2026-11-18. It strings the other U
 
 ## Before starting
 
-- **The owner asked for it.** A redesign changes screens, order or placements the specification fixes, so it needs the owner's request, logged in `docs/product/requests.md`. Without one, this is `design-ui`'s audit.
+- **The owner asked for it.** A redesign changes screens, order or placements the specification fixes, so it needs the owner's request, recorded with `pnpm spec request new`. Without one, this is `design-ui`'s audit.
 - **Ask what is in scope once**, if the request leaves it open: layout only, or structure, interaction and drawing. A layout-only pair of mocks was thrown away here because the owner meant all three.
 - The design language is not in scope: tokens, planes and type are `docs/design/README.md` §1. A redesign moves structure inside it.
 - If the Impeccable plugin is installed, run its `context --target <file>` once for `PRODUCT.md`, `DESIGN.md` and the surface brief; otherwise read those files.

@@ -39,6 +39,10 @@ it here.
 
 Seen again 2026-11-24 on a developer's Ubuntu host, twice in seven runs of `pnpm check` on the `feat/solo-strategy` branch (R-130), each time the one red of the run, in `terminal.pty-01.test.ts`'s case "a run's cancel that lands while a fresh shell answers the first call's handshake"; the suite passed alone four times in a row. The branch touches nothing under `packages/agent-tools/src/terminal/`.
 
+*2026-12-22 (branch `test-speed-2`, a test and tooling change whose only edit to the case's file is its header comment):*
+the one red of a full `pnpm check` in `pnpm worktree:land` on Linux (24 threads, load average about 70 from other work on
+the host), 1 failed and 10,402 passed, the same assertion at line 190. The file then passed alone five times in a row.
+
 ## Specs
 
 `REQ-TOOLS-097` and `REQ-TOOLS-099` with OQ-144's ruling (a cancel that lands before the command is written ends the

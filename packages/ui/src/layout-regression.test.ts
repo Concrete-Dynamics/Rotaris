@@ -23,6 +23,26 @@ describe('minimum-window layout regressions', () => {
     expect(narrow).toMatch(/\.perm-tools__count \{[^}]*position: absolute[^}]*clip: rect\(0, 0, 0, 0\)/u);
   });
 
+  it('keeps the Outside access column on one line, its heading and its words (review built-permissions-1, minor 1)', () => {
+    // At 1000x680 the column wrapped its heading and "workspace only" in every row. Held whole it is about 93 px of a
+    // 661 px pane, taken from the Tools column, which keeps a role's four channels on two lines. The Read-only and Publish
+    // columns' origin stays free to break: held whole as well they would want about 40 px the pane does not have.
+    expect(rule('.perm-matrix th:last-child, .perm-matrix__row td:last-child')).toContain('white-space: nowrap');
+    expect(rule('.perm-matrix .perm-cell__sub')).not.toContain('white-space: nowrap');
+  });
+
+  it('stands the comparison\'s explanation control beside its operation and gives the call the cell\'s whole width (review built-permissions-1, finding 2)', () => {
+    // The control took a column beside both lines: at 1000x680 the call read `curl https://api.stripe.com/v1/cha…`, and at
+    // 1440x900 the control stood against the Restricted column, away from the operation it explains.
+    expect(rule('.perm-cmp__call')).toContain('grid-column: 1 / -1');
+    const info = rule('.perm-cmp__ex > .settings__info');
+    expect(info).toContain('grid-row: 1;');
+    expect(info).toContain('justify-self: start');
+    // Pulled into the cell's padding at the compact size, it adds no height to the operation's line.
+    expect(info).toContain('height: var(--rt-space-6)');
+    expect(info).toContain('margin: calc(-1 * var(--rt-space-1)) 0');
+  });
+
   it('lets the workspace action row wrap while retaining its left edge', () => {
     expect(rule('.composer__actions')).toContain('justify-content: flex-start');
     expect(rule('.composer__actions')).toContain('flex-wrap: wrap');

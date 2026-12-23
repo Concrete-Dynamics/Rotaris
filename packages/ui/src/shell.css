@@ -3706,7 +3706,8 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .settings__slot-origin.is-pending { color: var(--rt-text-secondary); }
 .settings__slot-origin.is-pending::before { content: ''; flex: none; width: var(--rt-space-2); height: var(--rt-space-2); border-radius: 50%; background: var(--rt-warn); }
 :is(.settings__slot-origin, .settings__slot-repair) .btn { min-height: var(--rt-space-6); height: auto; padding-inline: var(--rt-space-1); font-size: inherit; }
-.settings__slot-repair { margin-inline-start: var(--rt-space-2); }
+/* The origin line and the repair stand under the picker, on its text's edge: the slot cell keeps two lines (PD-CONFIG-020). */
+:is(.settings__slot-repair, .settings__slot-origin[data-origin-line='model']) { margin-inline-start: var(--rt-space-2); }
 .settings__slot-level { display: block; padding: var(--rt-space-2) var(--rt-space-3) 0; font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
 .settings__slot-level + .settings__slot-origin { margin-inline-start: var(--rt-space-3); }
 .settings__slots .settings__assignment-picker { max-width: calc(var(--rt-field-min) * 2 + var(--rt-space-16)); }

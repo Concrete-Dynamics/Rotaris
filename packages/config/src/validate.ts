@@ -72,6 +72,26 @@ export interface ReferentialInput {
  */
 export const SIGN_IN_HINT = 'authenticate a model provider in Settings → Models before a model can be chosen';
 
+/** A referential message that says only that a model's sign-in provider is not authenticated, with the model and the provider. */
+export interface SignInReference {
+  readonly model: string;
+  readonly provider: string;
+  readonly message: string;
+}
+
+/**
+ * REQ-CONFIG-083 / REQ-PROVIDER-092: a model that names a sign-in provider must name one the snapshot marks authenticated.
+ * One rule for the referential list and for the snapshot that tells Settings › Models which of its messages are these
+ * (PD-CONFIG-020 clause 5), so the two never disagree on a message's words.
+ */
+export function signInReferences(models: Readonly<Record<string, ModelEntry>>, authenticatedProviders: readonly string[]): SignInReference[] {
+  const authenticated = new Set(authenticatedProviders);
+  const hint = authenticated.size === 0 ? `; ${SIGN_IN_HINT}` : '';
+  return Object.entries(models).flatMap(([model, entry]) => (entry.auth_provider !== null && !authenticated.has(entry.auth_provider)
+    ? [{ model, provider: entry.auth_provider, message: `models.${model}: auth_provider '${entry.auth_provider}' names no authenticated provider${hint}` }]
+    : []));
+}
+
 /** REQ-CONFIG-231/232: the messages, in order; empty means valid. Never throws. */
 export function referentialMessages(input: ReferentialInput): string[] {
   const messages: string[] = [];
@@ -84,10 +104,7 @@ export function referentialMessages(input: ReferentialInput): string[] {
   const authenticated = new Set(input.authenticatedProviders ?? []);
   const hint = authenticated.size === 0 ? `; ${SIGN_IN_HINT}` : '';
   if (Object.keys(models).length === 0) messages.push(`no models are configured${hint}`);
-  // REQ-CONFIG-083 / REQ-PROVIDER-092: a model that names a sign-in provider must name one the snapshot marks authenticated.
-  for (const [name, entry] of Object.entries(models)) {
-    if (entry.auth_provider !== null && !authenticated.has(entry.auth_provider)) messages.push(`models.${name}: auth_provider '${entry.auth_provider}' names no authenticated provider${hint}`);
-  }
+  for (const reference of signInReferences(models, input.authenticatedProviders ?? [])) messages.push(reference.message);
 
   for (const [role, persona] of Object.entries(input.personas)) {
     if (!modelKnown(persona.model)) messages.push(`persona ${role}: model '${persona.model}' names no configured model`);

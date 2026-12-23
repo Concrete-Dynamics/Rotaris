@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyChange, pendingFrom } from './config-state.js';
-import { health, modelsSnapshot, PROVIDER_ROWS, providerRow, providersProps, renderModels, slotRow } from './models-page.test-support.js';
+import { health, modelsSnapshot, PROVIDER_ROWS, providerRow, providersProps, renderModels, slotCells, slotRow } from './models-page.test-support.js';
 
 /**
  * PD-CONFIG-020: Settings › Models names each slot by its job in two groups, shows what a slot no layer states inherits,
@@ -37,6 +37,31 @@ describe('the model slots by their job (PD-CONFIG-020 clause 1)', () => {
     expect(large).toContain('aria-label="Reasoning strength for large_model"');
   });
 
+  it('the slot cell draws two lines, the name with its key and the purpose; the origin line stands under the picker', () => {
+    const html = renderModels();
+    for (const key of ['large_model', 'medium_model', 'fallback_model', 'improvement_collector_model', 'retrospective_model', 'advisor_model']) {
+      const { slot, model } = slotCells(slotRow(html, key));
+      // The explanation stays in the slot cell, drawn only while the page explains (`settings__lede`).
+      expect(slot.match(/class="settings__slot-name"/g)).toHaveLength(1);
+      expect(slot.match(/class="settings__slot-what"/g)).toHaveLength(1);
+      expect(slot).not.toContain('settings__slot-origin');
+      expect(slot).not.toContain('<button');
+      expect(model.indexOf(`aria-label="Model for ${key}"`)).toBeGreaterThanOrEqual(0);
+      expect(model.indexOf('data-origin-line="model"')).toBeGreaterThan(model.indexOf(`aria-label="Model for ${key}"`));
+    }
+    const large = slotCells(slotRow(html, 'large_model')).model;
+    expect(large).toMatch(/data-origin-line="model"[^>]*>[\s\S]*?Workspace override[\s\S]*?<button[^>]*aria-label="Remove override: large_model"/);
+    // The repair line follows the origin line, both under the model.
+    const retrospective = slotCells(slotRow(html, 'retrospective_model')).model;
+    expect(retrospective.indexOf('class="settings__slot-repair"')).toBeGreaterThan(retrospective.indexOf('data-origin-line="model"'));
+    // A pending removal stands where the origin line stood.
+    const snapshot = modelsSnapshot();
+    const removed = applyChange(pendingFrom(snapshot), { kind: 'slotRemoval', slot: 'large_model', removed: true });
+    const after = slotCells(slotRow(renderModels(snapshot, removed), 'large_model'));
+    expect(after.model).toContain('Workspace override removed. After Save: gpt-g (Global override)');
+    expect(after.slot).not.toContain('Workspace override');
+  });
+
   it('advisor purpose follows snapshot.advisor', () => {
     expect(slotRow(renderModels(), 'advisor_model')).toContain('On request, up to 3 per agent');
     expect(slotRow(renderModels(modelsSnapshot({ advisor: { enabled: false, max_uses: 3 } })), 'advisor_model')).toContain('Off · switch on under Runs');
@@ -62,8 +87,14 @@ describe('what a slot inherits (PD-CONFIG-020 clause 2)', () => {
     expect(slotRow(html, 'small_model')).not.toContain('Inherited from');
   });
 
-  it('the picker of a following slot names the model it takes', () => {
-    expect(slotRow(renderModels(), 'improvement_collector_model')).toContain('Leave as configured (env-model)');
+  it('the closed picker of a following slot draws the model it takes alone, and the line beneath names its stand-in', () => {
+    const { model } = slotCells(slotRow(renderModels(), 'improvement_collector_model'));
+    expect(model).toMatch(/aria-label="Model for improvement_collector_model"[^>]*>[\s\S]*?<span class="chip-menu__value">env-model<\/span>/);
+    expect(model).not.toContain('Leave as configured');
+    expect(model).toMatch(/<span class="chip-menu__value">env-model<\/span>[\s\S]*data-origin-line="model">Inherited from Medium</);
+    // A slot no layer states and no stand-in fills keeps the entry's words.
+    const none = modelsSnapshot({ slots: modelsSnapshot().slots.map((s) => (s.slot === 'small_model' ? { ...s, value: null } : s)) });
+    expect(slotCells(slotRow(renderModels(none), 'small_model')).model).toContain('<span class="chip-menu__value">Leave as configured</span>');
   });
 
   it('the dependant note when its stand-in\'s model lacks the stored level', () => {

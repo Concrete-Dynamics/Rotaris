@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProviderRow } from '@rotaris/contracts';
 import { authenticatePress, authenticateWords, KEY_PROVIDER_FIRST_SENTENCE, KEY_PROVIDER_REPLACE_SENTENCE, NO_PROVIDERS_HINT, ProvidersCard, READING_PROVIDERS, type ProvidersCardProps } from './Providers.js';
 import { applyChange, pendingFrom } from './config-state.js';
-import { modelsSnapshot, PROVIDER_ROWS, providerOrder, providerRow, providersProps, renderModels } from './models-page.test-support.js';
+import { health, modelsSnapshot, PROVIDER_ROWS, providerOrder, providerRow, providerRowMarkup, providersProps, renderModels } from './models-page.test-support.js';
 
 /**
  * PD-CONFIG-009 and the 2026-11-11 critique's UIR-307/308/309: the providers card draws one filled control, its rows'
@@ -131,6 +131,31 @@ describe('the providers the models use stand first (PD-CONFIG-002 revision 2)', 
     // The uses line follows the pick: Large and Advisor now run on Aaa's model, and the entry role with them.
     expect(uses(html, 'aaa')).toBe('Required for Orchestrator orchestrator · Large, Advisor · Librarian librarian');
     expect(uses(html, 'claude-code')).toBe('Architect architect');
+  });
+});
+
+describe('a used provider that is not signed in says so at its row (PD-CONFIG-020 clause 5)', () => {
+  /** The row's status line as read, tags and the indicator's tooltip removed. */
+  const status = (html: string, id: string): string => {
+    const line = /<div class="provider-row__status">([\s\S]*?)<\/div>/.exec(providerRowMarkup(html, id))?.[1] ?? '';
+    return line.replace(/<span class="tooltip-bubble[^"]*" role="tooltip">[\s\S]*?<\/span>/, '').replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  };
+
+  it('says "Not signed in" beside its health word, which keeps its own word and tone', () => {
+    const html = renderModels();
+    expect(status(html, 'claude-code')).toBe('Claude Code (subscription) claude-code Not signed in · Not checked');
+    const claude = providerRowMarkup(html, 'claude-code');
+    // Authentication and health are two facts: "Not checked" stays idle, never drawn as a fault.
+    expect(claude).toContain('data-state="unknown"');
+    expect(claude).toMatch(/<span class="provider-row__word" style="color:var\(--rt-text-tertiary\)">Not checked<\/span>/);
+  });
+
+  it('says nothing more for a signed-in row, an unused row, or a row whose health already says it', () => {
+    const html = renderModels();
+    expect(status(html, 'openai-compatible--ds41')).not.toContain('Not signed in');
+    expect(status(html, 'deepseek')).not.toContain('Not signed in');
+    const checked = renderModels(undefined, undefined, providersProps(PROVIDER_ROWS.map((r) => (r.id === 'claude-code' ? { ...r, health: health('unauthenticated') } : r))));
+    expect(status(checked, 'claude-code')).toBe('Claude Code (subscription) claude-code Not authenticated');
   });
 });
 

@@ -402,6 +402,19 @@ describe('production design-system layer', () => {
       });
       expect(withheld).toContain('title="switched off"');
     });
+
+    it('a closed label names the closed trigger, and the opened list keeps the row\'s words (PD-CONFIG-020 clause 2)', () => {
+      const options = [{ value: '', label: 'Leave as configured (claude-sonnet-5-5)' }, { value: 'claude-sonnet-5-5', label: 'claude-sonnet-5-5' }];
+      const closed = render(design.SearchableSelect, { value: '', options, ariaLabel: 'Model for retrospective_model', onChange: () => undefined, closedLabel: 'claude-sonnet-5-5' });
+      expect(closed).toContain('<span class="chip-menu__value">claude-sonnet-5-5</span>');
+      expect(closed).toContain('title="claude-sonnet-5-5"');
+      expect(closed).toContain('data-value=""');
+      expect(closed).not.toContain('Leave as configured');
+      const opened = render(design.SearchableSelect, { value: '', options, ariaLabel: 'Model for retrospective_model', onChange: () => undefined, closedLabel: 'claude-sonnet-5-5', defaultOpen: true });
+      expect(opened).toMatch(/<span class="chip-menu__label"[^>]*>Leave as configured \(claude-sonnet-5-5\)<\/span>/);
+      // Without one, the trigger shows the chosen row's words, as before.
+      expect(render(design.SearchableSelect, { value: '', options, ariaLabel: 'Model', onChange: () => undefined })).toContain('<span class="chip-menu__value">Leave as configured (claude-sonnet-5-5)</span>');
+    });
   });
 
   describe('SearchableSelect — the searchable model picker (REQ-CONFIG-427..433)', () => {

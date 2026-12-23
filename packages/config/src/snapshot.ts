@@ -11,7 +11,8 @@ import { RUNTIME_DEFAULTS, runtimePermissionModeFallbackOf } from './sections/ru
 import { DISPLAY_DEFAULTS } from './display-section.js';
 import { CIRCUIT_BREAKER_DEFAULTS } from './circuit-breaker-section.js';
 import { ADVISOR_DEFAULTS } from './sections/advisor.js';
-import { renderFatal } from './validate.js';
+import { renderFatal, signInReferences } from './validate.js';
+import { syntheticOriginOf } from './slots.js';
 import { moneyLeversOf } from './money-slider.js'; // PD-ORCH-021
 import { discoverInstructionFiles, WORKSPACE_INSTRUCTION_FILE_NAMES } from './instructions.js';
 import { restoreConfigText, saveDesktop, writeConfigFields, writeConfigKey, type DesktopSave, type RoleEdit, type RoleFieldEdits, type WriteRefusal } from './writers.js';
@@ -94,6 +95,7 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
   // excluded, and every slot value an editor holds is the unwrapped key), each computed by the one rule the loader and
   // the catalogue share (`offeredReasoningLevels`), so the screen and the loader can never disagree.
   const modelKeys = Object.keys(cfg.models).filter((name) => !name.startsWith(STARTUP_SLOT_PREFIX) && !name.startsWith(PERSONA_SYNTHETIC_PREFIX)).sort();
+  const references = signInReferencesOf(cfg);
   return {
     workspaceRoot: cfg.workspaceRoot,
     loadOk: true,
@@ -182,10 +184,27 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     // PD-ORCH-021: the default stop, and the levers the composer's preview resolves a stop over.
     moneySlider: { stop: cfg.moneySlider.stop, origin: cfg.moneySlider.origin },
     moneyLevers: moneyLeversOf(cfg),
-    referential: [...cfg.referential],
+    referential: cfg.referential.filter((message) => !references.copies.has(message)),
+    signInReferences: references.listed,
     warnings: [...cfg.warnings],
     files: { workspace: cfg.files.workspace.agents, global: cfg.files.global.agents },
   };
+}
+
+/**
+ * PD-CONFIG-020 clause 5: the referential messages that say only that a model's sign-in provider is not authenticated, each
+ * with its provider, by the rule that wrote them (`signInReferences`), never by reading a sentence back. A loader-owned
+ * synthetic copy (REQ-CONFIG-081) carries its original's provider, so its message says again what the original's says:
+ * where the original's stands in the list, the copy's is left out of the snapshot. The run host reads the loader's own list.
+ */
+function signInReferencesOf(cfg: LoadedConfiguration): { readonly listed: Record<string, string>; readonly copies: ReadonlySet<string> } {
+  const all = signInReferences(cfg.models, cfg.authenticatedProviders).filter((r) => cfg.referential.includes(r.message));
+  const providerOf = new Map(all.map((r) => [r.model, r.provider]));
+  const copies = new Set(all.filter((r) => {
+    const original = syntheticOriginOf(r.model, cfg.syntheticOrigins);
+    return original !== r.model && providerOf.get(original) === r.provider;
+  }).map((r) => r.message));
+  return { listed: Object.fromEntries(all.filter((r) => !copies.has(r.message)).map((r) => [r.message, r.provider])), copies };
 }
 
 /** REQ-CONFIG-478: a snapshot that carries the fatal report so the screen can say what to change. */
@@ -217,7 +236,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
     },
     advisor: { ...ADVISOR_DEFAULTS },
     verifier: { ...VERIFIER_CONFIG_DEFAULT, checks: [] },
-    compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', storeConfig: { resolved: { ...STORE_CONFIG_DEFAULT }, workspace: {}, global: {} }, delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], warnings: [],
+    compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', storeConfig: { resolved: { ...STORE_CONFIG_DEFAULT }, workspace: {}, global: {} }, delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], signInReferences: {}, warnings: [],
     // The instruction files exist or do not whatever the configuration says, so the inventory stands in a fatal snapshot too.
     instructions: instructionFiles(workspaceRoot, { ...env, globalDir: env.globalDir ?? globalDir }).map((f) => ({ ...f, enabled: true })),
     files: { workspace: files.workspace.agents, global: files.global.agents },

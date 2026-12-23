@@ -1,3 +1,4 @@
+import { useProfileEditor, type ProfileDraft } from './ProfileEditor.js';
 import { useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, EDITABLE_SLOTS, PERMISSION_PRESETS, RUN_START_MODE_NAMES, type DesktopSavePayload, type ConfigSnapshot, type ConfinementVerdict, type ModelSlotName } from '@rotaris/contracts';
@@ -24,7 +25,9 @@ export { Confirm };
  * category is a fourth that commits by Save. `SettingsView` now renders it once, above the category body,
  * where no category's own content can push it out of view; that is the requirement's own wording.
  */
+export type { ProfileDraft };
 export interface ConfigSettingsProps {
+  readonly profileDraft?: readonly [ProfileDraft | null, (draft: ProfileDraft | null) => void];
   readonly saveProfile?: (change: NonNullable<DesktopSavePayload['profileChange']>) => Promise<string | null>;
   readonly snapshot: ConfigSnapshot | null;
   readonly pending: PendingSettings | null;
@@ -114,7 +117,10 @@ export function Fatal({ snapshot }: { snapshot: ConfigSnapshot }) {
 
 /** REQ-CONFIG-329..335: the slots grid — slot, model, reasoning strength; "Provider default" for unset; a stored `auto` under its own label. */
 export function ModelsSettings(props: ConfigSettingsProps) {
-  const { snapshot, pending, onChange } = props;
+  const { snapshot, pending } = props;
+  const profile = useProfileEditor(props);
+  const onChange = profile.editing ? profile.change : props.onChange;
+  const [repair, setRepair] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const slotsHeading = useRef<HTMLHeadingElement>(null);
   if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
@@ -123,8 +129,14 @@ export function ModelsSettings(props: ConfigSettingsProps) {
   return (
     <div className="settings__section">
       <SettingsTitle>Models</SettingsTitle>
+      {profile.panel}
       {(snapshot.profileError || profileError) && <p role="alert">{snapshot.profileError ?? profileError}</p>}
-      {snapshot.runProfiles && props.saveProfile && (['global', 'workspace'] as const).map((scope) => {
+      {snapshot.profileError && props.saveProfile && <DesignButton type="button" className="btn btn-ghost" onClick={() => setRepair(true)}>Back up and reset profiles</DesignButton>}
+      {repair && <Confirm title="Reset run profiles?" body="Keep the invalid catalog beside the original file and return all defaults to Standard." onCancel={() => setRepair(false)} onYes={() => {
+        setRepair(false);
+        void props.saveProfile?.({ stamp: '', operation: { kind: 'repair', confirmed: true } }).then(setProfileError);
+      }} />}
+      {!profile.editing && snapshot.runProfiles && props.saveProfile && (['global', 'workspace'] as const).map((scope) => {
         const catalog = snapshot.runProfiles!;
         const choice = catalog[scope];
         return <label key={scope}>{scope === 'global' ? 'Global run profile' : 'Workspace run profile'}
@@ -159,14 +171,14 @@ export function ModelsSettings(props: ConfigSettingsProps) {
         */}
       {props.providersCard ?? <p className="text-secondary">The provider list is not available in this window.</p>}
       <h2 className="settings__heading" id="model-slots-heading" ref={slotsHeading} tabIndex={-1}>Model slots</h2>
-      <DesignTable className="table settings__grid settings__slots" aria-label="Model slots">
+      {!profile.invalid && <DesignTable className="table settings__grid settings__slots" aria-label="Model slots">
         <colgroup><col className="settings__slot-column" /><col /><col className="settings__strength-column" /></colgroup>
         <thead><tr><th scope="col">Slot</th><th scope="col">Model</th><th scope="col">Reasoning strength</th></tr></thead>
         <tbody>
           {EDITABLE_SLOTS.map((slot) => {
             const view = slotOf(slot);
-            const value = pending.slots[slot] ?? '';
-            const thinking = pending.slotThinking[slot];
+            const value = profile.value(slot) ?? pending.slots[slot] ?? '';
+            const thinking = profile.value(slot + '_thinking') ?? pending.slotThinking[slot];
             const options = snapshot.models.includes(value) || value === '' ? snapshot.models : [value, ...snapshot.models];
             // REQ-CONFIG-332: the levels THIS model offers, from the catalog and nowhere else — the projection the
             // snapshot carries (`modelReasoning`; `auto` never among them). The model in effect is the pending pick, or
@@ -186,7 +198,7 @@ export function ModelsSettings(props: ConfigSettingsProps) {
             return (
               <tr key={slot}>
                 <th scope="row" className="mono settings__assignment-name">
-                  <span>{slot}</span><span className="text-tertiary settings__origin settings__lede"> {view?.origin ?? 'default'}</span><Origin of={view?.origin === 'workspace' || view?.origin === 'global' ? view.origin : 'default'} />
+                  <span>{slot}</span><span className="text-tertiary settings__origin settings__lede"> {profile.value(slot) ? 'profile' : view?.origin ?? 'default'}</span><Origin of={view?.origin === 'workspace' || view?.origin === 'global' ? view.origin : 'default'} />
                 </th>
                 <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || effective !== (view?.value ?? null) ? 'explicit' : 'default'}>
                   <DesignSearchableSelect
@@ -198,7 +210,7 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                       const picked = next === '' ? null : next;
                       // REQ-CONFIG-334: the levels the NEWLY chosen model offers decide whether the stored strength is cleared.
                       const offeredNext = offeredForModel(snapshot, picked ?? view?.value ?? null);
-                      onChange(slotModelPick(slot, picked, view?.value ?? null, pending.slots[slot], offeredNext, thinking));
+                      onChange(slotModelPick(slot, picked, view?.value ?? null, profile.editing ? value : pending.slots[slot], offeredNext, thinking));
                     }}
                   />
                 </td>
@@ -213,8 +225,8 @@ export function ModelsSettings(props: ConfigSettingsProps) {
             );
           })}
         </tbody>
-      </DesignTable>
-      <DictationSettings value={pending.dictation} onChange={onChange} credential={props.dictationCredential} />
+      </DesignTable>}
+      <DictationSettings value={pending.dictation} onChange={props.onChange} credential={props.dictationCredential} />
     </div>
   );
 }
@@ -242,7 +254,9 @@ function PersonaFieldScope({ label, field, savedOrigin, pendingLabel, onUnset }:
 
 /** REQ-CONFIG-336..341: the edit-scope selector and the five-column ledger, with Unset at the edited origin only. */
 export function PersonasSettings(props: ConfigSettingsProps & { readonly children?: React.ReactNode }) {
-  const { snapshot, pending, onChange } = props;
+  const { snapshot, pending } = props;
+  const profile = useProfileEditor(props);
+  const onChange = profile.editing ? profile.change : props.onChange;
   const [scope, setScope] = useState<'workspace' | 'global'>('workspace');
   const [query, setQuery] = useState('');
   const filterInput = useRef<HTMLInputElement>(null);
@@ -257,10 +271,11 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly childre
   return (
     <div className="settings__section">
       <SettingsTitle>Personas</SettingsTitle>
+      {profile.panel}
       <div className="settings__persona-toolbar">
         <div className="settings__action settings__persona-scope">
           <label htmlFor="persona-scope">Edit scope</label>
-          <DesignSelect id="persona-scope" className="input select" aria-label="Edit scope" aria-description="Settles whether edits to a role's model and reasoning are recorded for this workspace or for the user as a whole." value={scope} onChange={(e) => setScope(e.currentTarget.value as 'workspace' | 'global')}>
+          <DesignSelect id="persona-scope" disabled={profile.editing} className="input select" aria-label="Edit scope" aria-description="Settles whether edits to a role's model and reasoning are recorded for this workspace or for the user as a whole." value={scope} onChange={(e) => setScope(e.currentTarget.value as 'workspace' | 'global')}>
             <option value="workspace">Workspace</option>
             <option value="global">Global</option>
           </DesignSelect>
@@ -276,7 +291,7 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly childre
         </div>
       </div>
       <div className="settings__persona-results text-secondary" role="status">{filterStatus}</div>
-      <DesignTable id="persona-roles" className="table settings__grid settings__roles" aria-label="Roles">
+      {!profile.invalid && <DesignTable id="persona-roles" className="table settings__grid settings__roles" aria-label="Roles">
         <colgroup><col className="settings__persona-column" /><col /><col className="settings__reasoning-column" /><col className="settings__scope-column" /><col className="settings__tools-column" /></colgroup>
         <thead><tr><th scope="col">Persona</th><th scope="col">Model</th><th scope="col">Reasoning</th><th scope="col">Scope</th><th scope="col">Tools</th></tr></thead>
         <tbody>
@@ -284,8 +299,8 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly childre
             // REQ-CONFIG-259/341: the controls show the pending edit made at the selected scope; switching scope shows that scope's values.
             const roleEdits = pending.roles[r.role];
             const edit = roleEdits?.[scope];
-            const model = edit?.unsetModel ? '' : edit?.model !== undefined ? edit.model ?? '' : r.rawModel ?? '';
-            const thinking = edit?.unsetThinking ? 'default' : edit?.thinking !== undefined ? edit.thinking ?? 'default' : r.rawThinking ?? 'default';
+            const model = profile.value('model', r.role) ?? (edit?.unsetModel ? '' : edit?.model !== undefined ? edit.model ?? '' : r.rawModel ?? '');
+            const thinking = profile.value('thinking', r.role) ?? (edit?.unsetThinking ? 'default' : edit?.thinking !== undefined ? edit.thinking ?? 'default' : r.rawThinking ?? 'default');
             // REQ-CONFIG-340: `default`, then `provider_default`, then the RESOLVED model's own levels (through the slot map
             // first, so a role pointing at a tier gets that tier's model's levels), then the stored value appended when not
             // already present — an unrecognized stored value is preserved, not dropped.
@@ -322,15 +337,16 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly childre
                   </DesignSelect>
                 </td>
                 <td className="settings__scope">
-                  <PersonaFieldScope label="Model" field={cell.model} savedOrigin={r.modelOrigin} pendingLabel={modelPending === null ? null : `${modelPending} · ${SCOPE_LABELS[scope]}`} onUnset={() => onChange({ kind: 'role', role: r.role, scope, unsetModel: true })} />
-                  <PersonaFieldScope label="Reasoning" field={cell.reasoning} savedOrigin={r.thinkingOrigin} pendingLabel={reasoningPending === null ? null : `${reasoningPending} · ${SCOPE_LABELS[scope]}`} onUnset={() => onChange({ kind: 'role', role: r.role, scope, unsetThinking: true })} />
+                  {profile.editing ? <span>Model: {profile.value('model', r.role) ? 'profile' : r.modelOrigin} · Reasoning: {profile.value('thinking', r.role) ? 'profile' : r.thinkingOrigin}</span> : <>
+                  <PersonaFieldScope label="Model"  field={cell.model} savedOrigin={r.modelOrigin} pendingLabel={modelPending === null ? null : `${modelPending} · ${SCOPE_LABELS[scope]}`} onUnset={() => onChange({ kind: 'role', role: r.role, scope, unsetModel: true })} />
+                  <PersonaFieldScope label="Reasoning" field={cell.reasoning} savedOrigin={r.thinkingOrigin} pendingLabel={reasoningPending === null ? null : `${reasoningPending} · ${SCOPE_LABELS[scope]}`} onUnset={() => onChange({ kind: 'role', role: r.role, scope, unsetThinking: true })} /></>}
                 </td>
                 <td className="text-secondary settings__tools">{r.tools.join(', ') || '—'}</td>
               </tr>
             );
           })}
         </tbody>
-      </DesignTable>
+      </DesignTable>}
       {props.children}
     </div>
   );

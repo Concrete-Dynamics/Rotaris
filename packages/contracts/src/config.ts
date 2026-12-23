@@ -424,7 +424,7 @@ export function worktreeSubpathProblem(value: string, platform?: string): string
 
 export const ConfigSnapshotSchema = z.object({
   runProfiles: z.object({
-    stamp: z.string(), names: z.array(z.string().max(100)), activeDefault: z.string().nullable(),
+    entries: z.array(z.object({ name: z.string(), revision: z.number(), portable: z.string() })), stamp: z.string(), names: z.array(z.string().max(100)), activeDefault: z.string().nullable(),
     global: z.string().nullable(), workspace: z.string().nullable().optional(),
   }).optional(),
   profileError: z.string().optional(),
@@ -682,6 +682,9 @@ export const DesktopSaveSchema = z.object({
   profileChange: z.object({
     stamp: z.string().max(64),
     operation: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('repair'), confirmed: z.literal(true) }),
+      z.object({ kind: z.literal('put'), original: z.string().max(100).optional(), portable: z.string().max(FREE_TEXT_MAX) }),
+      z.object({ kind: z.literal('delete'), name: z.string().max(100), confirmed: z.literal(true) }),
       z.object({ kind: z.literal('default'), scope: z.enum(['workspace', 'global']), name: z.string().min(1).max(100).nullable().optional() }),
     ]),
   }).optional(),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
+import { applyProfileSlot, slotModelPick, applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
 import { DICTATION_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 
 const snapshot: ConfigSnapshot = {
@@ -503,4 +503,12 @@ describe('PD-SESSION-006 — session store per-scope pending edits', () => {
     expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'global', fields: { eventRetentionPerSession: -5 } }))).toMatch(/0 or greater/);
     expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'global', fields: { sessionLogLevel: '   ' } }))).toMatch(/must not be blank/);
   });
+});
+
+it('PD-CONFIG-020 preserves compatible profile reasoning and drops only a cleared strength', () => {
+  const agents = { large_model: 'first', large_model_thinking: 'high' };
+  applyProfileSlot(agents, slotModelPick('large_model', 'second', null, 'first', ['high'], 'high'));
+  expect(agents).toEqual({ large_model: 'second', large_model_thinking: 'high' });
+  applyProfileSlot(agents, slotModelPick('large_model', 'third', null, 'second', ['low'], 'high'));
+  expect(agents).toEqual({ large_model: 'third' });
 });

@@ -1094,3 +1094,10 @@ export function dictationSaveProblem(pending: PendingSettings): string | null {
   }
   return null;
 }
+
+// PD-CONFIG-020 / REQ-CONFIG-334: clears names the old strength, never a new selection.
+export function applyProfileSlot(agents: Record<string, unknown>, change: Extract<PendingChange, { kind: 'slot' }>): void {
+  if (change.value) agents[change.slot] = change.value;
+  else delete agents[change.slot];
+  if (change.clears != null) delete agents[change.slot + '_thinking'];
+}

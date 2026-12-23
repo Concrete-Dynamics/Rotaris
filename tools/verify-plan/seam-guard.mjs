@@ -84,6 +84,14 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    id: 'PD-CONFIG-020-C',
+    note: 'named profiles: settings editor and catalog writes',
+    seams: Object.freeze({
+      'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_AREAS,
+        before: id('100644', 'c84e763653714703e66aff5231e5f25f13b49c0e'), after: id('100644', '6ff953ce02c6a96c9c0db1b7f4edb35145a1271f') },
+    }),
+  },
+  {
     id: 'PD-NOTIFY-002',
     // The bell stands in every main window's title bar and a notice is a toast in every view, so each seam below reaches
     // every suite that drives a main window: the store and its projects in main, the list's channel and commands, the

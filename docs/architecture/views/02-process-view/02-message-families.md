@@ -184,4 +184,4 @@ same `restingCatalogue` read, now taken where the timeline holds a `model_exhaus
 the Run panel's Model, the inspector's Model field and the composer's next-run chip annotate each key with the
 reason and leave it choosable (`annotatedModelOptions`, `packages/ui/src/model-options.ts`), as the selector's current value
 too (`rechoosable`, `choiceFires`).
-PD-MONITOR-014 (2026-12-22): `SessionRecord` adds `usage` and `entryContext` `known`/`composition`; `AgentRecord` adds `contextKnown`/`contextComposition`. No kind or channel changed.
+PD-MONITOR-014 (2026-12-22): `SessionRecord` adds `usage` and `entryContext` `known`/`composition`; `AgentRecord` adds `contextKnown`/`contextComposition`; `ProviderRow` adds optional `plan` and derived `quota` windows read by the provider service. No kind or channel changed.

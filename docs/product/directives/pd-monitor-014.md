@@ -25,7 +25,8 @@
    the Run panel's action. No control is drawn without a working action or an explicit disabled reason.
 3. **Usage and cache.** Below a divider the Context block carries columns headed **Usage** and **Cache** with rows
    **Latest run** and **Session total**. Usage is input plus output tokens for the latest run and for the whole
-   session; a session with no run shows `—` for Latest run, and a recorded zero shows `0 tok`. Cache is cached input
+   session; a session with no run shows `—` for Latest run, a recorded zero shows `0 tok`, and an absent usage record
+   shows `—` for both rows rather than a zero. Cache is cached input
    tokens divided by the input tokens of the requests that reported cached input, clamped to 0–100 and rounded
    half-up to a whole percent (REQ-PROVIDER-127); it reads `—` when no request reported cached input or no run
    exists, and `0%` when the reported count is zero. The block is labelled session-scoped so it is never taken for
@@ -34,7 +35,10 @@
    provider list and configured model-to-provider mapping, with its connection descriptor and a plan badge only when
    a provider reports a plan. A tinted quota row shows a window label, reset detail and percentage only from an
    authorized real provider usage reading; where no such reading exists it states that quota is unavailable and why,
-   with no invented percentage, value, endpoint or provider API. Changing the shown agent or session refreshes
+   with no invented percentage, value, endpoint or provider API. The authorized readings are the provider service's
+   own supported subscription-usage reads (Codex and Copilot, `REQ-PROVIDER-124` and `REQ-PROVIDER-125`); its
+   authorization stays inside the provider service, only the derived label, percentage and reset detail reach the
+   block, and the Claude Code tool's credential is never read. Changing the shown agent or session refreshes
    every part of the block without retaining another agent's or session's figures.
 5. **Preservation and access.** Every other part of the inspector — the head, persona picker, identity, meta,
    timeout, scope, model and reasoning controls, tools, artifacts, changes, cascade note, foot acts, empty state

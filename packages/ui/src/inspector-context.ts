@@ -91,17 +91,17 @@ export interface UsageRow {
   readonly cacheKnown: boolean;
 }
 
-/** PD-MONITOR-014 clause 3: latest-run and session-total usage/cache; absent latest run or unreported cache reads `—`. */
+/** PD-MONITOR-014 clause 3: latest-run and session-total usage/cache; an absent usage record is unknown, not zero. */
 export function usageRows(session: SessionRecord | null): readonly UsageRow[] {
-  if (session === null) {
+  if (session === null || session.usage === undefined) {
     return [
       { label: 'Latest run', testId: 'latest', usage: '—', cache: '—', usageKnown: false, cacheKnown: false },
       { label: 'Session total', testId: 'session', usage: '—', cache: '—', usageKnown: false, cacheKnown: false },
     ];
   }
   const total = session.tokenUsage.input + session.tokenUsage.output;
-  const sessionCache = cacheHitPercent(session.usage?.cacheRead ?? 0, session.usage?.cacheInput ?? 0);
-  const latest = session.usage?.latestRun ?? null;
+  const sessionCache = cacheHitPercent(session.usage.cacheRead, session.usage.cacheInput);
+  const latest = session.usage.latestRun;
   const latestCache = latest === null ? null : cacheHitPercent(latest.cacheRead, latest.cacheInput);
   return [
     {
@@ -117,17 +117,28 @@ export function usageRows(session: SessionRecord | null): readonly UsageRow[] {
   ];
 }
 
+export interface ProviderQuotaWindowView {
+  readonly label: string;
+  readonly percent: number;
+  readonly detail: string;
+}
+export interface ProviderQuotaView {
+  readonly state: 'reported' | 'unavailable';
+  readonly windows: readonly ProviderQuotaWindowView[];
+  readonly detail: string;
+}
 export interface ProviderTelemetry {
   readonly providerId: string;
   readonly displayName: string;
   readonly descriptor: string;
   readonly plan: string | null;
-  readonly quota: { readonly state: 'unavailable'; readonly detail: string };
+  readonly quota: ProviderQuotaView;
 }
 
 /**
  * PD-MONITOR-014 clause 4: the provider of the shown model from the config snapshot's model-to-provider map, its real
- * provider row, and an honest quota state. No provider usage window is read by this build, so no percentage is shown.
+ * provider row, and the quota windows the provider service read from supported provider data. Only derived readings
+ * are drawn; when none exists the row says why, and no percentage is invented.
  */
 export function providerTelemetry(model: string, modelProviders: Readonly<Record<string, string>>, providers: readonly ProviderRow[]): ProviderTelemetry {
   const prefix = model.includes('/') ? model.slice(0, model.indexOf('/')) : '';
@@ -135,21 +146,25 @@ export function providerTelemetry(model: string, modelProviders: Readonly<Record
   const providerId = mapped !== '' ? mapped : prefix;
   const row = providerId === '' ? null : providers.find((p) => p.id === providerId) ?? null;
   if (model === '') {
-    return { providerId: '', displayName: '—', descriptor: 'No model reported.', plan: null, quota: { state: 'unavailable', detail: 'No model provider is named for this agent.' } };
+    return { providerId: '', displayName: '—', descriptor: 'No model reported.', plan: null, quota: { state: 'unavailable', windows: [], detail: 'No model provider is named for this agent.' } };
   }
   if (row === null) {
     const name = providerId === '' ? model : providerId;
-    return { providerId, displayName: name, descriptor: 'Provider details unavailable.', plan: null, quota: { state: 'unavailable', detail: 'Provider details are unavailable for this model.' } };
+    return { providerId, displayName: name, descriptor: 'Provider details unavailable.', plan: null, quota: { state: 'unavailable', windows: [], detail: 'Provider details are unavailable for this model.' } };
   }
   const descriptor = !row.authenticated ? 'Not signed in' : row.local ? 'Local tool' : row.methodLabel;
-  let detail: string;
-  if (!row.authenticated) detail = `Sign in to ${row.displayName} to read its quota.`;
-  else if (row.id === 'claude-code') detail = 'Claude Code usage is not read through the local tool.';
-  // No provider usage-window reader is built (the brief's §10, docs/design/briefs/agent-list.md), so the build says it
-  // does not read one rather than claim the provider has none.
-  else detail = 'Provider usage windows are not read in this build.';
+  const reported = row.authenticated ? (row.quota?.windows ?? []).map((w) => ({ label: w.label, percent: w.percent, detail: w.detail })) : [];
+  const quota: ProviderQuotaView = reported.length > 0
+    ? { state: 'reported', windows: reported, detail: '' }
+    : {
+      state: 'unavailable', windows: [],
+      detail: !row.authenticated ? `Sign in to ${row.displayName} to read its quota.`
+        : row.id === 'claude-code' ? 'Claude Code usage is not read through the local tool.'
+          : row.id === 'codex' || row.id === 'copilot' ? `No usage reading is available from ${row.displayName}.`
+            : 'No provider usage reading is available.',
+    };
   // A plan is a fact of a live sign-in: a signed-out provider's stored plan is not shown.
-  return { providerId: row.id, displayName: row.displayName, descriptor, plan: row.authenticated ? row.plan ?? null : null, quota: { state: 'unavailable', detail } };
+  return { providerId: row.id, displayName: row.displayName, descriptor, plan: row.authenticated ? row.plan ?? null : null, quota };
 }
 
 /**

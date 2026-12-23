@@ -662,7 +662,7 @@
       ]
     },
     "PROVIDER": {
-      "uncited": 23,
+      "uncited": 19,
       "requirements": [
         "REQ-PROVIDER-013",
         "REQ-PROVIDER-043",
@@ -675,10 +675,6 @@
         "REQ-PROVIDER-119",
         "REQ-PROVIDER-120",
         "REQ-PROVIDER-122",
-        "REQ-PROVIDER-123",
-        "REQ-PROVIDER-124",
-        "REQ-PROVIDER-125",
-        "REQ-PROVIDER-126",
         "REQ-PROVIDER-128",
         "REQ-PROVIDER-129",
         "REQ-PROVIDER-134",

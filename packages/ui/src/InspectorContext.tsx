@@ -17,7 +17,7 @@ const CONTEXT_LAYOUT = {
   id: 'inspector-context',
   relations: [{ kind: 'spacing-token', property: 'gap', token: '--rt-space-2' }],
 } satisfies UiLayoutContract;
-const CACHE_HINT = 'Cached input tokens divided by the input tokens of requests that reported cached input; — when none did.';
+const CACHE_HINT = 'Cached input / input of requests that reported it.';
 export const VIEW_CONTEXT_LABEL = 'View context';
 
 export interface InspectorContextProps {
@@ -99,8 +99,8 @@ export function InspectorContext({ agent, session, providers, modelProviders, co
           </ul>
           <div className="inspector-context__note text-tertiary" data-testid="inspector-context-note">
             {composition === null
-              ? 'Category estimates are unavailable until this agent records a model step.'
-              : `Estimated from the request at ${composition.charRatio} characters per token; the header uses the provider's reported prompt count.`}
+              ? 'Estimates appear after the first model step.'
+              : `Estimated at ${composition.charRatio} characters per token; header uses the provider's prompt count.`}
           </div>
           <div className="inspector-context__caption text-secondary" data-testid="inspector-context-caption">
             <div>{caption}</div>
@@ -143,9 +143,21 @@ export function InspectorContext({ agent, session, providers, modelProviders, co
           )}
         </div>
         <div className="inspector-provider__quota" data-state={provider.quota.state} data-testid="inspector-quota">
-          <div className="inspector-provider__quota-row"><span>Quota window</span><span className="mono">—</span></div>
-          <span className="inspector-provider__quota-track" data-state={provider.quota.state} aria-hidden="true" />
-          <div className="inspector-provider__quota-detail text-tertiary" data-testid="inspector-quota-detail"><span className="inspector-provider__quota-state">Quota unavailable</span><span> — {provider.quota.detail}</span></div>
+          {provider.quota.state === 'reported' ? provider.quota.windows.map((window) => (
+            <div key={window.label} className="inspector-provider__quota-window" data-testid="inspector-quota-window">
+              <div className="inspector-provider__quota-row"><span>{window.label}</span><span className="mono">{window.percent}%</span></div>
+              <span className="inspector-provider__quota-track" data-state="reported" role="meter" aria-label={window.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={window.percent} aria-valuetext={`${window.percent}% used; ${window.detail}`}>
+                <span className="inspector-provider__quota-fill" style={{ width: `${window.percent}%` }} />
+              </span>
+              <div className="inspector-provider__quota-detail text-tertiary" data-testid="inspector-quota-window-detail">{window.detail}</div>
+            </div>
+          )) : (
+            <>
+              <div className="inspector-provider__quota-row"><span>Quota window</span><span className="mono">—</span></div>
+              <span className="inspector-provider__quota-track" data-state={provider.quota.state} aria-hidden="true" />
+              <div className="inspector-provider__quota-detail text-tertiary" data-testid="inspector-quota-detail"><span className="inspector-provider__quota-state">Quota unavailable</span><span> — {provider.quota.detail}</span></div>
+            </>
+          )}
         </div>
       </div>
     </section>

@@ -131,22 +131,22 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     seams: Object.freeze({
       // The provider rows carry the plan a provider reports; read by Settings' provider list and the inspector's provider block.
       'apps/desktop/src/main/index.ts': { areas: ['configStartup', 'mission'],
-        before: id('100644', 'b159747d037af80cba34ab16e4779a68987e77c6'), after: id('100644', '3dcd0cc7102b5de43ca1812006637f4b19499eb6') },
+        before: id('100644', '2df077d3e0d26e81585ceb6d226eb8724abe5f1f'), after: id('100644', 'b751ef6245e28e77f91fa9ba1359cde1de37fdfb') },
       // The main window composition root hands the Workspace the provider rows and the configured model-to-provider map.
       'apps/desktop/src/renderer/main.tsx': { areas: ['mission', 'themeLayout'],
-        before: id('100644', '05753b8ecfacb5c829d45977da8d259b5c7c8d75'), after: id('100644', '0ba6cc29421ad7b2f21db3215da66b167041a52c') },
+        before: id('100644', 'd79dc079df7024cc26e808c8293e4580c82c56e6'), after: id('100644', '0b251a15cb7f84e99d5ff93fe9c5f58e18db6cab') },
       // The run host forwards the context units' category labels with the context units themselves.
       'apps/desktop/src/run-host/dispatch.ts': { areas: ['run', 'tools'],
-        before: id('100644', '732296b29bba8f29781623b36e1d0eba73a5bdc5'), after: id('100644', 'ea708174ef736f729dc9de6206aa8b8de68a748f') },
+        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', '717b54cf36bf7dc23d136087e62b271785e59f2a') },
       // The session record carries the estimated context composition, the usage totals and whether a reading is known.
       'packages/contracts/src/channels.ts': { areas: ['run', 'mission'],
-        before: id('100644', 'a52eb4e9aa5f1ce49b5f8a77110c356450a29c4a'), after: id('100644', '8c0c02b2f86047814f16cfd845c6eb26692dd726') },
+        before: id('100644', '8036e011f9f4d461a81c22b112f21ae408a24b80'), after: id('100644', 'b765acc1104c2ea67a88e37256a685059714623b') },
       // The barrel exports the usage and context-composition schemas.
       'packages/contracts/src/index.ts': { areas: ['run', 'mission'],
-        before: id('100644', '6cb252ba8189788c1d1c65d42607826b93482eea'), after: id('100644', '9af2ffc44b7b0e504ba372d7f876a0536f2cce3d') },
+        before: id('100644', '6cb252ba8189788c1d1c65d42607826b93482eea'), after: id('100644', 'eea6ed1c08687df7a95c49ee55350553cddc05ea') },
       // Migration 41 adds `sessions.usage_metrics`; the store view 14-7 records the column in this commit.
       'packages/store/src/schema.ts': { areas: ['run'],
-        before: id('100644', 'effa2288c072e86dec1cd7ff16d6932317d79b0b'), after: id('100644', '0c034e3f600abecaf57a4cf486a8849e0265ca6c') },
+        before: id('100644', 'effa2288c072e86dec1cd7ff16d6932317d79b0b'), after: id('100644', '5a93e74e0c46d4f70e2a48ff7d155f0ffb64f337') },
     }),
   },
   {

@@ -549,3 +549,59 @@ describe('PD-PROVIDER-003 — the tool is asked for its catalogue, the tool conn
     expect(health.get('claude-code')!.state).toBe('healthy');
   });
 });
+
+describe('PD-MONITOR-014 — provider quota readings', () => {
+  it('reads supported subscription quota through stored authorization and returns only derived windows', async () => {
+    const seen: string[] = [];
+    const quotaFetch = fetchWith((url, h) => {
+      seen.push(`${url} ${h.get('authorization') ?? ''}`);
+      if (url.endsWith('/wham/usage')) return new Response(JSON.stringify({ rate_limit: { primary_window: { used_percent: 12, limit_window_seconds: 18_000, reset_after_seconds: 3_600 } } }), { status: 200 });
+      if (url.endsWith('/copilot_internal/user')) return new Response(JSON.stringify({ quota_snapshots: { premium_interactions: { entitlement: 300, remaining: 270, percent_remaining: 90 } }, quota_reset_date_utc: '2026-12-31T00:00:00Z' }), { status: 200 });
+      return new Response('{}', { status: 404 });
+    });
+    const { svc, credentials } = service(quotaFetch);
+    await credentials.save('codex', { access_token: 'fake-codex-token', refresh_token: 'fake-refresh', expires_at: 0, account_id: 'fake-account', extra: {} });
+    await credentials.save('copilot', { access_token: 'fake-copilot-bearer', refresh_token: 'ghu_fake', expires_at: 4_000_000_000, account_id: null, extra: {} });
+    await svc.readUsage(true);
+    const rows = svc.list();
+    expect(rows.find((r) => r.id === 'codex')?.quota?.windows[0]).toMatchObject({ label: 'Codex 5-hour window', percent: 12 });
+    expect(rows.find((r) => r.id === 'copilot')?.quota?.windows[0]).toMatchObject({ label: 'Copilot premium requests', percent: 10 });
+    expect(rows.find((r) => r.id === 'claude-code')?.quota).toBeNull();
+    expect(JSON.stringify(rows)).not.toContain('fake-codex-token');
+    expect(JSON.stringify(rows)).not.toContain('fake-copilot-bearer');
+    expect(JSON.stringify(rows)).not.toContain('ghu_fake');
+    expect(seen.some((line) => line.includes('/wham/usage Bearer fake-codex-token'))).toBe(true);
+    expect(seen.some((line) => line.includes('/copilot_internal/user token ghu_fake'))).toBe(true);
+  });
+
+  it('discards a delayed quota response after a credential switch and refetches with the new credential', async () => {
+    let releaseOld!: () => void;
+    const oldHeld = new Promise<void>((resolve) => { releaseOld = resolve; });
+    let startedOld!: () => void;
+    const oldStarted = new Promise<void>((resolve) => { startedOld = resolve; });
+    let requests = 0;
+    const delayedFetch = fetchWith(async (url) => {
+      if (!url.endsWith('/wham/usage')) return new Response('{}', { status: 404 });
+      requests += 1;
+      if (requests === 1) {
+        startedOld();
+        await oldHeld;
+        return new Response(JSON.stringify({ rate_limit: { primary_window: { used_percent: 75, limit_window_seconds: 18_000 } } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ rate_limit: { primary_window: { used_percent: 25, limit_window_seconds: 18_000 } } }), { status: 200 });
+    });
+    const { svc, credentials } = service(delayedFetch);
+    await credentials.save('codex', { access_token: 'old-codex-token', refresh_token: 'old-refresh', expires_at: 0, account_id: null, extra: {} });
+    const inFlight = svc.readUsage(true);
+    await oldStarted;
+    // A credential switch through signOut forgets the cached window and bumps the provider's generation.
+    await svc.signOut('codex');
+    await credentials.save('codex', { access_token: 'new-codex-token', refresh_token: 'new-refresh', expires_at: 0, account_id: null, extra: {} });
+    releaseOld();
+    await inFlight;
+    expect(svc.list().find((r) => r.id === 'codex')?.quota).toBeNull();
+    await svc.readUsage(true);
+    expect(svc.list().find((r) => r.id === 'codex')?.quota?.windows[0]).toMatchObject({ label: 'Codex 5-hour window', percent: 25 });
+    expect(requests).toBe(2);
+  });
+});

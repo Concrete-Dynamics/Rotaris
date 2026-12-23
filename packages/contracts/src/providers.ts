@@ -25,6 +25,22 @@ export const ProviderHealthSchema = z.object({
 });
 export type ProviderHealthPayload = z.infer<typeof ProviderHealthSchema>;
 
+/** PD-MONITOR-014: one provider-reported usage window, already reduced to display facts — no credential and no raw payload. */
+export const ProviderQuotaWindowSchema = z.object({
+  label: z.string(),
+  /** Used percentage, clamped 0–100 and rounded half-up (REQ-PROVIDER-127). */
+  percent: z.number().int().min(0).max(100),
+  /** Reset/remaining wording derived from the provider's own reading. */
+  detail: z.string(),
+});
+export type ProviderQuotaWindow = z.infer<typeof ProviderQuotaWindowSchema>;
+
+/** PD-MONITOR-014: the provider's supported quota reading, or absent/null when no authorized reading exists. */
+export const ProviderQuotaSchema = z.object({
+  windows: z.array(ProviderQuotaWindowSchema),
+});
+export type ProviderQuota = z.infer<typeof ProviderQuotaSchema>;
+
 /** REQ-PROVIDER-140: one row of the provider list. */
 export const ProviderRowSchema = z.object({
   id: z.string(),
@@ -39,6 +55,8 @@ export const ProviderRowSchema = z.object({
   displayMask: z.string().nullable(),
   /** PD-MONITOR-014: the plan the provider reports for its sign-in, when it reports one (Claude Code's subscription plan). */
   plan: z.string().nullable().optional(),
+  /** PD-MONITOR-014: supported subscription usage windows read by the provider service; null/absent when unavailable. */
+  quota: ProviderQuotaSchema.nullable().optional(),
   baseUrl: z.string().nullable(),
   modelCount: z.number().int().nonnegative(),
   userDefined: z.boolean(),

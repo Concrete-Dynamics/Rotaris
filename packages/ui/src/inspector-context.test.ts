@@ -27,7 +27,7 @@ const session = (over: Partial<SessionRecord> = {}): SessionRecord => ({
 
 const provider = (over: Partial<ProviderRow> = {}): ProviderRow => ({
   id: 'claude-code', displayName: 'Claude Code (subscription)', method: 'api-key', methodLabel: 'Uses Claude Code signed in on this computer', local: true, authenticated: true, status: 'authenticated',
-  displayMask: null, plan: 'max', baseUrl: null, modelCount: 3, userDefined: false, available: true, lastError: null, health: { state: 'healthy', detail: 'ok', available: true }, ...over,
+  displayMask: null, plan: 'max', quota: null, baseUrl: null, modelCount: 3, userDefined: false, available: true, lastError: null, health: { state: 'healthy', detail: 'ok', available: true }, ...over,
 });
 
 const render = (props: Partial<Parameters<typeof InspectorContext>[0]> = {}) => renderToStaticMarkup(createElement(InspectorContext, {
@@ -79,7 +79,8 @@ describe('PD-MONITOR-014 — usage and cache helpers', () => {
     const reportedZero = usageRows(session({ usage: { latestRun: { input: 100, output: 10, cacheRead: 0, cacheInput: 100 }, cacheRead: 0, cacheInput: 100 } }));
     expect(reportedZero[0]).toMatchObject({ usage: `${(110).toLocaleString()} tok`, cache: '0%', cacheKnown: true });
     const unknown = usageRows(session({ usage: undefined }));
-    expect(unknown[0]).toMatchObject({ usage: '—', cache: '—', usageKnown: false });
+    expect(unknown[0]).toMatchObject({ usage: '—', cache: '—', usageKnown: false, cacheKnown: false });
+    expect(unknown[1]).toMatchObject({ usage: '—', cache: '—', usageKnown: false, cacheKnown: false });
     expect(usageRows(null).map((r) => r.usage)).toEqual(['—', '—']);
   });
 
@@ -100,9 +101,13 @@ describe('PD-MONITOR-014 — provider and compact helpers', () => {
     expect(unauth.descriptor).toBe('Not signed in');
     expect(unauth.quota.detail).toContain('Sign in to Claude Code (subscription)');
     const other = providerTelemetry('deepseek/deepseek-chat', {}, [provider({ id: 'deepseek', displayName: 'DeepSeek', local: false, methodLabel: 'Paste an API key', plan: null })]);
-    expect(other.quota.detail).toBe('Provider usage windows are not read in this build.');
-    // A signed-out provider's stored plan is not drawn: the plan is a fact of a live sign-in.
-    expect(providerTelemetry('acme/model-a', { 'acme/model-a': 'claude-code' }, [provider({ authenticated: false, status: 'unauthenticated' })]).plan).toBeNull();
+    expect(other.quota.detail).toBe('No provider usage reading is available.');
+    const reported = providerTelemetry('codex/gpt-5', {}, [provider({ id: 'codex', displayName: 'OpenAI Codex', local: false, methodLabel: 'Sign in on a browser page', plan: null,
+      quota: { windows: [{ label: 'Codex 5-hour window', percent: 23, detail: '77% remaining · resets in 2h' }] } })]);
+    expect(reported.quota).toEqual({ state: 'reported', detail: '', windows: [{ label: 'Codex 5-hour window', percent: 23, detail: '77% remaining · resets in 2h' }] });
+    // A signed-out provider's stored plan and stored quota are not drawn: both are facts of a live sign-in.
+    expect(providerTelemetry('acme/model-a', { 'acme/model-a': 'claude-code' }, [provider({ authenticated: false, status: 'unauthenticated', quota: { windows: [{ label: 'x', percent: 5, detail: 'y' }] } })]).plan).toBeNull();
+    expect(providerTelemetry('codex/gpt-5', {}, [provider({ id: 'codex', authenticated: false, quota: { windows: [{ label: 'x', percent: 5, detail: 'y' }] } })]).quota.state).toBe('unavailable');
     expect(providerTelemetry('', {}, []).displayName).toBe('—');
     expect(providerTelemetry('acme/model-a', {}, []).quota.detail).toContain('unavailable');
   });
@@ -158,7 +163,7 @@ describe('PD-MONITOR-014 — rendered context block', () => {
     expect(html).toContain(`data-testid="inspector-context-summary" data-band="ok" data-known="0">— / ${(100_000).toLocaleString()} · —`);
     expect(html).not.toContain('data-segment=');
     expect(html).toContain('data-testid="inspector-context-count-messages"><span aria-hidden="true">—</span>');
-    expect(html).toContain('Category estimates are unavailable');
+    expect(html).toContain('Estimates appear after the first model step.');
     expect(html).toContain(`no reading yet of ${(100_000).toLocaleString()} tokens.`);
     expect(html).toContain('data-testid="inspector-provider-name">acme');
     expect(html).toContain('Provider details unavailable.');
@@ -174,6 +179,22 @@ describe('PD-MONITOR-014 — rendered context block', () => {
     expect(next).toContain('data-testid="inspector-usage-latest" data-known="0">—');
     expect(next).toContain('data-testid="inspector-usage-session" data-known="1">0 tok');
     expect(next).toContain('data-testid="inspector-cache-session" data-known="0"');
+  });
+
+  it('draws reported quota windows from provider data, with their label, percentage and reset detail', () => {
+    const html = render({
+      agent: agent({ model: 'codex/gpt-5' }),
+      providers: [provider({ id: 'codex', displayName: 'OpenAI Codex', local: false, methodLabel: 'Sign in on a browser page', plan: null,
+        quota: { windows: [{ label: 'Codex 5-hour window', percent: 23, detail: '77% remaining · resets in 2h' }] } })],
+    });
+    expect(html).toContain('data-state="reported"');
+    expect(html).toContain('data-testid="inspector-quota-window"');
+    expect(html).toContain('Codex 5-hour window');
+    expect(html).toContain('>23%</span>');
+    expect(html).toContain('77% remaining · resets in 2h');
+    expect(html).toContain('role="meter" aria-label="Codex 5-hour window"');
+    expect(html).toContain('width:23%');
+    expect(html).not.toContain('Quota unavailable');
   });
 
   it('does not retain a previous agent figure when the shown agent has none', () => {

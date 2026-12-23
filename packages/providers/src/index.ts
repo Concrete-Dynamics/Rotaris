@@ -11,6 +11,7 @@ export * from './cloud-server.js';
 export * from './flows/copilot.js';
 export * from './flows/claude-code.js';
 export * from './limits.data.js';
+export * from './usage.js';
 export * from './tiers.data.js';
 export * from './slots.js';
 export * from './project-settings.js';

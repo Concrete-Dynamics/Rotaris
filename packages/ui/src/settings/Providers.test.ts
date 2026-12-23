@@ -10,7 +10,7 @@ import { authenticatePress, authenticateWords, KEY_PROVIDER_FIRST_SENTENCE, KEY_
  */
 const row = (over: Partial<ProviderRow>): ProviderRow => ({
   id: 'deepseek', displayName: 'DeepSeek', method: 'api-key', methodLabel: 'Paste an API key', local: false, authenticated: false, status: 'unauthenticated',
-  displayMask: null, baseUrl: null, modelCount: 0, userDefined: false, available: true, lastError: null, health: null, ...over,
+  displayMask: null, quota: null, baseUrl: null, modelCount: 0, userDefined: false, available: true, lastError: null, health: null, ...over,
 });
 const done = async () => ({ ok: true, message: '' });
 const card = (rows: readonly ProviderRow[], over: Partial<ProvidersCardProps> = {}) => renderToStaticMarkup(createElement(ProvidersCard, {

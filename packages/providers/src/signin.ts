@@ -9,10 +9,11 @@ import type { CloudServerStore } from './cloud-server.js';
 import { authenticateCloud, refreshCloud, resolveCloudServer, revokeCloud, type CloudServer, type CloudServerChoice } from './flows/cloud.js';
 import { authenticateCodex, CODEX_ORIGINATOR, refreshCodex } from './flows/codex.js';
 import { authenticateCopilot, COPILOT_API_HEADERS, copilotStatus, refreshCopilot } from './flows/copilot.js';
-import { CANCELLED_BY_USER, type FlowDeps, type SignInPrompt } from './flows/oauth.js';
+import { boundedFetch, CANCELLED_BY_USER, type FlowDeps, type SignInPrompt } from './flows/oauth.js';
 import { KNOWN_LIMITS } from './limits.data.js';
 import { mergeProviderRecord, type ProjectSettingsStore, type ProviderRecord } from './project-settings.js';
 import { assignSlots } from './slots.js';
+import { parseCodexUsage, parseCopilotUsage, type ProviderQuota } from './usage.js';
 
 /**
  * ADR-0030's sign-in flows. The API-KEY method (REQ-PROVIDER-050..054, 108, 133), for
@@ -114,6 +115,8 @@ export interface ProviderRow {
   readonly maskedKey: string | null;
   /** PD-MONITOR-014: the plan the provider reports for its sign-in, or null when it reports none. */
   readonly plan: string | null;
+  /** PD-MONITOR-014: supported subscription quota windows, derived only; null until read or when unavailable. */
+  readonly quota: ProviderQuota | null;
   readonly baseUrl: string | null;
   readonly modelCount: number;
   readonly userDefined: boolean;
@@ -133,6 +136,13 @@ export interface PrimingReport {
 
 export class ProviderService {
   private readonly lastErrors = new Map<string, string>();
+  /** PD-MONITOR-014: subscription quota readings keyed by provider, refreshed lazily; only derived windows are kept. */
+  private readonly usageReadings = new Map<string, { readonly at: number; readonly quota: ProviderQuota | null }>();
+  /** PD-MONITOR-014: per-provider generations; a credential switch invalidates a quota response already in flight. */
+  private readonly usageEpoch = new Map<string, number>();
+  private readonly usageInFlight = new Map<string, { readonly epoch: number; readonly promise: Promise<void> }>();
+  private static readonly USAGE_TTL_MS = 120_000;
+  private static readonly USAGE_TIMEOUT_MS = 5_000;
 
   constructor(private readonly deps: SignInDeps) {}
 
@@ -324,6 +334,7 @@ export class ProviderService {
       this.recordError(id, message);
       return { outcome: 'failed', message };
     }
+    this.forgetUsage(id);
     const persisted = await this.persistModels(id, displayName, family, recordBase, found.value);
     if (!persisted.ok) {
       // REQ-PROVIDER-054: roll back the credential just saved.
@@ -404,6 +415,7 @@ export class ProviderService {
     }
     const saved = await this.deps.credentials.save(id, { access_token: key.value, refresh_token: '', expires_at: 0, account_id: null, extra });
     if (!saved.ok) return { ok: false, stage: 'storage', message: saved.error.headline };
+    this.forgetUsage(id);
     if (models) {
       const p = await this.persistModels(id, this.displayName(id), isInstanceId(id) ? 'openai-compatible' : null, isInstanceId(id) ? baseUrl : this.recordBase(id, previous), models);
       if (!p.ok) return { ok: false, stage: 'catalog', message: `The key for ${this.displayName(id)} was saved, but its discovered models could not be recorded: ${p.error.headline}` };
@@ -445,7 +457,7 @@ export class ProviderService {
       const m = `Validation failed for ${this.displayName(id)}: ${found.error.message}`;
       this.recordError(id, m);
       // REQ-PROVIDER-098: a refused catalog read discards the stored authentication (codex excepted).
-      if (found.error.kind === 'auth' && id !== 'codex') { await this.deps.credentials.delete(id); this.deps.log(`Discarded stored authentication for ${this.displayName(id)}.`); }
+      if (found.error.kind === 'auth' && id !== 'codex') { await this.deps.credentials.delete(id); this.forgetUsage(id); this.deps.log(`Discarded stored authentication for ${this.displayName(id)}.`); }
       return err(m);
     }
     const p = await this.persistModels(id, this.displayName(id), isInstanceId(id) ? 'openai-compatible' : null, this.recordBase(id, cred), found.value);
@@ -507,6 +519,7 @@ export class ProviderService {
     }
     const r = await this.deps.credentials.delete(id);
     this.lastErrors.delete(id);
+    this.forgetUsage(id);
     if (!r.ok) return { outcome: 'failed', message: `Sign-out of ${name} failed: ${r.error.headline}${r.error.detail ? ` (${r.error.detail})` : ''}` };
     await this.markSignedOut(id);
     return r.value.removed ? { outcome: 'signed-out', message: `Signed out of ${name}.` } : { outcome: 'nothing', message: `${name} was not signed in; nothing to do.` };
@@ -537,6 +550,7 @@ export class ProviderService {
     const c = await this.deps.credentials.delete(id);
     if (!c.ok) return err(c.error.headline);
     this.lastErrors.delete(id);
+    this.forgetUsage(id);
     return ok({ message: `Deleted user-defined provider ${id}.`, credentialRemoved: c.value.removed, snapshotRemoved: s.value.removed });
   }
 
@@ -628,11 +642,80 @@ export class ProviderService {
         authenticated: status === 'authenticated', status,
         maskedKey: cred && method === 'api-key' && !this.localSdk(id) && cred.access_token.length > 0 ? displayMask(cred.access_token) : null,
         plan: cred?.extra['plan'] ?? null,
+        quota: status === 'authenticated' ? this.usageReadings.get(id)?.quota ?? null : null,
         baseUrl: id === 'concrete-cloud' ? this.cloudApiBase(cred) : cred?.extra['api_base'] ?? rec?.base_url ?? (entry.ok ? entry.value.baseUrl : null),
         modelCount: rec?.models.length ?? 0, userDefined: isInstanceId(id), available: entry.ok ? entry.value.available && (entry.value.connectionMode !== 'local-sdk' || this.localInstalled()) : true,
         lastError: this.lastError(id),
       };
     });
+  }
+
+  /**
+   * PD-MONITOR-014: read the subscription quota of the providers the product itself authorizes (Codex and Copilot),
+   * with one worker each and a short cache. Authorization stays inside the service: callers receive only the derived
+   * windows. Claude Code is deliberately absent — PD-PROVIDER-002 forbids reading the local tool's credential.
+   */
+  async readUsage(force = false): Promise<void> {
+    const ids = this.allKnownIds().filter((id) => id === 'codex' || id === 'copilot');
+    const now = this.deps.wall.instant();
+    const due = ids.filter((id) => {
+      const epoch = this.usageEpoch.get(id) ?? 0;
+      const active = this.usageInFlight.get(id);
+      if (active !== undefined && active.epoch === epoch) return false;
+      if (force) return true;
+      const previous = this.usageReadings.get(id);
+      return previous === undefined || now - previous.at >= ProviderService.USAGE_TTL_MS;
+    });
+    if (due.length === 0) return;
+    await Promise.all(due.map((id) => this.refreshUsage(id)));
+  }
+
+  /** One in-flight quota read per provider and credential generation; stale generations cannot write the cache. */
+  private refreshUsage(id: string): Promise<void> {
+    const epoch = this.usageEpoch.get(id) ?? 0;
+    let promise: Promise<void> = Promise.resolve();
+    promise = this.usageFor(id).catch(() => null).then((quota) => {
+      if ((this.usageEpoch.get(id) ?? 0) !== epoch) return;
+      this.usageReadings.set(id, { at: this.deps.wall.instant(), quota });
+    }).finally(() => {
+      if (this.usageInFlight.get(id)?.promise === promise) this.usageInFlight.delete(id);
+    });
+    this.usageInFlight.set(id, { epoch, promise });
+    return promise;
+  }
+
+  /** A credential change invalidates the provider's cached window and any response already in flight for it. */
+  private forgetUsage(id: string): void {
+    this.usageReadings.delete(id);
+    this.usageEpoch.set(id, (this.usageEpoch.get(id) ?? 0) + 1);
+  }
+
+  /** One provider's supported subscription-usage reading; null on refusal, absence, malformed payload or unsupported id. */
+  private async usageFor(id: string): Promise<ProviderQuota | null> {
+    if (id === 'codex') {
+      const cred = await this.fresh('codex');
+      if (!cred) return null;
+      const headers: Record<string, string> = {
+        Accept: 'application/json', Authorization: `Bearer ${cred.access_token}`, 'User-Agent': 'codex-cli',
+        ...(cred.account_id ? { 'ChatGPT-Account-Id': cred.account_id } : {}),
+      };
+      const response = await boundedFetch({ fetch: this.flowFetch() }, 'https://chatgpt.com/backend-api/wham/usage', { method: 'GET', headers }, ProviderService.USAGE_TIMEOUT_MS);
+      if (response.status !== 200) return null;
+      return parseCodexUsage(await response.json().catch(() => null), this.deps.wall.instant());
+    }
+    if (id === 'copilot') {
+      const cred = await this.fresh('copilot');
+      // REQ-PROVIDER-125: the durable GitHub App user token authenticates this read; the minted bearer is not sent.
+      if (!cred || !cred.refresh_token.startsWith('ghu_')) return null;
+      const headers: Record<string, string> = {
+        Accept: 'application/json', Authorization: `token ${cred.refresh_token}`,
+        'User-Agent': 'GithubCopilot/0.28.0', 'Copilot-Integration-Id': 'vscode-chat',
+      };
+      const response = await boundedFetch({ fetch: this.flowFetch() }, 'https://api.github.com/copilot_internal/user', { method: 'GET', headers }, ProviderService.USAGE_TIMEOUT_MS);
+      if (response.status !== 200) return null;
+      return parseCopilotUsage(await response.json().catch(() => null), this.deps.wall.instant());
+    }
+    return null;
   }
 
   /** One refresh per provider at a time: a rotating refresh token spent twice is a credential lost. */
@@ -743,6 +826,7 @@ export class ProviderService {
     if (problem !== null) { this.recordError(id, problem); return { outcome: 'failed', message: problem }; }
     const saved = await this.deps.credentials.save(id, { access_token: CLAUDE_CODE_MARKER, refresh_token: '', expires_at: 0, account_id: null, extra: { connection: 'local-tool', ...(state.plan ? { plan: state.plan } : {}) } });
     if (!saved.ok) { const message = failureText(saved.error); this.recordError(id, message); return { outcome: 'failed', message }; }
+    this.forgetUsage(id);
     const models = await this.localModels();
     const persisted = await this.persistModels(id, name, null, null, models);
     if (!persisted.ok) { await this.deps.credentials.delete(id); const message = `Could not save provider ${id}: ${failureText(persisted.error)}`; this.recordError(id, message); return { outcome: 'failed', message }; }
@@ -767,6 +851,7 @@ export class ProviderService {
     if (entry.value.signInMethod === 'api-key') return { outcome: 'failed', message: `${name} signs in with "${METHOD_LABELS['api-key']}".` };
     if (opts.reauthenticate && this.deps.credentials.exists(id)) {
       await this.deps.credentials.delete(id);
+      this.forgetUsage(id);
       this.deps.log(`Discarded stored authentication for ${name}.`);
     }
     // PD-PROVIDER-004: a stored Rotaris Cloud sign-in made against another server is not this server's — sign in again.
@@ -789,12 +874,13 @@ export class ProviderService {
       }
       const saved = await this.deps.credentials.save(id, authenticated.value);
       if (!saved.ok) { const message = failureText(saved.error); this.recordError(id, message); return { outcome: 'failed', message }; }
+      this.forgetUsage(id);
       cred = authenticated.value;
     }
     const found = await this.runDiscovery(id, cred.access_token, null, name, cred);
     if (!found.ok) {
       this.recordError(id, found.error.message);
-      if (found.error.kind === 'auth' && id !== 'codex') { await this.deps.credentials.delete(id); this.deps.log(`Discarded stored authentication for ${name}.`); }
+      if (found.error.kind === 'auth' && id !== 'codex') { await this.deps.credentials.delete(id); this.forgetUsage(id); this.deps.log(`Discarded stored authentication for ${name}.`); }
       return { outcome: 'failed', message: `${name}: ${found.error.message}` };
     }
     if (found.value.length === 0 && !opts.allowEmpty) return { outcome: 'no-models', id, message: 'no models discovered.' };

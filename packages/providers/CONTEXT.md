@@ -88,6 +88,9 @@ Why a model in a catalog cannot be used — `not-entitled`, `deprecated`, `retir
 **Subscription usage**:
 What a provider reports about a plan's consumption, rendered from a contract the product consumes
 rather than defines. — `REQ-PROVIDER` subscription usage endpoints
+The inspector reads only the supported Codex and Copilot windows through the provider service;
+authorization stays inside the service, and Claude Code's tool credential is never read (`PD-MONITOR-014`,
+`PD-PROVIDER-002`).
 
 **Credit**:
 The standing of a hosted account, in one of four states rendered as one readable label each —

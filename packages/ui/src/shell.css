@@ -3949,8 +3949,11 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .inspector-provider__plan { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inspector-provider__quota { display: flex; flex-direction: column; gap: var(--rt-space-1); min-width: 0; }
 .inspector-provider__quota-row { display: flex; align-items: center; justify-content: space-between; gap: var(--rt-space-2); color: var(--rt-text-secondary); }
+.inspector-provider__quota-window { display: flex; flex-direction: column; gap: var(--rt-space-1); min-width: 0; }
+.inspector-provider__quota-window + .inspector-provider__quota-window { margin-top: var(--rt-space-1); }
 .inspector-provider__quota-track { display: block; height: var(--rt-space-1); border-radius: var(--rt-radius-pill); background: var(--rt-accent-tint-10); overflow: hidden; }
 .inspector-provider__quota-track[data-state='unavailable'] { background: var(--rt-accent-tint-07); }
+.inspector-provider__quota-fill { display: block; height: 100%; border-radius: inherit; background: var(--rt-accent-500); }
 .inspector-provider__quota-detail { font-size: var(--rt-text-2xs); line-height: var(--rt-leading-body); overflow-wrap: anywhere; }
 .inspector-provider__quota-state { color: var(--rt-text-secondary); }
 

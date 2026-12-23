@@ -30,8 +30,9 @@ describe('ADR-0030 consequence 2: no shape that reaches a renderer has a field n
     const offenders = [ConfigSnapshotSchema, ...Object.values(CHANNEL_SCHEMAS)].flatMap((s) => keysOf(s as z.ZodTypeAny)).filter((k) => isSecretLookingName(k.split('.').pop()!.replace('[]', '')));
     expect(offenders).toEqual([]);
   });
-  it('a row parses with a display mask and never with a raw value field', () => {
-    const row = { id: 'openai-compatible--openrouter', displayName: 'OpenRouter', method: 'api-key', methodLabel: 'Paste an API key', local: false, authenticated: true, status: 'authenticated', displayMask: 'sk****ef', baseUrl: 'https://openrouter.ai/api/v1', modelCount: 3, userDefined: true, available: true, lastError: null, health: null };
+  it('a row parses with a display mask and derived quota windows, never with a raw value field', () => {
+    const row = { id: 'openai-compatible--openrouter', displayName: 'OpenRouter', method: 'api-key', methodLabel: 'Paste an API key', local: false, authenticated: true, status: 'authenticated', displayMask: 'sk****ef',
+      quota: { windows: [{ label: 'Codex 5-hour window', percent: 23, detail: '77% remaining · resets in 2h' }] }, baseUrl: 'https://openrouter.ai/api/v1', modelCount: 3, userDefined: true, available: true, lastError: null, health: null };
     expect(ProviderRowSchema.safeParse(row).success).toBe(true);
     expect(Object.keys(ProviderRowSchema.shape)).not.toContain('accessToken');
   });

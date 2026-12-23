@@ -42,7 +42,7 @@ describe('the first-launch setup\'s commands (PD-WORKSPACE-010)', () => {
   });
 
   it('reads the project as chosen once the window\'s folder is the remembered one, and names only authenticated providers', async () => {
-    const f = facet({ workspace: '/home/a/project', remembered: '/home/a/project', rows: [{ id: 'deepseek', displayName: 'DeepSeek', authenticated: true, modelCount: 2 }, { id: 'copilot', displayName: 'GitHub Copilot', authenticated: false, modelCount: 0 }] });
+    const f = facet({ workspace: '/home/a/project', remembered: '/home/a/project', rows: [{ id: 'deepseek', displayName: 'DeepSeek', authenticated: true, modelCount: 2, quota: null }, { id: 'copilot', displayName: 'GitHub Copilot', authenticated: false, modelCount: 0, quota: null }] });
     const r = await f.handlers['onboarding.read']({ kind: 'onboarding.read' }, f.at);
     const view = r.ok ? r.value as OnboardingView : null;
     expect(view?.project.chosen).toBe(true);

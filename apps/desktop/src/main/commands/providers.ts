@@ -26,7 +26,9 @@ export function providersCommands(
     }
   };
   return {
-    'providers.list': () => {
+    'providers.list': async () => {
+      // PD-MONITOR-014: cached subscription quota windows ride with the provider rows; authorization never does.
+      await providers.readUsage();
       return { ok: true, value: providerRows() };
     },
     'providers.health': async (req) => {

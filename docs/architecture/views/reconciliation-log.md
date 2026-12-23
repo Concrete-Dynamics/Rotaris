@@ -12,6 +12,12 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-23**
+
+**Component view, worktree wrappers (review of the 2026-12-22 change; 2026-12-23).** The same-branch update the entry
+below records is for ordinary owned topics only. An `orchestrated-build` bundle is excluded inside and outside the
+workflow, and `worktree:land` states that beside its advice. No package, edge, process or inbound MCP change.
+
 Last reconciled with the code: **2026-12-22**
 
 **The notification bell (PD-NOTIFY-002, PD-SHELL-005 revision 4; 2026-12-22).** Process view: channel 4 is `notice:list`,

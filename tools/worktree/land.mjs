@@ -15,6 +15,7 @@ import { overlapWithMain } from './overlaps.mjs';
 import {
   ACCEPTANCE_JOB,
   ACCEPTANCE_STEP,
+  BUNDLE_EXCEPTION,
   DISPATCH_PROOF,
   GATE_JOB,
   PROOFS_JOB,
@@ -57,6 +58,7 @@ Without --pr — the local verification of the exact rebased head:
   an authorized update of a published topic keeps the same branch and pull request: a fast-forward uses a
     normal push; only a verified rewrite uses an explicit lease pinned to the verified pre-rebase remote
     head and the verified local head — never a blind force, never a new branch or PR
+  ${BUNDLE_EXCEPTION}
 
   Before the rebase the files origin/main has moved since the fork, in which this branch also works, are
   named — a rebase can merge textually while both sides have rewritten the same file. 'pnpm worktree:overlaps'
@@ -72,6 +74,7 @@ With --pr <number> — the pull request GitHub holds, read with gh api (GET only
     updated only when authorized (normal push if fast-forward, otherwise an explicit lease pinned to the
     verified pre-rebase remote head and verified local head); a remote head not in local HEAD fails closed;
     this command only points to that verification or to waiting for a fresh test merge — it prints no push
+  ${BUNDLE_EXCEPTION}
   refs/pull/<n>/merge as origin holds it (M, fetched into no ref): parents exactly B and HEAD, its tree T HEAD's
   verify:plan, held strictly, in this tree
   the checks on HEAD: the run of ${REQUIRED_WORKFLOW_PATH} (its file, not its name) for this pull request's
@@ -676,8 +679,8 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
         : preRebasePublished === head
           ? `Review the diff; ${branch} is published at this head: gh pr create --base main --head ${branch} unless its pull request is open, then pnpm worktree:land --pr <number>.`
           : fastForward
-            ? `Review the diff; once authorized, keep the same branch and pull request and push the verified head with git push origin ${branch} (a fast-forward of the published branch, never a force). Wait for fresh checks and review on the new head, then run pnpm worktree:land --pr <number>.`
-            : `Review the diff; once authorized, keep the same branch and pull request and update them with ${leasePush(branch, head, preRebasePublished)} — an explicit lease pinned to the verified pre-rebase remote head ${preRebasePublished.slice(0, 7)} and the verified local head ${head.slice(0, 7)}, never a blind force; this rewrites the published topic after the rebase. Wait for fresh checks and review on the new head, then run pnpm worktree:land --pr <number>.`;
+            ? `Review the diff; once authorized, keep the same branch and pull request and push the verified head with git push origin ${branch} (a fast-forward of the published branch, never a force). Wait for fresh checks and review on the new head, then run pnpm worktree:land --pr <number>. Except: ${BUNDLE_EXCEPTION}.`
+            : `Review the diff; once authorized, keep the same branch and pull request and update them with ${leasePush(branch, head, preRebasePublished)} — an explicit lease pinned to the verified pre-rebase remote head ${preRebasePublished.slice(0, 7)} and the verified local head ${head.slice(0, 7)}, never a blind force; this rewrites the published topic after the rebase. Wait for fresh checks and review on the new head, then run pnpm worktree:land --pr <number>. Except: ${BUNDLE_EXCEPTION}.`;
     handoff(`verified ${branch} at ${head} for review; nothing pushed`, evidence,
       `${kept ? `verification tree kept at ${landDir}; ` : ''}publication, the owner's to authorize; then ${remote}${manual}; after all required checks and reviews pass, the owner or an agent may merge by rebase — never a merge commit`,
       next);
@@ -735,9 +738,9 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
       const earlyRepair = [];
       const remoteHead = typeof pr?.head?.sha === 'string' && pr.head.sha !== '' ? pr.head.sha : null;
       if (sameSource && pr?.mergeable === false && remoteHead !== null && git.hasCommit(root, remoteHead)) {
-        earlyRepair.push(`rebase the owned topic locally with pnpm worktree:land, resolve the conflict there, and verify the rebased head; only that verified head may update the same branch and pull request (the tool names the explicit lease pinned to the verified pre-rebase remote head) — never a blind force and no replacement branch or pull request; fresh checks and review follow`);
+        earlyRepair.push(`rebase the owned topic locally with pnpm worktree:land, resolve the conflict there, and verify the rebased head; only that verified head may update the same branch and pull request (the tool names the explicit lease pinned to the verified pre-rebase remote head) — never a blind force and no replacement branch or pull request; fresh checks and review follow (${BUNDLE_EXCEPTION})`);
       } else if (sameSource && remoteHead !== null && remoteHead !== head && git.hasCommit(root, remoteHead) && git.isAncestor(root, remoteHead, head)) {
-        earlyRepair.push(`verify this head with pnpm worktree:land first; only a verified head may update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head ${remoteHead.slice(0, 7)}, never a blind force; fresh checks and review follow, then pnpm worktree:land --pr ${number}`);
+        earlyRepair.push(`verify this head with pnpm worktree:land first; only a verified head may update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head ${remoteHead.slice(0, 7)}, never a blind force; fresh checks and review follow, then pnpm worktree:land --pr ${number} (${BUNDLE_EXCEPTION})`);
       }
       return notReady(stated, earlyRepair);
     }
@@ -765,7 +768,7 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     // that tree too, so the remote checks tested exactly what lands.
     if (!holdsBase) {
       reasons.push(`HEAD does not hold origin/main ${base.slice(0, 7)} — a rebase integration now would land a tree no check tested`);
-      repair.push(`rebase this owned topic branch locally with pnpm worktree:land onto origin/main (a conflict aborts and hands back) and verify the rebased head first; only the verified head may then update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head, never a blind force and no replacement branch or pull request; wait for fresh checks and review, then run pnpm worktree:land --pr ${number} again`);
+      repair.push(`rebase this owned topic branch locally with pnpm worktree:land onto origin/main (a conflict aborts and hands back) and verify the rebased head first; only the verified head may then update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head, never a blind force and no replacement branch or pull request; wait for fresh checks and review, then run pnpm worktree:land --pr ${number} again (${BUNDLE_EXCEPTION})`);
     }
     let staleMerge = false;
     const parents = git.commitParents(root, merge) ?? [];
@@ -782,7 +785,7 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
       reasons.push(`the test merge's tree ${mergeTree?.slice(0, 7) ?? '?'} is not HEAD's tree ${headTree?.slice(0, 7) ?? '?'} — the checks did not test the tree a rebase integration lands`);
     }
     if (staleMerge && holdsBase) {
-      repair.push(`origin/main or GitHub's test merge is stale: wait for GitHub to recompute the test merge (a re-run does not), then run pnpm worktree:land --pr ${number} again; if the branch itself must be rebased, verify it locally with pnpm worktree:land first — only a verified head may update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head`);
+      repair.push(`origin/main or GitHub's test merge is stale: wait for GitHub to recompute the test merge (a re-run does not), then run pnpm worktree:land --pr ${number} again; if the branch itself must be rebased, verify it locally with pnpm worktree:land first — only a verified head may update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head (${BUNDLE_EXCEPTION})`);
     }
 
     const { plan, reasons: planned } = readPlan(root);

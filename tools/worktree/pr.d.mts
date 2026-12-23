@@ -12,6 +12,8 @@ export const RELEASE_ONLY_JOBS: readonly string[];
 export const DISPATCH_PROOF: string;
 export const ACCEPTANCE_JOB: string;
 export const ACCEPTANCE_STEP: string;
+/** Said beside every piece of advice that would update a published topic: an orchestrated-build bundle is excluded. */
+export const BUNDLE_EXCEPTION: string;
 /** The repair for an owned pull request topic whose branch does not hold the current base: verify a local rebase before any same-branch update under an explicit lease. */
 export const REBASE_TOPIC: string;
 export function leasePush(branch: string, localSha: string, remoteSha: string): string;

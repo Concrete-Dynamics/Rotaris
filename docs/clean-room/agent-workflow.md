@@ -94,7 +94,8 @@ candidate; it neither publishes nor integrates it.
    `--worktree=<path>` selects it from another directory.
 4. Review the diff locally. When authorized, publish the verified branch and open a pull request against `main`
    stating its purpose, the `REQ`/`PD` ids it implements, the plan's suites and every manual item (step 7).
-   An owned PR topic whose base moved or that conflicts keeps its branch and pull request: rebase it locally with
+   An owned PR topic whose base moved or that conflicts keeps its branch and pull request (never an
+   `orchestrated-build` bundle's, below): rebase it locally with
    `pnpm worktree:land`, resolve any conflict, and only when authorized update the same branch and pull request.
    A fast-forward of the published branch uses a normal push (`git push origin <branch>`), never a force. A verified
    rebase that rewrote the published topic uses an explicit lease pinned to the verified pre-rebase remote head and
@@ -128,7 +129,8 @@ candidate; it neither publishes nor integrates it.
    run's check ids, and any other reading of that run blocks. Missing, unknown, pending,
    neutral or red evidence blocks. A person compares B, H, M and T with "The commit under test" and reads any
    installed-package report (`linux-acceptance.json`). Check again right before integration. A changed head or base needs fresh verification and
-   checks. A stale or conflicting owned PR topic is rebased locally onto `origin/main`, verified again, and its same
+   checks. A stale or conflicting owned PR topic (never an orchestrated bundle's) is rebased locally onto
+   `origin/main`, verified again, and its same
    branch and pull request updated only when authorized with an explicit lease pinned to the verified pre-rebase
    remote head and the verified local head; its new head needs fresh remote checks and review. A remote head not in
    local HEAD fails closed: bring it in first, never overwrite unseen commits. `--pr` only reads: for a stale test
@@ -148,8 +150,9 @@ a scenario (`pnpm proofs:run git-proof:flow`), `pnpm proofs:run --smoke` and `pn
 and a partial selection is never a suite pass. `orchestrated-build` keeps its own boundary: its builders and reviewers
 rebase only unpublished bundle branches and never publish; each bundle is verified on its exact integration head and
 independently reviewed, waits at `awaiting-pr` with its verified head, and resumes only once `render --runs` confirms
-the merged pull request. After handoff, an authorized human or lead outside that workflow may locally rebase a stale
-or conflicting owned PR topic with `pnpm worktree:land` and update the same branch and PR under the lease rules above.
+the merged pull request. No orchestrated bundle's branch or pull request is an owned PR topic in the sense above, for
+anyone, inside or outside that workflow: after handoff it keeps its journaled `verifiedHead`, it is never rebased in
+place or force-pushed, and a head that must change takes a fresh plan.
 
 New requests have independent [records](../product/README.md). Preserve historical IDs. For numbered registers,
 check the current base before integrating. If two entries claimed one number, keep the first and update

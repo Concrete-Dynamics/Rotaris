@@ -226,18 +226,24 @@ describe('the workflow has one copy and the evidence is remote', () => {
     expect(
       guidesMatching(
         /published branch is never rewritten|never rewrite a published branch|fresh branch.*(?:new|replacement) (?:pull request|PR)|(?:fresh branch|new pull request).*rebas/i,
-      ),
+        // The orchestrated build's own page says it of a bundle, which is no owned PR topic (the next case pins that).
+      ).filter((file) => !(file.includes('orchestrated-build') && file.endsWith('repository.md'))),
     ).toEqual([]);
   });
 
-  it('keeps owner publication guidance separate from the unchanged automation and reviewer boundaries', () => {
+  it('excludes every orchestrated bundle from the owned-topic update, inside the workflow and outside it', () => {
     const skill = folded(join(portable, 'orchestrated-build', 'SKILL.md'));
     const repository = folded(join(portable, 'orchestrated-build', 'references', 'repository.md'));
-    expect(skill).toContain('Workflow builders and reviewers never publish and rebase only an unpublished bundle branch.');
-    expect(skill).toContain('Outside this workflow, an authorized human or lead may locally rebase a stale or conflicting owned PR topic with `pnpm worktree:land` and update its same PR only when authorized — a normal push for a fast-forward, and for a verified rewrite an explicit lease pinned to the verified pre-rebase remote head and the verified local head — never a blind force.');
+    expect(skill).toContain('The owner or an agent may rebase-merge after all required reviews and manual checks pass and `pnpm worktree:land --pr <n>` reads ready. Resume with `--runs` after.');
+    expect(skill).toContain('A new head needed: keep the old work, use a fresh plan for the rest. Never force.');
     expect(skill).toContain('Nothing is forced or reset. Only an unpublished bundle branch may be rebased onto main;');
-    expect(repository).toContain('A workflow builder or reviewer rebases only its own unpublished bundle branch and never publishes.');
-    expect(repository).toContain('Outside this workflow, an authorized human or lead may rebase an owned PR topic whose remote tip is in local HEAD locally with `pnpm worktree:land`');
+    expect(repository).toContain('Never undo a commit you did not make; never force, reset or rewrite a shared branch.');
+    expect(repository).toContain('Use rebase, never a merge commit or force.');
+    expect(repository).toContain('A stale or conflicting bundle PR is not updated in place, inside or outside this workflow: its `verifiedHead` stays and the work takes a fresh plan (SKILL.md §4); a published branch is never rewritten.');
+    for (const page of [skill, repository]) expect(page).not.toMatch(/explicit lease|force-with-lease|owned PR topic/i);
+    expect(workflow).toContain("No orchestrated bundle's branch or pull request is an owned PR topic in the sense above, for anyone, inside or outside that workflow: after handoff it keeps its journaled `verifiedHead`, it is never rebased in place or force-pushed, and a head that must change takes a fresh plan.");
+    expect(workflow).toContain("(never an `orchestrated-build` bundle's, below)");
+    expect(workflow).toContain("(never an orchestrated bundle's)");
   });
 
   it('keeps the local gate before committing and takes the proof suites off the local path', () => {

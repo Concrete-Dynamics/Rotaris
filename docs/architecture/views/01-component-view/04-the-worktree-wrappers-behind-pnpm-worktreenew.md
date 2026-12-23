@@ -18,7 +18,10 @@ pre-rebase remote head and verified local head are kept in the worktree's git di
 gate or a manually resolved conflict stays safe; arbitrary divergence, a changed or unseen remote head, or another
 branch, worktree or origin is refused. The handoff for a published branch recommends updating the same branch and
 pull request only when authorized: a normal push for a fast-forward, and for a verified rewrite an explicit lease
-pinned to both verified heads — never a replacement branch or pull request and never a blind force. Only the clean
+pinned to both verified heads — never a replacement branch or pull request and never a blind force. An
+`orchestrated-build` bundle is excluded from that update, inside and outside the workflow: it keeps its verified head
+and a changed head takes a fresh plan. A branch name does not tell the tool which a topic is, so it states the
+exception beside that advice (`BUNDLE_EXCEPTION` in `pr.mjs`). Only the clean
 verification tree is removed on success unless `--keep` is set. The working branch stays local for review and
 publication through a PR. No push or merge occurs in this command.
 With `--pr <n>`, `pr.mjs` reads the published pull request through `gh api --method GET` alone: its head, base and

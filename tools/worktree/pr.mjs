@@ -105,13 +105,20 @@ export function ghReader(gh) {
 }
 
 /**
+ * Said beside every piece of advice that would update a published topic: an orchestrated-build bundle is never such
+ * a topic (docs/clean-room/agent-workflow.md). A branch name does not tell the tool which it is, so it states it.
+ */
+export const BUNDLE_EXCEPTION =
+  "an orchestrated-build bundle's branch is excluded: never rebase it in place or force-push it; keep its verified head and use a fresh plan";
+
+/**
  * The repair for an owned pull request topic whose branch does not hold the current base: rebase the same topic
  * branch locally and verify it first; only a verified head may update the same branch and pull request, under the
  * explicit lease that tool names pinned to the verified pre-rebase remote head — never a replacement branch or pull
  * request, never a blind force.
  */
 export const REBASE_TOPIC =
-  'rebase this owned pull request topic locally onto origin/main with pnpm worktree:land and verify the rebased head; only a verified head may update the same branch and pull request, under the explicit lease pinned to the verified pre-rebase remote head that tool names — no replacement branch or pull request and never a blind force';
+  `rebase this owned pull request topic locally onto origin/main with pnpm worktree:land and verify the rebased head; only a verified head may update the same branch and pull request, under the explicit lease pinned to the verified pre-rebase remote head that tool names — no replacement branch or pull request and never a blind force (${BUNDLE_EXCEPTION})`;
 
 /**
  * The one authorized update of a published owned topic branch whose verified rebase rewrote it: the same branch and
@@ -155,7 +162,7 @@ export function pullRequestProblems(pr, expected) {
     const mismatch = `${n}'s head is ${short(pr.head?.sha)}, this tree's HEAD is ${short(expected.head)} — the pull request and the tree must be the same commit`;
     problems.push(
       owned
-        ? `${mismatch}; if this tree does not hold the pull request's remote head, bring it in first — unseen remote commits are never overwritten; verify any local rebase with pnpm worktree:land before updating`
+        ? `${mismatch}; if this tree does not hold the pull request's remote head, bring it in first — unseen remote commits are never overwritten; verify any local rebase with pnpm worktree:land before updating (${BUNDLE_EXCEPTION})`
         : mismatch,
     );
   }
@@ -288,7 +295,7 @@ export function checkProblems(read, at) {
     if (landed.problem !== null) problems.push(landed.problem);
     if (landed.at !== null && !(created > landed.at)) {
       problems.push(
-        `run ${String(run.html_url)} began ${Number.isFinite(created) ? new Date(created).toISOString() : 'at an unread time'}, before origin/main reached ${short(at.base)} (${new Date(landed.at).toISOString()}) — it tested an older base; rebase the owned topic onto the current origin/main and verify it with pnpm worktree:land before any same-branch update under the explicit lease that tool names — a new head makes a new test merge, a re-run does not`,
+        `run ${String(run.html_url)} began ${Number.isFinite(created) ? new Date(created).toISOString() : 'at an unread time'}, before origin/main reached ${short(at.base)} (${new Date(landed.at).toISOString()}) — it tested an older base; rebase the owned topic onto the current origin/main and verify it with pnpm worktree:land before any same-branch update under the explicit lease that tool names — a new head makes a new test merge, a re-run does not (${BUNDLE_EXCEPTION})`,
       );
     }
     const jobs = onePage(read(`repos/${at.repo}/actions/runs/${Number(run.id)}/jobs?filter=latest&per_page=100`), 'jobs', 'jobs');

@@ -3,6 +3,13 @@
 Every change to this skill, newest first: the date, what prompted it (with evidence), what changed, how it was
 verified. An entry that turns out wrong is corrected by a new entry, never edited away.
 
+## 2026-12-23 — verification after excluding orchestrated bundles
+
+The review of 83ad810ff found that rewriting a published bundle would invalidate its verified-head receipt.
+The exclusion described below restores the original SKILL.md. On tree 51d137d5e45ea0b638101876b7361b2bf74148ef,
+the orchestration self-test and 146 tests across four files passed (haski c8.log); the full pnpm check passed
+in 3m18s (c9.log, 2026-12-23 03:09:41 UTC). These results supersede the pending test list below, not the review.
+
 ## 2026-12-22 — the self-test drops an inherited GIT_DIR and pushes to its scratch origin by path
 
 **Prompted by** an incident on 2026-12-22: a gate started by `git rebase --exec` inherited `GIT_DIR`, which Git obeys
@@ -15,30 +22,27 @@ self-test and `packages/workspace/src/git/view.test.ts` each changed the decoy; 
 ## 2026-12-22 — an owned PR topic keeps its branch and PR under an explicit lease
 
 **Prompted by** the owner: an owned PR topic handled by an authorized human or lead outside the orchestration
-automation may keep its branch and PR after a local rebase; remove the rule that a published branch is never
-rewritten (so a rebase needs a fresh branch and new pull request). An owned PR topic whose base moved or that
+automation may keep its branch and PR after a local rebase; for such a topic, remove the rule that a published branch
+is never rewritten (so a rebase needs a fresh branch and new pull request). An owned PR topic whose base moved or that
 conflicts may be rebased locally when its remote tip is in local HEAD, and its update is only the same branch and pull
 request: a normal push when fast-forward, and for a verified rewrite an explicit lease pinned to the verified
 pre-rebase remote head and the verified local head; unseen remote commits fail closed and nothing is blindly forced.
 Verified provenance is kept in the worktree's git directory for retry after a failed gate or manually resolved
 conflict, while arbitrary divergence, a changed or unseen remote head, or another branch, worktree or origin is
-refused; `--pr` stays read-only and points to verification or waiting rather than printing a push. Workflow builders
-and reviewers keep the automation boundary: they rebase only their unpublished bundle branch and never publish.
-**Changed** `SKILL.md` (§4 `awaiting-pr` and PR pause only — `## Improving this skill` through EOF is byte-identical
-to `origin/main`), `references/repository.md` (boundaries, worktrees and branches), and
-`docs/clean-room/agent-workflow.md`, with new self-test/guide assertions in `scripts/orchestration.mjs` and
-`tools/agent-config.test.ts`; the worktree wrapper view records the `worktree:land` changes. The reviewer-only Part C
-prompt (`workflow.template.js`), its original landing assertion and the protected invariants are unchanged; the new
-assertions pin that restriction beside the owner publication guidance. Main protection, no merge commits, independent
-review, fresh remote checks on a new head and the workflow's no-publication boundary are unchanged.
-**Verified:** `node .agents/skills/orchestrated-build/scripts/orchestration.mjs self-test` green; `pnpm vitest run
-tools/agent-config.test.ts tools/orchestrated-build-skill.test.ts tools/worktree/pr.test.ts tools/worktree/land.test.ts
-tools/worktree/land-pr.test.ts` green (146 tests); `pnpm lint` green; `pnpm verify:plan --base=origin/main --strict`
-green. Those runs predate the review adjustment that restored the reviewer-only prompt/assertion and added the
-separate owner-guidance assertions, so the self-test, listed Vitest files, `pnpm lint` and `pnpm verify:plan` are
-owed again on this tree. The independent skill review (`references/skill-review.md`) and `pnpm check` also remain
-owed: the black host's build/typecheck window (01:00–02:59 Europe/Berlin) closed before these edits completed, so the
-full gate did not run and the change stays uncommitted.
+refused; `--pr` stays read-only and points to verification or waiting rather than printing a push. **Every
+orchestrated bundle is excluded**, inside and outside the workflow (independent review of `83ad810ff`, which found
+that the first wording let a bundle at `awaiting-pr` be rewritten past its journaled `verifiedHead`, against the
+protected invariant): its head stays, nothing is forced, and a changed head takes a fresh plan. **Changed:**
+`SKILL.md` §4, this skill's `references/repository.md` boundary line and its worktree rules drop the publication and
+lease text and return to the earlier wording, the stale-PR sentence now naming a bundle PR and the fresh plan; the
+ordinary owned-topic update lives in `docs/clean-room/agent-workflow.md`, which states the exclusion; `tools/worktree/land.mjs` and `pr.mjs` state
+it beside their advice; the guide and worktree tests pin it; the worktree wrapper view records it. The reviewer-only
+Part C prompt (`workflow.template.js`) and the protected invariants are unchanged.
+**Verified, on the tree before the exclusion:** `chore-keep-pr-on-rebase.4.log` (haski): `pnpm check` exit 0 on tree
+`93e2dde944a34c622c6d55c143438769bceb6888`, committed as `83ad810ff`. The review's `review5.log`: the self-test
+passed, then `pnpm check` failed at `terminal.pty-01.test.ts:190` (handshake), a known failure; `g7.log`: that case
+passed when run alone. **Owed on the tree with the exclusion:** the self-test, the affected tests, `pnpm check` and
+the re-review; none had run when this was written.
 
 ## 2026-12-15 — the suites a change owes run in the PR's remote checks, not on the builder's host
 

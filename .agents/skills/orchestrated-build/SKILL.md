@@ -120,7 +120,7 @@ PR is not an interruption. Otherwise end silently (`references/environment.md`, 
 | `blocked` | No task could proceed | Report it; or `reopen` it (below) |
 | `needs-owner` | Two repair budgets spent, findings survive | Report the last findings to the owner |
 | `unverified` | One budget spent | Re-render: it gets a fresh budget at `max` with a root-cause note |
-| `awaiting-pr` | Verified locally, not integrated | Show the branch, exact SHA, gate evidence and the suites owed remotely. Wait for authorization before publishing. The owner or an agent may rebase-merge after all required reviews and manual checks pass and `pnpm worktree:land --pr <n>` reads ready. Workflow builders and reviewers never publish and rebase only an unpublished bundle branch. Outside this workflow, an authorized human or lead may locally rebase a stale or conflicting owned PR topic with `pnpm worktree:land` and update its same PR only when authorized — a normal push for a fast-forward, or an explicit lease pinned to the verified pre-rebase remote head and the verified local head for a rewrite. Resume with `--runs` after. |
+| `awaiting-pr` | Verified locally, not integrated | Show the branch, exact SHA, gate evidence and the suites owed remotely. Wait for authorization before publishing. The owner or an agent may rebase-merge after all required reviews and manual checks pass and `pnpm worktree:land --pr <n>` reads ready. Resume with `--runs` after. |
 | `waiting-for-pr` | A prerequisite is awaiting integration | Do not build it against an incomplete base. |
 | `*-lost`, `halted`, `error` | An agent came back empty, or three in a row did; a Claude Code agent inherits the agent advisor (`tools/agent-advisor/`), and one that hook stopped is handled like a lost one | Recover (below) |
 
@@ -130,7 +130,7 @@ The run's own `status`: `complete`; `incomplete` (a plan or repair bundle did no
 
 **PR pause.** Do not relaunch on a timer. `status` reports journaled handoffs; `render --runs` checks the merged PR at the
 verified head, its `prChecks` and any dispatch the receipt's `owedProofs` need green, and the reviewed trees recurring in
-order on fetched main; else it stops. A new head needed: keep the old work, use a fresh plan for the rest. Workflow builders and reviewers never publish and rebase only an unpublished bundle branch. Outside this workflow, an authorized human or lead may locally rebase a stale or conflicting owned PR topic with `pnpm worktree:land` and update its same PR only when authorized — a normal push for a fast-forward, and for a verified rewrite an explicit lease pinned to the verified pre-rebase remote head and the verified local head — never a blind force.
+order on fetched main; else it stops. A new head needed: keep the old work, use a fresh plan for the rest. Never force.
 
 **Recovering** from a restart, a usage limit or a halt:
 1. Make sure the previous run has stopped (a restart notice says so; otherwise stop it). Never run two runs of one

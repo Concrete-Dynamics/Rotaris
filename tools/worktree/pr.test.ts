@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCEPTANCE_JOB,
   ACCEPTANCE_STEP,
+  BUNDLE_EXCEPTION,
   DISPATCH_PROOF,
   PROOFS_JOB,
   PROOF_JOBS,
@@ -96,6 +97,9 @@ describe('pullRequestProblems', () => {
     expect(REBASE_TOPIC).toContain('never a blind force');
     expect(REBASE_TOPIC).not.toContain('fresh branch');
     expect(REBASE_TOPIC).not.toContain('--force-with-lease');
+    expect(REBASE_TOPIC).toContain(BUNDLE_EXCEPTION);
+    expect(BUNDLE_EXCEPTION).toContain('never rebase it in place or force-push it');
+    expect(BUNDLE_EXCEPTION).toContain('keep its verified head and use a fresh plan');
     expect(conflict).not.toContain('git push');
     expect(pullRequestProblems({ ...pr, merge_commit_sha: null }, expected).join('\n')).toContain('no test merge');
     expect(pullRequestProblems(null, expected)).toEqual(['GitHub answered no pull request #7']);

@@ -328,6 +328,7 @@ describe('worktree:land', () => {
     expect(text).toContain('explicit lease pinned to the verified pre-rebase remote head');
     expect(text).toContain('verified local head');
     expect(text).toContain('never a blind force');
+    expect(text).toContain("an orchestrated-build bundle's branch is excluded");
     expect(text).toContain('this rewrites the published topic after the rebase');
     expect(text).not.toContain('fresh branch');
     expect(text).not.toContain('new pull request');

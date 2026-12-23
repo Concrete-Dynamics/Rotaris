@@ -40,3 +40,5 @@ reaches the person through the session list, not through the agent that started 
 > **First execution, 2026-12-08.** **What was measured.** Unit tests: the executor, the run host's join (held under `lead` and
 > `single`, not under `orchestrator`, not by a child) and main's coordinator (the start, the one-level and running bounds, a
 > refusal passed on). **Not measured.** The built application, a call from a real model, Windows and macOS.
+
+*Extended by [`PD-CONFIG-021`](pd-config-021.md#pd-config-021) clause 2, 2026-12-23: the session it starts runs on the asking session's run profile.*

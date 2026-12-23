@@ -14,6 +14,21 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-23**
 
+**Named run profiles (PD-CONFIG-021; 2026-12-22).** Process view: the opt-in global catalog. Runtime §8:
+profile precedence and saved-policy isolation.
+*2026-12-23:* runtime §7 and §8, store v41: the choice is recorded with the session row and restored from there.
+Process view, message families: the start fields, `config.preview` and `session.overrideNextRun`, the ACP and inbound
+selection, status and names.
+*2026-12-23, after a second review:* message families: one resolution of a new session's profile, `profileName` on the two
+asks for another session, the withdrawal notice. Runtime §8: roles and servers that are gone. Volatile state: a choice
+carries its profile.
+*2026-12-23, after a third review:* message families and runtime §8: one answer to what a session goes on with, the open
+iteration's persona in it. Volatile state: when a choice counts as in use.
+*2026-12-23, after driving the built application:* runtime §3: a role's MCP surface is remembered by what it was resolved
+from. Runtime §8: what a profiled run can reach. Message families: the preview's refusal.
+*2026-12-23, brought onto the pages that answer first:* runtime §8: how Settings reads a profile being edited, and the origin
+`profile` in the snapshot of a run under one.
+
 **Permissions answers first (PD-CONFIG-015 revision 2 §§1–3; 2026-12-23).** Seams, a drawn surface (part 8):
 `settings/PermissionsSettings.tsx` opens on the comparison of the three modes, whose heads are the run default's control
 and whose cells the renderer asks of `permissions.modes` once a window; the posture strip is gone. The matrix gains Own

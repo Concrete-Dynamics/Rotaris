@@ -286,6 +286,11 @@ export interface SessionsDeps {
    * session's overrides followed, or not `ok` where that pair is held out of quota and the analysis is skipped.
    */
   readonly onRunResult?: (sessionId: SessionId, result: RunResult, helperModel: HelperModel) => void;
+  /**
+   * PD-CONFIG-021 clause 1: a run is about to start, every refusal passed. `configure` cannot say so: it is also asked for a
+   * session's facts with no run to follow (`authRecoveryFacts`, `repinPrimary`), and before refusals that come after it.
+   */
+  readonly onRunLaunched?: ((sessionId: SessionId) => void) | undefined;
   /** REQ-ORCH-085: the run paused at the message limit — the host is told the count and the limit. */
   readonly onRunPaused?: ((sessionId: SessionId, info: { count: number; limit: number | null; tokens: { input: number; output: number } }) => void) | undefined;
   /**
@@ -378,6 +383,8 @@ export interface SessionsDeps {
 export interface RunSetup {
   /** Secret-free launch facts captured by the host (REQ-SESSION-138). */
   readonly configurationSnapshot?: Readonly<Record<string, unknown>>;
+  /** PD-CONFIG-021: the profile a launch selected and what a later run of the session restores; absent is Standard. */
+  readonly runProfile?: { readonly name: string; readonly record: string } | undefined;
   readonly model: ModelSetup;
   readonly runtime: RuntimePosture;
   readonly retentionCap?: number | undefined;
@@ -974,8 +981,10 @@ export { costLabelOf };
  * PD-ORCH-005 clause 4: the entry persona a continue's run is set up for. A continue that resumes an open iteration
  * restores its root with its identity, persona included, so the run is set up as the persona that root ran as, whatever
  * the entry role is now (found by phase 4's review); any other continue takes the configured entry role (undefined).
+ * Exported because PD-CONFIG-021 clause 1 shows that persona before the continue: the host asks the same question here, and
+ * under a run profile sets a continue that declines the iteration up as the persona shown too.
  */
-function resumedPersona(dal: StoreDal, sessionId: SessionId, declines: boolean): string | undefined {
+export function resumedPersona(dal: StoreDal, sessionId: SessionId, declines: boolean): string | undefined {
   const open = dal.openIterationOf(sessionId);
   // OQ-103 (R-067): an iteration whose explicit cancel was accepted is closed by the continue's record, never resumed.
   return declines || open?.cancel_accepted_at != null ? undefined : open?.root_persona;
@@ -1229,6 +1238,33 @@ export function resolveQueueOwnership(addressedSessionId: string | null, snapsho
   if (named !== '' && named !== addressedSessionId) return { kind: 'conflict', reason: `the context snapshot scopes this prompt to session ${named}, which is not the session it was submitted to (${addressedSessionId})` };
   return { kind: 'scoped', sessionId: addressedSessionId };
 }
+
+/** The fields a session's source list names: what a run takes from its profile, and nothing of models, credentials or servers. */
+function isRunSetting(keys: readonly string[]): boolean {
+  const head = keys[0] ?? '';
+  return ['personas', 'default_persona', 'rotaris'].includes(head) || head.endsWith('_model') || head.endsWith('_model_thinking') || (head === 'runtime' && keys[1] === 'permission_mode');
+}
+
+/**
+ * PD-CONFIG-021 clause 2: the profile a session shows and where each value came from, from the record made as it was created —
+ * so it stands while the request is classified, and no later change of the catalog moves it. The record never changes, so a
+ * session reads it once rather than at each publication.
+ */
+export function profileBadge(held: ReturnType<StoreDal['getRunProfile']>): { readonly profileName?: string; readonly profileSources?: string[] } {
+  if (held === null) return {};
+  const lines: string[] = [];
+  try {
+    const { origins } = JSON.parse(held.record ?? '{}') as { origins?: Readonly<Record<string, unknown>> };
+    for (const [path, source] of Object.entries(origins ?? {})) {
+      const keys: unknown = JSON.parse(path);
+      if (typeof source !== 'string' || !Array.isArray(keys) || !keys.every((key) => typeof key === 'string') || !isRunSetting(keys)) continue;
+      lines.push(`${keys.join('.')} · ${source === PROFILE_SOURCE ? held.name : source}`);
+    }
+  } catch { /* The name still stands; the next run is refused for the same record, and says so. */ }
+  return { profileName: held.name, profileSources: lines.sort() };
+}
+/** The record's name for the profile itself (`@rotaris/config`'s catalog file). */
+const PROFILE_SOURCE = 'run-profiles.json';
 
 /**
  * REQ-ORCH-014: the audit payload whose `run_intent` is the intent in effect — the newest continuation's
@@ -1594,9 +1630,10 @@ export class Sessions {
       return err(lockHeldRefusal(sessionId, this.deps.host, opened.error.holder));
     }
     const writer = opened.value;
+    const badge = profileBadge(dal.getRunProfile(sessionId));
     const owner = new ProjectionOwner({
       sessionId, seq: this.seq, timers: this.deps.clocks.timers, publisher: this.deps.publisher,
-      readSession: () => { const current = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, current, writer); return { ...toSessionRecord(current, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, current), resumable, recoveryEntryOf(dal, current)), ...projectSessionTodos(current, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: current.execution_status, updatedAt: current.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(current, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(current, children, entry.run), compressions: runCompressionsOf(current, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
+      readSession: () => { const current = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, current, writer); return { ...badge, ...toSessionRecord(current, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, current), resumable, recoveryEntryOf(dal, current)), ...projectSessionTodos(current, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: current.execution_status, updatedAt: current.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(current, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(current, children, entry.run), compressions: runCompressionsOf(current, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
       readResident: () => dal.residentRows(sessionId).map((r) => ({ ...toTranscriptRow(r), ...(r.attachments === '[]' ? {} : { attachments: projectAttachments(this.deps.sessionFilesDir(dal, sessionId), r.attachments) }) })),
     });
     entry.owner = owner;
@@ -1644,6 +1681,7 @@ export class Sessions {
         workspaceRoot, pid: this.deps.pid, host: this.deps.host, task: prompt, persona: model.config.persona, maxIterations: model.config.iterationLimit,
         permissionMode: permission.effective, sandboxed: permission.sandboxed, sandboxBackend: permission.sandboxBackend,
         worktree: opts.worktree ? JSON.stringify(opts.worktree) : null, runType: opts.runType ?? 'task_run', ...(opts.sandboxMode ? { sandboxMode: opts.sandboxMode } : {}),
+        runProfile: setup.value.runProfile,
       },
     );
     if (!created.ok) {
@@ -1657,9 +1695,10 @@ export class Sessions {
     if (opts.goal !== undefined) dal.setGoal(sessionId, normaliseGoal(opts.goal));
     const storedAttachments = persistAttachments(this.deps.sessionFilesDir(dal, sessionId), inputs);
     if (!storedAttachments.ok) return err({ code: 'attachment-invalid', reason: storedAttachments.reason });
+    const badge = profileBadge(dal.getRunProfile(sessionId));
     const owner = new ProjectionOwner({
       sessionId, seq: this.seq, timers: this.deps.clocks.timers, publisher: this.deps.publisher,
-      readSession: () => { const row = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, row, writer); return { ...toSessionRecord(row, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, row), resumable, recoveryEntryOf(dal, row)), ...projectSessionTodos(row, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: row.execution_status, updatedAt: row.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(row, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(row, children, entry.run), compressions: runCompressionsOf(row, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
+      readSession: () => { const row = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, row, writer); return { ...badge, ...toSessionRecord(row, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, row), resumable, recoveryEntryOf(dal, row)), ...projectSessionTodos(row, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: row.execution_status, updatedAt: row.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(row, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(row, children, entry.run), compressions: runCompressionsOf(row, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
       readResident: () => dal.residentRows(sessionId).map((r) => ({ ...toTranscriptRow(r), ...(r.attachments === '[]' ? {} : { attachments: projectAttachments(this.deps.sessionFilesDir(dal, sessionId), r.attachments) }) })),
     });
     entry.owner = owner;
@@ -1753,6 +1792,7 @@ export class Sessions {
     for (const c of entry.held.splice(0)) run.onCommitted(c);
     entry.run = run;
     live.run = run;
+    this.deps.onRunLaunched?.(sessionId);
     if (this.deps.onRunResult) {
       const onRunResult = this.deps.onRunResult;
       this.bus.attach(sessionId, { mode: 'blocking', deliver: (e) => { if (e.event === 'result' && run.outcome) onRunResult(sessionId, run.outcome, helperModel); } });
@@ -2155,6 +2195,7 @@ export class Sessions {
     runRef.run = run;
     s.commitTarget!.run = run;
     s.run = run;
+    this.deps.onRunLaunched?.(sessionId);
     if (this.deps.onRunResult) {
       const onRunResult = this.deps.onRunResult;
       this.bus.attach(sessionId, { mode: 'blocking', deliver: (event) => { if (event.event === 'result' && run.outcome) onRunResult(sessionId, run.outcome, helperModel); } });

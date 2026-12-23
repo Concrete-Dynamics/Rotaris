@@ -16,6 +16,7 @@ import { McpSettings, type McpSettingsProps } from './settings/McpSettings.js';
 import type { SkillsSettingsProps } from './settings/SkillsSettings.js'; // ADR-0063
 import { ProjectInitSettings, TraceabilitySettings, type ProjectInitSettingsProps, type TraceabilitySettingsProps } from './settings/ProjectSettings.js'; // Part AJ2, Part AS
 import { SessionStoreSettings, type SessionStoreDiscoverySummary } from './settings/SessionStoreSettings.js'; // PD-SESSION-006
+import { ProfileNote } from './settings/ProfileEditor.js'; // PD-CONFIG-021
 import { useShellState } from './shell-state.js';
 import { RUNTIME_CATEGORY_LABEL } from './settings/config-state.js';
 import { Button as DesignButton, Input as DesignInput, SectionLabel as DesignSectionLabel, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js';
@@ -320,6 +321,8 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
           {config && <SaveBar dirty={config.dirty} serviceAvailable={config.serviceAvailable} onSave={config.onSave} onDiscard={config.onDiscard} />}
         </header>
         <div className="settings__content" key={pageId} ref={content} {...layoutContractAttributes(SETTINGS_CONTENT_LAYOUT)}>
+        {/* PD-CONFIG-021 clause 2: what the profile runs start on sets of this page's values. */}
+        {(pageId === 'instructions' || pageId === 'permissions' || pageId === 'delegation' || pageId === 'tools' || pageId === 'mcp') && <ProfileNote snapshot={config?.snapshot ?? null} page={pageId} />}
         {pageId === 'setup' ? (
           <SetupPage attention={attention} changed={changedFromDefaults(config?.snapshot ?? null)} counts={workspaceCounts({ config, mcp, skills, hooks })} onOpen={openSetupItem} />
         ) : pageId === 'models' && config ? page('solo', <ModelsSettings {...config} />)

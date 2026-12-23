@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { toIsoUtc, type Clocks, type WallClock } from '@rotaris/kernel';
-import { presetRank, resolvePreset, restrictionsAllow, TOOL_IMPLEMENTATIONS, type ApprovalPayload, type PermissionPreset, type ToolStatus } from '@rotaris/contracts';
+import { presetRank, resolvePreset, restrictionsAllow, TOOL_IMPLEMENTATIONS, type ApprovalPayload, type DelegationStrategyName, type PermissionPreset, type ToolStatus } from '@rotaris/contracts';
 import {
   askQuestionsTool, buildPolicy, configureTool, type ConfigurationPort, directWorkBundle, grantsOn, fetchTool, FileToolState, findShell, Gate, gitReadTool, globTool, grepTool, haetEditTool, haetReadTool, nodePtyFactory, PendingApprovals, PendingQuestions, PolicyContext, readFileTool, realPathOf,
   resolveToolSet, selectRequestedMode, switchWorkspaceTool, enterWorktreeTool, exitWorktreeTool, startSessionTool, type WorktreeMovePort, type SessionStartPort, TERMINAL_DEFAULTS, TerminalManager, terminalTool, TodoList, todoTool, withheldUnderPlanGate, writeFileTool, type BackgroundAttribution, type BackgroundSession, type ConfinementPort, type DelegateCatalogue, type GateSink, type PolicyRead, type Prerequisites, type PresenterPort, type ResolvedToolSet, type ToolExecutor, artifactListTool, artifactReadTool, artifactWriteTool, backgroundOutputTool, delegateTool, waitForTasksTool, WorkflowManager, workflowTool, type JournalEntry, type WorkflowCallKind, type WorkflowState, AdvisorUses, advisorTool, type WorkspaceSwitchPort,
@@ -484,6 +484,19 @@ const IMPLEMENTATION_PREREQUISITES: Prerequisites = {
  */
 export function implementationRole(persona: Persona, parentPersona: Persona | undefined): boolean {
   return resolveAgentGrant(persona, { parentPersona: parentPersona ?? null, coordinating: true, prerequisites: IMPLEMENTATION_PREREQUISITES, isEntry: false }).tools.some((t) => grantsOn(t, 'writesWorkspaceFiles'));
+}
+
+/**
+ * Whether an agent of `persona`, started by `parentPersona` or as the entry, can be granted a tool that starts another agent under
+ * `strategy`: the same declared set and the same resolution its port applies below, before the depth limit. The strategy is the
+ * configured one, so `intelligent` counts as whichever of its choices grants most, and the entry role as granted direct work.
+ */
+export function canStartAgents(persona: Persona, parentPersona: Persona | null, strategy: DelegationStrategyName, isEntry: boolean): boolean {
+  if (strategy === 'single') return false;
+  const workflow = strategy === 'lead' || strategy === 'intelligent' ? ['workflow'] : [];
+  const declared = [...persona.tools, ...(isEntry ? directWorkBundle() : []), ...workflow];
+  const prerequisites = { ...IMPLEMENTATION_PREREQUISITES, executors: new Set(['delegate', ...workflow]) };
+  return resolveAgentGrant(persona, { declared, parentPersona, coordinating: true, prerequisites, isEntry }).tools.length > 0;
 }
 
 export function createToolPort(ctx: ToolPortContext, deps: ToolPortDeps): ToolPort {

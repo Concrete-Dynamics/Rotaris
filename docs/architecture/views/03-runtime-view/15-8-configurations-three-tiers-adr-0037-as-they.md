@@ -4,6 +4,26 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
 
 ## 8. Configuration's three tiers (ADR-0037) as they touch the run
 
+- **Named profiles (PD-CONFIG-021).** The opt-in profile loader reads one global catalog. An explicit choice
+  wins over the workspace default and then the global default; null stops inheritance at Standard. The sparse
+  patch follows workspace YAML, before slot resolution. Tier B retains pinned fields but accepts an explicit
+  session model, and the money slider reads the profile's fields as set (`moneyLeversOf`, lever origin `profile`).
+  The transaction that creates the session writes the choice and its record (`profile-record.ts`; §7, v41), so it
+  precedes the classification. Every later run of the session restores that record in place of a selection and
+  compares the files with the assignments recorded beneath the profile (`profile-layer.ts`): only a withdrawal
+  narrows it. A role the files removed, or left with nothing to run on, leaves the session, and the others stop
+  delegating to it; the entry role refuses instead. A server of the profile that is off or unavailable is left out of
+  the merged document once the live values are over it (`withoutLostServers`, `run-host/configuration.ts`), where a
+  launch refuses. An open iteration's persona is the entry role before the choices are laid over it (`configurationOf`),
+  so they land on the persona that runs. What a profiled run can reach is decided in one place (`runReach`,
+  `run-host/reach.ts`): the roles its delegations lead to, by the grant their tool ports resolve, and every model a request of it
+  can go to. The preview and the start refuse with one sentence for what is missing among those (`profileNeeds`), and
+  the lease refuses for their logins alone; the rest is logged. A session whose store is not open is refused, not read as Standard. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
+  especially egress checks, never consult this catalog.
+  Settings › Models and Personas draw a profile being edited over their own snapshot (`underProfile`,
+  `ui/src/settings/profile-view.ts`), since a draft is in no file; `renderer/profile-view-parity.test.ts` holds that reading to
+  the one a run gets, slot by slot and persona by persona. Both name a value the profile states by the origin `profile`.
+
 - **A fatal load, said when the workspace opens (OQ-279, ruled 2026-10-13 under R-072; 2026-10-14).** "A workspace opens"
   means its configuration loads (REQ-CONFIG-478). Under a fatal load in either scope the window, the history, the repository
   view and Settings stay available and every run and isolated start is refused with the report (REQ-EVENTS-021,

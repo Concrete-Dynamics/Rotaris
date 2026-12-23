@@ -118,3 +118,4 @@ export type { UiLayoutContract, UiLayoutRelation } from './design-system/index.j
 export { dictationSaveProblem, storeSaveProblem } from './settings/config-state.js';
 export { DictationControl, type DictationCapture, type DictationHost } from './DictationControl.js';
 export { captureRefusal, captureUnavailable, insertTranscript } from './dictation.js';
+export { underProfile, type TargetView } from './settings/profile-view.js'; // PD-CONFIG-021

@@ -817,6 +817,7 @@
     "defects/a-roots-stuck-corrective-follows-a-childs-report-after-an-empty-turn.md": "f4bb0519dbb08f9f60fc5a5e254b3b2846ac9c81d32d834df260596a78b67ec6",
     "defects/a-row-settled-below-the-last-is-published-without-the-rows-after-it.md": "17657bd4232c4fd0cdccd4af12e73a82266476217ffff1a659285c459b8dfbdd",
     "defects/a-row-that-grows-is-drawn-through-the-row-beneath-it-until-it-is-measured-again.md": "3f80794f2544775ef8dbda8f3ddd5ce40f4e1e7040c89c508bc45041a63f85ca",
+    "defects/a-run-is-offered-the-mcp-servers-of-the-run-before-it.md": "e371940d2c720c66c403c6594aa9bc36203612a92959e60a8178b1291f0330ad",
     "defects/a-run-that-fails-before-its-window-subscribes-raises-the-background-failure-warning-about-the-session-on-screen.md": "b0c9ca0a3ae771295f75cfb5d1c3ba1e64961e31752a9beb80c505a06203f13e",
     "defects/a-runs-unreviewed-hooks-notice-names-the-active-windows-workspace.md": "27adfd779c7686f3fd58c2ed754295d9720fb5afb88108938d26288174a6c1df",
     "defects/a-runtime-number-field-ignores-a-value-typed-over-the-same-clamped-digits.md": "b412e1b5809c2752b1e789eb0e053e022542adc0e29a700b3a483a83b5ccd206",

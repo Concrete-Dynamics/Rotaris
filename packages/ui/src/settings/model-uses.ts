@@ -55,6 +55,8 @@ export interface ProviderUse {
   readonly entry: PersonaName | null;
   readonly slots: readonly string[];
   readonly personas: readonly PersonaName[];
+  /** PD-CONFIG-021: the run profiles, or the Standard settings, that use a provider the page's editing target does not. */
+  readonly others?: readonly string[] | undefined;
 }
 
 /**

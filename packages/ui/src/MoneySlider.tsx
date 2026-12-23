@@ -36,11 +36,12 @@ const SET_WORDS: Readonly<Record<LeverOrigin, string>> = {
   workspace: 'Set for this workspace; no stop moves it',
   global: 'Set in your global configuration; no stop moves it',
   session: 'Chosen for this session; no stop moves it',
+  profile: 'Set by the run profile; no stop moves it',
   default: '',
   discovered: '',
 };
 function originOf(origin: LeverOrigin): ValueOrigin {
-  return origin === 'workspace' || origin === 'global' || origin === 'session' ? origin : 'default';
+  return origin === 'workspace' || origin === 'global' || origin === 'session' || origin === 'profile' ? origin : 'default';
 }
 
 type LeverKind = 'tier' | 'level' | 'limits' | 'strategy';

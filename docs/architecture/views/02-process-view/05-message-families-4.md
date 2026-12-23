@@ -127,7 +127,7 @@ forbids a notice leaving on a timer), `acknowledgement.publish` (REQ-MCP-044's w
 asks back to main** (on the `ServiceAsk` envelope): `credentials.lease {providerIds}` (ADR-0030), answered
 `credentials.leased {bearers, report}` — the only message in the product that carries a credential value, and it never
 crosses a renderer boundary — the three checkpoint asks of the paragraph above, relayed to the workspace service, and
-(since 2026-12-03, [`PD-WORKSPACE-012`](../../../product/directives/pd-workspace-012.md#pd-workspace-012)) `workspace.agentSwitch {workspaceRoot, sessionId, path, prompt?}`, the
+(since 2026-12-03, [`PD-WORKSPACE-012`](../../../product/directives/pd-workspace-012.md#pd-workspace-012)) `workspace.agentSwitch {workspaceRoot, sessionId, path, profileName, prompt?}`, the
 `switch_workspace` tool's request, which main answers itself with `workspace.agentSwitchHeld {path}` or a refusal and
 carries out at that session's `run.result` (`main/agent-workspace-switch.ts`), and
 (since 2026-11-22, [`PD-CONFIG-014`](../../../product/directives/pd-config-014.md#pd-config-014)) `config.agentWrite {workspaceRoot, scope, key, value?}`, the `configure`

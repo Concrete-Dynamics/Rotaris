@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
-import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow, type RoleView, type ModeComparison } from '@rotaris/contracts';
+import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow, type RoleView, type ModeComparison, type DesktopSavePayload } from '@rotaris/contracts';
 import { ORIGIN_WORDS } from '../design-system/origin.js';
 import { authenticatePress, authenticateWords, ProvidersCard, providerStateTone, statesSignIn, type ProvidersCardProps } from './Providers.js';
-import { providerOrder, providerUses, SLOT_DETAILS, SLOT_LABELS, slotPurpose, slotRepair, tierPersonas, type SlotRepair } from './model-uses.js';
+import { providerOrder, SLOT_DETAILS, SLOT_LABELS, slotPurpose, slotRepair, tierPersonas, type SlotRepair } from './model-uses.js';
 import { roleDisplayName } from './persona-names.js';
 import { LEVEL_LABELS, personaGroups, personaModelPicker, personaOriginLine, personaPendingLines, personaReasoning } from './personas-table.js';
+import { RunProfileDefaults, useProfileEditor, type ProfileDraft } from './ProfileEditor.js'; // PD-CONFIG-021
+import { AS_CONFIGURED, asConfigured, fields, parseProfile, profilePersonaCells, underProfile, usesOfTargets, type TargetView } from './profile-view.js';
 import { STRATEGY_HINTS, STRATEGY_LABELS } from '../strategy-labels.js';
 import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, effectiveSlot, INTENT_CLASSIFIER, offeredForModel, pendingFrom, type EffectiveSlot, reasoningChoice, roleFieldChange, scopeCellOf, slotModelPick, leaveAsConfigured, leaveAsConfiguredLabel,type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
@@ -35,7 +37,10 @@ export type ModeComparisonRead =
   | { readonly state: 'read'; readonly comparison: ModeComparison }
   | { readonly state: 'refused'; readonly reason: string };
 
+export type { ProfileDraft };
 export interface ConfigSettingsProps {
+  readonly profileDraft?: readonly [ProfileDraft | null, (draft: ProfileDraft | null) => void];
+  readonly saveProfile?: (change: NonNullable<DesktopSavePayload['profileChange']>) => Promise<string | null>;
   readonly snapshot: ConfigSnapshot | null;
   readonly pending: PendingSettings | null;
   readonly dirty: boolean;
@@ -138,7 +143,7 @@ export function Fatal({ snapshot }: { snapshot: ConfigSnapshot }) {
 }
 
 /** PD-CONFIG-020: the words a slot's origin line says, and after a removal what applies once Save has run. */
-const SLOT_ORIGIN_WORDS = { workspace: 'Workspace override', global: 'Global override', discovered: 'Discovered' } as const;
+const SLOT_ORIGIN_WORDS = { workspace: 'Workspace override', global: 'Global override', discovered: 'Discovered', profile: 'Set by this profile' } as const;
 function afterSaveSuffix(after: EffectiveSlot): string {
   if (after.follows !== null) return ` (Inherited from ${SLOT_LABELS[after.follows]})`;
   return after.origin === 'default' ? '' : ` (${SLOT_ORIGIN_WORDS[after.origin]})`;
@@ -173,10 +178,21 @@ const SLOT_GROUPS: readonly { readonly name: string; readonly slots: readonly Ed
  * their job in two groups — slot, model, reasoning strength; "Provider default" for unset; a stored `auto` under its own label.
  */
 export function ModelsSettings(props: ConfigSettingsProps) {
-  const { snapshot, pending, onChange } = props;
+  // PD-CONFIG-021 clause 3: with a profile as the target the page draws the configuration a run under it would read.
+  const profile = useProfileEditor(props, 'The model slots edit this profile only; providers and dictation on this page are shared by every profile.');
+  const { snapshot, pending } = profile.view ?? props;
+  const onChange = profile.editing ? profile.change : props.onChange;
   const slotsHeading = useRef<HTMLHeadingElement>(null);
   // PD-CONFIG-002 revision 2: the order is the configuration's as read — at mount, after Save, after a reload — never a pending edit's.
-  const used = useMemo(() => (snapshot === null ? [] : providerOrder(providerUses(snapshot, pendingFrom(snapshot)))), [snapshot]);
+  const config = props.snapshot;
+  const savedTarget = JSON.stringify([profile.editing, profile.name]);
+  const used = useMemo(() => {
+    if (config === null || !config.loadOk) return [];
+    const saved = pendingFrom(config);
+    const [editing, name] = JSON.parse(savedTarget) as [boolean, string | null];
+    const entry = editing ? parseProfile(config.runProfiles?.entries.find((e) => e.name === name)?.portable ?? '') : null;
+    return providerOrder(usesOfTargets(config, saved, editing ? { name, view: underProfile(config, saved, fields(entry?.['agents'])) } : null));
+  }, [config, savedTarget]);
   const [keyRequest, setKeyRequest] = useState<{ readonly id: string; readonly seq: number } | null>(null);
   if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
@@ -204,6 +220,8 @@ export function ModelsSettings(props: ConfigSettingsProps) {
   return (
     <div className="settings__section">
       <SettingsTitle>Models</SettingsTitle>
+      {profile.panel}
+      {!profile.editing && <RunProfileDefaults {...props} />}
       {references.length > 0 && (
         <DesignCard className="card settings__referential" role="status">
           <div className="card-kicker">Unresolved references</div>
@@ -217,9 +235,9 @@ export function ModelsSettings(props: ConfigSettingsProps) {
         */}
       {providers === undefined
         ? <p className="text-secondary">The provider list is not available in this window.</p>
-        : <ProvidersCard {...providers} used={used} uses={providerUses(snapshot, pending)} onJumpToSlots={jumpToSlots} keyRequest={keyRequest} />}
+        : <ProvidersCard {...providers} used={used} uses={usesOfTargets(props.snapshot ?? snapshot, props.pending ?? pending, profile.view === null ? null : { name: profile.name, view: profile.view })} onJumpToSlots={jumpToSlots} keyRequest={keyRequest} />}
       <h2 className="settings__heading" id="model-slots-heading" ref={slotsHeading} tabIndex={-1}>Model slots</h2>
-      <DesignTable className="table settings__grid settings__slots" aria-label="Model slots">
+      {!profile.invalid && <DesignTable className="table settings__grid settings__slots" aria-label="Model slots">
         <colgroup><col className="settings__slot-column" /><col /><col className="settings__strength-column" /></colgroup>
         <thead><tr><th scope="col">Slot</th><th scope="col">Model</th><th scope="col">Reasoning strength</th></tr></thead>
         {SLOT_GROUPS.map((group) => (
@@ -227,7 +245,9 @@ export function ModelsSettings(props: ConfigSettingsProps) {
             <tr className="settings__slot-group"><th scope="rowgroup" colSpan={3}>{group.name}</th></tr>
             {group.slots.map((slot) => {
               const view = slotOf(slot);
-              const value = pending.slots[slot] ?? '';
+              // PD-CONFIG-021: a profile's picker holds what the profile states; what it leaves to the configuration is the first entry.
+              const inherited = profile.view === null ? null : profile.without(slot);
+              const value = inherited === null ? pending.slots[slot] ?? '' : view?.origin === 'profile' ? view.value ?? '' : '';
               const thinking = pending.slotThinking[slot];
               const options = snapshot.models.includes(value) || value === '' ? snapshot.models : [value, ...snapshot.models];
               // PD-CONFIG-020 clause 2: the slot as Save would leave it — its pick, its removal, or the stand-in it follows.
@@ -268,15 +288,21 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                     {detail !== undefined && <span className="settings__slot-what settings__lede">{detail}</span>}
                     {names.length > 0 && <span className="settings__slot-what settings__lede">{names.map((r, i) => <span key={r.role}>{`${i > 0 ? ', ' : ''}${roleDisplayName(r.role)} `}<span className="mono settings__slot-key">{r.role}</span></span>)}</span>}
                   </th>
-                  <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || shown !== (view?.value ?? null) ? 'explicit' : 'default'}>
+                  <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || view?.origin === 'profile' || shown !== (view?.value ?? null) ? 'explicit' : 'default'}>
                     <DesignSearchableSelect
                       className="input settings__assignment-picker"
                       ariaLabel={`Model for ${slot}`}
                       nameWithValue
                       value={value}
-                      options={[{ value: '', label: leaveAsConfiguredLabel(slot, snapshot, pending) }, ...options.map((m) => ({ value: m, label: m }))]}
+                      options={[{ value: '', label: inherited === null ? leaveAsConfiguredLabel(slot, snapshot, pending) : `As configured (${effectiveSlot(slot, inherited.snapshot, inherited.pending).model ?? 'no model'})` }, ...options.map((m) => ({ value: m, label: m }))]}
                       closedLabel={value === '' && kept !== null ? kept : undefined}
                       onChange={(next) => {
+                        if (inherited !== null) {
+                          // PD-CONFIG-021: back to the configuration takes the slot out of the profile, and says nothing of its level.
+                          if (next === '') { profile.inherit(slot); return; }
+                          onChange(slotModelPick(slot, next, effectiveSlot(slot, inherited.snapshot, inherited.pending).model, value === '' ? null : value, offeredForModel(snapshot, next), thinking));
+                          return;
+                        }
                         // PD-CONFIG-020: "Leave as configured" goes back to what the file stores, a pending removal with it.
                         if (next === '') { onChange(leaveAsConfigured(slot, snapshot)); return; }
                         // REQ-CONFIG-334: the levels the NEWLY chosen model offers decide whether the stored strength is cleared.
@@ -293,9 +319,14 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                     ) : after.follows !== null ? (
                       <span className="settings__slot-origin" data-origin-line="model">{`Inherited from ${SLOT_LABELS[after.follows]}`}</span>
                     ) : after.origin === 'workspace' || after.origin === 'global' ? (
-                      <span className="settings__slot-origin" data-origin-line="model">
+                      <span className="settings__slot-origin" data-origin-line="model" data-origin={after.origin}>
                         <i className={`ph ${ORIGIN_WORDS[after.origin].glyph}`} aria-hidden="true" />{SLOT_ORIGIN_WORDS[after.origin]}
                         {pending.removableSlots[slot] !== undefined && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove override: ${slot}`} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); onChange({ kind: 'slotRemoval', slot, removed: true }); }}>Remove override</DesignButton>}
+                      </span>
+                    ) : after.origin === 'profile' ? (
+                      <span className="settings__slot-origin" data-origin-line="model" data-origin="profile">
+                        <i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{SLOT_ORIGIN_WORDS.profile}
+                        <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove from profile: ${slot}`} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); profile.inherit(slot); }}>Remove from profile</DesignButton>
                       </span>
                     ) : after.origin === 'discovered' ? <span className="settings__slot-origin" data-origin-line="model">{SLOT_ORIGIN_WORDS.discovered}</span> : null}
                     {repair !== null && <SlotRepairLine slot={slot} repair={repair} onAuthenticate={authenticate} />}
@@ -307,7 +338,8 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                     </td>
                   ) : (
                     <td data-field-state={thinking == null || thinking === '' ? 'default' : 'explicit'}>
-                      <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning strength for ${slot}`} aria-description={description} value={choice.selection} disabled={!choice.editable} title={choice.editable ? undefined : 'This model exposes no configurable thinking strength.'} onChange={(e) => onChange({ kind: 'slotThinking', slot, value: e.currentTarget.value === '' ? null : e.currentTarget.value })}>
+                      <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning strength for ${slot}`} aria-description={description} value={profile.editing && profile.value(`${slot}_thinking`) === undefined ? AS_CONFIGURED : choice.selection} disabled={!choice.editable && !profile.editing} title={choice.editable || profile.editing ? undefined : 'This model exposes no configurable thinking strength.'} onChange={(e) => { if (e.currentTarget.value === AS_CONFIGURED) profile.inherit(`${slot}_thinking`); else onChange({ kind: 'slotThinking', slot, value: e.currentTarget.value === '' ? null : e.currentTarget.value }); }}>
+                        {profile.editing && <option value={AS_CONFIGURED}>{asConfigured(props.pending?.slotThinking[slot] ?? null)}</option>}
                         <option value="">Provider default</option>
                         {choice.levels.map((l) => <option key={l} value={l}>{LEVEL_LABELS[l] ?? l}</option>)}
                       </DesignSelect>
@@ -320,8 +352,8 @@ export function ModelsSettings(props: ConfigSettingsProps) {
             })}
           </tbody>
         ))}
-      </DesignTable>
-      <DictationSettings value={pending.dictation} onChange={onChange} credential={props.dictationCredential} />
+      </DesignTable>}
+      <DictationSettings value={(props.pending ?? pending).dictation} onChange={props.onChange} credential={props.dictationCredential} />
     </div>
   );
 }
@@ -372,27 +404,66 @@ function PersonaName({ row }: { readonly row: RoleView }) {
   );
 }
 
+/** PD-CONFIG-021 clause 3: a persona with a run profile as the target — what the profile states, or the configured value and where that comes from. */
+function ProfilePersonaRow({ row, configured, saved, profile, view }: { readonly row: RoleView; readonly configured: RoleView | undefined; readonly saved: RoleView | undefined; readonly profile: ReturnType<typeof useProfileEditor>; readonly view: TargetView }) {
+  const { model, reasoning, moves } = profilePersonaCells(row, configured, saved, view);
+  const line = (field: 'model' | 'thinking', origin: RoleView['modelOrigin']) => {
+    const name = field === 'model' ? 'model' : 'reasoning';
+    if (origin !== 'profile') return origin === 'default' ? null : <span className="settings__slot-origin" data-origin-line={name} data-origin={origin}>{origin !== 'discovered' && <i className={`ph ${ORIGIN_WORDS[origin].glyph}`} aria-hidden="true" />}{SLOT_ORIGIN_WORDS[origin]}</span>;
+    return (
+      <span className="settings__slot-origin" data-origin-line={name} data-origin="profile">
+        <i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{SLOT_ORIGIN_WORDS.profile}
+        <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove from profile: ${name} of ${row.role}`} onClick={(e) => { focusCellControl(e.currentTarget, field === 'model' ? '.settings__assignment-picker' : '.settings__assignment-reasoning'); profile.inherit(field, row.role); }}>Remove from profile</DesignButton>
+      </span>
+    );
+  };
+  return (
+    <tr data-persona={row.role}>
+      <PersonaName row={row} />
+      <td data-field-state={row.modelOrigin === 'default' ? 'default' : 'explicit'}>
+        <DesignSearchableSelect className="input settings__assignment-picker" ariaLabel={`Model for ${row.role}`} value={model.value} options={model.options} closedLabel={model.closed} title={model.closed === undefined ? undefined : model.options[0]?.label}
+          onChange={(next) => { if (next === '') profile.inherit('model', row.role); else profile.change({ kind: 'role', role: row.role, scope: 'workspace', model: next }); }}>
+          <div className="searchable-select__foot">{model.foot}</div>
+        </DesignSearchableSelect>
+        {line('model', row.modelOrigin)}
+        {moves !== null && <span className="settings__slot-origin is-pending" data-pending-line="model">{moves}</span>}
+      </td>
+      <td data-field-state={row.thinkingOrigin === 'default' ? 'default' : 'explicit'}>
+        <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning for ${row.role}`} value={reasoning.value} onChange={(e) => { if (e.currentTarget.value === AS_CONFIGURED) profile.inherit('thinking', row.role); else profile.change({ kind: 'role', role: row.role, scope: 'workspace', thinking: e.currentTarget.value }); }}>
+          {reasoning.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </DesignSelect>
+        {line('thinking', row.thinkingOrigin)}
+      </td>
+    </tr>
+  );
+}
+
 /**
  * REQ-CONFIG-336..341 with PD-CONFIG-011 revision 2 §2: the edit-scope selector, then the personas grouped by what they follow,
  * each with its model and reasoning, the line saying where a value comes from and Remove override at the edit scope.
  * Intent Classifier states the slots it uses and draws no control (REQ-ORCH-009).
  */
 export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenModels?: (() => void) | undefined }) {
-  const { snapshot, pending, onChange } = props;
+  const profile = useProfileEditor(props, 'Model and reasoning edit this profile only.');
+  const { snapshot, pending } = profile.view ?? props;
+  const onChange = profile.editing ? profile.change : props.onChange;
   const [scope, setScope] = useState<'workspace' | 'global'>('workspace');
   const [query, setQuery] = useState('');
   const filterInput = useRef<HTMLInputElement>(null);
   if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
-  const { groups, status: filterStatus } = personaGroups(snapshot, pending, query);
+  // PD-CONFIG-021: under a profile too the personas stand where the saved values put them, so no row moves under the pointer.
+  const { groups, status: filterStatus } = personaGroups(profile.saved?.snapshot ?? snapshot, pending, query);
+  const rowOf = (roles: readonly RoleView[] | undefined, role: string) => roles?.find((r) => r.role === role);
   const act = (change: PendingChange | null) => { if (change !== null) onChange(change); };
   return (
     <div className="settings__section">
       <SettingsTitle>Personas</SettingsTitle>
+      {profile.panel}
       <div className="settings__persona-toolbar">
         <div className="settings__action settings__persona-scope">
           <label htmlFor="persona-scope">Edit scope</label>
-          <DesignSelect id="persona-scope" className="input select" aria-label="Edit scope" aria-description="Settles whether edits to a role's model and reasoning are recorded for this workspace or for the user as a whole." value={scope} onChange={(e) => setScope(e.currentTarget.value as 'workspace' | 'global')}>
+          <DesignSelect id="persona-scope" disabled={profile.editing} className="input select" aria-label="Edit scope" aria-description="Settles whether edits to a role's model and reasoning are recorded for this workspace or for the user as a whole." value={scope} onChange={(e) => setScope(e.currentTarget.value as 'workspace' | 'global')}>
             <option value="workspace">Workspace</option>
             <option value="global">Global</option>
           </DesignSelect>
@@ -408,7 +479,7 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
         </div>
       </div>
       <div className="settings__persona-results text-secondary" role="status">{filterStatus}</div>
-      <DesignTable id="persona-roles" className="table settings__grid settings__roles" aria-label="Personas">
+      {!profile.invalid && <DesignTable id="persona-roles" className="table settings__grid settings__roles" aria-label="Personas">
         <colgroup><col className="settings__persona-column" /><col /><col className="settings__reasoning-column" /></colgroup>
         <thead><tr><th scope="col">Persona</th><th scope="col">Model</th><th scope="col">Reasoning</th></tr></thead>
         {groups.map((group) => (
@@ -427,6 +498,10 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
                   <td data-field-state="default"><span className="settings__slot-level">No level requested</span></td>
                 </tr>
               );
+              if (profile.view !== null) {
+                const row = rowOf(snapshot.roles, r.role) ?? r;
+                return <ProfilePersonaRow key={r.role} row={row} configured={rowOf(profile.without('personas')?.snapshot.roles, r.role)} saved={rowOf(profile.saved?.snapshot.roles, r.role)} profile={profile} view={profile.view} />;
+              }
               const picker = personaModelPicker(r, snapshot, pending, scope);
               const reasoning = personaReasoning(r, snapshot, pending, scope);
               const cell = scopeCellOf(r, pending, scope);
@@ -458,7 +533,7 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
             })}
           </tbody>
         ))}
-      </DesignTable>
+      </DesignTable>}
     </div>
   );
 }

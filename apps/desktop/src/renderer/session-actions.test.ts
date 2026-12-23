@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentRecord, CommandOutcome, CommandRequest, SessionRecord, TranscriptRow } from '@rotaris/contracts';
 import { createCancelOverlayStore, shownSession, useShellState } from '@rotaris/ui';
+import { nextStart } from './next-run.js';
 import { createSessionActions, type SessionActionDeps } from './session-actions.js';
 
 const agentRecord = (over: Partial<AgentRecord>): AgentRecord => ({ id: 'bg_00000001', name: 'one', parentId: 'bg_0000root', state: 'running', presentationState: 'running', activity: 'TASK: one', activeTools: [], live: true, completedAt: null, ...over } as AgentRecord);
@@ -320,6 +321,62 @@ describe('REQ-MONITOR-146 / REQ-MONITOR-194: the composer\'s model for the next 
     expect(refusedWrite.sent.map((r) => r.kind)).toEqual(['config.setField']);
     const refusedChoice = actions([{ ok: true, value: null }, { ok: false, code: 'session.unknown-model', headline: 'The model for the next run could not be applied to the session', detail: "'alpha' is not a configured model" }]);
     expect(await refusedChoice.setNextModel('orchestrator', 'alpha')).toEqual({ ok: false, reason: "'alpha' is not a configured model" });
+  });
+});
+
+describe('PD-CONFIG-021 clause 1: a choice over a run profile', () => {
+  it('with no session followed, waits for the start, rides on it and is consumed by it; a refused start keeps it', async () => {
+    const shell = useShellState.getState();
+    shell.setPendingProfile('Local');
+    const shown = () => nextStart(undefined, useShellState.getState().pendingProfile, useShellState.getState().pendingOverrides);
+    const refused = actions([{ ok: false, code: 'session.configuration', headline: 'The run was refused before it started' }], null);
+    expect(await refused.overrideNextRun({ model: 'gpt-4o-mini' }, 'Local')).toEqual({ ok: true });
+    expect(await refused.overrideNextRun({ strategy: 'single' }, 'Local')).toEqual({ ok: true });
+    expect(refused.sent).toEqual([]);
+    expect(await refused.submitPrompt('go', [], shown())).toMatchObject({ ok: false });
+    const start = { kind: 'session.start', prompt: 'go', profileName: 'Local', runOverrides: { model: 'gpt-4o-mini', strategy: 'single' } };
+    expect(refused.sent).toEqual([start]);
+    const a = actions([{ ok: true, value: { sessionId: 'S2' } }, { ok: true, value: null }], null);
+    expect(await a.submitPrompt('go', [], shown())).toEqual({ ok: true });
+    expect(a.sent[0]).toEqual(start);
+    expect(useShellState.getState()).toMatchObject({ pendingProfile: undefined, pendingOverrides: null });
+  });
+
+  it('belongs to the profile and the persona it was made for', async () => {
+    const shell = useShellState.getState();
+    const a = actions([], null);
+    await a.overrideNextRun({ model: 'm', reasoning: 'high', strategy: 'lead' }, 'Local');
+    await a.overrideNextRun({ persona: 'planner' }, 'Local');
+    expect(useShellState.getState().pendingOverrides).toEqual({ profile: 'Local', choices: { persona: 'planner', strategy: 'lead' } });
+    // Under another profile a choice starts afresh, and under none there is nothing to choose over.
+    await a.overrideNextRun({ model: 'n' }, 'Strong');
+    expect(useShellState.getState().pendingOverrides).toEqual({ profile: 'Strong', choices: { model: 'n' } });
+    expect(await a.overrideNextRun({ model: 'o' }, null)).toMatchObject({ ok: false });
+    expect(useShellState.getState().pendingOverrides).toEqual({ profile: 'Strong', choices: { model: 'n' } });
+    shell.dropPendingOverrides();
+  });
+
+  it('B1 — a start states what it is handed and nothing the shell still holds', async () => {
+    const shell = useShellState.getState();
+    shell.choosePendingOverride('Local', { model: 'paid' });
+    const a = actions([{ ok: false, code: 'x', headline: 'x' }], null);
+    await a.submitPrompt('go', [], { profileName: null });
+    expect(a.sent).toEqual([{ kind: 'session.start', prompt: 'go', profileName: null }]);
+    shell.dropPendingOverrides();
+  });
+
+  it('with a session followed, is held by the run host and written to no configuration', async () => {
+    const a = actions([{ ok: true, value: null }, { ok: true, value: null }, { ok: true, value: null }]);
+    expect(await a.overrideNextRun({ model: 'alpha' }, undefined)).toEqual({ ok: true });
+    expect(await a.overrideNextRun({ reasoning: 'high' }, undefined)).toEqual({ ok: true });
+    expect(a.sent).toEqual([
+      { kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides: { model: 'alpha' } },
+      { kind: 'session.chooseNextModel', sessionId: 'S1', modelKey: 'alpha' },
+      { kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides: { reasoning: 'high' } },
+    ]);
+    const refused = actions([{ ok: false, code: 'session.unknown', headline: 'That session is not open' }]);
+    expect(await refused.overrideNextRun({ model: 'alpha' }, undefined)).toEqual({ ok: false, reason: 'That session is not open' });
+    expect(refused.sent).toHaveLength(1);
   });
 });
 

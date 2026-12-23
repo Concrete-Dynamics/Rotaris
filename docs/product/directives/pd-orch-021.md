@@ -133,6 +133,9 @@ viewport cap. A fixed-height trial held across five choices; the final token-bas
 > **Narrows:** REQ-ORCH-019, REQ-ORCH-024, REQ-ORCH-029, REQ-ORCH-046
 > **Extends:** REQ-ORCH-025, REQ-ORCH-027, REQ-CONFIG-263, REQ-CHAT-006
 
+*Extended by [`PD-CONFIG-021`](pd-config-021.md#pd-config-021), 2026-12-23: a lever the run's profile states is set in clause 2's sense, and so is a
+role standing on a model slot the profile states.*
+
 *Raised by the owner, 2026-11-24, and settled over sixteen questions asked one at a time; logged as [R-132](../requests.md#r-132).*
 
 *Written as PD-ORCH-019 and R-127 on a branch cut before `main` held them, where the strategy it builds on was `solo` under

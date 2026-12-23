@@ -4,7 +4,7 @@ import { SKILLS_GESTURE_REPLY_BOUND_MS, SKILLS_READ_REPLY_BOUND_MS, skillListing
 import type { SessionWriter } from '@rotaris/engine';
 import { millis, type Millis, type MonotonicClock, type Timers } from '@rotaris/kernel';
 import {
-  asyncDiscoveryPorts, discoverInstructionFiles, DiscoveryStopped, discoverSkills, discoverSkillsAsync, enabledInstructionFiles, instructionContextUnit, loadManualSkill, mergeInstructionContext,
+  asyncDiscoveryPorts, discoverInstructionFiles, DiscoveryStopped, discoverSkills, discoverSkillsAsync, enabledInstructionFiles, instructionContextUnit, loadManualSkill, mergeProfileInstructions, mergeInstructionContext,
   NODE_ASYNC_DISCOVERY_PORTS, NODE_DISCOVERY_PORTS, parseSkill, PRODUCT_DIRECTORIES_UNIT, resolveSkills,
   skillBodyBlock, skillCatalogBlock, skillReadRoots,
   type AsyncDiscoveryPorts, type DiscoveredSkill, type DiscoveryPorts, type InstructionFileEntry, type InstructionsSection, type SkillDiscovery, type SkillSessionState, type SkillsSection,
@@ -587,6 +587,13 @@ export class SkillHost {
     return null;
   }
 
+  /** PD-CONFIG-021: capture per launch, outside the shared workspace cache. */
+  profileContext(workspaceRoot: string, executionRoot: string, text?: string): string {
+    const read = this.instructionPolicy(workspaceRoot, undefined);
+    const files = read === 'unloaded' ? [] : this.enabledUnder(read.policy, workspaceRoot, executionRoot, 'workspace context');
+    return mergeProfileInstructions(files, this.ports, (m) => this.deps.log(m, 'warn'), text);
+  }
+
   /**
    * REQ-WORKSPACE-060, 061, 062 — the context units this session's agents receive, in the requirement's
    * order. Called at every agent construction (a getter, not a captured value), so a force-load reaches the
@@ -596,13 +603,13 @@ export class SkillHost {
    * under `PD-TOOLS-012` revision 2, the product statement. The first three exist; persona memory does not, so
    * the list is the seam where it will sit — an empty slot in a sequence, not a shape a later part has to re-cut.
    */
-  contextUnits(workspaceRoot: string, sessionId?: string, executionRoot?: string): readonly string[] {
+  contextUnits(workspaceRoot: string, sessionId?: string, executionRoot?: string, held?: string): readonly string[] {
     const resolved = this.resolved(workspaceRoot, sessionId);
     const units: string[] = [];
     // REQ-WORKSPACE-047: ahead of the catalog, ahead of every force-loaded body. Empty merged content
     // constructs no unit — "with no context files, or injection disabled, no such unit SHALL be built".
     // The unit closes after its last file, so nothing the prompt carries next reads as that file's own (H4, 27a5127).
-    const context = instructionContextUnit(this.workspaceContext(workspaceRoot, executionRoot, sessionId));
+    const context = instructionContextUnit(held ?? this.workspaceContext(workspaceRoot, executionRoot, sessionId));
     if (context !== '') units.push(context);
     const catalog = skillCatalogBlock(resolved);
     if (catalog !== null) units.push(catalog);

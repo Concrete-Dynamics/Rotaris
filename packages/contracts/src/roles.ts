@@ -119,6 +119,9 @@ export function declaredToolsOf(role: string, stated: readonly string[]): readon
   return isBuiltInRole(role) ? BUILT_IN_ROLE_TOOLS[role] : [];
 }
 
+/** REQ-ORCH-029: the built-in roles that coordinate and never write, unless a configuration states `coordinator_only` for them. */
+export const BUILT_IN_COORDINATOR_ONLY_ROLES: ReadonlySet<string> = new Set<BuiltInRoleName>(['orchestrator']);
+
 /** REQ-ORCH-034: `coder` → `coding-agent`, `playwright` → `ui-verifier`; resolved only when the target exists. */
 export const ROLE_SPAWN_ALIASES: Readonly<Record<string, BuiltInRoleName>> = Object.freeze({ coder: 'coding-agent', playwright: 'ui-verifier' });
 

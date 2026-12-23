@@ -4912,3 +4912,19 @@ table, .mono { font-variant-numeric: tabular-nums; }
   padding: var(--rt-space-3); }
 .git-flow__tile-value { font-size: var(--rt-text-lg); color: var(--rt-text); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
+
+/* PD-CONFIG-021: the run's source list scrolls without displacing the composer. */
+.composer__profile-sources { overflow: auto; overflow-wrap: anywhere; max-height: var(--rt-space-16); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+/* PD-CONFIG-021: on Models and Personas the editing target stands first, as one ledger row; a profile's own fields open under it. */
+.settings__profiles > .settings__action > .btn { flex: none; }
+.settings__profile-defaults { display: flex; flex-wrap: wrap; gap: var(--rt-space-2) var(--rt-space-6); padding: var(--rt-space-2) 0; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
+.settings__profile-default { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-2); min-width: 0; font-size: var(--rt-text-sm); }
+:is(.settings__profile-default, .settings__profiles) .select { min-width: 0; text-overflow: ellipsis; }
+.settings__body p.settings__profile-note { flex: 1 0 100%; margin: 0; padding-block: var(--rt-space-2); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); overflow-wrap: anywhere; }
+.settings__profile-note > .ph { margin-inline-end: var(--rt-space-2); }
+.settings__action > p.settings__profile-note { padding-block: 0; }
+.settings__profile-json { padding: var(--rt-space-2) 0; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); font-size: var(--rt-text-sm); }
+.settings__profile-json > .input { width: 100%; margin-top: var(--rt-space-2); }
+.settings__profile-actions { display: flex; flex-wrap: wrap; gap: var(--rt-space-2); padding: var(--rt-space-2) 0 var(--rt-space-4); }
+.settings__profiles > .settings__hint { display: block; padding-top: var(--rt-space-2); }
+.settings__profile-problem { margin: 0; padding-block: var(--rt-space-2); font-size: var(--rt-text-sm); color: var(--rt-fail); overflow-wrap: anywhere; }

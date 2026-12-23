@@ -19,6 +19,8 @@ export type ConfigScopeName = (typeof CONFIG_SCOPES)[number];
  * global > discovered (the snapshot layer, REQ-CONFIG-034) > default (a built-in value), REQ-CONFIG-031's layer order.
  */
 export const CONFIG_ORIGINS = ['workspace', 'global', 'discovered', 'default'] as const;
+/** PD-CONFIG-021 clause 2: the same in the reading of a run under a profile, which may state the value itself. */
+export const RUN_ORIGINS = [...CONFIG_ORIGINS, 'profile'] as const;
 
 export const MODEL_SLOT_NAMES = ['default_summary_model', 'improvement_collector_model', 'retrospective_model', 'gatekeeper_model', 'advisor_model', 'small_model', 'medium_model', 'large_model', 'fallback_model'] as const;
 export type ModelSlotName = (typeof MODEL_SLOT_NAMES)[number];
@@ -129,10 +131,10 @@ export type SandboxModeName = (typeof SANDBOX_MODE_NAMES)[number];
 export const SlotViewSchema = z.object({
   slot: z.enum(MODEL_SLOT_NAMES),
   value: z.string().nullable(),
-  origin: z.enum(CONFIG_ORIGINS),
+  origin: z.enum(RUN_ORIGINS),
   thinking: z.string().nullable(),
   /** PD-CONFIG-020: the layer that states the slot's own `_thinking` key. */
-  thinkingOrigin: z.enum(CONFIG_ORIGINS),
+  thinkingOrigin: z.enum(RUN_ORIGINS),
   /** PD-CONFIG-020 clause 2: the stand-in (`SLOT_STAND_INS`) whose model the slot takes, where no layer states the slot. */
   follows: z.enum(EDITABLE_SLOTS).nullable(),
   /**
@@ -150,12 +152,12 @@ export const SlotViewSchema = z.object({
 export const RoleViewSchema = z.object({
   role: z.string(),
   rawModel: z.string().nullable(),
-  modelOrigin: z.enum(CONFIG_ORIGINS),
+  modelOrigin: z.enum(RUN_ORIGINS),
   effectiveModel: z.string(),
   inherited: z.boolean(),
   builtInDefault: z.string().nullable(),
   rawThinking: z.string().nullable(),
-  thinkingOrigin: z.enum(CONFIG_ORIGINS),
+  thinkingOrigin: z.enum(RUN_ORIGINS),
   tier: z.string().nullable(),
   /** The role's `tools:` as the files state it; empty when neither file states one (Settings shows it as written). */
   tools: z.array(z.string()),
@@ -460,6 +462,12 @@ export function worktreeSubpathProblem(value: string, platform?: string): string
 }
 
 export const ConfigSnapshotSchema = z.object({
+  runProfiles: z.object({
+    /** `stamp` of an entry is what an edit or deletion of that profile is made against; the catalog's own, a change of a default. */
+    entries: z.array(z.object({ name: z.string(), revision: z.number(), portable: z.string(), stamp: z.string() })), stamp: z.string(), names: z.array(z.string().max(100)), activeDefault: z.string().nullable(),
+    global: z.string().nullable(), workspace: z.string().nullable().optional(),
+  }).optional(),
+  profileError: z.string().optional(),
   workspaceRoot: z.string(),
   /** False when the files could not be loaded; `fatal` then carries REQ-CONFIG-478's report and every other field is the built-in default. */
   loadOk: z.boolean(),
@@ -726,6 +734,15 @@ export const StoreSaveSchema = z.object({
 export type StoreSavePayload = z.infer<typeof StoreSaveSchema>;
 
 export const DesktopSaveSchema = z.object({
+  profileChange: z.object({
+    stamp: z.string().max(64),
+    operation: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('repair'), confirmed: z.literal(true) }),
+      z.object({ kind: z.literal('put'), original: z.string().max(100).optional(), portable: z.string().max(FREE_TEXT_MAX) }),
+      z.object({ kind: z.literal('delete'), name: z.string().max(100), confirmed: z.literal(true) }),
+      z.object({ kind: z.literal('default'), scope: z.enum(['workspace', 'global']), name: z.string().min(1).max(100).nullable().optional() }),
+    ]),
+  }).optional(),
   slots: z.partialRecord(z.enum(MODEL_SLOT_NAMES), z.string().max(NAME_MAX).nullable()).optional(),
   slotThinking: z.partialRecord(z.enum(MODEL_SLOT_NAMES), z.enum(REASONING_LEVEL_NAMES).nullable()).optional(),
   /** OQ-467: the runtime values are open-shaped (lists of roots and hosts among them), held to FREE_TEXT_MAX as JSON. */

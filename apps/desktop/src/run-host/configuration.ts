@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import type { Clocks, Result } from '@rotaris/kernel';
 import { countNoun, err, ok } from '@rotaris/kernel';
-import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, SLOT_STAND_INS, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type RunOverride } from '@rotaris/contracts';
-import { compressionTrigger, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadConfiguration, moneyLeversOf, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot } from '@rotaris/config';
+import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, SLOT_STAND_INS, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type RunOverride, resolveMoneyStop, type ConfigSnapshot, type RunOverrides } from '@rotaris/contracts';
+import { compressionTrigger, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadConfiguration, moneyLeversOf, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot, resolveAgain, loadProfileConfiguration, modelIdentity, parseRunProfileRecord, PROFILE_FILE, runProfileRecord, liveStateOfOverrides, snapshotOf, type SavedRunProfile } from '@rotaris/config';
 import { renderUnavailability, type AvailabilityVerdict, type PolicyRead } from '@rotaris/agent-tools';
 import { BUILT_IN_PERSONAS, parseLogLevel, resolveRole, RUN_CONFIG_DEFAULTS, TIER_ROLES, type AdvisorSetup, type CatalogueEntry, type ClassifierSlots, type HelperModel, type ModelChoice, type ModelLookup, type ModelSetup, type Persona, type PersonaResolver, type ResolvedTrigger, type RoleName, type RunSetup, type RuntimePosture, type TierRole } from '@rotaris/engine';
-import { childBudgetOf, runSpendOf, strategyAtStart } from './spend.js';
+import { runReach } from './reach.js';
+import { appliedConfiguration, childBudgetOf, runSpendOf, strategyAtStart } from './spend.js';
 import { AiSdkModelClient, DefaultAgentBackend, type AgentBackend, type ModelClient, type ModelRef, type ThinkingLevel } from '@rotaris/model';
 
 /**
@@ -527,7 +528,14 @@ export interface ConfiguredRun extends RunSetup {
   /** The entry model's sign-in provider, when it names one: an unleased one refuses the run (REQ-WORKSPACE-137). */
   readonly entryAuthProvider: string | null;
   readonly tier: ModelTier | null;
+  /** PD-CONFIG-021: a profiled run's composed instructions, held for the session in place of a fresh read of the files. */
+  readonly profileInstructions?: string;
+  /** PD-CONFIG-021 clause 2: what a continued session went on without, for the person following it. */
+  readonly profileWithdrawals?: readonly string[];
 }
+
+/** What the store holds of the profile a session was started with; a `record` of null is one whose settings are missing. */
+export interface HeldRunProfile { readonly name: string; readonly record: string | null }
 
 export interface ConfigureDeps {
   readonly clocks: Clocks;
@@ -576,6 +584,17 @@ export interface ConfigureDeps {
 
 /** REQ-SANDBOX-122: the mode has exactly two sources — the layered key, and the launch dialog's override. */
 export interface PrepareOptions {
+  /** PD-CONFIG-021: only fresh launches consult defaults. */
+  readonly launch?: boolean;
+  readonly profileName?: string | null | undefined;
+  /** PD-CONFIG-021 clause 1: the composer's choices for this run, over its profile. */
+  readonly overrides?: RunOverrides | undefined;
+  /**
+   * The profile a continued session was started with, as the store holds it; absent or null, it is a Standard session.
+   * `unreadable`: nobody could look, which is not the same thing, so the run is refused rather than set up on Standard.
+   */
+  readonly runProfile?: HeldRunProfile | 'unreadable' | null | undefined;
+  readonly instructionsFor?: ((text: string | undefined) => string) | undefined;
   readonly boardPermissions?: 'permissive' | undefined;
   readonly sandboxMode?: string | undefined;
   /**
@@ -630,6 +649,7 @@ export type ConfigureRefusal = { readonly reason: string; readonly cfg?: LoadedC
 
 /** Captured inputs and the credential boundary for one launch (REQ-TRACE-470/471). */
 export interface PreparedRun {
+  readonly profileProviders?: readonly string[];
   readonly authProviders: readonly string[];
   readonly entryAuthProvider: string | null;
   /**
@@ -693,22 +713,176 @@ export function effectiveSandboxMode(configured: string, override: string | unde
     : ok(found);
 }
 
-/** Load and validate once, before the asynchronous credential lease. */
-export function prepareRun(workspaceRoot: string, attended: boolean, deps: ConfigureDeps, boardPermissions?: 'permissive', options?: PrepareOptions): Result<PreparedRun, ConfigureRefusal> {
-  const loaded = loadConfiguration({ globalDir: deps.globalDir, workspaceRoot, now: () => deps.clocks.monotonic.now(), builtinLaunch: deps.codeIntelligenceLaunch ?? null });
+/**
+ * PD-CONFIG-021 clause 2: a session holds its profile, and goes on without a server of it that is gone, switched off or cannot be
+ * started now, as a run on Standard does; what was left out is said. A launch refuses instead (`prepareRun`), since the person
+ * asking for it is there to be told. Only an entry role that had nothing but such servers to work with cannot go on.
+ */
+function withoutLostServers(cfg: LoadedConfiguration, saved: SavedRunProfile): Result<LoadedConfiguration, string> {
+  const usable = (name: string): boolean => {
+    const server = cfg.mcp.servers[name];
+    return server !== undefined && server.entry.enabled && server.availability.available && server.unresolved.length === 0;
+  };
+  const lostBy = Object.entries(cfg.personas)
+    .map(([role, persona]) => ({ role, lost: persona.mcp_servers.filter((name) => assignedByProfile(cfg, role, name) && !usable(name)) }))
+    .filter(({ lost }) => lost.length > 0);
+  let left = cfg;
+  if (lostBy.length > 0) {
+    // In the merged document, which every later reading of this configuration (the money slider's among them) resolves from.
+    const personas = isPlainMap(cfg.merged['personas']) ? { ...cfg.merged['personas'] } : {};
+    for (const { role, lost } of lostBy) {
+      const entry = isPlainMap(personas[role]) ? personas[role] : {};
+      const without = (servers: Record<string, unknown>) => Object.fromEntries(Object.entries(servers).filter(([name]) => !lost.includes(name)));
+      personas[role] = { ...entry, mcp_servers: cfg.personas[role]!.mcp_servers.filter((name) => !lost.includes(name)), ...(isPlainMap(entry['mcp_tools']) ? { mcp_tools: without(entry['mcp_tools']) } : {}) };
+    }
+    const again = resolveAgain(cfg, { ...cfg.merged, personas }, cfg.delegationStrategy);
+    if (!again.ok) return err(renderFatal(again.error));
+    left = { ...again.value, profileWithdrawals: [...(cfg.profileWithdrawals ?? []), ...lostBy.map(({ role, lost }) => `run profile: ${role} goes on without the MCP servers it cannot use now: ${lost.join(', ')} (PD-CONFIG-021)`)] };
+  }
+  const role = left.defaultPersona;
+  const entry = left.personas[role];
+  // A persona that is no built-in role and states no tool has its servers alone to work with.
+  const idle = entry !== undefined && entry.mcp_servers.length === 0 && entry.custom_tools.length === 0 && declaredToolsOf(role, entry.tools).length === 0;
+  const roles = saved.profile.agents['personas'];
+  const held = isPlainMap(roles) && isPlainMap(roles[role]) ? roles[role]['mcp_servers'] : undefined;
+  return idle && Array.isArray(held) && held.length > 0 ? err(`${role} works through MCP servers alone, and none of them can be used now: ${held.join(', ')}`) : ok(left);
+}
+
+/** Whether the profile itself gave the role this server: only then is one that cannot be used the profile's to answer for. */
+function assignedByProfile(cfg: LoadedConfiguration, role: string, server: string): boolean {
+  const from = (...field: string[]): boolean => cfg.profileOrigins?.[JSON.stringify(['personas', role, ...field])] === PROFILE_FILE;
+  return from('mcp_servers') || from('mcp_tools', server);
+}
+
+type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'>;
+
+/** The configuration a run would start from: the files, the profile selected or held, the settings and the run's own choices. */
+function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice | undefined): Result<{ readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, ConfigureRefusal> {
+  const input = { globalDir: deps.globalDir, workspaceRoot, now: () => deps.clocks.monotonic.now(), builtinLaunch: deps.codeIntelligenceLaunch ?? null };
+  let saved: SavedRunProfile | null = null;
+  if (options?.runProfile === 'unreadable') return err({ reason: 'Which run profile this session was started with cannot be read, because the store that holds it is not open. Open its workspace again and continue from there.', code: 'unloaded' });
+  const held = options?.runProfile ?? null;
+  if (held) {
+    // PD-CONFIG-021 clause 4: a session known to have a profile never continues without it, whatever became of the record.
+    try {
+      if (held.record !== null) saved = parseRunProfileRecord(held.record);
+    } catch { /* Refused below, as a missing record is. */ }
+    if (saved === null) return err({ reason: `This session was started with the run profile “${held.name}”, and its saved settings cannot be read. Start a new session with the profile you want; continuing here would use other settings.`, code: 'unloaded' });
+  }
+  const loaded = options?.launch ? loadProfileConfiguration(input, options.profileName) : loadConfiguration({ ...input, savedProfile: saved ?? undefined });
+  // PD-CONFIG-021: a profile's own refusal names no file to repair by hand; it says what to do about the run instead.
+  const cannotContinue = (why: string): string => `This session cannot continue with its run profile “${held?.name ?? ''}”: ${why}. Restore that in the configuration, or start a new session.`;
+  if (!loaded.ok && basename(loaded.error.file) === PROFILE_FILE) {
+    return err({ reason: held ? cannotContinue(loaded.error.message) : `The run profile cannot be used: ${loaded.error.message}`, code: 'unloaded' });
+  }
   // REQ-CONFIG-478 names the first problem; REQ-MCP-002 requires EVERY defect reported, so the rest follow it.
   if (!loaded.ok) return err({ reason: `The configuration could not be loaded: ${renderFatal(loaded.error)}${loaded.error.lines.length > 1 ? ` All problems: ${loaded.error.lines.join(' | ')}` : ''}`, code: 'unloaded' });
-  const live = overlayLiveState(loaded.value, deps.liveState());
+  // PD-CONFIG-021 clause 1: an open iteration goes on as the persona it ran as, so that is the entry role here, for the preview and the
+  // run alike, and what was chosen for this run lands on it. One the configuration no longer has is told in `prepareRun`.
+  const goesOnAs = loaded.value.profile && options?.entryPersona !== undefined && loaded.value.personas[options.entryPersona] !== undefined ? options.entryPersona : undefined;
+  const overrides = goesOnAs === undefined ? options?.overrides : { ...options?.overrides, persona: goesOnAs };
+  // A persona is looked up by the overlay, which leaves an unknown one out; for a choice made for this run that would be silent.
+  const wantedRole = overrides?.persona;
+  if (wantedRole !== undefined && loaded.value.personas[wantedRole] === undefined) return err({ reason: `The persona '${wantedRole}' chosen for this run is not configured.`, cfg: loaded.value });
+  // The choices are over a profile's values (clause 1). With none in force they would move a run the person sees named by the configuration.
+  if (!loaded.value.profile && Object.keys(overrides ?? {}).length > 0) return err({ reason: 'What was chosen for this run was chosen over a run profile, and the run is on Standard now. Choose again, then start it.', cfg: loaded.value, code: 'unloaded' });
+  const live = overlayLiveState(loaded.value, { ...deps.liveState(), ...liveStateOfOverrides(overrides) });
   if (!live.ok) return err({ reason: `The configuration could not be applied with the current settings: ${renderFatal(live.error)}`, cfg: loaded.value, code: 'unloaded' });
+  if (saved === null) return ok({ loaded: loaded.value, live: live.value, saved });
+  const usable = withoutLostServers(live.value, saved);
+  if (!usable.ok) return err({ reason: cannotContinue(usable.error), cfg: live.value, code: 'unloaded' });
+  return ok({ loaded: loaded.value, live: usable.value, saved });
+}
+
+/**
+ * PD-CONFIG-021 clause 2: what the composer shows for a run under a profile, read by the path a start reads it by, so the chips
+ * cannot name a model the run would not take. It leases, starts and records nothing.
+ */
+export function previewRun(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice): Result<ConfigSnapshot, ConfigureRefusal> {
+  const read = configurationOf(workspaceRoot, deps, options);
+  if (!read.ok) return read;
+  const { live } = read.value;
+  const needs = profileNeeds(read.value, options.moneyStop ?? live.moneySlider.stop, deps, options.overrides);
+  return needs.refusal === null ? ok(snapshotOf(live)) : err({ reason: needs.refusal, cfg: live });
+}
+
+/** What a profiled run needs before it can start. */
+interface ProfileNeeds {
+  /** Why it cannot, for the person asking for it; null where nothing it can reach is in the way. */
+  readonly refusal: string | null;
+  /** What the configuration holds that is wrong and that this run cannot reach: said in the log, as on Standard. */
+  readonly beside: readonly string[];
+  /** The sign-in providers of the models it can reach, each to be leased. */
+  readonly providers: readonly string[];
+}
+
+/**
+ * PD-CONFIG-021 clause 4: whether the profile's run can have what it needs, asked before anything starts and answered alike to the
+ * preview and to the start. Only what the run can reach counts (`runReach`): until 2026-12-23 every problem of the configuration
+ * refused every profile, so one expired sign-in took away the profile kept for just that case. The money slider can move a role
+ * the profile left open to another tier once the intent is known, so each reading its stop can yield is asked.
+ */
+function profileNeeds({ loaded, live, saved }: { readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, stop: MoneyStop, deps: ConfigureDeps, overrides: RunOverrides | undefined): ProfileNeeds {
+  if (!live.profile) return { refusal: null, beside: [], providers: [] };
+  const scripted = scriptedDialect(deps.env);
+  const wrong = new Set<string>();
+  const beside = new Set<string>();
+  const providers = new Set<string>();
+  const levers = moneyLeversOf(live, loaded);
+  const quiet = (): void => undefined;
+  for (const cfg of new Set((['unknown', 'answer', 'large_build'] as const).map((hold) => appliedConfiguration(live, resolveMoneyStop(levers, stop, hold), quiet)))) {
+    const { roles, models } = runReach(cfg, personaResolverFor(cfg, scripted, quiet), deps.env);
+    for (const { about, message } of cfg.referentialProblems) {
+      // A model the run reaches is judged below, where it can be said what needs it.
+      if (about.kind === 'model') { if (!models.has(about.name)) beside.add(message); continue; }
+      const needed = about.kind === 'run' || (about.kind === 'role' ? roles.has(about.role) : about.slot === 'small_model' || about.slot === 'default_summary_model');
+      (needed ? wrong : beside).add(message);
+    }
+    for (const [name, by] of models) {
+      const entry = cfg.models[name];
+      // A reasoning strength makes a synthetic copy of the entry it is laid on, so the entry's own key is the one named and compared.
+      const key = syntheticOriginOf(name, cfg.syntheticOrigins);
+      if (!entry) { wrong.add(`Configure the missing model ${key} in Settings → Models. It is used by ${by}.`); continue; }
+      const ref = modelRefOf(cfg, name, scripted);
+      if (!ref) { wrong.add(`Check model and provider for ${key} in Settings → Models. It is used by ${by}.`); continue; }
+      // One the session never held is a choice made for this run (`overrides`), not a change behind a key it did hold.
+      const chosenNow = overrides?.model === key && saved?.models[key] === undefined;
+      if (saved && !chosenNow && saved.models[key] !== modelIdentity(entry)) { wrong.add(`The saved profile model ${key} changed. Restore its original provider and endpoint before continuing.`); continue; }
+      const real = !scripted && !isScriptedProvider(ref.providerId);
+      if (entry.auth_provider) {
+        if (!cfg.authenticatedProviders.includes(entry.auth_provider)) wrong.add(`Sign in to ${entry.auth_provider} in Settings → Models. Its model ${key} is used by ${by}.`);
+        else if (real) providers.add(entry.auth_provider);
+      } else if (real && !entry.api_key && ((entry.api_key_env && !deps.env[entry.api_key_env]) || (!entry.base_url && entry.provider === 'openai'))) {
+        wrong.add(`Configure the API key for ${key} in Settings → Models. It is used by ${by}.`);
+      }
+    }
+    for (const role of roles) {
+      const persona = cfg.personas[role];
+      if (persona === undefined) continue;
+      if (persona.custom_tools.length > 0 && cfg.profileOrigins?.[JSON.stringify(['personas', role, 'custom_tools'])] === PROFILE_FILE) wrong.add(`No custom tool executor for ${role}: ${persona.custom_tools.join(', ')}.`);
+      for (const name of persona.mcp_servers) {
+        const server = cfg.mcp.servers[name];
+        if (assignedByProfile(cfg, role, name) && (!server?.entry.enabled || !server.availability.available || server.unresolved.length > 0)) wrong.add(`Check MCP server ${name} for ${role} in Settings.`);
+      }
+    }
+  }
+  return { refusal: wrong.size === 0 ? null : `Profile ${live.profile.name}: ${[...wrong].join(' ')}`, beside: [...beside].filter((m) => !wrong.has(m)), providers: [...providers] };
+}
+
+/** Load and validate once, before the asynchronous credential lease. */
+export function prepareRun(workspaceRoot: string, attended: boolean, deps: ConfigureDeps, boardPermissions?: 'permissive', options?: PrepareOptions): Result<PreparedRun, ConfigureRefusal> {
+  const read = configurationOf(workspaceRoot, deps, options);
+  if (!read.ok) return read;
+  const { loaded, live, saved } = read.value;
   /*
    * PD-ORCH-021: the money slider's stop for this run — the session's own, else the configured default — and the levers it reads,
    * from the configuration before any stop is applied, with the files' own to tell a live edit from a saved one. The strategy is
    * applied here, since it decides whether the run classifies; every other lever waits for the intent (`runSpendOf`). A
    * retrospective is no run and reads no stop.
    */
-  const stop: MoneyStop = options?.moneyStop ?? live.value.moneySlider.stop;
+  const stop: MoneyStop = options?.moneyStop ?? live.moneySlider.stop;
   const spendWarnings: string[] = [];
-  const started = options?.retrospective === true ? live.value : strategyAtStart(live.value, moneyLeversOf(live.value, loaded.value), stop, (m) => spendWarnings.push(m));
+  const started = options?.retrospective === true ? live : strategyAtStart(live, moneyLeversOf(live, loaded), stop, (m) => spendWarnings.push(m));
   // REQ-TRACE-470: this grant is confined to the launch and includes the Tier C opt-in.
   const granted: LoadedConfiguration = boardPermissions === 'permissive'
     ? { ...started, runtime: { ...started.runtime, permission_mode: 'autonomous', allow_unsandboxed_autonomous: true } }
@@ -745,8 +919,12 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     // all read one mode rather than the file's and the dialog's separately (REQ-SANDBOX-104, -122).
     if (granted.runtime.sandbox_mode !== mode.value) moded = { ...granted, runtime: { ...granted.runtime, sandbox_mode: mode.value } };
   }
-  const warnings: string[] = [...moded.warnings.map((w) => `configuration: ${w}`), ...spendWarnings];
-  if (moded.referential.length > 0) {
+  const warnings: string[] = [...moded.warnings.map((w) => `configuration: ${w}`), ...(live.profileWithdrawals ?? []), ...spendWarnings];
+  const needs = profileNeeds(read.value, stop, deps, options?.overrides);
+  if (needs.refusal !== null) return err({ reason: needs.refusal, cfg: moded });
+  warnings.push(...needs.beside.map((m) => `configuration: ${m} (this run does not reach it)`));
+  // Under a profile REQ-CONFIG-246's refusal is the one above: it stops the run for what the run needs, watched or not.
+  if (!moded.profile && moded.referential.length > 0) {
     const lines = moded.referential.map((m) => `configuration: ${m}`);
     // REQ-CONFIG-246: with no person present, referential errors are always fatal to the run. A retrospective is no run, and
     // its setup reads no attendedness: the lines are its warnings whatever `attended` holds, written to the log at its capture
@@ -763,7 +941,8 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
    * crashed session no way on (found by phase 4's second review).
    */
   const wanted = options?.entryPersona;
-  const restored = wanted !== undefined && personas.resolve(wanted) !== null ? wanted : undefined;
+  // Under a run profile `configurationOf` has settled it, for the preview too; a built-in role the session lost is not brought back.
+  const restored = wanted !== undefined && (moded.profile ? moded.defaultPersona === wanted : personas.resolve(wanted) !== null) ? wanted : undefined;
   if (wanted !== undefined && restored === undefined) warnings.push(`configuration: the open iteration's root ran as '${wanted}', which this configuration no longer knows; it resumes as the entry role '${moded.defaultPersona}' (PD-ORCH-005).`);
   const cfg: LoadedConfiguration = restored === undefined ? moded : { ...moded, defaultPersona: restored };
   const entryRole = personas.resolve(cfg.defaultPersona);
@@ -801,7 +980,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
   const entryAuthProvider = isScripted ? null : entry?.auth_provider ?? null;
   const retrospective = retrospectiveOf(cfg, scripted);
   const retrospectiveAuthProvider = retrospective === null || scripted || isScriptedProvider(retrospective.model.providerId) ? null : cfg.models[retrospective.key]?.auth_provider ?? null;
-  return ok({ authProviders, entryAuthProvider, retrospectiveAuthProvider, complete: (leasedAtStart) => {
+  return ok({ ...(cfg.profile ? { profileProviders: needs.providers } : {}), authProviders, entryAuthProvider, retrospectiveAuthProvider, complete: (leasedAtStart) => {
     // Read per request: a bearer main renewed while the run lasts replaces the one the run started with (REQ-PROVIDER-068).
     const current = (): Readonly<Record<string, string>> => deps.leasedCredentials?.overlay(leasedAtStart) ?? leasedAtStart;
     const bearers = leasedAtStart;
@@ -860,7 +1039,11 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     };
     const tier = entryTierOf(cfg);
     const resolvedSystemPrompts = Object.fromEntries(Object.keys(cfg.personas).map((role) => [role, personas.resolve(role)?.persona.systemPrompt ?? '']));
-    const configurationSnapshot = launchConfigurationSnapshot(cfg, resolvedSystemPrompts);
+    // PD-CONFIG-021: the agents get this text as it is; only the audit's copy of it is masked.
+    const profileInstructions = cfg.profile ? saved?.instructions ?? options?.instructionsFor?.(cfg.profile.instructions) ?? cfg.profile.instructions ?? '' : undefined;
+    const configurationSnapshot = launchConfigurationSnapshot(cfg, resolvedSystemPrompts, profileInstructions);
+    // Before the money slider and the board's grant, which are this launch's own and not the profile's.
+    const runProfile = options?.launch && profileInstructions !== undefined ? runProfileRecord(live, resolvedSystemPrompts, profileInstructions) : null;
     // Part Q: the catalogue the same-tier rule reads, with the snapshot's per-provider picks as the discovered roles.
     const catalogue = catalogueOf(cfg, scripted, bearers, snapshotRead.ok ? snapshotRead.value : null);
     const fallbackName = cfg.slots.fallback_model;
@@ -883,11 +1066,11 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
       ...c, defaultPersona: cfg.defaultPersona,
       runtime: { ...c.runtime, permission_mode: cfg.runtime.permission_mode, allow_unsandboxed_autonomous: cfg.runtime.allow_unsandboxed_autonomous, sandbox_mode: cfg.runtime.sandbox_mode },
     });
-    const spendBase: LoadedConfiguration = { ...live.value, defaultPersona: cfg.defaultPersona };
+    const spendBase: LoadedConfiguration = { ...live, defaultPersona: cfg.defaultPersona };
     const spend = options?.retrospective === true ? undefined : runSpendOf({
-      cfg: spendBase, levers: moneyLeversOf(spendBase, loaded.value), startStop: stop, fold,
+      cfg: spendBase, levers: moneyLeversOf(spendBase, loaded), startStop: stop, fold,
       personasOf: (c) => personaResolverFor(c, scripted, (m) => warnings.push(m)), warn: (m) => warnings.push(m),
     });
-    return { cfg, model: setup, runtime, configurationSnapshot, ...(spend === undefined ? {} : { spend }), retentionCap: runtime.retentionCap, personas, models, warnings, scripted: isScripted, authProviders, entryAuthProvider, tier, resilience: { catalogue, fallbackModel, ...(fallbackModel && fallbackName ? { fallbackKey: fallbackName } : {}) }, contextLimits: contextLimitsOf(cfg) };
+    return { cfg, model: setup, runtime, configurationSnapshot, ...(live.profileWithdrawals?.length ? { profileWithdrawals: live.profileWithdrawals } : {}), ...(runProfile ? { runProfile } : {}), ...(profileInstructions === undefined ? {} : { profileInstructions }), ...(spend === undefined ? {} : { spend }), retentionCap: runtime.retentionCap, personas, models, warnings, scripted: isScripted, authProviders, entryAuthProvider, tier, resilience: { catalogue, fallbackModel, ...(fallbackModel && fallbackName ? { fallbackKey: fallbackName } : {}) }, contextLimits: contextLimitsOf(cfg) };
   } });
 }

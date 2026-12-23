@@ -59,7 +59,7 @@ export function isInboundToolName(name: string): name is InboundToolName {
  * strict schema with the key named. The list is written out so a test can assert the schema holds none of them.
  */
 export const INBOUND_FORBIDDEN_FIELDS = [
-  'sandboxMode', 'boardPermissions', 'effectiveRoot', 'worktree', 'runType', 'initialTodo', 'isolation', 'attach',
+  'sandboxMode', 'boardPermissions', 'effectiveRoot', 'worktree', 'runType', 'initialTodo', 'isolation', 'attach', 'runOverrides',
   'workspaceId', 'workspace', 'workspaceRoot', 'sessionId',
 ] as const;
 
@@ -81,6 +81,7 @@ export const InboundRunHandleSchema = z.string().regex(INBOUND_RUN_HANDLE_PATTER
  */
 export const InboundStartRunInputSchema = z.strictObject({
   prompt: z.string().min(1).max(FREE_TEXT_MAX),
+  profileName: z.string().min(1).max(100).nullable().optional(),
   goal: SessionGoalSchema.optional(),
   /**
    * PD-MCP-005 clause 1: the handle of a run this surface started, and which has ended. With it the prompt is a
@@ -142,6 +143,7 @@ export const InboundControlRunInputSchema = z.strictObject({
  * what it observes. No internal field, no file content, no token: what a surface shows and nothing more.
  */
 export const InboundRunStatusSchema = z.object({
+  profileName: z.string().min(1).max(100).nullable().optional(),
   run: InboundRunHandleSchema,
   sessionId: z.string().max(NAME_MAX),
   state: z.enum(PRESENTATION_STATUSES),

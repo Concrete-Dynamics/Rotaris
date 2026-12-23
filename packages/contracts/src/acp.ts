@@ -102,6 +102,8 @@ export const AcpSystemPromptSchema = z.looseObject({ mode: z.string().min(1).max
 const McpServersSchema = z.array(z.unknown()).max(256).nullable().optional().transform((v) => v ?? []);
 
 export const AcpNewSessionParamsSchema = z.looseObject({
+  /** PD-CONFIG-021 clause 5: the run profile, null for Standard. Every level may be null, as ACP's own optional fields may. */
+  _meta: z.looseObject({ rotaris: z.looseObject({ profileName: z.string().min(1).max(100).nullable().optional() }).nullable().optional() }).nullable().optional(),
   cwd: AbsolutePathSchema,
   mcpServers: McpServersSchema,
   additionalDirectories: z.array(z.string().max(PATH_MAX)).max(64).nullable().optional(),

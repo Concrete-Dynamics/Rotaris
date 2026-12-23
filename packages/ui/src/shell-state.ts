@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { isViewId, LIBRARY_TABS, STARTUP_VIEW, UPDATE_STATE_NONE, type AnalysisPass, type MoneyStop, type UpdateState, type ViewId } from '@rotaris/contracts';
+import { isViewId, LIBRARY_TABS, STARTUP_VIEW, UPDATE_STATE_NONE, withRunOverride, type AnalysisPass, type MoneyStop, type RunOverrides, type UpdateState, type ViewId } from '@rotaris/contracts';
 
 /**
  * Local-only interface state (ADR-0043, ADR-0057): the active view, and later
@@ -58,6 +58,16 @@ export interface ShellState {
   readonly launchOptions: LaunchChoices | null;
   setLaunchOptions: (options: LaunchChoices | null) => void;
   takeLaunchOptions: () => LaunchChoices | null;
+  /**
+   * PD-CONFIG-021 clauses 1 and 2: the run profile chosen for a session not yet started (undefined: the defaults decide, null:
+   * Standard), and the composer's choices over it. They hold for the profile they were made under and no other, so each reader
+   * compares that name with the one the run would start with (`nextStart` in the renderer).
+   */
+  readonly pendingProfile: string | null | undefined;
+  readonly pendingOverrides: PendingOverrides | null;
+  readonly setPendingProfile: (value: string | null | undefined) => void;
+  readonly choosePendingOverride: (profile: string, choice: RunOverrides) => void;
+  readonly dropPendingOverrides: () => void;
   /**
    * PD-ORCH-021 clause 9: the stop the composer chip holds for a session not yet started, recorded as that session's own when
    * it starts and consumed by the start; null where the chip follows the default.
@@ -171,6 +181,8 @@ export const OVERLAY_ORDER: readonly OverlayKind[] = ['slashPopup', 'searchPanel
  * PD-SHELL-019: what a new session holds for its first message. The launch dialog that also held an attach and a sandbox
  * mode is gone: the sandbox mode is the configured one, and an existing worktree is the agent's `enter_worktree` (PD-GIT-004).
  */
+/** PD-CONFIG-021 clause 1: the composer's choices for a session not yet started, with the run profile they were made over. */
+export interface PendingOverrides { readonly profile: string; readonly choices: RunOverrides }
 export interface LaunchChoices {
   readonly isolation: { readonly branch: string };
 }
@@ -240,6 +252,11 @@ export const useShellState = create<ShellState>((set, get) => ({
     if (options !== null) set({ launchOptions: null });
     return options;
   },
+  pendingProfile: undefined,
+  pendingOverrides: null,
+  setPendingProfile: (pendingProfile) => set({ pendingProfile }),
+  choosePendingOverride: (profile, choice) => set((s) => ({ pendingOverrides: { profile, choices: withRunOverride(s.pendingOverrides?.profile === profile ? s.pendingOverrides.choices : {}, choice) } })),
+  dropPendingOverrides: () => set({ pendingOverrides: null }),
   pendingMoneyStop: null,
   setPendingMoneyStop(stop) {
     set({ pendingMoneyStop: stop });

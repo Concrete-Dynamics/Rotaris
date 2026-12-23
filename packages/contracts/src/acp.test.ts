@@ -15,6 +15,17 @@ describe('the ACP v1 wire the bridge reads', () => {
     expect(ACP_MAX_MESSAGE_BYTES).toBe(4 * 1024 * 1024);
   });
 
+  it('PD-CONFIG-021 clause 5: takes a session that names no run profile in any of the ways ACP lets a field be left out', () => {
+    for (const meta of [{}, { _meta: null }, { _meta: {} }, { _meta: { other: 1 } }, { _meta: { rotaris: null } }, { _meta: { rotaris: {} } }]) {
+      const parsed = AcpNewSessionParamsSchema.safeParse({ cwd: '/w', ...meta });
+      expect(parsed.success, JSON.stringify(meta)).toBe(true);
+      expect(parsed.data?._meta?.rotaris?.profileName).toBeUndefined();
+    }
+    expect(AcpNewSessionParamsSchema.parse({ cwd: '/w', _meta: { rotaris: { profileName: null } } })._meta?.rotaris?.profileName).toBeNull();
+    expect(AcpNewSessionParamsSchema.parse({ cwd: '/w', _meta: { rotaris: { profileName: 'Planning' } } })._meta?.rotaris?.profileName).toBe('Planning');
+    expect(AcpNewSessionParamsSchema.safeParse({ cwd: '/w', _meta: { rotaris: { profileName: 7 } } }).success).toBe(false);
+  });
+
   it('names the eight error codes of the v1 error page', () => {
     expect(ACP_ERROR).toEqual({ parse: -32700, invalidRequest: -32600, methodNotFound: -32601, invalidParams: -32602, internal: -32603, requestCancelled: -32800, authRequired: -32000, resourceNotFound: -32002 });
   });

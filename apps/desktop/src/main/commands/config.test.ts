@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DesktopSaveSchema, type CommandOutcome, type RepositoryState, type RunHostRequest, type WorkspaceServiceRequest } from '@rotaris/contracts';
+import { DesktopSaveSchema, type CommandOutcome, type ConfigSnapshot, type ProcessReply, type RepositoryState, type RunHostRequest, type WorkspaceServiceRequest } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
 import type { CommandAt, CommandContext, MainWindowState } from './context.js';
 import { createLiveStateArbiter } from '../live-state.js';
@@ -174,6 +174,22 @@ describe('config.liveState — a window publishes, and letting go is the last ho
     expect(await facet['config.liveState']({ kind: 'config.liveState', state: {} }, at(9))).toEqual({ ok: true });
     await Promise.resolve();
     expect(states).toEqual([]);
+  });
+});
+
+describe('config.preview — what the next run starts with, from the run host (PD-CONFIG-021)', () => {
+  it('names the window\'s workspace itself, relays the snapshot, and says a refusal in the host\'s words', async () => {
+    const asked: RunHostRequest[] = [];
+    const answers: ProcessReply[] = [{ kind: 'config.snapshot', snapshot: { defaultPersona: 'planner' } as ConfigSnapshot }, { kind: 'refused', code: 'config.profile', headline: 'The next run’s settings cannot be shown', detail: 'The run profile cannot be used: Unknown run profile' }];
+    const runHost = { request: async (req: RunHostRequest) => { asked.push(req); return answers[asked.length - 1]!; } };
+    const facet = configCommands({ log: () => undefined, liveState: arbiter(), mainWindows: { ordered: () => [] } as unknown as CommandContext['mainWindows'], raiseNotice: () => undefined, services: new Map(), runHost });
+    const at: CommandAt = { w: { workspaceId: 'ws-a', workspace: '/work/alpha', followedSessionId: null } as MainWindowState, senderId: 1, awaitWorkspace: async () => undefined };
+    expect(await facet['config.preview']({ kind: 'config.preview', profileName: null, runOverrides: { model: 'a' } }, at)).toEqual({ ok: true, value: { defaultPersona: 'planner' } });
+    expect(await facet['config.preview']({ kind: 'config.preview', sessionId: 'S1' }, at)).toEqual({ ok: false, code: 'config.profile', headline: 'The next run’s settings cannot be shown', detail: 'The run profile cannot be used: Unknown run profile' });
+    expect(asked).toEqual([
+      { kind: 'config.preview', workspaceId: 'ws-a', profileName: null, runOverrides: { model: 'a' } },
+      { kind: 'config.preview', workspaceId: 'ws-a', sessionId: 'S1' },
+    ]);
   });
 });
 

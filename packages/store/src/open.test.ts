@@ -138,8 +138,8 @@ describe('store — the integrity check before a migration (hardening C1, REQ-SE
   });
 });
 
-/** PD-ORCH-024 clause 1: what v40 added, the last migration, undone so a store can stand one version back and climb it again. */
-const UNDO_LAST = 'DROP TABLE project_chat_entries;';
+/** PD-CONFIG-021: what v41 added, the last migration, undone so a store can stand one version back and climb it again. */
+const UNDO_LAST = 'DROP TABLE session_profiles; ALTER TABLE sessions DROP COLUMN run_profile;';
 
 describe('store — foreign keys after a migration (hardening C1)', () => {
   function storeAtV35(orphan: boolean): void {

@@ -16,7 +16,7 @@ const isTier = (value: string | null): value is PersonaTier => (PERSONA_TIERS as
 const tierWords = (tier: PersonaTier): string => `${SLOT_LABELS[tier]} tier`;
 /** A model value in words: a tier by its name, a model by its identifier. */
 export const modelWords = (value: string): string => (isTier(value) ? tierWords(value) : value);
-const groupName = (tier: PersonaTier | null): string => (tier === null ? 'Own model' : SLOT_LABELS[tier]);
+export const groupName = (tier: PersonaTier | null): string => (tier === null ? 'Own model' : SLOT_LABELS[tier]);
 const personas = (n: number): string => (n === 1 ? '1 persona' : `${n} personas`);
 
 export interface PersonaGroup {
@@ -48,8 +48,8 @@ export function personaGroups(snapshot: ConfigSnapshot, pending: PendingSettings
   return { groups, status };
 }
 
-/** The model a row's saved value leaves after Save, given the pending edits at both scopes; `known` false where a removal reveals a layer the snapshot does not report. */
-function modelAfterSave(row: RoleView, cell: ScopeField): { readonly value: string | null; readonly from: ScopeField['origin']; readonly known: boolean } {
+/** What a row's saved value leaves after Save, given the pending edits at both scopes; `known` false where a removal reveals a layer the snapshot does not report. */
+export function afterSave(row: RoleView, cell: ScopeField): { readonly value: string | null; readonly from: ScopeField['origin']; readonly known: boolean } {
   let after: { value: string | null; from: ScopeField['origin']; known: boolean } = { value: cell.saved, from: cell.origin, known: true };
   if (Object.hasOwn(cell.pending, 'workspace')) {
     const ws = cell.pending.workspace ?? null;
@@ -63,6 +63,9 @@ function modelAfterSave(row: RoleView, cell: ScopeField): { readonly value: stri
   }
   return after;
 }
+
+export const SET_FOOT = 'Set here, so the money slider leaves this model alone.';
+export const UNSET_FOOT = 'Choosing a tier or a model here stops the money slider changing this persona’s model.';
 
 export interface PersonaPicker {
   readonly value: string;
@@ -98,7 +101,7 @@ export function personaModelPicker(row: RoleView, snapshot: ConfigSnapshot, pend
   ];
   // The money slider moves only the model no layer states (`money-slider.ts`); a pending choice decides what Save leaves.
   const stated = Object.values(cell.pending).some((v) => v !== null) || ((cell.origin === 'workspace' || cell.origin === 'global') && cell.pending[cell.origin] !== null);
-  const foot = cell.atScope === null ? null : stated ? 'Set here, so the money slider leaves this model alone.' : 'Choosing a tier or a model here stops the money slider changing this persona’s model.';
+  const foot = cell.atScope === null ? null : stated ? SET_FOOT : UNSET_FOOT;
   // PD-CONFIG-011: closed, the trigger says Inherited or Unset; the entry's whole words stay in the list and the tooltip.
   const closed = value !== '' ? null : unset ? 'Unset' : cell.origin === 'workspace' || cell.origin === 'global' ? null : 'Inherited';
   return { value, options, first: unset ? 'unset' : 'back', foot, closed };
@@ -130,7 +133,7 @@ export function personaOriginLine(row: RoleView, field: 'model' | 'thinking', sn
 /** A pending change under a value, one per scope that holds one: where it lands, what it does, and its Undo's name. */
 export function personaPendingLines(row: RoleView, field: 'model' | 'thinking', pending: PendingSettings, scope: EditScope): readonly { readonly scope: EditScope; readonly text: string; readonly undo: string }[] {
   const cell = scopeCellOf(row, pending, scope)[field === 'model' ? 'model' : 'reasoning'];
-  const after = field === 'model' ? modelAfterSave(row, cell) : null;
+  const after = field === 'model' ? afterSave(row, cell) : null;
   return (['workspace', 'global'] as const).filter((s) => Object.hasOwn(cell.pending, s)).map((s) => {
     const value = cell.pending[s] ?? null;
     let note: string;

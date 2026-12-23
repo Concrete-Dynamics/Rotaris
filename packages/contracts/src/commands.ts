@@ -5,6 +5,7 @@ import { CONFIG_SCOPES, DesktopSaveSchema, LiveStateSchema, SANDBOX_MODE_NAMES }
 import { z } from 'zod';
 import { MoneyStopSchema } from './money-slider.js'; // PD-ORCH-021
 import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
+import { RunOverridesSchema } from './run-overrides.js'; // PD-CONFIG-021
 import { HOOK_AGENT_IDS } from './hooks.js';
 import { PROVIDER_DIALOG_MODES } from './providers.js';
 import { ONBOARDING_OUTCOMES } from './onboarding.js';
@@ -117,7 +118,7 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * derived from is the one main minted through `session.newId`); `attach` and `sandboxMode` remain for callers that
    * name them, never isolation and attach both (REQ-GIT-021's refusal).
    */
-  z.object({ kind: z.literal('session.start'), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
+  z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional(), runOverrides: RunOverridesSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   /**
    * PD-SHELL-019: the id `/new worktree` derives its default branch from; main mints it and uses it for the next isolated
    * start. Answered `{sessionId, isolationRequired}`: PD-GIT-001's count for the window's workspace, above zero or
@@ -213,6 +214,11 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * explicit choice, which clears the exclusion of the pair if the session holds it out of quota (`Sessions.chooseNextModel`).
    */
   z.object({ kind: z.literal('session.chooseNextModel'), sessionId: z.string().max(NAME_MAX).min(1), modelKey: z.string().max(NAME_MAX).min(1) }),
+  /**
+   * PD-CONFIG-021 clause 1: a composer choice for the next run of a session that holds a run profile, over the profile and in
+   * no configuration scope. The run host holds it until a run has used it; `config.preview` shows what it comes to.
+   */
+  z.object({ kind: z.literal('session.overrideNextRun'), sessionId: z.string().max(NAME_MAX).min(1), runOverrides: RunOverridesSchema }),
   /** REQ-SESSION-109: a surface attached to a session paused at the limit asks main for the dialog; the dialog window reads its payload. */
   z.object({ kind: z.literal('pause.present'), payload: PausePayloadSchema }),
   z.object({ kind: z.literal('pause.payload') }),
@@ -361,6 +367,11 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('playbooks.catalogue') }),
   /** ADR-0037: Tier A through the workspace service (read, save, write a field); Tier B's live state to the run host. */
   z.object({ kind: z.literal('config.read') }),
+  /**
+   * PD-CONFIG-021 clause 2: the configuration the next run would start with, as `config.read`'s snapshot: a new session's under
+   * the profile and choices named (`profileName` as `session.start` reads it), or `sessionId`'s under what it holds.
+   */
+  z.object({ kind: z.literal('config.preview'), sessionId: z.string().max(NAME_MAX).min(1).optional(), profileName: z.string().min(1).max(100).nullable().optional(), runOverrides: RunOverridesSchema.optional() }),
   z.object({ kind: z.literal('config.save'), save: DesktopSaveSchema }),
   z.object({ kind: z.literal('config.setField'), scope: z.enum(CONFIG_SCOPES).optional(), patch: jsonBounded(z.record(z.string().max(NAME_MAX), z.unknown())) }),
   /**

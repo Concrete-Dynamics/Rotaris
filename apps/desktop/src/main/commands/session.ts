@@ -23,7 +23,7 @@ export function confinementRefusalNotice(r: { readonly headline: string; readonl
  */
 export function sessionCommands(
   ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'configFatal' | 'dialogs' | 'log' | 'mainWindows' | 'notices' | 'openWorkspaceRead' | 'pauseWindows' | 'quitting' | 'raiseNotice' | 'raiseTransient' | 'recoveryFor' | 'relay' | 'runFailures' | 'runHost' | 'services' | 'storeRefusal' | 'withdrawnByClose'>,
-): Pick<CommandHandlers, 'session.continue' | 'session.planEdit' | 'session.planDecision' | 'session.planRearm' | 'session.chooseNextModel' | 'session.start' | 'session.newId' | 'session.resume' | 'session.focusFromNotice' | 'session.focusReady' | 'session.control' | 'session.prompt' | 'session.retry' | 'session.readAttachment' | 'session.subscribe' | 'session.unsubscribe' | 'session.release' | 'session.reconcile' | 'session.pageOlder'> {
+): Pick<CommandHandlers, 'session.continue' | 'session.planEdit' | 'session.planDecision' | 'session.planRearm' | 'session.chooseNextModel' | 'session.overrideNextRun' | 'session.start' | 'session.newId' | 'session.resume' | 'session.focusFromNotice' | 'session.focusReady' | 'session.control' | 'session.prompt' | 'session.retry' | 'session.readAttachment' | 'session.subscribe' | 'session.unsubscribe' | 'session.release' | 'session.reconcile' | 'session.pageOlder'> {
   const { capturing, clocks, dialogs, log, mainWindows, notices, openWorkspaceRead, pauseWindows, quitting, raiseNotice, raiseTransient, relay, runFailures, runHost, withdrawnByClose } = ctx;
   /** PD-GIT-001: the runs a launch in the workspace would share a tree with, or null when the run host's count cannot be read. */
   const sharingRunCount = async (workspaceId: string): Promise<number | null> => {
@@ -74,6 +74,10 @@ export function sessionCommands(
       const r = await runHost.request({ kind: 'session.chooseNextModel', sessionId: req.sessionId, modelKey: req.modelKey }, millis(10_000));
       return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, 'The model for the next run could not be applied to the session');
     },
+    'session.overrideNextRun': async (req) => {
+      const r = await runHost.request({ kind: 'session.overrideNextRun', sessionId: req.sessionId, runOverrides: req.runOverrides }, millis(10_000));
+      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, 'The choice for the next run could not be applied to the session');
+    },
     'session.start': async (req, { w }) => {
       if (!w.workspaceId) {
         // REQ-SESSION-089 / REQ-SESSION-202, OQ-281: a store the open refused is said as the store that could not be opened,
@@ -98,6 +102,8 @@ export function sessionCommands(
         ...(req.isolation === undefined ? {} : { isolation: req.isolation }),
         ...(req.attach === undefined ? {} : { attach: req.attach }),
         ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }),
+        ...(req.profileName === undefined ? {} : { profileName: req.profileName }),
+        ...(req.runOverrides === undefined ? {} : { runOverrides: req.runOverrides }),
         ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }),
         ...(req.goal === undefined ? {} : { goal: req.goal }),
         window: w,

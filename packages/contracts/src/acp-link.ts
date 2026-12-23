@@ -30,7 +30,7 @@ export type AcpClientIdentity = z.infer<typeof AcpClientIdentitySchema>;
 /** The requests a bridge sends, one per ACP method the coordinator acts on. */
 export const AcpLinkRequestSchema = z.discriminatedUnion('kind', [
   /** `session/new`: reserve a slot for a session in `cwd`; the session is born at its first prompt. */
-  z.object({ kind: z.literal('session.new'), cwd: Path, goal: SessionGoalSchema.nullable() }),
+  z.object({ kind: z.literal('session.new'), profileName: z.string().min(1).max(100).nullable().optional(), cwd: Path, goal: SessionGoalSchema.nullable() }),
   /** `session/load` (`replay: true`) and `session/resume` (`replay: false`): take an ACP session no connection holds. */
   z.object({ kind: z.literal('session.attach'), sessionId: SessionId, cwd: Path, replay: z.boolean() }),
   /** `session/prompt`, its blocks already reduced to the run's text by the bridge. */
@@ -65,6 +65,9 @@ export type AcpRefusalCode = (typeof ACP_REFUSAL_CODES)[number];
 
 /** What a held session looks like to its client: where it is, and the choices the workspace's configuration leaves open. */
 export const AcpSessionViewSchema = z.object({
+  /** PD-CONFIG-021: the session's run profile (null: Standard), and the names a new session could ask for. */
+  profileName: z.string().min(1).max(100).nullable().optional(),
+  availableProfiles: z.array(z.string().max(100)).optional(),
   sessionId: SessionId,
   cwd: Path,
   workspaceRoot: Path,

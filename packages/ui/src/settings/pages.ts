@@ -58,6 +58,7 @@ export interface SettingMatch {
 }
 
 export const SETTINGS_INDEX: readonly SettingMatch[] = [
+  { label: 'Run profiles', page: 'models', target: '.settings__profiles' }, // PD-CONFIG-021
   { label: 'Providers', page: 'models', target: '[data-providers]' },
   { label: 'Add endpoint', page: 'models', target: '[data-action="add-endpoint"]' },
   { label: 'Model slots', page: 'models', target: '.settings__slots' },

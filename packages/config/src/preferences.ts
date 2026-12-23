@@ -1,9 +1,10 @@
-import { slotStandInOf, type CONFIG_ORIGINS, type EditableSlotName, type PermissionPreset } from '@rotaris/contracts';
+import { slotStandInOf, type CONFIG_ORIGINS, type RUN_ORIGINS, type EditableSlotName, type PermissionPreset } from '@rotaris/contracts';
 import { canonicaliseRoles, isPlainMap, type PlainMap } from './merge.js';
 import { MODEL_SLOTS, PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX, thinkingKeyOf, type ModelSlot } from './keys.js';
 import type { LoadedConfiguration } from './load.js';
 import { BUILT_IN_ROLE_TIERS, builtInDefaults } from './defaults.js';
 import { syntheticOriginOf } from './slots.js';
+import { PROFILE_FILE } from './run-profiles.js';
 import { permissionModeFallbackOf } from './sections/personas.js';
 
 /**
@@ -18,16 +19,18 @@ import { permissionModeFallbackOf } from './sections/personas.js';
  * (`docs/archive/defects/the-scope-column-names-the-built-in-origin-built-in-not-default.md`).
  */
 export type Origin = (typeof CONFIG_ORIGINS)[number];
+/** PD-CONFIG-021 clause 2: the same under a run profile, which may state the value itself. */
+export type RunOrigin = (typeof RUN_ORIGINS)[number];
 
 export interface SlotPreference {
   readonly slot: ModelSlot;
   /** The value an editor shows: raw when the file states one, resolved (unwrapped) otherwise; null when nothing resolves. */
   readonly value: string | null;
-  readonly origin: Origin;
+  readonly origin: RunOrigin;
   /** REQ-CONFIG-254: the raw reasoning level, `auto` kept apart from unset. */
   readonly thinking: string | null;
   /** PD-CONFIG-020: the layer that states `thinking`. */
-  readonly thinkingOrigin: Origin;
+  readonly thinkingOrigin: RunOrigin;
   /** PD-CONFIG-020 clause 2: the stand-in the slot takes its model from, where no layer states the slot. */
   readonly follows: EditableSlotName | null;
   /** PD-CONFIG-020 clause 3: the slot once Save deletes its workspace key; null unless the workspace states it. */
@@ -69,7 +72,7 @@ export function slotPreferences(config: LoadedConfiguration): readonly SlotPrefe
   const ws = config.raw.workspace.agents;
   const g = config.raw.global.agents;
   const statedText = (raw: PlainMap | null, key: string): string | undefined => (raw && typeof raw[key] === 'string' ? raw[key] : undefined);
-  const read = MODEL_SLOTS.map((slot): Omit<SlotPreference, 'follows' | 'afterRemoval'> & { readonly gThinking: string | undefined } => {
+  const read = MODEL_SLOTS.map((slot): Omit<SlotPreference, 'origin' | 'thinkingOrigin' | 'follows' | 'afterRemoval'> & { readonly origin: Origin; readonly thinkingOrigin: Origin; readonly gThinking: string | undefined } => {
     const fromWorkspace = followRawSlot(ws, slot);
     const fromGlobal = fromWorkspace === undefined ? followRawSlot(g, slot) : undefined;
     const thinkingKey = thinkingKeyOf(slot);
@@ -89,6 +92,7 @@ export function slotPreferences(config: LoadedConfiguration): readonly SlotPrefe
     const origin: Origin = value !== null && config.discoveredSlots[slot] === value ? 'discovered' : 'default';
     return { slot, value, origin, ...thinking };
   });
+  if (config.profile) return read.map(({ gThinking: _global, ...p }) => profiledSlot(config, p));
   const valueOf = (slot: string): string | null => read.find((p) => p.slot === slot)?.value ?? null;
   const builtIn = builtInDefaults();
   return read.map(({ gThinking, ...p }): SlotPreference => {
@@ -110,18 +114,39 @@ export function slotPreferences(config: LoadedConfiguration): readonly SlotPrefe
   });
 }
 
+/** Whether the run profile in force states the field at this path (PD-CONFIG-021 clause 2). */
+const statedByProfile = (config: LoadedConfiguration, ...path: string[]): boolean => config.profileOrigins?.[JSON.stringify(path)] === PROFILE_FILE;
+
+/**
+ * PD-CONFIG-021 clause 2: a slot of a run under a profile, which the scope files alone do not know. Its model is the resolved
+ * one, so a slot that follows a stand-in the profile states shows the profile's model; a slot the profile states follows none.
+ * Nothing is removed from a file here, so there is no `afterRemoval`.
+ */
+function profiledSlot(config: LoadedConfiguration, read: Omit<SlotPreference, 'follows' | 'afterRemoval'>): SlotPreference {
+  const { slot } = read;
+  const key = thinkingKeyOf(slot);
+  const resolved = config.slots[slot];
+  const origin: RunOrigin = statedByProfile(config, slot) ? 'profile' : read.origin;
+  const level = config.merged[key];
+  return {
+    slot, value: resolved === null ? null : syntheticOriginOf(resolved, config.syntheticOrigins), origin,
+    thinking: typeof level === 'string' ? level : null, thinkingOrigin: statedByProfile(config, key) ? 'profile' : read.thinkingOrigin,
+    follows: origin === 'default' ? slotStandInOf(slot)?.from ?? null : null, afterRemoval: null,
+  };
+}
+
 export interface RolePreference {
   readonly role: string;
   /** Absent when the role is not overridden in either file. */
   readonly rawModel: string | null;
-  readonly modelOrigin: Origin;
+  readonly modelOrigin: RunOrigin;
   /** REQ-CONFIG-255: a role-level synthetic unwrapped, a slot-level synthetic left wrapped. */
   readonly effectiveModel: string;
   readonly inherited: boolean;
   /** The built-in default (a tier) so a surface can offer "back to default"; null for a role the files defined. */
   readonly builtInDefault: string | null;
   readonly rawThinking: string | null;
-  readonly thinkingOrigin: Origin;
+  readonly thinkingOrigin: RunOrigin;
   /** REQ-CONFIG-071: the tier the role referenced before substitution, if any. */
   readonly tier: string | null;
   readonly tools: readonly string[];
@@ -183,15 +208,17 @@ export function rolePreferences(config: LoadedConfiguration): readonly RolePrefe
     const effective = persona.model.startsWith(PERSONA_SYNTHETIC_PREFIX) ? syntheticOriginOf(persona.model, config.syntheticOrigins) : persona.model;
     const builtIn = (BUILT_IN_ROLE_TIERS as Readonly<Record<string, string>>)[role] ?? null;
     const mergedEntry = mergedPersonas && isPlainMap(mergedPersonas[role]) ? mergedPersonas[role] : null;
+    // PD-CONFIG-021: under a run profile what is stated is the merged document's; the files alone do not know the profile.
+    const stated = (field: string): string | null => (typeof mergedEntry?.[field] === 'string' ? mergedEntry[field] : null);
     return {
       role,
-      rawModel: wsModel !== undefined ? wsModel : gModel !== undefined ? gModel : null,
-      modelOrigin: wsModel !== undefined ? 'workspace' : gModel !== undefined ? 'global' : 'default',
+      rawModel: config.profile ? stated('model') : wsModel !== undefined ? wsModel : gModel !== undefined ? gModel : null,
+      modelOrigin: statedByProfile(config, 'personas', role, 'model') ? 'profile' : wsModel !== undefined ? 'workspace' : gModel !== undefined ? 'global' : 'default',
       effectiveModel: effective.startsWith(STARTUP_SLOT_PREFIX) ? effective : effective,
       inherited: wsModel === undefined && gModel === undefined,
       builtInDefault: builtIn,
-      rawThinking: wsThinking !== undefined ? wsThinking : gThinking !== undefined ? gThinking : null,
-      thinkingOrigin: wsThinking !== undefined ? 'workspace' : gThinking !== undefined ? 'global' : 'default',
+      rawThinking: config.profile ? stated('thinking') : wsThinking !== undefined ? wsThinking : gThinking !== undefined ? gThinking : null,
+      thinkingOrigin: statedByProfile(config, 'personas', role, 'thinking') ? 'profile' : wsThinking !== undefined ? 'workspace' : gThinking !== undefined ? 'global' : 'default',
       tier: config.resolvedPersonaModelTiers[role] ?? null,
       tools: persona.tools,
       permissionMode: persona.permission_mode,

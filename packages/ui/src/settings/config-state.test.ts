@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { applyChange, clampForDisplay, dictationSaveProblem, effectiveSlot, isDirty, leaveAsConfigured, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
+import { applyChange, clampForDisplay, dictationSaveProblem, effectiveSlot, isDirty, leaveAsConfigured, leaveAsConfiguredLabel, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
 import { DICTATION_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 
 const snapshot: ConfigSnapshot = {
@@ -112,6 +112,17 @@ describe('PD-CONFIG-020: Remove override and the slot a stand-in gives', () => {
     const left = applyChange(saved, { kind: 'slot', slot: 'small_model', value: null });
     expect(savePayload(saved, left)).toEqual({});
     expect(left.removedSlots).toEqual([]);
+  });
+
+  it('Leave as configured names the model it leaves, never the pick still pending on the slot', () => {
+    const saved = pendingFrom(models);
+    expect(leaveAsConfiguredLabel('small_model', models, saved)).toBe('Leave as configured (gpt-4o-mini)');
+    const picked = applyChange(saved, { kind: 'slot', slot: 'small_model', value: 'gpt-4o' });
+    expect(leaveAsConfiguredLabel('small_model', models, picked)).toBe('Leave as configured (gpt-4o-mini)');
+    // A slot nothing states follows Small, a pending pick on Small included; its own pick changes nothing about that.
+    expect(leaveAsConfiguredLabel('fallback_model', models, picked)).toBe('Leave as configured (gpt-4o)');
+    const own = applyChange(saved, { kind: 'slot', slot: 'fallback_model', value: 'gpt-4o' });
+    expect(leaveAsConfiguredLabel('fallback_model', models, own)).toBe('Leave as configured (gpt-4o-mini)');
   });
 
   it('Leave as configured goes back to the stored value: a pending pick and a pending removal go, and the form is clean', () => {

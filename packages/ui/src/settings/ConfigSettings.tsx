@@ -7,7 +7,7 @@ import { providerOrder, providerUses, SLOT_DETAILS, SLOT_LABELS, slotPurpose, sl
 import { roleDisplayName } from './persona-names.js';
 import { LEVEL_LABELS, personaGroups, personaModelPicker, personaOriginLine, personaPendingLines, personaReasoning } from './personas-table.js';
 import { STRATEGY_HINTS, STRATEGY_LABELS } from '../strategy-labels.js';
-import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, effectiveSlot, INTENT_CLASSIFIER, offeredForModel, pendingFrom, type EffectiveSlot, reasoningChoice, roleFieldChange, scopeCellOf, slotModelPick, leaveAsConfigured,type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
+import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, effectiveSlot, INTENT_CLASSIFIER, offeredForModel, pendingFrom, type EffectiveSlot, reasoningChoice, roleFieldChange, scopeCellOf, slotModelPick, leaveAsConfigured, leaveAsConfiguredLabel,type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
 import { DelegationRoster } from './DelegationRoster.js'; // PD-CONFIG-016
 import { DictationSettings } from './DictationSettings.js';
@@ -256,8 +256,8 @@ export function ModelsSettings(props: ConfigSettingsProps) {
               const repair = slotRepair(after.model, snapshot, rows);
               const names = slot === 'large_model' || slot === 'medium_model' || slot === 'small_model' ? tierPersonas(snapshot, slot) : [];
               const detail = SLOT_DETAILS[slot];
-              // PD-CONFIG-020 clause 2: "Leave as configured" names what it leaves in the opened list; closed, the picker shows
-              // that model alone, and the origin line beneath says where it comes from.
+              // PD-CONFIG-020 clause 2: closed on "Leave as configured", the picker shows the model alone, and the origin line
+              // beneath says where it comes from.
               const kept = shown ?? (after.follows !== null ? after.model : null);
               return (
                 <tr key={slot} data-slot={slot}>
@@ -274,7 +274,7 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                       ariaLabel={`Model for ${slot}`}
                       nameWithValue
                       value={value}
-                      options={[{ value: '', label: `Leave as configured${kept !== null ? ` (${kept})` : ''}` }, ...options.map((m) => ({ value: m, label: m }))]}
+                      options={[{ value: '', label: leaveAsConfiguredLabel(slot, snapshot, pending) }, ...options.map((m) => ({ value: m, label: m }))]}
                       closedLabel={value === '' && kept !== null ? kept : undefined}
                       onChange={(next) => {
                         // PD-CONFIG-020: "Leave as configured" goes back to what the file stores, a pending removal with it.

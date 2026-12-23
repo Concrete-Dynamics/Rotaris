@@ -1,5 +1,5 @@
 import { instructionFileStates, isBuiltInRole, type ConfigSnapshot, type InstructionFileState, type InstructionStateName, type RoleView, type SkillInvocationModeName, type SkillLoadModeName, type SkillsState } from '@rotaris/contracts';
-import type { PendingChange, PendingSettings } from './config-state.js';
+import { sameValue, type PendingChange, type PendingSettings } from './config-state.js';
 
 /**
  * PD-CONFIG-017 revision 2 (R-154): Settings › Instructions answers first. A strip names, for the persona it selects, the
@@ -210,8 +210,8 @@ export function inlineTextChange(role: string, scope: 'workspace' | 'global', te
  * It is named in `takeBack` instead of written, and `applyChange` drops its pending edit, so typing and then clearing a field
  * leaves the form clean and Save writes nothing for it.
  */
-export function takenBack(change: Extract<PendingChange, { kind: 'role' }>, saved: Pick<RoleView, 'systemPrompt' | 'systemPromptFile'>): Extract<PendingChange, { kind: 'role' }> {
-  const back = (['systemPrompt', 'systemPromptFile'] as const).filter((key) => change[key] !== undefined && change[key] === saved[key]);
+export function takenBack(change: Extract<PendingChange, { kind: 'role' }>, saved: Pick<RoleView, 'systemPrompt' | 'systemPromptFile' | 'modelFamilyVariants'>): Extract<PendingChange, { kind: 'role' }> {
+  const back = (['systemPrompt', 'systemPromptFile', 'modelFamilyVariants'] as const).filter((key) => change[key] !== undefined && sameValue(change[key], saved[key]));
   if (back.length === 0) return change;
   const kept = Object.fromEntries(Object.entries(change).filter(([key]) => !(back as readonly string[]).includes(key))) as Extract<PendingChange, { kind: 'role' }>;
   return { ...kept, takeBack: back };

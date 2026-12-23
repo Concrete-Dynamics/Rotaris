@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +9,7 @@ import { applyChange, isDirty, pendingFrom, savePayload, type PendingChange, typ
 import { InstructionsFlow, type InstructionsFlowProps } from './InstructionsFlow.js';
 import {
   FILE_NEEDS_PATH_REASON, INLINE_EMPTY_REASON, PROMPT_SOURCES,
-  inlineTextChange, promptSourceOf, promptValuesOf, sourcePressPlan, variantsChange,
+  inlineTextChange, promptSourceOf, promptValuesOf, sourcePressPlan, takenBack, variantsChange,
 } from './instructions-flow.js';
 import { findSettings } from './pages.js';
 
@@ -385,6 +387,27 @@ describe('PD-CONFIG-017 - the role prompt keeps its editor', () => {
     expect(variantsChange('orchestrator', 'workspace', [], true).modelFamilyVariants).toEqual({});
   });
 
+  it('a variant added and removed again leaves the form clean and Save writes nothing for it', () => {
+    const saved = pendingFrom(snapshotWith());
+    const none = { systemPrompt: null, systemPromptFile: null, modelFamilyVariants: null };
+    const added = applyChange(saved, takenBack(variantsChange('tester', 'workspace', [{ family: 'claude', variant: '' }], false), none));
+    expect(isDirty(saved, added)).toBe(true);
+    const removed = applyChange(added, takenBack(variantsChange('tester', 'workspace', [], false), none));
+    expect(isDirty(saved, removed)).toBe(false);
+    expect(savePayload(saved, removed).roles).toBeUndefined();
+    // Where a file states a map, clearing it is an edit, and putting it back is none.
+    const stated = { ...none, modelFamilyVariants: { claude: 'c.md' } };
+    const cleared = applyChange(saved, takenBack(variantsChange('tester', 'workspace', [], true), stated));
+    expect(isDirty(saved, cleared)).toBe(true);
+    const back = applyChange(cleared, takenBack(variantsChange('tester', 'workspace', [{ family: 'claude', variant: 'c.md' }], true), stated));
+    expect(isDirty(saved, back)).toBe(false);
+  });
+
+  it('the variant rows ask what the files state, not what is pending', () => {
+    const source = readFileSync(fileURLToPath(new URL('./InstructionsFlow.tsx', import.meta.url)), 'utf8');
+    expect(source).toContain('variantsChange(role.role, scope, rows, role.modelFamilyVariants !== null)');
+  });
+
   it('the head names the persona and its source, and the facts line says where Save writes and what the text replaces', () => {
     const html = draw();
     expect(html).toMatch(/Orchestrator <span class="mono">orchestrator<\/span> · your text/);
@@ -463,7 +486,10 @@ describe('PD-CONFIG-017 - the role prompt keeps its editor', () => {
     const edited = flow(snapshot, pending);
     expect(stripOf(edited.html)[0]).toEqual(['Role prompt', 'your text · unsaved']);
     press(edited, 'Remove zeta');
-    expect(edited.changes).toEqual([{ kind: 'role', role: 'orchestrator', scope: 'workspace', modelFamilyVariants: { claude: 'c.md' } }]);
+    // The rows stand as the file states them again: that edit is taken back, and the two others stay pending.
+    expect(edited.changes).toEqual([{ kind: 'role', role: 'orchestrator', scope: 'workspace', takeBack: ['modelFamilyVariants'] }]);
+    const left = edited.changes.reduce(applyChange, pending).roles['orchestrator']?.workspace;
+    expect(left).toEqual({ systemPrompt: 'Reworded by the user', systemPromptFile: '.rotaris/prompts/orchestrator.draft.md' });
     const clean = flow(snapshot, saved);
     expect(isDirty(saved, saved)).toBe(false);
     expect(stripOf(clean.html)[0]).toEqual(['Role prompt', 'your text']);

@@ -1107,6 +1107,7 @@
     "defects/settings-proofs-no-workspace-launches-open-the-repositorys-apps-desktop-and-index-it.md": "93e2ed1c536ac2b9dd8f56a5ade060cc4504a81396bcfb51af21aea1082fb099",
     "defects/settings-surface-refuses-the-six-security-keys.md": "2363668eb1908330ccd6630b36b010e06810f93ef83494714af1bbd0f09b73fa",
     "defects/seven-unit-cases-pin-a-posix-or-case-sensitive-host-and-go-red-on-windows.md": "1fa852f25917da1dbc08e9be215e7ddc5538170fbcff32958edbf696fbd4b8bd",
+    "defects/several-tool-calls-in-one-claude-code-message-wait-for-each-other-until-the-idle-bound.md": "b4996d7f9935353ce4d18556ecec8eb948843a33bb592940e2cabfe721aae2de",
     "defects/single-retry-stream-stall-aborted-a-76-minute-run.md": "0d5d23ec3d7525a1061cce1bdcf54c2e8a72fb7db238ee457eb4d7c90ae6c8b7",
     "defects/six-back-pointers-name-a-directive-whose-disposition-does-not-name-their-requirement.md": "42b79b08fa35aa66a1e43b49f530385fcc5deb7aee7b323178d32af37bbad6d1",
     "defects/skills-proof-writes-its-global-policy-where-only-windows-reads-it.md": "d018bff8aeba67d9cca57024b0cdb9f7ce6f3c54cb753439c85c7f35414a5e34",

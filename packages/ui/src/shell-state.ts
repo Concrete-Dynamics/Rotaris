@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { isViewId, LIBRARY_TABS, STARTUP_VIEW, UPDATE_STATE_NONE, type AnalysisPass, type MoneyStop, type UpdateState, type ViewId } from '@rotaris/contracts';
+import { isViewId, LIBRARY_TABS, STARTUP_VIEW, UPDATE_STATE_NONE, withRunOverride, type AnalysisPass, type MoneyStop, type RunOverrides, type UpdateState, type ViewId } from '@rotaris/contracts';
 
 /**
  * Local-only interface state (ADR-0043, ADR-0057): the active view, and later
@@ -58,6 +58,14 @@ export interface ShellState {
   readonly launchOptions: LaunchChoices | null;
   setLaunchOptions: (options: LaunchChoices | null) => void;
   takeLaunchOptions: () => LaunchChoices | null;
+  /**
+   * PD-CONFIG-020 clauses 1 and 2: the run profile chosen for a session not yet started (undefined: the defaults decide, null:
+   * Standard), and the composer's choices over it. They were made against that profile, so choosing another one drops them.
+   */
+  readonly pendingProfile: string | null | undefined;
+  readonly pendingOverrides: RunOverrides;
+  readonly setPendingProfile: (value: string | null | undefined) => void;
+  readonly choosePendingOverride: (choice: RunOverrides) => void;
   /**
    * PD-ORCH-021 clause 9: the stop the composer chip holds for a session not yet started, recorded as that session's own when
    * it starts and consumed by the start; null where the chip follows the default.
@@ -240,6 +248,10 @@ export const useShellState = create<ShellState>((set, get) => ({
     if (options !== null) set({ launchOptions: null });
     return options;
   },
+  pendingProfile: undefined,
+  pendingOverrides: {},
+  setPendingProfile: (pendingProfile) => set({ pendingProfile, pendingOverrides: {} }),
+  choosePendingOverride: (choice) => set((s) => ({ pendingOverrides: withRunOverride(s.pendingOverrides, choice) })),
   pendingMoneyStop: null,
   setPendingMoneyStop(stop) {
     set({ pendingMoneyStop: stop });

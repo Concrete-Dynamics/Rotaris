@@ -4952,3 +4952,6 @@ table, .mono { font-variant-numeric: tabular-nums; }
   padding: var(--rt-space-3); }
 .git-flow__tile-value { font-size: var(--rt-text-lg); color: var(--rt-text); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
+
+/* PD-CONFIG-020: the run's source list scrolls without displacing the composer. */
+.composer__profile-sources { overflow: auto; overflow-wrap: anywhere; max-height: var(--rt-space-16); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }

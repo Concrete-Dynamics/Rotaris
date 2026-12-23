@@ -147,14 +147,16 @@ export function rolePreferences(config: LoadedConfiguration): readonly RolePrefe
     const effective = persona.model.startsWith(PERSONA_SYNTHETIC_PREFIX) ? syntheticOriginOf(persona.model, config.syntheticOrigins) : persona.model;
     const builtIn = (BUILT_IN_ROLE_TIERS as Readonly<Record<string, string>>)[role] ?? null;
     const mergedEntry = mergedPersonas && isPlainMap(mergedPersonas[role]) ? mergedPersonas[role] : null;
+    // PD-CONFIG-020: under a run profile what is stated is the merged document's; the files alone do not know the profile.
+    const stated = (field: string): string | null => (typeof mergedEntry?.[field] === 'string' ? mergedEntry[field] : null);
     return {
       role,
-      rawModel: wsModel !== undefined ? wsModel : gModel !== undefined ? gModel : null,
+      rawModel: config.profile ? stated('model') : wsModel !== undefined ? wsModel : gModel !== undefined ? gModel : null,
       modelOrigin: wsModel !== undefined ? 'workspace' : gModel !== undefined ? 'global' : 'default',
       effectiveModel: effective.startsWith(STARTUP_SLOT_PREFIX) ? effective : effective,
       inherited: wsModel === undefined && gModel === undefined,
       builtInDefault: builtIn,
-      rawThinking: wsThinking !== undefined ? wsThinking : gThinking !== undefined ? gThinking : null,
+      rawThinking: config.profile ? stated('thinking') : wsThinking !== undefined ? wsThinking : gThinking !== undefined ? gThinking : null,
       thinkingOrigin: wsThinking !== undefined ? 'workspace' : gThinking !== undefined ? 'global' : 'default',
       tier: config.resolvedPersonaModelTiers[role] ?? null,
       tools: persona.tools,

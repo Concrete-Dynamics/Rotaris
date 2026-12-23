@@ -100,6 +100,18 @@ function harness(svc: (req: WorkspaceServiceRequest) => Promise<ProcessReply> | 
 
 const created = { kind: 'worktree.created', path: `${WORKSPACE}/.rotaris/worktrees/minted-1`, branch: 'rotaris/session/minted-1', baseBranch: 'main', baseRevision: 'abc' } as const;
 
+describe('PD-CONFIG-020: the profile and the choices over it cross main as they were made', () => {
+  it('a start carries both to the run host, and a resting session\'s choice is handed on', async () => {
+    const h = harness(() => ({ kind: 'ack' }), (req) => (req.kind === 'runs.active' ? { kind: 'runs.count', workspaceId: 'ws-1', count: 0 } : req.kind === 'session.start' ? { kind: 'session.started', sessionId: req.sessionId! } : { kind: 'ack' }));
+    const commands = sessionCommands(h.ctx);
+    const runOverrides = { model: 'local', strategy: 'single' as const };
+    expect(await commands['session.start']({ kind: 'session.start', prompt: 'go', profileName: 'Local', runOverrides }, windowOn('ws-1'))).toMatchObject({ ok: true });
+    expect(h.hostAsked.find((r) => r.kind === 'session.start')).toMatchObject({ profileName: 'Local', runOverrides });
+    expect(await commands['session.overrideNextRun']({ kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides }, windowOn('ws-1'))).toEqual({ ok: true, value: null });
+    expect(h.hostAsked.at(-1)).toEqual({ kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides });
+  });
+});
+
 /*
  * REQ-NOTIFY-060/061 with REQ-SANDBOX-120: the refused confinement mode's notice, for a start, a prompt and a continue.
  * Before the repair of `docs/archive/defects/a-refused-confinement-start-is-not-reported-as-req-notify-061-says.md` the

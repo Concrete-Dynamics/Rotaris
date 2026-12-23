@@ -8,7 +8,7 @@ import { REFS_ASK_BOUND } from './checkpoints.js';
 import { configurationForExecutionRoot, type McpHost } from './mcp.js';
 import { deleteSession, exportRecords, exportTrajectories, repairSessions, sessionFiles } from './session-actions.js';
 import { CHECKPOINTS_DEFAULTS, liveStateProblems, type LiveState } from '@rotaris/config';
-import { classifierSlotsOf, improvementCollectorOf, modelRefOf, retrospectiveOf, thinkingOf } from './configuration.js';
+import { classifierSlotsOf, improvementCollectorOf, modelRefOf, previewRun, retrospectiveOf, thinkingOf } from './configuration.js';
 import { entriesOfRouting, routeInputOf, rowOfInput, stateOfRows } from './project-chat.js'; // PD-ORCH-024
 import { launchSession } from './launch.js';
 import { SIDE_CHAT_LIMIT, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, SKILLS_STILL_DISCOVERING } from '@rotaris/contracts'; // OQ-386 point 1
@@ -65,6 +65,8 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
     leased,
     sessionRoots,
     configuredRuns,
+    heldBy,
+    nextRun,
     runBearers,
     improvementContexts,
     improvementControllers,
@@ -567,6 +569,18 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       if (!r.ok) return { kind: 'refused', code: `session.${r.error.code}`, headline: 'The model for the next run could not be applied to the session', detail: r.error.reason };
       if (r.value.cleared) log(`session ${req.sessionId}: ${req.modelKey} chosen for the next run; its pair is no longer excluded as out of quota`);
       return { kind: 'ack' };
+    }
+    case 'session.overrideNextRun': {
+      // PD-CONFIG-020 clause 1: held here, beside the session's profile, so every way of continuing it reads the same choice.
+      if (!sessionRoots.has(req.sessionId)) return { kind: 'refused', code: 'session.unknown', headline: 'That session is not open' };
+      nextRun.choose(req.sessionId, req.runOverrides);
+      return { kind: 'ack' };
+    }
+    case 'config.preview': {
+      const s = stores.get(req.workspaceId);
+      if (!s) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
+      const r = previewRun(s.root, configurationDeps, req.sessionId === undefined ? { launch: true, profileName: req.profileName, overrides: req.runOverrides } : heldBy(s.root, req.sessionId));
+      return r.ok ? { kind: 'config.snapshot', snapshot: r.value } : { kind: 'refused', code: 'config.profile', headline: 'The next run’s settings cannot be shown', detail: r.error.reason };
     }
     case 'session.prompt': {
       // REQ-PROVIDER-066 (the continuation lease): a prompt on a resumed session launches a run — refresh first.

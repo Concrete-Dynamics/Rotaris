@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import type { Clocks, Result } from '@rotaris/kernel';
 import { countNoun, err, ok } from '@rotaris/kernel';
-import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type RunOverride } from '@rotaris/contracts';
-import { compressionTrigger, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadProfileConfiguration, modelIdentity, parseRunProfileRecord, PROFILE_FILE, runProfileRecord, loadConfiguration, moneyLeversOf, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot, type SavedRunProfile } from '@rotaris/config';
+import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type ConfigSnapshot, type RunOverride, type RunOverrides } from '@rotaris/contracts';
+import { compressionTrigger, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadProfileConfiguration, modelIdentity, parseRunProfileRecord, PROFILE_FILE, runProfileRecord, loadConfiguration, moneyLeversOf, liveStateOfOverrides, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, snapshotOf, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot, type SavedRunProfile } from '@rotaris/config';
 import { renderUnavailability, type AvailabilityVerdict, type PolicyRead } from '@rotaris/agent-tools';
 import { BUILT_IN_PERSONAS, parseLogLevel, resolveRole, RUN_CONFIG_DEFAULTS, TIER_ROLES, type AdvisorSetup, type CatalogueEntry, type ClassifierSlots, type HelperModel, type ModelChoice, type ModelLookup, type ModelSetup, type Persona, type PersonaResolver, type ResolvedTrigger, type RoleName, type RunSetup, type RuntimePosture, type TierRole } from '@rotaris/engine';
 import { childBudgetOf, runSpendOf, strategyAtStart } from './spend.js';
@@ -581,6 +581,8 @@ export interface PrepareOptions {
   /** PD-CONFIG-020: only fresh launches consult defaults. */
   readonly launch?: boolean;
   readonly profileName?: string | null | undefined;
+  /** PD-CONFIG-020 clause 1: the composer's choices for this run, over its profile. */
+  readonly overrides?: RunOverrides | undefined;
   /** The profile a continued session was started with, as the store holds it; absent or null, it is a Standard session. */
   readonly runProfile?: { readonly name: string; readonly record: string | null } | null | undefined;
   readonly instructionsFor?: ((text: string | undefined) => string) | undefined;
@@ -702,8 +704,10 @@ export function effectiveSandboxMode(configured: string, override: string | unde
     : ok(found);
 }
 
-/** Load and validate once, before the asynchronous credential lease. */
-export function prepareRun(workspaceRoot: string, attended: boolean, deps: ConfigureDeps, boardPermissions?: 'permissive', options?: PrepareOptions): Result<PreparedRun, ConfigureRefusal> {
+type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides'>;
+
+/** The configuration a run would start from: the files, the profile selected or held, the settings and the run's own choices. */
+function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice | undefined): Result<{ readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, ConfigureRefusal> {
   const input = { globalDir: deps.globalDir, workspaceRoot, now: () => deps.clocks.monotonic.now(), builtinLaunch: deps.codeIntelligenceLaunch ?? null };
   let saved: SavedRunProfile | null = null;
   if (options?.runProfile) {
@@ -720,17 +724,40 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
   }
   // REQ-CONFIG-478 names the first problem; REQ-MCP-002 requires EVERY defect reported, so the rest follow it.
   if (!loaded.ok) return err({ reason: `The configuration could not be loaded: ${renderFatal(loaded.error)}${loaded.error.lines.length > 1 ? ` All problems: ${loaded.error.lines.join(' | ')}` : ''}`, code: 'unloaded' });
-  const live = overlayLiveState(loaded.value, deps.liveState());
+  // A persona is looked up by the overlay, which leaves an unknown one out; for a choice made for this run that would be silent.
+  const wantedRole = options?.overrides?.persona;
+  if (wantedRole !== undefined && loaded.value.personas[wantedRole] === undefined) return err({ reason: `The persona '${wantedRole}' chosen for this run is not configured.`, cfg: loaded.value });
+  const live = overlayLiveState(loaded.value, { ...deps.liveState(), ...liveStateOfOverrides(options?.overrides) });
   if (!live.ok) return err({ reason: `The configuration could not be applied with the current settings: ${renderFatal(live.error)}`, cfg: loaded.value, code: 'unloaded' });
+  return ok({ loaded: loaded.value, live: live.value, saved });
+}
+
+/**
+ * PD-CONFIG-020 clause 2: what the composer shows for a run under a profile, read by the path a start reads it by, so the chips
+ * cannot name a model the run would not take. It leases, starts and records nothing.
+ */
+export function previewRun(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice): Result<ConfigSnapshot, ConfigureRefusal> {
+  const read = configurationOf(workspaceRoot, deps, options);
+  if (!read.ok) return read;
+  const { live } = read.value;
+  if (live.profile && live.referential.length > 0) return err({ reason: `Profile ${live.profile.name}: ${live.referential.join('; ')}`, cfg: live });
+  return ok(snapshotOf(live));
+}
+
+/** Load and validate once, before the asynchronous credential lease. */
+export function prepareRun(workspaceRoot: string, attended: boolean, deps: ConfigureDeps, boardPermissions?: 'permissive', options?: PrepareOptions): Result<PreparedRun, ConfigureRefusal> {
+  const read = configurationOf(workspaceRoot, deps, options);
+  if (!read.ok) return read;
+  const { loaded, live, saved } = read.value;
   /*
    * PD-ORCH-021: the money slider's stop for this run — the session's own, else the configured default — and the levers it reads,
    * from the configuration before any stop is applied, with the files' own to tell a live edit from a saved one. The strategy is
    * applied here, since it decides whether the run classifies; every other lever waits for the intent (`runSpendOf`). A
    * retrospective is no run and reads no stop.
    */
-  const stop: MoneyStop = options?.moneyStop ?? live.value.moneySlider.stop;
+  const stop: MoneyStop = options?.moneyStop ?? live.moneySlider.stop;
   const spendWarnings: string[] = [];
-  const started = options?.retrospective === true ? live.value : strategyAtStart(live.value, moneyLeversOf(live.value, loaded.value), stop, (m) => spendWarnings.push(m));
+  const started = options?.retrospective === true ? live : strategyAtStart(live, moneyLeversOf(live, loaded), stop, (m) => spendWarnings.push(m));
   // REQ-TRACE-470: this grant is confined to the launch and includes the Tier C opt-in.
   const granted: LoadedConfiguration = boardPermissions === 'permissive'
     ? { ...started, runtime: { ...started.runtime, permission_mode: 'autonomous', allow_unsandboxed_autonomous: true } }
@@ -767,7 +794,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     // all read one mode rather than the file's and the dialog's separately (REQ-SANDBOX-104, -122).
     if (granted.runtime.sandbox_mode !== mode.value) moded = { ...granted, runtime: { ...granted.runtime, sandbox_mode: mode.value } };
   }
-  const warnings: string[] = [...moded.warnings.map((w) => `configuration: ${w}`), ...(loaded.value.profileWithdrawals ?? []), ...spendWarnings];
+  const warnings: string[] = [...moded.warnings.map((w) => `configuration: ${w}`), ...(loaded.profileWithdrawals ?? []), ...spendWarnings];
   if (moded.referential.length > 0) {
     const lines = moded.referential.map((m) => `configuration: ${m}`);
     // REQ-CONFIG-246: with no person present, referential errors are always fatal to the run. A retrospective is no run, and
@@ -796,7 +823,11 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
       const ref = modelRefOf(moded, key, scripted);
       if (!ref) return err({ reason: 'Profile ' + moded.profile.name + ': check model and provider for ' + key + ' in Settings → Models', cfg: moded });
       const current = moded.models[key];
-      if (saved && (!current || saved.models[key] !== modelIdentity(current))) {
+      // A reasoning strength makes a synthetic copy of the entry it is laid on, so the entry's own key is the one compared.
+      // One the session never held is a choice made for this run (`overrides`), not a change behind a key it did hold.
+      const named = syntheticOriginOf(key, moded.syntheticOrigins);
+      const chosenNow = options?.overrides?.model === named && saved?.models[named] === undefined;
+      if (saved && !chosenNow && (!current || saved.models[named] !== modelIdentity(current))) {
         return err({ reason: 'The saved profile model ' + key + ' changed. Restore its original provider and endpoint before continuing.', cfg: moded });
       }
       if (current && !scripted && !isScriptedProvider(ref.providerId) && !current.auth_provider && !current.api_key
@@ -916,7 +947,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     const profileInstructions = cfg.profile ? saved?.instructions ?? options?.instructionsFor?.(cfg.profile.instructions) ?? cfg.profile.instructions ?? '' : undefined;
     const configurationSnapshot = launchConfigurationSnapshot(cfg, resolvedSystemPrompts, profileInstructions);
     // Before the money slider and the board's grant, which are this launch's own and not the profile's.
-    const runProfile = options?.launch && profileInstructions !== undefined ? runProfileRecord(live.value, resolvedSystemPrompts, profileInstructions) : null;
+    const runProfile = options?.launch && profileInstructions !== undefined ? runProfileRecord(live, resolvedSystemPrompts, profileInstructions) : null;
     // Part Q: the catalogue the same-tier rule reads, with the snapshot's per-provider picks as the discovered roles.
     const catalogue = catalogueOf(cfg, scripted, bearers, snapshotRead.ok ? snapshotRead.value : null);
     const fallbackName = cfg.slots.fallback_model;
@@ -939,9 +970,9 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
       ...c, defaultPersona: cfg.defaultPersona,
       runtime: { ...c.runtime, permission_mode: cfg.runtime.permission_mode, allow_unsandboxed_autonomous: cfg.runtime.allow_unsandboxed_autonomous, sandbox_mode: cfg.runtime.sandbox_mode },
     });
-    const spendBase: LoadedConfiguration = { ...live.value, defaultPersona: cfg.defaultPersona };
+    const spendBase: LoadedConfiguration = { ...live, defaultPersona: cfg.defaultPersona };
     const spend = options?.retrospective === true ? undefined : runSpendOf({
-      cfg: spendBase, levers: moneyLeversOf(spendBase, loaded.value), startStop: stop, fold,
+      cfg: spendBase, levers: moneyLeversOf(spendBase, loaded), startStop: stop, fold,
       personasOf: (c) => personaResolverFor(c, scripted, (m) => warnings.push(m)), warn: (m) => warnings.push(m),
     });
     return { cfg, model: setup, runtime, configurationSnapshot, ...(runProfile ? { runProfile } : {}), ...(profileInstructions === undefined ? {} : { profileInstructions }), ...(spend === undefined ? {} : { spend }), retentionCap: runtime.retentionCap, personas, models, warnings, scripted: isScripted, authProviders, entryAuthProvider, tier, resilience: { catalogue, fallbackModel, ...(fallbackModel && fallbackName ? { fallbackKey: fallbackName } : {}) }, contextLimits: contextLimitsOf(cfg) };

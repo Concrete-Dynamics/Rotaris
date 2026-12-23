@@ -1,4 +1,4 @@
-import { defaultSessionBranch, ISOLATION_REQUIRED_HINT, SANDBOX_MODE_NAMES, type CommandOutcome, type PermissionPreset, type ImageAttachmentInput, type MoneyStop, type ProcessReply, type RunHostRequest, type SandboxModeName, type WorktreeBinding } from '@rotaris/contracts';
+import { defaultSessionBranch, ISOLATION_REQUIRED_HINT, SANDBOX_MODE_NAMES, type CommandOutcome, type PermissionPreset, type ImageAttachmentInput, type MoneyStop, type ProcessReply, type RunHostRequest, type RunOverrides, type SandboxModeName, type WorktreeBinding } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
 import { millis } from '@rotaris/kernel';
 import { randomUUID } from 'node:crypto';
@@ -65,6 +65,9 @@ export interface SessionStartInput {
   readonly hostStartBoundMs?: number | undefined;
   /** REQ-SHELL-125: the desktop's sandbox choice; never from the inbound path. */
   readonly sandboxMode?: SessionStartSandboxMode | undefined;
+  /** PD-CONFIG-020: the run profile chosen for this start (null: Standard; absent: the defaults), and the composer's choices over it. */
+  readonly profileName?: string | null | undefined;
+  readonly runOverrides?: RunOverrides | undefined;
   /**
    * PD-ORCH-021 clause 9: the session's money-slider stop, chosen in the composer; the desktop path supplies it (the
    * inbound path states none, REQ-MCP-124). Carried on the run host's `session.start` so the run starts at the stop the
@@ -278,6 +281,8 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     sessionId,
     ...(binding === undefined ? {} : { effectiveRoot: binding.worktree_path, worktree: binding }),
     ...(input.sandboxMode === undefined ? {} : { sandboxMode: input.sandboxMode }),
+    ...(input.profileName === undefined ? {} : { profileName: input.profileName }),
+    ...(input.runOverrides === undefined ? {} : { runOverrides: input.runOverrides }),
     ...(input.moneyStop === undefined ? {} : { moneyStop: input.moneyStop }),
     ...(input.goal === undefined ? {} : { goal: input.goal }),
     ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),

@@ -1232,6 +1232,33 @@ export function resolveQueueOwnership(addressedSessionId: string | null, snapsho
   return { kind: 'scoped', sessionId: addressedSessionId };
 }
 
+/** The fields a session's source list names: what a run takes from its profile, and nothing of models, credentials or servers. */
+function isRunSetting(keys: readonly string[]): boolean {
+  const head = keys[0] ?? '';
+  return ['personas', 'default_persona', 'rotaris'].includes(head) || head.endsWith('_model') || head.endsWith('_model_thinking') || (head === 'runtime' && keys[1] === 'permission_mode');
+}
+
+/**
+ * PD-CONFIG-020 clause 2: the profile a session shows and where each value came from, from the record made as it was created —
+ * so it stands while the request is classified, and no later change of the catalog moves it. The record never changes, so a
+ * session reads it once rather than at each publication.
+ */
+export function profileBadge(held: ReturnType<StoreDal['getRunProfile']>): { readonly profileName?: string; readonly profileSources?: string[] } {
+  if (held === null) return {};
+  const lines: string[] = [];
+  try {
+    const { origins } = JSON.parse(held.record ?? '{}') as { origins?: Readonly<Record<string, unknown>> };
+    for (const [path, source] of Object.entries(origins ?? {})) {
+      const keys: unknown = JSON.parse(path);
+      if (typeof source !== 'string' || !Array.isArray(keys) || !keys.every((key) => typeof key === 'string') || !isRunSetting(keys)) continue;
+      lines.push(`${keys.join('.')} · ${source === PROFILE_SOURCE ? held.name : source}`);
+    }
+  } catch { /* The name still stands; the next run is refused for the same record, and says so. */ }
+  return { profileName: held.name, profileSources: lines.sort() };
+}
+/** The record's name for the profile itself (`@rotaris/config`'s catalog file). */
+const PROFILE_SOURCE = 'run-profiles.json';
+
 /**
  * REQ-ORCH-014: the audit payload whose `run_intent` is the intent in effect — the newest continuation's
  * (`run_continuation_intent`, written by every continue's pre-flight, OQ-162), else the launch audit's, else null. The
@@ -1596,9 +1623,10 @@ export class Sessions {
       return err(lockHeldRefusal(sessionId, this.deps.host, opened.error.holder));
     }
     const writer = opened.value;
+    const badge = profileBadge(dal.getRunProfile(sessionId));
     const owner = new ProjectionOwner({
       sessionId, seq: this.seq, timers: this.deps.clocks.timers, publisher: this.deps.publisher,
-      readSession: () => { const current = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, current, writer); return { ...toSessionRecord(current, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, current), resumable, recoveryEntryOf(dal, current)), ...projectSessionTodos(current, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: current.execution_status, updatedAt: current.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(current, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(current, children, entry.run), compressions: runCompressionsOf(current, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
+      readSession: () => { const current = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, current, writer); return { ...badge, ...toSessionRecord(current, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, current), resumable, recoveryEntryOf(dal, current)), ...projectSessionTodos(current, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: current.execution_status, updatedAt: current.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(current, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(current, children, entry.run), compressions: runCompressionsOf(current, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
       readResident: () => dal.residentRows(sessionId).map((r) => ({ ...toTranscriptRow(r), ...(r.attachments === '[]' ? {} : { attachments: projectAttachments(this.deps.sessionFilesDir(dal, sessionId), r.attachments) }) })),
     });
     entry.owner = owner;
@@ -1660,9 +1688,10 @@ export class Sessions {
     if (opts.goal !== undefined) dal.setGoal(sessionId, normaliseGoal(opts.goal));
     const storedAttachments = persistAttachments(this.deps.sessionFilesDir(dal, sessionId), inputs);
     if (!storedAttachments.ok) return err({ code: 'attachment-invalid', reason: storedAttachments.reason });
+    const badge = profileBadge(dal.getRunProfile(sessionId));
     const owner = new ProjectionOwner({
       sessionId, seq: this.seq, timers: this.deps.clocks.timers, publisher: this.deps.publisher,
-      readSession: () => { const row = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, row, writer); return { ...toSessionRecord(row, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, row), resumable, recoveryEntryOf(dal, row)), ...projectSessionTodos(row, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: row.execution_status, updatedAt: row.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(row, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(row, children, entry.run), compressions: runCompressionsOf(row, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
+      readSession: () => { const row = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, row, writer); return { ...badge, ...toSessionRecord(row, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, row), resumable, recoveryEntryOf(dal, row)), ...projectSessionTodos(row, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: row.execution_status, updatedAt: row.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(row, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(row, children, entry.run), compressions: runCompressionsOf(row, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
       readResident: () => dal.residentRows(sessionId).map((r) => ({ ...toTranscriptRow(r), ...(r.attachments === '[]' ? {} : { attachments: projectAttachments(this.deps.sessionFilesDir(dal, sessionId), r.attachments) }) })),
     });
     entry.owner = owner;

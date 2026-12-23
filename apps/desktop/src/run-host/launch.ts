@@ -48,12 +48,12 @@ export type ContinuationLeaseDeps = Pick<LaunchDeps, 'workspaceRoot' | 'attended
  * other than `off` was then refused as unavailable with no reason and no remediation, leasing nothing
  * (docs/archive/defects/a-continuation-before-the-confinement-verdict-settles-is-refused-as-confinement-unavailable.md).
  */
-export async function leaseForContinuation(workspaceRoot: string, deps: ContinuationLeaseDeps, runProfile?: PrepareOptions['runProfile']): Promise<ContinuationLease> {
+export async function leaseForContinuation(workspaceRoot: string, deps: ContinuationLeaseDeps, held: Pick<PrepareOptions, 'runProfile' | 'overrides'> = {}): Promise<ContinuationLease> {
   // Guarded, as in `launchSession`: with no service wired the gate reads a null verdict as unavailable, the fail-closed side.
   if (deps.settleConfinement) await deps.settleConfinement();
-  const prepared = prepareRun(workspaceRoot, deps.attended, deps.configuration, undefined, { runProfile });
+  const prepared = prepareRun(workspaceRoot, deps.attended, deps.configuration, undefined, held);
   // A configuration that will not load is refused by `setupFor` with its real report; lease nothing here.
-  if (!prepared.ok && runProfile && (prepared.error.cfg?.profile || prepared.error.code === 'unloaded')) return { kind: 'refused', reply: { kind: 'refused', code: 'session.configuration', headline: 'Cannot continue the session', detail: prepared.error.reason } };
+  if (!prepared.ok && held.runProfile && (prepared.error.cfg?.profile || prepared.error.code === 'unloaded')) return { kind: 'refused', reply: { kind: 'refused', code: 'session.configuration', headline: 'Cannot continue the session', detail: prepared.error.reason } };
   if (!prepared.ok) return { kind: 'leased', bearers: {} };
   return leaseOver(prepared.value, prepared.value.entryAuthProvider, deps, 'Authenticate at least one configured provider before continuing this run.');
 }
@@ -179,7 +179,7 @@ export async function launchSession(req: LaunchRequest, deps: LaunchDeps): Promi
    * gate below reads a null verdict as unavailable — the fail-closed side.
    */
   if (deps.settleConfinement) await deps.settleConfinement();
-  const prepared = prepareRun(deps.workspaceRoot, deps.attended, deps.configuration, req.boardPermissions, { launch: true, instructionsFor: deps.instructionsFor, sandboxMode: req.sandboxMode, ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }) });
+  const prepared = prepareRun(deps.workspaceRoot, deps.attended, deps.configuration, req.boardPermissions, { launch: true, profileName: req.profileName, overrides: req.runOverrides, instructionsFor: deps.instructionsFor, sandboxMode: req.sandboxMode, ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }) });
   if (!prepared.ok) {
     if (prepared.error.code === 'no-model') return { kind: 'refused', code: 'session.no-model', headline: 'No model configured', detail: 'Choose a model in Settings before starting a run.' };
     // REQ-SANDBOX-120: the notice's title conveys that the run did not get underway; its body

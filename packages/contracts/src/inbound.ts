@@ -59,7 +59,7 @@ export function isInboundToolName(name: string): name is InboundToolName {
  * strict schema with the key named. The list is written out so a test can assert the schema holds none of them.
  */
 export const INBOUND_FORBIDDEN_FIELDS = [
-  'sandboxMode', 'boardPermissions', 'effectiveRoot', 'worktree', 'runType', 'initialTodo', 'isolation', 'attach',
+  'sandboxMode', 'boardPermissions', 'effectiveRoot', 'worktree', 'runType', 'initialTodo', 'isolation', 'attach', 'runOverrides',
   'workspaceId', 'workspace', 'workspaceRoot', 'sessionId',
 ] as const;
 

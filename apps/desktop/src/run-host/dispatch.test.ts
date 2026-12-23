@@ -9,6 +9,7 @@ import { forgetSpelling, migrateStore, openStore } from '@rotaris/store';
 import type { AvailabilityVerdict } from '@rotaris/agent-tools';
 import { configureRun, type ConfigureDeps } from './configuration.js';
 import { dispatch } from './dispatch.js';
+import { NextRunOverrides } from './next-run.js';
 import { ADOPTION_ROLE } from '@rotaris/engine';
 import type * as Engine from '@rotaris/engine';
 import type * as Configuration from './configuration.js';
@@ -61,6 +62,39 @@ vi.mock('./configuration.js', async (importOriginal) => ({
   ...(await importOriginal<typeof Configuration>()),
   retrospectiveOf: (cfg: { analyst: string }) => ({ key: cfg.analyst, model: { providerId: 'p', modelId: cfg.analyst, dialect: 'chat' }, thinking: 'unset' }),
 }));
+
+/**
+ * PD-CONFIG-020 clauses 1 and 2: a choice for a session's next run and the preview of it meet here, so the composer reads the
+ * run the session would start and not the catalog's or the workspace's.
+ */
+describe('config.preview and session.overrideNextRun (PD-CONFIG-020)', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'rotaris-preview-'));
+    mkdirSync(join(dir, '.rotaris'));
+    writeFileSync(join(dir, '.rotaris', 'agents.yaml'), 'models:\n  a: { provider: openai-compatible, model_id: a, base_url: "https://a.example/v1" }\n  b: { provider: openai-compatible, model_id: b, base_url: "https://b.example/v1" }\nsmall_model: a\nmedium_model: a\nlarge_model: a\n');
+    writeFileSync(join(dir, 'run-profiles.json'), JSON.stringify({ version: 1, workspaces: {}, profiles: [{ id: 'p', name: 'Local', revision: 1, agents: { personas: { orchestrator: { model: 'b' } } } }] }));
+  });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  it('a session\'s choice shows in its own preview and in no other\'s, and an unknown profile is refused', async () => {
+    const nextRun = new NextRunOverrides();
+    const configurationDeps: ConfigureDeps = { clocks: new FakeClock(), globalDir: dir, env: {}, scriptedClient: () => { throw new Error('not scripted'); }, onRequest: () => undefined, log: () => undefined, liveState: () => ({}), bearers: () => ({}) };
+    const host = { stores: new Map([['ws', { root: dir }]]), sessionRoots: new Map([['S1', dir]]), nextRun, configurationDeps, heldBy: (_root: string, id: string) => ({ runProfile: null, overrides: nextRun.of(id) }) } as unknown as RunHost;
+    const ask = (req: Record<string, unknown>) => dispatch(RunHostRequestSchema.parse(req), host);
+    const entry = async (req: Record<string, unknown>) => {
+      const r = await ask({ kind: 'config.preview', workspaceId: 'ws', ...req });
+      return r.kind === 'config.snapshot' ? r.snapshot.roles.find((role) => role.role === r.snapshot.defaultPersona)?.effectiveModel : r;
+    };
+    expect(await entry({ profileName: 'Local' })).toBe('b');
+    expect(await entry({ profileName: 'Local', runOverrides: { model: 'a' } })).toBe('a');
+    expect(await ask({ kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides: { model: 'b' } })).toEqual({ kind: 'ack' });
+    expect(await entry({ sessionId: 'S1' })).toBe('b');
+    expect(await entry({ sessionId: 'S2' })).toBe('a');
+    expect(await entry({ profileName: 'Missing' })).toMatchObject({ kind: 'refused', code: 'config.profile', detail: expect.stringContaining('Unknown run profile') });
+    expect(await ask({ kind: 'session.overrideNextRun', sessionId: 'S9', runOverrides: {} })).toMatchObject({ kind: 'refused', code: 'session.unknown' });
+  });
+});
 
 /**
  * PD-MCP-006 clause 8: the run host's hop of an ACP client's model and mode for the run a follow-up launches. Main admits

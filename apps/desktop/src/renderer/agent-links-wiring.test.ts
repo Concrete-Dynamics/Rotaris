@@ -24,8 +24,10 @@ describe('live-run finding K1: the renderer roots wire the declared tools and th
     // Since 2026-11-08 the configured default role is handed in as well, so with no run and no transcript the surface names
     // the role the NEXT run would start as rather than the literal `orchestrator` (REQ-CHAT-006/009 with REQ-CONFIG-063).
     expect(view).toContain('return entryRole(snapshot?.roles ?? [], rows, session?.agents ?? [], session?.entryRoots ?? [], session?.entryPersona ?? null, session?.modelOverrides ?? [], snapshot?.defaultPersona ?? null);');
-    expect(source('main.tsx').match(/entryOf\(snapshot, rows, session\)/g)).toHaveLength(2);
-    expect(source('windows.tsx')).toContain('entryOf(snapshot, state.rows, session)');
+    // Since 2026-12-23 the configuration is the next run's (`useNextRun`), so a session under a run profile is drawn from what
+    // it holds; on Standard that is the workspace's snapshot itself (PD-CONFIG-020 clause 2).
+    expect(source('main.tsx').match(/entryOf\(effective, rows, session\)/g)).toHaveLength(2);
+    expect(source('windows.tsx')).toContain('entryOf(effective, state.rows, session)');
     expect(source('windows.tsx')).toContain('?.declaredTools ?? [];');
   });
 

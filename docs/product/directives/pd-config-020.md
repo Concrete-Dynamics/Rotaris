@@ -12,9 +12,14 @@
    A value the profile states is **set** in PD-ORCH-021 clause 2's sense: no stop of the money slider moves it, a
    role standing on a model slot the profile states included, and the preview names the profile as its source. The
    shared instructions stand after the instruction files and take their room in the budget before them.
+   Under a profile, a choice in the composer's persona, model, reasoning or strategy chip, or through `/model` or
+   `/persona`, is an override for the next run alone: it is written to no configuration scope, and lasts until that
+   run has finished. A new session's choices are part of what its launch puts in force. On Standard the chips write
+   the workspace's configuration as before.
 2. **Choice.** A user SHALL be able to set a global default, override it per workspace and choose again at launch,
    including an explicit Standard. The run SHALL show its profile and the effective settings SHALL show the source
-   of each value. Changing selection or editing a profile affects only subsequent launches. The choice and what it
+   of each value. Before a start, and between a profiled session's runs, every surface that names what the next run
+   takes SHALL name the profile's effective values, and where those cannot be read it SHALL say why and offer no choice. Changing selection or editing a profile affects only subsequent launches. The choice and what it
    put in force SHALL be durable from the moment the session exists, before its request is classified, so neither a
    stop nor a crash can lose it. Resume SHALL retain the original profile and effective values even after rename or
    deletion, and SHALL be refused where a session is known to have had a profile whose record cannot be read. What
@@ -35,9 +40,9 @@
 repeated edits and accidental spending, at the cost of another source to explain and a launch that may refuse
 to start rather than guess.
 
-> **Extends:** REQ-CONFIG-001, REQ-SESSION-138
+> **Extends:** REQ-CONFIG-001, REQ-CONFIG-263, REQ-SESSION-138, REQ-CHAT-006
 
 *Clarified 2026-12-23 after an independent review: the money slider, the durable choice, withdrawal against
-extension on a resume, the budget and the unmasked text (clauses 1, 2 and 4).*
+extension on a resume, the budget, the unmasked text and the composer's choices (clauses 1, 2 and 4).*
 
 *Raised by the owner, 2026-12-22; logged as [RQ-20261222-QBHSC4](../request-records/rq-20261222-qbhsc4.md).*

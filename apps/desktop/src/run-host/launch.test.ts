@@ -153,7 +153,7 @@ providers:
     expect(audit).toContain('Planning');
     expect(audit).not.toContain('mock-lease');
     rmSync(path);
-    expect(await leaseForContinuation(dir, { workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}) }, dal.getRunProfile(id)))
+    expect(await leaseForContinuation(dir, { workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}) }, { runProfile: dal.getRunProfile(id) }))
       .toMatchObject({ kind: 'refused', reply: { code: 'session.provider-auth' } });
   });
 

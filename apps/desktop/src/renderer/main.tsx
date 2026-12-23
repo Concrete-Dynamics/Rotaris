@@ -3,7 +3,7 @@ import { captureSupport, startCapture } from './dictation-capture.js';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
 import { useStore } from 'zustand';
-import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, type AcpSurfaceState, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
+import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type DesktopSavePayload, type RunOverrides, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, type AcpSurfaceState, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
 import { clearable } from '@rotaris/ui-core';
@@ -19,12 +19,13 @@ import '@phosphor-icons/web/fill';
 
 // The window itself: the bridge, the replica and the two stacks, the terminal registry, the display preferences and
 // the theme — everything this window has before a surface mounts (`shell.ts`).
-import { acknowledge, acknowledgements, answerQuestions, bridge, cancelAgent, cancelQuestions, cancelRun, composerDraft, continueSession, control, displayPrefs, notices, openLink, pendingDisplay, planDecision, planEdit, readDisplayPrefs, refreshStats, reloadThisWindow, replica, retryRun, setDelegationStrategy, setGoal, setMode, setMoneyStop, setNextModel, setRunStartMode, settingsUnsaved, stopRun, submitPrompt, terminalHost, windowTheme, writeDisplayPref } from './shell.js';
+import { acknowledge, acknowledgements, answerQuestions, bridge, cancelAgent, cancelQuestions, cancelRun, composerDraft, continueSession, control, displayPrefs, notices, openLink, overrideNextRun, pendingDisplay, planDecision, planEdit, readDisplayPrefs, refreshStats, reloadThisWindow, replica, retryRun, setDelegationStrategy, setGoal, setMode, setMoneyStop, setNextModel, setRunStartMode, settingsUnsaved, stopRun, submitPrompt, terminalHost, windowTheme, writeDisplayPref } from './shell.js';
 import { joinOrAsk, settleGuard, type CloseGuardHost, type PendingGuardQuestion } from './guard-question.js';
 import { openWorkspaceFolder, useWindowWidth, useWorkspaceUsage } from './strip-facts.js';
 import { reportNoticeActionRefusal } from './notice-action-refusal.js';
 // What a transcript surface reads about the session it is following, shared with the persona window (`session-view.ts`).
-import { entryOf, openPersona, personasOf, useConfigSnapshot, useElapsedTick, useNeedsRecovery, useShownSession } from './session-view.js';
+import { entryOf, openPersona, personasOf, useConfigSnapshot, useElapsedTick, useNeedsRecovery, useNextRun, useShownSession } from './session-view.js';
+import { nextEntryOf } from './next-run.js'; // PD-CONFIG-020
 // The other windows this same bundle is the root of, each one a role on the route (`windows.tsx`, ADR-0056).
 import { bootApproval, bootAuthRecovery, bootHookReview, bootPause, bootPersona, bootProvider, bootTerminal } from './windows.js';
 import { textOf } from '@rotaris/kernel';
@@ -206,14 +207,19 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   const reachedOldest = useStore(replica, (s) => s.reachedOldest);
   const snapshot = useConfigSnapshot(workspace);
   // PD-ORCH-021 clause 9: the stop the chip holds for a session not yet started.
+  const pendingProfile = useShellState((st) => st.pendingProfile);
   const pendingMoneyStop = useShellState((st) => st.pendingMoneyStop);
   // PD-ORCH-023 clause 3: the goal `/goal` holds for a session not yet started; a followed session shows its own.
   const pendingGoal = useShellState((st) => st.pendingGoal);
   const sessionGoal = session ? session.goal ?? null : pendingGoal;
   // REQ-CONFIG-472: what the settings screen currently holds wins over what the file says, until Save says otherwise.
   const pendingCaps = useStore(pendingDisplay, (s) => s.caps);
-  const personas = useMemo(() => personasOf(snapshot), [snapshot]);
-  const entry = useMemo(() => entryOf(snapshot, rows, session), [snapshot, rows, session]);
+  // PD-CONFIG-020 clause 2: under a run profile the agents and the next run are its, not the workspace snapshot's.
+  const nextRun = useNextRun(snapshot, session);
+  const effective = nextRun.snapshot;
+  const personas = useMemo(() => personasOf(effective), [effective]);
+  const entry = useMemo(() => entryOf(effective, rows, session), [effective, rows, session]);
+  const nextEntry = useMemo(() => (nextRun.underProfile && effective ? nextEntryOf(effective, session) : undefined), [nextRun.underProfile, effective, session]);
   const nowIso = useElapsedTick(session);
   const display = useStore(displayPrefs, (s) => s);
   const needsRecovery = useNeedsRecovery(session?.id ?? null, session?.executionStatus ?? null);
@@ -234,6 +240,13 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     return r.ok ? { ok: true } : { ok: false, reason: r.detail ?? r.headline };
   }, []);
   const entryPersona = entry.persona;
+  /** Where the next run is under a profile the choice is that run's alone; otherwise it is the configuration's, as REQ-CHAT-006 has it. */
+  const choose = async (choice: RunOverrides, write: () => Promise<{ ok: true } | { ok: false; reason: string }>): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    if (!nextRun.underProfile) return write();
+    const r = await overrideNextRun(choice);
+    nextRun.refresh();
+    return r;
+  };
   /*
    * Part AN — REQ-CHAT-028..033, REQ-CHAT-159, REQ-SHELL-048/056: what the slash catalogue needs that `WorkspaceView`
    * cannot reach through its other props. The theme setter does what the Settings category's `changeTheme` does; the
@@ -342,15 +355,16 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     )}
     <WorkspaceView slash={slashHost} reauthPrompt={reauthPrompt}
     onOpenLink={openLink} onReadAttachment={async (attachment) => { if (!session) return null; const r = await bridge.command({ kind: 'session.readAttachment', sessionId: session.id, path: attachment.path, digest: attachment.digest }); return r.ok ? `data:${attachment.mediaType};base64,${(r.value as { base64: string }).base64}` : null; }} onAcknowledge={acknowledge} showReasoning={display.showReasoning} autoCollapseTools={display.autoCollapseTools}
-    needsRecovery={needsRecovery} modelsLoaded={modelsLoaded} history={prompts.history} configuredMode={snapshot?.runtime.permission_mode}
+    needsRecovery={needsRecovery} modelsLoaded={modelsLoaded} history={prompts.history} configuredMode={effective?.runtime.permission_mode}
     projectSetupPending={promptDue} initialization={init.state} onOpenProjectSetup={openProjectSetup}
     draft={drafts.draft} onPublishDraft={drafts.publish} onWriteDraft={drafts.write}
     /* PD-SHELL-017 revision 2 / REQ-SHELL-069: the view's four panes — the transcript's and the composer's heights, then the Run panel's and the inspector's widths, 0 for a folded panel. */
     composerHeight={layout?.sizes[1]} onComposerHeight={(sizes) => onLayout({ version: 1, panes: 4, sizes: [...sizes, layout?.sizes[2] ?? RUN_PANEL_WIDTH, layout?.sizes[3] ?? INSPECTOR_WIDTH] })}
     panelWidths={layout ? [layout.sizes[2] ?? RUN_PANEL_WIDTH, layout.sizes[3] ?? INSPECTOR_WIDTH] : undefined} onPanelWidths={(widths) => onLayout({ version: 1, panes: 4, sizes: [layout?.sizes[0] ?? 0, layout?.sizes[1] ?? COMPOSER_DEFAULT_HEIGHT, ...widths] })}
-    onSetNextPersona={(persona) => setField({ default_persona: persona })}
-    onSetNextModel={(model) => setNextModel(entryPersona, model)}
-    onSetNextReasoning={(level) => setField({ personas: { [entryPersona]: { thinking: level } } })}
+    nextEntry={nextEntry} nextRunReason={nextRun.reason}
+    onSetNextPersona={(persona) => choose({ persona }, () => setField({ default_persona: persona }))}
+    onSetNextModel={(model) => choose({ model }, () => setNextModel(entryPersona, model))}
+    onSetNextReasoning={(level) => choose({ reasoning: level as RunOverrides['reasoning'] }, () => setField({ personas: { [entryPersona]: { thinking: level } } }))}
     onOpenTrailer={onOpenTrailer}
     /* PD-CONFIG-014 revision 3: the Undo on a `configure` set's row, written by main through the workspace service. */
     /* PD-ORCH-019 clause 9: the workflow row's Stop, a control on the live run. */
@@ -365,7 +379,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     personas={personas} entry={entry} compressionThresholdPercent={snapshot?.compressorThresholdPercentage ?? 60}
     onSelectAgent={(id, source) => { if (source === 'click' && popOut && id !== null && id !== RUN_AGENT_ID) { const agent = session?.agents.find((a) => a.id === id); if (agent) void openPersona(agent, false); } }}
     onOpenPersona={(agent, focusSteer) => { void openPersona(agent, focusSteer); }}
-    models={models} modelReasoning={snapshot?.modelReasoning ?? {}} imageInputModels={snapshot?.imageInputModels ?? []}
+    models={models} modelReasoning={effective?.modelReasoning ?? {}} imageInputModels={effective?.imageInputModels ?? []}
     dictation={dictation}
     onQueue={(text) => control('createQueuedPrompt', { text }, 'The run no longer accepts prompts.')}
     onEditQueued={(promptId, text) => control('editQueuedPrompt', { promptId, text }, 'Queued message was already picked up and cannot be edited.')}
@@ -387,13 +401,17 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     runStartMode={snapshot?.runtime.run_start_mode ?? 'auto'}
     onSetRunStartMode={(mode) => setRunStartMode(mode)}
     /* PD-ORCH-019 clause 10: the composer's half of the delegation strategy; Settings writes the same key. */
-    delegationStrategy={snapshot?.delegationStrategy ?? 'orchestrator'}
-    onSetDelegationStrategy={(strategy) => setDelegationStrategy(strategy)}
+    delegationStrategy={effective?.delegationStrategy ?? 'orchestrator'}
+    onSetDelegationStrategy={(strategy) => choose({ strategy }, () => setDelegationStrategy(strategy))}
     /* PD-ORCH-021 clause 9: the session's own stop, else the one held for the session the next prompt starts, else the default. */
-    money={snapshot ? {
+    profile={snapshot?.runProfiles || snapshot?.profileError || session?.profileName || pendingProfile !== undefined ? {
+      names: snapshot?.runProfiles?.names ?? [], inherited: snapshot?.runProfiles?.activeDefault ?? null,
+      choice: pendingProfile, choose: useShellState.getState().setPendingProfile,
+    } : undefined}
+    money={snapshot && effective ? {
       stop: session?.moneyStop ?? (session ? null : pendingMoneyStop) ?? snapshot.moneySlider.stop,
       following: (session?.moneyStop ?? (session ? null : pendingMoneyStop)) == null,
-      defaultStop: snapshot.moneySlider.stop, levers: snapshot.moneyLevers,
+      defaultStop: snapshot.moneySlider.stop, levers: effective.moneyLevers,
       onChoose: (stop) => setMoneyStop(stop), onOpenDefault: () => useShellState.getState().openSettings('runs'),
     } : undefined}
     onSteer={(agentId, text) => control('submitSteeringPrompt', { agentId, text }, 'Steering is unavailable for this run.')}
@@ -427,7 +445,9 @@ function Overview({ workspace, popOut, layout, onLayout, reducedMotion, onListSe
   const selectAgent = useShellState((st) => st.selectAgent);
   const snapshot = useConfigSnapshot(workspace);
   const refreshed = useStore(refreshStats, (st) => st);
-  const entry = useMemo(() => entryOf(snapshot, rows, session), [snapshot, rows, session]);
+  // PD-CONFIG-020 clause 2: the entry role and the strategy the next run takes are the profile's where it is under one.
+  const effective = useNextRun(snapshot, session).snapshot;
+  const entry = useMemo(() => entryOf(effective, rows, session), [effective, rows, session]);
   // PD-ORCH-005 clauses 13 and 16 (OQ-100, OQ-101): in REQ-CHAT-008's recovery state the run-level agent presents `paused`,
   // as its agents do, and a paused child offers "Cancel selection" while its session rests — both from `restingView`,
   // the one call the Workspace makes too.
@@ -519,7 +539,7 @@ function Overview({ workspace, popOut, layout, onLayout, reducedMotion, onListSe
     delegation={{
       session, runLevel, resting, recovery: needsRecovery, selectedAgentId, nowIso: agentClock, refresh: refreshed,
       onSelect: (id, source) => { selectAgent(id); if (source === 'click' && popOut && id !== null && id !== RUN_AGENT_ID) { const agent = session?.agents.find((a) => a.id === id); if (agent) void openPersona(agent, false); } },
-      strategy: snapshot?.delegationStrategy ?? null, onOpenRuntimeSettings: () => useShellState.getState().openSettings('runtime'),
+      strategy: effective?.delegationStrategy ?? null, onOpenRuntimeSettings: () => useShellState.getState().openSettings('runtime'),
       onPause: () => control('pause', {}, 'Pause is unavailable because no active run exists.'),
       onCancelAgent: cancelAgent, onCancelRun: cancelRun,
       onOpen: openAgent, onPopOut: (agent) => { void openPersona(agent, false); },
@@ -843,7 +863,13 @@ function useConfiguration(workspace: string | null) {
       onCancel={() => { const g = guarding; setGuarding(null); settleGuard(window as unknown as CloseGuardHost, g.resolve, false); }}
     />
   ) : null;
-  return { config: { snapshot, pending, dirty, loading, error, serviceAvailable: workspace !== null, onChange, onSave, onDiscard, onSetField }, guardDialog };
+  const saveProfile = async (profileChange: NonNullable<DesktopSavePayload['profileChange']>) => {
+    const result = await bridge.command({ kind: 'config.save', save: { profileChange } });
+    if (!result.ok) return result.detail ?? result.headline;
+    adopt(result.value as ConfigSnapshot, true);
+    return null;
+  };
+  return { config: { saveProfile, snapshot, pending, dirty, loading, error, serviceAvailable: workspace !== null, onChange, onSave, onDiscard, onSetField }, guardDialog };
 }
 
 /**
@@ -1722,7 +1748,9 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
   // REQ-TOOLS-184 / REQ-TOOLS-131: the configured preset (the strip's mode with no session focused) and the file-access
   // opt-out, re-read on every configuration change. The saved values, which are what runs use.
   const stripConfig = useConfigSnapshot(workspace);
-  const configuredMode = stripConfig?.runtime.permission_mode ?? null;
+  // PD-CONFIG-020 clause 2: under a run profile the model and the mode the strip names are the profile's, as the composer's are.
+  const stripRun = useNextRun(stripConfig, session);
+  const configuredMode = stripRun.snapshot?.runtime.permission_mode ?? null;
   const outsideWorkspace = stripConfig?.runtime.allow_outside_workspace === true;
   // REQ-SHELL-041: `● CB armed` from the same saved snapshot, the boot answer standing until it arrives and the host override
   // (`ROTARIS_CIRCUIT_BREAKER=off`) disarming it as it disarms every run's supervisor.
@@ -1735,7 +1763,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
   const unsavedSettings = useStore(settingsUnsaved, (s) => s.dirty);
   // REQ-SHELL-043: the model a run started from this window uses — the entry role's, as the composer's model chip names it.
   // Selected as the one string, so the window root re-renders when the model changes and not on every transcript row.
-  const stripModel = useStore(replica, (s) => entryOf(stripConfig, s.rows, s.session).model);
+  const stripModel = useStore(replica, (s) => (stripRun.underProfile ? (stripRun.snapshot ? nextEntryOf(stripRun.snapshot, s.session).model : '') : entryOf(stripConfig, s.rows, s.session).model));
   // REQ-SHELL-044/045: this workspace's tokens and cost, re-read as the focused session's own usage moves.
   const usagePulse = session ? `${session.id}:${session.tokenUsage.input + session.tokenUsage.output}:${session.cost}` : 'none';
   const usage = useWorkspaceUsage(workspace, usagePulse);

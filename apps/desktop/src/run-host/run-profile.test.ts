@@ -7,8 +7,8 @@ import type { LiveState } from '@rotaris/config';
 import { Sessions } from '@rotaris/engine';
 import { answer, DefaultAgentBackend, ScriptedModelClient } from '@rotaris/model';
 import { forgetSpelling, migrateStore, openStore, StoreDal } from '@rotaris/store';
-import type { MoneyStop } from '@rotaris/contracts';
-import { prepareRun, type ConfiguredRun, type ConfigureDeps } from './configuration.js';
+import type { ConfigSnapshot, MoneyStop, RunOverrides, SessionSnapshot } from '@rotaris/contracts';
+import { prepareRun, previewRun, type ConfiguredRun, type ConfigureDeps } from './configuration.js';
 import { launchSession, leaseForContinuation, type LaunchRequest } from './launch.js';
 
 /** PD-CONFIG-020: a profiled session from its launch to a later run, over the production configuration, launch and store. */
@@ -19,6 +19,7 @@ describe('PD-CONFIG-020 — a run profile across a session', () => {
   let configuration: ConfigureDeps;
   let live: LiveState;
   let holdPreflight: Promise<void>;
+  let published: SessionSnapshot | null;
   const started = new Map<string, ConfiguredRun>();
 
   const MODELS = `models:
@@ -45,6 +46,7 @@ default_summary_model: paid
     dal = new StoreDal(db);
     const clocks = new FakeClock();
     live = {};
+    published = null;
     started.clear();
     holdPreflight = Promise.resolve();
     configuration = { clocks, globalDir: join(dir, 'global'), env: {}, scriptedClient: () => { throw new Error('unexpected scripted configuration'); }, onRequest: () => {}, log: () => {}, liveState: () => live, bearers: () => ({}) };
@@ -55,7 +57,7 @@ default_summary_model: paid
         await holdPreflight;
         return { intent: { category: 'moderate_feature', confidence: null, reason: 'scripted', fallback: true, carried_over: false }, grant: 'none', route: 'work', resolvedPlaybooks: {}, playbookFor: () => '', budgetCell: null, warnings: [] };
       },
-      publisher: { increment: () => {}, snapshot: () => {} }, sessionFilesDir: (_store, id) => join(dir, 'sessions', id),
+      publisher: { increment: () => {}, snapshot: (s) => { published = s; } }, sessionFilesDir: (_store, id) => join(dir, 'sessions', id),
     });
     workspace();
   });
@@ -66,8 +68,8 @@ default_summary_model: paid
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const launch = async (id: string, moneyStop?: MoneyStop, instructionsFor?: (text: string | undefined) => string): Promise<ConfiguredRun> => {
-    const req: LaunchRequest = { kind: 'session.start', workspaceId: dir, sessionId: id, prompt: 'answer', ...(moneyStop === undefined ? {} : { moneyStop }) };
+  const launch = async (id: string, moneyStop?: MoneyStop, instructionsFor?: (text: string | undefined) => string, chosen: Partial<LaunchRequest> = {}): Promise<ConfiguredRun> => {
+    const req: LaunchRequest = { kind: 'session.start', workspaceId: dir, sessionId: id, prompt: 'answer', ...(moneyStop === undefined ? {} : { moneyStop }), ...chosen };
     const reply = await launchSession(req, {
       workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}), ...(instructionsFor === undefined ? {} : { instructionsFor }),
       start: (setup) => {
@@ -113,7 +115,7 @@ default_summary_model: paid
       if (record === null) dal.db.prepare('DELETE FROM session_profiles').run();
       else dal.db.prepare('UPDATE session_profiles SET payload = ?').run(record);
       expect(later('damaged')).toMatchObject({ ok: false, error: { reason: expect.stringContaining('“Local”') } });
-      const lease = await leaseForContinuation(dir, { workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}) }, dal.getRunProfile(asSessionId('damaged')));
+      const lease = await leaseForContinuation(dir, { workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}) }, { runProfile: dal.getRunProfile(asSessionId('damaged')) });
       expect(lease).toMatchObject({ kind: 'refused', reply: { code: 'session.configuration' } });
     });
 
@@ -259,6 +261,71 @@ default_summary_model: paid
     const audit = dal.getLaunchAudit(asSessionId('s'))!.payload;
     expect(audit).toContain('Work in small steps');
     expect(audit).not.toContain('never print it. API token: never');
+  });
+
+  describe('H4 — the composer names what the run takes, and a choice over the profile is that run\'s alone', () => {
+    const PROFILE = { rotaris: { delegation_strategy: 'lead' }, personas: { 'coding-agent': { model: 'local', thinking: 'high' } } };
+    const shown = (options: Parameters<typeof previewRun>[2]): Pick<ConfigSnapshot, 'defaultPersona' | 'delegationStrategy'> & { model: string; reasoning: string | null; levers: ConfigSnapshot['moneyLevers'] } => {
+      const r = previewRun(dir, configuration, options);
+      if (!r.ok) throw new Error(r.error.reason);
+      const role = r.value.roles.find((x) => x.role === r.value.defaultPersona)!;
+      return { defaultPersona: r.value.defaultPersona, delegationStrategy: r.value.delegationStrategy, model: role.effectiveModel, reasoning: role.rawThinking, levers: r.value.moneyLevers };
+    };
+
+    it('a preview is the launch\'s own reading: the profile\'s values, and the money slider\'s with the profile as their source', async () => {
+      catalog(PROFILE);
+      const preview = shown({ launch: true });
+      expect(preview).toMatchObject({ defaultPersona: 'coding-agent', model: 'local', reasoning: 'high', delegationStrategy: 'lead' });
+      expect(preview.levers!.strategy).toEqual({ value: 'lead', origin: 'profile' });
+      expect(preview.levers!.roles.find((r) => r.role === 'coding-agent')!.model).toEqual({ value: 'local', origin: 'profile' });
+      const run = await launch('s');
+      expect(entryModel(run)).toBe(preview.model);
+      expect(run.cfg.delegationStrategy).toBe(preview.delegationStrategy);
+      expect(shown({ launch: true, profileName: null })).toMatchObject({ model: 'paid', delegationStrategy: 'orchestrator' });
+    });
+
+    it('a choice wins over the profile, is held by its session, and no file learns of it', async () => {
+      catalog(PROFILE);
+      const file = join(dir, '.rotaris', 'agents.yaml');
+      const before = readFileSync(file, 'utf8');
+      const runOverrides: RunOverrides = { model: 'paid', reasoning: 'low', strategy: 'single' };
+      expect(shown({ launch: true, overrides: runOverrides })).toMatchObject({ model: 'paid', reasoning: 'low', delegationStrategy: 'single' });
+      const run = await launch('s', 'token_burner', undefined, { runOverrides });
+      await sessions.running(asSessionId('s'));
+      expect(entryModel(run)).toBe('paid');
+      expect(run.cfg.delegationStrategy).toBe('single');
+      expect(readFileSync(file, 'utf8')).toBe(before);
+      // The launch's effective values are the session's (clause 2), and the next choice goes over those.
+      const runProfile = dal.getRunProfile(asSessionId('s'));
+      expect(shown({ runProfile })).toMatchObject({ model: 'paid', reasoning: 'low', delegationStrategy: 'single' });
+      expect(shown({ runProfile, overrides: { model: 'local' } })).toMatchObject({ model: 'local', delegationStrategy: 'single' });
+      const next = prepareRun(dir, true, configuration, undefined, { runProfile, overrides: { model: 'local' } });
+      expect(next.ok && entryModel(next.value.complete({}))).toBe('local');
+      expect(shown({ runProfile })).toMatchObject({ model: 'paid' });
+    });
+
+    it('another persona starts on its own model; one nobody configured is refused, not left out', () => {
+      catalog(PROFILE);
+      expect(shown({ launch: true, overrides: { persona: 'tester' } })).toMatchObject({ defaultPersona: 'tester', model: 'paid', reasoning: null });
+      expect(previewRun(dir, configuration, { launch: true, overrides: { persona: 'nobody' } })).toMatchObject({ ok: false, error: { reason: "The persona 'nobody' chosen for this run is not configured." } });
+      expect(previewRun(dir, configuration, { launch: true, overrides: { model: 'nothing' } })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('nothing') } });
+    });
+
+    it('a profile that cannot be used says why instead of showing Standard', () => {
+      catalog({ personas: { 'coding-agent': { model: 'absent' } } });
+      expect(previewRun(dir, configuration, { launch: true })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('absent') } });
+    });
+  });
+
+  it('N9 — a session names its profile while its request is being classified', async () => {
+    catalog({ personas: { 'coding-agent': { model: 'local' } } });
+    let release!: () => void;
+    holdPreflight = new Promise<void>((done) => { release = done; });
+    await launch('s');
+    expect(dal.getLaunchAudit(asSessionId('s'))).toBeUndefined();
+    sessions.attach(asSessionId('s'));
+    release();
+    expect(published!.session).toMatchObject({ profileName: 'Local', profileSources: expect.arrayContaining(['personas.coding-agent.model · Local']) });
   });
 
   it('names every source by what it is, so no path of this machine is recorded', async () => {

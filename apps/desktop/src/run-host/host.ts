@@ -16,6 +16,7 @@ import { CHECKPOINTS_DEFAULTS, loadConfiguration, renderFatal, RUNTIME_DEFAULTS,
 import { codeIntelligenceLaunchFor } from './code-intelligence-launch.js';
 import { SkillHost } from './skills.js'; // ADR-0063
 import { captureAfterRun, dalWhileOpen } from './improvement-capture.js';
+import { NextRunOverrides } from './next-run.js';
 import { classifierSlotsOf, configureRun, egressReader, improvementCollectorOf, modelRefOf, postRunAnalystOf, restingCatalogueOf, type ConfiguredRun, type PrepareOptions } from './configuration.js';
 import { reloadWorkspaceConfiguration } from './mcp-reload.js';
 import { configurationPort } from './configure-port.js';
@@ -317,8 +318,8 @@ export function createRunHost() {
     },
   });
 
-  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, runProfile?: PrepareOptions['runProfile']) => {
-    const r = configureRun(workspaceRoot, attended, configurationDeps, { runProfile, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
+  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, held: Pick<PrepareOptions, 'runProfile' | 'overrides'> = {}) => {
+    const r = configureRun(workspaceRoot, attended, configurationDeps, { ...held, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
     if (r.ok) { configured.set(workspaceRoot, r.value); mcp.newConfiguration(r.value.cfg); }
     return r;
   };
@@ -351,10 +352,14 @@ export function createRunHost() {
       return bearers;
     },
   });
-  /** PD-CONFIG-020: what the session was started with, from its own row; null for a Standard session. */
-  const runProfileOf = (root: string, id: string) => [...stores.values()].find((store) => store.root === root && store.dal)?.dal?.getRunProfile(asSessionId(id)) ?? null;
-  const leaseForWorkspace = async (workspaceRoot: string, runProfile?: PrepareOptions['runProfile']): Promise<ProcessReply | null> => {
-    const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot), runProfile);
+  const nextRun = new NextRunOverrides(); // PD-CONFIG-020 clause 1
+  /** What a later run of the session starts from: the profile on its own row (null on Standard), and the choices held for it. */
+  const heldBy = (root: string, id: string): Pick<PrepareOptions, 'runProfile' | 'overrides'> => ({
+    runProfile: [...stores.values()].find((store) => store.root === root && store.dal)?.dal?.getRunProfile(asSessionId(id)) ?? null,
+    overrides: nextRun.of(id),
+  });
+  const leaseForWorkspace = async (workspaceRoot: string, held?: Pick<PrepareOptions, 'runProfile' | 'overrides'>): Promise<ProcessReply | null> => {
+    const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot), held);
     if (r.kind === 'refused') return r.reply;
     leased.set(workspaceRoot, r.bearers);
     return null;
@@ -375,7 +380,7 @@ export function createRunHost() {
   const continuationLeaseForSession = async (sessionId: string): Promise<ProcessReply | null> => {
     const workspaceRoot = sessionRoots.get(sessionId);
     if (workspaceRoot === undefined) return null;
-    return leaseForWorkspace(workspaceRoot, runProfileOf(workspaceRoot, sessionId));
+    return leaseForWorkspace(workspaceRoot, heldBy(workspaceRoot, sessionId));
   };
   /** Only a tool port built outside a run start reaches this; the run path always configures first. */
   const configureRunFallback = () => {
@@ -420,8 +425,9 @@ export function createRunHost() {
     restingCatalogue: (workspaceRoot) => restingCatalogueOf(workspaceRoot, configurationDeps),
     // ADR-0036/0037: the files, the live state, the loader's passes — once per run start.
     configure: (workspaceRoot, ctx) => {
-      const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, runProfileOf(workspaceRoot, ctx.sessionId));
+      const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, heldBy(workspaceRoot, ctx.sessionId));
       if (r.ok) { configuredRuns.set(ctx.sessionId, r.value); runBearers.set(ctx.sessionId, leased.get(workspaceRoot) ?? {}); }
+      if (r.ok) nextRun.started(ctx.sessionId);
       // REQ-WORKSPACE-060: the units as a GETTER, read at every agent construction, so a skill invoked between
       // prompts reaches the next agent built and never retracts one already running (REQ-CONFIG-166).
       // REQ-WORKSPACE-050: the catalog from the BASE workspace, which is what `configure` is called with; the
@@ -448,6 +454,7 @@ export function createRunHost() {
       const run = configuredRuns.get(sessionId);
       configuredRuns.delete(sessionId);
       runBearers.delete(sessionId);
+      nextRun.ended(sessionId, result.execution_status);
       send({ v: CONTRACT_SCHEMA_VERSION, event: runResultEvent(sessionId, result, sessionRoots) });
       if (!run || !run.cfg.runtime.improvement_collector_enabled) return;
       const collector = improvementCollectorOf(run.cfg, run.scripted);
@@ -658,6 +665,8 @@ export function createRunHost() {
     leased,
     sessionRoots,
     configuredRuns,
+    heldBy,
+    nextRun,
     runBearers,
     improvementContexts,
     improvementControllers,

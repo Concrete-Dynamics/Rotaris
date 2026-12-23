@@ -323,6 +323,49 @@ describe('REQ-MONITOR-146 / REQ-MONITOR-194: the composer\'s model for the next 
   });
 });
 
+describe('PD-CONFIG-020 clause 1: a choice over a run profile', () => {
+  it('with no session followed, waits for the start, rides on it and is consumed by it; a refused start keeps it', async () => {
+    const shell = useShellState.getState();
+    shell.setPendingProfile('Local');
+    const refused = actions([{ ok: false, code: 'session.configuration', headline: 'The run was refused before it started' }], null);
+    expect(await refused.overrideNextRun({ model: 'gpt-4o-mini' })).toEqual({ ok: true });
+    expect(await refused.overrideNextRun({ strategy: 'single' })).toEqual({ ok: true });
+    expect(refused.sent).toEqual([]);
+    expect(await refused.submitPrompt('go', [])).toMatchObject({ ok: false });
+    const start = { kind: 'session.start', prompt: 'go', profileName: 'Local', runOverrides: { model: 'gpt-4o-mini', strategy: 'single' } };
+    expect(refused.sent).toEqual([start]);
+    const a = actions([{ ok: true, value: { sessionId: 'S2' } }, { ok: true, value: null }], null);
+    expect(await a.submitPrompt('go', [])).toEqual({ ok: true });
+    expect(a.sent[0]).toEqual(start);
+    expect(useShellState.getState()).toMatchObject({ pendingProfile: undefined, pendingOverrides: {} });
+  });
+
+  it('belongs to the profile and the persona it was made for', () => {
+    const shell = useShellState.getState();
+    shell.setPendingProfile('Local');
+    shell.choosePendingOverride({ model: 'm', reasoning: 'high', strategy: 'lead' });
+    shell.choosePendingOverride({ persona: 'planner' });
+    expect(useShellState.getState().pendingOverrides).toEqual({ persona: 'planner', strategy: 'lead' });
+    shell.setPendingProfile('Strong');
+    expect(useShellState.getState().pendingOverrides).toEqual({});
+    shell.setPendingProfile(undefined);
+  });
+
+  it('with a session followed, is held by the run host and written to no configuration', async () => {
+    const a = actions([{ ok: true, value: null }, { ok: true, value: null }, { ok: true, value: null }]);
+    expect(await a.overrideNextRun({ model: 'alpha' })).toEqual({ ok: true });
+    expect(await a.overrideNextRun({ reasoning: 'high' })).toEqual({ ok: true });
+    expect(a.sent).toEqual([
+      { kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides: { model: 'alpha' } },
+      { kind: 'session.chooseNextModel', sessionId: 'S1', modelKey: 'alpha' },
+      { kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides: { reasoning: 'high' } },
+    ]);
+    const refused = actions([{ ok: false, code: 'session.unknown', headline: 'That session is not open' }]);
+    expect(await refused.overrideNextRun({ model: 'alpha' })).toEqual({ ok: false, reason: 'That session is not open' });
+    expect(refused.sent).toHaveLength(1);
+  });
+});
+
 describe('PD-ORCH-021 clause 9: the money slider chip', () => {
   it('with a session followed, the stop is that session\'s own, set by the control live or at rest', async () => {
     const a = actions([{ ok: true, value: { ok: true } }]);

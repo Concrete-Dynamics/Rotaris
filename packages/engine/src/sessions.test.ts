@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { asSessionId, FakeClock, mintMachineId, type SessionId } from '@rotaris/kernel';
 import { forgetSpelling, migrateStore, openStore, RESIDENT_ROW_CAP, StoreDal } from '@rotaris/store';
+import { profileBadge } from './sessions.js';
 import { Sessions } from './index.js';
 import { sessionTaskTitle } from './todo-view.js';
 
@@ -118,4 +119,12 @@ describe('REQ-SESSION-031: the listing\'s awaiting-input flag reads pending appr
     plant('S-none', '2026-10-13T10:01:00.000Z', {});
     expect(list.list(dal, WS).map((r) => [r.sessionId, r.awaitingInput])).toEqual([['S-a', true], ['S-q', true], ['S-none', false]]);
   });
+});
+
+it('PD-CONFIG-020 names a session\'s profile and sources from its own record, models and credentials left out', () => {
+  const origins = { '["small_model"]': 'run-profiles.json', '["personas","writer","tools"]': 'Workspace', '["models","x","api_key"]': 'Global', '["mcp_servers","docs","url"]': 'Global' };
+  expect(profileBadge({ name: 'Planning', record: JSON.stringify({ origins }) })).toEqual({ profileName: 'Planning', profileSources: ['personas.writer.tools · Workspace', 'small_model · Planning'] });
+  expect(profileBadge(null)).toEqual({});
+  // A damaged record still names the profile the session will refuse to run without.
+  for (const record of [null, '{']) expect(profileBadge({ name: 'Planning', record })).toEqual({ profileName: 'Planning', profileSources: [] });
 });

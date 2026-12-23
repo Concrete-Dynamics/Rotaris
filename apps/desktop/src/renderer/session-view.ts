@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from 'zustand';
 import { isBusy, type AgentRecord, type ConfigSnapshot, type SessionListItemPayload, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
-import { entryRole, shownSession, type EntryRole, type PersonaEntry } from '@rotaris/ui';
+import { entryRole, shownSession, useShellState, type EntryRole, type PersonaEntry } from '@rotaris/ui';
+import { previewRequest, type PreviewRequest } from './next-run.js'; // PD-CONFIG-020
 import { bridge, cancelOverlays, replica } from './shell.js';
 
 /**
@@ -38,6 +39,53 @@ export function useConfigSnapshot(workspace: string): ConfigSnapshot | null {
     return bridge.onConfigChanged((p) => setSnapshot((p as { snapshot: ConfigSnapshot }).snapshot));
   }, [hasWorkspace]);
   return snapshot;
+}
+/** PD-CONFIG-020 clause 2: the configuration the composer's chips and the entry role are drawn from (`next-run.ts`). */
+export interface NextRun {
+  /** Null while the first reading is out, and where the profile cannot be read: never the Standard values in its place. */
+  readonly snapshot: ConfigSnapshot | null;
+  readonly underProfile: boolean;
+  /** Why the next run's choices cannot be named or changed now. */
+  readonly reason: string | null;
+  /** Asks again after a choice the run host holds. */
+  readonly refresh: () => void;
+}
+
+export const READING_PROFILE = 'Reading the run profile…';
+
+/**
+ * Every surface that names what the next run starts with, or draws the run-level agent from the configuration, reads it here:
+ * the composer, the Overview, a persona window and the status strip, so none of them shows Standard beside a profile.
+ */
+export function useNextRun(snapshot: ConfigSnapshot | null, session: Pick<SessionRecord, 'id' | 'profileName' | 'executionStatus'> | null): NextRun {
+  const id = session?.id ?? null;
+  const held = session?.profileName;
+  const chosen = useShellState((s) => s.pendingProfile);
+  const overrides = useShellState((s) => s.pendingOverrides);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => { setRevision((n) => n + 1); }, []);
+  const request = useMemo(() => previewRequest(snapshot?.runProfiles, id === null ? null : { id, ...(held === undefined ? {} : { profileName: held }) }, chosen, overrides), [snapshot, id, held, chosen, overrides]);
+  const key = request === null ? null : JSON.stringify(request);
+  // A run that ended has used its choices up, so what the next one starts with is read again.
+  const busy = session !== null && isBusy(session.executionStatus);
+  // What a reading is of. While one more choice is read the chips keep the last values of the same session or profile, disabled.
+  const scope = request === null ? null : request.sessionId ?? request.profileName ?? null;
+  const [answer, setAnswer] = useState<{ readonly scope: string | null; readonly key: string; readonly snapshot: ConfigSnapshot | null; readonly reason: string | null } | null>(null);
+  useEffect(() => {
+    if (key === null) return;
+    let current = true;
+    const settle = (read: ConfigSnapshot | null, reason: string | null) => { if (current) setAnswer({ scope, key, snapshot: read, reason }); };
+    queueMicrotask(() => {
+      bridge.command(JSON.parse(key) as PreviewRequest).then(
+        (r) => settle(r.ok ? r.value as ConfigSnapshot : null, r.ok ? null : r.detail ?? r.headline),
+        (cause: unknown) => settle(null, cause instanceof Error ? cause.message : String(cause)),
+      );
+    });
+    return () => { current = false; };
+  }, [key, scope, revision, snapshot, busy]);
+  if (key === null) return { snapshot, underProfile: false, reason: session === null && chosen === undefined ? snapshot?.profileError ?? null : null, refresh };
+  if (answer?.key !== key) return { snapshot: answer?.scope === scope ? answer.snapshot : null, underProfile: true, reason: READING_PROFILE, refresh };
+  return { snapshot: answer.snapshot, underProfile: true, reason: answer.reason, refresh };
 }
 /**
  * REQ-MONITOR-050: one tab per configured persona, from the snapshot's roles; their DECLARED tools (the file's list, else the

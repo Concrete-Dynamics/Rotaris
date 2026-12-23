@@ -1,4 +1,4 @@
-import { MONEY_STOPS, presetRank, type MoneyStop } from '@rotaris/contracts';
+import { MONEY_STOPS, presetRank, type MoneyStop, type RunOverrides } from '@rotaris/contracts';
 import { ok, type Result } from '@rotaris/kernel';
 import { inProfileVocabulary, PROFILE_FILE } from './run-profiles.js';
 import { clonePlain, isPlainMap, type PlainMap } from './merge.js';
@@ -38,6 +38,8 @@ export interface LiveState {
   /** A session-wide model override for the entry role only; children keep their own models. */
   readonly sessionModel?: string | null;
   readonly sessionThinking?: RoleReasoning | null;
+  /** PD-CONFIG-020: a strategy chosen for the run itself, over a profile's; `delegationStrategy` is the settings screen's, beneath it. */
+  readonly sessionStrategy?: DelegationStrategy;
   readonly delegationStrategy?: DelegationStrategy;
   /** PD-ORCH-021: the screen's default stop, saved or not. A session holding its own stop is not moved by it. */
   readonly moneySlider?: MoneyStop;
@@ -83,6 +85,15 @@ export function liveStateProblems(live: LiveState): readonly Problem[] {
   if (live.circuitBreakerEnabled !== undefined) readCircuitBreakerSection({ enabled: live.circuitBreakerEnabled }, sink);
   if (live.compressorThresholdPercentage !== undefined) readCompressorSection({ threshold_percentage: live.compressorThresholdPercentage }, sink);
   return problems;
+}
+
+/** PD-CONFIG-020 clause 1: the composer's choices for one run, as the explicit session choices this overlay lays over a profile. */
+export function liveStateOfOverrides(overrides: RunOverrides | undefined): LiveState {
+  if (overrides === undefined) return {};
+  return {
+    ...(overrides.persona === undefined ? {} : { entryRole: overrides.persona }), ...(overrides.model === undefined ? {} : { sessionModel: overrides.model }),
+    ...(overrides.reasoning === undefined ? {} : { sessionThinking: overrides.reasoning }), ...(overrides.strategy === undefined ? {} : { sessionStrategy: overrides.strategy }),
+  };
 }
 
 export function overlayLiveState(config: LoadedConfiguration, live: LiveState): Result<LoadedConfiguration, FatalLoadReport> {
@@ -158,8 +169,9 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
   // stated it (REQ-CONFIG-478, `statingFile`). A fault on a value the overlay supplied would be named the same way, in a
   // file that does not hold it; none reaches here from the product, since the run host installs only a live state
   // `liveStateProblems` passes (REQ-CONFIG-111). A caller that skips that check gets the files' attribution.
-  const strategy = pinned('rotaris', 'delegation_strategy') ? config.delegationStrategy : live.delegationStrategy ?? config.delegationStrategy;
-  if (origins && strategy !== config.delegationStrategy) origins[JSON.stringify(['rotaris', 'delegation_strategy'])] = 'live settings';
+  const strategy = live.sessionStrategy ?? (pinned('rotaris', 'delegation_strategy') ? config.delegationStrategy : live.delegationStrategy ?? config.delegationStrategy);
+  if (live.sessionStrategy !== undefined) mark('rotaris', 'delegation_strategy');
+  else if (origins && strategy !== config.delegationStrategy) origins[JSON.stringify(['rotaris', 'delegation_strategy'])] = 'live settings';
   const resolved = resolveAgain(origins ? { ...config, profileOrigins: origins } : config, top, strategy);
   // PD-ORCH-021: an unsaved stop on the screen is a choice the user made, as a saved one is: the workspace's, where it differs.
   if (!resolved.ok || live.moneySlider === undefined || live.moneySlider === resolved.value.moneySlider.stop) return resolved;

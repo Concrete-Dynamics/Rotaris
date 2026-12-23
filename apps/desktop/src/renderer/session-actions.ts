@@ -1,4 +1,4 @@
-import { RUN_AGENT_ID, type CommandOutcome, type DelegationStrategyName, type CommandRequest, type ImageAttachmentInput, type MoneyStop, type PauseResolution, type PermissionPreset, type PlanDecision, type QuestionAnswers, type RendererBridge, type SessionRecord } from '@rotaris/contracts';
+import { RUN_AGENT_ID, type CommandOutcome, type DelegationStrategyName, type CommandRequest, type ImageAttachmentInput, type MoneyStop, type PauseResolution, type PermissionPreset, type PlanDecision, type QuestionAnswers, type RendererBridge, type RunOverrides, type SessionRecord } from '@rotaris/contracts';
 import { useShellState, type CancelOverlayStore } from '@rotaris/ui';
 
 /**
@@ -60,8 +60,11 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
       const moneyStop = useShellState.getState().pendingMoneyStop;
       // PD-ORCH-023 clause 3: the goal `/goal` held before the session existed becomes the session's own.
       const goal = useShellState.getState().pendingGoal;
-      const r = await send({ kind: 'session.start', prompt: text, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
+      // PD-CONFIG-020: the profile chosen, and what the chips chose over it; a refused start keeps both for the retry.
+      const { pendingProfile: profileName, pendingOverrides: runOverrides } = useShellState.getState();
+      const r = await send({ kind: 'session.start', prompt: text, ...(profileName === undefined ? {} : { profileName }), ...(Object.keys(runOverrides).length === 0 ? {} : { runOverrides }), ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
       if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
+      useShellState.getState().setPendingProfile(undefined);
       useShellState.getState().takeLaunchOptions();
       useShellState.getState().takePendingMoneyStop();
       useShellState.getState().takePendingGoal();
@@ -264,9 +267,24 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
     const written = await send({ kind: 'config.setField', patch: { personas: { [entryPersona]: { model } } } });
     if (!written.ok) return { ok: false, reason: written.detail ?? written.headline };
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: true };
-    const chosen = await send({ kind: 'session.chooseNextModel', sessionId, modelKey: model });
+    return sessionId ? chosenByHand(sessionId, model) : { ok: true };
+  }
+  async function chosenByHand(sessionId: string, modelKey: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const chosen = await send({ kind: 'session.chooseNextModel', sessionId, modelKey });
     return chosen.ok ? { ok: true } : { ok: false, reason: chosen.detail ?? chosen.headline };
+  }
+
+  /**
+   * PD-CONFIG-020 clause 1: a chip's choice, or `/model`'s, where the next run is under a run profile. It goes over the profile
+   * for that run and into no configuration scope, where it would stand beneath the profile and change every other run instead.
+   * With a session followed the run host holds it; with none it waits here for the session the next prompt starts.
+   */
+  async function overrideNextRun(choice: RunOverrides): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const sessionId = replica.getState().sessionId;
+    if (!sessionId) { useShellState.getState().choosePendingOverride(choice); return { ok: true }; }
+    const r = await send({ kind: 'session.overrideNextRun', sessionId, runOverrides: choice });
+    if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
+    return choice.model === undefined ? { ok: true } : chosenByHand(sessionId, choice.model);
   }
 
   /**
@@ -313,5 +331,5 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
     return r.ok ? { ok: true } : r;
   }
 
-  return { answerQuestions, setGoal, setMoneyStop, cancelAgent, cancelQuestions, cancelRun, continueSession, control, planDecision, planEdit, retryRun, setDelegationStrategy, setMode, setNextModel, setRunStartMode, stopRun, submitPrompt };
+  return { answerQuestions, setGoal, setMoneyStop, cancelAgent, cancelQuestions, cancelRun, continueSession, control, overrideNextRun, planDecision, planEdit, retryRun, setDelegationStrategy, setMode, setNextModel, setRunStartMode, stopRun, submitPrompt };
 }

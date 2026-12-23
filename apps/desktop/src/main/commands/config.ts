@@ -41,7 +41,7 @@ export function configAnnouncer(
  */
 export function configCommands(
   ctx: Pick<CommandContext, 'configFatal' | 'log' | 'mainWindows' | 'raiseNotice' | 'services' | 'runHost'> & { readonly liveState: LiveStateArbiter },
-): Pick<CommandHandlers, 'config.read' | 'repository.read' | 'config.save' | 'config.setField' | 'config.liveState' | 'config.undoAgentChange'> {
+): Pick<CommandHandlers, 'config.read' | 'config.preview' | 'repository.read' | 'config.save' | 'config.setField' | 'config.liveState' | 'config.undoAgentChange'> {
   const { configFatal, log, liveState, mainWindows, raiseNotice, services, runHost } = ctx;
   const announce = configAnnouncer(mainWindows, services, configFatal);
   const onConfigSave = async (req: Extract<CommandRequest, { kind: 'config.save' | 'config.setField' }>, { w }: CommandAt): Promise<CommandOutcome> => {
@@ -94,6 +94,19 @@ export function configCommands(
       if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
       const r = await svc.link.request({ kind: 'config.read', workspaceRoot: canonicalPath(w.workspace) }, millis(10_000));
       return r.kind === 'config.snapshot' ? { ok: true, value: r.snapshot } : refusal(r, 'The configuration could not be read');
+    },
+    /*
+     * PD-CONFIG-020 clause 2: answered by the run host and not the workspace service, since it is the process a start resolves
+     * its configuration in: the settings screen's live values and a session's held profile are there and nowhere else.
+     */
+    'config.preview': async (req, { w, awaitWorkspace }) => {
+      await awaitWorkspace();
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before reading its configuration' };
+      const r = await runHost.request({
+        kind: 'config.preview', workspaceId: w.workspaceId, ...(req.sessionId === undefined ? {} : { sessionId: req.sessionId }),
+        ...(req.profileName === undefined ? {} : { profileName: req.profileName }), ...(req.runOverrides === undefined ? {} : { runOverrides: req.runOverrides }),
+      }, millis(10_000));
+      return r.kind === 'config.snapshot' ? { ok: true, value: r.snapshot } : refusal(r, 'The run profile could not be read');
     },
     'repository.read': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();

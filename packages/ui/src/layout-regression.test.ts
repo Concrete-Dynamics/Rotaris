@@ -11,6 +11,18 @@ function rule(selector: string): string {
 }
 
 describe('minimum-window layout regressions', () => {
+  it('lets the Permissions roles table give up width at its parts instead of overflowing its pane (PD-CONFIG-015 revision 2 §2)', () => {
+    // The lead's run of 2026-12-23: every cell held to one line wanted 1142 px in a 1101 px pane and 701 in 661, and the
+    // Tools words broke one to a line beside a half-empty role column.
+    expect(rule('.perm-matrix__row td')).not.toContain('white-space: nowrap');
+    expect(rule('.perm-matrix th')).not.toContain('white-space: nowrap');
+    expect(rule('.perm-matrix .perm-cell__sub')).toContain('display: block');
+    expect(rule('.perm-chan')).toContain('white-space: nowrap');
+    const narrow = /@container \(max-width: 47\.5rem\) \{([\s\S]*?)\n\}/u.exec(css)?.[1] ?? '';
+    expect(narrow).toMatch(/\.perm-matrix__role \{[^}]*flex-direction: column/u);
+    expect(narrow).toMatch(/\.perm-tools__count \{[^}]*position: absolute[^}]*clip: rect\(0, 0, 0, 0\)/u);
+  });
+
   it('lets the workspace action row wrap while retaining its left edge', () => {
     expect(rule('.composer__actions')).toContain('justify-content: flex-start');
     expect(rule('.composer__actions')).toContain('flex-wrap: wrap');

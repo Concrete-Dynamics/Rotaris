@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { PERMISSION_PRESETS, presetRank, TOOL_ALIASES, type Decision, type PermissionPreset, type RoleView } from '@rotaris/contracts';
+import { PERMISSION_PRESETS, TOOL_ALIASES, type Decision, type PermissionPreset, type RoleView } from '@rotaris/contracts';
 import { radioStep } from '../auth-recovery.js';
 import { Button as DesignButton, Table as DesignTable, layoutContractAttributes, type UiLayoutContract } from '../design-system/index.js';
 import { ORIGIN_WORDS } from '../design-system/origin.js';
@@ -7,6 +7,7 @@ import { Confirm } from './Confirm.js';
 import { Fatal, RUNTIME_CONFIRMATIONS, type ConfigSettingsProps, type ModeComparisonRead } from './ConfigSettings.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
 import type { PendingChange, PendingRolePermissions, RolePermissionField } from './config-state.js';
+import { UnsavedCue } from './UnsavedCue.js';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { roleDescription, roleDisplayName } from './persona-names.js';
 
@@ -210,11 +211,6 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
   const modes: ModeComparisonRead = props.permissionModes ?? { state: 'reading' };
   const readOnlyTools = modes.state === 'read' ? modes.comparison.readOnlyTools : null;
   const modePending = rt.permission_mode !== snapshot.runtime.permission_mode || fallback !== (snapshot.runtime.permissionModeFallback ?? null);
-  // Both are Tier B keys (`config/src/tiers.ts`): the next run reads them before Save (review built-permissions-1, minor 4).
-  const pendingCue = (when: string) => <span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved · {when}</span>;
-  const nextRunCue = pendingCue('next run uses this');
-  // PD-CONFIG-022: a wider mode than the saved one waits for Save.
-  const modeCue = presetRank(rt.permission_mode) > presetRank(snapshot.runtime.permission_mode) ? pendingCue('applies after Save') : nextRunCue;
 
   const roles = snapshot.roles;
   const stateOf = (role: RoleView): PendingRolePermissions => pending.rolePermissions[role.role] ?? {
@@ -254,7 +250,7 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
       <section className="perm-modes" aria-labelledby="perm-modes-heading" {...layoutContractAttributes(PERMISSIONS_MODES_LAYOUT)}>
         <div className="perm-modes__head">
           <h2 className="perm-modes__title" id="perm-modes-heading">Permission mode</h2>
-          {modePending ? modeCue : null}
+          <UnsavedCue setting="permission_mode" value={rt.permission_mode} saved={snapshot.runtime.permission_mode} changed={modePending} />
           <OriginWords of={from('permission_mode')} />
           <Hint about="Permission mode">
             Applies to every role without a mode of its own. The composer&apos;s mode control writes this value to the workspace file at once and switches the session in view to it.
@@ -421,7 +417,7 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
             else onChange({ kind: 'runtime', key: 'allow_outside_workspace', value: false });
           }}
         />
-        {rt.allow_outside_workspace !== snapshot.runtime.allow_outside_workspace ? nextRunCue : null}
+        <UnsavedCue setting="allow_outside_workspace" value={rt.allow_outside_workspace} saved={snapshot.runtime.allow_outside_workspace} />
         <Origin of={from('allow_outside_workspace')} />
         <Hint about="Allow outside workspace">Lets agents read and change files outside the chosen workspace.</Hint>
       </div>

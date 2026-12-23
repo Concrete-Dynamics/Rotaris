@@ -3,7 +3,7 @@ import { FREE_TEXT_MAX, jsonBounded, LIST_MAX, NAME_MAX, PATH_MAX } from './limi
 import { SKILL_INVOCATION_MODE_NAMES, SKILL_LOAD_MODE_NAMES } from './skills.js'; // ADR-0063
 import { MoneyLeversSchema, MONEY_STOPS } from './money-slider.js'; // PD-ORCH-021
 import { DELEGATION_STRATEGY_NAMES } from './delegation.js';
-import { PERMISSION_PRESETS } from './tools.js';
+import { PERMISSION_PRESETS, presetRank } from './tools.js';
 import { VERIFIER_ROLES, VERIFIER_SEVERITIES } from './improvements.js'; // PD-CONFIG-018
 export * from './delegation.js';
 
@@ -769,6 +769,25 @@ export const DesktopSaveSchema = z.object({
   store: StoreSaveSchema.optional(),
 });
 export type DesktopSavePayload = z.infer<typeof DesktopSaveSchema>;
+
+/**
+ * PD-CONFIG-022 clause 3: the settings that bound what a run may do on its own. Changed on a Settings page and not saved, one
+ * binds the next run where it is stricter than what the files state; a looser value waits for Save.
+ */
+export type GuardSetting = 'permission_mode' | 'allow_outside_workspace' | 'run_start_mode' | 'circuit_breaker';
+
+/**
+ * Whether `value` leaves a run less bounded than `stated` does, `undefined` being a setting no file states. The one reading of the
+ * rule: the overlay at a run's start (`overlayLiveState`) and the page's words beside an unsaved change (`UnsavedCue`) both ask it.
+ */
+export function loosensGuard(setting: GuardSetting, value: unknown, stated: unknown): boolean {
+  switch (setting) {
+    case 'permission_mode': return presetRank(String(value)) > presetRank(typeof stated === 'string' ? stated : null);
+    case 'allow_outside_workspace': return value !== false && stated !== true;
+    case 'run_start_mode': return value !== 'plan' && stated === 'plan';
+    case 'circuit_breaker': return value !== true && stated !== false;
+  }
+}
 
 /** ADR-0037 Tier B: the values a Settings page changed and did not save, as the run host applies them at its workspace's run starts (PD-CONFIG-022). */
 export const LiveStateSchema = z.object({

@@ -15,6 +15,7 @@ import { DelegationRoster } from './DelegationRoster.js'; // PD-CONFIG-016
 import { DictationSettings } from './DictationSettings.js';
 import { Button as DesignButton, Card as DesignCard, Input as DesignInput, SearchableSelect as DesignSearchableSelect, Select as DesignSelect, StepSlider as DesignStepSlider, Table as DesignTable } from '../design-system/index.js';
 import { Confirm } from './Confirm.js';
+import { UnsavedCue } from './UnsavedCue.js'; // PD-CONFIG-022
 import { MONEY_SETTINGS_EXPLANATION, MONEY_SLIDER_STEPS, moneyStopIndex } from '../MoneySlider.js'; // PD-ORCH-021
 
 export { Confirm };
@@ -538,13 +539,13 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
   );
 }
 
-export function Toggle({ id, label, hint, on, onChange, disabled, testId, origin = 'default' }: { id: string; label: string; hint: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean; testId?: string; origin?: ValueOrigin }) {
+export function Toggle({ id, label, hint, on, onChange, disabled, testId, origin = 'default', cue }: { id: string; label: string; hint: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean; testId?: string; origin?: ValueOrigin; /** Beside the switch, when an unsaved change counts (`UnsavedCue`). */ cue?: ReactNode }) {
   return (
     <div className="settings__action">
       <span id={`${id}-label`}>{label}</span>
       {/* REQ-CONFIG-323: the accessible description states enabled or disabled and is regenerated on every change. */}
       <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-labelledby={`${id}-label`} aria-description={`${label} is ${on ? 'enabled' : 'disabled'}.`} aria-checked={on} disabled={disabled} onClick={() => onChange(!on)} {...(testId ? { 'data-testid': testId, 'data-on': on ? 'true' : 'false' } : {})} />
-      <Origin of={origin} /><Hint about={label}>{hint}</Hint>
+      {cue}<Origin of={origin} /><Hint about={label}>{hint}</Hint>
     </div>
   );
 }
@@ -699,6 +700,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
         <DesignSelect id="run-start-mode" className="input select settings__select" aria-label="Run-start mode" aria-description="Decides whether a run produces a plan and waits for an answer before it changes anything." value={rt.run_start_mode} onChange={(e) => onChange({ kind: 'runtime', key: 'run_start_mode', value: e.currentTarget.value as 'auto' | 'plan' })}>
           {RUN_START_MODE_NAMES.map((m) => <option key={m} value={m}>{m}</option>)}
         </DesignSelect>
+        <UnsavedCue setting="run_start_mode" value={rt.run_start_mode} saved={snapshot.runtime.run_start_mode} />
         <Hint data-testid="run-start-hint" data-released={props.planReleased === true ? 'true' : 'false'}>{runStartModeHint(props.planReleased === true)}</Hint>
       </div>
     </>);
@@ -733,7 +735,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       </div>
     </>);
   const circuitBreakerRow = (<>
-        <Toggle id="cb" label="Circuit breaker" hint="Watches each agent for repeated work and redirects it when it appears stuck." on={pending.circuitBreakerEnabled} onChange={(v) => onChange({ kind: 'circuitBreaker', value: v })} />
+        <Toggle id="cb" label="Circuit breaker" hint="Watches each agent for repeated work and redirects it when it appears stuck." on={pending.circuitBreakerEnabled} onChange={(v) => onChange({ kind: 'circuitBreaker', value: v })} cue={<UnsavedCue setting="circuit_breaker" value={pending.circuitBreakerEnabled} saved={snapshot.circuitBreakerEnabled} />} />
     </>);
   // PD-ORCH-018 clause 9: the supervisor's review settings, beside its switch and only while it is on; the two intervals
   // only in the mode that reads them.
@@ -792,7 +794,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       )}
     </>);
   const outsideRow = (<>
-        <Toggle id="outside" origin={from('allow_outside_workspace')} label="Allow outside workspace" hint="Lets agents read and change files outside the chosen workspace." on={rt.allow_outside_workspace} onChange={(v) => { if (v) setConfirm('outside'); else onChange({ kind: 'runtime', key: 'allow_outside_workspace', value: false }); }} />
+        <Toggle id="outside" origin={from('allow_outside_workspace')} label="Allow outside workspace" hint="Lets agents read and change files outside the chosen workspace." on={rt.allow_outside_workspace} onChange={(v) => { if (v) setConfirm('outside'); else onChange({ kind: 'runtime', key: 'allow_outside_workspace', value: false }); }} cue={<UnsavedCue setting="allow_outside_workspace" value={rt.allow_outside_workspace} saved={snapshot.runtime.allow_outside_workspace} />} />
     </>);
   const keepGoingRow = (<>
         <Toggle id="keep-going" origin={from('keep_going')} label="Keep going" hint="A run holds itself open while the last verification suite still has a failing or timed-out check; no budget is extended." on={rt.keep_going} onChange={(v) => onChange({ kind: 'runtime', key: 'keep_going', value: v })} />

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { bootstrapConfigFile, saveDesktop, starterDocument, writeConfigFields, writeModelPreferences, writeVerifierSection } from './writers.js';
 import { loadConfiguration } from './load.js';
-import { liveStateProblems, overlayLiveState, TIER_B_RUNTIME_KEYS } from './tiers.js';
+import { liveStateProblems, overlayLiveState, TIER_B_RUNTIME_KEYS, type LiveState } from './tiers.js';
 import { DESKTOP_SAVE_RUNTIME_KEYS, RoleFieldEditsSchema } from '@rotaris/contracts';
 import { rolePreferences, slotPreferences, followRawSlot } from './preferences.js';
 
@@ -435,7 +435,7 @@ describe('ADR-0037 Tier B — the live state over the merged document, resolved 
     const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
-    const live = overlayLiveState(loaded.value, { slots: { large_model: 'fast', small_model: '' }, slotThinking: { large_model: 'high' }, entryRole: 'planner', sessionModel: 'slow', sessionThinking: 'low', runtime: { max_depth: 1, permission_mode: 'restricted', keep_going: true }, circuitBreakerEnabled: false, delegationStrategy: 'single' });
+    const live = overlayLiveState(loaded.value, { slots: { large_model: 'fast', small_model: '' }, slotThinking: { large_model: 'high' }, entryRole: 'planner', sessionModel: 'slow', sessionThinking: 'low', runtime: { max_depth: 1, permission_mode: 'restricted', keep_going: true, run_start_mode: 'plan' }, compressorThresholdPercentage: 70, delegationStrategy: 'single' });
     expect(live.ok).toBe(true);
     if (!live.ok) return;
     const v = live.value;
@@ -445,8 +445,8 @@ describe('ADR-0037 Tier B — the live state over the merged document, resolved 
     expect(v.defaultPersona).toBe('planner');
     expect(v.personas['planner']?.model).toBe('__persona__:planner');
     expect(v.models['__persona__:planner']).toMatchObject({ model_id: 'slow', thinking: 'low' });
-    expect(v.runtime).toMatchObject({ max_depth: 1, permission_mode: 'restricted', keep_going: true });
-    expect(v.circuitBreaker.enabled).toBe(false);
+    expect(v.runtime).toMatchObject({ max_depth: 1, permission_mode: 'restricted', keep_going: true, run_start_mode: 'plan' });
+    expect(v.compressor.threshold_percentage).toBe(70);
     expect(v.delegationStrategy).toBe('single');
     // The loaded configuration is untouched: a pure function.
     expect(loaded.value.runtime.max_depth).toBe(4);
@@ -465,6 +465,34 @@ describe('ADR-0037 Tier B — the live state over the merged document, resolved 
       const live = overlayLiveState(loaded.value, { runtime: { permission_mode: draft } });
       expect([file, draft, live.ok && live.value.runtime.permission_mode]).toEqual([file, draft, runs]);
     }
+  });
+
+  it('PD-CONFIG-022 clause 3: access outside the workspace, the plan gate and the circuit breaker follow the mode\'s rule: a draft tightens at once and loosens after Save', () => {
+    const runs = (file: string, live: LiveState) => {
+      const s = scope();
+      writeFileSync(s.wsFile, `runtime:\n  max_depth: 4\n${file}`);
+      const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
+      if (!loaded.ok) throw new Error('the fixture did not load');
+      const r = overlayLiveState(loaded.value, live);
+      if (!r.ok) throw new Error('the overlay did not resolve');
+      return { outside: r.value.runtime.allow_outside_workspace, start: r.value.runtime.run_start_mode, breaker: r.value.circuitBreaker.enabled };
+    };
+    const outside = (value: boolean): LiveState => ({ runtime: { allow_outside_workspace: value } });
+    const start = (value: 'auto' | 'plan'): LiveState => ({ runtime: { run_start_mode: value } });
+    const breaker = (value: boolean): LiveState => ({ circuitBreakerEnabled: value });
+    // Looser than the files, whether they state the value or leave its default: the files' stands.
+    expect(runs('  allow_outside_workspace: false\n', outside(true)).outside).toBe(false);
+    expect(runs('', outside(true)).outside).toBe(false);
+    expect(runs('  run_start_mode: plan\n', start('auto')).start).toBe('plan');
+    expect(runs('circuit_breaker: { enabled: true }\n', breaker(false)).breaker).toBe(true);
+    expect(runs('', breaker(false)).breaker).toBe(true);
+    // Stricter: the next run's, saved or not.
+    expect(runs('  allow_outside_workspace: true\n', outside(false)).outside).toBe(false);
+    expect(runs('  run_start_mode: auto\n', start('plan')).start).toBe('plan');
+    expect(runs('', start('plan')).start).toBe('plan');
+    expect(runs('circuit_breaker: { enabled: false }\n', breaker(true)).breaker).toBe(true);
+    // And what the files already allow is theirs to go on allowing.
+    expect(runs('  allow_outside_workspace: true\n  run_start_mode: auto\ncircuit_breaker: { enabled: false }\n', {})).toEqual({ outside: true, start: 'auto', breaker: false });
   });
 
   it('PD-CONFIG-003: a live per-agent timeout reaches the resolved runtime the run host reads (`childTimeoutMs`)', () => {

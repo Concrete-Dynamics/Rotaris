@@ -2,8 +2,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { RuntimeSettings, type ConfigSettingsProps } from './ConfigSettings.js';
-import { pendingFrom } from './config-state.js';
+import { RuntimeSettings } from './ConfigSettings.js';
+import { applyChange, pendingFrom, type PendingChange } from './config-state.js';
 import { DICTATION_CONFIG_DEFAULT } from '@rotaris/contracts';
 
 /**
@@ -26,8 +26,8 @@ const snapshot: ConfigSnapshot = {
 };
 
 const outcome = async () => ({ ok: true as const });
-function render(extra: Partial<ConfigSettingsProps> = {}): string {
-  const props: ConfigSettingsProps = {
+function render(extra: Partial<Parameters<typeof RuntimeSettings>[0]> = {}): string {
+  const props: Parameters<typeof RuntimeSettings>[0] = {
     snapshot, pending: pendingFrom(snapshot), dirty: false, loading: false, error: null, serviceAvailable: true,
     onChange: () => {}, onSave: outcome, onDiscard: () => {}, onSetField: outcome, ...extra,
   };
@@ -69,5 +69,35 @@ describe('the run-start mode hint (REQ-ORCH-152, REQ-CONFIG-320, PD-ORCH-003)', 
 
   it('a session that holds no release reads as the base hint', () => {
     expect(hint(render({ planReleased: false })).text).toBe(hint(render()).text);
+  });
+});
+
+/**
+ * PD-CONFIG-022 clause 3: the page says when a guard changed and not saved counts. A run takes the stricter value at once and the
+ * looser one after Save, so a page that showed only the picked value read as in force where it was not.
+ */
+describe('the guards of the Runs page say when an unsaved change counts (PD-CONFIG-022)', () => {
+  const page = (saved: Partial<ConfigSnapshot>, change?: PendingChange): { start: string; breaker: string } => {
+    const from = { ...snapshot, ...saved };
+    const html = render({ part: 'runs', snapshot: from, pending: change === undefined ? pendingFrom(from) : applyChange(pendingFrom(from), change) });
+    const row = (id: string): string => (new RegExp(`<div class="settings__action"><(?:label for|span id)="${id}">[\\s\\S]*?</div>`).exec(html)?.[0] ?? 'no row').replace(/<option[\s\S]*?<\/option>/g, '').replace(/<[^>]+>/g, ' ');
+    return { start: row('run-start-mode'), breaker: row('cb-label') };
+  };
+  const started = (run_start_mode: 'auto' | 'plan') => ({ runtime: { ...snapshot.runtime, run_start_mode } });
+
+  it('says nothing while the page shows what is saved', () => {
+    expect(page({}).start).toContain('Run-start mode');
+    expect(page({}).breaker).toContain('Circuit breaker');
+    expect(`${page({}).start}${page({}).breaker}`).not.toContain('Not saved');
+  });
+
+  it('the plan gate: `auto` over a saved `plan` waits for Save, `plan` over a saved `auto` holds the next run', () => {
+    expect(page(started('plan'), { kind: 'runtime', key: 'run_start_mode', value: 'auto' }).start).toContain('Not saved · applies after Save');
+    expect(page(started('auto'), { kind: 'runtime', key: 'run_start_mode', value: 'plan' }).start).toContain('Not saved · next run uses this');
+  });
+
+  it('the circuit breaker: off waits for Save, on watches the next run', () => {
+    expect(page({ circuitBreakerEnabled: true }, { kind: 'circuitBreaker', value: false }).breaker).toContain('Not saved · applies after Save');
+    expect(page({ circuitBreakerEnabled: false }, { kind: 'circuitBreaker', value: true }).breaker).toContain('Not saved · next run uses this');
   });
 });

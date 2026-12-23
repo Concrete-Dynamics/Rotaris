@@ -3,6 +3,14 @@
 Every change to this skill, newest first: the date, what prompted it (with evidence), what changed, how it was
 verified. An entry that turns out wrong is corrected by a new entry, never edited away.
 
+## 2026-12-23 — distinguish the gate runs on the two verification trees
+
+The c9.log pass below belongs only to the tree before that entry. After the entry was added,
+both full pnpm check runs on tree 91d3533e893b2c392f99fa8776aea289789cb33b (f6d87ce3e)
+failed at terminal.pty-01.test.ts:190 (c10.log, 3m04s; c11.log, 2m59s).
+On unchanged main at 2d9100cb5 the same handshake assertion failed once in ten isolated
+runs (run 6). This reproduces the defect independently; it does not turn either failure into a pass.
+
 ## 2026-12-23 — verification after excluding orchestrated bundles
 
 The review of 83ad810ff found that rewriting a published bundle would invalidate its verified-head receipt.

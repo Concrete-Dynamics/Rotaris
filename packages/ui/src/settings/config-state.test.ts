@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { applyChange, clampForDisplay, dictationSaveProblem, effectiveSlot, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
+import { applyChange, clampForDisplay, dictationSaveProblem, effectiveSlot, isDirty, leaveAsConfigured, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
 import { DICTATION_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 
 const snapshot: ConfigSnapshot = {
@@ -107,11 +107,37 @@ describe('PD-CONFIG-020: Remove override and the slot a stand-in gives', () => {
     expect(savePayload(saved, undone)).toEqual({});
   });
 
-  it('Leave as configured saves nothing', () => {
+  it('a null pick saves nothing', () => {
     const saved = pendingFrom(models);
     const left = applyChange(saved, { kind: 'slot', slot: 'small_model', value: null });
     expect(savePayload(saved, left)).toEqual({});
     expect(left.removedSlots).toEqual([]);
+  });
+
+  it('Leave as configured goes back to the stored value: a pending pick and a pending removal go, and the form is clean', () => {
+    const saved = pendingFrom(models);
+    const back = leaveAsConfigured('small_model', models);
+    expect(back).toEqual({ kind: 'slotRevert', slot: 'small_model', value: 'gpt-4o-mini', thinking: null });
+    // On the stored value it changes nothing.
+    expect(applyChange(saved, back)).toBe(saved);
+    // Over a pending pick: clean, nothing saved, and the live state names the stored model.
+    const left = applyChange(applyChange(saved, { kind: 'slot', slot: 'small_model', value: 'gpt-4o' }), back);
+    expect(isDirty(saved, left)).toBe(false);
+    expect(savePayload(saved, left)).toEqual({});
+    expect(liveStateOf(left).slots?.small_model).toBe('gpt-4o-mini');
+    // Over a pending removal: the removal goes, so Undo afterwards has nothing to take back.
+    const kept = applyChange(applyChange(saved, { kind: 'slotRemoval', slot: 'small_model', removed: true }), back);
+    expect(kept.removedSlots).toEqual([]);
+    expect(isDirty(saved, kept)).toBe(false);
+    expect(liveStateOf(kept).slots?.small_model).toBe('gpt-4o-mini');
+    expect(applyChange(kept, { kind: 'slotRemoval', slot: 'small_model', removed: false })).toBe(kept);
+    // A level a pick cleared (REQ-CONFIG-334) comes back with the stored model.
+    const cleared = applyChange(saved, { kind: 'slot', slot: 'large_model', value: 'gpt-4o-mini', clears: 'low' });
+    expect(cleared.slotThinking.large_model).toBeNull();
+    const restored = applyChange(cleared, leaveAsConfigured('large_model', models));
+    expect(restored.slotThinking.large_model).toBe('low');
+    expect(restored.clearedThinking.large_model).toBeUndefined();
+    expect(isDirty(saved, restored)).toBe(false);
   });
 
   it('liveStateOf omits removals', () => {

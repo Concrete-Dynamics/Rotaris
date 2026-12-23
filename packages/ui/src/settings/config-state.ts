@@ -80,6 +80,12 @@ export function slotModelPick(
   return { kind: 'slot', slot, value: picked, clears: modelChangeClearsThinking(offeredNext, storedThinking) };
 }
 
+/** PD-CONFIG-020: the change "Leave as configured" makes — the slot back to the model and level the file stores. */
+export function leaveAsConfigured(slot: EditableSlotName, snapshot: ConfigSnapshot): Extract<PendingChange, { kind: 'slotRevert' }> {
+  const view = snapshot.slots.find((s) => s.slot === slot);
+  return { kind: 'slotRevert', slot, value: view?.value ?? null, thinking: view?.thinking ?? null };
+}
+
 /**
  * REQ-CONFIG-340: the reasoning options a ROLE row offers, resolved through the slot map first — a role pointing at a
  * tier shows that tier's model's levels. `default`, then `provider_default`, then the resolved model's own levels, then
@@ -550,6 +556,8 @@ export type PendingChange =
   | { readonly kind: 'slotThinking'; readonly slot: ModelSlotName; readonly value: string | null }
   /** PD-CONFIG-020 clause 3: Remove override (`removed: true`) and its Undo. */
   | { readonly kind: 'slotRemoval'; readonly slot: EditableSlotName; readonly removed: boolean }
+  /** PD-CONFIG-020: "Leave as configured" — the slot goes back to its stored model and level; a pending removal goes. */
+  | { readonly kind: 'slotRevert'; readonly slot: EditableSlotName; readonly value: string | null; readonly thinking: string | null }
   | { readonly kind: 'runtime'; readonly key: keyof PendingSettings['runtime']; readonly value: PendingSettings['runtime'][keyof PendingSettings['runtime']] }
   | { readonly kind: 'circuitBreaker'; readonly value: boolean }
   | { readonly kind: 'circuitBreakerReview'; readonly key: keyof CircuitBreakerReviewView; readonly value: CircuitBreakerReviewView[keyof CircuitBreakerReviewView] }
@@ -627,6 +635,19 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
       return {
         ...pending, removedSlots: [...pending.removedSlots, change.slot], slots: { ...pending.slots, [change.slot]: removable.value }, clearedThinking,
         ...(cleared ? { slotThinking: { ...pending.slotThinking, [change.slot]: removable.thinking } } : {}),
+      };
+    }
+    case 'slotRevert': {
+      // PD-CONFIG-020: the stored value again — no pending pick, no pending removal — so the live state names it.
+      const removedSlots = pending.removedSlots.filter((slot) => slot !== change.slot);
+      const cleared = pending.clearedThinking[change.slot] !== undefined;
+      if (pending.slots[change.slot] === change.value && removedSlots.length === pending.removedSlots.length && !cleared) return pending;
+      const clearedThinking = { ...pending.clearedThinking };
+      delete clearedThinking[change.slot];
+      return {
+        ...pending, removedSlots, slots: { ...pending.slots, [change.slot]: change.value }, clearedThinking,
+        // A level the dropped pick cleared (REQ-CONFIG-334) comes back with the stored model.
+        ...(cleared ? { slotThinking: { ...pending.slotThinking, [change.slot]: change.thinking } } : {}),
       };
     }
     case 'slotThinking': {

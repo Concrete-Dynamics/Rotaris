@@ -163,6 +163,39 @@ describe('where a value comes from, and Remove override (PD-CONFIG-011 revision 
     ]);
     expect(picker.options.slice(4).map((o) => [o.value, o.group])).toEqual(snapshot.models.map((m) => [m, 'Specific model']));
   });
+
+  it('the closed trigger reads Inherited or Unset, the entry keeping its words in the list and the tooltip', () => {
+    const snapshot = modelsSnapshot();
+    const saved = pendingFrom(snapshot);
+    expect(personaModelPicker(role('tester'), snapshot, saved, 'workspace').closed).toBe('Inherited');
+    const row = personaRow(renderPersonas(snapshot, saved), 'tester');
+    expect(row).toMatch(/<button[^>]*aria-label="Model for tester"[^>]*title="Inherited \(Medium tier\)"[^>]*>[\s\S]*?<span class="chip-menu__value">Inherited<\/span>/);
+    // A pending unset at the value's own scope reads Unset.
+    const unset = applyChange(saved, roleFieldChange(role('architect'), saved, 'workspace', 'model', null)!);
+    expect(personaModelPicker(role('architect'), snapshot, unset, 'workspace').closed).toBe('Unset');
+    expect(personaRow(renderPersonas(snapshot, unset), 'architect')).toMatch(/title="Unset \(fallback not previewed\)"[\s\S]*?<span class="chip-menu__value">Unset<\/span>/);
+    // A value another scope states, a tier and a model keep their own words.
+    expect(personaModelPicker(role('coding-agent'), snapshot, saved, 'workspace').closed).toBeNull();
+    expect(personaModelPicker(role('architect'), snapshot, saved, 'workspace').closed).toBeNull();
+  });
+
+  it('the identifier stands beside the name only where it differs from it', () => {
+    const captain: RoleView = { ...role('tester'), role: 'release-captain' };
+    const html = renderPersonas(modelsSnapshot({ roles: [...ROLES, captain] }));
+    expect(personaRow(html, 'release-captain')).not.toContain('settings__slot-key');
+    expect(personaRow(html, 'release-captain')).toContain('<span class="settings__slot-label">release-captain</span>');
+    expect(personaRow(html, 'tester')).toContain('<span class="mono settings__slot-key">tester</span>');
+  });
+
+  it('the reasoning lists the levels of the tier’s model as Save would leave it', () => {
+    const snapshot = modelsSnapshot();
+    const saved = pendingFrom(snapshot);
+    // Medium is env-model; an unsaved pick on Models moves it to opus, whose levels the tester's reasoning then lists.
+    const levels = (pending: PendingSettings) => personaReasoning(role('tester'), snapshot, pending, 'workspace').options.map((o) => o.value);
+    const moved = applyChange(saved, { kind: 'slot', slot: 'medium_model', value: 'opus' });
+    expect(levels(moved)).toEqual(['default', 'provider_default', ...(snapshot.modelReasoning['opus'] ?? [])]);
+    expect(levels(saved)).toEqual(['default', 'provider_default', ...(snapshot.modelReasoning['env-model'] ?? [])]);
+  });
 });
 
 describe('the controls read the edit scope, and an edit undone leaves no trace (PD-CONFIG-011 revision 2 §2)', () => {

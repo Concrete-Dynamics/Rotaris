@@ -110,9 +110,35 @@ export interface SearchableSelectProps extends Omit<ButtonHTMLAttributes<HTMLBut
    * the opened list; `value` and `onChange` are untouched.
    */
   readonly closedLabel?: string | undefined;
+  /**
+   * The accessible name is `ariaLabel` followed by the shown value ("Model for small_model openai-compatible--…"), for a
+   * trigger that cuts its value short on one line (PD-CONFIG-020, Settings › Models). `ariaLabel` stays on the trigger, so
+   * a selector that finds the control by it still does.
+   */
+  readonly nameWithValue?: boolean | undefined;
 }
 
 export const SEARCHABLE_SELECT_MAX_ROWS = 8;
+
+/**
+ * The row the keyboard marks in a narrowed list: `active` where it is a usable row of it, else the first usable row (0 when
+ * none is). An index the filter left past the list's end marks the first usable row — until 2026-12-23 it marked none, so
+ * Enter chose nothing after typing narrowed a list opened on a later row.
+ */
+export function searchableHighlight(filtered: readonly SearchableOption[], active: number): number {
+  if (active < filtered.length && filtered[active]?.unavailableReason === undefined) return active;
+  return Math.max(0, filtered.findIndex((o) => o.unavailableReason === undefined));
+}
+
+/** One arrow press from row `from`, wrapping and skipping unavailable rows (REQ-CONFIG-428); `from` when none is usable. */
+export function searchableStep(filtered: readonly SearchableOption[], from: number, delta: 1 | -1): number {
+  let next = from;
+  for (let step = 0; step < filtered.length; step += 1) {
+    next = (next + delta + filtered.length) % filtered.length;
+    if (filtered[next]?.unavailableReason === undefined) return next;
+  }
+  return from;
+}
 
 /**
  * Case-insensitive substring over the bare identifier, the label and the hint, so a tier is found by the model it names
@@ -129,7 +155,7 @@ function rowSuffix(option: SearchableOption): string {
   return `${option.label} — ${option.suffix ?? 'unavailable'}`;
 }
 
-export function SearchableSelect({ value, options, ariaLabel, onChange, filterPlaceholder = 'Filter models…', emptyText = 'No matching model.', className, disabled, title, ui, children, strip, defaultOpen, closedLabel, ...rest }: SearchableSelectProps) {
+export function SearchableSelect({ value, options, ariaLabel, onChange, filterPlaceholder = 'Filter models…', emptyText = 'No matching model.', className, disabled, title, ui, children, strip, defaultOpen, closedLabel, nameWithValue, ...rest }: SearchableSelectProps) {
   const [open, setOpen] = useState(defaultOpen ?? false);
   const [query, setQuery] = useState('');
   const debounced = useDebouncedValue(query, FILTER_DEBOUNCE_MS);
@@ -149,8 +175,9 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
   // The highlight is a pure function of the narrowed list, derived during render rather than
   // synchronized in an effect: no cascading render is needed to keep it in step with the filter.
   // Skips rows no keyboard act may land on (REQ-CONFIG-428: unavailable, never dropped, never chosen).
-  const firstUsable = filtered.findIndex((o) => o.unavailableReason === undefined);
-  const effectiveActive = filtered.length === 0 ? 0 : filtered[active]?.unavailableReason === undefined ? active : Math.max(0, firstUsable);
+  const effectiveActive = searchableHighlight(filtered, active);
+  // `nameWithValue`: the trigger names itself by its own label and the value span beside it.
+  const triggerId = rest.id ?? `${listId}-trigger`;
 
   const openWith = () => {
     setOpen(true);
@@ -174,8 +201,9 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
     if (!field) return;
     const measure = () => {
       const r = field.getBoundingClientRect();
+      // Opening upward the panel stands above the trigger, so the row it was opened from stays in view (PD-CONFIG-011 r2).
       setBox(panelPlacement(
-        { left: r.left, bottom: r.bottom, width: r.width },
+        { left: r.left, top: r.top, bottom: r.bottom, width: r.width },
         { width: window.innerWidth, height: window.innerHeight },
         // A label longer than the trigger makes the panel wider than it: its right edge stays in the window too.
         panel.current?.offsetWidth,
@@ -211,16 +239,10 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
     return () => window.removeEventListener('pointerdown', onDown);
   }, [open]);
 
+  // From the row that is marked, not from an index the filter left past the list's end.
   const move = (delta: 1 | -1) => {
     if (filtered.length === 0) return;
-    setActive((a) => {
-      let next = a;
-      for (let step = 0; step < filtered.length; step += 1) {
-        next = (next + delta + filtered.length) % filtered.length;
-        if (filtered[next]?.unavailableReason === undefined) return next;
-      }
-      return a;
-    });
+    setActive(searchableStep(filtered, effectiveActive, delta));
   };
 
   const choose = (index: number) => {
@@ -260,11 +282,13 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
       <button
         ref={trigger}
         type="button"
+        id={nameWithValue === true ? triggerId : undefined}
         className={strip === undefined ? classes('chip-menu', 'searchable-select', open && 'is-open', className) : classes('strip-btn', open && 'is-open', className)}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-label={ariaLabel}
+        aria-labelledby={nameWithValue === true ? `${triggerId} ${triggerId}-value` : undefined}
         aria-activedescendant={open ? activeRowId : undefined}
         disabled={disabled}
         aria-disabled={disabled}
@@ -281,7 +305,7 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
         {...rest}
       >
         {strip !== undefined && <i className={classes('ph', strip.icon)} aria-hidden="true" />}
-        <span className={strip === undefined ? 'chip-menu__value' : 'strip-btn__value'}>{triggerText}</span>
+        <span className={strip === undefined ? 'chip-menu__value' : 'strip-btn__value'} id={nameWithValue === true ? `${triggerId}-value` : undefined}>{triggerText}</span>
         <i className={strip === undefined ? classes('ph', 'ph-caret-down', 'chip-menu__caret') : classes('ph', 'ph-caret-down', 'strip-btn__caret')} aria-hidden="true" />
       </button>
       {open && (

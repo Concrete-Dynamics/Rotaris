@@ -493,6 +493,46 @@ describe('production design-system layer', () => {
 
     it('caps the visible rows at the slash popup figure', () => {
       expect(design.SEARCHABLE_SELECT_MAX_ROWS).toBe(8);
+      // Eight rows of 24 px (a 16 px line and the item's 4 px above and below) are 192 px: three of the 64 px step. Two
+      // showed five rows, and the four tiers of a persona's picker hid every specific model below them.
+      const css = readFileSync(fileURLToPath(new URL('../shell.css', import.meta.url)), 'utf8');
+      expect(css).toMatch(/\.searchable-select__list \{[^}]*max-height: calc\(var\(--rt-space-16\) \* 3\)/);
+    });
+
+    it('the highlight falls back to the first usable row once filtering leaves fewer rows than the one marked', () => {
+      const rows = [{ value: 'a', label: 'a' }, { value: 'b', label: 'b' }, { value: 'c', label: 'c' }];
+      expect(design.searchableHighlight(rows, 2)).toBe(2);
+      // Opened on its third row, then narrowed to one: the one row is marked, so Enter chooses it.
+      expect(design.searchableHighlight(rows.slice(0, 1), 2)).toBe(0);
+      expect(design.searchableHighlight([{ value: 'x', label: 'x', unavailableReason: 'off' }, ...rows.slice(1, 2)], 2)).toBe(1);
+      expect(design.searchableHighlight([{ value: 'x', label: 'x', unavailableReason: 'off' }, ...rows], 0)).toBe(1);
+      expect(design.searchableHighlight([], 3)).toBe(0);
+      // The arrows move from the row that is marked, not from the index the filter left behind.
+      expect(design.searchableStep(rows.slice(0, 2), design.searchableHighlight(rows.slice(0, 2), 2), 1)).toBe(1);
+      expect(design.searchableStep([rows[0]!, { value: 'x', label: 'x', unavailableReason: 'off' }, rows[1]!], 0, 1)).toBe(2);
+      expect(design.searchableStep(rows, 0, -1)).toBe(2);
+      // Enter and the highlight read the same index.
+      const source = readFileSync(fileURLToPath(new URL('./searchable-select.tsx', import.meta.url)), 'utf8');
+      expect(source).toMatch(/const effectiveActive = searchableHighlight\(filtered, active\);/);
+      expect(source).toMatch(/if \(e\.key === 'Enter'\) \{ e\.preventDefault\(\); choose\(effectiveActive\); \}/);
+    });
+
+    it('anchors an upward panel above its trigger, never over it', () => {
+      const source = readFileSync(fileURLToPath(new URL('./searchable-select.tsx', import.meta.url)), 'utf8');
+      expect(source).toMatch(/panelPlacement\(\s*\{ left: r\.left, top: r\.top, bottom: r\.bottom, width: r\.width \}/);
+    });
+
+    it('names its value with its label where asked, for a trigger that cuts the value short', () => {
+      const long = 'openai-compatible--openrouter-personal/qwen/qwen4-coder-480b-instruct';
+      const markup = render(design.SearchableSelect, { value: long, options: [{ value: long, label: long }], ariaLabel: 'Model for small_model', onChange: () => undefined, nameWithValue: true });
+      const id = /<button[^>]*\bid="([^"]+)"/.exec(markup)?.[1] ?? '';
+      expect(id).not.toBe('');
+      expect(markup).toContain(`aria-labelledby="${id} ${id}-value"`);
+      expect(markup).toContain(`<span class="chip-menu__value" id="${id}-value">${long}</span>`);
+      // The label the proofs find the control by stays, and the whole identifier is the tooltip.
+      expect(markup).toContain('aria-label="Model for small_model"');
+      expect(markup).toContain(`title="${long}"`);
+      expect(render(design.SearchableSelect, { value: long, options: [{ value: long, label: long }], ariaLabel: 'Model', onChange: () => undefined })).not.toContain('aria-labelledby');
     });
 
     it('suffixes an unavailable row in words, overridable per vocabulary', () => {

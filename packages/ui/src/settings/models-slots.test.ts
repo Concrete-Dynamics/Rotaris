@@ -28,13 +28,21 @@ describe('the model slots by their job (PD-CONFIG-020 clause 1)', () => {
     const small = slotRow(html, 'small_model');
     expect(small).toContain('Classifies tasks · used by no persona');
     expect(small).toContain('Intent classification tries Small first, then Fallback, then Summaries.');
-    expect(slotRow(html, 'fallback_model')).toContain('When a model fails');
+    // The fallback takes over when a model does not answer in time, a helper agent times out, or a sign-in fails
+    // (engine `run/ladder.ts`, `children/orchestration.ts`, `sessions.ts` `restartOnFallback`) — not on every failure.
+    expect(slotRow(html, 'fallback_model')).toContain('When a model does not answer');
+    expect(slotRow(html, 'fallback_model')).toContain('Also when a helper agent times out or a sign-in fails.');
+    expect(html).not.toContain('When a model fails');
     expect(slotRow(html, 'default_summary_model')).toContain('Helper agents’ reports');
     expect(slotRow(html, 'improvement_collector_model')).toContain('After each run');
     expect(slotRow(html, 'retrospective_model')).toContain('Learns from past sessions');
     // The accessible names four proofs and tests bind stay the key's.
     expect(large).toContain('aria-label="Model for large_model"');
     expect(large).toContain('aria-label="Reasoning strength for large_model"');
+    // The picker cuts a long model short on one line, so its accessible name carries the whole identifier after the label.
+    const id = /<button[^>]*\bid="([^"]+)"[^>]*aria-label="Model for large_model"/.exec(large)?.[1] ?? '';
+    expect(large).toContain(`aria-labelledby="${id} ${id}-value"`);
+    expect(large).toContain(`<span class="chip-menu__value" id="${id}-value">opus</span>`);
   });
 
   it('the slot cell draws two lines, the name with its key and the purpose; the origin line stands under the picker', () => {
@@ -89,12 +97,13 @@ describe('what a slot inherits (PD-CONFIG-020 clause 2)', () => {
 
   it('the closed picker of a following slot draws the model it takes alone, and the line beneath names its stand-in', () => {
     const { model } = slotCells(slotRow(renderModels(), 'improvement_collector_model'));
-    expect(model).toMatch(/aria-label="Model for improvement_collector_model"[^>]*>[\s\S]*?<span class="chip-menu__value">env-model<\/span>/);
+    // The value span carries the id the accessible name reads (`nameWithValue`), so it is matched with its attributes open.
+    expect(model).toMatch(/aria-label="Model for improvement_collector_model"[^>]*>[\s\S]*?<span class="chip-menu__value"[^>]*>env-model<\/span>/);
     expect(model).not.toContain('Leave as configured');
-    expect(model).toMatch(/<span class="chip-menu__value">env-model<\/span>[\s\S]*data-origin-line="model">Inherited from Medium</);
+    expect(model).toMatch(/<span class="chip-menu__value"[^>]*>env-model<\/span>[\s\S]*data-origin-line="model">Inherited from Medium</);
     // A slot no layer states and no stand-in fills keeps the entry's words.
     const none = modelsSnapshot({ slots: modelsSnapshot().slots.map((s) => (s.slot === 'small_model' ? { ...s, value: null } : s)) });
-    expect(slotCells(slotRow(renderModels(none), 'small_model')).model).toContain('<span class="chip-menu__value">Leave as configured</span>');
+    expect(slotCells(slotRow(renderModels(none), 'small_model')).model).toMatch(/<span class="chip-menu__value"[^>]*>Leave as configured<\/span>/);
   });
 
   it('the dependant note when its stand-in\'s model lacks the stored level', () => {

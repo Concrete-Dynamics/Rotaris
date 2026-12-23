@@ -148,6 +148,12 @@ describe('a used provider that is not signed in says so at its row (PD-CONFIG-02
     // Authentication and health are two facts: "Not checked" stays idle, never drawn as a fault.
     expect(claude).toContain('data-state="unknown"');
     expect(claude).toMatch(/<span class="provider-row__word" style="color:var\(--rt-text-tertiary\)">Not checked<\/span>/);
+    // The indicator belongs to the first word: a state colour stands beside its word (DESIGN.md "State twice"), so the dot
+    // takes "Not signed in"'s failure colour, and the separator is as quiet as "Not checked".
+    expect(claude).toMatch(/<span class="provider-row__dot" data-state="unknown" style="background:var\(--rt-fail\)">/);
+    expect(claude).toMatch(/<span class="provider-row__word" data-sign-in="missing" style="color:var\(--rt-danger-300\)">Not signed in<\/span><span class="provider-row__word text-tertiary" aria-hidden="true">·<\/span>/);
+    // A signed-in row keeps its health's dot.
+    expect(providerRowMarkup(html, 'openai-compatible--ds41')).not.toContain('background:var(--rt-fail)');
   });
 
   it('says nothing more for a signed-in row, an unused row, or a row whose health already says it', () => {
@@ -164,6 +170,10 @@ describe('a provider row\'s action cell (UIR-308, UIR-309)', () => {
     const html = card(SIX);
     expect([...html.matchAll(/<td class="provider-row__action-cell">/g)]).toHaveLength(6);
     expect(html).not.toContain('<td class="settings__action"');
+  });
+
+  it('keeps the column header for a screen reader only, as the approved drawing does', () => {
+    expect(card(SIX)).toContain('<thead class="visually-hidden"><tr><th scope="col">Provider</th><th scope="col">Actions</th></tr></thead>');
   });
 });
 

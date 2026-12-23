@@ -70,6 +70,8 @@ export interface PersonaPicker {
   /** What the first entry (`''`) does when chosen: removes the override here, or goes back to what this scope stores. */
   readonly first: 'unset' | 'back';
   readonly foot: string | null;
+  /** The closed trigger's word where the first entry is shown: Inherited or Unset; null where it shows the entry's own words. */
+  readonly closed: string | null;
 }
 
 /**
@@ -97,7 +99,9 @@ export function personaModelPicker(row: RoleView, snapshot: ConfigSnapshot, pend
   // The money slider moves only the model no layer states (`money-slider.ts`); a pending choice decides what Save leaves.
   const stated = Object.values(cell.pending).some((v) => v !== null) || ((cell.origin === 'workspace' || cell.origin === 'global') && cell.pending[cell.origin] !== null);
   const foot = cell.atScope === null ? null : stated ? 'Set here, so the money slider leaves this model alone.' : 'Choosing a tier or a model here stops the money slider changing this persona’s model.';
-  return { value, options, first: unset ? 'unset' : 'back', foot };
+  // PD-CONFIG-011: closed, the trigger says Inherited or Unset; the entry's whole words stay in the list and the tooltip.
+  const closed = value !== '' ? null : unset ? 'Unset' : cell.origin === 'workspace' || cell.origin === 'global' ? null : 'Inherited';
+  return { value, options, first: unset ? 'unset' : 'back', foot, closed };
 }
 
 /** The reasoning select at the edit scope: the value another scope states first where this one states none, then REQ-CONFIG-340's list. */
@@ -105,8 +109,11 @@ export function personaReasoning(row: RoleView, snapshot: ConfigSnapshot, pendin
   const cell = scopeCellOf(row, pending, scope).reasoning;
   const value = cell.atScope === null ? 'default' : cell.atScope ?? (cell.origin === 'default' ? 'default' : '');
   // REQ-CONFIG-340: the levels of the model the row shows, resolved through the slot map first.
+  // A tier reads its model as Save would leave it, so an unsaved pick on Models moves the levels with it.
   const model = personaModelPicker(row, snapshot, pending, scope).value;
-  const levels = roleReasoningOptions(offeredForModel(snapshot, reasoningModelKey(snapshot, model === '' ? row.effectiveModel : model)), value === '' ? 'default' : value);
+  const tier = model === '' ? personaGroupOf(row) : isTier(model) ? model : null;
+  const key = tier !== null ? effectiveSlot(tier, snapshot, pending).model : reasoningModelKey(snapshot, model === '' ? row.effectiveModel : model);
+  const levels = roleReasoningOptions(offeredForModel(snapshot, key), value === '' ? 'default' : value);
   const from = value === '' && (cell.origin === 'workspace' || cell.origin === 'global') ? [{ value: '', label: `From ${SCOPE_WORDS[cell.origin]}: ${LEVEL_LABELS[cell.saved ?? ''] ?? cell.saved ?? 'none'}` }] : [];
   return { value, options: [...from, ...levels.map((l) => ({ value: l, label: LEVEL_LABELS[l] ?? l }))] };
 }

@@ -7,7 +7,7 @@ import { providerOrder, providerUses, SLOT_DETAILS, SLOT_LABELS, slotPurpose, sl
 import { roleDisplayName } from './persona-names.js';
 import { LEVEL_LABELS, personaGroups, personaModelPicker, personaOriginLine, personaPendingLines, personaReasoning } from './personas-table.js';
 import { STRATEGY_HINTS, STRATEGY_LABELS } from '../strategy-labels.js';
-import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, effectiveSlot, INTENT_CLASSIFIER, offeredForModel, pendingFrom, type EffectiveSlot, reasoningChoice, roleFieldChange, scopeCellOf, slotModelPick, type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
+import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, effectiveSlot, INTENT_CLASSIFIER, offeredForModel, pendingFrom, type EffectiveSlot, reasoningChoice, roleFieldChange, scopeCellOf, slotModelPick, leaveAsConfigured,type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
 import { DelegationRoster } from './DelegationRoster.js'; // PD-CONFIG-016
 import { DictationSettings } from './DictationSettings.js';
@@ -272,28 +272,30 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                     <DesignSearchableSelect
                       className="input settings__assignment-picker"
                       ariaLabel={`Model for ${slot}`}
+                      nameWithValue
                       value={value}
                       options={[{ value: '', label: `Leave as configured${kept !== null ? ` (${kept})` : ''}` }, ...options.map((m) => ({ value: m, label: m }))]}
                       closedLabel={value === '' && kept !== null ? kept : undefined}
                       onChange={(next) => {
-                        const picked = next === '' ? null : next;
+                        // PD-CONFIG-020: "Leave as configured" goes back to what the file stores, a pending removal with it.
+                        if (next === '') { onChange(leaveAsConfigured(slot, snapshot)); return; }
                         // REQ-CONFIG-334: the levels the NEWLY chosen model offers decide whether the stored strength is cleared.
-                        const offeredNext = offeredForModel(snapshot, picked ?? view?.value ?? null);
-                        onChange(slotModelPick(slot, picked, view?.value ?? null, pending.slots[slot], offeredNext, thinking));
+                        const offeredNext = offeredForModel(snapshot, next);
+                        onChange(slotModelPick(slot, next, view?.value ?? null, pending.slots[slot], offeredNext, thinking));
                       }}
                     />
                     {/* PD-CONFIG-020 clauses 2 and 3: under the picker, where the model comes from, or what applies after Save. */}
                     {removed ? (
                       <span className="settings__slot-origin is-pending" data-origin-line="model">
                         {`Workspace override removed${pending.removableSlots[slot]?.withReasoning === true ? ', with its reasoning' : ''}. After Save: ${after.model ?? 'no model'}${afterSaveSuffix(after)}`}
-                        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`Undo removing the override: ${slot}`} onClick={() => onChange({ kind: 'slotRemoval', slot, removed: false })}>Undo</DesignButton>
+                        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`Undo removing the override: ${slot}`} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); onChange({ kind: 'slotRemoval', slot, removed: false }); }}>Undo</DesignButton>
                       </span>
                     ) : after.follows !== null ? (
                       <span className="settings__slot-origin" data-origin-line="model">{`Inherited from ${SLOT_LABELS[after.follows]}`}</span>
                     ) : after.origin === 'workspace' || after.origin === 'global' ? (
                       <span className="settings__slot-origin" data-origin-line="model">
                         <i className={`ph ${ORIGIN_WORDS[after.origin].glyph}`} aria-hidden="true" />{SLOT_ORIGIN_WORDS[after.origin]}
-                        {pending.removableSlots[slot] !== undefined && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove override: ${slot}`} onClick={() => onChange({ kind: 'slotRemoval', slot, removed: true })}>Remove override</DesignButton>}
+                        {pending.removableSlots[slot] !== undefined && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove override: ${slot}`} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); onChange({ kind: 'slotRemoval', slot, removed: true }); }}>Remove override</DesignButton>}
                       </span>
                     ) : after.origin === 'discovered' ? <span className="settings__slot-origin" data-origin-line="model">{SLOT_ORIGIN_WORDS.discovered}</span> : null}
                     {repair !== null && <SlotRepairLine slot={slot} repair={repair} onAuthenticate={authenticate} />}
@@ -324,6 +326,11 @@ export function ModelsSettings(props: ConfigSettingsProps) {
   );
 }
 
+/** Remove override and Undo leave the page with their line, so the focus goes to the cell's control they changed, never to the document. */
+export function focusCellControl(from: Element, control: string): void {
+  from.closest('td')?.querySelector<HTMLElement>(control)?.focus();
+}
+
 /** PD-CONFIG-011 revision 2 §2: under a persona's value, where it comes from with Remove override, then each pending change with Undo. */
 function PersonaLines({ row, field, snapshot, pending, scope, onChange }: {
   readonly row: RoleView;
@@ -336,17 +343,18 @@ function PersonaLines({ row, field, snapshot, pending, scope, onChange }: {
   const origin = personaOriginLine(row, field, snapshot, pending, scope);
   const name = field === 'model' ? 'model' : 'reasoning';
   const act = (change: PendingChange | null) => { if (change !== null) onChange(change); };
+  const refocus = (from: HTMLElement) => focusCellControl(from, field === 'model' ? '.settings__assignment-picker' : '.settings__assignment-reasoning');
   return (<>
     {origin !== null && (
       <span className="settings__slot-origin" data-origin-line={name}>
         <i className={`ph ${ORIGIN_WORDS[origin.origin].glyph}`} aria-hidden="true" />{origin.words}
-        {origin.remove !== null && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={origin.remove} onClick={() => act(roleFieldChange(row, pending, scope, field, null))}>Remove override</DesignButton>}
+        {origin.remove !== null && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={origin.remove} onClick={(e) => { refocus(e.currentTarget); act(roleFieldChange(row, pending, scope, field, null)); }}>Remove override</DesignButton>}
       </span>
     )}
     {personaPendingLines(row, field, pending, scope).map((line) => (
       <span key={line.scope} className="settings__slot-origin is-pending" data-pending-line={name} data-scope={line.scope}>
         {line.text}
-        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={line.undo} onClick={() => onChange({ kind: 'role', role: row.role, scope: line.scope, undo: field })}>Undo</DesignButton>
+        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={line.undo} onClick={(e) => { refocus(e.currentTarget); onChange({ kind: 'role', role: row.role, scope: line.scope, undo: field }); }}>Undo</DesignButton>
       </span>
     ))}
   </>);
@@ -354,9 +362,11 @@ function PersonaLines({ row, field, snapshot, pending, scope, onChange }: {
 
 /** A persona's name, its identifier in the mono face, and the tool list the files state (PD-CONFIG-001's Tools cell). */
 function PersonaName({ row }: { readonly row: RoleView }) {
+  const name = roleDisplayName(row.role);
   return (
     <th scope="row" className="settings__assignment-name">
-      <span className="settings__slot-name"><span className="settings__slot-label">{roleDisplayName(row.role)}</span><span className="mono settings__slot-key">{row.role}</span></span>
+      {/* The identifier only where it says more than the name. */}
+      <span className="settings__slot-name"><span className="settings__slot-label">{name}</span>{name !== row.role && <span className="mono settings__slot-key">{row.role}</span>}</span>
       {row.tools.length > 0 && <span className="settings__slot-what">{`Tools: ${row.tools.join(', ')}`}</span>}
     </th>
   );
@@ -429,6 +439,8 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
                       ariaLabel={`Model for ${r.role}`}
                       value={picker.value}
                       options={picker.options}
+                      closedLabel={picker.closed ?? undefined}
+                      title={picker.closed !== null ? picker.options[0]?.label : undefined}
                       onChange={(next) => act(roleFieldChange(r, pending, scope, 'model', next !== '' ? next : picker.first === 'unset' ? null : undefined))}
                     >
                       {picker.foot !== null && <div className="searchable-select__foot">{picker.foot}</div>}

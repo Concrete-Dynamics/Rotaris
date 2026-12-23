@@ -171,11 +171,12 @@ function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: Pro
         <td>
           <div className="provider-row__status">
             <DesignTooltip content={row.health?.detail || word} placement="top">
-              <span className="provider-row__dot" data-state={stateName} style={{ background: tone.dot }} />
+              {/* A used provider that is not signed in draws its dot in the failure colour, as its first word. */}
+              <span className="provider-row__dot" data-state={stateName} style={{ background: signIn && stateName !== 'unauthenticated' ? STATE_TONES.unauthenticated.dot : tone.dot }} />
             </DesignTooltip>
             <span className="provider-row__name" title={row.displayName}>{row.displayName}</span>
             <span className="mono text-tertiary settings__origin settings__lede">{row.id}</span>
-            {signIn && stateName !== 'unauthenticated' && <><span className="provider-row__word" data-sign-in="missing" style={{ color: STATE_TONES.unauthenticated.word }}>Not signed in</span><span className="provider-row__word" aria-hidden="true">·</span></>}
+            {signIn && stateName !== 'unauthenticated' && <><span className="provider-row__word" data-sign-in="missing" style={{ color: STATE_TONES.unauthenticated.word }}>Not signed in</span><span className="provider-row__word text-tertiary" aria-hidden="true">·</span></>}
             <span className="provider-row__word" style={{ color: tone.word }}>{word}</span>
           </div>
           {use !== undefined && <UsesLine use={use} />}
@@ -344,8 +345,9 @@ export function ProvidersCard(props: ProvidersCardProps) {
         )
       ) : (
         <DesignTable className="table providers-card__table" aria-label="Providers">
-          <thead>
-            <tr><th>Provider</th><th><span className="visually-hidden">Actions</span></th></tr>
+          {/* PD-CONFIG-020: each row names itself, so the header row stays for a screen reader only. */}
+          <thead className="visually-hidden">
+            <tr><th scope="col">Provider</th><th scope="col">Actions</th></tr>
           </thead>
           <tbody>
             {shown.map((row) => <Row key={row.id} row={row} props={props} hidden={false} use={props.uses?.[row.id]} signIn={statesSignIn(row, props.used ?? [])} />)}

@@ -94,6 +94,7 @@ import { overrunMessage, spawnBounded } from './lib/bounded-launch.mjs';
 import { ABOUT_ASSETS } from './lib/about-assets.mjs';
 import { produce, put, restore, stage } from './lib/staged-resources.mjs';
 import { answerThemeQuestion } from './lib/theme-answered.mjs';
+import { readTimedStep } from './lib/logged-text.mjs';
 import { assertOpenedGeneral, emptyWorkingDirectory } from './lib/working-directory.mjs';
 import { REDIRECTING } from '../../../tools/build-id/build-id.mjs';
 // PD-CONFIG-019 clause 2: the Tools board's expectations are the contract's own declarations, read from source as the release
@@ -633,8 +634,10 @@ const REMOVE_MODEL = '[data-persona="tester"] button[aria-label="Remove override
 const REMOVE_ANY = '#persona-roles button[aria-label^="Remove override:"]';
 const MODEL_ORIGIN = '[data-persona="tester"] [data-origin-line="model"]';
 const MODEL_PENDING = '[data-persona="tester"] [data-pending-line="model"]';
+const MODEL_PICKER = '[data-persona="tester"] button[aria-label="Model for tester"]';
 const personas = await launch('personas-unset', pWorkspace, pLocal, pPreferences, {
   ...openCategory('Personas'),
+  ROTARIS_CAPTURE_INSPECT_AT: `${MODEL_PICKER}@4000`,
   ROTARIS_CAPTURE_PROBE_AT: [
     `${MODEL_ORIGIN}@2400`, `${REMOVE_MODEL}@2400`, `${REMOVE_ANY}@2400`,
     `${MODEL_ORIGIN}@4000`, `${MODEL_PENDING}@4000`, `${REMOVE_ANY}@4000`, `.save-bar__status@4000`,
@@ -662,6 +665,10 @@ const pendingRemove = probedAt(4000, REMOVE_ANY);
 if (pendingRemove === null) throw new Error('the pending page\'s removals were never probed');
 if (pendingRemove.length !== 0) throw new Error('with the removal pending the page still offered Remove override');
 if (!(probedAt(4000, '.save-bar__status') ?? []).some((c) => c.text === 'Unsaved changes')) throw new Error('the pending removal did not dirty the form');
+// Remove override leaves with its line, so focus goes to the field it changed, not to the page.
+const focusAfter = readTimedStep(personas.log, 'inspect-at', 4000, MODEL_PICKER);
+if (!focusAfter) throw new Error('the tester\'s model picker was never inspected after the removal');
+if (focusAfter.active?.label !== 'Model for tester') throw new Error(`after Remove override focus was not on the tester's model picker: ${JSON.stringify(focusAfter.active)}`);
 // REQ-CONFIG-341: Discard restores the previous values, and with them Remove override.
 const discarded = rows(personas.probes, MODEL_ORIGIN);
 if (discarded.length !== 1 || !discarded[0].text.includes('Remove override')) throw new Error(`after Discard the tester's model did not offer Remove override: ${JSON.stringify(discarded.map((c) => c.text))}`);

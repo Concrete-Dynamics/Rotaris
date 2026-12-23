@@ -13,7 +13,9 @@ import { BRIDGE_SERVER_NAME, BRIDGE_TOOL_PREFIX, type BridgeRegistration, type B
  *
  * - a step that ends in tool calls leaves the process alive with those calls unanswered; the run loop dispatches them
  *   as it dispatches any model's — approvals, tool events, transcript rows — and the next step, which carries their
- *   results, answers them and reads on;
+ *   results, answers them and reads on. The step ends on the calls the message NAMES, not on their requests at the bridge:
+ *   the tool sends a message's calls one after another, each once the one before it is answered, so a step that waited
+ *   for all of them waited for a request only its own end could bring. A result is kept for a call still to come;
  * - a step that ends the turn ends the process;
  * - a step that finds no process waiting for its results (the application restarted, the wait outlived the idle
  *   bound, the history was compressed) starts a new one and hands it the conversation so far as text.
@@ -94,7 +96,12 @@ type Event =
 interface PendingCall { readonly call: BridgeToolCall; readonly answer: (r: BridgeToolResult) => void }
 
 class Session {
+  /** The calls that reached the bridge and are not answered. */
   readonly pending = new Map<string, PendingCall>();
+  /** The calls the last step ended on: the next step has to carry a result for each. */
+  owed: readonly string[] = [];
+  /** The results of calls that have not reached the bridge yet, each handed over as its call arrives. */
+  private results = new Map<string, BridgeToolResult>();
   private readonly queue: Event[] = [];
   private waiter: (() => void) | null = null;
   tools: readonly ToolSpec[] = [];
@@ -106,6 +113,28 @@ class Session {
   reaper: TimerHandle | null = null;
   readonly files: string[] = [];
   removeFile: (path: string) => void = () => undefined;
+
+  /** A call at the bridge: answered at once where the run loop already has its result, else held until a step brings it. */
+  arrive(call: BridgeToolCall): Promise<BridgeToolResult> {
+    const known = this.results.get(call.callId);
+    this.results.delete(call.callId);
+    const answered = known === undefined ? new Promise<BridgeToolResult>((answer) => { this.pending.set(call.callId, { call, answer }); }) : Promise.resolve(known);
+    this.push({ kind: 'tool-arrived', callId: call.callId });
+    return answered;
+  }
+
+  /** The results of the calls the last step ended on: given to those waiting, kept for those still to come. */
+  settle(results: ReadonlyMap<string, BridgeToolResult>): void {
+    this.results = new Map(this.owed.map((id) => [id, results.get(id)!]));
+    this.owed = [];
+    for (const [id, p] of [...this.pending]) {
+      const result = this.results.get(id);
+      if (result === undefined) continue;
+      this.results.delete(id);
+      this.pending.delete(id);
+      p.answer(result);
+    }
+  }
 
   push(e: Event): void { this.queue.push(e); const w = this.waiter; this.waiter = null; w?.(); }
 
@@ -122,6 +151,7 @@ class Session {
     // A call nobody will answer is answered as a failure, so the request the process holds open ends with it.
     for (const p of this.pending.values()) p.answer({ text: 'The run ended before this call was answered.', isError: true });
     this.pending.clear();
+    this.results.clear();
     this.registration?.release();
     this.process?.kill();
     for (const file of this.files.splice(0)) this.removeFile(file);
@@ -236,7 +266,7 @@ export class ClaudeCliModelClient implements ModelClient {
     }
     if (results.size === 0) return null;
     for (const session of this.waiting) {
-      if (session.pending.size > 0 && [...session.pending.keys()].every((id) => results.has(id))) return { session, results };
+      if (session.owed.every((id) => results.has(id))) return { session, results };
     }
     return null;
   }
@@ -248,11 +278,7 @@ export class ClaudeCliModelClient implements ModelClient {
     try {
       session.registration = await this.opts.bridge.register({
         tools: () => session.tools,
-        call: (call) => new Promise<BridgeToolResult>((answer) => {
-          if (session.ended || call.callId === '') { answer({ text: 'This call could not be matched to the turn that asked for it.', isError: true }); return; }
-          session.pending.set(call.callId, { call, answer });
-          session.push({ kind: 'tool-arrived', callId: call.callId });
-        }),
+        call: (call) => (session.ended || call.callId === '' ? Promise.resolve({ text: 'This call could not be matched to the turn that asked for it.', isError: true }) : session.arrive(call)),
       });
     } catch (cause) {
       return err(modelError({ code: 'connection', headline: 'The tool bridge for Claude Code could not be started', providerMessage: cause instanceof Error ? cause.message : String(cause), transient: false }));
@@ -313,7 +339,7 @@ export class ClaudeCliModelClient implements ModelClient {
       session.reaper?.cancel();
       session.reaper = null;
       session.tools = req.tools ?? session.tools;
-      for (const [id, p] of [...session.pending]) { session.pending.delete(id); p.answer(resumed.results.get(id)!); }
+      session.settle(resumed.results);
     } else {
       const started = await this.start(req);
       if (!started.ok) { yield started; return; }
@@ -330,8 +356,22 @@ export class ClaudeCliModelClient implements ModelClient {
     let usageSeen = false;
     /** The tool calls of the assistant message being read, in the order it made them. */
     let asked: { id: string; name: string }[] = [];
+    /** Their arguments, as the external tool read them from the message and will send them. */
+    let inputs = new Map<string, Readonly<Record<string, unknown>>>();
+    let stopReason: unknown = null;
     const current: { usage: Usage | null } = { usage: null };
     let closing = false;
+    /**
+     * The message's calls, whole, once the tool is known to make them: the message ended to use tools, or one of its calls
+     * is at the bridge. A message cut short for another reason may be dropped by the tool, so its calls are not taken from
+     * its text.
+     */
+    const whole = (): { id: string; name: string; args: Readonly<Record<string, unknown>> }[] | null => {
+      if (!closing || !(stopReason === 'tool_use' || asked.some((a) => session.pending.has(a.id)))) return null;
+      const calls = asked.map((a) => ({ ...a, args: session.pending.get(a.id)?.call.args ?? inputs.get(a.id) }));
+      return calls.every((c): c is typeof c & { args: Readonly<Record<string, unknown>> } => c.args !== undefined) ? calls : null;
+    };
+    let calls: ReturnType<typeof whole> = null;
     let keep = false;
     try {
       for (;;) {
@@ -360,15 +400,25 @@ export class ClaudeCliModelClient implements ModelClient {
         heard = true;
         rearm();
         if (event.kind === 'tool-arrived') {
-          if (closing && asked.every((a) => session.pending.has(a.id))) break;
+          if ((calls = whole()) !== null) break;
           continue;
         }
         const m = event.value;
+        if (m['type'] === 'assistant') {
+          const content = at(m, 'message', 'content');
+          for (const block of Array.isArray(content) ? (content as unknown[]) : []) {
+            const id = at(block, 'id');
+            const input = at(block, 'input');
+            if (at(block, 'type') === 'tool_use' && typeof id === 'string' && input !== null && typeof input === 'object') inputs.set(id, input as Record<string, unknown>);
+          }
+          if ((calls = whole()) !== null) break;
+          continue;
+        }
         if (m['type'] === 'system' && m['subtype'] === 'api_retry') { this.opts.warn(apiRetryLine(m)); continue; }
         if (m['type'] === 'stream_event') {
           const e = m['event'];
           const type = at(e, 'type');
-          if (type === 'message_start') { asked = []; current.usage = usageOf(at(e, 'message', 'usage')); closing = false; }
+          if (type === 'message_start') { asked = []; inputs = new Map(); stopReason = null; current.usage = usageOf(at(e, 'message', 'usage')); closing = false; }
           else if (type === 'content_block_start' && at(e, 'content_block', 'type') === 'tool_use') {
             const id = at(e, 'content_block', 'id');
             const name = at(e, 'content_block', 'name');
@@ -379,17 +429,18 @@ export class ClaudeCliModelClient implements ModelClient {
             else if (at(delta, 'type') === 'thinking_delta' && typeof at(delta, 'thinking') === 'string') yield ok<StreamPart>({ kind: 'reasoning', delta: at(delta, 'thinking') as string });
             // A piece of a tool call's arguments is a model event and output (REQ-ORCH-089, REQ-NOTIFY-112, REQ-CHAT-164), as
             // the HTTP adapter has yielded it since 2026-10-07; without it a long `write_file` read as minutes of silence (issue 170).
-            // The arguments themselves arrive whole through the bridge, so nothing is assembled from the piece.
+            // The arguments themselves are read whole, from the message or the bridge, so nothing is assembled from the piece.
             else if (at(delta, 'type') === 'input_json_delta' && asked.length > 0) yield ok<StreamPart>({ kind: 'tool-input', callId: asked[asked.length - 1]!.id });
           } else if (type === 'message_delta') {
+            stopReason = at(e, 'delta', 'stop_reason') ?? stopReason;
             const u = usageOf(at(e, 'usage'));
             if (u) current.usage = { input: Math.max(current.usage?.input ?? 0, u.input), output: Math.max(current.usage?.output ?? 0, u.output) };
           } else if (type === 'message_stop') {
             if (current.usage) { usage = { input: usage.input + current.usage.input, output: usage.output + current.usage.output }; usageSeen = true; current.usage = null; }
             if (asked.length > 0) {
-              // The step ends here, once every call the message made has reached the bridge and waits there.
+              // The step ends here, on the calls the message made (`whole`), whether or not each has reached the bridge.
               closing = true;
-              if (asked.every((a) => session.pending.has(a.id))) break;
+              if ((calls = whole()) !== null) break;
             }
           }
           continue;
@@ -405,10 +456,10 @@ export class ClaudeCliModelClient implements ModelClient {
         }
       }
       // The message's calls, whole, in the order it made them; their answers are the next step's to give.
-      for (const a of asked) {
-        const call = session.pending.get(a.id)!.call;
-        yield ok<StreamPart>({ kind: 'tool-call', callId: a.id, name: a.name.startsWith(BRIDGE_TOOL_PREFIX) ? a.name.slice(BRIDGE_TOOL_PREFIX.length) : call.name, argsDelta: JSON.stringify(call.args) });
+      for (const c of calls) {
+        yield ok<StreamPart>({ kind: 'tool-call', callId: c.id, name: c.name.startsWith(BRIDGE_TOOL_PREFIX) ? c.name.slice(BRIDGE_TOOL_PREFIX.length) : c.name, argsDelta: JSON.stringify(c.args) });
       }
+      session.owed = calls.map((c) => c.id);
       yield ok<StreamPart>({ kind: 'usage', usage });
       yield ok<StreamPart>({ kind: 'finish', reason: 'stop' });
       keep = true;

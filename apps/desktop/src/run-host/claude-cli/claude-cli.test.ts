@@ -232,6 +232,123 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
     w.client.shutdown();
   });
 
+  /**
+   * PD-PROVIDER-002 clause 3. Claude Code sends a message's calls to a tool server one after another, the next once the one
+   * before it is answered, unless the server declares a tool read-only. Until 2026-12-23 a step ended only when all of a
+   * message's calls stood at the bridge, so two calls in one message waited for each other until the idle bound.
+   */
+  describe('several tool calls in one message, sent one after another', () => {
+    const NAMES = ['a.txt', 'b.txt', 'c.txt'];
+    const idOf = (name: string): string => `toolu_${name[0]}`;
+    /** The message as the tool streams it: each call's block, then the call as the tool read it. */
+    const message = (names: readonly string[], stop = 'tool_use'): unknown[] => [
+      se({ type: 'message_start', message: { usage: { input_tokens: 5 } } }),
+      ...names.flatMap((name, index) => [
+        se({ type: 'content_block_start', index, content_block: { type: 'tool_use', id: idOf(name), name: 'mcp__rotaris__read_file', input: {} } }),
+        { type: 'assistant', message: { content: [{ type: 'tool_use', id: idOf(name), name: 'mcp__rotaris__read_file', input: { path: name } }] } },
+        se({ type: 'content_block_stop', index }),
+      ]),
+      se({ type: 'message_delta', delta: { stop_reason: stop }, usage: { input_tokens: 5, output_tokens: 20 } }),
+      se({ type: 'message_stop' }),
+    ];
+    type World = ReturnType<typeof world>;
+    /** The tool's side: a call, its answer, the next call. */
+    const oneByOne = (w: World, names: readonly string[], log: string[]): Promise<void> => (async () => {
+      for (const name of names) {
+        log.push(`ask ${name}`);
+        const r = await w.sessions[0]!.call({ callId: idOf(name), name: 'read_file', args: { path: name } });
+        log.push(`${r.isError ? 'error' : 'got'} ${r.text}`);
+      }
+    })();
+    const history = (results: readonly { name: string; text: string; isError?: boolean }[]): ChatMessage[] => [sys, user('read them'),
+      { role: 'assistant', content: results.map((r) => ({ kind: 'tool-call', callId: idOf(r.name), name: 'read_file', args: JSON.stringify({ path: r.name }) })) },
+      { role: 'tool', content: results.map((r) => ({ kind: 'tool-result', callId: idOf(r.name), name: 'read_file', result: r.text, isError: r.isError ?? false })) }];
+    const callsOf = (parts: readonly StreamPart[]): unknown[] => parts.flatMap((p) => (p.kind === 'tool-call' ? [p.argsDelta] : []));
+
+    it('all reach the run loop in the message\'s order, and each is answered with its own result, a refusal among them', async () => {
+      const w = world();
+      const log: string[] = [];
+      let tool: Promise<void> = Promise.resolve();
+      const first = await step(w.client.stream(request([sys, user('read them')])), () => { w.launches[0]!.process.say(...message(NAMES)); tool = oneByOne(w, NAMES, log); });
+      expect(first.error).toBeNull();
+      expect(callsOf(first.parts)).toEqual(NAMES.map((path) => JSON.stringify({ path })));
+      expect(first.parts.at(-1)).toEqual({ kind: 'finish', reason: 'stop' });
+      // Only the first is at the bridge, and it is not answered before the run loop has decided on it.
+      expect(log).toEqual(['ask a.txt']);
+      const second = await step(w.client.stream(request(history([{ name: 'a.txt', text: 'A' }, { name: 'b.txt', text: 'denied by the user', isError: true }, { name: 'c.txt', text: 'C' }]))), async () => {
+        await tool;
+        w.launches[0]!.process.say(...textTurn('done'));
+      });
+      expect(log).toEqual(['ask a.txt', 'got A', 'ask b.txt', 'error denied by the user', 'ask c.txt', 'got C']);
+      expect(second.error).toBeNull();
+      expect(second.parts.at(0)).toEqual({ kind: 'text', delta: 'done' });
+      expect(w.launches).toHaveLength(1);
+      expect(w.clock.pendingCount()).toBe(0);
+    });
+
+    it('calls sent together are answered as before, each with its own result', async () => {
+      const w = world();
+      const answers: Promise<{ text: string }>[] = [];
+      const first = await step(w.client.stream(request([sys, user('read them')])), () => {
+        w.launches[0]!.process.say(...message(NAMES));
+        for (const name of [...NAMES].reverse()) answers.push(w.sessions[0]!.call({ callId: idOf(name), name: 'read_file', args: { path: name } }));
+      });
+      expect(callsOf(first.parts)).toEqual(NAMES.map((path) => JSON.stringify({ path })));
+      await step(w.client.stream(request(history(NAMES.map((name) => ({ name, text: name.toUpperCase() }))))), () => w.launches[0]!.process.say(...textTurn('done')));
+      expect((await Promise.all(answers)).map((r) => r.text)).toEqual(['C.TXT', 'B.TXT', 'A.TXT']);
+    });
+
+    it('a second message of several calls is not answered from the first one\'s results', async () => {
+      const w = world();
+      const log: string[] = [];
+      let tool: Promise<void> = Promise.resolve();
+      await step(w.client.stream(request([sys, user('read them')])), () => { w.launches[0]!.process.say(...message(['a.txt', 'b.txt'])); tool = oneByOne(w, ['a.txt', 'b.txt'], log); });
+      const next = await step(w.client.stream(request(history([{ name: 'a.txt', text: 'A' }, { name: 'b.txt', text: 'B' }]))), async () => {
+        await tool;
+        w.launches[0]!.process.say(...message(['c.txt', 'd.txt']));
+        tool = oneByOne(w, ['c.txt', 'd.txt'], log);
+      });
+      expect(callsOf(next.parts)).toEqual(['{"path":"c.txt"}', '{"path":"d.txt"}']);
+      expect(log).toEqual(['ask a.txt', 'got A', 'ask b.txt', 'got B', 'ask c.txt']);
+      await step(w.client.stream(request([...history([{ name: 'a.txt', text: 'A' }, { name: 'b.txt', text: 'B' }]), ...history([{ name: 'c.txt', text: 'C' }, { name: 'd.txt', text: 'D' }]).slice(2)])), async () => { await tool; w.launches[0]!.process.say(...textTurn('done')); });
+      expect(log.slice(5)).toEqual(['got C', 'ask d.txt', 'got D']);
+      expect(w.launches).toHaveLength(1);
+    });
+
+    it('an abort answers the call that waits, and one sent after it, as failures, and ends the process', async () => {
+      const w = world();
+      const log: string[] = [];
+      let tool: Promise<void> = Promise.resolve();
+      const abort = new AbortController();
+      await step(w.client.stream(request([sys, user('read them')])), () => { w.launches[0]!.process.say(...message(NAMES)); tool = oneByOne(w, ['a.txt'], log); });
+      const second = await step(w.client.stream(request(history(NAMES.map((name) => ({ name, text: name }))), { signal: abort.signal })), async () => { await tool; abort.abort(); });
+      expect(second.error).toMatchObject({ code: 'aborted' });
+      expect(w.launches[0]!.process.killed).toBe(true);
+      // The results of b and c were kept for calls that had not come; with the turn gone they are given to nobody.
+      await oneByOne(w, ['b.txt'], log);
+      expect(log).toEqual(['ask a.txt', 'got a.txt', 'ask b.txt', expect.stringContaining('error This call could not be matched')]);
+      expect(w.released).toEqual([0]);
+
+      const v = world();
+      const cut: string[] = [];
+      await step(v.client.stream(request([sys, user('read them')])), () => { v.launches[0]!.process.say(...message(NAMES)); tool = oneByOne(v, ['a.txt'], cut); });
+      v.client.shutdown();
+      await tool;
+      expect(cut).toEqual(['ask a.txt', expect.stringContaining('error The run ended before')]);
+    });
+
+    it('a message cut short at its length is not run from its text: the calls count once the tool sends one', async () => {
+      const w = world();
+      let ended = false;
+      const reading = step(w.client.stream(request([sys, user('read them')])), () => w.launches[0]!.process.say(...message(['a.txt', 'b.txt'], 'max_tokens'))).then((r) => { ended = true; return r; });
+      for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r));
+      expect(ended).toBe(false);
+      void w.sessions[0]!.call({ callId: idOf('a.txt'), name: 'read_file', args: { path: 'a.txt' } });
+      expect(callsOf((await reading).parts)).toEqual(['{"path":"a.txt"}', '{"path":"b.txt"}']);
+      w.client.shutdown();
+    });
+  });
+
   it('starts anew with the conversation as text when no process waits for the results a step carries, and gives up a waiting one at its idle bound', async () => {
     const w = world();
     await step(w.client.stream(request([sys, user('read it')])), async () => {

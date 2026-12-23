@@ -12,6 +12,12 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
+Last reconciled with the code: **2026-12-23**
+
+**Component view, worktree wrappers (review of the 2026-12-22 change; 2026-12-23).** The same-branch update the entry
+below records is for ordinary owned topics only. An `orchestrated-build` bundle is excluded inside and outside the
+workflow, and `worktree:land` states that beside its advice. No package, edge, process or inbound MCP change.
+
 Last reconciled with the code: **2026-12-22**
 
 **The notification bell (PD-NOTIFY-002, PD-SHELL-005 revision 4; 2026-12-22).** Process view: channel 4 is `notice:list`,
@@ -23,6 +29,15 @@ notifications (PD-NOTIFY-004).
 
 **PD-SHELL-017 revision 3 / REQ-MONITOR-142.** Process §2 (message families): `SessionRecord` gains the optional
 `entrySettings`, the model key and reasoning level a live run's next iteration starts with (`Run.entrySettings`).
+
+**Component view, worktree wrappers (owner request, 2026-12-22).** The component view records that a published owned
+topic branch whose remote tip is already in local HEAD may be rebased locally; `worktree:land` fails closed when the
+published copy is ahead, diverged or not held, rechecks the remote head after the gate, keeps verified provenance for a
+retry after a failed gate or manually resolved conflict (refusing arbitrary divergence, a changed or unseen remote
+head, or another branch, worktree or origin), and recommends updating the same branch and pull request only when
+authorized — a normal push for a fast-forward, and an explicit lease pinned to both verified heads for a rewrite —
+never a replacement branch or pull request and never a blind force. `worktree:land --pr` stays read-only and points to
+verification or waiting rather than printing a push. No package, edge, process or inbound MCP change.
 
 Last reconciled with the code: **2026-12-21**
 

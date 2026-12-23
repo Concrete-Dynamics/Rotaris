@@ -75,22 +75,34 @@ removed after).
 
 Protected `main` takes pull requests. The owner or an agent may merge a PR by rebase only when
 all required checks are green and required reviews and manual checks have passed.
-Never push directly to `main`, force-push or create a merge commit.
+Never push directly to `main`, force blindly or create a merge commit.
 `pnpm worktree:land` prepares a **local** review
 candidate; it neither publishes nor integrates it.
 
 1. Commit on the temporary branch after `pnpm check`. Run `pnpm worktree:overlaps` to inspect shared work.
-2. From that tree run `pnpm worktree:land`. It fetches the current base and stops before rewriting published work.
-   If the published copy is ahead, fast-forward locally; if the branches diverged or published commits need a
-   rebase, use a fresh branch and a new pull request. The tool reports overlap, rebases, checks the plan strictly
-   and runs the full gate on a detached copy of that exact head. It runs no proof suite and never pushes. A conflict
-   aborts the rebase and names the paths; resolve manually. Read the diff even after a clean rebase.
+2. From that tree run `pnpm worktree:land`. It fetches the current base and rebases the branch; a published owned
+   topic branch is safe to rebase locally only while its remote tip is already in local HEAD. If the published copy
+   is ahead of HEAD, diverged from it or not held in this clone, the tool stops before the rebase: bring the remote
+   tip in first and never overwrite unseen commits. The verified pre-rebase remote head and verified local head are
+   kept in the worktree's git directory so a retry after a failed gate or a manually resolved conflict stays safe;
+   arbitrary divergence, a changed or unseen remote head, or a different branch, worktree or origin is refused. The
+   tool reports overlap, rebases, checks the plan strictly and runs the full gate on a detached copy of that exact
+   head. It runs no proof suite and never pushes. A conflict aborts the rebase and names the paths; resolve
+   manually. Read the diff even after a clean rebase.
 3. If `main` moved meanwhile it rebases and verifies again (at most three attempts; `--max-attempts=N`). It removes
    only the clean detached tree on success unless `--keep` is set; the working branch remains, and
    `--worktree=<path>` selects it from another directory.
 4. Review the diff locally. When authorized, publish the verified branch and open a pull request against `main`
    stating its purpose, the `REQ`/`PD` ids it implements, the plan's suites and every manual item (step 7).
-   Never overwrite a published branch after a rebase: publish a fresh branch if necessary.
+   An owned PR topic whose base moved or that conflicts keeps its branch and pull request (never an
+   `orchestrated-build` bundle's, below): rebase it locally with
+   `pnpm worktree:land`, resolve any conflict, and only when authorized update the same branch and pull request.
+   A fast-forward of the published branch uses a normal push (`git push origin <branch>`), never a force. A verified
+   rebase that rewrote the published topic uses an explicit lease pinned to the verified pre-rebase remote head and
+   the verified local head
+   (`git push --force-with-lease=refs/heads/<branch>:<verified pre-rebase remote head sha> origin <verified local head sha>:refs/heads/<branch>`).
+   A lease that does not match the remote head fails; never use a blind `--force`, never overwrite unseen remote
+   commits, and never a merge commit. The new head needs fresh remote checks and review before integration.
 5. **The remote checks** run on the pull request's merge ref (`refs/pull/<n>/merge`, GitHub's test merge of head H
    into the current base B, tree T; `.github/workflows/ci.yml`):
    - **`gate (pnpm check)`**, Windows: the identity of the test merge, the dependency audits, `pnpm symbols`, then
@@ -117,7 +129,13 @@ candidate; it neither publishes nor integrates it.
    run's check ids, and any other reading of that run blocks. Missing, unknown, pending,
    neutral or red evidence blocks. A person compares B, H, M and T with "The commit under test" and reads any
    installed-package report (`linux-acceptance.json`). Check again right before integration. A changed head or base needs fresh verification and
-   checks; if rebasing published commits would be necessary, use a fresh branch and a new pull request.
+   checks. A stale or conflicting owned PR topic (never an orchestrated bundle's) is rebased locally onto
+   `origin/main`, verified again, and its same
+   branch and pull request updated only when authorized with an explicit lease pinned to the verified pre-rebase
+   remote head and the verified local head; its new head needs fresh remote checks and review. A remote head not in
+   local HEAD fails closed: bring it in first, never overwrite unseen commits. `--pr` only reads: for a stale test
+   merge it says to wait for GitHub to recompute it, and for an unverified or conflicting head it points to
+   `pnpm worktree:land` rather than printing a push.
 7. **Manual, paid and platform-specific checks** stay explicit: a metered live run, `slice-proof`, a suite only one
    platform or host can run, the owner's hardware checks, a release acceptance. Each is a named item in the pull
    request with who runs it, judged by a person, never by a model. Whether GitHub enforces a check is a repository
@@ -129,9 +147,12 @@ candidate; it neither publishes nor integrates it.
 
 Local proof runs are diagnosis, never the evidence a merge relies on: `pnpm preflight <id>`, `pnpm proofs:run <id>`,
 a scenario (`pnpm proofs:run git-proof:flow`), `pnpm proofs:run --smoke` and `pnpm proofs:run --plan` stay available,
-and a partial selection is never a suite pass. `orchestrated-build` keeps its own boundary: each bundle is verified on
-its exact integration head and independently reviewed, waits at `awaiting-pr` with its verified head, and resumes only
-once `render --runs` confirms the merged pull request.
+and a partial selection is never a suite pass. `orchestrated-build` keeps its own boundary: its builders and reviewers
+rebase only unpublished bundle branches and never publish; each bundle is verified on its exact integration head and
+independently reviewed, waits at `awaiting-pr` with its verified head, and resumes only once `render --runs` confirms
+the merged pull request. No orchestrated bundle's branch or pull request is an owned PR topic in the sense above, for
+anyone, inside or outside that workflow: after handoff it keeps its journaled `verifiedHead`, it is never rebased in
+place or force-pushed, and a head that must change takes a fresh plan.
 
 New requests have independent [records](../product/README.md). Preserve historical IDs. For numbered registers,
 check the current base before integrating. If two entries claimed one number, keep the first and update

@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCEPTANCE_JOB,
   ACCEPTANCE_STEP,
+  BUNDLE_EXCEPTION,
   DISPATCH_PROOF,
-  FRESH_BRANCH,
   PROOFS_JOB,
   PROOF_JOBS,
+  REBASE_TOPIC,
   RELEASE_ONLY_JOBS,
   RELEASE_PROBE_JOB,
   RELEASE_WORKFLOW_PATH,
@@ -18,6 +19,7 @@ import {
   dispatchEvidence,
   ghReader,
   githubRepoOf,
+  leasePush,
   pullRequestProblems,
   releaseProbeEvidence,
 } from './pr.mjs';
@@ -86,11 +88,51 @@ describe('pullRequestProblems', () => {
     expect(pullRequestProblems({ ...pr, merged: true, state: 'closed' }, expected).join('\n')).toContain('already merged');
     expect(pullRequestProblems({ ...pr, draft: true }, expected).join('\n')).toContain('a draft');
     expect(pullRequestProblems({ ...pr, mergeable: null }, expected).join('\n')).toContain('not computed');
-    // A conflict is never repaired by rewriting the published branch: a fresh branch carries the rebased head.
-    expect(pullRequestProblems({ ...pr, mergeable: false }, expected).join('\n')).toContain(FRESH_BRANCH);
-    expect(FRESH_BRANCH).toContain('never rewritten or force-pushed');
+    // A conflict keeps the same topic branch and pull request, but points to verification before any update.
+    const conflict = pullRequestProblems({ ...pr, mergeable: false }, expected).join('\n');
+    expect(conflict).toContain(REBASE_TOPIC);
+    expect(REBASE_TOPIC).toContain('pnpm worktree:land');
+    expect(REBASE_TOPIC).toContain('verify the rebased head');
+    expect(REBASE_TOPIC).toContain('same branch and pull request');
+    expect(REBASE_TOPIC).toContain('never a blind force');
+    expect(REBASE_TOPIC).not.toContain('fresh branch');
+    expect(REBASE_TOPIC).not.toContain('--force-with-lease');
+    expect(REBASE_TOPIC).toContain(BUNDLE_EXCEPTION);
+    expect(BUNDLE_EXCEPTION).toContain('never rebase it in place or force-push it');
+    expect(BUNDLE_EXCEPTION).toContain('keep its verified head and use a fresh plan');
+    expect(conflict).not.toContain('git push');
     expect(pullRequestProblems({ ...pr, merge_commit_sha: null }, expected).join('\n')).toContain('no test merge');
     expect(pullRequestProblems(null, expected)).toEqual(['GitHub answered no pull request #7']);
+  });
+
+  it('gives a fork no local rebase or push advice', () => {
+    const fork = pullRequestProblems(
+      { ...pr, mergeable: false, head: { ...pr.head, repo: { full_name: 'someone/Rotaris' } } },
+      expected,
+    ).join('\n');
+    expect(fork).toContain('someone/Rotaris');
+    expect(fork).toContain("a fork's pull request is not rebased or updated on a developer host");
+    expect(fork).not.toContain('git push');
+    expect(fork).not.toContain('--force-with-lease');
+  });
+
+  it('names a head mismatch without advising a push that could overwrite unseen remote commits', () => {
+    const mismatch = pullRequestProblems({ ...pr, head: { ...pr.head, sha: 'd'.repeat(40) } }, expected).join('\n');
+    expect(mismatch).toContain("this tree's HEAD is");
+    expect(mismatch).toContain('unseen remote commits are never overwritten');
+    expect(mismatch).toContain('verify any local rebase with pnpm worktree:land before updating');
+    expect(mismatch).not.toContain('git push');
+    expect(mismatch).not.toContain('--force-with-lease');
+  });
+});
+
+describe('leasePush', () => {
+  it('pins the verified local commit and the verified remote head in an explicit lease', () => {
+    const local = '1'.repeat(40);
+    const remote = '2'.repeat(40);
+    expect(leasePush('feat/x', local, remote)).toBe(
+      `git push --force-with-lease=refs/heads/feat/x:${remote} origin ${local}:refs/heads/feat/x`,
+    );
   });
 });
 
@@ -248,7 +290,13 @@ describe('checkProblems', () => {
     expect(problemsOf(green(runsAnswer(mainRun(), prRun({ created_at: '2026-12-15T09:59:59Z', run_attempt: 2 }))))).toContain(
       `before origin/main reached ${B.slice(0, 7)} (2026-12-15T10:00:00.000Z)`,
     );
-    expect(problemsOf(green(runsAnswer(mainRun(), prRun({ created_at: '2026-12-15T10:00:00Z' }))))).toContain('it tested an older base');
+    const stale = problemsOf(green(runsAnswer(mainRun(), prRun({ created_at: '2026-12-15T10:00:00Z' }))));
+    expect(stale).toContain('it tested an older base');
+    expect(stale).toContain('verify it with pnpm worktree:land');
+    expect(stale).toContain('explicit lease that tool names');
+    expect(stale).toContain('a re-run does not');
+    expect(stale).not.toContain('git push');
+    expect(stale).not.toContain('--force-with-lease');
     expect(problemsOf(green(runsAnswer(mainRun(), prRun({ created_at: undefined }))))).toContain('began at an unread time');
   });
 

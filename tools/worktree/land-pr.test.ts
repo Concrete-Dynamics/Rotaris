@@ -1,5 +1,7 @@
 // `pnpm worktree:land --pr <n>` — the pull request read from a fake GitHub that serves GET reads only, over a scratch
-// repository (real git). Nothing here may push, move `main`, rewrite a published branch or run a proof suite.
+// repository (real git). Nothing here may push, move `main` or run a proof suite; `--pr` stays read-only and prints no
+// push instruction: it points to local verification or to waiting, and only verification names the lease update for the
+// same branch and PR pinned to the verified pre-rebase remote head.
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { runLand } from './land.mjs';
@@ -262,19 +264,30 @@ describe('worktree:land --pr — the pull request GitHub holds, read and never w
     expect(gitOk(scratch.primary, 'worktree', 'list', '--porcelain')).toBe(trees);
   });
 
-  it('is not ready when origin/main moved after the test merge — and never rebases the published branch', () => {
+  it('is not ready when origin/main moved after the test merge — it reads only and points to verification', () => {
     const { scratch, tree, pull, github } = pullFixture();
     held.repo = scratch;
+    const refsBefore = originRefs(scratch);
     scratch.commit(scratch.primary, 'main moved', { 'c.txt': 'c\n' });
     scratch.push(scratch.primary);
+    const refsAfterBaseMove = originRefs(scratch);
     const { code, text } = runPr(tree, github);
     expect(code).toBe(1);
     expect(text).toContain(`HEAD does not hold origin/main ${scratch.sha('main').slice(0, 7)}`);
     expect(text).toContain(`test merge's parents are ${pull.B.slice(0, 7)} ${pull.H.slice(0, 7)}`);
     expect(text).toContain('origin/main moved since GitHub computed it');
-    expect(text).toContain('fresh branch and open a new pull request');
-    expect(text).toContain('never rewritten or force-pushed');
+    expect(text).toContain('rebase this owned topic branch locally with pnpm worktree:land');
+    expect(text).toContain('verify the rebased head first');
+    expect(text).toContain('same branch and pull request');
+    expect(text).toContain('explicit lease pinned to the verified pre-rebase remote head');
+    expect(text).toContain('never a blind force');
+    expect(text).toContain('fresh checks and review');
+    expect(text).not.toContain('fresh branch');
+    expect(text).not.toContain('git push');
+    expect(text).not.toContain('--force-with-lease');
     expect(text).not.toContain('worktree:land: handoff');
+    expect(originRefs(scratch)).toBe(refsAfterBaseMove);
+    expect(originRefs(scratch)).not.toBe(refsBefore);
     expect(gitOk(tree, 'rev-parse', 'HEAD')).toBe(pull.H);
     expect(scratch.sha('feat/x')).toBe(pull.H);
   });
@@ -287,22 +300,79 @@ describe('worktree:land --pr — the pull request GitHub holds, read and never w
     scratch.commit(scratch.primary, 'main moved', { 'c.txt': 'c\n' });
     scratch.push(scratch.primary);
     const pull = openPull(scratch, tree);
+    const refsBefore = originRefs(scratch);
     const { code, text } = runPr(tree, greenGitHub(pull));
     expect(code).toBe(1);
     expect(text).toContain(`HEAD does not hold origin/main ${pull.B.slice(0, 7)}`);
     expect(text).toContain(`the test merge's tree ${pull.T.slice(0, 7)} is not HEAD's tree`);
+    expect(text).toContain('rebase this owned topic branch locally with pnpm worktree:land');
+    expect(text).not.toContain('fresh branch');
+    expect(text).not.toContain('git push');
+    expect(text).not.toContain('--force-with-lease');
+    expect(originRefs(scratch)).toBe(refsBefore);
+    expect(gitOk(tree, 'rev-parse', 'HEAD')).toBe(pull.H);
   });
 
-  it('is not ready when this tree’s HEAD is not the pull request’s head — a new head', () => {
-    const { scratch, tree, github } = pullFixture();
+  it('is not ready when this tree’s HEAD is not the pull request’s head — points to verification, not a push', () => {
+    const { scratch, tree, pull, github } = pullFixture();
     held.repo = scratch;
-    scratch.commit(tree, 'unpublished work', { 'd.txt': 'd\n' });
+    const refsBefore = originRefs(scratch);
+    const local = scratch.commit(tree, 'unpublished work', { 'd.txt': 'd\n' });
     const { code, text } = runPr(tree, github);
     expect(code).toBe(1);
     expect(text).toContain("this tree's HEAD is");
+    expect(text).toContain('verify this head with pnpm worktree:land first');
+    expect(text).toContain('same branch and pull request');
+    expect(text).toContain('explicit lease pinned to the verified pre-rebase remote head');
+    expect(text).toContain('never a blind force');
+    expect(text).not.toContain('git push');
+    expect(text).not.toContain('--force-with-lease');
+    expect(text).not.toContain('worktree:land: handoff');
+    expect(originRefs(scratch)).toBe(refsBefore);
+    expect(scratch.sha('feat/x')).toBe(pull.H);
+    expect(gitOk(tree, 'rev-parse', 'HEAD')).toBe(local);
   });
 
-  it('is not ready when the test merge’s tree is not HEAD’s', () => {
+  it('fails closed when local HEAD does not hold the pull request’s remote head', () => {
+    const { scratch, tree, pull, github } = pullFixture();
+    held.repo = scratch;
+    const refsBefore = originRefs(scratch);
+    gitOk(tree, 'reset', '--hard', pull.B);
+    const { code, text } = runPr(tree, github);
+    expect(code).toBe(1);
+    expect(text).toContain("this tree's HEAD is");
+    expect(text).toContain('unseen remote commits are never overwritten');
+    expect(text).not.toContain('git push');
+    expect(text).not.toContain('--force-with-lease');
+    expect(text).not.toContain('worktree:land: handoff');
+    expect(originRefs(scratch)).toBe(refsBefore);
+    expect(scratch.sha('feat/x')).toBe(pull.H);
+    expect(gitOk(tree, 'rev-parse', 'HEAD')).toBe(pull.B);
+  });
+
+  it('is not ready on stale evidence — a run on an old head never stands for the current test merge', () => {
+    const { scratch, tree, github } = pullFixture();
+    held.repo = scratch;
+    const H2 = scratch.commit(tree, 'new local work', { 'e.txt': 'e\n' });
+    const newPull = openPull(scratch, tree);
+    expect(newPull.H).toBe(H2);
+    const oldRun = github.runs.find((run) => run.event === 'pull_request');
+    const mainRun = github.runs.find((run) => run.event === 'push');
+    const staleGithub: GitHubState = {
+      ...greenGitHub(newPull),
+      runs: [oldRun, mainRun].filter((run): run is Record<string, unknown> => run !== undefined),
+    };
+    const refsBefore = originRefs(scratch);
+    const { code, text } = runPr(tree, staleGithub);
+    expect(code).toBe(1);
+    expect(text).toContain('no run of .github/workflows/ci.yml for the pull_request event');
+    expect(text).not.toContain('worktree:land: handoff');
+    expect(originRefs(scratch)).toBe(refsBefore);
+    expect(scratch.sha('feat/x')).toBe(H2);
+    expect(gitOk(tree, 'rev-parse', 'HEAD')).toBe(H2);
+  });
+
+  it('is not ready when the test merge’s tree is not HEAD’s — it says to wait, not to push', () => {
     const scratch = scratchRepo();
     held.repo = scratch;
     onGitHub(scratch);
@@ -310,18 +380,35 @@ describe('worktree:land --pr — the pull request GitHub holds, read and never w
     const B = scratch.sha('main');
     const foreignTree = gitOk(scratch.primary, 'rev-parse', `${B}^{tree}`); // the base's tree: the head's change lost
     const pull = openPull(scratch, tree, 7, foreignTree);
+    const refsBefore = originRefs(scratch);
     const { code, text } = runPr(tree, greenGitHub(pull));
     expect(code).toBe(1);
     expect(text).toContain(`the test merge's tree ${pull.T.slice(0, 7)} is not HEAD's tree`);
+    expect(text).toContain('wait for GitHub to recompute the test merge');
+    expect(text).toContain('verify it locally with pnpm worktree:land first');
+    expect(text).not.toContain('git push');
+    expect(text).not.toContain('--force-with-lease');
+    expect(originRefs(scratch)).toBe(refsBefore);
+    expect(gitOk(tree, 'rev-parse', 'HEAD')).toBe(pull.H);
   });
 
-  it('is not ready on a conflict GitHub reports, or while it has not decided', () => {
-    const { scratch, tree, github } = pullFixture();
+  it('is not ready on a conflict GitHub reports — points to verification, not a push — or while it has not decided', () => {
+    const { scratch, tree, pull, github } = pullFixture();
     held.repo = scratch;
+    const refsBefore = originRefs(scratch);
     const conflicting = runPr(tree, { ...github, pr: { ...github.pr, mergeable: false } });
     expect(conflicting.code).toBe(1);
     expect(conflicting.text).toContain('conflict');
-    expect(conflicting.text).toContain('fresh branch');
+    expect(conflicting.text).toContain('rebase the owned topic locally with pnpm worktree:land');
+    expect(conflicting.text).toContain('verify the rebased head');
+    expect(conflicting.text).toContain('same branch and pull request');
+    expect(conflicting.text).toContain('never a blind force');
+    expect(conflicting.text).not.toContain('fresh branch');
+    expect(conflicting.text).not.toContain('git push');
+    expect(conflicting.text).not.toContain('--force-with-lease');
+    expect(originRefs(scratch)).toBe(refsBefore);
+    expect(scratch.sha('feat/x')).toBe(pull.H);
+    expect(gitOk(tree, 'rev-parse', 'HEAD')).toBe(pull.H);
     const undecided = runPr(tree, { ...github, pr: { ...github.pr, mergeable: null } });
     expect(undecided.code).toBe(1);
     expect(undecided.text).toContain('not computed');
@@ -444,16 +531,26 @@ describe('worktree:land --pr — the pull request GitHub holds, read and never w
     const { code, text } = runPr(tree, { ...github, runs });
     expect(code).toBe(1);
     expect(text).toContain(`before origin/main reached ${pull.B.slice(0, 7)}`);
+    expect(text).toContain('verify it with pnpm worktree:land');
+    expect(text).toContain('explicit lease that tool names');
     expect(text).toContain('a re-run does not');
+    expect(text).not.toContain('git push');
+    expect(text).not.toContain('--force-with-lease');
   });
 
-  it('refuses a fork’s pull request before fetching anything of it', () => {
+  it('refuses a fork’s pull request before fetching anything of it, even when it conflicts', () => {
     const { scratch, tree, pull, github } = pullFixture();
     held.repo = scratch;
-    const { code, text, calls } = runPr(tree, { ...github, pr: { ...github.pr, head: { ...github.pr.head, repo: { full_name: 'someone/Rotaris' } } } });
+    const { code, text, calls } = runPr(tree, {
+      ...github,
+      pr: { ...github.pr, mergeable: false, head: { ...github.pr.head, repo: { full_name: 'someone/Rotaris' } } },
+    });
     expect(code).toBe(1);
     expect(text).toContain('someone/Rotaris');
     expect(text).toContain('isolated, approved environment');
+    expect(text).toContain("a fork's pull request is not rebased or updated on a developer host");
+    expect(text).not.toContain('git push');
+    expect(text).not.toContain('--force-with-lease');
     expect(gitIn(scratch.primary, 'cat-file', '-e', `${pull.M}^{commit}`).status).not.toBe(0);
     expect(calls.gh.some((args) => (args[3] ?? '').includes('/actions/'))).toBe(false);
   });

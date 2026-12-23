@@ -88,7 +88,7 @@ screen structure (REQ-SHELL-023). Use named tokens and shared controls; verify r
    evidence blocks. Treat red as a product defect until shown otherwise. Platform, paid and manual checks are
    explicit PR items a person judges, never a model.
 5. The owner or an agent may merge a PR by rebase only when all required checks are green
-   and required reviews and manual checks have passed. Never push directly to `main`, force-push or create a merge commit.
+   and required reviews and manual checks have passed. Never push directly to `main`, force blindly or create a merge commit.
    Reverify a changed head or base. `orchestrated-build` stops at `awaiting-pr` with independent review:
    `render --runs` must confirm the merged PR before dependent work or acceptance. A draft is not a landing.
    Respect the owner's publication and review instructions.

@@ -69,7 +69,8 @@ Before the owner or an agent merges a green PR by rebase, `pnpm worktree:land --
 ref): same repository, open, this branch at the verified head, HEAD holding the current base so the test merge's tree
 is HEAD's, the CI run's `gate (pnpm check)` and `proofs (affected suites, linux-x86_64)` jobs green, and, where the
 plan names `linux-acceptance-proof`, a green manual dispatch whose installed-package report a person reads. A stale or
-conflicting PR is verified again on a fresh branch with a new PR; a published branch is never rewritten.
+conflicting bundle PR is not updated in place, inside or outside this workflow: its `verifiedHead` stays and the work
+takes a fresh plan (SKILL.md §4); a published branch is never rewritten.
 `render --runs` uses `gh` to confirm the merged PR's branch, base and verified SHA and its `prChecks` green; where the
 receipt's `owedProofs` hold `linux-acceptance-proof`, a green dispatch at that head (`tools/worktree/pr.mjs`), whose
 report stays the owner's to judge. Then Git confirms the reviewed commits' trees, base included, recur in order as

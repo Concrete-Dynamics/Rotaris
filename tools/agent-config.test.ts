@@ -205,8 +205,45 @@ describe('the workflow has one copy and the evidence is remote', () => {
   it('allows the owner and agents to rebase-merge only after green checks and reviews', () => {
     for (const guide of [agents, workflow]) {
       expect(guide).toContain('The owner or an agent may merge a PR by rebase only when all required checks are green and required reviews and manual checks have passed.');
-      expect(guide).toContain('Never push directly to `main`, force-push or create a merge commit.');
+      expect(guide).toContain('Never push directly to `main`, force blindly or create a merge commit.');
     }
+  });
+
+  it('rebases an owned PR topic on the same branch and pull request under an explicit lease, never a replacement or blind force', () => {
+    expect(workflow).toContain('An owned PR topic whose base moved or that conflicts keeps its branch and pull request');
+    expect(workflow).toContain('explicit lease pinned to the verified pre-rebase remote head and the verified local head');
+    expect(workflow).toContain('git push --force-with-lease=refs/heads/<branch>:<verified pre-rebase remote head sha> origin <verified local head sha>:refs/heads/<branch>');
+    expect(workflow).toContain('A fast-forward of the published branch uses a normal push (`git push origin <branch>`), never a force.');
+    expect(workflow).toContain('never use a blind `--force`');
+    expect(workflow).toContain('never overwrite unseen remote commits');
+    expect(workflow).toContain('fresh remote checks and review');
+    expect(workflow).toContain('`--pr` only reads: for a stale test merge it says to wait for GitHub to recompute it, and for an unverified or conflicting head it points to `pnpm worktree:land` rather than printing a push.');
+    expect(workflow).toContain('its builders and reviewers rebase only unpublished bundle branches and never publish');
+    expect(workflow).not.toMatch(/use a fresh branch|publish a fresh branch|open a new pull request for it|verified again on a fresh branch/i);
+  });
+
+  it('has no active guide that requires a fresh branch or new PR to rebase an owned PR topic', () => {
+    expect(
+      guidesMatching(
+        /published branch is never rewritten|never rewrite a published branch|fresh branch.*(?:new|replacement) (?:pull request|PR)|(?:fresh branch|new pull request).*rebas/i,
+        // The orchestrated build's own page says it of a bundle, which is no owned PR topic (the next case pins that).
+      ).filter((file) => !(file.includes('orchestrated-build') && file.endsWith('repository.md'))),
+    ).toEqual([]);
+  });
+
+  it('excludes every orchestrated bundle from the owned-topic update, inside the workflow and outside it', () => {
+    const skill = folded(join(portable, 'orchestrated-build', 'SKILL.md'));
+    const repository = folded(join(portable, 'orchestrated-build', 'references', 'repository.md'));
+    expect(skill).toContain('The owner or an agent may rebase-merge after all required reviews and manual checks pass and `pnpm worktree:land --pr <n>` reads ready. Resume with `--runs` after.');
+    expect(skill).toContain('A new head needed: keep the old work, use a fresh plan for the rest. Never force.');
+    expect(skill).toContain('Nothing is forced or reset. Only an unpublished bundle branch may be rebased onto main;');
+    expect(repository).toContain('Never undo a commit you did not make; never force, reset or rewrite a shared branch.');
+    expect(repository).toContain('Use rebase, never a merge commit or force.');
+    expect(repository).toContain('A stale or conflicting bundle PR is not updated in place, inside or outside this workflow: its `verifiedHead` stays and the work takes a fresh plan (SKILL.md §4); a published branch is never rewritten.');
+    for (const page of [skill, repository]) expect(page).not.toMatch(/explicit lease|force-with-lease|owned PR topic/i);
+    expect(workflow).toContain("No orchestrated bundle's branch or pull request is an owned PR topic in the sense above, for anyone, inside or outside that workflow: after handoff it keeps its journaled `verifiedHead`, it is never rebased in place or force-pushed, and a head that must change takes a fresh plan.");
+    expect(workflow).toContain("(never an `orchestrated-build` bundle's, below)");
+    expect(workflow).toContain("(never an orchestrated bundle's)");
   });
 
   it('keeps the local gate before committing and takes the proof suites off the local path', () => {

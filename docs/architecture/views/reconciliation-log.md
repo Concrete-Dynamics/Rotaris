@@ -24,6 +24,15 @@ notifications (PD-NOTIFY-004).
 **PD-SHELL-017 revision 3 / REQ-MONITOR-142.** Process §2 (message families): `SessionRecord` gains the optional
 `entrySettings`, the model key and reasoning level a live run's next iteration starts with (`Run.entrySettings`).
 
+**Component view, worktree wrappers (owner request, 2026-12-22).** The component view records that a published owned
+topic branch whose remote tip is already in local HEAD may be rebased locally; `worktree:land` fails closed when the
+published copy is ahead, diverged or not held, rechecks the remote head after the gate, keeps verified provenance for a
+retry after a failed gate or manually resolved conflict (refusing arbitrary divergence, a changed or unseen remote
+head, or another branch, worktree or origin), and recommends updating the same branch and pull request only when
+authorized — a normal push for a fast-forward, and an explicit lease pinned to both verified heads for a rewrite —
+never a replacement branch or pull request and never a blind force. `worktree:land --pr` stays read-only and points to
+verification or waiting rather than printing a push. No package, edge, process or inbound MCP change.
+
 Last reconciled with the code: **2026-12-21**
 
 **PD-CONFIG-012 revision 3.** State ownership names Settings › MCP servers as the page that holds the ACP switch.

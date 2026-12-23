@@ -11,12 +11,22 @@ Part 4 of 4 of [the component view](../01-component-view.md), which indexes ever
 aborts the rebase and hands back; the tool never resolves one), a fresh **verification worktree** at the rebased head
 and `pnpm check` on that exact head. Since 2026-12-15 it runs no proof suite: the suites `tools/verify-plan` names are
 the pull request's remote check, CI's `proofs (affected suites, linux-x86_64)` on the test merge beside
-`gate (pnpm check)`. A second fetch detects a moving base; a changed branch or dirty tree blocks
-the handoff. Only the clean verification tree is removed on success unless `--keep` is set. The working
-branch stays local for review and publication through a PR. No push or merge occurs in this command.
+`gate (pnpm check)`. A published owned topic branch is rebased locally when its remote tip is already in local HEAD;
+one that is ahead, diverged or not held in the clone stops before the rebase, and a second fetch plus remote-head read
+detect a moving base or unseen remote commits; a changed branch or dirty tree blocks the handoff. The verified
+pre-rebase remote head and verified local head are kept in the worktree's git directory so a retry after a failed
+gate or a manually resolved conflict stays safe; arbitrary divergence, a changed or unseen remote head, or another
+branch, worktree or origin is refused. The handoff for a published branch recommends updating the same branch and
+pull request only when authorized: a normal push for a fast-forward, and for a verified rewrite an explicit lease
+pinned to both verified heads — never a replacement branch or pull request and never a blind force. Only the clean
+verification tree is removed on success unless `--keep` is set. The working branch stays local for review and
+publication through a PR. No push or merge occurs in this command.
 With `--pr <n>`, `pr.mjs` reads the published pull request through `gh api --method GET` alone: its head, base and
 test merge (parents B and the head, tree T), and that merge's CI run with both jobs once and green, plus a manual
-dispatch's `package (linux-x86_64, development)` when the plan names `linux-acceptance-proof`. The owner or an agent may
+dispatch's `package (linux-x86_64, development)` when the plan names `linux-acceptance-proof`. A stale or conflicting
+PR is answered with a pointer to local verification or to waiting for a fresh test merge — never a push or a
+replacement branch or pull request.
+The owner or an agent may
 merge by rebase once all required checks and reviews pass ([the workflow](../../../clean-room/agent-workflow.md#rebase-onto-main-and-persevere)).
 `orchestrated-build` applies the same boundary per bundle. The reviewer journals the verified SHA.
 On resume the renderer checks the merged PR's head and target, linear integration on fetched main and

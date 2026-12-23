@@ -12,6 +12,34 @@ variables before its first Git command, and names its scratch origin by path in 
 the same variables for every test file. **Verified** with `GIT_DIR` set to a decoy repository: before the change the
 self-test and `packages/workspace/src/git/view.test.ts` each changed the decoy; after it both pass and leave it as it was.
 
+## 2026-12-22 — an owned PR topic keeps its branch and PR under an explicit lease
+
+**Prompted by** the owner: an owned PR topic handled by an authorized human or lead outside the orchestration
+automation may keep its branch and PR after a local rebase; remove the rule that a published branch is never
+rewritten (so a rebase needs a fresh branch and new pull request). An owned PR topic whose base moved or that
+conflicts may be rebased locally when its remote tip is in local HEAD, and its update is only the same branch and pull
+request: a normal push when fast-forward, and for a verified rewrite an explicit lease pinned to the verified
+pre-rebase remote head and the verified local head; unseen remote commits fail closed and nothing is blindly forced.
+Verified provenance is kept in the worktree's git directory for retry after a failed gate or manually resolved
+conflict, while arbitrary divergence, a changed or unseen remote head, or another branch, worktree or origin is
+refused; `--pr` stays read-only and points to verification or waiting rather than printing a push. Workflow builders
+and reviewers keep the automation boundary: they rebase only their unpublished bundle branch and never publish.
+**Changed** `SKILL.md` (§4 `awaiting-pr` and PR pause only — `## Improving this skill` through EOF is byte-identical
+to `origin/main`), `references/repository.md` (boundaries, worktrees and branches), and
+`docs/clean-room/agent-workflow.md`, with new self-test/guide assertions in `scripts/orchestration.mjs` and
+`tools/agent-config.test.ts`; the worktree wrapper view records the `worktree:land` changes. The reviewer-only Part C
+prompt (`workflow.template.js`), its original landing assertion and the protected invariants are unchanged; the new
+assertions pin that restriction beside the owner publication guidance. Main protection, no merge commits, independent
+review, fresh remote checks on a new head and the workflow's no-publication boundary are unchanged.
+**Verified:** `node .agents/skills/orchestrated-build/scripts/orchestration.mjs self-test` green; `pnpm vitest run
+tools/agent-config.test.ts tools/orchestrated-build-skill.test.ts tools/worktree/pr.test.ts tools/worktree/land.test.ts
+tools/worktree/land-pr.test.ts` green (146 tests); `pnpm lint` green; `pnpm verify:plan --base=origin/main --strict`
+green. Those runs predate the review adjustment that restored the reviewer-only prompt/assertion and added the
+separate owner-guidance assertions, so the self-test, listed Vitest files, `pnpm lint` and `pnpm verify:plan` are
+owed again on this tree. The independent skill review (`references/skill-review.md`) and `pnpm check` also remain
+owed: the black host's build/typecheck window (01:00–02:59 Europe/Berlin) closed before these edits completed, so the
+full gate did not run and the change stays uncommitted.
+
 ## 2026-12-15 — the suites a change owes run in the PR's remote checks, not on the builder's host
 
 **Prompted by** the owner (David), relayed with this change on 2026-12-15: remote proofs instead of routine local proof

@@ -505,7 +505,7 @@ assumption or a non-critical open question. Then write the entry.
 
 `AGENTS.md` binds this: **every change is built on a temporary branch in its own temporary worktree, and
 goes through a reviewed PR to protected `main`, which you or the owner may merge by rebase once all required
-checks and reviews pass. Never push directly to `main` or force-push.** A directive touches three or more files, so it is
+checks and reviews pass. Never push directly to `main` or blindly force-push.** A directive touches three or more files, so it is
 never an in-place edit in the primary checkout. Only a trivially reversible, single-file documentation
 edit may be made in place, and only when `git status` is clean.
 

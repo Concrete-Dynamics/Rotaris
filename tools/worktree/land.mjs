@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // @ts-nocheck — a typecheck exception (tools/typecheck-exceptions.json, R-091): its types are owed, and the list only shrinks.
 // Verify a clean rebased head for a protected-branch PR, and read the pull request's remote evidence before
-// integration. Never publish, merge, force or rewrite a published branch; never run a proof suite — since
+// integration. Never publish, merge or force-push: a published topic branch whose remote tip is already in HEAD may
+// be rebased locally, its update is only recommended as the same branch and PR — a normal push when fast-forward,
+// an explicit lease pinned to both the verified local commit and the verified pre-rebase remote head when the
+// verified rebase rewrote it — a remote tip HEAD lacks fails closed, and no proof suite runs here — since
 // 2026-12-15 the suites a change owes are its pull request's remote checks (docs/clean-room/agent-workflow.md).
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { basename, dirname, join, resolve } from 'node:path';
 import { isMainModule, oneLine, seconds } from './exec.mjs';
@@ -13,7 +16,6 @@ import {
   ACCEPTANCE_JOB,
   ACCEPTANCE_STEP,
   DISPATCH_PROOF,
-  FRESH_BRANCH,
   GATE_JOB,
   PROOFS_JOB,
   RELEASE_ONLY_JOBS,
@@ -25,6 +27,7 @@ import {
   dispatchEvidence,
   ghReader,
   githubRepoOf,
+  leasePush,
   pullRequestProblems,
   releaseProbeEvidence,
 } from './pr.mjs';
@@ -33,21 +36,27 @@ import { defaultDeps, measured, needsSetup } from './steps.mjs';
 export const USAGE = `pnpm worktree:land [--keep] [--max-attempts=<n>] [--worktree=<path>]
 pnpm worktree:land --pr <number> [--worktree=<path>]
 
-docs/clean-room/agent-workflow.md ("Rebase onto main, and persevere"), wrapped. Nothing is pushed, merged,
-forced or rewritten once published, and no proof suite runs here: the suites a change owes are its pull
-request's remote checks, read with --pr.
+docs/clean-room/agent-workflow.md ("Rebase onto main, and persevere"), wrapped. Nothing is pushed, merged or
+force-pushed here, and no proof suite runs here: the suites a change owes are its pull request's remote
+checks, read with --pr.
 
 Without --pr — the local verification of the exact rebased head:
   git fetch origin main
-  a published branch is never rewritten: it stops before a rebase that would change published commits,
-    and when the published copy is not an ancestor of HEAD
+  a published topic branch is rebased locally only while its remote tip is already in HEAD: when the
+    published copy is ahead of HEAD, diverged from it, or not held here, it stops before the rebase
   git rebase origin/main                 # a conflict aborts the rebase and hands back
   pnpm verify:plan, held strictly        # a review or an unmapped path stops: map it in tools/verify-plan/map.mjs
   <a detached landing worktree at the rebased head, set up>
   pnpm check                             # on that exact head; a red stops — it is never retried
-  git fetch origin main                  # recheck the base before handing back the branch
+  git fetch origin main                  # recheck the base and the remote branch before handing back
+  the verified pre-rebase remote head and verified local head are kept in the worktree's git directory so a
+    retry after a failed gate or a manually resolved conflict stays safe; arbitrary divergence, a changed or
+    unseen remote head, or a different branch, worktree or origin is refused
   the handoff names the suites the plan owes remotely: '${PROOFS_JOB}' on the pull
     request's test merge beside '${GATE_JOB}', and ${DISPATCH_PROOF}, when named, by a manual dispatch
+  an authorized update of a published topic keeps the same branch and pull request: a fast-forward uses a
+    normal push; only a verified rewrite uses an explicit lease pinned to the verified pre-rebase remote
+    head and the verified local head — never a blind force, never a new branch or PR
 
   Before the rebase the files origin/main has moved since the fork, in which this branch also works, are
   named — a rebase can merge textually while both sides have rewritten the same file. 'pnpm worktree:overlaps'
@@ -58,8 +67,11 @@ Without --pr — the local verification of the exact rebased head:
 With --pr <number> — the pull request GitHub holds, read with gh api (GET only), before integration:
   origin's repository on both sides (a fork's is not read further), open, not a draft, against main,
     proposing this branch at HEAD, mergeable
-  HEAD holds origin/main (B), so rebase integration lands exactly HEAD's tree; a stale branch is
-    verified again on a fresh branch with a new pull request — a published branch is never rewritten
+  HEAD holds origin/main (B), so rebase integration lands exactly HEAD's tree; a stale or conflicting owned
+    topic is rebased locally with pnpm worktree:land and verified again; its same branch and pull request is
+    updated only when authorized (normal push if fast-forward, otherwise an explicit lease pinned to the
+    verified pre-rebase remote head and verified local head); a remote head not in local HEAD fails closed;
+    this command only points to that verification or to waiting for a fresh test merge — it prints no push
   refs/pull/<n>/merge as origin holds it (M, fetched into no ref): parents exactly B and HEAD, its tree T HEAD's
   verify:plan, held strictly, in this tree
   the checks on HEAD: the run of ${REQUIRED_WORKFLOW_PATH} (its file, not its name) for this pull request's
@@ -249,6 +261,148 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
 
   if (parsed.pr !== null) return prReadiness(parsed.pr);
 
+  const provenancePath = (() => {
+    const r = git.git(['rev-parse', '--path-format=absolute', '--git-dir'], { cwd: root });
+    return r.status === 0 && r.stdout.trim() !== '' ? join(resolve(r.stdout.trim()), 'rotaris-land-provenance.json') : null;
+  })();
+  const originKey = git.configValue(root, 'remote.origin.url');
+
+  /**
+   * The verified pre-rebase remote head and the local head it was rebased onto, kept in this worktree's git
+   * directory so a retry after a failed gate or a manually resolved conflict continues without treating the
+   * rebased branch as arbitrary divergence. Every field is checked against this invocation before it is trusted.
+   * @typedef {{ version: 1, worktree: string, branch: string, origin: string | null, remoteHead: string, localHead: string, base: string | null, state: 'pending' | 'rebased' }} LandProvenance
+   */
+
+  /** @param {LandProvenance} record */
+  function saveProvenance(record) {
+    if (provenancePath === null) {
+      deps.error('worktree:land: cannot locate this worktree\'s git directory to keep the verified pre-rebase head');
+      return false;
+    }
+    try {
+      writeFileSync(provenancePath, `${JSON.stringify(record, null, 2)}\n`);
+      return true;
+    } catch (err) {
+      deps.error(`worktree:land: cannot keep the verified pre-rebase head at ${provenancePath}: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
+    }
+  }
+
+  function clearProvenance() {
+    if (provenancePath === null || !existsSync(provenancePath)) return;
+    try {
+      rmSync(provenancePath, { force: true });
+    } catch (err) {
+      deps.error(`worktree:land: cannot remove the stale local land provenance at ${provenancePath}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** @returns {{ record: LandProvenance | null, problem: string | null }} */
+  function readProvenance() {
+    if (provenancePath === null || !existsSync(provenancePath)) return { record: null, problem: null };
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(provenancePath, 'utf8'));
+    } catch (err) {
+      return { record: null, problem: `the local land provenance at ${provenancePath} is unreadable — inspect or remove it (${err instanceof Error ? err.message : String(err)})` };
+    }
+    const valid =
+      parsed !== null && typeof parsed === 'object' &&
+      parsed.version === 1 &&
+      typeof parsed.worktree === 'string' &&
+      typeof parsed.branch === 'string' &&
+      (typeof parsed.origin === 'string' || parsed.origin === null) &&
+      typeof parsed.remoteHead === 'string' && /^[0-9a-f]{40}$/.test(parsed.remoteHead) &&
+      typeof parsed.localHead === 'string' && /^[0-9a-f]{40}$/.test(parsed.localHead) &&
+      (typeof parsed.base === 'string' || parsed.base === null) &&
+      (parsed.state === 'pending' || parsed.state === 'rebased');
+    if (!valid) return { record: null, problem: `the local land provenance at ${provenancePath} is not a record this tool wrote — inspect or remove it` };
+    return { record: parsed, problem: null };
+  }
+
+  /** @param {LandProvenance} record @returns {string | null} */
+  function provenanceIdentityProblem(record) {
+    if (record.branch !== branch) {
+      return `the local land provenance belongs to branch ${record.branch}, not ${branch} — another branch's verified rebase never justifies this one; bring origin's ${branch} in or remove ${provenancePath}`;
+    }
+    if (!git.samePath(record.worktree, root)) {
+      return `the local land provenance belongs to worktree ${record.worktree}, not ${root} — another worktree's verified rebase never justifies this one; bring origin's ${branch} in or remove ${provenancePath}`;
+    }
+    if (record.origin !== originKey) {
+      return `the local land provenance belongs to origin ${record.origin ?? '(none)'}, not ${originKey ?? '(none)'} — another origin's verified rebase never justifies this one; bring origin's ${branch} in or remove ${provenancePath}`;
+    }
+    return null;
+  }
+
+  /** @param {LandProvenance} record @param {string} publishedSha @returns {string | null} */
+  function provenanceRemoteProblem(record, publishedSha) {
+    if (record.remoteHead !== publishedSha) {
+      return `origin's ${branch} moved from ${record.remoteHead.slice(0, 7)} to ${publishedSha.slice(0, 7)} since the local rebase was verified — unseen remote commits are never overwritten; integrate the new remote head and run again; nothing pushed`;
+    }
+    if (!git.hasCommit(root, record.remoteHead)) {
+      return `origin's ${branch} at ${record.remoteHead.slice(0, 7)} is not in this clone — bring the remote head in first; unseen remote commits are never overwritten`;
+    }
+    return null;
+  }
+
+  /** The branch's reflog, newest first. */
+  function branchReflog() {
+    const log = git.git(['reflog', 'show', '--format=%H%x09%gs', `refs/heads/${branch}`], { cwd: root });
+    if (log.status !== 0) return [];
+    return log.stdout
+      .split('\n')
+      .filter((line) => line.trim() !== '')
+      .map((line) => {
+        const at = line.indexOf('\t');
+        return { sha: line.slice(0, at), subject: at === -1 ? '' : line.slice(at + 1) };
+      });
+  }
+
+  /** A manual conflict resolution completes a rebase; its reflog finish entry names the old head it replaced. */
+  function rebasedManuallyFrom(record, currentHead) {
+    const entries = branchReflog();
+    const prefix = `rebase (finish): refs/heads/${branch} onto `;
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
+      if (!entry.subject.startsWith(prefix)) continue;
+      if (entries[i + 1]?.sha !== record.localHead) continue;
+      const onto = entry.subject.slice(prefix.length).trim();
+      if (!/^[0-9a-f]{40}$/.test(onto)) continue;
+      if (!git.hasCommit(root, entry.sha) || !git.isAncestor(root, entry.sha, currentHead)) continue;
+      if (!git.isAncestor(root, onto, currentHead)) continue;
+      if (record.base !== null && !git.isAncestor(root, record.base, currentHead)) continue;
+      return true;
+    }
+    return false;
+  }
+
+  /** A repair may amend the top commit of the verified rebased head; the reflog still shows a continuation. */
+  function amendedFrom(record, currentHead) {
+    const entries = branchReflog();
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
+      if (!entry.subject.startsWith('commit (amend):')) continue;
+      if (entries[i + 1]?.sha !== record.localHead) continue;
+      if (git.hasCommit(root, entry.sha) && git.isAncestor(root, entry.sha, currentHead)) return true;
+    }
+    return false;
+  }
+
+  /** @param {LandProvenance} record @param {string} currentHead @returns {string | null} */
+  function provenanceStateProblem(record, currentHead) {
+    if (!git.hasCommit(root, record.localHead)) {
+      return `the local land provenance names ${record.localHead.slice(0, 7)}, which this clone no longer holds — bring origin's ${branch} in again; unseen remote commits are never overwritten`;
+    }
+    if (currentHead === record.localHead) return null;
+    if (record.state === 'rebased') {
+      if (git.isAncestor(root, record.localHead, currentHead) || amendedFrom(record, currentHead)) return null;
+      return `local HEAD ${currentHead.slice(0, 7)} is not a descendant of the verified rebased head ${record.localHead.slice(0, 7)} — arbitrary divergence is never treated as a safe rebase; restore the verified head or bring origin's ${branch} in, then run again`;
+    }
+    if (rebasedManuallyFrom(record, currentHead)) return null;
+    return `local HEAD ${currentHead.slice(0, 7)} cannot be shown to be a rebase of the verified head ${record.localHead.slice(0, 7)} — arbitrary divergence is never treated as a safe rebase; resolve the conflict with a rebase or bring origin's ${branch} in, then run again`;
+  }
+
   const preferred = join(dirname(primary), `${basename(primary)}-wt-${git.slugFor(branch)}-land`);
   const landDir = existsSync(preferred) ? `${preferred}-${randomUUID().slice(0, 8)}` : preferred;
   let verifiedTreeHead = null;
@@ -290,27 +444,31 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     return true;
   }
 
-  /** A published branch is never rewritten: the reason it would be, or null. @returns {string | null} */
-  function rewriteOfPublished(published) {
+  /** A published topic may be rebased locally only when its remote tip is already in HEAD. @returns {string | null} */
+  function unseenRemoteProblem(published) {
     if (published.sha === null) return null;
     const at = published.sha.slice(0, 7);
-    const fresh = `put this work on a fresh branch (git switch -c <new-branch>), run pnpm worktree:land there, and open a new pull request for it`;
     if (!git.hasCommit(root, published.sha)) {
-      return `${branch} is published at ${at}, which this clone does not hold — fetch it (git fetch origin ${branch}) and run again; published history is never rewritten`;
+      return `${branch} is published at ${at}, which this clone does not hold — bring the remote tip in first (git fetch origin ${branch} && git merge --ff-only FETCH_HEAD), then run again; unseen published commits are never overwritten`;
     }
-    if (git.isAncestor(root, 'HEAD', published.sha) && git.revParse(root, 'HEAD') !== published.sha) {
-      return `origin's ${branch} (${at}) is ahead of HEAD — bring the published commits in first (git merge --ff-only ${published.sha}), then run again`;
+    const head = git.revParse(root, 'HEAD');
+    if (head === published.sha || git.isAncestor(root, published.sha, 'HEAD')) return null;
+    if (git.isAncestor(root, 'HEAD', published.sha)) {
+      return `origin's ${branch} (${at}) is ahead of HEAD — bring the published commits in first (git merge --ff-only ${published.sha}), then run again; unseen published commits are never overwritten`;
     }
-    if (!git.isAncestor(root, published.sha, 'HEAD')) {
-      return `the published ${branch} (${at}) is not an ancestor of HEAD — published history is never rewritten or force-pushed: ${fresh}`;
-    }
-    if (!git.isAncestor(root, 'origin/main', 'HEAD')) {
-      return `${branch} is published (origin ${at}) and origin/main moved since it forked — the rebase would rewrite published history, which is never done: ${fresh}`;
-    }
-    return null;
+    return `the published ${branch} (${at}) has diverged from HEAD — unseen remote commits are never overwritten; bring the remote tip into HEAD first (git fetch origin ${branch} && git rebase FETCH_HEAD), then run again`;
+  }
+
+  /** The remote tip is no longer the one whose inclusion in HEAD was verified before the local rebase. @returns {string} */
+  function remoteChangedProblem(expected, current) {
+    const from = expected === null ? 'absent' : expected.slice(0, 7);
+    const to = current === null ? 'absent' : current.slice(0, 7);
+    return `origin's ${branch} moved from ${from} to ${to} while this ran — unseen remote commits are never overwritten; integrate the new remote head and run again; nothing pushed`;
   }
 
   let evidence = '';
+  let preRebasePublished = null;
+  let publishedVerified = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     deps.log(`worktree:land: fetching origin/main (attempt ${attempt} of ${maxAttempts})`);
     const fetch = measured({ kind: 'other', label: 'fetch', command: 'git fetch origin main', cwd: root, via: 'worktree:land' }, () =>
@@ -327,6 +485,7 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
         deps.error('worktree:land: cannot read HEAD');
         return 1;
       }
+      clearProvenance();
       handoff(`HEAD ${head.slice(0, 7)} is already on origin/main — nothing pushed`,
         'no gate needed', 'local branch and worktree kept', 'nothing');
       return 0;
@@ -337,9 +496,63 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
       deps.error(`worktree:land: origin did not answer for refs/heads/${branch} — whether the branch is published cannot be read`);
       return 1;
     }
-    const rewrite = rewriteOfPublished(published);
-    if (rewrite !== null) {
-      deps.error(`worktree:land: ${rewrite}`);
+    if (!publishedVerified) {
+      const unseen = unseenRemoteProblem(published);
+      if (unseen === null) {
+        if (published.sha === null) {
+          const stored = readProvenance();
+          if (stored.problem !== null) {
+            deps.error(`worktree:land: ${stored.problem}`);
+            return 1;
+          }
+          if (stored.record !== null && provenanceIdentityProblem(stored.record) === null) {
+            deps.error(`worktree:land: origin's ${branch} is absent, while the local land provenance recorded it at ${stored.record.remoteHead.slice(0, 7)} — changed remote: unseen remote commits are never overwritten; if the branch was intentionally deleted, remove ${provenancePath} and run again; nothing pushed`);
+            return 1;
+          }
+          clearProvenance();
+        }
+        preRebasePublished = published.sha;
+        publishedVerified = true;
+      } else {
+        const headNow = git.revParse(root, 'HEAD');
+        // Only a verified local rebase can move a published tip out of HEAD's ancestry; a missing, ahead or
+        // unseen remote tip is never excused by a provenance record.
+        const rebaseCandidate =
+          published.sha !== null && headNow !== null && git.hasCommit(root, published.sha) &&
+          headNow !== published.sha && !git.isAncestor(root, headNow, published.sha) && !git.isAncestor(root, published.sha, headNow);
+        if (!rebaseCandidate) {
+          deps.error(`worktree:land: ${unseen}`);
+          return 1;
+        }
+        const stored = readProvenance();
+        if (stored.problem !== null) {
+          deps.error(`worktree:land: ${stored.problem}`);
+          return 1;
+        }
+        if (stored.record === null) {
+          deps.error(`worktree:land: ${unseen}`);
+          return 1;
+        }
+        const identity = provenanceIdentityProblem(stored.record);
+        if (identity !== null) {
+          deps.error(`worktree:land: ${identity}`);
+          return 1;
+        }
+        const remote = provenanceRemoteProblem(stored.record, published.sha);
+        if (remote !== null) {
+          deps.error(`worktree:land: ${remote}`);
+          return 1;
+        }
+        const state = provenanceStateProblem(stored.record, headNow);
+        if (state !== null) {
+          deps.error(`worktree:land: ${state}`);
+          return 1;
+        }
+        preRebasePublished = stored.record.remoteHead;
+        publishedVerified = true;
+      }
+    } else if (published.sha !== preRebasePublished) {
+      deps.error(`worktree:land: ${remoteChangedProblem(preRebasePublished, published.sha)}`);
       return 1;
     }
 
@@ -349,6 +562,19 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
         `worktree:land: origin/main also moved since fork ${overlap.fork.slice(0, 7)}, in ${overlap.both.length} file(s) this branch changes too — read them after the rebase (a textually clean merge can still hold two rewrites):`,
       );
       for (const file of overlap.both) deps.log(`  ${file}`);
+    }
+
+    if (preRebasePublished !== null) {
+      const beforeHead = git.revParse(root, 'HEAD');
+      const beforeBase = git.revParse(root, 'origin/main');
+      if (beforeHead === null || beforeBase === null) {
+        deps.error(`worktree:land: cannot read ${beforeHead === null ? 'HEAD' : 'origin/main'} before the rebase`);
+        return 1;
+      }
+      if (!saveProvenance({
+        version: 1, worktree: root, branch, origin: originKey,
+        remoteHead: preRebasePublished, localHead: beforeHead, base: beforeBase, state: 'pending',
+      })) return 1;
     }
 
     deps.log('worktree:land: rebase onto origin/main');
@@ -377,6 +603,12 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     if (head === null || base === null) {
       deps.error(`worktree:land: cannot read ${head === null ? 'HEAD' : 'origin/main'} after the rebase`);
       return 1;
+    }
+    if (preRebasePublished !== null) {
+      if (!saveProvenance({
+        version: 1, worktree: root, branch, origin: originKey,
+        remoteHead: preRebasePublished, localHead: head, base, state: 'rebased',
+      })) return 1;
     }
 
     const { plan, reasons: planned } = readPlan(root);
@@ -425,15 +657,27 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
       deps.log(`worktree:land: origin/main moved under verification (attempt ${attempt} of ${maxAttempts})`);
       continue;
     }
+    const remoteNow = git.lsRemote(root, `refs/heads/${branch}`);
+    if (!remoteNow.ok) {
+      deps.error(`worktree:land: origin did not answer for refs/heads/${branch} — whether the published head moved cannot be read; nothing pushed`);
+      return 1;
+    }
+    if (remoteNow.sha !== preRebasePublished) {
+      deps.error(`worktree:land: ${remoteChangedProblem(preRebasePublished, remoteNow.sha)}`);
+      return 1;
+    }
     const kept = parsed.keep || git.git(['worktree', 'remove', landDir], { cwd: primary }).status !== 0;
     const remote = `the pull request's remote checks — '${GATE_JOB}' and '${PROOFS_JOB}' on its test merge${owesDispatch ? `, and ${dispatchDuty}` : ''} — read by pnpm worktree:land --pr <number>`;
     const manual = Array.isArray(plan.manual) && plan.manual.length > 0 ? `; ${plan.manual.join(', ')} never automatic (AGENTS.md): an authorised run only` : '';
+    const fastForward = preRebasePublished !== null && preRebasePublished !== head && git.isAncestor(root, preRebasePublished, head);
     const next =
-      published.sha === null
+      preRebasePublished === null
         ? `Review the diff; once publication is authorized: git push -u origin ${branch} (a new branch, never a force) and gh pr create --base main --head ${branch}; then pnpm worktree:land --pr <number>. Reverify if either side changes.`
-        : published.sha === head
+        : preRebasePublished === head
           ? `Review the diff; ${branch} is published at this head: gh pr create --base main --head ${branch} unless its pull request is open, then pnpm worktree:land --pr <number>.`
-          : `Review the diff; once authorized: git push origin ${branch} (a fast-forward of the published branch, never a force); then pnpm worktree:land --pr <number>.`;
+          : fastForward
+            ? `Review the diff; once authorized, keep the same branch and pull request and push the verified head with git push origin ${branch} (a fast-forward of the published branch, never a force). Wait for fresh checks and review on the new head, then run pnpm worktree:land --pr <number>.`
+            : `Review the diff; once authorized, keep the same branch and pull request and update them with ${leasePush(branch, head, preRebasePublished)} — an explicit lease pinned to the verified pre-rebase remote head ${preRebasePublished.slice(0, 7)} and the verified local head ${head.slice(0, 7)}, never a blind force; this rewrites the published topic after the rebase. Wait for fresh checks and review on the new head, then run pnpm worktree:land --pr <number>.`;
     handoff(`verified ${branch} at ${head} for review; nothing pushed`, evidence,
       `${kept ? `verification tree kept at ${landDir}; ` : ''}publication, the owner's to authorize; then ${remote}${manual}; after all required checks and reviews pass, the owner or an agent may merge by rebase — never a merge commit`,
       next);
@@ -478,7 +722,25 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
       return notReady([err.message]);
     }
     const stated = pullRequestProblems(pr, { repo, number, branch, head });
-    if (stated.length > 0) return notReady(stated);
+    if (stated.length > 0) {
+      const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
+      const sameSource =
+        lower(pr?.base?.repo?.full_name) === repo.toLowerCase() &&
+        lower(pr?.head?.repo?.full_name) === repo.toLowerCase() &&
+        pr?.base?.ref === 'main' &&
+        pr?.head?.ref === branch &&
+        pr?.state === 'open' &&
+        pr?.merged !== true &&
+        pr?.draft !== true;
+      const earlyRepair = [];
+      const remoteHead = typeof pr?.head?.sha === 'string' && pr.head.sha !== '' ? pr.head.sha : null;
+      if (sameSource && pr?.mergeable === false && remoteHead !== null && git.hasCommit(root, remoteHead)) {
+        earlyRepair.push(`rebase the owned topic locally with pnpm worktree:land, resolve the conflict there, and verify the rebased head; only that verified head may update the same branch and pull request (the tool names the explicit lease pinned to the verified pre-rebase remote head) — never a blind force and no replacement branch or pull request; fresh checks and review follow`);
+      } else if (sameSource && remoteHead !== null && remoteHead !== head && git.hasCommit(root, remoteHead) && git.isAncestor(root, remoteHead, head)) {
+        earlyRepair.push(`verify this head with pnpm worktree:land first; only a verified head may update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head ${remoteHead.slice(0, 7)}, never a blind force; fresh checks and review follow, then pnpm worktree:land --pr ${number}`);
+      }
+      return notReady(stated, earlyRepair);
+    }
 
     // The integration refs as origin holds them now, then the test merge's objects — fetched into no ref and no FETCH_HEAD.
     const reasons = [];
@@ -498,14 +760,17 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     }
 
     const repair = [];
+    const holdsBase = git.isAncestor(root, base, head);
     // A rebase integration lands HEAD's own tree only when HEAD already holds the base; GitHub's test merge then has
     // that tree too, so the remote checks tested exactly what lands.
-    if (!git.isAncestor(root, base, head)) {
+    if (!holdsBase) {
       reasons.push(`HEAD does not hold origin/main ${base.slice(0, 7)} — a rebase integration now would land a tree no check tested`);
-      repair.push(`${FRESH_BRANCH[0].toUpperCase()}${FRESH_BRANCH.slice(1)}.`);
+      repair.push(`rebase this owned topic branch locally with pnpm worktree:land onto origin/main (a conflict aborts and hands back) and verify the rebased head first; only the verified head may then update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head, never a blind force and no replacement branch or pull request; wait for fresh checks and review, then run pnpm worktree:land --pr ${number} again`);
     }
+    let staleMerge = false;
     const parents = git.commitParents(root, merge) ?? [];
     if (parents.length !== 2 || parents[0] !== base || parents[1] !== head) {
+      staleMerge = true;
       reasons.push(
         `the test merge's parents are ${parents.map((sha) => sha.slice(0, 7)).join(' ') || '?'}, not ${base.slice(0, 7)} ${head.slice(0, 7)} (origin/main, HEAD)${parents[0] !== base ? ' — origin/main moved since GitHub computed it' : ''}`,
       );
@@ -513,7 +778,11 @@ export function runLand({ argv, cwd = process.cwd(), deps = defaultDeps({ via: '
     const mergeTree = git.treeOf(root, merge);
     const headTree = git.treeOf(root, 'HEAD');
     if (mergeTree === null || mergeTree !== headTree) {
+      staleMerge = true;
       reasons.push(`the test merge's tree ${mergeTree?.slice(0, 7) ?? '?'} is not HEAD's tree ${headTree?.slice(0, 7) ?? '?'} — the checks did not test the tree a rebase integration lands`);
+    }
+    if (staleMerge && holdsBase) {
+      repair.push(`origin/main or GitHub's test merge is stale: wait for GitHub to recompute the test merge (a re-run does not), then run pnpm worktree:land --pr ${number} again; if the branch itself must be rebased, verify it locally with pnpm worktree:land first — only a verified head may update the same branch and pull request under the explicit lease pinned to the verified pre-rebase remote head`);
     }
 
     const { plan, reasons: planned } = readPlan(root);

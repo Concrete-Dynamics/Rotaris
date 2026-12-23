@@ -12,8 +12,9 @@ export const RELEASE_ONLY_JOBS: readonly string[];
 export const DISPATCH_PROOF: string;
 export const ACCEPTANCE_JOB: string;
 export const ACCEPTANCE_STEP: string;
-/** The repair for a pull request whose branch does not hold the current base: a fresh branch, never a rewrite. */
-export const FRESH_BRANCH: string;
+/** The repair for an owned pull request topic whose branch does not hold the current base: verify a local rebase before any same-branch update under an explicit lease. */
+export const REBASE_TOPIC: string;
+export function leasePush(branch: string, localSha: string, remoteSha: string): string;
 export type Gh = (args: string[]) => RunResult;
 /** A GET of one repository path, its JSON answer parsed; its shape is checked where it is read. */
 export type Read = (path: string) => unknown;

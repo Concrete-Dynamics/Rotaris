@@ -23,7 +23,7 @@ touches. Where this page and an authority disagree, the authority governs and th
   workflows; granting permissions or spending. Raise; never decide.
 - A requirement found wrong while building is a **defect found by building**: record it, add its row to
   `docs/architecture/first-executions.md`, and raise it for the amendment round; never correct the requirement.
-- Never undo a commit you did not make; never force, reset or rewrite a shared branch.
+- Never undo a commit you did not make; never force blindly, reset or rewrite a shared branch. A workflow builder or reviewer rebases only its own unpublished bundle branch and never publishes. Outside this workflow, an authorized human or lead may rebase an owned PR topic whose remote tip is in local HEAD locally with `pnpm worktree:land` and update its same branch and PR only when authorized: a normal push for a fast-forward, and only for a verified rewrite an explicit lease pinned to the verified pre-rebase remote head and the verified local head.
 
 ## Owner requests — `AGENTS.md`, `docs/product/README.md`
 
@@ -61,15 +61,22 @@ commit, never reset it).
 ## Worktrees and branches — `docs/clean-room/agent-workflow.md`, "Work on a temporary branch in a temporary worktree"
 
 One temporary branch in one temporary worktree per bundle (`<repo>-wt-<short>`), cut from `origin/main`. The primary
-checkout is not a place to write. Rebase the unpublished bundle onto `origin/main`, gate that exact head in
-its own detached verification worktree and keep it local. The local reviewer stops before publication, integration or cleanup.
-Show the owner the branch, SHA, diff and results before publication. When authorized, use a PR from that
-branch to protected main. Reverify changed inputs before integration. Use rebase, never a merge commit or force.
-Before the owner or an agent merges a green PR by rebase, `pnpm worktree:land --pr <n>` reads the PR read-only (gh GET, the test merge into no
+checkout is not a place to write. Workflow builders and reviewers rebase only an unpublished bundle branch onto
+`origin/main`, resolving conflicts as repository.md (Merge conflicts) says, gate that exact head in its own detached
+verification worktree and keep it local. The local reviewer stops before publication, integration or cleanup. Show
+the owner the branch, SHA, diff and results before publication. When authorized, use a PR from that branch to
+protected main. Reverify changed inputs before integration. Use rebase, never a merge commit or a blind force.
+Outside this workflow, an authorized human or lead may rebase a stale or conflicting owned PR topic locally with
+`pnpm worktree:land`, verify the rebased head, and update the same branch and PR only when authorized — a normal push
+for a fast-forward, and for a verified rewrite an explicit lease pinned to the verified pre-rebase remote head and the
+verified local head. A remote tip local HEAD does not hold fails closed until it is brought in, and a failed gate or
+manually resolved conflict retries only over a verified rebase, never arbitrary divergence. Before the owner or an
+agent merges a green PR by rebase, `pnpm worktree:land --pr <n>` reads the PR read-only (gh GET, the test merge into no
 ref): same repository, open, this branch at the verified head, HEAD holding the current base so the test merge's tree
 is HEAD's, the CI run's `gate (pnpm check)` and `proofs (affected suites, linux-x86_64)` jobs green, and, where the
-plan names `linux-acceptance-proof`, a green manual dispatch whose installed-package report a person reads. A stale or
-conflicting PR is verified again on a fresh branch with a new PR; a published branch is never rewritten.
+plan names `linux-acceptance-proof`, a green manual dispatch whose installed-package report a person reads. `--pr`
+itself points to local verification or waiting and prints no push; a new head needs fresh remote checks and review
+before integration. No replacement branch or pull request is required for that rebase.
 `render --runs` uses `gh` to confirm the merged PR's branch, base and verified SHA and its `prChecks` green; where the
 receipt's `owedProofs` hold `linux-acceptance-proof`, a green dispatch at that head (`tools/worktree/pr.mjs`), whose
 report stays the owner's to judge. Then Git confirms the reviewed commits' trees, base included, recur in order as

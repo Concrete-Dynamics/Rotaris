@@ -205,6 +205,18 @@ export function inlineTextChange(role: string, scope: 'workspace' | 'global', te
   return { kind: 'role', role, scope, systemPrompt: text.trim() === '' ? null : text };
 }
 
+/**
+ * PD-CONFIG-017: a prompt field the change writes back to its saved value is no edit (review built-instructions-1, finding 3).
+ * It is named in `takeBack` instead of written, and `applyChange` drops its pending edit, so typing and then clearing a field
+ * leaves the form clean and Save writes nothing for it.
+ */
+export function takenBack(change: Extract<PendingChange, { kind: 'role' }>, saved: Pick<RoleView, 'systemPrompt' | 'systemPromptFile'>): Extract<PendingChange, { kind: 'role' }> {
+  const back = (['systemPrompt', 'systemPromptFile'] as const).filter((key) => change[key] !== undefined && change[key] === saved[key]);
+  if (back.length === 0) return change;
+  const kept = Object.fromEntries(Object.entries(change).filter(([key]) => !(back as readonly string[]).includes(key))) as Extract<PendingChange, { kind: 'role' }>;
+  return { ...kept, takeBack: back };
+}
+
 /** PD-CONFIG-017 clause 3: the change the path field makes; an emptied field removes the key. */
 export function promptFilePathChange(role: string, scope: 'workspace' | 'global', path: string): Extract<PendingChange, { kind: 'role' }> {
   return { kind: 'role', role, scope, systemPromptFile: path.trim() === '' ? null : path };

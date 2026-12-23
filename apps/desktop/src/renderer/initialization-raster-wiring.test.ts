@@ -37,4 +37,20 @@ describe('Settings › Initialization starts no code-intelligence setup', () => 
     expect(main).toContain('const mcp = useMcp(init.state?.view.running === true);');
     expect(main).toContain('useEffect(() => { queueMicrotask(() => { void readSetup(); }); }, [readSetup, initRunning]);');
   });
+
+  it('Refresh reads the record and the setup\'s status, and every answer and refusal reaches the page (review built-initialization-1, findings 1 and 2)', () => {
+    const main = code(source('main.tsx'));
+    // Refresh reads both, and answers with the record's read.
+    expect(main).toContain('const { onRefresh: readRecord } = init;');
+    expect(main).toContain('const { readSetup, setupError } = mcp;');
+    expect(main).toContain('onRefresh: async () => { const [read] = await Promise.all([readRecord(), readSetup()]); return read; },');
+    // Refresh and Check again answer their refusals instead of dropping them.
+    expect(main).toContain("onRefresh: useCallback(() => send({ kind: 'initialization.read' }), [send]),");
+    expect(main).toContain("onCheckAgain: useCallback(() => send({ kind: 'initialization.resolve' }), [send]),");
+    // A refused first read, and a refused status read, are kept for the page to say.
+    expect(main).toContain('else setError(refusal(r));');
+    expect(main).toContain('else setSetupError(refusal(r));');
+    // With no workspace the page is not drawn, so SettingsView says to open one.
+    expect(main).toContain('projectInit={workspace === null ? undefined : projectInit /* Part AS */}');
+  });
 });

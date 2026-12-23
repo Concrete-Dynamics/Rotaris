@@ -50,13 +50,13 @@ function idsOf(view: InitializationView): readonly string[] {
 function taskState(view: InitializationView, id: string): { readonly word: string; readonly dot: StatusDotState } {
   if (view.completed.includes(id)) return { word: 'Completed', dot: 'done' };
   if (view.skipped.includes(id)) return { word: 'Skipped', dot: 'idle' };
-  return view.running ? { word: 'Running', dot: 'wait' } : { word: 'Pending', dot: 'idle' };
+  return view.running ? { word: 'Running', dot: 'run' } : { word: 'Pending', dot: 'idle' };
 }
 
 /** REQ-MCP-099: a step's own closed vocabulary, in words. */
 const STEP_STATE: Readonly<Record<McpSetupStep['status'], { readonly word: string; readonly dot: StatusDotState }>> = {
   pending: { word: 'Not run yet', dot: 'idle' },
-  running: { word: 'Running', dot: 'wait' },
+  running: { word: 'Running', dot: 'run' },
   succeeded: { word: 'Done', dot: 'done' },
   failed: { word: 'Failed', dot: 'fail' },
   'skipped-no-code': { word: 'Skipped', dot: 'idle' },
@@ -82,6 +82,8 @@ export function initGrid(state: InitializationStateView, setup: McpSetupStatus |
 export interface InitGridProps {
   readonly state: InitializationStateView;
   readonly setup: McpSetupStatus | null;
+  /** The refusal the setup's status read met, null while there is none: said in its group, never read forever. */
+  readonly setupError?: string | null | undefined;
   /** Opens Settings › MCP servers at the code-intelligence card; it starts nothing. */
   readonly onOpenMcpSetup: () => void;
 }
@@ -93,14 +95,14 @@ const rowsOf = (rows: readonly InitGridRow[], unit: string) => (
       {rows.map((row) => (
         <tr key={row.key} data-init-grid-row={row.key}>
           <td>{row.label}</td>
-          <td><span className="init-grid__state"><StatusDot state={row.dot} />{row.word}{row.time === '' ? null : <span className="init-grid__time">{row.time}</span>}</span></td>
+          <td><span className="init-grid__state"><StatusDot state={row.dot} pulse={row.dot === 'run'} />{row.word}{row.time === '' ? null : <span className="init-grid__time">{row.time}</span>}</span></td>
         </tr>
       ))}
     </tbody>
   </DesignTable>
 );
 
-export function InitGrid({ state, setup, onOpenMcpSetup }: InitGridProps) {
+export function InitGrid({ state, setup, setupError = null, onOpenMcpSetup }: InitGridProps) {
   const model = initGrid(state, setup);
   const languages = model.provisioning;
   return (
@@ -123,7 +125,7 @@ export function InitGrid({ state, setup, onOpenMcpSetup }: InitGridProps) {
           </DesignButton>
         </div>
         <p className="settings__lede init-grid__lede">{INIT_SETUP_LEDE}</p>
-        {model.steps === null ? <p className="init-grid__none" role="status">{INIT_SETUP_UNREAD}</p>
+        {model.steps === null ? <p className="init-grid__none" role="status">{setupError ?? INIT_SETUP_UNREAD}</p>
           : model.steps.length === 0 ? <p className="init-grid__none">{INIT_SETUP_NONE}</p>
           : rowsOf(model.steps, 'Step')}
       </section>

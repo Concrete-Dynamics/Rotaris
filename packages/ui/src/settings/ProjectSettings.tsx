@@ -1,5 +1,5 @@
 import { countNoun } from '@rotaris/kernel';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEntry, Finding, InitializationStateView, McpSetupStatus, ParseError, TraceabilityFailure, VerificationReport } from '@rotaris/contracts';
 import { RESOLUTION_FAILED_DETAIL, RESOLUTION_FAILED_HEADLINE } from '@rotaris/contracts';
 import { Button as DesignButton, Card as DesignCard, Input as DesignInput, StatusDot, type StatusDotState } from '../design-system/index.js';
@@ -164,14 +164,21 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
  * filled, and the main control is held, with its reason, while an initialization run or a code-intelligence setup is under
  * way (`projectInitControls`). The two groups and the language servers follow (`InitGrid`); the page starts no setup.
  */
+type InitAnswer = { readonly ok: true } | { readonly ok: false; readonly message: string };
+
 export interface ProjectInitSettingsProps {
   readonly state: InitializationStateView | null;
-  readonly onInitialize: () => Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
-  readonly onRefresh: () => Promise<void>;
+  /** The refusal the record's first read met, null while there is none: the page says it instead of reading forever. */
+  readonly error?: string | null | undefined;
+  readonly onInitialize: () => Promise<InitAnswer>;
+  /** Reads the record again, and the setup's status with it; a refusal is said in the page's message line. */
+  readonly onRefresh: () => Promise<InitAnswer>;
   /** REQ-WORKSPACE-102: "Check again" resolves once more; it does not consume the automatic resolution. */
-  readonly onCheckAgain: () => Promise<void>;
+  readonly onCheckAgain: () => Promise<InitAnswer>;
   /** The code-intelligence setup's own status, as Settings › MCP servers reads it (REQ-MCP-099). */
   readonly setup: McpSetupStatus | null;
+  /** The refusal the setup's status read met, null while there is none. */
+  readonly setupError?: string | null | undefined;
   /** PD-WORKSPACE-013 revision 2: opens Settings › MCP servers at the code-intelligence card. */
   readonly onOpenMcpSetup: () => void;
 }
@@ -183,15 +190,21 @@ export interface ProjectInitVerdictProps {
   readonly setup: McpSetupStatus | null;
   /** Which of Initialize and Check again has a request in flight. */
   readonly flight: InitFlight;
-  /** A refused start's own words, null while there is none. */
+  /** A refused start's, Refresh's or Check again's own words, null while there is none. */
   readonly message: string | null;
+  /** Refresh's read is in flight. */
+  readonly reading?: boolean;
   readonly onStart: () => void;
   readonly onRefresh: () => void;
-  readonly onCheckAgain: () => void;
+  /** Called with the pressed button, so the focus it holds can be handed on when it leaves the page. */
+  readonly onCheckAgain: (button: HTMLElement) => void;
 }
 
-/** The verdict as drawn: no state of its own, so every hold and sentence is provable without a window. */
-export function ProjectInitVerdict({ state, setup, flight, message, onStart, onRefresh, onCheckAgain }: ProjectInitVerdictProps) {
+/**
+ * The verdict as drawn: no state of its own, so every hold and sentence is provable without a window. A held control is held
+ * with `aria-disabled`, never `disabled`, and ignores a press: a disabled button drops the focus it holds to the document.
+ */
+export function ProjectInitVerdict({ state, setup, flight, message, reading = false, onStart, onRefresh, onCheckAgain }: ProjectInitVerdictProps) {
   const card = projectInitCard(state.view, state.labels);
   const controls = projectInitControls(card, { setupRunning: setup?.state === 'running', flight });
   return (
@@ -200,15 +213,15 @@ export function ProjectInitVerdict({ state, setup, flight, message, onStart, onR
       {card.lines.map((line, i) => <p key={i} className="init-verdict__detail" data-init-detail>{line}</p>)}
       {card.busy ? <p className="init-verdict__detail" aria-busy="true" data-init-progress>Running the pending setup tasks.</p> : null}
       <div className="init-verdict__actions">
-        <DesignButton type="button" className={`btn ${card.state === 'failed' ? 'btn-secondary' : 'btn-primary'} btn-compact`} disabled={controls.runDisabled} title={controls.runReason === '' ? undefined : controls.runReason} onClick={onStart} data-action="init-run">{card.button}</DesignButton>
-        <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={onRefresh} data-action="init-refresh"><i className="ph ph-arrow-clockwise" aria-hidden="true" />Refresh</DesignButton>
+        <DesignButton type="button" className={`btn ${card.state === 'failed' ? 'btn-secondary' : 'btn-primary'} btn-compact`} aria-disabled={controls.runDisabled || undefined} title={controls.runReason === '' ? undefined : controls.runReason} onClick={() => { if (!controls.runDisabled) onStart(); }} data-action="init-run">{card.button}</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary btn-compact" aria-disabled={reading || undefined} onClick={() => { if (!reading) onRefresh(); }} data-action="init-refresh"><i className="ph ph-arrow-clockwise" aria-hidden="true" />{reading ? 'Reading…' : 'Refresh'}</DesignButton>
         {controls.runDisabled && controls.runReason !== '' ? <p className="init-verdict__reason" data-init-reason>{controls.runReason}</p> : null}
       </div>
       {state.resolutionFailed ? (
         <div className="init-verdict__resolution" data-init-resolution-failed>
           <p role="alert" className="composer__error">{RESOLUTION_FAILED_HEADLINE}</p>
           <p className="init-verdict__detail">{RESOLUTION_FAILED_DETAIL}</p>
-          <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={controls.checkDisabled} title={controls.checkReason === '' ? undefined : controls.checkReason} onClick={onCheckAgain} data-action="init-check-again">Check again</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" aria-disabled={controls.checkDisabled || undefined} title={controls.checkReason === '' ? undefined : controls.checkReason} onClick={(event) => { if (!controls.checkDisabled) onCheckAgain(event.currentTarget); }} data-action="init-check-again">Check again</DesignButton>
         </div>
       ) : null}
       {message !== null ? <p className="composer__error" role="alert" data-init-refused>{message}</p> : null}
@@ -216,23 +229,43 @@ export function ProjectInitVerdict({ state, setup, flight, message, onStart, onR
   );
 }
 
-export function ProjectInitSettings({ state, onInitialize, onRefresh, onCheckAgain, setup, onOpenMcpSetup }: ProjectInitSettingsProps) {
+export function ProjectInitSettings({ state, error = null, onInitialize, onRefresh, onCheckAgain, setup, setupError = null, onOpenMcpSetup }: ProjectInitSettingsProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [flight, setFlight] = useState<InitFlight>(null);
-  if (state === null) return null;
+  const [reading, setReading] = useState(false);
+  /** The Check again button that was pressed, until it leaves the page. */
+  const checked = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    // A resolution that succeeds takes Check again off the page; the focus it held goes to the main control, never to the
+    // document. Focus the person moved elsewhere meanwhile stays where it is.
+    const button = checked.current;
+    if (button === null || button.isConnected) return;
+    checked.current = null;
+    const doc = button.ownerDocument;
+    if (doc.activeElement === null || doc.activeElement === doc.body) doc.querySelector<HTMLElement>('[data-project-init] [data-action="init-run"]')?.focus();
+  });
+  if (state === null) return <p className="text-secondary" role="status">{error ?? 'Reading…'}</p>;
+  const answer = async (request: () => Promise<InitAnswer>) => { const r = await request(); if (!r.ok) setMessage(r.message); };
   const start = async () => {
     setMessage(null);
     setFlight('start');
-    try { const r = await onInitialize(); if (!r.ok) setMessage(r.message); } finally { setFlight(null); }
+    try { await answer(onInitialize); } finally { setFlight(null); }
   };
-  const check = async () => {
+  const check = async (button: HTMLElement) => {
+    checked.current = button;
+    setMessage(null);
     setFlight('check');
-    try { await onCheckAgain(); } finally { setFlight(null); }
+    try { await answer(onCheckAgain); } finally { setFlight(null); }
+  };
+  const refresh = async () => {
+    setMessage(null);
+    setReading(true);
+    try { await answer(onRefresh); } finally { setReading(false); }
   };
   return (
     <>
-      <ProjectInitVerdict state={state} setup={setup} flight={flight} message={message} onStart={() => { void start(); }} onRefresh={() => { void onRefresh(); }} onCheckAgain={() => { void check(); }} />
-      <InitGrid state={state} setup={setup} onOpenMcpSetup={onOpenMcpSetup} />
+      <ProjectInitVerdict state={state} setup={setup} flight={flight} message={message} reading={reading} onStart={() => { void start(); }} onRefresh={() => { void refresh(); }} onCheckAgain={(button) => { void check(button); }} />
+      <InitGrid state={state} setup={setup} setupError={setupError} onOpenMcpSetup={onOpenMcpSetup} />
     </>
   );
 }

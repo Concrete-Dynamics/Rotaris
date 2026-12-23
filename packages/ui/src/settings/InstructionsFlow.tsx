@@ -10,7 +10,7 @@ import type { PendingChange, PendingSettings } from './config-state.js';
 import {
   INSTRUCTIONS_EDIT_SCOPE, INTENT_CLASSIFIER, PROMPT_SOURCES,
   instructionFilesWord, playbookWord, promptReplacesWord, promptSourceOf, promptSourceWord, promptValuesOf, skillsWord, thenLine,
-  sourcePressPlan, inlineTextChange, promptFilePathChange, variantsChange, type PromptSource,
+  sourcePressPlan, inlineTextChange, promptFilePathChange, takenBack, variantsChange, FILE_NEEDS_PATH_REASON, type PromptSource,
 } from './instructions-flow.js';
 
 /**
@@ -45,6 +45,9 @@ export interface InstructionsFlowProps {
   readonly playbooksError?: string | null | undefined;
   /** REQ-CONFIG-424: with no configuration service the editor is drawn and its controls are disabled. */
   readonly disabled?: boolean;
+  /** The configuration read in flight, and its refusal: while there is no snapshot the page says which, and nothing else. */
+  readonly loading?: boolean;
+  readonly error?: string | null;
 }
 
 /** A jump focuses its section's heading, which scrolls it into view. */
@@ -77,13 +80,21 @@ function VariantList({ values, disabled, onWrite }: {
             disabled={disabled}
             onChange={(event) => onWrite(rows.map((r) => (r.family === row.family ? { family: r.family, variant: event.target.value } : r)))}
           />
-          <DesignButton type="button" className="btn btn-ghost btn-compact" disabled={disabled} onClick={() => onWrite(rows.filter((r) => r.family !== row.family))}>
+          <DesignButton
+            type="button" className="btn btn-ghost btn-compact" disabled={disabled}
+            onClick={() => {
+              onWrite(rows.filter((r) => r.family !== row.family));
+              // The pressed row leaves the page; the focus goes to the field that adds one, never to the document.
+              if (typeof document !== 'undefined') document.getElementById('instr-flow-new-family')?.focus();
+            }}
+          >
             Remove {row.family}
           </DesignButton>
         </div>
       ))}
       <div className="instr-role__variant instr-role__variant--new">
         <DesignInput
+          id="instr-flow-new-family"
           className="input mono"
           aria-label="New variant family"
           placeholder="claude, gpt or gemini"
@@ -106,24 +117,32 @@ function VariantList({ values, disabled, onWrite }: {
 }
 
 export function InstructionsFlow(props: InstructionsFlowProps) {
-  const { snapshot, workspace, pending, onToggle, settings = null, onChange, skills, playbooks = null, playbooksError = null, disabled = false } = props;
+  const { snapshot, workspace, pending, onToggle, settings = null, onChange, skills, playbooks = null, playbooksError = null, disabled = false, loading = false, error = null } = props;
   const roles = snapshot?.roles ?? [];
-  const [selected, setSelected] = useState<string>(() => snapshot?.defaultPersona ?? roles[0]?.role ?? '');
+  /** The persona the person chose, null until they choose one: until then the default persona, once the configuration arrives. */
+  const [selected, setSelected] = useState<string | null>(null);
   const [scope, setScope] = useState<'workspace' | 'global'>(INSTRUCTIONS_EDIT_SCOPE);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const loaded = snapshot === null || snapshot.loadOk;
-  const role = roles.find((r) => r.role === selected) ?? roles[0];
+  if (workspace === null) return <p className="text-secondary">Open a workspace first.</p>;
+  if (snapshot === null) return <p className="text-secondary">{loading ? 'Reading the configuration…' : error ?? 'No configuration service.'}</p>;
+  const loaded = snapshot.loadOk;
+  const role = roles.find((r) => r.role === (selected ?? snapshot.defaultPersona)) ?? roles[0];
   const classifier = role?.role === INTENT_CLASSIFIER;
   const builtIn = role !== undefined && isBuiltInRole(role.role);
   const values = promptValuesOf(role, settings, scope);
   const source = promptSourceOf(values);
   const sourceWord = role === undefined ? '' : promptSourceWord(role, settings);
-  const write = (change: PendingChange | null) => { if (change !== null) onChange?.(change); };
+  const write = (change: Extract<PendingChange, { kind: 'role' }> | null) => { if (change !== null && role !== undefined) onChange?.(takenBack(change, role)); };
+  const refusedField = refusal === null ? null : refusal === FILE_NEEDS_PATH_REASON ? 'instr-flow-file' : 'instr-flow-prompt';
   const pressSource = (next: string) => {
+    // The active source pressed again refuses nothing, and what it writes is the value already held: taken back to the saved
+    // value, or equal to the pending edit, so the form does not change.
     if (role === undefined) return;
     const plan = sourcePressPlan(role.role, scope, values, next as PromptSource);
     setRefusal(plan.reason);
     write(plan.change);
+    // A refusal names the field it needs, and the focus goes there.
+    if (plan.reason !== null && typeof document !== 'undefined') document.getElementById(plan.reason === FILE_NEEDS_PATH_REASON ? 'instr-flow-file' : 'instr-flow-prompt')?.focus();
   };
   const part = (key: string, name: string, target: string | null, value: string, last = false) => (
     <li className="instr-strip__step" data-part={key}>
@@ -138,7 +157,7 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
 
   return (
     <>
-      {snapshot !== null && !snapshot.loadOk ? <Fatal snapshot={snapshot} /> : null}
+      {!snapshot.loadOk ? <Fatal snapshot={snapshot} /> : null}
 
       {role === undefined ? null : (
         <div className="instr-strip" data-stage="order">
@@ -166,11 +185,11 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
               <ol className="instr-strip__steps" aria-label="What an agent is told, in order">
                 {part('role', 'Role prompt', 'instr-role', sourceWord)}
                 {part('playbook', 'Playbook', 'playbooks', playbookWord(role.role))}
-                {part('files', 'Instruction files', 'instr-files', snapshot === null ? '' : instructionFilesWord(snapshot, pending))}
+                {part('files', 'Instruction files', 'instr-files', instructionFilesWord(snapshot, pending))}
                 {part('skills', 'Skills', 'instr-skills', skillsWord(skills?.state ?? null, skills?.pending, loaded))}
                 {part('note', 'Note about Rotaris\'s own folders', null, 'always', true)}
               </ol>
-              <p className="instr-strip__then" data-testid="instr-strip-then">{thenLine(role.role, snapshot?.defaultPersona ?? '')}</p>
+              <p className="instr-strip__then" data-testid="instr-strip-then">{thenLine(role.role, snapshot.defaultPersona)}</p>
             </>
           )}
         </div>
@@ -221,7 +240,7 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
                     options={PROMPT_SOURCES.map((option) => ({ value: option.source, label: option.label, disabled }))}
                     onChange={pressSource}
                   />
-                  {refusal === null ? null : <p className="instr-role__refusal" role="note" tabIndex={0} data-testid="instr-flow-refusal">{refusal}</p>}
+                  {refusal === null ? null : <p className="instr-role__refusal" id="instr-flow-refusal" role="note" tabIndex={0} data-testid="instr-flow-refusal">{refusal}</p>}
                 </div>
                 <label className="instr-role__label" htmlFor="instr-flow-prompt">Your text</label>
                 <DesignTextArea
@@ -229,6 +248,8 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
                   className="input mono instr-role__text"
                   rows={4}
                   value={values.systemPrompt ?? ''}
+                  placeholder={builtIn && promptSourceOf({ systemPrompt: null, systemPromptFile: values.systemPromptFile }) === 'builtin' ? 'Empty: the built-in prompt is used.' : undefined}
+                  aria-describedby={refusedField === 'instr-flow-prompt' ? 'instr-flow-refusal' : undefined}
                   disabled={disabled}
                   onChange={(event) => { setRefusal(null); write(inlineTextChange(role.role, scope, event.target.value)); }}
                   data-testid="instr-flow-prompt"
@@ -240,6 +261,7 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
                     className="input mono instr-role__path"
                     value={values.systemPromptFile ?? ''}
                     placeholder={`.rotaris/prompts/${role.role}.md`}
+                    aria-describedby={refusedField === 'instr-flow-file' ? 'instr-flow-refusal' : undefined}
                     disabled={disabled}
                     onChange={(event) => { setRefusal(null); write(promptFilePathChange(role.role, scope, event.target.value)); }}
                     data-testid="instr-flow-file"
@@ -262,7 +284,7 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
                   options={[{ value: 'workspace', label: 'Workspace' }, { value: 'global', label: 'Global' }]}
                   onChange={(value) => { setScope(value === 'global' ? 'global' : 'workspace'); setRefusal(null); }}
                 />
-                <span className="mono instr-role__target">{scope === 'global' ? snapshot?.files.global ?? 'agents.yaml' : snapshot?.files.workspace ?? 'agents.yaml'}</span>
+                <span className="mono instr-role__target">{scope === 'global' ? snapshot.files.global ?? 'agents.yaml' : snapshot.files.workspace ?? 'agents.yaml'}</span>
                 <span>· {promptReplacesWord(values, builtIn)}</span>
               </div>
             </>
@@ -283,7 +305,7 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
         {playbooks !== null ? catalogue.map(([slot, variants]) => (
           // PD-CONFIG-011 (R-105): reference text, closed until asked for.
           <details key={slot} className="playbooks__slot" aria-label={`Slot ${slot}`}>
-            <summary><span className="mono">{slot}</span><span className="text-tertiary">{Object.keys(variants).length === 1 ? '1 variant' : `${Object.keys(variants).length} variants`}</span></summary>
+            <summary><span className="mono"><i className="ph ph-caret-right" aria-hidden="true" />{slot}</span><span className="text-tertiary">{Object.keys(variants).length === 1 ? '1 variant' : `${Object.keys(variants).length} variants`}</span></summary>
             {Object.entries(variants).map(([variant, text]) => (
               <div key={variant} className="playbooks__variant"><span className="mono text-secondary">{variant}</span><span>{text}</span></div>
             ))}

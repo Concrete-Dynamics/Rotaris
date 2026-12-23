@@ -111,7 +111,7 @@ function SkillRowView({ row, home, load, invocation, triggerColumn, onLoadMode, 
           <span className="mono settings__skill-name">{row.name}</span>
           <span className="settings__skill-description" title={row.description} aria-description={row.description}>{row.description}</span>
         </span>
-        <span className="mono text-tertiary settings__skill-path" title={full} aria-description={full}>{shown}</span>
+        <span className="mono text-tertiary settings__skill-path" tabIndex={0} title={full} aria-description={full}><bdi>{shown}</bdi></span>
       </td>
       <td className="text-secondary" title={shadowTitle} aria-description={shadowTitle}>
         {row.scope}
@@ -202,18 +202,18 @@ export function SkillsSettings({ state, workspace, home, pending, onLoadMode, on
             data-testid="skills-enabled"
           />
           <Button
-            type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" data-testid="skills-rescan"
+            type="button" className="btn btn-secondary btn-compact" data-testid="skills-rescan"
             aria-description={RESCAN_DESCRIPTION} title={RESCAN_DESCRIPTION}
             disabled={noWorkspace || busy !== null} onClick={() => { void rescan(); }}
           >
-            {busy === 'rescan' ? 'Rescanning…' : RESCAN_LABEL}
+            <i className="ph ph-arrow-clockwise" aria-hidden="true" />{busy === 'rescan' ? 'Rescanning…' : RESCAN_LABEL}
           </Button>
           <Button
-            type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-file-plus" data-testid="skills-load-file"
+            type="button" className="btn btn-secondary btn-compact" data-testid="skills-load-file"
             aria-description={LOAD_FILE_DESCRIPTION} title={LOAD_FILE_DESCRIPTION}
             disabled={noWorkspace || busy !== null} onClick={() => { void loadFile(); }}
           >
-            {busy === 'load' ? 'Loading…' : LOAD_FILE_LABEL}
+            <i className="ph ph-file-plus" aria-hidden="true" />{busy === 'load' ? 'Loading…' : LOAD_FILE_LABEL}
           </Button>
         </span>
       </div>

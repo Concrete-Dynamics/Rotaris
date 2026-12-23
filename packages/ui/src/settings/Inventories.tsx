@@ -98,7 +98,8 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
               <tr key={f.id} data-testid="inventory-row" data-name={f.name} data-source={f.source} data-outcome={outcome.state.kind}>
                 <td className="mono settings__instruction-name">{f.name}</td>
                 <td className="text-secondary settings__instruction-source">{f.source}</td>
-                <td className="mono text-tertiary settings__instruction-path" title={f.path}>{f.path}</td>
+                {/* The path is cut at its start, so its file name stays; the focus unwraps it whole. */}
+                <td className="mono text-tertiary settings__instruction-path" tabIndex={0} title={f.path}><bdi>{f.path}</bdi></td>
                 <td className="instr-files__outcome" data-by-settings>
                   {outcomeWords(outcome)}{outcome.unsaved ? <span className="instr-files__unsaved"> · unsaved</span> : null}
                 </td>
@@ -108,7 +109,7 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
                     onChange={(value) => onToggle?.(f.id, value ? 'on' : 'off')}
                     label={`Enable ${f.id}`}
                     aria-description={`Controls whether ${f.path} is injected into newly created agents`}
-                    disabled={workspace === null || onToggle === undefined}
+                    disabled={workspace === null || onToggle === undefined || !snapshot.loadOk}
                     data-testid="instruction-toggle"
                     data-id={f.id}
                     data-on={f.switchedOn === 'on' ? 'true' : 'false'}

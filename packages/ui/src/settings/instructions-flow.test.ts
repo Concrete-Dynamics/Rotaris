@@ -472,3 +472,120 @@ describe('PD-CONFIG-017 - the role prompt keeps its editor', () => {
     expect(clean.html).toContain('Split every request into checkable slices.');
   });
 });
+
+/** The independent review of the built page (built-instructions-1, 2026-12-23), findings 1 to 5 and minors 1 to 3. */
+describe('PD-CONFIG-017 r2 - the built page after review', () => {
+  const buttonOf = (html: string, id: string): string => {
+    const at = html.indexOf(`data-testid="${id}"`);
+    return html.slice(html.lastIndexOf('<button', at), html.indexOf('</button>', at));
+  };
+
+  it('Rescan skills and Load skill file… carry their words beside their icons, and say the busy word (finding 1)', async () => {
+    let answer: (value: { ok: true; count: number; skipped: number }) => void = () => undefined;
+    const skills = skillsProps({ onRescan: () => new Promise((resolve) => { answer = resolve; }) });
+    const first = flow(snapshotWith(), null, { skills });
+    for (const [id, icon, words] of [['skills-rescan', 'ph-arrow-clockwise', 'Rescan skills'], ['skills-load-file', 'ph-file-plus', 'Load skill file…']] as const) {
+      const button = buttonOf(first.html, id);
+      expect(button).not.toContain('settings__glyph');
+      expect(button).toContain(`<i class="ph ${icon}" aria-hidden="true"></i>${words}`);
+    }
+    handler(first.element(byTestId('skills-rescan')), 'onClick')(undefined);
+    const busy = flow(snapshotWith(), null, { skills });
+    expect(buttonOf(busy.html, 'skills-rescan')).toContain('<i class="ph ph-arrow-clockwise" aria-hidden="true"></i>Rescanning…');
+    answer({ ok: true, count: 3, skipped: 0 });
+    await Promise.resolve();
+  });
+
+  it('a page still reading, refused, or with no workspace says that and nothing else (finding 2)', () => {
+    const only = (html: string, words: string) => {
+      expect(html).toContain(words);
+      for (const gone of ['No role is configured', 'No instruction files', 'data-stage="skills"', 'data-stage="playbook"', 'data-stage="context"', 'instr-strip']) expect(html).not.toContain(gone);
+    };
+    only(flow(null as unknown as ConfigSnapshot, null, { loading: true }).html, 'Reading the configuration…');
+    only(flow(null as unknown as ConfigSnapshot, null, { loading: false, error: 'The workspace service is not running' }).html, 'The workspace service is not running');
+    only(flow(null as unknown as ConfigSnapshot, null, { workspace: null, error: 'Open a workspace before reading its configuration' }).html, 'Open a workspace first.');
+  });
+
+  it('the default persona is taken once the configuration arrives, unless the person chose one (finding 2)', () => {
+    flow(null as unknown as ConfigSnapshot, null, { loading: true });
+    const arrived = snapshotWith({ defaultPersona: 'tester' });
+    const opened = flow(arrived, pendingFrom(arrived));
+    expect(opened.element(byTestId('instr-flow-role'))['value']).toBe('tester');
+    choosePersona(opened, 'release-captain');
+    const other = snapshotWith({ defaultPersona: 'orchestrator' });
+    expect(flow(other, pendingFrom(other)).element(byTestId('instr-flow-role'))['value']).toBe('release-captain');
+  });
+
+  it('the file switches are held while the configuration did not load (finding 2)', () => {
+    const fatal = snapshotWith({ loadOk: false, fatal: '/cfg/agents.yaml at runtime.max_depth: must be a number.', roles: [] });
+    const drawn = flow(fatal, pendingFrom(fatal), { onToggle: () => undefined });
+    expect(drawn.element(byTestId('instruction-toggle'))['disabled']).toBe(true);
+    const loaded = snapshotWith();
+    expect(flow(loaded, pendingFrom(loaded), { onToggle: () => undefined }).element(byTestId('instruction-toggle'))['disabled']).toBe(false);
+  });
+
+  it('an edit taken back leaves no trace, and pressing the active source does nothing (finding 3)', () => {
+    const snapshot = snapshotWith();
+    const saved = pendingFrom(snapshot);
+    const opened = flow(snapshot, saved);
+    choosePersona(opened, 'tester');
+    const tester = flow(snapshot, saved);
+    typePrompt(tester, 'x');
+    typeFile(tester, 'a.md');
+    const typed = tester.changes.reduce(applyChange, saved);
+    expect(isDirty(saved, typed)).toBe(true);
+    const back = flow(snapshot, typed);
+    typePrompt(back, '');
+    typeFile(back, '');
+    const cleared = back.changes.reduce(applyChange, typed);
+    expect(isDirty(saved, cleared)).toBe(false);
+    expect(savePayload(saved, cleared).roles).toBeUndefined();
+    expect(stripOf(flow(snapshot, cleared).html)[0]).toEqual(['Role prompt', 'built in']);
+    // Built in is the tester's active source: a press on it leaves the form as it was.
+    const again = flow(snapshot, saved);
+    chooseSource(again, 'builtin');
+    const pressed = again.changes.reduce(applyChange, saved);
+    expect(isDirty(saved, pressed)).toBe(false);
+    expect(savePayload(saved, pressed).roles).toBeUndefined();
+    // The orchestrator's active source is Inline: pressing it leaves the form as it was too.
+    choosePersona(again, 'orchestrator');
+    const orchestrator = flow(snapshot, saved);
+    chooseSource(orchestrator, 'inline');
+    expect(isDirty(saved, orchestrator.changes.reduce(applyChange, saved))).toBe(false);
+    expect(orchestrator.html).not.toContain('data-testid="instr-flow-refusal"');
+  });
+
+  it('a path keeps its file name and what is cut can be read by keyboard (finding 4)', () => {
+    const html = draw();
+    expect(html).toMatch(/<td class="mono text-tertiary settings__instruction-path" tabindex="0" title="\/ws\/AGENTS.md"><bdi>\/ws\/AGENTS.md<\/bdi><\/td>/);
+    expect(html).toMatch(/<span class="mono text-tertiary settings__skill-path" tabindex="0" title="\/ws\/.agents\/skills\/db-migration\/SKILL.md"/);
+  });
+
+  it('the empty text field says what is used, and each playbook slot shows its caret (finding 5)', () => {
+    const snapshot = snapshotWith();
+    const opened = flow(snapshot, pendingFrom(snapshot));
+    expect(opened.element(byTestId('instr-flow-prompt'))['placeholder']).toBeUndefined();
+    choosePersona(opened, 'tester');
+    expect(flow(snapshot, pendingFrom(snapshot)).element(byTestId('instr-flow-prompt'))['placeholder']).toBe('Empty: the built-in prompt is used.');
+    const html = draw({}, { playbooks: { ROUTE: { routed: 'Inside.' } } as unknown as PlaybookCatalogue });
+    expect(html).toMatch(/<summary><span class="mono"><i class="ph ph-caret-right" aria-hidden="true"><\/i>ROUTE<\/span>/);
+  });
+
+  it('Remove returns focus to the new family field, and a refusal points at the field it needs (minor 3)', () => {
+    const snapshot = snapshotWith();
+    const focused: string[] = [];
+    vi.stubGlobal('document', { getElementById: (id: string) => ({ focus: () => { focused.push(id); } }) });
+    const drawn = flow(snapshot, pendingFrom(snapshot));
+    expect(drawn.html).toContain('id="instr-flow-new-family"');
+    press(drawn, 'Remove claude');
+    expect(focused).toEqual(['instr-flow-new-family']);
+    choosePersona(drawn, 'tester');
+    const tester = flow(snapshot, pendingFrom(snapshot));
+    chooseSource(tester, 'file');
+    expect(focused).toEqual(['instr-flow-new-family', 'instr-flow-file']);
+    const refused = flow(snapshot, pendingFrom(snapshot));
+    expect(refused.element(byTestId('instr-flow-file'))['aria-describedby']).toBe('instr-flow-refusal');
+    expect(refused.html).toContain('id="instr-flow-refusal"');
+    vi.unstubAllGlobals();
+  });
+});

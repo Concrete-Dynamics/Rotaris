@@ -939,21 +939,27 @@ function useReauthPrompt() {
   return { prompt, onSubmit, onDismiss, signIn };
 }
 
+/** A refused command's words, as a page states them. */
+const refusal = (r: { readonly headline: string; readonly detail?: string | undefined }): string => (r.detail ? `${r.headline} ${r.detail}` : r.headline);
+
 function useInitialization() {
   const [state, setState] = useState<InitializationStateView | null>(null);
+  // The refusal the first read met: Settings › Initialization says it rather than reading forever.
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => bridge.onInitializationState((p) => setState(p as InitializationStateView)), []);
-  useEffect(() => { queueMicrotask(() => { void bridge.command({ kind: 'initialization.read' }).then((r) => { if (r.ok) setState(r.value as InitializationStateView); }); }); }, []);
+  useEffect(() => { queueMicrotask(() => { void bridge.command({ kind: 'initialization.read' }).then((r) => { if (r.ok) setState(r.value as InitializationStateView); else setError(refusal(r)); }); }); }, []);
   const send = useCallback(async (req: Parameters<typeof bridge.command>[0]) => {
     const r = await bridge.command(req);
     if (r.ok) { setState(r.value as InitializationStateView); return { ok: true as const }; }
-    return { ok: false as const, message: r.detail ? `${r.headline} ${r.detail}` : r.headline };
+    return { ok: false as const, message: refusal(r) };
   }, []);
   return {
     state,
+    error,
     onInitialize: useCallback(() => send({ kind: 'initialization.start' }), [send]),
     onSkip: useCallback((ids: readonly string[]) => send({ kind: 'initialization.skip', ids: [...ids] }), [send]),
-    onRefresh: useCallback(async () => { await send({ kind: 'initialization.read' }); }, [send]),
-    onCheckAgain: useCallback(async () => { await send({ kind: 'initialization.resolve' }); }, [send]),
+    onRefresh: useCallback(() => send({ kind: 'initialization.read' }), [send]),
+    onCheckAgain: useCallback(() => send({ kind: 'initialization.resolve' }), [send]),
   };
 }
 
@@ -1131,9 +1137,13 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
    * setup; its link opens MCP servers.
    */
   const setupStatus = mcp.setup;
+  const { onRefresh: readRecord } = init;
+  const { readSetup, setupError } = mcp;
   const projectInit = useMemo(() => ({
-    state: init.state, onInitialize: init.onInitialize, onRefresh: init.onRefresh, onCheckAgain: init.onCheckAgain, setup: setupStatus,
-  }), [init.state, init.onInitialize, init.onRefresh, init.onCheckAgain, setupStatus]);
+    state: init.state, error: init.error, onInitialize: init.onInitialize, onCheckAgain: init.onCheckAgain, setup: setupStatus, setupError,
+    // Refresh reads the record and the setup's status together, and answers with the record's read.
+    onRefresh: async () => { const [read] = await Promise.all([readRecord(), readSetup()]); return read; },
+  }), [init.state, init.error, init.onInitialize, init.onCheckAgain, setupStatus, setupError, readRecord, readSetup]);
   /*
    * ADR-0063 — the Skills category. The catalog is the run host's (`skills.read`); the POLICY is configuration
    * and joins the pending settings like every other destination-1 value, so Save writes it through Tier A
@@ -1293,7 +1303,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
         },
       }}
       traceability={traceability /* Part AJ2 */}
-      projectInit={projectInit /* Part AS */}
+      projectInit={workspace === null ? undefined : projectInit /* Part AS */}
       skills={skills /* ADR-0063 */}
       instructions={instructions /* PD-WORKSPACE-002 */}
     />
@@ -1986,7 +1996,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
 
 /** REQ-CONFIG-329 / REQ-PROVIDER-140/141: the provider list and its actions, answered by main. */
 /** ADR-0034 (Part S): the MCP category's data and actions — every read answered by the run host through main; probes one server at a time (REQ-MCP-092). */
-function useMcp(initRunning: boolean): McpSettingsProps {
+function useMcp(initRunning: boolean): McpSettingsProps & { readonly setupError: string | null; readonly readSetup: () => Promise<void> } {
   const [listing, setListing] = useState<McpListing | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -2050,9 +2060,12 @@ function useMcp(initRunning: boolean): McpSettingsProps {
     if (r.ok) setAcp(r.value as AcpSurfaceState);
   }, []);
   useEffect(() => { queueMicrotask(() => { void readAcp(); }); }, [readAcp]);
+  // A refused status read is kept, so Settings › Initialization says it instead of reading forever.
+  const [setupError, setSetupError] = useState<string | null>(null);
   const readSetup = useCallback(async () => {
     const r = await bridge.command({ kind: 'mcp.setup', action: 'status' });
-    if (r.ok) setSetup(r.value as McpSetupStatus);
+    if (r.ok) { setSetup(r.value as McpSetupStatus); setSetupError(null); }
+    else setSetupError(refusal(r));
   }, []);
   // PD-WORKSPACE-013 revision 2: read at mount and again whenever an initialization run starts or ends, since that run
   // performs the setup and nothing else would make this window read its outcome.
@@ -2066,7 +2079,7 @@ function useMcp(initRunning: boolean): McpSettingsProps {
     listing, loading, error, health, probing, secrets, webSearchSecrets,
     onRefresh: () => { void read(); void readSecrets(secretsServer); void readWebSearchSecrets(); },
     onSecretsServer: (server) => { setSecretsServer(server); },
-    setup,
+    setup, setupError, readSetup,
     // The web search panel's presses (R-119), bound to this window's bridge. The re-read after a write is the listing
     // and BOTH secrets views together (B1's write fires main's existing `mcp.reload`, so the row refreshes without a
     // restart), answering its outcome so a refused read reaches the panel as `refreshFailure`. `enable` is the row

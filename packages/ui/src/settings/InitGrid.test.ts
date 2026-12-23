@@ -114,6 +114,18 @@ describe('Settings › Initialization below the verdict (PD-WORKSPACE-013 revisi
     const unread = draw(state({ pending: [TASK] }), null);
     expect(unread).toContain(INIT_SETUP_UNREAD.replace(/'/g, '&#x27;'));
     expect(unread).not.toContain(INIT_SETUP_NONE);
+    // A refused read is said, never read forever (review built-initialization-1, finding 2).
+    const refused = renderToStaticMarkup(createElement(InitGrid, { state: state({ pending: [TASK] }), setup: null, setupError: 'The workspace service is not running', onOpenMcpSetup: () => {} }));
+    expect(refused).toContain('The workspace service is not running');
+    expect(refused).not.toContain(INIT_SETUP_UNREAD.replace(/'/g, '&#x27;'));
+  });
+
+  it('a running row looks as the running verdict does: the run dot, pulsing (review built-initialization-1, finding 3)', () => {
+    expect(initGrid(state({ running: true, pending: [TASK] }), null).tasks.map((r) => r.dot)).toEqual(['run']);
+    expect(initGrid(state(), setup({ state: 'running', steps: [step({ status: 'running', elapsedMs: null })] })).steps?.map((r) => r.dot)).toEqual(['run']);
+    const html = draw(state({ running: true, pending: [TASK] }), setup({ state: 'running', steps: [step({ status: 'running', elapsedMs: null })] }));
+    expect(html.match(/class="status-dot is-pulsing" data-state="run"/g)).toHaveLength(2);
+    expect(html).not.toContain('data-state="wait"');
   });
 
   it('the link calls onOpenMcpSetup and sends nothing', () => {

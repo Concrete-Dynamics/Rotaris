@@ -200,6 +200,7 @@ import type { InboundStatusReading } from './inbound-status.js';
 
 /** One externally started run, as ONE object per handle: reserved at the admission and mutated through its whole life. */
 export interface InboundRun {
+  profileName?: string | null;
   /** REQ-MCP-123: the handle the caller was given AND this execution's identity — the only thing a later proof may act on. */
   readonly handle: string;
   /** The session id this surface minted for the attempt; the key the product's own events carry back. */
@@ -788,6 +789,7 @@ export const RECONCILE_MAX_STEPS = 64;
 
 /** What the coordinator needs to answer both tools: the shared start coordinator's deps, the run store, the open-workspace read, and the session status. */
 export interface InboundCoordinatorDeps {
+  readonly resolveProfile?: (root: string, name?: string | null) => string | null;
   readonly start: SessionStartDeps;
   readonly runs: InboundSurfaceRuns;
   /**
@@ -821,7 +823,7 @@ export interface InboundCoordinatorDeps {
 export interface InboundSurface {
   /** `goal`: PD-ORCH-023 clause 8, the session goal the call named; absent where it named none. */
   /** `continues`: PD-MCP-005 clause 1, the ended run this prompt follows up; absent for a fresh start. */
-  readonly startRun: (prompt: string, goal?: string, continues?: string) => Promise<InboundStartRunAnswer>;
+  readonly startRun: (prompt: string, goal?: string, continues?: string, requested?: string | null) => Promise<InboundStartRunAnswer>;
   readonly runStatus: (handle: string) => Promise<InboundRunStatusAnswer>;
   /** PD-MCP-005 clause 2. */
   readonly stopRun: (handle: string) => Promise<InboundStopRunAnswer>;
@@ -916,7 +918,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
    * MAJOR 1 (REQ-MCP-123/126, 2026-11-25): `onLateOutcome` receives a reply that arrived AFTER main's bound (the link
    * would otherwise discard it), so a later DEFINITIVE refusal still settles the handle instead of stranding it.
    */
-  const finishStart = async (handle: string, sessionId: string, open: { readonly workspaceId: string; readonly workspace: string }, prompt: string, goal?: string): Promise<void> => {
+  const finishStart = async (handle: string, sessionId: string, open: { readonly workspaceId: string; readonly workspace: string }, prompt: string, goal?: string, profileName?: string | null): Promise<void> => {
     /** The session the host confirmed, once it has — the positive proof that this attempt IS a run. */
     let confirmedSessionId: string | null = null;
     const onStarted = (startedId: string): void => {
@@ -936,7 +938,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
       // REQ-MCP-124: the ordinary start, through the SAME main-side coordinator a desktop start uses — no authority
       // field is set here, and the workspace is the open one. BLOCKER B: the inbound path sets its OWN bound, above the
       // run host's credential lease, so a healthy-but-slow host is not read as a no-reply in the first place.
-      const outcome = await startSessionRun(deps.start, { workspaceId: open.workspaceId, workspaceRoot: open.workspace, prompt, sessionId, ...(goal === undefined ? {} : { goal }), hostStartBoundMs: startBound, onStarted, onLateOutcome });
+      const outcome = await startSessionRun(deps.start, { workspaceId: open.workspaceId, workspaceRoot: open.workspace, prompt, sessionId, ...(profileName === undefined ? {} : { profileName }), ...(goal === undefined ? {} : { goal }), hostStartBoundMs: startBound, onStarted, onLateOutcome });
       if (!outcome.ok) {
         // BLOCKER: only a DEFINITE refusal (`isDefiniteStartRefusal`) proves no run exists. The generic host error
         // `request.failed`, a no-reply and an unexpected reply all prove nothing, so the attempt is HELD.
@@ -1014,7 +1016,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     }
   };
 
-  const startRun = async (prompt: string, goal?: string, continues?: string): Promise<InboundStartRunAnswer> => {
+  const startRun = async (prompt: string, goal?: string, continues?: string, requested?: string | null): Promise<InboundStartRunAnswer> => {
     // REQ-MCP-124: the workspace is the OPEN one and nothing a caller named; with none open, refused — and NO reservation
     // is taken, so a refusal for want of a workspace leaves no work and no handle behind.
     const open = deps.openWorkspaceNow();
@@ -1040,6 +1042,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
         // The slot holder among them: one refusal for "its run has not ended", whichever of the two slots says so first.
         return { kind: 'refused', code: 'inbound.run-active', headline: 'The run that handle names has not ended', detail: INBOUND_FOLLOW_UP_RUN_ACTIVE };
       }
+      if (requested !== undefined) return { kind: 'refused', code: 'inbound.follow-up-profile', headline: 'A follow-up keeps its original run profile' };
       if (goal !== undefined) return { kind: 'refused', code: 'inbound.follow-up-goal', headline: 'A follow-up keeps its session’s goal', detail: 'A call that names `run` cannot name `goal`: the session already holds the goal its first run was given.' };
       if (previous.workspaceId !== open.workspaceId) return { kind: 'refused', code: 'inbound.other-workspace', headline: 'That run belongs to another workspace', detail: INBOUND_FOLLOW_UP_OTHER_WORKSPACE };
       const followSession = previous.hostSessionId ?? previous.sessionId;
@@ -1047,9 +1050,17 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
       if (!deps.runs.take(followSession, followHandle, continues).ok) {
         return { kind: 'refused', code: 'inbound.run-active', headline: 'A run started through the surface is already active', detail: INBOUND_RUN_ALREADY_ACTIVE };
       }
+      const follow = deps.runs.byHandle(followHandle);
+      if (follow && previous?.profileName !== undefined) follow.profileName = previous.profileName;
       deps.runs.attachWorkspace(followHandle, open.workspaceId);
       void finishFollowUp(followHandle, followSession, open, prompt);
       return { kind: 'inbound.runStarted', run: followHandle, sessionId: followSession };
+    }
+    let profileName: string | null | undefined;
+    try {
+      profileName = deps.resolveProfile ? deps.resolveProfile(open.workspace, requested) : requested;
+    } catch {
+      return { kind: 'refused', code: 'inbound.profile', headline: 'Unknown run profile or unreadable profile catalog' };
     }
     const sessionId = randomUUID();
     const handle = mint();
@@ -1059,7 +1070,9 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     deps.runs.attachWorkspace(handle, open.workspaceId);
     // REQ-MCP-123 (REWORK 4, point 3): the handle is answered NOW (status `starting`), and the ONE coordinator run begins
     // behind it. The listener holds no long ask, so its deadline is transport alone.
-    void finishStart(handle, sessionId, open, prompt, goal);
+    const held = deps.runs.byHandle(handle);
+    if (held && profileName !== undefined) held.profileName = profileName;
+    void finishStart(handle, sessionId, open, prompt, goal, profileName);
     return { kind: 'inbound.runStarted', run: handle, sessionId };
   };
 
@@ -1115,7 +1128,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     if (now.endState !== null) return { kind: 'inbound.runStatus', status: endedStatus(now) };
     if (!now.confirmed) {
       // A start reserved but not confirmed, with nothing yet in the product: the handle reads `starting` and the slot is held.
-      const starting: InboundRunStatus = { run: handle, sessionId: now.sessionId, state: 'starting', stopReason: null, awaitingInput: false };
+      const starting: InboundRunStatus = { ...(now.profileName === undefined ? {} : { profileName: now.profileName }), run: handle, sessionId: now.sessionId, state: 'starting', stopReason: null, awaitingInput: false };
       return { kind: 'inbound.runStatus', status: starting };
     }
     /*
@@ -1135,6 +1148,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
       deps.runs.holder === handle && !pendingControls.has(handle) && deps.openWorkspaceNow()?.workspaceId === now.workspaceId
       ? actionsFor(phase) : [];
     const status: InboundRunStatus = {
+      ...(now.profileName === undefined ? {} : { profileName: now.profileName }),
       run: handle,
       sessionId: now.sessionId,
       state, actions, ...(pauseReason ? { pauseReason } : {}),
@@ -1216,7 +1230,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
     surface: { startRun, runStatus, stopRun },
     ask: async (ask: InboundRunAsk): Promise<InboundRunAnswer> => {
       switch (ask.kind) {
-        case 'inbound.startRun': return startRun(ask.prompt, ask.goal, ask.run);
+        case 'inbound.startRun': return startRun(ask.prompt, ask.goal, ask.run, ask.profileName);
         case 'inbound.stopRun': return stopRun(ask.run);
         case 'inbound.controlRun': return controlRun(ask);
         case 'inbound.runStatus': return runStatus(ask.run);
@@ -1243,6 +1257,7 @@ export function createInboundCoordinator(deps: InboundCoordinatorDeps): {
 function endedStatus(run: InboundRun): InboundRunStatus {
   const ended = run.endState;
   return {
+    ...(run.profileName === undefined ? {} : { profileName: run.profileName }),
     run: run.handle,
     sessionId: run.sessionId,
     state: presentationStatus(ended === null ? 'stopped' : ended.executionStatus),

@@ -19,7 +19,7 @@ interface World {
   hostReply: (r: RunHostRequest) => ProcessReply | Promise<ProcessReply>;
   onEvent?: (connection: string, event: AcpLinkEvent) => void;
   startOutcome: (i: AcpStartInput) => CommandOutcome | Promise<CommandOutcome>;
-  choice: { models: string[]; model: string | null; permissionMode: 'restricted' | 'ask' | 'autonomous' } | null;
+  choice: { profiles?: { names: string[]; activeDefault: string | null }; models: string[]; model: string | null; permissionMode: 'restricted' | 'ask' | 'autonomous' } | null;
   attachGate: Promise<void> | null;
   /** Runs inside the workspace read, the first await of a prompt. */
   duringChoices: (() => void) | null;
@@ -82,6 +82,17 @@ async function opened(w: World, connection = 'c1', name = 'host'): Promise<void>
 
 /** PD-MCP-006 / ADR-0069 points 5 to 9 and 13: the coordinator that holds every rule of the ACP surface. */
 describe('AcpSessions — directories and the four sessions', () => {
+  it('PD-CONFIG-020 refuses an unknown profile and carries the selection to the first prompt', async () => {
+    const w = world();
+    await opened(w);
+    w.choice = { ...w.choice!, profiles: { names: ['Planning'], activeDefault: null } };
+    expect(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null, profileName: 'Missing' })).toMatchObject({ kind: 'refused' });
+    const view = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null, profileName: 'Planning' }));
+    expect(view.profileName).toBe('Planning');
+    await w.ask('c1', { kind: 'session.prompt', sessionId: view.sessionId, prompt: 'plan' });
+    expect(w.starts[0]?.profileName).toBe('Planning');
+  });
+
   it('welcomes a connection with the session cap', async () => {
     const w = world();
     await opened(w);

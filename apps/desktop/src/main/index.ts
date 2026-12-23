@@ -48,7 +48,7 @@ import { productVersion } from './version.js';
 import { ProcessLink, UpdateRelay, type MessagePortLike } from '@rotaris/shell';
 import { claudeCodeTool } from './claude-code-tool.js';
 import { CATALOGUE, CLAUDE_CODE_INSTRUCTION, CLAUDE_CODE_NOT_INSTALLED, CLOUD_SERVER_FILE, CloudServerStore, CredentialStore, destinationHint, METHOD_LABELS, ProjectSettingsStore, ProviderService, sharedQuotaCaps, validateCatalog } from '@rotaris/providers';
-import { PROJECT_SETTINGS_FILE, scopeFiles } from '@rotaris/config';
+import { readProfileCatalog, selectRunProfile, PROJECT_SETTINGS_FILE, scopeFiles } from '@rotaris/config';
 import { deliverSetupCancel, InitializationCoordinator, serviceMarkerWriter } from './initialization.js'; // Part AS (ADR-0064)
 import { runCapture } from './capture/index.js'; // the scripted launch that ends in a photograph (verification only)
 import { approvalAnswerer, approvalButtonLabel } from './capture/approval-answers.js'; // the approval dialog's scripted answers (verification only)
@@ -2412,6 +2412,7 @@ async function main(): Promise<void> {
     return { workspaceId: view.workspaceId, workspace: view.workspace };
   };
   const inboundCoordinator = createInboundCoordinator({
+    resolveProfile: (root, name) => selectRunProfile(readProfileCatalog(dirs.config), root, name)?.name ?? null,
     start: runHostProjection,
     runs: inboundRuns,
     closePause: (sessionId) => {
@@ -2480,14 +2481,18 @@ async function main(): Promise<void> {
         const r = await svc.link.request({ kind: 'worktree.checkAttach', workspaceRoot: root, path }, millis(60_000)).catch((cause: Error) => ({ kind: 'refused' as const, code: 'link.unreachable', headline: cause.message }));
         return r.kind === 'worktree.attachable' ? { ok: true, path: canonicalPath(r.path) } : { ok: false, message: r.kind === 'refused' ? r.headline : `unexpected reply ${r.kind}` };
       },
-      choices: async (root) => {
+      choices: async (root, profileName) => {
         const svc = services.get(root);
         if (svc === undefined) return null;
         const r = await svc.link.request({ kind: 'config.read', workspaceRoot: root }, millis(10_000)).catch(() => null);
         if (r === null || r.kind !== 'config.snapshot') return null;
-        const snap = r.snapshot;
+        const selected = profileName === undefined ? r.snapshot.runProfiles?.activeDefault : profileName;
+        if (selected && !r.snapshot.runProfiles?.names.includes(selected)) return null;
+        const preview = selected ? await svc.link.request({ kind: 'config.read', workspaceRoot: root, profileName: selected }, millis(10_000)).catch(() => null) : r;
+        if (preview?.kind !== 'config.snapshot') return null;
+        const snap = preview.snapshot;
         const mode = (PERMISSION_PRESETS as readonly string[]).includes(snap.runtime.permission_mode) ? (snap.runtime.permission_mode as PermissionPreset) : 'restricted';
-        return { models: snap.models, model: snap.roles.find((role) => role.role === snap.defaultPersona)?.effectiveModel ?? null, permissionMode: mode };
+        return { ...(r.snapshot.runProfiles ? { profiles: { names: r.snapshot.runProfiles.names, activeDefault: r.snapshot.runProfiles.activeDefault } } : {}), models: snap.models, model: snap.roles.find((role) => role.role === snap.defaultPersona)?.effectiveModel ?? null, permissionMode: mode };
       },
       start: (input) => {
         const view = mainWindows.forSender(input.wcId);
@@ -2495,6 +2500,7 @@ async function main(): Promise<void> {
         return startSessionRun(runHostProjection, {
           workspaceId: input.workspaceId, workspaceRoot: view.workspace, prompt: input.prompt, sessionId: input.sessionId, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS,
           ...(input.attach === null ? {} : { attach: input.attach }),
+          ...(input.profileName === undefined ? {} : { profileName: input.profileName }),
           ...(input.goal === null ? {} : { goal: input.goal }),
           ...(input.permissionMode === null ? {} : { permissionMode: input.permissionMode }),
           ...(input.entryModel === null ? {} : { entryModel: input.entryModel }),

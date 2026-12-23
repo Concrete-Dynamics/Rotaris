@@ -92,6 +92,34 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    id: 'PD-CONFIG-020-D',
+    note: 'named profiles: ACP and inbound MCP selection and status',
+    seams: Object.freeze({
+      'apps/desktop/src/main/index.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '2df077d3e0d26e81585ceb6d226eb8724abe5f1f'), after: id('100644', '0fae25c37987fa4f035aaa667e942c7dba36038a') },
+      'packages/contracts/src/inbound-ledger.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'dfa279de2c1ee92f6ece8209a0dc5156818c4949'), after: id('100644', '3bd1eb91de70d393febac22041200c9dc538909d') },
+      'packages/contracts/src/inbound-protocol.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'b198f35751a9fcea9e5185cbe646c3126eddf5d8'), after: id('100644', '2295f017f16850f0be98870af1c49c399d9a9472') },
+      'packages/contracts/src/inbound.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'd49d1ac8adca623097303468be246bee87bed548'), after: id('100644', '480cc07f598d6824920d783664628425627c97cf') },
+      'packages/contracts/src/process-protocol.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '7275e28bee779af72792675fcfea121affe4de29'), after: id('100644', '4bb1c1b3f1fb5721de9d86a795235a6c764dc593') },
+    }),
+  },
+  {
+    id: 'PD-CONFIG-020-integrated',
+    note: 'named profiles: combined desktop and automation path',
+    seams: Object.freeze({
+      'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_AREAS,
+        before: id('100644', 'd79dc079df7024cc26e808c8293e4580c82c56e6'), after: id('100644', '6ff953ce02c6a96c9c0db1b7f4edb35145a1271f') },
+      'packages/contracts/src/inbound-ledger.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '4fecc77feee57f0d6add97d367546c0ee386f791'), after: id('100644', '3bd1eb91de70d393febac22041200c9dc538909d') },
+      'packages/contracts/src/process-protocol.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'af214fbb9d026c8418464565e930023a89200eae'), after: id('100644', '4bb1c1b3f1fb5721de9d86a795235a6c764dc593') },
+    }),
+  },
+  {
     id: 'PD-NOTIFY-002',
     // The bell stands in every main window's title bar and a notice is a toast in every view, so each seam below reaches
     // every suite that drives a main window: the store and its projects in main, the list's channel and commands, the

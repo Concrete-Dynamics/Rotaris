@@ -81,7 +81,7 @@ function harness(over: Partial<Harness> = {}): Harness {
 }
 
 /** A coordinator over the harness, with a deterministic mint so a case can name the handle before it is confirmed. */
-function coordinator(h: Harness, mint?: () => string): { readonly ask: (a: InboundRunAsk) => Promise<InboundRunAnswer>; readonly observe: (sessionId: string, state: ObservedState) => void } {
+function coordinator(h: Harness, mint?: () => string, profiles = false): { readonly ask: (a: InboundRunAsk) => Promise<InboundRunAnswer>; readonly observe: (sessionId: string, state: ObservedState) => void } {
   let n = 0;
   const startDeps = {
     log: () => undefined,
@@ -101,6 +101,10 @@ function coordinator(h: Harness, mint?: () => string): { readonly ask: (a: Inbou
     confinementNotice: (r: { headline: string }) => ({ severity: 'error' as const, title: r.headline, message: r.headline, detail: r.headline, persistent: true as const, action: { label: 'Open Workspace', action: { kind: 'open-view' as const, view: 'workspace' } } }),
   } as unknown as SessionStartDeps;
   const c = createInboundCoordinator({
+    ...(profiles ? { resolveProfile: (_root: string, name?: string | null) => {
+      if (name !== 'Planning') throw new Error('Unknown');
+      return name;
+    } } : {}),
     start: startDeps,
     runs: h.runs,
     openWorkspaceNow: () => h.open,
@@ -187,6 +191,19 @@ describe('REQ-MCP-126: at most one externally started run, refused rather than q
 });
 
 describe('PD-ORCH-023 clause 8: a goal the call named rides on the ordinary start', () => {
+  it('PD-CONFIG-020 refuses unknown profiles before reservation and reports the selection by handle', async () => {
+    const h = harness();
+    const seen: Record<string, unknown>[] = [];
+    h.hostStart = async (req: { kind: string; sessionId?: string }) => { seen.push(req); return { kind: 'session.started', sessionId: req.sessionId ?? 'S' }; };
+    const c = coordinator(h, undefined, true);
+    expect(await c.ask({ kind: 'inbound.startRun', prompt: 'p', profileName: 'Missing' })).toMatchObject({ kind: 'refused', code: 'inbound.profile' });
+    const started = await c.ask({ kind: 'inbound.startRun', prompt: 'p', profileName: 'Planning' });
+    if (started.kind !== 'inbound.runStarted') throw new Error('not started');
+    expect(await c.ask({ kind: 'inbound.runStatus', run: started.run })).toMatchObject({ status: { profileName: 'Planning' } });
+    await settle();
+    expect(seen[0]?.['profileName']).toBe('Planning');
+  });
+
   it('reaches the run host\'s session.start as the session goal, and a call that named none carries no goal field', async () => {
     const h = harness();
     const seen: Record<string, unknown>[] = [];

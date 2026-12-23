@@ -102,6 +102,7 @@ export const AcpSystemPromptSchema = z.looseObject({ mode: z.string().min(1).max
 const McpServersSchema = z.array(z.unknown()).max(256).nullable().optional().transform((v) => v ?? []);
 
 export const AcpNewSessionParamsSchema = z.looseObject({
+  _meta: z.looseObject({ rotaris: z.looseObject({ profileName: z.string().min(1).max(100).nullable().optional(), }).optional() }).optional(),
   cwd: AbsolutePathSchema,
   mcpServers: McpServersSchema,
   additionalDirectories: z.array(z.string().max(PATH_MAX)).max(64).nullable().optional(),

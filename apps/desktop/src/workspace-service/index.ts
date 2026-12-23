@@ -3,7 +3,7 @@ import { countNoun, fileStamp, millis, toIsoUtc, type Millis, type WorkspaceId }
 import { dataLayout, nodeClocks, readOrMintMachineId, resolveUserDirs, holdMessagesFor, injectChildFault, superviseUtilityProcess } from '@rotaris/platform';
 import { walCheckpointBeforeClose, walCheckpoint, establishWorkspaceId, forgetSpelling, IDLE_WAL_CHECKPOINT_MS, IdleWalCheckpoint, readStoreStatus, readWorkspaceId, REFUSAL_LEASE_MS, workspaceIdFile, type WalCheckpointResult, type ResolvedStore, type RunHostControl } from '@rotaris/store';
 import { assessRestore, backupWorkspace, capture as captureCheckpoint, checkAttach, createWorktree, deleteNamespace, deleteRefs, listRefs, performRestore, preview as previewCheckpoint, readGitView, readRepository, removeWorktree, restore as restoreCheckpoint, sessionWorktreePath, validateBranchName } from '@rotaris/workspace';
-import { bootstrapConfigFile, commitAgentConfigKey, commitConfigFields, commitDesktopSave, readSnapshot, scopeFiles } from '@rotaris/config';
+import { loadProfileConfiguration, snapshotOf, bootstrapConfigFile, commitAgentConfigKey, commitConfigFields, commitDesktopSave, readSnapshot, scopeFiles } from '@rotaris/config';
 import { homedir } from 'node:os';
 import { mkdirSync } from 'node:fs';
 import { deliveryServiceFor } from './delivery.js'; // Part AK
@@ -241,6 +241,11 @@ async function handle(req: WorkspaceServiceRequest): Promise<ProcessReply> {
       return r;
     }
     case 'config.read':
+      if (req.profileName !== undefined) {
+        const profile = loadProfileConfiguration({ globalDir: dirs.config, workspaceRoot: req.workspaceRoot, keepIgnored: false }, req.profileName);
+        if (!profile.ok) return { kind: 'refused', code: 'config.profile', headline: 'Cannot load run profile', detail: profile.error.message };
+        return { kind: 'config.snapshot', snapshot: snapshotOf(profile.value, instructionEnv()) };
+      }
       return { kind: 'config.snapshot', snapshot: readSnapshot(dirs.config, req.workspaceRoot, () => clocks.monotonic.now(), instructionEnv()) };
     case 'config.save': {
       const r = await commitDesktopSave(dirs.config, req.workspaceRoot, req.save, clocks.timers, instructionEnv());

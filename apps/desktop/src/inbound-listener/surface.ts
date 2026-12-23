@@ -85,7 +85,7 @@ export async function callInboundTool(ask: InboundAskHandler, name: string, args
     // REQ-MCP-124: the strict schema refuses an unknown field (an authority field among them) rather than ignoring it.
     const parsed = InboundStartRunInputSchema.safeParse(args);
     if (!parsed.success) return { isError: true, text: startRunInputRefusal(parsed.error.issues) };
-    const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt, ...(parsed.data.goal === undefined ? {} : { goal: parsed.data.goal }), ...(parsed.data.run === undefined ? {} : { run: parsed.data.run }) });
+    const answer = await ask({ kind: 'inbound.startRun', prompt: parsed.data.prompt, ...(parsed.data.profileName === undefined ? {} : { profileName: parsed.data.profileName }), ...(parsed.data.goal === undefined ? {} : { goal: parsed.data.goal }), ...(parsed.data.run === undefined ? {} : { run: parsed.data.run }) });
     if (answer.kind !== 'inbound.runStarted') return { isError: true, text: answer.kind === 'refused' ? refusedText(answer) : 'The run could not be started.' };
     return { isError: false, text: JSON.stringify({ run: answer.run, sessionId: answer.sessionId }), structured: { run: answer.run, sessionId: answer.sessionId } };
   }
@@ -188,7 +188,7 @@ function hasStoppedState(state: InboundRunStatus['state']): boolean {
 }
 
 function statusStructured(status: InboundRunStatus): InboundRunStatus {
-  return { ...(status.actions ? { actions: status.actions } : {}), ...(status.pauseReason ? { pauseReason: status.pauseReason } : {}), run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false, ...(status.result === undefined ? {} : { result: status.result }) };
+  return { ...(status.profileName === undefined ? {} : { profileName: status.profileName }), ...(status.actions ? { actions: status.actions } : {}), ...(status.pauseReason ? { pauseReason: status.pauseReason } : {}), run: status.run, sessionId: status.sessionId, state: status.state, stopReason: status.stopReason, awaitingInput: status.awaitingInput ?? false, ...(status.result === undefined ? {} : { result: status.result }) };
 }
 
 /**
@@ -203,7 +203,7 @@ export function createInboundSurface(deps: InboundSurfaceDeps): { readonly fetch
       'rotaris_start_run',
       {
         title: 'Start a run',
-        description: 'Start a run of the Rotaris workspace the desktop has open, and return its handle. A caller sets the prompt and, optionally, `goal`: a session goal the run is held to, exactly as `/goal` sets one at the desktop. The agent is given the goal as its condition for finishing, and after it answers a check sends it back to work while the goal is unmet, a bounded number of times. With `run`, the handle of a run this surface started and which has ended, the prompt is a follow-up in that run’s session and begins from its conversation; the call answers a new handle. Nothing else may be set: the workspace, the sandbox mode, the permission model and the run type come from the open desktop session and are never chosen here. At most one externally started run is active at a time; a call while one is active is refused with a stated reason and never queued.',
+        description: 'Start a run of the Rotaris workspace the desktop has open, and return its handle. A new run accepts profileName (null for Standard); status reports it. A caller sets the prompt and, optionally, `goal`: a session goal the run is held to, exactly as `/goal` sets one at the desktop. The agent is given the goal as its condition for finishing, and after it answers a check sends it back to work while the goal is unmet, a bounded number of times. With `run`, the handle of a run this surface started and which has ended, the prompt is a follow-up in that run’s session and begins from its conversation; the call answers a new handle. Nothing else may be set: the workspace, the sandbox mode, the permission model and the run type come from the open desktop session and are never chosen here. At most one externally started run is active at a time; a call while one is active is refused with a stated reason and never queued.',
         inputSchema: InboundStartRunInputSchema,
         outputSchema: StartRunOutputSchema,
       },

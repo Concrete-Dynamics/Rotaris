@@ -472,7 +472,7 @@ export const WorkspaceServiceRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace.store.establish.perform'), workspaceRoot: z.string(), stamp: z.string().min(1), held: z.enum(['missing', 'corrupt']).optional() }),
   z.object({ kind: z.literal('shutdown'), deadlineMs: z.number().int().positive() }),
   /** ADR-0037 Tier A: the configuration read, the desktop save, the scoped per-field write — each followed by the load again. */
-  z.object({ kind: z.literal('config.read'), workspaceRoot: z.string() }),
+  z.object({ kind: z.literal('config.read'), workspaceRoot: z.string(), profileName: z.string().min(1).max(100).optional() }),
   z.object({ kind: z.literal('config.save'), workspaceRoot: z.string(), save: DesktopSaveSchema }),
   z.object({ kind: z.literal('config.setField'), workspaceRoot: z.string(), scope: z.enum(CONFIG_SCOPES).optional(), patch: z.record(z.string(), z.unknown()) }),
   /** PD-CONFIG-014 clause 2: the `configure` tool's write, validated by a load before it stands (the file is restored when the load refuses it). */

@@ -27,6 +27,6 @@
 repeated edits and accidental spending, at the cost of another source to explain and a launch that may refuse
 to start rather than guess.
 
-> **Extends:** REQ-CONFIG-001, REQ-SESSION-138
+> **Extends:** REQ-CONFIG-001, REQ-SESSION-138, REQ-MCP-123, REQ-MCP-124
 
 *Raised by the owner, 2026-12-22; logged as [RQ-20261222-QBHSC4](../request-records/rq-20261222-qbhsc4.md).*

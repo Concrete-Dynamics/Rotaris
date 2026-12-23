@@ -26,7 +26,9 @@
    the files have withdrawn since the launch (a tool, a server or its grant, a delegation target, a right) is taken
    from the session and said; it refuses only where nothing usable is left. An unchanged or widened file changes nothing.
 3. **Settings** SHALL persist creation, duplication, rename, edits, deletion, import and export. The model and
-   persona editors SHALL target a profile without changing inherited settings. Deleting a referenced profile
+   persona editors SHALL target a profile without changing inherited settings, and SHALL tell a
+   reasoning strength left as configured from a stated default, so a profile can take back an inherited one. An edit
+   stands against its own profile: a change elsewhere in the catalog does not cost it. Deleting a referenced profile
    requires a warning and confirmation and resets affected defaults to Standard, not another named profile.
 4. **Protection.** Profiles and exports SHALL contain no credentials, only references. Workspace and imported
    content SHALL NOT bypass trust, hooks or permission checks. An unavailable required model, provider, login

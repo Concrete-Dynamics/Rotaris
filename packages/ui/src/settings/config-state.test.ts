@@ -1,23 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
-import { DICTATION_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
+import { applyProfileSlot, slotModelPick, applyChange, clampForDisplay, dictationSaveProblem, isDirty, liveStateOf, pendingFrom, rebasePending, savePayload, storeEffectiveState, storeFieldUpdate, storePendingDiffs, storeResetScopeFields, storeSaveProblem } from './config-state.js';
+import { configSnapshot } from './config-snapshot.test-support.js';
+import { STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 
-const snapshot: ConfigSnapshot = {
-  workspaceRoot: 'C:/ws', loadOk: true, fatal: null, defaultPersona: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null,
-  slots: [
-    { slot: 'large_model', value: 'gpt-4o', origin: 'default', thinking: null },
-    { slot: 'small_model', value: 'gpt-4o-mini', origin: 'workspace', thinking: 'auto' },
-  ],
-  models: ['gpt-4o', 'gpt-4o-mini'], imageInputModels: [], modelReasoning: { 'gpt-4o': ['low', 'medium', 'high', 'max'], 'gpt-4o-mini': ['low', 'medium', 'high', 'max'] },
-  roles: [{ role: 'tester', rawModel: null, modelOrigin: 'default', effectiveModel: 'gpt-4o-mini', inherited: true, builtInDefault: 'medium_model', rawThinking: null, thinkingOrigin: 'default', tier: 'medium_model', tools: ['read_file'], declaredTools: ['read_file'], permissionMode: null, permissionModeOrigin: 'default', permissionModeFallback: null, readOnly: false, readOnlyOrigin: 'default', canPublishArtifacts: false, canPublishArtifactsOrigin: 'default', toolRestrictions: null, toolRestrictionsOrigin: 'default', purpose: null, delegatesTo: [], coordinatorOnly: false, systemPrompt: null, systemPromptFile: null, modelFamilyVariants: null }],
-
-  runtime: { max_depth: 3, max_active_children: 6, child_timeout: 1200, max_iterations: 20, allow_outside_workspace: false, permission_mode: 'ask', improvement_collector_enabled: true, improvement_collector_timeout: 60, retrospective_timeout: 120, keep_going: false, run_start_mode: 'auto', memory_diagnostics_enabled: false, sandbox_mode: 'off', sandbox_writable_roots: [], sandbox_allow_network: false, network_egress_policy: 'ask', network_allowed_hosts: [], network_denied_hosts: [], additional_read_only_roots: [], tool_call_timeout: 30, approval_timeout_seconds: 300 },
-  rawRuntime: { workspace: { max_depth: 3 }, global: null },
-  circuitBreakerEnabled: true, circuitBreakerReview: { review_mode: 'on_signal', review_interval_tool_calls: 20, review_interval_messages: 20, max_redirects: 5, escalation: 'warn', model: 'small_model' }, advisor: { enabled: true, max_uses: 3 }, compressorThresholdPercentage: 60, display: { show_tool_results: true, show_tool_inputs: true, tool_result_lines: 10, tool_input_lines: 2 },
-  skills: { enabled: true, overrides: {}, invocation_overrides: {} }, instructionsPolicy: { overrides: {} }, dictation: DICTATION_CONFIG_DEFAULT, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', delegationStrategy: 'orchestrator', instructions: [], referential: [], warnings: [],
-  files: { workspace: 'C:/ws/.rotaris/agents.yaml', global: 'C:/cfg/agents.yaml' },
-};
+const snapshot = configSnapshot();
 
 describe('the pending settings state (REQ-CONFIG-279..287, 335, 419, 425)', () => {
   it('starts clean by definition, and a setter re-selecting the current value cannot dirty it', () => {
@@ -503,4 +490,12 @@ describe('PD-SESSION-006 — session store per-scope pending edits', () => {
     expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'global', fields: { eventRetentionPerSession: -5 } }))).toMatch(/0 or greater/);
     expect(storeSaveProblem(applyChange(saved, { kind: 'store', scope: 'global', fields: { sessionLogLevel: '   ' } }))).toMatch(/must not be blank/);
   });
+});
+
+it('PD-CONFIG-020 keeps a strength the new model offers, and states the default where it does not, so none is inherited back', () => {
+  const agents = { large_model: 'first', large_model_thinking: 'high' };
+  applyProfileSlot(agents, slotModelPick('large_model', 'second', null, 'first', ['high'], 'high'));
+  expect(agents).toEqual({ large_model: 'second', large_model_thinking: 'high' });
+  applyProfileSlot(agents, slotModelPick('large_model', 'third', null, 'second', ['low'], 'high'));
+  expect(agents).toEqual({ large_model: 'third', large_model_thinking: null });
 });

@@ -136,6 +136,16 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    id: 'PD-CONFIG-020-C',
+    note: 'named profiles: the settings editor and its catalog writes',
+    seams: Object.freeze({
+      // Settings holds a profile's draft beside its own pending edits: its dirty flag, Save, Discard and the close guard read both.
+      // The composer's profile chip hides again while the catalog is empty.
+      'apps/desktop/src/renderer/main.tsx': { areas: ['configStartup', 'composer', 'driver'],
+        before: id('100644', '1b3116b613da7a6f8d931138b74acb1396080d77'), after: id('100644', '4ccfdbfb428da91a95344402ed474e347d984210') },
+    }),
+  },
+  {
     id: 'PD-NOTIFY-002',
     // The bell stands in every main window's title bar and a notice is a toast in every view, so each seam below reaches
     // every suite that drives a main window: the store and its projects in main, the list's channel and commands, the

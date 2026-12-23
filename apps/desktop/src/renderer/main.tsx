@@ -7,7 +7,7 @@ import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeA
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
 import { clearable } from '@rotaris/ui-core';
-import { type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, bindNotificationClearer, workspaceDisplayLabel, dictationSaveProblem, storeSaveProblem, type SessionStoreDiscoverySummary, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT, declaredPaneLayouts } from '@rotaris/ui';
+import { type ProfileDraft, type InPlaceSignInHost, FirstRunSetup, type FirstRunConfig, type ProjectTake, bindGeneralWorkspaceOpener, bindNotificationClearer, workspaceDisplayLabel, dictationSaveProblem, storeSaveProblem, type SessionStoreDiscoverySummary, DictationCredentialField, type DictationCredentialFieldProps, insertTranscript, TerminalHostProvider, type DictationHost, type DraftWriteOutcome, Acknowledgements, type AboutInfo, applyChange, AppShell, SETTINGS_CATEGORIES, settingsPageFor, bindWebSearchSetup, branchStripItem, artifactMatches, countPromptMatches, countProposalMatches, foldLibraryQuery, GitView, LibraryView, OverviewView, PromptsTab, ProposalsTab, adoptSnapshot, isDirty, liveStateOf, motionReduced, pendingFrom, ProvidersCard, savePayload, SessionBrowser, setStoredMotionPreference, StashDialog, type DeleteOutcome, type ExportOutcome, SettingsView,  UnsavedGuardDialog, useShellState, WorkspaceView, bindNewSessionOpener, bindProjectFolderOpener, bindReasoningPreference, bindRetrospectiveStarter, type LaunchChoices, type NewSessionOptions, type McpSettingsProps, type PendingChange, type SettingsForm, type ProvidersCardProps, type StatusItem, restingView, statusStripModeItem, statusStripSandboxItem, stripCircuitBreakerArmed, stripItems, stripWidthBand, stripModelItem, modelChipLabel, ArtifactsTab, ArtifactInspector, type ArtifactLoaded, type ImprovementHistoryPayload, type ProposalMutationResult, type ProposalReviewResult, RowProof, type TrailerRow, WorktreeDialog, ProjectSetupDialog, ReauthPrompt, type ReauthPrompts, applyReauthPublish, seedReauthPrompts, reauthPromptFor, setupPromptDue, type SlashHost, RequirementsBoard, bindPromptRootsReader, askUntilDiscovered, bindSkillsReader, readWhileMounted, RUN_PANEL_WIDTH, INSPECTOR_WIDTH, COMPOSER_DEFAULT_HEIGHT, declaredPaneLayouts } from '@rotaris/ui';
 import { pressMcpToggle } from './mcp-toggle.js';
 // Part AO — the prompt roots' reader (REQ-CHAT-160) the composer's binder calls (`bindPromptRootsReader`, in the `@rotaris/ui` import above), and the shape it answers.
 // ADR-0063 — portable skills: the catalog reader (`askUntilDiscovered`, `bindSkillsReader`, `readWhileMounted`, in the `@rotaris/ui` import above), the Settings tab's props and the composer's commands.
@@ -404,7 +404,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     delegationStrategy={effective?.delegationStrategy ?? 'orchestrator'}
     onSetDelegationStrategy={(strategy) => choose({ strategy }, () => setDelegationStrategy(strategy))}
     /* PD-ORCH-021 clause 9: the session's own stop, else the one held for the session the next prompt starts, else the default. */
-    profile={snapshot?.runProfiles || snapshot?.profileError || session?.profileName || pendingProfile !== undefined ? {
+    profile={snapshot?.profileError || snapshot?.runProfiles?.names.length || session?.profileName || pendingProfile !== undefined ? {
       names: snapshot?.runProfiles?.names ?? [], inherited: snapshot?.runProfiles?.activeDefault ?? null,
       choice: pendingProfile, choose: useShellState.getState().setPendingProfile,
     } : undefined}
@@ -788,7 +788,9 @@ function useConfiguration(workspace: string | null) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [guarding, setGuarding] = useState<{ resolve: (proceed: boolean) => void } | null>(null);
-  const dirty = saved !== null && pending !== null && isDirty(saved, pending);
+  const [profileDraft, setProfileDraft] = useState<ProfileDraft | null>(null);
+  const baseDirty = saved !== null && pending !== null && isDirty(saved, pending);
+  const dirty = profileDraft !== null || baseDirty;
   // REQ-SHELL-041: the strip's `unsaved settings` flag, shown only while this screen holds unsaved edits.
   useEffect(() => { settingsUnsaved.setState({ dirty }); }, [dirty]);
   useEffect(() => () => { settingsUnsaved.setState({ dirty: false }); }, []);
@@ -825,9 +827,21 @@ function useConfiguration(workspace: string | null) {
   const onChange = useCallback((change: PendingChange) => {
     setForm((current) => { if (!current) return current; const next = applyChange(current.pending, change); return next === current.pending ? current : { saved: current.saved, pending: next }; });
   }, []);
+  const saveProfile = useCallback(async (profileChange: NonNullable<DesktopSavePayload['profileChange']>) => {
+    const result = await bridge.command({ kind: 'config.save', save: { profileChange } });
+    if (!result.ok) return result.detail ?? result.headline;
+    adopt(result.value as ConfigSnapshot, true);
+    return null;
+  }, [adopt]);
   const onSave = useCallback(async (): Promise<{ ok: true } | { ok: false; reason: string }> => {
     const current = formRef.current;
     if (!current) return { ok: false, reason: 'No configuration is loaded.' };
+    if (profileDraft) {
+      const problem = await saveProfile({ stamp: profileDraft.stamp, operation: { kind: 'put', portable: profileDraft.text, ...(profileDraft.original ? { original: profileDraft.original } : {}) } });
+      if (problem) return { ok: false, reason: problem };
+      setProfileDraft(null);
+      if (!baseDirty) return { ok: true };
+    }
     // PD-CONFIG-005: said in the Save bar, where it is seen, rather than as the channel's unreadable request.
     const dictationProblem = dictationSaveProblem(current.pending);
     if (dictationProblem !== null) return { ok: false, reason: dictationProblem };
@@ -837,8 +851,8 @@ function useConfiguration(workspace: string | null) {
     if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
     adopt(r.value as ConfigSnapshot, false);
     return { ok: true };
-  }, [adopt]);
-  const onDiscard = useCallback(() => { setForm((current) => (current ? { saved: current.saved, pending: current.saved } : current)); }, []);
+  }, [adopt, baseDirty, profileDraft, saveProfile]);
+  const onDiscard = useCallback(() => { setProfileDraft(null); setForm((current) => (current ? { saved: current.saved, pending: current.saved } : current)); }, []);
   const onSetField = useCallback(async (scope: 'workspace' | 'global', patch: Record<string, unknown>): Promise<{ ok: true } | { ok: false; reason: string }> => {
     const r = await bridge.command({ kind: 'config.setField', scope, patch });
     return r.ok ? { ok: true } : { ok: false, reason: r.detail ?? r.headline };
@@ -863,13 +877,7 @@ function useConfiguration(workspace: string | null) {
       onCancel={() => { const g = guarding; setGuarding(null); settleGuard(window as unknown as CloseGuardHost, g.resolve, false); }}
     />
   ) : null;
-  const saveProfile = async (profileChange: NonNullable<DesktopSavePayload['profileChange']>) => {
-    const result = await bridge.command({ kind: 'config.save', save: { profileChange } });
-    if (!result.ok) return result.detail ?? result.headline;
-    adopt(result.value as ConfigSnapshot, true);
-    return null;
-  };
-  return { config: { saveProfile, snapshot, pending, dirty, loading, error, serviceAvailable: workspace !== null, onChange, onSave, onDiscard, onSetField }, guardDialog };
+  return { config: { profileDraft: [profileDraft, setProfileDraft] as const, saveProfile, snapshot, pending, dirty, loading, error, serviceAvailable: workspace !== null, onChange, onSave, onDiscard, onSetField }, guardDialog };
 }
 
 /**

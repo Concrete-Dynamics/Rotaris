@@ -1,6 +1,6 @@
 import { profileStamp, writeProfileChange } from './profile-write.js';
 import { resolve } from 'node:path';
-import { readProfileCatalog } from './profile-catalog.js';
+import { exportRunProfile, readProfileCatalog } from './profile-catalog.js';
 import { selectRunProfile } from './run-profiles.js';
 import { homedir } from 'node:os';
 import { declaredToolsOf, DICTATION_CONFIG_DEFAULT, INSTRUCTIONS_CONFIG_DEFAULT, SKILLS_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT, VERIFIER_CONFIG_DEFAULT, type ConfigSnapshot, type DesktopSavePayload, type RoleFieldEditsPayload, type StoreConfigScope } from '@rotaris/contracts';
@@ -242,10 +242,11 @@ export function readSnapshot(globalDir: string, workspaceRoot: string, now?: () 
   const snapshot = loaded.ok ? snapshotOf(loaded.value, env) : fatalSnapshot(globalDir, workspaceRoot, renderFatal(loaded.error), env);
   try {
     const catalog = readProfileCatalog(globalDir);
-    if (!catalog.profiles.length) return snapshot;
+
     const name = (id?: string | null) => catalog.profiles.find((p) => p.id === id)?.name ?? null;
     const workspace = catalog.workspaces[resolve(workspaceRoot)];
     return { ...snapshot, runProfiles: {
+      entries: catalog.profiles.map((profile) => ({ name: profile.name, revision: profile.revision, portable: exportRunProfile(profile), stamp: profileStamp(profile) })),
       stamp: profileStamp(catalog), names: catalog.profiles.map((p) => p.name), activeDefault: selectRunProfile(catalog, workspaceRoot)?.name ?? null,
       global: name(catalog.defaultId), ...(workspace === undefined ? {} : { workspace: name(workspace) }),
     } };

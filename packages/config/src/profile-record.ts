@@ -5,6 +5,7 @@ import { MODEL_SLOTS, thinkingKeyOf } from './keys.js';
 import { isPlainMap, type PlainMap } from './merge.js';
 import type { LoadedConfiguration } from './load.js';
 import type { ProfileBase, SavedRunProfile } from './profile-layer.js';
+import { PROFILE_FILE } from './run-profiles.js';
 import { PERSONA_ENTRY_KEYS } from './sections/personas.js';
 
 const RECORD_VERSION = 1;
@@ -16,12 +17,14 @@ export function modelIdentity(entry: { readonly provider: string; readonly model
   return createHash('sha256').update(JSON.stringify([entry.provider, entry.model_id, entry.base_url ?? null, entry.auth_provider ?? null])).digest('hex');
 }
 
-/** The sources by name, so neither the record nor the audit carries a path of this machine. */
+/** The sources that are no file; every other one is named for what it is, so neither the record nor the audit carries a path. */
+const SOURCE_LABELS: ReadonlySet<string> = new Set([PROFILE_FILE, 'built-in defaults', 'live settings', 'run override', 'Global', 'Workspace', 'Discovery']);
 export function profileOriginLabels(cfg: LoadedConfiguration): Record<string, string> {
   const { global, workspace } = cfg.files;
-  return Object.fromEntries(Object.entries(cfg.profileOrigins ?? {}).map(([field, source]) => [
-    field, source === global.agents || source === global.models ? 'Global' : source === workspace.agents || source === workspace.models ? 'Workspace' : source,
-  ]));
+  const label = (source: string): string => source === global.agents || source === global.models ? 'Global'
+    : source === workspace.agents || source === workspace.models ? 'Workspace'
+      : SOURCE_LABELS.has(source) ? source : 'Discovery';
+  return Object.fromEntries(Object.entries(cfg.profileOrigins ?? {}).map(([field, source]) => [field, label(source)]));
 }
 
 /** The record of a profiled launch, null on Standard. `cfg` is the configuration before the money slider, which is no profile's. */

@@ -261,6 +261,16 @@ default_summary_model: paid
     expect(audit).not.toContain('never print it. API token: never');
   });
 
+  it('names every source by what it is, so no path of this machine is recorded', async () => {
+    writeFileSync(join(configuration.globalDir, 'project_settings.yaml'), 'version: 1\nproviders:\n  openai-compatible--openrouter:\n    id: openai-compatible--openrouter\n    display_name: OpenRouter\n    family: openai-compatible\n    base_url: https://openrouter.ai/api/v1\n    authenticated: true\n    discovered_at: 2026-09-05T10:00:00.000Z\n    models:\n      - { id: openai-compatible--openrouter/a, capabilities: {}, limits: {}, pricing: {}, discovered_at: 2026-09-05T10:00:00.000Z }\n');
+    catalog({ personas: { 'coding-agent': { model: 'local' } } });
+    await launch('s');
+    await sessions.running(asSessionId('s'));
+    const { origins } = JSON.parse(dal.getRunProfile(asSessionId('s'))!.record!) as { origins: Record<string, string> };
+    expect(new Set(Object.values(origins))).toEqual(new Set(['built-in defaults', 'Discovery', 'Workspace', 'run-profiles.json']));
+    expect(dal.getLaunchAudit(asSessionId('s'))!.payload).not.toContain('project_settings.yaml');
+  });
+
   it('refuses to continue on another model behind the same key, and compares no credential in an endpoint', async () => {
     const url = (user: string) => MODELS.replace('https://local.example/v1', `https://${user}@local.example/v1`);
     writeFileSync(join(dir, '.rotaris', 'agents.yaml'), `default_persona: coding-agent\n${url('someone')}`);

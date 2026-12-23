@@ -25,7 +25,7 @@ import { openWorkspaceFolder, useWindowWidth, useWorkspaceUsage } from './strip-
 import { reportNoticeActionRefusal } from './notice-action-refusal.js';
 // What a transcript surface reads about the session it is following, shared with the persona window (`session-view.ts`).
 import { entryOf, openPersona, personasOf, useConfigSnapshot, useElapsedTick, useNeedsRecovery, useNextRun, useShownSession } from './session-view.js';
-import { nextEntryOf } from './next-run.js'; // PD-CONFIG-020
+import { chooseForNextRun, expiredChoices, nextEntryOf } from './next-run.js'; // PD-CONFIG-020
 // The other windows this same bundle is the root of, each one a role on the route (`windows.tsx`, ADR-0056).
 import { bootApproval, bootAuthRecovery, bootHookReview, bootPause, bootPersona, bootProvider, bootTerminal } from './windows.js';
 import { textOf } from '@rotaris/kernel';
@@ -240,13 +240,15 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     return r.ok ? { ok: true } : { ok: false, reason: r.detail ?? r.headline };
   }, []);
   const entryPersona = entry.persona;
-  /** Where the next run is under a profile the choice is that run's alone; otherwise it is the configuration's, as REQ-CHAT-006 has it. */
-  const choose = async (choice: RunOverrides, write: () => Promise<{ ok: true } | { ok: false; reason: string }>): Promise<{ ok: true } | { ok: false; reason: string }> => {
-    if (!nextRun.underProfile) return write();
-    const r = await overrideNextRun(choice);
-    nextRun.refresh();
-    return r;
-  };
+  const choose = (choice: RunOverrides, write: () => Promise<{ ok: true } | { ok: false; reason: string }>) => chooseForNextRun(nextRun, choice, { override: overrideNextRun, write });
+  // PD-CONFIG-020 clause 1: choices made over a profile end with it, and the person who made them is told.
+  const pendingOverrides = useShellState((st) => st.pendingOverrides);
+  const expired = expiredChoices(pendingOverrides, nextRun.start);
+  useEffect(() => {
+    if (expired === null || useShellState.getState().pendingOverrides === null) return;
+    useShellState.getState().dropPendingOverrides();
+    acknowledge('info', 'Your choices for the next run no longer apply', expired);
+  }, [expired]);
   /*
    * Part AN — REQ-CHAT-028..033, REQ-CHAT-159, REQ-SHELL-048/056: what the slash catalogue needs that `WorkspaceView`
    * cannot reach through its other props. The theme setter does what the Settings category's `changeTheme` does; the
@@ -372,7 +374,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     onUndoConfigChange={async (change) => { const r = await bridge.command({ kind: 'config.undoAgentChange', setting: change.setting, scope: change.scope, stated: change.stated, ...(change.stated ? { before: change.before } : {}), after: change.after }); return r.ok ? { ok: true as const } : { ok: false as const, message: r.headline }; }}
     onAnswerQuestions={answerQuestions}
     onCancelQuestions={cancelQuestions}
-    session={session} rows={rows} onSubmit={submitPrompt} onStop={stopRun} onCancelRun={cancelRun} onSetMode={setMode} onCancelAgent={cancelAgent} nowIso={nowIso}
+    session={session} rows={rows} onSubmit={(text, attachments) => submitPrompt(text, attachments, nextRun.start)} onStop={stopRun} onCancelRun={cancelRun} onSetMode={setMode} onCancelAgent={cancelAgent} nowIso={nowIso}
     onPageOlder={pageOlder} reachedOldest={reachedOldest} groupTools={groupTools} displayCaps={pendingCaps ?? snapshot?.display}
     onStash={(text) => prompts.push('stash', text)} stashCount={prompts.stash.length} onOpenStash={onOpenStash}
     onRecordPrompt={(text) => prompts.push('history', text)}

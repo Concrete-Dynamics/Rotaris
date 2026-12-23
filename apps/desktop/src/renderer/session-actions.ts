@@ -1,5 +1,6 @@
 import { RUN_AGENT_ID, type CommandOutcome, type DelegationStrategyName, type CommandRequest, type ImageAttachmentInput, type MoneyStop, type PauseResolution, type PermissionPreset, type PlanDecision, type QuestionAnswers, type RendererBridge, type RunOverrides, type SessionRecord } from '@rotaris/contracts';
 import { useShellState, type CancelOverlayStore } from '@rotaris/ui';
+import type { NextStart } from './next-run.js'; // PD-CONFIG-020
 
 /**
  * SESSION ACTIONS — the gestures a surface makes against the session this window is following.
@@ -50,9 +51,11 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   /**
    * REQ-CHAT-011: no session → start one; a loaded session with no run → record the prompt.
    * PD-SHELL-019 clause 2: `/new worktree`'s choice, held in shell state, rides on the NEXT start and is consumed by it —
-   * a refused start keeps it for the retry the composer offers.
+   * a refused start keeps it for the retry the composer offers. PD-CONFIG-020: `start` is the run profile and the choices over it
+   * that the composer SHOWS (`useNextRun`), handed in rather than read again here, so what is sent is what was drawn; a
+   * surface that shows none states none, and the configured default decides.
    */
-  async function submitPrompt(text: string, attachments: readonly ImageAttachmentInput[]): Promise<{ ok: true } | { ok: false; reason: string }> {
+  async function submitPrompt(text: string, attachments: readonly ImageAttachmentInput[], start: NextStart = {}): Promise<{ ok: true } | { ok: false; reason: string }> {
     const s = replica.getState();
     if (!s.sessionId) {
       const options = useShellState.getState().launchOptions;
@@ -60,11 +63,11 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
       const moneyStop = useShellState.getState().pendingMoneyStop;
       // PD-ORCH-023 clause 3: the goal `/goal` held before the session existed becomes the session's own.
       const goal = useShellState.getState().pendingGoal;
-      // PD-CONFIG-020: the profile chosen, and what the chips chose over it; a refused start keeps both for the retry.
-      const { pendingProfile: profileName, pendingOverrides: runOverrides } = useShellState.getState();
-      const r = await send({ kind: 'session.start', prompt: text, ...(profileName === undefined ? {} : { profileName }), ...(Object.keys(runOverrides).length === 0 ? {} : { runOverrides }), ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
+      const r = await send({ kind: 'session.start', prompt: text, ...start, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
       if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
+      // A refused start keeps the profile and the choices for the retry; a started session has taken both.
       useShellState.getState().setPendingProfile(undefined);
+      useShellState.getState().dropPendingOverrides();
       useShellState.getState().takeLaunchOptions();
       useShellState.getState().takePendingMoneyStop();
       useShellState.getState().takePendingGoal();
@@ -277,11 +280,16 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   /**
    * PD-CONFIG-020 clause 1: a chip's choice, or `/model`'s, where the next run is under a run profile. It goes over the profile
    * for that run and into no configuration scope, where it would stand beneath the profile and change every other run instead.
-   * With a session followed the run host holds it; with none it waits here for the session the next prompt starts.
+   * With a session followed the run host holds it, beside the one profile that session has; with none it waits here for the
+   * session the next prompt starts, under the name of the profile the composer showed when it was made.
    */
-  async function overrideNextRun(choice: RunOverrides): Promise<{ ok: true } | { ok: false; reason: string }> {
+  async function overrideNextRun(choice: RunOverrides, profileName: string | null | undefined): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) { useShellState.getState().choosePendingOverride(choice); return { ok: true }; }
+    if (!sessionId) {
+      if (profileName == null) return { ok: false, reason: 'The next session starts on Standard; choose again.' };
+      useShellState.getState().choosePendingOverride(profileName, choice);
+      return { ok: true };
+    }
     const r = await send({ kind: 'session.overrideNextRun', sessionId, runOverrides: choice });
     if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
     return choice.model === undefined ? { ok: true } : chosenByHand(sessionId, choice.model);

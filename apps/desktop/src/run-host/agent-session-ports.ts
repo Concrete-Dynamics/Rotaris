@@ -48,11 +48,20 @@ export function worktreeMovePort(deps: AgentSessionPortDeps): WorktreeMovePort {
   };
 }
 
+/** What a session an agent asks for runs on, stated in the ask so that main never falls back on the default for it. */
+export interface InheritedProfileDeps {
+  /** PD-CONFIG-020 clause 2: the asking session's own run profile by its name now, null on Standard, undefined where it cannot be read. */
+  readonly runProfile: () => string | null | undefined;
+}
+export const PROFILE_UNREADABLE = 'the run profile of this session cannot be read, so no session was started on another one';
+
 /** PD-ORCH-025 clause 2: the `start_session` port — the start is main's, through its one start coordinator. */
-export function sessionStartPort(deps: AgentSessionPortDeps): SessionStartPort {
+export function sessionStartPort(deps: AgentSessionPortDeps & InheritedProfileDeps): SessionStartPort {
   return {
     async start({ prompt, branch }) {
-      const reply = await deps.ask({ kind: 'session.agentStart', workspaceRoot: deps.workspaceRoot, sessionId: deps.sessionId, prompt, ...(branch === undefined ? {} : { branch }) }, millis(SESSION_START_ASK_MS)).catch(unanswered);
+      const profileName = deps.runProfile();
+      if (profileName === undefined) return { ok: false, error: PROFILE_UNREADABLE };
+      const reply = await deps.ask({ kind: 'session.agentStart', workspaceRoot: deps.workspaceRoot, sessionId: deps.sessionId, prompt, profileName, ...(branch === undefined ? {} : { branch }) }, millis(SESSION_START_ASK_MS)).catch(unanswered);
       if (reply.kind !== 'session.agentStarted') {
         const why = refusalOf(reply);
         deps.log(`start_session: session ${deps.sessionId} started none: ${why}`, 'warn');

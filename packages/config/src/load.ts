@@ -1,5 +1,5 @@
 import { PROFILE_FILE, type RunProfile } from './run-profiles.js';
-import { profileLayer, type ProfileBase, type ProfileLayer, type SavedRunProfile } from './profile-layer.js';
+import { dropReplacedGrants, profileLayer, type ProfileBase, type ProfileLayer, type SavedRunProfile } from './profile-layer.js';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -403,6 +403,7 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
   const origins = profile ? new Map<string, string>() : undefined;
   const merged = mergeLayers(layers, keyClass, origins);
   if (profile) {
+    dropReplacedGrants(profile.patch, merged.value, origins);
     // A `replace` key reads null as absent (REQ-CONFIG-052); in a profile it states "the provider's default", so it clears here.
     for (const slot of MODEL_SLOTS) {
       const key = thinkingKeyOf(slot);

@@ -6,6 +6,7 @@ import { resolveSlotBase } from './slots.js';
 import { canonicaliseRoles, isPlainMap } from './merge.js';
 import { loadConfiguration, type LoadedConfiguration, type LoadOptions } from './load.js';
 import { parseProfileCatalog, parseRunProfile, PROFILE_FILE, selectRunProfile, type ProfileCatalog, type RunProfile } from './run-profiles.js';
+import { parseRunProfileRecord } from './profile-record.js';
 import type { FatalLoadReport } from './validate.js';
 
 // PD-CONFIG-020: user-owned catalog only. Never discover an executable configuration in a checkout.
@@ -39,6 +40,21 @@ export function chooseRunProfile(globalDir: string, workspaceRoot: string, reque
   } catch (error) {
     if (requested === null) return { ok: true, name: null, available: [] };
     return { ok: false, reason: error instanceof Error ? error.message : 'Cannot read the run profile catalog' };
+  }
+}
+
+/**
+ * PD-CONFIG-020 clause 2: the name a session's profile has now, for a session its agent starts, which runs on the same one. The
+ * record says which profile it was, so a rename is followed; one no longer in the catalog keeps its old name, and the start is
+ * then refused by it. Null, for a session on Standard, is Standard for the new one too, never the default.
+ */
+export function inheritedProfileName(globalDir: string, held: { readonly name: string; readonly record: string | null } | null): string | null {
+  if (held === null) return null;
+  try {
+    const { id } = parseRunProfileRecord(held.record ?? '').profile;
+    return readProfileCatalog(globalDir).profiles.find((profile) => profile.id === id)?.name ?? held.name;
+  } catch {
+    return held.name;
   }
 }
 

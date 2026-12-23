@@ -572,7 +572,10 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
     }
     case 'session.overrideNextRun': {
       // PD-CONFIG-020 clause 1: held here, beside the session's profile, so every way of continuing it reads the same choice.
-      if (!sessionRoots.has(req.sessionId)) return { kind: 'refused', code: 'session.unknown', headline: 'That session is not open' };
+      const root = sessionRoots.get(req.sessionId);
+      if (root === undefined) return { kind: 'refused', code: 'session.unknown', headline: 'That session is not open' };
+      // On Standard the configuration is the choice's place, and one held here would be over a profile there is none of.
+      if (heldBy(root, req.sessionId).runProfile === null) return { kind: 'refused', code: 'session.no-profile', headline: 'This session runs on Standard', detail: 'A choice for its next run is saved in the configuration.' };
       nextRun.choose(req.sessionId, req.runOverrides);
       return { kind: 'ack' };
     }

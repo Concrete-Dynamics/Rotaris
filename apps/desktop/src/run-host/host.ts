@@ -12,11 +12,11 @@ import { runPreflight } from './intent.js';
 import { createLoopClassifier } from './loop.js';
 import { createCheckpointPort } from './checkpoints.js';
 import { McpHost } from './mcp.js';
-import { CHECKPOINTS_DEFAULTS, loadConfiguration, renderFatal, RUNTIME_DEFAULTS, type LiveState } from '@rotaris/config';
+import { CHECKPOINTS_DEFAULTS, inheritedProfileName, loadConfiguration, renderFatal, RUNTIME_DEFAULTS, type LiveState } from '@rotaris/config';
 import { codeIntelligenceLaunchFor } from './code-intelligence-launch.js';
 import { SkillHost } from './skills.js'; // ADR-0063
 import { captureAfterRun, dalWhileOpen } from './improvement-capture.js';
-import { NextRunOverrides } from './next-run.js';
+import { heldRunProfile, NextRunOverrides } from './next-run.js';
 import { classifierSlotsOf, configureRun, egressReader, improvementCollectorOf, modelRefOf, postRunAnalystOf, restingCatalogueOf, type ConfiguredRun, type PrepareOptions } from './configuration.js';
 import { reloadWorkspaceConfiguration } from './mcp-reload.js';
 import { configurationPort } from './configure-port.js';
@@ -353,11 +353,26 @@ export function createRunHost() {
     },
   });
   const nextRun = new NextRunOverrides(); // PD-CONFIG-020 clause 1
+  /** PD-CONFIG-020 clause 2: what each session's person was last told it goes on without, so the same loss is said once. */
+  const saidWithdrawn = new Map<string, string>();
+  const sayWithdrawn = (sessionId: string, lines: readonly string[]): void => {
+    const detail = lines.join('\n');
+    if ((saidWithdrawn.get(sessionId) ?? '') === detail) return;
+    saidWithdrawn.set(sessionId, detail);
+    if (detail === '') return;
+    // After the reply that says the run started: main clears the session's standing notices on it (REQ-NOTIFY-029).
+    clocks.timers.after(millis(0), () => { send({ v: CONTRACT_SCHEMA_VERSION, event: runNoticeEvent({ severity: 'warning', headline: 'The session goes on without some of its run profile', detail, key: `run-profile.withdrawn:${sessionId}`, sessionId }, sessionRoots) }); });
+  };
   /** What a later run of the session starts from: the profile on its own row (null on Standard), and the choices held for it. */
   const heldBy = (root: string, id: string): Pick<PrepareOptions, 'runProfile' | 'overrides'> => ({
-    runProfile: [...stores.values()].find((store) => store.root === root && store.dal)?.dal?.getRunProfile(asSessionId(id)) ?? null,
+    runProfile: heldRunProfile([...stores.values()].find((store) => store.root === root && store.dal)?.dal, asSessionId(id)),
     overrides: nextRun.of(id),
   });
+  /** PD-CONFIG-020 clause 2: what a session this one's agent asks for runs on; undefined where this one's profile cannot be read. */
+  const handedOn = (root: string, id: string) => (): string | null | undefined => {
+    const { runProfile } = heldBy(root, id);
+    return runProfile === undefined || runProfile === 'unreadable' ? undefined : inheritedProfileName(configDir, runProfile);
+  };
   const leaseForWorkspace = async (workspaceRoot: string, held?: Pick<PrepareOptions, 'runProfile' | 'overrides'>): Promise<ProcessReply | null> => {
     const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot), held);
     if (r.kind === 'refused') return r.reply;
@@ -427,7 +442,7 @@ export function createRunHost() {
     configure: (workspaceRoot, ctx) => {
       const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, heldBy(workspaceRoot, ctx.sessionId));
       if (r.ok) { configuredRuns.set(ctx.sessionId, r.value); runBearers.set(ctx.sessionId, leased.get(workspaceRoot) ?? {}); }
-      if (r.ok) nextRun.started(ctx.sessionId);
+      if (r.ok) { nextRun.started(ctx.sessionId); sayWithdrawn(ctx.sessionId, r.value.profileWithdrawals ?? []); }
       // REQ-WORKSPACE-060: the units as a GETTER, read at every agent construction, so a skill invoked between
       // prompts reaches the next agent built and never retracts one already running (REQ-CONFIG-166).
       // REQ-WORKSPACE-050: the catalog from the BASE workspace, which is what `configure` is called with; the
@@ -504,10 +519,10 @@ export function createRunHost() {
       // PD-CONFIG-014: the global configuration directory is closed to the file tools, and `configure` is the way in.
       globalConfigDir: configDir,
       configuration: (workspaceRoot) => configurationPort({ globalDir: configDir, workspaceRoot, ask, reload: (root) => { reloadConfiguration(root); }, log }),
-      workspaceSwitch: (workspaceRoot, sessionId) => workspaceSwitchPort({ workspaceRoot, sessionId, ask, log }),
+      workspaceSwitch: (workspaceRoot, sessionId) => workspaceSwitchPort({ workspaceRoot, sessionId, ask, log, runProfile: handedOn(workspaceRoot, sessionId) }),
       // PD-GIT-004 / PD-ORCH-025: the worktree moves and the separate session are main's to carry out.
       worktreeMove: (workspaceRoot, sessionId) => worktreeMovePort({ workspaceRoot, sessionId, ask, log }),
-      sessionStart: (workspaceRoot, sessionId) => sessionStartPort({ workspaceRoot, sessionId, ask, log }),
+      sessionStart: (workspaceRoot, sessionId) => sessionStartPort({ workspaceRoot, sessionId, ask, log, runProfile: handedOn(workspaceRoot, sessionId) }),
       runtime: () => configuredRuns.get(ctx.sessionId)?.runtime ?? configureRunFallback(),
       personas: () => configuredRuns.get(ctx.sessionId)?.personas ?? null,
       // REQ-WORKSPACE-059 (ADR-0063): the cataloged skill directories as additional READ roots, so an agent can

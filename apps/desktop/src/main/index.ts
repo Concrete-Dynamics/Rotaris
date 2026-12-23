@@ -2348,10 +2348,10 @@ async function main(): Promise<void> {
     canonicalPath,
     isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
     switchFrom: (from, target) => mainWindows.switchFrom(from, target),
-    start: async (wcId, prompt) => {
+    start: async (wcId, prompt, profileName) => {
       const view = mainWindows.forSender(wcId);
       if (view === undefined || view.workspaceId === undefined || view.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'The new project\'s window holds no workspace' };
-      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
+      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, profileName, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
       const sessionId = outcome.ok ? (outcome.value as { sessionId?: string } | undefined)?.sessionId : undefined;
       if (sessionId !== undefined) log(`the session an agent asked for in ${view.workspace} is ${sessionId}; window ${wcId}'s focus was ${mainWindows.focusSession(wcId, sessionId)} (PD-WORKSPACE-012)`);
       return outcome;
@@ -2389,12 +2389,12 @@ async function main(): Promise<void> {
    */
   agentSessions = createAgentSessions({
     canonicalPath,
-    start: async (workspaceRoot, prompt, branch) => {
+    start: async (workspaceRoot, prompt, branch, profileName) => {
       const view = mainWindows.ordered().find((w) => w.workspace !== '(no workspace)' && canonicalPath(w.workspace) === workspaceRoot);
       if (view === undefined || view.workspaceId === undefined) return { ok: false, code: 'workspace.none', headline: 'No window holds this project any more' };
       const sessionId = randomUUID();
       const isolation = { branch: branch ?? defaultSessionBranch(sessionId) };
-      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, sessionId, isolation, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
+      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, profileName, sessionId, isolation, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
       return outcome.ok ? { ok: true, value: { ...(outcome.value as { sessionId: string }), branch: isolation.branch } } : outcome;
     },
     log: (m, level) => log(m, level ?? 'info'),

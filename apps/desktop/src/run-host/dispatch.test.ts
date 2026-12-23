@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunHostRequestSchema, type RunHostRequest } from '@rotaris/contracts';
-import { DISCOVERY_READS_IN_FLIGHT, SKILLS_DEFAULTS, type AsyncDiscoveryPorts, type DiscoveryPorts, type LoadedConfiguration } from '@rotaris/config';
+import { DISCOVERY_READS_IN_FLIGHT, loadProfileConfiguration, runProfileRecord, SKILLS_DEFAULTS, type AsyncDiscoveryPorts, type DiscoveryPorts, type LoadedConfiguration } from '@rotaris/config';
 import { FakeClock, utf8ByteLength } from '@rotaris/kernel';
 import { forgetSpelling, migrateStore, openStore } from '@rotaris/store';
 import type { AvailabilityVerdict } from '@rotaris/agent-tools';
@@ -80,7 +80,10 @@ describe('config.preview and session.overrideNextRun (PD-CONFIG-020)', () => {
   it('a session\'s choice shows in its own preview and in no other\'s, and an unknown profile is refused', async () => {
     const nextRun = new NextRunOverrides();
     const configurationDeps: ConfigureDeps = { clocks: new FakeClock(), globalDir: dir, env: {}, scriptedClient: () => { throw new Error('not scripted'); }, onRequest: () => undefined, log: () => undefined, liveState: () => ({}), bearers: () => ({}) };
-    const host = { stores: new Map([['ws', { root: dir }]]), sessionRoots: new Map([['S1', dir]]), nextRun, configurationDeps, heldBy: (_root: string, id: string) => ({ runProfile: null, overrides: nextRun.of(id) }) } as unknown as RunHost;
+    const loaded = loadProfileConfiguration({ globalDir: dir, workspaceRoot: dir }, 'Local');
+    if (!loaded.ok) throw new Error(loaded.error.message);
+    const runProfile = runProfileRecord(loaded.value, {}, '');
+    const host = { stores: new Map([['ws', { root: dir }]]), sessionRoots: new Map([['S1', dir], ['S3', dir]]), nextRun, configurationDeps, heldBy: (_root: string, id: string) => ({ runProfile: id === 'S3' ? null : runProfile, overrides: nextRun.of(id) }) } as unknown as RunHost;
     const ask = (req: Record<string, unknown>) => dispatch(RunHostRequestSchema.parse(req), host);
     const entry = async (req: Record<string, unknown>) => {
       const r = await ask({ kind: 'config.preview', workspaceId: 'ws', ...req });
@@ -88,9 +91,13 @@ describe('config.preview and session.overrideNextRun (PD-CONFIG-020)', () => {
     };
     expect(await entry({ profileName: 'Local' })).toBe('b');
     expect(await entry({ profileName: 'Local', runOverrides: { model: 'a' } })).toBe('a');
-    expect(await ask({ kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides: { model: 'b' } })).toEqual({ kind: 'ack' });
-    expect(await entry({ sessionId: 'S1' })).toBe('b');
-    expect(await entry({ sessionId: 'S2' })).toBe('a');
+    expect(await ask({ kind: 'session.overrideNextRun', sessionId: 'S1', runOverrides: { model: 'a' } })).toEqual({ kind: 'ack' });
+    expect(await entry({ sessionId: 'S1' })).toBe('a');
+    expect(await entry({ sessionId: 'S2' })).toBe('b');
+    // On Standard the chips write the configuration; a choice held here would move a run nobody was shown.
+    expect(await ask({ kind: 'session.overrideNextRun', sessionId: 'S3', runOverrides: { model: 'b' } })).toMatchObject({ kind: 'refused', code: 'session.no-profile' });
+    expect(await entry({ sessionId: 'S3' })).toBe('a');
+    expect(await entry({ profileName: null, runOverrides: { model: 'b' } })).toMatchObject({ kind: 'refused', detail: expect.stringContaining('Standard') });
     expect(await entry({ profileName: 'Missing' })).toMatchObject({ kind: 'refused', code: 'config.profile', detail: expect.stringContaining('Unknown run profile') });
     expect(await ask({ kind: 'session.overrideNextRun', sessionId: 'S9', runOverrides: {} })).toMatchObject({ kind: 'refused', code: 'session.unknown' });
   });

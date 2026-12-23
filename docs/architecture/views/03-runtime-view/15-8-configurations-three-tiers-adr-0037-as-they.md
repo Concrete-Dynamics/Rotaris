@@ -11,7 +11,10 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   The transaction that creates the session writes the choice and its record (`profile-record.ts`; §7, v41), so it
   precedes the classification. Every later run of the session restores that record in place of a selection and
   compares the files with the assignments recorded beneath the profile (`profile-layer.ts`): only a withdrawal
-  narrows it. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
+  narrows it. A role the files removed, or left with nothing to run on, leaves the session, and the others stop
+  delegating to it; the entry role refuses instead. A server of the profile that is off or unavailable is left out of
+  the merged document once the live values are over it (`withoutLostServers`, `run-host/configuration.ts`), where a
+  launch refuses. A session whose store is not open is refused, not read as Standard. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
   especially egress checks, never consult this catalog.
 
 - **A fatal load, said when the workspace opens (OQ-279, ruled 2026-10-13 under R-072; 2026-10-14).** "A workspace opens"

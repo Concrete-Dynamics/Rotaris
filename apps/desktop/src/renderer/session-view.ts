@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useStore } from 'zustand';
+import { useEffect, useMemo, useState } from 'react';
+import { createStore, useStore } from 'zustand';
 import { isBusy, type AgentRecord, type ConfigSnapshot, type SessionListItemPayload, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
 import { entryRole, shownSession, useShellState, type EntryRole, type PersonaEntry } from '@rotaris/ui';
-import { previewRequest, type PreviewRequest } from './next-run.js'; // PD-CONFIG-020
+import { nextStart, previewRequest, scopeOf, shownNextRun, type NextStart, type PreviewAnswer, type PreviewRequest } from './next-run.js'; // PD-CONFIG-020
 import { bridge, cancelOverlays, replica } from './shell.js';
 
 /**
@@ -47,11 +47,15 @@ export interface NextRun {
   readonly underProfile: boolean;
   /** Why the next run's choices cannot be named or changed now. */
   readonly reason: string | null;
+  /** What a new session is started with: the resolution the values above were read by. Empty with a session followed. */
+  readonly start: NextStart;
   /** Asks again after a choice the run host holds. */
   readonly refresh: () => void;
 }
 
-export const READING_PROFILE = 'Reading the run profile…';
+/** Counted up when the run host was handed a choice: every surface of this window asks again, not only the one it was made on. */
+const heldChoices = createStore<number>(() => 0);
+const heldChoicesMoved = (): void => { heldChoices.setState((n) => n + 1, true); };
 
 /**
  * Every surface that names what the next run starts with, or draws the run-level agent from the configuration, reads it here:
@@ -61,31 +65,28 @@ export function useNextRun(snapshot: ConfigSnapshot | null, session: Pick<Sessio
   const id = session?.id ?? null;
   const held = session?.profileName;
   const chosen = useShellState((s) => s.pendingProfile);
-  const overrides = useShellState((s) => s.pendingOverrides);
-  const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => { setRevision((n) => n + 1); }, []);
-  const request = useMemo(() => previewRequest(snapshot?.runProfiles, id === null ? null : { id, ...(held === undefined ? {} : { profileName: held }) }, chosen, overrides), [snapshot, id, held, chosen, overrides]);
+  const pending = useShellState((s) => s.pendingOverrides);
+  const revision = useStore(heldChoices, (n) => n);
+  const start = useMemo(() => (id === null ? nextStart(snapshot?.runProfiles, chosen, pending) : {}), [snapshot, id, chosen, pending]);
+  const request = useMemo(() => previewRequest(id === null ? null : { id, ...(held === undefined ? {} : { profileName: held }) }, start), [id, held, start]);
   const key = request === null ? null : JSON.stringify(request);
-  // A run that ended has used its choices up, so what the next one starts with is read again.
-  const busy = session !== null && isBusy(session.executionStatus);
-  // What a reading is of. While one more choice is read the chips keep the last values of the same session or profile, disabled.
-  const scope = request === null ? null : request.sessionId ?? request.profileName ?? null;
-  const [answer, setAnswer] = useState<{ readonly scope: string | null; readonly key: string; readonly snapshot: ConfigSnapshot | null; readonly reason: string | null } | null>(null);
+  // A run that came to rest has used its choices up, or left them to the run that continues it, so what the next one starts with is read again.
+  const standing = session === null ? null : isBusy(session.executionStatus) ? 'busy' : session.executionStatus;
+  const [answer, setAnswer] = useState<PreviewAnswer | null>(null);
   useEffect(() => {
     if (key === null) return;
     let current = true;
-    const settle = (read: ConfigSnapshot | null, reason: string | null) => { if (current) setAnswer({ scope, key, snapshot: read, reason }); };
+    const asked = JSON.parse(key) as PreviewRequest;
+    const settle = (read: ConfigSnapshot | null, reason: string | null) => { if (current) setAnswer({ scope: scopeOf(asked), key, snapshot: read, reason }); };
     queueMicrotask(() => {
-      bridge.command(JSON.parse(key) as PreviewRequest).then(
+      bridge.command(asked).then(
         (r) => settle(r.ok ? r.value as ConfigSnapshot : null, r.ok ? null : r.detail ?? r.headline),
         (cause: unknown) => settle(null, cause instanceof Error ? cause.message : String(cause)),
       );
     });
     return () => { current = false; };
-  }, [key, scope, revision, snapshot, busy]);
-  if (key === null) return { snapshot, underProfile: false, reason: session === null && chosen === undefined ? snapshot?.profileError ?? null : null, refresh };
-  if (answer?.key !== key) return { snapshot: answer?.scope === scope ? answer.snapshot : null, underProfile: true, reason: READING_PROFILE, refresh };
-  return { snapshot: answer.snapshot, underProfile: true, reason: answer.reason, refresh };
+  }, [key, revision, snapshot, standing]);
+  return { ...shownNextRun(snapshot, request, answer, session === null && chosen === undefined), start, refresh: heldChoicesMoved };
 }
 /**
  * REQ-MONITOR-050: one tab per configured persona, from the snapshot's roles; their DECLARED tools (the file's list, else the

@@ -168,18 +168,55 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     id: 'PD-CONFIG-020-integrated',
     note: 'named profiles: the seams more than one slice changed, read across the whole stack',
     seams: Object.freeze({
-      // A and B.
+      // D and E.
+      'apps/desktop/src/main/index.ts': { areas: ['acp', 'tools', 'run', 'driver', 'configStartup'],
+        before: id('100644', '2df077d3e0d26e81585ceb6d226eb8724abe5f1f'), after: id('100644', '9cb69ac45e5159f2e897d696728e323ffa645ec9') },
+      // A, B and E.
       'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
-        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', 'ed104907bc7808ca9cc4ec5a42506c77d8e9da9c') },
-      // B and C.
+        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', '8b524535d3611dea3f681314107ac274e0575f17') },
+      // B and E.
+      'apps/desktop/src/run-host/dispatch.test.ts': { areas: ['run', 'tools'],
+        before: id('100644', '1325086346256d7a909641ae228788ce75ac8e57'), after: id('100644', 'cf871e08fd5b5800380ecb6199d0ac3845a6576d') },
+      // B, C and E.
       'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_SURFACE_AREAS,
-        before: id('100644', 'd79dc079df7024cc26e808c8293e4580c82c56e6'), after: id('100644', '4ccfdbfb428da91a95344402ed474e347d984210') },
+        before: id('100644', 'd79dc079df7024cc26e808c8293e4580c82c56e6'), after: id('100644', '23272c00c664262dd5bf7aae78eb48384b045368') },
       // B and D.
       'packages/contracts/src/inbound-ledger.ts': { areas: ['acp', 'tools', 'run'],
         before: id('100644', '4fecc77feee57f0d6add97d367546c0ee386f791'), after: id('100644', '7cef981ba9c6234d6aebdcccd837f56d096d243b') },
       // B and D.
       'packages/contracts/src/inbound.ts': { areas: ['acp', 'tools', 'run'],
         before: id('100644', 'd49d1ac8adca623097303468be246bee87bed548'), after: id('100644', '3484c07684cb1f294d292fbf64812699a23f7df3') },
+      // B and E.
+      'packages/contracts/src/process-protocol.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'af214fbb9d026c8418464565e930023a89200eae'), after: id('100644', 'e822cf524774de10e4ad2dfcdda1260b21f6dfb3') },
+      // B and E.
+      'packages/ui/src/shell-state.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '3bb3b3788053acced29b9853b3f96ed5180a2148'), after: id('100644', '47bf7bdb3f620070635f8e417f8aedbda073af8f') },
+    }),
+  },
+  {
+    id: 'PD-CONFIG-020-E',
+    note: 'named profiles: one resolution for what is shown and started, and the profile an agent hands on',
+    seams: Object.freeze({
+      // The two starts an agent asks for state the asking session's profile; `runCommand`'s table is as it was.
+      'apps/desktop/src/main/index.ts': { areas: ['run', 'tools', 'configStartup'],
+        before: id('100644', '322596900df7fed4ccf409eaf0188072c7afae7e'), after: id('100644', '9cb69ac45e5159f2e897d696728e323ffa645ec9') },
+      // The composer sends the start its chips were drawn from, and drops choices whose profile is no longer next. The Overview and the
+      // status strip read the same hook.
+      'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '4ccfdbfb428da91a95344402ed474e347d984210'), after: id('100644', '23272c00c664262dd5bf7aae78eb48384b045368') },
+      // `session.overrideNextRun` refuses a session on Standard; nothing else moved.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'ed104907bc7808ca9cc4ec5a42506c77d8e9da9c'), after: id('100644', '8b524535d3611dea3f681314107ac274e0575f17') },
+      // That refusal's case.
+      'apps/desktop/src/run-host/dispatch.test.ts': { areas: ['run', 'tools'],
+        before: id('100644', 'aab90dbd7b4a15c4ffd0afd78d6ad3821b9f9ab3'), after: id('100644', 'cf871e08fd5b5800380ecb6199d0ac3845a6576d') },
+      // One field on each of the two asks for another session; every other shape is as it was.
+      'packages/contracts/src/process-protocol.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '61b2cea472274c6c60f2597b9662a558d94caea7'), after: id('100644', 'e822cf524774de10e4ad2dfcdda1260b21f6dfb3') },
+      // The choices held for a session not yet started carry the profile they were made under; none held is null.
+      'packages/ui/src/shell-state.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '908c8d35c5188f3d8c02303d7350d293773bc648'), after: id('100644', '47bf7bdb3f620070635f8e417f8aedbda073af8f') },
     }),
   },
   {

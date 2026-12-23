@@ -1,0 +1,293 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { readSnapshot } from '@rotaris/config';
+import type { CommandOutcome, CommandRequest, ConfigSnapshot, ProcessReply, RunHostRequest, RunOverrides } from '@rotaris/contracts';
+import { asSessionId, millis, type Clocks } from '@rotaris/kernel';
+import type * as Platform from '@rotaris/platform';
+import { migrateStore, openStore } from '@rotaris/store';
+import { useShellState } from '@rotaris/ui';
+import { chooseForNextRun, expiredChoices, nextEntryOf, nextStart, previewRequest } from '../renderer/next-run.js';
+import { createSessionActions } from '../renderer/session-actions.js';
+import { dispatch } from './dispatch.js';
+import { createRunHost, type RunHost } from './host.js';
+import type * as Tools from './tools.js';
+
+/** The run host's timers, directories and tool ports, held so that a test ends what it started and reads no file of this machine. */
+const held = vi.hoisted(() => ({ root: '', timers: new Set<{ cancel: () => void }>(), ports: null as Parameters<typeof Tools.createToolPort>[1] | null }));
+vi.mock('./tools.js', async (importOriginal) => {
+  const real = await importOriginal<typeof Tools>();
+  return { ...real, createToolPort: (...args: Parameters<typeof Tools.createToolPort>) => { held.ports = args[1]; return real.createToolPort(...args); } };
+});
+vi.mock('@rotaris/platform', async (importOriginal) => {
+  const real = await importOriginal<typeof Platform>();
+  return {
+    ...real,
+    resolveUserDirs: () => ({ ...real.resolveUserDirs(), config: join(held.root, 'global'), data: join(held.root, 'data') }),
+    nodeClocks: (): Clocks => {
+      const clocks = real.nodeClocks();
+      const kept = <T extends { cancel: () => void }>(timer: T): T => { held.timers.add(timer); return timer; };
+      return { ...clocks, monotonic: clocks.monotonic, wall: clocks.wall, timers: { after: (ms, fn) => kept(clocks.timers.after(ms === PACED ? millis(0) : ms, fn)), every: (ms, fn) => kept(clocks.timers.every(ms, fn)) } };
+    },
+  };
+});
+
+/** The scripted client streams its answer one word per this many milliseconds, which is nothing a test here reads. */
+const PACED = 120;
+
+/**
+ * PD-CONFIG-020 from the chip to the model port. The renderer's resolution and its actions, the run host as its process builds it
+ * (`createRunHost`, the wiring no other test reaches) and the dispatch over a real store; between them this file does only what
+ * main does for these commands, naming the workspace and the session. What a run took is read where the scripted client was called.
+ */
+describe('PD-CONFIG-020 — the model shown is the model that runs', () => {
+  let root: string;
+  let calls: string;
+  let host: RunHost;
+  let posted: { event?: { kind: string; sessionId?: string; title?: string; message?: string }; ask?: number; request?: { kind: string; profileName?: string | null } }[];
+  let asked: { kind: string; profileName?: string | null }[];
+  let followed: string | null;
+  let minted = 0;
+  const parentPort = (process as { parentPort?: unknown }).parentPort;
+
+  const MODELS = ['local', 'paid', 'standard'];
+  const DOCS = '  docs: { type: http, url: "http://127.0.0.1:9/mcp", enabled: true }\n';
+  /** The entry role opens as the scripted client's `orchestrator` does, so that `ROTARIS_SCRIPT` is its script. */
+  const files = (servers = ''): void => {
+    writeFileSync(join(root, '.rotaris', 'agents.yaml'), `default_persona: coding-agent\nmcp_servers:\n  code_intelligence: { enabled: false }\n${servers}models:\n${MODELS.map((m) => `  ${m}: { provider: openai-compatible, model_id: ${m}, base_url: "https://${m}.example/v1" }\n`).join('')}${['small', 'medium', 'large'].map((s) => `${s}_model: standard\n`).join('')}default_summary_model: standard\npersonas:\n  coding-agent: { model: standard, system_prompt: "You are the orchestrator of this test." }\n`);
+  };
+  const catalog = (defaultId: string | null, names: readonly (readonly [string, string, Record<string, unknown>?])[] = [['Local', 'local'], ['Strong', 'paid']]): void => {
+    writeFileSync(join(root, 'global', 'run-profiles.json'), JSON.stringify({ version: 1, defaultId, workspaces: {}, profiles: names.map(([name, model, role]) => ({ id: name.toLowerCase(), name, revision: 1, agents: { personas: { 'coding-agent': { model, ...role } } } })) }));
+  };
+
+  beforeEach(async () => {
+    root = mkdtempSync(join(tmpdir(), 'rotaris-journey-'));
+    held.root = root;
+    for (const dir of ['.rotaris', 'global', 'data', 'nobody']) mkdirSync(join(root, dir));
+    calls = join(root, 'calls.jsonl');
+    writeFileSync(calls, '');
+    vi.stubEnv('ROTARIS_MODEL_DIALECT', 'scripted');
+    vi.stubEnv('ROTARIS_CAPTURE_MODEL_REQUESTS', calls);
+    vi.stubEnv('ROTARIS_CIRCUIT_BREAKER', 'off');
+    for (const name of ['HOME', 'MACHINE']) vi.stubEnv(`ROTARIS_CAPTURE_SKILLS_${name}`, join(root, 'nobody'));
+    vi.stubEnv('ROTARIS_SCRIPT', 'answer');
+    files();
+    catalog('local');
+    const db = openStore(join(root, 'workspace.db'));
+    migrateStore(db);
+    db.close();
+    posted = [];
+    asked = [];
+    followed = null;
+    (process as { parentPort?: unknown }).parentPort = {
+      on: () => undefined,
+      postMessage: (m: (typeof posted)[number]) => {
+        posted.push(m);
+        if (m.ask === undefined) return;
+        asked.push(m.request!);
+        queueMicrotask(() => { const waiting = host.pendingAsks.get(m.ask!); host.pendingAsks.delete(m.ask!); waiting?.cancel(); waiting?.resolve({ kind: 'refused', code: 'test.main', headline: 'main is not here' }); });
+      },
+    };
+    host = createRunHost();
+    await ask({ kind: 'workspace.opened', workspaceId: 'ws', workspaceRoot: root, storeFile: join(root, 'workspace.db') });
+  });
+  afterEach(async () => {
+    vi.stubEnv('ROTARIS_SCRIPT', 'answer');
+    host.sessions.stopActiveIn(root);
+    if (followed) await host.sessions.running(asSessionId(followed));
+    await ask({ kind: 'workspace.closing', workspaceId: 'ws' });
+    await host.endClaudeCli();
+    for (const timer of held.timers) timer.cancel();
+    held.timers.clear();
+    (process as { parentPort?: unknown }).parentPort = parentPort;
+    const shell = useShellState.getState();
+    shell.setPendingProfile(undefined);
+    shell.dropPendingOverrides();
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  const ask = (req: RunHostRequest): Promise<ProcessReply> => dispatch(req, host);
+  /** Main's half of the commands the composer sends: the workspace, the minted session id, and the reply as an outcome. */
+  const bridge = {
+    command: async (req: CommandRequest): Promise<CommandOutcome> => {
+      if (req.kind === 'session.subscribe') return { ok: true, value: null };
+      if (req.kind === 'config.setField') throw new Error('a choice under a profile wrote the configuration');
+      const reply = await ask({ ...req, ...(req.kind === 'session.start' ? { workspaceId: 'ws', sessionId: `S${++minted}` } : req.kind === 'config.preview' ? { workspaceId: 'ws' } : {}) } as RunHostRequest);
+      if (reply.kind === 'refused') return { ok: false, code: reply.code, headline: reply.headline, ...(reply.detail === undefined ? {} : { detail: reply.detail }) };
+      return { ok: true, value: reply.kind === 'config.snapshot' ? reply.snapshot : reply.kind === 'control.result' ? reply.result : reply };
+    },
+  };
+  const actions = createSessionActions({ bridge, replica: { getState: () => ({ sessionId: followed, follow: (id) => { followed = id; } }) } });
+
+  const session = () => {
+    if (followed === null) return null;
+    const profileName = host.stores.get('ws')!.dal!.getRunProfile(asSessionId(followed))?.name;
+    return { id: followed, ...(profileName === undefined ? {} : { profileName }) };
+  };
+  /** The composer as `useNextRun` draws it. */
+  const composer = async (): Promise<{ model: string; start: ReturnType<typeof nextStart>; expired: string | null; underProfile: boolean }> => {
+    const { pendingProfile, pendingOverrides } = useShellState.getState();
+    const saved = readSnapshot(join(root, 'global'), root);
+    const start = followed === null ? nextStart(saved.runProfiles, pendingProfile, pendingOverrides) : {};
+    const request = previewRequest(session(), start);
+    const preview = request === null ? null : await bridge.command(request);
+    if (preview && !preview.ok) throw new Error(preview.detail ?? preview.headline);
+    const snapshot = preview === null ? saved : preview.value as ConfigSnapshot;
+    return { model: nextEntryOf(snapshot, null).model, start, expired: expiredChoices(pendingOverrides, start), underProfile: request !== null };
+  };
+  const chip = async (choice: RunOverrides): Promise<void> => {
+    expect(await chooseForNextRun({ ...(await composer()), refresh: () => undefined }, choice, { override: actions.overrideNextRun, write: async () => { throw new Error('a choice under a profile wrote the configuration'); } })).toEqual({ ok: true });
+  };
+  const ran = (): string[] => readFileSync(calls, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as { who: string; model: string }).filter((call) => call.who === 'orchestrator').map((call) => call.model.replace('openai-compatible/', ''));
+  /** Sends what the composer shows and answers with the models the run's entry agent called. */
+  const send = async (): Promise<string[]> => {
+    const before = ran().length;
+    const { start } = await composer();
+    expect(await actions.submitPrompt('go', [], start)).toEqual({ ok: true });
+    await host.sessions.running(asSessionId(followed!));
+    return [...new Set(ran().slice(before))];
+  };
+  const shownThenRun = async (): Promise<string> => {
+    const { model } = await composer();
+    expect(await send()).toEqual([model]);
+    return model;
+  };
+
+  it('B1 — for a new session, whatever became of the profile a choice was made under', async () => {
+    expect(await shownThenRun()).toBe('local');
+    followed = null;
+    await chip({ model: 'paid' });
+    expect(await shownThenRun()).toBe('paid');
+
+    // The review's sequence: a choice under the default profile, and then the default is Standard.
+    for (const [change, model] of [
+      [() => catalog(null), 'standard'],
+      [() => catalog('strong', [['Strong', 'paid']]), 'paid'],
+      [() => useShellState.getState().setPendingProfile(null), 'standard'],
+      [() => useShellState.getState().setPendingProfile('Strong'), 'paid'],
+    ] as const) {
+      followed = null;
+      catalog('local');
+      await chip({ model: model === 'paid' ? 'standard' : 'paid' });
+      change();
+      expect((await composer()).expired).toContain('“Local”');
+      expect(await shownThenRun()).toBe(model);
+      expect(host.stores.get('ws')!.dal!.getRunProfile(asSessionId(followed!))?.name).toBe(model === 'paid' ? 'Strong' : undefined);
+    }
+  });
+
+  it('B1 — a default moved after the composer was drawn does not reach the run it announced', async () => {
+    const { start, model } = await composer();
+    catalog('strong');
+    expect(await actions.submitPrompt('go', [], start)).toEqual({ ok: true });
+    await host.sessions.running(asSessionId(followed!));
+    expect(new Set(ran())).toEqual(new Set([model]));
+  });
+
+  it('B1 — the run host takes no choice for a run on Standard, at a start or for a session', async () => {
+    expect(await bridge.command({ kind: 'session.start', prompt: 'go', profileName: null, runOverrides: { model: 'paid' } })).toMatchObject({ ok: false, detail: expect.stringContaining('Standard') });
+    catalog(null);
+    expect(await shownThenRun()).toBe('standard');
+    expect(await bridge.command({ kind: 'session.overrideNextRun', sessionId: followed!, runOverrides: { model: 'paid' } })).toMatchObject({ ok: false, code: 'session.no-profile' });
+    expect(await shownThenRun()).toBe('standard');
+  });
+
+  it('F5 — for a session with a profile: a choice lasts through a stop and its continue, and ends with the run', async () => {
+    expect(await shownThenRun()).toBe('local');
+    catalog(null, []);
+    expect(await shownThenRun()).toBe('local');
+    await chip({ model: 'paid' });
+    vi.stubEnv('ROTARIS_SCRIPT', 'fresh:hang');
+    expect((await composer()).model).toBe('paid');
+    const before = ran().length;
+    expect(await actions.submitPrompt('go', [], {})).toEqual({ ok: true });
+    await vi.waitFor(() => { expect(ran().slice(before)).toEqual(['paid']); }, 10_000);
+    // Chosen while it runs: for the run after it, unless this one is stopped and it is this one that goes on.
+    await chip({ reasoning: 'high' });
+    expect((await composer()).model).toBe('local');
+    expect(await actions.stopRun(true)).toEqual({ ok: true });
+    await host.sessions.running(asSessionId(followed!));
+    vi.stubEnv('ROTARIS_SCRIPT', 'fresh:answer');
+    expect((await composer()).model).toBe('paid');
+    const stopped = ran().length;
+    expect(await actions.continueSession()).toEqual({ ok: true });
+    await host.sessions.running(asSessionId(followed!));
+    expect(new Set(ran().slice(stopped))).toEqual(new Set(['paid']));
+    expect(await shownThenRun()).toBe('local');
+  });
+
+  it('H1 and H2 — a session stopped in its first moments, opened again by another run host, holds its profile and tools', async () => {
+    catalog('local', [['Local', 'local', { tools: ['read_file', 'glob'] }]]);
+    vi.stubEnv('ROTARIS_SCRIPT', 'hang');
+    expect(await actions.submitPrompt('go', [], (await composer()).start)).toEqual({ ok: true });
+    expect(await actions.stopRun(true)).toEqual({ ok: true });
+    await host.sessions.running(asSessionId(followed!));
+    catalog(null, []);
+    await ask({ kind: 'workspace.closing', workspaceId: 'ws' });
+    host = createRunHost();
+    await ask({ kind: 'workspace.opened', workspaceId: 'ws', workspaceRoot: root, storeFile: join(root, 'workspace.db') });
+    expect(await ask({ kind: 'session.resume', workspaceId: 'ws', sessionId: followed! })).toMatchObject({ kind: 'session.resumed' });
+    vi.stubEnv('ROTARIS_SCRIPT', 'fresh:answer');
+    expect(await shownThenRun()).toBe('local');
+    const last = JSON.parse(readFileSync(calls, 'utf8').trimEnd().split('\n').filter((line) => line.includes('"who":"orchestrator"')).at(-1)!) as { tools: string[] };
+    expect(last.tools).toEqual(expect.arrayContaining(['read_file', 'glob']));
+    expect(last.tools).not.toContain('write_file');
+  });
+
+  it('F4 — a session that goes on without a server says so once, after the reply that says it started', async () => {
+    files(DOCS);
+    catalog('local', [['Local', 'local', { mcp_servers: ['docs'] }]]);
+    expect(await shownThenRun()).toBe('local');
+    const notices = () => posted.flatMap((m) => (m.event?.kind === 'notice.publish' ? [m.event] : []));
+    expect(notices()).toEqual([]);
+    files();
+    expect(await shownThenRun()).toBe('local');
+    await vi.waitFor(() => { expect(notices()).toHaveLength(1); });
+    expect(notices()[0]).toMatchObject({ sessionId: followed, title: expect.stringContaining('run profile'), message: expect.stringMatching(/coding-agent.*docs/) });
+    expect(await shownThenRun()).toBe('local');
+    await new Promise((done) => { setTimeout(done, 20); });
+    expect(notices()).toHaveLength(1);
+  });
+
+  it('F7 — a session whose store is not open is refused, never set up on Standard', async () => {
+    expect(await shownThenRun()).toBe('local');
+    await ask({ kind: 'workspace.closeStore', workspaceId: 'ws' });
+    expect(host.heldBy(root, followed!).runProfile).toBe('unreadable');
+    const calledBefore = ran().length;
+    expect(await actions.submitPrompt('go', [], {})).toMatchObject({ ok: false, reason: expect.stringContaining('cannot be read') });
+    expect(ran()).toHaveLength(calledBefore);
+    await ask({ kind: 'workspace.release', workspaceId: 'ws' });
+    expect(host.heldBy(root, 'no-such-session').runProfile).toBe('unreadable');
+  });
+
+  it('F2 — a session an agent asks for is asked for on its parent\'s profile, by the name it has now, and never on the default', async () => {
+    /** What main is asked for when the entry agent of the followed session calls `start_session` and `switch_workspace`. */
+    const askedOf = async (sessionId: string): Promise<(string | null | undefined)[]> => {
+      asked = [];
+      await held.ports!.sessionStart!(root, sessionId).start({ prompt: 'the other half', branch: undefined });
+      await held.ports!.workspaceSwitch!(root, sessionId).request('/elsewhere', 'carry on');
+      expect(asked.map((request) => request.kind)).toEqual(['session.agentStart', 'workspace.agentSwitch']);
+      return asked.map((request) => request.profileName);
+    };
+    expect(await shownThenRun()).toBe('local');
+    expect(await askedOf(followed!)).toEqual(['Local', 'Local']);
+    // The default moves to a paid profile, and the parent's is renamed; then it is deleted, and its name is what gets refused.
+    catalog('strong', [['Local', 'local'], ['Strong', 'paid']]);
+    const file = join(root, 'global', 'run-profiles.json');
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"name":"Local"', '"name":"Cheap"'));
+    expect(await askedOf(followed!)).toEqual(['Cheap', 'Cheap']);
+    catalog('strong', [['Strong', 'paid']]);
+    expect(await askedOf(followed!)).toEqual(['Local', 'Local']);
+    expect(await bridge.command({ kind: 'session.start', prompt: 'go', profileName: 'Local' })).toMatchObject({ ok: false, detail: expect.stringContaining('Unknown run profile “Local”') });
+    // A session on Standard hands Standard on, and one whose profile cannot be read starts nothing.
+    followed = null;
+    useShellState.getState().setPendingProfile(null);
+    expect(await shownThenRun()).toBe('standard');
+    expect(await askedOf(followed!)).toEqual([null, null]);
+    asked = [];
+    expect(await held.ports!.sessionStart!(root, 'no-such-session').start({ prompt: 'x', branch: undefined })).toMatchObject({ ok: false });
+    expect(await held.ports!.workspaceSwitch!(root, 'no-such-session').request('/elsewhere', undefined)).toMatchObject({ ok: false });
+    expect(asked).toEqual([]);
+  });
+});

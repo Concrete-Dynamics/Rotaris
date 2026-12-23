@@ -113,7 +113,10 @@ describe('launch configuration ownership (REQ-TRACE-470/471, REQ-SESSION-138)', 
     expect(setup.cfg.models[setup.cfg.slots.large_model!]).toMatchObject({ model_id: 'first', thinking: 'high' });
     expect(setup.cfg.personas['gatekeeper']?.mcp_servers).toEqual(['docs']);
     writeFileSync(globalAgents, server.replace('enabled: true', 'enabled: false'));
-    expect(prepareRun(dir, true, configuration, undefined, { runProfile })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('check MCP server docs') } });
+    // Switched off since: the session goes on without it and says so (clause 2 as clarified 2026-12-23); only a launch refuses.
+    const without = prepareRun(dir, true, configuration, undefined, { runProfile });
+    if (!without.ok) throw new Error(without.error.reason);
+    expect(without.value.complete({})).toMatchObject({ cfg: { personas: { gatekeeper: { mcp_servers: [] } } }, profileWithdrawals: [expect.stringMatching(/gatekeeper.*docs/)] });
     writeFileSync(globalAgents, server);
     expect(setup.cfg.personas['coding-agent']?.tools).toEqual(['read_file']);
     expect(setup.personas?.resolve('coding-agent')?.persona.systemPrompt).toBe('Resolved coding prompt. Secret: never print it.');

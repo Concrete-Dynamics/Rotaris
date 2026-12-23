@@ -220,6 +220,92 @@ default_summary_model: paid
     });
   });
 
+  describe('F1 and F4 — what the files have taken away since the launch goes and is said; only an unusable entry role refuses', () => {
+    const SERVERS = (docs: string): string => `mcp_servers:\n${docs}  other: { type: http, url: "https://other.example/mcp", enabled: true }\n`;
+    const DOCS = '  docs: { type: http, url: "https://docs.example/mcp", enabled: true }\n';
+    const begin = async (agents: Record<string, unknown>, personas = '', extra = ''): Promise<void> => {
+      workspace(personas, extra);
+      catalog(agents);
+      await launch('s');
+      await sessions.running(asSessionId('s'));
+    };
+    const said = (): string => resumed('s').profileWithdrawals?.join('\n') ?? '';
+    const HELPER = '  helper: { name: Helper, model: paid, tools: [read_file] }\n';
+
+    it('F1 — a persona removed from the files leaves the session, and one nobody uses refuses nothing', async () => {
+      await begin({ personas: { 'coding-agent': { model: 'local' } } }, HELPER);
+      expect(resumed('s').cfg.personas).toHaveProperty('helper');
+      expect(said()).toBe('');
+      workspace();
+      expect(later('s')).toMatchObject({ ok: true });
+      expect(resumed('s').cfg.personas).not.toHaveProperty('helper');
+      expect(said()).toMatch(/helper.*removed/);
+      expect(entryModel(resumed('s'))).toBe('local');
+      // Put back, it is the session's again as it was: nothing of the removal was written.
+      workspace(HELPER);
+      expect(resumed('s').cfg.personas['helper']?.tools).toEqual(['read_file']);
+    });
+
+    it('F1 — the others stop delegating to it, and the entry role itself cannot be done without', async () => {
+      const team = (helper: string): string => `${helper}  coding-agent: { delegates_to: [tester, helper], tool_restrictions: { helper: [read_file] } }\n`;
+      await begin({ personas: { 'coding-agent': { model: 'local' } } }, team(HELPER));
+      workspace('  coding-agent: { delegates_to: [tester, helper], tool_restrictions: { helper: [read_file] } }\n');
+      expect(resumed('s').cfg.personas['coding-agent']!.delegates_to).toEqual(['tester']);
+      catalog({ default_persona: 'helper' });
+      workspace(HELPER);
+      await launch('t');
+      await sessions.running(asSessionId('t'));
+      workspace();
+      expect(later('t')).toMatchObject({ ok: false, error: { reason: expect.stringMatching(/“Local”.*helper/) } });
+    });
+
+    it('F1 — a role left with no tool, or with nobody to delegate to, goes the same way where it is not the entry role', async () => {
+      await begin({ personas: { 'coding-agent': { model: 'local' }, helper: { model: 'local' } } }, HELPER);
+      workspace('  helper: { name: Helper, model: paid, tools: [glob] }\n');
+      expect(resumed('s').cfg.personas).not.toHaveProperty('helper');
+      expect(said()).toMatch(/helper/);
+    });
+
+    it.each([
+      ['removed', SERVERS('')],
+      ['disabled', SERVERS(DOCS.replace('enabled: true', 'enabled: false'))],
+      ['left without a value it needs', SERVERS(DOCS.replace('docs.example', '${ROTARIS_TEST_ABSENT}'))],
+    ])('F4 — a server the profile assigned and since %s is left out, and said', async (_what, after) => {
+      await begin({ personas: { 'coding-agent': { mcp_servers: ['docs', 'other'], mcp_tools: { docs: ['lookup'] } } } }, '', SERVERS(DOCS));
+      expect(resumed('s').cfg.personas['coding-agent']!.mcp_servers).toEqual(['docs', 'other']);
+      workspace('', after);
+      expect(later('s')).toMatchObject({ ok: true });
+      const role = resumed('s').cfg.personas['coding-agent']!;
+      expect(role.mcp_servers).toEqual(['other']);
+      expect(role.mcp_tools ?? {}).not.toHaveProperty('docs');
+      expect(said()).toMatch(/coding-agent.*docs/);
+      expect(previewRun(dir, configuration, { runProfile: dal.getRunProfile(asSessionId('s')) })).toMatchObject({ ok: true });
+      workspace('', SERVERS(DOCS));
+      expect(resumed('s').cfg.personas['coding-agent']!.mcp_servers).toEqual(['docs', 'other']);
+    });
+
+    it('F4 — a launch still refuses a server the profile assigns and cannot have', async () => {
+      workspace('', SERVERS(''));
+      catalog({ personas: { 'coding-agent': { mcp_servers: ['docs'] } } });
+      await expect(launch('s')).rejects.toThrow('docs');
+    });
+
+    it('F4 — an entry role that worked through that server alone cannot go on without it', async () => {
+      const reader = '  reader: { name: Reader, model: paid }\n';
+      await begin({ default_persona: 'reader', personas: { reader: { mcp_servers: ['docs'] } } }, reader, SERVERS(DOCS));
+      workspace(reader, SERVERS(DOCS.replace('enabled: true', 'enabled: false')));
+      expect(later('s')).toMatchObject({ ok: false, error: { reason: expect.stringMatching(/reader.*docs/) } });
+      expect(previewRun(dir, configuration, { runProfile: dal.getRunProfile(asSessionId('s')) })).toMatchObject({ ok: false });
+    });
+
+    it('F4 — a server the files take from the role goes with the grant on it', async () => {
+      const grant = '  coding-agent: { mcp_servers: [docs, other], mcp_tools: { docs: [lookup] } }\n';
+      await begin({ personas: { 'coding-agent': { model: 'local' } } }, grant, SERVERS(DOCS));
+      workspace('  coding-agent: { mcp_servers: [other] }\n', SERVERS(DOCS));
+      expect(resumed('s').cfg.personas['coding-agent']).toMatchObject({ mcp_servers: ['other'] });
+    });
+  });
+
   describe('H3 — no stop of the money slider moves what the profile states', () => {
     const AGENTS = { rotaris: { delegation_strategy: 'orchestrator' }, personas: { orchestrator: { model: 'local' }, 'coding-agent': { model: 'local' } } };
     it.each(['money_saver', 'small_budget', 'regular', 'strong_budget', 'token_burner'] as const)('%s, at the launch and on a resume', async (stop) => {

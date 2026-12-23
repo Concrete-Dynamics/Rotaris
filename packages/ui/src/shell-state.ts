@@ -60,12 +60,14 @@ export interface ShellState {
   takeLaunchOptions: () => LaunchChoices | null;
   /**
    * PD-CONFIG-020 clauses 1 and 2: the run profile chosen for a session not yet started (undefined: the defaults decide, null:
-   * Standard), and the composer's choices over it. They were made against that profile, so choosing another one drops them.
+   * Standard), and the composer's choices over it. They hold for the profile they were made under and no other, so each reader
+   * compares that name with the one the run would start with (`nextStart` in the renderer).
    */
   readonly pendingProfile: string | null | undefined;
-  readonly pendingOverrides: RunOverrides;
+  readonly pendingOverrides: PendingOverrides | null;
   readonly setPendingProfile: (value: string | null | undefined) => void;
-  readonly choosePendingOverride: (choice: RunOverrides) => void;
+  readonly choosePendingOverride: (profile: string, choice: RunOverrides) => void;
+  readonly dropPendingOverrides: () => void;
   /**
    * PD-ORCH-021 clause 9: the stop the composer chip holds for a session not yet started, recorded as that session's own when
    * it starts and consumed by the start; null where the chip follows the default.
@@ -179,6 +181,8 @@ export const OVERLAY_ORDER: readonly OverlayKind[] = ['slashPopup', 'searchPanel
  * PD-SHELL-019: what a new session holds for its first message. The launch dialog that also held an attach and a sandbox
  * mode is gone: the sandbox mode is the configured one, and an existing worktree is the agent's `enter_worktree` (PD-GIT-004).
  */
+/** PD-CONFIG-020 clause 1: the composer's choices for a session not yet started, with the run profile they were made over. */
+export interface PendingOverrides { readonly profile: string; readonly choices: RunOverrides }
 export interface LaunchChoices {
   readonly isolation: { readonly branch: string };
 }
@@ -249,9 +253,10 @@ export const useShellState = create<ShellState>((set, get) => ({
     return options;
   },
   pendingProfile: undefined,
-  pendingOverrides: {},
-  setPendingProfile: (pendingProfile) => set({ pendingProfile, pendingOverrides: {} }),
-  choosePendingOverride: (choice) => set((s) => ({ pendingOverrides: withRunOverride(s.pendingOverrides, choice) })),
+  pendingOverrides: null,
+  setPendingProfile: (pendingProfile) => set({ pendingProfile }),
+  choosePendingOverride: (profile, choice) => set((s) => ({ pendingOverrides: { profile, choices: withRunOverride(s.pendingOverrides?.profile === profile ? s.pendingOverrides.choices : {}, choice) } })),
+  dropPendingOverrides: () => set({ pendingOverrides: null }),
   pendingMoneyStop: null,
   setPendingMoneyStop(stop) {
     set({ pendingMoneyStop: stop });

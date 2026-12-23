@@ -584,7 +584,7 @@ export const ServiceAskSchema = z.discriminatedUnion('kind', [
    * session and carries it out when that session's run has ended; `prompt` is what the session started in the new
    * workspace begins from.
    */
-  z.object({ kind: z.literal('workspace.agentSwitch'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), path: z.string().min(1).max(PATH_MAX), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
+  z.object({ kind: z.literal('workspace.agentSwitch'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), /** PD-CONFIG-020 clause 2: the asking session's run profile, null on Standard; the new session's too. */ profileName: z.string().min(1).max(100).nullable(), path: z.string().min(1).max(PATH_MAX), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
   /**
    * PD-GIT-004 clause 2: the `enter_worktree` tool's request, answered by main. Main creates the worktree (`branch`, or the
    * session's default branch) or checks the existing one at `path`, and holds the move for the session's run end; `prompt`
@@ -594,7 +594,7 @@ export const ServiceAskSchema = z.discriminatedUnion('kind', [
   /** PD-GIT-004 clause 2: the `exit_worktree` tool's request — back to the workspace's own folder at the run's end, the worktree kept or removed. */
   z.object({ kind: z.literal('worktree.agentExit'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), remove: z.boolean(), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
   /** PD-ORCH-025 clause 2: the `start_session` tool's request — a separate session in this workspace, in a worktree of its own, started at once. */
-  z.object({ kind: z.literal('session.agentStart'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), prompt: z.string().min(1).max(FREE_TEXT_MAX), branch: z.string().min(1).max(PATH_MAX).optional() }),
+  z.object({ kind: z.literal('session.agentStart'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), /** PD-CONFIG-020 clause 2: as `workspace.agentSwitch`'s. */ profileName: z.string().min(1).max(100).nullable(), prompt: z.string().min(1).max(FREE_TEXT_MAX), branch: z.string().min(1).max(PATH_MAX).optional() }),
     z.object({ kind: z.literal('survey.step'), workspaceRoot: z.string().min(1), messages: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(SURVEY_MESSAGE_MAX) })).min(1).max(SURVEY_MESSAGES_MAX) }),
 ]);
 export type ServiceAsk = z.infer<typeof ServiceAskSchema>;

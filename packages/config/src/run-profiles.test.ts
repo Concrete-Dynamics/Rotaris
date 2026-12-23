@@ -108,7 +108,7 @@ it('PD-CONFIG-020 an imported profile cannot relax a restricted workspace role',
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-it('PD-CONFIG-020 retains profile MCP assignments until the files empty the grant', () => {
+it('PD-CONFIG-020 retains profile MCP assignments until the files empty the grant, which takes the server', () => {
   const root = mkdtempSync(join(tmpdir(), 'profiles-'));
   try {
     const opts = { globalDir: root, workspaceRoot: join(root, 'project'), env: {} };
@@ -127,7 +127,11 @@ it('PD-CONFIG-020 retains profile MCP assignments until the files empty the gran
     expect(restored.value.personas['gatekeeper']?.mcp_servers).toEqual(['docs']);
     expect(restored.value.personas['tester']?.mcp_tools).toEqual({ code_intelligence: ['lookup'] });
     writeFileSync(file, base + 'personas:\n  tester: { mcp_tools: { code_intelligence: [] } }\n');
-    expect(resume()).toMatchObject({ ok: false, error: { message: expect.stringContaining('MCP grants') } });
+    const emptied = resume();
+    if (!emptied.ok) throw new Error(emptied.error.message);
+    expect(emptied.value.personas['tester']?.mcp_servers).not.toContain('code_intelligence');
+    expect(emptied.value.personas['tester']?.mcp_tools ?? {}).not.toHaveProperty('code_intelligence');
+    expect(emptied.value.profileWithdrawals?.join()).toMatch(/tester.*code_intelligence/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -162,6 +166,22 @@ it('PD-CONFIG-020 stating a flag the files leave unset is no relaxation, except 
   // `orchestrator` coordinates without a file saying so (REQ-ORCH-029), so clearing that is a relaxation there.
   expect(loadWith('', { personas: { orchestrator: { coordinator_only: false } } })).toMatchObject({ ok: false });
   expect(loadWith('personas:\n  orchestrator: { coordinator_only: false }\n', { personas: { orchestrator: { coordinator_only: false } } })).toMatchObject({ ok: true });
+});
+
+it('PD-CONFIG-020 a profile\'s MCP servers replace the role\'s as any other list does, the grants on the others with them', () => {
+  const docs = 'mcp_servers:\n  docs: { type: http, url: "https://docs.example/mcp", enabled: true }\n';
+  // `coding-agent` carries `code_intelligence` with a grant from the built-in table.
+  for (const servers of [['docs'], [], ['docs', 'code_intelligence']]) {
+    const r = loadWith(docs, { personas: { 'coding-agent': { mcp_servers: servers } } });
+    if (!r.ok) throw new Error(r.error.message);
+    expect(r.value.personas['coding-agent']?.mcp_servers).toEqual(servers);
+    expect(Object.keys(r.value.personas['coding-agent']?.mcp_tools ?? {})).toEqual(servers.filter((s) => s === 'code_intelligence'));
+    expect(r.value.referential.join()).not.toContain('grants MCP tools');
+    expect(Object.keys(r.value.profileOrigins ?? {}).filter((path) => path.startsWith('["personas","coding-agent","mcp_tools"')).length).toBe(servers.includes('code_intelligence') ? 1 : 0);
+  }
+  // A grant the profile itself states for a server it leaves out is its own mistake, and still said.
+  const own = loadWith(docs, { personas: { 'coding-agent': { mcp_servers: ['docs'], mcp_tools: { code_intelligence: ['lookup'] } } } });
+  expect(own.ok && own.value.referential.join()).toContain('grants MCP tools');
 });
 
 it('PD-CONFIG-020 a slot reasoning of null states the provider\'s default over an inherited strength', () => {

@@ -193,5 +193,6 @@ export function resolveAgain(config: LoadedConfiguration, top: PlainMap, delegat
   return ok({
     ...result.value, profile: config.profile, ...(config.profileHeld ? { profileHeld: true } : {}),
     ...(config.profileBase ? { profileBase: config.profileBase } : {}), ...(config.profileOrigins ? { profileOrigins: config.profileOrigins } : {}),
+    ...(config.profileWithdrawals ? { profileWithdrawals: config.profileWithdrawals } : {}),
   });
 }

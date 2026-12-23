@@ -356,37 +356,70 @@ export function pendingFrom(snapshot: ConfigSnapshot): PendingSettings {
   };
 }
 
+/** REQ-ORCH-009: Intent Classifier sorts tasks on Small, then Fallback, then Summaries; its own model is never read. */
+export const INTENT_CLASSIFIER = 'intent-classifier';
+
+export const PERSONA_TIERS = ['large_model', 'medium_model', 'small_model'] as const satisfies readonly EditableSlotName[];
+export type PersonaTier = (typeof PERSONA_TIERS)[number];
+
 /**
- * One field of a role row's Scope cell (REQ-CONFIG-341): the origin it draws, whether it offers Unset, and that Unset's
- * accessible name, which identifies the field and the role (`Unset model for tester`) where the visible text, "Unset",
- * is the same on every row and for both fields.
+ * PD-CONFIG-011 revision 2 §2: the tier a persona follows — `model` (its stated one by default), else its built-in one — or
+ * null for a model of its own, the money slider's rule. Intent Classifier stands under Small whatever a file states for it.
+ */
+export function personaGroupOf(role: Pick<RoleView, 'role' | 'rawModel' | 'builtInDefault'>, model: string | null = role.rawModel): PersonaTier | null {
+  if (role.role === INTENT_CLASSIFIER) return 'small_model';
+  const stated = model ?? role.builtInDefault;
+  return (PERSONA_TIERS as readonly (string | null)[]).includes(stated) ? stated as PersonaTier : null;
+}
+
+type EditScope = 'workspace' | 'global';
+
+/**
+ * One field of a persona row (REQ-CONFIG-341, PD-CONFIG-011 revision 2 §2): the layer its saved value comes from — kept while
+ * its removal is pending, so the row can say what goes — the saved value, each scope's pending edit (`null` an unset there),
+ * what the control shows at the edit scope (`undefined` where that scope states nothing), and Remove override, offered where
+ * the origin is the edit scope and nothing is pending there, named by field and persona.
  */
 export interface ScopeField {
-  readonly origin: ConfigSnapshot['roles'][number]['modelOrigin'];
-  readonly offerUnset: boolean;
-  readonly unsetLabel: string;
+  readonly origin: RoleView['modelOrigin'];
+  readonly saved: string | null;
+  readonly pending: Readonly<Partial<Record<EditScope, string | null>>>;
+  readonly atScope: string | null | undefined;
+  readonly offerRemove: boolean;
+  readonly removeLabel: string;
+}
+
+export function scopeCellOf(row: RoleView, pending: PendingSettings, scope: EditScope): { readonly model: ScopeField; readonly reasoning: ScopeField } {
+  const edit = pending.roles[row.role];
+  const field = (name: 'model' | 'reasoning', origin: ScopeField['origin'], saved: string | null, at: (e: PendingRoleFields) => string | null | undefined): ScopeField => {
+    const edits: Partial<Record<EditScope, string | null>> = {};
+    for (const s of ['workspace', 'global'] as const) {
+      const value = edit?.[s] === undefined ? undefined : at(edit[s]);
+      if (value !== undefined) edits[s] = value;
+    }
+    const atScope = Object.hasOwn(edits, scope) ? edits[scope] : origin === scope ? saved : undefined;
+    return { origin, saved, pending: edits, atScope, offerRemove: origin === scope && !Object.hasOwn(edits, scope), removeLabel: `Remove override: ${name} of ${row.role}` };
+  };
+  return {
+    model: field('model', row.modelOrigin, row.rawModel, (e) => (e.unsetModel ? null : e.model)),
+    reasoning: field('reasoning', row.thinkingOrigin, row.rawThinking, (e) => (e.unsetThinking ? null : e.thinking)),
+  };
 }
 
 /**
- * REQ-CONFIG-341: what a role row's Scope column draws, per field. A pending unset of the field marks its origin as
- * `default` — the click's own effect, before any save — and `default` is never an edit scope, so it offers no Unset.
- * Otherwise the field draws the origin the snapshot read back (REQ-CONFIG-031's layers) and offers Unset only where
- * that origin equals the selected edit scope. Discard restores the saved pending state, which holds no unset, so the
- * read-back origin and its Unset return with it.
+ * PD-CONFIG-011 revision 2 §2: the change a persona row's control makes at the edit scope — `null` removes the override
+ * there, `undefined` goes back to what the scope stores. Going back to the stored value, or choosing what nothing stores
+ * (Inherited, Default), undoes the pending edit instead of recording one, so the form is clean again; `null` when nothing changes.
  */
-export function scopeCellOf(
-  row: ConfigSnapshot['roles'][number],
-  pending: PendingSettings,
-  scope: 'workspace' | 'global',
-): { readonly model: ScopeField; readonly reasoning: ScopeField } {
-  const edit = pending.roles[row.role];
-  const field = (name: 'model' | 'reasoning', origin: ScopeField['origin'], unset: boolean | undefined): ScopeField => {
-    const unsetLabel = `Unset ${name} for ${row.role}`;
-    return unset ? { origin: 'default', offerUnset: false, unsetLabel } : { origin, offerUnset: origin === scope, unsetLabel };
-  };
-  // The unset is the one recorded at the layer the field's value came from: that is the override it clears.
-  const at = (origin: ScopeField['origin']) => (origin === 'workspace' || origin === 'global' ? edit?.[origin] : undefined);
-  return { model: field('model', row.modelOrigin, at(row.modelOrigin)?.unsetModel), reasoning: field('reasoning', row.thinkingOrigin, at(row.thinkingOrigin)?.unsetThinking) };
+export function roleFieldChange(row: RoleView, pending: PendingSettings, scope: EditScope, field: 'model' | 'thinking', next: string | null | undefined): Extract<PendingChange, { kind: 'role' }> | null {
+  const cell = scopeCellOf(row, pending, scope)[field === 'model' ? 'model' : 'reasoning'];
+  const pendingHere = Object.hasOwn(cell.pending, scope);
+  const back = pendingHere ? { kind: 'role' as const, role: row.role, scope, undo: field } : null;
+  if (next === undefined) return back;
+  if (next === null) return cell.origin === scope && cell.pending[scope] !== null ? { kind: 'role', role: row.role, scope, ...(field === 'model' ? { unsetModel: true } : { unsetThinking: true }) } : null;
+  const stored = cell.origin === scope ? cell.saved : field === 'thinking' && cell.origin === 'default' ? 'default' : undefined;
+  if (next === stored) return back;
+  return cell.pending[scope] === next ? null : { kind: 'role', role: row.role, scope, [field]: next };
 }
 
 /**
@@ -530,7 +563,7 @@ export type PendingChange =
   | { readonly kind: 'skillInvocation'; readonly name: string; readonly value: SkillInvocationModeName }
   | { readonly kind: 'instructionToggle'; readonly id: string; readonly value: InstructionStateName }
   | { readonly kind: 'dictation'; readonly key: keyof DictationConfigView; readonly value: string | null }
-  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[] | null; /** `null` on either list: the edit is dropped, and the file's own list stands. */ readonly tools?: readonly string[] | null; /** PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields the Instructions flow writes; `null` removes a key. */ readonly systemPrompt?: string | null; readonly systemPromptFile?: string | null; readonly modelFamilyVariants?: Readonly<Record<string, string>> | null }
+  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-011 revision 2 §2: Undo — the field's pending edit at this scope is dropped. */ readonly undo?: 'model' | 'thinking'; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[] | null; /** `null` on either list: the edit is dropped, and the file's own list stands. */ readonly tools?: readonly string[] | null; /** PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields the Instructions flow writes; `null` removes a key. */ readonly systemPrompt?: string | null; readonly systemPromptFile?: string | null; readonly modelFamilyVariants?: Readonly<Record<string, string>> | null }
   | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean }
   /** PD-CONFIG-015 revision 2 §3: Remove override of a workspace value (`removed: true`) and its Undo. */
   | { readonly kind: 'rolePermissionRemoval'; readonly role: string; readonly field: RolePermissionField; readonly removed: boolean }
@@ -647,6 +680,16 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
       // REQ-CONFIG-259/341: the change lands under its own scope; what the role holds at the other scope is untouched.
       const current: PendingRoleEdit = pending.roles[change.role] ?? {};
       const at: PendingRoleFields = current[change.scope] ?? {};
+      if (change.undo !== undefined) {
+        // PD-CONFIG-011 revision 2 §2: an undone field leaves no trace, so the form is clean again when it was the only edit.
+        const dropped = change.undo === 'model' ? ['model', 'unsetModel'] : ['thinking', 'unsetThinking'];
+        const left = Object.fromEntries(Object.entries(at).filter(([key, v]) => v !== undefined && !dropped.includes(key))) as PendingRoleFields;
+        const { [change.scope]: _undone, ...otherScope } = current;
+        const role: PendingRoleEdit = Object.keys(left).length === 0 ? otherScope : { ...current, [change.scope]: left };
+        if (sameValue(current, role)) return pending;
+        const { [change.role]: _role, ...otherRoles } = pending.roles;
+        return { ...pending, roles: Object.keys(role).length === 0 ? otherRoles : { ...pending.roles, [change.role]: role } };
+      }
       const fields: PendingRoleFields = {
         ...at,
         ...(change.model !== undefined ? { model: change.model, unsetModel: false } : {}),

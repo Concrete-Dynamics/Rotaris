@@ -1,5 +1,5 @@
 import { EDITABLE_SLOTS, type ConfigSnapshot, type EditableSlotName, type ProviderRow, type RoleView } from '@rotaris/contracts';
-import { effectiveSlot, type PendingSettings } from './config-state.js';
+import { effectiveSlot, INTENT_CLASSIFIER, personaGroupOf as tierOf, type PendingSettings } from './config-state.js';
 import { roleDisplayName } from './persona-names.js';
 
 /** PD-CONFIG-020 clause 1: each editable slot named by its job; the key stays beside it in the mono face. */
@@ -8,18 +8,7 @@ export const SLOT_LABELS: Readonly<Record<EditableSlotName, string>> = {
   improvement_collector_model: 'Improvement analysis', retrospective_model: 'Retrospective', advisor_model: 'Advisor',
 };
 
-const TIERS: readonly string[] = ['large_model', 'medium_model', 'small_model'] satisfies readonly EditableSlotName[];
-
-/** REQ-ORCH-009: Intent Classifier sorts tasks on Small, then Fallback, then Summaries; its own model is never read. */
-const INTENT_CLASSIFIER = 'intent-classifier';
-
 const isEditableSlot = (name: string | null): name is EditableSlotName => name !== null && (EDITABLE_SLOTS as readonly string[]).includes(name);
-
-/** The tier a persona follows — its stated model, else its built-in one — or null for a model of its own (the money slider's rule). */
-function tierOf(role: RoleView): EditableSlotName | null {
-  const stated = role.rawModel ?? role.builtInDefault;
-  return stated !== null && TIERS.includes(stated) && isEditableSlot(stated) ? stated : null;
-}
 
 /** PD-CONFIG-020 clause 1: the personas that follow a tier, Intent Classifier excluded, in the configuration's order. */
 export function tierPersonas(snapshot: ConfigSnapshot, tier: EditableSlotName): readonly RoleView[] {

@@ -427,10 +427,11 @@ try {
     jump.focused && jump.top > 0 && jump.visible, JSON.stringify(jump));
 
   await d.click('button[data-settings-page="personas"]');
-  await d.waitFor('#persona-roles tbody th');
+  await d.waitFor('#persona-roles tbody tr[data-persona]');
+  // PD-CONFIG-011 revision 2 §2: a row is a persona's (`data-persona`); the tier headings are rows of their own.
   const personas = async () => JSON.parse(await d.eval(`JSON.stringify((() => {
     const input = document.querySelector('#persona-filter');
-    return { rows: [...document.querySelectorAll('#persona-roles tbody th')].map(th => th.textContent),
+    return { rows: [...document.querySelectorAll('#persona-roles tbody tr[data-persona]')].map(tr => tr.getAttribute('data-persona')),
       status: document.querySelector('.settings__persona-results[role="status"]')?.textContent,
       value: input.value, focused: document.activeElement === input };
   })())`));

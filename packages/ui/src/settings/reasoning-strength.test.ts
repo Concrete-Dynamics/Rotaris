@@ -224,7 +224,7 @@ describe('REQ-CONFIG-340 — the role reasoning column reads the same set throug
   });
 
   it.each([{ unsetModel: true }, { model: null }])('does not present a built-in model as the Workspace removal result (%j)', (removal) => {
-    // The renderer receives the winning value and the built-in tier, not the shadowed Global model.
+    // The renderer receives the winning value and the built-in tier, not the shadowed Global model (PD-CONFIG-011 revision 2 §2).
     const saved = pendingFrom(roleSnapshot);
     const pending = applyChange(saved, { kind: 'role', role: 'tester', scope: 'workspace', ...removal });
     const draw = (state: typeof saved) => renderToStaticMarkup(createElement(PersonasSettings, {
@@ -232,18 +232,16 @@ describe('REQ-CONFIG-340 — the role reasoning column reads the same set throug
       onChange: () => {}, onSave: outcome, onDiscard: () => {}, onSetField: outcome,
     }));
     const removing = draw(pending);
-    expect(removing).toContain('title="Unset on save"');
-    expect(removing).toContain('>Unset on save</span>');
-    expect(removing).not.toContain('Unset (medium_model)');
-    expect(removing).toContain('Model: Unset on save · Workspace');
-    if (removal.unsetModel) {
-      expect(removing).toMatch(/model: <span[^>]*>default \(pending unset\)<\/span>/);
-      expect(removing).not.toContain('aria-label="Unset model for tester"');
-    }
+    expect(removing).toContain('title="Unset (fallback not previewed)"');
+    expect(removing).not.toContain('Unset (Medium tier)');
+    expect(removing).toMatch(/data-pending-line="model" data-scope="workspace">Not saved · Workspace: unset · Fallback not previewed/);
+    // The line still names the override being removed, and offers no second removal.
+    expect(removing).toMatch(/data-origin-line="model">[\s\S]*?Workspace override/);
+    expect(removing).not.toContain('aria-label="Remove override: model of tester"');
     const restored = draw(saved);
-    expect(restored).toMatch(/model: <span[^>]*>workspace<\/span>/);
-    expect(restored).toContain('aria-label="Unset model for tester"');
-    expect(restored).not.toContain('pending unset');
+    expect(restored).toMatch(/data-origin-line="model">[\s\S]*?Workspace override/);
+    expect(restored).toContain('aria-label="Remove override: model of tester"');
+    expect(restored).not.toContain('data-pending-line');
   });
 
   it('distinguishes a workspace model edit from its saved global origin (PD-CONFIG-012, RQ-20261220-J1AGHZ)', () => {
@@ -256,12 +254,11 @@ describe('REQ-CONFIG-340 — the role reasoning column reads the same set throug
     }));
 
     const pending = draw(edited);
-    expect(pending).toContain('Model: Changed · Workspace');
-    expect(pending).toMatch(/<div(?=[^>]*data-origin="global")(?=[^>]*data-pending="")[^>]*>/);
-    expect(pending).not.toMatch(/<div(?=[^>]*data-origin="workspace")(?=[^>]*data-pending="")[^>]*>/);
+    expect(pending).toMatch(/data-pending-line="model" data-scope="workspace">Not saved · Workspace · Moves to Small after Save/);
+    expect(pending).toMatch(/data-origin-line="model">[\s\S]*?Global override/);
+    expect(pending).not.toMatch(/data-scope="global"/);
     const clean = draw(saved);
-    expect(clean).toContain('data-origin="global"');
-    expect(clean).not.toContain('data-pending');
-    expect(clean).not.toContain('Changed · Workspace');
+    expect(clean).toMatch(/data-origin-line="model">[\s\S]*?Global override/);
+    expect(clean).not.toContain('data-pending-line');
   });
 });

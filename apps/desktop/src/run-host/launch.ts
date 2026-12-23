@@ -48,7 +48,7 @@ export type ContinuationLeaseDeps = Pick<LaunchDeps, 'workspaceRoot' | 'attended
  * other than `off` was then refused as unavailable with no reason and no remediation, leasing nothing
  * (docs/archive/defects/a-continuation-before-the-confinement-verdict-settles-is-refused-as-confinement-unavailable.md).
  */
-export async function leaseForContinuation(workspaceRoot: string, deps: ContinuationLeaseDeps, held: Pick<PrepareOptions, 'runProfile' | 'overrides'> = {}): Promise<ContinuationLease> {
+export async function leaseForContinuation(workspaceRoot: string, deps: ContinuationLeaseDeps, held: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona'> = {}): Promise<ContinuationLease> {
   // Guarded, as in `launchSession`: with no service wired the gate reads a null verdict as unavailable, the fail-closed side.
   if (deps.settleConfinement) await deps.settleConfinement();
   const prepared = prepareRun(workspaceRoot, deps.attended, deps.configuration, undefined, held);

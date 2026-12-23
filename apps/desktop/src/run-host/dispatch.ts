@@ -575,8 +575,14 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       const root = sessionRoots.get(req.sessionId);
       if (root === undefined) return { kind: 'refused', code: 'session.unknown', headline: 'That session is not open' };
       // On Standard the configuration is the choice's place, and one held here would be over a profile there is none of.
-      if (heldBy(root, req.sessionId).runProfile === null) return { kind: 'refused', code: 'session.no-profile', headline: 'This session runs on Standard', detail: 'A choice for its next run is saved in the configuration.' };
-      nextRun.choose(req.sessionId, req.runOverrides);
+      const held = heldBy(root, req.sessionId);
+      if (held.runProfile === null) return { kind: 'refused', code: 'session.no-profile', headline: 'This session runs on Standard', detail: 'A choice for its next run is saved in the configuration.' };
+      // Clause 1: an open iteration goes on as its own persona, so another one is refused here rather than held and not taken.
+      const shown = req.runOverrides.persona === undefined ? null : previewRun(root, configurationDeps, held);
+      if (shown?.ok === false && held.entryPersona !== undefined) return { kind: 'refused', code: 'config.profile', headline: 'The next run’s settings cannot be shown', detail: shown.error.reason };
+      const persona = shown?.ok ? shown.value.defaultPersona : undefined;
+      if (persona !== undefined && persona === held.entryPersona && req.runOverrides.persona !== persona) return { kind: 'refused', code: 'session.open-iteration', headline: 'The persona cannot change yet', detail: `This session goes on as “${persona}” until the work it left open is finished. Choose another persona after that, or start a new session.` };
+      nextRun.choose(req.sessionId, req.runOverrides, persona);
       return { kind: 'ack' };
     }
     case 'config.preview': {

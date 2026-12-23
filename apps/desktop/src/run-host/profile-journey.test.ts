@@ -54,8 +54,8 @@ describe('PD-CONFIG-020 — the model shown is the model that runs', () => {
   const MODELS = ['local', 'paid', 'standard'];
   const DOCS = '  docs: { type: http, url: "http://127.0.0.1:9/mcp", enabled: true }\n';
   /** The entry role opens as the scripted client's `orchestrator` does, so that `ROTARIS_SCRIPT` is its script. */
-  const files = (servers = ''): void => {
-    writeFileSync(join(root, '.rotaris', 'agents.yaml'), `default_persona: coding-agent\nmcp_servers:\n  code_intelligence: { enabled: false }\n${servers}models:\n${MODELS.map((m) => `  ${m}: { provider: openai-compatible, model_id: ${m}, base_url: "https://${m}.example/v1" }\n`).join('')}${['small', 'medium', 'large'].map((s) => `${s}_model: standard\n`).join('')}default_summary_model: standard\npersonas:\n  coding-agent: { model: standard, system_prompt: "You are the orchestrator of this test." }\n`);
+  const files = (servers = '', more = ''): void => {
+    writeFileSync(join(root, '.rotaris', 'agents.yaml'), `default_persona: coding-agent\nmcp_servers:\n  code_intelligence: { enabled: false }\n${servers}models:\n${MODELS.map((m) => `  ${m}: { provider: openai-compatible, model_id: ${m}, base_url: "https://${m}.example/v1" }\n`).join('')}${['small', 'medium', 'large'].map((s) => `${s}_model: standard\n`).join('')}default_summary_model: standard\npersonas:\n  coding-agent: { model: standard, system_prompt: "You are the orchestrator of this test." }\n  second: { name: Second, tools: [read_file], model: standard, system_prompt: "You are the orchestrator of this test." }\n${more}`);
   };
   const catalog = (defaultId: string | null, names: readonly (readonly [string, string, Record<string, unknown>?])[] = [['Local', 'local'], ['Strong', 'paid']]): void => {
     writeFileSync(join(root, 'global', 'run-profiles.json'), JSON.stringify({ version: 1, defaultId, workspaces: {}, profiles: names.map(([name, model, role]) => ({ id: name.toLowerCase(), name, revision: 1, agents: { personas: { 'coding-agent': { model, ...role } } } })) }));
@@ -126,7 +126,7 @@ describe('PD-CONFIG-020 — the model shown is the model that runs', () => {
     return { id: followed, ...(profileName === undefined ? {} : { profileName }) };
   };
   /** The composer as `useNextRun` draws it. */
-  const composer = async (): Promise<{ model: string; start: ReturnType<typeof nextStart>; expired: string | null; underProfile: boolean }> => {
+  const composer = async (): Promise<{ model: string; persona: string; reasoning: string; snapshot: ConfigSnapshot; start: ReturnType<typeof nextStart>; expired: string | null; underProfile: boolean }> => {
     const { pendingProfile, pendingOverrides } = useShellState.getState();
     const saved = readSnapshot(join(root, 'global'), root);
     const start = followed === null ? nextStart(saved.runProfiles, pendingProfile, pendingOverrides) : {};
@@ -134,7 +134,8 @@ describe('PD-CONFIG-020 — the model shown is the model that runs', () => {
     const preview = request === null ? null : await bridge.command(request);
     if (preview && !preview.ok) throw new Error(preview.detail ?? preview.headline);
     const snapshot = preview === null ? saved : preview.value as ConfigSnapshot;
-    return { model: nextEntryOf(snapshot, null).model, start, expired: expiredChoices(pendingOverrides, start), underProfile: request !== null };
+    const { model, persona, reasoning } = nextEntryOf(snapshot, null);
+    return { model, persona, reasoning, snapshot, start, expired: expiredChoices(pendingOverrides, start), underProfile: request !== null };
   };
   const chip = async (choice: RunOverrides): Promise<void> => {
     expect(await chooseForNextRun({ ...(await composer()), refresh: () => undefined }, choice, { override: actions.overrideNextRun, write: async () => { throw new Error('a choice under a profile wrote the configuration'); } })).toEqual({ ok: true });
@@ -215,6 +216,171 @@ describe('PD-CONFIG-020 — the model shown is the model that runs', () => {
     await host.sessions.running(asSessionId(followed!));
     expect(new Set(ran().slice(stopped))).toEqual(new Set(['paid']));
     expect(await shownThenRun()).toBe('local');
+  });
+
+  /** Two personas on two models, which is what tells one entry role from the other: `coding-agent` opens, `second` is chosen. */
+  const twoPersonas = (entry: string, second: string): void => {
+    const roles = { 'coding-agent': { model: entry }, second: { model: second } };
+    writeFileSync(join(root, 'global', 'run-profiles.json'), JSON.stringify({ version: 1, defaultId: 'two', workspaces: {}, profiles: [{ id: 'two', name: 'Two', revision: 1, agents: { personas: roles } }] }));
+  };
+  const pick = async (choice: RunOverrides) => chooseForNextRun({ ...(await composer()), refresh: () => undefined }, choice, { override: actions.overrideNextRun, write: async () => { throw new Error('a choice under a profile wrote the configuration'); } });
+  /** Sends the prompt, does what `during` does while the first model call hangs, and stops the run with its iteration open. */
+  const stopMidRun = async (during?: () => Promise<void>): Promise<void> => {
+    vi.stubEnv('ROTARIS_SCRIPT', 'fresh:hang');
+    const before = ran().length;
+    expect(await actions.submitPrompt('go', [], (await composer()).start)).toEqual({ ok: true });
+    await vi.waitFor(() => { expect(ran().length).toBeGreaterThan(before); }, 10_000);
+    await during?.();
+    expect(await actions.stopRun(true)).toEqual({ ok: true });
+    await host.sessions.running(asSessionId(followed!));
+    vi.stubEnv('ROTARIS_SCRIPT', 'fresh:answer');
+  };
+  const reopened = async (): Promise<void> => {
+    await ask({ kind: 'workspace.closing', workspaceId: 'ws' });
+    host = createRunHost();
+    await ask({ kind: 'workspace.opened', workspaceId: 'ws', workspaceRoot: root, storeFile: join(root, 'workspace.db') });
+    expect(await ask({ kind: 'session.resume', workspaceId: 'ws', sessionId: followed! })).toMatchObject({ kind: 'session.resumed' });
+  };
+  const WAYS = {
+    'Continue': () => actions.continueSession(),
+    'continue without the paused agents': () => actions.continueSession('continue', { withoutPaused: true }),
+    'a message': () => actions.submitPrompt('and then', [], {}),
+    'a retry': () => actions.retryRun(''),
+  } as const;
+  /** What the composer shows, and that the way taken runs on just that. */
+  const goesOn = async (way: keyof typeof WAYS): Promise<{ persona: string; model: string }> => {
+    const { persona, model } = await composer();
+    const before = ran().length;
+    expect(await WAYS[way]()).toEqual(way === 'a retry' ? { ok: true, resubmitted: 'last-prompt' } : { ok: true });
+    await host.sessions.running(asSessionId(followed!));
+    expect(new Set(ran().slice(before)), way).toEqual(new Set([model]));
+    return { persona, model };
+  };
+  const said = () => posted.flatMap((m) => (m.event?.kind === 'notice.publish' ? [m.event] : []));
+
+  it.each(Object.keys(WAYS) as (keyof typeof WAYS)[])('R1 — an open iteration, by %s: another persona is refused, a model is taken, and what is shown runs', async (way) => {
+    twoPersonas('paid', 'local');
+    await stopMidRun();
+    expect(await composer()).toMatchObject({ persona: 'coding-agent', model: 'paid' });
+    expect(await pick({ persona: 'second' })).toEqual({ ok: false, reason: expect.stringContaining('goes on as “coding-agent”') });
+    expect(await composer()).toMatchObject({ persona: 'coding-agent', model: 'paid' });
+    await chip({ model: 'local' });
+    // The persona it has, chosen again, takes nothing away from the model chosen for it.
+    await chip({ persona: 'coding-agent' });
+    expect(await goesOn(way)).toEqual({ persona: 'coding-agent', model: 'local' });
+    // Nothing is open any more, so another persona can be chosen, and is the one that starts.
+    await chip({ persona: 'second' });
+    await chip({ model: 'standard' });
+    expect(await goesOn('a message')).toEqual({ persona: 'second', model: 'standard' });
+    expect(await goesOn('a message')).toEqual({ persona: 'coding-agent', model: 'paid' });
+  });
+
+  it.each(Object.keys(WAYS) as (keyof typeof WAYS)[])('R1 — an iteration opened as another persona than the session\'s, by %s, after the run host was started again', async (way) => {
+    twoPersonas('local', 'paid');
+    expect(await shownThenRun()).toBe('local');
+    await chip({ persona: 'second' });
+    await stopMidRun();
+    expect(await composer()).toMatchObject({ persona: 'second', model: 'paid' });
+    await reopened();
+    expect(await composer()).toMatchObject({ persona: 'second', model: 'paid' });
+    expect(await pick({ persona: 'coding-agent' })).toMatchObject({ ok: false });
+    expect(await goesOn(way)).toEqual({ persona: 'second', model: 'paid' });
+    expect(await goesOn('a message')).toEqual({ persona: 'coding-agent', model: 'local' });
+    // With a choice of its own after the restart: it lands on the persona that goes on.
+    await chip({ persona: 'second' });
+    await stopMidRun();
+    await reopened();
+    await chip({ model: 'standard' });
+    expect(await goesOn(way)).toEqual({ persona: 'second', model: 'standard' });
+  });
+
+  it('R1 — an iteration whose persona the configuration lost goes on as the entry role, in the chip and in the run', async () => {
+    twoPersonas('local', 'paid');
+    expect(await shownThenRun()).toBe('local');
+    await chip({ persona: 'second' });
+    await stopMidRun();
+    await reopened();
+    const file = join(root, '.rotaris', 'agents.yaml');
+    const valid = readFileSync(file, 'utf8');
+    // While nobody can tell which persona goes on, no other one is held for it.
+    writeFileSync(file, 'models: [');
+    expect(await bridge.command({ kind: 'session.overrideNextRun', sessionId: followed!, runOverrides: { persona: 'coding-agent' } })).toMatchObject({ ok: false, code: 'config.profile' });
+    writeFileSync(file, valid.replace(/\n {2}second: .*/, ''));
+    expect(await goesOn('Continue')).toEqual({ persona: 'coding-agent', model: 'local' });
+  });
+
+  it('R1 — what a crash left open is shown and goes on as its own persona, though the store still calls the run live', async () => {
+    twoPersonas('local', 'paid');
+    expect(await shownThenRun()).toBe('local');
+    await chip({ persona: 'second' });
+    await stopMidRun();
+    await reopened();
+    const dal = host.stores.get('ws')!.dal!;
+    dal.db.prepare("UPDATE sessions SET execution_status = 'running' WHERE session_id = ?").run(followed);
+    expect(dal.getSession(asSessionId(followed!))?.execution_status).toBe('running');
+    expect(await pick({ persona: 'coding-agent' })).toMatchObject({ ok: false });
+    await chip({ reasoning: 'high' });
+    expect(await goesOn('Continue')).toEqual({ persona: 'second', model: 'paid' });
+  });
+
+  it('R1 and S1 — a persona chosen while a run is live that is then stopped is let go and said, and the run keeps its model', async () => {
+    twoPersonas('local', 'standard');
+    expect(await shownThenRun()).toBe('local');
+    await chip({ model: 'paid' });
+    await stopMidRun(async () => {
+      await chip({ persona: 'second' });
+      await chip({ model: 'local' });
+      expect(await composer()).toMatchObject({ persona: 'second', model: 'local' });
+    });
+    expect(await composer()).toMatchObject({ persona: 'coding-agent', model: 'paid' });
+    await vi.waitFor(() => { expect(said()).toHaveLength(1); });
+    expect(said()[0]).toMatchObject({ sessionId: followed, title: expect.stringContaining('no longer applies'), message: expect.stringMatching(/“coding-agent”.*“second” with model “local”/) });
+    expect(await goesOn('Continue')).toEqual({ persona: 'coding-agent', model: 'paid' });
+    expect(said()).toHaveLength(1);
+    // Of a run that finishes, the choice is the next run's, with nothing to say.
+    expect(await goesOn('a message')).toEqual({ persona: 'coding-agent', model: 'local' });
+  });
+
+  it('S1 — a setup no run follows uses no choice up', async () => {
+    twoPersonas('local', 'standard');
+    expect(await shownThenRun()).toBe('local');
+    await chip({ model: 'paid' });
+    await stopMidRun();
+    expect(await ask({ kind: 'session.authRecovery', sessionId: followed! })).toMatchObject({ kind: 'session.authRecovery' });
+    await chip({ reasoning: 'high' });
+    expect(await composer()).toMatchObject({ model: 'paid', reasoning: 'high' });
+    expect(await goesOn('Continue')).toEqual({ persona: 'coding-agent', model: 'paid' });
+  });
+
+  it('S1 — a run parked at its plan gate or message limit keeps its choices under a further one', async () => {
+    for (const [runtime, status, on] of [
+      ['  run_start_mode: plan\n', 'awaiting_plan_decision', () => actions.planDecision('approve', '')],
+      ['  message_limit: 1\n', 'paused_message_limit', () => actions.continueSession('double')],
+    ] as const) {
+      followed = null;
+      files('', `runtime:\n${runtime}`);
+      twoPersonas('local', 'standard');
+      await stopMidRun();
+      await chip({ model: 'paid' });
+      vi.stubEnv('ROTARIS_SCRIPT', 'fresh:answer');
+      expect(await actions.submitPrompt('and then', [], {})).toEqual({ ok: true });
+      await host.sessions.running(asSessionId(followed!));
+      expect(host.stores.get('ws')!.dal!.getSession(asSessionId(followed!))?.execution_status).toBe(status);
+      await chip({ reasoning: 'high' });
+      const { model, reasoning } = await composer();
+      expect([model, reasoning], status).toEqual(['paid', 'high']);
+      const before = ran().length;
+      expect(await on()).toEqual({ ok: true });
+      await host.sessions.running(asSessionId(followed!));
+      expect(new Set(ran().slice(before)), status).toEqual(new Set(['paid']));
+    }
+  });
+
+  it('S1 — the persona a new session is shown to start as, chosen again, keeps the model chosen for it', async () => {
+    twoPersonas('local', 'standard');
+    await chip({ model: 'paid' });
+    await chip({ persona: 'coding-agent' });
+    expect(await shownThenRun()).toBe('paid');
   });
 
   it('H1 and H2 — a session stopped in its first moments, opened again by another run host, holds its profile and tools', async () => {

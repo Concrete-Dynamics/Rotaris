@@ -65,6 +65,11 @@ describe('PD-CONFIG-020 clause 2 — what the composer reads the next run from',
     expect(await chooseForNextRun({ underProfile: false, start: { profileName: null }, refresh }, { model: 'm' }, to)).toEqual({ ok: true });
     expect(await chooseForNextRun({ underProfile: true, start: { profileName: 'Local' }, refresh }, { model: 'm' }, to)).toEqual({ ok: false, reason: 'gone' });
     expect(calls).toEqual(['write', ['override', { model: 'm' }, 'Local'], 'refresh']);
+    // S1: for a new session the persona already shown is no choice, and would take the model chosen for it away.
+    const shown = { underProfile: true, start: { profileName: 'Local' }, refresh, snapshot: { defaultPersona: 'planner' } };
+    expect(await chooseForNextRun(shown, { persona: 'planner' }, to)).toEqual({ ok: true });
+    expect(calls).toHaveLength(3);
+    expect(await chooseForNextRun(shown, { persona: 'coder' }, to)).toMatchObject({ ok: false });
   });
 
   it('the next entry role is the one that would start, on the model a session override puts in force', () => {

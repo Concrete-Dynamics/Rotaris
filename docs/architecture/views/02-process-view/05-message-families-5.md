@@ -9,7 +9,10 @@ command to the run host: absent selects the workspace default, then the user's; 
 since the run host resolves it for a start (`configurationOf`) and alone holds the settings' live values, a session's
 profile and its pending choices; it answers `config.snapshot`. `session.overrideNextRun {sessionId, runOverrides}`
 leaves a choice with the run host (`run-host/next-run.ts`) until a run has finished under it, and is refused for a
-session on Standard. The renderer resolves a new session's profile once (`renderer/next-run.ts`, `nextStart`): the
+session on Standard and, for another persona, while the session has an open iteration. The preview, that refusal, the
+credential lease and the start read one answer to what the session goes on with (`heldBy`, `run-host/host.ts`): its
+profile, its choices and the open iteration's persona (`resumedPersona`, the engine's). A persona chosen during a run
+that then rests unfinished is let go with one `notice.publish`. The renderer resolves a new session's profile once (`renderer/next-run.ts`, `nextStart`): the
 preview asks for it and `session.start` states it, null for Standard, so no default is resolved a second time. The
 asks `session.agentStart` and `workspace.agentSwitch` state the asking session's `profileName`, null on Standard,
 which main hands to the start. What a continued session goes on without is one `notice.publish`, sent after the

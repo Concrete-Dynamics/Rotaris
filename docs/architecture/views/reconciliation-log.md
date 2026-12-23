@@ -22,6 +22,8 @@ selection, status and names.
 *2026-12-23, after a second review:* message families: one resolution of a new session's profile, `profileName` on the two
 asks for another session, the withdrawal notice. Runtime §8: roles and servers that are gone. Volatile state: a choice
 carries its profile.
+*2026-12-23, after a third review:* message families and runtime §8: one answer to what a session goes on with, the open
+iteration's persona in it. Volatile state: when a choice counts as in use.
 
 **The notification bell (PD-NOTIFY-002, PD-SHELL-005 revision 4; 2026-12-22).** Process view: channel 4 is `notice:list`,
 and `notice.read/remove/close/openProject/list` stand in place of `notice.acknowledge` and `notice.current`. Seams §6 is

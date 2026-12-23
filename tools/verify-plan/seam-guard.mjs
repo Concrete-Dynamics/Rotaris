@@ -173,7 +173,7 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
         before: id('100644', '2df077d3e0d26e81585ceb6d226eb8724abe5f1f'), after: id('100644', '9cb69ac45e5159f2e897d696728e323ffa645ec9') },
       // A, B and E.
       'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
-        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', '8b524535d3611dea3f681314107ac274e0575f17') },
+        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', 'ec6dfeb38b62420dd811e5a92e131aed00034aca') },
       // B and E.
       'apps/desktop/src/run-host/dispatch.test.ts': { areas: ['run', 'tools'],
         before: id('100644', '1325086346256d7a909641ae228788ce75ac8e57'), after: id('100644', 'cf871e08fd5b5800380ecb6199d0ac3845a6576d') },
@@ -205,9 +205,9 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
       // status strip read the same hook.
       'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_SURFACE_AREAS,
         before: id('100644', '4ccfdbfb428da91a95344402ed474e347d984210'), after: id('100644', '23272c00c664262dd5bf7aae78eb48384b045368') },
-      // `session.overrideNextRun` refuses a session on Standard; nothing else moved.
+      // `session.overrideNextRun` refuses a session on Standard, and another persona while an iteration is open; nothing else moved.
       'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
-        before: id('100644', 'ed104907bc7808ca9cc4ec5a42506c77d8e9da9c'), after: id('100644', '8b524535d3611dea3f681314107ac274e0575f17') },
+        before: id('100644', 'ed104907bc7808ca9cc4ec5a42506c77d8e9da9c'), after: id('100644', 'ec6dfeb38b62420dd811e5a92e131aed00034aca') },
       // That refusal's case.
       'apps/desktop/src/run-host/dispatch.test.ts': { areas: ['run', 'tools'],
         before: id('100644', 'aab90dbd7b4a15c4ffd0afd78d6ad3821b9f9ab3'), after: id('100644', 'cf871e08fd5b5800380ecb6199d0ac3845a6576d') },

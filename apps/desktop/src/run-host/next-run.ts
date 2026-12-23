@@ -20,27 +20,60 @@ export function heldRunProfile(store: Pick<StoreDal, 'getSession' | 'getRunProfi
  */
 export class NextRunOverrides {
   readonly #held = new Map<string, RunOverrides>();
-  readonly #inUse = new Map<string, RunOverrides>();
+  /** What each run started and not yet at rest was set up under; undefined, it had no choice. */
+  readonly #live = new Map<string, RunOverrides | undefined>();
 
   of(sessionId: string): RunOverrides | undefined { return this.#held.get(sessionId); }
 
-  choose(sessionId: string, choice: RunOverrides): void {
+  /** `shown` is the persona the next run is announced as: choosing that one again changes nothing, its model least of all. */
+  choose(sessionId: string, choice: RunOverrides, shown?: string): void {
     const held = this.#held.get(sessionId);
-    this.#held.set(sessionId, withRunOverride(held === undefined || held === this.#inUse.get(sessionId) ? {} : held, choice));
+    if (held === undefined || (this.#live.has(sessionId) && held === this.#live.get(sessionId))) this.#hold(sessionId, this.#live.has(sessionId) ? choice : withoutPersona(choice, shown));
+    else this.#hold(sessionId, withRunOverride(held, withoutPersona(choice, shown)));
   }
 
-  /** A run of the session was set up under what is held now. */
-  started(sessionId: string): void {
+  /** A run of the session starts, set up under what is held now. */
+  started(sessionId: string): void { this.#live.set(sessionId, this.#held.get(sessionId)); }
+
+  /**
+   * The run came to rest. `goesOnAs` is the persona its open iteration resumes as, where it left one. A persona chosen meanwhile
+   * cannot be that iteration's, so it is let go with the model and reasoning chosen for it, and answered for the person to be told.
+   */
+  ended(sessionId: string, executionStatus: string, goesOnAs?: string): RunOverrides | null {
+    if (!this.#live.has(sessionId)) return null;
+    const used = this.#live.get(sessionId);
+    this.#live.delete(sessionId);
     const held = this.#held.get(sessionId);
-    if (held !== undefined) this.#inUse.set(sessionId, held);
+    if (executionStatus === 'completed') {
+      if (held === used) this.#held.delete(sessionId);
+      return null;
+    }
+    if (held === undefined || held === used) return null;
+    if (goesOnAs === undefined || held.persona === undefined || held.persona === goesOnAs) {
+      this.#hold(sessionId, withRunOverride(used ?? {}, withoutPersona(held, goesOnAs)));
+      return null;
+    }
+    const { strategy, ...lapsed } = held;
+    this.#hold(sessionId, { ...used, ...(strategy === undefined ? {} : { strategy }) });
+    return lapsed;
   }
 
-  ended(sessionId: string, executionStatus: string): void {
-    const used = this.#inUse.get(sessionId);
-    if (used === undefined) return;
-    this.#inUse.delete(sessionId);
-    const held = this.#held.get(sessionId);
-    if (executionStatus !== 'completed') this.#held.set(sessionId, held === undefined || held === used ? used : withRunOverride(used, held));
-    else if (held === used) this.#held.delete(sessionId);
+  #hold(sessionId: string, choices: RunOverrides): void {
+    if (Object.keys(choices).length === 0) this.#held.delete(sessionId);
+    else this.#held.set(sessionId, choices);
   }
+}
+
+function withoutPersona(choice: RunOverrides, persona: string | undefined): RunOverrides {
+  const { persona: chosen, ...rest } = choice;
+  return chosen === undefined || chosen !== persona ? choice : rest;
+}
+
+/** What a person is told of a choice `ended` let go. */
+export function lapsedChoice(lapsed: RunOverrides, goesOnAs: string): { readonly headline: string; readonly detail: string } {
+  const on = [...(lapsed.model === undefined ? [] : [`model “${lapsed.model}”`]), ...(lapsed.reasoning === undefined ? [] : [`reasoning “${lapsed.reasoning}”`])];
+  return {
+    headline: 'Your persona choice for the next run no longer applies',
+    detail: `The run stopped before it was finished and goes on as “${goesOnAs}”, so “${lapsed.persona ?? ''}”${on.length === 0 ? '' : ` with ${on.join(' and ')}`} was not taken. Choose it again once that work is finished.`,
+  };
 }

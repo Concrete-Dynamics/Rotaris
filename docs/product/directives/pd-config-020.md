@@ -16,7 +16,14 @@
    `/persona`, is an override for the next run alone: it is written to no configuration scope, and lasts until that
    run has finished, a stop, a pause or a limit and the continue after it included. It holds for the profile it was
    made under: where another profile or Standard is to start the session instead, it ends and the person is told. A
-   new session's choices are part of what its launch puts in force. On Standard the chips write the workspace's
+   new session's choices are part of what its launch puts in force.
+   Where a run left an iteration open, the next run SHALL go on as the persona that iteration opened as, whether it is
+   resumed or declined, and every surface SHALL name that persona with its model. A model, reasoning or strategy chosen
+   then is that persona's; another persona is refused with the reason. One chosen while the run was live, before it came
+   to rest unfinished, is dropped with the model and reasoning chosen for it, and the person is told. No other choice of
+   a model ends unsaid: a different persona starts on its own model, which the composer shows, and choosing the persona
+   already shown changes nothing. The choices for a session's next run are held by the running application alone.
+   Closing it ends them without a notice; the composer then shows the values the next run takes without them. On Standard the chips write the workspace's
    configuration as before, and a run on Standard takes no override. A list a profile states replaces the one beneath
    it, a role's MCP servers with the inherited grants on those it leaves out.
 2. **Choice.** A user SHALL be able to set a global default, override it per workspace and choose again at launch,
@@ -26,7 +33,8 @@
    choices the composer shows, never on a default resolved after them. Changing selection or editing a profile affects only subsequent launches. The choice and what it
    put in force SHALL be durable from the moment the session exists, before its request is classified, so neither a
    stop nor a crash can lose it. A session an agent asks for (PD-ORCH-025, PD-WORKSPACE-012) SHALL run on the asking
-   session's profile, Standard included, unless one is stated for it; where that profile is gone it is refused. Resume SHALL retain the original profile and effective values even after rename or
+   session's profile, Standard included, unless one is stated for it; where that profile is gone it is refused. It takes
+   the profile as it stands then, and not what was chosen in the asking session's composer. Resume SHALL retain the original profile and effective values even after rename or
    deletion, and SHALL be refused where a session is known to have had a profile whose record cannot be read. What
    the files have withdrawn since the launch (a tool, a server or its grant, a delegation target, a role, a right) is
    taken from the session and said to the person following it, and so is a server of the profile that is switched off or
@@ -55,6 +63,8 @@ to start rather than guess.
 *Clarified 2026-12-23 after an independent review: the money slider, the durable choice, withdrawal against
 extension on a resume, the budget, the unmasked text and the composer's choices (clauses 1, 2 and 4); how a client learns the names (clause 5).
 A second review the same day: how long a choice holds and for which profile, a replaced server list (clause 1), the profile of a
-session an agent asks for, and a role or server that is gone (clause 2).*
+session an agent asks for, and a role or server that is gone (clause 2).
+A third review the same day: the persona an open iteration goes on as, no choice of a model lost unsaid, and the choices
+that end with the application (clause 1); what a session an agent asks for does not take over (clause 2).*
 
 *Raised by the owner, 2026-12-22; logged as [RQ-20261222-QBHSC4](../request-records/rq-20261222-qbhsc4.md).*

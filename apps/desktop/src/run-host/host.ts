@@ -1,8 +1,8 @@
-import { CONTRACT_SCHEMA_VERSION, runOverrideOfChoice, type MoneyStop, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope } from '@rotaris/contracts';
+import { CONTRACT_SCHEMA_VERSION, isActiveStatus, runOverrideOfChoice, type MoneyStop, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope } from '@rotaris/contracts';
 import { asSessionId, millis, toIsoUtc, type Millis } from '@rotaris/kernel';
 import { dataLayout, environmentWithout, installedProductVersion, nodeClocks, probePid, readOrMintMachineId, resolveUserDirs } from '@rotaris/platform';
 import type { PromptLists, StoreDal, StoreHandle } from '@rotaris/store';
-import { checkGoal, chooseStrategy, meteredBackend, RefusalLease, LOOP_ACTIVATION_BUDGET_MS, RungMemory, Sessions, SUPERVISOR_DEFAULTS } from '@rotaris/engine';
+import { checkGoal, chooseStrategy, meteredBackend, RefusalLease, LOOP_ACTIVATION_BUDGET_MS, resumedPersona, RungMemory, Sessions, SUPERVISOR_DEFAULTS } from '@rotaris/engine';
 import type { ModelClient, ModelRef, ThinkingLevel } from '@rotaris/model';
 import { ConfinementService, PresenterRegistry, renderUnavailability, spawnTrial, type AvailabilityVerdict, STREAM_SETTINGS_DEFAULTS, withheldUnderPlanGate, type FileToolState, type TerminalManager } from '@rotaris/agent-tools';
 import { createToolPort, fileAppender, implementationRole, RunHostPresenter, terminalManagerFromHost } from './tools.js';
@@ -16,7 +16,7 @@ import { CHECKPOINTS_DEFAULTS, inheritedProfileName, loadConfiguration, renderFa
 import { codeIntelligenceLaunchFor } from './code-intelligence-launch.js';
 import { SkillHost } from './skills.js'; // ADR-0063
 import { captureAfterRun, dalWhileOpen } from './improvement-capture.js';
-import { heldRunProfile, NextRunOverrides } from './next-run.js';
+import { heldRunProfile, lapsedChoice, NextRunOverrides } from './next-run.js';
 import { classifierSlotsOf, configureRun, egressReader, improvementCollectorOf, modelRefOf, postRunAnalystOf, restingCatalogueOf, type ConfiguredRun, type PrepareOptions } from './configuration.js';
 import { reloadWorkspaceConfiguration } from './mcp-reload.js';
 import { configurationPort } from './configure-port.js';
@@ -318,7 +318,7 @@ export function createRunHost() {
     },
   });
 
-  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, held: Pick<PrepareOptions, 'runProfile' | 'overrides'> = {}) => {
+  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, held: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona'> = {}) => {
     const r = configureRun(workspaceRoot, attended, configurationDeps, { ...held, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
     if (r.ok) { configured.set(workspaceRoot, r.value); mcp.newConfiguration(r.value.cfg); }
     return r;
@@ -363,17 +363,35 @@ export function createRunHost() {
     // After the reply that says the run started: main clears the session's standing notices on it (REQ-NOTIFY-029).
     clocks.timers.after(millis(0), () => { send({ v: CONTRACT_SCHEMA_VERSION, event: runNoticeEvent({ severity: 'warning', headline: 'The session goes on without some of its run profile', detail, key: `run-profile.withdrawn:${sessionId}`, sessionId }, sessionRoots) }); });
   };
-  /** What a later run of the session starts from: the profile on its own row (null on Standard), and the choices held for it. */
-  const heldBy = (root: string, id: string): Pick<PrepareOptions, 'runProfile' | 'overrides'> => ({
-    runProfile: heldRunProfile([...stores.values()].find((store) => store.root === root && store.dal)?.dal, asSessionId(id)),
-    overrides: nextRun.of(id),
-  });
+  /** A run came to rest: its choices are settled, and one the open iteration cannot take is told, after main has the run's end. */
+  const settleChoices = (id: string, status: string, goesOnAs: string | undefined): void => {
+    const lapsed = nextRun.ended(id, status, goesOnAs);
+    if (lapsed === null || goesOnAs === undefined) return;
+    clocks.timers.after(millis(0), () => { send({ v: CONTRACT_SCHEMA_VERSION, event: runNoticeEvent({ severity: 'warning', ...lapsedChoice(lapsed, goesOnAs), key: `run-profile.lapsed:${id}`, sessionId: id }, sessionRoots) }); });
+  };
+  const dalOf = (root: string): StoreDal | null | undefined => [...stores.values()].find((store) => store.root === root && store.dal)?.dal;
+  /**
+   * What a later run of the session starts from: the profile on its own row (null on Standard), the choices held for it, and the
+   * persona its open iteration goes on as. The preview, a choice, the lease and the start all read it here, so none can differ. A
+   * run parked at its message limit or plan gate reports no result, so the store's word that it rests settles its choices too.
+   */
+  const heldBy = (root: string, id: string): Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona'> => {
+    const dal = dalOf(root);
+    const sessionId = asSessionId(id);
+    const runProfile = heldRunProfile(dal, sessionId);
+    const row = dal?.getSession(sessionId);
+    if (!dal || !row || runProfile === null || runProfile === 'unreadable') return { runProfile, overrides: nextRun.of(id) };
+    if (isActiveStatus(row.execution_status) && sessions.liveness(dal, sessionId) !== 'not-live') return { runProfile, overrides: nextRun.of(id) };
+    const entryPersona = resumedPersona(dal, sessionId, false);
+    settleChoices(id, row.execution_status, entryPersona);
+    return { runProfile, overrides: nextRun.of(id), entryPersona };
+  };
   /** PD-CONFIG-020 clause 2: what a session this one's agent asks for runs on; undefined where this one's profile cannot be read. */
   const handedOn = (root: string, id: string) => (): string | null | undefined => {
     const { runProfile } = heldBy(root, id);
     return runProfile === undefined || runProfile === 'unreadable' ? undefined : inheritedProfileName(configDir, runProfile);
   };
-  const leaseForWorkspace = async (workspaceRoot: string, held?: Pick<PrepareOptions, 'runProfile' | 'overrides'>): Promise<ProcessReply | null> => {
+  const leaseForWorkspace = async (workspaceRoot: string, held?: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona'>): Promise<ProcessReply | null> => {
     const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot), held);
     if (r.kind === 'refused') return r.reply;
     leased.set(workspaceRoot, r.bearers);
@@ -442,7 +460,7 @@ export function createRunHost() {
     configure: (workspaceRoot, ctx) => {
       const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, heldBy(workspaceRoot, ctx.sessionId));
       if (r.ok) { configuredRuns.set(ctx.sessionId, r.value); runBearers.set(ctx.sessionId, leased.get(workspaceRoot) ?? {}); }
-      if (r.ok) { nextRun.started(ctx.sessionId); sayWithdrawn(ctx.sessionId, r.value.profileWithdrawals ?? []); }
+      if (r.ok) { sayWithdrawn(ctx.sessionId, r.value.profileWithdrawals ?? []); }
       // REQ-WORKSPACE-060: the units as a GETTER, read at every agent construction, so a skill invoked between
       // prompts reaches the next agent built and never retracts one already running (REQ-CONFIG-166).
       // REQ-WORKSPACE-050: the catalog from the BASE workspace, which is what `configure` is called with; the
@@ -465,11 +483,13 @@ export function createRunHost() {
       increment: (payload) => send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'publish.increment', payload } }),
       snapshot: (payload) => send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'publish.snapshot', payload } }),
     },
+    onRunLaunched: (sessionId) => { nextRun.started(sessionId); },
     onRunResult: (sessionId, result, helperModel) => {
       const run = configuredRuns.get(sessionId);
       configuredRuns.delete(sessionId);
       runBearers.delete(sessionId);
-      nextRun.ended(sessionId, result.execution_status);
+      const dal = dalOf(sessionRoots.get(sessionId) ?? '');
+      settleChoices(sessionId, result.execution_status, dal ? resumedPersona(dal, sessionId, false) : undefined);
       send({ v: CONTRACT_SCHEMA_VERSION, event: runResultEvent(sessionId, result, sessionRoots) });
       if (!run || !run.cfg.runtime.improvement_collector_enabled) return;
       const collector = improvementCollectorOf(run.cfg, run.scripted);

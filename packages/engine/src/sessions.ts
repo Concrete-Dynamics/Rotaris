@@ -286,6 +286,11 @@ export interface SessionsDeps {
    * session's overrides followed, or not `ok` where that pair is held out of quota and the analysis is skipped.
    */
   readonly onRunResult?: (sessionId: SessionId, result: RunResult, helperModel: HelperModel) => void;
+  /**
+   * PD-CONFIG-020 clause 1: a run is about to start, every refusal passed. `configure` cannot say so: it is also asked for a
+   * session's facts with no run to follow (`authRecoveryFacts`, `repinPrimary`), and before refusals that come after it.
+   */
+  readonly onRunLaunched?: ((sessionId: SessionId) => void) | undefined;
   /** REQ-ORCH-085: the run paused at the message limit — the host is told the count and the limit. */
   readonly onRunPaused?: ((sessionId: SessionId, info: { count: number; limit: number | null; tokens: { input: number; output: number } }) => void) | undefined;
   /**
@@ -976,8 +981,10 @@ export { costLabelOf };
  * PD-ORCH-005 clause 4: the entry persona a continue's run is set up for. A continue that resumes an open iteration
  * restores its root with its identity, persona included, so the run is set up as the persona that root ran as, whatever
  * the entry role is now (found by phase 4's review); any other continue takes the configured entry role (undefined).
+ * Exported because PD-CONFIG-020 clause 1 shows that persona before the continue: the host asks the same question here, and
+ * under a run profile sets a continue that declines the iteration up as the persona shown too.
  */
-function resumedPersona(dal: StoreDal, sessionId: SessionId, declines: boolean): string | undefined {
+export function resumedPersona(dal: StoreDal, sessionId: SessionId, declines: boolean): string | undefined {
   const open = dal.openIterationOf(sessionId);
   // OQ-103 (R-067): an iteration whose explicit cancel was accepted is closed by the continue's record, never resumed.
   return declines || open?.cancel_accepted_at != null ? undefined : open?.root_persona;
@@ -1785,6 +1792,7 @@ export class Sessions {
     for (const c of entry.held.splice(0)) run.onCommitted(c);
     entry.run = run;
     live.run = run;
+    this.deps.onRunLaunched?.(sessionId);
     if (this.deps.onRunResult) {
       const onRunResult = this.deps.onRunResult;
       this.bus.attach(sessionId, { mode: 'blocking', deliver: (e) => { if (e.event === 'result' && run.outcome) onRunResult(sessionId, run.outcome, helperModel); } });
@@ -2187,6 +2195,7 @@ export class Sessions {
     runRef.run = run;
     s.commitTarget!.run = run;
     s.run = run;
+    this.deps.onRunLaunched?.(sessionId);
     if (this.deps.onRunResult) {
       const onRunResult = this.deps.onRunResult;
       this.bus.attach(sessionId, { mode: 'blocking', deliver: (event) => { if (event.event === 'result' && run.outcome) onRunResult(sessionId, run.outcome, helperModel); } });

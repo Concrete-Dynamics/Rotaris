@@ -37,10 +37,12 @@ type Outcome = { ok: true } | { ok: false; reason: string };
 
 /** A chip's choice, or `/model`'s: that run's alone where the next run is under a profile, else the configuration's (REQ-CHAT-006). */
 export async function chooseForNextRun(
-  next: { readonly underProfile: boolean; readonly start: NextStart; readonly refresh: () => void }, choice: RunOverrides,
+  next: { readonly underProfile: boolean; readonly start: NextStart; readonly refresh: () => void; readonly snapshot?: Pick<ConfigSnapshot, 'defaultPersona'> | null }, choice: RunOverrides,
   to: { readonly override: (choice: RunOverrides, profileName: string | null | undefined) => Promise<Outcome>; readonly write: () => Promise<Outcome> },
 ): Promise<Outcome> {
   if (!next.underProfile) return to.write();
+  // The persona a new session is shown to start as, chosen again: held, it would take the model chosen for it away unsaid.
+  if (choice.persona !== undefined && next.start.profileName != null && choice.persona === next.snapshot?.defaultPersona) return { ok: true };
   const r = await to.override(choice, next.start.profileName);
   next.refresh();
   return r;

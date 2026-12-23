@@ -753,7 +753,7 @@ function assignedByProfile(cfg: LoadedConfiguration, role: string, server: strin
   return from('mcp_servers') || from('mcp_tools', server);
 }
 
-type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides'>;
+type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides' | 'entryPersona'>;
 
 /** The configuration a run would start from: the files, the profile selected or held, the settings and the run's own choices. */
 function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice | undefined): Result<{ readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, ConfigureRefusal> {
@@ -776,12 +776,16 @@ function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: Co
   }
   // REQ-CONFIG-478 names the first problem; REQ-MCP-002 requires EVERY defect reported, so the rest follow it.
   if (!loaded.ok) return err({ reason: `The configuration could not be loaded: ${renderFatal(loaded.error)}${loaded.error.lines.length > 1 ? ` All problems: ${loaded.error.lines.join(' | ')}` : ''}`, code: 'unloaded' });
+  // PD-CONFIG-020 clause 1: an open iteration goes on as the persona it ran as, so that is the entry role here, for the preview and the
+  // run alike, and what was chosen for this run lands on it. One the configuration no longer has is told in `prepareRun`.
+  const goesOnAs = loaded.value.profile && options?.entryPersona !== undefined && loaded.value.personas[options.entryPersona] !== undefined ? options.entryPersona : undefined;
+  const overrides = goesOnAs === undefined ? options?.overrides : { ...options?.overrides, persona: goesOnAs };
   // A persona is looked up by the overlay, which leaves an unknown one out; for a choice made for this run that would be silent.
-  const wantedRole = options?.overrides?.persona;
+  const wantedRole = overrides?.persona;
   if (wantedRole !== undefined && loaded.value.personas[wantedRole] === undefined) return err({ reason: `The persona '${wantedRole}' chosen for this run is not configured.`, cfg: loaded.value });
   // The choices are over a profile's values (clause 1). With none in force they would move a run the person sees named by the configuration.
-  if (!loaded.value.profile && Object.keys(options?.overrides ?? {}).length > 0) return err({ reason: 'What was chosen for this run was chosen over a run profile, and the run is on Standard now. Choose again, then start it.', cfg: loaded.value, code: 'unloaded' });
-  const live = overlayLiveState(loaded.value, { ...deps.liveState(), ...liveStateOfOverrides(options?.overrides) });
+  if (!loaded.value.profile && Object.keys(overrides ?? {}).length > 0) return err({ reason: 'What was chosen for this run was chosen over a run profile, and the run is on Standard now. Choose again, then start it.', cfg: loaded.value, code: 'unloaded' });
+  const live = overlayLiveState(loaded.value, { ...deps.liveState(), ...liveStateOfOverrides(overrides) });
   if (!live.ok) return err({ reason: `The configuration could not be applied with the current settings: ${renderFatal(live.error)}`, cfg: loaded.value, code: 'unloaded' });
   if (saved === null) return ok({ loaded: loaded.value, live: live.value, saved });
   const usable = withoutLostServers(live.value, saved);
@@ -903,7 +907,8 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
    * crashed session no way on (found by phase 4's second review).
    */
   const wanted = options?.entryPersona;
-  const restored = wanted !== undefined && personas.resolve(wanted) !== null ? wanted : undefined;
+  // Under a run profile `configurationOf` has settled it, for the preview too; a built-in role the session lost is not brought back.
+  const restored = wanted !== undefined && (moded.profile ? moded.defaultPersona === wanted : personas.resolve(wanted) !== null) ? wanted : undefined;
   if (wanted !== undefined && restored === undefined) warnings.push(`configuration: the open iteration's root ran as '${wanted}', which this configuration no longer knows; it resumes as the entry role '${moded.defaultPersona}' (PD-ORCH-005).`);
   const cfg: LoadedConfiguration = restored === undefined ? moded : { ...moded, defaultPersona: restored };
   const entryRole = personas.resolve(cfg.defaultPersona);

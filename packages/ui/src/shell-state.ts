@@ -62,6 +62,8 @@ export interface ShellState {
    * PD-ORCH-021 clause 9: the stop the composer chip holds for a session not yet started, recorded as that session's own when
    * it starts and consumed by the start; null where the chip follows the default.
    */
+  readonly pendingProfile: string | null | undefined;
+  readonly setPendingProfile: (value: string | null | undefined) => void;
   readonly pendingMoneyStop: MoneyStop | null;
   setPendingMoneyStop: (stop: MoneyStop | null) => void;
   takePendingMoneyStop: () => MoneyStop | null;
@@ -240,6 +242,8 @@ export const useShellState = create<ShellState>((set, get) => ({
     if (options !== null) set({ launchOptions: null });
     return options;
   },
+  pendingProfile: undefined,
+  setPendingProfile: (pendingProfile) => set({ pendingProfile }),
   pendingMoneyStop: null,
   setPendingMoneyStop(stop) {
     set({ pendingMoneyStop: stop });

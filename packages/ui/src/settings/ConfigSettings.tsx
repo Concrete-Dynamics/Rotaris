@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
-import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, EDITABLE_SLOTS, PERMISSION_PRESETS, RUN_START_MODE_NAMES, type ConfigSnapshot, type ConfinementVerdict, type ModelSlotName } from '@rotaris/contracts';
+import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, EDITABLE_SLOTS, PERMISSION_PRESETS, RUN_START_MODE_NAMES, type DesktopSavePayload, type ConfigSnapshot, type ConfinementVerdict, type ModelSlotName } from '@rotaris/contracts';
 import { STRATEGY_HINTS, STRATEGY_LABELS } from '../strategy-labels.js';
 import { ADVISOR_USES_RANGE, REVIEW_INTERVAL_RANGE, CHILD_TIMEOUT_MINUTES, clampedNumberCommit, clampedNumberEdit, clampForDisplay, COMPRESSION_THRESHOLD_RANGE, FAN_OUT_RANGE, ITERATION_CAP_RANGE, PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL, IMPROVEMENT_TIMEOUT_SECONDS, improvementTimeoutForDisplay, offeredForModel, reasoningChoice, reasoningModelKey, roleReasoningOptions, scopeCellOf, slotModelPick, type NumberRange, storedImprovementTimeoutNote, storedSecondsDescription, storedTimeoutNote, timeoutMinutesForDisplay, timeoutSecondsFromInput, type PendingChange, type PendingSettings } from './config-state.js';
 import { SecurityPolicy } from './SecurityPolicy.js';
@@ -25,6 +25,7 @@ export { Confirm };
  * where no category's own content can push it out of view; that is the requirement's own wording.
  */
 export interface ConfigSettingsProps {
+  readonly saveProfile?: (change: NonNullable<DesktopSavePayload['profileChange']>) => Promise<string | null>;
   readonly snapshot: ConfigSnapshot | null;
   readonly pending: PendingSettings | null;
   readonly dirty: boolean;
@@ -114,6 +115,7 @@ export function Fatal({ snapshot }: { snapshot: ConfigSnapshot }) {
 /** REQ-CONFIG-329..335: the slots grid — slot, model, reasoning strength; "Provider default" for unset; a stored `auto` under its own label. */
 export function ModelsSettings(props: ConfigSettingsProps) {
   const { snapshot, pending, onChange } = props;
+  const [profileError, setProfileError] = useState<string | null>(null);
   const slotsHeading = useRef<HTMLHeadingElement>(null);
   if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
@@ -121,6 +123,21 @@ export function ModelsSettings(props: ConfigSettingsProps) {
   return (
     <div className="settings__section">
       <SettingsTitle>Models</SettingsTitle>
+      {(snapshot.profileError || profileError) && <p role="alert">{snapshot.profileError ?? profileError}</p>}
+      {snapshot.runProfiles && props.saveProfile && (['global', 'workspace'] as const).map((scope) => {
+        const catalog = snapshot.runProfiles!;
+        const choice = catalog[scope];
+        return <label key={scope}>{scope === 'global' ? 'Global run profile' : 'Workspace run profile'}
+          <DesignSelect className="input select" value={choice === undefined ? '' : choice ?? 'Standard'} onChange={(e) => {
+            const name = e.currentTarget.value;
+            void props.saveProfile?.({ stamp: catalog.stamp, operation: { kind: 'default', scope, ...(name === '' ? {} : { name: name === 'Standard' ? null : name }) } }).then(setProfileError);
+          }}>
+            {scope === 'workspace' && <option value="">Use global default</option>}
+            <option>Standard</option>
+            {catalog.names.map((name) => <option key={name}>{name}</option>)}
+          </DesignSelect>
+        </label>;
+      })}
       <div className="settings__model-jump">
         <DesignButton type="button" className="btn btn-link" aria-controls="model-slots-heading" onClick={() => {
           slotsHeading.current?.focus({ preventScroll: true });

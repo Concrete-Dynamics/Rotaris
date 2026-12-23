@@ -64,6 +64,26 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    id: 'PD-CONFIG-020-B',
+    note: 'named profiles: composer, session record and defaults',
+    seams: Object.freeze({
+      'apps/desktop/src/main/commands/session.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'b9187aa6bfcf6a2de66f171120adb7842d8f9004'), after: id('100644', 'cb55aebbafeb057cf3b04c985f17fe4dcccc4585') },
+      'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_AREAS,
+        before: id('100644', 'd79dc079df7024cc26e808c8293e4580c82c56e6'), after: id('100644', 'c84e763653714703e66aff5231e5f25f13b49c0e') },
+      'packages/contracts/src/channels.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '8036e011f9f4d461a81c22b112f21ae408a24b80'), after: id('100644', '0096bfdcc3285bb012a1f919b95fc0132c47dc60') },
+      'packages/contracts/src/commands.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'f205eb59cc503b4d4a3171d28b0af335422c4eec'), after: id('100644', 'f7085105935a772981d3f35b10b6d0ce7251b8ee') },
+      'packages/contracts/src/inbound-ledger.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '4fecc77feee57f0d6add97d367546c0ee386f791'), after: id('100644', 'dfa279de2c1ee92f6ece8209a0dc5156818c4949') },
+      'packages/contracts/src/process-protocol.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'af214fbb9d026c8418464565e930023a89200eae'), after: id('100644', '7275e28bee779af72792675fcfea121affe4de29') },
+      'packages/ui/src/shell-state.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '3bb3b3788053acced29b9853b3f96ed5180a2148'), after: id('100644', 'b6a22e9907b308b96fcd829eaf8cd33d46bfe081') },
+    }),
+  },
+  {
     id: 'PD-NOTIFY-002',
     // The bell stands in every main window's title bar and a notice is a toast in every view, so each seam below reaches
     // every suite that drives a main window: the store and its projects in main, the list's channel and commands, the

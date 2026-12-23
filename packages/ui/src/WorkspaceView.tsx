@@ -122,6 +122,7 @@ export interface WorkspaceViewProps {
    * PD-ORCH-021 clause 9: the money slider's chip — the session's stop (or the default it follows), the default, the snapshot's
    * levers, and the choice. Absent, the strip draws no chip.
    */
+  readonly profile?: { names: readonly string[]; inherited: string | null; choice: string | null | undefined; choose: (value: string | null | undefined) => void } | undefined;
   readonly money?: (Omit<MoneyChipProps, 'live' | 'onChoose'> & { readonly onChoose: (stop: MoneyStop) => Promise<{ ok: true } | { ok: false; reason: string }> }) | undefined;
   /** REQ-MONITOR-133/137: steer one live agent (`run` for the entry role). */
   readonly onSteer?: ((agentId: string, text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
@@ -794,7 +795,8 @@ function ModeSelector({ current, enabled, onSetMode, strip = false, stripCompact
 
 export { STRATEGY_HINTS, STRATEGY_LABELS } from './strategy-labels.js';
 
-export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], modelReasoning = {}, imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, delegationStrategy = 'orchestrator', onSetDelegationStrategy, money, onStopWorkflow, dictation}: WorkspaceViewProps) {
+export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], modelReasoning = {}, imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, delegationStrategy = 'orchestrator', onSetDelegationStrategy, money, onStopWorkflow, dictation}: WorkspaceViewProps) {
+  const [sourcesFor, setSourcesFor] = useState<string | null>(null);
   const [text, setText] = useState(draft ?? '');
   // PD-CHAT-015: whose transcript is shown — the run's own conversation first. REQ-CHAT-069's "This task" needs a
   // selected agent, and without one it is the run's.
@@ -1845,7 +1847,10 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           )}
           {popupOpen && <SlashPopup commands={suggestions} selected={current} ctx={slashContext} listId={listId} anchor={area} onHover={setRowIndex} onActivate={activate} />}
         </div>
-        <div ref={stripRef} className="composer__strip" role="toolbar" aria-label="Composer controls" data-testid="composer-strip" data-compact={density}>
+        {session && sourcesFor === session.id && session.profileSources && <div id="run-profile-sources" className="composer__profile-sources" role="region" aria-label="Run profile sources" tabIndex={0}>
+          {session.profileSources.map((line, index) => <div key={index}>{line}</div>)}
+        </div>}
+        <div ref={stripRef} className="composer__strip"  role="toolbar" aria-label="Composer controls" data-testid="composer-strip" data-compact={density}>
           <DesignInput ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void addFiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
           {/* Revision 5 (R-141): two regions. The controls shrink and scroll inside their own box; the actions are
             * pinned at the strip's end and never leave the dock, whatever the controls hold. */}
@@ -1884,6 +1889,15 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
               onChoose={(v) => { void onSetNextReasoning(v).then((r) => { if (!r.ok) setError(r.reason); }); }} />
           )}
           {/* PD-ORCH-021 clauses 9 and 10: the money slider, after the reasoning chip and enabled in every run state. */}
+          {profile && (session
+            ? <DesignButton type="button" className="btn btn-ghost btn-compact" title="Run profile and sources" data-testid="active-profile"
+                aria-expanded={sourcesFor === session.id} disabled={!session.profileSources?.length}
+                onClick={() => setSourcesFor(sourcesFor === session.id ? null : session.id)}>{session.profileName ?? 'Standard'}</DesignButton>
+            : <PopoverChip id="chip-profile" testId="chip-profile" ariaLabel="Run profile" icon="ph-stack" strip stripCompact={stripTight}
+                reason={null} value={profile.choice === undefined ? '' : profile.choice ?? 'Standard'}
+                labels={Object.fromEntries([['', 'Default · ' + (profile.inherited ?? 'Standard')], ...profile.names.map((name) => [name, name])])}
+                options={['', 'Standard', ...profile.names]}
+                onChoose={(name) => profile.choose(name === '' ? undefined : name === 'Standard' ? null : name)} />)}
           {money && (
             <MoneyChip stop={money.stop} following={money.following} defaultStop={money.defaultStop} levers={money.levers} live={runActive}
               onOpenDefault={money.onOpenDefault}

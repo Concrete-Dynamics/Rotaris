@@ -70,6 +70,7 @@ export interface SessionStartInput {
    * inbound path states none, REQ-MCP-124). Carried on the run host's `session.start` so the run starts at the stop the
    * composer showed.
    */
+  readonly profileName?: string | null | undefined;
   readonly moneyStop?: MoneyStop | undefined;
   /**
    * PD-ORCH-023 clause 3: the session goal a start brings — the one `/goal` held before the session existed, or the one an
@@ -278,6 +279,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     sessionId,
     ...(binding === undefined ? {} : { effectiveRoot: binding.worktree_path, worktree: binding }),
     ...(input.sandboxMode === undefined ? {} : { sandboxMode: input.sandboxMode }),
+    ...(input.profileName === undefined ? {} : { profileName: input.profileName }),
     ...(input.moneyStop === undefined ? {} : { moneyStop: input.moneyStop }),
     ...(input.goal === undefined ? {} : { goal: input.goal }),
     ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),

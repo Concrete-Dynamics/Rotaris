@@ -60,8 +60,10 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
       const moneyStop = useShellState.getState().pendingMoneyStop;
       // PD-ORCH-023 clause 3: the goal `/goal` held before the session existed becomes the session's own.
       const goal = useShellState.getState().pendingGoal;
-      const r = await send({ kind: 'session.start', prompt: text, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
+      const profileName = useShellState.getState().pendingProfile;
+      const r = await send({ kind: 'session.start', prompt: text, ...(profileName === undefined ? {} : { profileName }), ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
       if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
+      useShellState.getState().setPendingProfile(undefined);
       useShellState.getState().takeLaunchOptions();
       useShellState.getState().takePendingMoneyStop();
       useShellState.getState().takePendingGoal();

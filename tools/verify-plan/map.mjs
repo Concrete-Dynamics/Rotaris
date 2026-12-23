@@ -316,6 +316,8 @@ export const RULES = Object.freeze([
     areas: ['run', 'configStartup', 'composer', 'themeLayout'] },
   { paths: ['packages/contracts/src/slash'], areas: ['composer'] },
   { paths: ['packages/contracts/src/theme/'], areas: ['themeLayout'] },
+  // R-135: the inbound ledger test checks the exposed session start fields (PD-CONFIG-020).
+  { paths: ['packages/contracts/src/inbound-ledger.test.ts'], areas: ['acp', 'tools', 'run'] },
   { paths: ['packages/contracts/src/index.ts'],
     review: 'the contracts barrel is a shared seam — name the proofs the exported type belongs to' },
   { paths: ['packages/contracts/'],

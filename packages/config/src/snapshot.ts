@@ -1,3 +1,7 @@
+import { profileStamp, writeProfileChange } from './profile-write.js';
+import { resolve } from 'node:path';
+import { readProfileCatalog } from './profile-catalog.js';
+import { selectRunProfile } from './run-profiles.js';
 import { homedir } from 'node:os';
 import { declaredToolsOf, DICTATION_CONFIG_DEFAULT, INSTRUCTIONS_CONFIG_DEFAULT, SKILLS_CONFIG_DEFAULT, STORE_CONFIG_DEFAULT, VERIFIER_CONFIG_DEFAULT, type ConfigSnapshot, type DesktopSavePayload, type RoleFieldEditsPayload, type StoreConfigScope } from '@rotaris/contracts';
 import type { Timers } from '@rotaris/kernel';
@@ -235,7 +239,19 @@ function statedBreakerModel(cfg: LoadedConfiguration): string {
 
 export function readSnapshot(globalDir: string, workspaceRoot: string, now?: () => number, env: InstructionSnapshotEnv = {}): ConfigSnapshot {
   const loaded = loadConfiguration({ globalDir, workspaceRoot, ...(now ? { now } : {}) });
-  return loaded.ok ? snapshotOf(loaded.value, env) : fatalSnapshot(globalDir, workspaceRoot, renderFatal(loaded.error), env);
+  const snapshot = loaded.ok ? snapshotOf(loaded.value, env) : fatalSnapshot(globalDir, workspaceRoot, renderFatal(loaded.error), env);
+  try {
+    const catalog = readProfileCatalog(globalDir);
+    if (!catalog.profiles.length) return snapshot;
+    const name = (id?: string | null) => catalog.profiles.find((p) => p.id === id)?.name ?? null;
+    const workspace = catalog.workspaces[resolve(workspaceRoot)];
+    return { ...snapshot, runProfiles: {
+      stamp: profileStamp(catalog), names: catalog.profiles.map((p) => p.name), activeDefault: selectRunProfile(catalog, workspaceRoot)?.name ?? null,
+      global: name(catalog.defaultId), ...(workspace === undefined ? {} : { workspace: name(workspace) }),
+    } };
+  } catch {
+    return { ...snapshot, profileError: 'Check the run profile catalog in Settings → Models.' };
+  }
 }
 
 /** The contract's save payload as the writer's argument (the two are one shape; the cast is over the runtime record). */
@@ -292,6 +308,15 @@ export type CommitResult = { readonly ok: true; readonly snapshot: ConfigSnapsho
 
 /** REQ-CONFIG-256..261: the desktop save, then the load again within the same action. */
 export async function commitDesktopSave(globalDir: string, workspaceRoot: string, save: DesktopSavePayload, timers: Timers, env: InstructionSnapshotEnv = {}): Promise<CommitResult> {
+  if (save.profileChange) {
+    try {
+      if (Object.keys(save).length !== 1) throw new Error('Save profile changes separately.');
+      writeProfileChange(globalDir, workspaceRoot, save.profileChange);
+      return { ok: true, snapshot: readSnapshot(globalDir, workspaceRoot, undefined, env) };
+    } catch (error) {
+      return { ok: false, refusal: { code: 'invalid', file: 'run-profiles.json', fault: error instanceof Error ? error.message : 'Profile save failed' } };
+    }
+  }
   const files = scopeFiles(globalDir, workspaceRoot);
   const r = await saveDesktop({ workspace: files.workspace.agents, global: files.global.agents }, toDesktopSave(save), { timers });
   if (!r.ok) return { ok: false, refusal: r.error };

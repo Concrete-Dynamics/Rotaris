@@ -98,6 +98,7 @@ export function sessionCommands(
         ...(req.isolation === undefined ? {} : { isolation: req.isolation }),
         ...(req.attach === undefined ? {} : { attach: req.attach }),
         ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }),
+        ...(req.profileName === undefined ? {} : { profileName: req.profileName }),
         ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }),
         ...(req.goal === undefined ? {} : { goal: req.goal }),
         window: w,

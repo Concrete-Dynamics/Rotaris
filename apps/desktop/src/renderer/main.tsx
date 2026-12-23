@@ -3,7 +3,7 @@ import { captureSupport, startCapture } from './dictation-capture.js';
 import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
 import { useStore } from 'zustand';
-import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, type AcpSurfaceState, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
+import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type DesktopSavePayload, type ConfigSnapshot, type ConfinementVerdict, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult , EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, type AcpSurfaceState, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus } from '@rotaris/contracts';
 // Part AL2 — the terminal in this window (REQ-SHELL-079..111): the role the terminal window is opened under, and the
 // provider that carries this window's preview registry down to every transcript surface (ADR-0047).
 import { clearable } from '@rotaris/ui-core';
@@ -206,6 +206,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   const reachedOldest = useStore(replica, (s) => s.reachedOldest);
   const snapshot = useConfigSnapshot(workspace);
   // PD-ORCH-021 clause 9: the stop the chip holds for a session not yet started.
+  const pendingProfile = useShellState((st) => st.pendingProfile);
   const pendingMoneyStop = useShellState((st) => st.pendingMoneyStop);
   // PD-ORCH-023 clause 3: the goal `/goal` holds for a session not yet started; a followed session shows its own.
   const pendingGoal = useShellState((st) => st.pendingGoal);
@@ -390,6 +391,10 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     delegationStrategy={snapshot?.delegationStrategy ?? 'orchestrator'}
     onSetDelegationStrategy={(strategy) => setDelegationStrategy(strategy)}
     /* PD-ORCH-021 clause 9: the session's own stop, else the one held for the session the next prompt starts, else the default. */
+    profile={snapshot?.runProfiles || session?.profileName || pendingProfile !== undefined ? {
+      names: snapshot?.runProfiles?.names ?? [], inherited: snapshot?.runProfiles?.activeDefault ?? null,
+      choice: pendingProfile, choose: useShellState.getState().setPendingProfile,
+    } : undefined}
     money={snapshot ? {
       stop: session?.moneyStop ?? (session ? null : pendingMoneyStop) ?? snapshot.moneySlider.stop,
       following: (session?.moneyStop ?? (session ? null : pendingMoneyStop)) == null,
@@ -843,7 +848,13 @@ function useConfiguration(workspace: string | null) {
       onCancel={() => { const g = guarding; setGuarding(null); settleGuard(window as unknown as CloseGuardHost, g.resolve, false); }}
     />
   ) : null;
-  return { config: { snapshot, pending, dirty, loading, error, serviceAvailable: workspace !== null, onChange, onSave, onDiscard, onSetField }, guardDialog };
+  const saveProfile = async (profileChange: NonNullable<DesktopSavePayload['profileChange']>) => {
+    const result = await bridge.command({ kind: 'config.save', save: { profileChange } });
+    if (!result.ok) return result.detail ?? result.headline;
+    adopt(result.value as ConfigSnapshot, true);
+    return null;
+  };
+  return { config: { saveProfile, snapshot, pending, dirty, loading, error, serviceAvailable: workspace !== null, onChange, onSave, onDiscard, onSetField }, guardDialog };
 }
 
 /**

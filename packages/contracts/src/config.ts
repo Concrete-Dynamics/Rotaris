@@ -423,6 +423,11 @@ export function worktreeSubpathProblem(value: string, platform?: string): string
 }
 
 export const ConfigSnapshotSchema = z.object({
+  runProfiles: z.object({
+    stamp: z.string(), names: z.array(z.string().max(100)), activeDefault: z.string().nullable(),
+    global: z.string().nullable(), workspace: z.string().nullable().optional(),
+  }).optional(),
+  profileError: z.string().optional(),
   workspaceRoot: z.string(),
   /** False when the files could not be loaded; `fatal` then carries REQ-CONFIG-478's report and every other field is the built-in default. */
   loadOk: z.boolean(),
@@ -674,6 +679,12 @@ export const StoreSaveSchema = z.object({
 export type StoreSavePayload = z.infer<typeof StoreSaveSchema>;
 
 export const DesktopSaveSchema = z.object({
+  profileChange: z.object({
+    stamp: z.string().max(64),
+    operation: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('default'), scope: z.enum(['workspace', 'global']), name: z.string().min(1).max(100).nullable().optional() }),
+    ]),
+  }).optional(),
   slots: z.partialRecord(z.enum(MODEL_SLOT_NAMES), z.string().max(NAME_MAX).nullable()).optional(),
   slotThinking: z.partialRecord(z.enum(MODEL_SLOT_NAMES), z.enum(REASONING_LEVEL_NAMES).nullable()).optional(),
   /** OQ-467: the runtime values are open-shaped (lists of roots and hosts among them), held to FREE_TEXT_MAX as JSON. */

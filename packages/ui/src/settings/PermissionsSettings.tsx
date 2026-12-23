@@ -136,6 +136,25 @@ function moveRadio(event: KeyboardEvent<HTMLDivElement>): void {
   to?.click();
 }
 
+/** A fallback's pressed reset button and the radio its reset chooses, both found while they stand. */
+interface ResetFocus { readonly button: HTMLElement; readonly radio: HTMLElement | null }
+
+function resetFrom(button: HTMLElement, scope: string, mode: string): ResetFocus {
+  return { button, radio: button.closest(scope)?.querySelector<HTMLElement>(`[role="radio"][data-mode="${mode}"]`) ?? null };
+}
+
+/**
+ * A reset takes its banner off the page, and the button that held the focus with it: the focus goes to the radio the reset
+ * chose, never to the document (review built-permissions-1, finding 4). Focus the person moved elsewhere stays where it is.
+ */
+function focusAfterReset(pressed: { current: ResetFocus | null }): void {
+  const at = pressed.current;
+  if (at === null || at.button.isConnected) return;
+  pressed.current = null;
+  const doc = at.button.ownerDocument;
+  if (doc.activeElement === null || doc.activeElement === doc.body) at.radio?.focus();
+}
+
 const ORIGIN_LINE: Readonly<Partial<Record<string, 'Workspace override' | 'Global override'>>> = { workspace: 'Workspace override', global: 'Global override' };
 
 /** Where a value comes from, in words beside its glyph (PD-CONFIG-012 clause 5); nothing for a default. */
@@ -155,10 +174,16 @@ type ConfirmState =
 
 export function PermissionsSettings(props: ConfigSettingsProps) {
   const { snapshot, pending, onChange } = props;
-  const [view, setView] = useState<MatrixView>(() => ({ filter: 'all', open: snapshot?.roles.find((r) => r.permissionModeFallback !== null)?.role ?? null }));
+  // The gap's row stands open when the page first draws the configuration, whether it was opened before the configuration
+  // was read or reached after (review built-permissions-1, minor 3); from then on the open row is the page's own.
+  const [chosen, setView] = useState<MatrixView | null>(null);
+  const view: MatrixView = chosen ?? { filter: 'all', open: snapshot?.roles.find((r) => r.permissionModeFallback !== null)?.role ?? null };
+  if (chosen === null && snapshot) setView(view);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const ownFilter = useRef<HTMLButtonElement>(null);
   const focusOwn = useRef(false);
+  const reset = useRef<ResetFocus | null>(null);
+  useEffect(() => { focusAfterReset(reset); });
   // PD-CONFIG-015 revision 2 §1: opening the page asks for the comparison where this window holds none yet.
   const readModes = props.onReadPermissionModes;
   useEffect(() => { readModes?.(); }, [readModes]);
@@ -185,6 +210,8 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
   const modes: ModeComparisonRead = props.permissionModes ?? { state: 'reading' };
   const readOnlyTools = modes.state === 'read' ? modes.comparison.readOnlyTools : null;
   const modePending = rt.permission_mode !== snapshot.runtime.permission_mode || fallback !== (snapshot.runtime.permissionModeFallback ?? null);
+  // Both are Tier B keys (`config/src/tiers.ts`): the next run reads them before Save (review built-permissions-1, minor 4).
+  const nextRunCue = <span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved · next run uses this</span>;
 
   const roles = snapshot.roles;
   const stateOf = (role: RoleView): PendingRolePermissions => pending.rolePermissions[role.role] ?? {
@@ -224,10 +251,10 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
       <section className="perm-modes" aria-labelledby="perm-modes-heading" {...layoutContractAttributes(PERMISSIONS_MODES_LAYOUT)}>
         <div className="perm-modes__head">
           <h2 className="perm-modes__title" id="perm-modes-heading">Permission mode</h2>
-          {modePending ? <span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved · next run uses this</span> : null}
+          {modePending ? nextRunCue : null}
           <OriginWords of={from('permission_mode')} />
           <Hint about="Permission mode">
-            Applies to every role without a mode of its own. A session&apos;s own mode, set in the composer, replaces it for that session.
+            Applies to every role without a mode of its own. The composer&apos;s mode control writes this value to the workspace file at once and switches the session in view to it.
             {' '}<code className="mono">runtime.permission_mode</code>: restricted, ask or autonomous, strictest first; ask where no file sets it.
           </Hint>
         </div>
@@ -237,7 +264,11 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
             <span>
               The {from('permission_mode') === 'global' ? 'global configuration' : 'workspace'} file sets the mode to <code className="mono">{fallback}</code>, which is not a mode. Runs start Restricted until it is fixed.
             </span>
-            <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => onChange({ kind: 'runtime', key: 'permission_mode', value: 'ask' })}>
+            <DesignButton
+              type="button"
+              className="btn btn-ghost btn-compact"
+              onClick={(event) => { reset.current = resetFrom(event.currentTarget, '.perm-modes', 'ask'); onChange({ kind: 'runtime', key: 'permission_mode', value: 'ask' }); }}
+            >
               Reset to Ask
             </DesignButton>
           </div>
@@ -387,6 +418,7 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
             else onChange({ kind: 'runtime', key: 'allow_outside_workspace', value: false });
           }}
         />
+        {rt.allow_outside_workspace !== snapshot.runtime.allow_outside_workspace ? nextRunCue : null}
         <Origin of={from('allow_outside_workspace')} />
         <Hint about="Allow outside workspace">Lets agents read and change files outside the chosen workspace.</Hint>
       </div>
@@ -464,10 +496,15 @@ function flagCell(on: boolean, origin: string, removed: boolean, edited: boolean
   return cellOf(<span className="perm-cell__value">{on ? 'On' : 'Off'}</span>, removed ? 'Removed on Save' : word !== undefined && !edited ? word : null, removed);
 }
 
-/** The Tools words as parts that break only between channels; the declared count last, a part a narrow pane leaves out. */
+/**
+ * The Tools words as parts that break only between channels; the declared count last, a part a narrow pane leaves out
+ * beside a channel. With no channel to name — a read-only role before the gate's class is read, or tools no channel holds —
+ * the count is the cell, and stays (review built-permissions-1, minor 2).
+ */
 function toolsCell(channels: ToolChannels): ReactNode {
   if (channels.declared === 0) return <span className="perm-tools--none">No tools</span>;
   const words = [...channels.active, ...(channels.withheld.length > 0 ? [`${channels.withheld.join(', ')} withheld`] : [])];
+  if (words.length === 0) return <span className="perm-k">{`${channels.declared} declared`}</span>;
   return (
     <>
       {words.map((word, i) => (
@@ -478,7 +515,7 @@ function toolsCell(channels: ToolChannels): ReactNode {
           {' '}
         </Fragment>
       ))}
-      <span className="perm-k perm-tools__count">{`${words.length > 0 ? '· ' : ''}${channels.declared} declared`}</span>
+      <span className="perm-k perm-tools__count">{`· ${channels.declared} declared`}</span>
     </>
   );
 }
@@ -598,6 +635,8 @@ export function RoleEditor({ role, state, runMode, allowOutside, onChange, onPin
   const readOnlyEdited = state.readOnly !== role.readOnly;
   const publishEdited = state.canPublishArtifacts !== role.canPublishArtifacts;
   const limits = role.toolRestrictions === null ? [] : Object.entries(role.toolRestrictions);
+  const reset = useRef<ResetFocus | null>(null);
+  useEffect(() => { focusAfterReset(reset); });
   const chooseMode = (value: 'inherit' | PermissionPreset) => {
     if (value === modeValue && !gap) return;
     if (value === 'autonomous') onPinAutonomous();
@@ -610,7 +649,7 @@ export function RoleEditor({ role, state, runMode, allowOutside, onChange, onPin
       {gap ? (
         <div className="perm-banner" role="status" data-testid={`role-fallback-banner-${role.role}`}>
           <span><code className="mono">{state.permissionModeFallback}</code> is not a mode, so this role runs Restricted until it is fixed.</span>
-          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid={`reset-fallback-${role.role}`} onClick={() => onChange({ kind: 'rolePermission', role: role.role, clearFallback: true })}>
+          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid={`reset-fallback-${role.role}`} onClick={(event) => { reset.current = resetFrom(event.currentTarget, '[data-role-editor]', 'inherit'); onChange({ kind: 'rolePermission', role: role.role, clearFallback: true }); }}>
             Reset value
           </DesignButton>
         </div>
@@ -657,7 +696,7 @@ export function RoleEditor({ role, state, runMode, allowOutside, onChange, onPin
           />
         </div>
         <FieldMeta role={role.role} field="readOnly" origin={state.readOnlyOrigin} edited={readOnlyEdited} removed={removed.includes('readOnly')} offer onChange={onChange} />
-        <Hint about={`Read-only for ${name}`}>Keeps this role to the gate&apos;s read-only tools whatever the mode: its write, terminal and delegation tools are withheld, and so are mutating MCP tools.</Hint>
+        <Hint about={`Read-only for ${name}`}>Keeps this role to the gate&apos;s read-only tools whatever the mode: its write, terminal and delegation tools are withheld, and so are all its MCP tools.</Hint>
       </div>
 
       <div className="perm-field">

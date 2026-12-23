@@ -208,6 +208,14 @@ describe('PD-CONFIG-015 revision 2 §1 — the three permission modes compared',
     expect(chooseFilter({ filter: 'all', open: 'coding-agent' }, 'own', snapshot.roles, pending.rolePermissions)).toEqual({ filter: 'own', open: 'coding-agent' });
   });
 
+  it('the mode\'s explanation says what the composer\'s control does (review built-permissions-1, finding 1)', () => {
+    // `session-actions.ts` `setMode`: the control writes `runtime.permission_mode` through the scoped per-field path into the
+    // workspace scope (REQ-CONFIG-288, REQ-CONFIG-463), then sends it to the session in view.
+    const text = visible(render(propsOf(makeSnapshot(ROLES))));
+    expect(text).toContain('The composer&#x27;s mode control writes this value to the workspace file at once and switches the session in view to it.');
+    expect(text).not.toContain('replaces it for that session');
+  });
+
   it('with every role following the mode the footer offers nothing to show', () => {
     const text = visible(render(propsOf(makeSnapshot([ROLES[0]!, ROLES[1]!]))));
     expect(text).toContain('2 of 2 roles follow it');
@@ -242,6 +250,34 @@ describe('PD-CONFIG-015 revision 2 §§2–3 — the roles and their permissions
     expect(render(propsOf(makeSnapshot(ROLES)))).not.toContain('>Publish</th>');
     const publishing = makeSnapshot([...ROLES, roleFixture({ role: 'docs', canPublishArtifacts: true, canPublishArtifactsOrigin: 'workspace' })]);
     expect(render(propsOf(publishing))).toContain('>Publish</th>');
+  });
+
+  it('a Tools cell with no channel to name keeps its declared count, which a narrow pane hides only beside a channel (review built-permissions-1, minor 2)', () => {
+    const snapshot = makeSnapshot([
+      roleFixture({ role: 'reviewer', declaredTools: ['read_file', 'grep'], readOnly: true, readOnlyOrigin: 'workspace' }),
+      roleFixture({ role: 'fetcher', declaredTools: ['fetch', 'workflow'] }),
+    ]);
+    const toolsOf = (html: string, role: string) => {
+      const row = new RegExp(`<tr class="perm-matrix__row[^"]*" data-role="${role}"[^>]*>(.*?)</tr>`).exec(html)?.[1] ?? '';
+      return [...row.matchAll(/<td>(.*?)<\/td>/g)][3]?.[1];
+    };
+    // While the gate's read-only class is read, a read-only role names no channel; `fetch` and `workflow` fall in none.
+    const reading = render(propsOf(snapshot, { state: 'reading' }));
+    expect(toolsOf(reading, 'reviewer')).toBe('<span class="perm-k">2 declared</span>');
+    expect(toolsOf(reading, 'fetcher')).toBe('<span class="perm-k">2 declared</span>');
+    expect(toolsOf(render(propsOf(snapshot, { state: 'refused', reason: 'no run host' })), 'reviewer')).toBe('<span class="perm-k">2 declared</span>');
+    // Beside a channel the count is the part a narrow pane leaves to the editor.
+    expect(toolsOf(render(propsOf(snapshot)), 'reviewer')).toBe('<span class="perm-tools perm-chan">Read</span> <span class="perm-k perm-tools__count">· 2 declared</span>');
+  });
+
+  it('Allow outside workspace says, as the mode does, that the next run uses a value not yet saved (review built-permissions-1, minor 4)', () => {
+    // `allow_outside_workspace` is a Tier B key (`config/src/tiers.ts`): the window hands the pending value to the next run.
+    const snapshot = makeSnapshot(ROLES);
+    const outsideRow = (html: string) => /<div class="settings__action"><span id="outside-label">[\s\S]*?<\/div>/.exec(html)?.[0] ?? '';
+    expect(outsideRow(render(propsOf(snapshot)))).toContain('Allow outside workspace');
+    expect(visible(outsideRow(render(propsOf(snapshot))))).not.toContain('Not saved');
+    const changed = { ...propsOf(snapshot), pending: applyChange(pendingFrom(snapshot), { kind: 'runtime', key: 'allow_outside_workspace', value: true }) };
+    expect(visible(outsideRow(render(changed)))).toContain('Not saved · next run uses this');
   });
 
   it('a role\'s name is a styled button with its display name and its identifier', () => {
@@ -350,6 +386,14 @@ describe('PD-CONFIG-015 revision 2 §3 — the role editor', () => {
     expect(html).not.toContain('aria-label="Remove override: mode of docs-writer"');
     expect(html).toMatch(/role="radiogroup" aria-label="Permission mode for docs-writer"/);
     expect(visible(html)).toContain('Inherit (Ask)');
+  });
+
+  it('read-only says every MCP tool of the role is withheld, as the run host withholds them (review built-permissions-1, finding 3)', () => {
+    // `run-host/tools.ts`: `withhold = mode === 'restricted' || persona.readOnly` hands no MCP tool to the surface, a reading
+    // one included; an MCP tool carries no declaration, and the registry's read-only stage keeps `READ_ONLY_CLASS` alone.
+    const text = visible(editor(ROLES[1]!));
+    expect(text).toContain('its write, terminal and delegation tools are withheld, and so are all its MCP tools.');
+    expect(text).not.toContain('mutating');
   });
 
   it('publishing without artifact_write says what else it needs', () => {

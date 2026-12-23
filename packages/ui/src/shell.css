@@ -4251,9 +4251,12 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .perm-cmp__corner, .perm-cmp__h, .perm-cmp__ex, .perm-cmp__v { display: flex; align-items: center; min-width: 0; padding: var(--rt-space-2) var(--rt-space-3); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
 .perm-cmp__corner { padding-left: 0; font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); border-bottom-color: var(--rt-border); }
 .perm-cmp__h { padding: var(--rt-space-1); border-bottom-color: var(--rt-border); }
-.perm-cmp__ex { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: var(--rt-space-1) var(--rt-space-2); padding-left: 0; }
-.perm-cmp__what, .perm-cmp__call { grid-column: 1; min-width: 0; }
-.perm-cmp__ex > .settings__info { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin-left: 0; }
+/* The explanation control stands on the operation's line, beside it, and the call beneath runs the cell's whole width
+   (review built-permissions-1, finding 2). At the compact size, pulled into the cell's padding, it adds no height to the line. */
+.perm-cmp__ex { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); align-content: center; gap: var(--rt-space-1) var(--rt-space-2); padding-left: 0; }
+.perm-cmp__what { grid-column: 1; min-width: 0; }
+.perm-cmp__call { grid-column: 1 / -1; min-width: 0; }
+.perm-cmp__ex > .settings__info { grid-column: 2; grid-row: 1; justify-self: start; align-self: center; width: var(--rt-space-6); height: var(--rt-space-6); margin: calc(-1 * var(--rt-space-1)) 0; }
 .perm-cmp__ex > .settings__hint { grid-column: 1 / -1; max-width: var(--rt-prose-measure); line-height: var(--rt-leading-body); }
 .perm-cmp__what { font-size: var(--rt-text-sm); color: var(--rt-text); }
 .perm-cmp__call { font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4380,6 +4383,9 @@ table, .mono { font-variant-numeric: tabular-nums; }
   line-height: var(--rt-leading-tight);
 }
 .perm-matrix .perm-cell__sub { display: block; }
+/* Outside access, the last column, is whole on one line: about 93 px of the 661 px pane at 1000x680, taken from Tools,
+   which keeps four channels on two lines (review built-permissions-1, minor 1). */
+.perm-matrix th:last-child, .perm-matrix__row td:last-child { white-space: nowrap; }
 .perm-cell__value, .perm-chan { white-space: nowrap; }
 
 .perm-matrix__trigger.btn {

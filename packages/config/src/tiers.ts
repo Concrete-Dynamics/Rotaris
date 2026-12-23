@@ -151,7 +151,7 @@ export function resolveAgain(config: LoadedConfiguration, top: PlainMap, delegat
   return resolveMerged(top, {
     workspaceRoot: config.workspaceRoot, hooks: config.hooks, files: config.files, raw: config.raw,
     delegationStrategy, loadMs: config.loadMs, authenticatedProviders: config.authenticatedProviders, discoveredSlots: config.discoveredSlots,
-    snapshotCapabilities: config.snapshotCapabilities,
+    snapshotCapabilities: config.snapshotCapabilities, snapshotLimits: config.snapshotLimits,
     mcp: config.mcpInputs,
   });
 }

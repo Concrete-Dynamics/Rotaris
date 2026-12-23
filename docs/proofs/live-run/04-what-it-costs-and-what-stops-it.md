@@ -22,7 +22,7 @@ longer a tight bound **within** one run. The endpoint it was raised for is regis
 cost of a long run is wall clock. Name `--max-iterations` yourself on an endpoint that charges.
 
 `--context=<tokens>` is for an endpoint whose `/models` payload does not declare a context window in a key
-discovery reads — vLLM's `max_model_len` is one such. The number is written into the sandbox's `agents.yaml` as
+discovery reads. (Until 2026-12-22 vLLM's `max_model_len` was one such; `PD-PROVIDER-006` reads it.) The number is written into the sandbox's `agents.yaml` as
 `max_input_tokens` on a `models:` entry that **replaces** the snapshot layer's entry for the same model as
 a whole (provider, `model_id`, `auth_provider`, `base_url` with it), which is what keeps the leased bearer
 reaching the right endpoint.

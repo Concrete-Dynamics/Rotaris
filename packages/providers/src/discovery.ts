@@ -50,6 +50,12 @@ export const DISCOVERY_USER_AGENT = 'rotaris/discovery';
 
 /** REQ-PROVIDER-078: the fixed key orders and the acceptability predicate. */
 export const INPUT_LIMIT_KEYS = ['context_tokens', 'max_input_tokens', 'context_window', 'max_context_window_tokens', 'max_context_tokens', 'context_length', 'max_prompt_tokens', 'input_tokens', 'token_limit', 'max_tokens'] as const;
+/**
+ * PD-PROVIDER-006: the length a serving engine was started with, as vLLM reports it for each model it serves. Read only
+ * where no key above yields a limit, so no payload that yielded one before yields another now, and kept under its own name
+ * beside `context_window`: the configuration treats what a server says of itself differently from what a catalogue lists.
+ */
+export const SERVED_LENGTH_KEY = 'max_model_len';
 export const OUTPUT_LIMIT_KEYS = ['output_tokens', 'max_output_tokens', 'max_completion_tokens'] as const;
 
 export function acceptableLimit(v: unknown): number | null {
@@ -114,13 +120,15 @@ export function modelOfItem(item: Record<string, unknown>, providerId: string, k
   const sources = [item, item['limits'], item['top_provider']];
   const input = firstAcceptable(sources, INPUT_LIMIT_KEYS);
   const output = firstAcceptable(sources, OUTPUT_LIMIT_KEYS);
+  const served = input === null ? firstAcceptable(sources, [SERVED_LENGTH_KEY]) : null;
   const qualifiedId = `${providerId}/${id}`;
   // REQ-PROVIDER-080: the known table fills gaps only.
   const back = known ? lookupKnownLimits(known, providerId, id) : null;
-  const inputFinal = input ?? back?.input ?? null;
+  const inputFinal = input ?? served ?? back?.input ?? null;
   const outputFinal = output ?? back?.output ?? null;
   if (inputFinal !== null) limits['context_window'] = inputFinal;
   if (outputFinal !== null) limits['max_output_tokens'] = outputFinal;
+  if (served !== null) limits[SERVED_LENGTH_KEY] = served;
   const image = imageInputOf(item);
   const reasoning = reasoningLevelsOf(item);
   const capabilities: Record<string, unknown> = {};

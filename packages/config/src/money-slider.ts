@@ -4,6 +4,8 @@ import { clonePlain, isPlainMap, type PlainMap } from './merge.js';
 import { capabilityLevelsForEntry } from './project-settings.js';
 import { offeredReasoningLevels } from './sections/models.js';
 import { rolePreferences } from './preferences.js';
+import { MODEL_SLOTS, thinkingKeyOf, type ModelSlot } from './keys.js';
+import { PROFILE_FILE } from './run-profiles.js';
 import type { DelegationStrategy, LoadedConfiguration } from './load.js';
 import type { FatalLoadReport } from './validate.js';
 
@@ -13,6 +15,8 @@ function strategyOrigin(cfg: LoadedConfiguration): LeverOrigin {
   return isPlainMap(section) && Object.prototype.hasOwnProperty.call(section, 'delegation_strategy') ? 'workspace' : 'default';
 }
 
+const isModelSlot = (name: string): name is ModelSlot => (MODEL_SLOTS as readonly string[]).includes(name);
+
 /** A runtime key's scope: the workspace document over the global one, else the shipped default. */
 function runtimeOrigin(cfg: LoadedConfiguration, key: string): LeverOrigin {
   for (const scope of ['workspace', 'global'] as const) {
@@ -20,6 +24,42 @@ function runtimeOrigin(cfg: LoadedConfiguration, key: string): LeverOrigin {
     if (isPlainMap(runtime) && Object.prototype.hasOwnProperty.call(runtime, key)) return scope;
   }
   return 'default';
+}
+
+/**
+ * PD-CONFIG-020 clause 1: under a run profile the levers' sources are the ones the load recorded. The files alone do not tell:
+ * they know nothing of the profile, and on a resume they may have moved while the session holds what it started with. A role
+ * on a tier alias takes its model from the slot, so a slot the profile states makes that role's model, or its reasoning, the
+ * profile's as much as a statement on the role does: a step to another tier would leave the model the profile chose.
+ */
+function profiled(cfg: LoadedConfiguration, levers: MoneyLevers): MoneyLevers {
+  const sources = cfg.profileOrigins ?? {};
+  const originAt = (...path: string[]): LeverOrigin => {
+    const source = sources[JSON.stringify(path)];
+    const { global, workspace } = cfg.files;
+    if (source === PROFILE_FILE) return 'profile';
+    if (source === 'run override') return 'session';
+    if (source === 'Workspace' || source === 'live settings' || source === workspace.agents) return 'workspace';
+    return source === 'Global' || source === global.agents ? 'global' : 'default';
+  };
+  const roles = isPlainMap(cfg.merged['personas']) ? cfg.merged['personas'] : {};
+  return {
+    ...levers,
+    strategy: { value: cfg.delegationStrategy, origin: originAt('rotaris', 'delegation_strategy') },
+    roles: levers.roles.map((lever) => {
+      const entry = isPlainMap(roles[lever.role]) ? roles[lever.role] as PlainMap : {};
+      const model = typeof entry['model'] === 'string' ? entry['model'] : lever.model.value;
+      let modelOrigin = originAt('personas', lever.role, 'model');
+      let thinkingOrigin = originAt('personas', lever.role, 'thinking');
+      const seen = new Set<string>();
+      for (let slot: unknown = model; typeof slot === 'string' && isModelSlot(slot) && !seen.has(slot); slot = cfg.merged[slot]) {
+        seen.add(slot);
+        if (modelOrigin === 'default' && originAt(slot) === 'profile') modelOrigin = 'profile';
+        if (thinkingOrigin === 'default' && originAt(thinkingKeyOf(slot)) === 'profile') thinkingOrigin = 'profile';
+      }
+      return { role: lever.role, model: { value: model, origin: modelOrigin }, thinking: { value: typeof entry['thinking'] === 'string' ? entry['thinking'] : null, origin: thinkingOrigin } };
+    }),
+  };
 }
 
 /**
@@ -42,7 +82,7 @@ export function moneyLeversOf(cfg: LoadedConfiguration, files?: LoadedConfigurat
   const offered: Record<string, string[]> = {};
   for (const [key, entry] of Object.entries(cfg.models)) offered[key] = [...offeredReasoningLevels(entry, capabilityLevelsForEntry(key, entry, cfg.snapshotCapabilities))];
   const overridden = (role: string): boolean => files !== undefined && JSON.stringify(files.personas[role] ?? null) !== JSON.stringify(cfg.personas[role] ?? null);
-  return {
+  const levers: MoneyLevers = {
     strategy: { value: cfg.delegationStrategy, origin: files !== undefined && files.delegationStrategy !== cfg.delegationStrategy ? 'workspace' : strategyOrigin(cfg) },
     maxActive: lever('max_active_children'),
     maxDepth: lever('max_depth'),
@@ -59,6 +99,7 @@ export function moneyLeversOf(cfg: LoadedConfiguration, files?: LoadedConfigurat
     slots: { small_model: slot('small_model'), medium_model: slot('medium_model'), large_model: slot('large_model') },
     offered,
   };
+  return cfg.profile ? profiled(cfg, levers) : levers;
 }
 
 /**

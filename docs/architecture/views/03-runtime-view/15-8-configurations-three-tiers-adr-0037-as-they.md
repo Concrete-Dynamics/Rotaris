@@ -7,8 +7,12 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
 - **Named profiles (PD-CONFIG-020).** The opt-in profile loader reads one global catalog. An explicit choice
   wins over the workspace default and then the global default; null stops inheritance at Standard. The sparse
   patch follows workspace YAML, before slot resolution. Tier B retains pinned fields but accepts an explicit
-  session model. The launch audit can carry the identity, revision and composed instructions. Ordinary saved
-  reads, especially egress checks, never consult this catalog.
+  session model, and the money slider reads the profile's fields as set (`moneyLeversOf`, lever origin `profile`).
+  The transaction that creates the session writes the choice and its record (`profile-record.ts`; §7, v41), so it
+  precedes the classification. Every later run of the session restores that record in place of a selection and
+  compares the files with the assignments recorded beneath the profile (`profile-layer.ts`): only a withdrawal
+  narrows it. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
+  especially egress checks, never consult this catalog.
 
 - **A fatal load, said when the workspace opens (OQ-279, ruled 2026-10-13 under R-072; 2026-10-14).** "A workspace opens"
   means its configuration loads (REQ-CONFIG-478). Under a fatal load in either scope the window, the history, the repository

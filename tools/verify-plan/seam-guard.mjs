@@ -60,7 +60,18 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     note: 'named profiles: launch, context and resume including board and improvement starts',
     seams: Object.freeze({
       'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
-        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', 'd19208881d1c911a5cb48930c25940d67ed3e109') },
+        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', '468631b51038a63aabcd7057a4d42a557e2d82b8') },
+      // One set naming the built-in coordinator, read by the engine's persona table and by a profile's relaxation check:
+      // the root's grant (run, tools) and the roster Settings draws from it. No type or schema of the barrel moved.
+      'packages/contracts/src/roles.ts': { areas: ['run', 'tools', 'configStartup'],
+        before: id('100644', '954c2399e38bd1f5d2aae343dcd67b8c4e90be61'), after: id('100644', '5d21f6fbec6a122c392c06a0f5c6b2a82cb6772f') },
+      // v41 adds a nullable column and a cascading table: written as a session is created (run, sessions-proof's cascade
+      // shape among it), and climbed whenever a workspace opens, is restored or is moved (configStartup's workspace-proof).
+      'packages/store/src/schema.ts': { areas: ['run', 'configStartup'],
+        before: id('100644', 'effa2288c072e86dec1cd7ff16d6932317d79b0b'), after: id('100644', '2d5f8dbd81d58cd5f375e4fe0d58012fca38ccd7') },
+      // One more origin glyph, drawn by the composer's money preview and by Settings; no shared control changed.
+      'packages/ui/src/design-system/origin.tsx': { areas: ['composer', 'configStartup', 'themeLayout'],
+        before: id('100644', '90e578c9f8d8e9f2b4a30927bb45562acc7e452b'), after: id('100644', 'f1074dcd82797b0c97b7a060e23aaffab31f9bbc') },
     }),
   },
   {

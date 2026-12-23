@@ -1,6 +1,6 @@
-import { MONEY_STOPS, type MoneyStop } from '@rotaris/contracts';
+import { MONEY_STOPS, presetRank, type MoneyStop } from '@rotaris/contracts';
 import { ok, type Result } from '@rotaris/kernel';
-import { PROFILE_FILE } from './run-profiles.js';
+import { inProfileVocabulary, PROFILE_FILE } from './run-profiles.js';
 import { clonePlain, isPlainMap, type PlainMap } from './merge.js';
 import { MODEL_SLOTS, REASONING_LEVELS, ROLE_REASONING_LEVELS, thinkingKeyOf, type ModelSlot, type ReasoningLevel, type RoleReasoning } from './keys.js';
 import { DELEGATION_STRATEGIES, resolveMerged, type DelegationStrategy, type LoadedConfiguration } from './load.js';
@@ -93,7 +93,8 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
     if (origins && (target[key] ?? null) !== value) origins[JSON.stringify([...parent, key])] = 'live settings';
     target[key] = value;
   };
-  const pinned = (...path: string[]) => origins?.[JSON.stringify(path)] === PROFILE_FILE;
+  // A session that restored its profile holds the whole vocabulary: the settings store moves none of it (clause 2).
+  const pinned = (...path: string[]) => config.profileHeld === true ? inProfileVocabulary(path) : origins?.[JSON.stringify(path)] === PROFILE_FILE;
   const mark = (...path: string[]) => { if (origins) origins[JSON.stringify(path)] = 'run override'; };
   const personas = isPlainMap(top['personas']) ? (top['personas'] as Record<string, unknown>) : {};
 
@@ -134,7 +135,12 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
 
   if (live.runtime) {
     const runtime = isPlainMap(top['runtime']) ? (top['runtime']) : {};
-    for (const key of TIER_B_RUNTIME_KEYS) if (live.runtime[key] !== undefined && !pinned('runtime', key)) { setting(runtime, key, live.runtime[key], 'runtime'); }
+    for (const key of TIER_B_RUNTIME_KEYS) {
+      const value = live.runtime[key];
+      // A profile confers no wider authority than the settings do, so a stricter mode there still binds it.
+      const stricter = key === 'permission_mode' && typeof value === 'string' && presetRank(value) < presetRank(typeof runtime[key] === 'string' ? runtime[key] : null);
+      if (value !== undefined && (stricter || !pinned('runtime', key))) setting(runtime, key, value, 'runtime');
+    }
     top['runtime'] = runtime;
   }
   if (live.circuitBreakerEnabled !== undefined) {
@@ -152,7 +158,9 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
   // stated it (REQ-CONFIG-478, `statingFile`). A fault on a value the overlay supplied would be named the same way, in a
   // file that does not hold it; none reaches here from the product, since the run host installs only a live state
   // `liveStateProblems` passes (REQ-CONFIG-111). A caller that skips that check gets the files' attribution.
-  const resolved = resolveAgain(origins ? { ...config, profileOrigins: origins } : config, top, pinned('rotaris', 'delegation_strategy') ? config.delegationStrategy : live.delegationStrategy ?? config.delegationStrategy);
+  const strategy = pinned('rotaris', 'delegation_strategy') ? config.delegationStrategy : live.delegationStrategy ?? config.delegationStrategy;
+  if (origins && strategy !== config.delegationStrategy) origins[JSON.stringify(['rotaris', 'delegation_strategy'])] = 'live settings';
+  const resolved = resolveAgain(origins ? { ...config, profileOrigins: origins } : config, top, strategy);
   // PD-ORCH-021: an unsaved stop on the screen is a choice the user made, as a saved one is: the workspace's, where it differs.
   if (!resolved.ok || live.moneySlider === undefined || live.moneySlider === resolved.value.moneySlider.stop) return resolved;
   return ok({ ...resolved.value, moneySlider: { stop: live.moneySlider, origin: 'workspace', warnings: resolved.value.moneySlider.warnings } });
@@ -170,5 +178,8 @@ export function resolveAgain(config: LoadedConfiguration, top: PlainMap, delegat
     mcp: config.mcpInputs,
   });
   if (!result.ok || !config.profile) return result;
-  return ok({ ...result.value, profile: config.profile, profileMcpBase: config.profileMcpBase, ...(config.profileOrigins ? { profileOrigins: config.profileOrigins } : {}) });
+  return ok({
+    ...result.value, profile: config.profile, ...(config.profileHeld ? { profileHeld: true } : {}),
+    ...(config.profileBase ? { profileBase: config.profileBase } : {}), ...(config.profileOrigins ? { profileOrigins: config.profileOrigins } : {}),
+  });
 }

@@ -378,6 +378,8 @@ export interface SessionsDeps {
 export interface RunSetup {
   /** Secret-free launch facts captured by the host (REQ-SESSION-138). */
   readonly configurationSnapshot?: Readonly<Record<string, unknown>>;
+  /** PD-CONFIG-020: the profile a launch selected and what a later run of the session restores; absent is Standard. */
+  readonly runProfile?: { readonly name: string; readonly record: string } | undefined;
   readonly model: ModelSetup;
   readonly runtime: RuntimePosture;
   readonly retentionCap?: number | undefined;
@@ -1644,6 +1646,7 @@ export class Sessions {
         workspaceRoot, pid: this.deps.pid, host: this.deps.host, task: prompt, persona: model.config.persona, maxIterations: model.config.iterationLimit,
         permissionMode: permission.effective, sandboxed: permission.sandboxed, sandboxBackend: permission.sandboxBackend,
         worktree: opts.worktree ? JSON.stringify(opts.worktree) : null, runType: opts.runType ?? 'task_run', ...(opts.sandboxMode ? { sandboxMode: opts.sandboxMode } : {}),
+        runProfile: setup.value.runProfile,
       },
     );
     if (!created.ok) {

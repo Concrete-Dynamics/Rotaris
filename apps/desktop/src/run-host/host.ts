@@ -16,7 +16,7 @@ import { CHECKPOINTS_DEFAULTS, loadConfiguration, renderFatal, RUNTIME_DEFAULTS,
 import { codeIntelligenceLaunchFor } from './code-intelligence-launch.js';
 import { SkillHost } from './skills.js'; // ADR-0063
 import { captureAfterRun, dalWhileOpen } from './improvement-capture.js';
-import { classifierSlotsOf, configureRun, egressReader, improvementCollectorOf, modelRefOf, postRunAnalystOf, restingCatalogueOf, type ConfiguredRun } from './configuration.js';
+import { classifierSlotsOf, configureRun, egressReader, improvementCollectorOf, modelRefOf, postRunAnalystOf, restingCatalogueOf, type ConfiguredRun, type PrepareOptions } from './configuration.js';
 import { reloadWorkspaceConfiguration } from './mcp-reload.js';
 import { configurationPort } from './configure-port.js';
 import { workspaceSwitchPort } from './workspace-switch-port.js';
@@ -317,8 +317,8 @@ export function createRunHost() {
     },
   });
 
-  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, audit?: string) => {
-    const r = configureRun(workspaceRoot, attended, configurationDeps, { audit, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
+  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, runProfile?: PrepareOptions['runProfile']) => {
+    const r = configureRun(workspaceRoot, attended, configurationDeps, { runProfile, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
     if (r.ok) { configured.set(workspaceRoot, r.value); mcp.newConfiguration(r.value.cfg); }
     return r;
   };
@@ -351,9 +351,10 @@ export function createRunHost() {
       return bearers;
     },
   });
-  const auditFor = (root: string, id: string) => [...stores.values()].find((store) => store.root === root && store.dal)?.dal?.getLaunchAudit(asSessionId(id))?.payload;
-  const leaseForWorkspace = async (workspaceRoot: string, audit?: string): Promise<ProcessReply | null> => {
-    const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot), audit);
+  /** PD-CONFIG-020: what the session was started with, from its own row; null for a Standard session. */
+  const runProfileOf = (root: string, id: string) => [...stores.values()].find((store) => store.root === root && store.dal)?.dal?.getRunProfile(asSessionId(id)) ?? null;
+  const leaseForWorkspace = async (workspaceRoot: string, runProfile?: PrepareOptions['runProfile']): Promise<ProcessReply | null> => {
+    const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot), runProfile);
     if (r.kind === 'refused') return r.reply;
     leased.set(workspaceRoot, r.bearers);
     return null;
@@ -374,7 +375,7 @@ export function createRunHost() {
   const continuationLeaseForSession = async (sessionId: string): Promise<ProcessReply | null> => {
     const workspaceRoot = sessionRoots.get(sessionId);
     if (workspaceRoot === undefined) return null;
-    return leaseForWorkspace(workspaceRoot, auditFor(workspaceRoot, sessionId));
+    return leaseForWorkspace(workspaceRoot, runProfileOf(workspaceRoot, sessionId));
   };
   /** Only a tool port built outside a run start reaches this; the run path always configures first. */
   const configureRunFallback = () => {
@@ -419,7 +420,7 @@ export function createRunHost() {
     restingCatalogue: (workspaceRoot) => restingCatalogueOf(workspaceRoot, configurationDeps),
     // ADR-0036/0037: the files, the live state, the loader's passes — once per run start.
     configure: (workspaceRoot, ctx) => {
-      const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, auditFor(workspaceRoot, ctx.sessionId));
+      const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, runProfileOf(workspaceRoot, ctx.sessionId));
       if (r.ok) { configuredRuns.set(ctx.sessionId, r.value); runBearers.set(ctx.sessionId, leased.get(workspaceRoot) ?? {}); }
       // REQ-WORKSPACE-060: the units as a GETTER, read at every agent construction, so a skill invoked between
       // prompts reaches the next agent built and never retracts one already running (REQ-CONFIG-166).
@@ -428,7 +429,7 @@ export function createRunHost() {
       // isolated session. The two halves of one sentence, and the second was the recorded defect.
       // REQ-NOTIFY-061: a refused confinement mode keeps its class through the engine, so a continuation's refusal is
       // reported as a start's is.
-      return r.ok ? { ok: true as const, value: { ...r.value, contextUnits: () => skills.contextUnits(workspaceRoot, ctx.sessionId, ctx.executionRoot, r.value.configurationSnapshot?.['resolved_instructions']) } } : { ok: false as const, error: { reason: r.error.reason, ...(r.error.code === 'confinement' ? { code: 'confinement' as const } : {}) } };
+      return r.ok ? { ok: true as const, value: { ...r.value, contextUnits: () => skills.contextUnits(workspaceRoot, ctx.sessionId, ctx.executionRoot, r.value.profileInstructions) } } : { ok: false as const, error: { reason: r.error.reason, ...(r.error.code === 'confinement' ? { code: 'confinement' as const } : {}) } };
     },
     /**
      * REQ-MONITOR-049 / REQ-CONFIG-085 (Part AH): a model's own maximum input tokens, from the configuration

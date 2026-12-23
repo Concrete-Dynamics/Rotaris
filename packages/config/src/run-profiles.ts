@@ -28,6 +28,12 @@ const slots = new Set<string>(['default_persona', ...MODEL_SLOTS]);
 const thinking = new Set<string>(MODEL_SLOTS.map(thinkingKeyOf));
 const levels = new Set<string>(REASONING_LEVELS);
 
+/** Whether a field, by its path, is one a profile can state: what a session restored with one holds. */
+export function inProfileVocabulary(path: readonly string[]): boolean {
+  const [head = '', field] = path;
+  return slots.has(head) || thinking.has(head) || head === 'personas' || (head === 'runtime' && field === 'permission_mode') || (head === 'rotaris' && field === 'delegation_strategy');
+}
+
 function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
@@ -56,7 +62,8 @@ function validateAgents(agents: PlainMap): void {
     } else if (key === 'rotaris') {
       check(isPlainMap(value) && Object.keys(value).length === 1 && DELEGATION_STRATEGY_NAMES.some((v) => v === value['delegation_strategy']), 'Invalid profile delegation strategy');
     } else if (slots.has(key)) check(typeof value === 'string' && value.trim(), 'Expected a model or persona reference');
-    else if (thinking.has(key)) check(typeof value === 'string' && levels.has(value), 'Invalid profile reasoning');
+    // Null is a statement, not an omission: the provider's default in place of an inherited strength.
+    else if (thinking.has(key)) check(value === null || (typeof value === 'string' && levels.has(value)), 'Invalid profile reasoning');
     else {
       check(key === 'personas' && isPlainMap(value), 'Unsupported profile setting');
       for (const [role, patch] of Object.entries(value)) {

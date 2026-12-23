@@ -62,11 +62,12 @@ export function moneyIntentHold(intent: IntentCategory | null): MoneyIntentHold 
 /**
  * Where a lever's effective value comes from. Clause 2: `global`, `workspace` and `session` are **set**, and no stop moves a
  * set lever; `default` (the shipped value) and `discovered` (the discovery snapshot, which is no choice of the user's) are not.
+ * `profile` is set too (PD-CONFIG-020 clause 1): what the run's profile states, no stop moves.
  */
-export const LEVER_ORIGINS = ['default', 'discovered', 'global', 'workspace', 'session'] as const;
+export const LEVER_ORIGINS = ['default', 'discovered', 'global', 'workspace', 'session', 'profile'] as const;
 export type LeverOrigin = (typeof LEVER_ORIGINS)[number];
 export function isSetOrigin(origin: LeverOrigin): boolean {
-  return origin === 'global' || origin === 'workspace' || origin === 'session';
+  return origin === 'global' || origin === 'workspace' || origin === 'session' || origin === 'profile';
 }
 const leverOf = <T extends z.ZodType>(value: T) => z.object({ value, origin: z.enum(LEVER_ORIGINS) });
 export interface Lever<T> { readonly value: T; readonly origin: LeverOrigin }

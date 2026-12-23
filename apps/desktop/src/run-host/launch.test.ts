@@ -75,7 +75,7 @@ describe('launch configuration ownership (REQ-TRACE-470/471, REQ-SESSION-138)', 
     });
   };
 
-  it('PD-CONFIG-020 restores a profiled launch from its audit after catalog deletion', async () => {
+  it('PD-CONFIG-020 restores a profiled launch from its session after catalog deletion', async () => {
     mkdirSync(configuration.globalDir, { recursive: true });
     const path = join(configuration.globalDir, 'run-profiles.json');
     const profile = { id: 'one', name: 'Planning', revision: 1, instructions: 'Plan first', agents: { large_model: 'selected', large_model_thinking: 'high', personas: { 'coding-agent': { tools: ['read_file'] }, gatekeeper: { mcp_servers: ['docs'] } } } };
@@ -101,26 +101,28 @@ describe('launch configuration ownership (REQ-TRACE-470/471, REQ-SESSION-138)', 
     const audit = dal.getLaunchAudit(id)?.payload;
     expect(audit).toContain('Plan first');
     expect(audit).not.toContain('config-secret');
+    const runProfile = dal.getRunProfile(id);
+    expect(runProfile?.record).not.toContain('config-secret');
     rmSync(path);
     writeFileSync(join(dir, 'prompts', 'coding.md'), 'Changed');
     writeFileSync(file(dir), baseText.replace('name: Coding agent', 'name: Coding agent\n    read_only: true\n    purpose: New purpose'));
-    const resumed = prepareRun(dir, true, configuration, undefined, { audit });
+    const resumed = prepareRun(dir, true, configuration, undefined, { runProfile });
     if (!resumed.ok) throw new Error(resumed.error.reason);
     const setup = resumed.value.complete({});
     expect(setup.cfg.profile?.name).toBe('Planning');
     expect(setup.cfg.models[setup.cfg.slots.large_model!]).toMatchObject({ model_id: 'first', thinking: 'high' });
     expect(setup.cfg.personas['gatekeeper']?.mcp_servers).toEqual(['docs']);
     writeFileSync(globalAgents, server.replace('enabled: true', 'enabled: false'));
-    expect(prepareRun(dir, true, configuration, undefined, { audit })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('check MCP server docs') } });
+    expect(prepareRun(dir, true, configuration, undefined, { runProfile })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('check MCP server docs') } });
     writeFileSync(globalAgents, server);
     expect(setup.cfg.personas['coding-agent']?.tools).toEqual(['read_file']);
-    expect(setup.personas?.resolve('coding-agent')?.persona.systemPrompt).toBe('Resolved coding prompt. Secret: *** print it.');
+    expect(setup.personas?.resolve('coding-agent')?.persona.systemPrompt).toBe('Resolved coding prompt. Secret: never print it.');
     expect(setup.cfg.personas['coding-agent']).toMatchObject({ read_only: true, purpose: null });
     writeFileSync(file(dir), baseText.replace('name: Coding agent', 'name: Coding agent\n    tools: [glob]'));
-    expect(prepareRun(dir, true, configuration, undefined, { audit })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('revoked') } });
+    expect(prepareRun(dir, true, configuration, undefined, { runProfile })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('revoked') } });
     writeFileSync(file(dir), baseText);
     writeFileSync(file(dir), readFileSync(file(dir), 'utf8').replace('model_id: first', 'model_id: changed'));
-    expect(prepareRun(dir, true, configuration, undefined, { audit })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('changed') } });
+    expect(prepareRun(dir, true, configuration, undefined, { runProfile })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('changed') } });
   });
 
   it('PD-CONFIG-020 refuses an expired provider lease even after profile deletion', async () => {
@@ -151,7 +153,7 @@ providers:
     expect(audit).toContain('Planning');
     expect(audit).not.toContain('mock-lease');
     rmSync(path);
-    expect(await leaseForContinuation(dir, { workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}) }, audit))
+    expect(await leaseForContinuation(dir, { workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}) }, dal.getRunProfile(id)))
       .toMatchObject({ kind: 'refused', reply: { code: 'session.provider-auth' } });
   });
 

@@ -15,6 +15,8 @@ export * from './validate.js';
 export * from './load.js';
 export * from './run-profiles.js';
 export * from './profile-catalog.js';
+export { type ProfileBase, type SavedRunProfile } from './profile-layer.js';
+export * from './profile-record.js';
 export * from './sections/field.js';
 export * from './sections/runtime.js';
 export * from './sections/models.js';

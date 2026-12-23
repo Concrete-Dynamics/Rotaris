@@ -259,6 +259,8 @@ export interface OpenSessionArgs {
   readonly worktree?: string | null;
   readonly sandboxMode?: string;
   readonly runType?: RunType;
+  /** PD-CONFIG-020: the run profile the session starts with and what it put in force; absent is Standard. */
+  readonly runProfile?: { readonly name: string; readonly record: string } | undefined;
 }
 
 export interface OpenExistingSessionArgs {
@@ -428,6 +430,8 @@ export class SessionWriter {
         const lock = dal.claimLock(sessionId, args.pid, args.host, now);
         if (!lock.claimed) return lock;
         dal.openHistory(sessionId);
+        // PD-CONFIG-020: with the row, before the run exists, so no stop or crash can leave the session without its choice.
+        dal.recordRunProfile(sessionId, now, args.runProfile ?? null);
         return lock;
       });
       if (!outcome.claimed) return err({ code: 'lock-held', holder: { pid: outcome.holder.pid, host: outcome.holder.host } });

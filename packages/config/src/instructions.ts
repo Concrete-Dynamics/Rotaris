@@ -249,7 +249,10 @@ export function mergeInstructionContext(
   return blocks.join('\n\n');
 }
 
-/** PD-CONFIG-020: put profile instructions last, charging the same byte and separator budgets as files. */
+/**
+ * PD-CONFIG-020: a profile's instructions stand after the files, nearest the work, and take their room before them: the person
+ * chose them for this run, so an oversized context file is what gets cut. They are one block under the same limits and format.
+ */
 export function mergeProfileInstructions(
   files: readonly InstructionFileEntry[],
   ports: InstructionMergePorts,
@@ -258,10 +261,10 @@ export function mergeProfileInstructions(
   limits: InstructionMergeLimits = {},
 ): string {
   if (!instructions) return mergeInstructionContext(files, ports, warn, limits);
+  const total = limits.total ?? INSTRUCTION_SIZE_LIMITS.total;
   const source = 'profile:instructions';
-  return mergeInstructionContext(
-    [...files, { id: source, name: source, path: source, source: 'profile' }],
-    { readFile: (path) => path === source ? instructions : ports.readFile(path) },
-    warn, limits,
-  );
+  const own = mergeInstructionContext([{ id: source, name: source, path: source, source: 'profile' }], { readFile: () => instructions }, warn, { ...limits, perFile: total });
+  if (own === '') return mergeInstructionContext(files, ports, warn, limits);
+  const rest = mergeInstructionContext(files, ports, warn, { ...limits, total: Math.max(0, total - Buffer.byteLength(own, 'utf8') - 2) });
+  return rest === '' ? own : `${rest}\n\n${own}`;
 }

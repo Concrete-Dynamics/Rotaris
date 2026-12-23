@@ -1,6 +1,6 @@
 import type { ProcessReply, RunHostRequest } from '@rotaris/contracts';
 import type { Sessions } from '@rotaris/engine';
-import { prepareRun, type ConfigureDeps, type ConfiguredRun, type PreparedRun } from './configuration.js';
+import { prepareRun, type ConfigureDeps, type ConfiguredRun, type PreparedRun, type PrepareOptions } from './configuration.js';
 
 export type LaunchRequest = Extract<RunHostRequest, { kind: 'session.start' }>;
 
@@ -48,12 +48,12 @@ export type ContinuationLeaseDeps = Pick<LaunchDeps, 'workspaceRoot' | 'attended
  * other than `off` was then refused as unavailable with no reason and no remediation, leasing nothing
  * (docs/archive/defects/a-continuation-before-the-confinement-verdict-settles-is-refused-as-confinement-unavailable.md).
  */
-export async function leaseForContinuation(workspaceRoot: string, deps: ContinuationLeaseDeps, audit?: string): Promise<ContinuationLease> {
+export async function leaseForContinuation(workspaceRoot: string, deps: ContinuationLeaseDeps, runProfile?: PrepareOptions['runProfile']): Promise<ContinuationLease> {
   // Guarded, as in `launchSession`: with no service wired the gate reads a null verdict as unavailable, the fail-closed side.
   if (deps.settleConfinement) await deps.settleConfinement();
-  const prepared = prepareRun(workspaceRoot, deps.attended, deps.configuration, undefined, { audit });
+  const prepared = prepareRun(workspaceRoot, deps.attended, deps.configuration, undefined, { runProfile });
   // A configuration that will not load is refused by `setupFor` with its real report; lease nothing here.
-  if (!prepared.ok && audit !== undefined && (prepared.error.cfg?.profile || prepared.error.code === 'unloaded')) return { kind: 'refused', reply: { kind: 'refused', code: 'session.configuration', headline: 'Cannot continue the session', detail: prepared.error.reason } };
+  if (!prepared.ok && runProfile && (prepared.error.cfg?.profile || prepared.error.code === 'unloaded')) return { kind: 'refused', reply: { kind: 'refused', code: 'session.configuration', headline: 'Cannot continue the session', detail: prepared.error.reason } };
   if (!prepared.ok) return { kind: 'leased', bearers: {} };
   return leaseOver(prepared.value, prepared.value.entryAuthProvider, deps, 'Authenticate at least one configured provider before continuing this run.');
 }

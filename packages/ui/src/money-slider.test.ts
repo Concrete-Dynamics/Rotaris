@@ -37,6 +37,13 @@ describe('PD-ORCH-021 clause 9 — the money slider as the composer draws it', (
     expect(groups[0]!.entry).toBe(true);
   });
 
+  it('PD-CONFIG-020: a lever the run profile states says so, and no stop moves it', () => {
+    const levers: MoneyLevers = { ...LEVERS, roles: LEVERS.roles.map((r) => (r.role === 'orchestrator' ? { ...r, model: { value: 's', origin: 'profile' as const } } : r)) };
+    const resolution = resolveMoneyStop(levers, 'money_saver');
+    expect(resolution.roles[0]!.model).toEqual({ value: 's', mark: { kind: 'set', origin: 'profile' } });
+    expect(markText(resolution.roles[0]!.model.mark, 'tier')).toEqual({ visible: 'set', name: 'Set by the run profile; no stop moves it' });
+  });
+
   it('marks read moved, set or stays, and an unchanged value carries none', () => {
     expect(markText({ kind: 'moved', direction: 'up', from: 'medium_model' }, 'tier')).toEqual({ visible: 'from medium_model', name: 'One tier higher, from medium_model' });
     expect(markText({ kind: 'set', origin: 'workspace' }, 'tier')).toEqual({ visible: 'set', name: 'Set for this workspace; no stop moves it' });

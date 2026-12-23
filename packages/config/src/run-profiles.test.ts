@@ -6,7 +6,8 @@ import { mergeProfileInstructions } from './instructions.js';
 import { overlayLiveState } from './tiers.js';
 import { mergeLayers } from './merge.js';
 import { loadConfiguration } from './load.js';
-import { launchConfigurationSnapshot, profileFromAudit } from './launch-snapshot.js';
+import { launchConfigurationSnapshot } from './launch-snapshot.js';
+import { parseRunProfileRecord, runProfileRecord } from './profile-record.js';
 import { parseProfileCatalog, parseRunProfile, removeRunProfile, selectRunProfile } from './run-profiles.js';
 
 const make = (name: string, model: string, tool: string) => ({
@@ -107,7 +108,7 @@ it('PD-CONFIG-020 an imported profile cannot relax a restricted workspace role',
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-it('PD-CONFIG-020 retains profile MCP assignments only against unchanged grants', () => {
+it('PD-CONFIG-020 retains profile MCP assignments until the files empty the grant', () => {
   const root = mkdtempSync(join(tmpdir(), 'profiles-'));
   try {
     const opts = { globalDir: root, workspaceRoot: join(root, 'project'), env: {} };
@@ -119,8 +120,8 @@ it('PD-CONFIG-020 retains profile MCP assignments only against unchanged grants'
     if (!start.ok) throw new Error(start.error.message);
     const live = overlayLiveState(start.value, {});
     if (!live.ok) throw new Error(live.error.message);
-    const saved = profileFromAudit(JSON.stringify({ config_snapshot: launchConfigurationSnapshot(live.value, {}) }))!;
-    const resume = () => loadConfiguration({ ...opts, restoreProfile: saved.profile, restoreMcpBase: saved.mcpBase });
+    const savedProfile = parseRunProfileRecord(runProfileRecord(live.value, {}, '')!.record);
+    const resume = () => loadConfiguration({ ...opts, savedProfile });
     const restored = resume();
     if (!restored.ok) throw new Error(restored.error.message);
     expect(restored.value.personas['gatekeeper']?.mcp_servers).toEqual(['docs']);
@@ -140,4 +141,44 @@ it('PD-CONFIG-020 equal live settings preserve persisted sources', () => {
     if (!live.ok) throw new Error(live.error.message);
     expect(live.value.profileOrigins).toEqual(start.value.profileOrigins);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+/** One workspace file and one profile, loaded as a launch loads them. */
+function loadWith(yaml: string, agents: Record<string, unknown>): ReturnType<typeof loadConfiguration> {
+  const root = mkdtempSync(join(tmpdir(), 'profiles-'));
+  try {
+    mkdirSync(join(root, '.rotaris'));
+    writeFileSync(join(root, '.rotaris', 'agents.yaml'), yaml);
+    return loadConfiguration({ globalDir: join(root, 'user'), workspaceRoot: root, env: {}, keepIgnored: false, profile: { ...first, agents } });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+
+it('PD-CONFIG-020 stating a flag the files leave unset is no relaxation, except for the built-in coordinator', () => {
+  const unset = 'personas:\n  tester: { purpose: Tests }\n';
+  expect(loadWith(unset, { personas: { tester: { read_only: false, coordinator_only: false } } })).toMatchObject({ ok: true, value: { personas: { tester: { read_only: false } } } });
+  for (const flag of ['read_only', 'coordinator_only']) {
+    for (const value of [false, null]) expect(loadWith(`personas:\n  tester: { ${flag}: true }\n`, { personas: { tester: { [flag]: value } } })).toMatchObject({ ok: false, error: { message: expect.stringContaining('cannot relax') } });
+  }
+  // `orchestrator` coordinates without a file saying so (REQ-ORCH-029), so clearing that is a relaxation there.
+  expect(loadWith('', { personas: { orchestrator: { coordinator_only: false } } })).toMatchObject({ ok: false });
+  expect(loadWith('personas:\n  orchestrator: { coordinator_only: false }\n', { personas: { orchestrator: { coordinator_only: false } } })).toMatchObject({ ok: true });
+});
+
+it('PD-CONFIG-020 a slot reasoning of null states the provider\'s default over an inherited strength', () => {
+  const inherited = 'large_model_thinking: high\nsmall_model_thinking: low\n';
+  const r = loadWith(inherited, { large_model_thinking: null });
+  if (!r.ok) throw new Error(r.error.message);
+  expect(r.value.slotThinking).toMatchObject({ large_model: null, small_model: 'low' });
+  expect(r.value.profileOrigins?.[JSON.stringify(['large_model_thinking'])]).toBe('run-profiles.json');
+  expect(() => parseRunProfile({ ...first, agents: { large_model_thinking: '' } })).toThrow('Invalid profile reasoning');
+});
+
+it('PD-CONFIG-020 a profile\'s instructions keep their room, and an oversized context file is what gets cut', () => {
+  const files = [{ id: 'one', name: 'one', source: 'workspace', path: '/large' }];
+  const warnings: string[] = [];
+  const merged = mergeProfileInstructions(files, { readFile: () => Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n') }, (m) => warnings.push(m), 'Work in small steps', { total: 400 });
+  expect(merged).toMatch(/^<!-- source: \/large -->\nline 0\n/);
+  expect(merged.endsWith('<!-- source: profile:instructions -->\nWork in small steps')).toBe(true);
+  expect(Buffer.byteLength(merged, 'utf8')).toBeLessThanOrEqual(400);
+  expect(warnings.join()).toContain('/large was cut back');
 });

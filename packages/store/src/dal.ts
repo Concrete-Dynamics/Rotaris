@@ -72,6 +72,8 @@ export interface SessionRow {
   readonly money_stop: string | null;
   /** v39 — PD-ORCH-023 clause 1: the session goal set with `/goal`; NULL where none is set. */
   readonly goal: string | null;
+  /** v41 — PD-CONFIG-020: the name of the run profile the session was started with; NULL is Standard. */
+  readonly run_profile: string | null;
   // v6 — REQ-ORCH-084/087: the message limit in force and the count reached while paused at it.
   readonly message_limit: number | null;
   readonly paused_at_count: number | null;
@@ -643,6 +645,11 @@ export class StoreDal {
       triggerQueuedPrompt: db.prepare("UPDATE queued_prompts SET status = 'TRIGGERED', triggered_at = ? WHERE session_id = ? AND prompt_id = ? AND status = 'QUEUED'"),
       completeQueuedPrompt: db.prepare("UPDATE queued_prompts SET status = 'COMPLETED' WHERE session_id = ? AND prompt_id = ? AND status = 'TRIGGERED'"),
       // REQ-SESSION-138: a plain INSERT — the one-shot is the primary key, not a check a caller could skip.
+      setRunProfile: db.prepare('UPDATE sessions SET run_profile = ? WHERE session_id = ?'),
+      getRunProfileName: db.prepare('SELECT run_profile FROM sessions WHERE session_id = ?'),
+      deleteRunProfile: db.prepare('DELETE FROM session_profiles WHERE session_id = ?'),
+      insertRunProfile: db.prepare('INSERT INTO session_profiles (session_id, recorded_at, payload) VALUES (?, ?, ?)'),
+      getRunProfile: db.prepare('SELECT payload FROM session_profiles WHERE session_id = ?'),
       insertLaunchAudit: db.prepare('INSERT INTO launch_audits (session_id, recorded_at, payload) VALUES (?, ?, ?)'),
       getLaunchAudit: db.prepare('SELECT * FROM launch_audits WHERE session_id = ?'),
       insertTimeline: db.prepare('INSERT INTO timeline (session_id, ordinal, at, name, actor, message, metadata, id, severity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -1295,6 +1302,21 @@ export class StoreDal {
   }
   completeQueuedPrompt(id: SessionId, promptId: string): boolean {
     return this.stmts['completeQueuedPrompt']!.run(id, promptId).changes === 1;
+  }
+  /**
+   * PD-CONFIG-020: what a session is started with, null for Standard. Called inside the transaction that creates the
+   * session, so the name and its record stand or fall with the row; nothing rewrites either afterwards.
+   */
+  recordRunProfile(id: SessionId, recordedAt: string, profile: { readonly name: string; readonly record: string } | null): void {
+    this.stmts['setRunProfile']!.run(profile?.name ?? null, id);
+    this.stmts['deleteRunProfile']!.run(id);
+    if (profile) this.stmts['insertRunProfile']!.run(id, recordedAt, profile.record);
+  }
+  /** PD-CONFIG-020: null for a Standard session; a `record` of null is a profiled session whose record is missing. */
+  getRunProfile(id: SessionId): { readonly name: string; readonly record: string | null } | null {
+    const name = (this.stmts['getRunProfileName']!.get(id) as { run_profile: string | null } | undefined)?.run_profile ?? null;
+    if (name === null) return null;
+    return { name, record: (this.stmts['getRunProfile']!.get(id) as { payload: string } | undefined)?.payload ?? null };
   }
   /** REQ-SESSION-138: false when the audit already exists — the statement refuses, the caller does not check first. */
   insertLaunchAudit(id: SessionId, recordedAt: string, payload: string): boolean {

@@ -10,8 +10,10 @@ import { nodeClocks } from '@rotaris/platform';
 import { checkEmptyPlace, establishInEmptyPlace, firstStoreSibling, legacyFirstStoreSibling, plannedAsideName, CutRestoreError, recoverCutRestore, RestorePendingError, restoreJournal, StorePlaceEmptyError, writeRestoreJournal } from './index.js';
 import { claimAsideName, CURRENT_SCHEMA_VERSION, MIGRATIONS, establishWorkspaceId, expandArtifact as expandArtifactInto, migrateStore, FILE_STAMP_LENGTH, openStore, openStoreForInspection, openWorkspaceStore, PROMPT_CAPS, restoreStore, SIDECAR_PATTERN, StoreDal, storeDir, storeFile, storePathLimit, takeBackup, forgetSpelling, type RunHostControl } from './index.js';
 
-/** PD-ORCH-024 clause 1: what v40 added, undone so a test that lowers `user_version` below 40 can climb it again. */
-const UNDO_V40 = 'DROP TABLE project_chat_entries;';
+/** PD-CONFIG-020: what v41 added, undone so a test that lowers `user_version` below 41 can climb it again. */
+const UNDO_V41 = 'DROP TABLE session_profiles; ALTER TABLE sessions DROP COLUMN run_profile;';
+/** PD-ORCH-024 clause 1: what v40 added, undone so a test that lowers `user_version` below 40 can climb it again. v41's goes first. */
+const UNDO_V40 = `${UNDO_V41} DROP TABLE project_chat_entries;`;
 /** PD-ORCH-023: what v39 added, undone so a test that lowers `user_version` below 39 can climb it again. v40's goes first. */
 const UNDO_V39 = `${UNDO_V40} ALTER TABLE sessions DROP COLUMN goal;`;
 /** PD-ORCH-021: what v38 added, undone so a test that lowers `user_version` below 38 can climb it again. v39's goes first. */
@@ -1520,7 +1522,7 @@ describe('store — v5: the child ledger (ADR-0012, REQ-ORCH-043/049/050/151)', 
     // (REQ-MONITOR-102, OQ-116); v33 each plan cycle's root's own count, kept past its release (REQ-SESSION-140); v34 the todo
     // item a delegation serves (PD-TOOLS-006 revision 6); v35 the pending questions' mirror (PD-ORCH-005 clause 9, REQ-SESSION-031).
     // v36 the answer a child ended on, on the artifact of its report (PD-LIBRARY-007); v37 a workflow and its journal (PD-ORCH-019 clause 8).
-    expect(CURRENT_SCHEMA_VERSION).toBe(40);
+    expect(CURRENT_SCHEMA_VERSION).toBe(41);
     dal.insertChild(child(sid, 'bg_00000001'));
     const c = dal.getChild(sid, 'bg_00000001')!;
     expect(c).toMatchObject({ state: 'queued', launch_generation: 0, report_stored: 0, observed: 0, context_injected: 0, tool_calls: 0, completed_at: null, report: null, continuation_of: null, interruption: null, resume_state: null, write_scope: '[]', suppress_auto_context: 0, attach_artifacts: '[]', inherited_context_block: '', todo_item: null, money_stop: null });
@@ -1657,6 +1659,8 @@ describe('Part U — the delete and its cascade (REQ-SESSION-166, ADR-0058)', ()
       dal.appendRow(sid, 0, 'user', true, 'hello');
       dal.insertEvent(sid, 1, 'session.start', '2026-09-05T00:00:00.000Z', 1, null, '{"event":"session.start"}');
       dal.insertLaunchAudit(sid, '2026-09-05T00:00:00.000Z', '{}');
+      // v41 (PD-CONFIG-020): the run profile it was started with, its unmasked text included, leaves with the session.
+      dal.recordRunProfile(sid, '2026-09-05T00:00:00.000Z', { name: 'Planning', record: '{}' });
       dal.insertTimeline(sid, 1, '2026-09-05T00:00:00.000Z', 'run_start', 'rotaris', 'started', '{}', 'cccccccccccc', 'info');
       dal.ringInsert('permission_audit', sid, (ordinal) => dal.insertAudit({ session_id: sid, ordinal, recorded_at: 't', kind: 'decision', entry: '{}', agent_id: 'a', persona: 'p', tool_name: 'x', decision: 'allow', rule_id: 'r', source: 'policy' }));
       dal.ringInsert('tool_calls', sid, (ordinal) => dal.insertToolCall({ session_id: sid, ordinal, call_id: 'c', agent_name: 'a', tool_name: 'x', status: 'running', started_at: 't', elapsed_ms: null, is_error: 0, entry: '{}' }));
@@ -1694,10 +1698,10 @@ describe('Part U — the delete and its cascade (REQ-SESSION-166, ADR-0058)', ()
     // requirement's run history outlives the session it names (REQ-TRACE-405/476: "no requirement SHALL be silently
     // reset"), so the dependants of the session row are the tables whose session_id column REFERENCES it.
     const tables = (r.db.prepare("SELECT m.name FROM sqlite_master m WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND (m.name = 'sessions' OR EXISTS (SELECT 1 FROM pragma_foreign_key_list(m.name) WHERE \"from\" = 'session_id' AND \"table\" = 'sessions'))").all() as { name: string }[]).map((t) => t.name).sort();
-    // Every table whose session_id references the session row is a dependant of it: twenty-two today (v37's two, v20's
-    // `plan_cycles` cascade, v23's three, v24's one and v30's `plan_roots` among them) plus `sessions` itself. `delivery_runs` names a session and is NOT among them (Part AK).
+    // Every table whose session_id references the session row is a dependant of it: twenty-three today (v37's two, v20's
+    // `plan_cycles` cascade, v23's three, v24's one, v30's `plan_roots` and v41's `session_profiles` among them) plus `sessions` itself. `delivery_runs` names a session and is NOT among them (Part AK).
     expect((r.db.prepare("SELECT count(*) AS c FROM pragma_table_info('delivery_runs') WHERE name = 'session_id'").get() as { c: number }).c).toBe(1);
-    expect(tables).toEqual(['agent_fingerprints', 'agent_messages', 'agent_terminals', 'artifacts', 'checkpoints', 'children', 'events', 'issues', 'iterations', 'launch_audits', 'model_slot_queue', 'permission_audit', 'plan_cycles', 'plan_roots', 'queued_prompts', 'ring_state', 'session_locks', 'sessions', 'timeline', 'tool_calls', 'transcript_rows', 'workflow_calls', 'workflows']);
+    expect(tables).toEqual(['agent_fingerprints', 'agent_messages', 'agent_terminals', 'artifacts', 'checkpoints', 'children', 'events', 'issues', 'iterations', 'launch_audits', 'model_slot_queue', 'permission_audit', 'plan_cycles', 'plan_roots', 'queued_prompts', 'ring_state', 'session_locks', 'session_profiles', 'sessions', 'timeline', 'tool_calls', 'transcript_rows', 'workflow_calls', 'workflows']);
     const count = (table: string, sid: string) => (r.db.prepare(`SELECT count(*) AS c FROM ${table} WHERE session_id = ?`).get(sid) as { c: number }).c;
     for (const t of tables) expect(count(t, gone), `${t} planted`).toBeGreaterThan(0);
     // The delete runs on the RUN HOST's kind of connection — openStore on the resolved file, no migrateStore — which is
@@ -1817,13 +1821,45 @@ describe('store — v11: the saved prompts (Part X; REQ-LIBRARY-137/138/139, REQ
     forgetSpelling(r.dir);
   });
 
-  it('is v40, and the migration list is append-only with nothing renumbered', () => {
+  it('is v41, and the migration list is append-only with nothing renumbered', () => {
     // Part X reserved v11, Part Y v12, Part AB v13, Part AE v14 and Part AK v15 (plan Reservations, ruled 2026-09-09: the ladder and
     // the pin ride with the v15 reservation) before any of them was written; PD-LIBRARY-001 appended v16; the plan gate appended
-    // v17; ADR-0061 appended v18; ADR-0065 appended v19; the plan_cycles cascade appended v20; PD-MONITOR-001 revision 2 appended v21; PD-ORCH-004 appended v22; PD-ORCH-005 appended v23, and its revision 4 v24; REQ-TOOLS-152's `suppress_auto_context` (R-067) appended v25; REQ-MONITOR-102's root count (R-067) appended v26; the explicit cancel's mark (OQ-103, R-067) appended v27; a child's attachments and inherited-context block (REQ-LIBRARY-098, REQ-TOOLS-152, R-067) appended v28; the plan cycle's root under way (REQ-MONITOR-102 with REQ-ORCH-153, R-067) appended v29; every plan cycle's root, kept (REQ-MONITOR-044 with REQ-ORCH-153, R-067), v30; the backend a confined run used (REQ-SANDBOX-121), v31; the calls of the plan cycle's root under way the total holds (REQ-MONITOR-102, OQ-116, R-071), v32; each plan cycle's root's own count (REQ-SESSION-140, fin22), v33; the todo item a delegation serves (PD-TOOLS-006 revision 6, OQ-220), v34; the pending questions' mirror (PD-ORCH-005 clause 9, REQ-SESSION-031, fin41), v35; the session's and each child's money-slider stop (PD-ORCH-021), v38; the session goal (PD-ORCH-023), v39; the project chat's ledger (PD-ORCH-024 clause 1), v40. The ladder is asserted whole rather than at its top, so a later part
+    // v17; ADR-0061 appended v18; ADR-0065 appended v19; the plan_cycles cascade appended v20; PD-MONITOR-001 revision 2 appended v21; PD-ORCH-004 appended v22; PD-ORCH-005 appended v23, and its revision 4 v24; REQ-TOOLS-152's `suppress_auto_context` (R-067) appended v25; REQ-MONITOR-102's root count (R-067) appended v26; the explicit cancel's mark (OQ-103, R-067) appended v27; a child's attachments and inherited-context block (REQ-LIBRARY-098, REQ-TOOLS-152, R-067) appended v28; the plan cycle's root under way (REQ-MONITOR-102 with REQ-ORCH-153, R-067) appended v29; every plan cycle's root, kept (REQ-MONITOR-044 with REQ-ORCH-153, R-067), v30; the backend a confined run used (REQ-SANDBOX-121), v31; the calls of the plan cycle's root under way the total holds (REQ-MONITOR-102, OQ-116, R-071), v32; each plan cycle's root's own count (REQ-SESSION-140, fin22), v33; the todo item a delegation serves (PD-TOOLS-006 revision 6, OQ-220), v34; the pending questions' mirror (PD-ORCH-005 clause 9, REQ-SESSION-031, fin41), v35; the session's and each child's money-slider stop (PD-ORCH-021), v38; the session goal (PD-ORCH-023), v39; the project chat's ledger (PD-ORCH-024 clause 1), v40; the run profile a session starts with (PD-CONFIG-020), v41. The ladder is asserted whole rather than at its top, so a later part
     // that renumbers an earlier entry fails here and not on a user's disk.
-    expect(MIGRATIONS.map((m) => m.to)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
-    expect(CURRENT_SCHEMA_VERSION).toBe(40);
+    expect(MIGRATIONS.map((m) => m.to)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41]);
+    expect(CURRENT_SCHEMA_VERSION).toBe(41);
+  });
+});
+
+/** PD-CONFIG-020 (v41): what a session was started with, beside its row. */
+describe('PD-CONFIG-020 — the run profile a session holds', () => {
+  const sid = asSessionId('S-profile');
+  let dir: string;
+  let dal: StoreDal;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'rotaris-profile-row-'));
+    const db = openStore(join(dir, 'store.db'));
+    migrateStore(db);
+    dal = new StoreDal(db);
+    dal.upsertSession({ session_id: sid, execution_status: 'idle', workspace_root: '/ws', created_at: 't', updated_at: 't', worktree: null, run_type: 'task_run' });
+  });
+  afterEach(() => { dal.db.close(); forgetSpelling(dir); rmSync(dir, { recursive: true, force: true }); });
+
+  it('reads null for Standard, the record for a profile, and a named session without its record as exactly that', () => {
+    expect(dal.getRunProfile(sid)).toBeNull();
+    dal.recordRunProfile(sid, 't', { name: 'Planning', record: '{}' });
+    expect(dal.getRunProfile(sid)).toEqual({ name: 'Planning', record: '{}' });
+    dal.db.prepare('DELETE FROM session_profiles').run();
+    expect(dal.getRunProfile(sid)).toEqual({ name: 'Planning', record: null });
+    dal.recordRunProfile(sid, 't', null);
+    expect(dal.getRunProfile(sid)).toBeNull();
+    expect(dal.getRunProfile(asSessionId('S-none'))).toBeNull();
+  });
+
+  it('goes with its session', () => {
+    dal.recordRunProfile(sid, 't', { name: 'Planning', record: '{}' });
+    dal.deleteSession(sid);
+    expect(dal.db.prepare('SELECT count(*) AS n FROM session_profiles').get()).toEqual({ n: 0 });
   });
 });
 

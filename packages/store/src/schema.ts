@@ -1260,6 +1260,26 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    to: 41,
+    /*
+     * PD-CONFIG-020 clause 2: the run profile a session was started with, durable from the moment the session exists. The
+     * launch audit cannot be that record: it is written after the classification (REQ-SESSION-138), so a stop or a crash
+     * before it left a profiled session that resumed on Standard. `sessions.run_profile` is the profile's name, NULL for
+     * Standard, which every session written before this version is. `session_profiles` holds what the profile put in force,
+     * written in the transaction that creates the session and never rewritten; a named session without its row is refused
+     * rather than resumed on Standard. The prompts and instructions in it are the text the agents are given, unmasked:
+     * only the run host reads it, and no audit, export or surface does.
+     */
+    sql: `
+      ALTER TABLE sessions ADD COLUMN run_profile TEXT;
+      CREATE TABLE session_profiles (
+        session_id  TEXT PRIMARY KEY REFERENCES sessions(session_id) ON DELETE CASCADE,
+        recorded_at TEXT NOT NULL,
+        payload     TEXT NOT NULL
+      );
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.to;

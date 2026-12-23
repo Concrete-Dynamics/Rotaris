@@ -94,3 +94,40 @@ describe('PD-ORCH-021 — the money slider over a loaded configuration', () => {
     expect(JSON.stringify(cfg.merged)).toBe(before);
   });
 });
+
+describe('PD-CONFIG-020 — the money slider under a run profile', () => {
+  const profiled = (workspace: string, agents: Record<string, unknown>): LoadedConfiguration => {
+    const globalDir = join(tmp(), 'config');
+    const workspaceRoot = join(tmp(), 'ws');
+    mkdirSync(join(workspaceRoot, '.rotaris'), { recursive: true });
+    writeFileSync(join(workspaceRoot, '.rotaris', 'agents.yaml'), workspace);
+    const r = loadConfiguration({ globalDir, workspaceRoot, keepIgnored: false, profile: { id: 'p', name: 'P', revision: 1, agents } });
+    if (!r.ok) throw new Error(`load failed: ${r.error.lines.join(' | ')}`);
+    return r.value;
+  };
+  const levers = (cfg: LoadedConfiguration, role: string) => moneyLeversOf(cfg).roles.find((r) => r.role === role)!;
+
+  it('a model, a reasoning and a strategy the profile states are set by it', () => {
+    const cfg = profiled(MODELS, { rotaris: { delegation_strategy: 'lead' }, personas: { orchestrator: { model: 's', thinking: 'low' } } });
+    expect(moneyLeversOf(cfg).strategy).toEqual({ value: 'lead', origin: 'profile' });
+    expect(levers(cfg, 'orchestrator')).toMatchObject({ model: { value: 's', origin: 'profile' }, thinking: { value: 'low', origin: 'profile' } });
+    expect(levers(cfg, 'tester').model).toEqual({ value: 'medium_model', origin: 'default' });
+    const burner = apply(cfg, 'token_burner');
+    expect(burner.personas['orchestrator']?.model).toContain('orchestrator');
+    expect(burner.delegationStrategy).toBe('lead');
+  });
+
+  it('a slot the profile states holds the roles that stand on it, so no stop steps off its model', () => {
+    const cfg = profiled(MODELS, { large_model: 's', large_model_thinking: 'low' });
+    expect(levers(cfg, 'orchestrator')).toMatchObject({ model: { value: 'large_model', origin: 'profile' }, thinking: { origin: 'profile' } });
+    expect(apply(cfg, 'money_saver').personas['orchestrator']?.model).toBe(cfg.personas['orchestrator']?.model);
+    // The medium tier is not the profile's, and still moves.
+    expect(apply(cfg, 'token_burner').personas['tester']?.model).not.toBe(cfg.personas['tester']?.model);
+  });
+
+  it('a value the files state keeps its own source beside the profile', () => {
+    const cfg = profiled(`${MODELS}rotaris:\n  delegation_strategy: single\npersonas:\n  tester: { model: l }\n`, { personas: { orchestrator: { model: 's' } } });
+    expect(levers(cfg, 'tester').model).toEqual({ value: 'l', origin: 'workspace' });
+    expect(moneyLeversOf(cfg).strategy).toEqual({ value: 'single', origin: 'workspace' });
+  });
+});

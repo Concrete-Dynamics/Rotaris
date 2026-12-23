@@ -138,7 +138,8 @@ export function createRunHost() {
   // REQ-ORCH-010: a rung a model rejected is remembered for the session — this process's lifetime.
   const rungMemory = new RungMemory();
   // ADR-0037 Tier B: the settings store's current values, as main last told this process; empty until it does.
-  let liveState: LiveState = {};
+  /** ADR-0037 Tier B: what each workspace's Settings page holds unsaved, by the root main handed at its open (PD-CONFIG-022). */
+  const liveStates = new Map<string, LiveState>();
   /** PD-PROVIDER-001: the shared-quota cap each provider's catalogue entry declares, by id; set by main's `hello`. */
   let sharedQuotaCaps: Readonly<Record<string, number>> = {};
   // Latest workspace configuration for workspace-scoped controls and continuation loads.
@@ -240,7 +241,7 @@ export function createRunHost() {
   const configurationDeps = {
     clocks, globalDir: configDir, env: process.env, scriptedClient: scripted, codeIntelligenceLaunch,
     onRequest: (i: { method: string; url: string; headers: Record<string, string> }) => log(`model request ${i.method} ${i.url}${i.headers['authorization'] ? '' : ' (no authorization header)'}`),
-    log: (m: string) => log(m), liveState: () => liveState, bearers: (root: string) => leased.get(root) ?? {}, leasedCredentials, claudeCli,
+    log: (m: string) => log(m), liveState: (root: string) => liveStates.get(root) ?? {}, bearers: (root: string) => leased.get(root) ?? {}, leasedCredentials, claudeCli,
     confinement: () => confinement.peek(),
     // PD-PROVIDER-001: the caps the provider catalogue declares, as main handed them at the handshake (`hello`).
     sharedQuotaCaps: () => sharedQuotaCaps,
@@ -726,11 +727,10 @@ export function createRunHost() {
     terminalHost,
     send,
     pendingAsks,
-    // The terminal manager arrives asynchronously and `liveState` is written by a command: both are read through
-    // the host every time rather than copied out of it once, which a destructuring would silently do.
+    // The terminal manager arrives asynchronously, so it is read through the host every time rather than copied out of it
+    // once, which a destructuring would silently do.
     get terminal() { return terminal; },
-    get liveState() { return liveState; },
-    set liveState(next: LiveState) { liveState = next; },
+    liveStates,
     get sharedQuotaCaps() { return sharedQuotaCaps; },
     set sharedQuotaCaps(next: Readonly<Record<string, number>>) { sharedQuotaCaps = next; },
   };

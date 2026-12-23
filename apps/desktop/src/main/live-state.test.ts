@@ -6,7 +6,7 @@ import { createLiveStateArbiter, isEmptyLiveState } from './live-state.js';
  * ADR-0037 Tier B / REQ-CONFIG-262 with REQ-SHELL-020, REQ-TOOLS-071/077 — the repair of
  * `docs/defects/a-settings-screens-live-state-outlives-the-screen-and-overrides-a-durable-write.md`.
  *
- * The run host keeps ONE live state for the whole process and overlays it on the files at every run start, so a state
+ * The run host keeps one live state per workspace and overlays it on the files at every run start there, so a state
  * left standing after its screen went outranks every durable write made since — the composer's permission-mode write
  * (`config.setField`, REQ-CONFIG-288) among them, which made a run the user armed `autonomous` resolve `ask`.
  * `pnpm mode-reset-proof` is the built app's own reading of that, before and after.
@@ -20,16 +20,20 @@ import { createLiveStateArbiter, isEmptyLiveState } from './live-state.js';
 /** The states handed to the run host, in order, as a plain recorder — the shape `display-prefs.test.ts` uses. */
 function scriptedSend() {
   const states: LiveStatePayload[] = [];
-  const send = (state: LiveStatePayload): Promise<CommandOutcome> => { states.push(state); return Promise.resolve({ ok: true, value: {} }); };
-  return { states, send };
+  /** The same states with the workspace each was sent for, by its root. */
+  const sent: (readonly [string, LiveStatePayload])[] = [];
+  const send = (root: string, state: LiveStatePayload): Promise<CommandOutcome> => { states.push(state); sent.push([root, state]); return Promise.resolve({ ok: true, value: {} }); };
+  return { states, sent, send };
 }
 
 const A = 11;
 const B = 22;
+const W = '/work/one';
+const V = '/work/two';
 const AUTONOMOUS = { runtime: { permission_mode: 'autonomous' }, circuitBreakerEnabled: true };
 const RESTRICTED = { runtime: { permission_mode: 'restricted' }, circuitBreakerEnabled: false };
 
-describe('the run host\'s one live state, and which window owns it (ADR-0037 Tier B, REQ-CONFIG-262)', () => {
+describe('a workspace\'s live state, and which window owns it (ADR-0037 Tier B, REQ-CONFIG-262)', () => {
   it('an empty payload is the "no live values" spelling every field of LiveState admits', () => {
     expect(isEmptyLiveState({})).toBe(true);
     expect(isEmptyLiveState({ runtime: {} })).toBe(false);
@@ -39,10 +43,10 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
   it('hands a window\'s values over, and tells the run host "none" only when the last holder lets go', () => {
     const s = scriptedSend();
     const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
-    live.publish(A, AUTONOMOUS);
+    live.publish(A, W, AUTONOMOUS);
     expect(s.states).toEqual([AUTONOMOUS]);
     expect(live.holders()).toBe(1);
-    live.publish(B, AUTONOMOUS);
+    live.publish(B, W, AUTONOMOUS);
     // A published BEFORE B, so A's values were never the ones in force: its departure re-sends nothing.
     live.release(A);
     expect(live.holders()).toBe(1);
@@ -60,8 +64,8 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
   it('restores a surviving window\'s OWN values when another publisher leaves — distinct states, released in reverse', () => {
     const s = scriptedSend();
     const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
-    live.publish(A, RESTRICTED);
-    live.publish(B, AUTONOMOUS);
+    live.publish(A, W, RESTRICTED);
+    live.publish(B, W, AUTONOMOUS);
     live.release(B);
     // A holds a screen, so its values are the live state — not B's, which the run host was holding a moment ago.
     expect(s.states).toEqual([RESTRICTED, AUTONOMOUS, RESTRICTED]);
@@ -72,8 +76,8 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
   it('the same holds for a window whose document went rather than its screen', () => {
     const s = scriptedSend();
     const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
-    live.publish(A, RESTRICTED);
-    live.publish(B, AUTONOMOUS);
+    live.publish(A, W, RESTRICTED);
+    live.publish(B, W, AUTONOMOUS);
     live.gone(B);
     expect(s.states).toEqual([RESTRICTED, AUTONOMOUS, RESTRICTED]);
   });
@@ -82,12 +86,12 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
   it('a re-publish makes a window the owner again, and the most recent survivor wins', () => {
     const s = scriptedSend();
     const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
-    live.publish(A, RESTRICTED);
-    live.publish(B, AUTONOMOUS);
+    live.publish(A, W, RESTRICTED);
+    live.publish(B, W, AUTONOMOUS);
     live.release(A);
     // A left, B survives: B's values.
     expect(s.states[s.states.length - 1]).toEqual(AUTONOMOUS);
-    live.publish(A, RESTRICTED);
+    live.publish(A, W, RESTRICTED);
     // A came back and published last, so A's values are the state again.
     expect(s.states[s.states.length - 1]).toEqual(RESTRICTED);
     live.release(A);
@@ -103,7 +107,7 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
     live.release(A);
     live.release(A);
     expect(s.states).toEqual([]);
-    live.publish(A, AUTONOMOUS);
+    live.publish(A, W, AUTONOMOUS);
     live.release(A);
     live.release(A);
     expect(s.states).toEqual([AUTONOMOUS, {}]);
@@ -112,7 +116,7 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
   it('a window\'s DOCUMENT going lets go too, because a close and a reload run no React cleanup', () => {
     const s = scriptedSend();
     const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
-    live.publish(A, AUTONOMOUS);
+    live.publish(A, W, AUTONOMOUS);
     live.gone(A);
     expect(s.states).toEqual([AUTONOMOUS, {}]);
     expect(live.holders()).toBe(0);
@@ -121,8 +125,8 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
   it('the last holder going is what counts, for a close exactly as for leaving Settings', () => {
     const s = scriptedSend();
     const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
-    live.publish(A, RESTRICTED);
-    live.publish(B, AUTONOMOUS);
+    live.publish(A, W, RESTRICTED);
+    live.publish(B, W, AUTONOMOUS);
     // A published before B, so A's values were never in force and its document going re-sends nothing.
     live.gone(A);
     expect(s.states).toEqual([RESTRICTED, AUTONOMOUS]);
@@ -135,8 +139,8 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
     const lines: string[] = [];
     const s = scriptedSend();
     const live = createLiveStateArbiter({ send: s.send, log: (m) => { lines.push(m); } });
-    live.publish(A, AUTONOMOUS);
-    live.publish(B, {});
+    live.publish(A, W, AUTONOMOUS);
+    live.publish(B, W, {});
     expect(live.holders()).toBe(1);
     expect(s.states).toEqual([AUTONOMOUS]);
     expect(lines.some((l) => l.includes('empty live state'))).toBe(true);
@@ -148,10 +152,10 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
   it('a refused or unreachable hand-over is reported and never thrown at a window\'s teardown', async () => {
     const lines: string[] = [];
     const live = createLiveStateArbiter({
-      send: (state) => (isEmptyLiveState(state) ? Promise.reject(new Error('the channel is gone')) : Promise.resolve({ ok: false, code: 'config.live-state-invalid', headline: 'The live settings were refused' })),
+      send: (_root, state) => (isEmptyLiveState(state) ? Promise.reject(new Error('the channel is gone')) : Promise.resolve({ ok: false, code: 'config.live-state-invalid', headline: 'The live settings were refused' })),
       log: (m) => { lines.push(m); },
     });
-    live.publish(A, AUTONOMOUS);
+    live.publish(A, W, AUTONOMOUS);
     await Promise.resolve();
     await Promise.resolve();
     expect(lines.some((l) => l.includes('were refused'))).toBe(true);
@@ -160,5 +164,29 @@ describe('the run host\'s one live state, and which window owns it (ADR-0037 Tie
     await Promise.resolve();
     await Promise.resolve();
     expect(lines.some((l) => l.includes('could not be handed over'))).toBe(true);
+  });
+
+  /** PD-CONFIG-022. Until 2026-12-23 the state was the process's, so B's page set the mode of runs in A's project. */
+  it('keeps two workspaces apart: neither window\'s publish, nor its going, touches the other\'s', () => {
+    const s = scriptedSend();
+    const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
+    live.publish(A, W, RESTRICTED);
+    live.publish(B, V, AUTONOMOUS);
+    expect(s.sent).toEqual([[W, RESTRICTED], [V, AUTONOMOUS]]);
+    live.release(B);
+    expect(s.sent.slice(2)).toEqual([[V, {}]]);
+    live.gone(A);
+    expect(s.sent.slice(3)).toEqual([[W, {}]]);
+  });
+
+  it('a window that opened another project takes its values off the one it left', () => {
+    const s = scriptedSend();
+    const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
+    live.publish(A, W, RESTRICTED);
+    live.publish(B, W, AUTONOMOUS);
+    live.publish(B, V, AUTONOMOUS);
+    // W goes back to the page still open on it, and V takes B's.
+    expect(s.sent.slice(2)).toEqual([[W, RESTRICTED], [V, AUTONOMOUS]]);
+    expect(live.holders()).toBe(2);
   });
 });

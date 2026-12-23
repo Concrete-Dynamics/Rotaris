@@ -435,7 +435,7 @@ describe('ADR-0037 Tier B — the live state over the merged document, resolved 
     const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) return;
-    const live = overlayLiveState(loaded.value, { slots: { large_model: 'fast', small_model: '' }, slotThinking: { large_model: 'high' }, entryRole: 'planner', sessionModel: 'slow', sessionThinking: 'low', runtime: { max_depth: 1, permission_mode: 'autonomous', keep_going: true }, circuitBreakerEnabled: false, delegationStrategy: 'single' });
+    const live = overlayLiveState(loaded.value, { slots: { large_model: 'fast', small_model: '' }, slotThinking: { large_model: 'high' }, entryRole: 'planner', sessionModel: 'slow', sessionThinking: 'low', runtime: { max_depth: 1, permission_mode: 'restricted', keep_going: true }, circuitBreakerEnabled: false, delegationStrategy: 'single' });
     expect(live.ok).toBe(true);
     if (!live.ok) return;
     const v = live.value;
@@ -445,12 +445,26 @@ describe('ADR-0037 Tier B — the live state over the merged document, resolved 
     expect(v.defaultPersona).toBe('planner');
     expect(v.personas['planner']?.model).toBe('__persona__:planner');
     expect(v.models['__persona__:planner']).toMatchObject({ model_id: 'slow', thinking: 'low' });
-    expect(v.runtime).toMatchObject({ max_depth: 1, permission_mode: 'autonomous', keep_going: true });
+    expect(v.runtime).toMatchObject({ max_depth: 1, permission_mode: 'restricted', keep_going: true });
     expect(v.circuitBreaker.enabled).toBe(false);
     expect(v.delegationStrategy).toBe('single');
     // The loaded configuration is untouched: a pure function.
     expect(loaded.value.runtime.max_depth).toBe(4);
     expect(loaded.value.personas['tester']?.model).toBe('slow');
+  });
+
+  it('PD-CONFIG-022: an unsaved permission mode binds the next run where it is stricter than the files and never widens them', () => {
+    for (const [file, draft, runs] of [
+      ['restricted', 'ask', 'restricted'], ['restricted', 'autonomous', 'restricted'], ['ask', 'autonomous', 'ask'], ['not-a-mode', 'ask', 'restricted'],
+      ['ask', 'restricted', 'restricted'], ['autonomous', 'ask', 'ask'], [null, 'autonomous', 'ask'], [null, 'restricted', 'restricted'],
+    ] as const) {
+      const s = scope();
+      writeFileSync(s.wsFile, `runtime:\n  max_depth: 4\n${file === null ? '' : `  permission_mode: ${file}\n`}`);
+      const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
+      if (!loaded.ok) throw new Error('the fixture did not load');
+      const live = overlayLiveState(loaded.value, { runtime: { permission_mode: draft } });
+      expect([file, draft, live.ok && live.value.runtime.permission_mode]).toEqual([file, draft, runs]);
+    }
   });
 
   it('PD-CONFIG-003: a live per-agent timeout reaches the resolved runtime the run host reads (`childTimeoutMs`)', () => {

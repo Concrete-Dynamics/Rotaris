@@ -564,13 +564,13 @@ async function main(): Promise<void> {
   let agentWorktree!: AgentWorktree;
   let agentSessions!: AgentSessions;
   /**
-   * ADR-0037 Tier B / REQ-CONFIG-262 with REQ-SHELL-020: which main window's Settings screen owns the run host's ONE
-   * live state, and when the run host must be told it holds none (`live-state.ts` states the whole rule). Declared
+   * ADR-0037 Tier B / REQ-CONFIG-262 with REQ-SHELL-020: which main window's Settings screen owns a workspace's live
+   * state, and when the run host must be told it holds none (`live-state.ts` states the whole rule). Declared
    * here rather than beside the command table because `MainWindows` reports a window's document going into it.
    */
   const liveState = createLiveStateArbiter({
     log: (m, level) => log(m, level),
-    send: (state) => runHost.request({ kind: 'config.liveState', state }, millis(5_000)).then((r) => (r.kind === 'ack' ? { ok: true as const } : refusal(r, 'The live settings could not be handed over')), (cause: unknown) => ({ ok: false as const, code: 'run-host.unreachable', headline: 'The live settings could not be handed over', detail: cause instanceof Error ? cause.message : String(cause) })),
+    send: (workspaceRoot, state) => runHost.request({ kind: 'config.liveState', workspaceRoot, state }, millis(5_000)).then((r) => (r.kind === 'ack' ? { ok: true as const } : refusal(r, 'The live settings could not be handed over')), (cause: unknown) => ({ ok: false as const, code: 'run-host.unreachable', headline: 'The live settings could not be handed over', detail: cause instanceof Error ? cause.message : String(cause) })),
   });
   /** Each open main window's close guard, by its `webContents` id (`guardClose`, `main-windows.ts`). */
   const closeGuards = new Map<number, CloseGuard>();
@@ -2484,10 +2484,6 @@ async function main(): Promise<void> {
         return r.kind === 'worktree.attachable' ? { ok: true, path: canonicalPath(r.path) } : { ok: false, message: r.kind === 'refused' ? r.headline : `unexpected reply ${r.kind}` };
       },
       choices: (root, at) => acpChoices({
-        read: async (own) => {
-          const r = await services.get(own)?.link.request({ kind: 'config.read', workspaceRoot: own }, millis(10_000)).catch(() => null);
-          return r?.kind === 'config.snapshot' ? r.snapshot : null;
-        },
         preview: (own, asked) => {
           const workspaceId = mainWindows.ordered().find((view) => view.workspaceId !== undefined && canonicalPath(view.workspace) === own)?.workspaceId;
           if (workspaceId === undefined) return Promise.resolve({ kind: 'refused', code: 'workspace.not-open', headline: 'The workspace is not open in Rotaris' });

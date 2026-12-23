@@ -40,13 +40,13 @@ describe('REQ-CONFIG-419: the Settings hook adopts every snapshot in one update 
  * screen unmounts: left standing it is a snapshot of a form nobody is looking at, and the overlay outranks the file,
  * so the composer's own durable permission-mode write was put back to the mode the abandoned form held.
  *
- * Which window owns the run host's one live state — and what a window's DOCUMENT going means, since a close runs no
+ * Which window owns a workspace's live state — and what a window's DOCUMENT going means, since a close runs no
  * React cleanup — is main's rule, pinned by `../main/live-state.test.ts` and by `pnpm mode-reset-proof` in the built
  * app. What this guards is that the hook keeps publishing and letting go at all, which a refactor could quietly drop.
  */
 describe('REQ-CONFIG-262: the Settings hook publishes its live state and lets go when the screen goes', () => {
-  it('publishes the screen\'s values on every pending change', () => {
-    expect(text).toContain("useEffect(() => { if (pending) void bridge.command({ kind: 'config.liveState', state: liveStateOf(pending) }); }, [pending]);");
+  it('publishes what the screen changed on every change of the form, and nothing where there is none (PD-CONFIG-022)', () => {
+    expect(text).toContain("useEffect(() => { void bridge.command({ kind: 'config.liveState', state: form ? liveStateOf(form) : {} }); }, [form]);");
   });
   it('lets go with an EMPTY state in the effect\'s cleanup, so an abandoned form cannot outrank a durable write', () => {
     expect(text).toContain("useEffect(() => () => { void bridge.command({ kind: 'config.liveState', state: {} }); }, []);");

@@ -92,6 +92,17 @@ export function slotRow(markup: string, key: string): string {
   return new RegExp(`<tr data-slot="${key}"[\\s\\S]*?</tr>`).exec(markup)?.[0] ?? '';
 }
 
+/** A slot row's three cells: the slot (`th`), the model and the reasoning strength. */
+export function slotCells(row: string): { readonly slot: string; readonly model: string; readonly reasoning: string } {
+  const [model = '', reasoning = ''] = [...row.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1] ?? '');
+  return { slot: /<th scope="row"[\s\S]*?<\/th>/.exec(row)?.[0] ?? '', model, reasoning };
+}
+
+/** The markup of one provider row, `tr[data-provider]`. */
+export function providerRowMarkup(markup: string, id: string): string {
+  return new RegExp(`<tr data-provider="${id}"[\\s\\S]*?</tr>`).exec(markup)?.[0] ?? '';
+}
+
 /** The `data-provider` of each provider row, in document order, with whether it is hidden. */
 export function providerOrder(markup: string): readonly { readonly id: string; readonly hidden: boolean }[] {
   return [...markup.matchAll(/<tr data-provider="([^"]+)"[^>]*>/g)].map((m) => ({ id: m[1]!, hidden: /\shidden=""/.test(m[0]) }));

@@ -156,6 +156,11 @@ beside it is never refused that way. *What it costs:* a pass may run, and spend 
 next run is refused; that refusal then states why. The messages reach the log and Settings › Models' "Unresolved references",
 not a notice of the retrospective's own.
 
+> **[`PD-CONFIG-020`](pd-config-020.md#pd-config-020) clause 5 narrows the last sentence for Settings › Models, 2026-12-23.**
+> A message that says only that a model's sign-in provider is not authenticated stands at that provider's row, which says
+> "Not signed in", where the providers card lists the provider as used; a synthetic copy's message is not shown where its
+> original's stands. Every other message reaches "Unresolved references" as written, and the log receives every message.
+
 **Why, and what it costs.** The request drew the comparison deliberately: an insights report
 (`sessions → patterns, friction, recommendations`) and a feedback loop
 (`analysis → proposed instruction changes → future sessions`), and asked for the best of both. The

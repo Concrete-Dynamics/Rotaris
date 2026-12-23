@@ -104,6 +104,12 @@ export interface SearchableSelectProps extends Omit<ButtonHTMLAttributes<HTMLBut
   readonly strip?: { readonly icon: string; readonly labels?: Readonly<Record<string, string>> | undefined; readonly iconOnly?: boolean | undefined } | undefined;
   /** Mounted open, as PopoverMenu's `defaultOpen`: the rows can then be read from a static render. */
   readonly defaultOpen?: boolean | undefined;
+  /**
+   * PD-CONFIG-020 clause 2: the text the closed trigger shows in place of the chosen row's words, where those words describe
+   * the choice rather than the value it leaves ("Leave as configured (m)" closed reads `m`). The row keeps its words in
+   * the opened list; `value` and `onChange` are untouched.
+   */
+  readonly closedLabel?: string | undefined;
 }
 
 export const SEARCHABLE_SELECT_MAX_ROWS = 8;
@@ -123,7 +129,7 @@ function rowSuffix(option: SearchableOption): string {
   return `${option.label} — ${option.suffix ?? 'unavailable'}`;
 }
 
-export function SearchableSelect({ value, options, ariaLabel, onChange, filterPlaceholder = 'Filter models…', emptyText = 'No matching model.', className, disabled, title, ui, children, strip, defaultOpen, ...rest }: SearchableSelectProps) {
+export function SearchableSelect({ value, options, ariaLabel, onChange, filterPlaceholder = 'Filter models…', emptyText = 'No matching model.', className, disabled, title, ui, children, strip, defaultOpen, closedLabel, ...rest }: SearchableSelectProps) {
   const [open, setOpen] = useState(defaultOpen ?? false);
   const [query, setQuery] = useState('');
   const debounced = useDebouncedValue(query, FILTER_DEBOUNCE_MS);
@@ -136,7 +142,7 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
   const [box, setBox] = useState<PanelBox | null>(null);
 
   const chosen = options.find((o) => o.value === value);
-  const chosenText = chosen === undefined ? value : rowSuffix(chosen);
+  const chosenText = closedLabel ?? (chosen === undefined ? value : rowSuffix(chosen));
   /** The strip shell reads the display map over the SAME text the chip shows — never a second source. */
   const triggerText = strip?.labels !== undefined && strip.labels[chosenText] !== undefined ? strip.labels[chosenText] : chosenText;
 

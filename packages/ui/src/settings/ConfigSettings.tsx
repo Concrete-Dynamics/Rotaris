@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow } from '@rotaris/contracts';
 import { ORIGIN_WORDS } from '../design-system/origin.js';
-import { authenticatePress, authenticateWords, ProvidersCard, providerStateTone, type ProvidersCardProps } from './Providers.js';
+import { authenticatePress, authenticateWords, ProvidersCard, providerStateTone, statesSignIn, type ProvidersCardProps } from './Providers.js';
 import { providerOrder, providerUses, SLOT_DETAILS, SLOT_LABELS, slotPurpose, slotRepair, tierPersonas, type SlotRepair } from './model-uses.js';
 import { roleDisplayName } from './persona-names.js';
 import { STRATEGY_HINTS, STRATEGY_LABELS } from '../strategy-labels.js';
@@ -184,13 +184,21 @@ export function ModelsSettings(props: ConfigSettingsProps) {
     slotsHeading.current?.focus({ preventScroll: true });
     slotsHeading.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
   };
+  // PD-CONFIG-020 clause 5: a reference that says only that a model's sign-in provider is not authenticated is answered at
+  // that provider's row, where the card lists it as used and not signed in; every other keeps its place and its words.
+  const answeredAt = (message: string): boolean => {
+    const provider = snapshot.signInReferences?.[message];
+    const row = provider === undefined || rows === null ? undefined : rows.find((r) => r.id === provider);
+    return row !== undefined && statesSignIn(row, used);
+  };
+  const references = snapshot.referential.filter((m) => !answeredAt(m));
   return (
     <div className="settings__section">
       <SettingsTitle>Models</SettingsTitle>
-      {snapshot.referential.length > 0 && (
+      {references.length > 0 && (
         <DesignCard className="card settings__referential" role="status">
           <div className="card-kicker">Unresolved references</div>
-          <ul className="card-body">{snapshot.referential.map((m) => <li key={m}>{m}</li>)}</ul>
+          <ul className="card-body">{references.map((m) => <li key={m}>{m}</li>)}</ul>
         </DesignCard>
       )}
       {/*
@@ -239,13 +247,33 @@ export function ModelsSettings(props: ConfigSettingsProps) {
               const repair = slotRepair(after.model, snapshot, rows);
               const names = slot === 'large_model' || slot === 'medium_model' || slot === 'small_model' ? tierPersonas(snapshot, slot) : [];
               const detail = SLOT_DETAILS[slot];
+              // PD-CONFIG-020 clause 2: "Leave as configured" names what it leaves in the opened list; closed, the picker shows
+              // that model alone, and the origin line beneath says where it comes from.
+              const kept = shown ?? (after.follows !== null ? after.model : null);
               return (
                 <tr key={slot} data-slot={slot}>
+                  {/* PD-CONFIG-020: two lines, the name with its key and the purpose; the explanation only while the page explains. */}
                   <th scope="row" className="settings__assignment-name">
                     <span className="settings__slot-name"><span className="settings__slot-label">{SLOT_LABELS[slot]}</span><span className="mono settings__slot-key">{slot}</span></span>
                     <span className="settings__slot-what">{slotPurpose(slot, snapshot)}</span>
                     {detail !== undefined && <span className="settings__slot-what settings__lede">{detail}</span>}
                     {names.length > 0 && <span className="settings__slot-what settings__lede">{names.map((r, i) => <span key={r.role}>{`${i > 0 ? ', ' : ''}${roleDisplayName(r.role)} `}<span className="mono settings__slot-key">{r.role}</span></span>)}</span>}
+                  </th>
+                  <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || shown !== (view?.value ?? null) ? 'explicit' : 'default'}>
+                    <DesignSearchableSelect
+                      className="input settings__assignment-picker"
+                      ariaLabel={`Model for ${slot}`}
+                      value={value}
+                      options={[{ value: '', label: `Leave as configured${kept !== null ? ` (${kept})` : ''}` }, ...options.map((m) => ({ value: m, label: m }))]}
+                      closedLabel={value === '' && kept !== null ? kept : undefined}
+                      onChange={(next) => {
+                        const picked = next === '' ? null : next;
+                        // REQ-CONFIG-334: the levels the NEWLY chosen model offers decide whether the stored strength is cleared.
+                        const offeredNext = offeredForModel(snapshot, picked ?? view?.value ?? null);
+                        onChange(slotModelPick(slot, picked, view?.value ?? null, pending.slots[slot], offeredNext, thinking));
+                      }}
+                    />
+                    {/* PD-CONFIG-020 clauses 2 and 3: under the picker, where the model comes from, or what applies after Save. */}
                     {removed ? (
                       <span className="settings__slot-origin is-pending" data-origin-line="model">
                         {`Workspace override removed${pending.removableSlots[slot]?.withReasoning === true ? ', with its reasoning' : ''}. After Save: ${after.model ?? 'no model'}${afterSaveSuffix(after)}`}
@@ -259,20 +287,6 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                         {pending.removableSlots[slot] !== undefined && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove override: ${slot}`} onClick={() => onChange({ kind: 'slotRemoval', slot, removed: true })}>Remove override</DesignButton>}
                       </span>
                     ) : after.origin === 'discovered' ? <span className="settings__slot-origin" data-origin-line="model">{SLOT_ORIGIN_WORDS.discovered}</span> : null}
-                  </th>
-                  <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || shown !== (view?.value ?? null) ? 'explicit' : 'default'}>
-                    <DesignSearchableSelect
-                      className="input settings__assignment-picker"
-                      ariaLabel={`Model for ${slot}`}
-                      value={value}
-                      options={[{ value: '', label: `Leave as configured${shown !== null ? ` (${shown})` : after.follows !== null && after.model !== null ? ` (${after.model})` : ''}` }, ...options.map((m) => ({ value: m, label: m }))]}
-                      onChange={(next) => {
-                        const picked = next === '' ? null : next;
-                        // REQ-CONFIG-334: the levels the NEWLY chosen model offers decide whether the stored strength is cleared.
-                        const offeredNext = offeredForModel(snapshot, picked ?? view?.value ?? null);
-                        onChange(slotModelPick(slot, picked, view?.value ?? null, pending.slots[slot], offeredNext, thinking));
-                      }}
-                    />
                     {repair !== null && <SlotRepairLine slot={slot} repair={repair} onAuthenticate={authenticate} />}
                   </td>
                   {reasoningFollows && after.follows !== null ? (

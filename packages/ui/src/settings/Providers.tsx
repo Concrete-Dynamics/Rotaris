@@ -79,6 +79,15 @@ export function authenticateWords(row: Pick<ProviderRow, 'authenticated' | 'heal
   return { text: row.authenticated ? 'Re-authenticate' : 'Authenticate', name: connected ? 'Re-authenticate' : 'Authenticate' };
 }
 
+/**
+ * PD-CONFIG-020 clause 5: a provider the models use whose sign-in is not stored. Its row states it — "Not signed in" beside a
+ * health word that does not already say "Not authenticated" — so Settings › Models answers the configuration's reference
+ * to it there, not in "Unresolved references". Signed in and healthy are two facts: the health word keeps its own.
+ */
+export function statesSignIn(row: Pick<ProviderRow, 'id' | 'authenticated'>, used: readonly string[]): boolean {
+  return !row.authenticated && used.includes(row.id);
+}
+
 /** REQ-CONFIG-368: the status word, underscores replaced by spaces; an unrecognized value falls back to idle (REQ-CONFIG-369). */
 function stateWord(row: ProviderRow): { name: ProviderStateName; label: string } {
   const name: ProviderStateName = row.health?.state ?? (row.available ? 'unknown' : 'coming_soon');
@@ -121,7 +130,7 @@ function UsesLine({ use }: { readonly use: ProviderUse }) {
   return <div className="provider-row__uses">{parts.map((part, i) => <Fragment key={part.key}>{i > 0 ? ' · ' : null}{part}</Fragment>)}</div>;
 }
 
-function Row({ row, props, hidden, use }: { row: ProviderRow; props: ProvidersCardProps; hidden: boolean; use: ProviderUse | undefined }) {
+function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: ProvidersCardProps; hidden: boolean; use: ProviderUse | undefined; signIn: boolean }) {
   const [open, setOpen] = useState(false);
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState(row.baseUrl ?? '');
@@ -166,6 +175,7 @@ function Row({ row, props, hidden, use }: { row: ProviderRow; props: ProvidersCa
             </DesignTooltip>
             <span className="provider-row__name" title={row.displayName}>{row.displayName}</span>
             <span className="mono text-tertiary settings__origin settings__lede">{row.id}</span>
+            {signIn && stateName !== 'unauthenticated' && <><span className="provider-row__word" data-sign-in="missing" style={{ color: STATE_TONES.unauthenticated.word }}>Not signed in</span><span className="provider-row__word" aria-hidden="true">·</span></>}
             <span className="provider-row__word" style={{ color: tone.word }}>{word}</span>
           </div>
           {use !== undefined && <UsesLine use={use} />}
@@ -338,9 +348,9 @@ export function ProvidersCard(props: ProvidersCardProps) {
             <tr><th>Provider</th><th><span className="visually-hidden">Actions</span></th></tr>
           </thead>
           <tbody>
-            {shown.map((row) => <Row key={row.id} row={row} props={props} hidden={false} use={props.uses?.[row.id]} />)}
+            {shown.map((row) => <Row key={row.id} row={row} props={props} hidden={false} use={props.uses?.[row.id]} signIn={statesSignIn(row, props.used ?? [])} />)}
             {unused.length > 0 && <tr className="providers-card__group" hidden={!moreOpen}><td colSpan={2}>No model uses these</td></tr>}
-            {unused.map((row) => <Row key={row.id} row={row} props={props} hidden={!moreOpen} use={props.uses?.[row.id]} />)}
+            {unused.map((row) => <Row key={row.id} row={row} props={props} hidden={!moreOpen} use={props.uses?.[row.id]} signIn={false} />)}
           </tbody>
         </DesignTable>
       )}

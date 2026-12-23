@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BUILT_IN_ROLE_TOOLS, STORE_CONFIG_DEFAULT } from '@rotaris/contracts';
 import type { Timers } from '@rotaris/kernel';
 import { commitDesktopSave, instructionFiles, INSTRUCTION_FILE_NAMES, readSnapshot } from './snapshot.js';
+import { loadConfiguration } from './load.js';
 // The machine-wide base follows the skills ladder's own predicate (REQ-WORKSPACE-051), imported from there.
 import { hasEtcHierarchy } from './skills/roots.js';
 
@@ -144,6 +145,32 @@ describe('PD-CONFIG-020: the snapshot names the sign-in provider of each configu
     const snapshot = readSnapshot(dir('rotaris-providers-global-'), root, undefined, isolated());
     expect(snapshot.loadOk).toBe(false);
     expect(snapshot.modelProviders).toEqual({});
+    expect(snapshot.signInReferences).toEqual({});
+  });
+});
+
+/** PD-CONFIG-020 clause 5: Settings › Models answers a sign-in reference at the provider, and never shows the loader's copies. */
+describe('PD-CONFIG-020: the snapshot says which reference only names a provider not signed in', () => {
+  it('signInReferences names each such reference\'s provider; a synthetic copy\'s reference is left out where its original\'s stands', () => {
+    const globalDir = dir('rotaris-references-global-');
+    const root = dir('rotaris-references-');
+    mkdirSync(join(root, '.rotaris'), { recursive: true });
+    writeFileSync(join(root, '.rotaris', 'agents.yaml'), [
+      'models:', '  mine:', '    provider: openai-compatible', '    model_id: tiny', '    base_url: https://mine.example/v1', '    auth_provider: openai-compatible--mine',
+      'large_model: mine', 'large_model_thinking: high',
+      'personas:', '  verifier: { model: mine, thinking: low }', '  tester: { model: nowhere }', '',
+    ].join('\n'));
+    const loaded = loadConfiguration({ globalDir, workspaceRoot: root });
+    if (!loaded.ok) throw new Error('the configuration did not load');
+    // The loader's list holds the original's reference and one for each copy it registered (REQ-CONFIG-076, REQ-CONFIG-081).
+    const copies = loaded.value.referential.filter((m) => m.startsWith('models.__'));
+    expect(copies).toHaveLength(2);
+    const snapshot = readSnapshot(globalDir, root, undefined, isolated());
+    const original = loaded.value.referential.find((m) => m.startsWith('models.mine:'))!;
+    expect(snapshot.signInReferences).toEqual({ [original]: 'openai-compatible--mine' });
+    // Every other reference keeps its place and its words.
+    expect(snapshot.referential).toEqual(loaded.value.referential.filter((m) => !copies.includes(m)));
+    expect(snapshot.referential).toContain("persona tester: model 'nowhere' names no configured model");
   });
 });
 

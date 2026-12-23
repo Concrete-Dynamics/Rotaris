@@ -555,7 +555,17 @@ export const ConfigSnapshotSchema = z.object({
   moneySlider: z.object({ stop: z.enum(MONEY_STOPS), origin: z.enum(['default', 'global', 'workspace']) }),
   /** PD-ORCH-021 clauses 2 and 9: the levers a stop reads, with where each comes from — what the composer's preview resolves. */
   moneyLevers: MoneyLeversSchema.nullable(),
+  /**
+   * REQ-CONFIG-229: the referential stage's messages in its order, less the loader's synthetic copies' sign-in messages
+   * where the original's stands beside them (PD-CONFIG-020 clause 5): a copy says again what its original says.
+   */
   referential: z.array(z.string()),
+  /**
+   * PD-CONFIG-020 clause 5: each message of `referential` that says only that a configured model's sign-in provider is not
+   * authenticated (REQ-CONFIG-083), with that provider, so Settings › Models can answer it at the provider's row without
+   * reading the sentence. `{}` when the snapshot is fatal; absent reads as none.
+   */
+  signInReferences: z.record(z.string(), z.string()).optional(),
   warnings: z.array(z.string()),
   files: z.object({ workspace: z.string(), global: z.string() }),
 });

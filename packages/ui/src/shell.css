@@ -4358,7 +4358,6 @@ table, .mono { font-variant-numeric: tabular-nums; }
   color: var(--rt-text-tertiary);
   padding: var(--rt-space-2) var(--rt-space-2);
   border-bottom: var(--rt-hairline-width) solid var(--rt-border);
-  white-space: nowrap;
 }
 .perm-matrix th:first-child,
 .perm-matrix td:first-child { padding-left: 0; }
@@ -4372,12 +4371,16 @@ table, .mono { font-variant-numeric: tabular-nums; }
 }
 .perm-matrix__row:hover { background: var(--rt-hover); }
 .perm-matrix__row.is-expanded { background: var(--rt-surface); border-bottom-color: transparent; }
+/* No cell is held to one line whole (the lead's run, 2026-12-23: 1142 px wanted in a 1101 px pane): a column gives up
+   width between its parts — name and identifier, value and the origin under it, one channel and the next. */
 .perm-matrix__row td {
   padding: var(--rt-space-2) var(--rt-space-2);
   vertical-align: middle;
   font-size: var(--rt-text-sm);
-  white-space: nowrap;
+  line-height: var(--rt-leading-tight);
 }
+.perm-matrix .perm-cell__sub { display: block; }
+.perm-cell__value, .perm-chan { white-space: nowrap; }
 
 .perm-matrix__trigger.btn {
   font-family: var(--rt-font-body);
@@ -4385,6 +4388,7 @@ table, .mono { font-variant-numeric: tabular-nums; }
   align-items: center;
   gap: var(--rt-space-2);
   min-height: var(--rt-control-height-compact);
+  height: auto;
   padding: 0 var(--rt-space-1) 0 0;
   border: 0;
   background: transparent;
@@ -4394,6 +4398,7 @@ table, .mono { font-variant-numeric: tabular-nums; }
 }
 .perm-matrix__trigger.btn:hover { background: transparent; color: var(--rt-text); }
 .perm-matrix__caret { font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+.perm-matrix__role { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--rt-space-2); min-width: 0; line-height: var(--rt-leading-tight); }
 .perm-matrix__name { white-space: nowrap; }
 .perm-matrix__id { font-size: var(--rt-text-2xs); font-weight: var(--rt-weight-body); color: var(--rt-text-tertiary); white-space: nowrap; }
 .perm-tools { color: var(--rt-text-secondary); font-size: var(--rt-text-xs); }
@@ -4422,7 +4427,10 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .perm-field__note .mono { color: var(--rt-text-secondary); }
 .perm-limits { display: flex; flex-direction: column; gap: var(--rt-space-1); margin: 0; padding: 0; list-style: none; min-width: 0; overflow-wrap: anywhere; }
 @container (max-width: 47.5rem) {
-  .perm-matrix__row td { white-space: normal; }
+  .perm-matrix th, .perm-matrix__row td { padding-inline: var(--rt-space-1); }
+  .perm-matrix__role { flex-direction: column; align-items: flex-start; }
+  /* The count stays for a screen reader; the editor's Declared tools lists what it counts. */
+  .perm-tools__count { position: absolute; width: var(--rt-hairline-width); height: var(--rt-hairline-width); margin: calc(-1 * var(--rt-hairline-width)); overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .perm-ed { padding-left: var(--rt-space-2); }
   .perm-field { grid-template-columns: minmax(0, 1fr) auto auto; }
   .perm-field__ctl { grid-column: 1 / -1; grid-row: 2; }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { PERMISSION_PRESETS, TOOL_ALIASES, type Decision, type PermissionPreset, type RoleView } from '@rotaris/contracts';
 import { radioStep } from '../auth-recovery.js';
 import { Button as DesignButton, Table as DesignTable, layoutContractAttributes, type UiLayoutContract } from '../design-system/index.js';
@@ -17,7 +17,8 @@ import { roleDescription, roleDisplayName } from './persona-names.js';
  */
 
 const PERMISSIONS_MODES_LAYOUT: UiLayoutContract = { id: 'permissions-modes', relations: [{ kind: 'containment' }] };
-const PERMISSIONS_MATRIX_LAYOUT: UiLayoutContract = { id: 'permissions-matrix', relations: [{ kind: 'containment' }] };
+/** The roles table is no wider than its pane: `text-fit` on x reads the section's scroll width, which a wider table raises. */
+const PERMISSIONS_MATRIX_LAYOUT: UiLayoutContract = { id: 'permissions-matrix', relations: [{ kind: 'containment' }, { kind: 'text-fit', axis: 'x' }] };
 
 export type PermissionsMatrixFilter = 'all' | 'own' | 'overridden' | 'gaps';
 
@@ -451,11 +452,35 @@ interface RoleRowsProps extends RoleEditorProps {
   readonly onToggle: () => void;
 }
 
+/** A cell's value, and under it on a line of its own what qualifies it, so the column is as wide as the longer of the two. */
+function cellOf(value: ReactNode, sub: ReactNode | null, pending = false): ReactNode {
+  return <>{value}{sub === null ? null : <span className={`${pending ? 'perm-pending' : 'perm-k'} perm-cell__sub`}>{typeof sub === 'string' ? ` ${sub}` : <>{' '}{sub}</>}</span>}</>;
+}
+
 /** "On" or "Off" with its origin where a layer states it or this screen changed it; "Removed on Save" for a removal. */
 function flagCell(on: boolean, origin: string, removed: boolean, edited: boolean): ReactNode | null {
   if (!removed && !edited && origin === 'default' && !on) return null;
   const word = ORIGIN_LINE[origin];
-  return <><span>{on ? 'On' : 'Off'}</span>{removed ? <span className="perm-pending"> Removed on Save</span> : word !== undefined && !edited ? <span className="perm-k"> {word}</span> : null}</>;
+  return cellOf(<span className="perm-cell__value">{on ? 'On' : 'Off'}</span>, removed ? 'Removed on Save' : word !== undefined && !edited ? word : null, removed);
+}
+
+/** The Tools words as parts that break only between channels; the declared count last, a part a narrow pane leaves out. */
+function toolsCell(channels: ToolChannels): ReactNode {
+  if (channels.declared === 0) return <span className="perm-tools--none">No tools</span>;
+  const words = [...channels.active, ...(channels.withheld.length > 0 ? [`${channels.withheld.join(', ')} withheld`] : [])];
+  return (
+    <>
+      {words.map((word, i) => (
+        <Fragment key={word}>
+          {i < channels.active.length
+            ? <span className="perm-tools perm-chan">{`${word}${i < words.length - 1 ? ' ·' : ''}`}</span>
+            : <span className="perm-withheld">{word}</span>}
+          {' '}
+        </Fragment>
+      ))}
+      <span className="perm-k perm-tools__count">{`${words.length > 0 ? '· ' : ''}${channels.declared} declared`}</span>
+    </>
+  );
 }
 
 function RoleRows({ role, state, open, columns, publishColumn, runMode, allowOutside, readOnlyTools, onToggle, onChange, onPinAutonomous, onOutside }: RoleRowsProps) {
@@ -465,24 +490,22 @@ function RoleRows({ role, state, open, columns, publishColumn, runMode, allowOut
   const channels = toolChannelsOf(role.declaredTools, state.readOnly, readOnlyTools);
   const modeWord = ORIGIN_LINE[state.permissionModeOrigin];
 
-  const modeCell = state.permissionModeFallback !== null ? (
-    <><span className="perm-state perm-state--warn"><span className="perm-dot" aria-hidden="true" />Restricted</span><span className="perm-k"> <code className="mono">{state.permissionModeFallback}</code> is not a mode</span></>
-  ) : (
-    <>
-      {state.permissionMode !== null ? <span>{PRESET_LABEL[state.permissionMode]}</span> : <span className="perm-inherit">Inherited · {PRESET_LABEL[runMode]}</span>}
-      {removed.includes('permissionMode') ? <span className="perm-pending"> Removed on Save</span> : modeWord !== undefined && state.permissionMode === role.permissionMode ? <span className="perm-k"> {modeWord}</span> : null}
-    </>
-  );
+  const modeCell = state.permissionModeFallback !== null
+    ? cellOf(
+      <span className="perm-state perm-state--warn perm-cell__value"><span className="perm-dot" aria-hidden="true" />Restricted</span>,
+      <><code className="mono">{state.permissionModeFallback}</code> is not a mode</>,
+    )
+    : cellOf(
+      state.permissionMode !== null ? <span className="perm-cell__value">{PRESET_LABEL[state.permissionMode]}</span> : <span className="perm-inherit perm-cell__value">Inherited · {PRESET_LABEL[runMode]}</span>,
+      removed.includes('permissionMode') ? 'Removed on Save' : modeWord !== undefined && state.permissionMode === role.permissionMode ? modeWord : null,
+      removed.includes('permissionMode'),
+    );
   const readOnlyCell = flagCell(state.readOnly, state.readOnlyOrigin, removed.includes('readOnly'), state.readOnly !== role.readOnly)
     ?? (channels.declared === 0
       ? <span className="perm-tools--none">No tools</span>
       : readOnlyTools !== null && role.declaredTools.every((t) => readOnlyTools.includes(TOOL_ALIASES[t] ?? t))
         ? <span className="perm-state perm-state--muted">read tools</span>
         : dash);
-  const toolParts: ReactNode[] = [];
-  if (channels.active.length > 0) toolParts.push(<span key="active" className="perm-tools">{channels.active.join(' · ')}</span>);
-  if (channels.withheld.length > 0) toolParts.push(<span key="withheld" className="perm-withheld">{channels.withheld.join(', ')} withheld</span>);
-  toolParts.push(<span key="declared" className="perm-k">{channels.declared} declared</span>);
 
   return (
     <>
@@ -496,15 +519,15 @@ function RoleRows({ role, state, open, columns, publishColumn, runMode, allowOut
             onClick={(e) => { e.stopPropagation(); onToggle(); }}
           >
             <i className={`ph ${open ? 'ph-caret-down' : 'ph-caret-right'} perm-matrix__caret`} aria-hidden="true" />
-            <span className="perm-matrix__name">{name}</span>
-            {name !== role.role ? <span className="mono perm-matrix__id">{role.role}</span> : null}
+            <span className="perm-matrix__role">
+              <span className="perm-matrix__name">{name}</span>
+              {name !== role.role ? <span className="mono perm-matrix__id">{role.role}</span> : null}
+            </span>
           </DesignButton>
         </td>
         <td>{modeCell}</td>
         <td>{readOnlyCell}</td>
-        <td>
-          {channels.declared === 0 ? <span className="perm-tools--none">No tools</span> : toolParts.flatMap((part, i) => (i === 0 ? [part] : [<span key={`sep-${i}`} className="perm-k"> · </span>, part]))}
-        </td>
+        <td>{toolsCell(channels)}</td>
         {publishColumn ? <td>{flagCell(state.canPublishArtifacts, state.canPublishArtifactsOrigin, removed.includes('canPublishArtifacts'), state.canPublishArtifacts !== role.canPublishArtifacts) ?? dash}</td> : null}
         <td>
           {allowOutside ? <span className="perm-state perm-state--warn">outside too</span> : <span className="perm-state perm-state--muted">workspace only</span>}

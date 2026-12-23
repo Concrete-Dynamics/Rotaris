@@ -249,6 +249,42 @@ describe('PD-CONFIG-015 revision 2 §§2–3 — the roles and their permissions
     expect(html).toMatch(/<button[^>]*class="btn perm-matrix__trigger"[^>]*aria-expanded="false"[^>]*>.*?Codebase Analyst.*?<span class="mono perm-matrix__id">codebase-analyst<\/span>/);
   });
 
+  describe('the table fits its pane (the lead\'s run of 2026-12-23: 1142 px wanted in a 1101 px pane, rows 150 px high at 1000×680)', () => {
+    const PUBLISHING = makeSnapshot([...ROLES, roleFixture({
+      role: 'release-manager', declaredTools: ['read_file', 'write_file', 'terminal', 'delegate'], readOnly: true, readOnlyOrigin: 'workspace',
+      canPublishArtifacts: true, canPublishArtifactsOrigin: 'workspace',
+    })]);
+    const html = render(propsOf(PUBLISHING));
+    const cellsOf = (role: string) => {
+      const row = new RegExp(`<tr class="perm-matrix__row[^"]*" data-role="${role}"[^>]*>(.*?)</tr>`).exec(html)?.[1] ?? '';
+      return [...row.matchAll(/<td>(.*?)<\/td>/g)].map((m) => m[1] ?? '');
+    };
+
+    it('a value\'s origin or qualifier stands on a line of its own under the value', () => {
+      expect(cellsOf('coding-agent')[1]).toMatch(/^<span class="perm-cell__value">Autonomous<\/span><span class="perm-k perm-cell__sub"> Workspace override<\/span>$/);
+      expect(cellsOf('docs-writer')[1]).toMatch(/class="[^"]*perm-cell__value[^"]*">.*Restricted<\/span><span class="perm-k perm-cell__sub"> <code class="mono">autonomus<\/code> is not a mode<\/span>$/);
+      const [, , readOnly, , publish] = cellsOf('release-manager');
+      expect(readOnly).toBe('<span class="perm-cell__value">On</span><span class="perm-k perm-cell__sub"> Workspace override</span>');
+      expect(publish).toBe(readOnly);
+    });
+
+    it('the Tools words break only between channels, and the declared count is a part a narrow pane leaves to the editor', () => {
+      const tools = cellsOf('orchestrator')[3] ?? '';
+      expect([...tools.matchAll(/<span class="perm-tools perm-chan">([^<]*)<\/span>/g)].map((m) => m[1])).toEqual(['Read ·', 'Write ·', 'Terminal ·', 'Delegate']);
+      expect(tools).toMatch(/<span class="perm-k perm-tools__count">· 5 declared<\/span>$/);
+      expect(cellsOf('release-manager')[3]).toMatch(/<span class="perm-tools perm-chan">Read ·<\/span> <span class="perm-withheld">Write, Terminal, Delegate withheld<\/span> <span class="perm-k perm-tools__count">· 4 declared<\/span>$/);
+    });
+
+    it('the display name and the identifier are the two parts the role cell stacks when the pane is narrow', () => {
+      expect(html).toMatch(/<span class="perm-matrix__role"><span class="perm-matrix__name">Codebase Analyst<\/span><span class="mono perm-matrix__id">codebase-analyst<\/span><\/span>/);
+    });
+
+    it('the matrix publishes that it is no wider than its pane, so ui-audit finds a table that is', () => {
+      const contract = /data-ui="permissions-matrix" data-ui-contract="([^"]*)"/.exec(html)?.[1] ?? '[]';
+      expect(JSON.parse(contract.replace(/&quot;/g, '"'))).toContainEqual({ kind: 'text-fit', axis: 'x' });
+    });
+  });
+
   it('Overridden counts every field a file states, a stated ask and a stated false included', () => {
     const askStated = roleFixture({ role: 'tester', permissionMode: 'ask', permissionModeOrigin: 'global' });
     const falseStated = roleFixture({ role: 'verifier', readOnly: false, readOnlyOrigin: 'workspace' });

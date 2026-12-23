@@ -8,9 +8,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "4.0.133",
-    "@ai-sdk/openai-compatible": "3.0.104",
+    "@ai-sdk/openai": "4.0.137",
+    "@ai-sdk/openai-compatible": "3.0.107",
     "@rotaris/kernel": "workspace:*",
-    "ai": "7.1.4"
+    "ai": "7.1.8"
   }
 }

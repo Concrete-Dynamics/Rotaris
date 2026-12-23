@@ -98,5 +98,7 @@ workspace, and `liveStateOf` handed over all the form showed, changed or not. A 
 started another project's `restricted` run as `ask`, with the first project's models and limits, and an ACP client on Standard
 was told `restricted`, which main read from the file. The same page put its values over its own file when that was edited by
 hand. Repaired under [`PD-CONFIG-022`](../product/directives/pd-config-022.md#pd-config-022): one state per workspace, of
-changed values alone, and a permission mode only where it is stricter (`apps/desktop/src/run-host/configuration.test.ts`,
+changed values alone, and a permission mode only where it is stricter. The review of that repair found the page's other guards
+looser before Save as well (access outside the workspace, `auto` over a saved `plan`, the circuit breaker off); the rule covers
+them since the same day (`apps/desktop/src/run-host/configuration.test.ts`,
 `apps/desktop/src/main/live-state.test.ts`, `packages/config/src/writers.test.ts`).

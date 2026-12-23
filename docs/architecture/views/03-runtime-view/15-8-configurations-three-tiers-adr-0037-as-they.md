@@ -119,7 +119,8 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   run-start mode. **The live state is TAKEN DOWN when the window that published it lets go, and main decides who owns
   it** (`apps/desktop/src/main/live-state.ts`, over `commands/config.ts`'s one write path). The run host keeps one state
   per workspace (`liveStates`, by the root main handed it; one for the process until 2026-12-23, PD-CONFIG-022), of what a
-  page changed and did not save (`liveStateOf`), and lays a permission mode only where it is stricter than the files'. With
+  page changed and did not save (`liveStateOf`), and lays the four guards of PD-CONFIG-022 (the permission mode, access outside the
+  workspace, the run-start mode, the circuit breaker) only where they are stricter than the files' (`loosensGuard`, contracts). With
   two main windows on one workspace (REQ-SHELL-020) the arbiter keeps each holding window's OWN values in
   publish order: an empty `config.liveState` is a window LETTING GO, and the run host is then told the **most recent
   surviving publisher's values**, or **"none" — an empty state, which overlays nothing** — when it was the last holder.

@@ -1,4 +1,4 @@
-import { MONEY_STOPS, presetRank, type MoneyStop, type RunOverrides } from '@rotaris/contracts';
+import { loosensGuard, MONEY_STOPS, type MoneyStop, type RunOverrides } from '@rotaris/contracts';
 import { ok, type Result } from '@rotaris/kernel';
 import { inProfileVocabulary, PROFILE_FILE } from './run-profiles.js';
 import { clonePlain, isPlainMap, type PlainMap } from './merge.js';
@@ -149,15 +149,17 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
     for (const key of TIER_B_RUNTIME_KEYS) {
       const value = live.runtime[key];
       if (value === undefined) continue;
-      // PD-CONFIG-022: a mode picked and not saved confers no authority. It binds where it is stricter than the files or the
-      // profile, and a wider one waits for Save.
-      if (key === 'permission_mode' ? presetRank(String(value)) < presetRank(typeof runtime[key] === 'string' ? runtime[key] : null) : !pinned('runtime', key)) setting(runtime, key, value, 'runtime');
+      // PD-CONFIG-022 clause 3: a guard loosened and not saved confers nothing until Save. A stricter one binds, a mode over a
+      // profile's own too.
+      const guard = key === 'permission_mode' || key === 'allow_outside_workspace' || key === 'run_start_mode';
+      if (guard && loosensGuard(key, value, runtime[key])) continue;
+      if (key === 'permission_mode' || !pinned('runtime', key)) setting(runtime, key, value, 'runtime');
     }
     top['runtime'] = runtime;
   }
   if (live.circuitBreakerEnabled !== undefined) {
     const cb = isPlainMap(top['circuit_breaker']) ? (top['circuit_breaker']) : {};
-    setting(cb, 'enabled', live.circuitBreakerEnabled, 'circuit_breaker');
+    if (!loosensGuard('circuit_breaker', live.circuitBreakerEnabled, cb['enabled'])) setting(cb, 'enabled', live.circuitBreakerEnabled, 'circuit_breaker');
     top['circuit_breaker'] = cb;
   }
   if (live.compressorThresholdPercentage !== undefined) {

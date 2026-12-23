@@ -325,7 +325,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         ) : pageId === 'models' && config ? page('solo', <ModelsSettings {...config} />)
         : pageId === 'personas' ? page('solo', (
           <div className="settings__section">
-            {config ? <PersonasSettings {...config} /> : null}
+            {config ? <PersonasSettings {...config} onOpenModels={() => openSetupItem('models', 'Model slots')} /> : null}
           </div>
         ))
         : pageId === 'instructions' ? page('section',

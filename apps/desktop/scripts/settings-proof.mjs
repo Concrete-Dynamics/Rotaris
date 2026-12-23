@@ -45,16 +45,16 @@
  *                     that the gate is not built; then a prompt is held at the gate, the plan approved, and the approved
  *                     session reopened, where the same hint states that the session is released and names the control
  *                     that re-arms it (`docs/archive/defects/the-run-start-setting-says-the-plan-gate-is-not-built.md`).
- *   8. personas-unset — the Personas Scope column (REQ-CONFIG-341), in a workspace of its own whose file sets only
- *                     `personas.tester.model`: the tester's Unset is found by its accessible name ("Unset model for
- *                     tester") and clicked; while the unset is pending no row reads its old origin and no Unset is
- *                     offered; Discard brings `model: workspace` and its named Unset back.
- *   9. personas-two-scopes — one role's edits at two scopes (REQ-CONFIG-259/341): the tester's model Unset clicked at
- *                     Workspace and its reasoning Unset at Global, then Save; the workspace file loses the model, the
+ *   8. personas-unset — Personas' Remove override (REQ-CONFIG-341, PD-CONFIG-011 revision 2), in a workspace of its own
+ *                     whose file sets only `personas.tester.model`: the tester's is found by its accessible name ("Remove
+ *                     override: model of tester") and pressed; while the removal is pending the line keeps the origin it
+ *                     removes, none is offered again, and the row says what Save does; Discard brings it back.
+ *   9. personas-two-scopes — one role's edits at two scopes (REQ-CONFIG-259/341): the tester's model override removed at
+ *                     Workspace and its reasoning override at Global, then Save; the workspace file loses the model, the
  *                     global file loses the reasoning and keeps its model, and the row reads the global model and the
  *                     default reasoning afterwards.
  *  10. personas-one-field-two-scopes — one field's edits at both scopes (REQ-CONFIG-341, REQ-MONITOR-149): the tester's
- *                     model Unset clicked at Workspace, then a model picked for it at Global, then Save; the workspace
+ *                     model override removed at Workspace, then a model picked for it at Global, then Save; the workspace
  *                     file loses its override and the global file holds the pick, which the row then reads.
  *  11. reload-clean — a configuration change arriving while Settings is open (REQ-CONFIG-419, REQ-SHELL-041): the
  *                     Runtime category's memory-diagnostics switch writes its key at once and the reloaded snapshot is
@@ -609,10 +609,11 @@ results.runStartHint = {
   released: { released: releasedHint.data['data-released'], text: releasedHint.text },
 };
 
-// ── 8. The Personas Scope column: a pending Unset, and the name it is announced by (REQ-CONFIG-341) ───────────
-// A workspace whose file sets only `personas.tester.model`, so `tester` alone reads `model: workspace` and offers Unset at
-// the Workspace scope. The Unset is found by the accessible name REQ-CONFIG-341 gives it (field and role), clicked, and the
-// cell read while the unset is pending (`default`, no Unset) and after Discard (`workspace` and its Unset again)
+// ── 8. Personas' Remove override: a pending removal, and the name it is announced by (REQ-CONFIG-341, PD-CONFIG-011 r2) ─
+// A workspace whose file sets only `personas.tester.model`, so `tester` alone reads "Workspace override" under its model and
+// offers Remove override at the Workspace scope. The control is found by the accessible name it carries (field and persona),
+// pressed, and the row read while the removal is pending (the line still names the override it removes, none is offered a
+// second time, and the pending line says what Save does) and after Discard (Remove override again)
 // (docs/archive/defects/the-scope-columns-unset-leaves-the-field-reading-its-old-origin.md,
 // docs/archive/defects/the-scope-columns-unset-is-named-unset-and-nothing-else.md).
 const personasRoot = join(output, 'personas');
@@ -628,54 +629,55 @@ writeFileSync(join(pWorkspace, '.rotaris', 'agents.yaml'), [
   'small_model: scripted', 'medium_model: scripted', 'large_model: scripted',
   'personas:', '  tester:', '    model: large_model', '',
 ].join('\n'));
-const UNSET_MODEL = '.settings__scope button[aria-label="Unset model for tester"]';
-const UNSET_ANY = '.settings__scope button';
+const REMOVE_MODEL = '[data-persona="tester"] button[aria-label="Remove override: model of tester"]';
+const REMOVE_ANY = '#persona-roles button[aria-label^="Remove override:"]';
+const MODEL_ORIGIN = '[data-persona="tester"] [data-origin-line="model"]';
+const MODEL_PENDING = '[data-persona="tester"] [data-pending-line="model"]';
 const personas = await launch('personas-unset', pWorkspace, pLocal, pPreferences, {
   ...openCategory('Personas'),
   ROTARIS_CAPTURE_PROBE_AT: [
-    `.settings__scope@2400`, `${UNSET_MODEL}@2400`, `${UNSET_ANY}@2400`,
-    `.settings__scope@4000`, `${UNSET_ANY}@4000`, `.save-bar__status@4000`,
+    `${MODEL_ORIGIN}@2400`, `${REMOVE_MODEL}@2400`, `${REMOVE_ANY}@2400`,
+    `${MODEL_ORIGIN}@4000`, `${MODEL_PENDING}@4000`, `${REMOVE_ANY}@4000`, `.save-bar__status@4000`,
   ].join(';;'),
-  ROTARIS_CAPTURE_CLICKS: `${UNSET_MODEL}@3000;;.save-bar .btn-secondary>>Discard@4600`,
-  ROTARIS_CAPTURE_PROBE: [...PROBES, '.settings__scope', UNSET_MODEL, UNSET_ANY].join(';;'),
+  ROTARIS_CAPTURE_CLICKS: `${REMOVE_MODEL}@3000;;.save-bar .btn-secondary>>Discard@4600`,
+  ROTARIS_CAPTURE_PROBE: [...PROBES, MODEL_ORIGIN, MODEL_PENDING, REMOVE_MODEL, REMOVE_ANY].join(';;'),
   ROTARIS_CAPTURE_AFTER_MS: '6000',
 });
 const probedAt = (ms, selector) => JSON.parse(new RegExp(`probe-at ${ms} ${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} → (\\[.*\\])`).exec(personas.log)?.[1] ?? 'null');
-const beforeCells = probedAt(2400, '.settings__scope');
-if (!beforeCells) throw new Error('the Personas category drew no Scope column');
-const beforeTester = beforeCells.filter((c) => c.text.startsWith('model: workspace'));
-if (beforeTester.length !== 1 || !beforeTester[0].text.includes('Unset')) throw new Error(`before the click no row read "model: workspace" with Unset: ${JSON.stringify(beforeCells.map((c) => c.text))}`);
-// REQ-CONFIG-341: the Unset's accessible name identifies the field and the role. The one Unset on screen is found by it.
-const named = probedAt(2400, UNSET_MODEL) ?? [];
-const allUnset = probedAt(2400, UNSET_ANY) ?? [];
-if (named.length !== 1 || allUnset.length !== 1) throw new Error(`the tester's model Unset was not named "Unset model for tester": ${named.length} named of ${allUnset.length} Unset`);
-if (!personas.log.includes(`capture: clicked "${UNSET_MODEL}"`)) throw new Error('the Unset named for the tester\'s model was not clicked');
-// REQ-CONFIG-341: the click marks the field's origin as `default`; `default` offers no Unset.
-// Each pending reading needs a probe that ran and found the column: a missing or empty probe is no evidence.
-const pendingCells = probedAt(4000, '.settings__scope');
-if (!pendingCells || pendingCells.length !== beforeCells.length) throw new Error(`with the unset pending the Scope column was not read row for row: ${pendingCells?.length ?? 'no probe'} cells of ${beforeCells.length}`);
-if (pendingCells.some((c) => c.text.startsWith('model: workspace'))) throw new Error(`with the unset pending a row still read its old origin: ${JSON.stringify(pendingCells.map((c) => c.text))}`);
-const modelDefault = (cells) => cells.filter((c) => c.text.startsWith('model: default')).length;
-if (modelDefault(pendingCells) !== modelDefault(beforeCells) + 1) throw new Error(`with the unset pending the tester's model did not read "default": ${modelDefault(beforeCells)} rows read it before, ${modelDefault(pendingCells)} after`);
-const pendingUnset = probedAt(4000, UNSET_ANY);
-if (pendingUnset === null) throw new Error('the pending Scope column\'s Unset was never probed');
-if (pendingUnset.length !== 0) throw new Error('with the unset pending the Scope column still offered Unset');
-if (!(probedAt(4000, '.save-bar__status') ?? []).some((c) => c.text === 'Unsaved changes')) throw new Error('the pending unset did not dirty the form');
-// REQ-CONFIG-341: Discard restores the previous values, and with them the origin and its Unset.
-const discarded = rows(personas.probes, '.settings__scope').filter((c) => c.text.startsWith('model: workspace'));
-if (discarded.length !== 1 || !discarded[0].text.includes('Unset')) throw new Error(`after Discard the tester's model did not read "workspace" with Unset: ${JSON.stringify(rows(personas.probes, '.settings__scope').map((c) => c.text))}`);
-if (rows(personas.probes, UNSET_MODEL).length !== 1) throw new Error('after Discard the Unset was not named for the tester\'s model');
+const beforeLine = probedAt(2400, MODEL_ORIGIN);
+if (!beforeLine) throw new Error('the Personas page was never probed for the tester\'s model line');
+if (beforeLine.length !== 1 || !beforeLine[0].text.startsWith('Workspace override') || !beforeLine[0].text.includes('Remove override')) throw new Error(`before the press the tester's model did not read "Workspace override" with Remove override: ${JSON.stringify(beforeLine.map((c) => c.text))}`);
+// REQ-CONFIG-341: the control's accessible name identifies the field and the persona. The one on screen is found by it.
+const named = probedAt(2400, REMOVE_MODEL) ?? [];
+const allRemove = probedAt(2400, REMOVE_ANY) ?? [];
+if (named.length !== 1 || allRemove.length !== 1) throw new Error(`the tester's model removal was not named "Remove override: model of tester": ${named.length} named of ${allRemove.length} offered`);
+if (!personas.log.includes(`capture: clicked "${REMOVE_MODEL}"`)) throw new Error('the removal named for the tester\'s model was not pressed');
+// PD-CONFIG-011 revision 2 §2: while the removal is pending the line still names the override it removes and offers no second
+// removal, and the pending line says what Save does. Each reading needs a probe that ran: a missing probe is no evidence.
+const pendingLine = probedAt(4000, MODEL_ORIGIN);
+if (!pendingLine || pendingLine.length !== 1 || !pendingLine[0].text.startsWith('Workspace override') || pendingLine[0].text.includes('Remove override')) throw new Error(`with the removal pending the tester's line did not keep its origin without a second removal: ${JSON.stringify(pendingLine)}`);
+const pendingSay = probedAt(4000, MODEL_PENDING);
+if (!pendingSay || pendingSay.length !== 1 || !pendingSay[0].text.startsWith('Not saved · Workspace: unset · Fallback not previewed')) throw new Error(`with the removal pending the tester's model did not say what Save does: ${JSON.stringify(pendingSay)}`);
+const pendingRemove = probedAt(4000, REMOVE_ANY);
+if (pendingRemove === null) throw new Error('the pending page\'s removals were never probed');
+if (pendingRemove.length !== 0) throw new Error('with the removal pending the page still offered Remove override');
+if (!(probedAt(4000, '.save-bar__status') ?? []).some((c) => c.text === 'Unsaved changes')) throw new Error('the pending removal did not dirty the form');
+// REQ-CONFIG-341: Discard restores the previous values, and with them Remove override.
+const discarded = rows(personas.probes, MODEL_ORIGIN);
+if (discarded.length !== 1 || !discarded[0].text.includes('Remove override')) throw new Error(`after Discard the tester's model did not offer Remove override: ${JSON.stringify(discarded.map((c) => c.text))}`);
+if (rows(personas.probes, REMOVE_MODEL).length !== 1) throw new Error('after Discard the removal was not named for the tester\'s model');
+if (rows(personas.probes, MODEL_PENDING).length !== 0) throw new Error('after Discard the tester\'s model still said a change was pending');
 if ((text(personas.probes, '.save-bar__status')[0] ?? '') !== 'All changes saved') throw new Error('Discard did not leave the form clean');
 results.personasUnset = {
-  before: { cell: beforeTester[0].text, unsetName: 'Unset model for tester' },
-  pending: { rows: pendingCells.length, testerReadsOldOrigin: false, modelDefaultRows: `${modelDefault(beforeCells)} → ${modelDefault(pendingCells)}`, unsetOffered: 0, status: 'Unsaved changes' },
-  discarded: { cell: discarded[0].text, unsetName: 'Unset model for tester', status: 'All changes saved' },
+  before: { line: beforeLine[0].text, removeName: 'Remove override: model of tester' },
+  pending: { line: pendingLine[0].text, says: pendingSay[0].text, removeOffered: 0, status: 'Unsaved changes' },
+  discarded: { line: discarded[0].text, removeName: 'Remove override: model of tester', status: 'All changes saved' },
 };
 
 // ── 9. One role's edits at two scopes, saved each at its own (REQ-CONFIG-259, REQ-CONFIG-341) ──────────────────
 // A workspace whose file sets `personas.tester.model`, under a global file that sets `personas.tester.thinking`, so the
-// tester reads `model: workspace` and `reasoning: global`. With Workspace selected the model's Unset is clicked; the edit
-// scope is switched to Global and the reasoning's Unset is clicked; Save. Each unset must land in the file it was made
+// tester reads "Workspace override" under its model and "Global override" under its reasoning. With Workspace selected the
+// model's Remove override is pressed; the edit scope is switched to Global and the reasoning's is pressed; Save. Each unset must land in the file it was made
 // in: until 2026-10-02 the role's pending entry held one scope, both unsets were saved at Global, the global layer was
 // asked to unset a model it did not hold, and the workspace's model stayed
 // (docs/archive/defects/a-roles-pending-edits-at-two-scopes-save-at-the-last-scope-only.md).
@@ -697,22 +699,23 @@ writeFileSync(tWorkspaceFile, [
   'personas:', '  tester:', '    model: large_model', '',
 ].join('\n'));
 writeFileSync(tGlobalFile, ['# the global scope, written by the proof script', 'personas:', '  tester:', '    model: small_model', '    thinking: high', ''].join('\n'));
-const UNSET_REASONING = '.settings__scope button[aria-label="Unset reasoning for tester"]';
+const REMOVE_REASONING = '[data-persona="tester"] button[aria-label="Remove override: reasoning of tester"]';
+const REASONING_ORIGIN = '[data-persona="tester"] [data-origin-line="reasoning"]';
 const twoScopes = await launch('personas-two-scopes', tWorkspace, tLocal, tPreferences, {
   ...openCategory('Personas'),
-  ROTARIS_CAPTURE_PROBE_AT: [`.settings__scope@2400`, `${UNSET_MODEL}@2400`, `${UNSET_REASONING}@4800`, `.settings__scope@5400`, `.save-bar__status@5400`].join(';;'),
+  ROTARIS_CAPTURE_PROBE_AT: [`${MODEL_ORIGIN}@2400`, `${REASONING_ORIGIN}@2400`, `${REMOVE_MODEL}@2400`, `${REMOVE_REASONING}@4800`, `.save-bar__status@5400`].join(';;'),
   ROTARIS_CAPTURE_SELECT: '[aria-label="Edit scope"]>>global@3800',
-  ROTARIS_CAPTURE_CLICKS: `${UNSET_MODEL}@3000;;${UNSET_REASONING}@4600;;.save-bar .btn-primary>>Save@6000`,
-  ROTARIS_CAPTURE_PROBE: [...PROBES, '.settings__scope'].join(';;'),
+  ROTARIS_CAPTURE_CLICKS: `${REMOVE_MODEL}@3000;;${REMOVE_REASONING}@4600;;.save-bar .btn-primary>>Save@6000`,
+  ROTARIS_CAPTURE_PROBE: [...PROBES, MODEL_ORIGIN, REASONING_ORIGIN].join(';;'),
   ROTARIS_CAPTURE_AFTER_MS: '8000',
 });
 const twoAt = (ms, selector) => JSON.parse(new RegExp(`probe-at ${ms} ${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} → (\\[.*\\])`).exec(twoScopes.log)?.[1] ?? 'null');
-const twoBefore = (twoAt(2400, '.settings__scope') ?? []).find((c) => c.text.startsWith('model: workspace'));
-if (!twoBefore || !/reasoning: global/.test(twoBefore.text)) throw new Error(`the tester did not read a workspace model and a global reasoning level before the edits: ${JSON.stringify((twoAt(2400, '.settings__scope') ?? []).map((c) => c.text))}`);
-if ((twoAt(2400, UNSET_MODEL) ?? []).length !== 1) throw new Error('the tester\'s model Unset was not offered at Workspace');
-if ((twoAt(4800, UNSET_REASONING) ?? []).length !== 0) throw new Error('the tester\'s reasoning Unset was still offered after it was clicked at Global');
-if (!twoScopes.log.includes(`capture: clicked "${UNSET_MODEL}"`) || !twoScopes.log.includes(`capture: clicked "${UNSET_REASONING}"`)) throw new Error(`the two Unsets were not both clicked:\n${twoScopes.log.split('\n').filter((l) => /capture: (clicked|select)/.test(l)).join('\n')}`);
-if (!(twoAt(5400, '.save-bar__status') ?? []).some((c) => c.text === 'Unsaved changes')) throw new Error('the two pending unsets did not dirty the form');
+const twoBefore = { model: (twoAt(2400, MODEL_ORIGIN) ?? [])[0]?.text ?? '', reasoning: (twoAt(2400, REASONING_ORIGIN) ?? [])[0]?.text ?? '' };
+if (!twoBefore.model.startsWith('Workspace override') || !twoBefore.reasoning.startsWith('Global override')) throw new Error(`the tester did not read a workspace model and a global reasoning level before the edits: ${JSON.stringify(twoBefore)}`);
+if ((twoAt(2400, REMOVE_MODEL) ?? []).length !== 1) throw new Error('the tester\'s model removal was not offered at Workspace');
+if ((twoAt(4800, REMOVE_REASONING) ?? []).length !== 0) throw new Error('the tester\'s reasoning removal was still offered after it was pressed at Global');
+if (!twoScopes.log.includes(`capture: clicked "${REMOVE_MODEL}"`) || !twoScopes.log.includes(`capture: clicked "${REMOVE_REASONING}"`)) throw new Error(`the two removals were not both pressed:\n${twoScopes.log.split('\n').filter((l) => /capture: (clicked|select)/.test(l)).join('\n')}`);
+if (!(twoAt(5400, '.save-bar__status') ?? []).some((c) => c.text === 'Unsaved changes')) throw new Error('the two pending removals did not dirty the form');
 const wsAfter = readFileSync(tWorkspaceFile, 'utf8');
 const globalAfter = readFileSync(tGlobalFile, 'utf8');
 // REQ-CONFIG-259/341: the model's unset at the workspace removed the workspace's model; the reasoning's at the global
@@ -721,18 +724,19 @@ if (/tester:/.test(wsAfter)) throw new Error(`the model unset made at Workspace 
 if (/thinking:/.test(globalAfter)) throw new Error(`the reasoning unset made at Global did not reach the global file:\n${globalAfter}`);
 if (!/tester:\n {4}model: small_model\n/.test(globalAfter)) throw new Error(`the global file lost the tester's model, which was never unset at Global:\n${globalAfter}`);
 if ((text(twoScopes.probes, '.save-bar__status')[0] ?? '') !== 'All changes saved') throw new Error('the save did not leave the form clean');
-const twoAfter = rows(twoScopes.probes, '.settings__scope').find((c) => c.text.startsWith('model: global'));
-if (!twoAfter || !/reasoning: default/.test(twoAfter.text)) throw new Error(`after the save the tester did not read the global model and the default reasoning: ${JSON.stringify(rows(twoScopes.probes, '.settings__scope').map((c) => c.text))}`);
+// Afterwards the model reads the Global file's, and the reasoning no layer states draws no origin line.
+const twoAfter = { model: rows(twoScopes.probes, MODEL_ORIGIN)[0]?.text ?? '', reasoning: rows(twoScopes.probes, REASONING_ORIGIN).length };
+if (!twoAfter.model.startsWith('Global override') || twoAfter.reasoning !== 0) throw new Error(`after the save the tester did not read the global model and the default reasoning: ${JSON.stringify(twoAfter)}`);
 results.personasTwoScopes = {
-  before: twoBefore.text,
-  after: twoAfter.text,
+  before: twoBefore,
+  after: twoAfter,
   workspaceFile: wsAfter.includes('personas') ? 'personas left' : 'personas removed',
   globalFile: globalAfter.trim().split('\n').slice(1).join(' / '),
 };
 
 // ── 10. One field's edits at both scopes, both saved (REQ-CONFIG-341, REQ-MONITOR-149) ────────────────────────────
-// The tester's model is set in both files, so it reads `model: workspace`. With Workspace selected the model's Unset is
-// clicked; the edit scope is switched to Global and a model is picked there for the same role; Save. REQ-CONFIG-341
+// The tester's model is set in both files, so it reads "Workspace override". With Workspace selected the model's Remove
+// override is pressed; the edit scope is switched to Global and a model is picked there for the same persona; Save. REQ-CONFIG-341
 // records "a pending unset of (role, field, scope)", so the workspace unset must survive the global pick: the first
 // repair held one scope per field, the global pick replaced the workspace unset, and the override the user cleared
 // stayed in the workspace file, shadowing the pick (the verifier's finding on 2026-10-02).
@@ -755,17 +759,17 @@ writeFileSync(sWorkspaceFile, [
 writeFileSync(sGlobalFile, ['# the global scope, written by the proof script', 'personas:', '  tester:', '    model: small_model', ''].join('\n'));
 const oneField = await launch('personas-one-field-two-scopes', sWorkspace, sLocal, sPreferences, {
   ...openCategory('Personas'),
-  ROTARIS_CAPTURE_PROBE_AT: [`.settings__scope@2400`, `${UNSET_MODEL}@2400`, `.settings__scope@5400`, `.save-bar__status@5400`].join(';;'),
+  ROTARIS_CAPTURE_PROBE_AT: [`${MODEL_ORIGIN}@2400`, `${REMOVE_MODEL}@2400`, `.save-bar__status@5400`].join(';;'),
   ROTARIS_CAPTURE_SELECT: '[aria-label="Edit scope"]>>global@3800;;[aria-label="Model for tester"]>>medium_model@4600',
-  ROTARIS_CAPTURE_CLICKS: `${UNSET_MODEL}@3000;;.save-bar .btn-primary>>Save@6000`,
-  ROTARIS_CAPTURE_PROBE: [...PROBES, '.settings__scope'].join(';;'),
+  ROTARIS_CAPTURE_CLICKS: `${REMOVE_MODEL}@3000;;.save-bar .btn-primary>>Save@6000`,
+  ROTARIS_CAPTURE_PROBE: [...PROBES, MODEL_ORIGIN].join(';;'),
   ROTARIS_CAPTURE_AFTER_MS: '8000',
 });
 const oneAt = (ms, selector) => JSON.parse(new RegExp(`probe-at ${ms} ${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} → (\\[.*\\])`).exec(oneField.log)?.[1] ?? 'null');
-const oneBefore = (oneAt(2400, '.settings__scope') ?? []).find((c) => c.text.startsWith('model: workspace'));
-if (!oneBefore) throw new Error(`the tester did not read a workspace model before the edits: ${JSON.stringify((oneAt(2400, '.settings__scope') ?? []).map((c) => c.text))}`);
-if ((oneAt(2400, UNSET_MODEL) ?? []).length !== 1) throw new Error('the tester\'s model Unset was not offered at Workspace');
-if (!oneField.log.includes(`capture: clicked "${UNSET_MODEL}"`)) throw new Error('the model Unset was not clicked');
+const oneBefore = (oneAt(2400, MODEL_ORIGIN) ?? []).find((c) => c.text.startsWith('Workspace override'));
+if (!oneBefore) throw new Error(`the tester did not read a workspace model before the edits: ${JSON.stringify(oneAt(2400, MODEL_ORIGIN))}`);
+if ((oneAt(2400, REMOVE_MODEL) ?? []).length !== 1) throw new Error('the tester\'s model removal was not offered at Workspace');
+if (!oneField.log.includes(`capture: clicked "${REMOVE_MODEL}"`)) throw new Error('the model removal was not pressed');
 if (!/capture: select \[aria-label="Model for tester"\] = medium_model → chosen/.test(oneField.log)) throw new Error(`the model was not picked at Global:\n${oneField.log.split('\n').filter((l) => /capture: (clicked|select)/.test(l)).join('\n')}`);
 if (!(oneAt(5400, '.save-bar__status') ?? []).some((c) => c.text === 'Unsaved changes')) throw new Error('the two pending edits did not dirty the form');
 const sWsAfter = readFileSync(sWorkspaceFile, 'utf8');
@@ -774,8 +778,8 @@ const sGlobalAfter = readFileSync(sGlobalFile, 'utf8');
 if (/tester:/.test(sWsAfter)) throw new Error(`the model unset made at Workspace did not survive the model picked at Global; the workspace file still holds the override:\n${sWsAfter}`);
 if (!/tester:\n {4}model: medium_model\n/.test(sGlobalAfter)) throw new Error(`the model picked at Global did not reach the global file:\n${sGlobalAfter}`);
 if ((text(oneField.probes, '.save-bar__status')[0] ?? '') !== 'All changes saved') throw new Error('the save did not leave the form clean');
-const oneAfter = rows(oneField.probes, '.settings__scope').find((c) => c.text.startsWith('model: global'));
-if (!oneAfter) throw new Error(`after the save the tester did not read the global model: ${JSON.stringify(rows(oneField.probes, '.settings__scope').map((c) => c.text))}`);
+const oneAfter = rows(oneField.probes, MODEL_ORIGIN).find((c) => c.text.startsWith('Global override'));
+if (!oneAfter) throw new Error(`after the save the tester did not read the global model: ${JSON.stringify(rows(oneField.probes, MODEL_ORIGIN).map((c) => c.text))}`);
 results.personasOneFieldTwoScopes = {
   before: oneBefore.text,
   after: oneAfter.text,

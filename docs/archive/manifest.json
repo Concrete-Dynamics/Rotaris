@@ -1102,6 +1102,7 @@
     "defects/search-transcript-and-the-reasoning-toggle-are-withheld-for-reasons-no-longer-true.md": "c90810c33e63775ec5638a5456edd01cd122421fd66f185d49a820e4aa13ef84",
     "defects/sessions-proof-pins-sixteen-cascading-tables-where-the-store-has-twenty.md": "85683717b59d8c03d7c0435664c704a2462dada652b31bc3903c13acae4c97b1",
     "defects/sessions-proof-reads-the-machine-identifier-at-the-windows-path-on-every-platform.md": "5e8d6c431ae54eb7047ca49440bf6169f0bc9ec50f3e62190674d9a1c6563d60",
+    "defects/settings-offers-a-model-reasoning-and-prompt-for-intent-classifier-that-no-run-reads.md": "37b38bef6c6385cc78f5daafb8e0f1b80458be1037a9e5429b25baebb2b4be53",
     "defects/settings-proofs-no-workspace-launches-open-the-repositorys-apps-desktop-and-index-it.md": "93e2ed1c536ac2b9dd8f56a5ade060cc4504a81396bcfb51af21aea1082fb099",
     "defects/settings-surface-refuses-the-six-security-keys.md": "2363668eb1908330ccd6630b36b010e06810f93ef83494714af1bbd0f09b73fa",
     "defects/seven-unit-cases-pin-a-posix-or-case-sensitive-host-and-go-red-on-windows.md": "1fa852f25917da1dbc08e9be215e7ddc5538170fbcff32958edbf696fbd4b8bd",

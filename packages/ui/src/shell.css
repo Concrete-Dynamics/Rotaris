@@ -352,7 +352,7 @@
 .searchable-select__filter .ph { flex: none; font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
 .searchable-select__input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; padding: 0 0 0 var(--rt-space-1); }
 .searchable-select__input:focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: calc(-1 * var(--rt-focus-ring-width)); }
-.searchable-select__list { overflow: auto; max-height: calc(var(--rt-space-16) * 2); min-height: 0; display: flex; flex-direction: column; padding: var(--rt-space-1); }
+.searchable-select__list { overflow: auto; max-height: calc(var(--rt-space-16) * 3); min-height: 0; display: flex; flex-direction: column; padding: var(--rt-space-1); }
 .searchable-select__option.is-disabled { color: var(--rt-text-disabled); cursor: default; }
 .searchable-select__option .chip-menu__icon { flex: none; font-size: var(--rt-text-sm); color: var(--rt-text-tertiary); }
 /* PD-CONFIG-011 revision 2: the row the arrows marked carries a sign besides its tint, in the focus colour, which every
@@ -3685,7 +3685,8 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .settings__persona-scope > .settings__info { margin-left: 0; }
 .settings__persona-scope > .settings__hint { flex-basis: 100%; }
 .settings__persona-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-2); min-width: 0; }
-.settings__persona-filter-field { flex-basis: var(--rt-field-min); margin: 0; }
+/* Wide enough for its placeholder, "Name or identifier", whole (the approved drawing's 180 px). */
+.settings__persona-filter-field { flex-basis: calc(var(--rt-field-min) + var(--rt-space-10)); margin: 0; }
 .settings__persona-results { font-size: var(--rt-text-xs); }
 .settings__persona-results:not(:empty) { padding-block: var(--rt-space-2); }
 :is(.settings__slots, .settings__roles) { table-layout: fixed; }
@@ -3711,11 +3712,16 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .settings__slot-origin.is-pending { color: var(--rt-text-secondary); }
 .settings__slot-origin.is-pending::before { content: ''; flex: none; width: var(--rt-space-2); height: var(--rt-space-2); border-radius: 50%; background: var(--rt-warn); }
 :is(.settings__slot-origin, .settings__slot-repair) .btn { min-height: var(--rt-space-6); height: auto; padding-inline: var(--rt-space-1); font-size: inherit; }
+/* A button wrapped to the line's start keeps its text on the words' edge above it, its padding drawn outside. */
+.settings__slot-origin .btn { margin-inline-start: calc(-1 * var(--rt-space-1)); }
 /* The origin line and the repair stand under the picker, on its text's edge: the slot cell keeps two lines (PD-CONFIG-020). */
 :is(.settings__slot-repair, .settings__slot-origin[data-origin-line='model']) { margin-inline-start: var(--rt-space-2); }
 .settings__slot-level { display: block; padding: var(--rt-space-2) var(--rt-space-3) 0; font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
 .settings__slot-level + .settings__slot-origin { margin-inline-start: var(--rt-space-3); }
-.settings__slots .settings__assignment-picker { max-width: calc(var(--rt-field-min) * 2 + var(--rt-space-16)); }
+/* A slot's picker takes its column's width and keeps the model on one line, cut short with its whole identifier in the
+   tooltip and the accessible name; the providers' header stands for a screen reader only, and the slots' heading follows the
+   card at the approved drawing's distance — six whole slot rows at 1440×900 and three at 1000×680 (PD-CONFIG-020). */
+.settings__section > .providers-card + #model-slots-heading { margin-top: var(--rt-space-3); }
 .providers-card .table-card-head > .card-kicker { margin-right: 0; }
 .providers-card__actions { margin-left: auto; }
 .providers-card__more { gap: var(--rt-space-1); }
@@ -3733,7 +3739,9 @@ table, .mono { font-variant-numeric: tabular-nums; }
 :is(.settings__slots, .settings__roles) .settings__assignment-name { padding-block: var(--rt-space-3); vertical-align: top; font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); letter-spacing: normal; text-transform: none; color: var(--rt-text); }
 .settings__assignment-name .settings__origin-mark { vertical-align: middle; }
 :is(.settings__slots, .settings__roles) .settings__assignment-picker { height: auto; padding: var(--rt-space-1) var(--rt-space-2); justify-content: space-between; text-align: start; font-weight: var(--rt-weight-medium); }
-.settings__assignment-picker .chip-menu__value { white-space: normal; overflow-wrap: anywhere; }
+.settings__roles .settings__assignment-picker .chip-menu__value { white-space: normal; overflow-wrap: anywhere; }
+/* A tier's model beside it in a persona's picker is cut short rather than widening the menu across Reasoning. */
+.settings__roles .searchable-select__option .chip-menu__hint { flex: 0 1 auto; min-width: 0; max-width: calc(var(--rt-field-min) * 2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.settings__slots, .settings__roles) .settings__assignment-reasoning { width: 100%; font-size: var(--rt-text-xs); }
 /* PD-CONFIG-012: quiet a default field without hiding its caret or unframing an adjacent override. */
 :is(.settings__slots, .settings__roles) tr:not(:hover):not(:focus-within) [data-field-state='default'] > :is(.settings__assignment-picker, .settings__assignment-reasoning) { border-color: transparent; background-color: transparent; box-shadow: none; }

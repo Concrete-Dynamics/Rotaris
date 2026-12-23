@@ -425,6 +425,16 @@ try {
   })())`));
   check('Model slots jump moves focus and reveals the heading (PD-CONFIG-011)',
     jump.focused && jump.top > 0 && jump.visible, JSON.stringify(jump));
+  // PD-CONFIG-020: a slot row is two short lines beside a one-line picker, so the minimum window shows several of them whole
+  // under the heading. From the stylesheet this fixture shows five; four leaves room for a name line that wraps.
+  const slotRows = JSON.parse(await d.eval(`JSON.stringify((() => {
+    const bounds = document.querySelector('.settings__content').getBoundingClientRect();
+    const rows = [...document.querySelectorAll('.settings__slots tr[data-slot]')].map((tr) => ({ slot: tr.getAttribute('data-slot'), box: tr.getBoundingClientRect() }));
+    return { whole: rows.filter((r) => r.box.top >= bounds.top - 1 && r.box.bottom <= bounds.bottom + 1).map((r) => r.slot),
+      heights: rows.map((r) => Math.round(r.box.height)), pane: [Math.round(bounds.top), Math.round(bounds.bottom)] };
+  })())`));
+  check('Model slots: at least four whole slot rows under the heading at 1000×680 (PD-CONFIG-020)',
+    slotRows.whole.length >= 4, JSON.stringify(slotRows));
 
   await d.click('button[data-settings-page="personas"]');
   await d.waitFor('#persona-roles tbody tr[data-persona]');

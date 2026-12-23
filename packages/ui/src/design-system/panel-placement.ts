@@ -14,6 +14,12 @@ export interface TriggerRect {
   readonly left: number;
   readonly bottom: number;
   readonly width: number;
+  /**
+   * The trigger's top edge. Given, an upward panel stands above the trigger, the CSS `margin-bottom` (`PANEL_GAP`) clear of
+   * it, and the room above is measured from it (the searchable picker, PD-CONFIG-011 revision 2: its upward panel covered all
+   * but the bottom border of the persona row it was opened from). Absent, the legacy anchor at the trigger's bottom edge.
+   */
+  readonly top?: number | undefined;
 }
 
 export interface ViewportSize {
@@ -50,10 +56,10 @@ export function panelPlacement(trigger: TriggerRect, viewport: ViewportSize, pan
     Math.min(trigger.left, Math.max(PANEL_MARGIN, viewport.width - width - PANEL_MARGIN)),
   );
   const minWidth = trigger.width;
-  // The upward anchor is the legacy one: the panel's bottom edge sits at the
-  // trigger's bottom edge (the CSS `margin-bottom` supplies the visual gap), so the
-  // room above is measured to the trigger's bottom, not its top.
-  const spaceAbove = trigger.bottom - PANEL_MARGIN;
+  // The upward anchor: the panel's bottom edge sits at the trigger's top where it is given, else at its bottom edge (the
+  // legacy anchor); the CSS `margin-bottom` supplies the visual gap either way.
+  const above = trigger.top ?? trigger.bottom;
+  const spaceAbove = above - PANEL_MARGIN;
   const spaceBelow = viewport.height - trigger.bottom - PANEL_MARGIN;
   if (spaceBelow >= spaceAbove) {
     return {
@@ -65,7 +71,7 @@ export function panelPlacement(trigger: TriggerRect, viewport: ViewportSize, pan
   }
   return {
     left,
-    bottom: viewport.height - trigger.bottom,
+    bottom: viewport.height - above,
     minWidth,
     maxHeight: Math.max(PANEL_MIN_HEIGHT, spaceAbove - PANEL_GAP),
   };

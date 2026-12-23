@@ -23,7 +23,7 @@ export function slotPurpose(slot: EditableSlotName, snapshot: ConfigSnapshot): s
     case 'large_model':
     case 'medium_model': return `Used by ${personaCount(tierPersonas(snapshot, slot).length)}`;
     case 'small_model': return `Classifies tasks · used by ${personaCount(tierPersonas(snapshot, slot).length)}`;
-    case 'fallback_model': return 'When a model fails';
+    case 'fallback_model': return 'When a model does not answer';
     case 'default_summary_model': return 'Helper agents’ reports';
     case 'improvement_collector_model': return snapshot.runtime.improvement_collector_enabled ? 'After each run' : 'Off · switch on under Review';
     case 'retrospective_model': return 'Learns from past sessions';
@@ -34,7 +34,9 @@ export function slotPurpose(slot: EditableSlotName, snapshot: ConfigSnapshot): s
 /** The sentence a background slot's explanation carries, each checked against the pass that reads the slot. */
 export const SLOT_DETAILS: Readonly<Partial<Record<EditableSlotName, string>>> = {
   small_model: 'Intent classification tries Small first, then Fallback, then Summaries.',
-  fallback_model: 'Takes over when a model fails or stops answering.',
+  // The engine's fallback: a model silent past its response timeout (`run/ladder.ts`), a helper agent's hard timeout
+  // (`children/orchestration.ts`), a session's first sign-in failure. Other failures retry, condense, wait or switch.
+  fallback_model: 'Also when a helper agent times out or a sign-in fails.',
   default_summary_model: 'Writes the report a helper agent hands back.',
   improvement_collector_model: 'Looks for improvements after a run ends.',
   retrospective_model: 'Reads past sessions and proposes what to teach Rotaris.',

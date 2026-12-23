@@ -15,7 +15,9 @@ import { BRIDGE_SERVER_NAME, BRIDGE_TOOL_PREFIX, type BridgeRegistration, type B
  *   as it dispatches any model's — approvals, tool events, transcript rows — and the next step, which carries their
  *   results, answers them and reads on. The step ends on the calls the message NAMES, not on their requests at the bridge:
  *   the tool sends a message's calls one after another, each once the one before it is answered, so a step that waited
- *   for all of them waited for a request only its own end could bring. A result is kept for a call still to come;
+ *   for all of them waited for a request only its own end could bring. A result is kept for a call still to come. Of the
+ *   calls named, the ones to the bridge's tools count and no other: the tool refuses the rest itself and has the model try
+ *   again, so running one would do what the model is told was not done;
  * - a step that ends the turn ends the process;
  * - a step that finds no process waiting for its results (the application restarted, the wait outlived the idle
  *   bound, the history was compressed) starts a new one and hands it the conversation so far as text.
@@ -44,6 +46,12 @@ export function credentialConflict(env: Readonly<Record<string, string | undefin
   if (sources.length === 0) return null;
   return `Claude Code would not use the subscription: ${sources.join(', ')} outrank${sources.length === 1 ? 's' : ''} it in Claude Code's own credential chain. Remove ${sources.length === 1 ? 'it' : 'them'} (for a variable, start Rotaris from an environment without it; for apiKeyHelper, delete the entry), then run again.`;
 }
+
+/** The stop reasons that end a message wherever it stands: a tool call that was its last block is a piece of one. */
+const CUT_SHORT: readonly unknown[] = ['max_tokens', 'model_context_window_exceeded', 'refusal'];
+const CUT_CALL: BridgeToolResult = { text: 'This call was cut off before its arguments were complete, so it was not run. Make it again, in smaller parts if it is long.', isError: true };
+/** The key the external tool files arguments under that are no JSON; it refuses such a call itself. */
+const UNPARSED_INPUT = '__unparsedToolInput';
 
 /** One running external process, as this client needs it: lines in, lines out, an end. */
 export interface CliProcess {
@@ -102,6 +110,8 @@ class Session {
   owed: readonly string[] = [];
   /** The results of calls that have not reached the bridge yet, each handed over as its call arrives. */
   private results = new Map<string, BridgeToolResult>();
+  /** The calls whose message ended inside them. No step takes one, so one that is sent all the same is refused at once. */
+  private readonly cut = new Set<string>();
   private readonly queue: Event[] = [];
   private waiter: (() => void) | null = null;
   tools: readonly ToolSpec[] = [];
@@ -116,11 +126,19 @@ class Session {
 
   /** A call at the bridge: answered at once where the run loop already has its result, else held until a step brings it. */
   arrive(call: BridgeToolCall): Promise<BridgeToolResult> {
+    if (this.cut.has(call.callId)) return Promise.resolve(CUT_CALL);
     const known = this.results.get(call.callId);
     this.results.delete(call.callId);
     const answered = known === undefined ? new Promise<BridgeToolResult>((answer) => { this.pending.set(call.callId, { call, answer }); }) : Promise.resolve(known);
     this.push({ kind: 'tool-arrived', callId: call.callId });
     return answered;
+  }
+
+  /** A call its message was cut off in: refused now if it waits at the bridge, else as it arrives. */
+  refuseCut(id: string): void {
+    this.cut.add(id);
+    this.pending.get(id)?.answer(CUT_CALL);
+    this.pending.delete(id);
   }
 
   /** The results of the calls the last step ended on: given to those waiting, kept for those still to come. */
@@ -354,8 +372,10 @@ export class ClaudeCliModelClient implements ModelClient {
 
     let usage: Usage = { input: 0, output: 0 };
     let usageSeen = false;
-    /** The tool calls of the assistant message being read, in the order it made them. */
+    /** The calls the assistant message being read makes to the bridge's tools, in its order. A call to any other name is refused by the tool itself. */
     let asked: { id: string; name: string }[] = [];
+    /** The tool call the message's last block is, whoever's tool it names; null when that block is something else. */
+    let last: string | null = null;
     /** Their arguments, as the external tool read them from the message and will send them. */
     let inputs = new Map<string, Readonly<Record<string, unknown>>>();
     let stopReason: unknown = null;
@@ -364,12 +384,12 @@ export class ClaudeCliModelClient implements ModelClient {
     /**
      * The message's calls, whole, once the tool is known to make them: the message ended to use tools, or one of its calls
      * is at the bridge. A message cut short for another reason may be dropped by the tool, so its calls are not taken from
-     * its text.
+     * its text. A call whose arguments the tool could not read is not among them: the tool refuses it.
      */
     const whole = (): { id: string; name: string; args: Readonly<Record<string, unknown>> }[] | null => {
       if (!closing || !(stopReason === 'tool_use' || asked.some((a) => session.pending.has(a.id)))) return null;
-      const calls = asked.map((a) => ({ ...a, args: session.pending.get(a.id)?.call.args ?? inputs.get(a.id) }));
-      return calls.every((c): c is typeof c & { args: Readonly<Record<string, unknown>> } => c.args !== undefined) ? calls : null;
+      const calls = asked.map((a) => ({ ...a, args: session.pending.get(a.id)?.call.args ?? inputs.get(a.id) })).filter((c) => c.args === undefined || !(UNPARSED_INPUT in c.args));
+      return calls.length > 0 && calls.every((c): c is typeof c & { args: Readonly<Record<string, unknown>> } => c.args !== undefined) ? calls : null;
     };
     let calls: ReturnType<typeof whole> = null;
     let keep = false;
@@ -418,11 +438,15 @@ export class ClaudeCliModelClient implements ModelClient {
         if (m['type'] === 'stream_event') {
           const e = m['event'];
           const type = at(e, 'type');
-          if (type === 'message_start') { asked = []; inputs = new Map(); stopReason = null; current.usage = usageOf(at(e, 'message', 'usage')); closing = false; }
-          else if (type === 'content_block_start' && at(e, 'content_block', 'type') === 'tool_use') {
+          if (type === 'message_start') { asked = []; last = null; inputs = new Map(); stopReason = null; current.usage = usageOf(at(e, 'message', 'usage')); closing = false; }
+          else if (type === 'content_block_start') {
             const id = at(e, 'content_block', 'id');
             const name = at(e, 'content_block', 'name');
-            if (typeof id === 'string' && typeof name === 'string') { asked.push({ id, name }); yield ok<StreamPart>({ kind: 'tool-input', callId: id }); }
+            last = at(e, 'content_block', 'type') === 'tool_use' && typeof id === 'string' && typeof name === 'string' ? id : null;
+            if (last !== null && typeof name === 'string') {
+              if (name.startsWith(BRIDGE_TOOL_PREFIX)) asked.push({ id: last, name: name.slice(BRIDGE_TOOL_PREFIX.length) });
+              yield ok<StreamPart>({ kind: 'tool-input', callId: last });
+            }
           } else if (type === 'content_block_delta') {
             const delta = at(e, 'delta');
             if (at(delta, 'type') === 'text_delta' && typeof at(delta, 'text') === 'string') yield ok<StreamPart>({ kind: 'text', delta: at(delta, 'text') as string });
@@ -430,13 +454,14 @@ export class ClaudeCliModelClient implements ModelClient {
             // A piece of a tool call's arguments is a model event and output (REQ-ORCH-089, REQ-NOTIFY-112, REQ-CHAT-164), as
             // the HTTP adapter has yielded it since 2026-10-07; without it a long `write_file` read as minutes of silence (issue 170).
             // The arguments themselves are read whole, from the message or the bridge, so nothing is assembled from the piece.
-            else if (at(delta, 'type') === 'input_json_delta' && asked.length > 0) yield ok<StreamPart>({ kind: 'tool-input', callId: asked[asked.length - 1]!.id });
+            else if (at(delta, 'type') === 'input_json_delta' && last !== null) yield ok<StreamPart>({ kind: 'tool-input', callId: last });
           } else if (type === 'message_delta') {
             stopReason = at(e, 'delta', 'stop_reason') ?? stopReason;
             const u = usageOf(at(e, 'usage'));
             if (u) current.usage = { input: Math.max(current.usage?.input ?? 0, u.input), output: Math.max(current.usage?.output ?? 0, u.output) };
           } else if (type === 'message_stop') {
             if (current.usage) { usage = { input: usage.input + current.usage.input, output: usage.output + current.usage.output }; usageSeen = true; current.usage = null; }
+            if (last !== null && CUT_SHORT.includes(stopReason) && asked.at(-1)?.id === last) { asked.pop(); session.refuseCut(last); }
             if (asked.length > 0) {
               // The step ends here, on the calls the message made (`whole`), whether or not each has reached the bridge.
               closing = true;
@@ -457,7 +482,7 @@ export class ClaudeCliModelClient implements ModelClient {
       }
       // The message's calls, whole, in the order it made them; their answers are the next step's to give.
       for (const c of calls) {
-        yield ok<StreamPart>({ kind: 'tool-call', callId: c.id, name: c.name.startsWith(BRIDGE_TOOL_PREFIX) ? c.name.slice(BRIDGE_TOOL_PREFIX.length) : c.name, argsDelta: JSON.stringify(c.args) });
+        yield ok<StreamPart>({ kind: 'tool-call', callId: c.id, name: c.name, argsDelta: JSON.stringify(c.args) });
       }
       session.owed = calls.map((c) => c.id);
       yield ok<StreamPart>({ kind: 'usage', usage });

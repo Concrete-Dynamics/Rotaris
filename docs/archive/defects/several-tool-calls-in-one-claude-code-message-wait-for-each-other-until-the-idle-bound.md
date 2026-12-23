@@ -28,8 +28,14 @@ stream activity".
 reached the bridge. Nothing is answered before the loop has decided on it: the next step gives each waiting call its own result
 and keeps the results of calls still to come, each handed over as its call arrives. A turn that ends or is aborted drops them,
 and a late call is answered as a failure. A message that did not end to use tools (cut short at its length) is taken only once
-Claude Code sends one of its calls. No tool is declared read-only for this: the hint would be untrue of a tool that writes, and
+Claude Code sends one of its calls, and never the call it was cut off in. No tool is declared read-only for this: the hint would be untrue of a tool that writes, and
 would let Claude Code run such calls side by side.
 
 Run for real on the same three calls after the repair: all three in one step, answered in turn within 12 ms, and the turn
 finished on the same process with the three contents.
+
+Found in review of the repair the same day, before it landed: taking calls from the message took calls Claude Code refuses itself.
+A tool named without the bridge's prefix (`write_file` for `mcp__rotaris__write_file`) was run while the model was told "No such
+tool available", and run again when it corrected itself; so was a call whose arguments were cut off or no JSON. Only calls to
+the bridge's tools count now, without those two; a cut call Claude Code sends all the same is answered as a failure. Shown with
+Claude Code 2.1.356 against a scripted endpoint, both ways ("a call Claude Code refuses itself", the same test file).

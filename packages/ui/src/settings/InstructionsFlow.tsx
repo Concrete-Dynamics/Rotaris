@@ -273,7 +273,7 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
                   key={`${role.role}:${scope}`}
                   values={values.modelFamilyVariants}
                   disabled={disabled}
-                  onWrite={(rows) => write(variantsChange(role.role, scope, rows, values.modelFamilyVariants !== null))}
+                  onWrite={(rows) => write(variantsChange(role.role, scope, rows, role.modelFamilyVariants !== null))}
                 />
               </div>
               <div className="instr-role__facts">

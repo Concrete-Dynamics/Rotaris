@@ -150,7 +150,9 @@ describe('the Initialization verdict (PD-WORKSPACE-013 revision 2)', () => {
     expect(INIT_SETUP_UNDER_WAY).toBe('A setup run is already under way.');
     for (const s of [state(FAILED), state({ pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] }), state({ skipped: [CODE_INTELLIGENCE_SETUP_TASK_ID] })]) {
       const held = draw(s, { setup: setup('running') });
-      expect(button(held, 'init-run')).toContain('disabled');
+      // Held with aria-disabled, which keeps the focus it has; `disabled` would drop it to the document.
+      expect(button(held, 'init-run')).toContain('aria-disabled="true"');
+      expect(button(held, 'init-run')).not.toMatch(/ disabled(=|>| )/);
       expect(button(held, 'init-run')).toContain(`title="${INIT_SETUP_UNDER_WAY}"`);
       expect(held).toContain(`data-init-reason="true">${INIT_SETUP_UNDER_WAY}</p>`);
       for (const st of [null, setup('finished'), setup('idle')]) expect(button(draw(s, { setup: st }), 'init-run')).not.toContain('disabled');

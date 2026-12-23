@@ -1537,7 +1537,7 @@
 .playbooks__slot { margin: 0; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
 .playbooks__slot > summary { display: flex; align-items: baseline; gap: var(--rt-space-4); padding: var(--rt-space-2) 0; cursor: pointer; font-size: var(--rt-text-sm); list-style: none; }
 .playbooks__slot > summary::-webkit-details-marker { display: none; }
-.playbooks__slot > summary .ph { margin-right: var(--rt-space-2); color: var(--rt-text-secondary); }
+.playbooks__slot > summary .ph { display: inline-block; margin-right: var(--rt-space-2); color: var(--rt-text-secondary); }
 .playbooks__slot[open] > summary .ph-caret-right { transform: rotate(90deg); }
 .playbooks__slot > summary > .mono { flex: 0 0 var(--rt-label-column); font-weight: var(--rt-weight-medium); }
 .playbooks__slot > summary > .text-tertiary { font-size: var(--rt-text-xs); }
@@ -4720,6 +4720,8 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .instr-files__master { display: flex; align-items: baseline; gap: var(--rt-space-2); max-width: calc(2 * var(--rt-prose-measure)); margin: 0 0 var(--rt-space-2); font-size: var(--rt-text-xs); }
 .instr-files__master > .ph { color: var(--rt-warn); }
 .instr-files__master strong { font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+/* "By settings" stays on one line however short the words beneath it are. */
+.settings__instructions th { white-space: nowrap; }
 .settings__instructions .instr-files__outcome { width: 1%; white-space: nowrap; color: var(--rt-text-secondary); }
 .settings__instructions tr[data-outcome='used'] .instr-files__outcome { color: var(--rt-text); }
 .instr-files__unsaved { color: var(--rt-text-secondary); }

@@ -47,6 +47,8 @@ export interface NextRun {
   readonly underProfile: boolean;
   /** Why the next run's choices cannot be named or changed now. */
   readonly reason: string | null;
+  /** The same, where it is the answer a start would get, and not that the profile is still being read. */
+  readonly refusal: string | null;
   /** What a new session is started with: the resolution the values above were read by. Empty with a session followed. */
   readonly start: NextStart;
   /** Asks again after a choice the run host holds. */

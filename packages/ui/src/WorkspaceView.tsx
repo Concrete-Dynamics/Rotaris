@@ -7,7 +7,7 @@ import { projectSidebarSection } from './settings/project-init.js'; // Part AS
 import { err, ok } from '@rotaris/kernel';
 import {
   clampComposerHeight, composerAfterSubmission, composerChipReason, composerPlaceholderFor, composerReclaimsFocus, COMPOSER_DEFAULT_HEIGHT, COMPOSER_MIN_HEIGHT,
-  draftErrorAfterWrite, DRAFT_PUBLISH_MS, DRAFT_WRITE_MS, formatDuration, historyDown, historyKeyApplies, historyUp, modelCallStartedAt, modelChipLabel,
+  draftErrorAfterWrite, DRAFT_PUBLISH_MS, DRAFT_WRITE_MS, formatDuration, historyDown, historyKeyApplies, historyUp, modelCallStartedAt, modelChipLabel, refusalAhead,
   pausePendingAfter, REASONING_LABELS, reasoningChoices, runStateOf, sendRefusal,
   type DraftWriteOutcome, type HistoryWalk, type PauseScope, type RunState,
 } from './composer.js';
@@ -197,10 +197,12 @@ export interface WorkspaceViewProps {
   /** Part AB — REQ-CHAT-006/009: the three chips that choose what the NEXT run starts with (Tier A, REQ-CONFIG-441). */
   /**
    * PD-CONFIG-020 clause 2: the entry role the next run starts with, where that is not `entry` (the role the transcript's agents
-   * ran as): under a run profile the chips name its values, and `nextRunReason` says why none can be named or chosen.
+   * ran as): under a run profile the chips name its values, and `nextRunReason` says why none can be named or chosen. Null: the
+   * profile's values are not known, and none is named. `nextRunRefusal`: the reason, where it is one a start would be refused for.
    */
-  readonly nextEntry?: WorkspaceViewProps['entry'];
+  readonly nextEntry?: WorkspaceViewProps['entry'] | null;
   readonly nextRunReason?: string | null | undefined;
+  readonly nextRunRefusal?: string | null | undefined;
   readonly onSetNextPersona?: ((persona: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
   readonly onSetNextModel?: ((model: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
   readonly onSetNextReasoning?: ((level: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
@@ -801,7 +803,7 @@ function ModeSelector({ current, enabled, onSetMode, strip = false, stripCompact
 
 export { STRATEGY_HINTS, STRATEGY_LABELS } from './strategy-labels.js';
 
-export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], modelReasoning = {}, imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, nextEntry, nextRunReason = null, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, delegationStrategy = 'orchestrator', onSetDelegationStrategy, money, onStopWorkflow, dictation}: WorkspaceViewProps) {
+export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], modelReasoning = {}, imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, nextEntry, nextRunReason = null, nextRunRefusal = null, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, delegationStrategy = 'orchestrator', onSetDelegationStrategy, money, onStopWorkflow, dictation}: WorkspaceViewProps) {
   const [sourcesFor, setSourcesFor] = useState<string | null>(null);
   const [text, setText] = useState(draft ?? '');
   // PD-CHAT-015: whose transcript is shown — the run's own conversation first. REQ-CHAT-069's "This task" needs a
@@ -844,7 +846,8 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
   const pending = session?.pendingApprovals ?? [];
   /** REQ-CHAT-006: one reason, shown by all three chips, published through tooltip AND accessible description. */
   const chipReason = composerChipReason(runState) ?? nextRunReason;
-  const next = nextEntry ?? entry;
+  const next = nextEntry === undefined ? entry : nextEntry ?? undefined;
+  const ahead = refusalAhead(nextRunRefusal, runActive, error);
   /** REQ-CHAT-007: the two refusals, decided before anything is sent. */
   const refusal = sendRefusal(runState, projectSetupPending);
   // Part AS — REQ-WORKSPACE-113: derived once, read by the Project section below.
@@ -1791,6 +1794,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
             )}
           </div>
         )}
+        {ahead !== null && <div className="composer__error" role="status" data-testid="next-run-refusal">{ahead}</div>}
         {status && !error && <div className="composer__hint" role="status">{status}</div>}
         {/*
           * Part AN — REQ-CHAT-027: the field, the highlighting overlay and the popup share one box. While the text is a
@@ -1873,12 +1877,12 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
               onChoose={(v) => { void onSetNextPersona(v).then((r) => { if (!r.ok) setError(r.reason); }); }} />
           )}
           {onSetNextModel && (
-            <ChipShell id="chip-model" testId="chip-model" label={modelChipLabel(modelsLoaded, models, next?.model ?? null)} reason={modelsLoaded ? chipReason : 'Model options are still loading.'} strip>
+            <ChipShell id="chip-model" testId="chip-model" label={modelChipLabel(modelsLoaded, models, next?.model ?? null, nextEntry !== null)} reason={modelsLoaded ? chipReason : 'Model options are still loading.'} strip>
               <DesignSearchableSelect id="chip-model" className="input select chip-control__select" ariaLabel="Model for the next run"
                 value={next?.model && models.includes(next.model) ? next.model : ''}
                 /* REQ-CHAT-009: disabled while the neutral loading label is showing, so no run starts against a model nobody chose. */
                 disabled={!modelsLoaded || chipReason !== null}
-                title={stripNarrow ? stripIconTitle('Model for the next run', next?.model && models.includes(next.model) ? next.model : modelChipLabel(modelsLoaded, models, next?.model ?? null), !modelsLoaded ? 'Model options are still loading.' : chipReason) : modelsLoaded ? chipReason ?? 'Chosen for the next run.' : 'Model options are still loading.'} aria-describedby="chip-model-reason"
+                title={stripNarrow ? stripIconTitle('Model for the next run', next?.model && models.includes(next.model) ? next.model : modelChipLabel(modelsLoaded, models, next?.model ?? null, nextEntry !== null), !modelsLoaded ? 'Model options are still loading.' : chipReason) : modelsLoaded ? chipReason ?? 'Chosen for the next run.' : 'Model options are still loading.'} aria-describedby="chip-model-reason"
                 filterPlaceholder="Filter models…"
                 /* REQ-MONITOR-194: a key the session holds out of quota is annotated, still choosable — the choice clears it. */
                 options={[{ value: '', label: '—' }, ...annotatedModelOptions(models, session?.excludedModels ?? [])]}                onChange={(v) => { if (v !== '' && attachments.length > 0 && !imageInputModels.includes(v)) { setError(`${v} does not declare image input support. Remove the images before selecting it.`); return; } if (v !== '') void onSetNextModel(v).then((r) => { if (!r.ok) setError(r.reason); }); }}

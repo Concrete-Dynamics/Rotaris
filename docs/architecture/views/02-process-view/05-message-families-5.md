@@ -7,7 +7,8 @@ command to the run host: absent selects the workspace default, then the user's; 
 `runOverrides` carries the composer's choices for that run. `config.preview {profileName?, runOverrides?}` or
 `{sessionId}` asks the run host, never the workspace service, for the configuration the next run would start with,
 since the run host resolves it for a start (`configurationOf`) and alone holds the settings' live values, a session's
-profile and its pending choices; it answers `config.snapshot`. `session.overrideNextRun {sessionId, runOverrides}`
+profile and its pending choices; it answers `config.snapshot`, or is refused with the
+sentence the start would be, which the composer and the status strip show before one is sent. `session.overrideNextRun {sessionId, runOverrides}`
 leaves a choice with the run host (`run-host/next-run.ts`) until a run has finished under it, and is refused for a
 session on Standard and, for another persona, while the session has an open iteration. The preview, that refusal, the
 credential lease and the start read one answer to what the session goes on with (`heldBy`, `run-host/host.ts`): its

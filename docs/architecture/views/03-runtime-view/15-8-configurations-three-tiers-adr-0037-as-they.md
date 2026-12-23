@@ -15,7 +15,10 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   delegating to it; the entry role refuses instead. A server of the profile that is off or unavailable is left out of
   the merged document once the live values are over it (`withoutLostServers`, `run-host/configuration.ts`), where a
   launch refuses. An open iteration's persona is the entry role before the choices are laid over it (`configurationOf`),
-  so they land on the persona that runs. A session whose store is not open is refused, not read as Standard. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
+  so they land on the persona that runs. What a profiled run can reach is decided in one place (`runReach`,
+  `run-host/reach.ts`): the roles its delegations lead to, by the grant their tool ports resolve, and every model a request of it
+  can go to. The preview and the start refuse with one sentence for what is missing among those (`profileNeeds`), and
+  the lease refuses for their logins alone; the rest is logged. A session whose store is not open is refused, not read as Standard. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
   especially egress checks, never consult this catalog.
 
 - **A fatal load, said when the workspace opens (OQ-279, ruled 2026-10-13 under R-072; 2026-10-14).** "A workspace opens"

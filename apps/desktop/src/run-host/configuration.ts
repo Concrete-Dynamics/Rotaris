@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import type { Clocks, Result } from '@rotaris/kernel';
 import { countNoun, err, ok } from '@rotaris/kernel';
-import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type ConfigSnapshot, type RunOverride, type RunOverrides } from '@rotaris/contracts';
+import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolveMoneyStop, resolvePreset, SANDBOX_MODE_NAMES, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type ConfigSnapshot, type RunOverride, type RunOverrides } from '@rotaris/contracts';
 import { compressionTrigger, resolveAgain, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadProfileConfiguration, modelIdentity, parseRunProfileRecord, PROFILE_FILE, runProfileRecord, loadConfiguration, moneyLeversOf, liveStateOfOverrides, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, snapshotOf, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot, type SavedRunProfile } from '@rotaris/config';
 import { renderUnavailability, type AvailabilityVerdict, type PolicyRead } from '@rotaris/agent-tools';
 import { BUILT_IN_PERSONAS, parseLogLevel, resolveRole, RUN_CONFIG_DEFAULTS, TIER_ROLES, type AdvisorSetup, type CatalogueEntry, type ClassifierSlots, type HelperModel, type ModelChoice, type ModelLookup, type ModelSetup, type Persona, type PersonaResolver, type ResolvedTrigger, type RoleName, type RunSetup, type RuntimePosture, type TierRole } from '@rotaris/engine';
-import { childBudgetOf, runSpendOf, strategyAtStart } from './spend.js';
+import { runReach } from './reach.js';
+import { appliedConfiguration, childBudgetOf, runSpendOf, strategyAtStart } from './spend.js';
 import { AiSdkModelClient, DefaultAgentBackend, type AgentBackend, type ModelClient, type ModelRef, type ThinkingLevel } from '@rotaris/model';
 
 /**
@@ -753,7 +754,7 @@ function assignedByProfile(cfg: LoadedConfiguration, role: string, server: strin
   return from('mcp_servers') || from('mcp_tools', server);
 }
 
-type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides' | 'entryPersona'>;
+type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'>;
 
 /** The configuration a run would start from: the files, the profile selected or held, the settings and the run's own choices. */
 function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice | undefined): Result<{ readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, ConfigureRefusal> {
@@ -801,8 +802,71 @@ export function previewRun(workspaceRoot: string, deps: ConfigureDeps, options: 
   const read = configurationOf(workspaceRoot, deps, options);
   if (!read.ok) return read;
   const { live } = read.value;
-  if (live.profile && live.referential.length > 0) return err({ reason: `Profile ${live.profile.name}: ${live.referential.join('; ')}`, cfg: live });
-  return ok(snapshotOf(live));
+  const needs = profileNeeds(read.value, options.moneyStop ?? live.moneySlider.stop, deps, options.overrides);
+  return needs.refusal === null ? ok(snapshotOf(live)) : err({ reason: needs.refusal, cfg: live });
+}
+
+/** What a profiled run needs before it can start. */
+interface ProfileNeeds {
+  /** Why it cannot, for the person asking for it; null where nothing it can reach is in the way. */
+  readonly refusal: string | null;
+  /** What the configuration holds that is wrong and that this run cannot reach: said in the log, as on Standard. */
+  readonly beside: readonly string[];
+  /** The sign-in providers of the models it can reach, each to be leased. */
+  readonly providers: readonly string[];
+}
+
+/**
+ * PD-CONFIG-020 clause 4: whether the profile's run can have what it needs, asked before anything starts and answered alike to the
+ * preview and to the start. Only what the run can reach counts (`runReach`): until 2026-12-23 every problem of the configuration
+ * refused every profile, so one expired sign-in took away the profile kept for just that case. The money slider can move a role
+ * the profile left open to another tier once the intent is known, so each reading its stop can yield is asked.
+ */
+function profileNeeds({ loaded, live, saved }: { readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, stop: MoneyStop, deps: ConfigureDeps, overrides: RunOverrides | undefined): ProfileNeeds {
+  if (!live.profile) return { refusal: null, beside: [], providers: [] };
+  const scripted = scriptedDialect(deps.env);
+  const wrong = new Set<string>();
+  const beside = new Set<string>();
+  const providers = new Set<string>();
+  const levers = moneyLeversOf(live, loaded);
+  const quiet = (): void => undefined;
+  for (const cfg of new Set((['unknown', 'answer', 'large_build'] as const).map((hold) => appliedConfiguration(live, resolveMoneyStop(levers, stop, hold), quiet)))) {
+    const { roles, models } = runReach(cfg, personaResolverFor(cfg, scripted, quiet), deps.env);
+    for (const { about, message } of cfg.referentialProblems) {
+      // A model the run reaches is judged below, where it can be said what needs it.
+      if (about.kind === 'model') { if (!models.has(about.name)) beside.add(message); continue; }
+      const needed = about.kind === 'run' || (about.kind === 'role' ? roles.has(about.role) : about.slot === 'small_model' || about.slot === 'default_summary_model');
+      (needed ? wrong : beside).add(message);
+    }
+    for (const [name, by] of models) {
+      const entry = cfg.models[name];
+      // A reasoning strength makes a synthetic copy of the entry it is laid on, so the entry's own key is the one named and compared.
+      const key = syntheticOriginOf(name, cfg.syntheticOrigins);
+      if (!entry) { wrong.add(`Configure the missing model ${key} in Settings → Models. It is used by ${by}.`); continue; }
+      const ref = modelRefOf(cfg, name, scripted);
+      if (!ref) { wrong.add(`Check model and provider for ${key} in Settings → Models. It is used by ${by}.`); continue; }
+      // One the session never held is a choice made for this run (`overrides`), not a change behind a key it did hold.
+      const chosenNow = overrides?.model === key && saved?.models[key] === undefined;
+      if (saved && !chosenNow && saved.models[key] !== modelIdentity(entry)) { wrong.add(`The saved profile model ${key} changed. Restore its original provider and endpoint before continuing.`); continue; }
+      const real = !scripted && !isScriptedProvider(ref.providerId);
+      if (entry.auth_provider) {
+        if (!cfg.authenticatedProviders.includes(entry.auth_provider)) wrong.add(`Sign in to ${entry.auth_provider} in Settings → Models. Its model ${key} is used by ${by}.`);
+        else if (real) providers.add(entry.auth_provider);
+      } else if (real && !entry.api_key && ((entry.api_key_env && !deps.env[entry.api_key_env]) || (!entry.base_url && entry.provider === 'openai'))) {
+        wrong.add(`Configure the API key for ${key} in Settings → Models. It is used by ${by}.`);
+      }
+    }
+    for (const role of roles) {
+      const persona = cfg.personas[role];
+      if (persona === undefined) continue;
+      if (persona.custom_tools.length > 0 && cfg.profileOrigins?.[JSON.stringify(['personas', role, 'custom_tools'])] === PROFILE_FILE) wrong.add(`No custom tool executor for ${role}: ${persona.custom_tools.join(', ')}.`);
+      for (const name of persona.mcp_servers) {
+        const server = cfg.mcp.servers[name];
+        if (assignedByProfile(cfg, role, name) && (!server?.entry.enabled || !server.availability.available || server.unresolved.length > 0)) wrong.add(`Check MCP server ${name} for ${role} in Settings.`);
+      }
+    }
+  }
+  return { refusal: wrong.size === 0 ? null : `Profile ${live.profile.name}: ${[...wrong].join(' ')}`, beside: [...beside].filter((m) => !wrong.has(m)), providers: [...providers] };
 }
 
 /** Load and validate once, before the asynchronous credential lease. */
@@ -856,49 +920,19 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     if (granted.runtime.sandbox_mode !== mode.value) moded = { ...granted, runtime: { ...granted.runtime, sandbox_mode: mode.value } };
   }
   const warnings: string[] = [...moded.warnings.map((w) => `configuration: ${w}`), ...(live.profileWithdrawals ?? []), ...spendWarnings];
-  if (moded.referential.length > 0) {
+  const needs = profileNeeds(read.value, stop, deps, options?.overrides);
+  if (needs.refusal !== null) return err({ reason: needs.refusal, cfg: moded });
+  warnings.push(...needs.beside.map((m) => `configuration: ${m} (this run does not reach it)`));
+  // Under a profile REQ-CONFIG-246's refusal is the one above: it stops the run for what the run needs, watched or not.
+  if (!moded.profile && moded.referential.length > 0) {
     const lines = moded.referential.map((m) => `configuration: ${m}`);
     // REQ-CONFIG-246: with no person present, referential errors are always fatal to the run. A retrospective is no run, and
     // its setup reads no attendedness: the lines are its warnings whatever `attended` holds, written to the log at its capture
     // (PD-LIBRARY-002 revision 6, OQ-363). Until 2026-10-20 they refused it with no presenter.
-    if (moded.profile) return err({ reason: 'Profile ' + moded.profile.name + ': ' + moded.referential.join('; '), cfg: moded });
     if (!attended && options?.retrospective !== true) return err({ reason: `The configuration has ${countNoun(moded.referential.length, 'unresolved reference')} and no one is present to correct ${moded.referential.length === 1 ? 'it' : 'them'}: ${moded.referential.join('; ')}`, cfg: moded });
     warnings.push(...lines);
   }
   const scripted = scriptedDialect(deps.env);
-  const profileProviders = new Set<string>();
-  if (moded.profile) {
-    const origins = moded.profileOrigins ?? {};
-    for (const [role, persona] of Object.entries(moded.personas)) {
-      const explicit = (field: string) => origins[JSON.stringify(['personas', role, field])] === PROFILE_FILE;
-      if (explicit('custom_tools') && persona.custom_tools.length) return err({ reason: 'Profile ' + moded.profile.name + ': no custom tool executor for ' + role + ': ' + persona.custom_tools.join(', '), cfg: moded });
-      for (const name of persona.mcp_servers) {
-        if (!assignedByProfile(moded, role, name)) continue;
-        const server = moded.mcp.servers[name];
-        if (!server?.entry.enabled || !server.availability.available || server.unresolved.length) return err({ reason: 'Profile ' + moded.profile.name + ': check MCP server ' + name + ' for ' + role + ' in Settings', cfg: moded });
-      }
-    }
-    const keys = new Set([...Object.values(moded.slots), ...Object.values(moded.personas).flatMap((p) => [p.model, p.summary_model, p.fallback_model])]);
-    for (const key of keys) {
-      if (!key) continue;
-      const ref = modelRefOf(moded, key, scripted);
-      if (!ref) return err({ reason: 'Profile ' + moded.profile.name + ': check model and provider for ' + key + ' in Settings → Models', cfg: moded });
-      const current = moded.models[key];
-      // A reasoning strength makes a synthetic copy of the entry it is laid on, so the entry's own key is the one compared.
-      // One the session never held is a choice made for this run (`overrides`), not a change behind a key it did hold.
-      const named = syntheticOriginOf(key, moded.syntheticOrigins);
-      const chosenNow = options?.overrides?.model === named && saved?.models[named] === undefined;
-      if (saved && !chosenNow && (!current || saved.models[named] !== modelIdentity(current))) {
-        return err({ reason: 'The saved profile model ' + key + ' changed. Restore its original provider and endpoint before continuing.', cfg: moded });
-      }
-      if (current && !scripted && !isScriptedProvider(ref.providerId) && !current.auth_provider && !current.api_key
-        && ((current.api_key_env && !deps.env[current.api_key_env]) || (!current.base_url && current.provider === 'openai'))) {
-        return err({ reason: 'Profile ' + moded.profile.name + ': configure the API key for ' + key + ' in Settings → Models.', cfg: moded });
-      }
-      const provider = current?.auth_provider;
-      if (provider && !scripted && !isScriptedProvider(ref.providerId)) profileProviders.add(provider);
-    }
-  }
   const personas = personaResolverFor(moded, scripted, (m) => warnings.push(m));
   /*
    * PD-ORCH-005 clause 4: a continue that resumes an open iteration sets the run up as the persona its root ran as,
@@ -946,7 +980,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
   const entryAuthProvider = isScripted ? null : entry?.auth_provider ?? null;
   const retrospective = retrospectiveOf(cfg, scripted);
   const retrospectiveAuthProvider = retrospective === null || scripted || isScriptedProvider(retrospective.model.providerId) ? null : cfg.models[retrospective.key]?.auth_provider ?? null;
-  return ok({ ...(cfg.profile ? { profileProviders: [...profileProviders] } : {}), authProviders, entryAuthProvider, retrospectiveAuthProvider, complete: (leasedAtStart) => {
+  return ok({ ...(cfg.profile ? { profileProviders: needs.providers } : {}), authProviders, entryAuthProvider, retrospectiveAuthProvider, complete: (leasedAtStart) => {
     // Read per request: a bearer main renewed while the run lasts replaces the one the run started with (REQ-PROVIDER-068).
     const current = (): Readonly<Record<string, string>> => deps.leasedCredentials?.overlay(leasedAtStart) ?? leasedAtStart;
     const bearers = leasedAtStart;

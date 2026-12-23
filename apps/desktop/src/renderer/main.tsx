@@ -219,7 +219,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   const effective = nextRun.snapshot;
   const personas = useMemo(() => personasOf(effective), [effective]);
   const entry = useMemo(() => entryOf(effective, rows, session), [effective, rows, session]);
-  const nextEntry = useMemo(() => (nextRun.underProfile && effective ? nextEntryOf(effective, session) : undefined), [nextRun.underProfile, effective, session]);
+  const nextEntry = useMemo(() => (nextRun.refusal !== null || (nextRun.underProfile && !effective) ? null : nextRun.underProfile && effective ? nextEntryOf(effective, session) : undefined), [nextRun.refusal, nextRun.underProfile, effective, session]);
   const nowIso = useElapsedTick(session);
   const display = useStore(displayPrefs, (s) => s);
   const needsRecovery = useNeedsRecovery(session?.id ?? null, session?.executionStatus ?? null);
@@ -363,7 +363,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     /* PD-SHELL-017 revision 2 / REQ-SHELL-069: the view's four panes — the transcript's and the composer's heights, then the Run panel's and the inspector's widths, 0 for a folded panel. */
     composerHeight={layout?.sizes[1]} onComposerHeight={(sizes) => onLayout({ version: 1, panes: 4, sizes: [...sizes, layout?.sizes[2] ?? RUN_PANEL_WIDTH, layout?.sizes[3] ?? INSPECTOR_WIDTH] })}
     panelWidths={layout ? [layout.sizes[2] ?? RUN_PANEL_WIDTH, layout.sizes[3] ?? INSPECTOR_WIDTH] : undefined} onPanelWidths={(widths) => onLayout({ version: 1, panes: 4, sizes: [layout?.sizes[0] ?? 0, layout?.sizes[1] ?? COMPOSER_DEFAULT_HEIGHT, ...widths] })}
-    nextEntry={nextEntry} nextRunReason={nextRun.reason}
+    nextEntry={nextEntry} nextRunReason={nextRun.reason} nextRunRefusal={nextRun.refusal}
     onSetNextPersona={(persona) => choose({ persona }, () => setField({ default_persona: persona }))}
     onSetNextModel={(model) => choose({ model }, () => setNextModel(entryPersona, model))}
     onSetNextReasoning={(level) => choose({ reasoning: level as RunOverrides['reasoning'] }, () => setField({ personas: { [entryPersona]: { thinking: level } } }))}
@@ -1773,6 +1773,8 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
   const unsavedSettings = useStore(settingsUnsaved, (s) => s.dirty);
   // REQ-SHELL-043: the model a run started from this window uses — the entry role's, as the composer's model chip names it.
   // Selected as the one string, so the window root re-renders when the model changes and not on every transcript row.
+  // PD-CONFIG-020 clause 2: null while the model can be named; otherwise why not, which the strip says in its place.
+  const stripUnnamed = stripRun.refusal ?? (stripRun.underProfile && !stripRun.snapshot ? stripRun.reason : null);
   const stripModel = useStore(replica, (s) => (stripRun.underProfile ? (stripRun.snapshot ? nextEntryOf(stripRun.snapshot, s.session).model : '') : entryOf(stripConfig, s.rows, s.session).model));
   // REQ-SHELL-044/045: this workspace's tokens and cost, re-read as the focused session's own usage moves.
   const usagePulse = session ? `${session.id}:${session.tokenUsage.input + session.tokenUsage.output}:${session.cost}` : 'none';
@@ -1796,12 +1798,12 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
       // REQ-SANDBOX-121: beside the file-access flag, the OS confinement the focused session's run had (OQ-184).
       sandbox: sandboxItem,
       // REQ-SHELL-043: the composer's model chip's own words, and the model it names in the tooltip, so the two never differ.
-      model: stripModelItem(modelChipLabel(modelsLoaded, models, stripModel || null)),
+      model: stripModelItem(modelChipLabel(modelsLoaded, models, stripModel || null, stripUnnamed === null), stripUnnamed),
       tokens: usage.tokens,
       cost: usage.cost,
       backgroundSessions,
     }),
-    [windowWidth, workspace, home, generalWorkspace, branchItem, circuitBreakerArmed, unsavedSettings, outsideWorkspace, focusedMode, backgroundSessions, configuredMode, sandboxItem, stripModel, modelsLoaded, models, usage],
+    [windowWidth, workspace, home, generalWorkspace, branchItem, circuitBreakerArmed, unsavedSettings, outsideWorkspace, focusedMode, backgroundSessions, configuredMode, sandboxItem, stripModel, stripUnnamed, modelsLoaded, models, usage],
   );
   // Part W: Ctrl+L (REQ-CHAT-002) and every other chord of REQ-SHELL-049 are the command registry's, bound once by the
   // shell's `useCommandShortcuts`; the Ctrl+L effect that lived here is gone. ADR-0048's application modality: the palette

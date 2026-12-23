@@ -106,7 +106,9 @@ export function configCommands(
         kind: 'config.preview', workspaceId: w.workspaceId, ...(req.sessionId === undefined ? {} : { sessionId: req.sessionId }),
         ...(req.profileName === undefined ? {} : { profileName: req.profileName }), ...(req.runOverrides === undefined ? {} : { runOverrides: req.runOverrides }),
       }, millis(10_000));
-      return r.kind === 'config.snapshot' ? { ok: true, value: r.snapshot } : refusal(r, 'The run profile could not be read');
+      if (r.kind === 'config.snapshot') return { ok: true, value: r.snapshot };
+      // The reason alone, since the composer and the status strip draw it as it stands and a strip shows no more than its beginning.
+      return r.kind === 'refused' && r.detail !== undefined ? { ok: false, code: r.code, headline: r.headline, detail: r.detail } : refusal(r, 'The run profile could not be read');
     },
     'repository.read': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();

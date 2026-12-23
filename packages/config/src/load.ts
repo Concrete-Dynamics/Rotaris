@@ -30,7 +30,7 @@ import { readAdvisorSection, type AdvisorSection } from './sections/advisor.js';
 import { readVerifierSection } from './sections/verifier.js'; // PD-CONFIG-018
 import { FieldReader, typeName, vocabularyString, type Problem, type ProblemSink } from './sections/field.js';
 import { resolveSlotsAndReasoning } from './slots.js';
-import { referentialMessages, renderProblems, type FatalLoadReport } from './validate.js';
+import { referentialProblems, renderProblems, type FatalLoadReport, type ReferentialProblem } from './validate.js';
 import { PROJECT_SETTINGS_FILE, readProjectSnapshot, snapshotCapabilityRecords, snapshotLayer } from './project-settings.js';
 import { readMoneySlider, type MoneySliderSetting } from './money-slider-key.js'; // PD-ORCH-021
 
@@ -130,6 +130,8 @@ export interface LoadedConfiguration {
   readonly warnings: readonly string[];
   /** REQ-CONFIG-229: the referential stage's messages; empty means valid. */
   readonly referential: readonly string[];
+  /** The same messages, each with what it is about. */
+  readonly referentialProblems: readonly ReferentialProblem[];
   /** Each scope's raw documents as plain values, for the surfaces that show what a file says (REQ-CONFIG-471). */
   readonly raw: Readonly<Record<ConfigScope, { readonly agents: PlainMap | null; readonly models: PlainMap | null }>>;
   readonly files: { global: ScopeFiles; workspace: ScopeFiles };
@@ -707,7 +709,7 @@ export function resolveMerged(top: PlainMap, ctx: ResolveContext): Result<Loaded
   }
   const mcp = resolveMcpConfiguration({ servers: mcpServers, yamlNamed, urlFiles, discovered: ctx.mcp.discovered, workspaceRoot: ctx.workspaceRoot, globalDir: ctx.mcp.globalDir, env: ctx.mcp.env, platform: ctx.mcp.platform, ...(ctx.mcp.onPath ? { onPath: ctx.mcp.onPath } : {}), ...(ctx.mcp.readFile ? { readFile: ctx.mcp.readFile } : {}), builtinLaunch: ctx.mcp.builtinLaunch ?? null });
   // REQ-MCP-103/105: the server set the referential stage validates against is the merged map (ADR-0016 consequence 3).
-  const referential = referentialMessages({ defaultPersona, slots: draft.slots, models: draft.models, personas: draft.personas, compressorModel: draft.compressorModel, toolServers: ctx.toolServers ?? Object.keys(mcp.servers), authenticatedProviders: ctx.authenticatedProviders ?? [] });
+  const problemsFound = referentialProblems({ defaultPersona, slots: draft.slots, models: draft.models, personas: draft.personas, compressorModel: draft.compressorModel, toolServers: ctx.toolServers ?? Object.keys(mcp.servers), authenticatedProviders: ctx.authenticatedProviders ?? [] });
 
   const moneySlider = readMoneySlider(ctx.raw, files);
   const warnings = [
@@ -751,7 +753,8 @@ export function resolveMerged(top: PlainMap, ctx: ResolveContext): Result<Loaded
     discoveredSlots: ctx.discoveredSlots ?? {},
     snapshotCapabilities: ctx.snapshotCapabilities ?? {},
     warnings,
-    referential,
+    referential: problemsFound.map((p) => p.message),
+    referentialProblems: problemsFound,
     raw: ctx.raw,
     files,
     merged: top,

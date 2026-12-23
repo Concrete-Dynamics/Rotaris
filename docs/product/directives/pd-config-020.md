@@ -48,8 +48,13 @@
 4. **Protection.** Profiles and exports SHALL contain no credentials, only references. Workspace and imported
    content SHALL NOT bypass trust, hooks or permission checks. An unavailable required model, provider, login
    or tool SHALL stop a profiled launch with an actionable diagnostic before work starts, never silently
-   substituting another model. The agents receive prompts and instructions as written; only the launch audit, a
-   surface and an export mask what reads as a credential.
+   substituting another model. Required is what the run can reach: the models of its entry role and of every role a
+   delegation can lead to, their fallbacks, and the models it classifies, falls back, summarises, compresses, detects
+   loops, takes advice and is analysed with, each with its login, and the servers and tools of those roles. What the run
+   cannot reach SHALL NOT stop it, whether or not a person is present, and is written to the application log. The
+   diagnostic names what is missing and what needs it, and the composer SHALL show it before the start. The agents receive prompts and instructions as written; only the launch audit, a
+   surface and an export mask what reads as a credential. A run is given the servers, tools, instructions and models of
+   its own configuration alone, whatever ran before it or runs beside it.
 5. **Automation.** ACP and inbound MCP clients SHALL be able to select a profile at launch and query it.
    Both SHALL give the names available, and an unknown one SHALL fail explicitly, naming them. An explicit Standard
    SHALL work whatever the state of the catalog. No automatic task matching, synchronization or marketplace.
@@ -59,12 +64,15 @@ repeated edits and accidental spending, at the cost of another source to explain
 to start rather than guess.
 
 > **Extends:** REQ-CONFIG-001, REQ-CONFIG-263, REQ-SESSION-138, REQ-CHAT-006, REQ-MCP-123, REQ-MCP-124
+> **Narrows:** REQ-CONFIG-246
 
 *Clarified 2026-12-23 after an independent review: the money slider, the durable choice, withdrawal against
 extension on a resume, the budget, the unmasked text and the composer's choices (clauses 1, 2 and 4); how a client learns the names (clause 5).
 A second review the same day: how long a choice holds and for which profile, a replaced server list (clause 1), the profile of a
 session an agent asks for, and a role or server that is gone (clause 2).
 A third review the same day: the persona an open iteration goes on as, no choice of a model lost unsaid, and the choices
-that end with the application (clause 1); what a session an agent asks for does not take over (clause 2).*
+that end with the application (clause 1); what a session an agent asks for does not take over (clause 2).
+After driving the built application the same day: what counts as required, the reason shown before the start, and a run's own
+servers beside other runs (clause 4).*
 
 *Raised by the owner, 2026-12-22; logged as [RQ-20261222-QBHSC4](../request-records/rq-20261222-qbhsc4.md).*

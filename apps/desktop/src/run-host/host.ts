@@ -1,4 +1,4 @@
-import { CONTRACT_SCHEMA_VERSION, isActiveStatus, runOverrideOfChoice, type MoneyStop, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope } from '@rotaris/contracts';
+import { CONTRACT_SCHEMA_VERSION, isActiveStatus, isMoneyStop, runOverrideOfChoice, type MoneyStop, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope } from '@rotaris/contracts';
 import { asSessionId, millis, toIsoUtc, type Millis } from '@rotaris/kernel';
 import { dataLayout, environmentWithout, installedProductVersion, nodeClocks, probePid, readOrMintMachineId, resolveUserDirs } from '@rotaris/platform';
 import type { PromptLists, StoreDal, StoreHandle } from '@rotaris/store';
@@ -318,7 +318,7 @@ export function createRunHost() {
     },
   });
 
-  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, held: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona'> = {}) => {
+  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, held: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'> = {}) => {
     const r = configureRun(workspaceRoot, attended, configurationDeps, { ...held, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
     if (r.ok) { configured.set(workspaceRoot, r.value); mcp.newConfiguration(r.value.cfg); }
     return r;
@@ -375,23 +375,25 @@ export function createRunHost() {
    * persona its open iteration goes on as. The preview, a choice, the lease and the start all read it here, so none can differ. A
    * run parked at its message limit or plan gate reports no result, so the store's word that it rests settles its choices too.
    */
-  const heldBy = (root: string, id: string): Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona'> => {
+  const heldBy = (root: string, id: string): Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'> => {
     const dal = dalOf(root);
     const sessionId = asSessionId(id);
     const runProfile = heldRunProfile(dal, sessionId);
     const row = dal?.getSession(sessionId);
     if (!dal || !row || runProfile === null || runProfile === 'unreadable') return { runProfile, overrides: nextRun.of(id) };
-    if (isActiveStatus(row.execution_status) && sessions.liveness(dal, sessionId) !== 'not-live') return { runProfile, overrides: nextRun.of(id) };
+    // The session's own stop too: it can move a role the profile left open onto a model that needs a login of its own.
+    const moneyStop = isMoneyStop(row.money_stop) ? { moneyStop: row.money_stop } : {};
+    if (isActiveStatus(row.execution_status) && sessions.liveness(dal, sessionId) !== 'not-live') return { runProfile, overrides: nextRun.of(id), ...moneyStop };
     const entryPersona = resumedPersona(dal, sessionId, false);
     settleChoices(id, row.execution_status, entryPersona);
-    return { runProfile, overrides: nextRun.of(id), entryPersona };
+    return { runProfile, overrides: nextRun.of(id), entryPersona, ...moneyStop };
   };
   /** PD-CONFIG-020 clause 2: what a session this one's agent asks for runs on; undefined where this one's profile cannot be read. */
   const handedOn = (root: string, id: string) => (): string | null | undefined => {
     const { runProfile } = heldBy(root, id);
     return runProfile === undefined || runProfile === 'unreadable' ? undefined : inheritedProfileName(configDir, runProfile);
   };
-  const leaseForWorkspace = async (workspaceRoot: string, held?: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona'>): Promise<ProcessReply | null> => {
+  const leaseForWorkspace = async (workspaceRoot: string, held?: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'>): Promise<ProcessReply | null> => {
     const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot), held);
     if (r.kind === 'refused') return r.reply;
     leased.set(workspaceRoot, r.bearers);

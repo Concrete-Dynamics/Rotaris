@@ -18,10 +18,12 @@ it('PD-CONFIG-020 loads only the user catalog; unknown selections and malformed 
     expect(loadProfileConfiguration(opts, 'missing')).toMatchObject({ ok: false, error: { message: 'Unknown run profile “missing”. Available: none.' } });
     const path = join(root, PROFILE_FILE);
     writeFileSync(path, JSON.stringify({ version: 1, profiles: [profile], defaultId: profile.id, workspaces: {} }));
-    expect(loadProfileConfiguration(opts)).toMatchObject({ ok: false, error: { path: 'large_model' } });
+    // A model it names is judged by the run that reaches it (`runReach`), so the load answers with the problem rather than refusing.
+    const about = { kind: 'model', name: 'planner' };
+    expect(loadProfileConfiguration(opts)).toMatchObject({ ok: true, value: { referentialProblems: expect.arrayContaining([{ about, message: expect.stringContaining('names no configured model') }]) } });
     const models = join(root, 'models.yml');
     writeFileSync(models, 'models:\n  planner: { provider: openai, model_id: test, auth_provider: missing }\n');
-    expect(loadProfileConfiguration(opts)).toMatchObject({ ok: false, error: { message: expect.stringContaining('Sign in') } });
+    expect(loadProfileConfiguration(opts)).toMatchObject({ ok: true, value: { referentialProblems: expect.arrayContaining([{ about, message: expect.stringContaining('names no authenticated provider') }]) } });
     writeFileSync(models, 'models:\n  planner: { provider: openai, model_id: test }\n');
     expect(loadProfileConfiguration(opts)).toMatchObject({ ok: true, value: { slots: { large_model: 'planner' } } });
     rmSync(models);

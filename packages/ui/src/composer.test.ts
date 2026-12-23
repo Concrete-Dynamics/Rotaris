@@ -6,7 +6,7 @@ import {
   COMPOSER_DEFAULT_HEIGHT, COMPOSER_MIN_HEIGHT, COMPOSER_PLACEHOLDERS, COMPOSER_WIDGET_MIN_HEIGHT, DRAFT_PUBLISH_MS, liveReasoningOptions, reasoningChoices,
   DRAFT_WRITE_MS, formatDuration, historyDown, historyKeyApplies, historyUp, logicalCaretLines, modelCallStartedAt, modelChipLabel, MODELS_LOADING_LABEL, pausePendingAfter,
   PROJECT_SETUP_REFUSAL, reasoningChipLabel, runControlReason, runHeaderControlReason, RUN_STATE_LABELS, runStateOf, runTimingLabel,
-  runTimingSeconds, sendRefusal, statusStripModeItem, statusStripSandboxItem, STRIP_BACKGROUND_MIN_WIDTH, STRIP_NAMES, STRIP_PATH_MIN_WIDTH, stripCircuitBreakerArmed, stripCostText, stripItems, stripModelItem, stripWidthBand,
+  refusalAhead, runTimingSeconds, sendRefusal, UNNAMED_MODEL_LABEL, statusStripModeItem, statusStripSandboxItem, STRIP_BACKGROUND_MIN_WIDTH, STRIP_NAMES, STRIP_PATH_MIN_WIDTH, stripCircuitBreakerArmed, stripCostText, stripItems, stripModelItem, stripWidthBand,
   stripTokensText, TRANSCRIPT_MIN_HEIGHT, type HistoryWalk, type StripFacts, type StripItem,
 } from './composer.js';
 import { stripIconTitle } from './WorkspaceView.js';
@@ -231,6 +231,9 @@ describe('REQ-SHELL-038/047: the status strip, item by item', () => {
     expect(model?.kind === 'text' && model.strong).toBe(true);
     expect(model?.title).toBe('Runs started from this window use scripted. Change it in the composer or in Settings → Models.');
     expect(stripModelItem('model: gpt-x')).toEqual({ name: 'gpt-x', label: 'model: gpt-x' });
+    // PD-CONFIG-020 (V3): where the run profile cannot be used the item is the reason, in its text and its tooltip, and no model.
+    const refused = named(stripItems(1400, facts({ model: stripModelItem('model: unknown', 'Profile Local: Sign in to codex.') })), STRIP_NAMES.model)[0];
+    expect([refused?.text, refused?.title]).toEqual(['Profile Local: Sign in to codex.', 'Profile Local: Sign in to codex.']);
     expect(stripTokensText(0)).toBe('0 tok');
     expect(stripTokensText(12480)).toBe('12,480 tok');
     expect(stripTokensText(1234567)).toBe('1,234,567 tok');
@@ -371,6 +374,21 @@ describe('composer — REQ-CHAT-009: the chip labels', () => {
     expect(modelChipLabel(true, [], null)).not.toBe(MODELS_LOADING_LABEL);
     expect(modelChipLabel(true, ['a', 'b'], 'b')).toBe('model: b');
     expect(modelChipLabel(true, ['a', 'b'], 'gone')).toBe('model: a');
+  });
+  it('PD-CONFIG-020 clause 2 (V3): with no answer to what the next run takes, the chip names no model and the strip says why', () => {
+    const label = modelChipLabel(true, ['gpt-4o', 'local'], null, false);
+    expect(label).toBe(UNNAMED_MODEL_LABEL);
+    expect(label).not.toMatch(/gpt|local/);
+    // Still loading, and nothing configured, are said as before.
+    expect(modelChipLabel(false, [], null, false)).toBe(MODELS_LOADING_LABEL);
+    const reason = 'Profile Local: Sign in to codex in Settings → Models. Its model needs is used by the persona tester.';
+    // One sentence at a time: a start refused with it says it already.
+    expect(refusalAhead(reason, false, null)).toBe(reason);
+    expect(refusalAhead(reason, false, `The run was refused before it started: ${reason}`)).toBeNull();
+    expect(refusalAhead(reason, false, 'Attach fewer images')).toBe(reason);
+    expect(refusalAhead(reason, true, null)).toBeNull();
+    expect(refusalAhead(null, false, null)).toBeNull();
+    expect(stripModelItem(label, reason)).toEqual({ name: UNNAMED_MODEL_LABEL.replace('model: ', ''), label: reason, reason });
   });
 });
 

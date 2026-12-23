@@ -383,6 +383,94 @@ describe('PD-CONFIG-020 — the model shown is the model that runs', () => {
     expect(await shownThenRun()).toBe('paid');
   });
 
+  describe('V1 — each run is given its own servers, tools, skills and instructions, whatever ran before or beside it', () => {
+    /** Two real servers with the same tools, so a name does not tell them apart: each says its own in the section it is listed under. */
+    const FIXTURE = join(import.meta.dirname, '../../scripts/fixtures/mcp-fixture-server.mjs');
+    const SERVERS = ['docs', 'tickets'].map((name) => `  ${name}: { command: ${JSON.stringify(process.execPath)}, args: [${JSON.stringify(FIXTURE)}] }\n`).join('');
+    const TESTER = '  tester: { model: standard, system_prompt: "You test." }\nruntime: { permission_mode: autonomous, allow_unsandboxed_autonomous: true }\n';
+    type Given = { servers: string[]; echo: boolean; tools: string[]; skills: string[]; instructions: string[] };
+    /** What a role's calls were given, per model: each profile here has a model of its own, which is what names the run of a call. */
+    const given = (model: string, who: 'orchestrator' | 'child'): Given => {
+      const lines = readFileSync(calls, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line) as { who: string; model: string; system: string; tools: string[] });
+      const of = lines.filter((call) => call.who === who && call.model.endsWith(`/${model}`));
+      expect(of.length, `${who} on ${model}`).toBeGreaterThan(0);
+      const all = of.map(({ system, tools }) => ({
+        servers: ['docs', 'tickets'].filter((name) => system.includes(`**\`${name}\`**`)),
+        echo: tools.includes('echo'),
+        tools: ['read_file', 'glob', 'grep'].filter((name) => tools.includes(name)),
+        skills: ['alpha', 'beta'].filter((name) => system.includes(`BODY-${name}`)),
+        instructions: ['FILE-RULE', 'LOCAL-RULE', 'STRONG-RULE'].filter((rule) => system.includes(rule)),
+      }));
+      for (const one of all) expect(one).toEqual(all[0]);
+      return all[0]!;
+    };
+    const RUNS = {
+      Local: { model: 'local', skill: 'alpha', entry: { servers: ['docs'], echo: true, tools: ['read_file', 'glob'], skills: ['alpha'], instructions: ['FILE-RULE', 'LOCAL-RULE'] }, child: { servers: ['tickets'], echo: true, tools: ['read_file'], skills: ['alpha'], instructions: ['FILE-RULE', 'LOCAL-RULE'] } },
+      Strong: { model: 'paid', skill: 'beta', entry: { servers: ['tickets'], echo: true, tools: ['read_file', 'grep'], skills: ['beta'], instructions: ['FILE-RULE', 'STRONG-RULE'] }, child: { servers: ['docs'], echo: true, tools: ['grep'], skills: ['beta'], instructions: ['FILE-RULE', 'STRONG-RULE'] } },
+      Standard: { model: 'standard', skill: null, entry: { servers: [], echo: false, tools: ['read_file', 'glob', 'grep'], skills: [], instructions: ['FILE-RULE'] }, child: { servers: [], echo: false, tools: ['read_file', 'glob', 'grep'], skills: [], instructions: ['FILE-RULE'] } },
+    } as const;
+    /** `alike`: the profiles state no tools, so all three runs reserve the same native names and only the servers tell them apart. */
+    let alike = false;
+    const ALL = ['read_file', 'glob', 'grep'];
+    const lay = (sameTools: boolean): void => {
+      alike = sameTools;
+      files(SERVERS, TESTER);
+      const file = join(root, '.rotaris', 'agents.yaml');
+      writeFileSync(file, readFileSync(file, 'utf8').replace('coding-agent: { ', 'coding-agent: { tools: [delegate, read_file, glob, grep], '));
+      writeFileSync(join(root, 'AGENTS.md'), 'FILE-RULE\n');
+      for (const name of ['alpha', 'beta']) {
+        mkdirSync(join(root, '.agents', 'skills', name), { recursive: true });
+        writeFileSync(join(root, '.agents', 'skills', name, 'SKILL.md'), `---\nname: ${name}\ndescription: The ${name} skill.\n---\nBODY-${name}\n`);
+      }
+      const stated = ({ tools, ...rest }: Record<string, unknown>) => (sameTools ? rest : { tools, ...rest });
+      const profile = (name: string, model: string, instructions: string, entry: Record<string, unknown>, tester: Record<string, unknown>) => ({ id: name.toLowerCase(), name, revision: 1, instructions, agents: { personas: { 'coding-agent': { model, ...stated(entry) }, tester: { model, ...stated(tester) } } } });
+      writeFileSync(join(root, 'global', 'run-profiles.json'), JSON.stringify({ version: 1, defaultId: null, workspaces: {}, profiles: [
+        profile('Local', 'local', 'LOCAL-RULE', { tools: ['delegate', 'read_file', 'glob'], mcp_servers: ['docs'] }, { tools: ['read_file'], mcp_servers: ['tickets'] }),
+        profile('Strong', 'paid', 'STRONG-RULE', { tools: ['delegate', 'read_file', 'grep'], mcp_servers: ['tickets'] }, { tools: ['grep'], mcp_servers: ['docs'] }),
+      ] }));
+      vi.stubEnv('ROTARIS_SCRIPT', 'fresh:delegate:tester:look,answer');
+      vi.stubEnv('ROTARIS_CHILD_SCRIPT', 'answer');
+    };
+    const start = async (name: keyof typeof RUNS): Promise<string> => {
+      const { skill } = RUNS[name];
+      if (skill !== null) expect(await ask({ kind: 'skills.forceLoad', workspaceRoot: root, name: skill })).toMatchObject({ kind: 'skills.state' });
+      const reply = await bridge.command({ kind: 'session.start', prompt: 'go', profileName: name === 'Standard' ? null : name });
+      expect(reply).toMatchObject({ ok: true });
+      return (reply as { value: { sessionId: string } }).value.sessionId;
+    };
+    const ended = async (id: string): Promise<void> => { await host.sessions.running(asSessionId(id)); };
+    const check = (name: keyof typeof RUNS): void => {
+      const { model, entry, child } = RUNS[name];
+      expect(given(model, 'orchestrator'), name).toEqual({ ...entry, ...(alike ? { tools: ALL } : {}) });
+      expect(given(model, 'child'), `${name}, its tester`).toEqual({ ...child, ...(alike ? { tools: ALL } : {}) });
+    };
+
+    it.each([
+      [['Local', 'Strong', 'Standard'], true], [['Standard', 'Local', 'Strong'], true], [['Standard', 'Strong', 'Local'], false],
+    ] as const)('one after the other: %s (the same native tools: %s)', async (order, sameTools) => {
+      lay(sameTools);
+      for (const name of order) { await ended(await start(name)); check(name); }
+    }, 60_000);
+
+    it.each([true, false])('all at once, and each once more when it goes on (the same native tools: %s)', async (sameTools) => {
+      lay(sameTools);
+      // The scripted client keeps one place for the entry agents of all its runs, so each finds a delegation from wherever it joins.
+      vi.stubEnv('ROTARIS_SCRIPT', `fresh:${'delegate:tester:look,'.repeat(4)}answer`);
+      const names = sameTools ? ['Local', 'Strong', 'Standard'] as const : ['Standard', 'Local', 'Strong'] as const;
+      const ids: string[] = [];
+      for (const name of names) ids.push(await start(name));
+      await Promise.all(ids.map(ended));
+      for (const name of names) check(name);
+      writeFileSync(calls, '');
+      // Sessions on one base tree go on one at a time, which is the product's own rule.
+      for (const id of ids) {
+        expect(await bridge.command({ kind: 'session.prompt', sessionId: id, prompt: 'and then' })).toMatchObject({ ok: true });
+        await ended(id);
+      }
+      for (const name of names) check(name);
+    }, 60_000);
+  });
+
   it('H1 and H2 — a session stopped in its first moments, opened again by another run host, holds its profile and tools', async () => {
     catalog('local', [['Local', 'local', { tools: ['read_file', 'glob'] }]]);
     vi.stubEnv('ROTARIS_SCRIPT', 'hang');

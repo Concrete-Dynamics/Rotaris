@@ -56,12 +56,15 @@ export const scopeOf = (request: PreviewRequest | null): string | null => reques
 
 /**
  * What the chips show. While one more choice is read they keep the last values of the same session or profile, disabled; they
- * never show Standard's in a profile's place.
+ * never show Standard's in a profile's place. `refusal` is the reason once it is an answer: the start would be refused with it.
  */
-export function shownNextRun(snapshot: ConfigSnapshot | null, request: PreviewRequest | null, answer: PreviewAnswer | null, unresolved: boolean): { readonly snapshot: ConfigSnapshot | null; readonly underProfile: boolean; readonly reason: string | null } {
-  if (request === null) return { snapshot, underProfile: false, reason: unresolved ? snapshot?.profileError ?? null : null };
-  if (answer?.key !== JSON.stringify(request)) return { snapshot: answer?.scope === scopeOf(request) ? answer.snapshot : null, underProfile: true, reason: READING_PROFILE };
-  return { snapshot: answer.snapshot, underProfile: true, reason: answer.reason };
+export function shownNextRun(snapshot: ConfigSnapshot | null, request: PreviewRequest | null, answer: PreviewAnswer | null, unresolved: boolean): { readonly snapshot: ConfigSnapshot | null; readonly underProfile: boolean; readonly reason: string | null; readonly refusal: string | null } {
+  if (request === null) {
+    const refusal = unresolved ? snapshot?.profileError ?? null : null;
+    return { snapshot: refusal === null ? snapshot : null, underProfile: false, reason: refusal, refusal };
+  }
+  if (answer?.key !== JSON.stringify(request)) return { snapshot: answer?.scope === scopeOf(request) ? answer.snapshot : null, underProfile: true, reason: READING_PROFILE, refusal: null };
+  return { snapshot: answer.snapshot, underProfile: true, reason: answer.reason, refusal: answer.snapshot === null ? answer.reason : null };
 }
 
 /** The entry role a snapshot starts the next run as; the transcript's earlier roots are another run's. */

@@ -185,7 +185,7 @@ describe('config.preview — what the next run starts with, from the run host (P
     const facet = configCommands({ log: () => undefined, liveState: arbiter(), mainWindows: { ordered: () => [] } as unknown as CommandContext['mainWindows'], raiseNotice: () => undefined, services: new Map(), runHost });
     const at: CommandAt = { w: { workspaceId: 'ws-a', workspace: '/work/alpha', followedSessionId: null } as MainWindowState, senderId: 1, awaitWorkspace: async () => undefined };
     expect(await facet['config.preview']({ kind: 'config.preview', profileName: null, runOverrides: { model: 'a' } }, at)).toEqual({ ok: true, value: { defaultPersona: 'planner' } });
-    expect(await facet['config.preview']({ kind: 'config.preview', sessionId: 'S1' }, at)).toMatchObject({ ok: false, detail: 'The next run’s settings cannot be shown: The run profile cannot be used: Unknown run profile' });
+    expect(await facet['config.preview']({ kind: 'config.preview', sessionId: 'S1' }, at)).toEqual({ ok: false, code: 'config.profile', headline: 'The next run’s settings cannot be shown', detail: 'The run profile cannot be used: Unknown run profile' });
     expect(asked).toEqual([
       { kind: 'config.preview', workspaceId: 'ws-a', profileName: null, runOverrides: { model: 'a' } },
       { kind: 'config.preview', workspaceId: 'ws-a', sessionId: 'S1' },

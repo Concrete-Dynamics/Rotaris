@@ -403,6 +403,139 @@ default_summary_model: paid
     });
   });
 
+  describe('V2 — only what the run can reach stands in its way, and the composer says so before the start', () => {
+    const LOGIN = '  needs: { provider: openai, model_id: needs, auth_provider: codex }\n';
+    /** `extra` is laid beside the models; the entry role and `tester` run on the profile's `local`, and nothing else of the base needs a login. */
+    const base = (extra = '', personas = ''): void => {
+      writeFileSync(join(dir, '.rotaris', 'agents.yaml'), `default_persona: coding-agent\n${MODELS.replace('models:\n', `models:\n${LOGIN}`)}${extra}personas:\n  coding-agent: { tools: [read_file, delegate], delegates_to: [tester] }\n  tester: { tools: [read_file] }\n${personas}`);
+    };
+    const LOCAL = { small_model: 'local', medium_model: 'local', large_model: 'local', default_summary_model: 'local', fallback_model: 'local', personas: { 'coding-agent': { model: 'local' }, tester: { model: 'local' } } };
+    const local = (over: Record<string, unknown> = {}, roles: Record<string, unknown> = {}): void => { catalog({ ...LOCAL, ...over, personas: { ...LOCAL.personas, ...roles } }); };
+    /** Why the composer says it cannot start, and why the launch refuses: the one sentence, and nothing asked of main for it. */
+    const refusal = async (chosen: Partial<LaunchRequest> = {}): Promise<string | null> => {
+      const preview = previewRun(dir, configuration, { launch: true, overrides: chosen.runOverrides });
+      const said = preview.ok ? null : preview.error.reason;
+      const leased: string[][] = [];
+      const reply = await launchSession({ kind: 'session.start', workspaceId: dir, sessionId: 'refused', prompt: 'go', ...chosen }, {
+        workspaceRoot: dir, attended: false, configuration, leaseCredentials: async (ids) => { leased.push([...ids]); return {}; },
+        start: () => ({ ok: true, value: asSessionId('refused') }),
+      });
+      if (said === null) expect(reply).toEqual({ kind: 'session.started', sessionId: 'refused' });
+      else { expect(reply).toMatchObject({ kind: 'refused', code: 'session.configuration', detail: said }); expect(leased).toEqual([]); }
+      return said;
+    };
+
+    it('a model with no login that nothing of the run uses refuses nothing, watched or not, and is noted', async () => {
+      base();
+      local();
+      expect(await refusal()).toBeNull();
+      const run = await launch('s');
+      expect(entryModel(run)).toBe('local');
+      expect(run.warnings?.filter((w) => w.includes('models.needs'))).toEqual([expect.stringContaining('this run does not reach it')]);
+      await sessions.running(asSessionId('s'));
+      expect(entryModel(resumed('s'))).toBe('local');
+      // On Standard with nobody present every such problem still refuses (REQ-CONFIG-246), and with a person none does.
+      expect(prepareRun(dir, false, configuration, undefined, { launch: true, profileName: null })).toMatchObject({ ok: false });
+      expect(prepareRun(dir, true, configuration, undefined, { launch: true, profileName: null })).toMatchObject({ ok: true });
+    });
+
+    it.each([
+      ['the entry persona', {}, { 'coding-agent': { model: 'needs' } }, '', 'the persona coding-agent'],
+      ['a delegation', {}, { tester: { model: 'needs' } }, '', 'the persona tester'],
+      ['a delegation, under a reasoning strength', {}, { tester: { model: 'needs', thinking: 'high' } }, '', 'the persona tester'],
+      ['a delegated role\'s fallback', {}, { tester: { model: 'local', fallback_model: 'needs' } }, '', 'the persona tester as its fallback'],
+      ['the classification', { small_model: 'needs' }, {}, 'circuit_breaker: { enabled: false }\ncompressor: { model: paid }\n', 'small_model'],
+      ['the fallback', { fallback_model: 'needs' }, {}, '', 'fallback_model'],
+      ['the summaries', { default_summary_model: 'needs' }, {}, '', 'default_summary_model'],
+      ['the compression', {}, {}, 'compressor: { model: needs }\n', 'the context compression'],
+      ['the circuit breaker', {}, {}, 'circuit_breaker: { model: needs }\n', 'the circuit breaker'],
+      ['the advisor', { advisor_model: 'needs' }, {}, '', 'the advisor'],
+      ['the advisor\'s tier', { large_model: 'needs' }, {}, '', 'the advisor'],
+      ['the analysis after the run', { improvement_collector_model: 'needs' }, {}, '', 'the improvement analysis'],
+    ])('one the run reaches by %s refuses it, naming the login, the model and its use', async (_way, over, roles, extra, by) => {
+      base(extra);
+      local(over, roles);
+      const said = await refusal();
+      expect(said).toMatch(/^Profile Local: Sign in to codex in Settings → Models\. Its model needs is used by /);
+      expect(said).toContain(`is used by ${by}`);
+      expect(said!.match(/Sign in/g)).toHaveLength(1);
+    });
+
+    it.each([
+      ['a role nobody delegates to', {}, { reviewer: { model: 'needs' } }, '', '  reviewer: { name: reviewer, tools: [read_file], model: local }\n'],
+      ['any delegated role where the run delegates nothing', { rotaris: { delegation_strategy: 'single' } }, { tester: { model: 'needs' } }, '', ''],
+      ['a role beneath one that cannot delegate', {}, { tester: { model: 'local', delegates_to: ['reviewer'] }, reviewer: { model: 'needs' } }, '', '  reviewer: { name: reviewer, tools: [read_file], model: local }\n'],
+      ['a role deeper than the depth limit', {}, { tester: { model: 'local', tools: ['delegate'], delegates_to: ['reviewer'] }, reviewer: { model: 'needs' } }, 'runtime: { max_depth: 1 }\n', '  reviewer: { name: reviewer, tools: [read_file], model: local }\n'],
+      ['the circuit breaker, switched off', {}, {}, 'circuit_breaker: { enabled: false, model: needs }\n', ''],
+      ['the advisor, switched off', { advisor_model: 'needs' }, {}, 'advisor: { enabled: false }\n', ''],
+      ['the analysis, switched off', { improvement_collector_model: 'needs' }, {}, 'runtime: { improvement_collector_enabled: false }\n', ''],
+      ['a retrospective a person starts', { retrospective_model: 'needs' }, {}, '', ''],
+    ])('one behind %s refuses nothing', async (_what, over, roles, extra, personas) => {
+      base(extra, personas);
+      local(over, roles);
+      expect(await refusal()).toBeNull();
+    });
+
+    it('a role reached only through another one counts, and so does one under any strategy that hands out workflows', async () => {
+      const reviewer = '  reviewer: { name: reviewer, tools: [read_file], model: local }\n';
+      base('', reviewer);
+      local({}, { tester: { model: 'local', tools: ['delegate'], delegates_to: ['reviewer'] }, reviewer: { model: 'needs' } });
+      expect(await refusal()).toContain('the persona reviewer');
+      local({ rotaris: { delegation_strategy: 'lead' } }, { tester: { model: 'local', delegates_to: ['reviewer'] }, reviewer: { model: 'needs' } });
+      expect(await refusal()).toContain('the persona reviewer');
+    });
+
+    it('a choice for this run is judged with it: one that leads to the model refuses, one that leads away from it does not', async () => {
+      base();
+      local();
+      expect(await refusal({ runOverrides: { model: 'needs' } })).toContain('the persona coding-agent');
+      local({}, { 'coding-agent': { model: 'needs' } });
+      expect(await refusal()).toContain('the persona coding-agent');
+      expect(await refusal({ runOverrides: { model: 'local' } })).toBeNull();
+    });
+
+    it('the money slider\'s stop is judged with the tier it moves an open role to', async () => {
+      // `tester` states no model, so it stands on its built-in tier and the stop may move it.
+      base('advisor: { enabled: false }\n');
+      const file = join(dir, '.rotaris', 'agents.yaml');
+      writeFileSync(file, readFileSync(file, 'utf8').replace('large_model: paid', 'large_model: needs'));
+      catalog({ personas: { 'coding-agent': { model: 'local' } } });
+      const at = (moneyStop: MoneyStop) => prepareRun(dir, true, configuration, undefined, { launch: true, moneyStop });
+      expect(at('regular')).toMatchObject({ ok: true });
+      expect(at('token_burner')).toMatchObject({ ok: false, error: { reason: expect.stringMatching(/codex.*the persona tester/) } });
+    });
+
+    it('a server or a missing model refuses the same way: only where the run gets to it', async () => {
+      const reviewer = '  reviewer: { name: reviewer, tools: [read_file], model: local }\n';
+      const off = 'mcp_servers:\n  docs: { type: http, url: "https://docs.example/mcp", enabled: false }\n';
+      base(off, reviewer);
+      local({}, { reviewer: { model: 'gone', mcp_servers: ['docs', 'nowhere'] } });
+      expect(await refusal()).toBeNull();
+      local({}, { tester: { model: 'gone' } });
+      expect(await refusal()).toBe('Profile Local: Configure the missing model gone in Settings → Models. It is used by the persona tester.');
+      local({}, { tester: { model: 'local', mcp_servers: ['docs'] } });
+      expect(await refusal()).toBe('Profile Local: Check MCP server docs for tester in Settings.');
+      local({}, { tester: { model: 'local', mcp_servers: ['nowhere'] } });
+      expect(await refusal()).toContain("Persona 'tester' references unknown MCP server 'nowhere'");
+    });
+
+    it('a login that has run out since: the lease refuses for a model the run reaches, and asks nothing of the other', async () => {
+      writeFileSync(join(configuration.globalDir, 'project_settings.yaml'), 'version: 1\nproviders:\n  codex:\n    id: codex\n    display_name: Codex\n    family: openai\n    authenticated: true\n    discovered_at: 2026-09-05T10:00:00.000Z\n    models: []\n');
+      base();
+      const file = join(dir, '.rotaris', 'agents.yaml');
+      writeFileSync(file, readFileSync(file, 'utf8').replace('model_id: needs, ', 'model_id: needs, base_url: "https://needs.example/v1", '));
+      const reply = (id: string) => launchSession({ kind: 'session.start', workspaceId: dir, sessionId: id, prompt: 'go' }, {
+        workspaceRoot: dir, attended: true, configuration, leaseCredentials: async () => ({}), start: () => ({ ok: true, value: asSessionId(id) }),
+      });
+      // `reviewer` holds the model and nobody delegates to it.
+      writeFileSync(file, readFileSync(file, 'utf8').concat('  reviewer: { name: reviewer, tools: [read_file], model: local }\n'));
+      local({}, { reviewer: { model: 'needs' } });
+      expect(await reply('a')).toEqual({ kind: 'session.started', sessionId: 'a' });
+      local({}, { tester: { model: 'needs' } });
+      expect(await reply('b')).toMatchObject({ kind: 'refused', code: 'session.provider-auth', detail: expect.stringContaining('codex') });
+    });
+  });
+
   it('N9 — a session names its profile while its request is being classified', async () => {
     catalog({ personas: { 'coding-agent': { model: 'local' } } });
     let release!: () => void;

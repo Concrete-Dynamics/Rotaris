@@ -50,12 +50,14 @@ describe('PD-CONFIG-020 clause 2 — what the composer reads the next run from',
     const [standard, planning] = [{ defaultPersona: 'a', profileError: 'broken' }, { defaultPersona: 'b' }] as unknown as ConfigSnapshot[] as [ConfigSnapshot, ConfigSnapshot];
     const request = { kind: 'config.preview', profileName: 'Planning', runOverrides: { model: 'm' } } as const;
     const answer = { scope: 'Planning', key: JSON.stringify(request), snapshot: planning, reason: null };
-    expect(shownNextRun(standard, null, answer, false)).toEqual({ snapshot: standard, underProfile: false, reason: null });
-    expect(shownNextRun(standard, null, null, true).reason).toBe('broken');
-    expect(shownNextRun(standard, request, null, true)).toEqual({ snapshot: null, underProfile: true, reason: READING_PROFILE });
-    expect(shownNextRun(standard, request, answer, true)).toEqual({ snapshot: planning, underProfile: true, reason: null });
-    expect(shownNextRun(standard, { kind: 'config.preview', profileName: 'Planning' }, answer, true)).toEqual({ snapshot: planning, underProfile: true, reason: READING_PROFILE });
-    expect(shownNextRun(standard, { kind: 'config.preview', profileName: 'Local' }, answer, true)).toEqual({ snapshot: null, underProfile: true, reason: READING_PROFILE });
+    expect(shownNextRun(standard, null, answer, false)).toEqual({ snapshot: standard, underProfile: false, reason: null, refusal: null });
+    // V3: a refusal is an answer; a profile still being read is none yet.
+    expect(shownNextRun(standard, null, null, true)).toEqual({ snapshot: null, underProfile: false, reason: 'broken', refusal: 'broken' });
+    expect(shownNextRun(standard, request, { ...answer, snapshot: null, reason: 'Sign in' }, true)).toEqual({ snapshot: null, underProfile: true, reason: 'Sign in', refusal: 'Sign in' });
+    expect(shownNextRun(standard, request, null, true)).toEqual({ snapshot: null, underProfile: true, reason: READING_PROFILE, refusal: null });
+    expect(shownNextRun(standard, request, answer, true)).toEqual({ snapshot: planning, underProfile: true, reason: null, refusal: null });
+    expect(shownNextRun(standard, { kind: 'config.preview', profileName: 'Planning' }, answer, true)).toEqual({ snapshot: planning, underProfile: true, reason: READING_PROFILE, refusal: null });
+    expect(shownNextRun(standard, { kind: 'config.preview', profileName: 'Local' }, answer, true)).toEqual({ snapshot: null, underProfile: true, reason: READING_PROFILE, refusal: null });
   });
 
   it('a chip under a profile is that run\'s choice, over the profile shown, and is read again; on Standard it is the configuration\'s', async () => {
@@ -101,6 +103,11 @@ describe('PD-CONFIG-020 — main.tsx draws, chooses and sends by the one resolut
     for (const chip of ['onSetNextPersona', 'onSetNextModel', 'onSetNextReasoning', 'onSetDelegationStrategy']) {
       expect(main, chip).toMatch(new RegExp(`\\n    ${chip}=\\{\\(\\w+\\) => choose\\(\\{ \\w+`));
     }
+  });
+
+  it('V3 — hands the composer and the strip the refusal, and no role or model in its place', () => {
+    expect(main).toContain('nextRunReason={nextRun.reason} nextRunRefusal={nextRun.refusal}');
+    expect(main).toContain('stripModelItem(modelChipLabel(modelsLoaded, models, stripModel || null, stripUnnamed === null), stripUnnamed)');
   });
 
   it('drops choices whose profile is no longer the next one, and says so', () => {

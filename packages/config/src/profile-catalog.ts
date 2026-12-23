@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { err, type Result } from '@rotaris/kernel';
-import { MODEL_SLOTS } from './keys.js';
-import { resolveSlotBase } from './slots.js';
 import { canonicaliseRoles, isPlainMap } from './merge.js';
 import { loadConfiguration, type LoadedConfiguration, type LoadOptions } from './load.js';
 import { parseProfileCatalog, parseRunProfile, PROFILE_FILE, selectRunProfile, type ProfileCatalog, type RunProfile } from './run-profiles.js';
@@ -58,7 +56,10 @@ export function inheritedProfileName(globalDir: string, held: { readonly name: s
   }
 }
 
-/** Only launch and preview opt in. Saved-policy readers, including live egress, never resolve a profile. */
+/**
+ * Only launch and preview opt in. Saved-policy readers, including live egress, never resolve a profile. Whether its models and
+ * logins can be used is not judged here: that depends on what the run reaches, which the run host decides for both.
+ */
 export function loadProfileConfiguration(
   opts: Omit<LoadOptions, 'profile'>,
   name?: string | null,
@@ -79,25 +80,9 @@ export function loadProfileConfiguration(
     const message = 'Profile ' + profile.name + ' — ' + path + ': ' + reason;
     return err({ file: join(opts.globalDir, PROFILE_FILE), scope: 'global', path, message, kind: 'schema', lines: [message] });
   };
-  const models = new Map<string, string | null>();
-  for (const slot of MODEL_SLOTS) {
-    if (Object.hasOwn(profile.agents, slot)) models.set(slot, resolveSlotBase(cfg.slots, slot).base);
-  }
   const personas = canonicaliseRoles(profile.agents)['personas'];
   if (isPlainMap(personas)) {
-    for (const role of Object.keys(personas)) {
-      const persona = cfg.personas[role];
-      if (!persona) return fail('personas.' + role, 'Unknown persona');
-      const path = 'personas.' + role + '.';
-      models.set(path + 'model', persona.model);
-      if (persona.summary_model) models.set(path + 'summary_model', persona.summary_model);
-      if (persona.fallback_model) models.set(path + 'fallback_model', persona.fallback_model);
-    }
-  }
-  for (const [path, model] of models) {
-    if (!model || !Object.hasOwn(cfg.models, model)) return fail(path, 'Configure the missing model in Settings → Models: ' + (model ?? 'unresolved'));
-    const provider = cfg.models[model]?.auth_provider;
-    if (provider && !cfg.authenticatedProviders.includes(provider)) return fail(path, 'Sign in to ' + provider + ' in Settings → Models');
+    for (const role of Object.keys(personas)) if (!cfg.personas[role]) return fail('personas.' + role, 'Unknown persona');
   }
   return result;
 }

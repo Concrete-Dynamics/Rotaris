@@ -168,6 +168,12 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     id: 'PD-CONFIG-020-integrated',
     note: 'named profiles: the seams more than one slice changed, read across the whole stack',
     seams: Object.freeze({
+      // B and E.
+      'apps/desktop/src/main/commands/config.ts': { areas: ['composer', 'configStartup', 'overview', 'mission'],
+        before: id('100644', '97fa2894f5734dddbda1b9f12b3db385f09ad20b'), after: id('100644', 'd6141127dc13b1727311806e71421545ac5a5a16') },
+      // B and E.
+      'apps/desktop/src/main/commands/config.test.ts': { areas: ['configStartup'],
+        before: id('100644', '005e2bedf0bd7006d8a166db0e820a4ee77f03d7'), after: id('100644', '17e78267f3a267a4cb7ac4e39f1e317aa0d48c70') },
       // D and E.
       'apps/desktop/src/main/index.ts': { areas: ['acp', 'tools', 'run', 'driver', 'configStartup'],
         before: id('100644', '2df077d3e0d26e81585ceb6d226eb8724abe5f1f'), after: id('100644', '9cb69ac45e5159f2e897d696728e323ffa645ec9') },
@@ -179,7 +185,7 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
         before: id('100644', '1325086346256d7a909641ae228788ce75ac8e57'), after: id('100644', 'cf871e08fd5b5800380ecb6199d0ac3845a6576d') },
       // B, C and E.
       'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_SURFACE_AREAS,
-        before: id('100644', 'd79dc079df7024cc26e808c8293e4580c82c56e6'), after: id('100644', '23272c00c664262dd5bf7aae78eb48384b045368') },
+        before: id('100644', 'd79dc079df7024cc26e808c8293e4580c82c56e6'), after: id('100644', 'b0134feeb33e1262d4bdfe41c1724f555a854143') },
       // B and D.
       'packages/contracts/src/inbound-ledger.ts': { areas: ['acp', 'tools', 'run'],
         before: id('100644', '4fecc77feee57f0d6add97d367546c0ee386f791'), after: id('100644', '7cef981ba9c6234d6aebdcccd837f56d096d243b') },
@@ -202,9 +208,15 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
       'apps/desktop/src/main/index.ts': { areas: ['run', 'tools', 'configStartup'],
         before: id('100644', '322596900df7fed4ccf409eaf0188072c7afae7e'), after: id('100644', '9cb69ac45e5159f2e897d696728e323ffa645ec9') },
       // The composer sends the start its chips were drawn from, and drops choices whose profile is no longer next. The Overview and the
-      // status strip read the same hook.
+      // status strip read the same hook. Where the profile cannot be used, the composer and the strip are handed the reason.
       'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_SURFACE_AREAS,
-        before: id('100644', '4ccfdbfb428da91a95344402ed474e347d984210'), after: id('100644', '23272c00c664262dd5bf7aae78eb48384b045368') },
+        before: id('100644', '4ccfdbfb428da91a95344402ed474e347d984210'), after: id('100644', 'b0134feeb33e1262d4bdfe41c1724f555a854143') },
+      // A refused `config.preview` answers with the run host's reason alone, without a sentence of its own ahead of it.
+      'apps/desktop/src/main/commands/config.ts': { areas: ['composer', 'configStartup', 'overview', 'mission'],
+        before: id('100644', '7cb0e2ca2fdf5ce52787d5f086e00dbcf7ef7828'), after: id('100644', 'd6141127dc13b1727311806e71421545ac5a5a16') },
+      // That answer's case.
+      'apps/desktop/src/main/commands/config.test.ts': { areas: ['configStartup'],
+        before: id('100644', 'b5ff6216ea475f3527ac79bd320dee0145a4c53d'), after: id('100644', '17e78267f3a267a4cb7ac4e39f1e317aa0d48c70') },
       // `session.overrideNextRun` refuses a session on Standard, and another persona while an iteration is open; nothing else moved.
       'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
         before: id('100644', 'ed104907bc7808ca9cc4ec5a42506c77d8e9da9c'), after: id('100644', 'ec6dfeb38b62420dd811e5a92e131aed00034aca') },

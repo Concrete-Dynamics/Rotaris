@@ -270,14 +270,16 @@ describe('PD-CONFIG-015 revision 2 §§2–3 — the roles and their permissions
     expect(toolsOf(render(propsOf(snapshot)), 'reviewer')).toBe('<span class="perm-tools perm-chan">Read</span> <span class="perm-k perm-tools__count">· 2 declared</span>');
   });
 
-  it('Allow outside workspace says, as the mode does, that the next run uses a value not yet saved (review built-permissions-1, minor 4)', () => {
-    // `allow_outside_workspace` is a Tier B key (`config/src/tiers.ts`): the window hands the pending value to the next run.
+  it('Allow outside workspace says, as the mode does, when a value not yet saved counts: off from the next run, on after Save (PD-CONFIG-022; review built-permissions-1, minor 4)', () => {
+    // `allow_outside_workspace` is a Tier B key (`config/src/tiers.ts`), which takes a draft where it does not loosen the files.
     const snapshot = makeSnapshot(ROLES);
     const outsideRow = (html: string) => /<div class="settings__action"><span id="outside-label">[\s\S]*?<\/div>/.exec(html)?.[0] ?? '';
     expect(outsideRow(render(propsOf(snapshot)))).toContain('Allow outside workspace');
     expect(visible(outsideRow(render(propsOf(snapshot))))).not.toContain('Not saved');
     const changed = { ...propsOf(snapshot), pending: applyChange(pendingFrom(snapshot), { kind: 'runtime', key: 'allow_outside_workspace', value: true }) };
-    expect(visible(outsideRow(render(changed)))).toContain('Not saved · next run uses this');
+    expect(visible(outsideRow(render(changed)))).toContain('Not saved · applies after Save');
+    const open = { ...snapshot, runtime: { ...snapshot.runtime, allow_outside_workspace: true } };
+    expect(visible(outsideRow(render({ ...propsOf(open), pending: applyChange(pendingFrom(open), { kind: 'runtime', key: 'allow_outside_workspace', value: false }) })))).toContain('Not saved · next run uses this');
   });
 
   it('a mode picked and not saved says when it counts: a stricter one from the next run, a wider one after Save (PD-CONFIG-022)', () => {

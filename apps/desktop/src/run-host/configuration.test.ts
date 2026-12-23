@@ -717,7 +717,7 @@ describe('PD-CONFIG-007 (REQ-CONFIG-092 extended): the effort table a model refe
  * PD-CONFIG-022: the run host serves every open workspace, and until 2026-12-23 it held one live state for all of them. A Settings
  * page open on one project then set the permission mode, the models and the limits another project's runs started with.
  */
-describe('an open Settings page reaches the runs of its own workspace alone, and never widens their mode (PD-CONFIG-022)', () => {
+describe('an open Settings page reaches the runs of its own workspace alone, and loosens none of their guards (PD-CONFIG-022)', () => {
   const project = (name: string, runtime: string): string => {
     const root = join(dir, name);
     mkdirSync(join(root, '.rotaris'), { recursive: true });
@@ -733,9 +733,9 @@ describe('an open Settings page reaches the runs of its own workspace alone, and
     if (!run.ok) throw new Error(run.error.reason);
     // The preview is what ACP and the composer report: it has to name the mode the run gets.
     const shown = previewRun(root, configuration, { launch: true, profileName: null });
-    expect(shown.ok && shown.value.runtime.permission_mode).toBe(run.value.runtime.permissionMode);
+    expect(shown.ok && [shown.value.runtime.permission_mode, shown.value.runtime.allow_outside_workspace, shown.value.runtime.run_start_mode]).toEqual([run.value.runtime.permissionMode, run.value.runtime.allowOutsideWorkspace, run.value.runtime.runStartMode]);
     const { cfg } = run.value;
-    return { mode: run.value.runtime.permissionMode, iterations: cfg.runtime.max_iterations, large: cfg.slots.large_model, strategy: cfg.delegationStrategy, breaker: cfg.circuitBreaker.enabled };
+    return { outside: run.value.runtime.allowOutsideWorkspace, start: run.value.runtime.runStartMode, mode: run.value.runtime.permissionMode, iterations: cfg.runtime.max_iterations, large: cfg.slots.large_model, strategy: cfg.delegationStrategy, breaker: cfg.circuitBreaker.enabled };
   };
 
   it('a page open on another project moves nothing of a restricted one: not its mode, models, limits or strategy', async () => {
@@ -743,15 +743,25 @@ describe('an open Settings page reaches the runs of its own workspace alone, and
     const other = project('other', '{ permission_mode: ask }');
     const alone = await starts(restricted, []);
     expect(alone).toMatchObject({ mode: 'restricted', iterations: 7, large: 'one' });
-    const page: LiveState = { slots: { large_model: 'two' }, runtime: { permission_mode: 'autonomous', max_iterations: 40, allow_outside_workspace: true }, delegationStrategy: 'single', circuitBreakerEnabled: false };
+    const page: LiveState = { slots: { large_model: 'two' }, runtime: { permission_mode: 'autonomous', max_iterations: 40, allow_outside_workspace: true, run_start_mode: 'plan' }, delegationStrategy: 'single', circuitBreakerEnabled: false };
     expect(await starts(restricted, [[other, page]])).toEqual(alone);
-    // Its own project's next run still takes what the page holds, short of a wider mode (REQ-CONFIG-262).
-    expect(await starts(other, [[other, page]])).toEqual({ mode: 'ask', iterations: 40, large: 'two', strategy: 'single', breaker: false });
+    // Its own project's next run still takes what the page holds, short of what loosens a guard (REQ-CONFIG-262).
+    expect(await starts(other, [[other, page]])).toEqual({ outside: false, start: 'plan', mode: 'ask', iterations: 40, large: 'two', strategy: 'single', breaker: true });
   });
 
   it('a page open on the restricted project itself does not widen it, saved or not', async () => {
     const root = project('restricted', '{ permission_mode: restricted }');
     for (const draft of ['ask', 'autonomous'] as const) expect((await starts(root, [[root, { runtime: { permission_mode: draft } }]])).mode).toBe('restricted');
+  });
+
+  it('access outside the workspace, the plan gate and the circuit breaker are not loosened by its own page either, and are tightened at once', async () => {
+    const guarded = project('guarded', '{ permission_mode: ask, allow_outside_workspace: false, run_start_mode: plan }\ncircuit_breaker: { enabled: true }');
+    const looser: LiveState = { runtime: { allow_outside_workspace: true, run_start_mode: 'auto' }, circuitBreakerEnabled: false };
+    expect(await starts(guarded, [[guarded, looser]])).toMatchObject({ outside: false, start: 'plan', breaker: true });
+    const open = project('open', '{ permission_mode: ask, allow_outside_workspace: true, run_start_mode: auto }\ncircuit_breaker: { enabled: false }');
+    expect(await starts(open, [])).toMatchObject({ outside: true, start: 'auto', breaker: false });
+    const stricter: LiveState = { runtime: { allow_outside_workspace: false, run_start_mode: 'plan' }, circuitBreakerEnabled: true };
+    expect(await starts(open, [[open, stricter]])).toMatchObject({ outside: false, start: 'plan', breaker: true });
   });
 
   it('a stricter mode picked there and not saved binds the next run, and is what is reported', async () => {

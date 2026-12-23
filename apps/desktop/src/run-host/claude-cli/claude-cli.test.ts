@@ -337,15 +337,88 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
       expect(cut).toEqual(['ask a.txt', expect.stringContaining('error The run ended before')]);
     });
 
-    it('a message cut short at its length is not run from its text: the calls count once the tool sends one', async () => {
+    it('a message cut short at its length is not run from its text: its whole calls count once the tool sends one', async () => {
       const w = world();
       let ended = false;
-      const reading = step(w.client.stream(request([sys, user('read them')])), () => w.launches[0]!.process.say(...message(['a.txt', 'b.txt'], 'max_tokens'))).then((r) => { ended = true; return r; });
+      const reading = step(w.client.stream(request([sys, user('read them')])), () => w.launches[0]!.process.say(...message(NAMES, 'max_tokens'))).then((r) => { ended = true; return r; });
       for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r));
       expect(ended).toBe(false);
       void w.sessions[0]!.call({ callId: idOf('a.txt'), name: 'read_file', args: { path: 'a.txt' } });
+      // The last block is the one the length cut, whatever the tool made of its arguments.
       expect(callsOf((await reading).parts)).toEqual(['{"path":"a.txt"}', '{"path":"b.txt"}']);
+      // Should the tool send it all the same, it is told so at once: no step will answer it.
+      expect(await w.sessions[0]!.call({ callId: idOf('c.txt'), name: 'read_file', args: {} })).toEqual({ text: expect.stringContaining('cut off'), isError: true });
       w.client.shutdown();
+    });
+
+    it('a cut call that reached the bridge before its message ended is refused, and the step reads on', async () => {
+      const w = world();
+      let sent: Promise<{ text: string; isError: boolean }> | null = null;
+      const { parts, error } = await step(w.client.stream(request([sys, user('read them')])), async () => {
+        sent = w.sessions[0]!.call({ callId: idOf('a.txt'), name: 'read_file', args: {} });
+        w.launches[0]!.process.say(...message(['a.txt'], 'max_tokens'), ...textTurn('again'));
+      });
+      expect(error).toBeNull();
+      expect(callsOf(parts)).toEqual([]);
+      expect(parts.at(-1)).toEqual({ kind: 'finish', reason: 'stop' });
+      expect(await sent!).toEqual({ text: expect.stringContaining('cut off'), isError: true });
+    });
+  });
+
+  /**
+   * PD-PROVIDER-002 clause 3: the calls the product runs are the ones made to ITS tools. Claude Code answers any other itself
+   * ("No such tool available", an argument text that is no JSON) and lets the model try again, so a call taken from the message
+   * alone ran one the model was told had failed. Measured 2026-12-23 with Claude Code 2.1.356 against a scripted endpoint.
+   */
+  describe('a call Claude Code refuses itself', () => {
+    const made = (calls: readonly { id: string; name: string; input: Record<string, unknown> }[]): unknown[] => [
+      se({ type: 'message_start', message: { usage: { input_tokens: 5 } } }),
+      ...calls.flatMap(({ id, name, input }, index) => [
+        se({ type: 'content_block_start', index, content_block: { type: 'tool_use', id, name, input: {} } }),
+        se({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: '{' } }),
+        { type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } },
+        se({ type: 'content_block_stop', index }),
+      ]),
+      se({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { input_tokens: 5, output_tokens: 20 } }),
+      se({ type: 'message_stop' }),
+    ];
+    const input = { path: 'x', content: '1' };
+    const ran = (parts: readonly StreamPart[]): unknown[] => parts.flatMap((p) => (p.kind === 'tool-call' ? [`${p.callId} ${p.name}`] : []));
+
+    it('a tool named without the bridge\'s prefix is not run, and the corrected call is run once', async () => {
+      const w = world();
+      const { parts, error } = await step(w.client.stream(request([sys, user('write it')])), () => {
+        w.launches[0]!.process.say(...made([{ id: 'toolu_1', name: 'write_file', input }]), ...made([{ id: 'toolu_2', name: 'mcp__rotaris__write_file', input }]));
+        void w.sessions[0]!.call({ callId: 'toolu_2', name: 'write_file', args: input });
+      });
+      expect(error).toBeNull();
+      expect(ran(parts)).toEqual(['toolu_2 write_file']);
+      // The refused call is still the model at work, not silence.
+      expect(parts.filter((p) => p.kind === 'tool-input' && p.callId === 'toolu_1')).toHaveLength(2);
+      w.client.shutdown();
+    });
+
+    it('beside a call to the product\'s own tool, only that one is run and owed', async () => {
+      const w = world();
+      let answer: Promise<{ text: string }> | null = null;
+      const first = await step(w.client.stream(request([sys, user('go')])), () => {
+        w.launches[0]!.process.say(...made([{ id: 'toolu_1', name: 'mcp__rotaris__read_file', input: { path: 'y' } }, { id: 'toolu_2', name: 'terminal', input: { command: 'x' } }, { id: 'toolu_3', name: 'mcp__other__write_file', input }]));
+        answer = w.sessions[0]!.call({ callId: 'toolu_1', name: 'read_file', args: { path: 'y' } });
+      });
+      expect(ran(first.parts)).toEqual(['toolu_1 read_file']);
+      expect(first.parts.filter((p) => p.kind === 'tool-input').map((p) => p.callId)).toEqual(['toolu_1', 'toolu_1', 'toolu_2', 'toolu_2', 'toolu_3', 'toolu_3']);
+      await step(w.client.stream(request([sys, user('go'), { role: 'assistant', content: [{ kind: 'tool-call', callId: 'toolu_1', name: 'read_file', args: '{"path":"y"}' }] }, { role: 'tool', content: [{ kind: 'tool-result', callId: 'toolu_1', name: 'read_file', result: 'Y', isError: false }] }])), () => w.launches[0]!.process.say(...textTurn('done')));
+      expect((await answer!).text).toBe('Y');
+      expect(w.launches).toHaveLength(1);
+    });
+
+    it('arguments the tool could not read as JSON are not run', async () => {
+      const w = world();
+      const { parts, error } = await step(w.client.stream(request([sys, user('go')])), () => w.launches[0]!.process.say(
+        ...made([{ id: 'toolu_1', name: 'mcp__rotaris__write_file', input: { __unparsedToolInput: { raw: '{"path":"x', len: 10 } } }]), ...textTurn('sorry')));
+      expect(error).toBeNull();
+      expect(ran(parts)).toEqual([]);
+      expect(parts.filter((p) => p.kind === 'text')).toEqual([{ kind: 'text', delta: 'sorry' }]);
     });
   });
 

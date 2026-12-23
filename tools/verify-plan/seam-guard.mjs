@@ -50,8 +50,101 @@ const isDeleted = (side) => side !== null && side.mode === DELETED.mode && /^(?:
  */
 const MAIN_WINDOW_AREAS = Object.freeze(['composer', 'configStartup', 'driver', 'git', 'library', 'mission', 'notice', 'overview', 'palette', 'requirements', 'run', 'terminal', 'themeLayout', 'tools', 'transcript']);
 
+// PD-CONFIG-021: the shared start also drives requirement-board and library improvement runs.
+const PROFILE_AREAS = Object.freeze(['acp', 'composer', 'configStartup', 'run', 'tools', 'transcript', 'themeLayout', 'record', 'driver', 'requirements', 'library']);
+/** Where a profile's values are drawn as well: the Overview's delegation cards and the persona window (Mission's suite). */
+const PROFILE_SURFACE_AREAS = Object.freeze([...PROFILE_AREAS, 'overview', 'mission']);
+
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
+  {
+    id: 'PD-CONFIG-021',
+    note: 'named run profiles: choice, launch, resume, the settings editor and the protocols (RQ-20261222-QBHSC4), cleared at base 381d5a780',
+    seams: Object.freeze({
+      // `session.start` hands the profile and the choices over it to the launch every start shares, the board's and the
+      // library's included. Two requests added, `config.preview` and `session.overrideNextRun`; the second refuses a session on
+      // Standard, and another persona while an iteration is open.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'f9390b38a991fb30eda0a932aa319ecc6324291e'), after: id('100644', 'd15ad9e0475cc8db8a9a7367c77a850e64c0518d') },
+      // Those requests' cases.
+      'apps/desktop/src/run-host/dispatch.test.ts': { areas: ['run', 'tools', 'configStartup'],
+        before: id('100644', '45d9c5deb3ac1ce36695218aad6a42647c35c6ca'), after: id('100644', 'afc771764b7d49eb4a15827cf67b86699bff62b1') },
+      // One set naming the built-in coordinator, read by the engine's persona table and by a profile's relaxation check: the
+      // root's grant (run, tools) and the roster Settings draws from it. No type or schema of the barrel moved.
+      'packages/contracts/src/roles.ts': { areas: ['run', 'tools', 'configStartup'],
+        before: id('100644', '954c2399e38bd1f5d2aae343dcd67b8c4e90be61'), after: id('100644', '5d21f6fbec6a122c392c06a0f5c6b2a82cb6772f') },
+      // v41 adds a nullable column and a cascading table: written as a session is created (run, sessions-proof's cascade shape
+      // among it), and climbed whenever a workspace opens, is restored or is moved (configStartup's workspace-proof).
+      'packages/store/src/schema.ts': { areas: ['run', 'configStartup'],
+        before: id('100644', 'effa2288c072e86dec1cd7ff16d6932317d79b0b'), after: id('100644', 'f1568f57c008a1982121136e52dac7d117af9120') },
+      // One more origin glyph, drawn by the composer's money preview and by Settings; no shared control changed.
+      'packages/ui/src/design-system/origin.tsx': { areas: ['composer', 'configStartup', 'themeLayout'],
+        before: id('100644', '90e578c9f8d8e9f2b4a30927bb45562acc7e452b'), after: id('100644', 'd2f8aff32a19ae1cca24dfe827d8f01b752f32e7') },
+      // One read added, `config.preview`, relayed to the run host, whose refusal is its reason alone; the reads and writes
+      // beside it are as they were. Its readers are the composer, the Overview, the persona window and the status strip.
+      'apps/desktop/src/main/commands/config.ts': { areas: ['composer', 'configStartup', 'overview', 'mission'],
+        before: id('100644', 'c340672487b93c1a33716bfde582acbf407406eb'), after: id('100644', 'aeae2e331437c0c6587517d785ab506583c5c1bb') },
+      // The relay's own cases.
+      'apps/desktop/src/main/commands/config.test.ts': { areas: ['configStartup'],
+        before: id('100644', 'd43946d71ccfb05911c56340ab425f4b4302323c'), after: id('100644', '8d55e44a01b71686b4175fa7d5ce446198c9cbc7') },
+      // Two fields on every desktop start, and the choice a resting session's next run takes.
+      'apps/desktop/src/main/commands/session.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'b9187aa6bfcf6a2de66f171120adb7842d8f9004'), after: id('100644', '950d69f9c4e4b09d1e7af110b70285828ac862d8') },
+      // The start's and the choice's hop through main.
+      'apps/desktop/src/main/commands/session.test.ts': { areas: ['run', 'composer'],
+        before: id('100644', '8c3cdbdb342efea3d12a705dbe10297791c79413'), after: id('100644', 'f7bd395136eea30a7c23153c68061d261c513bdd') },
+      // The ACP coordinator's choices, read under the session's profile; the inbound coordinator's naming of one; and the two
+      // starts an agent asks for, which state the asking session's profile. `runCommand`'s table is as it was.
+      'apps/desktop/src/main/index.ts': { areas: ['acp', 'tools', 'run', 'driver', 'configStartup'],
+        before: id('100644', '663829da43ddab023e714c3853df54c7064786ad'), after: id('100644', '869b34f04373e2d831af97828a183a4acfe2e8de') },
+      // The Workspace, the Overview and the status strip draw the next run's configuration, and the composer sends the start its
+      // chips were drawn from: on Standard the same snapshot object as before, so every surface of the main window is owed to
+      // show that nothing moved there. Settings holds a profile's draft beside its own pending edits: its dirty flag, Save,
+      // Discard and the close guard read both.
+      'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', 'e31bc57b962121a35578fe7e36bdd4da2df430cc'), after: id('100644', 'e6cba88b294a69c1c7952d14d44227fbef600d9d') },
+      // One more session gesture exported; the replica, the stacks and the terminal registry are untouched.
+      'apps/desktop/src/renderer/shell.ts': { areas: ['composer', 'run'],
+        before: id('100644', 'dece3fa5a674d71101a9e3474209183227327ab4'), after: id('100644', '86c9d5e7ee64f7f14e80cefb17821ce65aed9b2a') },
+      // The persona window alone changed: its entry role and declared tools. The other roles draw nothing from this.
+      'apps/desktop/src/renderer/windows.tsx': { areas: ['transcript', 'mission', 'composer'],
+        before: id('100644', '2200a20bb5dc548c2b8437d9503451b3fa42ee75'), after: id('100644', '27122089263dc6dcd64b48563b0fd41a8090be00') },
+      // The pin on which configuration the entry role is drawn from, moved with the two roots above.
+      'apps/desktop/src/renderer/agent-links-wiring.test.ts': { areas: ['transcript', 'mission', 'library'],
+        before: id('100644', '839761322ca37c2c3da3618939f7d8d9c966c991'), after: id('100644', 'f98ee7c4eb08cc6d3ca70c729942396a1d32adf7') },
+      // Two optional fields on the session record: the profile's name and its sources.
+      'packages/contracts/src/channels.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '8036e011f9f4d461a81c22b112f21ae408a24b80'), after: id('100644', 'c844b3c3df964da09834e9e07472df8dac754d5b') },
+      // Two optional fields on the start, and the two kinds above.
+      'packages/contracts/src/commands.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '3c91cb9e50dbd3a5acf2c4e1c22a1b5cdee55c87'), after: id('100644', 'd6f5d411345ca8471ae041887ade4c54dd7377ae') },
+      // The start fields' and the new kind's rows; `profileName` is served.
+      'packages/contracts/src/inbound-ledger.ts': { areas: ['acp', 'tools', 'run'],
+        before: id('100644', '097b6d62c1bd8607805b580c3d808d1d67097de0'), after: id('100644', 'caf2220e5cdb41436569b09ba6f97b339e1cc3f7') },
+      // One optional field on the listener's start and one on its answer.
+      'packages/contracts/src/inbound-protocol.ts': { areas: ['tools', 'run', 'driver'],
+        before: id('100644', 'b198f35751a9fcea9e5185cbe646c3126eddf5d8'), after: id('100644', '3f36f83e0ff30834e8bfc3cf55d5da7574f4042b') },
+      // One optional field on `rotaris_start_run`'s input and one on a run's status; `runOverrides` joins the fields it refuses.
+      'packages/contracts/src/inbound.ts': { areas: ['acp', 'tools', 'run'],
+        before: id('100644', 'd49d1ac8adca623097303468be246bee87bed548'), after: id('100644', '3484c07684cb1f294d292fbf64812699a23f7df3') },
+      // One module exported, `run-overrides.ts`.
+      'packages/contracts/src/index.ts': { areas: ['composer', 'run'],
+        before: id('100644', '39170aba8c927a4aac6ad5b8bdce2ec774104c4c'), after: id('100644', '634b6fc623c18e3d3b9aaf7ee9cb32d2d1ebb561') },
+      // The same fields and requests between main and the run host, and the profile on the two asks for another session.
+      'packages/contracts/src/process-protocol.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '67b49e70215b1df84cb8e4076210ed6426e9bbac'), after: id('100644', '04ca28f957888ac0d8b1dfca8177d814322a68b5') },
+      // The profile chosen for a session not yet started, and the choices held with the profile they were made under; none is
+      // held at first.
+      'packages/ui/src/shell-state.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '3bb3b3788053acced29b9853b3f96ed5180a2148'), after: id('100644', 'd32b66f97381b5c9d0bea769693df28437a2678b') },
+      // One function exported, Settings' reading of a profile, for the test that holds it to the loader's.
+      'packages/ui/src/index.ts': { areas: ['configStartup'],
+        before: id('100644', 'd8accfe631083364481b53e117c34cf38e8d85aa'), after: id('100644', 'e31f426deebef09fc320226689c864914b9a9e40') },
+      // One line above a page whose values the default run profile states; without one, the page is as it was.
+      'packages/ui/src/SettingsView.tsx': { areas: ['configStartup', 'themeLayout'],
+        before: id('100644', '55bb2500eaad0c2248d2e3a7d7468ddc6dc937ca'), after: id('100644', 'b74e84fe4cfb7311ad633865be823f6a7235cc14') },
+    }),
+  },
   {
     id: 'PD-NOTIFY-002',
     // The bell stands in every main window's title bar and a notice is a toast in every view, so each seam below reaches

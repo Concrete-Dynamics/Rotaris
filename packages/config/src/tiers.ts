@@ -1,5 +1,6 @@
-import { MONEY_STOPS, type MoneyStop } from '@rotaris/contracts';
+import { MONEY_STOPS, presetRank, type MoneyStop, type RunOverrides } from '@rotaris/contracts';
 import { ok, type Result } from '@rotaris/kernel';
+import { inProfileVocabulary, PROFILE_FILE } from './run-profiles.js';
 import { clonePlain, isPlainMap, type PlainMap } from './merge.js';
 import { MODEL_SLOTS, REASONING_LEVELS, ROLE_REASONING_LEVELS, thinkingKeyOf, type ModelSlot, type ReasoningLevel, type RoleReasoning } from './keys.js';
 import { DELEGATION_STRATEGIES, resolveMerged, type DelegationStrategy, type LoadedConfiguration } from './load.js';
@@ -37,6 +38,8 @@ export interface LiveState {
   /** A session-wide model override for the entry role only; children keep their own models. */
   readonly sessionModel?: string | null;
   readonly sessionThinking?: RoleReasoning | null;
+  /** PD-CONFIG-021: a strategy chosen for the run itself, over a profile's; `delegationStrategy` is the settings screen's, beneath it. */
+  readonly sessionStrategy?: DelegationStrategy;
   readonly delegationStrategy?: DelegationStrategy;
   /** PD-ORCH-021: the screen's default stop, saved or not. A session holding its own stop is not moved by it. */
   readonly moneySlider?: MoneyStop;
@@ -84,52 +87,81 @@ export function liveStateProblems(live: LiveState): readonly Problem[] {
   return problems;
 }
 
+/** PD-CONFIG-021 clause 1: the composer's choices for one run, as the explicit session choices this overlay lays over a profile. */
+export function liveStateOfOverrides(overrides: RunOverrides | undefined): LiveState {
+  if (overrides === undefined) return {};
+  return {
+    ...(overrides.persona === undefined ? {} : { entryRole: overrides.persona }), ...(overrides.model === undefined ? {} : { sessionModel: overrides.model }),
+    ...(overrides.reasoning === undefined ? {} : { sessionThinking: overrides.reasoning }), ...(overrides.strategy === undefined ? {} : { sessionStrategy: overrides.strategy }),
+  };
+}
+
 export function overlayLiveState(config: LoadedConfiguration, live: LiveState): Result<LoadedConfiguration, FatalLoadReport> {
   const top: PlainMap = clonePlain(config.merged);
+  // PD-CONFIG-021: settings-store values are below the profile, explicit session choices above it.
+  const origins = config.profileOrigins ? { ...config.profileOrigins } : undefined;
+  const setting = (target: PlainMap, key: string, value: unknown, ...parent: string[]) => {
+    if (origins && (target[key] ?? null) !== value) origins[JSON.stringify([...parent, key])] = 'live settings';
+    target[key] = value;
+  };
+  // A session that restored its profile holds the whole vocabulary: the settings store moves none of it (clause 2).
+  const pinned = (...path: string[]) => config.profileHeld === true ? inProfileVocabulary(path) : origins?.[JSON.stringify(path)] === PROFILE_FILE;
+  const mark = (...path: string[]) => { if (origins) origins[JSON.stringify(path)] = 'run override'; };
   const personas = isPlainMap(top['personas']) ? (top['personas'] as Record<string, unknown>) : {};
 
   for (const slot of MODEL_SLOTS) {
     const wanted = live.slots?.[slot];
+    if (pinned(slot)) {
+      const level = live.slotThinking?.[slot];
+      if (level !== undefined && !pinned(thinkingKeyOf(slot))) { setting(top, thinkingKeyOf(slot), level); }
+      continue;
+    }
     if (wanted === undefined || wanted === '') continue;
     const previous = typeof top[slot] === 'string' ? (top[slot]) : null;
-    top[slot] = wanted;
+    setting(top, slot, wanted);
     // REQ-CONFIG-263: a role whose model equals the slot name or the slot's previous value follows the new value (first match wins).
     if (wanted !== null) {
-      for (const role of Object.values(personas)) {
+      for (const [name, role] of Object.entries(personas)) {
+        if (pinned('personas', name, 'model')) continue;
         if (!isPlainMap(role)) continue;
         if (role['model'] === slot) continue; // an alias follows the slot through substitution
-        if (previous !== null && role['model'] === previous) role['model'] = wanted;
+        if (previous !== null && role['model'] === previous) { setting(role, 'model', wanted, 'personas', name); }
       }
     }
     const thinking = live.slotThinking?.[slot];
-    if (thinking !== undefined) top[thinkingKeyOf(slot)] = thinking;
+    if (thinking !== undefined && !pinned(thinkingKeyOf(slot))) { setting(top, thinkingKeyOf(slot), thinking); }
   }
   for (const slot of MODEL_SLOTS) {
     const thinking = live.slotThinking?.[slot];
-    if (thinking !== undefined && live.slots?.[slot] === undefined) top[thinkingKeyOf(slot)] = thinking;
+    if (thinking !== undefined && !pinned(thinkingKeyOf(slot)) && live.slots?.[slot] === undefined) { setting(top, thinkingKeyOf(slot), thinking); }
   }
 
   let defaultPersona = typeof top['default_persona'] === 'string' ? (top['default_persona']) : config.defaultPersona;
-  if (live.entryRole !== undefined && isPlainMap(personas[live.entryRole])) { defaultPersona = live.entryRole; top['default_persona'] = live.entryRole; }
+  if (live.entryRole !== undefined && isPlainMap(personas[live.entryRole])) { defaultPersona = live.entryRole; top['default_persona'] = live.entryRole; mark('default_persona'); }
   const entry = personas[defaultPersona];
   if (isPlainMap(entry)) {
-    if (live.sessionModel !== undefined && live.sessionModel !== null && live.sessionModel !== '') entry['model'] = live.sessionModel;
-    if (live.sessionThinking !== undefined) entry['thinking'] = live.sessionThinking;
+    if (live.sessionModel !== undefined && live.sessionModel !== null && live.sessionModel !== '') { entry['model'] = live.sessionModel; mark('personas', defaultPersona, 'model'); }
+    if (live.sessionThinking !== undefined) { entry['thinking'] = live.sessionThinking; mark('personas', defaultPersona, 'thinking'); }
   }
 
   if (live.runtime) {
     const runtime = isPlainMap(top['runtime']) ? (top['runtime']) : {};
-    for (const key of TIER_B_RUNTIME_KEYS) if (live.runtime[key] !== undefined) runtime[key] = live.runtime[key];
+    for (const key of TIER_B_RUNTIME_KEYS) {
+      const value = live.runtime[key];
+      // A profile confers no wider authority than the settings do, so a stricter mode there still binds it.
+      const stricter = key === 'permission_mode' && typeof value === 'string' && presetRank(value) < presetRank(typeof runtime[key] === 'string' ? runtime[key] : null);
+      if (value !== undefined && (stricter || !pinned('runtime', key))) setting(runtime, key, value, 'runtime');
+    }
     top['runtime'] = runtime;
   }
   if (live.circuitBreakerEnabled !== undefined) {
     const cb = isPlainMap(top['circuit_breaker']) ? (top['circuit_breaker']) : {};
-    cb['enabled'] = live.circuitBreakerEnabled;
+    setting(cb, 'enabled', live.circuitBreakerEnabled, 'circuit_breaker');
     top['circuit_breaker'] = cb;
   }
   if (live.compressorThresholdPercentage !== undefined) {
     const c = isPlainMap(top['compressor']) ? (top['compressor']) : {};
-    c['threshold_percentage'] = live.compressorThresholdPercentage;
+    setting(c, 'threshold_percentage', live.compressorThresholdPercentage, 'compressor');
     top['compressor'] = c;
   }
 
@@ -137,7 +169,10 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
   // stated it (REQ-CONFIG-478, `statingFile`). A fault on a value the overlay supplied would be named the same way, in a
   // file that does not hold it; none reaches here from the product, since the run host installs only a live state
   // `liveStateProblems` passes (REQ-CONFIG-111). A caller that skips that check gets the files' attribution.
-  const resolved = resolveAgain(config, top, live.delegationStrategy ?? config.delegationStrategy);
+  const strategy = live.sessionStrategy ?? (pinned('rotaris', 'delegation_strategy') ? config.delegationStrategy : live.delegationStrategy ?? config.delegationStrategy);
+  if (live.sessionStrategy !== undefined) mark('rotaris', 'delegation_strategy');
+  else if (origins && strategy !== config.delegationStrategy) origins[JSON.stringify(['rotaris', 'delegation_strategy'])] = 'live settings';
+  const resolved = resolveAgain(origins ? { ...config, profileOrigins: origins } : config, top, strategy);
   // PD-ORCH-021: an unsaved stop on the screen is a choice the user made, as a saved one is: the workspace's, where it differs.
   if (!resolved.ok || live.moneySlider === undefined || live.moneySlider === resolved.value.moneySlider.stop) return resolved;
   return ok({ ...resolved.value, moneySlider: { stop: live.moneySlider, origin: 'workspace', warnings: resolved.value.moneySlider.warnings } });
@@ -148,10 +183,16 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
  * as it was: Tier B's live state above, and PD-ORCH-021's money-slider stop (`applyMoneyResolution`) laid over its result.
  */
 export function resolveAgain(config: LoadedConfiguration, top: PlainMap, delegationStrategy: DelegationStrategy): Result<LoadedConfiguration, FatalLoadReport> {
-  return resolveMerged(top, {
+  const result = resolveMerged(top, {
     workspaceRoot: config.workspaceRoot, hooks: config.hooks, files: config.files, raw: config.raw,
     delegationStrategy, loadMs: config.loadMs, authenticatedProviders: config.authenticatedProviders, discoveredSlots: config.discoveredSlots,
     snapshotCapabilities: config.snapshotCapabilities,
     mcp: config.mcpInputs,
+  });
+  if (!result.ok || !config.profile) return result;
+  return ok({
+    ...result.value, profile: config.profile, ...(config.profileHeld ? { profileHeld: true } : {}),
+    ...(config.profileBase ? { profileBase: config.profileBase } : {}), ...(config.profileOrigins ? { profileOrigins: config.profileOrigins } : {}),
+    ...(config.profileWithdrawals ? { profileWithdrawals: config.profileWithdrawals } : {}),
   });
 }

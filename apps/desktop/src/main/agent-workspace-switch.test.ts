@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CommandOutcome } from '@rotaris/contracts';
+import { ServiceAskSchema, type CommandOutcome } from '@rotaris/contracts';
 import { createAgentWorkspaceSwitch, type AgentSwitchAsk } from './agent-workspace-switch.js';
 
 function harness(options: { readonly directories?: readonly string[]; readonly switched?: CommandOutcome; readonly started?: CommandOutcome } = {}) {
@@ -10,14 +10,14 @@ function harness(options: { readonly directories?: readonly string[]; readonly s
     canonicalPath: (path) => path.replace(/\/+$/, ''),
     isDirectory: (path) => directories.has(path),
     switchFrom: async (from, target) => { calls.push(`switch:${from}>${target}`); return options.switched ?? { ok: true, value: { workspace: target, wcId: 7 } }; },
-    start: async (wcId, prompt) => { calls.push(`start:${wcId}:${prompt}`); return options.started ?? { ok: true, value: { sessionId: 's2' } }; },
+    start: async (wcId, prompt, profileName) => { calls.push(`start:${wcId}:${prompt}${profileName === null ? '' : `:${profileName}`}`); return options.started ?? { ok: true, value: { sessionId: 's2' } }; },
     raiseNotice: (severity, headline, _detail, project) => { notices.push(`${severity}:${headline} (${project})`); },
     log: () => undefined,
   });
   return { coordinator, calls, notices };
 }
 
-const ask = (over: Partial<AgentSwitchAsk> = {}): AgentSwitchAsk => ({ kind: 'workspace.agentSwitch', workspaceRoot: '/a', sessionId: 's1', path: '/b/', prompt: 'carry on', ...over });
+const ask = (over: Partial<AgentSwitchAsk> = {}): AgentSwitchAsk => ({ kind: 'workspace.agentSwitch', workspaceRoot: '/a', sessionId: 's1', path: '/b/', prompt: 'carry on', profileName: null, ...over });
 
 describe('an agent\'s workspace change is held for its run\'s end and carried out by main (PD-WORKSPACE-012)', () => {
   it('holds a folder that exists, canonical, and opens nothing while the run goes on', () => {
@@ -40,6 +40,14 @@ describe('an agent\'s workspace change is held for its run\'s end and carried ou
     await h.coordinator.runEnded('s1', 'completed');
     expect(h.calls).toEqual(['switch:/a>/b', 'start:7:carry on']);
     expect(h.coordinator.pending()).toEqual([]);
+  });
+
+  it('PD-CONFIG-021: the session it starts runs on the asking session\'s run profile, whatever the new workspace\'s default', async () => {
+    const h = harness();
+    h.coordinator.held(ask({ profileName: 'Local' }));
+    await h.coordinator.runEnded('s1', 'completed');
+    expect(h.calls).toEqual(['switch:/a>/b', 'start:7:carry on:Local']);
+    expect(ServiceAskSchema.safeParse({ ...ask(), profileName: undefined }).success).toBe(false);
   });
 
   it('starts no session where the agent gave no prompt', async () => {

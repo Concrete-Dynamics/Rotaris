@@ -203,10 +203,12 @@ export function statusStripSafetyFlags(f: SafetyFacts, sandbox: { readonly text:
 
 /**
  * REQ-SHELL-043: the model item from the composer's model chip label (`modelChipLabel`), so the strip and the chip name one
- * model: the label as the chip shows it, and the bare model for the tooltip's `{model}`.
+ * model: the label as the chip shows it, and the bare model for the tooltip's `{model}`. PD-CONFIG-021 clause 2: with a `reason`
+ * there is no model to name, and the item says that instead.
  */
-export function stripModelItem(chipLabel: string): { readonly name: string; readonly label: string } {
-  return { name: chipLabel.replace(/^model: /, ''), label: chipLabel };
+export function stripModelItem(chipLabel: string, reason: string | null = null): StripFacts['model'] {
+  const name = chipLabel.replace(/^model: /, '');
+  return reason === null ? { name, label: chipLabel } : { name, label: reason, reason };
 }
 
 /** REQ-SHELL-044: the running total, its digits grouped into thousands with commas, then ` tok` — `12,480 tok`, and `0 tok`. */
@@ -233,7 +235,7 @@ export interface StripFacts {
   readonly safety: SafetyFacts;
   readonly sandbox: { readonly text: string; readonly name: string; readonly title: string; readonly testId: string } | null;
   /** REQ-SHELL-043: the model a run started from this window uses, and the short form the composer's chip shows. */
-  readonly model: { readonly name: string; readonly label: string };
+  readonly model: { readonly name: string; readonly label: string; readonly reason?: string };
   /** REQ-SHELL-044: the running total of tokens used by this workspace's runs (OQ-190's build reading, confirmed 2026-10-06 by R-071). */
   readonly tokens: number;
   /** REQ-SHELL-045: the workspace's reported cost, `n/a`, or null before any session reported usage with a figure. */
@@ -266,7 +268,7 @@ export function stripItems(width: number, f: StripFacts): StripItem[] {
   });
   items.push({ kind: 'spacer' });
   items.push(...statusStripSafetyFlags(f.safety, f.sandbox));
-  items.push({ kind: 'text', text: f.model.label, name: STRIP_NAMES.model, title: `Runs started from this window use ${f.model.name}. Change it in the composer or in Settings → Models.`, testId: 'strip-model', strong: true });
+  items.push({ kind: 'text', text: f.model.label, name: STRIP_NAMES.model, title: f.model.reason ?? `Runs started from this window use ${f.model.name}. Change it in the composer or in Settings → Models.`, testId: 'strip-model', strong: true });
   const tokens = stripTokensText(f.tokens);
   items.push({ kind: 'text', text: tokens, name: STRIP_NAMES.tokens, title: `Tokens used by this workspace's runs so far: ${tokens}.`, testId: 'strip-tokens', figure: true });
   const cost = stripCostText(f.cost);
@@ -414,8 +416,15 @@ export function liveReasoningChoices(offered: readonly string[], inForce: string
  */
 export const MODELS_LOADING_LABEL = 'model: loading…';
 export const NO_MODELS_LABEL = 'model: none configured';
-export function modelChipLabel(loaded: boolean, models: readonly string[], selected: string | null): string {
+/** PD-CONFIG-021 clause 2: why the next run would be refused, said before it is sent; not beside a run, nor beside a refusal that says it. */
+export function refusalAhead(refusal: string | null, runActive: boolean, error: string | null): string | null {
+  return refusal === null || runActive || error?.includes(refusal) === true ? null : refusal;
+}
+/** PD-CONFIG-021 clause 2: what the next run takes cannot be read, so no model is named, least of all the first of the list. */
+export const UNNAMED_MODEL_LABEL = 'model: unknown';
+export function modelChipLabel(loaded: boolean, models: readonly string[], selected: string | null, known = true): string {
   if (!loaded) return MODELS_LOADING_LABEL;
+  if (!known) return UNNAMED_MODEL_LABEL;
   if (models.length === 0) return NO_MODELS_LABEL;
   return `model: ${selected && models.includes(selected) ? selected : models[0]}`;
 }

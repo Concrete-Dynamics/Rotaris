@@ -1,3 +1,5 @@
+import { PROFILE_FILE, type RunProfile } from './run-profiles.js';
+import { dropReplacedGrants, profileLayer, type ProfileBase, type ProfileLayer, type SavedRunProfile } from './profile-layer.js';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -28,7 +30,7 @@ import { readAdvisorSection, type AdvisorSection } from './sections/advisor.js';
 import { readVerifierSection } from './sections/verifier.js'; // PD-CONFIG-018
 import { FieldReader, typeName, vocabularyString, type Problem, type ProblemSink } from './sections/field.js';
 import { resolveSlotsAndReasoning } from './slots.js';
-import { referentialMessages, renderProblems, type FatalLoadReport } from './validate.js';
+import { referentialProblems, renderProblems, type FatalLoadReport, type ReferentialProblem } from './validate.js';
 import { PROJECT_SETTINGS_FILE, readProjectSnapshot, snapshotCapabilityRecords, snapshotLayer } from './project-settings.js';
 import { readMoneySlider, type MoneySliderSetting } from './money-slider-key.js'; // PD-ORCH-021
 
@@ -64,6 +66,14 @@ export function scopeFiles(globalDir: string, workspaceRoot: string): { global: 
 }
 
 export interface LoadedConfiguration {
+  /** PD-CONFIG-021: the run profile in force, absent on Standard; the assignments beneath it, and which source states each field. */
+  readonly profile?: Omit<RunProfile, 'agents'>;
+  readonly profileBase?: ProfileBase;
+  readonly profileOrigins?: Readonly<Record<string, string>>;
+  /** True where the profile was restored from a session rather than selected: every field of its vocabulary is held. */
+  readonly profileHeld?: boolean;
+  /** What the files took from a restored profile since the session started, one line each. */
+  readonly profileWithdrawals?: readonly string[];
   readonly workspaceRoot: string;
   readonly defaultPersona: string;
   readonly slots: Readonly<Record<ModelSlot, string | null>>;
@@ -120,6 +130,8 @@ export interface LoadedConfiguration {
   readonly warnings: readonly string[];
   /** REQ-CONFIG-229: the referential stage's messages; empty means valid. */
   readonly referential: readonly string[];
+  /** The same messages, each with what it is about. */
+  readonly referentialProblems: readonly ReferentialProblem[];
   /** Each scope's raw documents as plain values, for the surfaces that show what a file says (REQ-CONFIG-471). */
   readonly raw: Readonly<Record<ConfigScope, { readonly agents: PlainMap | null; readonly models: PlainMap | null }>>;
   readonly files: { global: ScopeFiles; workspace: ScopeFiles };
@@ -277,6 +289,10 @@ export function readDelegationStrategy(parsed: ParsedConfig | null): DelegationS
 }
 
 export interface LoadOptions {
+  /** PD-CONFIG-021: selected by the launch service; null means Standard. */
+  readonly profile?: RunProfile | null;
+  /** The session's own record of its profile (`parseRunProfileRecord`), restored in place of a selection. */
+  readonly savedProfile?: SavedRunProfile | undefined;
   readonly globalDir: string;
   readonly workspaceRoot: string;
   /** Configured tool servers by name for referential validation; none in this build. */
@@ -375,15 +391,50 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
     }
   }
 
-  const merged = mergeLayers(layers);
+  const saved = opts.savedProfile;
+  let profile: ProfileLayer | null = null;
+  if (opts.profile != null || saved) {
+    try {
+      profile = profileLayer(layers, opts.profile ?? null, saved);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Invalid run profile';
+      return err({ file: join(opts.globalDir, PROFILE_FILE), scope: 'global', path: 'profiles', message, kind: 'schema', lines: [message] });
+    }
+    layers.push({ source: PROFILE_FILE, value: profile.patch });
+  }
+  const origins = profile ? new Map<string, string>() : undefined;
+  const merged = mergeLayers(layers, keyClass, origins);
+  if (profile) {
+    dropReplacedGrants(profile.patch, merged.value, origins);
+    // A `replace` key reads null as absent (REQ-CONFIG-052); in a profile it states "the provider's default", so it clears here.
+    for (const slot of MODEL_SLOTS) {
+      const key = thinkingKeyOf(slot);
+      if (profile.patch[key] !== null) continue;
+      delete merged.value[key];
+      origins?.set(JSON.stringify([key]), PROFILE_FILE);
+    }
+    const strategyAt = JSON.stringify(['rotaris', 'delegation_strategy']);
+    if (profile.strategy !== null) origins?.set(strategyAt, PROFILE_FILE);
+    else if (isPlainMap(raw.workspace.agents?.['rotaris']) && Object.hasOwn(raw.workspace.agents['rotaris'], 'delegation_strategy')) origins?.set(strategyAt, files.workspace.agents);
+  }
+  if (profile && saved) {
+    // The session holds the whole of its profile's vocabulary, the inherited part included: a field it holds as unset stays so.
+    merged.value['personas'] = profile.patch['personas'];
+    for (const slot of MODEL_SLOTS) for (const key of [slot, thinkingKeyOf(slot)]) {
+      if (profile.patch[key] == null) delete merged.value[key];
+      else merged.value[key] = profile.patch[key];
+    }
+  }
   const hooks = mergeHooks(hookLayers);
-  return resolveMerged(merged.value, {
-    workspaceRoot: opts.workspaceRoot, hooks, files, raw, problems, delegationStrategy: readDelegationStrategy(workspaceAgents),
+  const resolved = resolveMerged(merged.value, {
+    workspaceRoot: opts.workspaceRoot, hooks, files, raw, problems, delegationStrategy: profile?.strategy ?? readDelegationStrategy(workspaceAgents),
     mergeWarnings: [...snapshotWarnings, ...merged.warnings.map((w) => `${w.source}: ${w.message}`)], ...(opts.toolServers ? { toolServers: opts.toolServers } : {}),
     authenticatedProviders, discoveredSlots, snapshotCapabilities,
     loadMs: started === null || !opts.now ? null : opts.now() - started,
     mcp: { discovered: discovered.value, discoveryDiagnostics: discovered.diagnostics, globalDir: opts.globalDir, env, platform, onPath: opts.onPath, readFile: opts.readFile, builtinLaunch: opts.builtinLaunch },
   });
+  if (!resolved.ok || !profile || !origins) return resolved;
+  return ok({ ...resolved.value, profile: profile.metadata, profileBase: saved?.base ?? profile.base, profileOrigins: saved?.origins ?? Object.fromEntries(origins), ...(saved ? { profileHeld: true, profileWithdrawals: profile.warnings } : {}) });
 }
 
 export interface ResolveContext {
@@ -658,7 +709,7 @@ export function resolveMerged(top: PlainMap, ctx: ResolveContext): Result<Loaded
   }
   const mcp = resolveMcpConfiguration({ servers: mcpServers, yamlNamed, urlFiles, discovered: ctx.mcp.discovered, workspaceRoot: ctx.workspaceRoot, globalDir: ctx.mcp.globalDir, env: ctx.mcp.env, platform: ctx.mcp.platform, ...(ctx.mcp.onPath ? { onPath: ctx.mcp.onPath } : {}), ...(ctx.mcp.readFile ? { readFile: ctx.mcp.readFile } : {}), builtinLaunch: ctx.mcp.builtinLaunch ?? null });
   // REQ-MCP-103/105: the server set the referential stage validates against is the merged map (ADR-0016 consequence 3).
-  const referential = referentialMessages({ defaultPersona, slots: draft.slots, models: draft.models, personas: draft.personas, compressorModel: draft.compressorModel, toolServers: ctx.toolServers ?? Object.keys(mcp.servers), authenticatedProviders: ctx.authenticatedProviders ?? [] });
+  const problemsFound = referentialProblems({ defaultPersona, slots: draft.slots, models: draft.models, personas: draft.personas, compressorModel: draft.compressorModel, toolServers: ctx.toolServers ?? Object.keys(mcp.servers), authenticatedProviders: ctx.authenticatedProviders ?? [] });
 
   const moneySlider = readMoneySlider(ctx.raw, files);
   const warnings = [
@@ -702,7 +753,8 @@ export function resolveMerged(top: PlainMap, ctx: ResolveContext): Result<Loaded
     discoveredSlots: ctx.discoveredSlots ?? {},
     snapshotCapabilities: ctx.snapshotCapabilities ?? {},
     warnings,
-    referential,
+    referential: problemsFound.map((p) => p.message),
+    referentialProblems: problemsFound,
     raw: ctx.raw,
     files,
     merged: top,

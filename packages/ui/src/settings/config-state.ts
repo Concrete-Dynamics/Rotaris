@@ -1287,3 +1287,13 @@ export function dictationSaveProblem(pending: PendingSettings): string | null {
   }
   return null;
 }
+
+/**
+ * PD-CONFIG-021 / REQ-CONFIG-334: a model picked for a slot of a profile. Where it does not offer the strength in force, the
+ * profile states the provider's default (null): leaving the key out would put the inherited strength back on the new model.
+ */
+export function applyProfileSlot(agents: Record<string, unknown>, change: Extract<PendingChange, { kind: 'slot' }>): void {
+  if (change.value) agents[change.slot] = change.value;
+  else delete agents[change.slot];
+  if (change.clears != null) agents[change.slot + '_thinking'] = null;
+}

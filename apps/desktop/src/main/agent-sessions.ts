@@ -18,9 +18,10 @@ export interface AgentSessionsDeps {
   readonly canonicalPath: (path: string) => string;
   /**
    * Starts a session with `prompt` in the worktree `branch` names, in the open window holding `workspaceRoot`, in the
-   * background. Answers the start coordinator's outcome, its value carrying the new `sessionId` and `branch`.
+   * background, on the run profile the asking session runs on (PD-CONFIG-021 clause 2; null: Standard). Answers the start
+   * coordinator's outcome, its value carrying the new `sessionId` and `branch`.
    */
-  readonly start: (workspaceRoot: string, prompt: string, branch: string | undefined) => Promise<CommandOutcome>;
+  readonly start: (workspaceRoot: string, prompt: string, branch: string | undefined, profileName: string | null) => Promise<CommandOutcome>;
   readonly log: (message: string, level?: 'info' | 'warn') => void;
 }
 
@@ -42,7 +43,7 @@ export function createAgentSessions(deps: AgentSessionsDeps): AgentSessions {
       if (parentOf.has(ask.sessionId)) return { kind: 'refused', code: 'session.agent-start-nested', headline: 'A session an agent started cannot start another session' };
       const running = runningOf.get(ask.sessionId) ?? new Set<string>();
       if (running.size >= MAX_RUNNING_PER_SESSION) return { kind: 'refused', code: 'session.agent-start-bound', headline: `This session already has ${running.size} separate sessions running; wait for one to end` };
-      const outcome = await deps.start(deps.canonicalPath(ask.workspaceRoot), ask.prompt, ask.branch);
+      const outcome = await deps.start(deps.canonicalPath(ask.workspaceRoot), ask.prompt, ask.branch, ask.profileName);
       if (!outcome.ok) {
         deps.log(`the separate session session ${ask.sessionId} asked for was not started: ${outcome.headline}`, 'warn');
         return { kind: 'refused', code: outcome.code, headline: outcome.headline, ...(outcome.detail === undefined ? {} : { detail: outcome.detail }) };

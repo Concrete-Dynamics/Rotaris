@@ -126,6 +126,7 @@ function UsesLine({ use }: { readonly use: ProviderUse }) {
     ...(use.entry === null ? [] : [<span key="entry"><strong>{`Required for ${use.entry.name}`}</strong><span className="mono settings__lede">{` ${use.entry.id}`}</span></span>]),
     ...(use.slots.length === 0 ? [] : [<span key="slots">{use.slots.join(', ')}</span>]),
     ...(use.personas.length === 0 ? [] : [<span key="personas">{use.personas.map((p, i) => <span key={p.id} className="provider-row__use">{`${i > 0 ? ', ' : ''}${p.name}`}<span className="mono settings__lede">{` ${p.id}`}</span></span>)}</span>]),
+    ...(use.others === undefined ? [] : [<span key="others">{use.others.join(', ')}</span>]),
   ];
   return <div className="provider-row__uses">{parts.map((part, i) => <Fragment key={part.key}>{i > 0 ? ' · ' : null}{part}</Fragment>)}</div>;
 }

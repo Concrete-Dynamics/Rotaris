@@ -226,6 +226,10 @@ export const RULES = Object.freeze([
   { paths: ['apps/desktop/src/renderer/display-prefs', 'apps/desktop/src/renderer/design.css'],
     areas: ['themeLayout'] },
   { paths: ['apps/desktop/src/renderer/notice-'], areas: ['notice'] },
+  // PD-CONFIG-021: what the composer's chips, the Overview, a persona window and the status strip read the next run from.
+  { paths: ['apps/desktop/src/renderer/next-run'], areas: ['composer', 'run', 'overview', 'mission', 'themeLayout'] },
+  // PD-CONFIG-021: Settings' reading of a run profile, held to the loader's.
+  { paths: ['apps/desktop/src/renderer/profile-view-parity'], areas: ['configStartup'] },
   { paths: ['apps/desktop/src/renderer/guard-question'], areas: ['configStartup'] },
   { paths: ['apps/desktop/src/renderer/'],
     review: 'renderer composition root — name the surface suites this file draws' },
@@ -319,7 +323,11 @@ export const RULES = Object.freeze([
   { paths: ['packages/contracts/src/money-slider', 'packages/ui/src/MoneySlider', 'packages/ui/src/money-slider'],
     areas: ['run', 'configStartup', 'composer', 'themeLayout'] },
   { paths: ['packages/contracts/src/slash'], areas: ['composer'] },
+  // PD-CONFIG-021: a composer choice over a run profile, carried by a start and held by the run host for a resting session.
+  { paths: ['packages/contracts/src/run-overrides', 'packages/ui/src/run-profile-chips.test.ts'], areas: ['composer', 'run'] },
   { paths: ['packages/contracts/src/theme/'], areas: ['themeLayout'] },
+  // R-135: the inbound ledger test checks the exposed session start fields (PD-CONFIG-021).
+  { paths: ['packages/contracts/src/inbound-ledger.test.ts'], areas: ['acp', 'tools', 'run'] },
   { paths: ['packages/contracts/src/index.ts'],
     review: 'the contracts barrel is a shared seam — name the proofs the exported type belongs to' },
   { paths: ['packages/contracts/'],

@@ -6,7 +6,8 @@ Part 6 of 16 of [the runtime view](../03-runtime-view.md), which indexes every p
 run start kicks discovery off for every carried, launchable server (`McpHost.prepare`, each bounded by REQ-MCP-053's 35 s
 watchdog on the clock port) and the turn awaits the port's `ready()` before reading `specs()` and the prompt section.
 `ready()` resolves ONE surface per persona (`surfaceFor`: the drop rules, grants `undefined` ≠ `[]`, denial, rename, the
-collision prefix; memoised on the versions of its inputs and the names the port reserves — its native tools; a second
+collision prefix; memoised on its inputs — the role's assignment, the run's servers, the toggles and the discovery's
+generation; until 2026-12-23 on a version of the servers alone, which offered a run the servers of the run before it — and the names the port reserves — its native tools; a second
 resolution writes only a line the first did not: the surface line and REQ-MCP-059's grant count once per persona, a
 second surface line only where a collision prefix made it differ — live-run finding D7, 2026-09-29, when the spawn
 evidence of REQ-MCP-065 (`evidenceFor`, removed 2026-10-01) resolved the surface a second time with none reserved) and from it, in one place, the executors outside the registry (named by callable name, dispatching the

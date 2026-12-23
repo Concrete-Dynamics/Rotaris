@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useStore } from 'zustand';
+import { createStore, useStore } from 'zustand';
 import { isBusy, type AgentRecord, type ConfigSnapshot, type SessionListItemPayload, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
-import { entryRole, shownSession, type EntryRole, type PersonaEntry } from '@rotaris/ui';
+import { entryRole, shownSession, useShellState, type EntryRole, type PersonaEntry } from '@rotaris/ui';
+import { nextStart, previewRequest, scopeOf, shownNextRun, type NextStart, type PreviewAnswer, type PreviewRequest } from './next-run.js'; // PD-CONFIG-021
 import { bridge, cancelOverlays, replica } from './shell.js';
 
 /**
@@ -38,6 +39,56 @@ export function useConfigSnapshot(workspace: string): ConfigSnapshot | null {
     return bridge.onConfigChanged((p) => setSnapshot((p as { snapshot: ConfigSnapshot }).snapshot));
   }, [hasWorkspace]);
   return snapshot;
+}
+/** PD-CONFIG-021 clause 2: the configuration the composer's chips and the entry role are drawn from (`next-run.ts`). */
+export interface NextRun {
+  /** Null while the first reading is out, and where the profile cannot be read: never the Standard values in its place. */
+  readonly snapshot: ConfigSnapshot | null;
+  readonly underProfile: boolean;
+  /** Why the next run's choices cannot be named or changed now. */
+  readonly reason: string | null;
+  /** The same, where it is the answer a start would get, and not that the profile is still being read. */
+  readonly refusal: string | null;
+  /** What a new session is started with: the resolution the values above were read by. Empty with a session followed. */
+  readonly start: NextStart;
+  /** Asks again after a choice the run host holds. */
+  readonly refresh: () => void;
+}
+
+/** Counted up when the run host was handed a choice: every surface of this window asks again, not only the one it was made on. */
+const heldChoices = createStore<number>(() => 0);
+const heldChoicesMoved = (): void => { heldChoices.setState((n) => n + 1, true); };
+
+/**
+ * Every surface that names what the next run starts with, or draws the run-level agent from the configuration, reads it here:
+ * the composer, the Overview, a persona window and the status strip, so none of them shows Standard beside a profile.
+ */
+export function useNextRun(snapshot: ConfigSnapshot | null, session: Pick<SessionRecord, 'id' | 'profileName' | 'executionStatus'> | null): NextRun {
+  const id = session?.id ?? null;
+  const held = session?.profileName;
+  const chosen = useShellState((s) => s.pendingProfile);
+  const pending = useShellState((s) => s.pendingOverrides);
+  const revision = useStore(heldChoices, (n) => n);
+  const start = useMemo(() => (id === null ? nextStart(snapshot?.runProfiles, chosen, pending) : {}), [snapshot, id, chosen, pending]);
+  const request = useMemo(() => previewRequest(id === null ? null : { id, ...(held === undefined ? {} : { profileName: held }) }, start), [id, held, start]);
+  const key = request === null ? null : JSON.stringify(request);
+  // A run that came to rest has used its choices up, or left them to the run that continues it, so what the next one starts with is read again.
+  const standing = session === null ? null : isBusy(session.executionStatus) ? 'busy' : session.executionStatus;
+  const [answer, setAnswer] = useState<PreviewAnswer | null>(null);
+  useEffect(() => {
+    if (key === null) return;
+    let current = true;
+    const asked = JSON.parse(key) as PreviewRequest;
+    const settle = (read: ConfigSnapshot | null, reason: string | null) => { if (current) setAnswer({ scope: scopeOf(asked), key, snapshot: read, reason }); };
+    queueMicrotask(() => {
+      bridge.command(asked).then(
+        (r) => settle(r.ok ? r.value as ConfigSnapshot : null, r.ok ? null : r.detail ?? r.headline),
+        (cause: unknown) => settle(null, cause instanceof Error ? cause.message : String(cause)),
+      );
+    });
+    return () => { current = false; };
+  }, [key, revision, snapshot, standing]);
+  return { ...shownNextRun(snapshot, request, answer, session === null && chosen === undefined), start, refresh: heldChoicesMoved };
 }
 /**
  * REQ-MONITOR-050: one tab per configured persona, from the snapshot's roles; their DECLARED tools (the file's list, else the

@@ -23,8 +23,11 @@ export interface AgentWorkspaceSwitchDeps {
   readonly isDirectory: (path: string) => boolean;
   /** `MainWindows.switchFrom`. */
   readonly switchFrom: (from: string, target: string) => Promise<CommandOutcome>;
-  /** Starts a session with `prompt` in the workspace window `wcId` holds, and has that window follow it. */
-  readonly start: (wcId: number, prompt: string) => Promise<CommandOutcome>;
+  /**
+   * Starts a session with `prompt` in the workspace window `wcId` holds, on the run profile the asking session runs on
+   * (PD-CONFIG-021 clause 2; null: Standard), and has that window follow it.
+   */
+  readonly start: (wcId: number, prompt: string, profileName: string | null) => Promise<CommandOutcome>;
   /** Raised in the project it concerns: the one the run was in, or the one it opened. */
   readonly raiseNotice: (severity: 'info' | 'warning', headline: string, detail: string, project: string) => void;
   readonly log: (message: string, level?: 'info' | 'warn') => void;
@@ -39,7 +42,7 @@ export interface AgentWorkspaceSwitch {
   pending(): readonly string[];
 }
 
-interface HeldSwitch { readonly from: string; readonly path: string; readonly prompt: string | undefined }
+interface HeldSwitch { readonly from: string; readonly path: string; readonly prompt: string | undefined; readonly profileName: string | null }
 
 export function createAgentWorkspaceSwitch(deps: AgentWorkspaceSwitchDeps): AgentWorkspaceSwitch {
   const heldBySession = new Map<string, HeldSwitch>();
@@ -50,7 +53,7 @@ export function createAgentWorkspaceSwitch(deps: AgentWorkspaceSwitchDeps): Agen
       const from = deps.canonicalPath(ask.workspaceRoot);
       if (path === from) return { kind: 'refused', code: 'workspace.unchanged', headline: `${path} is already the workspace` };
       // A later call of the same run replaces the earlier one: the agent's last word stands.
-      heldBySession.set(ask.sessionId, { from, path, prompt: ask.prompt });
+      heldBySession.set(ask.sessionId, { from, path, prompt: ask.prompt, profileName: ask.profileName });
       deps.log(`an agent of session ${ask.sessionId} asked to change the workspace from ${from} to ${path}; held for the run's end (PD-WORKSPACE-012)`);
       return { kind: 'workspace.agentSwitchHeld', path };
     },
@@ -72,7 +75,7 @@ export function createAgentWorkspaceSwitch(deps: AgentWorkspaceSwitchDeps): Agen
       }
       deps.log(`the workspace changed to ${held.path} at the end of session ${sessionId}'s run, in window ${value.wcId} (PD-WORKSPACE-012)`);
       if (held.prompt === undefined) return;
-      const started = await deps.start(value.wcId, held.prompt);
+      const started = await deps.start(value.wcId, held.prompt, held.profileName);
       if (!started.ok) {
         deps.log(`the session an agent asked for in ${held.path} was not started: ${started.headline}`, 'warn');
         deps.raiseNotice('warning', 'The session for the new project was not started', [started.headline, started.detail].filter(Boolean).join(': '), held.path);

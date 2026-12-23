@@ -1,8 +1,8 @@
-import { CONTRACT_SCHEMA_VERSION, runOverrideOfChoice, type MoneyStop, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope } from '@rotaris/contracts';
-import { millis, toIsoUtc, type Millis } from '@rotaris/kernel';
+import { CONTRACT_SCHEMA_VERSION, isActiveStatus, isMoneyStop, runOverrideOfChoice, type MoneyStop, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope } from '@rotaris/contracts';
+import { asSessionId, millis, toIsoUtc, type Millis } from '@rotaris/kernel';
 import { dataLayout, environmentWithout, installedProductVersion, nodeClocks, probePid, readOrMintMachineId, resolveUserDirs } from '@rotaris/platform';
 import type { PromptLists, StoreDal, StoreHandle } from '@rotaris/store';
-import { checkGoal, chooseStrategy, meteredBackend, RefusalLease, LOOP_ACTIVATION_BUDGET_MS, RungMemory, Sessions, SUPERVISOR_DEFAULTS } from '@rotaris/engine';
+import { checkGoal, chooseStrategy, meteredBackend, RefusalLease, LOOP_ACTIVATION_BUDGET_MS, resumedPersona, RungMemory, Sessions, SUPERVISOR_DEFAULTS } from '@rotaris/engine';
 import type { ModelClient, ModelRef, ThinkingLevel } from '@rotaris/model';
 import { ConfinementService, PresenterRegistry, renderUnavailability, spawnTrial, type AvailabilityVerdict, STREAM_SETTINGS_DEFAULTS, withheldUnderPlanGate, type FileToolState, type TerminalManager } from '@rotaris/agent-tools';
 import { createToolPort, fileAppender, implementationRole, RunHostPresenter, terminalManagerFromHost } from './tools.js';
@@ -12,11 +12,12 @@ import { runPreflight } from './intent.js';
 import { createLoopClassifier } from './loop.js';
 import { createCheckpointPort } from './checkpoints.js';
 import { McpHost } from './mcp.js';
-import { CHECKPOINTS_DEFAULTS, loadConfiguration, renderFatal, RUNTIME_DEFAULTS, type LiveState } from '@rotaris/config';
+import { CHECKPOINTS_DEFAULTS, inheritedProfileName, loadConfiguration, renderFatal, RUNTIME_DEFAULTS, type LiveState } from '@rotaris/config';
 import { codeIntelligenceLaunchFor } from './code-intelligence-launch.js';
 import { SkillHost } from './skills.js'; // ADR-0063
 import { captureAfterRun, dalWhileOpen } from './improvement-capture.js';
-import { classifierSlotsOf, configureRun, egressReader, improvementCollectorOf, modelRefOf, postRunAnalystOf, restingCatalogueOf, type ConfiguredRun } from './configuration.js';
+import { heldRunProfile, lapsedChoice, NextRunOverrides } from './next-run.js';
+import { classifierSlotsOf, configureRun, egressReader, improvementCollectorOf, modelRefOf, postRunAnalystOf, restingCatalogueOf, type ConfiguredRun, type PrepareOptions } from './configuration.js';
 import { reloadWorkspaceConfiguration } from './mcp-reload.js';
 import { configurationPort } from './configure-port.js';
 import { workspaceSwitchPort } from './workspace-switch-port.js';
@@ -317,8 +318,8 @@ export function createRunHost() {
     },
   });
 
-  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop) => {
-    const r = configureRun(workspaceRoot, attended, configurationDeps, { ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
+  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, held: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'> = {}) => {
+    const r = configureRun(workspaceRoot, attended, configurationDeps, { ...held, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
     if (r.ok) { configured.set(workspaceRoot, r.value); mcp.newConfiguration(r.value.cfg); }
     return r;
   };
@@ -351,8 +352,49 @@ export function createRunHost() {
       return bearers;
     },
   });
-  const leaseForWorkspace = async (workspaceRoot: string): Promise<ProcessReply | null> => {
-    const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot));
+  const nextRun = new NextRunOverrides(); // PD-CONFIG-021 clause 1
+  /** PD-CONFIG-021 clause 2: what each session's person was last told it goes on without, so the same loss is said once. */
+  const saidWithdrawn = new Map<string, string>();
+  const sayWithdrawn = (sessionId: string, lines: readonly string[]): void => {
+    const detail = lines.join('\n');
+    if ((saidWithdrawn.get(sessionId) ?? '') === detail) return;
+    saidWithdrawn.set(sessionId, detail);
+    if (detail === '') return;
+    // After the reply that says the run started: main clears the session's standing notices on it (REQ-NOTIFY-029).
+    clocks.timers.after(millis(0), () => { send({ v: CONTRACT_SCHEMA_VERSION, event: runNoticeEvent({ severity: 'warning', headline: 'The session goes on without some of its run profile', detail, key: `run-profile.withdrawn:${sessionId}`, sessionId }, sessionRoots) }); });
+  };
+  /** A run came to rest: its choices are settled, and one the open iteration cannot take is told, after main has the run's end. */
+  const settleChoices = (id: string, status: string, goesOnAs: string | undefined): void => {
+    const lapsed = nextRun.ended(id, status, goesOnAs);
+    if (lapsed === null || goesOnAs === undefined) return;
+    clocks.timers.after(millis(0), () => { send({ v: CONTRACT_SCHEMA_VERSION, event: runNoticeEvent({ severity: 'warning', ...lapsedChoice(lapsed, goesOnAs), key: `run-profile.lapsed:${id}`, sessionId: id }, sessionRoots) }); });
+  };
+  const dalOf = (root: string): StoreDal | null | undefined => [...stores.values()].find((store) => store.root === root && store.dal)?.dal;
+  /**
+   * What a later run of the session starts from: the profile on its own row (null on Standard), the choices held for it, and the
+   * persona its open iteration goes on as. The preview, a choice, the lease and the start all read it here, so none can differ. A
+   * run parked at its message limit or plan gate reports no result, so the store's word that it rests settles its choices too.
+   */
+  const heldBy = (root: string, id: string): Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'> => {
+    const dal = dalOf(root);
+    const sessionId = asSessionId(id);
+    const runProfile = heldRunProfile(dal, sessionId);
+    const row = dal?.getSession(sessionId);
+    if (!dal || !row || runProfile === null || runProfile === 'unreadable') return { runProfile, overrides: nextRun.of(id) };
+    // The session's own stop too: it can move a role the profile left open onto a model that needs a login of its own.
+    const moneyStop = isMoneyStop(row.money_stop) ? { moneyStop: row.money_stop } : {};
+    if (isActiveStatus(row.execution_status) && sessions.liveness(dal, sessionId) !== 'not-live') return { runProfile, overrides: nextRun.of(id), ...moneyStop };
+    const entryPersona = resumedPersona(dal, sessionId, false);
+    settleChoices(id, row.execution_status, entryPersona);
+    return { runProfile, overrides: nextRun.of(id), entryPersona, ...moneyStop };
+  };
+  /** PD-CONFIG-021 clause 2: what a session this one's agent asks for runs on; undefined where this one's profile cannot be read. */
+  const handedOn = (root: string, id: string) => (): string | null | undefined => {
+    const { runProfile } = heldBy(root, id);
+    return runProfile === undefined || runProfile === 'unreadable' ? undefined : inheritedProfileName(configDir, runProfile);
+  };
+  const leaseForWorkspace = async (workspaceRoot: string, held?: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'>): Promise<ProcessReply | null> => {
+    const r = await leaseForContinuation(workspaceRoot, leaseDepsFor(workspaceRoot), held);
     if (r.kind === 'refused') return r.reply;
     leased.set(workspaceRoot, r.bearers);
     return null;
@@ -373,7 +415,7 @@ export function createRunHost() {
   const continuationLeaseForSession = async (sessionId: string): Promise<ProcessReply | null> => {
     const workspaceRoot = sessionRoots.get(sessionId);
     if (workspaceRoot === undefined) return null;
-    return leaseForWorkspace(workspaceRoot);
+    return leaseForWorkspace(workspaceRoot, heldBy(workspaceRoot, sessionId));
   };
   /** Only a tool port built outside a run start reaches this; the run path always configures first. */
   const configureRunFallback = () => {
@@ -418,8 +460,9 @@ export function createRunHost() {
     restingCatalogue: (workspaceRoot) => restingCatalogueOf(workspaceRoot, configurationDeps),
     // ADR-0036/0037: the files, the live state, the loader's passes — once per run start.
     configure: (workspaceRoot, ctx) => {
-      const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop);
+      const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, heldBy(workspaceRoot, ctx.sessionId));
       if (r.ok) { configuredRuns.set(ctx.sessionId, r.value); runBearers.set(ctx.sessionId, leased.get(workspaceRoot) ?? {}); }
+      if (r.ok) { sayWithdrawn(ctx.sessionId, r.value.profileWithdrawals ?? []); }
       // REQ-WORKSPACE-060: the units as a GETTER, read at every agent construction, so a skill invoked between
       // prompts reaches the next agent built and never retracts one already running (REQ-CONFIG-166).
       // REQ-WORKSPACE-050: the catalog from the BASE workspace, which is what `configure` is called with; the
@@ -427,7 +470,7 @@ export function createRunHost() {
       // isolated session. The two halves of one sentence, and the second was the recorded defect.
       // REQ-NOTIFY-061: a refused confinement mode keeps its class through the engine, so a continuation's refusal is
       // reported as a start's is.
-      return r.ok ? { ok: true as const, value: { ...r.value, contextUnits: () => skills.contextUnits(workspaceRoot, ctx.sessionId, ctx.executionRoot) } } : { ok: false as const, error: { reason: r.error.reason, ...(r.error.code === 'confinement' ? { code: 'confinement' as const } : {}) } };
+      return r.ok ? { ok: true as const, value: { ...r.value, contextUnits: () => skills.contextUnits(workspaceRoot, ctx.sessionId, ctx.executionRoot, r.value.profileInstructions) } } : { ok: false as const, error: { reason: r.error.reason, ...(r.error.code === 'confinement' ? { code: 'confinement' as const } : {}) } };
     },
     /**
      * REQ-MONITOR-049 / REQ-CONFIG-085 (Part AH): a model's own maximum input tokens, from the configuration
@@ -442,10 +485,13 @@ export function createRunHost() {
       increment: (payload) => send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'publish.increment', payload } }),
       snapshot: (payload) => send({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'publish.snapshot', payload } }),
     },
+    onRunLaunched: (sessionId) => { nextRun.started(sessionId); },
     onRunResult: (sessionId, result, helperModel) => {
       const run = configuredRuns.get(sessionId);
       configuredRuns.delete(sessionId);
       runBearers.delete(sessionId);
+      const dal = dalOf(sessionRoots.get(sessionId) ?? '');
+      settleChoices(sessionId, result.execution_status, dal ? resumedPersona(dal, sessionId, false) : undefined);
       send({ v: CONTRACT_SCHEMA_VERSION, event: runResultEvent(sessionId, result, sessionRoots) });
       if (!run || !run.cfg.runtime.improvement_collector_enabled) return;
       const collector = improvementCollectorOf(run.cfg, run.scripted);
@@ -495,10 +541,10 @@ export function createRunHost() {
       // PD-CONFIG-014: the global configuration directory is closed to the file tools, and `configure` is the way in.
       globalConfigDir: configDir,
       configuration: (workspaceRoot) => configurationPort({ globalDir: configDir, workspaceRoot, ask, reload: (root) => { reloadConfiguration(root); }, log }),
-      workspaceSwitch: (workspaceRoot, sessionId) => workspaceSwitchPort({ workspaceRoot, sessionId, ask, log }),
+      workspaceSwitch: (workspaceRoot, sessionId) => workspaceSwitchPort({ workspaceRoot, sessionId, ask, log, runProfile: handedOn(workspaceRoot, sessionId) }),
       // PD-GIT-004 / PD-ORCH-025: the worktree moves and the separate session are main's to carry out.
       worktreeMove: (workspaceRoot, sessionId) => worktreeMovePort({ workspaceRoot, sessionId, ask, log }),
-      sessionStart: (workspaceRoot, sessionId) => sessionStartPort({ workspaceRoot, sessionId, ask, log }),
+      sessionStart: (workspaceRoot, sessionId) => sessionStartPort({ workspaceRoot, sessionId, ask, log, runProfile: handedOn(workspaceRoot, sessionId) }),
       runtime: () => configuredRuns.get(ctx.sessionId)?.runtime ?? configureRunFallback(),
       personas: () => configuredRuns.get(ctx.sessionId)?.personas ?? null,
       // REQ-WORKSPACE-059 (ADR-0063): the cataloged skill directories as additional READ roots, so an agent can
@@ -656,6 +702,8 @@ export function createRunHost() {
     leased,
     sessionRoots,
     configuredRuns,
+    heldBy,
+    nextRun,
     runBearers,
     improvementContexts,
     improvementControllers,

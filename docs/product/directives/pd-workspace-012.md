@@ -65,3 +65,5 @@ the conversation does not travel, so the agent must state the work in its prompt
 > loaded" although the session was on screen: `session.resume` raised the engine's `run-active` answer as an error
 > (`docs/archive/defects/focusing-a-session-whose-run-is-live-raises-a-could-not-be-loaded-error-notice.md`, repaired here).
 > **Not measured.** The proof suites `pnpm verify:plan` names; a call from a real model; Windows and macOS.
+
+*Extended by [`PD-CONFIG-021`](pd-config-021.md#pd-config-021) clause 2, 2026-12-23: the session it starts runs on the asking session's run profile.*

@@ -40,7 +40,13 @@ export interface AcpOpenWorkspace {
   readonly wcId: number;
 }
 
+/** Which run the choices are for: a new session's, under the profile it names (null: Standard; absent: the default), or a started one's. */
+export type AcpChoicesAt = { readonly profileName?: string | null } | { readonly sessionId: string };
+
 export interface AcpWorkspaceChoices {
+  /** PD-CONFIG-021: the profile those choices are under, null for Standard, and the names a session may ask for. */
+  readonly profileName?: string | null;
+  readonly profiles?: readonly string[];
   /** The model keys the workspace configures. */
   readonly models: readonly string[];
   /** The entry role's effective model, or null. */
@@ -58,6 +64,7 @@ export interface AcpStartInput {
   readonly prompt: string;
   readonly attach: { readonly path: string } | null;
   readonly goal: string | null;
+  readonly profileName?: string | null;
   readonly permissionMode: PermissionPreset | null;
   readonly entryModel: string | null;
   /** The run host's reply to this start, when it came after the bound (`SessionStartInput.onLateOutcome`). */
@@ -70,7 +77,8 @@ export interface AcpSessionsDeps {
   readonly drop: (connection: string, reason: string) => void;
   readonly openWorkspaces: () => readonly AcpOpenWorkspace[];
   readonly checkAttach: (root: string, path: string) => Promise<{ readonly ok: true; readonly path: string } | { readonly ok: false; readonly message: string }>;
-  readonly choices: (root: string) => Promise<AcpWorkspaceChoices | null>;
+  /** `refused`: the run profile cannot be used, in words for the client. */
+  readonly choices: (root: string, at: AcpChoicesAt) => Promise<AcpWorkspaceChoices | { readonly refused: string } | null>;
   readonly start: (input: AcpStartInput) => Promise<CommandOutcome>;
   /** One run-host request, bounded by the caller; `late` receives the reply that came after the bound. */
   readonly runHost: (request: RunHostRequest, late?: (reply: ProcessReply) => void) => Promise<ProcessReply>;
@@ -130,6 +138,9 @@ interface AcpSession {
   readonly cwd: string;
   readonly attach: { readonly path: string } | null;
   readonly goal: string | null;
+  /** The run profile the session was opened with; its first prompt starts under it and it holds it from then on. */
+  readonly profileName?: string | null;
+  readonly profiles: readonly string[];
   holder: string | null;
   /** Whether the run host has (or may have) the session: its first prompt was handed to the start coordinator. */
   born: boolean;
@@ -266,7 +277,7 @@ export class AcpSessions {
 
   async #handle(c: Connection, r: AcpLinkRequest, after: (() => void)[]): Promise<AcpLinkReply> {
     switch (r.kind) {
-      case 'session.new': return this.#new(c, r.cwd, r.goal);
+      case 'session.new': return this.#new(c, r.cwd, r.goal, r.profileName);
       case 'session.attach': return this.#attach(c, r.sessionId, r.cwd, r.replay);
       case 'session.prompt': return this.#prompt(c, this.#held(c, r.sessionId), r.prompt, after);
       case 'session.cancel': return this.#cancel(c, this.#held(c, r.sessionId));
@@ -351,7 +362,7 @@ export class AcpSessions {
 
   #view(s: AcpSession, knownRows: number): AcpSessionView {
     return {
-      sessionId: s.sessionId, cwd: s.cwd, workspaceRoot: s.workspaceRoot, title: s.title,
+      ...(s.profileName === undefined ? {} : { profileName: s.profileName, availableProfiles: [...s.profiles] }), sessionId: s.sessionId, cwd: s.cwd, workspaceRoot: s.workspaceRoot, title: s.title,
       mode: { current: s.mode, available: PERMISSION_PRESETS.filter((p) => presetRank(p) <= presetRank(s.ceiling)) },
       model: { current: s.model, available: [...s.models] },
       knownRows,
@@ -370,7 +381,7 @@ export class AcpSessions {
     throw new Refusal('refused', `${cwd} is neither the root of a workspace open in Rotaris nor a worktree of one: open it in Rotaris first`);
   }
 
-  async #new(c: Connection, rawCwd: string, goal: string | null): Promise<AcpLinkReply> {
+  async #new(c: Connection, rawCwd: string, goal: string | null, requested?: string | null): Promise<AcpLinkReply> {
     // At the cap, a detached turn the run host can prove ran nothing gives its slot back first (point 2).
     if (this.#active() >= ACP_MAX_SESSIONS) await this.#probeAll();
     // The probe was a wait: a connection that went, or a switch turned off, during it takes nothing.
@@ -381,13 +392,14 @@ export class AcpSessions {
     try {
       const cwd = this.#deps.canonical(rawCwd);
       const { workspace, attach } = await this.#place(cwd);
-      const choices = await this.#deps.choices(workspace.root);
+      const choices = await this.#deps.choices(workspace.root, requested === undefined ? {} : { profileName: requested });
+      if (choices !== null && 'refused' in choices) throw new Refusal('refused', choices.refused);
       if (choices === null) throw new Refusal('refused', `The configuration of ${workspace.root} could not be read`);
       // The connection may have gone, or ACP been switched off, while the directory was checked: then nothing is registered.
       if (this.#connections.get(c.id) !== c || !this.#enabled) throw new Refusal('unavailable', 'The connection ended while the session was being opened');
       const sessionId = this.#deps.mintSessionId();
       const s: AcpSession = {
-        sessionId, workspaceId: workspace.workspaceId, workspaceRoot: workspace.root, wcId: workspace.wcId, cwd, attach, goal,
+        sessionId, workspaceId: workspace.workspaceId, workspaceRoot: workspace.root, wcId: workspace.wcId, cwd, attach, goal, ...(choices.profileName === undefined ? {} : { profileName: choices.profileName }), profiles: choices.profiles ?? [],
         holder: c.id, born: false, turn: null, replaying: null,
         ceiling: choices.permissionMode, chosenMode: null, chosenModel: null, mode: choices.permissionMode, configuredModel: choices.model, model: choices.model, models: choices.models,
         title: null, updatedAt: null, executionStatus: 'idle', lastRow: -1, approvals: new Map(), questions: [],
@@ -474,7 +486,11 @@ export class AcpSessions {
     s.title ??= prompt.slice(0, 80);
     // Clause 8: the ceiling and the configured models are read again for every run, so a workspace whose mode was
     // lowered since the session opened is never exceeded, and a model it no longer configures is not asked for.
-    const fresh = await this.#deps.choices(s.workspaceRoot).catch(() => null);
+    // PD-CONFIG-021 clause 2: a started session is asked about by its id, since it holds its profile whatever the catalog says
+    // now. A profile that can no longer be used is refused by the start itself, in its own words.
+    const at: AcpChoicesAt = s.born && s.profileName ? { sessionId: s.sessionId } : s.profileName === undefined ? {} : { profileName: s.profileName };
+    const read = await this.#deps.choices(s.workspaceRoot, at).catch(() => null);
+    const fresh = read === null || 'refused' in read ? null : read;
     if (fresh !== null) {
       s.ceiling = fresh.permissionMode;
       s.configuredModel = fresh.model;
@@ -494,7 +510,7 @@ export class AcpSessions {
       let outcome: CommandOutcome;
       try {
         outcome = await this.#deps.start({
-          workspaceId: s.workspaceId, workspaceRoot: s.workspaceRoot, wcId: s.wcId, sessionId: s.sessionId, prompt, attach: s.attach, goal: s.goal, permissionMode, entryModel,
+          workspaceId: s.workspaceId, workspaceRoot: s.workspaceRoot, wcId: s.wcId, sessionId: s.sessionId, prompt, attach: s.attach, goal: s.goal, ...(s.profileName === undefined ? {} : { profileName: s.profileName }), permissionMode, entryModel,
           late: (reply) => {
             if (reply.kind === 'refused' && isDefiniteStartRefusal(reply.code)) { this.#lateRefusal(s, turn, `The session could not be started: ${reply.headline}`, true); return; }
             if (reply.kind === 'session.started') this.#deps.audit(s.workspaceId, s.sessionId, `Started over ACP by ${who(c.client)}${chosen(permissionMode, entryModel)}, confirmed after its bound`, { actor: 'acp', client: c.client, connection: c.id, cwd: s.cwd, permissionMode, entryModel });

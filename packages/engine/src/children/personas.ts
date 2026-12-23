@@ -1,4 +1,4 @@
-import { BUILT_IN_ROLE_NAMES, BUILT_IN_ROLE_TOOLS, isDelegationTarget, NOT_DELEGATION_TARGETS, ROLE_SPAWN_ALIASES, type BuiltInRoleName, type IntentGrant, type PermissionPreset, type RunOverride } from '@rotaris/contracts';
+import { BUILT_IN_COORDINATOR_ONLY_ROLES, BUILT_IN_ROLE_NAMES, BUILT_IN_ROLE_TOOLS, isDelegationTarget, NOT_DELEGATION_TARGETS, ROLE_SPAWN_ALIASES, type BuiltInRoleName, type IntentGrant, type PermissionPreset, type RunOverride } from '@rotaris/contracts';
 import type { ModelRef, ThinkingLevel } from '@rotaris/model';
 /**
  * Decision 2 of the plan: REQ-ORCH-028's thirteen roles and the two aliases as a BUILT-IN table, each
@@ -306,7 +306,7 @@ export const ROUTING_WORK_SENTENCE = "Each route names the persona whose judgeme
 const ROUTING = `Route work to specialists: an ambiguous or under-specified request → requirements-engineer; a question about the repository as it stands → codebase-analyst, which reads the workspace but does not modify it; a question answerable only from outside the repository → librarian, which likewise does not modify the workspace; design → architect; an ordered plan → planner; implementation → coding-agent; testing → tester; documentation → docs-writer; behaviour-preserving restructuring → refactorer; final acceptance → verifier. ${ROUTING_WORK_SENTENCE}`;
 
 export const BUILT_IN_PERSONAS: Readonly<Record<RoleName, Persona>> = Object.freeze({
-  orchestrator: persona('orchestrator', BUILT_IN_ROLE_TOOLS['orchestrator'], ORCHESTRATOR_COORDINATING(ROUTING), { coordinatorOnly: true }),
+  orchestrator: persona('orchestrator', BUILT_IN_ROLE_TOOLS['orchestrator'], ORCHESTRATOR_COORDINATING(ROUTING), { coordinatorOnly: BUILT_IN_COORDINATOR_ONLY_ROLES.has('orchestrator') }),
   'requirements-engineer': persona('requirements-engineer', BUILT_IN_ROLE_TOOLS['requirements-engineer'], 'You clarify ambiguous requests into precise requirements. Read what you need; write nothing; answer with the requirements as you understand them and the questions that remain.'),
   'codebase-analyst': persona('codebase-analyst', BUILT_IN_ROLE_TOOLS['codebase-analyst'], 'You answer questions about the repository as it stands. Read and search; never modify anything; answer with what you found and where.'),
   librarian: persona('librarian', BUILT_IN_ROLE_TOOLS['librarian'], 'You answer questions from outside the repository — documentation and references. You never modify the workspace.'),

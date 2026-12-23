@@ -9,6 +9,7 @@ import { ConfinementVerdictSchema } from './confinement.js';
 import { PlaybookCatalogueSchema } from './intent.js';
 import { MoneyStopSchema } from './money-slider.js'; // PD-ORCH-021
 import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
+import { RunOverridesSchema } from './run-overrides.js'; // PD-CONFIG-021
 import { CONTRACT_SCHEMA_VERSION } from './version.js';
 import { CONFIG_KEY_PATH_MAX, CONFIGURE_SCOPES } from './configuration-keys.js'; // PD-CONFIG-014
 import { ImageAttachmentInputSchema, SessionSnapshotSchema, TerminalFrameSchema, TimelineSeveritySchema, TranscriptIncrementSchema, TranscriptRowSchema } from './channels.js';
@@ -128,7 +129,7 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
    * the base workspace (REQ-GIT-019). `sandboxMode` is REQ-SHELL-125's choice, recorded on the row (ADR-0022: not honoured here).
    * REQ-TRACE-470/471: boardPermissions carries the authorized board grant for this launch.
    */
-  z.object({ kind: z.literal('session.start'), workspaceId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), sessionId: z.string().min(1).optional(), effectiveRoot: z.string().optional(), worktree: WorktreeBindingSchema.optional(), boardPermissions: z.literal('permissive').optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), runType: RunTypeSchema.optional(), initialTodo: InitialTodoSchema.optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional(), /** PD-MCP-006 clause 8: an ACP client's choices for this run. */ permissionMode: z.enum(PERMISSION_PRESETS).optional(), entryModel: z.string().min(1).max(NAME_MAX).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
+  z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), workspaceId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), sessionId: z.string().min(1).optional(), effectiveRoot: z.string().optional(), worktree: WorktreeBindingSchema.optional(), boardPermissions: z.literal('permissive').optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), runType: RunTypeSchema.optional(), initialTodo: InitialTodoSchema.optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional(), /** PD-CONFIG-021: the composer's choices for this run, over its profile. */ runOverrides: RunOverridesSchema.optional(), /** PD-MCP-006 clause 8: an ACP client's choices for this run. */ permissionMode: z.enum(PERMISSION_PRESETS).optional(), entryModel: z.string().min(1).max(NAME_MAX).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   z.object({ kind: z.literal('circuit_breaker.status'), workspaceId: z.string() }),
   /** ADR-0037 Tier B: the settings store's current values, handed to the run host ahead of the next run start. */
   z.object({ kind: z.literal('config.liveState'), state: z.record(z.string(), z.unknown()) }),
@@ -164,6 +165,10 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('session.planRearm'), sessionId: z.string().min(1) }),
   /** REQ-MONITOR-194 / REQ-MONITOR-146: the composer's next-run model chosen explicitly (`Sessions.chooseNextModel`); answered `ack`. */
   z.object({ kind: z.literal('session.chooseNextModel'), sessionId: z.string().min(1), modelKey: z.string().min(1) }),
+  /** PD-CONFIG-021: a choice for the session's next run, held here until a run has used it; answered `ack`. */
+  z.object({ kind: z.literal('session.overrideNextRun'), sessionId: z.string().min(1), runOverrides: RunOverridesSchema }),
+  /** PD-CONFIG-021: what the next run would start with, read as a run start reads it; answered `config.snapshot`. */
+  z.object({ kind: z.literal('config.preview'), workspaceId: z.string(), sessionId: z.string().min(1).optional(), profileName: z.string().min(1).max(100).nullable().optional(), runOverrides: RunOverridesSchema.optional() }),
   z.object({ kind: z.literal('session.prompt'), sessionId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), /** PD-MCP-006 clause 8: an ACP client's choices for the run this prompt launches. */ permissionMode: z.enum(PERMISSION_PRESETS).optional(), entryModel: z.string().min(1).max(NAME_MAX).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   /** REQ-NOTIFY-045 (OQ-178): resubmit the session's last submitted prompt, images included (`Sessions.retry`); answered `ack`. */
   z.object({ kind: z.literal('session.retry'), sessionId: z.string().min(1) }),
@@ -582,7 +587,7 @@ export const ServiceAskSchema = z.discriminatedUnion('kind', [
    * session and carries it out when that session's run has ended; `prompt` is what the session started in the new
    * workspace begins from.
    */
-  z.object({ kind: z.literal('workspace.agentSwitch'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), path: z.string().min(1).max(PATH_MAX), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
+  z.object({ kind: z.literal('workspace.agentSwitch'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), /** PD-CONFIG-021 clause 2: the asking session's run profile, null on Standard; the new session's too. */ profileName: z.string().min(1).max(100).nullable(), path: z.string().min(1).max(PATH_MAX), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
   /**
    * PD-GIT-004 clause 2: the `enter_worktree` tool's request, answered by main. Main creates the worktree (`branch`, or the
    * session's default branch) or checks the existing one at `path`, and holds the move for the session's run end; `prompt`
@@ -592,7 +597,7 @@ export const ServiceAskSchema = z.discriminatedUnion('kind', [
   /** PD-GIT-004 clause 2: the `exit_worktree` tool's request — back to the workspace's own folder at the run's end, the worktree kept or removed. */
   z.object({ kind: z.literal('worktree.agentExit'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), remove: z.boolean(), prompt: z.string().max(FREE_TEXT_MAX).optional() }),
   /** PD-ORCH-025 clause 2: the `start_session` tool's request — a separate session in this workspace, in a worktree of its own, started at once. */
-  z.object({ kind: z.literal('session.agentStart'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), prompt: z.string().min(1).max(FREE_TEXT_MAX), branch: z.string().min(1).max(PATH_MAX).optional() }),
+  z.object({ kind: z.literal('session.agentStart'), workspaceRoot: z.string().min(1).max(PATH_MAX), sessionId: z.string().min(1), /** PD-CONFIG-021 clause 2: as `workspace.agentSwitch`'s. */ profileName: z.string().min(1).max(100).nullable(), prompt: z.string().min(1).max(FREE_TEXT_MAX), branch: z.string().min(1).max(PATH_MAX).optional() }),
     z.object({ kind: z.literal('survey.step'), workspaceRoot: z.string().min(1), messages: z.array(z.object({ role: z.enum(['user', 'assistant']), text: z.string().max(SURVEY_MESSAGE_MAX) })).min(1).max(SURVEY_MESSAGES_MAX) }),
 ]);
 export type ServiceAsk = z.infer<typeof ServiceAskSchema>;

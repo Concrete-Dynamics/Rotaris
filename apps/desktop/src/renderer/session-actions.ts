@@ -1,5 +1,6 @@
-import { RUN_AGENT_ID, type CommandOutcome, type DelegationStrategyName, type CommandRequest, type ImageAttachmentInput, type MoneyStop, type PauseResolution, type PermissionPreset, type PlanDecision, type QuestionAnswers, type RendererBridge, type SessionRecord } from '@rotaris/contracts';
+import { RUN_AGENT_ID, type CommandOutcome, type DelegationStrategyName, type CommandRequest, type ImageAttachmentInput, type MoneyStop, type PauseResolution, type PermissionPreset, type PlanDecision, type QuestionAnswers, type RendererBridge, type RunOverrides, type SessionRecord } from '@rotaris/contracts';
 import { useShellState, type CancelOverlayStore } from '@rotaris/ui';
+import type { NextStart } from './next-run.js'; // PD-CONFIG-021
 
 /**
  * SESSION ACTIONS — the gestures a surface makes against the session this window is following.
@@ -50,9 +51,11 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   /**
    * REQ-CHAT-011: no session → start one; a loaded session with no run → record the prompt.
    * PD-SHELL-019 clause 2: `/new worktree`'s choice, held in shell state, rides on the NEXT start and is consumed by it —
-   * a refused start keeps it for the retry the composer offers.
+   * a refused start keeps it for the retry the composer offers. PD-CONFIG-021: `start` is the run profile and the choices over it
+   * that the composer SHOWS (`useNextRun`), handed in rather than read again here, so what is sent is what was drawn; a
+   * surface that shows none states none, and the configured default decides.
    */
-  async function submitPrompt(text: string, attachments: readonly ImageAttachmentInput[]): Promise<{ ok: true } | { ok: false; reason: string }> {
+  async function submitPrompt(text: string, attachments: readonly ImageAttachmentInput[], start: NextStart = {}): Promise<{ ok: true } | { ok: false; reason: string }> {
     const s = replica.getState();
     if (!s.sessionId) {
       const options = useShellState.getState().launchOptions;
@@ -60,8 +63,11 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
       const moneyStop = useShellState.getState().pendingMoneyStop;
       // PD-ORCH-023 clause 3: the goal `/goal` held before the session existed becomes the session's own.
       const goal = useShellState.getState().pendingGoal;
-      const r = await send({ kind: 'session.start', prompt: text, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
+      const r = await send({ kind: 'session.start', prompt: text, ...start, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
       if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
+      // A refused start keeps the profile and the choices for the retry; a started session has taken both.
+      useShellState.getState().setPendingProfile(undefined);
+      useShellState.getState().dropPendingOverrides();
       useShellState.getState().takeLaunchOptions();
       useShellState.getState().takePendingMoneyStop();
       useShellState.getState().takePendingGoal();
@@ -264,9 +270,29 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
     const written = await send({ kind: 'config.setField', patch: { personas: { [entryPersona]: { model } } } });
     if (!written.ok) return { ok: false, reason: written.detail ?? written.headline };
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: true };
-    const chosen = await send({ kind: 'session.chooseNextModel', sessionId, modelKey: model });
+    return sessionId ? chosenByHand(sessionId, model) : { ok: true };
+  }
+  async function chosenByHand(sessionId: string, modelKey: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const chosen = await send({ kind: 'session.chooseNextModel', sessionId, modelKey });
     return chosen.ok ? { ok: true } : { ok: false, reason: chosen.detail ?? chosen.headline };
+  }
+
+  /**
+   * PD-CONFIG-021 clause 1: a chip's choice, or `/model`'s, where the next run is under a run profile. It goes over the profile
+   * for that run and into no configuration scope, where it would stand beneath the profile and change every other run instead.
+   * With a session followed the run host holds it, beside the one profile that session has; with none it waits here for the
+   * session the next prompt starts, under the name of the profile the composer showed when it was made.
+   */
+  async function overrideNextRun(choice: RunOverrides, profileName: string | null | undefined): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const sessionId = replica.getState().sessionId;
+    if (!sessionId) {
+      if (profileName == null) return { ok: false, reason: 'The next session starts on Standard; choose again.' };
+      useShellState.getState().choosePendingOverride(profileName, choice);
+      return { ok: true };
+    }
+    const r = await send({ kind: 'session.overrideNextRun', sessionId, runOverrides: choice });
+    if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
+    return choice.model === undefined ? { ok: true } : chosenByHand(sessionId, choice.model);
   }
 
   /**
@@ -313,5 +339,5 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
     return r.ok ? { ok: true } : r;
   }
 
-  return { answerQuestions, setGoal, setMoneyStop, cancelAgent, cancelQuestions, cancelRun, continueSession, control, planDecision, planEdit, retryRun, setDelegationStrategy, setMode, setNextModel, setRunStartMode, stopRun, submitPrompt };
+  return { answerQuestions, setGoal, setMoneyStop, cancelAgent, cancelQuestions, cancelRun, continueSession, control, overrideNextRun, planDecision, planEdit, retryRun, setDelegationStrategy, setMode, setNextModel, setRunStartMode, stopRun, submitPrompt };
 }

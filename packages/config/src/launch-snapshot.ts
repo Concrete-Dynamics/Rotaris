@@ -1,4 +1,5 @@
 import { redact } from '@rotaris/kernel';
+import { profileOriginLabels } from './profile-record.js';
 import type { LoadedConfiguration } from './load.js';
 
 const MASKED = '[redacted]';
@@ -27,6 +28,7 @@ function secretFree(value: unknown, key = ''): unknown {
 export function launchConfigurationSnapshot(
   cfg: LoadedConfiguration,
   resolvedSystemPrompts: Readonly<Record<string, string>>,
+  resolvedInstructions?: string,
 ): Readonly<Record<string, unknown>> {
   const personas = Object.fromEntries(Object.entries(cfg.personas).map(([role, persona]) => [role, {
     ...persona,
@@ -37,6 +39,12 @@ export function launchConfigurationSnapshot(
     origin: server.origin,
   }]));
   return secretFree({
+    ...(cfg.profile ? {
+      profile: cfg.profile,
+      profile_origins: profileOriginLabels(cfg),
+      instructions: cfg.instructions,
+      resolved_instructions: resolvedInstructions ?? cfg.profile.instructions ?? '',
+    } : {}), // PD-CONFIG-021: a record of the launch, masked; `profile-record.ts` holds what a resume restores.
     default_persona: cfg.defaultPersona,
     slots: cfg.slots,
     slot_thinking: cfg.slotThinking,

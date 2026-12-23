@@ -35,7 +35,7 @@ import { join } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { millis, toIsoUtc } from '@rotaris/kernel';
-import { ACP_ENABLED_PREFERENCE, ACP_ENDPOINT_SERVICE_NAME, PERMISSION_PRESETS, type PermissionPreset, AUTH_RECOVERY_DIALOG_WIDTH, defaultSessionBranch, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
+import { ACP_ENABLED_PREFERENCE, ACP_ENDPOINT_SERVICE_NAME, AUTH_RECOVERY_DIALOG_WIDTH, defaultSessionBranch, type AuthRecoveryPayload, type AcknowledgementAction, CHANNEL, CONTRACT_SCHEMA_VERSION, INBOUND_START_BOUND_MS, oklchToSrgb, parseOklch, resolveTheme, srgbToHex, type Theme, type HooksSummary, type ImprovementActivity, type ApprovalPayload, type PausePayload, type CommandOutcome, type NoticeSeverity, type ProposalStatus, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderHealthPayload, type ProviderRow, type ProcessKind, type ProcessReply, type RunHostRequest, type WorkspaceServiceRequest, TERMINAL_WINDOW_ROLE, TERMINAL_AUTO_OPEN_PREFERENCE, type TerminalWindowCommand, type TerminalWindowOpened, type TerminalWindowPayload } from '@rotaris/contracts';
 // The updater (first-release-plan.md §4.6, ADR-0054): the pure module, and the one file of it that touches Electron.
 import { createUpdater, updateCloseBox } from './updater/updater.js';
 import { createSuccessorWait } from './updater/successor.js';
@@ -48,7 +48,8 @@ import { productVersion } from './version.js';
 import { ProcessLink, UpdateRelay, type MessagePortLike } from '@rotaris/shell';
 import { claudeCodeTool } from './claude-code-tool.js';
 import { CATALOGUE, CLAUDE_CODE_INSTRUCTION, CLAUDE_CODE_NOT_INSTALLED, CLOUD_SERVER_FILE, CloudServerStore, CredentialStore, destinationHint, METHOD_LABELS, ProjectSettingsStore, ProviderService, sharedQuotaCaps, validateCatalog } from '@rotaris/providers';
-import { PROJECT_SETTINGS_FILE, scopeFiles } from '@rotaris/config';
+import { acpChoices } from './acp-choices.js'; // PD-CONFIG-021
+import { chooseRunProfile, PROJECT_SETTINGS_FILE, scopeFiles } from '@rotaris/config';
 import { deliverSetupCancel, InitializationCoordinator, serviceMarkerWriter } from './initialization.js'; // Part AS (ADR-0064)
 import { runCapture } from './capture/index.js'; // the scripted launch that ends in a photograph (verification only)
 import { approvalAnswerer, approvalButtonLabel } from './capture/approval-answers.js'; // the approval dialog's scripted answers (verification only)
@@ -2348,10 +2349,10 @@ async function main(): Promise<void> {
     canonicalPath,
     isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
     switchFrom: (from, target) => mainWindows.switchFrom(from, target),
-    start: async (wcId, prompt) => {
+    start: async (wcId, prompt, profileName) => {
       const view = mainWindows.forSender(wcId);
       if (view === undefined || view.workspaceId === undefined || view.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'The new project\'s window holds no workspace' };
-      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
+      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, profileName, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
       const sessionId = outcome.ok ? (outcome.value as { sessionId?: string } | undefined)?.sessionId : undefined;
       if (sessionId !== undefined) log(`the session an agent asked for in ${view.workspace} is ${sessionId}; window ${wcId}'s focus was ${mainWindows.focusSession(wcId, sessionId)} (PD-WORKSPACE-012)`);
       return outcome;
@@ -2389,12 +2390,12 @@ async function main(): Promise<void> {
    */
   agentSessions = createAgentSessions({
     canonicalPath,
-    start: async (workspaceRoot, prompt, branch) => {
+    start: async (workspaceRoot, prompt, branch, profileName) => {
       const view = mainWindows.ordered().find((w) => w.workspace !== '(no workspace)' && canonicalPath(w.workspace) === workspaceRoot);
       if (view === undefined || view.workspaceId === undefined) return { ok: false, code: 'workspace.none', headline: 'No window holds this project any more' };
       const sessionId = randomUUID();
       const isolation = { branch: branch ?? defaultSessionBranch(sessionId) };
-      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, sessionId, isolation, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
+      const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, profileName, sessionId, isolation, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
       return outcome.ok ? { ok: true, value: { ...(outcome.value as { sessionId: string }), branch: isolation.branch } } : outcome;
     },
     log: (m, level) => log(m, level ?? 'info'),
@@ -2413,6 +2414,7 @@ async function main(): Promise<void> {
     return { workspaceId: view.workspaceId, workspace: view.workspace };
   };
   const inboundCoordinator = createInboundCoordinator({
+    resolveProfile: (root, requested) => chooseRunProfile(dirs.config, root, requested),
     start: runHostProjection,
     runs: inboundRuns,
     closePause: (sessionId) => {
@@ -2481,21 +2483,25 @@ async function main(): Promise<void> {
         const r = await svc.link.request({ kind: 'worktree.checkAttach', workspaceRoot: root, path }, millis(60_000)).catch((cause: Error) => ({ kind: 'refused' as const, code: 'link.unreachable', headline: cause.message }));
         return r.kind === 'worktree.attachable' ? { ok: true, path: canonicalPath(r.path) } : { ok: false, message: r.kind === 'refused' ? r.headline : `unexpected reply ${r.kind}` };
       },
-      choices: async (root) => {
-        const svc = services.get(root);
-        if (svc === undefined) return null;
-        const r = await svc.link.request({ kind: 'config.read', workspaceRoot: root }, millis(10_000)).catch(() => null);
-        if (r === null || r.kind !== 'config.snapshot') return null;
-        const snap = r.snapshot;
-        const mode = (PERMISSION_PRESETS as readonly string[]).includes(snap.runtime.permission_mode) ? (snap.runtime.permission_mode as PermissionPreset) : 'restricted';
-        return { models: snap.models, model: snap.roles.find((role) => role.role === snap.defaultPersona)?.effectiveModel ?? null, permissionMode: mode };
-      },
+      choices: (root, at) => acpChoices({
+        read: async (own) => {
+          const r = await services.get(own)?.link.request({ kind: 'config.read', workspaceRoot: own }, millis(10_000)).catch(() => null);
+          return r?.kind === 'config.snapshot' ? r.snapshot : null;
+        },
+        preview: (own, asked) => {
+          const workspaceId = mainWindows.ordered().find((view) => view.workspaceId !== undefined && canonicalPath(view.workspace) === own)?.workspaceId;
+          if (workspaceId === undefined) return Promise.resolve({ kind: 'refused', code: 'workspace.not-open', headline: 'The workspace is not open in Rotaris' });
+          return acpRunHost({ kind: 'config.preview', workspaceId, ...asked });
+        },
+        choose: (own, requested) => chooseRunProfile(dirs.config, own, requested),
+      }, root, at),
       start: (input) => {
         const view = mainWindows.forSender(input.wcId);
         if (view === undefined || view.workspaceId !== input.workspaceId) return Promise.resolve({ ok: false, code: 'session.workspace-changed', headline: 'The workspace is no longer open in the window that held it, so nothing was started' });
         return startSessionRun(runHostProjection, {
           workspaceId: input.workspaceId, workspaceRoot: view.workspace, prompt: input.prompt, sessionId: input.sessionId, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS,
           ...(input.attach === null ? {} : { attach: input.attach }),
+          ...(input.profileName === undefined ? {} : { profileName: input.profileName }),
           ...(input.goal === null ? {} : { goal: input.goal }),
           ...(input.permissionMode === null ? {} : { permissionMode: input.permissionMode }),
           ...(input.entryModel === null ? {} : { entryModel: input.entryModel }),

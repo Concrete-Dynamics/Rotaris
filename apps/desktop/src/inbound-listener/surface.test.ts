@@ -172,6 +172,14 @@ describe('REQ-MCP-123 under PD-MCP-007: four run tools and two project chat tool
 });
 
 describe('REQ-MCP-124: the start tool carries a prompt alone — every authority field is refused, not ignored', () => {
+  it('PD-CONFIG-021: a start answers with the profiles a new run may name, and an unknown one is refused with them', async () => {
+    const run = `inr_${'a'.repeat(32)}`;
+    const started = await callInboundTool((async () => ({ kind: 'inbound.runStarted', run, sessionId: 'S-1', availableProfiles: ['Planning'] })) as never, 'rotaris_start_run', { prompt: 'p' });
+    expect(started).toMatchObject({ isError: false, structured: { run, sessionId: 'S-1', availableProfiles: ['Planning'] } });
+    const refused = await callInboundTool((async () => ({ kind: 'refused', code: 'inbound.profile', headline: 'The run profile cannot be used', detail: 'Unknown run profile “X”. Available: Planning.' })) as never, 'rotaris_start_run', { prompt: 'p', profileName: 'X' });
+    expect(refused).toMatchObject({ isError: true, text: expect.stringContaining('Available: Planning.') });
+  });
+
   it('starts on a prompt alone, and reduces the call to the one ask main answers', async () => {
     const { ask, calls } = askHandler();
     const out = await callInboundTool(ask, 'rotaris_start_run', { prompt: 'Do the thing.' });

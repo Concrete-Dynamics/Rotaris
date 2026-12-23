@@ -34,6 +34,7 @@ export function setupAttention(input: {
   const out: SetupAttention[] = [];
   const snapshot = input.config?.snapshot ?? null;
   if (snapshot !== null && !snapshot.loadOk) out.push({ id: 'config', kind: 'blocks', title: 'Configuration could not be loaded', detail: snapshot.fatal ?? '', page: 'models', action: 'Open Models' });
+  if (snapshot?.profileError !== undefined) out.push({ id: 'run-profiles', kind: 'blocks', title: 'The run profiles could not be read', detail: 'A run that names none waits for them; one started on Standard does not.', page: 'models', action: 'Open Models' });
   if (input.providerSignedIn === false) out.push({ id: 'provider', kind: 'blocks', title: 'No model provider is signed in', detail: 'Runs cannot start until one is.', page: 'models', action: 'Add a provider' });
   if (input.storeHeld === 'missing') out.push({ id: 'store', kind: 'blocks', title: 'The session store is not in its place', detail: 'Restore a backup or start a new store.', page: 'store', action: 'Open Session store' });
   if (input.storeHeld === 'corrupt') out.push({ id: 'store', kind: 'blocks', title: 'The session store failed its integrity check', detail: 'Restore a backup or set the damaged store aside.', page: 'store', action: 'Open Session store' });

@@ -7,7 +7,7 @@ import { projectSidebarSection } from './settings/project-init.js'; // Part AS
 import { err, ok } from '@rotaris/kernel';
 import {
   clampComposerHeight, composerAfterSubmission, composerChipReason, composerPlaceholderFor, composerReclaimsFocus, COMPOSER_DEFAULT_HEIGHT, COMPOSER_MIN_HEIGHT,
-  draftErrorAfterWrite, DRAFT_PUBLISH_MS, DRAFT_WRITE_MS, formatDuration, historyDown, historyKeyApplies, historyUp, modelCallStartedAt, modelChipLabel,
+  draftErrorAfterWrite, DRAFT_PUBLISH_MS, DRAFT_WRITE_MS, formatDuration, historyDown, historyKeyApplies, historyUp, modelCallStartedAt, modelChipLabel, refusalAhead,
   pausePendingAfter, REASONING_LABELS, reasoningChoices, runStateOf, sendRefusal,
   type DraftWriteOutcome, type HistoryWalk, type PauseScope, type RunState,
 } from './composer.js';
@@ -122,6 +122,7 @@ export interface WorkspaceViewProps {
    * PD-ORCH-021 clause 9: the money slider's chip — the session's stop (or the default it follows), the default, the snapshot's
    * levers, and the choice. Absent, the strip draws no chip.
    */
+  readonly profile?: { names: readonly string[]; inherited: string | null; choice: string | null | undefined; choose: (value: string | null | undefined) => void } | undefined;
   readonly money?: (Omit<MoneyChipProps, 'live' | 'onChoose'> & { readonly onChoose: (stop: MoneyStop) => Promise<{ ok: true } | { ok: false; reason: string }> }) | undefined;
   /** REQ-MONITOR-133/137: steer one live agent (`run` for the entry role). */
   readonly onSteer?: ((agentId: string, text: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
@@ -194,6 +195,14 @@ export interface WorkspaceViewProps {
    */
   readonly configuredMode?: string | undefined;
   /** Part AB — REQ-CHAT-006/009: the three chips that choose what the NEXT run starts with (Tier A, REQ-CONFIG-441). */
+  /**
+   * PD-CONFIG-021 clause 2: the entry role the next run starts with, where that is not `entry` (the role the transcript's agents
+   * ran as): under a run profile the chips name its values, and `nextRunReason` says why none can be named or chosen. Null: the
+   * profile's values are not known, and none is named. `nextRunRefusal`: the reason, where it is one a start would be refused for.
+   */
+  readonly nextEntry?: WorkspaceViewProps['entry'] | null;
+  readonly nextRunReason?: string | null | undefined;
+  readonly nextRunRefusal?: string | null | undefined;
   readonly onSetNextPersona?: ((persona: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
   readonly onSetNextModel?: ((model: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
   readonly onSetNextReasoning?: ((level: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
@@ -794,7 +803,8 @@ function ModeSelector({ current, enabled, onSetMode, strip = false, stripCompact
 
 export { STRATEGY_HINTS, STRATEGY_LABELS } from './strategy-labels.js';
 
-export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], modelReasoning = {}, imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, delegationStrategy = 'orchestrator', onSetDelegationStrategy, money, onStopWorkflow, dictation}: WorkspaceViewProps) {
+export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], modelReasoning = {}, imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, nextEntry, nextRunReason = null, nextRunRefusal = null, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, delegationStrategy = 'orchestrator', onSetDelegationStrategy, money, onStopWorkflow, dictation}: WorkspaceViewProps) {
+  const [sourcesFor, setSourcesFor] = useState<string | null>(null);
   const [text, setText] = useState(draft ?? '');
   // PD-CHAT-015: whose transcript is shown — the run's own conversation first. REQ-CHAT-069's "This task" needs a
   // selected agent, and without one it is the run's.
@@ -835,14 +845,16 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
   const stopPending = runActive && stopRequested;
   const pending = session?.pendingApprovals ?? [];
   /** REQ-CHAT-006: one reason, shown by all three chips, published through tooltip AND accessible description. */
-  const chipReason = composerChipReason(runState);
+  const chipReason = composerChipReason(runState) ?? nextRunReason;
+  const next = nextEntry === undefined ? entry : nextEntry ?? undefined;
+  const ahead = refusalAhead(nextRunRefusal, runActive, error);
   /** REQ-CHAT-007: the two refusals, decided before anything is sent. */
   const refusal = sendRefusal(runState, projectSetupPending);
   // Part AS — REQ-WORKSPACE-113: derived once, read by the Project section below.
   const projectSection = initialization === null ? null : projectSidebarSection(initialization.view, initialization.labels);
   const sendReasonId = useId();
-  const acceptsImages = entry !== undefined && imageInputModels.includes(entry.model);
-  const nextReasoning = reasoningChoices(modelReasoning[entry?.model ?? ''] ?? [], entry?.rawReasoning ?? null);
+  const acceptsImages = next !== undefined && imageInputModels.includes(next.model);
+  const nextReasoning = reasoningChoices(modelReasoning[next?.model ?? ''] ?? [], next?.rawReasoning ?? null);
   const attachmentReason = acceptsImages ? null : 'The selected model does not declare image input support.';
   const estimate = composerTokenEstimate(text, attachments);
 
@@ -1513,7 +1525,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
       ? 'Answer the plan first'
       : paused && onContinue
         ? 'Continue with a message'
-        : `${sendLabel}. ${entry?.persona !== undefined && entry?.persona !== '' ? `Persona ${entry.persona}. ` : ''}${entry?.model !== undefined && entry?.model !== '' ? `Model ${entry.model}. ` : ''}Control Enter submits from anywhere in the window.`;
+        : `${sendLabel}. ${next?.persona !== undefined && next?.persona !== '' ? `Persona ${next.persona}. ` : ''}${next?.model !== undefined && next?.model !== '' ? `Model ${next.model}. ` : ''}Control Enter submits from anywhere in the window.`;
   const queued = session?.queuedPrompts ?? [];
   // REQ-CHAT-158: the step the run is inside now, from the newest row it produced (live one first). See `composer.ts`.
   const stepStartedAt = useMemo(() => modelCallStartedAt(rows), [rows]);
@@ -1782,6 +1794,7 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
             )}
           </div>
         )}
+        {ahead !== null && <div className="composer__error" role="status" data-testid="next-run-refusal">{ahead}</div>}
         {status && !error && <div className="composer__hint" role="status">{status}</div>}
         {/*
           * Part AN — REQ-CHAT-027: the field, the highlighting overlay and the popup share one box. While the text is a
@@ -1845,6 +1858,9 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           )}
           {popupOpen && <SlashPopup commands={suggestions} selected={current} ctx={slashContext} listId={listId} anchor={area} onHover={setRowIndex} onActivate={activate} />}
         </div>
+        {session && sourcesFor === session.id && session.profileSources && <div id="run-profile-sources" className="composer__profile-sources" role="region" aria-label="Run profile sources" tabIndex={0}>
+          {session.profileSources.map((line, index) => <div key={index}>{line}</div>)}
+        </div>}
         <div ref={stripRef} className="composer__strip" role="toolbar" aria-label="Composer controls" data-testid="composer-strip" data-compact={density}>
           <DesignInput ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void addFiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
           {/* Revision 5 (R-141): two regions. The controls shrink and scroll inside their own box; the actions are
@@ -1856,17 +1872,17 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
           <StripActionButton icon="ph-paperclip" aria-label="Attach images" aria-describedby="attachment-capability" title={attachmentReason ?? 'Attach images — paste or drop PNG, JPEG, WebP, or GIF here.'} disabled={!acceptsImages || busy} data-testid="composer-attach" onClick={() => fileInput.current?.click()} />
           {onSetNextPersona && (
             <SelectorChip id="chip-persona" testId="chip-persona" label="persona" ariaLabel="Persona for the next run" reason={chipReason}
-              stripIcon="ph-user-circle" stripCompact={stripNarrow} value={entry?.persona ?? ''} options={personas.length > 0 ? personas.map((p) => p.role) : entry ? [entry.persona] : []}
+              stripIcon="ph-user-circle" stripCompact={stripNarrow} value={next?.persona ?? ''} options={personas.length > 0 ? personas.map((p) => p.role) : next ? [next.persona] : []}
               filterPlaceholder="Filter personas…" emptyText="No matching persona."
               onChoose={(v) => { void onSetNextPersona(v).then((r) => { if (!r.ok) setError(r.reason); }); }} />
           )}
           {onSetNextModel && (
-            <ChipShell id="chip-model" testId="chip-model" label={modelChipLabel(modelsLoaded, models, entry?.model ?? null)} reason={modelsLoaded ? chipReason : 'Model options are still loading.'} strip>
+            <ChipShell id="chip-model" testId="chip-model" label={modelChipLabel(modelsLoaded, models, next?.model ?? null, nextEntry !== null)} reason={modelsLoaded ? chipReason : 'Model options are still loading.'} strip>
               <DesignSearchableSelect id="chip-model" className="input select chip-control__select" ariaLabel="Model for the next run"
-                value={entry?.model && models.includes(entry.model) ? entry.model : ''}
+                value={next?.model && models.includes(next.model) ? next.model : ''}
                 /* REQ-CHAT-009: disabled while the neutral loading label is showing, so no run starts against a model nobody chose. */
                 disabled={!modelsLoaded || chipReason !== null}
-                title={stripNarrow ? stripIconTitle('Model for the next run', entry?.model && models.includes(entry.model) ? entry.model : modelChipLabel(modelsLoaded, models, entry?.model ?? null), !modelsLoaded ? 'Model options are still loading.' : chipReason) : modelsLoaded ? chipReason ?? 'Chosen for the next run.' : 'Model options are still loading.'} aria-describedby="chip-model-reason"
+                title={stripNarrow ? stripIconTitle('Model for the next run', next?.model && models.includes(next.model) ? next.model : modelChipLabel(modelsLoaded, models, next?.model ?? null, nextEntry !== null), !modelsLoaded ? 'Model options are still loading.' : chipReason) : modelsLoaded ? chipReason ?? 'Chosen for the next run.' : 'Model options are still loading.'} aria-describedby="chip-model-reason"
                 filterPlaceholder="Filter models…"
                 /* REQ-MONITOR-194: a key the session holds out of quota is annotated, still choosable — the choice clears it. */
                 options={[{ value: '', label: '—' }, ...annotatedModelOptions(models, session?.excludedModels ?? [])]}                onChange={(v) => { if (v !== '' && attachments.length > 0 && !imageInputModels.includes(v)) { setError(`${v} does not declare image input support. Remove the images before selecting it.`); return; } if (v !== '') void onSetNextModel(v).then((r) => { if (!r.ok) setError(r.reason); }); }}
@@ -1883,6 +1899,16 @@ export function WorkspaceView({ session, rows, initialScope, onSubmit, onStop, o
               labels={REASONING_LABELS}
               onChoose={(v) => { void onSetNextReasoning(v).then((r) => { if (!r.ok) setError(r.reason); }); }} />
           )}
+          {/* PD-CONFIG-021: before the start, the profile to start with; afterwards the one the session holds, with its sources. */}
+          {profile && (session
+            ? <DesignButton type="button" className="btn btn-ghost btn-compact" title="Run profile and sources" data-testid="active-profile"
+                aria-expanded={sourcesFor === session.id} disabled={!session.profileSources?.length}
+                onClick={() => setSourcesFor(sourcesFor === session.id ? null : session.id)}>{session.profileName ?? 'Standard'}</DesignButton>
+            : <PopoverChip id="chip-profile" testId="chip-profile" ariaLabel="Run profile" icon="ph-stack" strip stripCompact={stripTight}
+                reason={null} value={profile.choice === undefined ? '' : profile.choice ?? 'Standard'}
+                labels={{ '': `Default · ${profile.inherited ?? 'Standard'}` }}
+                options={['', 'Standard', ...profile.names]}
+                onChoose={(name) => profile.choose(name === '' ? undefined : name === 'Standard' ? null : name)} />)}
           {/* PD-ORCH-021 clauses 9 and 10: the money slider, after the reasoning chip and enabled in every run state. */}
           {money && (
             <MoneyChip stop={money.stop} following={money.following} defaultStop={money.defaultStop} levers={money.levers} live={runActive}

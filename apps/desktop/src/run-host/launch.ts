@@ -1,10 +1,11 @@
 import type { ProcessReply, RunHostRequest } from '@rotaris/contracts';
 import type { Sessions } from '@rotaris/engine';
-import { prepareRun, type ConfigureDeps, type ConfiguredRun, type PreparedRun } from './configuration.js';
+import { prepareRun, type ConfigureDeps, type ConfiguredRun, type PreparedRun, type PrepareOptions } from './configuration.js';
 
 export type LaunchRequest = Extract<RunHostRequest, { kind: 'session.start' }>;
 
 export interface LaunchDeps {
+  readonly instructionsFor?: (text: string | undefined) => string;
   readonly workspaceRoot: string;
   readonly attended: boolean;
   readonly configuration: ConfigureDeps;
@@ -47,11 +48,12 @@ export type ContinuationLeaseDeps = Pick<LaunchDeps, 'workspaceRoot' | 'attended
  * other than `off` was then refused as unavailable with no reason and no remediation, leasing nothing
  * (docs/archive/defects/a-continuation-before-the-confinement-verdict-settles-is-refused-as-confinement-unavailable.md).
  */
-export async function leaseForContinuation(workspaceRoot: string, deps: ContinuationLeaseDeps): Promise<ContinuationLease> {
+export async function leaseForContinuation(workspaceRoot: string, deps: ContinuationLeaseDeps, held: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'> = {}): Promise<ContinuationLease> {
   // Guarded, as in `launchSession`: with no service wired the gate reads a null verdict as unavailable, the fail-closed side.
   if (deps.settleConfinement) await deps.settleConfinement();
-  const prepared = prepareRun(workspaceRoot, deps.attended, deps.configuration);
+  const prepared = prepareRun(workspaceRoot, deps.attended, deps.configuration, undefined, held);
   // A configuration that will not load is refused by `setupFor` with its real report; lease nothing here.
+  if (!prepared.ok && held.runProfile && (prepared.error.cfg?.profile || prepared.error.code === 'unloaded')) return { kind: 'refused', reply: { kind: 'refused', code: 'session.configuration', headline: 'Cannot continue the session', detail: prepared.error.reason } };
   if (!prepared.ok) return { kind: 'leased', bearers: {} };
   return leaseOver(prepared.value, prepared.value.entryAuthProvider, deps, 'Authenticate at least one configured provider before continuing this run.');
 }
@@ -69,6 +71,8 @@ async function leaseOver(prepared: PreparedRun, required: string | null, deps: P
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- without it the lease's type widens to `{}` and tsc refuses its indexing.
     ? await deps.leaseCredentials(prepared.authProviders).catch(() => ({} as Readonly<Record<string, string>>))
     : {};
+  const missing = prepared.profileProviders?.find((id) => !bearers[id]);
+  if (missing) return { kind: 'refused', reply: { kind: 'refused', code: 'session.provider-auth', headline: 'Provider authentication required', detail: 'Sign in to ' + missing + ' in Settings → Models.' } };
   if (required !== null && !bearers[required]) {
     return { kind: 'refused', reply: { kind: 'refused', code: 'session.provider-auth', headline: 'Provider authentication required', detail: refusalDetail } };
   }
@@ -175,7 +179,7 @@ export async function launchSession(req: LaunchRequest, deps: LaunchDeps): Promi
    * gate below reads a null verdict as unavailable — the fail-closed side.
    */
   if (deps.settleConfinement) await deps.settleConfinement();
-  const prepared = prepareRun(deps.workspaceRoot, deps.attended, deps.configuration, req.boardPermissions, { sandboxMode: req.sandboxMode, ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }) });
+  const prepared = prepareRun(deps.workspaceRoot, deps.attended, deps.configuration, req.boardPermissions, { launch: true, profileName: req.profileName, overrides: req.runOverrides, instructionsFor: deps.instructionsFor, sandboxMode: req.sandboxMode, ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }) });
   if (!prepared.ok) {
     if (prepared.error.code === 'no-model') return { kind: 'refused', code: 'session.no-model', headline: 'No model configured', detail: 'Choose a model in Settings before starting a run.' };
     // REQ-SANDBOX-120: the notice's title conveys that the run did not get underway; its body
@@ -188,6 +192,8 @@ export async function launchSession(req: LaunchRequest, deps: LaunchDeps): Promi
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- without it the lease's type widens to `{}` and tsc refuses its indexing.
     ? await deps.leaseCredentials(prepared.value.authProviders).catch(() => ({} as Readonly<Record<string, string>>))
     : {};
+  const missing = prepared.value.profileProviders?.find((id) => !bearers[id]);
+  if (missing) return { kind: 'refused', code: 'session.provider-auth', headline: 'Provider authentication required', detail: 'Sign in to ' + missing + ' in Settings → Models.' };
   if (prepared.value.entryAuthProvider !== null && !bearers[prepared.value.entryAuthProvider]) {
     return { kind: 'refused', code: 'session.provider-auth', headline: 'Provider authentication required', detail: 'Authenticate at least one configured provider before starting a run.' };
   }

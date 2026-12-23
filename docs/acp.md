@@ -85,6 +85,7 @@ and argument vector with newline-delimited ACP v1 on stdin and stdout.
 | send prompts (text, and resource links as references), watch the agent's text, reasoning and tool calls stream back | send images or audio; ask Rotaris to use the client's file system, terminal or MCP servers |
 | answer the **approvals of its own sessions** with exactly the desktop's three answers — allow once, allow for this session, deny | write a permission rule or change a setting; approvals still appear at the desktop too |
 | answer or decline questions in its own session if it advertised `clientCapabilities.elicitation.form: {}` | answer without form support or replace an answer already taken at the desktop |
+| name, at `session/new`, the [**run profile**](#run-profiles) a session starts on, or Standard; read which one a session holds | change a session's profile afterwards; create, edit or delete a profile |
 | choose, per session, a **model the project configures** and a **permission mode no more permissive** than the project's | choose a model the project does not configure, or a more permissive mode; start a provider; read a credential |
 | give a session instructions (`systemPrompt`, append mode), which Rotaris holds as the session's goal | override the agent's own instructions |
 | cancel a turn (the desktop's Stop), close, list, load or resume the sessions ACP created | delete a session |
@@ -129,7 +130,7 @@ version whenever it does not support the one asked for, and the client closes th
 | Method | What Rotaris does |
 |---|---|
 | `initialize` | negotiates the version, connects to the running Rotaris |
-| `session/new` | holds a slot for a session in `cwd`; returns its id, its modes (presets no more permissive than the project's) and config options for `mode` and configured `model` choices |
+| `session/new` | holds a slot for a session in `cwd`; returns its id, its modes (presets no more permissive than the project's) and config options for `mode` and configured `model` choices, and its [run profile](#run-profiles) |
 | `session/prompt` | the first prompt starts the session's first run; a later one continues the session. Answered when the run ends: `end_turn`, `max_turn_requests` (an iteration, message or time limit, or a repetition the run stopped on), `cancelled`, or an error carrying the reason. A prompt whose run Rotaris could not confirm is answered `-31003` (`cancelled`, if the client had cancelled it); the session then takes no other prompt (`-31004`) until Rotaris has proved that run ended or never ran, and says so when it has. `session/close` stops such a run when it shows, and frees the session once Rotaris finds none |
 | `session/cancel` | the desktop's Stop; the open prompt is answered `cancelled`. A run parked at the desktop (plan gate, message-limit pause) is cancelled through that park's own cancel |
 | `session/load` | takes a session ACP created that no client holds, replays its history (the rows the session keeps resident), then answers |
@@ -140,6 +141,30 @@ version whenever it does not support the one asked for, and the client closes th
 | `session/update` (to the client) | `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `user_message_chunk` (replay), `current_mode_update` |
 | `session/request_permission` (to the client) | an approval of the session; the desktop presents it too, and the first answer wins. One the desktop answered first is withdrawn with `$/cancel_request` |
 | `elicitation/create` (to the client) | A flat form for a pending question. Accept with the requested fields or decline to dismiss the question. Cancelling the form leaves the desktop to answer. The first answer wins. A desktop answer withdraws the form via `$/cancel_request`. |
+
+### Run profiles
+
+A [named run profile](product/directives/pd-config-021.md#pd-config-021) is a set of run settings kept under Settings › Models. A
+client names one in `session/new`, under `_meta.rotaris`:
+
+```json
+{ "cwd": "/work/app", "mcpServers": [], "_meta": { "rotaris": { "profileName": "Local" } } }
+```
+
+| `profileName` | The session starts on |
+|---|---|
+| left out | the project's default profile, else your global default, else Standard |
+| a name | that profile; upper and lower case count |
+| `null` | Standard, whatever the defaults are |
+
+The answer to `session/new`, `session/load` and `session/resume` carries what the session holds and what a new session could ask
+for: `_meta.rotaris.profileName` (`null` for Standard) and `_meta.rotaris.availableProfiles`. `session/list` does not state a
+profile. The modes and the `model` choices returned are the profile's.
+
+A session keeps its profile for life, also when the profile is renamed or deleted later. To use another one, open another session.
+An unknown name is `-31002` with the available names in the message; a value that is neither a name of 1 to 100 characters nor
+`null` is `-32602`. A profile that names a model, a sign-in or an MCP server its run could reach and cannot have is `-31002` too, and
+the message says what to do in Settings; nothing is started on another model instead.
 
 **Errors.**
 
@@ -152,7 +177,7 @@ version whenever it does not support the one asked for, and the client closes th
 | `-32002` | a session this connection does not hold — unknown and someone else's answer alike |
 | `-32603` | the run failed; the message says why |
 | `-31001` | four ACP sessions are already active |
-| `-31002` | Rotaris refused the act and says why (a directory no open project holds, a start the run host refused) |
+| `-31002` | Rotaris refused the act and says why (a directory no open project holds, a start the run host refused, an unknown run profile, or one that cannot be used now) |
 | `-31003` | Rotaris is not running, ACP is off, or the connection to it ended |
 | `-31004` | a prompt turn is already open in this session |
 

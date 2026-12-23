@@ -4,7 +4,7 @@ import { useStore } from 'zustand';
 import { RUN_AGENT_ID, TERMINAL_REFUSALS, type ApprovalOption, type CloudServerSetting, type AuthRecoveryPayload, type AuthRecoveryResult, type ApprovalPayload, type CommandOutcome, type HooksSummary, type PausePayload, type PauseResolution, type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderSignInResult, type SessionListItemPayload, type TerminalFrame, type TerminalRefusal, type TerminalWindowPayload } from '@rotaris/contracts';
 import { type InPlaceSignInHost, Acknowledgements, ApprovalDialog, AuthRecoveryDialog, ArtifactInspector, createTerminalWindowStreams, type ArtifactLoaded, HookReviewDialog, PauseDialog, PersonaWindow, ProviderDialog, restingView, TerminalWindow, terminalWindowTitle, ToggleSwitch, type TerminalActionResult, type TerminalActions, type TerminalStreamSet } from '@rotaris/ui';
 import { acknowledge, acknowledgements, bridge, cancelAgent, cancelRun, control, displayPrefs, openLink, reloadThisWindow, replica, terminalHost, terminalStreams } from './shell.js';
-import { entryOf, useCancelOverlaid, useConfigSnapshot, useElapsedTick, useNeedsRecovery } from './session-view.js';
+import { entryOf, useCancelOverlaid, useConfigSnapshot, useElapsedTick, useNeedsRecovery, useNextRun } from './session-view.js';
 import { followCoalesced } from './coalesced-follow.js';
 
 /**
@@ -189,13 +189,15 @@ export function PersonaApp({ persona, initialSelect }: { persona: string; initia
   }, []);
   // REQ-MONITOR-128 / REQ-MONITOR-296: this window's surfaces read the record under its optimistic cancels of one agent.
   const session = useCancelOverlaid(state.session);
-  const entry = useMemo(() => entryOf(snapshot, state.rows, session), [snapshot, state.rows, session]);
+  // PD-CONFIG-021 clause 2: a session under a run profile is drawn from what it holds, not from the workspace's configuration.
+  const effective = useNextRun(snapshot, session).snapshot;
+  const entry = useMemo(() => entryOf(effective, state.rows, session), [effective, state.rows, session]);
   // PD-ORCH-005 clause 13 (OQ-100): in REQ-CHAT-008's recovery state the run-level agent presents `paused`, as in the main
   // window — from `restingView`, the one call the Workspace and the Mission root make too.
   const needsRecovery = useNeedsRecovery(session?.id ?? null, session?.executionStatus ?? null);
   const { runLevel } = useMemo(() => restingView(session, entry, needsRecovery), [session, entry, needsRecovery]);
   const nowIso = useElapsedTick(visible ? session : null);
-  const declared = snapshot?.roles.find((r) => r.role === persona)?.declaredTools ?? [];
+  const declared = effective?.roles.find((r) => r.role === persona)?.declaredTools ?? [];
   const display = useStore(displayPrefs, (s) => s);
   // REQ-MONITOR-068/069 (live-run finding K1): an artifact link opens the artifact inspector IN THIS WINDOW (REQ-LIBRARY-131:
   // modeless, one per id, re-raised when opened again; the inspectors are per window) — no command reaches the main

@@ -107,6 +107,7 @@ export const INBOUND_SESSION_LEDGER = {
   'session.planEdit': withheld('REQ-MCP-125', A_PERSON_ANSWERS),
   'session.planRearm': withheld('REQ-MCP-125', A_PERSON_ANSWERS),
   'session.chooseNextModel': withheld('REQ-MCP-124', 'the model is the open desktop session’s choice'),
+  'session.overrideNextRun': withheld('REQ-MCP-124', 'the model, persona and strategy are the open desktop session’s choice'),
   'session.delete': withheld('REQ-MCP-130', NO_CAPABILITY),
   'session.export': withheld('REQ-MCP-130', NO_CAPABILITY),
   'session.exportTrajectory': withheld('REQ-MCP-130', NO_CAPABILITY),
@@ -133,8 +134,10 @@ export const INBOUND_START_FIELD_LEDGER = {
   prompt: { disposition: 'served', via: 'rotaris_start_run' },
   /** PD-ORCH-023 clause 8: the session goal the run is held to, exactly as `/goal` sets one at the desktop. */
   goal: { disposition: 'served', via: 'rotaris_start_run' },
+  profileName: { disposition: 'served', via: 'rotaris_start_run' },
   attachments: open('May a caller attach images to its prompt? The desktop composer accepts up to ten.'),
   moneyStop: open('May a caller name a money stop (PD-ORCH-021)? REQ-MCP-126 reserves a per-run ceiling for the owner, and a caller-chosen stop above the Settings default would spend more than the user set.'),
+  runOverrides: withheld('REQ-MCP-124', 'the composer’s choices over a profile; a caller names the profile alone'),
   isolation: withheld('REQ-MCP-124', 'a worktree is an execution field'),
   attach: withheld('REQ-MCP-124', 'a caller-chosen path is a caller-chosen workspace'),
   sandboxMode: withheld('REQ-MCP-124', 'the sandbox mode is the open desktop session’s'),

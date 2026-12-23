@@ -92,9 +92,27 @@ export function signInReferences(models: Readonly<Record<string, ModelEntry>>, a
     : []));
 }
 
-/** REQ-CONFIG-231/232: the messages, in order; empty means valid. Never throws. */
+/**
+ * What a referential message is about, so that a reader can tell one its run can meet from one it cannot (PD-CONFIG-021 clause 4):
+ * a model under the name it was referred to by, a role, a slot that names nothing, or the run as a whole.
+ */
+export type ReferentialSubject =
+  | { readonly kind: 'model'; readonly name: string }
+  | { readonly kind: 'role'; readonly role: string }
+  | { readonly kind: 'slot'; readonly slot: ModelSlot }
+  | { readonly kind: 'run' };
+export interface ReferentialProblem { readonly about: ReferentialSubject; readonly message: string }
+
+/** The messages of `referentialProblems`, in its order. */
 export function referentialMessages(input: ReferentialInput): string[] {
-  const messages: string[] = [];
+  return referentialProblems(input).map((p) => p.message);
+}
+
+/** REQ-CONFIG-231/232: the problems, in order; empty means valid. Never throws. */
+export function referentialProblems(input: ReferentialInput): ReferentialProblem[] {
+  const problems: ReferentialProblem[] = [];
+  const say = (about: ReferentialSubject, message: string): void => { problems.push({ about, message }); };
+  const model = (name: string): ReferentialSubject => ({ kind: 'model', name });
   const models = input.models;
   const servers = new Set(input.toolServers ?? []);
   const accepted = [...(input.publicToolNames ?? PUBLIC_TOOL_NAMES)].sort();
@@ -103,34 +121,35 @@ export function referentialMessages(input: ReferentialInput): string[] {
 
   const authenticated = new Set(input.authenticatedProviders ?? []);
   const hint = authenticated.size === 0 ? `; ${SIGN_IN_HINT}` : '';
-  if (Object.keys(models).length === 0) messages.push(`no models are configured${hint}`);
-  for (const reference of signInReferences(models, input.authenticatedProviders ?? [])) messages.push(reference.message);
+  if (Object.keys(models).length === 0) say({ kind: 'run' }, `no models are configured${hint}`);
+  for (const reference of signInReferences(models, input.authenticatedProviders ?? [])) say(model(reference.model), reference.message);
 
   for (const [role, persona] of Object.entries(input.personas)) {
-    if (!modelKnown(persona.model)) messages.push(`persona ${role}: model '${persona.model}' names no configured model`);
-    if (persona.summary_model !== null && !modelKnown(persona.summary_model)) messages.push(`persona ${role}: summary_model '${persona.summary_model}' names no configured model`);
-    for (const target of persona.delegates_to) if (!Object.prototype.hasOwnProperty.call(input.personas, target)) messages.push(`persona ${role}: delegates_to '${target}' names no configured role`);
+    const its: ReferentialSubject = { kind: 'role', role };
+    if (!modelKnown(persona.model)) say(model(persona.model), `persona ${role}: model '${persona.model}' names no configured model`);
+    if (persona.summary_model !== null && !modelKnown(persona.summary_model)) say(model(persona.summary_model), `persona ${role}: summary_model '${persona.summary_model}' names no configured model`);
+    for (const target of persona.delegates_to) if (!Object.prototype.hasOwnProperty.call(input.personas, target)) say(its, `persona ${role}: delegates_to '${target}' names no configured role`);
     // REQ-MCP-103 / REQ-MCP-104: the forms the requirements fix, naming persona and server.
-    for (const server of persona.mcp_servers) if (!servers.has(server)) messages.push(`Persona '${role}' references unknown MCP server '${server}'`);
-    for (const server of Object.keys(persona.mcp_tools ?? {})) if (!persona.mcp_servers.includes(server)) messages.push(`Persona '${role}' grants MCP tools for server '${server}', which it does not carry in mcp_servers; the grant confers nothing (REQ-MCP-104)`);
+    for (const server of persona.mcp_servers) if (!servers.has(server)) say(its, `Persona '${role}' references unknown MCP server '${server}'`);
+    for (const server of Object.keys(persona.mcp_tools ?? {})) if (!persona.mcp_servers.includes(server)) say(its, `Persona '${role}' grants MCP tools for server '${server}', which it does not carry in mcp_servers; the grant confers nothing (REQ-MCP-104)`);
     const all = [...persona.tools, ...persona.custom_tools];
     const duplicates = [...new Set(all.filter((name, i) => all.indexOf(name) !== i))].sort();
-    if (duplicates.length > 0) messages.push(`persona ${role}: tools named more than once across tools and custom_tools: ${duplicates.join(', ')}`);
-    for (const name of persona.tools) if (!acceptedSet.has(name) && !servers.has(name)) messages.push(`persona ${role}: tool '${name}' is neither an accepted public tool name nor a configured tool server; accepted names: ${accepted.join(', ')}`);
+    if (duplicates.length > 0) say(its, `persona ${role}: tools named more than once across tools and custom_tools: ${duplicates.join(', ')}`);
+    for (const name of persona.tools) if (!acceptedSet.has(name) && !servers.has(name)) say(its, `persona ${role}: tool '${name}' is neither an accepted public tool name nor a configured tool server; accepted names: ${accepted.join(', ')}`);
   }
 
-  if (!Object.prototype.hasOwnProperty.call(input.personas, input.defaultPersona)) messages.push(`default_persona '${input.defaultPersona}' names no existing role`);
+  if (!Object.prototype.hasOwnProperty.call(input.personas, input.defaultPersona)) say({ kind: 'run' }, `default_persona '${input.defaultPersona}' names no existing role`);
   const summary = input.slots.default_summary_model;
-  if (summary === null) messages.push(`default_summary_model is unset${hint}`);
-  else if (!modelKnown(summary)) messages.push(`default_summary_model '${summary}' names no configured model`);
+  if (summary === null) say({ kind: 'slot', slot: 'default_summary_model' }, `default_summary_model is unset${hint}`);
+  else if (!modelKnown(summary)) say(model(summary), `default_summary_model '${summary}' names no configured model`);
   for (const tier of ['small_model', 'medium_model', 'large_model'] as const) {
     const v = input.slots[tier];
-    if (v === null) messages.push(`${tier} is unset${hint}`);
-    else if (!modelKnown(v)) messages.push(`${tier} '${v}' names no configured model${isTierAlias(v) ? ' (a tier alias that registered no substitution)' : ''}`);
+    if (v === null) say({ kind: 'slot', slot: tier }, `${tier} is unset${hint}`);
+    else if (!modelKnown(v)) say(model(v), `${tier} '${v}' names no configured model${isTierAlias(v) ? ' (a tier alias that registered no substitution)' : ''}`);
   }
   const fallback = input.slots.fallback_model;
-  if (fallback !== null && !modelKnown(fallback)) messages.push(`fallback_model '${fallback}' names no configured model`);
-  if (!modelKnown(input.compressorModel)) messages.push(`compressor.model '${input.compressorModel}' names no configured model`);
+  if (fallback !== null && !modelKnown(fallback)) say(model(fallback), `fallback_model '${fallback}' names no configured model`);
+  if (!modelKnown(input.compressorModel)) say(model(input.compressorModel), `compressor.model '${input.compressorModel}' names no configured model`);
 
   // Delegation cycles, reported as the cycle path sliced from the first repetition.
   const reported = new Set<string>();
@@ -139,7 +158,7 @@ export function referentialMessages(input: ReferentialInput): string[] {
     if (at !== -1) {
       const cycle = [...path.slice(at), role];
       const key = [...new Set(cycle)].sort().join('|');
-      if (!reported.has(key)) { reported.add(key); messages.push(`delegation cycle: ${cycle.join(' → ')}`); }
+      if (!reported.has(key)) { reported.add(key); say({ kind: 'role', role }, `delegation cycle: ${cycle.join(' → ')}`); }
       return;
     }
     const persona = input.personas[role];
@@ -148,7 +167,7 @@ export function referentialMessages(input: ReferentialInput): string[] {
   };
   for (const role of Object.keys(input.personas)) visit(role, []);
 
-  return messages;
+  return problems;
 }
 
 export { MODEL_SLOTS };

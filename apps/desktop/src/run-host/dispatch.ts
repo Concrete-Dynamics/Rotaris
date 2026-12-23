@@ -8,7 +8,7 @@ import { REFS_ASK_BOUND } from './checkpoints.js';
 import { configurationForExecutionRoot, type McpHost } from './mcp.js';
 import { deleteSession, exportRecords, exportTrajectories, repairSessions, sessionFiles } from './session-actions.js';
 import { CHECKPOINTS_DEFAULTS, liveStateProblems, type LiveState } from '@rotaris/config';
-import { classifierSlotsOf, improvementCollectorOf, modelRefOf, retrospectiveOf, thinkingOf } from './configuration.js';
+import { classifierSlotsOf, improvementCollectorOf, modelRefOf, previewRun, retrospectiveOf, thinkingOf } from './configuration.js';
 import { entriesOfRouting, routeInputOf, rowOfInput, stateOfRows } from './project-chat.js'; // PD-ORCH-024
 import { launchSession } from './launch.js';
 import { SIDE_CHAT_LIMIT, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, SKILLS_STILL_DISCOVERING } from '@rotaris/contracts'; // OQ-386 point 1
@@ -65,6 +65,8 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
     leased,
     sessionRoots,
     configuredRuns,
+    heldBy,
+    nextRun,
     runBearers,
     improvementContexts,
     improvementControllers,
@@ -266,6 +268,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       const s = stores.get(req.workspaceId);
       if (!s?.dal) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
       return launchSession(req, {
+        instructionsFor: (text) => skills.profileContext(s.root, req.worktree?.worktree_path ?? req.effectiveRoot ?? s.root, text),
         workspaceRoot: s.root, attended: presenters.attended, configuration: configurationDeps, settleConfinement,
         leaseCredentials: async (providers) => {
           const answer = await ask({ kind: 'credentials.lease', providerIds: [...providers] }, millis(LEASE_ASK_MS)).catch((e: Error) => { log(`credential lease: main did not answer the lease (${e.message})`, 'warn'); return null; });
@@ -306,7 +309,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
             // REQ-WORKSPACE-060 (ADR-0063): the session's context units reach the launch as a getter, read at every
             // agent construction. REQ-WORKSPACE-050: the catalog from the BASE workspace, the context files from the
             // root the run EXECUTES in — the worktree's own `AGENTS.md` where the branch changed it.
-            const r = sessions.start(s.dal!, s.root, req.prompt, { setup: { ...setup, contextUnits: () => skills.contextUnits(s.root, sessionId, executionRoot) }, sessionId, runType: req.runType ?? 'task_run', ...(req.worktree === undefined ? {} : { worktree: req.worktree }), ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }), ...(req.attachments === undefined ? {} : { attachments: req.attachments }), ...(req.initialTodo === undefined ? {} : { initialTodo: req.initialTodo }), ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }), ...(req.goal === undefined ? {} : { goal: req.goal }), ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }), ...(req.entryModel === undefined ? {} : { entryModel: req.entryModel }) });
+            const r = sessions.start(s.dal!, s.root, req.prompt, { setup: { ...setup, contextUnits: () => skills.contextUnits(s.root, sessionId, executionRoot, setup.profileInstructions) }, sessionId, runType: req.runType ?? 'task_run', ...(req.worktree === undefined ? {} : { worktree: req.worktree }), ...(req.sandboxMode === undefined ? {} : { sandboxMode: req.sandboxMode }), ...(req.attachments === undefined ? {} : { attachments: req.attachments }), ...(req.initialTodo === undefined ? {} : { initialTodo: req.initialTodo }), ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }), ...(req.goal === undefined ? {} : { goal: req.goal }), ...(req.permissionMode === undefined ? {} : { permissionMode: req.permissionMode }), ...(req.entryModel === undefined ? {} : { entryModel: req.entryModel }) });
             if (r.ok) log(`session ${r.value} started; row 0 recorded; the run is executing`);
             else restore();
             return r;
@@ -566,6 +569,27 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       if (!r.ok) return { kind: 'refused', code: `session.${r.error.code}`, headline: 'The model for the next run could not be applied to the session', detail: r.error.reason };
       if (r.value.cleared) log(`session ${req.sessionId}: ${req.modelKey} chosen for the next run; its pair is no longer excluded as out of quota`);
       return { kind: 'ack' };
+    }
+    case 'session.overrideNextRun': {
+      // PD-CONFIG-021 clause 1: held here, beside the session's profile, so every way of continuing it reads the same choice.
+      const root = sessionRoots.get(req.sessionId);
+      if (root === undefined) return { kind: 'refused', code: 'session.unknown', headline: 'That session is not open' };
+      // On Standard the configuration is the choice's place, and one held here would be over a profile there is none of.
+      const held = heldBy(root, req.sessionId);
+      if (held.runProfile === null) return { kind: 'refused', code: 'session.no-profile', headline: 'This session runs on Standard', detail: 'A choice for its next run is saved in the configuration.' };
+      // Clause 1: an open iteration goes on as its own persona, so another one is refused here rather than held and not taken.
+      const shown = req.runOverrides.persona === undefined ? null : previewRun(root, configurationDeps, held);
+      if (shown?.ok === false && held.entryPersona !== undefined) return { kind: 'refused', code: 'config.profile', headline: 'The next run’s settings cannot be shown', detail: shown.error.reason };
+      const persona = shown?.ok ? shown.value.defaultPersona : undefined;
+      if (persona !== undefined && persona === held.entryPersona && req.runOverrides.persona !== persona) return { kind: 'refused', code: 'session.open-iteration', headline: 'The persona cannot change yet', detail: `This session goes on as “${persona}” until the work it left open is finished. Choose another persona after that, or start a new session.` };
+      nextRun.choose(req.sessionId, req.runOverrides, persona);
+      return { kind: 'ack' };
+    }
+    case 'config.preview': {
+      const s = stores.get(req.workspaceId);
+      if (!s) return { kind: 'refused', code: 'workspace.not-open', headline: 'No store is open for this workspace' };
+      const r = previewRun(s.root, configurationDeps, req.sessionId === undefined ? { launch: true, profileName: req.profileName, overrides: req.runOverrides } : heldBy(s.root, req.sessionId));
+      return r.ok ? { kind: 'config.snapshot', snapshot: r.value } : { kind: 'refused', code: 'config.profile', headline: 'The next run’s settings cannot be shown', detail: r.error.reason };
     }
     case 'session.prompt': {
       // REQ-PROVIDER-066 (the continuation lease): a prompt on a resumed session launches a run — refresh first.

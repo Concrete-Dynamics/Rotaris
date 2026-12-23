@@ -72,3 +72,11 @@ the same for this workspace's own store under `heldCorrupt` (`target.unreadable 
 re-assesses under `targetUnreadable`, and `restoreStore`'s `targetUnreadable` opens no service handle on the target: the gates
 judge no rows and step 8 displaces the directory whole. The perform's lease reads the artifact only (`inspectTarget: false`). Salvage (ADR-0058 part 11,
 steps 2 and 3) is not built; the kept directory is its input.
+
+**The run profile (v41, [`PD-CONFIG-021`](../../../product/directives/pd-config-021.md#pd-config-021) clause 2; 2026-12-23).**
+`sessions.run_profile` is the name of the profile a session was started with, NULL for Standard; `session_profiles` holds
+one record of what it put in force: the settings in the profile vocabulary, the assignments the files held beneath it, each
+field's source, a digest per model and the composed instructions. `StoreDal.recordRunProfile` writes both once, in the
+transaction that creates the session, and the run host alone reads them, at every later run (`runProfileOf`). A name without
+a readable record refuses the run. The text is unmasked here, since the agents are given it; the launch audit's copy is
+masked. The record cascades with its session.

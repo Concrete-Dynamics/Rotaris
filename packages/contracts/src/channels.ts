@@ -303,6 +303,9 @@ export const SessionRecordSchema = z.object({
    * call that started it.
    */
   workflows: z.array(WorkflowStatusSchema).max(LIST_MAX).optional(),
+  profileName: z.string().max(100).optional(),
+  /** PD-CONFIG-021: field labels and source labels only. */
+  profileSources: z.array(z.string()).optional(),
   /** PD-ORCH-021 clause 9: the session's own money slider stop; null or absent where it holds none (the default stands). */
   moneyStop: MoneyStopSchema.nullable().optional(),
   /** PD-ORCH-023 clause 1: the session goal set with `/goal`; null or absent where none is set. */

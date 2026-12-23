@@ -563,7 +563,7 @@ export type PendingChange =
   | { readonly kind: 'skillInvocation'; readonly name: string; readonly value: SkillInvocationModeName }
   | { readonly kind: 'instructionToggle'; readonly id: string; readonly value: InstructionStateName }
   | { readonly kind: 'dictation'; readonly key: keyof DictationConfigView; readonly value: string | null }
-  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-011 revision 2 §2: Undo — the field's pending edit at this scope is dropped. */ readonly undo?: 'model' | 'thinking'; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[] | null; /** `null` on either list: the edit is dropped, and the file's own list stands. */ readonly tools?: readonly string[] | null; /** PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields the Instructions flow writes; `null` removes a key. */ readonly systemPrompt?: string | null; readonly systemPromptFile?: string | null; readonly modelFamilyVariants?: Readonly<Record<string, string>> | null }
+  | { readonly kind: 'role'; readonly role: string; readonly scope: 'workspace' | 'global'; readonly model?: string | null; readonly thinking?: string | null; readonly unsetModel?: boolean; readonly unsetThinking?: boolean; /** PD-CONFIG-011 revision 2 §2: Undo — the field's pending edit at this scope is dropped. */ readonly undo?: 'model' | 'thinking'; /** PD-CONFIG-016: the two capability lists the Delegation matrix writes whole. */ readonly delegatesTo?: readonly string[] | null; /** `null` on either list: the edit is dropped, and the file's own list stands. */ readonly tools?: readonly string[] | null; /** PD-CONFIG-017 (REQ-CONFIG-100): the three prompt fields the Instructions flow writes; `null` removes a key. */ readonly systemPrompt?: string | null; readonly systemPromptFile?: string | null; readonly modelFamilyVariants?: Readonly<Record<string, string>> | null; /** PD-CONFIG-017: prompt fields taken back to their saved value; their pending edit is dropped. */ readonly takeBack?: readonly ('systemPrompt' | 'systemPromptFile')[] }
   | { readonly kind: 'rolePermission'; readonly role: string; readonly permissionMode?: PermissionPreset | null; readonly clearFallback?: boolean; readonly readOnly?: boolean; readonly canPublishArtifacts?: boolean }
   /** PD-CONFIG-015 revision 2 §3: Remove override of a workspace value (`removed: true`) and its Undo. */
   | { readonly kind: 'rolePermissionRemoval'; readonly role: string; readonly field: RolePermissionField; readonly removed: boolean }
@@ -703,9 +703,10 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
         ...(change.systemPromptFile !== undefined ? { systemPromptFile: change.systemPromptFile === '' ? null : change.systemPromptFile } : {}),
         ...(change.modelFamilyVariants !== undefined ? { modelFamilyVariants: change.modelFamilyVariants } : {}),
       };
-      if (change.delegatesTo === null || change.tools === null) {
+      if (change.delegatesTo === null || change.tools === null || change.takeBack !== undefined) {
         // The last edit of the role going leaves no trace, so the form is clean again and Save writes nothing for it.
-        const { delegatesTo, tools, ...others } = fields;
+        const { delegatesTo, tools, ...rest } = fields;
+        const others = Object.fromEntries(Object.entries(rest).filter(([key]) => !(change.takeBack ?? []).includes(key as 'systemPrompt'))) as PendingRoleFields;
         const kept: PendingRoleFields = { ...others, ...(change.delegatesTo !== null && delegatesTo ? { delegatesTo } : {}), ...(change.tools !== null && tools ? { tools } : {}) };
         const { [change.scope]: _dropped, ...otherScope } = current;
         const role: PendingRoleEdit = Object.keys(kept).length === 0 ? otherScope : { ...current, [change.scope]: kept };

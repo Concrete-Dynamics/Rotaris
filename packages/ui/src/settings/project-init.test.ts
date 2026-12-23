@@ -72,6 +72,11 @@ describe('the Settings Project initialization card', () => {
     expect(card.lines[1]).toBe("Code memories were created from this workspace's sources.");
   });
 
+  it('leaves the date out where the record names no last run, never "on ." (review built-initialization-1, minor 1)', () => {
+    expect(projectInitCard(view({ completed: ['a'], lastRun: null }), LABELS).lines[0]).toBe('Every initialization task for this workspace has been completed.');
+    expect(projectInitCard(view({ skipped: ['b'], completed: ['a'], lastRun: null }), LABELS).lines[0]).toBe('Completed: Task A.');
+  });
+
   it('shows empty when nothing applies, naming where a task comes from', () => {
     const card = projectInitCard(view(), LABELS);
     expect(card.state).toBe('empty');

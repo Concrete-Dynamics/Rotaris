@@ -51,6 +51,8 @@ export function projectInitCard(view: InitializationView, labels: Readonly<Recor
   const runnable = [...view.pending, ...view.skipped];
   const completedLabels = labelsOf(view.completed, labels);
   const date = dateOf(view.lastRun);
+  // REQ-WORKSPACE-114: a record that names no last run gives no date, so the sentence leaves it out rather than say "on .".
+  const on = date === '' ? '' : ` on ${date}`;
 
   if (view.running) {
     return { state: 'running', headline: 'Initializing project…', lines: [], button: 'Initializing…', buttonDisabled: true, buttonReason: INIT_SETUP_UNDER_WAY, busy: true, attention: null };
@@ -69,7 +71,7 @@ export function projectInitCard(view: InitializationView, labels: Readonly<Recor
     return { state: 'pending', headline: 'Initialization pending', lines: [`Not run yet: ${labelsOf(view.pending, labels)}.`], button: 'Initialize project', buttonDisabled: false, buttonReason: '', busy: false, attention: 'Project initialization has not run' };
   }
   if (view.skipped.length > 0) {
-    const lines = view.completed.length > 0 ? [`Completed: ${completedLabels} on ${date}.`] : [];
+    const lines = view.completed.length > 0 ? [`Completed: ${completedLabels}${on}.`] : [];
     return {
       state: 'deferred',
       headline: 'Initialization deferred',
@@ -80,7 +82,7 @@ export function projectInitCard(view: InitializationView, labels: Readonly<Recor
   if (view.completed.length > 0) {
     // The wording of the completed sentence is left to the implementation; what it must convey is
     // fixed — that every initialization task applying to this workspace has been completed, and when.
-    const sentence = `Every initialization task for this workspace has been completed, on ${date}.`;
+    const sentence = `Every initialization task for this workspace has been completed${date === '' ? '' : `,${on}`}.`;
     const classification = classificationSentence(view.classification);
     return {
       state: 'completed',

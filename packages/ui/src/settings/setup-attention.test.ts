@@ -17,8 +17,8 @@ const state = (over: Partial<InitializationView>): InitializationStateView => ({
 const projectInit = (s: InitializationStateView) => ({
   state: s,
   onInitialize: async () => ({ ok: true as const }),
-  onRefresh: async () => {},
-  onCheckAgain: async () => {},
+  onRefresh: async () => ({ ok: true as const }),
+  onCheckAgain: async () => ({ ok: true as const }),
   setup: null,
 });
 const initEntry = (s: InitializationStateView): string => {

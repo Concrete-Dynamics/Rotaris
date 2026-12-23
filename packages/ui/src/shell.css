@@ -1535,7 +1535,10 @@
 .tag-wait { border-color: var(--rt-wait); color: var(--rt-wait); }
 /* PD-CONFIG-011 (R-105): a slot is a closed disclosure, its name and its count on the summary's line. */
 .playbooks__slot { margin: 0; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); }
-.playbooks__slot > summary { display: flex; align-items: baseline; gap: var(--rt-space-3); padding: var(--rt-space-2) 0; cursor: pointer; font-size: var(--rt-text-sm); }
+.playbooks__slot > summary { display: flex; align-items: baseline; gap: var(--rt-space-4); padding: var(--rt-space-2) 0; cursor: pointer; font-size: var(--rt-text-sm); list-style: none; }
+.playbooks__slot > summary::-webkit-details-marker { display: none; }
+.playbooks__slot > summary .ph { margin-right: var(--rt-space-2); color: var(--rt-text-secondary); }
+.playbooks__slot[open] > summary .ph-caret-right { transform: rotate(90deg); }
 .playbooks__slot > summary > .mono { flex: 0 0 var(--rt-label-column); font-weight: var(--rt-weight-medium); }
 .playbooks__slot > summary > .text-tertiary { font-size: var(--rt-text-xs); }
 .playbooks__slot > summary:focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: var(--rt-focus-ring-width); }
@@ -4206,6 +4209,12 @@ table, .mono { font-variant-numeric: tabular-nums; }
   display: block; margin-top: 0; font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* A clipped path is cut at its start, so its file name stays; keyboard focus unwraps it whole (review built-instructions-1, finding 4). */
+.settings__skill-entry > .settings__skill-path, .settings__instructions .settings__instruction-path { direction: rtl; text-align: left; }
+.settings__skill-entry > .settings__skill-path:focus, .settings__instructions .settings__instruction-path:focus {
+  direction: ltr; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+  outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: calc(-1 * var(--rt-focus-ring-width));
+}
 .settings__skills .settings__skill-trigger { max-width: var(--rt-label-column); overflow: hidden; text-overflow: ellipsis; }
 .settings__skills .settings__skill-select {
   width: auto; min-width: var(--rt-label-column); min-height: var(--rt-control-height-compact);
@@ -4645,23 +4654,25 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .init-verdict__detail { max-width: calc(2 * var(--rt-prose-measure)); font-size: var(--rt-text-base); line-height: var(--rt-leading-body); color: var(--rt-text-secondary); overflow-wrap: anywhere; }
 .init-verdict__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2); margin-top: var(--rt-space-2); }
 .init-verdict__actions .ph { margin-right: var(--rt-space-1); }
-.init-verdict__reason { font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+/* A held control keeps the focus (`aria-disabled`, never `disabled`), so it draws the held look itself. */
+.init-verdict .btn[aria-disabled='true'], .init-verdict .btn[aria-disabled='true']:hover { color: var(--rt-text-disabled); background: var(--rt-bg); border-color: var(--rt-border); cursor: not-allowed; }
+.init-verdict__reason { font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
 .init-verdict__resolution { display: flex; flex-direction: column; align-items: flex-start; gap: var(--rt-space-1); margin-top: var(--rt-space-2); }
 .init-grid, .init-grid__fold { border-top: var(--rt-hairline-width) solid var(--rt-border); }
 .init-grid { padding: var(--rt-space-3) 0 var(--rt-space-4); }
 .init-grid__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-3); min-height: var(--rt-control-height-compact); max-width: calc(2 * var(--rt-prose-measure)); margin-bottom: var(--rt-space-1); }
 .init-grid__title { display: inline-flex; align-items: center; gap: var(--rt-space-2); margin: 0; font-size: var(--rt-text-sm); font-weight: var(--rt-weight-medium); color: var(--rt-text); }
-.init-grid__meta { font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
-.init-grid__link { margin-left: auto; }
+.init-grid__meta { font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.init-grid__link { margin-left: auto; min-height: var(--rt-control-height-compact); }
 .init-grid__link .ph { margin-left: var(--rt-space-1); }
-.init-grid__lede, .init-grid__none { margin: 0 0 var(--rt-space-2); max-width: calc(2 * var(--rt-prose-measure)); font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); }
+.init-grid__lede, .init-grid__none { margin: 0 0 var(--rt-space-2); max-width: calc(2 * var(--rt-prose-measure)); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
 .init-grid__none { font-size: var(--rt-text-sm); color: var(--rt-text-secondary); }
 .init-grid__table { width: 100%; max-width: calc(2 * var(--rt-prose-measure)); border-collapse: collapse; table-layout: fixed; }
 .init-grid__table td { padding: var(--rt-space-2) var(--rt-space-3) var(--rt-space-2) 0; font-size: var(--rt-text-sm); color: var(--rt-text); border-bottom: var(--rt-hairline-width) solid var(--rt-divider); vertical-align: middle; overflow-wrap: anywhere; }
 .init-grid__table td:first-child { width: 52%; }
 .init-grid__table tr:last-child td { border-bottom: 0; }
 .init-grid__state { display: inline-flex; align-items: center; gap: var(--rt-space-2); color: var(--rt-text-secondary); white-space: nowrap; }
-.init-grid__time { font-family: var(--rt-font-mono); font-size: var(--rt-text-xs); color: var(--rt-text-tertiary); font-variant-numeric: tabular-nums; }
+.init-grid__time { font-family: var(--rt-font-mono); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); font-variant-numeric: tabular-nums; }
 .init-grid__fold { padding: var(--rt-space-3) 0; }
 .init-grid__fold > summary { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-3); min-height: var(--rt-control-height-compact); cursor: pointer; border-radius: var(--rt-radius-sm); }
 .init-grid__fold > summary::-webkit-details-marker { display: none; }
@@ -4701,6 +4712,7 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .instr-skills__actions { display: inline-flex; align-items: center; gap: var(--rt-space-2); margin-left: auto; }
 .instr-skills__actions > .settings__sect-count { margin-left: 0; margin-right: var(--rt-space-2); }
 .instr-skills__switch-label { font-size: var(--rt-text-xs); }
+.instr-skills__actions .btn .ph { margin-right: var(--rt-space-1); }
 .instr-skills__message { margin: var(--rt-space-2) 0 0; font-size: var(--rt-text-xs); }
 .instr-role { display: grid; grid-template-columns: var(--rt-label-column) minmax(0, 1fr); gap: var(--rt-space-3) var(--rt-space-4); align-items: start; margin-top: var(--rt-space-2); }
 .instr-role__label { padding-top: var(--rt-space-2); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
@@ -4715,6 +4727,10 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .instr-role__family { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
 .instr-role__facts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--rt-space-2); margin-top: var(--rt-space-3); padding-top: var(--rt-space-2); border-top: var(--rt-hairline-width) solid var(--rt-divider); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
 .instr-role__target { overflow-wrap: anywhere; }
+/* The facts line does not wrap a "·" to the start of a line: the file path breaks inside itself instead. */
+.instr-role__facts { flex-wrap: nowrap; }
+.instr-role__facts > * { flex: none; }
+.instr-role__facts > .instr-role__target { flex: 0 1 auto; min-width: 0; }
 .instr-role__fixed { margin: var(--rt-space-2) 0 0; font-size: var(--rt-text-sm); }
 
 /* ── Pane dividers (PD-SHELL-022; REQ-SHELL-066/068) ──

@@ -149,7 +149,7 @@ export interface SettingsViewProps {
    * PD-WORKSPACE-002 / PD-CONFIG-017: the Instructions page — the pending per-file switches, their setter, and the
    * role prompt edits. The Skills part and the catalogue are supplied by their own props.
    */
-  readonly instructions?: Omit<InstructionsFlowProps, 'snapshot' | 'workspace' | 'skills' | 'playbooks' | 'playbooksError'> | undefined;
+  readonly instructions?: Omit<InstructionsFlowProps, 'snapshot' | 'workspace' | 'skills' | 'playbooks' | 'playbooksError' | 'loading' | 'error'> | undefined;
   /** Part AS: the Project category's initialization card (REQ-WORKSPACE-114/115). */
   readonly projectInit?: Omit<ProjectInitSettingsProps, 'onOpenMcpSetup'> | undefined;
 }
@@ -332,6 +332,8 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
           <InstructionsFlow
             snapshot={config?.snapshot ?? null}
             workspace={workspace}
+            loading={config?.loading ?? false}
+            error={config?.error ?? null}
             {...instructions}
             skills={skills}
             playbooks={playbooks ?? null}

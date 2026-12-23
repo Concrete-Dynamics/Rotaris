@@ -11,7 +11,7 @@ import {
 } from '@rotaris/config';
 import { advertisedSchemaCheck, errorObservation, INTERRUPTED_FAILURE_KIND, observation, observeReach, realPathOf, WriteJournal, type AdvertisedSchemaCheck, type ToolExecutor } from '@rotaris/agent-tools';
 import type { McpGrantEvidence, SessionWriter } from '@rotaris/engine';
-import { CALL_TIMEOUT_DEFAULT_MS, HealthProbe, runSetupSteps, SETUP_SHUTDOWN_GRACE_MS, SessionConnections, ToolDiscovery, type Connected, type McpLog, type ServerDescription } from '@rotaris/mcp';
+import { CALL_TIMEOUT_DEFAULT_MS, HealthProbe, runSetupSteps, serverIdentity, SETUP_SHUTDOWN_GRACE_MS, SessionConnections, ToolDiscovery, type Connected, type McpLog, type ServerDescription } from '@rotaris/mcp';
 
 /**
  * The run host's MCP holder — ADR-0034's placement as READ on first execution: every path lives here, in the one
@@ -29,7 +29,11 @@ import { CALL_TIMEOUT_DEFAULT_MS, HealthProbe, runSetupSteps, SETUP_SHUTDOWN_GRA
  * 2026-09-29 (live-run finding D7; the sentence is kept as written):* the key also carries the reserved names, and the
  * evidence reserves none while the port reserves the persona's native tools, so a spawn resolves twice. The two differ
  * only where a server tool collides with a native name and is offered under its prefix; the second resolution now
- * writes no line the first already wrote (`announced`), which is what the doubled log lines were.
+ * writes no line the first already wrote (`announced`), which is what the doubled log lines were. *Falsified 2026-12-23
+ * ("keyed on the versions of its three inputs"; kept as written):* a version counted over the servers did not move when only a
+ * persona's assignment did, so a run was offered the servers of the run before it. What is remembered here is keyed by what it
+ * was resolved FROM (`assignmentOf`, `prepare`), so no run, profile or session is answered with another's
+ * (docs/archive/defects/a-run-is-offered-the-mcp-servers-of-the-run-before-it.md).
  */
 /**
  * REQ-MCP-034's isolated-run clause, at the one place a run's MCP configuration is handed on: the configuration a run in
@@ -144,7 +148,6 @@ export class McpHost {
   readonly sink = new DiagnosticSink();
   private readonly overrides = new Set<string>();
   private overrideVersion = 0;
-  private configurationVersion = 0;
   private readonly sessions = new Map<string, SessionConnections>();
   private readonly surfaces = new Map<string, SurfaceMemo>();
   /**
@@ -205,12 +208,13 @@ export class McpHost {
    * when any memoised discovery had failed — so a server that failed before the reload but answers after it is
    * interrogated afresh and warns no more — and the load-scope diagnostics are delivered. A reload of identical content
    * with every discovery healthy keeps the memo: `session.start` resolves the configuration twice within milliseconds.
+   * It answers whether a server is asked again, and nothing else: which servers a run is offered is read from the run's own
+   * configuration (`assignmentOf`), which another run's load does not touch.
    */
   newConfiguration(cfg: LoadedConfiguration): void {
     const fingerprint = JSON.stringify(Object.entries(cfg.mcp.servers).map(([n, s]) => [n, s.entry, s.origin, s.description]));
     if (fingerprint !== this.lastFingerprint || this.discovery.anyFailed()) {
       this.lastFingerprint = fingerprint;
-      this.configurationVersion += 1;
       this.discovery.invalidate();
       this.surfaces.clear();
       this.announced.clear();
@@ -251,25 +255,34 @@ export class McpHost {
 
   /**
    * Discovery for every carried, launchable server, in parallel, each bounded by REQ-MCP-053; kicked off at run start
-   * and awaited by the first tool port's `ready()`. Memoised per configuration version and override version.
+   * and awaited by the first tool port's `ready()`. Memoised per override version and the very servers it asks, each by
+   * REQ-MCP-047's identity, so runs that carry other servers, or other definitions of them, each have their own.
    */
   prepare(cfg: LoadedConfiguration, workspaceRoot: string): Promise<void> {
     // PD-MCP-004 revision 2 (OQ-362), "a file left behind": at each run start at a root — every caller of this, outside the memo
     // below — the product's project file standing there with no rename keeping it is removed.
     this.removeLeftoverProjectFile(workspaceRoot);
-    const key = `${workspaceRoot}|${this.configurationVersion}|${this.overrideVersion}`;
+    const servers = this.carriedAndLaunchable(cfg);
+    const key = `${workspaceRoot}|${this.overrideVersion}|${JSON.stringify(servers.map((s) => serverIdentity(s.name, this.descriptionOf(s), workspaceRoot)))}`;
     const known = this.preparing.get(key);
     if (known) return known;
     const started = this.deps.clocks.monotonic.now();
-    const servers = this.carriedAndLaunchable(cfg);
-    const p = Promise.all(servers.map(async (s) => {
+    const ask = async (s: McpResolvedServer): Promise<void> => {
       const project = projectWords(this.descriptionOf(s));
       const r = await this.discovery.discover({ name: s.name, description: this.descriptionOf(s), workspaceRoot, context: project });
       // A success is this line's; a failure is `ToolDiscovery`'s one REQ-MCP-048 warning, which carries the project, the
       // detail and the time. Until 2026-10-03 this line said the failure again at info 1 ms after the warning, the child's whole standard
       // error in both (`docs/archive/defects/one-mcp-discovery-failure-is-logged-twice-its-stderr-breaking-each-record.md`).
       if (!r.memoised && !r.failed) this.deps.log(`mcp: discovery of '${s.name}'${project === '' ? '' : ` (${project})`} listed ${r.tools.length} tool(s) in ${r.elapsedMs.toFixed(0)} ms`);
-    })).then(() => { this.deps.log(`mcp: discovery for ${servers.length} server(s) finished in ${(this.deps.clocks.monotonic.now() - started).toFixed(0)} ms`); });
+    };
+    // Another run's load may drop the answers while this one still waits for the rest; what it lost is asked again.
+    const askAll = async (): Promise<void> => {
+      for (let asked = -1; asked !== this.discovery.version;) {
+        asked = this.discovery.version;
+        await Promise.all(servers.map(ask));
+      }
+    };
+    const p = askAll().then(() => { this.deps.log(`mcp: discovery for ${servers.length} server(s) finished in ${(this.deps.clocks.monotonic.now() - started).toFixed(0)} ms`); });
     this.preparing.set(key, p);
     return p;
   }
@@ -283,18 +296,25 @@ export class McpHost {
     return { available: false, detail: s.availability.detail };
   }
 
-  /** REQ-TOOLS-010 / REQ-MCP-061: the surface for a persona, memoised on the versions of its inputs; the same object feeds the prompt, the callable set and the spawn evidence. */
+  /** Everything of a configuration a role's surface is resolved from: what the role is assigned, and the servers as that run has them. */
+  private assignmentOf(cfg: LoadedConfiguration, role: string): string {
+    const p = cfg.personas[role];
+    return JSON.stringify([p?.mcp_servers, p?.mcp_tools, p?.tools, Object.entries(cfg.mcp.servers).map(([n, s]) => [n, s.entry, s.availability, s.description, cfg.mcp.origins[n]])]);
+  }
+
+  /** REQ-TOOLS-010 / REQ-MCP-061: the surface for a persona, memoised on its inputs; the same object feeds the prompt, the callable set and the spawn evidence. */
   surfaceFor(cfg: LoadedConfiguration, workspaceRoot: string, role: string, ctx: McpSessionContext | null, reserved: ReadonlySet<string> = new Set()): PersonaMcpSurface {
-    const base = `${workspaceRoot}|${role}|${this.configurationVersion}|${this.overrideVersion}|${this.discovery.version}`;
+    const base = `${workspaceRoot}|${role}|${this.overrideVersion}|${this.discovery.version}|${this.assignmentOf(cfg, role)}`;
     const key = `${base}|${[...reserved].sort(compareCodePoints).join(',')}`;
     const memo = this.surfaces.get(key);
     if (memo) return memo.surface;
     const entry = cfg.personas[role];
+    let unasked = false;
     const r = resolvePersonaMcp({
       persona: role, carried: entry?.mcp_servers ?? [], grants: entry?.mcp_tools ?? null, genericTools: entry?.tools ?? [],
       servers: Object.fromEntries(Object.entries(cfg.mcp.servers).map(([n, s]) => [n, s.entry])), origins: cfg.mcp.origins,
       sessionDisabled: this.overrides, availability: (n) => this.availabilityOf(cfg, n), reservedNames: reserved,
-      discovered: (n) => { const s = cfg.mcp.servers[n]; if (!s) return null; const d = this.discovery.peek({ name: n, description: this.descriptionOf(s), workspaceRoot }); return d ? { tools: d.tools, failed: d.failed } : null; },
+      discovered: (n) => { const s = cfg.mcp.servers[n]; if (!s) return null; const d = this.discovery.peek({ name: n, description: this.descriptionOf(s), workspaceRoot }); unasked ||= d === null; return d ? { tools: d.tools, failed: d.failed } : null; },
     });
     let said = this.announced.get(base);
     if (!said) { said = new Set(); this.announced.set(base, said); }
@@ -316,7 +336,8 @@ export class McpHost {
       if (!s || s.entry.type !== 'stdio') continue;
       this.deliver({ severity: 'info', scope: 'process', key: `mcp.unavailable-detail.${dropped.name}`, channels: 'log', message: `unavailable — raw command '${s.entry.command ?? ''}', resolved '${s.resolved?.command ?? ''}' [${(s.resolved?.args ?? []).join(' ')}] was not found on PATH (REQ-MCP-041)`, server: dropped.name });
     }
-    this.surfaces.set(key, { key, surface: r.value, diagnostics: r.diagnostics });
+    // A server not asked yet is listed with no tools. That is this moment's reading and not the next reader's.
+    if (!unasked) this.surfaces.set(key, { key, surface: r.value, diagnostics: r.diagnostics });
     const line = `mcp: surface for ${role} — callable ${r.value.active.map((a) => `${a.name}[${a.tools.map((t) => t.callable).join(',')}]`).join(' ') || '(none)'}; dropped ${r.value.dropped.map((d) => `${d.name}:${d.reason}`).join(' ') || '(none)'}; section ${JSON.stringify(renderMcpSection(r.value))}`;
     if (!said.has(line)) { said.add(line); this.deps.log(line); }
     return r.value;

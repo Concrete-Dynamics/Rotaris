@@ -109,6 +109,100 @@ describe('a persona\'s MCP lines on its first spawn (REQ-MCP-059, REQ-MCP-065, R
 });
 
 /**
+ * What a run is offered is what ITS configuration assigns. Until 2026-12-23 the discovery and the surface were remembered by a
+ * version counted over the servers alone, so a run whose personas carried other servers, on the same servers, was answered with
+ * the run before it (docs/archive/defects/a-run-is-offered-the-mcp-servers-of-the-run-before-it.md). No run profile is needed:
+ * these are two readings of one `agents.yaml`.
+ */
+describe('each run is offered the servers its own configuration assigns (REQ-MCP-047, REQ-MCP-061, PD-CONFIG-021)', () => {
+  type Role = { mcp_servers: string[]; mcp_tools?: Record<string, string[]>; tools?: string[] };
+  const configuration = (personas: Record<string, Role>, urls: Record<string, string> = {}): LoadedConfiguration => {
+    const server = (name: string) => ({
+      name, entry: { type: 'http', enabled: true, disabled_tools: [], tool_name_map: {} }, origin: 'workspace', availability: { available: true }, unresolved: [],
+      description: { transport: 'http', url: urls[name] ?? `https://${name}.example` },
+    });
+    return {
+      personas: Object.fromEntries(Object.entries(personas).map(([role, p]) => [role, { mcp_tools: null, tools: [], ...p }])),
+      mcp: { servers: { docs: server('docs'), tickets: server('tickets') }, origins: { docs: 'workspace', tickets: 'workspace' }, diagnostics: [] },
+    } as unknown as LoadedConfiguration;
+  };
+  /** A host whose discovery answers each address with one tool named by it, at once or when `gate` lets it, and forgets as the real one does. */
+  function host(gate: (url: string) => Promise<void> = () => Promise.resolve()) {
+    const mcp = new McpHost({ clocks: new FakeClock(), log: () => undefined, acknowledge: () => undefined, parentEnv: {}, productVersion: '0.0.0' });
+    const known = new Map<string, { tools: unknown[]; failed: boolean }>();
+    const url = (req: { description: unknown }) => (req.description as { url: string }).url;
+    const forget = mcp.discovery.invalidate.bind(mcp.discovery);
+    vi.spyOn(mcp.discovery, 'invalidate').mockImplementation(() => { known.clear(); forget(); });
+    vi.spyOn(mcp.discovery, 'peek').mockImplementation(((req: { description: unknown }) => known.get(url(req)) ?? null) as unknown as typeof mcp.discovery.peek);
+    vi.spyOn(mcp.discovery, 'discover').mockImplementation((async (req: { description: unknown }) => {
+      const held = known.get(url(req));
+      if (held) return { ...held, memoised: true };
+      await gate(url(req));
+      const result = { tools: ['read', 'write'].map((verb) => ({ name: `${verb}_${new URL(url(req)).hostname.split('.')[0]}`, description: '', inputSchema: { type: 'object' } })), failed: false, elapsedMs: 1 };
+      known.set(url(req), result);
+      return result;
+    }) as unknown as typeof mcp.discovery.discover);
+    const offered = async (cfg: LoadedConfiguration, role = 'coding-agent') => {
+      await mcp.prepare(cfg, '/ws');
+      return Object.fromEntries(mcp.surfaceFor(cfg, '/ws', role, null).active.map((s) => [s.name, s.tools.map((t) => t.callable)]));
+    };
+    return { mcp, offered };
+  }
+  const DOCS = { docs: ['read_docs', 'write_docs'] };
+  const TICKETS = { tickets: ['read_tickets', 'write_tickets'] };
+
+  it('an assignment changed between two runs reaches the second, whichever came first', async () => {
+    const runs = [[['docs'], DOCS], [['tickets'], TICKETS], [[], {}], [['docs', 'tickets'], { ...DOCS, ...TICKETS }]] as const;
+    for (const order of [runs, [...runs].reverse()]) {
+      const { mcp, offered } = host();
+      for (const [servers, expected] of order) {
+        const cfg = configuration({ 'coding-agent': { mcp_servers: [...servers] } });
+        mcp.newConfiguration(cfg);
+        expect(await offered(cfg)).toEqual(expected);
+      }
+    }
+  });
+
+  it('so does a grant changed on one server, and a role that has the server for the first time gets its tools', async () => {
+    const { mcp, offered } = host();
+    const first = configuration({ 'coding-agent': { mcp_servers: ['docs'], mcp_tools: { docs: ['read_docs'] } }, tester: { mcp_servers: [] } });
+    const second = configuration({ 'coding-agent': { mcp_servers: ['docs'] }, tester: { mcp_servers: ['tickets'] } });
+    mcp.newConfiguration(first);
+    expect([await offered(first), await offered(first, 'tester')]).toEqual([{ docs: ['read_docs'] }, {}]);
+    mcp.newConfiguration(second);
+    expect([await offered(second), await offered(second, 'tester')]).toEqual([DOCS, TICKETS]);
+  });
+
+  it('runs side by side keep their own, at their start and for an agent they build later', async () => {
+    const { mcp, offered } = host();
+    const first = configuration({ 'coding-agent': { mcp_servers: ['docs'] }, tester: { mcp_servers: ['tickets'] } });
+    const second = configuration({ 'coding-agent': { mcp_servers: ['tickets'] }, tester: { mcp_servers: ['docs'] } });
+    // The third run started after the servers were edited: the first two go on with the ones they were started with.
+    const edited = configuration({ 'coding-agent': { mcp_servers: ['docs'] }, tester: { mcp_servers: ['tickets'] } }, { docs: 'https://manuals.example' });
+    mcp.newConfiguration(first);
+    mcp.newConfiguration(second);
+    expect(await Promise.all([offered(first), offered(second)])).toEqual([DOCS, TICKETS]);
+    mcp.newConfiguration(edited);
+    expect(await Promise.all([offered(first), offered(edited), offered(second)])).toEqual([DOCS, { docs: ['read_manuals', 'write_manuals'] }, TICKETS]);
+    expect(await Promise.all([offered(second, 'tester'), offered(first, 'tester')])).toEqual([DOCS, TICKETS]);
+  });
+
+  it('a run that starts while another still waits for a server takes no tool from it', async () => {
+    let letTickets = (): void => undefined;
+    const waits = new Promise<void>((done) => { letTickets = done; });
+    const { mcp, offered } = host((url) => (url.includes('tickets') ? waits : Promise.resolve()));
+    const first = configuration({ 'coding-agent': { mcp_servers: ['docs', 'tickets'] } });
+    mcp.newConfiguration(first);
+    const waiting = offered(first);
+    await new Promise((done) => { setImmediate(done); });
+    // `docs` has answered. The next run's load drops every answer, as it does whenever one server had failed.
+    mcp.newConfiguration(configuration({ 'coding-agent': { mcp_servers: [] } }, { docs: 'https://manuals.example' }));
+    letTickets();
+    expect(await waiting).toEqual({ ...DOCS, ...TICKETS });
+  });
+});
+
+/**
  * REQ-WORKSPACE-092/109: the run host's `shutdown` ends the code-intelligence setup under way before the host exits.
  * Before, nothing in the shutdown reached the setup: at an orderly quit of the built app the step's process and one it had
  * started were both still running 5 s after the application exited (measured 2026-10-01;

@@ -58,6 +58,36 @@ const PROFILE_SURFACE_AREAS = Object.freeze([...PROFILE_AREAS, 'overview', 'miss
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
   {
+    id: 'PD-CONFIG-022',
+    note: 'a Settings page\'s unsaved values, per workspace and never widening its permission mode (RQ-20261223-V4ZAX3), cleared at base 594c52493',
+    seams: Object.freeze({
+      // The handover names a workspace and is kept by it; an empty one is dropped. Read at every run start, the board's and an agent's included.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'd15ad9e0475cc8db8a9a7367c77a850e64c0518d'), after: id('100644', 'e77987cf61dab1a9d686dfa8097e027ae9d1dfde') },
+      // The handover's two cases.
+      'apps/desktop/src/run-host/dispatch.test.ts': { areas: ['run', 'tools', 'configStartup'],
+        before: id('100644', 'afc771764b7d49eb4a15827cf67b86699bff62b1'), after: id('100644', '36c7a82ef370bed5c2c3a79f4bf8babdfaf2c774') },
+      // One command's handler: the window's workspace goes with its page's values, and a window without one publishes nothing.
+      'apps/desktop/src/main/commands/config.ts': { areas: ['composer', 'configStartup', 'run', 'acp'],
+        before: id('100644', 'aeae2e331437c0c6587517d785ab506583c5c1bb'), after: id('100644', '76c39fad53f4d53bf4202a12442f73c5565ddbbd') },
+      // That handler's cases.
+      'apps/desktop/src/main/commands/config.test.ts': { areas: ['configStartup'],
+        before: id('100644', '8d55e44a01b71686b4175fa7d5ce446198c9cbc7'), after: id('100644', 'dd019e57d493d6a6cb19c01d775ecc814f28e04e') },
+      // The arbiter's send, and an ACP session's choices on Standard, read from the run host as under a profile. `runCommand`'s table is as it was.
+      'apps/desktop/src/main/index.ts': { areas: ['acp', 'run', 'configStartup', 'driver'],
+        before: id('100644', '869b34f04373e2d831af97828a183a4acfe2e8de'), after: id('100644', '59cf40e14c89705d70ccc12fa25fa4dbb876097b') },
+      // The Settings hook's one publishing effect. Nothing any view draws moved.
+      'apps/desktop/src/renderer/main.tsx': { areas: ['composer', 'configStartup', 'run', 'themeLayout'],
+        before: id('100644', 'e6cba88b294a69c1c7952d14d44227fbef600d9d'), after: id('100644', 'a0166b9b1404f25584ffd0610fc7fb9487d18939') },
+      // The pin on that effect's line.
+      'apps/desktop/src/renderer/settings-form-wiring.test.ts': { areas: ['configStartup'],
+        before: id('100644', 'c0c3314a7fd1c5456ad22e4710b7ebe5c14bb1f3'), after: id('100644', 'cba99da663a4dca801da4ae4845dbf63999a7bc7') },
+      // One required field, the workspace root, on `config.liveState` from main to the run host.
+      'packages/contracts/src/process-protocol.ts': { areas: ['composer', 'configStartup', 'run', 'acp', 'tools'],
+        before: id('100644', '04ca28f957888ac0d8b1dfca8177d814322a68b5'), after: id('100644', '892db70f2bd22e86e6d5757e8528c20b83edec8b') },
+    }),
+  },
+  {
     id: 'PD-CONFIG-021',
     note: 'named run profiles: choice, launch, resume, the settings editor and the protocols (RQ-20261222-QBHSC4), cleared at base 381d5a780',
     seams: Object.freeze({

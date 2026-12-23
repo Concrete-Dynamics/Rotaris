@@ -15,7 +15,7 @@ import type { FatalLoadReport } from './validate.js';
  *
  * Tier A is a call: a writer, then the load again (the workspace service's).
  * Tier B is THIS pure function, applied at run start in the run host: the loaded configuration's merged
- * document is copied, the settings store's current values are laid on top, and the loader's own passes
+ * document is copied, what the workspace's Settings page changed is laid on top, and the loader's own passes
  * run over the result (`resolveMerged`) — REQ-CONFIG-262/263 "exactly as the loader does".
  * Tier C is the absence of a mechanism: everything outside A and B is read at the next load
  * (REQ-CONFIG-265), and nothing here watches a file.
@@ -30,7 +30,7 @@ export const TIER_B_RUNTIME_KEYS = ['permission_mode', 'max_depth', 'max_active_
 export type TierBRuntimeKey = (typeof TIER_B_RUNTIME_KEYS)[number];
 
 export interface LiveState {
-  /** The five slots as the screen holds them; a slot the store holds empty leaves the file's value (REQ-CONFIG-256's rule, applied live too). */
+  /** The slots the screen changed; a slot the store holds empty leaves the file's value (REQ-CONFIG-256's rule, applied live too). */
   readonly slots?: Partial<Record<ModelSlot, string | null>>;
   readonly slotThinking?: Partial<Record<ModelSlot, ReasoningLevel | null>>;
   /** The composer's role selector: the run's default role, only when that role exists (REQ-CONFIG-263). */
@@ -148,9 +148,10 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
     const runtime = isPlainMap(top['runtime']) ? (top['runtime']) : {};
     for (const key of TIER_B_RUNTIME_KEYS) {
       const value = live.runtime[key];
-      // A profile confers no wider authority than the settings do, so a stricter mode there still binds it.
-      const stricter = key === 'permission_mode' && typeof value === 'string' && presetRank(value) < presetRank(typeof runtime[key] === 'string' ? runtime[key] : null);
-      if (value !== undefined && (stricter || !pinned('runtime', key))) setting(runtime, key, value, 'runtime');
+      if (value === undefined) continue;
+      // PD-CONFIG-022: a mode picked and not saved confers no authority. It binds where it is stricter than the files or the
+      // profile, and a wider one waits for Save.
+      if (key === 'permission_mode' ? presetRank(String(value)) < presetRank(typeof runtime[key] === 'string' ? runtime[key] : null) : !pinned('runtime', key)) setting(runtime, key, value, 'runtime');
     }
     top['runtime'] = runtime;
   }

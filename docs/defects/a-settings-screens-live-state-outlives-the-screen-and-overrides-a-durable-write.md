@@ -91,3 +91,12 @@ Evidence:
 - `pnpm mode-reset-proof` against the built app: the two launches agree on `autonomous`; on the unrepaired build the
   Settings-first launch recorded `ask` while the file held `autonomous`.
 
+## The same state while the screen stands, 2026-12-23
+
+The repair above ended the state with the screen. While the screen stood, the run host's one state still covered every open
+workspace, and `liveStateOf` handed over all the form showed, changed or not. A Settings page open on one project therefore
+started another project's `restricted` run as `ask`, with the first project's models and limits, and an ACP client on Standard
+was told `restricted`, which main read from the file. The same page put its values over its own file when that was edited by
+hand. Repaired under [`PD-CONFIG-022`](../product/directives/pd-config-022.md#pd-config-022): one state per workspace, of
+changed values alone, and a permission mode only where it is stricter (`apps/desktop/src/run-host/configuration.test.ts`,
+`apps/desktop/src/main/live-state.test.ts`, `packages/config/src/writers.test.ts`).

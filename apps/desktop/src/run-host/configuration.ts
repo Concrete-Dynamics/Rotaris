@@ -551,7 +551,8 @@ export interface ConfigureDeps {
   readonly onRequest: (info: { url: string; method: string; headers: Record<string, string> }) => void;
   readonly log: (m: string) => void;
   /** ADR-0037 Tier B: the settings store's current values, as main last told this process. */
-  readonly liveState: () => LiveState;
+  /** What the Settings page open on this workspace holds unsaved; empty where none does (PD-CONFIG-022). */
+  readonly liveState: (workspaceRoot: string) => LiveState;
   /** ADR-0030: the bearers main leased for this workspace's current run, read per request. */
   readonly bearers: (workspaceRoot: string) => Readonly<Record<string, string>>;
   /**
@@ -674,7 +675,7 @@ export function restingCatalogueOf(workspaceRoot: string, deps: Pick<ConfigureDe
   // REQ-CONFIG-013's `.gitignore` upkeep is a run start's; a read switches it off, as the loader allows a read-only surface.
   const loaded = loadConfiguration({ globalDir: deps.globalDir, workspaceRoot, keepIgnored: false, builtinLaunch: deps.codeIntelligenceLaunch ?? null });
   if (!loaded.ok) return null;
-  const live = overlayLiveState(loaded.value, deps.liveState());
+  const live = overlayLiveState(loaded.value, deps.liveState(workspaceRoot));
   if (!live.ok) return null;
   const snapshotRead = readProjectSnapshot(join(deps.globalDir, PROJECT_SETTINGS_FILE), () => undefined);
   return catalogueOf(live.value, scriptedDialect(deps.env), deps.bearers(workspaceRoot), snapshotRead.ok ? snapshotRead.value : null);
@@ -786,7 +787,7 @@ function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: Co
   if (wantedRole !== undefined && loaded.value.personas[wantedRole] === undefined) return err({ reason: `The persona '${wantedRole}' chosen for this run is not configured.`, cfg: loaded.value });
   // The choices are over a profile's values (clause 1). With none in force they would move a run the person sees named by the configuration.
   if (!loaded.value.profile && Object.keys(overrides ?? {}).length > 0) return err({ reason: 'What was chosen for this run was chosen over a run profile, and the run is on Standard now. Choose again, then start it.', cfg: loaded.value, code: 'unloaded' });
-  const live = overlayLiveState(loaded.value, { ...deps.liveState(), ...liveStateOfOverrides(overrides) });
+  const live = overlayLiveState(loaded.value, { ...deps.liveState(workspaceRoot), ...liveStateOfOverrides(overrides) });
   if (!live.ok) return err({ reason: `The configuration could not be applied with the current settings: ${renderFatal(live.error)}`, cfg: loaded.value, code: 'unloaded' });
   if (saved === null) return ok({ loaded: loaded.value, live: live.value, saved });
   const usable = withoutLostServers(live.value, saved);

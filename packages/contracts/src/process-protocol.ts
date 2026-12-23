@@ -131,8 +131,8 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
    */
   z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), workspaceId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), sessionId: z.string().min(1).optional(), effectiveRoot: z.string().optional(), worktree: WorktreeBindingSchema.optional(), boardPermissions: z.literal('permissive').optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), runType: RunTypeSchema.optional(), initialTodo: InitialTodoSchema.optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional(), /** PD-CONFIG-021: the composer's choices for this run, over its profile. */ runOverrides: RunOverridesSchema.optional(), /** PD-MCP-006 clause 8: an ACP client's choices for this run. */ permissionMode: z.enum(PERMISSION_PRESETS).optional(), entryModel: z.string().min(1).max(NAME_MAX).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   z.object({ kind: z.literal('circuit_breaker.status'), workspaceId: z.string() }),
-  /** ADR-0037 Tier B: the settings store's current values, handed to the run host ahead of the next run start. */
-  z.object({ kind: z.literal('config.liveState'), state: z.record(z.string(), z.unknown()) }),
+  /** ADR-0037 Tier B: what a workspace's Settings page changed and did not save, for the next run start there (PD-CONFIG-022); empty lets go. */
+  z.object({ kind: z.literal('config.liveState'), workspaceRoot: z.string().min(1), state: z.record(z.string(), z.unknown()) }),
   z.object({ kind: z.literal('session.list'), workspaceId: z.string() }),
   /** REQ-SHELL-044/045: the strip's tokens and cost over the workspace's stored sessions (`workspaceUsage`). */
   z.object({ kind: z.literal('workspace.usage'), workspaceId: z.string() }),

@@ -8,14 +8,14 @@ describe('PD-CONFIG-021 clause 5 — what an ACP session may choose from', () =>
   const asked: unknown[] = [];
   const deps = (reply: ProcessReply, chosen: ReturnType<AcpChoicesDeps['choose']>): AcpChoicesDeps => {
     asked.length = 0;
-    return { read: async () => snapshot('a'), preview: async (_root, at) => { asked.push(at); return reply; }, choose: () => chosen };
+    return { preview: async (_root, at) => { asked.push(at); return reply; }, choose: () => chosen };
   };
   const held: ProcessReply = { kind: 'config.snapshot', snapshot: snapshot('b', 'restricted') };
   const available = ['Local'];
 
-  it('on Standard, the saved configuration, with the names there are', async () => {
-    expect(await acpChoices(deps(held, { ok: true, name: null, available }), '/w', { profileName: null })).toEqual({ models: ['a', 'b'], model: 'a', permissionMode: 'ask', profileName: null, profiles: available });
-    expect(asked).toEqual([]);
+  it('on Standard too, the run host\'s reading, so the mode reported is the mode a run gets (PD-CONFIG-022)', async () => {
+    expect(await acpChoices(deps(held, { ok: true, name: null, available }), '/w', { profileName: null })).toEqual({ models: ['a', 'b'], model: 'b', permissionMode: 'restricted', profileName: null, profiles: available });
+    expect(asked).toEqual([{ profileName: null }]);
   });
 
   it('under a profile, the run host\'s reading: by name before the session starts, by the session from then on', async () => {

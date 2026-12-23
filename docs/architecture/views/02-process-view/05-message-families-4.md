@@ -104,7 +104,7 @@ are REQ-NOTIFY-072's "no usable fallback" and open the dialog, `session.run-acti
 restart that could not begin; and
 `repinPrimary {sessionId, provider, model}` — REQ-NOTIFY-078's re-pin of the primary after re-authentication, answered
 `session.primaryRepinned {applies: next-iteration | next-run}`), `runs.active`, `circuit_breaker.status`,
-`config.liveState` (answered with the ack, or since 2026-10-14 `refused config.live-state-invalid` when the state holds a value
+`config.liveState {workspaceRoot, state}` (one workspace's, since 2026-12-23, PD-CONFIG-022; answered with the ack, or since 2026-10-14 `refused config.live-state-invalid` when the state holds a value
 the load's schema rejects — `03-runtime-view.md`, Tier B), `presenter.register/revoke/pollReply` (a revoke the application's quit causes carries `quitting`,
 PD-ORCH-005 clause 9 — `06-sequences.md` §2), `approval.shown/queued`, `hooks.*`, `playbooks.catalogue`,
 `checkpoint.list/recordSafety/recordRestore` (Part P), `prompts.read/push/take` (Part X, session-less like

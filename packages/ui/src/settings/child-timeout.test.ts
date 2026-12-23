@@ -80,7 +80,7 @@ describe('the per-agent timeout in minutes (PD-CONFIG-003, REQ-MONITOR-286)', ()
     expect(isDirty(saved, edited)).toBe(true);
     expect(savePayload(saved, edited).runtime).toEqual({ child_timeout: 2700 });
     // ADR-0037 Tier B: the screen's value, saved or not, is what the next run start reads (REQ-CONFIG-262).
-    expect(liveStateOf(edited).runtime?.['child_timeout']).toBe(2700);
+    expect(liveStateOf({ saved, pending: edited }).runtime?.['child_timeout']).toBe(2700);
   });
 
   it('draws a third Delegation limits control reading 20 minutes on a default install, with its hint and no stored line', () => {

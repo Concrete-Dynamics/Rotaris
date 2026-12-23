@@ -2,19 +2,20 @@ import type { CommandOutcome, LiveStatePayload } from '@rotaris/contracts';
 
 /**
  * ADR-0037 Tier B / REQ-CONFIG-262 with REQ-SHELL-020 and REQ-NOTIFY-023: **which main window's Settings screen owns
- * the run host's one live state**, and what the run host must hold when windows come and go.
+ * a workspace's live state in the run host**, and what the run host must hold when windows come and go.
  *
- * The run host keeps ONE live state for the whole process (`run-host/host.ts`: `let liveState`), and main forwards
- * whatever a window sends (`commands/config.ts`). With two main windows (REQ-SHELL-020) each may hold its own Settings
- * screen, so the state cannot simply be "whatever arrived last and stayed": a window leaving must not leave the host
- * holding the departed window's values while another window's screen is still open (that would use one form's settings
- * while the other is on screen), and it must not clear a screen still open either.
+ * The run host keeps one live state per workspace (`run-host/host.ts`: `liveStates`; one for the whole process until
+ * 2026-12-23, which put one project's page over another project's runs, PD-CONFIG-022), and main forwards what a window
+ * sends for the workspace that window holds (`commands/config.ts`). With two main windows on one workspace (REQ-SHELL-020)
+ * each may hold its own Settings screen, so the state cannot simply be "whatever arrived last and stayed": a window
+ * leaving must not leave the host holding the departed window's values while another window's screen is still open (that
+ * would use one form's settings while the other is on screen), and it must not clear a screen still open either.
  *
- * The rule, therefore, is **each holding window keeps its own contribution, and the run host holds the most recently
- * published one among the windows still holding a screen** — the product's existing last-write-wins tie-break, narrowed
- * to the windows that still have a form on screen. A window letting go re-publishes the surviving owner's contribution
- * (or "none", when it was the last), so what a run resolves is always some live screen's values and never a departed
- * one's.
+ * The rule, therefore, is **each holding window keeps its own contribution, and the run host holds for a workspace the most
+ * recently published one among the windows still holding a screen on it** — the product's existing last-write-wins
+ * tie-break, narrowed to the windows that still have a form on screen. A window letting go re-publishes the surviving
+ * owner's contribution (or "none", when it was the last), so what a run resolves is always some live screen's values and
+ * never a departed one's. A window that publishes for another workspace than before has let go of the first.
  *
  * A contribution ends when its window's screen goes (`release`), when its DOCUMENT is replaced or lost (`gone` — a
  * close, a lost renderer, a reload), because a form nobody can look at must not outrank the file at the next run start.
@@ -27,8 +28,8 @@ import type { CommandOutcome, LiveStatePayload } from '@rotaris/contracts';
  * (`overlayLiveState`, `packages/config/src/tiers.ts`).
  */
 export interface LiveStateArbiter {
-  /** `wcId`'s Settings screen published its current values; they become the run host's live state. */
-  readonly publish: (wcId: number, state: LiveStatePayload) => void;
+  /** `wcId`'s Settings screen, on the workspace at `root`, published what it changed; that becomes the workspace's live state. */
+  readonly publish: (wcId: number, root: string, state: LiveStatePayload) => void;
   /** `wcId`'s Settings screen is gone. A surviving holder's contribution is restored, or "none" if it held the last. */
   readonly release: (wcId: number) => void;
   /** `wcId`'s DOCUMENT is gone — closed, reloaded, or its renderer lost. Same rule as `release`. */
@@ -39,7 +40,7 @@ export interface LiveStateArbiter {
 
 /** What the arbiter needs: the one send to the run host, and a line to report a refusal with. */
 export interface LiveStateArbiterDeps {
-  readonly send: (state: LiveStatePayload) => Promise<CommandOutcome>;
+  readonly send: (root: string, state: LiveStatePayload) => Promise<CommandOutcome>;
   readonly log: (message: string, level?: 'info' | 'warn') => void;
 }
 
@@ -54,39 +55,45 @@ export function isEmptyLiveState(state: LiveStatePayload): boolean {
 export function createLiveStateArbiter({ send, log }: LiveStateArbiterDeps): LiveStateArbiter {
   /**
    * Each holding window's last contribution, in the order they were published: a `Map` iterates in insertion order, and
-   * a re-publish deletes before it sets, so the LAST entry is the owner whose values the run host holds.
+   * a re-publish deletes before it sets, so the LAST entry of a workspace is the owner whose values the run host holds.
    */
-  const contributions = new Map<number, LiveStatePayload>();
+  const contributions = new Map<number, { readonly root: string; readonly state: LiveStatePayload }>();
+  const ownerOf = (root: string) => [...contributions].filter(([, held]) => held.root === root).pop();
   /**
    * One send, its outcome logged and never rethrown. Every caller is either a command answer or a window's teardown,
    * and neither may throw — a teardown that threw would take the window's close with it.
    */
-  const forward = (state: LiveStatePayload, why: string): void => {
-    void send(state).then((r) => { if (!r.ok) log(`the live settings (${why}) were refused: ${r.headline}${r.detail === undefined ? '' : ` — ${r.detail}`}`, 'warn'); }, (cause: unknown) => { log(`the live settings (${why}) could not be handed over: ${cause instanceof Error ? cause.message : String(cause)}`, 'warn'); });
+  const forward = (root: string, state: LiveStatePayload, why: string): void => {
+    void send(root, state).then((r) => { if (!r.ok) log(`the live settings (${why}) were refused: ${r.headline}${r.detail === undefined ? '' : ` — ${r.detail}`}`, 'warn'); }, (cause: unknown) => { log(`the live settings (${why}) could not be handed over: ${cause instanceof Error ? cause.message : String(cause)}`, 'warn'); });
   };
   /** One window lets go: a surviving owner is restored, or the run host is told "none" when it was the last holder. */
   const letGo = (wcId: number, why: string): void => {
-    const owner = [...contributions.keys()][contributions.size - 1];
-    if (!contributions.delete(wcId)) return;
+    const left = contributions.get(wcId);
+    if (left === undefined) return;
+    const owner = ownerOf(left.root)?.[0];
+    contributions.delete(wcId);
+    const next = ownerOf(left.root);
     /*
      * The run host holds the MOST RECENT publisher's state, so it has to be told something only when the window
      * letting go was that publisher — a window that published before another never had its values in force, and its
      * departure changes nothing.
      */
-    if (contributions.size === 0) { forward({}, why); return; }
+    if (next === undefined) { forward(left.root, {}, why); return; }
     if (wcId !== owner) { log(`${why}; window ${owner} still holds the live settings and the run host already has them`); return; }
     // The survivor's VALUES, re-forwarded rather than assumed: the run host is holding the departed window's.
-    const [survivor, state] = [...contributions.entries()][contributions.size - 1]!;
+    const [survivor, { state }] = next;
     log(`${why}; window ${survivor}'s settings screen still holds the live settings, so the run host is given its values`);
-    forward(state, `window ${survivor}'s settings screen (restored after ${why})`);
+    forward(left.root, state, `window ${survivor}'s settings screen (restored after ${why})`);
   };
   return {
-    publish: (wcId, state) => {
+    publish: (wcId, root, state) => {
       if (isEmptyLiveState(state)) { log(`window ${wcId} published an empty live state; a window lets go with \`release\`, so its 'none' is ignored here`); return; }
+      const before = contributions.get(wcId);
+      if (before !== undefined && before.root !== root) letGo(wcId, `window ${wcId} opened another workspace`);
       // Delete first so this window becomes the most recent publisher, which is the one the run host holds.
       contributions.delete(wcId);
-      contributions.set(wcId, state);
-      forward(state, `window ${wcId}'s settings screen`);
+      contributions.set(wcId, { root, state });
+      forward(root, state, `window ${wcId}'s settings screen`);
     },
     release: (wcId) => { letGo(wcId, `window ${wcId} left Settings`); },
     gone: (wcId) => { letGo(wcId, `window ${wcId} went with live settings published`); },

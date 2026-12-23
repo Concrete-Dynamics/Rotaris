@@ -770,7 +770,7 @@ export const DesktopSaveSchema = z.object({
 });
 export type DesktopSavePayload = z.infer<typeof DesktopSaveSchema>;
 
-/** ADR-0037 Tier B: the settings store's current values, as the run host applies them at run start. */
+/** ADR-0037 Tier B: the values a Settings page changed and did not save, as the run host applies them at its workspace's run starts (PD-CONFIG-022). */
 export const LiveStateSchema = z.object({
   slots: z.partialRecord(z.enum(MODEL_SLOT_NAMES), z.string().max(NAME_MAX).nullable()).optional(),
   slotThinking: z.partialRecord(z.enum(MODEL_SLOT_NAMES), z.enum(REASONING_LEVEL_NAMES).nullable()).optional(),

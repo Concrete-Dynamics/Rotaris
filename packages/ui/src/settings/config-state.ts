@@ -948,17 +948,18 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
   return out;
 }
 
-/** ADR-0037 Tier B: the live state a run start reads — the screen's current values, saved or not (REQ-CONFIG-262). */
-export function liveStateOf(pending: PendingSettings): LiveStatePayload {
-  const slots: Partial<Record<ModelSlotName, string | null>> = {};
-  for (const slot of EDITABLE_SLOTS) if (pending.slots[slot] !== null && pending.slots[slot] !== '') slots[slot] = pending.slots[slot];
+/**
+ * ADR-0037 Tier B: the live state a run start of this workspace reads — what the screen changed and did not save (REQ-CONFIG-262),
+ * and nothing it merely shows, so an untouched page can put no value over a file written since it was read (PD-CONFIG-022).
+ */
+export function liveStateOf({ saved, pending }: SettingsForm): LiveStatePayload {
+  const { slots, runtime, circuitBreakerEnabled, compressorThresholdPercentage, delegationStrategy, moneySlider } = savePayload(saved, pending);
+  // A null slot is a removal, which counts on Save alone (PD-CONFIG-020 clause 3).
+  const picked = Object.fromEntries(Object.entries(slots ?? {}).filter(([, model]) => model !== null));
   return {
-    slots,
-    runtime: { ...pending.runtime },
-    circuitBreakerEnabled: pending.circuitBreakerEnabled,
-    compressorThresholdPercentage: pending.compressorThresholdPercentage,
-    delegationStrategy: pending.delegationStrategy,
-    moneySlider: pending.moneySlider,
+    ...(Object.keys(picked).length === 0 ? {} : { slots: picked }), ...(runtime === undefined ? {} : { runtime }),
+    ...(circuitBreakerEnabled === undefined ? {} : { circuitBreakerEnabled }), ...(compressorThresholdPercentage === undefined ? {} : { compressorThresholdPercentage }),
+    ...(delegationStrategy === undefined ? {} : { delegationStrategy }), ...(moneySlider === undefined ? {} : { moneySlider }),
   };
 }
 

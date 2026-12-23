@@ -280,6 +280,15 @@ describe('PD-CONFIG-015 revision 2 §§2–3 — the roles and their permissions
     expect(visible(outsideRow(render(changed)))).toContain('Not saved · next run uses this');
   });
 
+  it('a mode picked and not saved says when it counts: a stricter one from the next run, a wider one after Save (PD-CONFIG-022)', () => {
+    const snapshot = makeSnapshot(ROLES);
+    const head = (mode: string) => visible(/<div class="perm-modes__head">[\s\S]*?<\/div>/.exec(render({ ...propsOf(snapshot), pending: applyChange(pendingFrom(snapshot), { kind: 'runtime', key: 'permission_mode', value: mode }) }))?.[0] ?? '');
+    expect(snapshot.runtime.permission_mode).toBe('ask');
+    expect(head('ask')).not.toContain('Not saved');
+    expect(head('restricted')).toContain('Not saved · next run uses this');
+    expect(head('autonomous')).toContain('Not saved · applies after Save');
+  });
+
   it('a role\'s name is a styled button with its display name and its identifier', () => {
     const html = render(propsOf(makeSnapshot(ROLES)));
     expect(html).toMatch(/<button[^>]*class="btn perm-matrix__trigger"[^>]*aria-expanded="false"[^>]*>.*?Codebase Analyst.*?<span class="mono perm-matrix__id">codebase-analyst<\/span>/);

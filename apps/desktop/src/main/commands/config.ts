@@ -147,14 +147,15 @@ export function configCommands(
     'config.setField': onConfigSave,
     'config.liveState': async (req, { w }) => {
       /*
-       * ADR-0037 Tier B: the settings store's current values reach the run host ahead of the next run start, and an
-       * EMPTY state is the Settings screen LETTING GO. Which window owns the run host's one live state is decided in
+       * ADR-0037 Tier B: what the Settings screen changed reaches the run host ahead of the next run start of the workspace
+       * THIS window holds (PD-CONFIG-022: named here, since a renderer may not name one), and an EMPTY state is the screen
+       * LETTING GO. Which window owns a workspace's live state is decided in
        * `live-state.ts`, at this the one place every window's write passes (REQ-SHELL-020: with two main windows a
        * withdrawal that simply forwarded the empty state would clear a screen still open in the other); a guard on
        * the renderer side is one the renderer cannot apply, since it cannot see the other windows.
        */
-      if (isEmptyLiveState(req.state)) { liveState.release(w.wcId); return { ok: true }; }
-      liveState.publish(w.wcId, req.state);
+      if (isEmptyLiveState(req.state) || !w.workspaceId || w.workspace === '(no workspace)') { liveState.release(w.wcId); return { ok: true }; }
+      liveState.publish(w.wcId, canonicalPath(w.workspace), req.state);
       return { ok: true };
     },
   };

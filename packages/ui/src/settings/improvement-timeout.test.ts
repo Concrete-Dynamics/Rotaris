@@ -110,7 +110,7 @@ describe('the improvement analysis timeout control (PD-CONFIG-003 revision 2, RE
     expect(savePayload(saved, saved).runtime).toBeUndefined();
     const edited = applyChange(saved, { kind: 'runtime', key: 'improvement_collector_timeout', value: improvementTimeoutFromInput(120) });
     expect(savePayload(saved, edited).runtime).toEqual({ improvement_collector_timeout: 120 });
-    expect(liveStateOf(edited).runtime?.['improvement_collector_timeout']).toBe(120);
+    expect(liveStateOf({ saved, pending: edited }).runtime?.['improvement_collector_timeout']).toBe(120);
   });
 
   it('states the stored seconds, not an unsaved edit, during an edit (REQ-CONFIG-446, REQ-CONFIG-419)', () => {

@@ -43,7 +43,7 @@ export type InboundListenerRequest = z.infer<typeof InboundListenerRequestSchema
 /** listener → main. */
 export const InboundListenerAskSchema = z.discriminatedUnion('kind', [
   /** REQ-MCP-123/124: a `rotaris_start_run` call, reduced to the prompt it carried and the session goal where it named one (PD-ORCH-023 clause 8). Main owns the workspace. */
-  z.object({ kind: z.literal('inbound.startRun'), prompt: z.string().min(1).max(FREE_TEXT_MAX), goal: SessionGoalSchema.optional(), /** PD-MCP-005 clause 1: the ended run this prompt follows up. */ run: InboundRunHandleSchema.optional() }),
+  z.object({ kind: z.literal('inbound.startRun'), profileName: z.string().min(1).max(100).nullable().optional(), prompt: z.string().min(1).max(FREE_TEXT_MAX), goal: SessionGoalSchema.optional(), /** PD-MCP-005 clause 1: the ended run this prompt follows up. */ run: InboundRunHandleSchema.optional() }),
   /** REQ-MCP-123/130: a `rotaris_run_status` call, reduced to the handle it carried. The handle is held to the surface's
    * own shape (`InboundRunHandleSchema`, REQ-MCP-123/130): a value that is not such a handle does not read as this ask, so
    * main answers it as a malformed ask rather than waiting out a bound on a value it never minted. */
@@ -81,7 +81,7 @@ export type InboundListenerReply = z.infer<typeof InboundListenerReplySchema>;
 
 /** The answer to an `inbound.startRun` ask: the handle the run is named by, or a refusal with its stated reason. */
 export const InboundStartRunAnswerSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('inbound.runStarted'), run: InboundRunHandleSchema, sessionId: z.string().max(NAME_MAX) }),
+  z.object({ kind: z.literal('inbound.runStarted'), run: InboundRunHandleSchema, sessionId: z.string().max(NAME_MAX), /** PD-CONFIG-020: the profiles a new run may name. */ availableProfiles: z.array(z.string().max(100)).optional() }),
   z.object({ kind: z.literal('refused'), code: z.string(), headline: z.string(), detail: z.string().optional() }),
 ]);
 export type InboundStartRunAnswer = z.infer<typeof InboundStartRunAnswerSchema>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AcpLinkDownFrame, AcpLinkEvent, AcpLinkReply, AcpLinkRequest, ApprovalPayload, CommandOutcome, ProcessEvent, ProcessReply, RunHostRequest } from '@rotaris/contracts';
 import { BridgeProtocol } from './acp/bridge-protocol.js';
-import { AcpSessions, type AcpStartInput } from './acp-sessions.js';
+import { AcpSessions, type AcpChoicesAt, type AcpStartInput } from './acp-sessions.js';
 
 const ROOT = '/w/repo';
 const TREES = ['/w/trees/t1', '/w/trees/t2', '/w/trees/t3', '/w/trees/t4', '/w/trees/t5'];
@@ -19,7 +19,8 @@ interface World {
   hostReply: (r: RunHostRequest) => ProcessReply | Promise<ProcessReply>;
   onEvent?: (connection: string, event: AcpLinkEvent) => void;
   startOutcome: (i: AcpStartInput) => CommandOutcome | Promise<CommandOutcome>;
-  choice: { models: string[]; model: string | null; permissionMode: 'restricted' | 'ask' | 'autonomous' } | null;
+  choice: { refused: string } | { profileName?: string | null; profiles?: string[]; models: string[]; model: string | null; permissionMode: 'restricted' | 'ask' | 'autonomous' } | null;
+  choicesAt: AcpChoicesAt[];
   attachGate: Promise<void> | null;
   /** Runs inside the workspace read, the first await of a prompt. */
   duringChoices: (() => void) | null;
@@ -34,7 +35,7 @@ function world(): World {
   let nextSession = 1;
   let nextId = 1;
   const w: World = {
-    frames, dropped: [], starts: [], host: [], lates: [], logs: [], timeline: [],
+    frames, choicesAt: [], dropped: [], starts: [], host: [], lates: [], logs: [], timeline: [],
     hostReply: (r) => (r.kind === 'session.prompt' ? { kind: 'ack' } : r.kind === 'session.attach' ? { kind: 'ack' } : r.kind === 'session.resume' ? { kind: 'session.resumed', sessionId: r.sessionId } : r.kind === 'session.control' ? { kind: 'control.result', result: { ok: true } } : { kind: 'ack' }),
     startOutcome: (i) => ({ ok: true, value: { sessionId: i.sessionId } }),
     open: [{ workspaceId: 'ws-1', root: ROOT, wcId: 7 }],
@@ -61,7 +62,7 @@ function world(): World {
     drop: (connection, reason) => w.dropped.push({ connection, reason }),
     openWorkspaces: () => w.open,
     checkAttach: async (root, path) => { if (w.attachGate) await w.attachGate; return root === ROOT && TREES.includes(path) ? { ok: true, path } : { ok: false, message: `${path} is not a worktree of ${root}` }; },
-    choices: async () => { w.duringChoices?.(); return w.choice === null ? null : { ...w.choice }; },
+    choices: async (_root, at) => { w.choicesAt.push(at); w.duringChoices?.(); return w.choice === null ? null : { ...w.choice }; },
     start: async (input) => { w.starts.push(input); return w.startOutcome(input); },
     runHost: async (r, late) => { w.host.push(r); w.lates.push(late ?? null); return w.hostReply(r); },
     audit: (_ws, sessionId, message) => { w.timeline.push(`${sessionId}: ${message}`); },
@@ -82,6 +83,37 @@ async function opened(w: World, connection = 'c1', name = 'host'): Promise<void>
 
 /** PD-MCP-006 / ADR-0069 points 5 to 9 and 13: the coordinator that holds every rule of the ACP surface. */
 describe('AcpSessions — directories and the four sessions', () => {
+  it('PD-CONFIG-020 refuses an unusable profile in its own words, and answers one it takes with the names there are', async () => {
+    const w = world();
+    await opened(w);
+    w.choice = { refused: 'Unknown run profile “Missing”. Available: Planning.' };
+    expect(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null, profileName: 'Missing' })).toMatchObject({ kind: 'refused', message: 'Unknown run profile “Missing”. Available: Planning.' });
+    w.choice = { models: ['medium', 'small'], model: 'medium', permissionMode: 'ask', profileName: 'Planning', profiles: ['Planning'] };
+    const view = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null, profileName: 'Planning' }));
+    expect(view).toMatchObject({ profileName: 'Planning', availableProfiles: ['Planning'] });
+    await w.ask('c1', { kind: 'session.prompt', sessionId: view.sessionId, prompt: 'plan' });
+    expect(w.starts[0]?.profileName).toBe('Planning');
+    // Until it started, the session is asked about by the profile's name; from then on by what it holds.
+    w.acp.observe(result(view.sessionId, 'tasks_complete'));
+    await Promise.resolve();
+    w.choice = { models: ['medium', 'small'], model: 'small', permissionMode: 'restricted' };
+    await w.ask('c1', { kind: 'session.prompt', sessionId: view.sessionId, prompt: 'more' });
+    expect(w.choicesAt).toEqual([{ profileName: 'Missing' }, { profileName: 'Planning' }, { profileName: 'Planning' }, { sessionId: view.sessionId }]);
+  });
+
+  it('PD-CONFIG-020 an explicit Standard is carried as one, and a session that named nothing asks for the default', async () => {
+    const w = world();
+    await opened(w);
+    w.choice = { models: ['medium'], model: 'medium', permissionMode: 'ask', profileName: null, profiles: ['Planning'] };
+    for (const named of [{ profileName: null }, {}]) {
+      const view = ready(await w.ask('c1', { kind: 'session.new', cwd: ROOT, goal: null, ...named }));
+      expect(view).toMatchObject({ profileName: null, availableProfiles: ['Planning'] });
+      expect(w.choicesAt.at(-1)).toEqual(named);
+      await w.ask('c1', { kind: 'session.prompt', sessionId: view.sessionId, prompt: 'go' });
+      expect(w.starts.at(-1)).toMatchObject({ sessionId: view.sessionId, profileName: null });
+    }
+  });
+
   it('welcomes a connection with the session cap', async () => {
     const w = world();
     await opened(w);

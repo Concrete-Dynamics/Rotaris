@@ -121,8 +121,14 @@ export function selectRunProfile(catalog: ProfileCatalog, root: string, name?: s
   const id = Object.hasOwn(catalog.workspaces, key) ? catalog.workspaces[key] : catalog.defaultId;
   if (name === undefined && id == null) return null;
   const selected = catalog.profiles.find((p) => name === undefined ? p.id === id : p.name === name);
-  check(selected, 'Unknown run profile');
+  if (!selected) throw new Error(unknownProfile(name, catalog.profiles));
   return selected;
+}
+
+/** The refusal of a name the catalog does not hold, with those it does: a caller of ACP or MCP sees no list to pick from. */
+function unknownProfile(name: string | undefined, profiles: readonly RunProfile[]): string {
+  const names = profiles.map((p) => p.name).join(', ');
+  return `Unknown run profile${name === undefined ? '' : ` “${name}”`}. Available: ${names === '' ? 'none' : names}.`;
 }
 
 export function removeRunProfile(catalog: ProfileCatalog, id: string): ProfileCatalog {

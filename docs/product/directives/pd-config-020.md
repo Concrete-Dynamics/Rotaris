@@ -36,15 +36,16 @@
    substituting another model. The agents receive prompts and instructions as written; only the launch audit, a
    surface and an export mask what reads as a credential.
 5. **Automation.** ACP and inbound MCP clients SHALL be able to select a profile at launch and query it.
-   An unknown profile SHALL fail explicitly. No automatic task matching, synchronization or marketplace.
+   Both SHALL give the names available, and an unknown one SHALL fail explicitly, naming them. An explicit Standard
+   SHALL work whatever the state of the catalog. No automatic task matching, synchronization or marketplace.
 
 **Why, and what it costs.** Different jobs need different model budgets and tool sets. A single choice avoids
 repeated edits and accidental spending, at the cost of another source to explain and a launch that may refuse
 to start rather than guess.
 
-> **Extends:** REQ-CONFIG-001, REQ-CONFIG-263, REQ-SESSION-138, REQ-CHAT-006
+> **Extends:** REQ-CONFIG-001, REQ-CONFIG-263, REQ-SESSION-138, REQ-CHAT-006, REQ-MCP-123, REQ-MCP-124
 
 *Clarified 2026-12-23 after an independent review: the money slider, the durable choice, withdrawal against
-extension on a resume, the budget, the unmasked text and the composer's choices (clauses 1, 2 and 4).*
+extension on a resume, the budget, the unmasked text and the composer's choices (clauses 1, 2 and 4); how a client learns the names (clause 5).*
 
 *Raised by the owner, 2026-12-22; logged as [RQ-20261222-QBHSC4](../request-records/rq-20261222-qbhsc4.md).*

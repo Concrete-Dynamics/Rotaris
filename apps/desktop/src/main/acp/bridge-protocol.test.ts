@@ -63,6 +63,15 @@ describe('BridgeProtocol — initialize and errors', () => {
     expect(closed).toBe(true);
   });
 
+  it('PD-CONFIG-020 passes a run profile on and answers with it and the names, whatever way the client leaves it out', async () => {
+    const h = harness({ replies: () => ({ kind: 'session.ready', session: view('s1', { profileName: 'Planning', availableProfiles: ['Planning', 'Local'] }) }) });
+    await initialized(h);
+    const metas = [{ _meta: { rotaris: { profileName: 'Planning' } } }, { _meta: { rotaris: { profileName: null } } }, { _meta: null }, { _meta: { rotaris: null } }, {}];
+    for (const [n, meta] of metas.entries()) { h.send({ id: n + 1, method: 'session/new', params: { cwd: '/w/t1', mcpServers: [], ...meta } }); await h.settle(); }
+    expect(h.asked).toEqual([{ profileName: 'Planning' }, { profileName: null }, {}, {}, {}].map((named) => ({ kind: 'session.new', cwd: '/w/t1', goal: null, ...named })));
+    expect(h.reply(3)).toMatchObject({ result: { _meta: { rotaris: { profileName: 'Planning', availableProfiles: ['Planning', 'Local'] } } } });
+  });
+
   it.each(['new', 'load', 'resume'])('prepends host rules on %s and bounds the combined prompt', async (method) => {
     const h = harness({ rules: 'Run tests.' });
     await initialized(h);

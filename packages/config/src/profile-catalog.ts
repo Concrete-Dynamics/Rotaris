@@ -26,6 +26,22 @@ export function readProfileCatalog(globalDir: string): ProfileCatalog {
   }
 }
 
+export type ProfileChoice = { readonly ok: true; readonly name: string | null; readonly available: readonly string[] } | { readonly ok: false; readonly reason: string };
+
+/**
+ * PD-CONFIG-020 clause 5: the profile a caller's start would take, and the names it could have asked for. Standard asks nothing
+ * of the catalog, so one that cannot be read refuses every choice but that.
+ */
+export function chooseRunProfile(globalDir: string, workspaceRoot: string, requested?: string | null): ProfileChoice {
+  try {
+    const catalog = readProfileCatalog(globalDir);
+    return { ok: true, name: selectRunProfile(catalog, workspaceRoot, requested)?.name ?? null, available: catalog.profiles.map((p) => p.name) };
+  } catch (error) {
+    if (requested === null) return { ok: true, name: null, available: [] };
+    return { ok: false, reason: error instanceof Error ? error.message : 'Cannot read the run profile catalog' };
+  }
+}
+
 /** Only launch and preview opt in. Saved-policy readers, including live egress, never resolve a profile. */
 export function loadProfileConfiguration(
   opts: Omit<LoadOptions, 'profile'>,

@@ -17,7 +17,8 @@ Last reconciled with the code: **2026-12-23**
 **Named run profiles (PD-CONFIG-020; 2026-12-22).** Process view: the opt-in global catalog. Runtime §8:
 profile precedence and saved-policy isolation.
 *2026-12-23:* runtime §7 and §8, store v41: the choice is recorded with the session row and restored from there.
-Process view, message families: the start fields, `config.preview` and `session.overrideNextRun`.
+Process view, message families: the start fields, `config.preview` and `session.overrideNextRun`, the ACP and inbound
+selection, status and names.
 
 **The notification bell (PD-NOTIFY-002, PD-SHELL-005 revision 4; 2026-12-22).** Process view: channel 4 is `notice:list`,
 and `notice.read/remove/close/openProject/list` stand in place of `notice.acknowledge` and `notice.current`. Seams §6 is

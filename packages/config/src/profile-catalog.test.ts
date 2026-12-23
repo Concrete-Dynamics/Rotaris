@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { loadConfiguration } from './load.js';
-import { exportRunProfile, importRunProfile, loadProfileConfiguration } from './profile-catalog.js';
+import { chooseRunProfile, exportRunProfile, importRunProfile, loadProfileConfiguration } from './profile-catalog.js';
 import { PROFILE_FILE } from './run-profiles.js';
 
 const profile = { id: 'private-id', revision: 2, name: 'Planning', agents: { large_model: 'planner' } };
@@ -15,7 +15,7 @@ it('PD-CONFIG-020 loads only the user catalog; unknown selections and malformed 
     const base = loadConfiguration(opts);
     expect(base.ok).toBe(true);
     expect(loadProfileConfiguration(opts)).toEqual(base);
-    expect(loadProfileConfiguration(opts, 'missing')).toMatchObject({ ok: false, error: { message: 'Unknown run profile' } });
+    expect(loadProfileConfiguration(opts, 'missing')).toMatchObject({ ok: false, error: { message: 'Unknown run profile “missing”. Available: none.' } });
     const path = join(root, PROFILE_FILE);
     writeFileSync(path, JSON.stringify({ version: 1, profiles: [profile], defaultId: profile.id, workspaces: {} }));
     expect(loadProfileConfiguration(opts)).toMatchObject({ ok: false, error: { path: 'large_model' } });
@@ -39,4 +39,21 @@ it('PD-CONFIG-020 round-trips sparse data with fresh identity and rejects unsafe
   expect(() => exportRunProfile({ ...profile, instructions: 'token=example' })).toThrow();
   expect(() => importRunProfile(JSON.stringify({ version: 1, name: 'Test', agents: { hooks: {} } }), 'new')).toThrow();
   expect(() => importRunProfile(JSON.stringify({ version: 1, ...profile }), 'new')).toThrow();
+});
+
+it('PD-CONFIG-020 names what a caller could have asked for, and takes an explicit Standard over a catalog it cannot read', () => {
+  const root = mkdtempSync(join(tmpdir(), 'catalog-'));
+  try {
+    const path = join(root, PROFILE_FILE);
+    expect(chooseRunProfile(root, root)).toEqual({ ok: true, name: null, available: [] });
+    writeFileSync(path, JSON.stringify({ version: 1, profiles: [profile, { ...profile, id: 'two', name: 'Local' }], defaultId: 'two', workspaces: {} }));
+    const available = ['Planning', 'Local'];
+    expect(chooseRunProfile(root, root)).toEqual({ ok: true, name: 'Local', available });
+    expect(chooseRunProfile(root, root, 'Planning')).toEqual({ ok: true, name: 'Planning', available });
+    expect(chooseRunProfile(root, root, null)).toEqual({ ok: true, name: null, available });
+    expect(chooseRunProfile(root, root, 'Strong')).toEqual({ ok: false, reason: 'Unknown run profile “Strong”. Available: Planning, Local.' });
+    writeFileSync(path, 'not JSON');
+    expect(chooseRunProfile(root, root, null)).toEqual({ ok: true, name: null, available: [] });
+    for (const requested of [undefined, 'Planning']) expect(chooseRunProfile(root, root, requested)).toEqual({ ok: false, reason: 'Invalid run profile catalog JSON' });
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

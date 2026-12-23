@@ -146,6 +146,43 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    id: 'PD-CONFIG-020-D',
+    note: 'named profiles: ACP and inbound MCP selection, names and status',
+    seams: Object.freeze({
+      // Two dependencies handed in: the ACP coordinator's choices, now read under the session's profile, and the inbound
+      // coordinator's naming of one. `runCommand`'s table and every desktop start are as they were.
+      'apps/desktop/src/main/index.ts': { areas: ['acp', 'tools', 'run', 'driver'],
+        before: id('100644', '2df077d3e0d26e81585ceb6d226eb8724abe5f1f'), after: id('100644', '322596900df7fed4ccf409eaf0188072c7afae7e') },
+      // `profileName` moves from open to served.
+      'packages/contracts/src/inbound-ledger.ts': { areas: ['acp', 'tools', 'run'],
+        before: id('100644', '9327363ed574a39b79ddd08f2daf5d99ad1d4a4b'), after: id('100644', '7cef981ba9c6234d6aebdcccd837f56d096d243b') },
+      // One optional field on the listener's start and one on its answer.
+      'packages/contracts/src/inbound-protocol.ts': { areas: ['tools', 'run', 'driver'],
+        before: id('100644', 'b198f35751a9fcea9e5185cbe646c3126eddf5d8'), after: id('100644', '73f704697510d15b56c2d4b6d003a40709dc01c1') },
+      // One optional field on `rotaris_start_run`'s input and one on a run's status.
+      'packages/contracts/src/inbound.ts': { areas: ['tools', 'run'],
+        before: id('100644', '552cff29e60bafd27006a4c7885a861eb628908d'), after: id('100644', '3484c07684cb1f294d292fbf64812699a23f7df3') },
+    }),
+  },
+  {
+    id: 'PD-CONFIG-020-integrated',
+    note: 'named profiles: the seams more than one slice changed, read across the whole stack',
+    seams: Object.freeze({
+      // A and B.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
+        before: id('100644', '3067bbe8182aca93aa6caf9fb0ab0d7e3d7b1c71'), after: id('100644', 'ed104907bc7808ca9cc4ec5a42506c77d8e9da9c') },
+      // B and C.
+      'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', 'd79dc079df7024cc26e808c8293e4580c82c56e6'), after: id('100644', '4ccfdbfb428da91a95344402ed474e347d984210') },
+      // B and D.
+      'packages/contracts/src/inbound-ledger.ts': { areas: ['acp', 'tools', 'run'],
+        before: id('100644', '4fecc77feee57f0d6add97d367546c0ee386f791'), after: id('100644', '7cef981ba9c6234d6aebdcccd837f56d096d243b') },
+      // B and D.
+      'packages/contracts/src/inbound.ts': { areas: ['acp', 'tools', 'run'],
+        before: id('100644', 'd49d1ac8adca623097303468be246bee87bed548'), after: id('100644', '3484c07684cb1f294d292fbf64812699a23f7df3') },
+    }),
+  },
+  {
     id: 'PD-NOTIFY-002',
     // The bell stands in every main window's title bar and a notice is a toast in every view, so each seam below reaches
     // every suite that drives a main window: the store and its projects in main, the list's channel and commands, the

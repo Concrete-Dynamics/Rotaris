@@ -335,9 +335,9 @@ export class BridgeProtocol {
     if ((p.additionalDirectories?.length ?? 0) > 0) throw new RpcError(ACP_ERROR.invalidParams, 'Additional directories are not supported: a session works in the one directory it is given');
     const goal = systemPromptGoal(p.systemPrompt);
     if (p.mcpServers.length > 0) this.#deps.log(`acp bridge: the client named ${p.mcpServers.length} MCP server(s); a session uses the servers its workspace configures, and these are not connected`);
-    const view = await this.#ready(link.request({ kind: 'session.new', cwd: p.cwd, goal }));
+    const view = await this.#ready(link.request({ kind: 'session.new', cwd: p.cwd, goal, ...(p._meta?.rotaris?.profileName === undefined ? {} : { profileName: p._meta.rotaris.profileName }) }));
     this.#held.set(view.sessionId, { sessionId: view.sessionId, tracker: new RowTracker({ maxTextChars: MAX_TOOL_TEXT }), knownRows: view.knownRows, prompt: null, permissions: new Map(), questions: new Map(), view });
-    return { sessionId: view.sessionId, modes: modesOf(view), configOptions: configOptionsOf(view) };
+    return { ...profileMeta(view), sessionId: view.sessionId, modes: modesOf(view), configOptions: configOptionsOf(view) };
   }
 
   async #attach(link: BridgeLinkHandle, params: unknown, replay: boolean): Promise<unknown> {
@@ -354,7 +354,7 @@ export class BridgeProtocol {
       if (this.#held.get(p.sessionId) !== held) throw refusalError('unavailable', 'The session was closed before the attach completed');
       held.knownRows = view.knownRows;
       held.view = view;
-      return { modes: modesOf(view), configOptions: configOptionsOf(view) };
+      return { ...profileMeta(view), modes: modesOf(view), configOptions: configOptionsOf(view) };
     } catch (cause) {
       // A form sent while the attach was in flight is withdrawn too: its outbound entry would otherwise answer into a
       // later attach of this connection (review finding 2).
@@ -488,6 +488,11 @@ function systemPromptGoal(prompt: { readonly mode: string; readonly content: rea
   if (text === '') throw new RpcError(ACP_ERROR.invalidParams, 'The system prompt is empty');
   if (text.length > GOAL_MAX) throw new RpcError(ACP_ERROR.invalidParams, `The system prompt is longer than the ${GOAL_MAX} characters a session's instructions hold`);
   return text;
+}
+
+/** PD-CONFIG-020 clause 5: the session's run profile, and the names a client could ask a new session for. */
+function profileMeta(view: AcpSessionView) {
+  return view.profileName === undefined ? {} : { _meta: { rotaris: { profileName: view.profileName, availableProfiles: view.availableProfiles ?? [] } } };
 }
 
 function modesOf(view: AcpSessionView): unknown {

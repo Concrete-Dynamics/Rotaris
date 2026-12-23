@@ -14,6 +14,10 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-23**
 
+**Live settings are a workspace's (PD-CONFIG-022; 2026-12-23).** Runtime §8 (Tier B), process view (message families, part 5a) and
+volatile state: the run host holds one live state per workspace, of changed values alone, and `config.liveState` names the
+workspace. An ACP client on Standard is told the run host's own reading (`config.preview`), as under a profile.
+
 **Named run profiles (PD-CONFIG-021; 2026-12-22).** Process view: the opt-in global catalog. Runtime §8:
 profile precedence and saved-policy isolation.
 *2026-12-23:* runtime §7 and §8, store v41: the choice is recorded with the session row and restored from there.

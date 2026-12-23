@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { PERMISSION_PRESETS, TOOL_ALIASES, type Decision, type PermissionPreset, type RoleView } from '@rotaris/contracts';
+import { PERMISSION_PRESETS, presetRank, TOOL_ALIASES, type Decision, type PermissionPreset, type RoleView } from '@rotaris/contracts';
 import { radioStep } from '../auth-recovery.js';
 import { Button as DesignButton, Table as DesignTable, layoutContractAttributes, type UiLayoutContract } from '../design-system/index.js';
 import { ORIGIN_WORDS } from '../design-system/origin.js';
@@ -211,7 +211,10 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
   const readOnlyTools = modes.state === 'read' ? modes.comparison.readOnlyTools : null;
   const modePending = rt.permission_mode !== snapshot.runtime.permission_mode || fallback !== (snapshot.runtime.permissionModeFallback ?? null);
   // Both are Tier B keys (`config/src/tiers.ts`): the next run reads them before Save (review built-permissions-1, minor 4).
-  const nextRunCue = <span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved · next run uses this</span>;
+  const pendingCue = (when: string) => <span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved · {when}</span>;
+  const nextRunCue = pendingCue('next run uses this');
+  // PD-CONFIG-022: a wider mode than the saved one waits for Save.
+  const modeCue = presetRank(rt.permission_mode) > presetRank(snapshot.runtime.permission_mode) ? pendingCue('applies after Save') : nextRunCue;
 
   const roles = snapshot.roles;
   const stateOf = (role: RoleView): PendingRolePermissions => pending.rolePermissions[role.role] ?? {
@@ -251,7 +254,7 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
       <section className="perm-modes" aria-labelledby="perm-modes-heading" {...layoutContractAttributes(PERMISSIONS_MODES_LAYOUT)}>
         <div className="perm-modes__head">
           <h2 className="perm-modes__title" id="perm-modes-heading">Permission mode</h2>
-          {modePending ? nextRunCue : null}
+          {modePending ? modeCue : null}
           <OriginWords of={from('permission_mode')} />
           <Hint about="Permission mode">
             Applies to every role without a mode of its own. The composer&apos;s mode control writes this value to the workspace file at once and switches the session in view to it.

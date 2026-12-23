@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and ninety-seven.** The count here is the number of entries below, written nowhere else so that it cannot go
+**One hundred and ninety-eight.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -79,6 +79,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-CONFIG-019](directives/pd-config-019.md) | Settings › Tools is one checklist of every tool for the chosen persona, and states the run's policy once |
 | [PD-CONFIG-020](directives/pd-config-020.md) | Settings › Models names each slot by its job, shows what it inherits, and removes a workspace override |
 | [PD-CONFIG-021](directives/pd-config-021.md) | named run profiles: a run starts on a chosen bundle of models, personas, tools and instructions, over the Standard settings |
+| [PD-CONFIG-022](directives/pd-config-022.md) | an open Settings page reaches its own workspace's runs alone, and never widens their permission mode |
 
 
 ### EVENTS

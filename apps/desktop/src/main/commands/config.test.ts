@@ -14,7 +14,7 @@ const { configCommands } = await import('./config.js');
  */
 const arbiter = (lines: string[] = []) => createLiveStateArbiter({
   log: (m) => { lines.push(m); },
-  send: (state) => { lines.push(`live-state:${JSON.stringify(state)}`); return Promise.resolve({ ok: true, value: {} } as CommandOutcome); },
+  send: (_root, state) => { lines.push(`live-state:${JSON.stringify(state)}`); return Promise.resolve({ ok: true, value: {} } as CommandOutcome); },
 });
 
 /**
@@ -135,12 +135,13 @@ describe('config.setField — each announced load reaches the fatal-load notice 
  */
 describe('config.liveState — a window publishes, and letting go is the last holder\'s to do (REQ-CONFIG-262, REQ-SHELL-020)', () => {
   const states: unknown[] = [];
+  const roots: string[] = [];
   const facetFor = () => configCommands({
     log: () => undefined, mainWindows: { ordered: () => [] } as unknown as CommandContext['mainWindows'],
     raiseNotice: () => undefined, services: new Map(), runHost: runHostStub(),
     liveState: createLiveStateArbiter({
       log: () => undefined,
-      send: (state) => { states.push(state); return Promise.resolve({ ok: true, value: {} }); },
+      send: (root, state) => { states.push(state); roots.push(root); return Promise.resolve({ ok: true, value: {} }); },
     }),
   });
   // `wcId` is the identity the arbiter keys on, so the fake window carries the one the case names (the real
@@ -166,6 +167,18 @@ describe('config.liveState — a window publishes, and letting go is the last ho
     // The last holder (A, the owner) lets go, so the run host is told "none".
     expect(await facet['config.liveState']({ kind: 'config.liveState', state: {} }, at(1))).toEqual({ ok: true });
     await vi.waitFor(() => { expect(states).toEqual([ask, autonomous, ask, {}]); });
+  });
+
+  it('names the workspace the window holds, and takes nothing from a window that holds none (PD-CONFIG-022)', async () => {
+    states.length = 0;
+    roots.length = 0;
+    const facet = facetFor();
+    const none = { w: { wcId: 3, workspaceId: undefined, workspace: '(no workspace)', followedSessionId: null } as unknown as MainWindowState, senderId: 3, awaitWorkspace: async () => undefined };
+    const ask = { runtime: { permission_mode: 'ask' } };
+    expect(await facet['config.liveState']({ kind: 'config.liveState', state: ask }, none)).toEqual({ ok: true });
+    expect(await facet['config.liveState']({ kind: 'config.liveState', state: ask }, at(1))).toEqual({ ok: true });
+    expect(states).toEqual([ask]);
+    expect(roots).toEqual([canonicalPath('/work/project')]);
   });
 
   it('a letting-go from a window that never published says nothing to the run host', async () => {

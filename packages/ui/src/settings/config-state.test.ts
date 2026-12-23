@@ -39,13 +39,22 @@ describe('the pending settings state (REQ-CONFIG-279..287, 335, 419, 425)', () =
       roles: { tester: { global: { model: 'large_model', unsetThinking: true } } },
     });
   });
-  it('the live state is the screen\'s current values, saved or not (ADR-0037 Tier B, REQ-CONFIG-262)', () => {
+  it('the live state is what the screen changed and did not save, and nothing it merely shows (PD-CONFIG-022, REQ-CONFIG-262)', () => {
     const saved = pendingFrom(snapshot);
-    const pending = applyChange(saved, { kind: 'runtime', key: 'keep_going', value: true });
-    const live = liveStateOf(pending);
-    expect(live.runtime?.['keep_going']).toBe(true);
-    expect(live.slots).toEqual({ large_model: 'gpt-4o', small_model: 'gpt-4o-mini' });
-    expect(live.delegationStrategy).toBe('orchestrator');
+    expect(liveStateOf({ saved, pending: saved })).toEqual({});
+    let pending = applyChange(saved, { kind: 'runtime', key: 'keep_going', value: true });
+    expect(liveStateOf({ saved, pending })).toEqual({ runtime: { keep_going: true } });
+    pending = applyChange(pending, { kind: 'slot', slot: 'large_model', value: 'gpt-4o-mini' });
+    pending = applyChange(pending, { kind: 'delegationStrategy', value: 'single' });
+    pending = applyChange(pending, { kind: 'compressorThreshold', value: 70 });
+    pending = applyChange(pending, { kind: 'circuitBreaker', value: !saved.circuitBreakerEnabled });
+    pending = applyChange(pending, { kind: 'moneySlider', value: 'token_burner' });
+    expect(liveStateOf({ saved, pending })).toEqual({
+      slots: { large_model: 'gpt-4o-mini' }, runtime: { keep_going: true }, delegationStrategy: 'single', compressorThresholdPercentage: 70,
+      circuitBreakerEnabled: !saved.circuitBreakerEnabled, moneySlider: 'token_burner',
+    });
+    // Put back, or discarded, a value is the file's again.
+    expect(liveStateOf({ saved, pending: applyChange(applyChange(saved, { kind: 'runtime', key: 'keep_going', value: true }), { kind: 'runtime', key: 'keep_going', value: false }) })).toEqual({});
   });
 
   it('PD-CONFIG-007: a level the control now offers — `off` or `xhigh` — travels in the save payload and the live state', () => {
@@ -122,12 +131,12 @@ describe('PD-CONFIG-020: Remove override and the slot a stand-in gives', () => {
     const left = applyChange(applyChange(saved, { kind: 'slot', slot: 'small_model', value: 'gpt-4o' }), back);
     expect(isDirty(saved, left)).toBe(false);
     expect(savePayload(saved, left)).toEqual({});
-    expect(liveStateOf(left).slots?.small_model).toBe('gpt-4o-mini');
+    expect(liveStateOf({ saved, pending: left })).toEqual({});
     // Over a pending removal: the removal goes, so Undo afterwards has nothing to take back.
     const kept = applyChange(applyChange(saved, { kind: 'slotRemoval', slot: 'small_model', removed: true }), back);
     expect(kept.removedSlots).toEqual([]);
     expect(isDirty(saved, kept)).toBe(false);
-    expect(liveStateOf(kept).slots?.small_model).toBe('gpt-4o-mini');
+    expect(liveStateOf({ saved, pending: kept })).toEqual({});
     expect(applyChange(kept, { kind: 'slotRemoval', slot: 'small_model', removed: false })).toBe(kept);
     // A level a pick cleared (REQ-CONFIG-334) comes back with the stored model.
     const cleared = applyChange(saved, { kind: 'slot', slot: 'large_model', value: 'gpt-4o-mini', clears: 'low' });
@@ -142,7 +151,7 @@ describe('PD-CONFIG-020: Remove override and the slot a stand-in gives', () => {
     const saved = pendingFrom(models);
     // A pick made before the removal goes with it, so a run started before Save reads the saved override.
     const removed = applyChange(applyChange(saved, { kind: 'slot', slot: 'small_model', value: 'gpt-4o' }), { kind: 'slotRemoval', slot: 'small_model', removed: true });
-    expect(liveStateOf(removed)).toEqual(liveStateOf(saved));
+    expect(liveStateOf({ saved, pending: removed })).toEqual({});
     expect(savePayload(saved, removed)).toEqual({ slots: { small_model: null } });
     // A pick made after it replaces the removal.
     const picked = applyChange(removed, { kind: 'slot', slot: 'small_model', value: 'gpt-4o' });

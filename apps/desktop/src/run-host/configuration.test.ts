@@ -3,11 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeClock, redact } from '@rotaris/kernel';
-import { advisorOf, authProvidersOf, classifierSlotsOf, configureRun, credentialFactory, improvementCollectorOf, modelRefOf, postRunAnalystOf, prepareRun, restingCatalogueOf, retrospectiveOf, contextLimitsOf, credentialResolver, egressReader, entryTierOf, personaResolverFor, reasoningEffortsOf, runtimeFromConfiguration } from './configuration.js';
+import { advisorOf, authProvidersOf, classifierSlotsOf, configureRun, previewRun, credentialFactory, improvementCollectorOf, modelRefOf, postRunAnalystOf, prepareRun, restingCatalogueOf, retrospectiveOf, contextLimitsOf, credentialResolver, egressReader, entryTierOf, personaResolverFor, reasoningEffortsOf, runtimeFromConfiguration } from './configuration.js';
 import { childModelKey } from '@rotaris/engine';
 import { nodeClocks } from '@rotaris/platform';
 import { loadConfiguration, readModelEntry, readSnapshot, type LiveState, type ModelEntry } from '@rotaris/config';
 import type { ConfigSnapshot } from '@rotaris/contracts';
+import { dispatch } from './dispatch.js';
+import type { RunHost } from './host.js';
 
 /**
  * ADR-0030 at the run-host root: a model naming an `auth_provider` resolves the bearer main leased, per request;
@@ -708,5 +710,52 @@ describe('PD-CONFIG-007 (REQ-CONFIG-092 extended): the effort table a model refe
   it('an explicit reasoning_effort is sent for every level, unset included', () => {
     const t = reasoningEffortsOf(entry({ reasoning_effort: 'medium' }));
     for (const level of ['off', 'low', 'max', 'unset'] as const) expect(t[level]).toBe('medium');
+  });
+});
+
+/**
+ * PD-CONFIG-022: the run host serves every open workspace, and until 2026-12-23 it held one live state for all of them. A Settings
+ * page open on one project then set the permission mode, the models and the limits another project's runs started with.
+ */
+describe('an open Settings page reaches the runs of its own workspace alone, and never widens their mode (PD-CONFIG-022)', () => {
+  const project = (name: string, runtime: string): string => {
+    const root = join(dir, name);
+    mkdirSync(join(root, '.rotaris'), { recursive: true });
+    writeFileSync(join(root, '.rotaris', 'agents.yaml'), `models:\n  one: { provider: openai, model_id: one, api_key: k }\n  two: { provider: openai, model_id: two, api_key: k }\nlarge_model: one\nruntime: ${runtime}\n`);
+    return root;
+  };
+  /** What a run of `root` starts with, after the pages in `published` handed their values over as main sends them. */
+  const starts = async (root: string, published: readonly (readonly [string, LiveState])[]) => {
+    const host = { log: () => undefined, liveStates: new Map<string, LiveState>() } as unknown as RunHost;
+    for (const [workspaceRoot, state] of published) expect(await dispatch({ kind: 'config.liveState', workspaceRoot, state: state as Record<string, unknown> }, host)).toEqual({ kind: 'ack' });
+    const configuration = { ...deps({}), liveState: (of: string) => host.liveStates.get(of) ?? {} };
+    const run = configureRun(root, false, configuration, { launch: true, profileName: null });
+    if (!run.ok) throw new Error(run.error.reason);
+    // The preview is what ACP and the composer report: it has to name the mode the run gets.
+    const shown = previewRun(root, configuration, { launch: true, profileName: null });
+    expect(shown.ok && shown.value.runtime.permission_mode).toBe(run.value.runtime.permissionMode);
+    const { cfg } = run.value;
+    return { mode: run.value.runtime.permissionMode, iterations: cfg.runtime.max_iterations, large: cfg.slots.large_model, strategy: cfg.delegationStrategy, breaker: cfg.circuitBreaker.enabled };
+  };
+
+  it('a page open on another project moves nothing of a restricted one: not its mode, models, limits or strategy', async () => {
+    const restricted = project('restricted', '{ permission_mode: restricted, max_iterations: 7 }');
+    const other = project('other', '{ permission_mode: ask }');
+    const alone = await starts(restricted, []);
+    expect(alone).toMatchObject({ mode: 'restricted', iterations: 7, large: 'one' });
+    const page: LiveState = { slots: { large_model: 'two' }, runtime: { permission_mode: 'autonomous', max_iterations: 40, allow_outside_workspace: true }, delegationStrategy: 'single', circuitBreakerEnabled: false };
+    expect(await starts(restricted, [[other, page]])).toEqual(alone);
+    // Its own project's next run still takes what the page holds, short of a wider mode (REQ-CONFIG-262).
+    expect(await starts(other, [[other, page]])).toEqual({ mode: 'ask', iterations: 40, large: 'two', strategy: 'single', breaker: false });
+  });
+
+  it('a page open on the restricted project itself does not widen it, saved or not', async () => {
+    const root = project('restricted', '{ permission_mode: restricted }');
+    for (const draft of ['ask', 'autonomous'] as const) expect((await starts(root, [[root, { runtime: { permission_mode: draft } }]])).mode).toBe('restricted');
+  });
+
+  it('a stricter mode picked there and not saved binds the next run, and is what is reported', async () => {
+    const root = project('ask', '{ permission_mode: ask }');
+    expect((await starts(root, [[root, { runtime: { permission_mode: 'restricted' } }]])).mode).toBe('restricted');
   });
 });

@@ -102,7 +102,7 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   Mission view wrote both at once through `config.setField`).
 - **Tier B** — at every run start the run host loads the files — layer 3, the discovery snapshot, folded first
   (REQ-CONFIG-034: an authenticated provider's models as entries keyed by qualified id with `auth_provider`, and its
-  slot picks) — and overlays the screen's live state (`config.liveState`, handed over on every pending change), then
+  slot picks) — and overlays the live state of the run's own workspace (`config.liveState`, below), then
   runs the loader's own passes; **since 2026-10-14 (fin46) the handover applies the load's schema first (REQ-CONFIG-111,
   `liveStateProblems` in `packages/config/src/tiers.ts`): a state holding a value the load would reject is refused
   (`config.live-state-invalid`, the run host's warn line naming each path) and the state held before stays, so the passes
@@ -117,8 +117,10 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   switch, the improvement loop, **the improvement analysis timeout (`improvement_collector_timeout`, since 2026-10-07,
   PD-CONFIG-003 revision 2 — the bound the post-run analyst reads from the run's configuration)**, keep-going and the
   run-start mode. **The live state is TAKEN DOWN when the window that published it lets go, and main decides who owns
-  it** (`apps/desktop/src/main/live-state.ts`, over `commands/config.ts`'s one write path). The run host keeps ONE
-  state for the process, so with two main windows (REQ-SHELL-020) the arbiter keeps each holding window's OWN values in
+  it** (`apps/desktop/src/main/live-state.ts`, over `commands/config.ts`'s one write path). The run host keeps one state
+  per workspace (`liveStates`, by the root main handed it; one for the process until 2026-12-23, PD-CONFIG-022), of what a
+  page changed and did not save (`liveStateOf`), and lays a permission mode only where it is stricter than the files'. With
+  two main windows on one workspace (REQ-SHELL-020) the arbiter keeps each holding window's OWN values in
   publish order: an empty `config.liveState` is a window LETTING GO, and the run host is then told the **most recent
   surviving publisher's values**, or **"none" — an empty state, which overlays nothing** — when it was the last holder.
   Restoring the survivor's values rather than keeping whoever arrived last matters as soon as two windows hold distinct

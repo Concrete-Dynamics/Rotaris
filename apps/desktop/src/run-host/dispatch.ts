@@ -223,7 +223,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
       return { kind: 'circuit_breaker.status', enabled: (run?.cfg.circuitBreaker.enabled ?? false) && process.env['ROTARIS_CIRCUIT_BREAKER'] !== 'off' };
     }
     case 'config.liveState': {
-      // ADR-0037 Tier B: main hands over the settings store's current values; the next run start reads them. REQ-CONFIG-111:
+      // ADR-0037 Tier B: main hands over what a workspace's Settings page holds unsaved; the next run start there reads it. REQ-CONFIG-111:
       // a value the load's schema rejects is refused at the handover and the state held before stays, so the run start never
       // meets it in a scope file's name (docs/archive/defects/a-live-setting-the-load-schema-rejects-is-reported-in-a-scope-file-that-does-not-hold-it.md).
       const state = req.state as LiveState;
@@ -233,7 +233,8 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
         log(`config: the live settings were refused, the ones held before stay — ${detail}`, 'warn');
         return { kind: 'refused', code: 'config.live-state-invalid', headline: 'The live settings were refused', detail };
       }
-      h.liveState = state;
+      if (Object.keys(state).length === 0) h.liveStates.delete(req.workspaceRoot);
+      else h.liveStates.set(req.workspaceRoot, state);
       return { kind: 'ack' };
     }
     case 'session.list': {

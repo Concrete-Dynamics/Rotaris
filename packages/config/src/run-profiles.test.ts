@@ -6,7 +6,7 @@ import { mergeProfileInstructions } from './instructions.js';
 import { overlayLiveState } from './tiers.js';
 import { mergeLayers } from './merge.js';
 import { loadConfiguration } from './load.js';
-import { launchConfigurationSnapshot } from './launch-snapshot.js';
+import { launchConfigurationSnapshot, profileFromAudit } from './launch-snapshot.js';
 import { parseProfileCatalog, parseRunProfile, removeRunProfile, selectRunProfile } from './run-profiles.js';
 
 const make = (name: string, model: string, tool: string) => ({
@@ -104,5 +104,40 @@ it('PD-CONFIG-020 an imported profile cannot relax a restricted workspace role',
       const result = loadConfiguration({ globalDir: join(root, 'user'), workspaceRoot: root, profile: { ...first, agents: { personas: { writer } } } });
       expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining('cannot relax') } });
     }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+it('PD-CONFIG-020 retains profile MCP assignments only against unchanged grants', () => {
+  const root = mkdtempSync(join(tmpdir(), 'profiles-'));
+  try {
+    const opts = { globalDir: root, workspaceRoot: join(root, 'project'), env: {} };
+    const personas = { gatekeeper: { mcp_servers: ['docs'] }, tester: { mcp_tools: { code_intelligence: ['lookup'] } } };
+    const file = join(root, 'agents.yaml');
+    const base = 'mcp_servers:\n  docs: { type: http, url: "https://docs.example/mcp", enabled: true }\n';
+    writeFileSync(file, base);
+    const start = loadConfiguration({ ...opts, profile: { ...first, agents: { personas } } });
+    if (!start.ok) throw new Error(start.error.message);
+    const live = overlayLiveState(start.value, {});
+    if (!live.ok) throw new Error(live.error.message);
+    const saved = profileFromAudit(JSON.stringify({ config_snapshot: launchConfigurationSnapshot(live.value, {}) }))!;
+    const resume = () => loadConfiguration({ ...opts, restoreProfile: saved.profile, restoreMcpBase: saved.mcpBase });
+    const restored = resume();
+    if (!restored.ok) throw new Error(restored.error.message);
+    expect(restored.value.personas['gatekeeper']?.mcp_servers).toEqual(['docs']);
+    expect(restored.value.personas['tester']?.mcp_tools).toEqual({ code_intelligence: ['lookup'] });
+    writeFileSync(file, base + 'personas:\n  tester: { mcp_tools: { code_intelligence: [] } }\n');
+    expect(resume()).toMatchObject({ ok: false, error: { message: expect.stringContaining('MCP grants') } });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+it('PD-CONFIG-020 equal live settings preserve persisted sources', () => {
+  const root = mkdtempSync(join(tmpdir(), 'profiles-'));
+  try {
+    writeFileSync(join(root, 'agents.yaml'), 'small_model: alpha\nsmall_model_thinking: high\nruntime: { max_depth: 4 }\npersonas:\n  writer: { name: Writer, model: alpha }\n');
+    const start = loadConfiguration({ globalDir: root, workspaceRoot: root, profile: { ...first, agents: {} } });
+    if (!start.ok) throw new Error(start.error.message);
+    const live = overlayLiveState(start.value, { slots: { small_model: 'alpha' }, slotThinking: { small_model: 'high' }, runtime: { max_depth: 4 } });
+    if (!live.ok) throw new Error(live.error.message);
+    expect(live.value.profileOrigins).toEqual(start.value.profileOrigins);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

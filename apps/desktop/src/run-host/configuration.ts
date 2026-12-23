@@ -708,7 +708,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
   } catch {
     return err({ reason: 'Cannot restore the saved run profile. Check the launch audit before continuing.', code: 'unloaded' });
   }
-  const loaded = options?.launch ? loadProfileConfiguration(input, options.profileName) : loadConfiguration({ ...input, restoreProfile: saved?.profile });
+  const loaded = options?.launch ? loadProfileConfiguration(input, options.profileName) : loadConfiguration({ ...input, restoreProfile: saved?.profile, restoreMcpBase: saved?.mcpBase });
   // REQ-CONFIG-478 names the first problem; REQ-MCP-002 requires EVERY defect reported, so the rest follow it.
   if (!loaded.ok) return err({ reason: `The configuration could not be loaded: ${renderFatal(loaded.error)}${loaded.error.lines.length > 1 ? ` All problems: ${loaded.error.lines.join(' | ')}` : ''}`, code: 'unloaded' });
   const settings = deps.liveState();

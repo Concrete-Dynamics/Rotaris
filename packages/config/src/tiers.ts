@@ -89,7 +89,10 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
   const top: PlainMap = clonePlain(config.merged);
   // PD-CONFIG-020: settings-store values are below the profile, explicit session choices above it.
   const origins = config.profileOrigins ? { ...config.profileOrigins } : undefined;
-  const setting = (...path: string[]) => { if (origins) origins[JSON.stringify(path)] = 'live settings'; };
+  const setting = (target: PlainMap, key: string, value: unknown, ...parent: string[]) => {
+    if (origins && (target[key] ?? null) !== value) origins[JSON.stringify([...parent, key])] = 'live settings';
+    target[key] = value;
+  };
   const pinned = (...path: string[]) => origins?.[JSON.stringify(path)] === PROFILE_FILE;
   const mark = (...path: string[]) => { if (origins) origins[JSON.stringify(path)] = 'run override'; };
   const personas = isPlainMap(top['personas']) ? (top['personas'] as Record<string, unknown>) : {};
@@ -98,28 +101,27 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
     const wanted = live.slots?.[slot];
     if (pinned(slot)) {
       const level = live.slotThinking?.[slot];
-      if (level !== undefined && !pinned(thinkingKeyOf(slot))) { top[thinkingKeyOf(slot)] = level; setting(thinkingKeyOf(slot)); }
+      if (level !== undefined && !pinned(thinkingKeyOf(slot))) { setting(top, thinkingKeyOf(slot), level); }
       continue;
     }
     if (wanted === undefined || wanted === '') continue;
     const previous = typeof top[slot] === 'string' ? (top[slot]) : null;
-    top[slot] = wanted;
-    setting(slot);
+    setting(top, slot, wanted);
     // REQ-CONFIG-263: a role whose model equals the slot name or the slot's previous value follows the new value (first match wins).
     if (wanted !== null) {
       for (const [name, role] of Object.entries(personas)) {
         if (pinned('personas', name, 'model')) continue;
         if (!isPlainMap(role)) continue;
         if (role['model'] === slot) continue; // an alias follows the slot through substitution
-        if (previous !== null && role['model'] === previous) { role['model'] = wanted; setting('personas', name, 'model'); }
+        if (previous !== null && role['model'] === previous) { setting(role, 'model', wanted, 'personas', name); }
       }
     }
     const thinking = live.slotThinking?.[slot];
-    if (thinking !== undefined && !pinned(thinkingKeyOf(slot))) { top[thinkingKeyOf(slot)] = thinking; setting(thinkingKeyOf(slot)); }
+    if (thinking !== undefined && !pinned(thinkingKeyOf(slot))) { setting(top, thinkingKeyOf(slot), thinking); }
   }
   for (const slot of MODEL_SLOTS) {
     const thinking = live.slotThinking?.[slot];
-    if (thinking !== undefined && !pinned(thinkingKeyOf(slot)) && live.slots?.[slot] === undefined) { top[thinkingKeyOf(slot)] = thinking; setting(thinkingKeyOf(slot)); }
+    if (thinking !== undefined && !pinned(thinkingKeyOf(slot)) && live.slots?.[slot] === undefined) { setting(top, thinkingKeyOf(slot), thinking); }
   }
 
   let defaultPersona = typeof top['default_persona'] === 'string' ? (top['default_persona']) : config.defaultPersona;
@@ -132,19 +134,17 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
 
   if (live.runtime) {
     const runtime = isPlainMap(top['runtime']) ? (top['runtime']) : {};
-    for (const key of TIER_B_RUNTIME_KEYS) if (live.runtime[key] !== undefined && !pinned('runtime', key)) { runtime[key] = live.runtime[key]; setting('runtime', key); }
+    for (const key of TIER_B_RUNTIME_KEYS) if (live.runtime[key] !== undefined && !pinned('runtime', key)) { setting(runtime, key, live.runtime[key], 'runtime'); }
     top['runtime'] = runtime;
   }
   if (live.circuitBreakerEnabled !== undefined) {
     const cb = isPlainMap(top['circuit_breaker']) ? (top['circuit_breaker']) : {};
-    setting('circuit_breaker', 'enabled');
-    cb['enabled'] = live.circuitBreakerEnabled;
+    setting(cb, 'enabled', live.circuitBreakerEnabled, 'circuit_breaker');
     top['circuit_breaker'] = cb;
   }
   if (live.compressorThresholdPercentage !== undefined) {
     const c = isPlainMap(top['compressor']) ? (top['compressor']) : {};
-    setting('compressor', 'threshold_percentage');
-    c['threshold_percentage'] = live.compressorThresholdPercentage;
+    setting(c, 'threshold_percentage', live.compressorThresholdPercentage, 'compressor');
     top['compressor'] = c;
   }
 
@@ -170,5 +170,5 @@ export function resolveAgain(config: LoadedConfiguration, top: PlainMap, delegat
     mcp: config.mcpInputs,
   });
   if (!result.ok || !config.profile) return result;
-  return ok({ ...result.value, profile: config.profile, ...(config.profileOrigins ? { profileOrigins: config.profileOrigins } : {}) });
+  return ok({ ...result.value, profile: config.profile, profileMcpBase: config.profileMcpBase, ...(config.profileOrigins ? { profileOrigins: config.profileOrigins } : {}) });
 }

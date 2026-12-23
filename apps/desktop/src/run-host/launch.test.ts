@@ -78,9 +78,12 @@ describe('launch configuration ownership (REQ-TRACE-470/471, REQ-SESSION-138)', 
   it('PD-CONFIG-020 restores a profiled launch from its audit after catalog deletion', async () => {
     mkdirSync(configuration.globalDir, { recursive: true });
     const path = join(configuration.globalDir, 'run-profiles.json');
-    const profile = { id: 'one', name: 'Planning', revision: 1, instructions: 'Plan first', agents: { personas: { 'coding-agent': { tools: ['read_file'] } } } };
+    const profile = { id: 'one', name: 'Planning', revision: 1, instructions: 'Plan first', agents: { large_model: 'selected', large_model_thinking: 'high', personas: { 'coding-agent': { tools: ['read_file'] }, gatekeeper: { mcp_servers: ['docs'] } } } };
     writeFileSync(path, JSON.stringify({ version: 1, profiles: [profile], defaultId: profile.id, workspaces: {} }));
     writeFileSync(file(dir), readFileSync(file(dir), 'utf8').replace('    auth_provider: provider-one', '').replace('threshold_percentage: 71', 'model: selected').concat('default_summary_model: selected\n'));
+    const globalAgents = join(configuration.globalDir, 'agents.yaml');
+    const server = 'mcp_servers:\n  docs: { type: http, url: "https://docs.example/mcp", enabled: true }\n';
+    writeFileSync(globalAgents, server);
     writeFileSync(join(dir, 'prompts', 'coding.md'), 'Resolved coding prompt. Secret: never print it.');
     const baseText = readFileSync(file(dir), 'utf8');
     writeFileSync(file(dir), baseText.replace('api_key: config-secret', 'api_key_env: MISSING_PROFILE_KEY'));
@@ -105,6 +108,11 @@ describe('launch configuration ownership (REQ-TRACE-470/471, REQ-SESSION-138)', 
     if (!resumed.ok) throw new Error(resumed.error.reason);
     const setup = resumed.value.complete({});
     expect(setup.cfg.profile?.name).toBe('Planning');
+    expect(setup.cfg.models[setup.cfg.slots.large_model!]).toMatchObject({ model_id: 'first', thinking: 'high' });
+    expect(setup.cfg.personas['gatekeeper']?.mcp_servers).toEqual(['docs']);
+    writeFileSync(globalAgents, server.replace('enabled: true', 'enabled: false'));
+    expect(prepareRun(dir, true, configuration, undefined, { audit })).toMatchObject({ ok: false, error: { reason: expect.stringContaining('check MCP server docs') } });
+    writeFileSync(globalAgents, server);
     expect(setup.cfg.personas['coding-agent']?.tools).toEqual(['read_file']);
     expect(setup.personas?.resolve('coding-agent')?.persona.systemPrompt).toBe('Resolved coding prompt. Secret: *** print it.');
     expect(setup.cfg.personas['coding-agent']).toMatchObject({ read_only: true, purpose: null });

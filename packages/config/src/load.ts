@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { parseRunProfile, PROFILE_FILE, type RunProfile } from './run-profiles.js';
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -66,6 +67,7 @@ export function scopeFiles(globalDir: string, workspaceRoot: string): { global: 
 
 export interface LoadedConfiguration {
   readonly profile?: Omit<RunProfile, 'agents'>;
+  readonly profileMcpBase?: PlainMap | undefined;
   readonly profileOrigins?: Readonly<Record<string, string>>;
   readonly workspaceRoot: string;
   readonly defaultPersona: string;
@@ -283,6 +285,7 @@ export interface LoadOptions {
   /** PD-CONFIG-020: selected by the launch service; null means Standard. */
   readonly profile?: RunProfile | null;
   /** Only the decoded, field-filtered launch audit from the session store. */
+  readonly restoreMcpBase?: PlainMap | undefined;
   readonly restoreProfile?: RunProfile | undefined;
   readonly globalDir: string;
   readonly workspaceRoot: string;
@@ -383,6 +386,7 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
   }
 
   let profile: LoadedConfiguration['profile'];
+  const profileMcpBase: PlainMap = {};
   let frozen: PlainMap | undefined;
   let strategy = readDelegationStrategy(workspaceAgents);
   let profileStrategy = false;
@@ -413,12 +417,19 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
         if (!isPlainMap(edit)) continue;
         const prior = roles[role];
         const before = isPlainMap(prior) ? prior : {};
+        // PD-CONFIG-020: distinguish a profile assignment from a subsequent change in authority.
+        const baseline = { servers: before['mcp_servers'] ?? null, tools: before['mcp_tools'] ?? null };
+        profileMcpBase[role] = baseline;
+        const recorded = opts.restoreMcpBase?.[role];
         const pin = typeof before['permission_mode'] === 'string' ? before['permission_mode'] : mode;
         if (opts.restoreProfile) {
+          if (recorded !== undefined && !isDeepStrictEqual(recorded, baseline)) throw new Error('Check changed MCP grants for ' + role);
           if (before['read_only'] === true) edit['read_only'] = true;
           if (before['coordinator_only'] === true) edit['coordinator_only'] = true;
           if (typeof pin === 'string' && presetRank(pin) < presetRank(typeof edit['permission_mode'] === 'string' ? edit['permission_mode'] : mode)) edit['permission_mode'] = pin;
           for (const key of ['tools', 'custom_tools', 'mcp_servers', 'delegates_to'] as const) {
+            // Legacy audits have no baseline: retain their conservative intersection.
+            if (key === 'mcp_servers' && recorded !== undefined) continue;
             const limit = before[key];
             const held = edit[key];
             if (!Array.isArray(limit)) continue;
@@ -431,7 +442,7 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
             if (key === 'tools' && held.length && !allowed.length) throw new Error('Tool access revoked for ' + role);
             edit[key] = allowed;
           }
-          if (isPlainMap(before['mcp_tools']) && JSON.stringify(before['mcp_tools']) !== JSON.stringify(edit['mcp_tools'])) throw new Error('Check changed MCP grants for ' + role);
+          if (recorded === undefined && isPlainMap(before['mcp_tools']) && JSON.stringify(before['mcp_tools']) !== JSON.stringify(edit['mcp_tools'])) throw new Error('Check changed MCP grants for ' + role);
         }
         const next = typeof edit['permission_mode'] === 'string' ? edit['permission_mode'] : mode;
         if ((Object.hasOwn(edit, 'permission_mode') && presetRank(next) > presetRank(pin))
@@ -468,7 +479,7 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
     loadMs: started === null || !opts.now ? null : opts.now() - started,
     mcp: { discovered: discovered.value, discoveryDiagnostics: discovered.diagnostics, globalDir: opts.globalDir, env, platform, onPath: opts.onPath, readFile: opts.readFile, builtinLaunch: opts.builtinLaunch },
   });
-  return resolved.ok && profile && origins ? ok({ ...resolved.value, profile, profileOrigins: Object.fromEntries(origins) }) : resolved;
+  return resolved.ok && profile && origins ? ok({ ...resolved.value, profile, profileMcpBase, profileOrigins: Object.fromEntries(origins) }) : resolved;
 }
 
 export interface ResolveContext {

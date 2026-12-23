@@ -45,6 +45,9 @@ export function launchConfigurationSnapshot(
   return secretFree({
     ...(cfg.profile ? {
       profile: cfg.profile,
+      // Replay slot inputs, not the reserved model names synthesized by slot reasoning.
+      profile_slots: Object.fromEntries(MODEL_SLOTS.map((slot) => [slot, cfg.merged[slot] ?? null])),
+      profile_mcp_base: cfg.profileMcpBase,
       profile_origins: Object.fromEntries(Object.entries(cfg.profileOrigins ?? {}).map(([field, source]) => [
         field, source === cfg.files.global.agents || source === cfg.files.global.models ? 'Global'
           : source === cfg.files.workspace.agents || source === cfg.files.workspace.models ? 'Workspace' : source,
@@ -83,7 +86,7 @@ export function launchConfigurationSnapshot(
 }
 
 /** PD-CONFIG-020: replay only the profile vocabulary, never credentials, hooks, sandbox or server definitions. */
-export function profileFromAudit(payload: string): { profile: RunProfile; instructions: string; origins: Record<string, unknown>; models: Record<string, unknown> } | null {
+export function profileFromAudit(payload: string): { profile: RunProfile; mcpBase: Record<string, unknown> | undefined; instructions: string; origins: Record<string, unknown>; models: Record<string, unknown> } | null {
   const audit: unknown = JSON.parse(payload);
   if (!isPlainMap(audit)) throw new Error('Invalid launch audit');
   const snapshot = audit['config_snapshot'];
@@ -93,7 +96,8 @@ export function profileFromAudit(payload: string): { profile: RunProfile; instru
   if (!isPlainMap(origins)) throw new Error('Missing profile sources');
   const models = snapshot['models'];
   if (!isPlainMap(models)) throw new Error('Missing profile models');
-  const slots = snapshot['slots'];
+  const slots = snapshot['profile_slots'] ?? snapshot['slots'];
+  const mcpBase = snapshot['profile_mcp_base'];
   const levels = snapshot['slot_thinking'];
   const raw = snapshot['profile_personas'];
   const resolved = snapshot['personas'];
@@ -116,5 +120,5 @@ export function profileFromAudit(payload: string): { profile: RunProfile; instru
   }));
   // A file's already-redacted prompt is not a portable import. Its content must not decide whether a session resumes.
   const identity = parseRunProfile({ ...metadata, agents: {} });
-  return { profile: { ...identity, agents }, instructions, models, origins };
+  return { profile: { ...identity, agents }, mcpBase: isPlainMap(mcpBase) ? mcpBase : undefined, instructions, models, origins };
 }

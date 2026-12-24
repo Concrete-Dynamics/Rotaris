@@ -25,7 +25,7 @@ catalog aside; a stale edit cannot replace another edit.
 The ACP bridge takes `_meta.rotaris.profileName` at session creation, null for Standard, and reports the session's
 profile and the names the catalog holds as `_meta.rotaris` at creation and attach. Main names the profile
 (`chooseRunProfile`) and asks the run host for its preview (`acp-choices.ts`): by name before the first prompt, by
-session after it. The inbound listener accepts `profileName` for new runs only, answers a start with the names, and
+session after it; the mode and ceiling it reports are the entry role's effective mode, its own permission pin included. The inbound listener accepts `profileName` for new runs only, answers a start with the names, and
 reports the choice on the caller's own status handle. An unknown name is refused with those that exist. Neither
 transport carries a patch, tool grant or credential.
 

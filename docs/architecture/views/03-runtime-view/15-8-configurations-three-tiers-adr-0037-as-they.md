@@ -15,10 +15,12 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   delegating to it; the entry role refuses instead. A server of the profile that is off or unavailable is left out of
   the merged document once the live values are over it (`withoutLostServers`, `run-host/configuration.ts`), where a
   launch refuses. An open iteration's persona is the entry role before the choices are laid over it (`configurationOf`),
-  so they land on the persona that runs. What a profiled run can reach is decided in one place (`runReach`,
+  so they land on the persona that runs; a choice for the next run naming a persona the configuration has since lost is let go
+  with a withdrawal notice (`configurationOf`). What a profiled run can reach is decided in one place (`runReach`,
   `run-host/reach.ts`): the roles its delegations lead to, by the grant their tool ports resolve, and every model a request of it
-  can go to. The preview and the start refuse with one sentence for what is missing among those (`profileNeeds`), and
-  the lease refuses for their logins alone; the rest is logged. A session whose store is not open is refused, not read as Standard. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
+  can go to; a model an ACP client chose for the run joins that set. The preview and the start refuse with one sentence for what is missing among those (`profileNeeds`), and
+  the lease refuses for their logins alone; harmless referential findings of a reached role (a duplicated tool, a grant for a
+  server the role does not carry, a delegation target no role names) are noted as on Standard and refuse nothing; the rest is logged. A session whose store is not open is refused, not read as Standard. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
   especially egress checks, never consult this catalog.
   Settings › Models and Personas draw a profile being edited over their own snapshot (`underProfile`,
   `ui/src/settings/profile-view.ts`), since a draft is in no file; `renderer/profile-view-parity.test.ts` holds that reading to
@@ -120,10 +122,12 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   it** (`apps/desktop/src/main/live-state.ts`, over `commands/config.ts`'s one write path). The run host keeps one state
   per workspace (`liveStates`, by the root main handed it; one for the process until 2026-12-23, PD-CONFIG-022), of what a
   page changed and did not save (`liveStateOf`), and lays the four guards of PD-CONFIG-022 (the permission mode, access outside the
-  workspace, the run-start mode, the circuit breaker) only where they are stricter than the files' (`loosensGuard`, contracts). With
+  workspace, the run-start mode, the circuit breaker) only where they are stricter than the files' (`loosensGuard`, contracts,
+  which reads a stated mode the loader would resolve as an unrecognised value). With
   two main windows on one workspace (REQ-SHELL-020) the arbiter keeps each holding window's OWN values in
-  publish order: an empty `config.liveState` is a window LETTING GO, and the run host is then told the **most recent
-  surviving publisher's values**, or **"none" — an empty state, which overlays nothing** — when it was the last holder.
+  publish order and sends the **most recent surviving publisher's values with the strictest of the four guards any holding
+  window states** (`withGuards`, `main/live-state.ts`): an empty `config.liveState` is a window LETTING GO, and the run host is
+  then told that merged state, or **"none" — an empty state, which overlays nothing** — when it was the last holder.
   Restoring the survivor's values rather than keeping whoever arrived last matters as soon as two windows hold distinct
   screens. A hold ends at `release` (the Settings screen unmounted, the renderer's ordinary case), at `gone` (the
   window's DOCUMENT is gone — a close, a lost renderer, or an ordinary RELOAD, reported by `MainWindows` from `#forget`,

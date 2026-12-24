@@ -347,6 +347,38 @@ describe('seam guard — #216, nine production pins reviewed together', () => {
   });
 });
 
+describe('seam guard — the 2026-12-24 dependency overrides reviewed together', () => {
+  const files = ['pnpm-workspace.yaml', 'pnpm-lock.yaml'];
+  const seams = (path: string) => recordedSeam('dependency-overrides-1224', path);
+
+  it('plans the complete suites, including installed Linux acceptance and the package build', () => {
+    const plan = planFor(files, { seams });
+    expect(plan.review).toEqual([]);
+    expect(plan.unknown).toEqual([]);
+    expect(plan.areas).toEqual(['configStartup', 'tooling', 'tools']);
+    expect(plan.proofs).toEqual([...new Set(plan.areas.flatMap((id) => AREAS[id]!.proofs))].sort());
+    expect(plan.proofs).toEqual(expect.arrayContaining(['git-proof', 'linux-acceptance-proof']));
+  });
+
+  it('keeps review for either file alone, either side changed, or a missing member: no general clearance for overrides', () => {
+    const lockAlone = planFor(files.slice(1), { seams });
+    expect(lockAlone.review).toEqual([]);
+    expect(lockAlone.areas).toEqual(['tooling']);
+    expect(lockAlone.proofs).not.toContain('linux-acceptance-proof');
+    expect(lockAlone.notes.join(' ')).not.toMatch(/exactly the hono/);
+    expect(planFor(files, { seams, aliases: ['pnpm-workspace.yaml'] }).review).not.toEqual([]);
+    for (const path of files) {
+      if (path === 'pnpm-workspace.yaml') expect(planFor([path], { seams }).review.map((r) => r.path), path).toEqual([path]);
+      for (const side of ['before', 'after'] as const) {
+        const changed = { ...seams(path), [side]: { mode: '100644', blob: A } };
+        const plan = planFor(files, { seams: (p) => p === path ? changed : seams(p) });
+        expect(plan.review.map((r) => r.path), `${path}: ${side}`).toEqual(['pnpm-workspace.yaml']);
+        expect(plan.notes.join(' '), `${path}: ${side}`).not.toMatch(/exactly the hono/);
+      }
+    }
+  });
+});
+
 describe('seam guard — the recorded change', () => {
   it('names each seam once per change, by full ids of regular files on both sides that differ, and areas the planner has', () => {
     for (const recorded of REVIEWED_CHANGES) {

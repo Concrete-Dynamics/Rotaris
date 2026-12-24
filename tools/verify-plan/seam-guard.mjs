@@ -67,6 +67,15 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    id: 'PD-CONFIG-022-guard-test',
+    note: 'the live-state facet test expects the strictest guard across the windows of one workspace (PD-CONFIG-022 clause 3), cleared at base da82bb15c',
+    seams: Object.freeze({
+      // The extra publication is the strictest guard of two holding windows; only the mock command facet's expectations moved.
+      'apps/desktop/src/main/commands/config.test.ts': { areas: ['configStartup'],
+        before: id('100644', 'dd019e57d493d6a6cb19c01d775ecc814f28e04e'), after: id('100644', '5c551ad85e2eb583c14480f76ee8d0378841afed') },
+    }),
+  },
+  {
     id: 'PD-CONFIG-022',
     note: 'a Settings page\'s unsaved values, per workspace and never widening its permission mode (RQ-20261223-V4ZAX3), cleared at base 594c52493',
     seams: Object.freeze({

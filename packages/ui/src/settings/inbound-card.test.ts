@@ -121,3 +121,30 @@ describe('REQ-MCP-120/121: the inbound surface card shows the token the enabling
     expect(after.html).toContain('command.failed');
   });
 });
+
+/**
+ * PD-ORCH-024 clause 7 (rotaris_project_chat_post / rotaris_project_chat_read), PD-MCP-005 (follow-up, stop,
+ * closing answer) and PD-MCP-007 (rotaris_control_run: pause, steer, continue, double; status names available
+ * actions; human decisions stay at the desktop). The card's lede used to say "Two tools ... start and watch";
+ * this pins the six-capability copy and its security details.
+ */
+describe('PD-ORCH-024 clause 7 / PD-MCP-005 / PD-MCP-007: the inbound card lede covers all six tools', () => {
+  it('describes the six capabilities, keeps human approvals and security details, and drops the old two-tool claim', () => {
+    const { html } = draw({ exposure: { enabled: false, port: null }, onToggle: async () => ({ ok: true, message: '' }) });
+    expect(html).toContain('on the loopback interface only — <code class="mono">127.0.0.1</code> and <code class="mono">::1</code> — on an ephemeral port');
+    expect(html).toContain('Six tools are offered');
+    expect(html).toContain('follow up an ended run the surface started');
+    expect(html).toContain('read that run’s state and available actions, and once it ends its stop reason and closing answer');
+    expect(html).toContain('pause, steer it with text, continue unfinished work, and at the message limit continue or double and resume');
+    expect(html).toContain('stop a run the surface started (a second call forces while pending)');
+    expect(html).toContain('post an ask to the open workspace’s project chat');
+    expect(html).toContain('read the project chat ledger — asks, replies, spawned sessions and their closing reports');
+    expect(html).toContain('Sessions started from a project chat ask are ordinary sessions under the desktop’s own sandbox and permissions');
+    expect(html).toContain('A new run may name a run profile, Standard included, which decides models, roles and how far permissions are narrowed');
+    expect(html).toContain('Approvals and questions are still answered here, by you; the caller cannot answer them or set the sandbox or permission mode directly');
+    expect(html).toContain('Off until you switch it on, and for this session only — quitting the application revokes it');
+    expect(html).toContain('This is not an entry in your configuration file');
+    expect(html).not.toContain('Two tools');
+    expect(html).not.toContain('caller can only start and watch');
+  });
+});

@@ -416,6 +416,18 @@ export function instancesOf(persona: string, agents: readonly AgentRecord[], run
   return runLevel && runLevel.persona === persona ? [runLevel, ...own] : own;
 }
 
+/** One persona's part in a run: its agents, and the one a press on the persona shows. */
+export interface InvolvedPersona { readonly persona: string; readonly agents: readonly AgentRecord[]; readonly lead: AgentRecord }
+/**
+ * PD-SHELL-017 clause 4, revision 4: the personas with an agent in this run, the run-level agent's first and the rest in the
+ * tree's order (PD-MONITOR-013). The lead is a running agent where there is one, else the first in that order.
+ */
+export function involvedPersonas(agents: readonly AgentRecord[], runLevel: AgentRecord | null): InvolvedPersona[] {
+  const byPersona = new Map<string, AgentRecord[]>();
+  for (const a of [...(runLevel ? [runLevel] : []), ...tableOrder(agents)]) byPersona.set(a.persona, [...(byPersona.get(a.persona) ?? []), a]);
+  return [...byPersona].map(([persona, own]) => ({ persona, agents: own, lead: own.find((a) => a.presentationState === 'running') ?? own[0]! }));
+}
+
 /**
  * PD-SHELL-017 clause 4, revision 3: the inspector's choices for one persona — `instancesOf` in the tree's order, each by its
  * title with its state (and elapsed time, `detail`) as the hint. Two agents of one title are told apart by canonical name.

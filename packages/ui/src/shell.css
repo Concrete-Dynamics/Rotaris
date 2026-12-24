@@ -2264,8 +2264,6 @@
    persona cost 161 px before any content. A press-revealed picker (PD-CHAT-001's pattern) stands in its place;
    the falsified reading is kept: "one tab per persona" was read as a tab-strip WIDGET when REQ-MONITOR-050
    fixes the grouping (one selector per configured persona), and the mockup draws no tab grid. */
-.inspector__picker { display: flex; align-items: center; }
-.inspector__picker .chip-menu { max-width: 100%; }
 .inspector__body { display: flex; flex-direction: column; gap: var(--rt-space-3, 12px); }
 .inspector__title { display: flex; align-items: center; gap: var(--rt-space-2, 8px); }
 .inspector__name { font-family: var(--rt-font-display, 'Space Grotesk', sans-serif); font-size: var(--rt-text-base, 14px); color: var(--rt-text); }
@@ -3859,7 +3857,6 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .run-panel .todo-phase__kicker { font-family: var(--rt-font-body); font-size: var(--rt-text-xs); letter-spacing: 0; text-transform: none; color: var(--rt-text-secondary); }
 .run-panel .todo-pane__title { font-size: var(--rt-text-2xs); }
 .run-panel .todo-pane__empty { padding: 0; }
-/* The inspector: its mode on a line of its own, so pinning moves nothing beneath it. */
 /* The composer's strip: the estimate is one more quiet figure, every chip one weight, and the divider alone sizes the field. */
 .composer__strip .composer__estimate { font-size: var(--rt-text-2xs); color: var(--rt-text-tertiary); }
 .workspace--run-panel .composer__input { resize: none; }
@@ -3881,13 +3878,18 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .workspace > .inspector { grid-area: inspector; }
 .inspector { display: flex; flex-direction: column; gap: 0; width: var(--rt-inspector-width); min-height: 0; padding: 0; overflow: hidden; background: var(--rt-chrome); border-left: var(--rt-hairline-width) solid var(--rt-border); font-size: var(--rt-text-xs); }
 .inspector__head { box-sizing: border-box; flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--rt-space-2); height: var(--rt-workspace-band); padding: 0 var(--rt-space-2) 0 var(--rt-space-3); border-bottom: var(--rt-hairline-width) solid var(--rt-border); }
-.inspector__kicker { flex: 1 1 auto; font-size: var(--rt-text-sm); font-weight: 600; color: var(--rt-text); }
+.inspector__kicker { flex: none; font-size: var(--rt-text-sm); font-weight: 600; color: var(--rt-text); }
 .inspector__scroll { flex: 1 1 auto; min-height: 0; overflow: hidden auto; display: flex; flex-direction: column; gap: var(--rt-space-2); padding: var(--rt-space-3); }
-.inspector__mode { display: flex; }
+/* Revision 4: the mode stands beside the title, and what follows it goes to the head's far end. */
+.inspector__head > .inspector__tag { flex: 0 1 auto; min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inspector__who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-2); }
-.inspector .inspector__picker { display: inline-flex; flex: none; max-width: 100%; }
-/* Revision 3: the persona's agents are one selector that takes the rest of the line, or a line of its own when the persona's name leaves too little. */
-.inspector .inspector__instances { flex: 1 1 var(--rt-label-column); min-width: 0; }
+.inspector__involved { font-size: var(--rt-text-xs); }
+.inspector .inspector__persona { max-width: 100%; gap: var(--rt-space-1); padding-inline: var(--rt-space-2); font-size: var(--rt-text-xs); }
+.inspector .inspector__persona.is-active { color: var(--rt-accent-200); background: var(--rt-accent-tint-10); }
+.inspector__persona-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inspector__persona-count { color: var(--rt-text-secondary); }
+/* Revision 3: the persona's agents are one selector, on a line of its own. */
+.inspector .inspector__instances { min-width: 0; }
 .inspector .inspector__instances .searchable-select { width: 100%; min-width: 0; height: var(--rt-control-height-compact); min-height: 0; padding-block: 0; font-size: var(--rt-text-xs); }
 .inspector .inspector__body { display: flex; flex-direction: column; gap: var(--rt-space-2); margin-top: var(--rt-space-2); }
 .inspector .inspector__title { gap: var(--rt-space-2); }
@@ -3900,6 +3902,12 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .inspector .inspector__controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--rt-space-1) var(--rt-space-2); }
 .inspector .inspector__controls > label { grid-row: 1; color: var(--rt-text-tertiary); }
 .inspector .inspector__controls > .inspector__note { color: var(--rt-text-tertiary); }
+/* Revision 4: a model and a level that cannot be set here are read, a line each, over who sets them. */
+.inspector__settings { display: flex; flex-direction: column; align-items: flex-start; gap: var(--rt-space-2); }
+.inspector__readings { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--rt-space-1) var(--rt-space-3); width: 100%; margin: 0; }
+.inspector__readings > dt { color: var(--rt-text-tertiary); }
+.inspector__readings > dd { min-width: 0; margin: 0; color: var(--rt-text); overflow-wrap: anywhere; }
+.inspector__settings > .inspector__note { font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
 .inspector .inspector__cascade:empty { display: none; }
 .inspector__foot { flex: none; display: flex; align-items: center; gap: var(--rt-space-2); margin: 0; padding: var(--rt-space-2) var(--rt-space-3); border-top: var(--rt-hairline-width) solid var(--rt-border); background: var(--rt-chrome); }
 .inspector__foot-gap { flex: 1 1 auto; }

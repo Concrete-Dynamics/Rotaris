@@ -2,7 +2,7 @@ import { formatNumber, t } from '@rotaris/i18n';
 import { Msg } from './i18n.js';
 import { useMemo, useState } from 'react';
 import { RUN_AGENT_ID, type AgentRecord, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
-import { agentArtifacts, agentDotState, agentTitle, cancelCascade, cancelOffered, cancelUnavailableReason, cascadeNote, chipStateWord, chipStates, compressionLine, followedAgent, inspectorEnablement, instanceOptions, instancesOf, mcpChipStates, mcpFateText, metaLine, resolvedTools } from './agents.js';
+import { agentArtifacts, agentDotState, agentTitle, cancelCascade, cancelOffered, cancelUnavailableReason, cascadeNote, chipStateWord, chipStates, compressionLine, followedAgent, inspectorEnablement, instanceOptions, involvedPersonas, mcpChipStates, mcpFateText, metaLine, resolvedTools } from './agents.js';
 import { TimeoutLine } from './TimeoutLine.js';
 import { elapsedLabel, elapsedShown } from './AgentTree.js';
 import { AgentArtifactLinks } from './ArtifactLinks.js';
@@ -11,17 +11,16 @@ import { DiffBlock } from './DiffBlock.js';
 import { NO_CHANGES_AGAINST, agentChanges } from './agent-changes.js';
 import { markMotionStart } from './motion.js';
 import { Button as DesignButton, SearchableSelect as DesignSearchableSelect, StatusDot as DesignStatusDot } from './design-system/index.js';
-import { PopoverMenu } from './design-system/overlays.js';
 import { annotatedModelOptions } from './model-options.js';
 import { liveReasoningOptions } from './composer.js';
 import { AGENT_STATE_WORDS } from './state-words.js';
 
 /**
- * REQ-MONITOR-050..067 (Part R): the per-agent inspector. One tab per configured persona (050); the selected
- * agent's persona tab and instance (050); with nothing selected, the agent that wrote last, as a visible tag says
+ * REQ-MONITOR-050..067 (Part R): the per-agent inspector. One choice per persona with an agent in this run (050 as
+ * PD-SHELL-017 revision 4 narrows it), the shown agent's marked; with nothing selected, the agent that wrote last, as a visible tag says
  * (053/054); the empty state (056); the dot, the name, the meta line, the ring with the threshold marked and its
  * caption (052/065); the model and reasoning controls writable for the run-level agent while a run executes with the
- * next-iteration note, otherwise disabled with the per-persona note (057/058), the current model always named
+ * next-iteration note, otherwise two readings that say who sets them and where (057/058, revision 4), the current model always named
  * (066), withheld models listed with their reason (067); the scope note; the tool chips in the resolved set's own
  * order marked active/used/not used (060/061/062) — the run-level agent's from `entryTools` since live-run finding K1;
  * artifact links, produced and received, each opening the artifact (052, K1: `SessionRecord.artifacts`); the cascade note
@@ -66,11 +65,15 @@ export interface InspectorProps {
   readonly onClose?: (() => void) | undefined;
   /** REQ-MONITOR-052 / REQ-LIBRARY-102 (live-run finding K1): follow an artifact link — the caller opens the artifact. */
   readonly onOpenArtifact?: ((id: string) => void) | undefined;
+  /** PD-SHELL-017 revision 4: opens Settings › Personas, where a delegated agent's model and reasoning are set. */
+  readonly onOpenPersonaSettings?: (() => void) | undefined;
 }
 
-export const FOLLOWING_TAG = () => t('ui.inspector.followingTrackingWhicheverAgentWroteLast');
-export const PINNED_TAG = () => t('ui.inspector.pinnedBySelection');
-export const PER_PERSONA_NOTE = () => t('ui.inspector.modelAndReasoningAreSetPer');
+export const FOLLOWING_TAG = () => t('ui.inspector.followingLatest');
+export const PINNED_TAG = () => t('ui.inspector.pinned');
+/** PD-SHELL-017 revision 4: why the two are readings here, and where they are set — by the persona, or for the next run. */
+export const PER_PERSONA_NOTE = (persona: string) => t('ui.inspector.setByThePersona', { persona });
+export const NO_LIVE_RUN_NOTE = () => t('ui.inspector.changeableWhileTheRunExecutes');
 export const NEXT_ITERATION_NOTE = () => t('ui.inspector.takesEffectFromTheNextIteration');
 /** REQ-MONITOR-052 (live-run finding K1): the empty sentence — it said "this build has no artifact store", false since Part Y. */
 export const NO_ARTIFACTS = () => t('ui.inspector.thisAgentHasProducedAndReceived');
@@ -78,20 +81,15 @@ export const NO_ARTIFACTS = () => t('ui.inspector.thisAgentHasProducedAndReceive
 export const NO_CHANGES = () => t('ui.inspector.thisAgentHasChangedNoFile');
 
 export function Inspector(props: InspectorProps) {
-  const { session, rows, personas, runLevel, selectedAgentId, onSelect, models, modelReasoning = {}, withheldModels = [], compressionThresholdPercent, runActive, resting, nowIso, onSteer, onCancel, onPopOut, onSetModel, onSetReasoning, drawer = false, onClose, onOpenArtifact } = props;
+  const { session, rows, personas, runLevel, selectedAgentId, onSelect, models, modelReasoning = {}, withheldModels = [], compressionThresholdPercent, runActive, resting, nowIso, onSteer, onCancel, onPopOut, onSetModel, onSetReasoning, drawer = false, onClose, onOpenArtifact, onOpenPersonaSettings } = props;
   const agents = useMemo(() => session?.agents ?? [], [session]);
   const selected = useMemo(() => (selectedAgentId === RUN_AGENT_ID ? runLevel : agents.find((a) => a.id === selectedAgentId) ?? null), [selectedAgentId, agents, runLevel]);
   // PD-ORCH-005 clause 4 with OQ-97: the run-level agent owns the rows its roots wrote, under whichever name each carries.
   const followed = useMemo(() => (selected ? null : followedAgent(rows, agents, runLevel, session?.entryRoots)), [selected, rows, agents, runLevel, session]);
   const shown = selected ?? followed;
   const pinned = selected !== null;
-  // REQ-MONITOR-050: the tab follows the shown agent's persona (derived during render when the shown agent changes); a tab chosen by hand stays until an agent is chosen.
-  const [tab, setTab] = useState<string | null>(null);
-  const [seenShown, setSeenShown] = useState<string | null>(shown?.id ?? null);
-  if ((shown?.id ?? null) !== seenShown) { setSeenShown(shown?.id ?? null); if (shown) setTab(shown.persona); }
-  const activeTab = tab ?? shown?.persona ?? personas[0]?.role ?? null;
   const [error, setError] = useState<string | null>(null);
-  const persona = personas.find((p) => p.role === (shown?.persona ?? activeTab)) ?? null;
+  const persona = personas.find((p) => p.role === shown?.persona) ?? null;
   const enablement = inspectorEnablement(shown?.presentationState ?? null);
   const isRunLevel = shown !== null && shown.id === RUN_AGENT_ID;
   const writable = isRunLevel && runActive && shown?.live === true;
@@ -110,54 +108,54 @@ export function Inspector(props: InspectorProps) {
     if (currentModel !== '' && !list.includes(currentModel)) list.unshift(currentModel);
     return list;
   }, [models, currentModel]);
-  const instances = activeTab ? instancesOf(activeTab, agents, runLevel) : [];
-  const shownHere = shown !== null && instances.some((a) => a.id === shown.id);
+  const reasoningOptions = liveReasoningOptions(modelReasoning[currentModel] ?? []);
+  const currentReasoning = shown !== null && reasoningOptions.some((o) => o.value === shown.reasoning) ? shown.reasoning : 'unset';
+  // PD-SHELL-017 revision 4: who has taken part in this run, a choice a persona; the shown persona's agents share one selector.
+  const involved = useMemo(() => involvedPersonas(agents, runLevel), [agents, runLevel]);
+  const instances = involved.find((p) => p.persona === shown?.persona)?.agents ?? [];
+  const involvedCount = involved.reduce((n, p) => n + p.agents.length, 0);
   // PD-SHELL-017 revision 2: the inspector is its own panel on the right of the transcript — a head the band's height, a
   // body that scrolls, and the three acts held at its foot — and the drawer on that side below 1180 px.
   return (
     <aside className={`inspector${drawer ? ' inspector--drawer' : ''}`} aria-label={t('ui.inspector.agentInspector')} data-shown={shown?.id ?? ''} data-mode={shown ? (pinned ? 'pinned' : 'following') : 'empty'}>
       <div className="inspector__head">
         <span className="inspector__kicker">{t('ui.inspector.inspector')}</span>
+        {/* Revision 4: the mode is one short tag in the head; its tooltip says what following and pinning do. */}
+        <span className={`tag ${pinned ? 'tag-accent' : 'tag-neutral'} inspector__tag`} data-testid="inspector-tag" title={shown ? (pinned ? t('ui.inspector.staysOnThisAgent') : t('ui.inspector.showsWhicheverAgentWroteLast')) : undefined}>{shown ? (pinned ? PINNED_TAG() : FOLLOWING_TAG()) : t('ui.inspector.noAgent')}</span>
         {pinned && <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => onSelect(null)} title={t('ui.inspector.dropTheSelectionThePanelReturns')}>{t('ui.inspector.unpin')}</DesignButton>}
         {onClose && <DesignButton type="button" className="btn btn-ghost btn-compact inspector__close" aria-label={drawer ? t('ui.inspector.closeTheInspector') : t('ui.inspector.hideTheInspector')} title={drawer ? t('ui.inspector.closeTheInspector') : t('ui.inspector.hideTheInspector')} onClick={onClose}><i className="ph ph-x" aria-hidden="true" /></DesignButton>}
       </div>
       <div className="inspector__scroll">
-      {/* What the panel is showing and why: the mode, then the persona and its instances on one line. */}
-      <div className="inspector__mode">
-        <span className={`tag ${pinned ? 'tag-accent' : 'tag-neutral'} inspector__tag`} data-testid="inspector-tag">{shown ? (pinned ? PINNED_TAG() : FOLLOWING_TAG()) : t('ui.inspector.noAgent')}</span>
-      </div>
-      <div className="inspector__who">
       {/*
-        * Density review 2026-09-13: the persona strip drew one 32 px `.tab` per configured persona, and a
-        * twelve-persona configuration wrapped it into four rows — 161 px of chrome before any content. The
-        * mockup draws no tab grid at all; the picker is PD-CHAT-001's press-revealed popover, which keeps
-        * REQ-MONITOR-050's "one selector per configured persona" (the grouping is the persona set, not a
-        * tab-strip widget) and carries PopoverMenu's own keyboard model in place of REQ-SHELL-152's strip
-        * rule.
+        * PD-SHELL-017 revision 4: the agents that have taken part so far, a choice a persona with its count — bounded by the
+        * personas of the run, never by its agents, and no persona that took no part is offered.
         */}
-      <div className="inspector__picker" data-testid="inspector-picker">
-        <PopoverMenu
-          ariaLabel={t('common.persona')}
-          icon="ph-users-three"
-          value={activeTab ?? '—'}
-          title={t('ui.inspector.groupTheInspectorByPersona')}
-          options={personas.map((p) => ({ value: p.role, label: p.role }))}
-          onChoose={(role) => setTab(role)}
-        />
-      </div>
-      {/* PD-SHELL-017: a persona's one instance, already pinned, is named by the title below and is not offered again. */}
-      {activeTab && !(pinned && instances.length === 1 && instances[0]?.id === shown?.id) && (
-        <div className="inspector__instances">
-          {/* PD-SHELL-017 revision 3: one selector, not a button an instance — nine wrapped buttons pushed the agent itself off the panel. */}
-          {instances.length === 0 ? <span className="text-secondary">{t('ui.inspector.noInstanceOfInThisRun', { activeTab })}</span> : (
-            <DesignSearchableSelect className="input select" ariaLabel={t('ui.inspector.instances', { activeTab })} data-testid="inspector-instance" value={shownHere ? shown.id : ''}
-              filterPlaceholder={t('ui.inspector.filterAgents')} emptyText={t('ui.inspector.noMatchingAgent')}
-              options={[...(shownHere ? [] : [{ value: '', label: t('ui.inspector.chooseFromNPluralOneOther', { n: instances.length }) }]), ...instanceOptions(instances, (a) => `${AGENT_STATE_WORDS[a.presentationState]}${elapsedShown(a) ? ` · ${elapsedLabel(a, nowIso)}` : ''}`, pinned ? null : shown?.id ?? null)]}
-              onChange={(id) => { if (id !== '') onSelect(id); }} />
-          )}
+      {shown && (
+        <div className="inspector__who" role="group" aria-label={t('ui.inspector.agentsInThisRun')} data-testid="inspector-involved" data-count={involvedCount}>
+          <span className="inspector__involved text-secondary">{t('ui.inspector.agentsSoFar', { n: involvedCount })}</span>
+          {involved.map((p) => {
+            const current = p.persona === shown.persona;
+            return (
+              <DesignButton key={p.persona} type="button" className={`btn btn-ghost btn-compact inspector__persona${current ? ' is-active' : ''}`} aria-pressed={current} data-persona={p.persona}
+                title={t('ui.inspector.showPersonasAgents', { persona: p.persona, n: p.agents.length })}
+                onClick={() => { if (!current) onSelect(p.lead.id); else if (!pinned) onSelect(shown.id); }}>
+                <DesignStatusDot state={agentDotState(p.lead.presentationState)} />
+                <span className="inspector__persona-name">{p.persona}</span>
+                {p.agents.length > 1 && <span className="inspector__persona-count mono">{formatNumber(p.agents.length)}</span>}
+              </DesignButton>
+            );
+          })}
         </div>
       )}
-      </div>
+      {/* PD-SHELL-017 revision 3: one selector, not a button an instance; revision 4: drawn only when there is a choice. */}
+      {shown && instances.length > 1 && (
+        <div className="inspector__instances">
+          <DesignSearchableSelect className="input select" ariaLabel={t('ui.inspector.instances', { activeTab: shown.persona })} data-testid="inspector-instance" value={shown.id}
+            filterPlaceholder={t('ui.inspector.filterAgents')} emptyText={t('ui.inspector.noMatchingAgent')}
+            options={instanceOptions(instances, (a) => `${AGENT_STATE_WORDS[a.presentationState]}${elapsedShown(a) ? ` · ${elapsedLabel(a, nowIso)}` : ''}`, pinned ? null : shown.id)}
+            onChange={(id) => { if (id !== '') onSelect(id); }} />
+        </div>
+      )}
       {shown ? (
         <div className="inspector__body">
           <div className="inspector__title">
@@ -183,9 +181,10 @@ export function Inspector(props: InspectorProps) {
           </section>
           <section className="inspector__section" aria-label={t('ui.inspector.modelAndReasoning')}>
           <span className="card-kicker">{t('ui.inspector.modelAndReasoning')}</span>
+          {writable ? (
           <div className="inspector__controls">
             <label className="field-label" htmlFor="inspector-model">{t('common.model')}</label>
-            <DesignSearchableSelect id="inspector-model" className="input select" ariaLabel={t('ui.inspector.agentModel')} value={currentModel} disabled={!writable} aria-describedby="inspector-controls-note" data-testid="inspector-model"
+            <DesignSearchableSelect id="inspector-model" className="input select" ariaLabel={t('ui.inspector.agentModel')} value={currentModel} aria-describedby="inspector-controls-note" data-testid="inspector-model"
               title={currentModel === '' ? undefined : currentModel}
               filterPlaceholder={t('common.filterModels')}
               /* REQ-MONITOR-194 beside REQ-MONITOR-067: a key held out of quota is annotated and stays choosable; a withheld one is not. */
@@ -193,13 +192,26 @@ export function Inspector(props: InspectorProps) {
               /* REQ-MONITOR-194: the shown key re-chosen counts only when the session holds it out of quota — the explicit choice that clears it. */
               onChange={(v) => { if (onSetModel && v !== '' && (v !== currentModel || (session?.excludedModels ?? []).includes(v))) void onSetModel(v).then((r) => setError(r.ok ? null : r.reason)); }} />
             <label className="field-label" htmlFor="inspector-reasoning">{t('common.reasoning')}</label>
-            <DesignSearchableSelect id="inspector-reasoning" className="input select" ariaLabel={t('ui.inspector.agentReasoning')} value={(modelReasoning[currentModel] ?? []).includes(shown.reasoning) ? shown.reasoning : 'unset'} disabled={!writable} aria-describedby="inspector-controls-note" data-testid="inspector-reasoning"
+            <DesignSearchableSelect id="inspector-reasoning" className="input select" ariaLabel={t('ui.inspector.agentReasoning')} value={currentReasoning} aria-describedby="inspector-controls-note" data-testid="inspector-reasoning"
               filterPlaceholder={t('ui.inspector.filterLevels')} emptyText={t('ui.inspector.noMatchingLevel')}
               /* PD-CHAT-017: the agent's model's own levels, after the provider default — never a fixed three. */
-              options={liveReasoningOptions(modelReasoning[currentModel] ?? [])}
+              options={reasoningOptions}
               onChange={(v) => { if (onSetReasoning && v !== '') void onSetReasoning(v).then((r) => setError(r.ok ? null : r.reason)); }} />
-            <span id="inspector-controls-note" className="text-secondary inspector__note" data-testid="inspector-controls-note">{writable ? NEXT_ITERATION_NOTE() : PER_PERSONA_NOTE()}</span>
+            <span id="inspector-controls-note" className="text-secondary inspector__note" data-testid="inspector-controls-note">{NEXT_ITERATION_NOTE()}</span>
           </div>
+          ) : (
+          /* Revision 4: what cannot be set here is a reading, never a dead control; the line under it says who sets it and leads there. */
+          <div className="inspector__settings">
+            <dl className="inspector__readings">
+              <dt>{t('common.model')}</dt>
+              <dd className="mono" data-testid="inspector-model" data-value={currentModel} title={currentModel === '' ? undefined : currentModel}>{currentModel === '' ? '—' : currentModel}</dd>
+              <dt>{t('common.reasoning')}</dt>
+              <dd data-testid="inspector-reasoning" data-value={currentReasoning}>{reasoningOptions.find((o) => o.value === currentReasoning)?.label}</dd>
+            </dl>
+            <div className="inspector__note" data-testid="inspector-controls-note">{isRunLevel ? NO_LIVE_RUN_NOTE() : PER_PERSONA_NOTE(shown.persona)}</div>
+            {!isRunLevel && onOpenPersonaSettings && <DesignButton type="button" className="btn btn-secondary btn-compact inspector__persona-settings" data-testid="inspector-persona-settings" onClick={onOpenPersonaSettings}>{t('ui.inspector.openPersonaSettings')}</DesignButton>}
+          </div>
+          )}
           </section>
           <div className="inspector__tools inspector__section" aria-label={t('common.tools')}>
             <span className="card-kicker">{t('common.tools')}{chips.length > 0 && <span className="inspector__count mono">{' '}{t('ui.inspector.ofUsed', { n: chips.filter((c) => c.state !== 'not used').length, n2: chips.length })}</span>}</span>

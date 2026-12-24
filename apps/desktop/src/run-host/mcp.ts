@@ -101,7 +101,7 @@ function provisioning(): McpProvisioning {
 }
 
 function idleSetup(): McpSetupStatus {
-  return { provisioning: provisioning(), state: 'idle', steps: CODE_INTELLIGENCE_SETUP_STEPS.map((s) => ({ id: s.id, label: s.label, status: 'pending', detail: '', elapsedMs: null })), outcome: null, message: '', containsCode: null, invocation: '', startedAt: null, applicable: false };
+  return { workspaceRoot: null, provisioning: provisioning(), state: 'idle', steps: CODE_INTELLIGENCE_SETUP_STEPS.map((s) => ({ id: s.id, label: s.label, status: 'pending', detail: '', elapsedMs: null })), outcome: null, message: '', containsCode: null, invocation: '', startedAt: null, applicable: false };
 }
 
 /**
@@ -673,12 +673,21 @@ export class McpHost {
     return cfg.mcp.servers[CODE_INTELLIGENCE_SERVER_NAME]?.availability.available === true;
   }
 
-  setupStatus(cfg: LoadedConfiguration | null = null): McpSetupStatus {
-    return { ...this.setup.status, applicable: cfg === null ? this.setup.status.applicable : this.setupApplicable(cfg) };
+  /**
+   * REQ-MCP-099 / PD-CONFIG-021: the status of `workspaceRoot` alone. The run host runs one setup at a time, so a window
+   * asking for another workspace reads the idle status — never the setup of the workspace beside it.
+   */
+  setupStatus(cfg: LoadedConfiguration | null = null, workspaceRoot?: string): McpSetupStatus {
+    const applicable = cfg === null ? this.setup.status.applicable : this.setupApplicable(cfg);
+    if (workspaceRoot !== undefined && this.setup.status.workspaceRoot !== workspaceRoot) {
+      return { ...idleSetup(), workspaceRoot, applicable };
+    }
+    return { ...this.setup.status, applicable };
   }
 
   /** REQ-MCP-112: cancellable at any point; the step in flight is terminated (REQ-MCP-099's ask, its 2 s grace under PD-MCP-003, tree kill) and the rest are not attempted. */
-  cancelSetup(): McpSetupStatus {
+  cancelSetup(workspaceRoot?: string, cfg: LoadedConfiguration | null = null): McpSetupStatus {
+    if (workspaceRoot !== undefined && this.setup.status.workspaceRoot !== workspaceRoot) return this.setupStatus(cfg, workspaceRoot);
     if (this.setup.abort && this.setup.status.state === 'running') { this.setup.abort.abort(); this.deps.log('mcp setup: cancellation requested'); }
     return this.setup.status;
   }
@@ -715,20 +724,20 @@ export class McpHost {
     const startedAt = toIsoUtc(this.deps.clocks.wall.instant());
     const applicable = this.setupApplicable(cfg);
     if (!server) {
-      this.setSetup({ status: { provisioning: provisioning(), state: 'finished', steps: steps().map((s) => ({ ...s, status: 'not-attempted', detail: 'not attempted: no code_intelligence server is configured' })), outcome: 'unavailable', message: `No server named '${CODE_INTELLIGENCE_SERVER_NAME}' is configured, so there is no code-intelligence runtime to set this workspace up for.`, containsCode: null, invocation: '', startedAt, applicable }, abort: null });
+      this.setSetup({ status: { workspaceRoot, provisioning: provisioning(), state: 'finished', steps: steps().map((s) => ({ ...s, status: 'not-attempted', detail: 'not attempted: no code_intelligence server is configured' })), outcome: 'unavailable', message: `No server named '${CODE_INTELLIGENCE_SERVER_NAME}' is configured, so there is no code-intelligence runtime to set this workspace up for.`, containsCode: null, invocation: '', startedAt, applicable }, abort: null });
       return { ok: true, status: this.setup.status };
     }
     const invocation = deriveSetupInvocation(server.entry, server.resolved);
     if (!invocation.ok) {
       this.deps.log(`mcp setup: refused — ${invocation.reason}`, 'warn');
-      this.setSetup({ status: { provisioning: provisioning(), state: 'finished', steps: steps().map((s) => ({ ...s, status: 'not-attempted', detail: 'not attempted: no setup command could be derived' })), outcome: 'unavailable', message: `Setup is not available: ${invocation.reason}. This is not retried.`, containsCode: null, invocation: '', startedAt, applicable }, abort: null });
+      this.setSetup({ status: { workspaceRoot, provisioning: provisioning(), state: 'finished', steps: steps().map((s) => ({ ...s, status: 'not-attempted', detail: 'not attempted: no setup command could be derived' })), outcome: 'unavailable', message: `Setup is not available: ${invocation.reason}. This is not retried.`, containsCode: null, invocation: '', startedAt, applicable }, abort: null });
       return { ok: true, status: this.setup.status };
     }
     const containsCode = workspaceContainsCode(workspaceRoot, cfg.files.workspace.agents);
     const markerPresent = existsSync(join(workspaceRoot, ...CODE_INTELLIGENCE_MARKER_SEGMENTS));
     const abort = new AbortController();
     const line = `${invocation.command} ${invocation.args.join(' ')}`.trim();
-    this.setSetup({ status: { provisioning: provisioning(), state: 'running', steps: steps(), outcome: null, message: '', containsCode, invocation: line, startedAt, applicable }, abort });
+    this.setSetup({ status: { workspaceRoot, provisioning: provisioning(), state: 'running', steps: steps(), outcome: null, message: '', containsCode, invocation: line, startedAt, applicable }, abort });
     this.deps.log(`mcp setup: started for ${workspaceRoot} — invocation '${line}', contains code ${containsCode}, marker ${markerPresent ? 'present' : 'absent'}`);
     const description = server.description;
     const env = { ...this.deps.parentEnv, ...(description.transport === 'stdio' ? description.env : {}) };

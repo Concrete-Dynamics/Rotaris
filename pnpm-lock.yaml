@@ -63,6 +63,7 @@ catalogs:
 
 overrides:
   cross-spawn: ^7.1.1
+  '@modelcontextprotocol/node>hono': ^4.13.26
 
 patchedDependencies:
   app-builder-lib@26.18.0: 3afab8a66b3f697c3e1670cbc814a86b2ef0dace617896d84a4b89a3d92a6ed2
@@ -2388,8 +2389,8 @@ packages:
   hermes-parser@0.25.1:
     resolution: {integrity: sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA==}
 
-  hono@4.13.19:
-    resolution: {integrity: sha512-KmXvQAXwcAHV+muzbIwoJ23niEB5nMoDVr9WcRkU8mvjUECm/1+7v4Jgp7P7a+H6MLFrh+vXrGonGrGS+RQfkA==}
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
   hookified@1.15.1:
@@ -3778,9 +3779,9 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@hono/node-server@2.1.9(hono@4.13.19)':
+  '@hono/node-server@2.1.9(hono@4.13.27)':
     dependencies:
-      hono: 4.13.19
+      hono: 4.13.27
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -3867,9 +3868,9 @@ snapshots:
 
   '@modelcontextprotocol/node@2.1.2(@modelcontextprotocol/server@2.5.0)':
     dependencies:
-      '@hono/node-server': 2.1.9(hono@4.13.19)
+      '@hono/node-server': 2.1.9(hono@4.13.27)
       '@modelcontextprotocol/server': 2.5.0
-      hono: 4.13.19
+      hono: 4.13.27
 
   '@modelcontextprotocol/server@2.5.0':
     dependencies:
@@ -5196,7 +5197,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  hono@4.13.19: {}
+  hono@4.13.27: {}
 
   hookified@1.15.1: {}
 

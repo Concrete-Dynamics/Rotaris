@@ -93,6 +93,10 @@ overrides:
   # GHSA-ghv9-86vm-4v8m (cross-spawn >=7.0.0 <7.1.0) and GHSA-w3gc-668g-rf8f (>=7.0.0 <7.1.1), reached through
   # @modelcontextprotocol/client@2.4.0 (`^7.0.5`).
   cross-spawn: ^7.1.1
+  # GHSA-fchq-xxfc-3c5m (hono <4.13.26, low: the AWS Lambda adapters build a request URL from an unchecked Host
+  # header), reached through @modelcontextprotocol/node@2.1.2 (`^4.11.4`), shipped. Goes when @modelcontextprotocol/node
+  # itself requires a patched hono (reading: docs/architecture/dependency-alerts/2026-12-24-lane-dependency-alerts.md).
+  '@modelcontextprotocol/node>hono': ^4.13.26
 
 # patchedDependencies — app-builder-lib's AppImage generator writes the launcher that never disables Chromium's sandbox
 # (RQ-20261215-F05A3Q; ADR-0054 part 6's note of 2026-12-15) in place of the one that adds `--no-sandbox` when an

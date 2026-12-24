@@ -36,7 +36,8 @@ launched; one the run host refuses or does not answer is logged as not delivered
 quitting, whose run host `shutdown` ends the setup itself, and at `warn` otherwise; 2026-10-01), its recordings are refused, nothing of it is published or bannered — nor of a resolution still under way for it, whose failure is said in the log only (2026-10-01) — and the entry is dropped, so a return to
 the root is a new open with its own automatic resolution (REQ-WORKSPACE-013/092/102/109, OQ-141 for a close that is
 not a switch's; 2026-09-30, R-067). The run
-host holds one setup and pushes `mcp.setupStatus` with no workspace on it, so the coordinator runs its setups one at a
+host holds one setup and pushes `mcp.setupStatus` carrying the workspace that setup ran for; a window asking about
+another workspace reads its own idle status (REQ-MCP-099), and the coordinator runs its setups one at a
 time (`setupTurn`): a run's `code-intelligence-setup` starts once the setup before it has ended — after a switch, the
 outgoing one, still ending — the one step sink is cleared only by the follow that set it, and a run's abort reaches the
 run host's one cancel only while that run's own setup is live, never once the next run's has started behind it — and
@@ -89,6 +90,9 @@ from its service. *Corrected 2026-10-03 (fin10's repair round): every window was
 second main window's status strip and Settings read the first workspace's values. Corrected again the same day (the second
 repair round): that repair first read "repopulates every main window from its own workspace's snapshot" and sent nothing to
 a persona window, which kept the model, declared tools and compression threshold it mounted with until it was reopened.*
+A window also re-reads its configuration through `config.read` when it regains focus (`watchConfigOnFocus`,
+`renderer/next-run.ts`; REQ-CONFIG-014/420), so an edit made outside the application reaches the status strip and
+composer; a failed read leaves the shown values as they were.
 
 **Main ↔ run host (`RunHostRequestSchema` / `ProcessReplySchema` / `ProcessEventSchema`).** Since 2026-09-09 (Part AL): the seven `terminal.*` requests, the `terminal.streams` reply and the `publish.terminal` event, listed above. Since 2026-10-06 (fin22, PD-PROVIDER-001)
 main's handshake `hello` carries `sharedQuotaCaps` — the shared-quota cap each provider's catalogue entry declares, by

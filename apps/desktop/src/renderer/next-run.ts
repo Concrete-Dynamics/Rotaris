@@ -71,3 +71,17 @@ export function shownNextRun(snapshot: ConfigSnapshot | null, request: PreviewRe
 export function nextEntryOf(snapshot: ConfigSnapshot, session: Pick<SessionRecord, 'modelOverrides'> | null): EntryRole {
   return entryRole(snapshot.roles, [], [], [], null, session?.modelOverrides ?? [], snapshot.defaultPersona);
 }
+
+
+/** A window's focus target as the status strip's refresh needs it, so the wiring is testable without a DOM. */
+export interface FocusTarget { addEventListener(type: 'focus', listener: () => void): void; removeEventListener(type: 'focus', listener: () => void): void }
+
+/**
+ * REQ-CONFIG-014 / REQ-CONFIG-420: configuration is a file outside the application. When the window regains focus, the
+ * saved configuration is read again, so a mode or slot edited outside Rotaris reaches the status strip and composer.
+ */
+export function watchConfigOnFocus(target: FocusTarget, read: () => Promise<ConfigSnapshot | null>, apply: (snapshot: ConfigSnapshot) => void): () => void {
+  const onFocus = (): void => { void read().then((snapshot) => { if (snapshot !== null) apply(snapshot); }); };
+  target.addEventListener('focus', onFocus);
+  return () => target.removeEventListener('focus', onFocus);
+}

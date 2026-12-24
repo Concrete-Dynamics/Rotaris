@@ -22,7 +22,8 @@
    then is that persona's; another persona is refused with the reason. One chosen while the run was live, before it came
    to rest unfinished, is dropped with the model and reasoning chosen for it, and the person is told. No other choice of
    a model ends unsaid: a different persona starts on its own model, which the composer shows, and choosing the persona
-   already shown changes nothing. The choices for a session's next run are held by the running application alone.
+   already shown changes nothing. A persona chosen for the next run that the configuration no longer has is let go with
+   a notice, and the run goes on as the entry role. The choices for a session's next run are held by the running application alone.
    Closing it ends them without a notice; the composer then shows the values the next run takes without them. On Standard the chips write the workspace's
    configuration as before, and a run on Standard takes no override. A list a profile states replaces the one beneath
    it, a role's MCP servers with the inherited grants on those it leaves out.
@@ -55,7 +56,10 @@
    or tool SHALL stop a profiled launch with an actionable diagnostic before work starts, never silently
    substituting another model. Required is what the run can reach: the models of its entry role and of every role a
    delegation can lead to, their fallbacks, and the models it classifies, falls back, summarises, compresses, detects
-   loops, takes advice and is analysed with, each with its login, and the servers and tools of those roles. What the run
+   loops, takes advice and is analysed with, each with its login, and the servers and tools of those roles. A model an ACP
+   client chose for the run is likewise required, with its login. A finding a reached role carries that removes nothing
+   the run would use — a tool named twice, a grant for a server it does not carry, a delegation target no role names — is
+   noted and refuses nothing, as on Standard. What the run
    cannot reach SHALL NOT stop it, whether or not a person is present, and is written to the application log. The
    diagnostic names what is missing and what needs it, and the composer SHALL show it before the start. The agents receive prompts and instructions as written; only the launch audit, a
    surface and an export mask what reads as a credential. A run is given the servers, tools, instructions and models of
@@ -83,5 +87,7 @@ servers beside other runs (clause 4).*
 *Built as `PD-CONFIG-020` on a branch cut before `main` gave that identifier to
 [Settings › Models' slots](pd-config-020.md#pd-config-020), and renumbered when it was brought onto it, 2026-12-23. The same
 day clause 3 gained what those pages derive, which `PD-CONFIG-020`, `PD-CONFIG-002` and `PD-CONFIG-011` had added since.*
+
+*Clarified 2026-12-24 after the remaining review findings ([RQ-20261224-D1JQPC](../request-records/rq-20261224-d1jqpc.md)): a held choice whose persona is gone is let go with a notice, an ACP client's chosen entry model is required with its login, and harmless referential findings of a reached role are noted, not refused.*
 
 *Raised by the owner, 2026-12-22; logged as [RQ-20261222-QBHSC4](../request-records/rq-20261222-qbhsc4.md).*

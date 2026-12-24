@@ -590,7 +590,7 @@ default_summary_model: paid
     expect(dal.getLaunchAudit(asSessionId('s'))).toBeUndefined();
     sessions.attach(asSessionId('s'));
     release();
-    expect(published!.session).toMatchObject({ profileName: 'Local', profileSources: expect.arrayContaining(['personas.coding-agent.model · Local']) });
+    expect(published!.session).toMatchObject({ profileName: 'Local', profileSources: expect.arrayContaining(['Coding agent · model: local — profile Local']) });
   });
 
   it('names every source by what it is, so no path of this machine is recorded', async () => {

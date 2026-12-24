@@ -6,7 +6,7 @@ import { ModelsSettings, PersonasSettings, type ConfigSettingsProps } from './Co
 import { applyChange, applyProfileSlot, effectiveSlot, pendingFrom, slotModelPick, type PendingSettings } from './config-state.js';
 import { modelsSnapshot, PROVIDER_ROWS, providersProps } from './models-page.test-support.js';
 import { ProfileNote, type ProfileDraft } from './ProfileEditor.js';
-import { profileStates, underProfile, unsetInProfile } from './profile-view.js';
+import { asConfigured, profileStates, underProfile, unsetInProfile } from './profile-view.js';
 import { setupAttention } from './Setup.js';
 
 /**
@@ -147,6 +147,11 @@ describe('the pages a default profile states values of (PD-CONFIG-021 clause 2)'
     expect(attention({ profileError: 'broken' })).toMatchObject([{ id: 'run-profiles', kind: 'blocks', page: 'models' }]);
     expect(attention({})).toEqual([]);
   });
+});
+
+it('PD-CONFIG-021: names an inherited provider default without a clipped parenthetical', () => {
+  expect(asConfigured('provider_default')).toBe('As configured');
+  expect(asConfigured('high')).toBe('As configured (High)');
 });
 
 describe('PD-CONFIG-021: what a profile leaves to the configuration', () => {

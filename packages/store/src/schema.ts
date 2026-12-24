@@ -1280,6 +1280,17 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    to: 42,
+    /*
+     * PD-MONITOR-014 clause 3: the context size a session holds of its own, in tokens, chosen in the composer and never
+     * written to a configuration scope. NULL is a session that follows the default (`compressor.default_threshold`), which
+     * every session written before this version does.
+     */
+    sql: `
+      ALTER TABLE sessions ADD COLUMN context_size INTEGER;
+    `,
+  },
 ];
 
 export const CURRENT_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.to;

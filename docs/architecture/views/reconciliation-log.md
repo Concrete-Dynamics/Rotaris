@@ -12,7 +12,11 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
-Last reconciled with the code: **2026-12-24**
+Last reconciled with the code: **2026-12-25**
+
+**The context size (PD-MONITOR-014, PD-PROVIDER-006; store v42; 2026-12-25).** Runtime §7: `sessions.context_size`. New control
+operation `setContextSize`, and `contextSize` on the run host's `session.start`. Main asks the Claude Code tool for each
+model's window once and records it; discovery of an OpenAI-compatible endpoint may ask the same origin for its limits.
 
 **The remaining run-profile and guard findings (PD-CONFIG-021, PD-CONFIG-022; 2026-12-24).** Runtime §8: a lost held
 persona is let go with a notice, an ACP-chosen entry model is required, harmless referential findings are noted, a stated

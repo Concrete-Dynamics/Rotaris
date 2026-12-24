@@ -73,6 +73,9 @@ export interface ShellState {
    * it starts and consumed by the start; null where the chip follows the default.
    */
   readonly pendingMoneyStop: MoneyStop | null;
+  /** PD-MONITOR-014 clause 3: the context size held for a session not yet started; null follows the default. Spent by the start. */
+  readonly pendingContextSize: number | null;
+  setPendingContextSize: (size: number | null) => void;
   setPendingMoneyStop: (stop: MoneyStop | null) => void;
   takePendingMoneyStop: () => MoneyStop | null;
   /**
@@ -257,6 +260,8 @@ export const useShellState = create<ShellState>((set, get) => ({
   setPendingProfile: (pendingProfile) => set({ pendingProfile }),
   choosePendingOverride: (profile, choice) => set((s) => ({ pendingOverrides: { profile, choices: withRunOverride(s.pendingOverrides?.profile === profile ? s.pendingOverrides.choices : {}, choice) } })),
   dropPendingOverrides: () => set({ pendingOverrides: null }),
+  pendingContextSize: null,
+  setPendingContextSize: (pendingContextSize) => set({ pendingContextSize }),
   pendingMoneyStop: null,
   setPendingMoneyStop(stop) {
     set({ pendingMoneyStop: stop });

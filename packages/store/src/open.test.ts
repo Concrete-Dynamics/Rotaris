@@ -138,8 +138,8 @@ describe('store — the integrity check before a migration (hardening C1, REQ-SE
   });
 });
 
-/** PD-CONFIG-021: what v41 added, the last migration, undone so a store can stand one version back and climb it again. */
-const UNDO_LAST = 'DROP TABLE session_profiles; ALTER TABLE sessions DROP COLUMN run_profile;';
+/** PD-MONITOR-014: what v42 added, the last migration, undone so a store can stand one version back and climb it again. */
+const UNDO_LAST = 'ALTER TABLE sessions DROP COLUMN context_size;';
 
 describe('store — foreign keys after a migration (hardening C1)', () => {
   function storeAtV35(orphan: boolean): void {

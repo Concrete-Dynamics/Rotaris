@@ -1,5 +1,5 @@
 import { asSessionId, type Clocks, countNoun, err, type MachineId, millis, type Millis, ok, type Result, type SessionId, toIsoUtc } from '@rotaris/kernel';
-import { normaliseGoal, presentationStatus, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
+import { isContextSize, normaliseGoal, type ModelContext, presentationStatus, presetRank, type AutoStrategyName, type StrategyChoice, type PlanDecision, type PlanGatePayload, type ResumablePayload, APPROVAL_OPTIONS, ApprovalPayloadSchema, CHECKPOINTS_NO_TREE, localCheckpointLabel, resolvePreset, WorktreeBindingSchema, type ApprovalOption, type ApprovalPayload, type CheckpointKind, type CheckpointListPayload, type ControlRefusal, type ControlRequest, type ControlResult, type ImageAttachmentInput, type PermissionPreset, type QuestionAnswers, type QuestionPrompt, type RunType, type SessionLiveness, type SessionRecord, type TranscriptRow, type WorktreeBinding, DEFAULT_CONTEXT_CAPACITY, isInterruption, isReadyArtifactStatus, splitFrontmatter, trimBlankLines, isTerminalChildState, presentationChildState, reconciledState, type AgentRecord, type ChildState, type EntryRoot, type EntryToolsPayload, type SessionArtifactLink, IntentResultSchema, type IntentCategory, type IntentGrant, type IntentResult, type IntentStatus, type RunOverride, type WorkflowStatus, WORKFLOW_STATES, isMoneyStop, type MoneyStop } from '@rotaris/contracts';
 import { existsSync, rmSync } from 'node:fs';
 import { pathKey } from '@rotaris/platform';
 import { type ChildRow, RELEASE_PAGE_SIZE, type CheckpointRow, type SessionRow, type StoreDal, type TimelineRow } from '@rotaris/store';
@@ -82,7 +82,8 @@ export interface ModelSetup {
     readonly timeoutMs: number;
     readonly charsPerToken: number;
     readonly preserveRecentTurns: number;
-    readonly triggerFor: (model: ModelRef) => ResolvedTrigger;
+    /** PD-MONITOR-014 clause 2: `contextSize` is the size the session holds of its own; absent or null, the configured one governs. */
+    readonly triggerFor: (model: ModelRef, contextSize?: number | null) => ResolvedTrigger;
   } | undefined;
 }
 
@@ -327,11 +328,12 @@ export interface SessionsDeps {
    */
   readonly terminals?: ((sessionId: SessionId) => AgentTerminals) | undefined;
   /**
-   * REQ-MONITOR-049: a model's own maximum input tokens by key; absent or null falls back to REQ-MONITOR-080's
+   * REQ-MONITOR-049 as PD-MONITOR-014 clause 5 narrows it: the context size in force for a model, by key, given the
+   * size the session holds of its own (null with none); absent or null falls back to REQ-MONITOR-080's
    * default. Part R recorded this as unfilled because the run host's setup did not carry `max_input_tokens`;
    * Part AH fills it, because REQ-MONITOR-078's capacity ladder needs the same figure (ADR-0060 decision 8).
    */
-  readonly contextLimitFor?: ((modelKey: string) => number | null) | undefined;
+  readonly contextLimitFor?: ((modelKey: string, contextSize: number | null) => number | null) | undefined;
   /** ADR-0015: the session's hook port, built by the root at run start (REQ-HOOKS-131); absent means no hooks. */
   readonly hooks?: (ctx: HookPortContext) => HookPort | null;
   /** The host's notice channel. */
@@ -401,8 +403,8 @@ export interface RunSetup {
   readonly warnings?: readonly string[] | undefined;
   /** Part Q: the catalogue the same-tier rule reads (REQ-NOTIFY-082) and the run-level `fallback_model` slot (REQ-CONFIG-065). */
   readonly resilience?: { readonly catalogue: readonly CatalogueEntry[]; readonly fallbackModel: ModelChoice | null; readonly fallbackKey?: string | undefined } | undefined;
-  /** REQ-MONITOR-049 / REQ-CONFIG-085 (Part AH): each configured model's own maximum input tokens, by `models:` key. */
-  readonly contextLimits?: Readonly<Record<string, number>> | undefined;
+  /** REQ-MONITOR-049 / PD-MONITOR-014: each configured model's maximum input and context size, by `models:` key. */
+  readonly modelContext?: Readonly<Record<string, ModelContext>> | undefined;
   /**
    * REQ-WORKSPACE-060 (ADR-0063): the always-active context units every agent of this session receives, in
    * that requirement's order — workspace context, the skill catalog, the force-loaded skill bodies, persona
@@ -928,6 +930,8 @@ export interface StartOptions {
   readonly initialTodo?: TodoDocument | undefined;
   /** PD-ORCH-021 clause 9: the stop the composer chip showed for a session not yet started; recorded as the session's own. */
   readonly moneyStop?: MoneyStop | undefined;
+  /** PD-MONITOR-014 clause 3: the context size the composer's chip held for a session not yet started; recorded as the session's own. */
+  readonly contextSize?: number | undefined;
   /** PD-ORCH-023 clause 3: the goal set before the session existed (`/goal` in an empty composer, or a caller's); recorded as the session's own. */
   readonly goal?: string | undefined;
   /**
@@ -1057,6 +1061,7 @@ export function toSessionRecord(r: SessionRow, queued: readonly { id: string; co
     stopReason: r.stop_reason,
     runType: r.run_type,
     moneyStop: r.money_stop !== null && isMoneyStop(r.money_stop) ? r.money_stop : null,
+    contextSize: isContextSize(r.context_size) ? r.context_size : null,
     goal: sessionGoalOf(r.goal),
     improvementArtifactIds: parseList(r.improvement_artifact_ids),
     runStartedAt: r.run_started_at,
@@ -1673,7 +1678,7 @@ export class Sessions {
     const badge = profileBadge(dal.getRunProfile(sessionId));
     const owner = new ProjectionOwner({
       sessionId, seq: this.seq, timers: this.deps.clocks.timers, publisher: this.deps.publisher,
-      readSession: () => { const current = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, current, writer); return { ...badge, ...toSessionRecord(current, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, current), resumable, recoveryEntryOf(dal, current)), ...projectSessionTodos(current, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: current.execution_status, updatedAt: current.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(current, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(current, children, entry.run), compressions: runCompressionsOf(current, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
+      readSession: () => { const current = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, current, writer); return { ...badge, ...toSessionRecord(current, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, current), resumable, recoveryEntryOf(dal, current)), ...projectSessionTodos(current, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: (key) => this.deps.contextLimitFor?.(key, this.sessionContextSize(dal, sessionId)) ?? null, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: current.execution_status, updatedAt: current.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(current, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(current, children, entry.run), compressions: runCompressionsOf(current, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
       readResident: () => dal.residentRows(sessionId).map((r) => ({ ...toTranscriptRow(r), ...(r.attachments === '[]' ? {} : { attachments: projectAttachments(this.deps.sessionFilesDir(dal, sessionId), r.attachments) }) })),
     });
     entry.owner = owner;
@@ -1734,6 +1739,7 @@ export class Sessions {
     }
     const writer = created.value;
     if (opts.moneyStop !== undefined) dal.setMoneyStop(sessionId, opts.moneyStop);
+    if (opts.contextSize !== undefined) dal.setContextSize(sessionId, opts.contextSize);
     // PD-ORCH-023 clause 3: before the run is built, so its first entry role is given the goal.
     if (opts.goal !== undefined) dal.setGoal(sessionId, normaliseGoal(opts.goal));
     const storedAttachments = persistAttachments(this.deps.sessionFilesDir(dal, sessionId), inputs);
@@ -1741,7 +1747,7 @@ export class Sessions {
     const badge = profileBadge(dal.getRunProfile(sessionId));
     const owner = new ProjectionOwner({
       sessionId, seq: this.seq, timers: this.deps.clocks.timers, publisher: this.deps.publisher,
-      readSession: () => { const row = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, row, writer); return { ...badge, ...toSessionRecord(row, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, row), resumable, recoveryEntryOf(dal, row)), ...projectSessionTodos(row, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: this.deps.contextLimitFor, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: row.execution_status, updatedAt: row.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(row, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(row, children, entry.run), compressions: runCompressionsOf(row, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
+      readSession: () => { const row = dal.getSession(sessionId)!; const children = dal.childrenOf(sessionId); const { crashLeft, cancelLeft, resumable } = this.restingOf(dal, row, writer); return { ...badge, ...toSessionRecord(row, queuedOf(dal, sessionId), dal.toolCallCounts(sessionId), planGateOf(dal, row), resumable, recoveryEntryOf(dal, row)), ...projectSessionTodos(row, children), agents: children.map((c) => toAgentRecord(c, this.deps.clocks, { activity: writer.activity, reasoningFor: (p) => entry.run?.reasoningFor(p) ?? null, contextLimitFor: (key) => this.deps.contextLimitFor?.(key, this.sessionContextSize(dal, sessionId)) ?? null, liveModelFor: (id) => entry.run?.childModel(id) ?? null, session: { executionStatus: row.execution_status, updatedAt: row.updated_at }, crashLeft, cancelLeft })), backgroundSessions: this.deps.backgroundSessions?.() ?? 0, intent: intentStatusOf(row, intentPayloadOf(dal, sessionId), entry.run?.intentClassifying ?? false), wait: entry.run?.currentWait ?? null, modelOverrides: this.modelOverridesFor(sessionId), excludedModels: this.excludedModelsFor(sessionId), compression: entry.run?.currentCompression ?? null, entryContext: entry.run?.entryContext ?? { used: 0, limit: DEFAULT_CONTEXT_CAPACITY }, entryTools: entryToolsOf(dal, sessionId, entry.run, writer.activity), artifacts: artifactLinksOf(dal, sessionId), entryRoots: entryRootsOf(dal, sessionId, entry.run), entryPersona: entry.run?.entryPersona ?? null, entryModelKey: entry.run?.entryModelKey ?? null, ...(entry.run ? { entrySettings: entry.run.entrySettings } : {}), entryStalledSeconds: entry.run?.entryStalledSeconds ?? null, entryToolCalls: entryToolCallsOf(row, children, entry.run), compressions: runCompressionsOf(row, entry.run), pendingQuestions: entry.run?.pendingQuestions() ?? [], ...workflowsOf(entry.run, dal, sessionId), ...this.confinementShown(sessionId) }; },
       readResident: () => dal.residentRows(sessionId).map((r) => ({ ...toTranscriptRow(r), ...(r.attachments === '[]' ? {} : { attachments: projectAttachments(this.deps.sessionFilesDir(dal, sessionId), r.attachments) }) })),
     });
     entry.owner = owner;
@@ -1817,7 +1823,7 @@ export class Sessions {
       backend: model.backend, config: model.config, tools, permission, configurationSnapshot: setup.value.configurationSnapshot, pid: this.deps.pid, host: this.deps.host,
       // Part AH (ADR-0060): the configuration's half joined to the session's backend, timers and credentials. It sits
       // at the top level and NOT inside the tools block: an agent with no tool port still holds a conversation.
-      ...(model.compression ? { compression: { backend: meteredBackend(model.backend, countUsage), timers: this.deps.clocks.timers, credentialFor: model.config.credentialFor, model: model.compression.model, timeoutMs: millis(model.compression.timeoutMs), charsPerToken: model.compression.charsPerToken, preserveRecentTurns: model.compression.preserveRecentTurns, triggerFor: model.compression.triggerFor } } : {}),
+      ...this.compressionFor(model, countUsage, dal, sessionId),
       // PD-ORCH-005: every run's store for the conversation and iteration records, with or without a tool port.
       dal, readSession: () => dal.getSession(sessionId), warn, info: (m: string) => { log?.info(m); this.deps.log?.(m); }, hooks, settledBeforeStart, checkpoints, ...(this.deps.notice ? { notice: this.deps.notice } : {}),
       onSaved: (g) => summary.rebuild(g, () => summaryFactsOf(dal, sessionId)),
@@ -2002,6 +2008,36 @@ export class Sessions {
     s.dal.setGoal(asSessionId(req.sessionId), goal);
     s.owner.reconcile();
     return { ok: true };
+  }
+
+  /** PD-MONITOR-014 clause 3: the session's own context size, written whether or not a run is under way. `null` returns it to the default. */
+  private setContextSize(s: Live | undefined, req: ControlRequest): ControlResult {
+    const size = req.args['size'];
+    if (s === undefined || (size !== null && !isContextSize(size))) return { ok: false };
+    s.dal.setContextSize(asSessionId(req.sessionId), size);
+    s.owner.reconcile();
+    return { ok: true };
+  }
+
+  private sessionContextSize(dal: StoreDal, sessionId: SessionId): number | null {
+    const stored = dal.getSession(sessionId)?.context_size;
+    return isContextSize(stored) ? stored : null;
+  }
+
+  /**
+   * Part AH (ADR-0060): the configuration's half of compression joined to the session's backend, timers and credentials.
+   * PD-MONITOR-014 clause 3: the session's size is read at every resolution, so a change governs from the next model call.
+   */
+  private compressionFor(model: ModelSetup, countUsage: CountUsage, dal: StoreDal, sessionId: SessionId): Pick<RunDeps, 'compression'> {
+    const c = model.compression;
+    if (!c) return {};
+    return {
+      compression: {
+        backend: meteredBackend(model.backend, countUsage), timers: this.deps.clocks.timers, credentialFor: model.config.credentialFor,
+        model: c.model, timeoutMs: millis(c.timeoutMs), charsPerToken: c.charsPerToken, preserveRecentTurns: c.preserveRecentTurns,
+        triggerFor: (ref) => c.triggerFor(ref, this.sessionContextSize(dal, sessionId)),
+      },
+    };
   }
 
   /** PD-ORCH-023: the run's goal port — the goal read from the session's row at each call, and the check where a host answers it. */
@@ -2214,7 +2250,7 @@ export class Sessions {
       writer: s.writer, owner: s.owner, bus: this.bus, clocks: this.deps.clocks, backend: model.backend, config: model.config, configurationSnapshot: setupIn.configurationSnapshot,
       // Part AH (ADR-0060): the configuration's half joined to the session's backend, timers and credentials. It sits
       // at the top level and NOT inside the tools block: an agent with no tool port still holds a conversation.
-      ...(model.compression ? { compression: { backend: meteredBackend(model.backend, countUsage), timers: this.deps.clocks.timers, credentialFor: model.config.credentialFor, model: model.compression.model, timeoutMs: millis(model.compression.timeoutMs), charsPerToken: model.compression.charsPerToken, preserveRecentTurns: model.compression.preserveRecentTurns, triggerFor: model.compression.triggerFor } } : {}),
+      ...this.compressionFor(model, countUsage, s.dal, sessionId),
       // PD-ORCH-005: the store the conversation record, the iteration record and a left-open iteration are read from —
       // every run's, with or without a tool port.
       dal: s.dal,
@@ -2353,6 +2389,8 @@ export class Sessions {
     if (req.op === 'setMoneyStop') return this.setMoneyStop(s, req);
     // PD-ORCH-023 clauses 1 to 3: the session goal, live or at rest; a running run reads it at its next root and its next check.
     if (req.op === 'setGoal') return this.setGoal(s, req);
+    // PD-MONITOR-014 clause 3: the session's context size, live or at rest; a running run reads it before its next model call.
+    if (req.op === 'setContextSize') return this.setContextSize(s, req);
     // PD-ORCH-005 clause 16: one paused child is cancellable while its session rests, with no run behind it.
     if (req.op === 'cancelAgent' && (!run || run.isEnded)) return this.cancelPausedAtRest(s, req);
     // REQ-CHAT-040: a prompt a resting session holds stays editable in the panel; only a run's own consumption ends that.

@@ -4,12 +4,13 @@ import { CATALOGUE, displayNameFor, instanceId, isInstanceId, lookupProvider, MA
 import { credentialStatus, headerValidKey, type CredentialStatus, type CredentialStore, type StoredCredential } from './credentials/store.js';
 import { discover, type DiscoveredModel, type DiscoveryError, type FetchLike } from './discovery.js';
 import { discoverCodex, discoverCopilot, isAvailable } from './discovery-strategies.js';
-import { CLAUDE_CODE_MARKER, CLAUDE_CODE_METHOD_LABEL, CLAUDE_CODE_NO_KEY, CLAUDE_CODE_NOT_INSTALLED, claudeCodeModels, claudeCodeStatus, localToolProblem, type LocalToolState } from './flows/claude-code.js';
+import { CLAUDE_CODE_MARKER, CLAUDE_CODE_METHOD_LABEL, CLAUDE_CODE_NO_KEY, CLAUDE_CODE_NOT_INSTALLED, claudeCodeModels, claudeCodeStatus, localToolProblem, windowsRead, type LocalToolState } from './flows/claude-code.js';
 import type { CloudServerStore } from './cloud-server.js';
 import { authenticateCloud, refreshCloud, resolveCloudServer, revokeCloud, type CloudServer, type CloudServerChoice } from './flows/cloud.js';
 import { authenticateCodex, CODEX_ORIGINATOR, refreshCodex } from './flows/codex.js';
 import { authenticateCopilot, COPILOT_API_HEADERS, copilotStatus, refreshCopilot } from './flows/copilot.js';
 import { CANCELLED_BY_USER, type FlowDeps, type SignInPrompt } from './flows/oauth.js';
+import { fillContextWindows } from './context-window.js';
 import { KNOWN_LIMITS } from './limits.data.js';
 import { mergeProviderRecord, type ProjectSettingsStore, type ProviderRecord } from './project-settings.js';
 import { assignSlots } from './slots.js';
@@ -40,7 +41,7 @@ export interface SignInDeps {
    */
   readonly localTool?: { readonly installed: () => boolean; readonly state: () => Promise<LocalToolState>;
     /** PD-PROVIDER-003 clause 1: the models the tool offers the signed-in account, or null when it could not be asked. */
-    readonly models?: () => Promise<readonly DiscoveredModel[] | null> };
+    readonly models?: (known: ReadonlyMap<string, number>) => Promise<readonly DiscoveredModel[] | null> };
   /** PD-PROVIDER-004: the Rotaris Cloud server the user chose; absent, the production default (the environment still wins). */
   readonly cloudServer?: CloudServerStore;
   /** The environment the application was started with — `ROTARIS_OIDC_ISSUER` and `ROTARIS_API_BASE_URL` (REQ-PROVIDER-037). */
@@ -166,8 +167,11 @@ export class ProviderService {
   }
 
   /** PD-PROVIDER-003 clause 1: the tool's own catalogue, and REQ-PROVIDER-047's three aliases where it cannot be asked. */
-  private async localModels(): Promise<DiscoveredModel[]> {
-    const listed = this.deps.localTool?.models ? await this.deps.localTool.models().catch(() => null) : null;
+  private async localModels(id: string, fresh = false): Promise<DiscoveredModel[]> {
+    // PD-PROVIDER-006 clause 1: a window read before is not asked for again; connecting reads afresh, since a plan may have changed them.
+    const recorded = fresh ? null : this.deps.settings.read();
+    const known = windowsRead(recorded?.ok ? recorded.value?.providers[id]?.models ?? [] : []);
+    const listed = this.deps.localTool?.models ? await this.deps.localTool.models(known).catch(() => null) : null;
     return listed && listed.length > 0 ? [...listed] : claudeCodeModels();
   }
 
@@ -215,14 +219,16 @@ export class ProviderService {
 
   /** REQ-PROVIDER-069: the discovery dispatch. `cred` supplies what a strategy reads beside the token (account id, tenant base). */
   private async runDiscovery(id: string, token: string, baseUrl: string | null, displayName: string = this.displayName(id), cred: StoredCredential | null = this.deps.credentials.load(id)): Promise<Result<DiscoveredModel[], DiscoveryError>> {
-    if (id === 'claude-code') return ok(await this.localModels());
+    if (id === 'claude-code') return ok(await this.localModels(id));
     if (id === 'concrete-cloud' && baseUrl === null) baseUrl = this.cloudApiBase(cred);
     const url = this.discoveryUrl(id, baseUrl);
     const common = { providerId: id, displayName, token, knownLimits: KNOWN_LIMITS, ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) };
     if (id === 'codex' && url !== null) return discoverCodex({ ...common, modelsUrl: url, accountId: cred?.account_id ?? null, log: this.deps.log });
     if (id === 'copilot' && url !== null) return discoverCopilot({ ...common, modelsUrl: url, apiBase: cred?.extra['api_base'] ?? null });
     if (url === null) return err({ kind: 'refused', status: null, message: `${displayName} declares no catalog endpoint.` });
-    return discover({ providerId: id, displayName, modelsUrl: url, token, knownLimits: KNOWN_LIMITS, ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) });
+    const found = await discover({ providerId: id, displayName, modelsUrl: url, token, knownLimits: KNOWN_LIMITS, ...(this.deps.fetch ? { fetch: this.deps.fetch } : {}) });
+    // PD-PROVIDER-006 clause 3: a compatible endpoint's catalogue need not state the context window; the server itself may.
+    return found.ok && (id === 'openai-compatible' || isInstanceId(id)) ? ok(await fillContextWindows(found.value, { modelsUrl: url, token, fetch: this.deps.fetch })) : found;
   }
 
   /**
@@ -585,7 +591,7 @@ export class ProviderService {
       const problem = localToolProblem(await this.localState());
       if (problem !== null) return { state: 'unauthenticated', detail: problem, available: true };
       // PD-PROVIDER-003 clause 1: the catalogue is the tool's, so the check re-reads it as a catalog call would.
-      const models = await this.localModels();
+      const models = await this.localModels(id);
       const p = await this.persistModels(id, entry.value.displayName, null, null, models);
       if (!p.ok) return { state: 'error', detail: p.error.headline, available: true };
       return { state: 'healthy', detail: `${entry.value.displayName} is signed in on this computer; it offers ${countNoun(models.length, 'model')}.`, available: true };
@@ -740,7 +746,7 @@ export class ProviderService {
     if (problem !== null) { this.recordError(id, problem); return { outcome: 'failed', message: problem }; }
     const saved = await this.deps.credentials.save(id, { access_token: CLAUDE_CODE_MARKER, refresh_token: '', expires_at: 0, account_id: null, extra: { connection: 'local-tool', ...(state.plan ? { plan: state.plan } : {}) } });
     if (!saved.ok) { const message = failureText(saved.error); this.recordError(id, message); return { outcome: 'failed', message }; }
-    const models = await this.localModels();
+    const models = await this.localModels(id, true);
     const persisted = await this.persistModels(id, name, null, null, models);
     if (!persisted.ok) { await this.deps.credentials.delete(id); const message = `Could not save provider ${id}: ${failureText(persisted.error)}`; this.recordError(id, message); return { outcome: 'failed', message }; }
     this.clearError(id);

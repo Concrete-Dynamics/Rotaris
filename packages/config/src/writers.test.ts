@@ -6,6 +6,7 @@ import { bootstrapConfigFile, saveDesktop, starterDocument, writeConfigFields, w
 import { loadConfiguration } from './load.js';
 import { liveStateProblems, overlayLiveState, TIER_B_RUNTIME_KEYS, type LiveState } from './tiers.js';
 import { DESKTOP_SAVE_RUNTIME_KEYS, RoleFieldEditsSchema } from '@rotaris/contracts';
+import { snapshotOf } from './snapshot.js';
 import { rolePreferences, slotPreferences, followRawSlot } from './preferences.js';
 
 const dirs: string[] = [];
@@ -545,6 +546,42 @@ describe('ADR-0037 Tier B — the live state over the merged document, resolved 
     expect(liveStateProblems(refused)).not.toEqual([]);
     const faulted = overlayLiveState(loaded.value, refused);
     expect(!faulted.ok && faulted.error).toMatchObject({ path: 'runtime.max_depth', file: s.gFile });
+  });
+});
+
+describe('PD-MONITOR-014 clause 1 — where the default context size is written', () => {
+  const stated = (s: ReturnType<typeof scope>) => {
+    const r = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
+    if (!r.ok) throw new Error('refused');
+    return snapshotOf(r.value).contextSize;
+  };
+  it('goes to the global file, for every project, and leaves the workspace file alone', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'compressor:\n  threshold_percentage: 70\n');
+    expect(stated(s)).toEqual({ size: 265_000, origin: 'default' });
+    expect((await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { contextSize: 400_000 })).ok).toBe(true);
+    expect(readFileSync(s.gFile, 'utf8')).toContain('default_threshold: 400000');
+    expect(readFileSync(s.wsFile, 'utf8')).toBe('compressor:\n  threshold_percentage: 70\n');
+    expect(stated(s)).toEqual({ size: 400_000, origin: 'global' });
+  });
+  it('goes to the workspace file where that file states its own, which would otherwise hide it', async () => {
+    const s = scope();
+    writeFileSync(s.wsFile, 'compressor:\n  default_threshold: 100000 # ours\n');
+    writeFileSync(s.gFile, 'compressor:\n  default_threshold: 300000\n');
+    expect((await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { contextSize: 64_000 })).ok).toBe(true);
+    expect(readFileSync(s.wsFile, 'utf8')).toContain('default_threshold: 64000 # ours');
+    expect(readFileSync(s.gFile, 'utf8')).toContain('default_threshold: 300000');
+    expect(stated(s)).toEqual({ size: 64_000, origin: 'workspace' });
+  });
+  it('refuses what is no context size, on the save and on the live state, and lays an accepted one over the load', async () => {
+    const s = scope();
+    expect((await saveDesktop({ workspace: s.wsFile, global: s.gFile }, { contextSize: 10 })).ok).toBe(false);
+    expect(existsSync(s.gFile)).toBe(false);
+    expect(liveStateProblems({ contextSize: 10 }).map((p) => p.path)).toEqual(['compressor.default_threshold']);
+    const loaded = loadConfiguration({ globalDir: s.globalDir, workspaceRoot: s.workspaceRoot, keepIgnored: false });
+    if (!loaded.ok) throw new Error('refused');
+    const live = overlayLiveState(loaded.value, { contextSize: 128_000 });
+    expect(live.ok && live.value.compressor.default_threshold).toBe(128_000);
   });
 });
 

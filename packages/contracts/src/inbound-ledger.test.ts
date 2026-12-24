@@ -78,7 +78,7 @@ describe('R-135: the ledger agrees with the surface (REQ-MCP-123/124)', () => {
 describe('R-135: the open questions are the ones the record lists', () => {
   it('counts them, so one added or ruled is a change someone made on purpose', () => {
     expect(openInboundQuestions().map((q) => q.subject).sort()).toEqual([
-      'run status usage', 'session.start field attachments', 'session.start field moneyStop',
+      'run status usage', 'session.start field attachments', 'session.start field contextSize', 'session.start field moneyStop',
     ]);
   });
 });

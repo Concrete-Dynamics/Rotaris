@@ -58,6 +58,47 @@ const PROFILE_SURFACE_AREAS = Object.freeze([...PROFILE_AREAS, 'overview', 'miss
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
   {
+    id: 'PD-MONITOR-014',
+    note: 'the context size, set globally and per session (PD-MONITOR-014, PD-PROVIDER-006, RQ-20261224-2N77NV), cleared at base e1f04567b',
+    seams: Object.freeze({
+      // One field of `session.start` handed on.
+      'apps/desktop/src/main/commands/session.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '950d69f9c4e4b09d1e7af110b70285828ac862d8'), after: id('100644', '7bfb6f6b9b50cd7d48c450ae40fe3c42a9ac1e49') },
+      // The Claude Code tool is handed the windows already read, and reads none in a driven launch.
+      'apps/desktop/src/main/index.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '59cf40e14c89705d70ccc12fa25fa4dbb876097b'), after: id('100644', '55529f831befdfa887a0740ae9e0d42de496767b') },
+      // The chip's props.
+      'apps/desktop/src/renderer/main.tsx': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', 'a0166b9b1404f25584ffd0610fc7fb9487d18939'), after: id('100644', 'fab7445aca8a641aec7443092e0ceddb4d6bb48a') },
+      // One gesture more, `setContextSize`.
+      'apps/desktop/src/renderer/shell.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '86c9d5e7ee64f7f14e80cefb17821ce65aed9b2a'), after: id('100644', 'dea1d6098eb32cd8f8a0d5a534bf463463d44857') },
+      // The same field, handed to the engine's start.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '0e6791760477b1be0457e61e7517dee39120e3b1'), after: id('100644', '9cd5d3ac00c335d8681a22c4b9168d649278f382') },
+      // `SessionRecord.contextSize`.
+      'packages/contracts/src/channels.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', 'c844b3c3df964da09834e9e07472df8dac754d5b'), after: id('100644', '247bafff302c199cd5ad1b188db228e011a6f3c9') },
+      'packages/contracts/src/commands.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', 'd6f5d411345ca8471ae041887ade4c54dd7377ae'), after: id('100644', '4e5171135893627a2ade0d3ea6485e5649772f4b') },
+      'packages/contracts/src/contracts.test.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '271679660daabc6560b957b22cc007738b854967'), after: id('100644', '42414fcba31406d0c8c08b93f716b38ecc7b6627') },
+      // The field is withheld from an inbound start until the owner decides.
+      'packages/contracts/src/inbound-ledger.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', 'caf2220e5cdb41436569b09ba6f97b339e1cc3f7'), after: id('100644', 'f5e0ddeaf66067ca49682ae3db21fa0054e83c58') },
+      'packages/contracts/src/index.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '634b6fc623c18e3d3b9aaf7ee9cb32d2d1ebb561'), after: id('100644', '74f89c611e25aad869f26f8b67f91b450d24ad8f') },
+      'packages/contracts/src/process-protocol.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', '892db70f2bd22e86e6d5757e8528c20b83edec8b'), after: id('100644', 'cae630d0a0c05f98b557dda5754f211642e5f60a') },
+      // Migration 42: one nullable column on `sessions`.
+      'packages/store/src/schema.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', 'f1568f57c008a1982121136e52dac7d117af9120'), after: id('100644', '6bb01e209221d13fe15d4e7e9d84cace3d7a759e') },
+      // The size held for a session not yet started.
+      'packages/ui/src/shell-state.ts': { areas: PROFILE_SURFACE_AREAS,
+        before: id('100644', 'd32b66f97381b5c9d0bea769693df28437a2678b'), after: id('100644', '1779ea2785f8b181dd38f443f11478b2b91f8943') },
+    }),
+  },
+  {
     id: 'REQ-MCP-099-rest',
     note: 'the code-intelligence setup status belongs to the workspace that ran it (REQ-MCP-099), cleared at base da82bb15c',
     seams: Object.freeze({

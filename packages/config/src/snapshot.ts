@@ -9,6 +9,7 @@ import { PERSONA_SYNTHETIC_PREFIX, STARTUP_SLOT_PREFIX } from './keys.js';
 import { isPlainMap, type PlainMap } from './merge.js';
 import { capabilityLevelsForEntry } from './project-settings.js';
 import { offeredReasoningLevels } from './sections/models.js';
+import { COMPRESSOR_DEFAULTS, modelContextOf } from './sections/compressor.js';
 import { loadConfiguration, scopeFiles, type LoadedConfiguration } from './load.js';
 import { rolePreferences, slotPreferences } from './preferences.js';
 import { RUNTIME_DEFAULTS, runtimePermissionModeFallbackOf } from './sections/runtime.js';
@@ -92,6 +93,12 @@ function rawStoreScopeOf(raw: PlainMap | null): StoreConfigScope {
   return out;
 }
 
+/** PD-MONITOR-014 clause 1: the scope whose file states `compressor.default_threshold`, the workspace's winning. */
+function contextSizeOriginOf(cfg: LoadedConfiguration): 'default' | 'global' | 'workspace' {
+  const states = (raw: PlainMap | null): boolean => raw !== null && isPlainMap(raw['compressor']) && raw['compressor']['default_threshold'] !== undefined;
+  return states(cfg.raw.workspace.agents) ? 'workspace' : states(cfg.raw.global.agents) ? 'global' : 'default';
+}
+
 export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv = {}): ConfigSnapshot {
   const rawRuntimeOf = (raw: PlainMap | null): Record<string, unknown> | null => (raw && isPlainMap(raw['runtime']) ? (raw['runtime']) : null);
   const discovered = instructionFiles(cfg.workspaceRoot, { ...env, globalDir: env.globalDir ?? cfg.files.global.dir });
@@ -157,6 +164,9 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     // PD-CONFIG-018: the `verifier:` section, resolved — the checks and the five judgments Settings › Review draws.
     verifier: { ...cfg.verifier, checks: cfg.verifier.checks.map((c) => ({ ...c })) },
     compressorThresholdPercentage: cfg.compressor.threshold_percentage,
+    // PD-MONITOR-014: the default context size with its scope, and each configured model's maximum and size.
+    contextSize: { size: cfg.compressor.default_threshold > 0 ? cfg.compressor.default_threshold : COMPRESSOR_DEFAULTS.default_threshold, origin: contextSizeOriginOf(cfg) },
+    modelContext: Object.fromEntries(modelKeys.map((key) => [key, modelContextOf(cfg.compressor, cfg.models[key]!)])),
     compressorModel: cfg.compressor.model,
     // REQ-CHAT-166 (Part Z): the transcript reads its caps from the same snapshot the settings screen does.
     display: { ...cfg.display },
@@ -312,6 +322,7 @@ function toDesktopSave(save: DesktopSavePayload): DesktopSave {
     ...(save.circuitBreakerReview && Object.keys(save.circuitBreakerReview).length > 0 ? { circuitBreakerReview: save.circuitBreakerReview } : {}),
     ...(save.advisor && Object.keys(save.advisor).length > 0 ? { advisor: save.advisor } : {}),
     ...(save.compressorThresholdPercentage !== undefined ? { compressorThresholdPercentage: save.compressorThresholdPercentage } : {}),
+    ...(save.contextSize !== undefined ? { contextSize: save.contextSize } : {}),
     ...(save.delegationStrategy !== undefined ? { delegationStrategy: save.delegationStrategy } : {}),
     ...(save.moneySlider !== undefined ? { moneySlider: save.moneySlider } : {}),
     // REQ-CONFIG-256/472: the four `display:` fields, already spelled as the file spells them (REQ-CONFIG-172).

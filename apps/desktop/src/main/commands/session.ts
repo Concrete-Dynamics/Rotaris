@@ -105,6 +105,7 @@ export function sessionCommands(
         ...(req.profileName === undefined ? {} : { profileName: req.profileName }),
         ...(req.runOverrides === undefined ? {} : { runOverrides: req.runOverrides }),
         ...(req.moneyStop === undefined ? {} : { moneyStop: req.moneyStop }),
+        ...(req.contextSize === undefined ? {} : { contextSize: req.contextSize }),
         ...(req.goal === undefined ? {} : { goal: req.goal }),
         window: w,
       });

@@ -1,6 +1,6 @@
 import { readFileSync, rmSync } from 'node:fs';
 import { isMap, isNode, isScalar, type Document, type Node, type YAMLMap } from 'yaml';
-import { LEGACY_ROLE_ALIASES, VerifierSectionSchema, worktreeSubpathProblem, type DesktopSaveRuntimeKey, type DictationConfigView, type MoneyStop, type PermissionPreset, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
+import { CONTEXT_SIZE_RANGE, isContextSize, LEGACY_ROLE_ALIASES, VerifierSectionSchema, worktreeSubpathProblem, type DesktopSaveRuntimeKey, type DictationConfigView, type MoneyStop, type PermissionPreset, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
 import { err, millis, ok, type Result, type Timers } from '@rotaris/kernel';
 import { replaceDocument, replaceDocumentSync, type RetryLadder } from '@rotaris/platform';
 import { parseConfig, plainOf } from './document.js';
@@ -438,6 +438,8 @@ export interface DesktopSave {
   /** PD-TOOLS-022 clause 8: the changed keys of `advisor:`, under the file's own names. */
   readonly advisor?: PlainMap;
   readonly compressorThresholdPercentage?: number;
+  /** PD-MONITOR-014 clause 1: `compressor.default_threshold`, into the global file unless the workspace file states the key. */
+  readonly contextSize?: number;
   readonly delegationStrategy?: DelegationStrategy;
   /** PD-ORCH-021 clause 1: `rotaris.money_slider`, into the workspace file as the strategy is. */
   readonly moneySlider?: MoneyStop;
@@ -537,6 +539,9 @@ export async function saveDesktop(files: { workspace: string; global: string }, 
   if (save.compressorThresholdPercentage !== undefined && (!Number.isInteger(save.compressorThresholdPercentage) || save.compressorThresholdPercentage < 1 || save.compressorThresholdPercentage > 100)) {
     return err({ code: 'invalid', file: files.workspace, fault: 'compressor.threshold_percentage: must be an integer between 1 and 100' });
   }
+  if (save.contextSize !== undefined && !isContextSize(save.contextSize)) {
+    return err({ code: 'invalid', file: files.global, fault: `compressor.default_threshold: must be an integer between ${CONTEXT_SIZE_RANGE.min} and ${CONTEXT_SIZE_RANGE.max}` });
+  }
   const wsStoreProblem = validateStoreEdits(files.workspace, save.store?.workspace);
   if (wsStoreProblem !== null) return err(wsStoreProblem);
   const globalStoreProblem = validateStoreEdits(files.global, save.store?.global);
@@ -549,7 +554,11 @@ export async function saveDesktop(files: { workspace: string; global: string }, 
   const globalEdits = atScope('global');
   let global: { doc: Document.Parsed; leadingComment: string | null } | null = null;
   const hasGlobalStore = hasStoreEdits(save.store?.global);
-  if (globalEdits.length > 0 || hasGlobalStore) {
+  // PD-MONITOR-014 clause 1: the default is every project's, so it goes to the global file; a workspace that states the key
+  // would shadow a value written there, so its own is the one changed.
+  const contextSizeInWorkspace = save.contextSize !== undefined && ws.value.doc.hasIn(['compressor', 'default_threshold']);
+  const contextSizeInGlobal = save.contextSize !== undefined && !contextSizeInWorkspace;
+  if (globalEdits.length > 0 || hasGlobalStore || contextSizeInGlobal) {
     const g = openDocument(files.global);
     if (!g.ok) return g.error.code === 'not-a-mapping' ? err({ ...g.error, fault: `the global agents.yaml is not a mapping (${g.error.fault})` }) : g;
     global = { doc: g.value.doc, leadingComment: leadingCommentOf(rootOf(g.value.doc)) };
@@ -581,6 +590,7 @@ export async function saveDesktop(files: { workspace: string; global: string }, 
     for (const [key, value] of Object.entries(save.advisor)) if (value !== undefined) advisor.set(key, doc.createNode(value));
   }
   if (save.compressorThresholdPercentage !== undefined) ensureMapping(root, 'compressor', doc).set('threshold_percentage', doc.createNode(save.compressorThresholdPercentage));
+  if (contextSizeInWorkspace) ensureMapping(root, 'compressor', doc).set('default_threshold', save.contextSize);
   if (save.delegationStrategy !== undefined) ensureMapping(root, 'rotaris', doc).set('delegation_strategy', doc.createNode(save.delegationStrategy));
   if (save.moneySlider !== undefined) ensureMapping(root, 'rotaris', doc).set('money_slider', doc.createNode(save.moneySlider));
   if (save.display && Object.keys(save.display).length > 0) {
@@ -637,6 +647,7 @@ export async function saveDesktop(files: { workspace: string; global: string }, 
   if (global) {
     const globalRoot = rootOf(global.doc);
     for (const [role, edit] of globalEdits) applyRoleEdit(global.doc, globalRoot, role, edit);
+    if (contextSizeInGlobal) ensureMapping(globalRoot, 'compressor', global.doc).set('default_threshold', save.contextSize);
     if (hasGlobalStore) applyStoreEdit(global.doc, globalRoot, save.store!.global!);
     if (globalRoot.items.length === 0 && global.leadingComment !== null) global.doc.commentBefore = global.leadingComment;
   }

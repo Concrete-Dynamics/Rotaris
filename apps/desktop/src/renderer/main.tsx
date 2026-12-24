@@ -19,7 +19,7 @@ import '@phosphor-icons/web/fill';
 
 // The window itself: the bridge, the replica and the two stacks, the terminal registry, the display preferences and
 // the theme — everything this window has before a surface mounts (`shell.ts`).
-import { acknowledge, acknowledgements, answerQuestions, bridge, cancelAgent, cancelQuestions, cancelRun, composerDraft, continueSession, control, displayPrefs, notices, openLink, overrideNextRun, pendingDisplay, planDecision, planEdit, readDisplayPrefs, refreshStats, reloadThisWindow, replica, retryRun, setDelegationStrategy, setGoal, setMode, setMoneyStop, setNextModel, setRunStartMode, settingsUnsaved, stopRun, submitPrompt, terminalHost, windowTheme, writeDisplayPref } from './shell.js';
+import { acknowledge, acknowledgements, answerQuestions, bridge, cancelAgent, cancelQuestions, cancelRun, composerDraft, continueSession, control, displayPrefs, notices, openLink, overrideNextRun, pendingDisplay, planDecision, planEdit, readDisplayPrefs, refreshStats, reloadThisWindow, replica, retryRun, setDelegationStrategy, setGoal, setMode, setContextSize, setMoneyStop, setNextModel, setRunStartMode, settingsUnsaved, stopRun, submitPrompt, terminalHost, windowTheme, writeDisplayPref } from './shell.js';
 import { joinOrAsk, settleGuard, type CloseGuardHost, type PendingGuardQuestion } from './guard-question.js';
 import { openWorkspaceFolder, useWindowWidth, useWorkspaceUsage } from './strip-facts.js';
 import { reportNoticeActionRefusal } from './notice-action-refusal.js';
@@ -209,6 +209,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   // PD-ORCH-021 clause 9: the stop the chip holds for a session not yet started.
   const pendingProfile = useShellState((st) => st.pendingProfile);
   const pendingMoneyStop = useShellState((st) => st.pendingMoneyStop);
+  const pendingContextSize = useShellState((st) => st.pendingContextSize);
   // PD-ORCH-023 clause 3: the goal `/goal` holds for a session not yet started; a followed session shows its own.
   const pendingGoal = useShellState((st) => st.pendingGoal);
   const sessionGoal = session ? session.goal ?? null : pendingGoal;
@@ -416,6 +417,11 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
       defaultStop: snapshot.moneySlider.stop, levers: effective.moneyLevers,
       onChoose: (stop) => setMoneyStop(stop), onOpenDefault: () => useShellState.getState().openSettings('runs'),
     } : undefined}
+    /* PD-MONITOR-014 clause 3: the session's own context size, else the one held for the session the next prompt starts. */
+    contextSize={{
+      chosen: session ? session.contextSize ?? null : pendingContextSize, configured: effective?.contextSize?.size, models: effective?.modelContext ?? {},
+      onChoose: (size) => setContextSize(size),
+    }}
     onSteer={(agentId, text) => control('submitSteeringPrompt', { agentId, text }, 'Steering is unavailable for this run.')}
     onSetModel={(model) => control('setModel', { model }, 'The run did not accept that model.')}
     /* OQ-188's ruling (PD-MONITOR-004 revision 2): keep waiting is `setModel` marked as a retry of the wait it names, never a switch. */

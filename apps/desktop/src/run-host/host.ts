@@ -1,4 +1,4 @@
-import { CONTRACT_SCHEMA_VERSION, isActiveStatus, isMoneyStop, runOverrideOfChoice, type MoneyStop, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope } from '@rotaris/contracts';
+import { CONTRACT_SCHEMA_VERSION, contextSizeInForce, isActiveStatus, isMoneyStop, runOverrideOfChoice, type MoneyStop, type ProcessMessage, type ProcessReply, type ServiceAsk, type ServiceAskEnvelope } from '@rotaris/contracts';
 import { asSessionId, millis, toIsoUtc, type Millis } from '@rotaris/kernel';
 import { dataLayout, environmentWithout, installedProductVersion, nodeClocks, probePid, readOrMintMachineId, resolveUserDirs } from '@rotaris/platform';
 import type { PromptLists, StoreDal, StoreHandle } from '@rotaris/store';
@@ -474,12 +474,12 @@ export function createRunHost() {
       return r.ok ? { ok: true as const, value: { ...r.value, contextUnits: () => skills.contextUnits(workspaceRoot, ctx.sessionId, ctx.executionRoot, r.value.profileInstructions) } } : { ok: false as const, error: { reason: r.error.reason, ...(r.error.code === 'confinement' ? { code: 'confinement' as const } : {}) } };
     },
     /**
-     * REQ-MONITOR-049 / REQ-CONFIG-085 (Part AH): a model's own maximum input tokens, from the configuration
+     * REQ-MONITOR-049 / PD-MONITOR-014 clause 5: a model's context size in force, from the configuration
      * the last run of any open workspace resolved. Part R declared this lookup and left it unfilled, so every
      * agent's meter read REQ-MONITOR-080's default whatever the model; REQ-MONITOR-078's capacity ladder needs
      * the same figure, so it is filled here rather than a second time inside the compressor.
      */
-    contextLimitFor: (modelKey) => { for (const c of configured.values()) { const n = c.contextLimits?.[modelKey]; if (n !== undefined) return n; } return null; },
+    contextLimitFor: (modelKey, contextSize) => { for (const c of configured.values()) { const m = c.modelContext?.[modelKey]; if (m !== undefined) return contextSizeInForce(m, contextSize); } return null; },
     isProcessAlive: (pid) => probePid(pid) === 'alive',
     sessionFilesDir: (dal, sid) => join(dirname(dal.db.name), 'sessions', sid),
     publisher: {

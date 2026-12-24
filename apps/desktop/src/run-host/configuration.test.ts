@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeClock, redact } from '@rotaris/kernel';
-import { advisorOf, authProvidersOf, classifierSlotsOf, configureRun, previewRun, credentialFactory, improvementCollectorOf, modelRefOf, postRunAnalystOf, prepareRun, restingCatalogueOf, retrospectiveOf, contextLimitsOf, credentialResolver, egressReader, entryTierOf, personaResolverFor, reasoningEffortsOf, runtimeFromConfiguration } from './configuration.js';
+import { advisorOf, authProvidersOf, classifierSlotsOf, configureRun, previewRun, credentialFactory, improvementCollectorOf, modelRefOf, postRunAnalystOf, prepareRun, restingCatalogueOf, retrospectiveOf, compressionTriggerFor, modelContextsOf, credentialResolver, egressReader, entryTierOf, personaResolverFor, reasoningEffortsOf, runtimeFromConfiguration } from './configuration.js';
 import { childModelKey } from '@rotaris/engine';
 import { nodeClocks } from '@rotaris/platform';
 import { loadConfiguration, readModelEntry, readSnapshot, type LiveState, type ModelEntry } from '@rotaris/config';
@@ -355,10 +355,10 @@ personas:
     expect([coder, tester]).toEqual([KEY, KEY]);
     const runtime = runtimeFromConfiguration(r.value.cfg);
     expect(runtime.modelCapFor!(coder)).toBe(2);
-    expect(contextLimitsOf(r.value.cfg)[coder]).toBe(262_144);
+    expect(modelContextsOf(r.value.cfg)[coder]?.max).toBe(262_144);
     // What was recorded before: the bare id, under which nothing is configured.
     expect(runtime.modelCapFor!('qwen3.8-flash-next')).toBeNull();
-    expect(contextLimitsOf(r.value.cfg)['qwen3.8-flash-next']).toBeUndefined();
+    expect(modelContextsOf(r.value.cfg)['qwen3.8-flash-next']?.max ?? null).toBeNull();
   });
 
   it('REQ-CONFIG-094: two keys naming the same provider model never share a count — a role on a synthetic copy is recorded under the key it was copied from, the run under its own', () => {
@@ -403,7 +403,20 @@ personas:
     expect(coder).toBe(BETA);
     const runtime = runtimeFromConfiguration(r.value.cfg);
     expect(runtime.modelCapFor!(coder)).toBe(4);
-    expect(contextLimitsOf(r.value.cfg)[coder]).toBe(131_072);
+    expect(modelContextsOf(r.value.cfg)[coder]?.max).toBe(131_072);
+  });
+
+  it('PD-MONITOR-014 clause 2: two providers offering one model id each keep their own maximum', () => {
+    mkdirSync(join(dir, 'ws', '.rotaris'), { recursive: true });
+    const entry = (host: string, max: number) => `    provider: openai\n    model_id: same\n    base_url: https://${host}/v1\n    api_key: k\n    max_input_tokens: ${max}\n`;
+    writeFileSync(join(dir, 'ws', '.rotaris', 'agents.yaml'), `models:\n  a:\n${entry('a.example', 100_000)}  b:\n${entry('b.example', 200_000)}large_model: b\nmedium_model: b\nsmall_model: b\n`);
+    const r = configureRun(join(dir, 'ws'), true, deps({}));
+    if (!r.ok) throw new Error(r.error.reason);
+    const trigger = compressionTriggerFor(r.value.cfg);
+    const run = r.value.model.config.model;
+    expect(trigger(run).capacity).toBe(200_000);
+    expect(trigger(run, 150_000)).toMatchObject({ capacity: 150_000, sessionContextSize: 150_000 });
+    expect(trigger(run, 1_000_000).capacity).toBe(200_000);
   });
 
   it('PD-PROVIDER-001: a model stating no max_parallel carries its provider\'s declared cap, handed in from the catalogue; a stated one replaces it', () => {

@@ -286,7 +286,7 @@ describe('engine/run/compression — in a run (REQ-ORCH-093, REQ-MONITOR-076/086
     cancelPending: () => 0, setMode: () => ({ requested: 'ask', effective: 'ask', downgraded: false, reason: '', previous: 'ask' }), currentMode: () => 'ask', answerApproval: () => false,
   }; };
 
-  function sessionsWith(script: (persona: string, turn: number) => ScriptedCall, compression: { triggerTokens?: number; preserveRecentTurns?: number; resultText?: (n: number) => string; compressor?: { model: ModelRef; triggerTokens: number } } = {}) {
+  function sessionsWith(script: (persona: string, turn: number) => ScriptedCall, compression: { triggerTokens?: number; preserveRecentTurns?: number; resultText?: (n: number) => string; compressor?: { model: ModelRef; triggerTokens: number }; bySize?: (size: number | null) => ResolvedTrigger } = {}) {
     const counts = new Map<string, number>();
     /** What each compressing pass was asked: every message after its system prompt, as text. */
     const asked: string[] = [];
@@ -319,7 +319,7 @@ describe('engine/run/compression — in a run (REQ-ORCH-093, REQ-MONITOR-076/086
           compression: {
             model: compression.compressor ? { model: compression.compressor.model, thinking: 'unset' } : null, timeoutMs: 120_000, charsPerToken: 4, preserveRecentTurns: compression.preserveRecentTurns ?? 1,
             // Each model its own threshold: a configured compressor's differs from the agent's (REQ-MONITOR-078).
-            triggerFor: (m: ModelRef) => ({ ...TRIGGER, tokens: compression.compressor && m.modelId === compression.compressor.model.modelId ? compression.compressor.triggerTokens : compression.triggerTokens ?? 0 }),
+            triggerFor: (m: ModelRef, size?: number | null) => compression.bySize ? compression.bySize(size ?? null) : ({ ...TRIGGER, tokens: compression.compressor && m.modelId === compression.compressor.model.modelId ? compression.compressor.triggerTokens : compression.triggerTokens ?? 0 }),
           },
         },
         models, personas,
@@ -382,6 +382,36 @@ describe('engine/run/compression — in a run (REQ-ORCH-093, REQ-MONITOR-076/086
     for (let i = 0; i < 60 && dal.getSession(sid)!.execution_status === 'running'; i++) await tick();
     expect(compressions).toBe(2);
     expect(dal.getSession(sid)!.execution_status).toBe('failed');
+  });
+
+  it('PD-MONITOR-014 clauses 3 and 5: the session\'s own size decides the trigger and the meter, from its start, live, and at rest', async () => {
+    const seen: (number | null)[] = [];
+    const bySize = (size: number | null): ResolvedTrigger => { seen.push(size); return { ...TRIGGER, tokens: 1_000_000, capacity: size ?? 265_000 }; };
+    let live: { ok: boolean } | null = null;
+    const { sessions, pub } = sessionsWith((_persona, turn) => {
+      if (turn !== 1) return answer('done');
+      live = sessions.control({ op: 'setContextSize', sessionId: minted === 0 ? '' : `S${minted}`, args: { size: 32_000 } });
+      return toolCalls([{ callId: 'c1', name: 'glob', args: {} }], 'looking');
+    }, { bySize });
+    const sid = (sessions.start(dal, 'C:/ws', 'do the thing', { contextSize: 64_000 }) as { value: SessionId }).value;
+    for (let i = 0; i < 60 && dal.getSession(sid)!.execution_status === 'running'; i++) await tick();
+    expect(live).toEqual({ ok: true });
+    expect(seen).toContain(64_000);
+    expect(seen.at(-1)).toBe(32_000);
+    const snapshots = pub.snapshots as { entryContext: { limit: number }; contextSize: number | null }[];
+    expect(snapshots.at(-1)).toMatchObject({ contextSize: 32_000, entryContext: { limit: 32_000 } });
+    // At rest: refused where it is no size, set, given back to the default.
+    for (const size of [true, 0, 7_999, 1.5, '64000']) expect(sessions.control({ op: 'setContextSize', sessionId: sid, args: { size } })).toEqual({ ok: false });
+    expect(dal.getSession(sid)!.context_size).toBe(32_000);
+    expect(sessions.control({ op: 'setContextSize', sessionId: sid, args: { size: null } })).toEqual({ ok: true });
+    expect(dal.getSession(sid)!.context_size).toBeNull();
+  });
+
+  it('PD-MONITOR-014 clause 2: the reason names the size the session holds, not a default that decided nothing', () => {
+    expect(compressionReason(TRIGGER, 700, 'provider')).toContain('the configured default capacity is 265,000');
+    const own = compressionReason({ ...TRIGGER, sessionContextSize: 64_000 }, 700, 'provider');
+    expect(own).toContain('this session\'s context size is 64,000');
+    expect(own).not.toContain('default');
   });
 
   it('REQ-MONITOR-076 + REQ-MONITOR-089: a threshold crossed with nothing to compress records NO issue, and the entry reading is published', async () => {

@@ -8,6 +8,7 @@ import { McpHealthSchema, McpListingSchema, McpSecretWriteOutcomeSchema, McpSecr
 import { ConfinementVerdictSchema } from './confinement.js';
 import { PlaybookCatalogueSchema } from './intent.js';
 import { MoneyStopSchema } from './money-slider.js'; // PD-ORCH-021
+import { ContextSizeSchema } from './context-size.js'; // PD-MONITOR-014
 import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { RunOverridesSchema } from './run-overrides.js'; // PD-CONFIG-021
 import { CONTRACT_SCHEMA_VERSION } from './version.js';
@@ -129,7 +130,7 @@ export const RunHostRequestSchema = z.discriminatedUnion('kind', [
    * the base workspace (REQ-GIT-019). `sandboxMode` is REQ-SHELL-125's choice, recorded on the row (ADR-0022: not honoured here).
    * REQ-TRACE-470/471: boardPermissions carries the authorized board grant for this launch.
    */
-  z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), workspaceId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), sessionId: z.string().min(1).optional(), effectiveRoot: z.string().optional(), worktree: WorktreeBindingSchema.optional(), boardPermissions: z.literal('permissive').optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), runType: RunTypeSchema.optional(), initialTodo: InitialTodoSchema.optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional(), /** PD-CONFIG-021: the composer's choices for this run, over its profile. */ runOverrides: RunOverridesSchema.optional(), /** PD-MCP-006 clause 8: an ACP client's choices for this run. */ permissionMode: z.enum(PERMISSION_PRESETS).optional(), entryModel: z.string().min(1).max(NAME_MAX).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
+  z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), workspaceId: z.string(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), sessionId: z.string().min(1).optional(), effectiveRoot: z.string().optional(), worktree: WorktreeBindingSchema.optional(), boardPermissions: z.literal('permissive').optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), runType: RunTypeSchema.optional(), initialTodo: InitialTodoSchema.optional(), moneyStop: MoneyStopSchema.optional(), contextSize: ContextSizeSchema.optional(), goal: SessionGoalSchema.optional(), /** PD-CONFIG-021: the composer's choices for this run, over its profile. */ runOverrides: RunOverridesSchema.optional(), /** PD-MCP-006 clause 8: an ACP client's choices for this run. */ permissionMode: z.enum(PERMISSION_PRESETS).optional(), entryModel: z.string().min(1).max(NAME_MAX).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   z.object({ kind: z.literal('circuit_breaker.status'), workspaceId: z.string() }),
   /** ADR-0037 Tier B: what a workspace's Settings page changed and did not save, for the next run start there (PD-CONFIG-022); empty lets go. */
   z.object({ kind: z.literal('config.liveState'), workspaceRoot: z.string().min(1), state: z.record(z.string(), z.unknown()) }),

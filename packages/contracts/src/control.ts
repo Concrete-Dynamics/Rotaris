@@ -45,6 +45,8 @@ export const CONTROL_OPS = [
   'setMoneyStop',
   // PD-ORCH-023 clauses 1 and 2: set the session goal (`args.goal`, null clears it), live or at rest.
   'setGoal',
+  // PD-MONITOR-014 clause 3: set the session's context size (`args.size`, null follows the default), live or at rest.
+  'setContextSize',
 ] as const;
 export type ControlOp = (typeof CONTROL_OPS)[number];
 

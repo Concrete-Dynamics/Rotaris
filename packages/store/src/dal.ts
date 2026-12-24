@@ -74,6 +74,8 @@ export interface SessionRow {
   readonly goal: string | null;
   /** v41 — PD-CONFIG-021: the name of the run profile the session was started with; NULL is Standard. */
   readonly run_profile: string | null;
+  /** v42 — PD-MONITOR-014 clause 3: the context size the session holds of its own, in tokens; NULL follows the default. */
+  readonly context_size: number | null;
   // v6 — REQ-ORCH-084/087: the message limit in force and the count reached while paused at it.
   readonly message_limit: number | null;
   readonly paused_at_count: number | null;
@@ -746,6 +748,7 @@ export class StoreDal {
       insertChild: db.prepare(`INSERT INTO children (session_id, task_id, canonical_name, given_name, persona, state, parent_id, depth, iteration, model_key, category, background, task, depends_on, inherited_context, granted_tools, granted_mcp, todo, spawned_at, continuation_of, write_scope, suppress_auto_context, attach_artifacts, inherited_context_block, todo_item, money_stop)
         VALUES (@session_id, @task_id, @canonical_name, @given_name, @persona, @state, @parent_id, @depth, @iteration, @model_key, @category, @background, @task, @depends_on, @inherited_context, @granted_tools, @granted_mcp, @todo, @spawned_at, @continuation_of, @write_scope, @suppress_auto_context, @attach_artifacts, @inherited_context_block, @todo_item, @money_stop)`),
       // PD-ORCH-021 clause 1: the session's own stop, written alone so no run's save moves it.
+      setContextSize: db.prepare('UPDATE sessions SET context_size = ? WHERE session_id = ?'),
       setMoneyStop: db.prepare('UPDATE sessions SET money_stop = ? WHERE session_id = ?'),
       // PD-ORCH-023 clause 1: the session goal, written alone so no run's save moves it.
       setGoal: db.prepare('UPDATE sessions SET goal = ? WHERE session_id = ?'),
@@ -1156,6 +1159,10 @@ export class StoreDal {
   }
   listSessions(): SessionRow[] {
     return this.stmts['listSessions']!.all() as SessionRow[];
+  }
+  /** PD-MONITOR-014 clause 3: the session's own context size, or null to follow the default; written alone so no run's save moves it. */
+  setContextSize(id: SessionId, tokens: number | null): void {
+    this.stmts['setContextSize']!.run(tokens, id);
   }
   /** PD-ORCH-021 clause 1: the stop the session holds of its own, or null to follow the default. */
   setMoneyStop(id: SessionId, stop: string | null): void {

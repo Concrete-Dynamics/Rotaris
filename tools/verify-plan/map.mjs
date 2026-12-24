@@ -320,6 +320,8 @@ export const RULES = Object.freeze([
   { paths: ['packages/contracts/src/permissions', 'apps/desktop/src/main/commands/permissions', 'packages/contracts/src/instruction-files'],
     areas: ['configStartup', 'tools'] },
   // PD-ORCH-026: the slider feeds the run budget, settings and the composer's layout-proof preview.
+  // PD-MONITOR-014: chosen in the composer and in Settings, obeyed by every run, measured by the Overview's and the agents' meters.
+  { paths: ['packages/contracts/src/context-size', 'packages/ui/src/context-size'], areas: ['composer', 'configStartup', 'run', 'overview', 'mission'] },
   { paths: ['packages/contracts/src/money-slider', 'packages/ui/src/MoneySlider', 'packages/ui/src/money-slider'],
     areas: ['run', 'configStartup', 'composer', 'themeLayout'] },
   { paths: ['packages/contracts/src/slash'], areas: ['composer'] },

@@ -182,8 +182,10 @@ async function askCodexCatalog(opts: CodexOptions): Promise<Result<DiscoveredMod
     if (levels.length > 0) capabilities['reasoning_levels'] = levels;
     if (Array.isArray(item['input_modalities'])) capabilities['accepts_image_input'] = item['input_modalities'].some((m) => typeof m === 'string' && m.toLowerCase() === 'image');
     const limits: Record<string, number> = {};
-    const context = acceptableLimit(item['context_window']) ?? acceptableLimit(item['max_context_window']);
-    if (context !== null) limits['context_window'] = context;
+    // PD-PROVIDER-006 clause 2: `context_window` is what Codex uses unless told otherwise, `max_context_window` the most the
+    // model takes. The limit is the most; the size an agent is given is the context size setting's (PD-MONITOR-014).
+    const context = Math.max(acceptableLimit(item['context_window']) ?? 0, acceptableLimit(item['max_context_window']) ?? 0);
+    if (context > 0) limits['context_window'] = context;
     models.push({ id: slug, qualifiedId: `${opts.providerId}/${slug}`, displayName: typeof item['display_name'] === 'string' ? item['display_name'] : null, capabilities, limits, pricing: {}, raw: item });
   }
   return ok(models);

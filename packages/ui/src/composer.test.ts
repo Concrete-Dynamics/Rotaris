@@ -318,12 +318,12 @@ describe('composer — REQ-CHAT-006: the partition, and the reason published twi
 describe('composer — REQ-CHAT-007: the two send refusals', () => {
   it('refuses while cancelling with the exact sentence', () => {
     expect(sendRefusal('cancelling', false)).toBe('Wait for the current run to finish cancelling.');
-    expect(CANCELLING_REFUSAL).toBe('Wait for the current run to finish cancelling.');
+    expect(CANCELLING_REFUSAL()).toBe('Wait for the current run to finish cancelling.');
   });
   it('refuses on an unanswered project-setup prompt, conveying both facts', () => {
-    expect(sendRefusal('idle', true)).toBe(PROJECT_SETUP_REFUSAL);
-    expect(PROJECT_SETUP_REFUSAL).toMatch(/project setup/i);
-    expect(PROJECT_SETUP_REFUSAL).toMatch(/nothing else/i);
+    expect(sendRefusal('idle', true)).toBe(PROJECT_SETUP_REFUSAL());
+    expect(PROJECT_SETUP_REFUSAL()).toMatch(/project setup/i);
+    expect(PROJECT_SETUP_REFUSAL()).toMatch(/nothing else/i);
   });
   it('refuses nothing else', () => {
     for (const state of Object.keys(RUN_STATE_LABELS) as (keyof typeof RUN_STATE_LABELS)[]) {
@@ -367,20 +367,20 @@ describe('composer — REQ-CHAT-009: the chip labels', () => {
     expect(liveReasoningOptions(['low', 'xhigh'])).toEqual([{ value: 'unset', label: 'Provider default' }, { value: 'low', label: 'low' }, { value: 'xhigh', label: 'xhigh' }]);
   });
   it('names no vendor and no model until the options have loaded', () => {
-    expect(modelChipLabel(false, [], null)).toBe(MODELS_LOADING_LABEL);
-    expect(modelChipLabel(false, ['anthropic/claude'], 'anthropic/claude')).toBe(MODELS_LOADING_LABEL);
-    expect(MODELS_LOADING_LABEL).not.toMatch(/claude|gpt|openai|anthropic|gemini/i);
+    expect(modelChipLabel(false, [], null)).toBe(MODELS_LOADING_LABEL());
+    expect(modelChipLabel(false, ['anthropic/claude'], 'anthropic/claude')).toBe(MODELS_LOADING_LABEL());
+    expect(MODELS_LOADING_LABEL()).not.toMatch(/claude|gpt|openai|anthropic|gemini/i);
     // Loaded with nothing configured is a different sentence from still loading.
-    expect(modelChipLabel(true, [], null)).not.toBe(MODELS_LOADING_LABEL);
+    expect(modelChipLabel(true, [], null)).not.toBe(MODELS_LOADING_LABEL());
     expect(modelChipLabel(true, ['a', 'b'], 'b')).toBe('model: b');
     expect(modelChipLabel(true, ['a', 'b'], 'gone')).toBe('model: a');
   });
   it('PD-CONFIG-021 clause 2 (V3): with no answer to what the next run takes, the chip names no model and the strip says why', () => {
     const label = modelChipLabel(true, ['gpt-4o', 'local'], null, false);
-    expect(label).toBe(UNNAMED_MODEL_LABEL);
+    expect(label).toBe(UNNAMED_MODEL_LABEL());
     expect(label).not.toMatch(/gpt|local/);
     // Still loading, and nothing configured, are said as before.
-    expect(modelChipLabel(false, [], null, false)).toBe(MODELS_LOADING_LABEL);
+    expect(modelChipLabel(false, [], null, false)).toBe(MODELS_LOADING_LABEL());
     const reason = 'Profile Local: Sign in to codex in Settings → Models. Its model needs is used by the persona tester.';
     // One sentence at a time: a start refused with it says it already.
     expect(refusalAhead(reason, false, null)).toBe(reason);
@@ -388,7 +388,7 @@ describe('composer — REQ-CHAT-009: the chip labels', () => {
     expect(refusalAhead(reason, false, 'Attach fewer images')).toBe(reason);
     expect(refusalAhead(reason, true, null)).toBeNull();
     expect(refusalAhead(null, false, null)).toBeNull();
-    expect(stripModelItem(label, reason)).toEqual({ name: UNNAMED_MODEL_LABEL.replace('model: ', ''), label: reason, reason });
+    expect(stripModelItem(label, reason)).toEqual({ name: UNNAMED_MODEL_LABEL().replace('model: ', ''), label: reason, reason });
   });
 });
 

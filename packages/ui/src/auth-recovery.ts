@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { AuthRecoveryModel, AuthRecoveryPayload } from '@rotaris/contracts';
 
 /**
@@ -22,7 +23,7 @@ export function recoveryModel(payload: Pick<AuthRecoveryPayload, 'failed' | 'act
 /** REQ-NOTIFY-072: titled for authentication failure and naming the model that failed, or the active model where it is unknown. */
 export function recoveryTitle(payload: Pick<AuthRecoveryPayload, 'failed' | 'active'>): string {
   const model = recoveryModel(payload);
-  return model === null ? 'Authentication failed' : `Authentication failed for ${model.model}`;
+  return model === null ? t('ui.authRecovery.authenticationFailed') : t('ui.authRecovery.authenticationFailedFor', { model: model.model });
 }
 
 /** REQ-NOTIFY-074: each listed model is labelled with its model name and its provider. */

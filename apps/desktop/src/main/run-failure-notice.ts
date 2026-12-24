@@ -1,4 +1,5 @@
-import { presentationStatus } from '@rotaris/contracts';
+import { t } from '@rotaris/i18n';
+import { presentationStatus, runSummaryText } from '@rotaris/contracts';
 import type { ReportInput } from './notices.js';
 import type { FallbackOutcome } from './auth-fallback.js';
 import { classifyRunFailure, isQuotaFailure, type RunFailureClass } from './failure-class.js';
@@ -10,18 +11,18 @@ import { classifyRunFailure, isQuotaFailure, type RunFailureClass } from './fail
  */
 
 /** REQ-NOTIFY-064's title. */
-export const RUN_FAILED = 'The run failed';
+export const RUN_FAILED = () => t('main.runFailureNotice.theRunFailed');
 /** REQ-NOTIFY-064's statement: the session and the draft were kept. */
-export const SESSION_AND_DRAFT_KEPT = 'The session and the draft were kept.';
+export const SESSION_AND_DRAFT_KEPT = () => t('main.runFailureNotice.theSessionAndTheDraftWere');
 /** The authentication class's title, raised beside the recovery dialog (REQ-NOTIFY-072/080). */
-export const AUTHENTICATION_FAILED = 'Authentication failed';
+export const AUTHENTICATION_FAILED = () => t('main.runFailureNotice.authenticationFailed');
 /** REQ-NOTIFY-063's title (Part Q). */
-export const PROVIDER_LIMIT_REACHED = 'The provider limit was reached; the session is preserved';
+export const PROVIDER_LIMIT_REACHED = () => t('main.runFailureNotice.theProviderLimitWasReachedThe');
 
 /** REQ-NOTIFY-064/061: the action returning to the workspace view (REQ-SHELL-023's `workspace`). */
-const BACK_TO_WORKSPACE = { label: 'Back to the workspace', action: { kind: 'open-view', view: 'workspace' } } as const;
+const BACK_TO_WORKSPACE = { get label() { return t('main.runFailureNotice.backToTheWorkspace'); }, action: { kind: 'open-view', view: 'workspace' } } as const;
 /** REQ-NOTIFY-063: the action opening the model settings. */
-const OPEN_MODELS = { label: 'Open Models settings', action: { kind: 'open-settings', category: 'models' } } as const;
+const OPEN_MODELS = { get label() { return t('main.runFailureNotice.openModelsSettings'); }, action: { kind: 'open-settings', category: 'models' } } as const;
 
 /**
  * REQ-NOTIFY-064 / REQ-NOTIFY-065: a failure matching no earlier class — severity `error`, persistent, the statement that
@@ -30,7 +31,7 @@ const OPEN_MODELS = { label: 'Open Models settings', action: { kind: 'open-setti
  * starting does not clear it).
  */
 export function genericFailureNotice(sessionId: string, failure: string): ReportInput {
-  return { severity: 'error', title: RUN_FAILED, message: SESSION_AND_DRAFT_KEPT, detail: failure, persistent: true, action: BACK_TO_WORKSPACE, sessionId };
+  return { severity: 'error', title: RUN_FAILED(), message: SESSION_AND_DRAFT_KEPT(), detail: failure, persistent: true, action: BACK_TO_WORKSPACE, sessionId };
 }
 
 /**
@@ -38,12 +39,12 @@ export function genericFailureNotice(sessionId: string, failure: string): Report
  * stays on screen when the dialog is cancelled (REQ-NOTIFY-080) and names where the recovery is.
  */
 export function authenticationFailureNotice(sessionId: string, failure: string): ReportInput {
-  return { ...genericFailureNotice(sessionId, failure), title: AUTHENTICATION_FAILED, message: `${SESSION_AND_DRAFT_KEPT} Choose another model or re-authenticate in the recovery dialog.` };
+  return { ...genericFailureNotice(sessionId, failure), title: AUTHENTICATION_FAILED(), message: t('main.runFailureNotice.chooseAnotherModelOrReAuthenticate', { sessionAndDraftKept: SESSION_AND_DRAFT_KEPT() }) };
 }
 
 /** REQ-NOTIFY-063/093 (Part Q): the provider limit was reached; another model, or a retry once the provider resets. */
 export function quotaFailureNotice(sessionId: string, failure: string): ReportInput {
-  return { severity: 'error', title: PROVIDER_LIMIT_REACHED, detail: `${failure}\n\nChoose another model, or retry once the provider resets.`, persistent: true, action: OPEN_MODELS, sessionId };
+  return { severity: 'error', title: PROVIDER_LIMIT_REACHED(), detail: t('main.runFailureNotice.chooseAnotherModelOrRetryOnce', { failure }), persistent: true, action: OPEN_MODELS, sessionId };
 }
 
 /**
@@ -52,7 +53,7 @@ export function quotaFailureNotice(sessionId: string, failure: string): ReportIn
  * workspace the notice carries no action, rather than one that guesses a window.
  */
 function openTheSession(sessionId: string, workspace: string | undefined): Pick<ReportInput, 'action'> {
-  return workspace === undefined || workspace === '' ? {} : { action: { label: 'Open the session', action: { kind: 'focus-session', sessionId, workspace } } };
+  return workspace === undefined || workspace === '' ? {} : { action: { label: t('main.runFailureNotice.openTheSession'), action: { kind: 'focus-session', sessionId, workspace } } };
 }
 
 /** PD-NOTIFY-002 clause 4: the entry belongs to the session's own project, where the run host recorded it. */
@@ -66,8 +67,8 @@ const projectOf = (workspace: string | undefined): Pick<ReportInput, 'project'> 
  */
 export function unfocusedFailureNotice(sessionId: string, failure: string, workspace: string | undefined): ReportInput {
   return {
-    severity: 'warning', title: `Session ${sessionId} failed`,
-    message: 'The session on screen is unaffected. Open the failed session to see its recovery.',
+    severity: 'warning', title: t('main.runFailureNotice.sessionFailed', { sessionId }),
+    message: t('main.runFailureNotice.theSessionOnScreenIsUnaffected'),
     detail: failure, persistent: true, ...openTheSession(sessionId, workspace), sessionId, ...projectOf(workspace),
   };
 }
@@ -82,8 +83,8 @@ export function unfocusedFailureNotice(sessionId: string, failure: string, works
 export function unfocusedEndingNotice(sessionId: string, executionStatus: string, workspace: string | undefined): ReportInput {
   const state = presentationStatus(executionStatus);
   return {
-    severity: state === 'completed' ? 'success' : 'info', title: `Session ${sessionId} ${state}`,
-    message: 'The session on screen is unaffected. Open the finished session to review it.',
+    severity: state === 'completed' ? 'success' : 'info', title: t('main.runFailureNotice.session', { sessionId, state }),
+    message: t('main.runFailureNotice.theSessionOnScreenIsUnaffected2'),
     persistent: true, ...openTheSession(sessionId, workspace), sessionId, ...projectOf(workspace),
   };
 }
@@ -126,7 +127,7 @@ export function runEndingPublication(sessionId: string, result: RunEnding): RunE
     return { kind: 'failure', failureClass: classifyRunFailure(result.error), failure };
   }
   if (result.error !== null && isQuotaFailure(result.error)) return { kind: 'notice', notice: quotaFailureNotice(sessionId, result.error), quota: result.error };
-  return { kind: 'notice', notice: { severity, title: result.summary, ...(result.error === null ? {} : { detail: result.error }) } };
+  return { kind: 'notice', notice: { severity, title: runSummaryText(result.summary), ...(result.error === null ? {} : { detail: result.error }) } };
 }
 
 /** The class's own notice for a failure whose class needs no recovery surface (every class but authentication). */

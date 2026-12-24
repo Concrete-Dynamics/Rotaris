@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { CHANNEL, TERMINAL_DELIVERY_BOUND_PER_SECOND, type CommandOutcome, type ProcessReply, type RunHostRequest, type TerminalCommand, type TerminalFrame, type TerminalStreamMeta } from '@rotaris/contracts';
 import { millis, type Clocks, type Millis, type TimerHandle } from '@rotaris/kernel';
 import type { RendererSink, UpdateRelay } from '@rotaris/shell';
@@ -197,7 +198,7 @@ export async function relayTerminalCommand(req: TerminalCommand, runHost: RunHos
   try {
     r = await runHost.request(req, millis(req.kind === 'terminal.kill' ? 10_000 : 5_000));
   } catch (cause) {
-    return { ok: false, code: 'terminal.unreachable', headline: 'The terminal could not be reached', detail: String(cause) };
+    return { ok: false, code: 'terminal.unreachable', headline: t('main.terminal.theTerminalCouldNotBeReached'), detail: String(cause) };
   }
   if (r.kind === 'refused') {
     if (req.kind !== 'terminal.audit') log(`terminal ${req.kind} on ${'streamId' in req ? req.streamId : req.sessionId} → refused ${r.code}`);

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { type ProviderDialogPayload, type ProviderSignInPrompt, type ProviderSignInResult } from '@rotaris/contracts';
 import { type CommandContext, type CommandHandlers } from './context.js';
 
@@ -19,7 +20,7 @@ export function providersCommands(
       // A catalog that answers without a key validated nothing (REQ-PROVIDER-133's gap on a public catalog): health stays unchecked and the notice warns.
       healthCache.set(outcome.id, outcome.keyValidated ? { state: 'healthy', detail: outcome.message, available: true } : { state: 'unknown', detail: outcome.message, available: true });
       // PD-WORKSPACE-010: the first-launch setup states the outcome itself, in the step that asked, and passes `quiet`; a key that validated nothing still warns.
-      if (!(quiet && outcome.keyValidated)) raiseNotice(outcome.keyValidated ? 'info' : 'warning', outcome.message, 'Model slots were assigned from the discovered catalog; review them under Settings → Models.', recoveryFor('config.models'));
+      if (!(quiet && outcome.keyValidated)) raiseNotice(outcome.keyValidated ? 'info' : 'warning', outcome.message, t('main.commands.providers.modelSlotsWereAssignedFromThe'), recoveryFor('config.models'));
       await afterProviderChange();
     } else if (outcome.outcome === 'failed') {
       log(`providers: sign-in failed for ${providerId}: ${outcome.message}`);
@@ -42,7 +43,7 @@ export function providersCommands(
     },
     'provider.payload': (_req, { senderId }) => {
       const p = providerPayloads.get(senderId);
-      if (!p) return { ok: false, code: 'provider.none', headline: 'This window was not opened for a provider sign-in' };
+      if (!p) return { ok: false, code: 'provider.none', headline: t('main.commands.providers.thisWindowWasNotOpenedForA') };
       const payload: ProviderDialogPayload = { mode: p.mode, providerId: p.providerId, displayName: p.providerId ? providers.displayName(p.providerId) : null, choices: providerChoices(p.providerId) };
       return { ok: true, value: payload };
     },
@@ -55,7 +56,7 @@ export function providersCommands(
       return { ok: true, value: outcome };
     },
     'provider.authenticate': async (req, { senderId }) => {
-      if (providerSignIns.has(senderId)) return { ok: false, code: 'provider.busy', headline: 'A sign-in is already under way in this window' };
+      if (providerSignIns.has(senderId)) return { ok: false, code: 'provider.busy', headline: t('main.commands.providers.aSignInIsAlreadyUnder') };
       const pending: { readonly abort: AbortController; prompt: ProviderSignInPrompt | null } = { abort: new AbortController(), prompt: null };
       providerSignIns.set(senderId, pending);
       // REQ-PROVIDER-141: re-authenticating a provider signs it out first; the credentials changed whatever the flow then answers.
@@ -91,10 +92,10 @@ export function providersCommands(
         if (!r.ok) return { ok: true, value: { ok: false, message: r.message } };
         message = r.message;
       }
-      else if (req.baseUrl === null && !providers.status(req.id).startsWith('auth')) return { ok: true, value: { ok: false, message: `A key is required for ${providers.displayName(req.id)}.` } };
+      else if (req.baseUrl === null && !providers.status(req.id).startsWith('auth')) return { ok: true, value: { ok: false, message: t('main.commands.providers.aKeyIsRequiredFor', { displayName: providers.displayName(req.id) }) } };
       if (message === '') message = 'Nothing changed.';
       else { healthCache.delete(req.id); await afterProviderChange(); }
-      return { ok: true, value: { ok: true, message: `Saved. ${message}` } };
+      return { ok: true, value: { ok: true, message: t('main.commands.providers.saved', { message }) } };
     },
     'providers.validate': async (req) => {
       const r = await providers.validate(req.id);
@@ -121,7 +122,7 @@ export function providersCommands(
       if (!r.ok) return { ok: true, value: { ok: false, message: r.error } };
       healthCache.delete('concrete-cloud');
       await afterProviderChange();
-      return { ok: true, value: { ok: true, message: `Rotaris Cloud will use ${r.value.apiBase}, signing in at ${r.value.issuer}.` } };
+      return { ok: true, value: { ok: true, message: t('main.commands.providers.rotarisCloudWillUseSigningIn', { apiBase: r.value.apiBase, issuer: r.value.issuer }) } };
     },
     'providers.delete': async (req) => {
       const r = await providers.deleteInstance(req.id);

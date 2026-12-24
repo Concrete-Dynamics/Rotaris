@@ -87,7 +87,7 @@ describe('PD-MONITOR-011: whose changes the section draws', () => {
 
 describe("PD-MONITOR-011: the block draws the language's diff, in full to its cap", () => {
   const lines = changeLines('a.txt +8 -0\n' + Array.from({ length: 8 }, (_, i) => `[${i + 1}]+ line ${i + 1}`).join('\n'));
-  const block = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(DiffBlock, { lines, empty: NO_CHANGES, label: 'Changes by coder-1', testId: 'diff', ...props } as never));
+  const block = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(DiffBlock, { lines, empty: NO_CHANGES(), label: 'Changes by coder-1', testId: 'diff', ...props } as never));
 
   it('opens as a preview and names how many lines it holds back', () => {
     const html = block({});
@@ -99,14 +99,14 @@ describe("PD-MONITOR-011: the block draws the language's diff, in full to its ca
 
   it('a change at most one line longer than the preview is drawn whole, with no disclosure', () => {
     const short = lines.slice(0, DIFF_PREVIEW_LINES + 1);
-    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: short, empty: NO_CHANGES, label: 'x', testId: 'diff' }));
+    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: short, empty: NO_CHANGES(), label: 'x', testId: 'diff' }));
     expect(html).not.toContain('diff__more');
     expect(html).toContain(`data-drawn=${Q}${short.length}${Q}`);
   });
 
   it("past DIFF_LINE_CAP the lines left out are stated in the transcript's own words, never dropped quietly", () => {
     const many = Array.from({ length: DIFF_LINE_CAP + 10 }, (_, i) => ({ kind: 'add' as const, ln: String(i + 1), op: '+', text: `line ${i + 1}` }));
-    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: many, empty: NO_CHANGES, label: 'x', testId: 'diff' }));
+    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: many, empty: NO_CHANGES(), label: 'x', testId: 'diff' }));
     // The preview is what stands; the ten lines past the cap are named in the meta line the transcript's own cap writes.
     expect(html).toContain(`data-drawn=${Q}${DIFF_PREVIEW_LINES}${Q}`);
     expect(html).toContain(`<span class=${Q}diff-op${Q} aria-hidden=${Q}true${Q}>…</span> +10 more lines, diff truncated`);
@@ -119,14 +119,14 @@ describe("PD-MONITOR-011: the block draws the language's diff, in full to its ca
     const capped = changeLines(capDiff(source));
     expect(capped).toHaveLength(DIFF_LINE_CAP + 2);
     expect(capped.at(-1)).toEqual({ kind: 'meta', ln: '', op: '…', text: '… +90 more lines, diff truncated' });
-    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: capped, empty: NO_CHANGES, label: 'Changes by coder-1', testId: 'diff', preview: 99 }));
+    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: capped, empty: NO_CHANGES(), label: 'Changes by coder-1', testId: 'diff', preview: 99 }));
     // The 90 lines the row holds back are named once, by the row itself: the block answers with no figure of its own.
     expect(html.split('more lines, diff truncated')).toHaveLength(2);
     expect(html).toContain(`<span class=${Q}diff-op${Q} aria-hidden=${Q}true${Q}>…</span>… +90 more lines, diff truncated`);
     expect(html).toContain(`data-lines=${Q}52${Q}`);
     expect(html).toContain(`data-drawn=${Q}52${Q}`);
     // Collapsed it is the transcript's own preview and its disclosure, and no claim about the whole change stands.
-    const collapsed = renderToStaticMarkup(createElement(DiffBlock, { lines: capped, empty: NO_CHANGES, label: 'x', testId: 'diff' }));
+    const collapsed = renderToStaticMarkup(createElement(DiffBlock, { lines: capped, empty: NO_CHANGES(), label: 'x', testId: 'diff' }));
     expect(collapsed).toContain(`data-drawn=${Q}${DIFF_PREVIEW_LINES}${Q}`);
     expect(collapsed).toContain(`Show ${capped.length - DIFF_PREVIEW_LINES} more lines`);
     expect(collapsed).not.toContain('more lines, diff truncated');
@@ -135,7 +135,7 @@ describe("PD-MONITOR-011: the block draws the language's diff, in full to its ca
   it('a cap the block applies itself states the changed lines it left out, never its own lines with the heading', () => {
     const heading = { kind: 'meta' as const, ln: '', op: '@', text: '@@ a.txt +60 -0 @@' };
     const many = Array.from({ length: DIFF_LINE_CAP + 10 }, (_, i) => ({ kind: 'add' as const, ln: String(i + 1), op: '+', text: `line ${i + 1}` }));
-    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: [heading, ...many], empty: NO_CHANGES, label: 'x', testId: 'diff' }));
+    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: [heading, ...many], empty: NO_CHANGES(), label: 'x', testId: 'diff' }));
     // 61 lines arrive and the heading is not one of the changed ones: the ten changed lines past the cap are the ten stated.
     expect(html).toContain(' +10 more lines, diff truncated');
     expect(html).not.toContain('+11 more lines');
@@ -152,14 +152,14 @@ describe("PD-MONITOR-011: the block draws the language's diff, in full to its ca
     expect(html).toContain(`<span class=${Q}diff-ln${Q} aria-hidden=${Q}false${Q}>1</span><span class=${Q}diff-op${Q} aria-hidden=${Q}false${Q}>+</span>`);
     // A context line carries no class at all.
     const context = changeLines('a.txt +1 -0\n[2] kept');
-    const rendered = renderToStaticMarkup(createElement(DiffBlock, { lines: context, empty: NO_CHANGES, label: 'x', testId: 'diff' }));
+    const rendered = renderToStaticMarkup(createElement(DiffBlock, { lines: context, empty: NO_CHANGES(), label: 'x', testId: 'diff' }));
     expect(rendered).toContain(`class=${Q}diff-line${Q} data-kind=${Q}context${Q}`);
   });
 
   it('the named empty state where nothing changed — the state the material and the adopted sheet leave unwritten', () => {
-    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: [], empty: NO_CHANGES, label: 'x', testId: 'diff' }));
-    expect(html).toBe(`<div class=${Q}text-secondary${Q} data-testid=${Q}diff-empty${Q}>${NO_CHANGES}</div>`);
-    expect(NO_CHANGES).toBe('This agent has changed no file yet.');
+    const html = renderToStaticMarkup(createElement(DiffBlock, { lines: [], empty: NO_CHANGES(), label: 'x', testId: 'diff' }));
+    expect(html).toBe(`<div class=${Q}text-secondary${Q} data-testid=${Q}diff-empty${Q}>${NO_CHANGES()}</div>`);
+    expect(NO_CHANGES()).toBe('This agent has changed no file yet.');
   });
 });
 
@@ -174,12 +174,12 @@ describe('PD-MONITOR-011: the section in the inspector', () => {
     expect(html).toContain(`aria-label=${Q}Changes${Q} data-testid=${Q}inspector-changes${Q} data-files=${Q}1${Q} data-added=${Q}1${Q} data-removed=${Q}0${Q}`);
     expect(html).toContain(`data-testid=${Q}inspector-changes-note${Q}> 1 file · +1 −0`);
     expect(html).toContain('@@ docs/x.md [Created] +1 -0 @@');
-    expect(html).not.toContain(NO_CHANGES);
+    expect(html).not.toContain(NO_CHANGES());
   });
 
   it("says so in words when the shown agent has changed nothing, and a child's changes are not the run's", () => {
     const html = inspector([row({ name: 'coder-1', persona: 'coding-agent', diff: EDIT })], session());
-    expect(html).toContain(NO_CHANGES);
+    expect(html).toContain(NO_CHANGES());
     expect(html).toContain(`data-files=${Q}0${Q}`);
     expect(html).not.toContain('@@ packages/ui/src/x.ts +2 -1 @@');
   });

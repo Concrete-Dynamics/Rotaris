@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { declaredToolsOf, PERMISSION_PRESETS, PUBLIC_TOOL_NAMES, TOOL_IMPLEMENTATIONS, type ConfigSnapshot, type PublicToolName, type RoleView } from '@rotaris/contracts';
 import { TOOL_CATALOGUE } from './tool-catalogue.js';
 import type { PendingChange, PendingRoleFields, PendingSettings } from './config-state.js';
@@ -17,11 +18,11 @@ import type { PendingChange, PendingRoleFields, PendingSettings } from './config
 export const TOOL_BOARD_EDIT_SCOPE = 'workspace' as const;
 
 /** PD-CONFIG-019 clause 2: what the shelf says of a name with no executor behind it (REQ-TOOLS-004, REQ-CONFIG-277). */
-export const NO_EXECUTOR_NOTE = 'Declared, with no executor registered in this build; agents are not offered it.';
+export const NO_EXECUTOR_NOTE = () => t('settings.toolsBoard.declaredWithNoExecutorRegisteredIn');
 /** PD-CONFIG-019 clause 4: a list entry that is not one of this build's public names is kept as the file states it. */
-export const NOT_A_PUBLIC_NAME_NOTE = 'Not one of this build’s tools. It stays because the file lists it; switch it off to remove it.';
+export const NOT_A_PUBLIC_NAME_NOTE = () => t('settings.toolsBoard.notOneOfThisBuildS');
 /** PD-CONFIG-019 clause 4: a list entry that names a configured tool server (REQ-MCP-039). */
-export const SERVER_NAME_NOTE = 'The name of an MCP server, which belongs under mcp_servers and not in the tool list.';
+export const SERVER_NAME_NOTE = () => t('settings.toolsBoard.theNameOfAnMCPServer');
 
 /** PD-CONFIG-019 clause 2: every public tool in the catalogue's order, with each entry's state for the persona. */
 export type ShelfState = 'listed' | 'addable' | 'no-executor';
@@ -55,12 +56,12 @@ export interface RunFact {
 }
 
 /** The three approval words REQ-TOOLS-041's vocabulary gives, spelled as the surface shows them. */
-const PRESET_WORD: Readonly<Record<string, string>> = Object.freeze({ restricted: 'Restricted', ask: 'Ask', autonomous: 'Autonomous' });
-const EGRESS_WORD: Readonly<Record<string, string>> = Object.freeze({ allow: 'Allow', ask: 'Ask', deny: 'Deny' });
+const PRESET_WORD: Readonly<Record<string, string>> = Object.freeze({ get restricted() { return t('settings.toolsBoard.restricted'); }, get ask() { return t('settings.toolsBoard.ask'); }, get autonomous() { return t('settings.toolsBoard.autonomous'); } });
+const EGRESS_WORD: Readonly<Record<string, string>> = Object.freeze({ get allow() { return t('settings.toolsBoard.allow'); }, get ask() { return t('settings.toolsBoard.ask'); }, get deny() { return t('settings.toolsBoard.deny'); } });
 
 /** `0` is an unlimited wait (REQ-CONFIG-126/REQ-TOOLS-055): never shown as "0 seconds". */
 export function secondsPhrase(seconds: number): string {
-  return seconds === 0 ? 'no deadline' : `${seconds} s`;
+  return seconds === 0 ? t('settings.toolsBoard.noDeadline') : `${seconds} s`;
 }
 
 /**
@@ -70,31 +71,31 @@ export function secondsPhrase(seconds: number): string {
 export function runPolicyOf(snapshot: ConfigSnapshot): readonly RunFact[] {
   const r = snapshot.runtime;
   const preset = (PERMISSION_PRESETS as readonly string[]).includes(r.permission_mode) ? r.permission_mode : 'restricted';
-  const roots = `${r.sandbox_writable_roots.length} writable · ${r.additional_read_only_roots.length} read-only`;
+  const roots = t('settings.toolsBoard.writableReadOnly', { n: r.sandbox_writable_roots.length, n2: r.additional_read_only_roots.length });
   return [
     {
       id: 'approval',
-      label: 'Approval',
+      label: t('settings.toolsBoard.approval'),
       value: PRESET_WORD[preset] ?? preset,
-      explanation: 'The stage the run starts at: Restricted refuses, Ask asks before a call runs, Autonomous allows. It is the run’s, set in Settings › Permissions, and the same for every tool.',
+      explanation: t('settings.toolsBoard.theStageTheRunStartsAt'),
     },
     {
       id: 'egress',
-      label: 'Network',
-      value: `${EGRESS_WORD[r.network_egress_policy] ?? r.network_egress_policy} · ${r.network_allowed_hosts.length} allowed · ${r.network_denied_hosts.length} denied`,
-      explanation: 'What the run does with a call that leaves this machine: Allow lets it through, Ask holds a foreign host, Deny refuses it. The two host lists decide first. It is the run’s, not this tool’s.',
+      label: t('settings.toolsBoard.network'),
+      value: t('settings.toolsBoard.allowedDenied', { egressWord: EGRESS_WORD[r.network_egress_policy] ?? r.network_egress_policy, n: r.network_allowed_hosts.length, n2: r.network_denied_hosts.length }),
+      explanation: t('settings.toolsBoard.whatTheRunDoesWithA'),
     },
     {
       id: 'roots',
-      label: 'Folders',
-      value: `${roots} · outside ${r.allow_outside_workspace ? 'allowed' : 'refused'}`,
-      explanation: 'The writable roots a call may write under, the additional read-only roots it may read outside the workspace, and whether reading outside the workspace is allowed at all. All three are the run’s (REQ-CONFIG-468).',
+      label: t('settings.toolsBoard.folders'),
+      value: t('settings.toolsBoard.outsideAllowOutsideWorkspaceSelectTrue', { roots, allow_outside_workspace: String(r.allow_outside_workspace) }),
+      explanation: t('settings.toolsBoard.theWritableRootsACallMay'),
     },
     {
       id: 'limits',
-      label: 'Time limits',
-      value: `${secondsPhrase(r.tool_call_timeout)} per call · ${secondsPhrase(r.approval_timeout_seconds)} per question`,
-      explanation: 'A call is abandoned at the tool-call timeout, and an approval or a question waits at most the approval timeout — or without a deadline where that is 0. Both are the run’s (REQ-CONFIG-115, REQ-CONFIG-126).',
+      label: t('settings.toolsBoard.timeLimits'),
+      value: t('settings.toolsBoard.perCallPerQuestion', { secondsPhrase: secondsPhrase(r.tool_call_timeout), secondsPhrase2: secondsPhrase(r.approval_timeout_seconds) }),
+      explanation: t('settings.toolsBoard.aCallIsAbandonedAtThe'),
     },
   ];
 }
@@ -114,7 +115,7 @@ export function effectiveToolsOf(role: RoleView, pending: PendingSettings | null
 }
 
 /** Why the last tool cannot be switched off (`toolPressChange`). */
-export const LAST_TOOL_NOTE = 'The last tool stays on: with none listed, the persona would get its built-in tools back.';
+export const LAST_TOOL_NOTE = () => t('settings.toolsBoard.theLastToolStaysOnWith');
 
 /** PD-CONFIG-019 clause 5: one input's press on a name — the act, before either input has a shape. */
 export interface ToolPress {
@@ -144,7 +145,7 @@ export function toolShelfOf(snapshot: ConfigSnapshot | null, pending: PendingSet
   const listed = role === null ? [] : effectiveToolsOf(role, pending);
   return (Object.keys(TOOL_CATALOGUE) as PublicToolName[]).map((name) => ({
     name,
-    description: TOOL_IMPLEMENTATIONS[name] ?? NO_EXECUTOR_NOTE,
+    description: TOOL_IMPLEMENTATIONS[name] ?? NO_EXECUTOR_NOTE(),
     state: TOOL_IMPLEMENTATIONS[name] === null ? 'no-executor' : listed.includes(name) ? 'listed' : 'addable',
   }));
 }
@@ -162,8 +163,8 @@ export function toolCardsOf(snapshot: ConfigSnapshot | null, pending: PendingSet
       const isPublic = (PUBLIC_TOOL_NAMES as readonly string[]).includes(name);
       const noExecutor = TOOL_IMPLEMENTATIONS[name as keyof typeof TOOL_IMPLEMENTATIONS] === null;
       const state: CardState = noExecutor ? 'no-executor' : serverNames.includes(name) ? 'server' : isPublic ? 'listed' : 'unknown';
-      const note = state === 'no-executor' ? NO_EXECUTOR_NOTE : state === 'server' ? SERVER_NAME_NOTE : state === 'unknown' ? NOT_A_PUBLIC_NAME_NOTE : TOOL_IMPLEMENTATIONS[name as keyof typeof TOOL_IMPLEMENTATIONS] ?? '';
-      return { name, description: isPublic ? TOOL_IMPLEMENTATIONS[name as keyof typeof TOOL_IMPLEMENTATIONS] ?? NO_EXECUTOR_NOTE : NOT_A_PUBLIC_NAME_NOTE, state, note, added: !declared.includes(name) };
+      const note = state === 'no-executor' ? NO_EXECUTOR_NOTE() : state === 'server' ? SERVER_NAME_NOTE() : state === 'unknown' ? NOT_A_PUBLIC_NAME_NOTE() : TOOL_IMPLEMENTATIONS[name as keyof typeof TOOL_IMPLEMENTATIONS] ?? '';
+      return { name, description: isPublic ? TOOL_IMPLEMENTATIONS[name as keyof typeof TOOL_IMPLEMENTATIONS] ?? NO_EXECUTOR_NOTE() : NOT_A_PUBLIC_NAME_NOTE(), state, note, added: !declared.includes(name) };
     });
 }
 

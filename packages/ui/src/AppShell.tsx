@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { useWorded } from './i18n.js';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PRIMARY_VIEWS, VIEW_GROUPS, type NoticeAction, type NoticeEntry, type PaneLayout, type ViewId } from '@rotaris/contracts';
 import type { AcknowledgementStore } from '@rotaris/ui-core';
@@ -199,7 +201,7 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
   const platform = useMemo(() => detectPlatform(), []);
   useCommandShortcuts(ctx, platform);
   // REQ-SHELL-028 + REQ-SHELL-058: a view button's tooltip stays "Open {Label}"; its accessible description adds the chord.
-  const railItems = useMemo(() => PRIMARY_VIEWS.map((v) => ({ ...v, shortcut: commandById(`view.${v.id}`)?.shortcut })), []);
+  const railItems = useWorded(() => PRIMARY_VIEWS.map((v) => ({ ...v, shortcut: commandById(`view.${v.id}`)?.shortcut })), []);
 
   // REQ-NOTIFY-021: changing view performs the clear operation, so nothing from the previous view lingers over the new one.
   useEffect(() => { acknowledgements?.getState().clearAll(); }, [activeView, acknowledgements]);
@@ -213,7 +215,7 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
       <KeyboardHelp open={helpOpen} onClose={closeKeyboardHelp} onModality={onModality} platform={platform} />
       <header className="title-bar" {...layoutContractAttributes(SHELL_LAYOUT.title)}>
         <span className="brand-mark" aria-hidden="true" />
-        <span className="title-bar__name">Rotaris</span>
+        <span className="title-bar__name">{t('ui.appShell.rotaris')}</span>
         <span className="title-bar__version mono">{version}</span>
         {/* REQ-SHELL-033's order — brand, wordmark, version, the workspace chip in a CENTRED region,
             then the session control. The slot is what the chip measures its label against; see
@@ -229,7 +231,7 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
             update waits, whatever the bell lists (UD-10). Its action is the notice's own member, dispatched by
             the same root. */}
         <UpdateIndicator state={updateState} onAction={onAction} workspacePath={workspacePath} />
-        {onOpenSessions && <DesignButton type="button" className="btn btn-ghost title-bar__sessions" onClick={onOpenSessions}>Sessions</DesignButton>}
+        {onOpenSessions && <DesignButton type="button" className="btn btn-ghost title-bar__sessions" onClick={onOpenSessions}>{t('ui.appShell.sessions')}</DesignButton>}
         <NotificationBell entries={notices} open={notificationsOpen} onOpenChange={showNotifications} onAction={onAction} onRemove={onNoticesRemove}
           sessionLabel={(sessionId) => sidebarSessions?.rows.find((row) => row.sessionId === sessionId)?.label ?? null} />
         {windowControls && <WindowControls {...windowControls} />}
@@ -237,20 +239,20 @@ export function AppShell({ version, workspacePath, home, generalWorkspace, sessi
       <div className="body" style={{ ['--rt-sidebar-width' as string]: `${width}px` }} {...layoutContractAttributes(SHELL_LAYOUT.body)}>
         <NavRail items={railItems} groups={VIEW_GROUPS} active={activeView} onSelect={(id: ViewId) => switchView(id)} platform={platform} sessions={sidebarSessions} folded={folded} onToggleFold={toggleSidebar} />
         {!folded && onLayout && (
-          <PaneDivider className="sidebar-divider" label={SIDEBAR_DIVIDER_NAME} size={width} bounds={SIDEBAR_WIDTH} side="before" testId="sidebar-divider"
+          <PaneDivider className="sidebar-divider" label={SIDEBAR_DIVIDER_NAME()} size={width} bounds={SIDEBAR_WIDTH} side="before" testId="sidebar-divider"
             onPreview={setDragged} onCancel={() => setDragged(null)} onCommit={(size) => { setDragged(null); onLayout({ version: 1, panes: 1, sizes: [size] }); }} />
         )}
         <main className="view" aria-label={active.label} {...layoutContractAttributes(SHELL_LAYOUT.view)}>
           {body ?? (
             <div className="view__empty">
               <h1 className="display">{active.label}</h1>
-              <p className="text-secondary">Not drawn yet. Structure from REQ-SHELL-023; language from docs/design/system.</p>
+              <p className="text-secondary">{t('ui.appShell.notDrawnYetStructureFromREQ')}</p>
             </div>
           )}
         </main>
         {windowDialog}
       </div>
-      <footer className="status-strip" aria-label="Status" aria-description="An item too long for the strip is shortened with an ellipsis and keeps its full text in its tooltip." tabIndex={0} {...layoutContractAttributes(SHELL_LAYOUT.status)}>
+      <footer className="status-strip" aria-label={t('common.status')} aria-description={t('ui.appShell.anItemTooLongForThe')} tabIndex={0} {...layoutContractAttributes(SHELL_LAYOUT.status)}>
         {/* REQ-SHELL-038: an item that elides keeps its full text in the tooltip — so every item carries one (UIR-001).
             REQ-SHELL-039: the workspace path is the one link (its own focus stop, click or Return); every other item is inert
             text exposed with its accessible name and its tooltip sentence as its description (REQ-SHELL-058). The path link and the

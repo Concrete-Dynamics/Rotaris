@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { markMotionStart } from '../motion.js';
 import { HEADER, PREVIEW } from './labels.js';
 import type { TerminalPreview } from './streams.js';
@@ -23,7 +24,7 @@ export interface TerminalPreviewBlockProps {
 
 export function TerminalPreviewBlock({ preview, onOpen }: TerminalPreviewBlockProps) {
   const open = onOpen === undefined ? undefined : () => onOpen(preview.streamId);
-  const state = preview.running ? `running · ${PREVIEW.live}` : preview.exitCode === undefined ? 'exited' : `exit ${preview.exitCode}`;
+  const state = preview.running ? t('terminal.terminalPreviewBlock.running', { live: PREVIEW.live }) : preview.exitCode === undefined ? t('terminal.terminalPreviewBlock.exited') : t('terminal.terminalPreviewBlock.exit', { exitCode: preview.exitCode });
   return (
     <div className="term-preview" data-testid="term-preview" data-stream-id={preview.streamId} data-running={preview.running} data-truncated={preview.truncated}>
       <div className="term-preview__head mono">
@@ -39,7 +40,7 @@ export function TerminalPreviewBlock({ preview, onOpen }: TerminalPreviewBlockPr
         {preview.truncated && (
           <span className="term-preview__truncated text-tertiary" aria-label={HEADER.truncationName} title={HEADER.truncationTooltip} data-testid="term-preview-truncated">· {HEADER.truncationLabel}</span>
         )}
-        <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={PREVIEW.openName} onClick={open} disabled={open === undefined} data-testid="term-preview-open">Open terminal</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={PREVIEW.openName} onClick={open} disabled={open === undefined} data-testid="term-preview-open">{t('terminal.terminalPreviewBlock.openTerminal')}</DesignButton>
       </div>
       {/* REQ-CHAT-076: clicking the preview requests the pop-out; the text stays selectable with the pointer (REQ-CHAT-075). */}
       <div

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { PromptFile, PromptsRootsResult } from '@rotaris/contracts';
 import { FIXED_SKILL_COMMAND_NAMES } from './skills.js';
 import type { SlashCommand, SlashContext, SlashOutcome, SlashRegistry } from './types.js';
@@ -151,9 +152,9 @@ export function promptRegistrations(files: readonly PromptFile[], taken: (name: 
   const free = (name: string) => !claimed.has(name) && !taken(name);
   for (const file of files) {
     const stem = normalisePromptStem(file.stem);
-    if (stem === '') { skipped.push({ path: file.path, reason: 'the file name normalises to an empty command name' }); continue; }
+    if (stem === '') { skipped.push({ path: file.path, reason: t('slash.prompts.theFileNameNormalisesToAn') }); continue; }
     const prefixed = `${PROMPT_COMMAND_PREFIX}${stem}`;
-    if (!free(prefixed)) { skipped.push({ path: file.path, reason: `/${prefixed} is already held (${claimed.has(prefixed) ? 'an earlier root yielded the same name' : 'another command holds it'})` }); continue; }
+    if (!free(prefixed)) { skipped.push({ path: file.path, reason: t('slash.prompts.isAlreadyHeldAnEarlierRoot', { prefixed, has: String(claimed.has(prefixed)) }) }); continue; }
     registrations.push({ name: prefixed, file });
     claimed.add(prefixed);
     if (free(stem)) { registrations.push({ name: stem, file }); claimed.add(stem); }
@@ -163,7 +164,7 @@ export function promptRegistrations(files: readonly PromptFile[], taken: (name: 
 
 /** REQ-CHAT-160: the entry's description — the frontmatter's, else the file's place. */
 export function promptDescription(file: PromptFile): string {
-  return file.description ?? `Prompt file ${file.stem}.md (${file.root})`;
+  return file.description ?? t('slash.prompts.promptFileMd', { stem: file.stem, root: file.root });
 }
 
 function promptCommand(name: string, file: PromptFile): SlashCommand {
@@ -175,7 +176,7 @@ function promptCommand(name: string, file: PromptFile): SlashCommand {
     // unexpanded body never leaves this function.
     run: async (argument: string, ctx: SlashContext): Promise<SlashOutcome> => {
       const text = expandPromptBody(file.body, argument);
-      if (text.trim() === '') return { kind: 'failed', message: `Prompt file ${file.stem}.md expanded to nothing.` };
+      if (text.trim() === '') return { kind: 'failed', message: t('slash.prompts.promptFileMdExpandedToNothing', { stem: file.stem }) };
       try { await ctx.submitAsPrompt(text); return { kind: 'executed' }; }
       catch (cause) { return { kind: 'failed', message: cause instanceof Error ? cause.message : String(cause) }; }
     },

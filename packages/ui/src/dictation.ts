@@ -1,6 +1,7 @@
 /**
  * Dictation's rules, with no React in them (OQ-455, OQ-456): the control's phases and what each says, and where a transcript lands.
  */
+import { t } from '@rotaris/i18n';
 export type DictationPhase = 'idle' | 'starting' | 'recording' | 'transcribing';
 export type DictationEvent = 'press' | 'started' | 'refused' | 'captured' | 'finished';
 
@@ -33,14 +34,14 @@ export function dictationControlView(phase: DictationPhase, unavailable: string 
   switch (phase) {
     case 'idle':
       return unavailable !== null
-        ? { icon: 'ph-microphone', name: 'Dictate', title: unavailable, disabled: true, announcement: '' }
-        : { icon: 'ph-microphone', name: 'Dictate', title: 'Dictate into the composer. The text is inserted and never sent.', disabled: false, announcement: '' };
+        ? { icon: 'ph-microphone', name: t('ui.dictation.dictate'), title: unavailable, disabled: true, announcement: '' }
+        : { icon: 'ph-microphone', name: t('ui.dictation.dictate'), title: t('ui.dictation.dictateIntoTheComposerTheText'), disabled: false, announcement: '' };
     case 'starting':
-      return { icon: 'ph-microphone', name: 'Dictate', title: 'Starting the microphone…', disabled: true, announcement: '' };
+      return { icon: 'ph-microphone', name: t('ui.dictation.dictate'), title: t('ui.dictation.startingTheMicrophone'), disabled: true, announcement: '' };
     case 'recording':
-      return { icon: 'ph-stop-circle', name: 'Stop dictating', title: 'Recording. Press again to stop and transcribe.', disabled: false, announcement: 'Recording.' };
+      return { icon: 'ph-stop-circle', name: t('ui.dictation.stopDictating'), title: t('ui.dictation.recordingPressAgainToStopAnd'), disabled: false, announcement: t('ui.dictation.recording') };
     case 'transcribing':
-      return { icon: 'ph-dots-three', name: 'Dictate', title: 'Transcribing the recording. You can keep typing.', disabled: true, announcement: 'Transcribing.' };
+      return { icon: 'ph-dots-three', name: t('ui.dictation.dictate'), title: t('ui.dictation.transcribingTheRecordingYouCanKeep'), disabled: true, announcement: t('ui.dictation.transcribing') };
   }
 }
 
@@ -52,8 +53,8 @@ export interface CaptureSupport {
 
 /** OQ-459: why this page cannot capture at all, or null. Chromium offers no `mediaDevices` outside a secure context, so that is asked first. */
 export function captureUnavailable(support: CaptureSupport): string | null {
-  if (!support.secureContext) return 'Dictation needs a secure page, and this window was loaded over plain HTTP. Open it from the installed application or from localhost.';
-  if (!support.mediaDevices || !support.recorder) return 'This window cannot record audio, so dictation is unavailable.';
+  if (!support.secureContext) return t('ui.dictation.dictationNeedsASecurePageAnd');
+  if (!support.mediaDevices || !support.recorder) return t('ui.dictation.thisWindowCannotRecordAudioSo');
   return null;
 }
 
@@ -62,15 +63,15 @@ export function captureRefusal(errorName: string): string {
   switch (errorName) {
     case 'NotAllowedError':
     case 'SecurityError':
-      return 'Microphone access was refused. Allow it for Rotaris in your system settings, then try again.';
+      return t('ui.dictation.microphoneAccessWasRefusedAllowIt');
     case 'NotFoundError':
     case 'OverconstrainedError':
-      return 'No microphone was found. Connect one, then try again.';
+      return t('ui.dictation.noMicrophoneWasFoundConnectOne');
     case 'NotReadableError':
     case 'AbortError':
-      return 'The microphone could not be read. Another application may be using it.';
+      return t('ui.dictation.theMicrophoneCouldNotBeRead');
     default:
-      return 'The microphone could not be started.';
+      return t('ui.dictation.theMicrophoneCouldNotBeStarted');
   }
 }
 

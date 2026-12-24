@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import {
   COLLECTOR_CRASHED_PREFIX,
   COLLECTOR_PARSE_FAILED_PREFIX,
@@ -33,7 +34,7 @@ export function analysisTimedOutAfter(notes: string | null | undefined): number 
 
 /** The failure warning's title for a pass: REQ-LIBRARY-124's sibling wording, PD-LIBRARY-002 (c)'s for a retrospective. */
 export function passFailureTitle(pass: AnalysisPass): string {
-  return pass === 'retrospective' ? 'The retrospective could not be completed' : 'The completed run could not be reviewed for improvements';
+  return pass === 'retrospective' ? t('main.improvementNotice.theRetrospectiveCouldNotBeCompleted') : t('main.improvementNotice.theCompletedRunCouldNotBe');
 }
 
 /**
@@ -44,10 +45,10 @@ export function passFailureTitle(pass: AnalysisPass): string {
  */
 export function passFailureDetail(pass: AnalysisPass, sessionId: string | null | undefined, reason: string): string {
   const closed = /[.!?]$/.test(reason) ? reason : `${reason}.`;
-  if (pass === 'retrospective') return `This workspace's own history was not reviewed: ${closed}`;
+  if (pass === 'retrospective') return t('main.improvementNotice.thisWorkspacesOwnHistoryWasNot', { closed });
   return sessionId === undefined || sessionId === null || sessionId === ''
-    ? `The completed run was not reviewed for improvements: ${closed}`
-    : `Session ${sessionId} was not reviewed for improvements: ${closed}`;
+    ? t('main.improvementNotice.theCompletedRunWasNotReviewed', { closed })
+    : t('main.improvementNotice.sessionWasNotReviewedForImprovements', { sessionId, closed });
 }
 
 /** PD-LIBRARY-005's reason for a failed collector, from its stored notes; null when the notes record no such failure. */
@@ -72,16 +73,16 @@ export function emptyArtifactNotice(
   const pass: AnalysisPass = artifact.source_kind === 'retrospective' ? 'retrospective' : 'post_run';
   const reason = collectorFailureReason(artifact.notes);
   if (reason !== null) {
-    return { level: 'warning', title: passFailureTitle(pass), detail: `${passFailureDetail(pass, sessionId, reason)} ${artifact.artifact_id} holds no proposals.` };
+    return { level: 'warning', title: passFailureTitle(pass), detail: t('main.improvementNotice.holdsNoProposals', { passFailureDetail: passFailureDetail(pass, sessionId, reason), artifact_id: artifact.artifact_id }) };
   }
-  const title = pass === 'retrospective' ? 'The retrospective found nothing to propose' : 'Improvement analysis complete — no proposals';
+  const title = pass === 'retrospective' ? t('main.improvementNotice.theRetrospectiveFoundNothingToPropose') : t('main.improvementNotice.improvementAnalysisCompleteNoProposals');
   const limit = analysisTimedOutAfter(artifact.notes);
-  if (limit === null) return { level: 'info', title, detail: `Nothing was proposed in ${artifact.artifact_id}.` };
+  if (limit === null) return { level: 'info', title, detail: t('main.improvementNotice.nothingWasProposedIn', { artifact_id: artifact.artifact_id }) };
   return {
     level: 'info',
     title,
     detail: pass === 'retrospective'
-      ? `The retrospective reached its ${limit}-second limit before it proposed anything.`
-      : `The review of this run reached its ${limit}-second limit before it proposed anything. Settings › Runtime › Improvement analysis timeout allows it longer.`,
+      ? t('main.improvementNotice.theRetrospectiveReachedItsSecondLimit', { limit })
+      : t('main.improvementNotice.theReviewOfThisRunReached', { limit }),
   };
 }

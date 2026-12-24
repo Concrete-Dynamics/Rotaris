@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { SettingsPageContext, SettingsTitle } from './settings/page.js';
 import { findSettings, SETTINGS_INDEX, SETTINGS_PAGE_GROUPS, SETTINGS_PAGES, SETTINGS_SETUP_PAGE, settingsPageFor, type SettingMatch, type SettingsPageId } from './settings/pages.js';
@@ -61,26 +62,26 @@ const SETTINGS_CONTENT_LAYOUT: UiLayoutContract = { id: 'settings-content', rela
  * heading is text: no control, no focus, and its group is named by it for assistive technology.
  */
 export const SETTINGS_CATEGORY_GROUPS = [
-  { id: 'agents', label: 'Agents', categories: [
-    { id: 'models', label: 'Models' },
-    { id: 'personas', label: 'Personas' },
-    { id: 'runtime', label: RUNTIME_CATEGORY_LABEL },
+  { id: 'agents', get label() { return t('common.agents'); }, categories: [
+    { id: 'models', get label() { return t('ui.settingsView.models'); } },
+    { id: 'personas', get label() { return t('common.personas'); } },
+    { id: 'runtime', get label() { return RUNTIME_CATEGORY_LABEL(); } },
   ] },
-  { id: 'application', label: 'Application', categories: [
-    { id: 'interface', label: 'Interface' },
-    { id: 'display', label: 'Display' },
+  { id: 'application', get label() { return t('ui.settingsView.application'); }, categories: [
+    { id: 'interface', get label() { return t('ui.settingsView.interface'); } },
+    { id: 'display', get label() { return t('ui.settingsView.display'); } },
   ] },
-  { id: 'extensions', label: 'Extensions', categories: [
-    { id: 'skills', label: 'Skills' },
-    { id: 'instructions', label: 'Instructions' },
-    { id: 'hooks', label: 'Hooks' },
-    { id: 'mcp', label: 'MCP Servers' },
-    { id: 'plugins', label: 'Plugins' },
-    { id: 'tools', label: 'Tools' },
+  { id: 'extensions', get label() { return t('ui.settingsView.extensions'); }, categories: [
+    { id: 'skills', get label() { return t('ui.settingsView.skills'); } },
+    { id: 'instructions', get label() { return t('ui.settingsView.instructions'); } },
+    { id: 'hooks', get label() { return t('ui.settingsView.hooks'); } },
+    { id: 'mcp', get label() { return t('ui.settingsView.mCPServers'); } },
+    { id: 'plugins', get label() { return t('ui.settingsView.plugins'); } },
+    { id: 'tools', get label() { return t('common.tools'); } },
   ] },
-  { id: 'project', label: 'Project and about', categories: [
-    { id: 'project', label: 'Project' },
-    { id: 'about', label: 'About' },
+  { id: 'project', get label() { return t('ui.settingsView.projectAndAbout'); }, categories: [
+    { id: 'project', get label() { return t('ui.settingsView.project'); } },
+    { id: 'about', get label() { return t('ui.settingsView.about'); } },
   ] },
 ] as const;
 export type SettingsCategoryId = (typeof SETTINGS_CATEGORY_GROUPS)[number]['categories'][number]['id'];
@@ -236,7 +237,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
           role="option"
           ref={active ? selected : undefined}
           aria-selected={active}
-          aria-description={`${active ? 'Selected, marked with a rule down its left edge.' : 'Not selected.'}${waiting.length === 0 ? '' : ` Needs attention: ${waiting.map((w) => w.title).join('; ')}.`}`}
+          aria-description={`${active ? t('ui.settingsView.selectedMarkedWithARuleDown') : t('ui.settingsView.notSelected')}${waiting.length === 0 ? '' : t('ui.settingsView.needsAttention', { waiting: waiting.map((w) => w.title).join('; ') })}`}
           className={`nav-list__item${active ? ' is-selected' : ''}`}
           data-settings-page={p.id}
           onClick={() => setPage(p.id)}
@@ -256,11 +257,11 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
 
   return (
     <div className="settings">
-      <nav className="settings__categories" aria-label="Settings categories">
+      <nav className="settings__categories" aria-label={t('ui.settingsView.settingsCategories')}>
         {/* PD-CONFIG-012 clause 6: the name of a setting finds the page that holds it. */}
         <div className="settings__find">
           <i className="ph ph-magnifying-glass" aria-hidden="true" />
-          <DesignInput ref={search} className="input settings__find-input" type="search" aria-label="Find a setting" placeholder="Find a setting" value={query}
+          <DesignInput ref={search} className="input settings__find-input" type="search" aria-label={t('ui.settingsView.findASetting')} placeholder={t('ui.settingsView.findASetting')} value={query}
             onChange={(event) => { setJump(null); setQuery(event.currentTarget.value); }}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
@@ -272,14 +273,14 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
               }
             }} />
           {query && (
-            <DesignButton type="button" className="btn btn-ghost btn-icon settings__clear-find" aria-label="Clear search" title="Clear search" onClick={clearFind}>
+            <DesignButton type="button" className="btn btn-ghost btn-icon settings__clear-find" aria-label={t('ui.settingsView.clearSearch')} title={t('ui.settingsView.clearSearch')} onClick={clearFind}>
               <i className="ph ph-x" aria-hidden="true" />
             </DesignButton>
           )}
-          <span className="visually-hidden" role="status">{matches.length > 0 ? `${matches.length} ${matches.length === 1 ? 'result' : 'results'}. Down arrow to browse.` : ''}</span>
+          <span className="visually-hidden" role="status">{matches.length > 0 ? t('ui.settingsView.nPluralOneOtherDownArrow', { n: matches.length }) : ''}</span>
         </div>
         {searching && (
-          <ul ref={results} className="nav-list settings__found" aria-label="Settings found" data-testid="settings-found"
+          <ul ref={results} className="nav-list settings__found" aria-label={t('ui.settingsView.settingsFound')} data-testid="settings-found"
             onKeyDown={(event) => {
               if (event.key === 'Escape') clearFind();
               else if (event.key === 'ArrowUp' && event.target === event.currentTarget.querySelector('button')) {
@@ -288,7 +289,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
               } else moveCategoryFocus(event);
             }}>
             {matches.length === 0
-              ? <li className="text-secondary settings__found-none" role="status">No matching settings.</li>
+              ? <li className="text-secondary settings__found-none" role="status">{t('ui.settingsView.noMatchingSettings')}</li>
               : matches.map((m) => (
                 <li key={`${m.page}:${m.label}`}>
                   <DesignButton type="button" className="nav-list__item settings__found-item" onClick={() => openMatch(m)}>
@@ -299,7 +300,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
           </ul>
         )}
         {/* PD-CONFIG-012: Setup, then four groups in run order, each named by its heading; a heading is not an option and takes no focus. */}
-        <ul hidden={searching} className="nav-list nav-list--grouped" role="listbox" aria-label="Categories" onKeyDown={moveCategoryFocus}>
+        <ul hidden={searching} className="nav-list nav-list--grouped" role="listbox" aria-label={t('ui.settingsView.categories')} onKeyDown={moveCategoryFocus}>
           {entry(SETTINGS_SETUP_PAGE)}
           {SETTINGS_PAGE_GROUPS.map((group) => (
             <li key={group.id} className="nav-list__group" role="group" aria-labelledby={`settings-group-${group.id}`} data-testid={`settings-group-${group.id}`}>
@@ -313,7 +314,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         <header className="settings__head">
           <h1 className="display" tabIndex={-1}>{current.label}</h1>
           {pageId === 'setup' ? null : (
-            <DesignButton type="button" className="btn btn-ghost btn-icon settings__explain" aria-label="Show every explanation on this page" title="Show every explanation on this page" aria-pressed={explain} onClick={() => setExplain((v) => !v)}>
+            <DesignButton type="button" className="btn btn-ghost btn-icon settings__explain" aria-label={t('ui.settingsView.showEveryExplanationOnThisPage')} title={t('ui.settingsView.showEveryExplanationOnThisPage')} aria-pressed={explain} onClick={() => setExplain((v) => !v)}>
               <i className="ph ph-info" aria-hidden="true" />
             </DesignButton>
           )}
@@ -328,7 +329,7 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
         ) : pageId === 'models' && config ? page('solo', <ModelsSettings {...config} />)
         : pageId === 'personas' ? page('solo', (
           <div className="settings__section">
-            {config ? <PersonasSettings {...config} onOpenModels={() => openSetupItem('models', 'Model slots')} /> : null}
+            {config ? <PersonasSettings {...config} onOpenModels={() => openSetupItem('models', t('settings.pages.modelSlots'))} /> : null}
           </div>
         ))
         : pageId === 'instructions' ? page('section',
@@ -343,15 +344,15 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
             playbooksError={playbooksError}
           />
         )
-        : pageId === 'initialization' ? page('solo', <div className="settings__section">{projectInit ? <ProjectInitSettings {...projectInit} onOpenMcpSetup={() => openSetupItem('mcp', 'Code intelligence')} /> :<p className="text-secondary">Open a workspace first.</p>}</div>)
+        : pageId === 'initialization' ? page('solo', <div className="settings__section">{projectInit ? <ProjectInitSettings {...projectInit} onOpenMcpSetup={() => openSetupItem('mcp', t('settings.pages.codeIntelligence'))} /> :<p className="text-secondary">{t('ui.settingsView.openAWorkspaceFirst')}</p>}</div>)
         : pageId === 'delegation' && config ? page('solo', <RuntimeSettings {...config} part="delegation" />)
         : pageId === 'runs' && config ? page('solo', <RuntimeSettings {...config} part="runs" />)
         : pageId === 'permissions' && config ? page('solo', <PermissionsSettings {...config} />)
         : pageId === 'tools' ? page('section', <>
-          {config ? <ToolsBoard snapshot={config.snapshot} pending={config.pending} onChange={config.onChange} serverNames={mcp ? (mcp.listing?.rows.map((row) => row.name) ?? null) : null} onOpenPermissions={() => openSetupItem('permissions', 'Roles and their permissions')} /> : null}
+          {config ? <ToolsBoard snapshot={config.snapshot} pending={config.pending} onChange={config.onChange} serverNames={mcp ? (mcp.listing?.rows.map((row) => row.name) ?? null) : null} onOpenPermissions={() => openSetupItem('permissions', t('settings.pages.rolesAndTheirPermissions'))} /> : null}
           <div className="settings__section" id="plugins">
-            <SettingsTitle>Plugins</SettingsTitle>
-            <p className="text-secondary settings__lede">This version of Rotaris does not load tool plugins.</p>
+            <SettingsTitle>{t('ui.settingsView.plugins')}</SettingsTitle>
+            <p className="text-secondary settings__lede">{t('ui.settingsView.thisVersionOfRotarisDoesNot')}</p>
           </div>
         </>)
         : pageId === 'mcp' && mcp ? page('solo', <McpSettings {...mcp} />)
@@ -372,15 +373,15 @@ export function SettingsView({ session, workspace, onBackup, onRestore, storeHel
             onEstablishStore={onEstablishStore ? () => { void act('establish'); } : undefined}
           />
         ))
-        : pageId === 'traceability' ? page('solo', <div className="settings__section">{traceability ? <TraceabilitySettings {...traceability} /> : <p className="text-secondary">Open a workspace first.</p>}</div>)
+        : pageId === 'traceability' ? page('solo', <div className="settings__section">{traceability ? <TraceabilitySettings {...traceability} /> : <p className="text-secondary">{t('ui.settingsView.openAWorkspaceFirst')}</p>}</div>)
         : pageId === 'appearance' ? page('section', appearance
           // PD-SHELL-021 (R-150): the page delegates — the bands, the theme plates and the panel reset are
           // `AppearanceSettings`'s, and this view holds none of them. A window with no appearance data (a harness that
           // mounts the view alone) says so rather than drawing controls that could not act (REQ-CONFIG-424).
           ? <AppearanceSettings {...appearance} display={display} config={config} />
-          : <div className="settings__section"><p className="text-secondary">The appearance preferences belong to this window's host and were not handed to it.</p></div>)
+          : <div className="settings__section"><p className="text-secondary">{t('ui.settingsView.theAppearancePreferencesBelongToThis')}</p></div>)
         : pageId === 'about' && about ? page('solo', <AboutSettings {...about} />)
-        : <p className="text-secondary">{config?.loading ? 'Reading the configuration…' : config?.error ?? 'No configuration service.'}</p>}
+        : <p className="text-secondary">{config?.loading ? t('common.readingTheConfiguration') : config?.error ?? t('common.noConfigurationService')}</p>}
         </div>
       </section>
     </div>

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { AcknowledgementKind, AuthRecoveryMethod, AuthRecoveryModel, AuthRecoveryPayload, AuthRecoveryResult, ProcessReply } from '@rotaris/contracts';
 
 /**
@@ -44,8 +45,8 @@ export interface AuthRecoveryDeps {
 }
 
 /** REQ-NOTIFY-077's two titles. */
-export const KEY_NOT_STORED = 'The key could not be stored';
-export const RESTART_AFTER_REAUTH_FAILED = 'The run could not be restarted after re-authentication';
+export const KEY_NOT_STORED = () => t('main.authRecovery.theKeyCouldNotBeStored');
+export const RESTART_AFTER_REAUTH_FAILED = () => t('main.authRecovery.theRunCouldNotBeRestarted3');
 
 /**
  * Why the dialog was not opened, for the caller's log line; the caller then raises the generic notice — unless `stale`: a
@@ -113,7 +114,7 @@ export class AuthRecovery {
     // to be the active one, as the dialog's title does (REQ-NOTIFY-072).
     if (subject !== null) this.refuse(sessionId, subject);
     const provider = subject?.provider ?? '';
-    const how = provider === '' ? { method: 'configuration' as const, message: 'The provider that failed is not known, so it cannot be re-authenticated here.' } : this.deps.reauthentication(provider);
+    const how = provider === '' ? { method: 'configuration' as const, message: t('main.authRecovery.theProviderThatFailedIsNot') } : this.deps.reauthentication(provider);
     const payload: AuthRecoveryPayload = {
       sessionId,
       failed: reply.failed === null ? null : named(reply.failed),
@@ -137,16 +138,16 @@ export class AuthRecovery {
     // REQ-NOTIFY-074: only a model the dialog listed is pinned; REQ-NOTIFY-068: never a pair that failed authentication with
     // the credentials its provider still has (the list leaves those out; this holds where a payload is older than a failure).
     const chosen = payload.models.find((m) => m.key === modelKey);
-    if (chosen === undefined) return { ok: false, message: `${modelKey} is not among the models this dialog offers.` };
-    if (this.refusedPair(payload.sessionId, chosen)) return { ok: false, message: `${modelKey} (${chosen.providerName}) already failed authentication with the credentials it still has; choose another model or re-authenticate ${chosen.providerName}.` };
+    if (chosen === undefined) return { ok: false, message: t('main.authRecovery.isNotAmongTheModelsThis', { modelKey }) };
+    if (this.refusedPair(payload.sessionId, chosen)) return { ok: false, message: t('main.authRecovery.alreadyFailedAuthenticationWithTheCredential', { modelKey, providerName: chosen.providerName }) };
     let reply: ProcessReply;
     try {
       reply = await this.deps.request({ kind: 'session.authRestart', sessionId: payload.sessionId, modelKey });
     } catch (cause) {
-      return { ok: false, message: `The run could not be restarted: ${cause instanceof Error ? cause.message : String(cause)}` };
+      return { ok: false, message: t('main.authRecovery.theRunCouldNotBeRestarted', { value: cause instanceof Error ? cause.message : String(cause) }) };
     }
     if (reply.kind === 'refused') return { ok: false, message: [reply.headline, reply.detail].filter(Boolean).join(': ') };
-    if (reply.kind !== 'session.authRestarted') return { ok: false, message: `The run could not be restarted: the run host answered ${reply.kind}.` };
+    if (reply.kind !== 'session.authRestarted') return { ok: false, message: t('main.authRecovery.theRunCouldNotBeRestartedThe', { kind: reply.kind }) };
     this.deps.clearForRunStart(payload.sessionId);
     this.deps.close(payload.sessionId);
     this.deps.log(`authentication recovery: session ${payload.sessionId} restarted on ${reply.pinned === null ? 'the same model' : `${reply.pinned.to.key} (${reply.pinned.to.provider}/${reply.pinned.to.model})`}`);
@@ -162,16 +163,16 @@ export class AuthRecovery {
   async reauthenticate(payload: AuthRecoveryPayload, apiKey: string): Promise<AuthRecoveryResult> {
     const { provider, providerName, method, message } = payload.reauth;
     if (method !== 'api-key') return { ok: false, message };
-    if (apiKey.trim() === '') return { ok: false, message: `Enter the new API key for ${providerName}.` };
+    if (apiKey.trim() === '') return { ok: false, message: t('main.authRecovery.enterTheNewAPIKeyFor', { providerName }) };
     const stored = await this.deps.reauthenticate(provider, apiKey);
     // `catalog`: the key IS stored and only the discovered models could not be recorded — the credentials changed, so the
     // run restarts with them as on success; the shortfall is logged, and is not REQ-NOTIFY-077's "could not be stored".
     if (!stored.ok && stored.stage === 'catalog') this.deps.log(`authentication recovery: ${stored.message}`);
     else if (!stored.ok) {
       if (stored.stage !== 'storage') return { ok: false, message: stored.message };
-      this.deps.acknowledge('fail', KEY_NOT_STORED, `${providerName}: ${stored.message}`);
+      this.deps.acknowledge('fail', KEY_NOT_STORED(), `${providerName}: ${stored.message}`);
       this.deps.log(`authentication recovery: the key for ${provider} could not be stored (${stored.message})`);
-      return { ok: false, message: `${KEY_NOT_STORED}: ${stored.message}` };
+      return { ok: false, message: `${KEY_NOT_STORED()}: ${stored.message}` };
     }
     if (stored.ok) this.deps.log(`authentication recovery: ${provider} re-authenticated (${stored.message})`);
     return this.restartAfterReauthentication(payload, 'its key is saved');
@@ -185,7 +186,7 @@ export class AuthRecovery {
   async confirm(payload: AuthRecoveryPayload): Promise<AuthRecoveryResult> {
     const { provider, providerName, method, message } = payload.reauth;
     if (method !== 'interactive') return { ok: false, message };
-    if (!(await this.deps.authenticated(provider).catch(() => false))) return { ok: false, message: `${providerName} is not signed in yet. Start its sign-in here and complete it at the provider, then confirm.` };
+    if (!(await this.deps.authenticated(provider).catch(() => false))) return { ok: false, message: t('main.authRecovery.isNotSignedInYetStart', { providerName }) };
     this.deps.log(`authentication recovery: ${provider} confirmed re-authenticated by its own sign-in`);
     return this.restartAfterReauthentication(payload, 'it is signed in');
   }
@@ -199,12 +200,12 @@ export class AuthRecovery {
     try {
       reply = await this.deps.request({ kind: 'session.authRestart', sessionId: payload.sessionId, modelKey: null });
     } catch (cause) {
-      reply = { kind: 'refused', code: 'session.unanswered', headline: 'The run host did not answer', detail: cause instanceof Error ? cause.message : String(cause) };
+      reply = { kind: 'refused', code: 'session.unanswered', headline: t('main.authRecovery.theRunHostDidNotAnswer'), detail: cause instanceof Error ? cause.message : String(cause) };
     }
     if (reply.kind !== 'session.authRestarted') {
       const why = reply.kind === 'refused' ? [reply.headline, reply.detail].filter(Boolean).join(': ') : `the run host answered ${reply.kind}`;
-      this.deps.acknowledge('fail', RESTART_AFTER_REAUTH_FAILED, `${providerName} was re-authenticated and ${kept}; ${why}`);
-      return { ok: false, message: `${providerName} was re-authenticated, but the run could not be restarted: ${why}` };
+      this.deps.acknowledge('fail', RESTART_AFTER_REAUTH_FAILED(), t('main.authRecovery.wasReAuthenticatedAnd', { providerName, kept, why }));
+      return { ok: false, message: t('main.authRecovery.wasReAuthenticatedButTheRun', { providerName, why }) };
     }
     this.deps.clearForRunStart(payload.sessionId);
     this.deps.close(payload.sessionId);

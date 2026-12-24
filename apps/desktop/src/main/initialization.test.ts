@@ -197,7 +197,7 @@ describe('a banner names its project (PD-WORKSPACE-005, OQ-171)', () => {
     await new Promise((r) => setImmediate(r));
     expect(h.banners).toHaveLength(1);
     expect(h.banners[0]!.headline).toBe(`Project setup did not finish: ${basename(h.root)}`);
-    expect(h.banners[0]!.message).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY);
+    expect(h.banners[0]!.message).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY());
     expect(h.banners[0]!.detail.startsWith(`Project folder: ${h.root}\n\n`)).toBe(true);
   });
 });
@@ -295,7 +295,7 @@ describe('resolution on workspace open', () => {
     expect(state.classification).toBe('code');
     const last = h.published.at(-1)!;
     expect(last.report.tasks[0]?.status).toBe('success');
-    expect(last.report.tasks[0]?.summary).toBe(CODE_INTELLIGENCE_SUCCESS_CODE);
+    expect(last.report.tasks[0]?.summary).toBe(CODE_INTELLIGENCE_SUCCESS_CODE());
     expect(h.banners).toEqual([]);
   });
 
@@ -316,7 +316,7 @@ describe('resolution on workspace open', () => {
     await run;
     await new Promise((r) => setImmediate(r));
     const last = h.published.at(-1)!;
-    expect(last.report.tasks[0]?.summary).toBe(CODE_INTELLIGENCE_SUCCESS_NON_CODE);
+    expect(last.report.tasks[0]?.summary).toBe(CODE_INTELLIGENCE_SUCCESS_NON_CODE());
     expect(last.report.tasks[0]?.steps.map((s) => s.status)).toEqual(['succeeded', 'skipped-no-code', 'skipped-no-code']);
     expect(last.report.tasks[0]?.steps.map((s) => s.detail)).toEqual(['Created project at /w', NO_SYMBOLS, NO_MEMORY]);
     expect(JSON.stringify(h.published)).not.toContain('the workspace contains no file the runtime indexes');
@@ -375,12 +375,12 @@ describe('resolution on workspace open', () => {
     const task = h.published.at(-1)!.report.tasks[0]!;
     expect(task.status).toBe('failure');
     expect(task.error).toBe("Code intelligence could not index this project's symbols: indexer: no such language");
-    expect(task.summary).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY);
+    expect(task.summary).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY());
     expect(task.retryable).toBe(true);
     // REQ-WORKSPACE-084: a failure records nothing, so the task stays pending.
     expect(readInitializationState(h.agents).completed).toEqual([]);
     // The summary is the banner's sentence; its detail area says which stage failed and what it printed (REQ-NOTIFY-005).
-    expect(h.banners[0]).toEqual(named(h.root, 'Project setup did not finish', CODE_INTELLIGENCE_FAILED_SUMMARY,
+    expect(h.banners[0]).toEqual(named(h.root, 'Project setup did not finish', CODE_INTELLIGENCE_FAILED_SUMMARY(),
       "Code intelligence could not index this project's symbols: indexer: no such language\n"
         + 'Project configuration: succeeded — made\nSymbol indexing: failed — indexer: no such language\nMemory-layout seeding: not-attempted'));
   });
@@ -415,7 +415,7 @@ describe('resolution on workspace open', () => {
     expect(task.error).toBe(`Code intelligence could not index this project's symbols: ${sentence}`);
     expect(task.steps.find((s) => s.name === 'Symbol indexing')?.detail).toBe(sentence);
     expect(task.retryable).toBe(true);
-    expect(task.summary).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY);
+    expect(task.summary).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY());
     // Nor in the live report's step rows, published as each step finished (REQ-WORKSPACE-109).
     expect(JSON.stringify(h.published)).not.toContain(runHost);
   });
@@ -497,8 +497,8 @@ describe('resolution on workspace open', () => {
     await h.coordinator.resolve(h.root, true);
     await new Promise((r) => setImmediate(r));
     const task = h.published.at(-1)!.report.tasks[0]!;
-    expect(task.error).toBe(NOT_A_LOCAL_LAUNCH_ERROR);
-    expect(task.summary).toBe(NOT_A_LOCAL_LAUNCH_SUMMARY);
+    expect(task.error).toBe(NOT_A_LOCAL_LAUNCH_ERROR());
+    expect(task.summary).toBe(NOT_A_LOCAL_LAUNCH_SUMMARY());
     expect(task.retryable).toBe(false);
   });
 
@@ -521,10 +521,10 @@ describe('resolution on workspace open', () => {
     expect(task.status).toBe('failure');
     expect(task.retryable).toBe(true);
     expect(task.error).toBe(`Code intelligence could not complete this project's setup: ${refusal.reason}`);
-    expect(task.summary).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY);
+    expect(task.summary).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY());
     expect(`${task.error} ${task.summary}`).not.toContain('not a local launch');
     expect(`${task.error} ${task.summary}`).not.toContain('was skipped');
-    expect(h.banners).toEqual([named(h.root, 'Project setup did not finish', CODE_INTELLIGENCE_FAILED_SUMMARY, task.error)]);
+    expect(h.banners).toEqual([named(h.root, 'Project setup did not finish', CODE_INTELLIGENCE_FAILED_SUMMARY(), task.error)]);
     expect(h.logs.some((l) => l.message.includes(`refused`) && l.message.includes(refusal.code))).toBe(true);
     // REQ-WORKSPACE-084: a failure records nothing, so the task stays pending for the next open.
     expect(readInitializationState(h.agents).completed).toEqual([]);
@@ -1234,7 +1234,7 @@ describe('one setup at a time across a workspace switch', () => {
     const cancelled = h.published.at(-1)!;
     expect(cancelled.view.running).toBe(false);
     expect(cancelled.report.outcome).toBe('cancelled');
-    expect(cancelled.report.tasks[0]).toMatchObject({ status: 'failure', retryable: true, error: CANCELLED_BEFORE_SETUP_ERROR, summary: CODE_INTELLIGENCE_FAILED_SUMMARY });
+    expect(cancelled.report.tasks[0]).toMatchObject({ status: 'failure', retryable: true, error: CANCELLED_BEFORE_SETUP_ERROR(), summary: CODE_INTELLIGENCE_FAILED_SUMMARY() });
     expect(starts).toBe(1);
     // Started again, it still waits for the first workspace's setup, and starts once that has ended.
     expect(await h.coordinator.start(other.root)).toEqual({ ok: true });
@@ -1266,9 +1266,9 @@ describe('a setup request the run host never answers', () => {
     expect(task.status).toBe('failure');
     expect(task.retryable).toBe(true);
     expect(task.error).toBe(`Code intelligence could not complete this project's setup: ${SETUP_START_UNANSWERED_DETAIL} (${NO_REPLY.message})`);
-    expect(task.summary).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY);
+    expect(task.summary).toBe(CODE_INTELLIGENCE_FAILED_SUMMARY());
     expect(task.error).not.toContain('ended without reporting an outcome');
-    expect(h.banners).toEqual([named(h.root, 'Project setup did not finish', CODE_INTELLIGENCE_FAILED_SUMMARY, task.error)]);
+    expect(h.banners).toEqual([named(h.root, 'Project setup did not finish', CODE_INTELLIGENCE_FAILED_SUMMARY(), task.error)]);
     expect(h.logs.some((l) => l.level === 'warn' && l.message.includes('did not answer') && l.message.includes(NO_REPLY.message))).toBe(true);
     // REQ-WORKSPACE-084: a failure records nothing, so the task stays pending for the next open.
     expect(readInitializationState(h.agents).completed).toEqual([]);
@@ -1329,7 +1329,7 @@ describe('a setup whose finished status never arrives', () => {
     expect(h.logs).toContainEqual({ level: 'info', message: `initialization: ${CODE_INTELLIGENCE_TASK_ID} → failure — ${error}` });
     expect(readInitializationState(h.agents).completed).toEqual([]);
     expect(readInitializationState(h.agents).lastRun).toBeNull();
-    expect(h.banners).toEqual([named(h.root, 'Project setup did not finish', CODE_INTELLIGENCE_FAILED_SUMMARY, `${error}\nProject configuration: succeeded`)]);
+    expect(h.banners).toEqual([named(h.root, 'Project setup did not finish', CODE_INTELLIGENCE_FAILED_SUMMARY(), `${error}\nProject configuration: succeeded`)]);
     // The queued run's setup starts, and is followed to its own outcome.
     expect(starts).toBe(2);
     h.push(completedSetup());
@@ -1419,7 +1419,7 @@ describe('a setup that finishes before its start is answered', () => {
     expect(h.banners).toEqual([]);
     expect(h.logs).toContainEqual({ level: 'info', message: `initialization: ${CODE_INTELLIGENCE_TASK_ID} → success` });
     const last = h.published[h.published.length - 1]!;
-    expect(JSON.stringify(last)).toContain(CODE_INTELLIGENCE_SUCCESS_NON_CODE);
+    expect(JSON.stringify(last)).toContain(CODE_INTELLIGENCE_SUCCESS_NON_CODE());
     expect(JSON.stringify(last)).toContain(MARKER_PRESENT_OUTPUT);
     expect(JSON.stringify(last)).toContain(NO_SYMBOLS);
     expect(JSON.stringify(last)).toContain(NO_MEMORY);

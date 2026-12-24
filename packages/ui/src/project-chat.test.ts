@@ -39,10 +39,10 @@ describe('PD-ORCH-024 clause 6: the project chat card', () => {
   });
 
   it('says so when nothing was asked yet, and draws a failed read as its own cell with one control', () => {
-    expect(render({ entries: [] })).toContain(PROJECT_CHAT_EMPTY);
+    expect(render({ entries: [] })).toContain(PROJECT_CHAT_EMPTY());
     expect(render({ entries: [], state: 'loading' })).toContain('Reading the project chat');
     const failed = render({ entries: [], state: 'error', error: 'store busy' });
-    expect(failed).toContain(PROJECT_CHAT_READ_FAILED);
+    expect(failed).toContain(PROJECT_CHAT_READ_FAILED());
     expect(failed).toContain('store busy');
     expect(failed).toContain('Read again');
   });

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId } from 'react';
 import type { LaunchPreview } from '@rotaris/contracts';
 import { DISCLOSURE_ABANDON, DISCLOSURE_ACCEPT, DISCLOSURE_ACCEPT_ALWAYS, DISCLOSURE_TITLE, disclosureLines } from './presentation.js';
@@ -31,13 +32,13 @@ export function LaunchDisclosure({ preview, onAccept, onAbandon, onSetUpGit }: L
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onAbandon(); }}>
       <div className="dialog req-pane__dialog" role="alertdialog" aria-modal="true" aria-labelledby={titleId} data-testid="req-pane-disclosure">
-        <h2 id={titleId} className="dialog-title">{DISCLOSURE_TITLE}: {preview.id}</h2>
+        <h2 id={titleId} className="dialog-title">{DISCLOSURE_TITLE()}: {preview.id}</h2>
         <ul className="dialog-body req-pane__disclosure-lines">{lines.map((line) => <li key={line} className={line.startsWith('It is confined') ? 'req-pane__mono' : undefined}>{line}</li>)}</ul>
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={onAbandon}>{DISCLOSURE_ABANDON}</DesignButton>
-          {!canStart && !preview.repository.ok && preview.repository.offerSetup && onSetUpGit !== undefined && <DesignButton type="button" className="btn btn-secondary" onClick={onSetUpGit}>Set up Git here</DesignButton>}
-          {canStart && <DesignButton type="button" className="btn btn-secondary" onClick={() => onAccept(true)}>{DISCLOSURE_ACCEPT_ALWAYS}</DesignButton>}
-          {canStart && <DesignButton type="button" className="btn btn-primary" onClick={() => onAccept(false)}>{DISCLOSURE_ACCEPT}</DesignButton>}
+          <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={onAbandon}>{DISCLOSURE_ABANDON()}</DesignButton>
+          {!canStart && !preview.repository.ok && preview.repository.offerSetup && onSetUpGit !== undefined && <DesignButton type="button" className="btn btn-secondary" onClick={onSetUpGit}>{t('requirements.panes.launchDisclosure.setUpGitHere')}</DesignButton>}
+          {canStart && <DesignButton type="button" className="btn btn-secondary" onClick={() => onAccept(true)}>{DISCLOSURE_ACCEPT_ALWAYS()}</DesignButton>}
+          {canStart && <DesignButton type="button" className="btn btn-primary" onClick={() => onAccept(false)}>{DISCLOSURE_ACCEPT()}</DesignButton>}
         </div>
       </div>
     </div>

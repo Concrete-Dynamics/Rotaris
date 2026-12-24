@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { SlashCommand, SlashContext } from './types.js';
 import { Tag as DesignTag } from '../design-system/index.js';
@@ -81,7 +83,7 @@ export function SlashPopup({ commands, selected, ctx, listId, anchor, onHover, o
       style={box ? { left: box.left, width: box.width, bottom: box.bottom } : undefined}
       onMouseDown={(e) => e.preventDefault()}
     >
-      <div ref={list} id={listId} className="cmdk-list slash-popup__list" role="listbox" aria-label="Slash commands" data-testid="slash-popup-list">
+      <div ref={list} id={listId} className="cmdk-list slash-popup__list" role="listbox" aria-label={t('slash.slashPopup.slashCommands')} data-testid="slash-popup-list">
         {commands.map((c, i) => {
           const availability = c.availability(ctx);
           const reason = availability.ok ? null : availability.reason;
@@ -115,11 +117,11 @@ export function SlashPopup({ commands, selected, ctx, listId, anchor, onHover, o
       </div>
       {/* The design's `.cmdk-foot`, hidden from assistive technology: the listbox announces its own navigation. */}
       <div className="cmdk-foot slash-popup__foot" aria-hidden="true">
-        <span><span className="kbd">↑↓</span>navigate</span>
-        <span><span className="kbd">Tab</span>complete</span>
-        <span><span className="kbd">↵</span>complete or submit</span>
-        <span><span className="kbd">Esc</span>close</span>
-        <span className="slash-popup__escape">"/ " escapes to a plain prompt</span>
+        <span><Msg id="slash.slashPopup.navigate" values={{ span: <span className="kbd">↑↓</span> }} /></span>
+        <span><Msg id="slash.slashPopup.complete" values={{ span: <span className="kbd">{t('slash.slashPopup.tab')}</span> }} /></span>
+        <span><Msg id="slash.slashPopup.completeOrSubmit" values={{ span: <span className="kbd">↵</span> }} /></span>
+        <span><Msg id="slash.slashPopup.close" values={{ span: <span className="kbd">{t('slash.slashPopup.esc')}</span> }} /></span>
+        <span className="slash-popup__escape">{t('slash.slashPopup.escapesToAPlainPrompt')}</span>
       </div>
     </div>
   );

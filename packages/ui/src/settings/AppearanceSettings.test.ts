@@ -1,3 +1,4 @@
+import { languagesOffered } from '@rotaris/i18n';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +16,7 @@ const props = (over: Partial<AppearanceSettingsProps> = {}): AppearanceSettingsP
   themes: THEMES,
   activeTheme: 'rotaris-dim',
   onTheme: async () => ({ ok: true as const }),
+  language: { offered: languagesOffered(false), stored: 'system', onChange: async () => ({ ok: true as const }) },
   reducedMotion: false,
   onReducedMotion: async () => ({ ok: true as const }),
   desktopNotifications: { on: true, supported: true, onChange: async () => ({ ok: true as const }) },
@@ -78,7 +80,7 @@ describe('Settings › Appearance (PD-SHELL-021)', () => {
     // The two bands the Display rows make count those rows' own exported lists.
     expect(settings('transcript-rows')).toBe(TRANSCRIPT_ROWS.length);
     expect(settings('tool-call-rows')).toBe(TOOL_ROWS.length);
-    expect(reach('every-window')).toBe('2 settings');
+    expect(reach('every-window')).toBe('3 settings');
     expect(reach('this-window')).toMatch(/^\d+ settings$/);
   });
 
@@ -124,6 +126,6 @@ describe('Settings › Appearance (PD-SHELL-021)', () => {
   });
 
   it('says nothing about a reset before one is pressed', () => {
-    expect(draw()).not.toContain(PANELS_RESET_NOTICE);
+    expect(draw()).not.toContain(PANELS_RESET_NOTICE());
   });
 });

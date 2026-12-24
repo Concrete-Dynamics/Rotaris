@@ -166,7 +166,7 @@ describe('the web search panel, state by state', () => {
     expect(closed).toMatch(/id="websearch-about"[^>]*hidden/);
     const open = panel(renderToStaticMarkup(createElement(SettingsPageContext.Provider, { value: { title: 'section', explain: true } }, createElement(McpSettings, props()))));
     expect(open).not.toContain('data-websearch-about-control');
-    for (const sentence of WEB_SEARCH_ABOUT) expect(open).toContain(sentence);
+    for (const sentence of WEB_SEARCH_ABOUT()) expect(open).toContain(sentence);
   });
 
   it('the key field is the one password field, with no autofill — fails if a second, unmasked control for the key appears', () => {

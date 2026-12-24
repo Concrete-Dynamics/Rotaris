@@ -1,3 +1,4 @@
+import { Msg } from '../i18n.js';
 import { loosensGuard, type GuardSetting } from '@rotaris/contracts';
 
 /**
@@ -6,5 +7,5 @@ import { loosensGuard, type GuardSetting } from '@rotaris/contracts';
  */
 export function UnsavedCue({ setting, value, saved, changed = value !== saved }: { readonly setting: GuardSetting; readonly value: unknown; readonly saved: unknown; readonly changed?: boolean }) {
   if (!changed) return null;
-  return <span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved · {loosensGuard(setting, value, saved) ? 'applies after Save' : 'next run uses this'}</span>;
+  return <span className="perm-pending"><Msg id="settings.unsavedCue.notSavedAppliesAfterSave" values={{ span: <span className="perm-dot" aria-hidden="true" />, loosensGuard: String(loosensGuard(setting, value, saved)) }} /></span>;
 }

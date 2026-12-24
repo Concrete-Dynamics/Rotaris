@@ -10,6 +10,7 @@
   "dependencies": {
     "@rotaris/kernel": "workspace:*",
     "@rotaris/contracts": "workspace:*",
-    "zustand": "catalog:"
+    "zustand": "catalog:",
+    "@rotaris/i18n": "workspace:*"
   }
 }

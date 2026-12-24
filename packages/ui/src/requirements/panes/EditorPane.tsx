@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId, useState } from 'react';
 import type { ReqId } from '@rotaris/contracts';
 import { Button as DesignButton, Input as DesignInput, Select as DesignSelect, TextArea as DesignTextArea } from '../../design-system/index.js';
@@ -24,23 +25,23 @@ export interface EditorPaneProps {
   readonly onOpenArtifact: (artifact: string) => void;
   readonly onLeave: () => void;
 }
-export const EDITOR_EMPTY_HEADING = 'No requirement is open for editing';
-export const SAVE_RETRY = 'Retry saving the requirement';
-export const SAVE_DISMISS = 'Dismiss the save failure';
+export const EDITOR_EMPTY_HEADING = () => t('requirements.panes.editorPane.noRequirementIsOpenForEditing');
+export const SAVE_RETRY = () => t('requirements.panes.editorPane.retrySavingTheRequirement');
+export const SAVE_DISMISS = () => t('requirements.panes.editorPane.dismissTheSaveFailure');
 
 export function EditorPane(p: EditorPaneProps) {
   const headingId = useId();
-  if (p.id === null) return <div className="req-pane req-pane--editor" role="region" aria-labelledby={headingId}><h2 id={headingId} className="req-pane__title">{EDITOR_EMPTY_HEADING}</h2></div>;
+  if (p.id === null) return <div className="req-pane req-pane--editor" role="region" aria-labelledby={headingId}><h2 id={headingId} className="req-pane__title">{EDITOR_EMPTY_HEADING()}</h2></div>;
   if (p.readOnly !== null) {
     // REQ-TRACE-435/438/498: the read-only form — the sentence, the artifact named, a control that opens it; never a disabled field.
     return (
       <div className="req-pane req-pane--editor" role="region" aria-labelledby={headingId} data-testid="req-pane-editor-readonly">
-        <h2 id={headingId} className="req-pane__title">{p.id} is read-only here</h2>
+        <h2 id={headingId} className="req-pane__title">{t('requirements.panes.editorPane.isReadOnlyHere', { id: p.id })}</h2>
         <p className="req-pane__notice" title={p.readOnly.sentence} aria-description={p.readOnly.sentence}>{p.readOnly.sentence}</p>
         <p className="req-pane__mono">{p.readOnly.artifact}</p>
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" onClick={p.onLeave} aria-label="Leave without saving">Close</DesignButton>
-          <DesignButton type="button" className="btn btn-primary" onClick={() => p.onOpenArtifact(p.readOnly!.artifact)} aria-label={`Open the artifact ${p.readOnly.artifact}`}>Open the artifact</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" onClick={p.onLeave} aria-label={t('requirements.panes.editorPane.leaveWithoutSaving')}>{t('common.close')}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" onClick={() => p.onOpenArtifact(p.readOnly!.artifact)} aria-label={t('requirements.panes.editorPane.openTheArtifact', { artifact: p.readOnly.artifact })}>{t('requirements.panes.editorPane.openTheArtifact2')}</DesignButton>
         </div>
       </div>
     );
@@ -71,29 +72,29 @@ function EditorForm({ p, headingId }: { readonly p: EditorPaneProps; readonly he
   };
   return (
     <div className="req-pane req-pane--editor" role="region" aria-labelledby={headingId} data-testid="req-pane-editor">
-      <h2 id={headingId} className="req-pane__title">Edit {p.id}</h2>
-      <p className="req-pane__lead">Written back into the project's own artifact; a delivered requirement then needs an update.</p>
-      <p className="req-pane__mono req-pane__version" data-testid="req-pane-editor-version">Applies to version {p.version === null ? '(unknown)' : p.version.slice(0, 8)}</p>
-      <label className="field"><span className="field-label">Title</span><DesignInput className="input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Requirement title" /></label>
-      <label className="field"><span className="field-label">Description</span><DesignTextArea className="input req-pane__textarea" value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Requirement description" /></label>
+      <h2 id={headingId} className="req-pane__title">{t('common.edit')}{' '}{p.id}</h2>
+      <p className="req-pane__lead">{t('requirements.panes.editorPane.writtenBackIntoTheProjectsOwn')}</p>
+      <p className="req-pane__mono req-pane__version" data-testid="req-pane-editor-version">{t('requirements.panes.editorPane.appliesToVersion', { value: p.version === null ? t('requirements.panes.editorPane.unknown') : p.version.slice(0, 8) })}</p>
+      <label className="field"><span className="field-label">{t('requirements.panes.editorPane.title')}</span><DesignInput className="input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label={t('requirements.panes.editorPane.requirementTitle')} /></label>
+      <label className="field"><span className="field-label">{t('requirements.panes.editorPane.description')}</span><DesignTextArea className="input req-pane__textarea" value={description} onChange={(e) => setDescription(e.target.value)} aria-label={t('requirements.panes.editorPane.requirementDescription')} /></label>
       {failure !== null && (
         <div className="req-pane__notice req-pane__notice--error" role="alert" data-testid="req-pane-editor-failure">
           <span>{failure}</span>
-          <DesignButton type="button" className="btn btn-secondary" onClick={() => { void save(); }} aria-label={SAVE_RETRY}>Retry</DesignButton>
-          <DesignButton type="button" className="btn btn-link" onClick={() => setFailure(null)} aria-label={SAVE_DISMISS}>Dismiss</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" onClick={() => { void save(); }} aria-label={SAVE_RETRY()}>{t('requirements.panes.editorPane.retry')}</DesignButton>
+          <DesignButton type="button" className="btn btn-link" onClick={() => setFailure(null)} aria-label={SAVE_DISMISS()}>{t('common.dismiss')}</DesignButton>
         </div>
       )}
       {confirming && (
-        <div className="req-pane__notice" role="alertdialog" aria-label="Confirm writing into the source">
-          <span>Write the title and description of {p.id} into the project's own artifact?</span>
-          <DesignButton type="button" className="btn btn-secondary" onClick={() => setConfirming(false)}>Cancel</DesignButton>
-          <DesignButton type="button" className="btn btn-primary" onClick={() => { void save(); }} disabled={saving}>Write</DesignButton>
+        <div className="req-pane__notice" role="alertdialog" aria-label={t('requirements.panes.editorPane.confirmWritingIntoTheSource')}>
+          <span>{t('requirements.panes.editorPane.writeTheTitleAndDescriptionOf')}{' '}{p.id}{' '}{t('requirements.panes.editorPane.intoTheProjectsOwnArtifact')}</span>
+          <DesignButton type="button" className="btn btn-secondary" onClick={() => setConfirming(false)}>{t('common.cancel')}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" onClick={() => { void save(); }} disabled={saving}>{t('requirements.panes.editorPane.write')}</DesignButton>
         </div>
       )}
       <div className="dialog-actions">
-        <DesignButton type="button" className="btn btn-secondary" onClick={p.onLeave} aria-label="Cancel and leave without saving">Cancel</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary" onClick={p.onLeave} aria-label={t('requirements.panes.editorPane.cancelAndLeaveWithoutSaving')}>{t('common.cancel')}</DesignButton>
         {/* REQ-TRACE-438: the save control's enabled state tracks the fields. */}
-        <DesignButton type="button" className="btn btn-primary" disabled={!dirty || title.trim() === '' || saving} onClick={() => { if (p.confirmWrites) setConfirming(true); else void save(); }} aria-label={`Save ${p.id}`}>{saving ? 'Saving…' : 'Save'}</DesignButton>
+        <DesignButton type="button" className="btn btn-primary" disabled={!dirty || title.trim() === '' || saving} onClick={() => { if (p.confirmWrites) setConfirming(true); else void save(); }} aria-label={t('requirements.panes.editorPane.save', { id: p.id })}>{saving ? t('common.saving') : t('common.save')}</DesignButton>
       </div>
     </div>
   );
@@ -137,7 +138,7 @@ export function CreatePane(p: CreatePaneProps) {
   useEffect(() => { let alive = true; void p.previewLocation(epic === '' ? undefined : epic).then((r) => { if (alive) setPreview(r); }); return () => { alive = false; }; }, [epic, p]);
   if (creatable.length === 0) {
     // REQ-TRACE-444: a workspace with no writable store gets a board and no editor.
-    return <div className="req-pane req-pane--create" role="region" aria-labelledby={headingId}><h2 id={headingId} className="req-pane__title">No source can be created into</h2><p className="req-pane__notice">{p.sources.length === 0 ? 'No requirement store is open.' : 'The requirement store is read-only for this account, so nothing can be created here.'}</p><div className="dialog-actions"><DesignButton type="button" className="btn btn-secondary" onClick={p.onLeave}>Close</DesignButton></div></div>;
+    return <div className="req-pane req-pane--create" role="region" aria-labelledby={headingId}><h2 id={headingId} className="req-pane__title">{t('requirements.panes.editorPane.noSourceCanBeCreatedInto')}</h2><p className="req-pane__notice">{p.sources.length === 0 ? t('requirements.panes.editorPane.noRequirementStoreIsOpen') : t('requirements.panes.editorPane.theRequirementStoreIsReadOnly')}</p><div className="dialog-actions"><DesignButton type="button" className="btn btn-secondary" onClick={p.onLeave}>{t('common.close')}</DesignButton></div></div>;
   }
   const originMissing = kind === 'technical' && derived === '';
   const create = async () => {
@@ -149,25 +150,25 @@ export function CreatePane(p: CreatePaneProps) {
   };
   return (
     <div className="req-pane req-pane--create" role="region" aria-labelledby={headingId} data-testid="req-pane-create">
-      <h2 id={headingId} className="req-pane__title">New requirement</h2>
-      <p className="req-pane__lead">Written back to the source document; the identifier and the location follow that source's own conventions.</p>
+      <h2 id={headingId} className="req-pane__title">{t('requirements.panes.editorPane.newRequirement')}</h2>
+      <p className="req-pane__lead">{t('requirements.panes.editorPane.writtenBackToTheSourceDocument')}</p>
       <div className="req-pane__grid">
-        <label className="field"><span className="field-label">Source</span><DesignSelect className="input select" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Source to write into">{creatable.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</DesignSelect></label>
-        <label className="field"><span className="field-label">Epic</span><DesignSelect className="input select" value={epic} onChange={(e) => setEpic(e.target.value)} aria-label="Epic it belongs under"><option value="">none</option>{p.epics.map((e) => <option key={e.id} value={e.id}>{e.id} — {e.title}</option>)}</DesignSelect></label>
-        <label className="field"><span className="field-label">Kind</span><DesignSelect className="input select" value={kind} onChange={(e) => setKind(e.target.value as 'product' | 'technical')} aria-label="Product or technical requirement"><option value="product">product</option><option value="technical">technical</option></DesignSelect></label>
-        <label className="field"><span className="field-label">Derives from{kind === 'technical' ? ' (required)' : ''}</span><DesignSelect className="input select" value={derived} onChange={(e) => setDerived(e.target.value)} aria-label="Requirement it derives from" disabled={kind !== 'technical'}><option value="">none</option>{p.origins.map((o) => <option key={o} value={o}>{o}</option>)}</DesignSelect></label>
-        <label className="field"><span className="field-label">Priority</span><DesignInput className="input" value={priority} onChange={(e) => setPriority(e.target.value)} aria-label="Priority" placeholder="none" /></label>
+        <label className="field"><span className="field-label">{t('common.source')}</span><DesignSelect className="input select" value={source} onChange={(e) => setSource(e.target.value)} aria-label={t('requirements.panes.editorPane.sourceToWriteInto')}>{creatable.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</DesignSelect></label>
+        <label className="field"><span className="field-label">{t('requirements.panes.editorPane.epic')}</span><DesignSelect className="input select" value={epic} onChange={(e) => setEpic(e.target.value)} aria-label={t('requirements.panes.editorPane.epicItBelongsUnder')}><option value="">{t('common.none')}</option>{p.epics.map((e) => <option key={e.id} value={e.id}>{e.id} — {e.title}</option>)}</DesignSelect></label>
+        <label className="field"><span className="field-label">{t('common.kind')}</span><DesignSelect className="input select" value={kind} onChange={(e) => setKind(e.target.value as 'product' | 'technical')} aria-label={t('requirements.panes.editorPane.productOrTechnicalRequirement')}><option value="product">{t('requirements.panes.editorPane.product')}</option><option value="technical">{t('requirements.panes.editorPane.technical')}</option></DesignSelect></label>
+        <label className="field"><span className="field-label">{t('requirements.panes.editorPane.derivesFromRequired', { kind: String(kind === 'technical') })}</span><DesignSelect className="input select" value={derived} onChange={(e) => setDerived(e.target.value)} aria-label={t('requirements.panes.editorPane.requirementItDerivesFrom')} disabled={kind !== 'technical'}><option value="">{t('common.none')}</option>{p.origins.map((o) => <option key={o} value={o}>{o}</option>)}</DesignSelect></label>
+        <label className="field"><span className="field-label">{t('requirements.panes.editorPane.priority')}</span><DesignInput className="input" value={priority} onChange={(e) => setPriority(e.target.value)} aria-label={t('requirements.panes.editorPane.priority')} placeholder={t('common.none')} /></label>
       </div>
-      <label className="field"><span className="field-label">Title</span><DesignInput className="input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Requirement title" placeholder="e.g. Export the audit trail" /></label>
-      <label className="field"><span className="field-label">Description</span><DesignTextArea className="input req-pane__textarea" value={prose} onChange={(e) => setProse(e.target.value)} aria-label="Requirement description" placeholder="What must hold true, stated so it can be verified." /></label>
+      <label className="field"><span className="field-label">{t('requirements.panes.editorPane.title')}</span><DesignInput className="input" value={title} onChange={(e) => setTitle(e.target.value)} aria-label={t('requirements.panes.editorPane.requirementTitle')} placeholder={t('requirements.panes.editorPane.eGExportTheAuditTrail')} /></label>
+      <label className="field"><span className="field-label">{t('requirements.panes.editorPane.description')}</span><DesignTextArea className="input req-pane__textarea" value={prose} onChange={(e) => setProse(e.target.value)} aria-label={t('requirements.panes.editorPane.requirementDescription')} placeholder={t('requirements.panes.editorPane.whatMustHoldTrueStatedSo')} /></label>
       {/* REQ-TRACE-443/498: the location the write produces, or the inability shown in the form — never a guessed path. */}
-      <p className="req-pane__mono req-pane__location" data-testid="req-pane-create-location">{preview === null ? 'Deriving the identifier and location…' : preview.ok ? `${preview.id} at ${locationWithTitle(preview.location, title)}` : `Location cannot be previewed: ${preview.reason}`}</p>
-      {originMissing && <p className="req-pane__notice" role="status">A technical requirement is not creatable without an origin: choose the requirement it derives from.</p>}
-      {failure !== null && <div className="req-pane__notice req-pane__notice--error" role="alert" data-testid="req-pane-create-failure"><span>{failure}</span><DesignButton type="button" className="btn btn-secondary" onClick={() => { void create(); }} aria-label="Retry creating the requirement">Retry</DesignButton><DesignButton type="button" className="btn btn-link" onClick={() => setFailure(null)} aria-label="Dismiss the creation failure">Dismiss</DesignButton></div>}
-      {created !== null && <p className="req-pane__notice" role="status" data-testid="req-pane-create-done">{created.id} was created at {created.path}; it appears on the board in the first column and can be released.</p>}
+      <p className="req-pane__mono req-pane__location" data-testid="req-pane-create-location">{preview === null ? t('requirements.panes.editorPane.derivingTheIdentifierAndLocation') : preview.ok ? t('requirements.panes.editorPane.at', { id: preview.id, locationWithTitle: locationWithTitle(preview.location, title) }) : t('requirements.panes.editorPane.locationCannotBePreviewed', { reason: preview.reason })}</p>
+      {originMissing && <p className="req-pane__notice" role="status">{t('requirements.panes.editorPane.aTechnicalRequirementIsNotCreatable')}</p>}
+      {failure !== null && <div className="req-pane__notice req-pane__notice--error" role="alert" data-testid="req-pane-create-failure"><span>{failure}</span><DesignButton type="button" className="btn btn-secondary" onClick={() => { void create(); }} aria-label={t('requirements.panes.editorPane.retryCreatingTheRequirement')}>{t('requirements.panes.editorPane.retry')}</DesignButton><DesignButton type="button" className="btn btn-link" onClick={() => setFailure(null)} aria-label={t('requirements.panes.editorPane.dismissTheCreationFailure')}>{t('common.dismiss')}</DesignButton></div>}
+      {created !== null && <p className="req-pane__notice" role="status" data-testid="req-pane-create-done">{t('requirements.panes.editorPane.wasCreatedAtItAppearsOn', { id: created.id, path: created.path })}</p>}
       <div className="dialog-actions">
-        <DesignButton type="button" className="btn btn-secondary" onClick={p.onLeave} aria-label="Cancel and leave without creating">Cancel</DesignButton>
-        <DesignButton type="button" className="btn btn-primary" disabled={title.trim() === '' || originMissing || saving || preview === null || !preview.ok || created !== null} onClick={() => { void create(); }} aria-label="Create the requirement">{saving ? 'Creating…' : 'Create requirement'}</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary" onClick={p.onLeave} aria-label={t('requirements.panes.editorPane.cancelAndLeaveWithoutCreating')}>{t('common.cancel')}</DesignButton>
+        <DesignButton type="button" className="btn btn-primary" disabled={title.trim() === '' || originMissing || saving || preview === null || !preview.ok || created !== null} onClick={() => { void create(); }} aria-label={t('requirements.panes.editorPane.createTheRequirement')}>{saving ? t('requirements.panes.editorPane.creating') : t('requirements.panes.editorPane.createRequirement')}</DesignButton>
       </div>
     </div>
   );

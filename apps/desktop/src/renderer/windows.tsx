@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createReportingRoot, type ReportingRoot } from './render-failure.js';
 import { useStore } from 'zustand';
@@ -38,7 +39,7 @@ async function mountWindow<T>(
 /** The approval window: the same bundle, role by route (ADR-0056); it asks main for its request, answers through the control. */
 export function bootApproval(): Promise<void> {
   return mountWindow<{ payload: ApprovalPayload; othersWaiting: number }>({ kind: 'approval.payload' }, ({ payload, othersWaiting }, root) => {
-    document.title = 'Permission required';
+    document.title = t('renderer.windows.permissionRequired');
     const onAnswer = async (option: ApprovalOption): Promise<{ delivered: boolean }> => {
       const c = await bridge.command({ kind: 'session.control', request: { op: 'answerApproval', sessionId: payload.session_id, args: { requestId: payload.request_id, option } } });
       return { delivered: c.ok && (c.value as { ok: boolean }).ok };
@@ -82,7 +83,7 @@ export function bootProvider(): Promise<void> {
 /** REQ-ORCH-086 / REQ-SESSION-109: the pause window; it resolves through the session command and closes itself. */
 export function bootPause(): Promise<void> {
   return mountWindow<PausePayload>({ kind: 'pause.payload' }, (payload, root) => {
-    document.title = 'Run paused';
+    document.title = t('renderer.windows.runPaused');
     const onResolve = async (action: PauseResolution): Promise<{ ok: true } | { ok: false; reason: string }> => {
       const c = await bridge.command({ kind: 'session.continue', sessionId: payload.sessionId, action });
       if (!c.ok) return { ok: false, reason: c.detail ?? c.headline };
@@ -132,7 +133,7 @@ export function bootAuthRecovery(): Promise<void> {
 /** REQ-HOOKS-106/107: the review window — the only surface that displays a hook command. */
 export function bootHookReview(): Promise<void> {
   return mountWindow<{ workspace: string; entries: HooksSummary['review'] }>({ kind: 'hooks.reviewPayload' }, ({ workspace, entries }, root) => {
-    document.title = "Review this workspace's hooks";
+    document.title = t('renderer.windows.reviewThisWorkspacesHooks');
     const onDecide = async (trusted: boolean): Promise<{ ok: true } | { ok: false; reason: string }> => {
       const c = await bridge.command({ kind: 'hooks.reviewDecide', trusted });
       return c.ok ? { ok: true } : { ok: false, reason: c.detail ?? c.headline };
@@ -219,7 +220,7 @@ export function PersonaApp({ persona, initialSelect }: { persona: string; initia
       terminalPreview={(streamId) => terminalStreams.previewOf(streamId)} openTerminal={(streamId) => terminalHost.open(streamId)}
       persona={persona} session={session} rows={state.rows} runLevel={runLevel} declaredTools={declared} selectedAgentId={selected} onSelectTab={setSelected}
       nowIso={nowIso} compressionThresholdPercent={snapshot?.compressorThresholdPercentage ?? 60} focusSteer={focusSteer}
-      onSteer={(agentId, text) => control('submitSteeringPrompt', { agentId, text }, 'Steering is unavailable for this run.')}
+      onSteer={(agentId, text) => control('submitSteeringPrompt', { agentId, text }, t('renderer.windows.steeringIsUnavailableForThisRun'))}
       // REQ-SHELL-075(g) / REQ-MONITOR-009: the confirmed Cancel of the run's own instance is the run's final cancel
       // (PD-ORCH-005 clauses 3 and 15); of a child, that child's.
       onCancel={(agentId) => (agentId === RUN_AGENT_ID ? cancelRun() : cancelAgent(agentId))}
@@ -237,7 +238,7 @@ export function PersonaApp({ persona, initialSelect }: { persona: string; initia
 }
 export function bootPersona(): Promise<void> {
   return mountWindow<{ persona: string; sessionId: string | null; select: { agentId: string; focusSteer: boolean } | null }>({ kind: 'window.personaPayload' }, async (payload, root) => {
-    document.title = `Rotaris · ${payload.persona}`;
+    document.title = t('renderer.windows.rotaris', { persona: payload.persona });
     if (payload.sessionId) {
       replica.getState().follow(payload.sessionId);
       await bridge.command({ kind: 'session.subscribe', sessionId: payload.sessionId });
@@ -298,9 +299,9 @@ export function TerminalApp({ streams, sessionId, initialFocus, initialAutoOpen 
       <TerminalWindow streams={streams} actions={terminalActions} onGoToWorkspace={() => { void bridge.command({ kind: 'window.showWorkspace' }); }} focusStream={focusStream} acknowledge={acknowledge} />
       {/* REQ-SHELL-109: the auto-open preference, default off, persisted user-wide by main under `interface/terminalPopout`. */}
       <div className="term-shell__bar" data-testid="term-auto-open">
-        <span id="term-auto-open-label">Open this window automatically</span>
-        <ToggleSwitch checked={autoOpen} onChange={changeAutoOpen} label="Open this window automatically" aria-labelledby="term-auto-open-label" aria-description={`Automatic opening is ${autoOpen ? 'on' : 'off'}. On, the terminal window opens without taking focus when an agent's terminal starts while it is closed.`} data-testid="term-auto-open-toggle" />
-        <span className="text-secondary">When an agent's terminal starts while this window is closed, it opens without taking focus.</span>
+        <span id="term-auto-open-label">{t('renderer.windows.openThisWindowAutomatically')}</span>
+        <ToggleSwitch checked={autoOpen} onChange={changeAutoOpen} label={t('renderer.windows.openThisWindowAutomatically')} aria-labelledby="term-auto-open-label" aria-description={t('renderer.windows.automaticOpeningIsAutoOpenSelectTrue', { autoOpen: String(autoOpen) })} data-testid="term-auto-open-toggle" />
+        <span className="text-secondary">{t('renderer.windows.whenAnAgentsTerminalStartsWhile')}</span>
       </div>
       {/* ADR-0049's fourth decision: the acknowledgement stack is per window (a copy's outcome, REQ-SHELL-101). */}
       <Acknowledgements store={acknowledgements} />

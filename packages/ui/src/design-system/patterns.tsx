@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { Component, forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { Button } from './core.js';
 import { Dialog } from './feedback.js';
@@ -42,7 +43,7 @@ export const EmptyState = forwardRef<HTMLDivElement, EmptyStateProps>(function E
 export interface LogLine { readonly time?: string; readonly level?: 'info' | 'ok' | 'warn' | 'fail'; readonly text: ReactNode }
 export interface LogPanelProps extends HTMLAttributes<HTMLDivElement> { readonly lines?: readonly LogLine[] }
 export const LogPanel = forwardRef<HTMLDivElement, LogPanelProps>(function LogPanel({ lines, children, className, ...rest }, ref) {
-  return <div ref={ref} className={classes('log-panel', className)} data-ui-component="LogPanel" {...rest}>{children ?? lines?.map((line, index) => <div className="log-line" key={`${line.time ?? ''}-${index}`}><span className="log-time">{line.time}</span><span className={classes('log-level', `log-level-${line.level ?? 'info'}`)}>{line.level ?? 'info'}</span><span>{line.text}</span></div>)}</div>;
+  return <div ref={ref} className={classes('log-panel', className)} data-ui-component="LogPanel" {...rest}>{children ?? lines?.map((line, index) => <div className="log-line" key={`${line.time ?? ''}-${index}`}><span className="log-time">{line.time}</span><span className={classes('log-level', `log-level-${line.level ?? 'info'}`)}>{line.level ?? t('designSystem.patterns.info')}</span><span>{line.text}</span></div>)}</div>;
 });
 
 export interface ConfirmDialogProps {
@@ -55,7 +56,7 @@ export interface ConfirmDialogProps {
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }
-export function ConfirmDialog({ open = true, title, children, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({ open = true, title, children, confirmLabel = t('designSystem.patterns.confirm'), cancelLabel = t('designSystem.patterns.cancel'), danger = false, onConfirm, onCancel }: ConfirmDialogProps) {
   return <Dialog open={open} title={title} onClose={onCancel} actions={<><Button variant="secondary" autoFocus onClick={onCancel}>{cancelLabel}</Button><Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button></>}>{children}</Dialog>;
 }
 
@@ -66,9 +67,9 @@ export function ConfirmDialog({ open = true, title, children, confirmLabel = 'Co
  * the stack. Exported so the renderer's report and a test read the same sentences.
  */
 export const RENDER_FAILURE_WORDS = {
-  title: 'This window stopped drawing',
-  hint: 'Something in this window failed while it was being drawn. Reloading draws it again; the error is described in the notice.',
-  action: 'Reload this window',
+  get title() { return t('designSystem.patterns.thisWindowStoppedDrawing'); },
+  get hint() { return t('designSystem.patterns.somethingInThisWindowFailedWhile'); },
+  get action() { return t('designSystem.patterns.reloadThisWindow'); },
 } as const;
 
 export interface RenderFailureFallbackProps {

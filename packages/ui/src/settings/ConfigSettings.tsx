@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { t } from '@rotaris/i18n';
+import { Msg, useWorded } from '../i18n.js';
+import { useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow, type RoleView, type ModeComparison, type DesktopSavePayload } from '@rotaris/contracts';
 import { ORIGIN_WORDS } from '../design-system/origin.js';
@@ -90,9 +92,9 @@ export interface ConfigSettingsProps {
  * composer's control, where choosing `plan` IS the re-arm (`setRunStartMode`); OQ-137 records that reading.
  */
 export function runStartModeHint(planReleased: boolean): string {
-  const base = 'Applies from the next run. With plan, a run writes a plan and waits at the plan gate for your answer before it changes anything; a question or an exploration is not held.';
+  const base = t('settings.configSettings.appliesFromTheNextRunWith');
   if (!planReleased) return base;
-  return `${base} This session is released: a plan was approved in it, so its runs start without the gate whatever this setting says. Choose Plan first on the composer's run-start control to plan its next run again.`;
+  return t('settings.configSettings.thisSessionIsReleasedAPlan', { base });
 }
 
 type Outcome = { ok: true } | { ok: false; reason: string };
@@ -118,12 +120,12 @@ export function SaveBar({ dirty, serviceAvailable, onSave, onDiscard }: Pick<Con
     if (r.ok) focusPageHeading(self.current);
   };
   return (
-    <div ref={self} className="save-bar" role="group" aria-label="Settings save status and actions">
-      <span className={`save-bar__status${dirty ? ' is-dirty' : ''}`} role="status" aria-label="Settings save status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span>
-      {dirty && serviceAvailable && <DesignButton type="button" className="btn btn-primary btn-compact" disabled={saving} onClick={() => { void save(); }}>{saving ? 'Saving…' : 'Save'}</DesignButton>}
-      {dirty && <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { onDiscard(); focusPageHeading(self.current); }}>Discard</DesignButton>}
-      {!serviceAvailable && dirty && <span className="text-secondary settings__hint">Settings are read-only in the current mode; changes can be discarded but not saved.</span>}
-      {failure && <span className="composer__error" role="alert">Save failed: {failure} <DesignButton type="button" className="btn btn-link" onClick={() => { void save(); }}>Retry</DesignButton></span>}
+    <div ref={self} className="save-bar" role="group" aria-label={t('settings.configSettings.settingsSaveStatusAndActions')}>
+      <span className={`save-bar__status${dirty ? ' is-dirty' : ''}`} role="status" aria-label={t('settings.configSettings.settingsSaveStatus')}>{dirty ? t('settings.configSettings.unsavedChanges') : t('settings.configSettings.allChangesSaved')}</span>
+      {dirty && serviceAvailable && <DesignButton type="button" className="btn btn-primary btn-compact" disabled={saving} onClick={() => { void save(); }}>{saving ? t('common.saving') : t('common.save')}</DesignButton>}
+      {dirty && <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { onDiscard(); focusPageHeading(self.current); }}>{t('settings.configSettings.discard')}</DesignButton>}
+      {!serviceAvailable && dirty && <span className="text-secondary settings__hint">{t('settings.configSettings.settingsAreReadOnlyInThe')}</span>}
+      {failure && <span className="composer__error" role="alert">{t('settings.configSettings.saveFailed', { failure })}{' '}<DesignButton type="button" className="btn btn-link" onClick={() => { void save(); }}>{t('settings.configSettings.retry')}</DesignButton></span>}
     </div>
   );
 }
@@ -136,17 +138,17 @@ export function SaveBar({ dirty, serviceAvailable, onSave, onDiscard }: Pick<Con
 export function Fatal({ snapshot }: { snapshot: ConfigSnapshot }) {
   return (
     <DesignCard className="card settings__fatal" role="alert">
-      <div className="card-kicker">Configuration could not be loaded</div>
+      <div className="card-kicker">{t('settings.configSettings.configurationCouldNotBeLoaded')}</div>
       <p className="card-body">{snapshot.fatal}</p>
-      <p className="card-meta">Workspace file: <code className="mono">{snapshot.files.workspace}</code> · Global file: <code className="mono">{snapshot.files.global}</code></p>
+      <p className="card-meta"><Msg id="settings.configSettings.workspaceFileGlobalFile" values={{ code: <code className="mono">{snapshot.files.workspace}</code>, code2: <code className="mono">{snapshot.files.global}</code> }} /></p>
     </DesignCard>
   );
 }
 
 /** PD-CONFIG-020: the words a slot's origin line says, and after a removal what applies once Save has run. */
-const SLOT_ORIGIN_WORDS = { workspace: 'Workspace override', global: 'Global override', discovered: 'Discovered', profile: 'Set by this profile' } as const;
+const SLOT_ORIGIN_WORDS = { get workspace() { return t('settings.configSettings.workspaceOverride'); }, get global() { return t('settings.configSettings.globalOverride'); }, get discovered() { return t('settings.configSettings.discovered'); }, get profile() { return t('settings.configSettings.setByThisProfile'); } } as const;
 function afterSaveSuffix(after: EffectiveSlot): string {
-  if (after.follows !== null) return ` (Inherited from ${SLOT_LABELS[after.follows]})`;
+  if (after.follows !== null) return t('settings.configSettings.inheritedFrom', { slotLabels: SLOT_LABELS[after.follows] });
   return after.origin === 'default' ? '' : ` (${SLOT_ORIGIN_WORDS[after.origin]})`;
 }
 
@@ -157,21 +159,21 @@ function afterSaveSuffix(after: EffectiveSlot): string {
 function SlotRepairLine({ slot, repair, onAuthenticate }: { readonly slot: EditableSlotName; readonly repair: SlotRepair; readonly onAuthenticate: (row: ProviderRow) => void }) {
   const state = repair.kind === 'no-provider' ? 'error' : repair.kind;
   const tone = providerStateTone(state);
-  const words = repair.kind === 'no-provider' ? 'No provider serves this model' : repair.kind === 'checking' ? 'Checking…' : repair.kind === 'error' ? 'Error' : 'Not authenticated';
-  const act = repair.kind === 'unauthenticated' ? 'Authenticate' : repair.kind === 'error' ? authenticateWords(repair.row).text : null;
+  const words = repair.kind === 'no-provider' ? t('settings.configSettings.noProviderServesThisModel') : repair.kind === 'checking' ? t('common.checking') : repair.kind === 'error' ? t('settings.configSettings.error') : t('settings.configSettings.notAuthenticated');
+  const act = repair.kind === 'unauthenticated' ? t('settings.configSettings.authenticate') : repair.kind === 'error' ? authenticateWords(repair.row).text : null;
   return (
     <div className="settings__slot-repair" data-repair={repair.kind} style={{ color: tone.word }}>
       <span className="provider-row__dot" aria-hidden="true" style={{ background: tone.dot }} />
       <span>{words}</span>
-      {repair.kind === 'no-provider' && <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`Choose a model for ${SLOT_LABELS[slot]}`} onClick={(e) => e.currentTarget.closest('td')?.querySelector<HTMLElement>('.settings__assignment-picker')?.focus()}>Choose a model</DesignButton>}
-      {act !== null && repair.kind !== 'no-provider' && <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`${act} ${repair.row.displayName} for ${SLOT_LABELS[slot]}`} onClick={() => onAuthenticate(repair.row)}>{act}</DesignButton>}
+      {repair.kind === 'no-provider' && <DesignButton type="button" className="btn btn-link btn-compact" aria-label={t('settings.configSettings.chooseAModelFor', { slotLabels: SLOT_LABELS[slot] })} onClick={(e) => e.currentTarget.closest('td')?.querySelector<HTMLElement>('.settings__assignment-picker')?.focus()}>{t('settings.configSettings.chooseAModel')}</DesignButton>}
+      {act !== null && repair.kind !== 'no-provider' && <DesignButton type="button" className="btn btn-link btn-compact" aria-label={t('settings.configSettings.for', { act, displayName: repair.row.displayName, slotLabels: SLOT_LABELS[slot] })} onClick={() => onAuthenticate(repair.row)}>{act}</DesignButton>}
     </div>
   );
 }
 
 const SLOT_GROUPS: readonly { readonly name: string; readonly slots: readonly EditableSlotName[] }[] = [
-  { name: 'Persona tiers', slots: ['large_model', 'medium_model', 'small_model'] },
-  { name: 'Background work', slots: ['fallback_model', 'default_summary_model', 'improvement_collector_model', 'retrospective_model', 'advisor_model'] },
+  { get name() { return t('settings.configSettings.personaTiers'); }, slots: ['large_model', 'medium_model', 'small_model'] },
+  { get name() { return t('settings.configSettings.backgroundWork'); }, slots: ['fallback_model', 'default_summary_model', 'improvement_collector_model', 'retrospective_model', 'advisor_model'] },
 ];
 
 /**
@@ -180,14 +182,14 @@ const SLOT_GROUPS: readonly { readonly name: string; readonly slots: readonly Ed
  */
 export function ModelsSettings(props: ConfigSettingsProps) {
   // PD-CONFIG-021 clause 3: with a profile as the target the page draws the configuration a run under it would read.
-  const profile = useProfileEditor(props, 'The model slots edit this profile only; providers and dictation on this page are shared by every profile.');
+  const profile = useProfileEditor(props, t('settings.configSettings.theModelSlotsEditThisProfile'));
   const { snapshot, pending } = profile.view ?? props;
   const onChange = profile.editing ? profile.change : props.onChange;
   const slotsHeading = useRef<HTMLHeadingElement>(null);
   // PD-CONFIG-002 revision 2: the order is the configuration's as read — at mount, after Save, after a reload — never a pending edit's.
   const config = props.snapshot;
   const savedTarget = JSON.stringify([profile.editing, profile.name]);
-  const used = useMemo(() => {
+  const used = useWorded(() => {
     if (config === null || !config.loadOk) return [];
     const saved = pendingFrom(config);
     const [editing, name] = JSON.parse(savedTarget) as [boolean, string | null];
@@ -195,7 +197,7 @@ export function ModelsSettings(props: ConfigSettingsProps) {
     return providerOrder(usesOfTargets(config, saved, editing ? { name, view: underProfile(config, saved, fields(entry?.['agents'])) } : null));
   }, [config, savedTarget]);
   const [keyRequest, setKeyRequest] = useState<{ readonly id: string; readonly seq: number } | null>(null);
-  if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
+  if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? t('common.readingTheConfiguration') : props.error ?? t('common.noConfigurationService')}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   const slotOf = (slot: ModelSlotName) => snapshot.slots.find((s) => s.slot === slot);
   const providers = props.providers;
@@ -220,12 +222,12 @@ export function ModelsSettings(props: ConfigSettingsProps) {
   const references = snapshot.referential.filter((m) => !answeredAt(m));
   return (
     <div className="settings__section">
-      <SettingsTitle>Models</SettingsTitle>
+      <SettingsTitle>{t('settings.configSettings.models')}</SettingsTitle>
       {profile.panel}
       {!profile.editing && <RunProfileDefaults {...props} />}
       {references.length > 0 && (
         <DesignCard className="card settings__referential" role="status">
-          <div className="card-kicker">Unresolved references</div>
+          <div className="card-kicker">{t('settings.configSettings.unresolvedReferences')}</div>
           <ul className="card-body">{references.map((m) => <li key={m}>{m}</li>)}</ul>
         </DesignCard>
       )}
@@ -235,12 +237,12 @@ export function ModelsSettings(props: ConfigSettingsProps) {
         * seven slot rows they began 470 px down the page at 1400x900 and below the fold at the minimum window.
         */}
       {providers === undefined
-        ? <p className="text-secondary">The provider list is not available in this window.</p>
+        ? <p className="text-secondary">{t('settings.configSettings.theProviderListIsNotAvailable')}</p>
         : <ProvidersCard {...providers} used={used} uses={usesOfTargets(props.snapshot ?? snapshot, props.pending ?? pending, profile.view === null ? null : { name: profile.name, view: profile.view })} onJumpToSlots={jumpToSlots} keyRequest={keyRequest} />}
-      <h2 className="settings__heading" id="model-slots-heading" ref={slotsHeading} tabIndex={-1}>Model slots</h2>
-      {!profile.invalid && <DesignTable className="table settings__grid settings__slots" aria-label="Model slots">
+      <h2 className="settings__heading" id="model-slots-heading" ref={slotsHeading} tabIndex={-1}>{t('settings.configSettings.modelSlots')}</h2>
+      {!profile.invalid && <DesignTable className="table settings__grid settings__slots" aria-label={t('settings.configSettings.modelSlots')}>
         <colgroup><col className="settings__slot-column" /><col /><col className="settings__strength-column" /></colgroup>
-        <thead><tr><th scope="col">Slot</th><th scope="col">Model</th><th scope="col">Reasoning strength</th></tr></thead>
+        <thead><tr><th scope="col">{t('settings.configSettings.slot')}</th><th scope="col">{t('common.model')}</th><th scope="col">{t('settings.configSettings.reasoningStrength')}</th></tr></thead>
         {SLOT_GROUPS.map((group) => (
           <tbody key={group.name}>
             <tr className="settings__slot-group"><th scope="rowgroup" colSpan={3}>{group.name}</th></tr>
@@ -262,13 +264,13 @@ export function ModelsSettings(props: ConfigSettingsProps) {
               const offered = offeredForModel(snapshot, after.model);
               const choice = reasoningChoice(offered, thinking);
               const cleared = pending.clearedThinking[slot];
-              const clearedNote = cleared === undefined ? null : `The reasoning strength ${LEVEL_LABELS[cleared] ?? cleared} was cleared because the newly chosen model does not offer it.`;
+              const clearedNote = cleared === undefined ? null : t('settings.configSettings.theReasoningStrengthWasClearedBecause', { levelLabels: LEVEL_LABELS[cleared] ?? cleared });
               // PD-CONFIG-020 clause 2: a stand-in's change never clears a dependant's stored level (REQ-CONFIG-334); the row says so.
               const unoffered = after.follows !== null && after.model !== null && thinking != null && thinking !== '' && thinking !== 'auto' && !offered.includes(thinking)
-                ? `Stored strength ${LEVEL_LABELS[thinking] ?? thinking} is not offered by ${after.model}.` : null;
+                ? t('settings.configSettings.storedStrengthIsNotOfferedBy', { levelLabels: LEVEL_LABELS[thinking] ?? thinking, model: after.model }) : null;
               const description = [
-                `Sets the reasoning or thinking strength used by ${slot}'s model.`,
-                ...(choice.editable ? [] : [`${slot}'s model exposes no configurable thinking strength.`]),
+                t('settings.configSettings.setsTheReasoningOrThinkingStrength', { slot }),
+                ...(choice.editable ? [] : [t('settings.configSettings.sModelExposesNoConfigurableThinking', { slot })]),
                 ...(clearedNote === null ? [] : [clearedNote]),
                 ...(unoffered === null ? [] : [unoffered]),
               ].join(' ');
@@ -292,10 +294,10 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                   <td data-field-state={view?.origin === 'workspace' || view?.origin === 'global' || view?.origin === 'profile' || shown !== (view?.value ?? null) ? 'explicit' : 'default'}>
                     <DesignSearchableSelect
                       className="input settings__assignment-picker"
-                      ariaLabel={`Model for ${slot}`}
+                      ariaLabel={t('settings.configSettings.modelFor', { slot })}
                       nameWithValue
                       value={value}
-                      options={[{ value: '', label: inherited === null ? leaveAsConfiguredLabel(slot, snapshot, pending) : `As configured (${effectiveSlot(slot, inherited.snapshot, inherited.pending).model ?? 'no model'})` }, ...options.map((m) => ({ value: m, label: m }))]}
+                      options={[{ value: '', label: inherited === null ? leaveAsConfiguredLabel(slot, snapshot, pending) : t('settings.configSettings.asConfigured', { model: effectiveSlot(slot, inherited.snapshot, inherited.pending).model ?? t('common.noModel') }) }, ...options.map((m) => ({ value: m, label: m }))]}
                       closedLabel={value === '' && kept !== null ? kept : undefined}
                       onChange={(next) => {
                         if (inherited !== null) {
@@ -314,20 +316,20 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                     {/* PD-CONFIG-020 clauses 2 and 3: under the picker, where the model comes from, or what applies after Save. */}
                     {removed ? (
                       <span className="settings__slot-origin is-pending" data-origin-line="model">
-                        {`Workspace override removed${pending.removableSlots[slot]?.withReasoning === true ? ', with its reasoning' : ''}. After Save: ${after.model ?? 'no model'}${afterSaveSuffix(after)}`}
-                        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`Undo removing the override: ${slot}`} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); onChange({ kind: 'slotRemoval', slot, removed: false }); }}>Undo</DesignButton>
+                        {t('settings.configSettings.workspaceOverrideRemovedWithItsReasoning', { withReasoning: String(pending.removableSlots[slot]?.withReasoning === true), model: after.model ?? t('common.noModel'), afterSaveSuffix: afterSaveSuffix(after) })}
+                        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={t('settings.configSettings.undoRemovingTheOverride', { slot })} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); onChange({ kind: 'slotRemoval', slot, removed: false }); }}>{t('common.undo')}</DesignButton>
                       </span>
                     ) : after.follows !== null ? (
-                      <span className="settings__slot-origin" data-origin-line="model">{`Inherited from ${SLOT_LABELS[after.follows]}`}</span>
+                      <span className="settings__slot-origin" data-origin-line="model">{t('settings.configSettings.inheritedFrom2', { slotLabels: SLOT_LABELS[after.follows] })}</span>
                     ) : after.origin === 'workspace' || after.origin === 'global' ? (
                       <span className="settings__slot-origin" data-origin-line="model" data-origin={after.origin}>
                         <i className={`ph ${ORIGIN_WORDS[after.origin].glyph}`} aria-hidden="true" />{SLOT_ORIGIN_WORDS[after.origin]}
-                        {pending.removableSlots[slot] !== undefined && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove override: ${slot}`} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); onChange({ kind: 'slotRemoval', slot, removed: true }); }}>Remove override</DesignButton>}
+                        {pending.removableSlots[slot] !== undefined && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={t('settings.configSettings.removeOverride', { slot })} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); onChange({ kind: 'slotRemoval', slot, removed: true }); }}>{t('settings.configSettings.removeOverride2')}</DesignButton>}
                       </span>
                     ) : after.origin === 'profile' ? (
                       <span className="settings__slot-origin" data-origin-line="model" data-origin="profile">
                         <i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{SLOT_ORIGIN_WORDS.profile}
-                        <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove from profile: ${slot}`} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); profile.inherit(slot); }}>Remove from profile</DesignButton>
+                        <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={t('settings.configSettings.removeFromProfile', { slot })} onClick={(e) => { focusCellControl(e.currentTarget, '.settings__assignment-picker'); profile.inherit(slot); }}>{t('settings.configSettings.removeFromProfile2')}</DesignButton>
                       </span>
                     ) : after.origin === 'discovered' ? <span className="settings__slot-origin" data-origin-line="model">{SLOT_ORIGIN_WORDS.discovered}</span> : null}
                     {repair !== null && <SlotRepairLine slot={slot} repair={repair} onAuthenticate={authenticate} />}
@@ -335,13 +337,13 @@ export function ModelsSettings(props: ConfigSettingsProps) {
                   {reasoningFollows && after.follows !== null ? (
                     <td data-field-state="default">
                       <span className="settings__slot-level">{LEVEL_LABELS[after.thinking ?? 'provider_default'] ?? after.thinking}</span>
-                      <span className="settings__slot-origin">{`Inherited from ${SLOT_LABELS[after.follows]}`}</span>
+                      <span className="settings__slot-origin">{t('settings.configSettings.inheritedFrom2', { slotLabels: SLOT_LABELS[after.follows] })}</span>
                     </td>
                   ) : (
                     <td data-field-state={thinking == null || thinking === '' ? 'default' : 'explicit'}>
-                      <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning strength for ${slot}`} aria-description={description} value={profile.editing && profile.value(`${slot}_thinking`) === undefined ? AS_CONFIGURED : choice.selection} disabled={!choice.editable && !profile.editing} title={choice.editable || profile.editing ? undefined : 'This model exposes no configurable thinking strength.'} onChange={(e) => { if (e.currentTarget.value === AS_CONFIGURED) profile.inherit(`${slot}_thinking`); else onChange({ kind: 'slotThinking', slot, value: e.currentTarget.value === '' ? null : e.currentTarget.value }); }}>
+                      <DesignSelect className="input select settings__assignment-reasoning" aria-label={t('settings.configSettings.reasoningStrengthFor', { slot })} aria-description={description} value={profile.editing && profile.value(`${slot}_thinking`) === undefined ? AS_CONFIGURED : choice.selection} disabled={!choice.editable && !profile.editing} title={choice.editable || profile.editing ? undefined : t('settings.configSettings.thisModelExposesNoConfigurableThinking')} onChange={(e) => { if (e.currentTarget.value === AS_CONFIGURED) profile.inherit(`${slot}_thinking`); else onChange({ kind: 'slotThinking', slot, value: e.currentTarget.value === '' ? null : e.currentTarget.value }); }}>
                         {profile.editing && <option value={AS_CONFIGURED}>{asConfigured(props.pending?.slotThinking[slot] ?? null)}</option>}
-                        <option value="">Provider default</option>
+                        <option value="">{t('settings.configSettings.providerDefault')}</option>
                         {choice.levels.map((l) => <option key={l} value={l}>{LEVEL_LABELS[l] ?? l}</option>)}
                       </DesignSelect>
                       {clearedNote !== null && <span className="text-secondary settings__hint" data-testid={`reasoning-cleared-${slot}`}>{clearedNote}</span>}
@@ -381,13 +383,13 @@ function PersonaLines({ row, field, snapshot, pending, scope, onChange }: {
     {origin !== null && (
       <span className="settings__slot-origin" data-origin-line={name}>
         <i className={`ph ${ORIGIN_WORDS[origin.origin].glyph}`} aria-hidden="true" />{origin.words}
-        {origin.remove !== null && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={origin.remove} onClick={(e) => { refocus(e.currentTarget); act(roleFieldChange(row, pending, scope, field, null)); }}>Remove override</DesignButton>}
+        {origin.remove !== null && <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={origin.remove} onClick={(e) => { refocus(e.currentTarget); act(roleFieldChange(row, pending, scope, field, null)); }}>{t('settings.configSettings.removeOverride2')}</DesignButton>}
       </span>
     )}
     {personaPendingLines(row, field, pending, scope).map((line) => (
       <span key={line.scope} className="settings__slot-origin is-pending" data-pending-line={name} data-scope={line.scope}>
         {line.text}
-        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={line.undo} onClick={(e) => { refocus(e.currentTarget); onChange({ kind: 'role', role: row.role, scope: line.scope, undo: field }); }}>Undo</DesignButton>
+        <DesignButton type="button" className="btn btn-link btn-compact" aria-label={line.undo} onClick={(e) => { refocus(e.currentTarget); onChange({ kind: 'role', role: row.role, scope: line.scope, undo: field }); }}>{t('common.undo')}</DesignButton>
       </span>
     ))}
   </>);
@@ -400,7 +402,7 @@ function PersonaName({ row }: { readonly row: RoleView }) {
     <th scope="row" className="settings__assignment-name">
       {/* The identifier only where it says more than the name. */}
       <span className="settings__slot-name"><span className="settings__slot-label">{name}</span>{name !== row.role && <span className="mono settings__slot-key">{row.role}</span>}</span>
-      {row.tools.length > 0 && <span className="settings__slot-what">{`Tools: ${row.tools.join(', ')}`}</span>}
+      {row.tools.length > 0 && <span className="settings__slot-what">{t('settings.configSettings.tools', { tools: row.tools.join(', ') })}</span>}
     </th>
   );
 }
@@ -414,7 +416,7 @@ function ProfilePersonaRow({ row, configured, saved, profile, view }: { readonly
     return (
       <span className="settings__slot-origin" data-origin-line={name} data-origin="profile">
         <i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{SLOT_ORIGIN_WORDS.profile}
-        <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={`Remove from profile: ${name} of ${row.role}`} onClick={(e) => { focusCellControl(e.currentTarget, field === 'model' ? '.settings__assignment-picker' : '.settings__assignment-reasoning'); profile.inherit(field, row.role); }}>Remove from profile</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={t('settings.configSettings.removeFromProfileOf', { name, role: row.role })} onClick={(e) => { focusCellControl(e.currentTarget, field === 'model' ? '.settings__assignment-picker' : '.settings__assignment-reasoning'); profile.inherit(field, row.role); }}>{t('settings.configSettings.removeFromProfile2')}</DesignButton>
       </span>
     );
   };
@@ -422,7 +424,7 @@ function ProfilePersonaRow({ row, configured, saved, profile, view }: { readonly
     <tr data-persona={row.role}>
       <PersonaName row={row} />
       <td data-field-state={row.modelOrigin === 'default' ? 'default' : 'explicit'}>
-        <DesignSearchableSelect className="input settings__assignment-picker" ariaLabel={`Model for ${row.role}`} value={model.value} options={model.options} closedLabel={model.closed} title={model.closed === undefined ? undefined : model.options[0]?.label}
+        <DesignSearchableSelect className="input settings__assignment-picker" ariaLabel={t('settings.configSettings.modelFor2', { role: row.role })} value={model.value} options={model.options} closedLabel={model.closed} title={model.closed === undefined ? undefined : model.options[0]?.label}
           onChange={(next) => { if (next === '') profile.inherit('model', row.role); else profile.change({ kind: 'role', role: row.role, scope: 'workspace', model: next }); }}>
           <div className="searchable-select__foot">{model.foot}</div>
         </DesignSearchableSelect>
@@ -430,7 +432,7 @@ function ProfilePersonaRow({ row, configured, saved, profile, view }: { readonly
         {moves !== null && <span className="settings__slot-origin is-pending" data-pending-line="model">{moves}</span>}
       </td>
       <td data-field-state={row.thinkingOrigin === 'default' ? 'default' : 'explicit'}>
-        <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning for ${row.role}`} value={reasoning.value} onChange={(e) => { if (e.currentTarget.value === AS_CONFIGURED) profile.inherit('thinking', row.role); else profile.change({ kind: 'role', role: row.role, scope: 'workspace', thinking: e.currentTarget.value }); }}>
+        <DesignSelect className="input select settings__assignment-reasoning" aria-label={t('settings.configSettings.reasoningFor', { role: row.role })} value={reasoning.value} onChange={(e) => { if (e.currentTarget.value === AS_CONFIGURED) profile.inherit('thinking', row.role); else profile.change({ kind: 'role', role: row.role, scope: 'workspace', thinking: e.currentTarget.value }); }}>
           {reasoning.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </DesignSelect>
         {line('thinking', row.thinkingOrigin)}
@@ -445,13 +447,13 @@ function ProfilePersonaRow({ row, configured, saved, profile, view }: { readonly
  * Intent Classifier states the slots it uses and draws no control (REQ-ORCH-009).
  */
 export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenModels?: (() => void) | undefined }) {
-  const profile = useProfileEditor(props, 'Model and reasoning edit this profile only.');
+  const profile = useProfileEditor(props, t('settings.configSettings.modelAndReasoningEditThisProfile'));
   const { snapshot, pending } = profile.view ?? props;
   const onChange = profile.editing ? profile.change : props.onChange;
   const [scope, setScope] = useState<'workspace' | 'global'>('workspace');
   const [query, setQuery] = useState('');
   const filterInput = useRef<HTMLInputElement>(null);
-  if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
+  if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? t('common.readingTheConfiguration') : props.error ?? t('common.noConfigurationService')}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   // PD-CONFIG-021: under a profile too the personas stand where the saved values put them, so no row moves under the pointer.
   // A persona only the draft's JSON defines stands beside them at once, under the tier its own model names.
@@ -463,30 +465,30 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
   const act = (change: PendingChange | null) => { if (change !== null) onChange(change); };
   return (
     <div className="settings__section">
-      <SettingsTitle>Personas</SettingsTitle>
+      <SettingsTitle>{t('common.personas')}</SettingsTitle>
       {profile.panel}
       <div className="settings__persona-toolbar">
         <div className="settings__action settings__persona-scope">
-          <label htmlFor="persona-scope">Edit scope</label>
-          <DesignSelect id="persona-scope" disabled={profile.editing} className="input select" aria-label="Edit scope" aria-description="Settles whether edits to a role's model and reasoning are recorded for this workspace or for the user as a whole." value={scope} onChange={(e) => setScope(e.currentTarget.value as 'workspace' | 'global')}>
-            <option value="workspace">Workspace</option>
-            <option value="global">Global</option>
+          <label htmlFor="persona-scope">{t('common.editScope')}</label>
+          <DesignSelect id="persona-scope" disabled={profile.editing} className="input select" aria-label={t('common.editScope')} aria-description={t('settings.configSettings.settlesWhetherEditsToARoles')} value={scope} onChange={(e) => setScope(e.currentTarget.value as 'workspace' | 'global')}>
+            <option value="workspace">{t('common.workspace')}</option>
+            <option value="global">{t('settings.configSettings.global')}</option>
           </DesignSelect>
-          <Hint about="Edit scope">Switching scope copies nothing. The line under a value says where it comes from; Edit scope is where you write.</Hint>
+          <Hint about={t('common.editScope')}>{t('settings.configSettings.switchingScopeCopiesNothingTheLine')}</Hint>
         </div>
         <div className="settings__persona-filter">
-          <label htmlFor="persona-filter">Filter personas</label>
+          <label htmlFor="persona-filter">{t('settings.configSettings.filterPersonas')}</label>
           <div className="settings__find settings__persona-filter-field">
             <i className="ph ph-magnifying-glass" aria-hidden="true" />
-            <DesignInput id="persona-filter" ref={filterInput} className="input settings__find-input" type="search" placeholder="Name or identifier" autoComplete="off" spellCheck={false} aria-controls="persona-roles" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
-            {query !== '' && <DesignButton type="button" className="btn btn-ghost btn-icon btn-compact settings__clear-find" aria-label="Clear persona filter" title="Clear persona filter" onClick={() => { setQuery(''); filterInput.current?.focus(); }}><i className="ph ph-x" aria-hidden="true" /></DesignButton>}
+            <DesignInput id="persona-filter" ref={filterInput} className="input settings__find-input" type="search" placeholder={t('settings.configSettings.nameOrIdentifier')} autoComplete="off" spellCheck={false} aria-controls="persona-roles" value={query} onChange={(e) => setQuery(e.currentTarget.value)} />
+            {query !== '' && <DesignButton type="button" className="btn btn-ghost btn-icon btn-compact settings__clear-find" aria-label={t('settings.configSettings.clearPersonaFilter')} title={t('settings.configSettings.clearPersonaFilter')} onClick={() => { setQuery(''); filterInput.current?.focus(); }}><i className="ph ph-x" aria-hidden="true" /></DesignButton>}
           </div>
         </div>
       </div>
       <div className="settings__persona-results text-secondary" role="status">{filterStatus}</div>
-      {!profile.invalid && <DesignTable id="persona-roles" className="table settings__grid settings__roles" aria-label="Personas">
+      {!profile.invalid && <DesignTable id="persona-roles" className="table settings__grid settings__roles" aria-label={t('common.personas')}>
         <colgroup><col className="settings__persona-column" /><col /><col className="settings__reasoning-column" /></colgroup>
-        <thead><tr><th scope="col">Persona</th><th scope="col">Model</th><th scope="col">Reasoning</th></tr></thead>
+        <thead><tr><th scope="col">{t('common.persona')}</th><th scope="col">{t('common.model')}</th><th scope="col">{t('common.reasoning')}</th></tr></thead>
         {groups.map((group) => (
           <tbody key={group.name}>
             <tr className="settings__slot-group">
@@ -497,10 +499,10 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
                 <tr key={r.role} data-persona={r.role}>
                   <PersonaName row={r} />
                   <td data-field-state="default">
-                    <span className="settings__slot-level">Small, then Fallback, then Summaries</span>
-                    {props.onOpenModels !== undefined && <span className="settings__slot-origin"><DesignButton type="button" className="btn btn-link btn-compact" aria-label="Open the model slots on Models" onClick={props.onOpenModels}>Models <i className="ph ph-arrow-right" aria-hidden="true" /></DesignButton></span>}
+                    <span className="settings__slot-level">{t('settings.configSettings.smallThenFallbackThenSummaries')}</span>
+                    {props.onOpenModels !== undefined && <span className="settings__slot-origin"><DesignButton type="button" className="btn btn-link btn-compact" aria-label={t('settings.configSettings.openTheModelSlotsOnModels')} onClick={props.onOpenModels}><Msg id="settings.configSettings.models2" values={{ i: <i className="ph ph-arrow-right" aria-hidden="true" /> }} /></DesignButton></span>}
                   </td>
-                  <td data-field-state="default"><span className="settings__slot-level">No level requested</span></td>
+                  <td data-field-state="default"><span className="settings__slot-level">{t('settings.configSettings.noLevelRequested')}</span></td>
                 </tr>
               );
               if (profile.view !== null) {
@@ -516,7 +518,7 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
                   <td data-field-state={cell.model.origin === 'default' && Object.keys(cell.model.pending).length === 0 ? 'default' : 'explicit'}>
                     <DesignSearchableSelect
                       className="input settings__assignment-picker"
-                      ariaLabel={`Model for ${r.role}`}
+                      ariaLabel={t('settings.configSettings.modelFor2', { role: r.role })}
                       value={picker.value}
                       options={picker.options}
                       closedLabel={picker.closed ?? undefined}
@@ -528,7 +530,7 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
                     <PersonaLines row={r} field="model" snapshot={snapshot} pending={pending} scope={scope} onChange={onChange} />
                   </td>
                   <td data-field-state={cell.reasoning.origin === 'default' && Object.keys(cell.reasoning.pending).length === 0 ? 'default' : 'explicit'}>
-                    <DesignSelect className="input select settings__assignment-reasoning" aria-label={`Reasoning for ${r.role}`} value={reasoning.value} onChange={(e) => act(roleFieldChange(r, pending, scope, 'thinking', e.currentTarget.value === '' ? undefined : e.currentTarget.value))}>
+                    <DesignSelect className="input select settings__assignment-reasoning" aria-label={t('settings.configSettings.reasoningFor', { role: r.role })} value={reasoning.value} onChange={(e) => act(roleFieldChange(r, pending, scope, 'thinking', e.currentTarget.value === '' ? undefined : e.currentTarget.value))}>
                       {reasoning.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </DesignSelect>
                     <PersonaLines row={r} field="thinking" snapshot={snapshot} pending={pending} scope={scope} onChange={onChange} />
@@ -548,7 +550,7 @@ export function Toggle({ id, label, hint, on, onChange, disabled, testId, origin
     <div className="settings__action">
       <span id={`${id}-label`}>{label}</span>
       {/* REQ-CONFIG-323: the accessible description states enabled or disabled and is regenerated on every change. */}
-      <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-labelledby={`${id}-label`} aria-description={`${label} is ${on ? 'enabled' : 'disabled'}.`} aria-checked={on} disabled={disabled} onClick={() => onChange(!on)} {...(testId ? { 'data-testid': testId, 'data-on': on ? 'true' : 'false' } : {})} />
+      <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-labelledby={`${id}-label`} aria-description={t('settings.configSettings.isOnSelectTrueOther', { label, on: String(on) })} aria-checked={on} disabled={disabled} onClick={() => onChange(!on)} {...(testId ? { 'data-testid': testId, 'data-on': on ? 'true' : 'false' } : {})} />
       {cue}<Origin of={origin} /><Hint about={label}>{hint}</Hint>
     </div>
   );
@@ -585,9 +587,9 @@ function DepthFigure({ levels, open = false }: { readonly levels: number; readon
 
 /** PD-ORCH-019 clause 4: the slider's three steps, each saying what it permits. */
 export const DEPTH_SLIDER_STEPS = [
-  { label: '1 level', description: 'Only the main agent starts other agents. The agents it starts work alone.', figure: <DepthFigure levels={1} /> },
-  { label: '2 levels', description: 'The main agent starts agents, and each of those may start agents of its own.', figure: <DepthFigure levels={2} /> },
-  { label: 'No limit', description: 'Any agent may start agents, at any depth. The limits on how many agents exist and how many run at once still apply.', figure: <DepthFigure levels={3} open /> },
+  { get label() { return t('settings.configSettings.m1Level'); }, get description() { return t('settings.configSettings.onlyTheMainAgentStartsOther'); }, figure: <DepthFigure levels={1} /> },
+  { get label() { return t('settings.configSettings.m2Levels'); }, get description() { return t('settings.configSettings.theMainAgentStartsAgentsAnd'); }, figure: <DepthFigure levels={2} /> },
+  { get label() { return t('settings.configSettings.noLimit'); }, get description() { return t('settings.configSettings.anyAgentMayStartAgentsAt'); }, figure: <DepthFigure levels={3} open /> },
 ] as const;
 
 function ClampedNumberField(props: { readonly id: string; readonly range: NumberRange; readonly shown: number; readonly onCommit: (value: number) => void; readonly description?: string }) {
@@ -612,14 +614,12 @@ function ClampedNumberField(props: { readonly id: string; readonly range: Number
  */
 export const RUNTIME_CONFIRMATIONS = {
   outside: {
-    title: 'Allow access beyond the workspace?',
-    body: 'Agents will then be able to read and change files outside the chosen workspace. This belongs on only where a task genuinely needs it.',
+    get title() { return t('settings.configSettings.allowAccessBeyondTheWorkspace'); },
+    get body() { return t('settings.configSettings.agentsWillThenBeAbleTo'); },
   },
   autonomous: {
-    title: 'Start runs in autonomous mode?',
-    body: 'Mutating tools inside the workspace will be invoked without asking, except for the destructive commands the starter rules always deny. '
-      + 'A file tool reaching a path outside the workspace is refused by the path fence and never asked about, unless access beyond the workspace is on. '
-      + 'Terminal commands and MCP tools are not judged by the paths they reach; they are bounded only by OS confinement where it is active.',
+    get title() { return t('settings.configSettings.startRunsInAutonomousMode'); },
+    get body() { return t('settings.configSettings.mutatingToolsInsideTheWorkspaceWill'); },
   },
 } as const;
 
@@ -641,15 +641,15 @@ export function ImprovementRows(props: ConfigSettingsProps) {
   // never the pending edit, which reaches the file only on Save.
   const stored = snapshot.runtime;
   return (<>
-        <Toggle id="improvement" origin={runtimeOriginOf(snapshot, 'improvement_collector_enabled')} label="Improvement loop" hint="Runs one bounded background analysis after each completed task run and stores reviewable proposals in the Library." on={rt.improvement_collector_enabled} onChange={(v) => onChange({ kind: 'runtime', key: 'improvement_collector_enabled', value: v })} />
+        <Toggle id="improvement" origin={runtimeOriginOf(snapshot, 'improvement_collector_enabled')} label={t('settings.configSettings.improvementLoop')} hint={t('settings.configSettings.runsOneBoundedBackgroundAnalysisAfter')} on={rt.improvement_collector_enabled} onChange={(v) => onChange({ kind: 'runtime', key: 'improvement_collector_enabled', value: v })} />
         {/* PD-CONFIG-003 revision 2 (OQ-223): the improvement analysis timeout, directly after the toggle it qualifies, in whole
             seconds clamped 10–600 over `runtime.improvement_collector_timeout`, drawn as the per-agent timeout is. A stored value
             outside the range is shown clamped and stated beneath, never rewritten until the field is changed (REQ-CONFIG-446,
             REQ-CONFIG-419). */}
         <div className="settings__action">
-          <label htmlFor="improvement-timeout">Improvement analysis timeout</label>
-          <ClampedNumberField id="improvement-timeout" range={IMPROVEMENT_TIMEOUT_SECONDS} description={storedSecondsDescription(stored.improvement_collector_timeout)} shown={improvementTimeoutForDisplay(rt.improvement_collector_timeout)} onCommit={(value) => onChange({ kind: 'runtime', key: 'improvement_collector_timeout', value })} /><span className="text-secondary">seconds</span>
-          <Hint data-testid="improvement-timeout-hint">How long the background review of a finished run may take while the improvement loop is on; a review that runs longer ends with no proposals. It never holds up your work, and applies to runs started from now.</Hint>
+          <label htmlFor="improvement-timeout">{t('settings.configSettings.improvementAnalysisTimeout')}</label>
+          <ClampedNumberField id="improvement-timeout" range={IMPROVEMENT_TIMEOUT_SECONDS} description={storedSecondsDescription(stored.improvement_collector_timeout)} shown={improvementTimeoutForDisplay(rt.improvement_collector_timeout)} onCommit={(value) => onChange({ kind: 'runtime', key: 'improvement_collector_timeout', value })} /><span className="text-secondary">{t('settings.configSettings.seconds')}</span>
+          <Hint data-testid="improvement-timeout-hint">{t('settings.configSettings.howLongTheBackgroundReviewOf')}</Hint>
           {storedImprovementTimeoutNote(stored.improvement_collector_timeout, rt.improvement_collector_timeout) !== null && <span className="text-secondary settings__hint" data-testid="improvement-timeout-stored">{storedImprovementTimeoutNote(stored.improvement_collector_timeout, rt.improvement_collector_timeout)}</span>}
         </div>
   </>);
@@ -665,7 +665,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   const [confirm, setConfirm] = useState<'outside' | 'autonomous' | null>(null);
   const [advancedScope, setAdvancedScope] = useState<'workspace' | 'global'>('workspace');
   const [advancedMessage, setAdvancedMessage] = useState<string | null>(null);
-  if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
+  if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? t('common.readingTheConfiguration') : props.error ?? t('common.noConfigurationService')}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   const rt = pending.runtime;
   // PD-CONFIG-012 clause 5: where a runtime value comes from, read off the two files' own mappings.
@@ -676,32 +676,32 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   const raw = advancedScope === 'workspace' ? snapshot.rawRuntime.workspace : snapshot.rawRuntime.global;
   const writeDiagnostics = async (value: boolean) => {
     const r: Outcome = await onSetField(advancedScope, { runtime: { memory_diagnostics_enabled: value } });
-    setAdvancedMessage(r.ok ? `memory_diagnostics_enabled is now ${value ? 'on' : 'off'} in the ${advancedScope} file.` : r.reason);
+    setAdvancedMessage(r.ok ? t('settings.configSettings.memoryDiagnosticsEnabledIsNowValue', { value: String(value), advancedScope }) : r.reason);
   };
   // The rows, each once. With no `part` they stand in REQ-CONFIG-320's order, as one category; PD-CONFIG-012 draws them on
   // three pages, and `part` names the page.
   const strategyRow = (<>
       <div className="settings__action">
-        <label htmlFor="strategy">Delegation strategy</label>
-        <DesignSelect id="strategy" className="input select settings__select" aria-label="Delegation strategy" value={pending.delegationStrategy} onChange={(e) => onChange({ kind: 'delegationStrategy', value: e.currentTarget.value as PendingSettings['delegationStrategy'] })}>
+        <label htmlFor="strategy">{t('settings.configSettings.delegationStrategy')}</label>
+        <DesignSelect id="strategy" className="input select settings__select" aria-label={t('settings.configSettings.delegationStrategy')} value={pending.delegationStrategy} onChange={(e) => onChange({ kind: 'delegationStrategy', value: e.currentTarget.value as PendingSettings['delegationStrategy'] })}>
           {DELEGATION_STRATEGY_NAMES.map((s) => <option key={s} value={s}>{`${STRATEGY_LABELS[s]}: ${STRATEGY_HINTS[s]}`}</option>)}
         </DesignSelect>
-        <Hint>How a run splits its work between agents. While no file states one, the money slider on the Runs page chooses it.</Hint>
+        <Hint>{t('settings.configSettings.howARunSplitsItsWork')}</Hint>
       </div>
     </>);
   // PD-ORCH-021 clause 1: the money slider's default, first under Starting since it chooses the strategy below it (brief §10 Q11).
   const moneyRow = (<>
       <div className="settings__action" id="money-default" data-ui="money-default">
-        <label htmlFor="money-default-slider">Money slider</label>
-        <DesignStepSlider id="money-default-slider" aria-label="Money slider" className="settings__money" steps={MONEY_SLIDER_STEPS}
+        <label htmlFor="money-default-slider">{t('settings.configSettings.moneySlider')}</label>
+        <DesignStepSlider id="money-default-slider" aria-label={t('settings.configSettings.moneySlider')} className="settings__money" steps={MONEY_SLIDER_STEPS}
           value={moneyStopIndex(pending.moneySlider)} onChange={(index) => { const stop = MONEY_STOPS[index]; if (stop !== undefined) onChange({ kind: 'moneySlider', value: stop }); }} />
-        <Origin of={snapshot.moneySlider.origin} /><Hint about="Money slider">{MONEY_SETTINGS_EXPLANATION}</Hint>
+        <Origin of={snapshot.moneySlider.origin} /><Hint about={t('settings.configSettings.moneySlider')}>{MONEY_SETTINGS_EXPLANATION()}</Hint>
       </div>
     </>);
   const runStartRow = (<>
       <div className="settings__action">
-        <label htmlFor="run-start-mode">Run-start mode</label>
-        <DesignSelect id="run-start-mode" className="input select settings__select" aria-label="Run-start mode" aria-description="Decides whether a run produces a plan and waits for an answer before it changes anything." value={rt.run_start_mode} onChange={(e) => onChange({ kind: 'runtime', key: 'run_start_mode', value: e.currentTarget.value as 'auto' | 'plan' })}>
+        <label htmlFor="run-start-mode">{t('settings.configSettings.runStartMode')}</label>
+        <DesignSelect id="run-start-mode" className="input select settings__select" aria-label={t('settings.configSettings.runStartMode')} aria-description={t('settings.configSettings.decidesWhetherARunProducesA')} value={rt.run_start_mode} onChange={(e) => onChange({ kind: 'runtime', key: 'run_start_mode', value: e.currentTarget.value as 'auto' | 'plan' })}>
           {RUN_START_MODE_NAMES.map((m) => <option key={m} value={m}>{m}</option>)}
         </DesignSelect>
         <UnsavedCue setting="run_start_mode" value={rt.run_start_mode} saved={snapshot.runtime.run_start_mode} />
@@ -710,9 +710,9 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
     </>);
   const depthRow = (<>
       <div className="settings__action">
-        <label htmlFor="max-depth">Depth cap</label>
+        <label htmlFor="max-depth">{t('settings.configSettings.depthCap')}</label>
         {/* PD-ORCH-019 clause 4: three steps and no more; a file value of 3 or more is the no-limit step. */}
-        <DesignStepSlider id="max-depth" aria-label="Depth cap" className="settings__depth" steps={DEPTH_SLIDER_STEPS}
+        <DesignStepSlider id="max-depth" aria-label={t('settings.configSettings.depthCap')} className="settings__depth" steps={DEPTH_SLIDER_STEPS}
           value={DEPTH_STEPS.findIndex((step) => step === Math.min(Math.max(rt.max_depth, DEPTH_STEPS[0]), UNLIMITED_DEPTH_FROM))}
           onChange={(index) => onChange({ kind: 'runtime', key: 'max_depth', value: DEPTH_STEPS[index] ?? UNLIMITED_DEPTH_FROM })} />
         <Origin of={from('max_depth')} />
@@ -722,9 +722,9 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       {/* R-097 (the Settings brief's §8): one field to a row, so each control stands on the category's one axis; the order
           REQ-CONFIG-320 fixes is the DOM order it was. */}
       <div className="settings__action">
-        <label htmlFor="max-active">Fan-out limit</label>
+        <label htmlFor="max-active">{t('settings.configSettings.fanOutLimit')}</label>
         <ClampedNumberField id="max-active" range={FAN_OUT_RANGE} shown={clampForDisplay(rt.max_active_children, FAN_OUT_RANGE.min, FAN_OUT_RANGE.max)} onCommit={(value) => onChange({ kind: 'runtime', key: 'max_active_children', value })} />
-        <Origin of={from('max_active_children')} /><Hint about="Fan-out limit">How many agents one parent may have running at once.</Hint>
+        <Origin of={from('max_active_children')} /><Hint about={t('settings.configSettings.fanOutLimit')}>{t('settings.configSettings.howManyAgentsOneParentMay')}</Hint>
       </div>
     </>);
   const childTimeoutRow = (<>
@@ -732,104 +732,104 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
           `runtime.child_timeout`'s seconds. A stored value it cannot show is shown clamped and stated beneath, never
           rewritten until the field is changed (REQ-CONFIG-446, REQ-CONFIG-419). */}
       <div className="settings__action">
-        <label htmlFor="child-timeout">{PER_AGENT_TIMEOUT_LABEL}</label>
-        <ClampedNumberField id="child-timeout" range={CHILD_TIMEOUT_MINUTES} description={storedSecondsDescription(stored.child_timeout)} shown={timeoutMinutesForDisplay(rt.child_timeout)} onCommit={(minutes) => onChange({ kind: 'runtime', key: 'child_timeout', value: timeoutSecondsFromInput(minutes) })} /><span className="text-secondary">minutes</span>
-        <Hint data-testid="child-timeout-hint">Each delegated agent is stopped this long after it starts; the step in flight gets up to 30 s more, and an agent still making progress hands its work back to its parent. Applies to runs started from now.</Hint>
+        <label htmlFor="child-timeout">{PER_AGENT_TIMEOUT_LABEL()}</label>
+        <ClampedNumberField id="child-timeout" range={CHILD_TIMEOUT_MINUTES} description={storedSecondsDescription(stored.child_timeout)} shown={timeoutMinutesForDisplay(rt.child_timeout)} onCommit={(minutes) => onChange({ kind: 'runtime', key: 'child_timeout', value: timeoutSecondsFromInput(minutes) })} /><span className="text-secondary">{t('settings.configSettings.minutes')}</span>
+        <Hint data-testid="child-timeout-hint">{t('settings.configSettings.eachDelegatedAgentIsStoppedThis')}</Hint>
         {storedTimeoutNote(stored.child_timeout, rt.child_timeout) !== null && <span className="text-secondary settings__hint" data-testid="child-timeout-stored">{storedTimeoutNote(stored.child_timeout, rt.child_timeout)}</span>}
       </div>
     </>);
   const circuitBreakerRow = (<>
-        <Toggle id="cb" label="Circuit breaker" hint="Watches each agent for repeated work and redirects it when it appears stuck." on={pending.circuitBreakerEnabled} onChange={(v) => onChange({ kind: 'circuitBreaker', value: v })} cue={<UnsavedCue setting="circuit_breaker" value={pending.circuitBreakerEnabled} saved={snapshot.circuitBreakerEnabled} />} />
+        <Toggle id="cb" label={t('settings.configSettings.circuitBreaker')} hint={t('settings.configSettings.watchesEachAgentForRepeatedWork')} on={pending.circuitBreakerEnabled} onChange={(v) => onChange({ kind: 'circuitBreaker', value: v })} cue={<UnsavedCue setting="circuit_breaker" value={pending.circuitBreakerEnabled} saved={snapshot.circuitBreakerEnabled} />} />
     </>);
   // PD-ORCH-018 clause 9: the supervisor's review settings, beside its switch and only while it is on; the two intervals
   // only in the mode that reads them.
   const review = pending.circuitBreakerReview;
   const reviewModels = ['small_model', ...snapshot.models.filter((m) => m !== 'small_model')];
   const reviewModelOptions = reviewModels.includes(review.model) ? reviewModels : [review.model, ...reviewModels];
-  const REVIEW_MODE_LABEL = { on_signal: 'On a signal', periodic: 'At an interval' } as const;
-  const ESCALATION_LABEL = { warn: 'Warn in chat and continue', pause: 'Pause the run', abort: 'End the run' } as const;
+  const REVIEW_MODE_LABEL = { on_signal: t('settings.configSettings.onASignal'), periodic: t('settings.configSettings.atAnInterval') } as const;
+  const ESCALATION_LABEL = { warn: t('settings.configSettings.warnInChatAndContinue'), pause: t('settings.configSettings.pauseTheRun'), abort: t('settings.configSettings.endTheRun') } as const;
   const circuitBreakerReviewRows = !pending.circuitBreakerEnabled ? null : (<>
       <div className="settings__action">
-        <label htmlFor="cb-review-mode">Progress review</label>
-        <DesignSelect id="cb-review-mode" className="input select settings__select" aria-label="Progress review" value={review.review_mode} onChange={(e) => onChange({ kind: 'circuitBreakerReview', key: 'review_mode', value: e.currentTarget.value as typeof review.review_mode })}>
+        <label htmlFor="cb-review-mode">{t('settings.configSettings.progressReview')}</label>
+        <DesignSelect id="cb-review-mode" className="input select settings__select" aria-label={t('settings.configSettings.progressReview')} value={review.review_mode} onChange={(e) => onChange({ kind: 'circuitBreakerReview', key: 'review_mode', value: e.currentTarget.value as typeof review.review_mode })}>
           {CIRCUIT_BREAKER_REVIEW_MODE_NAMES.map((m) => <option key={m} value={m}>{REVIEW_MODE_LABEL[m]}</option>)}
         </DesignSelect>
-        <Hint about="Progress review">On a signal, an agent is reviewed once it repeats itself. At an interval, it is also reviewed every so many tool calls or messages, against its task; each review is one request to the review model.</Hint>
+        <Hint about={t('settings.configSettings.progressReview')}>{t('settings.configSettings.onASignalAnAgentIs')}</Hint>
       </div>
       {review.review_mode === 'periodic' && (<>
         <div className="settings__action">
-          <label htmlFor="cb-review-tools">Review every</label>
-          <ClampedNumberField id="cb-review-tools" range={REVIEW_INTERVAL_RANGE} shown={clampForDisplay(review.review_interval_tool_calls, REVIEW_INTERVAL_RANGE.min, REVIEW_INTERVAL_RANGE.max)} onCommit={(value) => onChange({ kind: 'circuitBreakerReview', key: 'review_interval_tool_calls', value })} /><span className="text-secondary">tool calls</span>
+          <label htmlFor="cb-review-tools">{t('settings.configSettings.reviewEvery')}</label>
+          <ClampedNumberField id="cb-review-tools" range={REVIEW_INTERVAL_RANGE} shown={clampForDisplay(review.review_interval_tool_calls, REVIEW_INTERVAL_RANGE.min, REVIEW_INTERVAL_RANGE.max)} onCommit={(value) => onChange({ kind: 'circuitBreakerReview', key: 'review_interval_tool_calls', value })} /><span className="text-secondary">{t('settings.configSettings.toolCalls')}</span>
         </div>
         <div className="settings__action">
-          <label htmlFor="cb-review-messages">Or every</label>
-          <ClampedNumberField id="cb-review-messages" range={REVIEW_INTERVAL_RANGE} shown={clampForDisplay(review.review_interval_messages, REVIEW_INTERVAL_RANGE.min, REVIEW_INTERVAL_RANGE.max)} onCommit={(value) => onChange({ kind: 'circuitBreakerReview', key: 'review_interval_messages', value })} /><span className="text-secondary">messages</span>
+          <label htmlFor="cb-review-messages">{t('settings.configSettings.orEvery')}</label>
+          <ClampedNumberField id="cb-review-messages" range={REVIEW_INTERVAL_RANGE} shown={clampForDisplay(review.review_interval_messages, REVIEW_INTERVAL_RANGE.min, REVIEW_INTERVAL_RANGE.max)} onCommit={(value) => onChange({ kind: 'circuitBreakerReview', key: 'review_interval_messages', value })} /><span className="text-secondary">{t('settings.configSettings.messages')}</span>
         </div>
       </>)}
       <div className="settings__action">
-        <label htmlFor="cb-review-model">Review model</label>
-        <DesignSelect id="cb-review-model" className="input select settings__select" aria-label="Review model" value={review.model} onChange={(e) => onChange({ kind: 'circuitBreakerReview', key: 'model', value: e.currentTarget.value })}>
+        <label htmlFor="cb-review-model">{t('settings.configSettings.reviewModel')}</label>
+        <DesignSelect id="cb-review-model" className="input select settings__select" aria-label={t('settings.configSettings.reviewModel')} value={review.model} onChange={(e) => onChange({ kind: 'circuitBreakerReview', key: 'model', value: e.currentTarget.value })}>
           {reviewModelOptions.map((m) => <option key={m} value={m}>{m}</option>)}
         </DesignSelect>
-        <Hint about="Review model">The model that judges whether an agent is circling. small_model follows the small slot.</Hint>
+        <Hint about={t('settings.configSettings.reviewModel')}>{t('settings.configSettings.theModelThatJudgesWhetherAn')}</Hint>
       </div>
       <div className="settings__action">
-        <label htmlFor="cb-redirects">Redirect limit</label>
+        <label htmlFor="cb-redirects">{t('settings.configSettings.redirectLimit')}</label>
         <ClampedNumberField id="cb-redirects" range={REVIEW_INTERVAL_RANGE} shown={review.max_redirects} onCommit={(value) => onChange({ kind: 'circuitBreakerReview', key: 'max_redirects', value })} />
-        <Hint about="Redirect limit">How many consecutive redirects each agent gets. Progress or a new instruction resets the count.</Hint>
+        <Hint about={t('settings.configSettings.redirectLimit')}>{t('settings.configSettings.howManyConsecutiveRedirectsEachAgent')}</Hint>
       </div>
       <div className="settings__action">
-        <label htmlFor="cb-escalation">After the redirect limit</label>
-        <DesignSelect id="cb-escalation" className="input select settings__select" aria-label="After the redirect limit" value={review.escalation} onChange={(e) => onChange({ kind: 'circuitBreakerReview', key: 'escalation', value: e.currentTarget.value as typeof review.escalation })}>
+        <label htmlFor="cb-escalation">{t('settings.configSettings.afterTheRedirectLimit')}</label>
+        <DesignSelect id="cb-escalation" className="input select settings__select" aria-label={t('settings.configSettings.afterTheRedirectLimit')} value={review.escalation} onChange={(e) => onChange({ kind: 'circuitBreakerReview', key: 'escalation', value: e.currentTarget.value as typeof review.escalation })}>
           {CIRCUIT_BREAKER_ESCALATION_NAMES.map((m) => <option key={m} value={m}>{ESCALATION_LABEL[m]}</option>)}
         </DesignSelect>
-        <Hint about="After the redirect limit">If the agent still needs a redirect, warn in chat and reset the count, pause for you to resume, or end the run as failed.</Hint>
+        <Hint about={t('settings.configSettings.afterTheRedirectLimit')}>{t('settings.configSettings.ifTheAgentStillNeedsA')}</Hint>
       </div>
     </>);
   // PD-TOOLS-022 clause 8: the advisor's switch and, while it is on, the consults one agent may make in a run.
   const advisorRows = (<>
-      <Toggle id="advisor" label="Advisor" hint="Lets an agent ask a stronger model for advice before it commits to an approach, when it is stuck, and before it finishes. The advisor reads the agent's conversation and answers; it runs no tools. Its model is the advisor_model slot on the Models page, which follows large_model until set." on={pending.advisor.enabled} onChange={(v) => onChange({ kind: 'advisor', key: 'enabled', value: v })} />
+      <Toggle id="advisor" label={t('settings.configSettings.advisor')} hint={t('settings.configSettings.letsAnAgentAskAStronger')} on={pending.advisor.enabled} onChange={(v) => onChange({ kind: 'advisor', key: 'enabled', value: v })} />
       {pending.advisor.enabled && (
         <div className="settings__action">
-          <label htmlFor="advisor-uses">Advice per agent</label>
-          <ClampedNumberField id="advisor-uses" range={ADVISOR_USES_RANGE} shown={clampForDisplay(pending.advisor.max_uses, ADVISOR_USES_RANGE.min, ADVISOR_USES_RANGE.max)} onCommit={(value) => onChange({ kind: 'advisor', key: 'max_uses', value })} /><span className="text-secondary">consults in a run</span>
-          <Hint about="Advice per agent">Each consult is one request to the advisor's model with the agent's whole conversation, so it costs what that model charges for it. Applies to runs started from now.</Hint>
+          <label htmlFor="advisor-uses">{t('settings.configSettings.advicePerAgent')}</label>
+          <ClampedNumberField id="advisor-uses" range={ADVISOR_USES_RANGE} shown={clampForDisplay(pending.advisor.max_uses, ADVISOR_USES_RANGE.min, ADVISOR_USES_RANGE.max)} onCommit={(value) => onChange({ kind: 'advisor', key: 'max_uses', value })} /><span className="text-secondary">{t('settings.configSettings.consultsInARun')}</span>
+          <Hint about={t('settings.configSettings.advicePerAgent')}>{t('settings.configSettings.eachConsultIsOneRequestTo')}</Hint>
         </div>
       )}
     </>);
   const outsideRow = (<>
-        <Toggle id="outside" origin={from('allow_outside_workspace')} label="Allow outside workspace" hint="Lets agents read and change files outside the chosen workspace." on={rt.allow_outside_workspace} onChange={(v) => { if (v) setConfirm('outside'); else onChange({ kind: 'runtime', key: 'allow_outside_workspace', value: false }); }} cue={<UnsavedCue setting="allow_outside_workspace" value={rt.allow_outside_workspace} saved={snapshot.runtime.allow_outside_workspace} />} />
+        <Toggle id="outside" origin={from('allow_outside_workspace')} label={t('common.allowOutsideWorkspace')} hint={t('settings.configSettings.letsAgentsReadAndChangeFiles')} on={rt.allow_outside_workspace} onChange={(v) => { if (v) setConfirm('outside'); else onChange({ kind: 'runtime', key: 'allow_outside_workspace', value: false }); }} cue={<UnsavedCue setting="allow_outside_workspace" value={rt.allow_outside_workspace} saved={snapshot.runtime.allow_outside_workspace} />} />
     </>);
   const keepGoingRow = (<>
-        <Toggle id="keep-going" origin={from('keep_going')} label="Keep going" hint="A run holds itself open while the last verification suite still has a failing or timed-out check; no budget is extended." on={rt.keep_going} onChange={(v) => onChange({ kind: 'runtime', key: 'keep_going', value: v })} />
+        <Toggle id="keep-going" origin={from('keep_going')} label={t('settings.configSettings.keepGoing')} hint={t('settings.configSettings.aRunHoldsItselfOpenWhile')} on={rt.keep_going} onChange={(v) => onChange({ kind: 'runtime', key: 'keep_going', value: v })} />
     </>);
   const permissionRow = (<>
         <div className="settings__action">
-          <span>Permission mode</span>
-          <div className="seg" role="radiogroup" aria-label="Permission mode, strictest first">
+          <span>{t('common.permissionMode')}</span>
+          <div className="seg" role="radiogroup" aria-label={t('settings.configSettings.permissionModeStrictestFirst')}>
             {PERMISSION_PRESETS.map((m) => (
               <DesignButton key={m} type="button" role="radio" aria-checked={rt.permission_mode === m} className={`seg-opt${rt.permission_mode === m ? ' is-active' : ''}`} onClick={() => { if (m === 'autonomous') setConfirm('autonomous'); else onChange({ kind: 'runtime', key: 'permission_mode', value: m }); }}>{m}</DesignButton>
             ))}
           </div>
-          <Hint>The preset a run starts from. Deferred to Save; it never reaches a live run — the composer's control does that.</Hint>
+          <Hint>{t('settings.configSettings.thePresetARunStartsFrom')}</Hint>
         </div>
     </>);
   const thresholdRow = (<>
         <div className="settings__action">
-          <label htmlFor="threshold">Compression threshold</label>
+          <label htmlFor="threshold">{t('settings.configSettings.compressionThreshold')}</label>
           <ClampedNumberField id="threshold" range={COMPRESSION_THRESHOLD_RANGE} shown={clampForDisplay(pending.compressorThresholdPercentage, COMPRESSION_THRESHOLD_RANGE.min, COMPRESSION_THRESHOLD_RANGE.max)} onCommit={(value) => onChange({ kind: 'compressorThreshold', value })} /><span className="text-secondary">%</span>
-          <Hint about="Compression threshold">Older conversation is summarised once an agent has filled this much of its model’s context.</Hint>
+          <Hint about={t('settings.configSettings.compressionThreshold')}>{t('settings.configSettings.olderConversationIsSummarisedOnceAn')}</Hint>
         </div>
     </>);
   const iterationRow = (<>
         <div className="settings__action">
-          <label htmlFor="iterations">Iteration cap</label>
-          <ClampedNumberField id="iterations" range={ITERATION_CAP_RANGE} shown={clampForDisplay(rt.max_iterations, ITERATION_CAP_RANGE.min, ITERATION_CAP_RANGE.max)} onCommit={(value) => onChange({ kind: 'runtime', key: 'max_iterations', value })} /><span className="text-secondary">iterations</span>
-          <Hint about="Iteration cap">How many iterations a run may take before it stops.</Hint>
+          <label htmlFor="iterations">{t('settings.configSettings.iterationCap')}</label>
+          <ClampedNumberField id="iterations" range={ITERATION_CAP_RANGE} shown={clampForDisplay(rt.max_iterations, ITERATION_CAP_RANGE.min, ITERATION_CAP_RANGE.max)} onCommit={(value) => onChange({ kind: 'runtime', key: 'max_iterations', value })} /><span className="text-secondary">{t('settings.configSettings.iterations')}</span>
+          <Hint about={t('settings.configSettings.iterationCap')}>{t('settings.configSettings.howManyIterationsARunMay')}</Hint>
         </div>
     </>);
   const redactionRow = (<>
-        <p className="text-tertiary settings__hint">Secret redaction is always active; there is no way to disable it from this screen.</p>
+        <p className="text-tertiary settings__hint">{t('settings.configSettings.secretRedactionIsAlwaysActiveThere')}</p>
     </>);
   const securityPolicy = (<>
       <SecurityPolicy runtime={pending.runtime} onChange={onChange} confinement={props.confinement ?? null} onRecheck={props.onRecheckConfinement} dirty={props.dirty} />
@@ -837,15 +837,15 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   const advancedCard = (<>
       <DesignCard className="card settings__card">
         <div className="settings__action">
-          <label htmlFor="advanced-scope">Scope</label>
-          <DesignSelect id="advanced-scope" className="input select settings__select" aria-label="Runtime scope" value={advancedScope} onChange={(e) => setAdvancedScope(e.currentTarget.value as 'workspace' | 'global')}>
-            <option value="workspace">Workspace</option>
-            <option value="global">Global</option>
+          <label htmlFor="advanced-scope">{t('settings.configSettings.scope')}</label>
+          <DesignSelect id="advanced-scope" className="input select settings__select" aria-label={t('settings.configSettings.runtimeScope')} value={advancedScope} onChange={(e) => setAdvancedScope(e.currentTarget.value as 'workspace' | 'global')}>
+            <option value="workspace">{t('common.workspace')}</option>
+            <option value="global">{t('settings.configSettings.global')}</option>
           </DesignSelect>
-          <Hint>The raw runtime mapping as the {advancedScope} file states it; a key absent here is stated elsewhere or inherited from the built-in defaults.</Hint>
+          <Hint>{t('settings.configSettings.theRawRuntimeMappingAsThe', { advancedScope })}</Hint>
         </div>
-        <pre className="mono settings__raw" aria-label={`Raw runtime mapping of the ${advancedScope} file`}>{raw ? JSON.stringify(raw, null, 2) : '(no runtime: mapping in this file)'}</pre>
-        <Toggle id="diagnostics" label="Memory diagnostics" hint="Written to the selected scope's file immediately and reloaded; outside Save and Discard — Discard does not undo it." on={snapshot.runtime.memory_diagnostics_enabled} disabled={!props.serviceAvailable} onChange={(v) => { void writeDiagnostics(v); }} />
+        <pre className="mono settings__raw" aria-label={t('settings.configSettings.rawRuntimeMappingOfTheFile', { advancedScope })}>{raw ? JSON.stringify(raw, null, 2) : t('settings.configSettings.noRuntimeMappingInThisFile')}</pre>
+        <Toggle id="diagnostics" label={t('settings.configSettings.memoryDiagnostics')} hint={t('settings.configSettings.writtenToTheSelectedScopesFile')} on={snapshot.runtime.memory_diagnostics_enabled} disabled={!props.serviceAvailable} onChange={(v) => { void writeDiagnostics(v); }} />
         {advancedMessage && <div className="text-secondary settings__hint" role="status">{advancedMessage}</div>}
       </DesignCard>
     </>);
@@ -855,7 +855,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
     </>);
   if (part === 'delegation') return (
     <div className="settings__section">
-      <SettingsTitle>Delegation</SettingsTitle>
+      <SettingsTitle>{t('settings.configSettings.delegation')}</SettingsTitle>
       {/* PD-CONFIG-016 revision 2: the strategy and its limits first, then who may delegate; what governs any run,
           delegating or not, stands on Runs (PD-CONFIG-012 revision 3). */}
       {strategyRow}{depthRow}{fanOutRow}{childTimeoutRow}
@@ -864,47 +864,47 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
   );
   if (part === 'runs') return (
     <div className="settings__section">
-      <SettingsTitle>Runs</SettingsTitle>
-      <h2 className="settings__heading">Starting</h2>
+      <SettingsTitle>{t('settings.configSettings.runs')}</SettingsTitle>
+      <h2 className="settings__heading">{t('settings.configSettings.starting')}</h2>
       {moneyRow}{runStartRow}
-      <h2 className="settings__heading">Limits</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.limits')}</h2>
       {iterationRow}{thresholdRow}
-      <h2 className="settings__heading">When an agent gets stuck</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.whenAnAgentGetsStuck')}</h2>
       {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}
-      <h2 className="settings__heading">Finishing</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.finishing')}</h2>
       {keepGoingRow}
-      <h2 className="settings__heading">Advanced runtime</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.advancedRuntime')}</h2>
       {advancedCard}
     </div>
   );
   if (part === 'permissions') return (
     <div className="settings__section">
-      <SettingsTitle>Permissions</SettingsTitle>
-      <h2 className="settings__heading">Permission</h2>
+      <SettingsTitle>{t('settings.configSettings.permissions')}</SettingsTitle>
+      <h2 className="settings__heading">{t('settings.configSettings.permission')}</h2>
       {permissionRow}{outsideRow}
       <div className="settings__action" data-testid="redaction-row">
-        <span>Secret redaction</span>
-        <span className="text-secondary">Always on</span>
-        <Origin of="fixed" /><Hint about="Secret redaction">Secret redaction is always active; there is no way to disable it from this screen.</Hint>
+        <span>{t('settings.configSettings.secretRedaction')}</span>
+        <span className="text-secondary">{t('settings.configSettings.alwaysOn')}</span>
+        <Origin of="fixed" /><Hint about={t('settings.configSettings.secretRedaction')}>{t('settings.configSettings.secretRedactionIsAlwaysActiveThere')}</Hint>
       </div>
-      <h2 className="settings__heading">Security policy</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.securityPolicy')}</h2>
       {securityPolicy}
       {confirmations}
     </div>
   );
   return (
     <div className="settings__section">
-      <SettingsTitle>{RUNTIME_CATEGORY_LABEL}</SettingsTitle>
+      <SettingsTitle>{RUNTIME_CATEGORY_LABEL()}</SettingsTitle>
       {strategyRow}{runStartRow}
-      <h2 className="settings__heading">Delegation limits</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.delegationLimits')}</h2>
       {depthRow}{fanOutRow}{childTimeoutRow}
-      <h2 className="settings__heading">Runtime policy</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.runtimePolicy')}</h2>
       <DesignCard className="card settings__card">
         {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}{outsideRow}<ImprovementRows {...props} />{keepGoingRow}{permissionRow}{thresholdRow}{iterationRow}{redactionRow}
       </DesignCard>
-      <h2 className="settings__heading">Security policy</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.securityPolicy')}</h2>
       {securityPolicy}
-      <h2 className="settings__heading">Advanced runtime</h2>
+      <h2 className="settings__heading">{t('settings.configSettings.advancedRuntime')}</h2>
       {advancedCard}
       {confirmations}
     </div>
@@ -920,9 +920,9 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
 export function AgentPopOutToggle({ on, onChange }: { on: boolean; onChange: (value: boolean) => void }) {
   return (
     <div className="settings__action" data-testid="agent-pop-out">
-      <span id="agent-pop-out-label">Agent pop-out</span>
-      <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-labelledby="agent-pop-out-label" aria-checked={on} aria-description={`Agent pop-out is ${on ? 'enabled' : 'disabled'}.`} data-testid="agent-pop-out-toggle" onClick={() => onChange(!on)} />
-      <Hint about="Agent pop-out">On, clicking an agent opens or raises its persona window; off, a click selects it in the inspector only. Explicit Pop out always opens the window.</Hint>
+      <span id="agent-pop-out-label">{t('settings.configSettings.agentPopOut')}</span>
+      <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-labelledby="agent-pop-out-label" aria-checked={on} aria-description={t('settings.configSettings.agentPopOutIsOnSelect', { on: String(on) })} data-testid="agent-pop-out-toggle" onClick={() => onChange(!on)} />
+      <Hint about={t('settings.configSettings.agentPopOut')}>{t('settings.configSettings.onClickingAnAgentOpensOr')}</Hint>
     </div>
   );
 }
@@ -931,12 +931,12 @@ export function UnsavedGuardDialog({ onSave, onDiscard, onCancel }: { onSave: ()
   return (
     <div className="dialog-backdrop" role="presentation">
       <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="unsaved-title">
-        <h2 id="unsaved-title" className="dialog-title">Save settings before leaving?</h2>
-        <p className="dialog-body">There are unsaved settings changes. Save them, discard them, or stay on this screen.</p>
+        <h2 id="unsaved-title" className="dialog-title">{t('settings.configSettings.saveSettingsBeforeLeaving')}</h2>
+        <p className="dialog-body">{t('settings.configSettings.thereAreUnsavedSettingsChangesSave')}</p>
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-primary" autoFocus onClick={onSave}>Save</DesignButton>
-          <DesignButton type="button" className="btn btn-secondary" onClick={onDiscard}>Discard</DesignButton>
-          <DesignButton type="button" className="btn btn-ghost" onClick={onCancel}>Cancel</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" autoFocus onClick={onSave}>{t('common.save')}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" onClick={onDiscard}>{t('settings.configSettings.discard')}</DesignButton>
+          <DesignButton type="button" className="btn btn-ghost" onClick={onCancel}>{t('common.cancel')}</DesignButton>
         </div>
       </div>
     </div>

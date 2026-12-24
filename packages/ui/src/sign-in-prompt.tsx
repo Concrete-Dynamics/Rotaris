@@ -1,14 +1,17 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from './i18n.js';
 import { useEffect, useState } from 'react';
 import type { ProviderChoice, ProviderSignInPrompt, ProviderSignInResult } from '@rotaris/contracts';
 import { Button as DesignButton } from './design-system/index.js';
+import { providerText } from '@rotaris/contracts';
 
 /**
  * REQ-PROVIDER-096/116 — what an interactive sign-in shows while it waits for the user, shared by the two surfaces that
  * start one: the authentication window and the first-launch setup's model step (PD-WORKSPACE-010 clause 3: the same
  * sign-in, carried out in place). Main holds the prompt; the surface that asked reads it back and draws it here.
  */
-export const OAUTH_INSTRUCTION = 'Start authentication. Rotaris will open or display the provider\'s official sign-in flow here.';
-export const PKCE_PROMPT = "Your browser should have opened automatically. If it didn't, open this link to complete authentication:";
+export const OAUTH_INSTRUCTION = () => t('ui.signInPrompt.startAuthenticationRotarisWillOpenOr');
+export const PKCE_PROMPT = () => t('ui.signInPrompt.yourBrowserShouldHaveOpenedAutomatically');
 const PROMPT_POLL_MS = 400;
 
 /** How a provider is signed in to, as a surface must offer it: a pasted key, the provider's own flow, or the tool installed on the machine. */
@@ -43,15 +46,15 @@ export function SignInPromptView({ prompt, onOpenLink }: { readonly prompt: Prov
   if (prompt.kind === 'device-code') {
     return (
       <div className="provider-dialog__prompt" role="status" data-prompt="device-code">
-        <p className="dialog-body">Open <a href={prompt.verificationUri} onClick={(e) => { e.preventDefault(); onOpenLink?.(prompt.verificationUri); }}>{prompt.verificationUri}</a> and enter code <strong className="mono" data-user-code>{prompt.userCode}</strong>.</p>
-        <p className="text-secondary">The code stays valid for {Math.max(1, Math.round(prompt.expiresInSeconds / 60))} minutes; Rotaris checks every {prompt.intervalSeconds} seconds whether you have entered it.</p>
+        <p className="dialog-body"><Msg id="ui.signInPrompt.openAndEnterCode" values={{ a: <a href={prompt.verificationUri} onClick={(e) => { e.preventDefault(); onOpenLink?.(prompt.verificationUri); }}>{prompt.verificationUri}</a>, strong: <strong className="mono" data-user-code>{prompt.userCode}</strong> }} /></p>
+        <p className="text-secondary">{t('ui.signInPrompt.theCodeStaysValidForMinutes', { max: Math.max(1, Math.round(prompt.expiresInSeconds / 60)), intervalSeconds: prompt.intervalSeconds })}</p>
       </div>
     );
   }
   return (
     <div className="provider-dialog__prompt" role="status" data-prompt="browser">
-      <p className="dialog-body">{prompt.message}</p>
-      <p className="text-secondary">{PKCE_PROMPT}</p>
+      <p className="dialog-body">{providerText(prompt.message)}</p>
+      <p className="text-secondary">{PKCE_PROMPT()}</p>
       <p className="provider-dialog__link"><a href={prompt.url} onClick={(e) => { e.preventDefault(); onOpenLink?.(prompt.url); }}>{prompt.url}</a></p>
     </div>
   );
@@ -66,8 +69,8 @@ export interface InPlaceSignInHost {
   readonly onOpenLink?: ((url: string) => void) | undefined;
 }
 
-export const IN_PLACE_SIGN_IN_CANCEL = 'Cancel sign-in';
-export function inPlaceSignInLabel(providerName: string): string { return `Sign in to ${providerName}`; }
+export const IN_PLACE_SIGN_IN_CANCEL = () => t('ui.signInPrompt.cancelSignIn');
+export function inPlaceSignInLabel(providerName: string): string { return t('ui.signInPrompt.signInTo', { providerName }); }
 
 /**
  * REQ-NOTIFY-076 — a provider's own sign-in started in place by a recovery surface: one control that starts it, the
@@ -88,14 +91,14 @@ export function InPlaceSignIn({ providerName, host, disabled, onSignedIn, onBusy
     onBusy?.(false);
     if (outcome.outcome === 'signed-in') { onSignedIn(); return; }
     if (outcome.outcome === 'cancelled') return;
-    setMessage(outcome.outcome === 'needs-confirmation' ? outcome.message : outcome.outcome === 'no-models' ? `${providerName} signed in, and its catalog lists no model.` : outcome.message);
+    setMessage(outcome.outcome === 'needs-confirmation' ? providerText(outcome.message) : outcome.outcome === 'no-models' ? t('ui.signInPrompt.signedInAndItsCatalogLists', { providerName }) : providerText(outcome.message));
   };
   return (
     <div className="sign-in-inline" data-sign-in-inline data-waiting={waiting ? '' : undefined}>
       {waiting && prompt !== null && <SignInPromptView prompt={prompt} onOpenLink={host.onOpenLink} />}
-      {waiting && prompt === null && <p className="text-secondary" role="status">Starting the sign-in…</p>}
+      {waiting && prompt === null && <p className="text-secondary" role="status">{t('ui.signInPrompt.startingTheSignIn')}</p>}
       {waiting
-        ? <DesignButton type="button" className="btn btn-secondary" onClick={() => host.onCancelSignIn()} data-action="cancel-sign-in">{IN_PLACE_SIGN_IN_CANCEL}</DesignButton>
+        ? <DesignButton type="button" className="btn btn-secondary" onClick={() => host.onCancelSignIn()} data-action="cancel-sign-in">{IN_PLACE_SIGN_IN_CANCEL()}</DesignButton>
         : <DesignButton type="button" className="btn btn-secondary" disabled={disabled === true} onClick={() => { void start(); }} data-action="start-sign-in">{inPlaceSignInLabel(providerName)}</DesignButton>}
       {message !== null && <p className="composer__error" role="alert" data-sign-in-failure>{message}</p>}
     </div>

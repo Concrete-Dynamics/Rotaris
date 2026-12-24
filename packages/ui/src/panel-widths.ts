@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { clampPaneSize, type PaneBounds } from './design-system/index.js';
 
 /**
@@ -35,9 +36,9 @@ export function bothPanelsFit(containerWidth: number): boolean {
 }
 
 /** The dividers' accessible names; REQ-SHELL-068 has each begin with "Resize ". */
-export const SIDEBAR_DIVIDER_NAME = 'Resize the sidebar';
-export const RUN_PANEL_DIVIDER_NAME = 'Resize the run panel';
-export const INSPECTOR_DIVIDER_NAME = 'Resize the inspector';
+export const SIDEBAR_DIVIDER_NAME = () => t('ui.panelWidths.resizeTheSidebar');
+export const RUN_PANEL_DIVIDER_NAME = () => t('ui.panelWidths.resizeTheRunPanel');
+export const INSPECTOR_DIVIDER_NAME = () => t('ui.panelWidths.resizeTheInspector');
 
 /**
  * A stored width read back: a positive number inside the bounds, else the declared default (REQ-SHELL-069 restores the

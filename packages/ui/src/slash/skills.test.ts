@@ -276,7 +276,7 @@ describe('REQ-CHAT-162 — `/skills`, the listing written as one saved system ro
     const command = skillsListCommand(async () => ({ ok: true, count: 0 }));
     expect(command.name).toBe(SKILLS_LIST_COMMAND_NAME);
     expect(command.kind).toBe('skill');
-    expect(command.description).toBe(SKILLS_LIST_DESCRIPTION);
+    expect(command.description).toBe(SKILLS_LIST_DESCRIPTION());
     expect(command.argumentHint).toBeUndefined();
     expect(command.availability({} as never)).toEqual({ ok: true });
   });
@@ -311,7 +311,7 @@ describe('REQ-SHELL-056 — `/skill` and `/skills` are built-ins and keep their 
     const r = registerSkillCommands(registry, named);
     expect(r.names).toEqual(['skill-2', 'skills-2']);
     expect(registry.lookup('skill')!.argumentHint).toBe('<path>');
-    expect(registry.lookup('skills')!.description).toBe(SKILLS_LIST_DESCRIPTION);
+    expect(registry.lookup('skills')!.description).toBe(SKILLS_LIST_DESCRIPTION());
     expect(registry.lookup('skill-2')!.description).toContain('(skill: skill)');
   });
 
@@ -324,7 +324,7 @@ describe('REQ-SHELL-056 — `/skill` and `/skills` are built-ins and keep their 
     expect(r.names).toEqual(['skill-2', 'skills-2']);
     expect(registry.lookup('skill-2')!.kind).toBe('skill');
     expect(registry.lookup('skill')!.argumentHint).toBe('<path>');
-    expect(registry.lookup('skills')!.description).toBe(SKILLS_LIST_DESCRIPTION);
+    expect(registry.lookup('skills')!.description).toBe(SKILLS_LIST_DESCRIPTION());
   });
 
   it('a rescan never removes a fixed command, even one a skill of that name once stood beside', () => {
@@ -353,7 +353,7 @@ describe('REQ-SHELL-056 — `/skill` and `/skills` are built-ins and keep their 
       expect(r.names).toEqual(['prompts:skills', 'prompts:skill']);
       expect(r.skipped.map((s) => s.path)).toEqual([]);
     }
-    expect(registry.lookup('skills')!.description).toBe(SKILLS_LIST_DESCRIPTION);
+    expect(registry.lookup('skills')!.description).toBe(SKILLS_LIST_DESCRIPTION());
     expect(registry.lookup('skill')!.argumentHint).toBe('<path>');
     // The files stay reachable under REQ-CHAT-160's prefixed names, which is all the requirement promises a held stem.
     expect(registry.lookup('prompts:skills')!.kind).toBe('prompt');

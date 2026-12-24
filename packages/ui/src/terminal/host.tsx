@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import type { TerminalStreamSet } from './streams.js';
 import { Button as DesignButton } from '../design-system/index.js';
@@ -53,11 +54,11 @@ export function useTerminalCounts(streams: TerminalStreamSet | null): { readonly
 
 /** REQ-SHELL-108's strings, in one place. */
 export const TOOLBAR = Object.freeze({
-  label: (running: number): string => (running > 0 ? `Terminal (${running})` : 'Terminal'),
-  name: (running: number): string => (running > 0 ? `Open terminal (${running} running)` : 'Open terminal'),
+  label: (running: number): string => (running > 0 ? t('terminal.host.terminal', { running }) : t('terminal.host.terminal2')),
+  name: (running: number): string => (running > 0 ? t('terminal.host.openTerminalRunning', { running }) : t('terminal.host.openTerminal')),
   description: (running: number, total: number): string => (total > 0
-    ? `${total} terminal${total === 1 ? '' : 's'} this session, ${running} running. Opens the terminal window.`
-    : 'A terminal appears when an agent runs a command. Opens the terminal window, which is empty until then.'),
+    ? t('terminal.host.totalPluralOneOtherThisSession', { total, running })
+    : t('terminal.host.aTerminalAppearsWhenAnAgent')),
 });
 
 /**

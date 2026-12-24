@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { Actor, CommandOutcome, ProcessReply, RequirementsChanged, RequirementsCommandPayload, StandingDisclosure, WorkspaceServiceRequest } from '@rotaris/contracts';
 import { CONTRACT_SCHEMA_VERSION } from '@rotaris/contracts';
 import { millis, type Millis } from '@rotaris/kernel';
@@ -52,16 +53,16 @@ export function createRequirementsRelay(deps: RequirementsRelayDeps): { handle(c
     async handle(command, origin) {
       await deps.awaitWorkspace();
       const root = deps.currentWorkspace();
-      if (root === undefined) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before reading its requirements' };
+      if (root === undefined) return { ok: false, code: 'workspace.none', headline: t('main.requirements.openAWorkspaceBeforeReadingIts') };
       const actor = actorFor(origin, deps.person);
       const bound = command.name === 'requirements.survey' ? BOUND_SURVEY : command.name === 'requirements.adopt' ? BOUND_ADOPT : command.name === 'requirements.shape' || command.name === 'requirements.shape.accept' || command.name === 'requirements.shape.record' ? BOUND_BOARD : command.name === 'requirements.board' || command.name === 'requirements.refresh' || command.name === 'requirements.adoption' ? BOUND_BOARD : BOUND_OTHER;
       const pending = deps.request(root, { kind: 'requirements.command', workspaceRoot: root, command: { ...command, workspace: root }, actor, disclosure: deps.disclosure() }, bound);
-      if (pending === undefined) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+      if (pending === undefined) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
       let r: ProcessReply;
-      try { r = await pending; } catch (e) { return { ok: false, code: 'requirements.ask', headline: 'The requirements board could not be read', detail: e instanceof Error ? e.message : String(e) }; }
+      try { r = await pending; } catch (e) { return { ok: false, code: 'requirements.ask', headline: t('main.requirements.theRequirementsBoardCouldNotBe'), detail: e instanceof Error ? e.message : String(e) }; }
       if (r.kind !== 'requirements.result') {
         const detail = r.kind === 'refused' ? [r.headline, r.detail].filter(Boolean).join(': ') : `unexpected reply ${r.kind}`;
-        return { ok: false, code: r.kind === 'refused' ? r.code : 'reply.unexpected', headline: 'The requirements board could not be read', detail };
+        return { ok: false, code: r.kind === 'refused' ? r.code : 'reply.unexpected', headline: t('main.requirements.theRequirementsBoardCouldNotBe'), detail };
       }
       if (r.changed !== undefined) {
         deps.broadcast({ v: CONTRACT_SCHEMA_VERSION, workspace: root, generation: r.changed.generation, affected: r.changed.affected });

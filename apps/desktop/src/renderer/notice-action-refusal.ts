@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { CommandOutcome, RendererBridge } from '@rotaris/contracts';
 
 /**
@@ -38,7 +39,7 @@ export async function reportNoticeActionRefusal(
    * refusal too, said in the words the session actions give it (`session-actions.ts`, `send`).
    */
   try { outcome = await pending; }
-  catch (cause) { outcome = { ok: false, code: 'command.unreachable', headline: 'The application did not answer', detail: cause instanceof Error ? cause.message : String(cause) }; }
+  catch (cause) { outcome = { ok: false, code: 'command.unreachable', headline: t('renderer.noticeActionRefusal.theApplicationDidNotAnswer'), detail: cause instanceof Error ? cause.message : String(cause) }; }
   if (outcome.ok) return;
   log(`notice action "${action}" was refused: ${outcome.headline} (${outcome.code})`);
   if (REPORTED_BEFORE_ANSWER.has(outcome.code)) return;

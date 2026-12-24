@@ -19,12 +19,12 @@ describe('the update face seam — the title-bar and notice-banner briefs §11',
     expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0') });
     const down = await h.seam.show('downloading');
     expect(down.state).toEqual({ phase: 'downloading', version: '0.2.0', measured: '41%' });
-    expect(newestOf(h.notices)).toMatchObject({ id: 1, progress: 41, action: { label: CANCEL_DOWNLOAD } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, progress: 41, action: { label: CANCEL_DOWNLOAD() } });
     await h.seam.show('ready');
-    expect(newestOf(h.notices)).toMatchObject({ id: 1, title: INSTALLED_TITLE });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, title: INSTALLED_TITLE() });
     expect(newestOf(h.notices)?.progress).toBeUndefined();
     await h.seam.show('refused');
-    expect(newestOf(h.notices)).toMatchObject({ title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE });
+    expect(newestOf(h.notices)).toMatchObject({ title: NOT_INSTALLED_TITLE(), message: REFUSED_MESSAGE() });
     await h.seam.show('acknowledgement', '0.3.0');
     await h.notices.settled();
     expect(h.acks).toEqual([updatedToTitle('0.3.0')]);
@@ -36,7 +36,7 @@ describe('the update face seam — the title-bar and notice-banner briefs §11',
     const h = seam();
     const shown = await h.seam.show('link-only', '0.3.0');
     expect(shown.state.phase).toBe('none');
-    expect(newestOf(h.notices)).toMatchObject({ severity: 'info', title: offerTitle('0.3.0'), persistent: true, action: { label: OPEN_RELEASE_PAGE, action: { kind: 'open-release-page' } } });
+    expect(newestOf(h.notices)).toMatchObject({ severity: 'info', title: offerTitle('0.3.0'), persistent: true, action: { label: OPEN_RELEASE_PAGE(), action: { kind: 'open-release-page' } } });
     await h.seam.show('link-only-withheld', '0.3.0');
     expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.3.0') });
     expect(newestOf(h.notices)?.action).toBeUndefined();

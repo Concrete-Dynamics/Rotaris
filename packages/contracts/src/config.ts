@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 import { FREE_TEXT_MAX, jsonBounded, LIST_MAX, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
 import { SKILL_INVOCATION_MODE_NAMES, SKILL_LOAD_MODE_NAMES } from './skills.js'; // ADR-0063
@@ -121,7 +122,7 @@ export function enforcedDepth(maxDepth: number): number {
 }
 /** How a surface names a configured `max_depth` as a limit: the number, or `no limit`. */
 export function depthLimitLabel(maxDepth: number): string {
-  return isUnlimitedDepth(maxDepth) ? 'no limit' : String(maxDepth);
+  return isUnlimitedDepth(maxDepth) ? t('contracts.delegation.noLimit') : String(maxDepth);
 }
 export const RUN_START_MODE_NAMES = ['auto', 'plan'] as const;
 /** REQ-SANDBOX-048 / REQ-SHELL-125: the three values, in the order the launch dialog offers them. */

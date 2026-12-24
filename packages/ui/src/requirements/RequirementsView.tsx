@@ -1,7 +1,9 @@
+import { t } from '@rotaris/i18n';
+import { Msg, useWorded } from '../i18n.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AdoptionOutcome, ProgressReport, AdoptionView, CriterionOutcome, ShapeAcceptOutcome, ShapeExportOutcome, ShapeView, SurveyOutcome, BlockerPayload, BoardAction, BoardCard, BoardProjection, ColumnToken, DeliveryColumn, DeliveryQueue, EpicCard, LaunchPreview, PaneKey, Reachability, Refusal, ReqId, RequirementDetail, RequirementsChanged, ReviewPayload, TransitionOutcome } from '@rotaris/contracts';
 import { COLUMN_TOKENS, DELIVERY_COLUMNS, HEALTH_TOKENS } from '@rotaris/contracts';
-import { AXES, AXIS_DRAGGABLE, EMPTY_AXIS_SENTENCE, EMPTY_COLUMN_SENTENCE, EMPTY_FILTER, SORT_ORDERS, absoluteMoment, axisOf, columnLabel, columnsFor, describeFilter, distribute, emptinessFolds, filterActive, filterCards, foldDecision, parseFolds, relativeAge, serializeFolds, sortCards, sortOrderOf, type BoardFilter, type GroupingAxis, type SortOrder } from '@rotaris/ui-core';
+import { AXES, AXIS_DRAGGABLE, EMPTY_AXIS_SENTENCE, EMPTY_COLUMN_SENTENCE, EMPTY_FILTER, SORT_ORDERS, absoluteMoment, axisOf, columnLabel, columnsFor, describeFilter, distribute, emptinessFolds, filterActive, filterCards, foldDecision, parseFolds, relativeAge, serializeFolds, sortCards, sortOrderOf, type BoardFilter, type GroupingAxis, type SortOrder, tokenWord } from '@rotaris/ui-core';
 import { ConfirmDialog } from '../ConfirmDialog.js';
 import { formatChord, type KeyboardPlatform } from '../commands/registry.js';
 import { BlockedStrip } from './BlockedStrip.js';
@@ -378,7 +380,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
   const projectSupplied = axis === 'epic' || axis === 'source';
   const sources = useMemo(() => [...new Set(cards.map((c) => c.sourceKey))].filter((s) => s !== '').sort(), [cards]);
   /** REQ-TRACE-316: every project-supplied column the board COULD have, on either open axis, so a decision is pruned only when its column is gone from the store and not merely off the current axis. */
-  const openKeys = useMemo(() => [...columnsFor('epic', cards, epics), ...columnsFor('source', cards, epics)], [cards, epics]);
+  const openKeys = useWorded(() => [...columnsFor('epic', cards, epics), ...columnsFor('source', cards, epics)], [cards, epics]);
   const selectedCard = selected === null ? undefined : cards.find((c) => c.id === selected);
   const selectedId = selectedCard === undefined || epicIds.has(selectedCard.id) ? null : selectedCard.id;
   const selectedColumn = selectedCard?.column ?? null;
@@ -482,7 +484,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
         // The elevation may never happen undisclosed, so a release whose disclosure cannot even be read is refused
         // and nothing is written. `resume` is the exception the specification itself names: REQ-TRACE-463 forbids a
         // failure on the run side from stopping a blocker clearing, so it proceeds and the queue states the reason.
-        if (action !== 'resume') { addFeedback(id, [`The launch of ${id} could not be disclosed, so nothing was started and nothing was written: ${p.reason}`]); return { ok: false, reason: p.reason }; }
+        if (action !== 'resume') { addFeedback(id, [t('requirements.requirementsView.theLaunchOfCouldNotBe', { id, reason: p.reason })]); return { ok: false, reason: p.reason }; }
       } else if (disclosureFor(p.value).show) {
         held.current?.abandon();
         const h = heldLaunch(id);
@@ -502,7 +504,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
     if (!r.value.ok) {
       const refusal = r.value.error;
       // REQ-TRACE-397: the engine's words, each unmet condition on its own line, and what the source can reach.
-      addFeedback(id, [refusal.reason, ...(refusal.reachable && refusal.reachable.length > 0 ? [`From ${columnLabel(from)} it can reach: ${refusal.reachable.map((c) => columnLabel(c)).join(', ')}.`] : [])]);
+      addFeedback(id, [refusal.reason, ...(refusal.reachable && refusal.reachable.length > 0 ? [t('requirements.requirementsView.fromItCanReach', { columnLabel: columnLabel(from), reachable: refusal.reachable.map((c) => columnLabel(c)).join(', ') })] : [])]);
       return { ok: false, reason: refusal.reason };
     }
     clearFeedback(id);
@@ -532,11 +534,11 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
     if (card === undefined) return;
     const from = card.column;
     const action = moveActionFor(from, to);
-    if (action === undefined) { addFeedback(id, [`No board action moves ${id} from ${columnLabel(from)} to ${columnLabel(to)}; nothing was asked of the engine.`]); return; }
-    if (s.inFlight.has(id)) { addFeedback(id, [`${id} already has an action in flight (${s.inFlight.get(id)}); a second action is refused and nothing was written.`]); return; }
+    if (action === undefined) { addFeedback(id, [t('requirements.requirementsView.noBoardActionMovesFromTo', { id, columnLabel: columnLabel(from), columnLabel2: columnLabel(to) })]); return; }
+    if (s.inFlight.has(id)) { addFeedback(id, [t('requirements.requirementsView.alreadyHasAnActionInFlight', { id, get: s.inFlight.get(id) })]); return; }
     const r = await host.reachable(id, from, to);
     if (!r.ok) { addFeedback(id, [r.reason]); return; }
-    if (!r.value.reachable) { addFeedback(id, [r.value.reason ?? 'The engine refused the move and gave no reason.']); return; }
+    if (!r.value.reachable) { addFeedback(id, [r.value.reason ?? t('requirements.requirementsView.theEngineRefusedTheMoveAnd')]); return; }
     const need = payloadFieldFor(action);
     if (need !== undefined) { setReason({ id, action, from, to, ...need, consequence: r.value.consequence, confirm: r.value.confirm || CONFIRM_ACTIONS.has(action) }); return; }
     if (r.value.confirm || CONFIRM_ACTIONS.has(action)) { setConfirm({ id, action, from, to, consequence: r.value.consequence ?? '' }); return; }
@@ -708,7 +710,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
   const DECISION_TARGET: Partial<Record<BoardAction, ColumnToken>> = useMemo(() => ({ accept: 'done', 'send-back': 'ready', rerun: 'ready' }), []);
   const decide = useCallback(async (action: BoardAction, payload?: Readonly<Record<string, string>>): Promise<PerformResult> => {
     const id = paneTarget;
-    if (id === null) return { ok: false, reason: 'No requirement is open in this pane, so no decision can be taken.' };
+    if (id === null) return { ok: false, reason: t('requirements.requirementsView.noRequirementIsOpenInThis') };
     const card = latest.current.cards.find((c) => c.id === id);
     const from: ColumnToken = card?.column ?? 'review';
     const target = DECISION_TARGET[action];
@@ -722,7 +724,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
   /** REQ-TRACE-453/454: an answer carries only the chosen option; `resume` is the path that returns the card to where it was held from. */
   const answerBlocker = useCallback(async (option: string): Promise<PerformResult> => {
     const id = paneTarget;
-    if (id === null) return { ok: false, reason: 'No requirement is open in this pane.' };
+    if (id === null) return { ok: false, reason: t('requirements.requirementsView.noRequirementIsOpenInThis2') };
     const card = latest.current.cards.find((c) => c.id === id);
     const back = blockerPayload?.returnTo ?? card?.returnTo ?? 'backlog';
     const r = option === 'resume'
@@ -747,7 +749,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
   /** REQ-TRACE-472 from the queue: the same disclosure, answered by a release rather than by a move. */
   const discloseFromQueue = useCallback(async (id: ReqId) => {
     const p = await host.launchPreview(id, 'release');
-    if (!p.ok) { setNotice(`The launch of ${id} could not be disclosed, so nothing was started: ${p.reason}`); return; }
+    if (!p.ok) { setNotice(t('requirements.requirementsView.theLaunchOfCouldNotBe2', { id, reason: p.reason })); return; }
     const d = disclosureFor(p.value);
     if (d.show) { setLaunch({ id, action: 'release', from: 'ready', to: 'ready', payload: undefined, preview: p.value, via: 'queue', sendTarget: undefined }); return; }
     await queueSet({ release: id, ...(p.value.disclosure === 'unattended' ? {} : { disclosure: d.payload }) });
@@ -810,7 +812,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
     setGraphCentre(id);
     setGraphDepth(GRAPH_DEPTH_DEFAULT);
   }, [open]);
-  const graphModel = useMemo(
+  const graphModel = useWorded(
     () => (graphCentre === null ? null : buildGraph(graphCentre, detailId === graphCentre ? detail : null, cards, epics, graphDepth)),
     [graphCentre, detailId, detail, cards, epics, graphDepth],
   );
@@ -852,8 +854,8 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
   const moveState = moveControlState(selectedId === null ? undefined : selectedCard, answersFor, chord);
   const dropOptions = dropTargetOptions(answersFor);
   const filterSentence = describeFilter(filter);
-  const analysisText = board?.analysisEnabled ? ANALYSIS_ON_SENTENCE : phraseText(ANALYSIS_OFF_SENTENCE);
-  const subscriptionText = phraseText(SUBSCRIPTION_SENTENCE);
+  const analysisText = board?.analysisEnabled ? ANALYSIS_ON_SENTENCE() : phraseText(ANALYSIS_OFF_SENTENCE());
+  const subscriptionText = phraseText(SUBSCRIPTION_SENTENCE());
   const evaluated = board === null ? '' : relativeAge(board.producedAt, now);
   const detailCard = detailId === null ? undefined : cards.find((c) => c.id === detailId);
   /** Part R2: the requirement a per-requirement pane was opened against — the editor writes into ITS source document. */
@@ -863,8 +865,8 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
   // ---- REQ-TRACE-231 / 379: the stated states before a board exists ----
   const body = (() => {
     if (board === null) {
-      if (reading) return <p className="req-status" role="status" data-testid="req-reading">{READING_LABEL}</p>;
-      return <DesignEmptyState className="empty-state req-empty" data-testid="req-error" role="alert"><span className="empty-state-title">{PROJECTION_UNAVAILABLE}</span><span className="empty-state-hint">{error ?? 'No reason was given.'} No board is assembled locally in its place.</span></DesignEmptyState>;
+      if (reading) return <p className="req-status" role="status" data-testid="req-reading">{READING_LABEL()}</p>;
+      return <DesignEmptyState className="empty-state req-empty" data-testid="req-error" role="alert"><span className="empty-state-title">{PROJECTION_UNAVAILABLE()}</span><span className="empty-state-hint">{t('requirements.requirementsView.noBoardIsAssembledLocallyIn', { error: error ?? t('requirements.requirementsView.noReasonWasGiven') })}</span></DesignEmptyState>;
     }
     // REQ-TRACE-380: which of the stated states holds is the model's decision, taken over the whole projection
     // rather than by a chain of conditions here; this reads it and draws it.
@@ -878,8 +880,8 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
     if (stated === 'unread') {
       return (
         <DesignEmptyState className="empty-state req-empty" data-testid="req-empty-unread" role="alert">
-          <span className="empty-state-title">{UNREAD_SOURCE_SENTENCE}</span>
-          <span className="empty-state-hint">{phrase(UNREAD_SOURCE_HOW)}</span>
+          <span className="empty-state-title">{UNREAD_SOURCE_SENTENCE()}</span>
+          <span className="empty-state-hint">{phrase(UNREAD_SOURCE_HOW())}</span>
           {errorList}
         </DesignEmptyState>
       );
@@ -887,9 +889,9 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
     if (stated === 'source') {
       return (
         <DesignEmptyState className="empty-state req-empty" data-testid="req-empty-source">
-          <span className="empty-state-title">{EMPTY_SOURCE_TITLE}</span>
-          <span className="empty-state-hint">{EMPTY_SOURCE_WHAT}</span>
-          <span className="empty-state-hint">{phrase(EMPTY_SOURCE_HOW)}</span>
+          <span className="empty-state-title">{EMPTY_SOURCE_TITLE()}</span>
+          <span className="empty-state-hint">{EMPTY_SOURCE_WHAT()}</span>
+          <span className="empty-state-hint">{phrase(EMPTY_SOURCE_HOW())}</span>
         </DesignEmptyState>
       );
     }
@@ -899,8 +901,8 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
     if (stated === 'unparsed') {
       return (
         <DesignEmptyState className="empty-state req-empty" data-testid="req-empty-unparsed" role="alert">
-          <span className="empty-state-title">{UNPARSED_STORE_SENTENCE}</span>
-          <span className="empty-state-hint">Source: <span className="mono">{dir}</span>. {UNPARSED_STORE_HOW}</span>
+          <span className="empty-state-title">{UNPARSED_STORE_SENTENCE()}</span>
+          <span className="empty-state-hint"><Msg id="requirements.requirementsView.source" values={{ span: <span className="mono">{dir}</span>, unparsedStoreHow: UNPARSED_STORE_HOW() }} /></span>
           {errorList}
         </DesignEmptyState>
       );
@@ -910,9 +912,9 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
       // no-source instruction stood under a sentence saying a source exists.
       return (
         <DesignEmptyState className="empty-state req-empty" data-testid="req-empty-store">
-          <span className="empty-state-title">{EMPTY_STORE_SENTENCE}</span>
+          <span className="empty-state-title">{EMPTY_STORE_SENTENCE()}</span>
           <span className="empty-state-hint" data-testid="req-empty-store-how">{phrase(emptyStoreHow(dir, board.source.kind === 'store' && board.source.canCreate))}</span>
-          <span className="empty-state-hint">{phrase(EMPTY_STORE_ELSEWHERE)}</span>
+          <span className="empty-state-hint">{phrase(EMPTY_STORE_ELSEWHERE())}</span>
         </DesignEmptyState>
       );
     }
@@ -924,12 +926,12 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
     }
     return (
       <div ref={columnsRef} className="req-columns" data-testid="req-columns" data-axis={axis} data-dragging={drag !== null} onScroll={scheduleBand}>
-        {filtered.length === 0 && <p className="req-status" role="status" data-testid="req-filter-nothing">{FILTER_NOTHING} <DesignButton type="button" className="btn btn-link" onClick={() => { setFilter(EMPTY_FILTER); setTyped(''); }}>{FILTER_CLEAR}</DesignButton></p>}
+        {filtered.length === 0 && <p className="req-status" role="status" data-testid="req-filter-nothing">{FILTER_NOTHING()} <DesignButton type="button" className="btn btn-link" onClick={() => { setFilter(EMPTY_FILTER); setTyped(''); }}>{FILTER_CLEAR()}</DesignButton></p>}
         {columnKeys.map((key, index) => {
           const list = members.get(key) ?? [];
           const label = columnLabel(key, projectSupplied);
           const fold = foldDecision(decisions[key], foldEmpty, list.length) && !(drag !== null && drag.hover === key);
-          const emptySentence = axis === 'delivery' ? (EMPTY_COLUMN_SENTENCE[key as ColumnToken] ?? EMPTY_AXIS_SENTENCE) : EMPTY_AXIS_SENTENCE;
+          const emptySentence = axis === 'delivery' ? (EMPTY_COLUMN_SENTENCE[key as ColumnToken] ?? EMPTY_AXIS_SENTENCE()) : EMPTY_AXIS_SENTENCE();
           const droppable = drag !== null && AXIS_DRAGGABLE[axis] && key !== drag.from;
           // Defect AK2-3 (REQ-TRACE-239 read in both dimensions): an OPEN column outside the area's own viewport is
           // not built. It keeps a placeholder of exactly its own box — its width, its place in the row, its share of
@@ -943,7 +945,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
           return (
             <Column
               key={key} colKey={key} label={label} count={list.length} members={list} folded={fold} emptySentence={emptySentence}
-              deliveryWord={axis === 'delivery' ? `Delivery state ${key}` : `${axis} ${key}`}
+              deliveryWord={axis === 'delivery' ? t('requirements.requirementsView.deliveryState', { key }) : `${axis} ${key}`}
               drag={drag === null ? null : { id: drag.id, answer: drag.answers.get(key as ColumnToken), droppable }}
               revealIndex={reveal !== null && reveal.column === key ? reveal.index : null}
               estimateHint={cardEstimate} onMeasured={onMeasured}
@@ -965,33 +967,33 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
             description. The toolbar is one line: what the board shows, a rule, what is done to it, and the move
             control (REQ-TRACE-390/391) at its end. The DOM order, and so the Tab sequence, is the order it was. */}
         <div className="req-header__row req-header__top">
-          <h1 className="display req-header__title">{BOARD_TITLE}</h1>
-          <span className="req-header__count mono" data-testid="req-total" title={`${filtered.length} of ${cards.length} requirements shown`}>{filtered.length}{filtered.length !== cards.length ? ` / ${cards.length}` : ''}</span>
+          <h1 className="display req-header__title">{BOARD_TITLE()}</h1>
+          <span className="req-header__count mono" data-testid="req-total" title={t('requirements.requirementsView.ofRequirementsShown', { n: filtered.length, n2: cards.length })}>{filtered.length}{filtered.length !== cards.length ? ` / ${cards.length}` : ''}</span>
           <span className="req-header__spacer" />
           <p className="req-header__status card-meta" data-testid="req-analysis">
-            <span className="req-header__fact" title={analysisText} aria-description={analysisText}>{board?.analysisEnabled ? ANALYSIS_ON_LABEL : ANALYSIS_OFF_LABEL}</span>
-            <span className="req-header__fact" title={AWAITING_JUDGEMENT_NONE} aria-description={AWAITING_JUDGEMENT_NONE}>{AWAITING_JUDGEMENT_NONE_LABEL}</span>
+            <span className="req-header__fact" title={analysisText} aria-description={analysisText}>{board?.analysisEnabled ? ANALYSIS_ON_LABEL() : ANALYSIS_OFF_LABEL()}</span>
+            <span className="req-header__fact" title={AWAITING_JUDGEMENT_NONE()} aria-description={AWAITING_JUDGEMENT_NONE()}>{AWAITING_JUDGEMENT_NONE_LABEL()}</span>
             <span className="req-header__evaluated card-meta" data-testid="req-evaluated" title={board === null ? subscriptionText : `${absoluteMoment(board.producedAt, host.localOffsetMinutes)}. ${subscriptionText}`} aria-description={subscriptionText}>{evaluatedSentence(evaluated)}</span>
           </p>
           {/* REQ-TRACE-342/491: the ONE plain re-evaluation control, the primary action, 32 points high. */}
-          <DesignButton type="button" className="btn btn-primary req-header__primary" data-testid="req-reevaluate" onClick={reevaluate} disabled={evaluating} aria-description={REEVALUATE_DESCRIPTION} title={REEVALUATE_DESCRIPTION}>{evaluating ? EVALUATING_LABEL : REEVALUATE_LABEL}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary req-header__primary" data-testid="req-reevaluate" onClick={reevaluate} disabled={evaluating} aria-description={REEVALUATE_DESCRIPTION()} title={REEVALUATE_DESCRIPTION()}>{evaluating ? EVALUATING_LABEL() : REEVALUATE_LABEL()}</DesignButton>
         </div>
         <div className="req-header__row req-header__controls">
-          <label className="req-header__field"><span className="field-label">Group by</span>
-            <DesignSelect className="input select req-header__select" data-testid="req-axis" value={axis} onChange={(e) => setAxis(axisOf(e.currentTarget.value))} aria-label="Grouping axis" style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}>{AXES.map((a) => <option key={a} value={a}>{columnLabel(a)}</option>)}</DesignSelect></label>
-          <label className="req-header__field"><span className="field-label">Sort</span>
-            <DesignSelect className="input select req-header__select" data-testid="req-sort" value={sort} onChange={(e) => setSort(sortOrderOf(e.currentTarget.value))} aria-label="Sort order" style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}>{SORT_ORDERS.map((s) => <option key={s} value={s}>{s === 'priority' ? 'Priority, then identifier' : s === 'identifier' ? 'Identifier' : 'Health, then identifier'}</option>)}</DesignSelect></label>
-          <DesignCheckbox className="check req-header__field req-header__check" title={BLOCKED_COLUMN_DESCRIPTION} data-testid="req-blocked-column" checked={blockedColumn} onChange={(e) => setBlockedColumn(e.currentTarget.checked)} aria-description={BLOCKED_COLUMN_DESCRIPTION} label={BLOCKED_COLUMN_LABEL} />
+          <label className="req-header__field"><span className="field-label">{t('requirements.requirementsView.groupBy')}</span>
+            <DesignSelect className="input select req-header__select" data-testid="req-axis" value={axis} onChange={(e) => setAxis(axisOf(e.currentTarget.value))} aria-label={t('requirements.requirementsView.groupingAxis')} style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}>{AXES.map((a) => <option key={a} value={a}>{columnLabel(a)}</option>)}</DesignSelect></label>
+          <label className="req-header__field"><span className="field-label">{t('requirements.requirementsView.sort')}</span>
+            <DesignSelect className="input select req-header__select" data-testid="req-sort" value={sort} onChange={(e) => setSort(sortOrderOf(e.currentTarget.value))} aria-label={t('requirements.requirementsView.sortOrder')} style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}>{SORT_ORDERS.map((s) => <option key={s} value={s}>{s === 'priority' ? t('requirements.requirementsView.priorityThenIdentifier') : s === 'identifier' ? t('requirements.requirementsView.identifier') : t('requirements.requirementsView.healthThenIdentifier')}</option>)}</DesignSelect></label>
+          <DesignCheckbox className="check req-header__field req-header__check" title={BLOCKED_COLUMN_DESCRIPTION()} data-testid="req-blocked-column" checked={blockedColumn} onChange={(e) => setBlockedColumn(e.currentTarget.checked)} aria-description={BLOCKED_COLUMN_DESCRIPTION()} label={BLOCKED_COLUMN_LABEL()} />
           <span className="req-header__rule" aria-hidden="true" />
           {/* REQ-TRACE-488: the toggle's accessible name alternates; hiding removes the controls from the tab sequence and returns focus here. */}
-          <DesignButton ref={filterToggleRef} type="button" className="btn btn-secondary btn-compact" data-testid="req-filter-toggle" aria-expanded={filtersShown} aria-description={filterActive(filter) ? undefined : filterSentence} onClick={() => { setFiltersShown((v) => !v); if (filtersShown) requestAnimationFrame(() => filterToggleRef.current?.focus()); }}>{filtersShown ? FILTER_HIDE : FILTER_SHOW}</DesignButton>
+          <DesignButton ref={filterToggleRef} type="button" className="btn btn-secondary btn-compact" data-testid="req-filter-toggle" aria-expanded={filtersShown} aria-description={filterActive(filter) ? undefined : filterSentence} onClick={() => { setFiltersShown((v) => !v); if (filtersShown) requestAnimationFrame(() => filterToggleRef.current?.focus()); }}>{filtersShown ? FILTER_HIDE() : FILTER_SHOW()}</DesignButton>
           {/* Part R2 — the two board-level panes of REQ-TRACE-375 reachable from the board itself; both 24 high (REQ-TRACE-491). */}
-          <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="req-queue-open" onClick={() => openPane('queue', null)} aria-label={`${QUEUE_CONTROL_LABEL}: the scheduler's order, its reasons and its four controls`}>{QUEUE_CONTROL_LABEL}</DesignButton>
-          <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="req-create-open" onClick={() => openPane('create', null)} disabled={board === null || board.source.kind === 'none'} aria-label={`${NEW_REQUIREMENT_LABEL}, written into the project's own source`}>{NEW_REQUIREMENT_LABEL}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="req-queue-open" onClick={() => openPane('queue', null)} aria-label={t('requirements.requirementsView.theSchedulersOrderItsReasonsAnd', { queueControlLabel: QUEUE_CONTROL_LABEL() })}>{QUEUE_CONTROL_LABEL()}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="req-create-open" onClick={() => openPane('create', null)} disabled={board === null || board.source.kind === 'none'} aria-label={t('requirements.requirementsView.writtenIntoTheProjectsOwnSource', { newRequirementLabel: NEW_REQUIREMENT_LABEL() })}>{NEW_REQUIREMENT_LABEL()}</DesignButton>
           {/* REQ-TRACE-291/292: the filter's statement. While no dimension is set it is the toggle's description and
               read by a screen reader here; once one is set it is on screen beside its one-action Clear. */}
           <span className={`req-header__filter card-meta${filterActive(filter) ? '' : ' visually-hidden'}`} data-testid="req-filter-summary" data-active={filterActive(filter)} data-populating={populating}>{filterSentence}</span>
-          {filterActive(filter) && <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-filter-clear" onClick={() => { setFilter(EMPTY_FILTER); setTyped(''); }}>{FILTER_CLEAR}</DesignButton>}
+          {filterActive(filter) && <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-filter-clear" onClick={() => { setFilter(EMPTY_FILTER); setTyped(''); }}>{FILTER_CLEAR()}</DesignButton>}
           <span className="req-header__spacer" />
           <MoveControl state={moveState} options={dropOptions} onMove={(to) => { if (selected !== null) void requestMove(selected, to); }} />
         </div>
@@ -1000,12 +1002,12 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
           // deferred `setFilter` updater, where `currentTarget` is already null — the first filter chosen threw and React
           // tore the whole window down. The value is read in the handler and the updater closes over it.
           <div className="req-header__row req-header__filters" data-testid="req-filters">
-            <label className="req-header__field"><span className="field-label">Text</span><DesignInput className="input" type="search" data-testid="req-filter-text" aria-label="Filter by text" placeholder="Identifier or title…" value={typed} onChange={(e) => setTyped(e.currentTarget.value)} style={{ width: OPEN_DROPDOWN_WIDTH + 30 }} /></label>
-            <label className="req-header__field"><span className="field-label">Epic</span><DesignSelect className="input select" data-testid="req-filter-epic" aria-label="Filter by epic" value={filter.epic} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, epic: v })); }} style={{ maxWidth: OPEN_DROPDOWN_WIDTH }}><option value="">Any</option>{epics.map((e) => <option key={e.id} value={e.id} title={e.title}>{e.id}</option>)}</DesignSelect></label>
-            <label className="req-header__field"><span className="field-label">Source</span><DesignSelect className="input select" data-testid="req-filter-source" aria-label="Filter by source" value={filter.source} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, source: v })); }} style={{ maxWidth: OPEN_DROPDOWN_WIDTH }}><option value="">Any</option>{sources.map((s) => <option key={s} value={s} title={s}>{s}</option>)}</DesignSelect></label>
-            <label className="req-header__field"><span className="field-label">Lifecycle</span><DesignSelect className="input select" data-testid="req-filter-lifecycle" aria-label="Filter by lifecycle" value={filter.lifecycle} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, lifecycle: v })); }} style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}><option value="">Any</option>{LIFECYCLES.map((l) => <option key={l} value={l}>{l}</option>)}</DesignSelect></label>
-            <label className="req-header__field"><span className="field-label">Health</span><DesignSelect className="input select" data-testid="req-filter-health" aria-label="Filter by health" value={filter.health} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, health: v })); }} style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}><option value="">Any</option>{HEALTH_TOKENS.map((h) => <option key={h} value={h}>{h}</option>)}</DesignSelect></label>
-            <label className="req-header__field"><span className="field-label">Priority</span><DesignSelect className="input select" data-testid="req-filter-priority" aria-label="Filter by priority" value={filter.priority} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, priority: v })); }} style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}><option value="">Any</option>{PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}</DesignSelect></label>
+            <label className="req-header__field"><span className="field-label">{t('requirements.requirementsView.text')}</span><DesignInput className="input" type="search" data-testid="req-filter-text" aria-label={t('requirements.requirementsView.filterByText')} placeholder={t('requirements.requirementsView.identifierOrTitle')} value={typed} onChange={(e) => setTyped(e.currentTarget.value)} style={{ width: OPEN_DROPDOWN_WIDTH + 30 }} /></label>
+            <label className="req-header__field"><span className="field-label">{t('requirements.requirementsView.epic')}</span><DesignSelect className="input select" data-testid="req-filter-epic" aria-label={t('requirements.requirementsView.filterByEpic')} value={filter.epic} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, epic: v })); }} style={{ maxWidth: OPEN_DROPDOWN_WIDTH }}><option value="">{t('requirements.requirementsView.any')}</option>{epics.map((e) => <option key={e.id} value={e.id} title={e.title}>{e.id}</option>)}</DesignSelect></label>
+            <label className="req-header__field"><span className="field-label">{t('common.source')}</span><DesignSelect className="input select" data-testid="req-filter-source" aria-label={t('requirements.requirementsView.filterBySource')} value={filter.source} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, source: v })); }} style={{ maxWidth: OPEN_DROPDOWN_WIDTH }}><option value="">{t('requirements.requirementsView.any')}</option>{sources.map((s) => <option key={s} value={s} title={s}>{s}</option>)}</DesignSelect></label>
+            <label className="req-header__field"><span className="field-label">{t('requirements.requirementsView.lifecycle')}</span><DesignSelect className="input select" data-testid="req-filter-lifecycle" aria-label={t('requirements.requirementsView.filterByLifecycle')} value={filter.lifecycle} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, lifecycle: v })); }} style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}><option value="">{t('requirements.requirementsView.any')}</option>{LIFECYCLES.map((l) => <option key={l} value={l}>{tokenWord(l)}</option>)}</DesignSelect></label>
+            <label className="req-header__field"><span className="field-label">{t('requirements.requirementsView.health')}</span><DesignSelect className="input select" data-testid="req-filter-health" aria-label={t('requirements.requirementsView.filterByHealth')} value={filter.health} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, health: v })); }} style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}><option value="">{t('requirements.requirementsView.any')}</option>{HEALTH_TOKENS.map((h) => <option key={h} value={h}>{tokenWord(h)}</option>)}</DesignSelect></label>
+            <label className="req-header__field"><span className="field-label">{t('requirements.requirementsView.priority')}</span><DesignSelect className="input select" data-testid="req-filter-priority" aria-label={t('requirements.requirementsView.filterByPriority')} value={filter.priority} onChange={(e) => { const v = e.currentTarget.value; setFilter((f) => ({ ...f, priority: v })); }} style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}><option value="">{t('requirements.requirementsView.any')}</option>{PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}</DesignSelect></label>
           </div>
         )}
         {/* REQ-TRACE-515's part clause, defect 81's quieter half: a store that parses in part draws a board, and the
@@ -1017,8 +1019,8 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
             {board.parseErrors.map((e, i) => <li key={`${e.path}-${i}`} className="req-alert req-alert--failure"><span className="req-alert__glyph" aria-hidden="true">✕</span><span className="mono">{e.path}{e.line === undefined ? '' : `:${e.line}`}</span> {e.message}</li>)}
           </ul>
         )}
-        {error !== null && board !== null && <p className="req-status req-status--error" role="alert" data-testid="req-error-inline">{PROJECTION_UNAVAILABLE}: {error} The last good board stays on screen. <DesignButton type="button" className="btn btn-link" onClick={reevaluate}>{REEVALUATE_LABEL}</DesignButton></p>}
-        {notice !== null && <p className="req-status" role="status" data-testid="req-notice">{notice} <DesignButton type="button" className="btn btn-link" onClick={() => setNotice(null)}>Dismiss</DesignButton></p>}
+        {error !== null && board !== null && <p className="req-status req-status--error" role="alert" data-testid="req-error-inline">{t('requirements.requirementsView.theLastGoodBoardStaysOn', { projectionUnavailable: PROJECTION_UNAVAILABLE(), error })}{' '}<DesignButton type="button" className="btn btn-link" onClick={reevaluate}>{REEVALUATE_LABEL()}</DesignButton></p>}
+        {notice !== null && <p className="req-status" role="status" data-testid="req-notice">{notice} <DesignButton type="button" className="btn btn-link" onClick={() => setNotice(null)}>{t('common.dismiss')}</DesignButton></p>}
       </header>
       {host.readShape !== undefined && host.survey !== undefined && host.acceptShape !== undefined && host.recordShape !== undefined && host.exportShape !== undefined
         ? <ShapeStrip armed={board !== null} generation={board?.generation ?? 0} readShape={host.readShape} survey={host.survey} acceptShape={host.acceptShape} recordShape={host.recordShape} exportShape={host.exportShape} onProgress={onSurveyProgress} />
@@ -1048,7 +1050,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
                 the host names nothing: the pane's identity travels on the Close control's accessible name, which is
                 where a person who has arrived by keyboard actually meets it. */}
             <div className="req-pane-host__bar">
-              <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="req-pane-close" onClick={closePane} aria-label={`Close ${PANE_TITLE[pane]} and return to the board`}>Close</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="req-pane-close" onClick={closePane} aria-label={t('requirements.requirementsView.closeAndReturnToTheBoard', { paneTitle: PANE_TITLE[pane] })}>{t('common.close')}</DesignButton>
             </div>
             {pane === 'review' && (
               <ReviewPane
@@ -1060,7 +1062,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
                   // REQ-TRACE-417/475: the session and the version-control view are the application's to open; a
                   // difference view is neither this board's nor offered here, so it is stated rather than left inert.
                   if (link.kind === 'session' || (link.kind === 'git' && link.sessionId !== undefined)) { const s = link.kind === 'session' ? link.sessionId : link.sessionId!; if (host.openSession !== undefined) { host.openSession(s); return; } }
-                  setNotice(link.kind === 'diff' ? `This build opens no difference view, so ${link.path} is named rather than opened; the branch and worktree above locate it.` : 'No session identifier accompanies that link, so there is nothing to bring into focus.');
+                  setNotice(link.kind === 'diff' ? t('requirements.requirementsView.thisBuildOpensNoDifferenceView', { path: link.path }) : t('requirements.requirementsView.noSessionIdentifierAccompaniesThatLink'));
                 }}
                 onClose={closePane}
               />
@@ -1069,7 +1071,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
               <QueuePane
                 queue={board.queue} cards={cards} onSet={queueSet}
                 onDisclose={(id) => { void discloseFromQueue(id); }}
-                onOpenSession={(sessionId) => { if (host.openSession !== undefined) host.openSession(sessionId); else setNotice('No session opener is offered on this surface.'); }}
+                onOpenSession={(sessionId) => { if (host.openSession !== undefined) host.openSession(sessionId); else setNotice(t('requirements.requirementsView.noSessionOpenerIsOfferedOn')); }}
               />
             )}
             {pane === 'blockers' && <BlockersPane payload={blockerPayload} onAnswer={answerBlocker} onNavigate={(id) => { closePane(); open(id); }} onOpenRun={(sessionId) => { if (host.openSession !== undefined) host.openSession(sessionId); }} onClose={closePane} />}
@@ -1079,7 +1081,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
                 version={null} confirmWrites={confirmWrites}
                 readOnly={board.source.kind === 'store' && board.source.writable ? null : { sentence: readOnlyEditorRefusal(paneCard.id, paneCard.sourcePath), artifact: paneCard.sourcePath }}
                 onSave={saveEdit}
-                onOpenArtifact={(artifact) => setNotice(`This build opens no file for editing, so ${artifact} is named rather than opened; edit it there and re-evaluate the board.`)}
+                onOpenArtifact={(artifact) => setNotice(t('requirements.requirementsView.thisBuildOpensNoFileFor', { artifact }))}
                 onLeave={closePane}
               />
             )}
@@ -1103,7 +1105,7 @@ export function RequirementsView({ host }: { readonly host: RequirementsHost }) 
         <ConfirmDialog
           title={`${sentenceCase(confirm.action)} ${confirm.id}?`}
           body={confirm.consequence}
-          lines={[`${confirm.id} moves from ${columnLabel(confirm.from)} to ${columnLabel(confirm.to)}.`]}
+          lines={[t('requirements.requirementsView.movesFromTo', { id: confirm.id, columnLabel: columnLabel(confirm.from), columnLabel2: columnLabel(confirm.to) })]}
           confirmLabel={sentenceCase(confirm.action)}
           testId="req-confirm"
           onConfirm={() => { const c = confirm; setConfirm(null); void perform(c.id, c.action, c.from, c.to, c.payload); }}

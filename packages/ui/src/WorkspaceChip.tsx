@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { detectPlatform } from './commands/registry.js';
 import { NO_PROJECT_HINT, workspaceDisplayLabel, workspaceLabel } from './workspace-label.js';
@@ -108,9 +109,9 @@ export function WorkspaceChip({ path, home, general = false, sessionName, onChoo
       ref={chip}
       type="button"
       className="title-bar__workspace"
-      aria-label="Open project folder"
-      aria-description={general ? `No project is open. ${NO_PROJECT_HINT} Its folder: ${path}. Opens the native project folder chooser.` : `Current project: ${path}. Opens the native project folder chooser.`}
-      title={general ? `${NO_PROJECT_HINT} Select to open a project folder.` : 'Open another project folder'}
+      aria-label={t('ui.workspaceChip.openProjectFolder')}
+      aria-description={general ? t('ui.workspaceChip.noProjectIsOpenItsFolder', { noProjectHint: NO_PROJECT_HINT(), path }) : t('ui.workspaceChip.currentProjectOpensTheNativeProject', { path })}
+      title={general ? t('ui.workspaceChip.selectToOpenAProjectFolder', { noProjectHint: NO_PROJECT_HINT() }) : t('ui.workspaceChip.openAnotherProjectFolder')}
       data-general={general ? '1' : undefined}
       // The secondary-activation modifier is the platform's own: Command on macOS, Control elsewhere. Reading
       // both would accept a Control-click on macOS, which that platform reserves for the context menu.

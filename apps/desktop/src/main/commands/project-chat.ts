@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { ProjectChat } from '../project-chat.js';
 import type { CommandHandlers } from './context.js';
 
@@ -10,12 +11,12 @@ export function projectChatCommands(chat: Pick<ProjectChat, 'read' | 'post'>): P
   return {
     'projectChat.read': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before using its project chat' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.commands.projectChat.openAWorkspaceBeforeUsingIts') };
       return chat.read(w.workspaceId);
     },
     'projectChat.post': async (req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before using its project chat' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.commands.projectChat.openAWorkspaceBeforeUsingIts') };
       return chat.post(w.workspaceId, req.text);
     },
   };

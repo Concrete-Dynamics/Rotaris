@@ -72,7 +72,7 @@ describe('the body with nothing listed and no session (REQ-MONITOR-165; audit P1
   it('draws one spinner named for its wait while the first read is pending — never the empty state, never a zero grid (P3)', () => {
     const html = render({ sessionsState: 'loading' });
     expect(html).toContain('data-testid="overview-loading"');
-    expect(html).toContain(`aria-label="${OVERVIEW_LOADING_LABEL}"`);
+    expect(html).toContain(`aria-label="${OVERVIEW_LOADING_LABEL()}"`);
     expect(html).toContain('data-ui-component="Spinner"');
     expect(html).not.toContain('data-testid="overview-empty"');
     expect(html).not.toContain('data-testid="overview-tokens"');
@@ -81,7 +81,7 @@ describe('the body with nothing listed and no session (REQ-MONITOR-165; audit P1
     const html = render({ sessionsState: 'error', sessionsError: 'The session store for this workspace is not where it is kept' });
     expect(html).not.toContain('data-testid="overview-empty"');
     expect(html).toContain('data-testid="overview-sessions-failed"');
-    expect(html).toContain(`<p class="card-body">${OVERVIEW_SESSIONS_FAILED}</p>`);
+    expect(html).toContain(`<p class="card-body">${OVERVIEW_SESSIONS_FAILED()}</p>`);
     expect(html).toContain('data-testid="overview-sessions-failed-detail">The session store for this workspace is not where it is kept<');
     expect(html).toMatch(/<button type="button" class="btn btn-secondary btn-compact"[^>]*>Read again<\/button>/);
     expect(count(html, 'btn btn-primary')).toBe(1);
@@ -95,12 +95,12 @@ describe('the three session-scoped cards with sessions listed and none focused (
     expect(html).toContain('data-testid="overview-tool-calls">—<');
     expect(html).toContain('data-testid="overview-agent-count">—<');
     expect(html).toContain('data-testid="overview-agent-caps"><span><span class="ov-caption__unit">depth — / no limit</span> · <span class="ov-caption__unit">fan-out — / 4</span></span></div>');
-    expect(count(html, OVERVIEW_NO_SESSION_CAPTION)).toBe(3);
+    expect(count(html, OVERVIEW_NO_SESSION_CAPTION())).toBe(3);
     expect(html).not.toContain('across 0 agents');
     expect(html).not.toContain('running 0 · waiting 0');
     expect(html).toContain('data-testid="overview-repo-touched"><span><span class="ov-caption__unit"><span class="mono">1</span> file touched</span> · <span class="ov-caption__unit"><span class="mono">0</span> uncommitted</span></span></div>');
     // The sentence is prose: no figure in it is set in the data face (the audit's taste note on prose in mono).
-    expect(html).toContain(`<div class="card-meta" data-testid="overview-tool-agents"><span>${OVERVIEW_NO_SESSION_CAPTION}</span></div>`);
+    expect(html).toContain(`<div class="card-meta" data-testid="overview-tool-agents"><span>${OVERVIEW_NO_SESSION_CAPTION()}</span></div>`);
   });
 });
 
@@ -144,7 +144,7 @@ describe('the populated cards (REQ-MONITOR-166..169; audit items 4, 5, 6, 13, 16
   it('draws the empty proposals as the card\'s own body, without a second frame or the grid motif — item 10', () => {
     const card = html.slice(html.indexOf('aria-label="Improvement proposals"'));
     expect(card).toContain('<div class="ov-card__empty" data-testid="overview-proposals-empty"><span class="empty-state-title">No proposals</span>');
-    expect(card).toContain(`<p class="card-body ov-card__empty-hint" data-testid="overview-proposals-hint">${OVERVIEW_PROPOSALS_HINT.replaceAll("'", '&#x27;')}</p>`);
+    expect(card).toContain(`<p class="card-body ov-card__empty-hint" data-testid="overview-proposals-hint">${OVERVIEW_PROPOSALS_HINT().replaceAll("'", '&#x27;')}</p>`);
     expect(card).not.toContain('rt-dot-grid-bg');
     expect(card).not.toContain('data-ui-component="EmptyState"');
     expect(rule('.ov-card__empty-hint')).toContain('max-width: var(--rt-prose-measure)');
@@ -168,20 +168,20 @@ describe('the onboarding empty state under the provider precondition (OQ-537; au
     const html = render({ providerAuthenticated: false, onOpenSettings: (category) => { opened = category; } });
     expect(html).toContain('data-precondition="provider"');
     expect(html).toContain('class="empty-state-title">Nothing to show yet<');
-    expect(html).toContain(OVERVIEW_NO_PROVIDER_HINT);
-    expect(html).not.toContain(OVERVIEW_EMPTY_HINT);
+    expect(html).toContain(OVERVIEW_NO_PROVIDER_HINT());
+    expect(html).not.toContain(OVERVIEW_EMPTY_HINT());
     // Controls leading to a step REQ-WORKSPACE-137 refuses: 1 → 0. The one control is secondary, so "New session" stays the one filled.
     expect(html).not.toContain('>Open Workspace<');
-    expect(html).toMatch(new RegExp(`<div class="empty-state-action"><button type="button" class="btn btn-secondary"[^>]*data-testid="overview-open-settings"[^>]*>${OVERVIEW_OPEN_SETTINGS}</button></div>`));
+    expect(html).toMatch(new RegExp(`<div class="empty-state-action"><button type="button" class="btn btn-secondary"[^>]*data-testid="overview-open-settings"[^>]*>${OVERVIEW_OPEN_SETTINGS()}</button></div>`));
     expect(count(html, 'btn btn-primary')).toBe(1);
     expect(opened).toBeNull();
   });
   it('keeps today\'s first-use copy and Open Workspace once a provider is authenticated', () => {
     const html = render({ providerAuthenticated: true });
-    expect(html).toContain(OVERVIEW_EMPTY_HINT);
+    expect(html).toContain(OVERVIEW_EMPTY_HINT());
     expect(html).toContain('>Open Workspace<');
     expect(html).not.toContain('data-precondition');
-    expect(html).not.toContain(OVERVIEW_OPEN_SETTINGS);
+    expect(html).not.toContain(OVERVIEW_OPEN_SETTINGS());
   });
   it('waits on the provider read as on the list, so the empty state is never drawn in one copy and then the other', () => {
     const html = render({ providerAuthenticated: null });
@@ -215,14 +215,14 @@ describe('the metric cards composed from the inventory (OQ-539, OQ-540; audit it
   });
   it('draws the explicit empty form below two samples, in the same box, and says so in the caption', () => {
     const one = render({ session: session({ usageHistory: [['2026-11-03T10:00:07.000Z', 100]] }), sessions: [row()] });
-    expect(one).toContain(`<svg class="sparkline sparkline--empty ov-spark" viewBox="0 0 160 22" preserveAspectRatio="none" role="img" data-ui-component="Sparkline" aria-label="${OVERVIEW_NO_TOKEN_HISTORY}" data-empty="true" data-samples="1">`);
+    expect(one).toContain(`<svg class="sparkline sparkline--empty ov-spark" viewBox="0 0 160 22" preserveAspectRatio="none" role="img" data-ui-component="Sparkline" aria-label="${OVERVIEW_NO_TOKEN_HISTORY()}" data-empty="true" data-samples="1">`);
     expect(one).not.toContain('sparkline__series');
     // The caption is the cost label alone in both forms, so the card keeps its height when the second sample arrives.
     expect(one).toContain('<span data-testid="overview-cost" data-qualifier="configured"><span class="ov-caption__unit"><span class="mono">0.0028</span> at configured rates</span></span>');
     expect(one).not.toContain('no history yet');
     const none = render({ sessions: [row()] });
     expect(none).toContain('data-samples="0"');
-    expect(none).toContain(`aria-label="${OVERVIEW_NO_TOKEN_HISTORY}"`);
+    expect(none).toContain(`aria-label="${OVERVIEW_NO_TOKEN_HISTORY()}"`);
     expect(rule('.sparkline__axes')).toContain('stroke: var(--rt-viz-grid)');
   });
 });
@@ -263,7 +263,7 @@ describe('PD-MONITOR-009 — the Overview is the one monitoring view', () => {
   });
   it('clause 3: a row keeps every value where it takes more lines — table roles in the markup, and the three figures named by their columns', () => {
     expect(html).toMatch(/<table class="table agent-table"[^>]*role="table"/);
-    expect(html.match(/role="columnheader"/g)).toHaveLength(AGENT_TABLE_COLUMNS.length);
+    expect(html.match(/role="columnheader"/g)).toHaveLength(AGENT_TABLE_COLUMNS().length);
     expect(html).toMatch(/<tr role="row" class="agent-table__row"/);
     for (const label of ['tool calls', 'context', 'compressions']) expect(html).toContain(`data-label="${label}"`);
     expect(css).toContain('.mission__table { container-type: inline-size; }');
@@ -279,8 +279,8 @@ describe('PD-MONITOR-009 — the Overview is the one monitoring view', () => {
     expect(selected).toMatch(/class="agent-row[^"]* is-selected"/);
   });
   it('clause 6: the strategy is read on the card and edited nowhere on it — no selector, no depth control, one control to Runtime', () => {
-    expect(html).toContain(`${NEXT_RUN_STRATEGY_PREFIX} <span class="mono" data-testid="mission-strategy">orchestrator</span>`);
-    expect(html).toContain(`data-testid="mission-open-runtime">${OPEN_RUNTIME_SETTINGS}</button>`);
+    expect(html).toContain(`${NEXT_RUN_STRATEGY_PREFIX()} <span class="mono" data-testid="mission-strategy">orchestrator</span>`);
+    expect(html).toContain(`data-testid="mission-open-runtime">${OPEN_RUNTIME_SETTINGS()}</button>`);
     expect(html).not.toMatch(/<select[^>]*mission/);
     expect(html).not.toContain('mission-depth');
     expect(html).not.toContain('Stored as');

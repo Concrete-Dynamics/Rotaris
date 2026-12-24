@@ -1,6 +1,7 @@
-import { SideChatWindow, useSideChat } from '@rotaris/ui';
+import { t } from '@rotaris/i18n';
+import { SideChatWindow, useSideChat, useWorded } from '@rotaris/ui';
 import { captureSupport, startCapture } from './dictation-capture.js';
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createReportingRoot, RenderFaultSeam } from './render-failure.js';
 import { useStore } from 'zustand';
 import { isBusy, isViewId, LIBRARY_TABS, THEMES, type AnalysisPass, type NoticeAction, type CommandOutcome, type PromptList, type PromptState, type RepairReportPayload, type CheckpointListPayload, type CheckpointPreviewPayload, type CheckpointRestoreOutcomePayload, type GitViewState, type PaneLayout, type RepositoryState, type Theme, type ThemeName, type ConfigSnapshot, type ConfinementVerdict, type ModeComparison, type InitializationStateView, type HookAgentId, type HooksSummary, type ImprovementArtifactRecord, type ImprovementRollbackPreview, type ImprovementRollbackResult, type ProposalStatus, type McpHealth, type McpListing, type McpSecretsView, type PlaybookCatalogue, type ProviderRow, type SessionListItemPayload, type ProjectChatEntry, type ProjectChatState, type TranscriptRow, RUN_AGENT_ID, type AgentRecord, type McpSetupStatus, type ArtifactRowPayload, type ReauthPrompt as ReauthPromptState, type ReauthSubmitResult, EMPTY_SKILLS_STATE, SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERING_NOTE, SKILLS_DISCOVERY_STALLED, SKILLS_DISCOVERY_STALLED_CODE, type InstructionStateName, type SkillInvocationModeName, type SkillListingOutcome, type SkillLoadModeName, type SkillsState, type PromptsRootsResult, type CommandRequest, type DiagnosticsCardState, type ModelSlotName, type OnboardingOutcome, type OnboardingView, type PermissionPreset, type ProviderSignInPrompt, type ProviderSignInResult, type InboundExposure, type AcpSurfaceState, defaultSessionBranch, TERMINAL_WINDOW_ROLE, UpdateAboutStateSchema, UpdateStateSchema, validateBranchName, type UpdateAboutState, StoreStatusSchema, type StoreStatus, type DesktopSavePayload, type RunOverrides } from '@rotaris/contracts';
@@ -19,7 +20,7 @@ import '@phosphor-icons/web/fill';
 
 // The window itself: the bridge, the replica and the two stacks, the terminal registry, the display preferences and
 // the theme — everything this window has before a surface mounts (`shell.ts`).
-import { acknowledge, acknowledgements, answerQuestions, bridge, cancelAgent, cancelQuestions, cancelRun, composerDraft, continueSession, control, displayPrefs, notices, openLink, overrideNextRun, pendingDisplay, planDecision, planEdit, readDisplayPrefs, refreshStats, reloadThisWindow, replica, retryRun, setDelegationStrategy, setGoal, setMode, setMoneyStop, setNextModel, setRunStartMode, settingsUnsaved, stopRun, submitPrompt, terminalHost, windowTheme, writeDisplayPref } from './shell.js';
+import { acknowledge, acknowledgements, answerQuestions, bridge, cancelAgent, cancelQuestions, cancelRun, composerDraft, continueSession, control, displayPrefs, notices, openLink, overrideNextRun, pendingDisplay, planDecision, planEdit, readDisplayPrefs, refreshStats, reloadThisWindow, replica, retryRun, setDelegationStrategy, setGoal, setMode, setMoneyStop, setNextModel, setRunStartMode, settingsUnsaved, stopRun, submitPrompt, terminalHost, windowLanguage, windowTheme, writeDisplayPref } from './shell.js';
 import { joinOrAsk, settleGuard, type CloseGuardHost, type PendingGuardQuestion } from './guard-question.js';
 import { openWorkspaceFolder, useWindowWidth, useWorkspaceUsage } from './strip-facts.js';
 import { reportNoticeActionRefusal } from './notice-action-refusal.js';
@@ -247,7 +248,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   useEffect(() => {
     if (expired === null || useShellState.getState().pendingOverrides === null) return;
     useShellState.getState().dropPendingOverrides();
-    acknowledge('info', 'Your choices for the next run no longer apply', expired);
+    acknowledge('info', t('renderer.main.yourChoicesForTheNextRun'), expired);
   }, [expired]);
   /*
    * Part AN — REQ-CHAT-028..033, REQ-CHAT-159, REQ-SHELL-048/056: what the slash catalogue needs that `WorkspaceView`
@@ -263,7 +264,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   // ADR-0063: the Settings Skills tab bumps this after a rescan or a hand-loaded skill (REQ-CHAT-034).
   const skillsRevision = useShellState((s) => s.skillsRevision);
-  const slashHost = useMemo<SlashHost>(() => ({
+  const slashHost = useWorded<SlashHost>(() => ({
     sideChat: (question) => slashOpeners.sideChat?.(question),
     themes: THEMES.map((t) => t.name),
     setTheme: (name) => windowTheme.change(name as ThemeName),
@@ -274,11 +275,11 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
       const outcome = r.value as { ok: boolean; message: string };
       return outcome.ok ? { ok: true } : { ok: false, reason: outcome.message };
     },
-    control: (op) => control(op, {}, `The run host does not support ${op} yet.`),
+    control: (op) => control(op, {}, t('renderer.main.theRunHostDoesNotSupport', { op })),
     // PD-ORCH-023: `/goal` reads and writes the goal of the session this window follows, or the one held for its next start.
     goal: sessionGoal,
     setGoal: (goal) => setGoal(goal),
-    newSession: (options) => (slashOpeners.newSession ? slashOpeners.newSession(options) : Promise.resolve({ ok: false as const, reason: 'A new session cannot be started from this window.' })),
+    newSession: (options) => (slashOpeners.newSession ? slashOpeners.newSession(options) : Promise.resolve({ ok: false as const, reason: t('renderer.main.aNewSessionCannotBeStarted') })),
     openSessions: () => { slashOpeners.openSessions?.(); },
     openWorktree: () => setWorktreeOpen(true),
     hasGit: git.state?.gitAvailable === true && git.state.isRepository,
@@ -303,7 +304,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
       const r = await bridge.command({ kind: 'skills.loadFile', path });
       if (!r.ok) return { ok: false as const, reason: r.detail ?? r.headline };
       const outcome = r.value as { cancelled: boolean; name?: string; marked?: boolean };
-      return outcome.name === undefined ? { ok: false as const, reason: 'The skill was not loaded.' } : { ok: true as const, name: outcome.name, marked: outcome.marked === true };
+      return outcome.name === undefined ? { ok: false as const, reason: t('renderer.main.theSkillWasNotLoaded') } : { ok: true as const, name: outcome.name, marked: outcome.marked === true };
     },
     /*
      * REQ-CHAT-162 — `/skills`. Main names the followed session (a window following none is refused there, OQ-67);
@@ -331,8 +332,8 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
   const openProjectSetup = useShellState((s) => s.openProjectSetup);
   // OQ-455, OQ-457: the reason names the saved setting, so saving a model lifts it without a reload; the press re-reads the file in main.
   const backend = snapshot?.dictation.backend ?? 'off';
-  const dictation: DictationHost = useMemo(() => ({
-    unavailable: captureSupport() ?? (backend === 'off' ? 'Choose a dictation model in Settings › Models.' : null),
+  const dictation: DictationHost = useWorded(() => ({
+    unavailable: captureSupport() ?? (backend === 'off' ? t('renderer.main.chooseADictationModelInSettings') : null),
     start: startCapture,
     transcribe: async (audioBase64, mimeType) => {
       const r = await bridge.command({ kind: 'dictation.transcribe', audioBase64, mimeType });
@@ -346,7 +347,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
       // unmounted (DictationControl), so no error line is there to raise a refusal in (PD-CHAT-011); nothing awaits it.
       void drafts.write(next);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `drafts` is rebuilt each render over a stable module-level ref
+     
   }), [backend]);
   return <>
     {worktreeOpen && (
@@ -370,7 +371,7 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     onOpenTrailer={onOpenTrailer}
     /* PD-CONFIG-014 revision 3: the Undo on a `configure` set's row, written by main through the workspace service. */
     /* PD-ORCH-019 clause 9: the workflow row's Stop, a control on the live run. */
-    onStopWorkflow={async (agent, workflowId) => { const r = await control('stopWorkflow', { agent, workflowId }, 'The workflow could not be stopped; it may already have ended.'); return r.ok ? { ok: true } : { ok: false, message: r.reason }; }}
+    onStopWorkflow={async (agent, workflowId) => { const r = await control('stopWorkflow', { agent, workflowId }, t('renderer.main.theWorkflowCouldNotBeStopped')); return r.ok ? { ok: true } : { ok: false, message: r.reason }; }}
     onUndoConfigChange={async (change) => { const r = await bridge.command({ kind: 'config.undoAgentChange', setting: change.setting, scope: change.scope, stated: change.stated, ...(change.stated ? { before: change.before } : {}), after: change.after }); return r.ok ? { ok: true as const } : { ok: false as const, message: r.headline }; }}
     onAnswerQuestions={answerQuestions}
     onCancelQuestions={cancelQuestions}
@@ -383,9 +384,9 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
     onOpenPersona={(agent, focusSteer) => { void openPersona(agent, focusSteer); }}
     models={models} modelReasoning={effective?.modelReasoning ?? {}} imageInputModels={effective?.imageInputModels ?? []}
     dictation={dictation}
-    onQueue={(text) => control('createQueuedPrompt', { text }, 'The run no longer accepts prompts.')}
-    onEditQueued={(promptId, text) => control('editQueuedPrompt', { promptId, text }, 'Queued message was already picked up and cannot be edited.')}
-      onRemoveQueued={(promptId) => control('removeQueuedPrompt', { promptId }, 'Queued message was already picked up and cannot be deleted.')}
+    onQueue={(text) => control('createQueuedPrompt', { text }, t('renderer.main.theRunNoLongerAcceptsPrompts'))}
+    onEditQueued={(promptId, text) => control('editQueuedPrompt', { promptId, text }, t('renderer.main.queuedMessageWasAlreadyPickedUp'))}
+      onRemoveQueued={(promptId) => control('removeQueuedPrompt', { promptId }, t('renderer.main.queuedMessageWasAlreadyPickedUp2'))}
       onEditTodo={(edit) => control('editTodo', {
         op: edit.op,
         source: edit.source,
@@ -393,8 +394,8 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
         ...(edit.text === undefined ? {} : { text: edit.text }),
         ...(edit.phaseId === undefined ? {} : { phaseId: edit.phaseId }),
         ...(edit.ownerId === null ? {} : { ownerId: edit.ownerId }),
-      }, 'Todo editing is not ready for this active run yet.')}
-    onPause={() => control('pause', {}, 'Pause is unavailable because no active run exists.')}
+      }, t('renderer.main.todoEditingIsNotReadyFor'))}
+    onPause={() => control('pause', {}, t('renderer.main.pauseIsUnavailableBecauseNoActive'))}
     onContinue={(opts) => continueSession('continue', opts)}
     /* REQ-ORCH-153/154 (ADR-0062): the plan gate's two entries, addressed to the focused session. */
     onPlanEdit={(text) => planEdit(text)}
@@ -416,11 +417,11 @@ function Workspace({ models, modelsLoaded, workspace, popOut, prompts, onOpenSta
       defaultStop: snapshot.moneySlider.stop, levers: effective.moneyLevers,
       onChoose: (stop) => setMoneyStop(stop), onOpenDefault: () => useShellState.getState().openSettings('runs'),
     } : undefined}
-    onSteer={(agentId, text) => control('submitSteeringPrompt', { agentId, text }, 'Steering is unavailable for this run.')}
-    onSetModel={(model) => control('setModel', { model }, 'The run did not accept that model.')}
+    onSteer={(agentId, text) => control('submitSteeringPrompt', { agentId, text }, t('renderer.main.steeringIsUnavailableForThisRun'))}
+    onSetModel={(model) => control('setModel', { model }, t('renderer.main.theRunDidNotAcceptThat'))}
     /* OQ-188's ruling (PD-MONITOR-004 revision 2): keep waiting is `setModel` marked as a retry of the wait it names, never a switch. */
-    onKeepWaiting={(retry) => control('setModel', { model: retry.model, keepWaiting: true, agent: retry.agent, attempt: retry.attempt }, 'The wait could not be retried; it may already have ended.')}
-    onSetReasoning={(level) => control('setReasoning', { level }, 'The run did not accept that reasoning level.')}
+    onKeepWaiting={(retry) => control('setModel', { model: retry.model, keepWaiting: true, agent: retry.agent, attempt: retry.attempt }, t('renderer.main.theWaitCouldNotBeRetried'))}
+    onSetReasoning={(level) => control('setReasoning', { level }, t('renderer.main.theRunDidNotAcceptThat2'))}
   /></>; // Part AN: the fragment closes the worktree dialog + view pair opened above.
 }
 
@@ -542,7 +543,7 @@ function Overview({ workspace, popOut, layout, onLayout, reducedMotion, onListSe
       session, runLevel, resting, recovery: needsRecovery, selectedAgentId, nowIso: agentClock, refresh: refreshed,
       onSelect: (id, source) => { selectAgent(id); if (source === 'click' && popOut && id !== null && id !== RUN_AGENT_ID) { const agent = session?.agents.find((a) => a.id === id); if (agent) void openPersona(agent, false); } },
       strategy: effective?.delegationStrategy ?? null, onOpenRuntimeSettings: () => useShellState.getState().openSettings('runtime'),
-      onPause: () => control('pause', {}, 'Pause is unavailable because no active run exists.'),
+      onPause: () => control('pause', {}, t('renderer.main.pauseIsUnavailableBecauseNoActive')),
       onCancelAgent: cancelAgent, onCancelRun: cancelRun,
       onOpen: openAgent, onPopOut: (agent) => { void openPersona(agent, false); },
     }}
@@ -838,7 +839,7 @@ function useConfiguration(workspace: string | null) {
   }, [adopt]);
   const onSave = useCallback(async (): Promise<{ ok: true } | { ok: false; reason: string }> => {
     const current = formRef.current;
-    if (!current) return { ok: false, reason: 'No configuration is loaded.' };
+    if (!current) return { ok: false, reason: t('renderer.main.noConfigurationIsLoaded') };
     if (profileDraft) {
       const problem = await saveProfile({ stamp: profileDraft.stamp, operation: { kind: 'put', portable: profileDraft.text, ...(profileDraft.original ? { original: profileDraft.original } : {}) } });
       if (problem) return { ok: false, reason: problem };
@@ -949,7 +950,7 @@ function useReauthPrompt() {
   const followed = useStore(replica, (s) => s.sessionId);
   const prompt = reauthPromptFor(prompts, followed);
   const onSubmit = useCallback(async (apiKey: string): Promise<ReauthSubmitResult> => {
-    if (prompt === null) return { ok: false, message: 'No re-authentication prompt is open.' };
+    if (prompt === null) return { ok: false, message: t('renderer.main.noReAuthenticationPromptIsOpen') };
     const r = await bridge.command({ kind: 'reauth.submit', sessionId: prompt.sessionId, apiKey });
     return r.ok ? r.value as ReauthSubmitResult : { ok: false, message: r.detail ? `${r.headline} ${r.detail}` : r.headline };
   }, [prompt]);
@@ -1001,6 +1002,7 @@ function useInitialization() {
 }
 
 function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onTheme, onMotion, terminalPopout, onTerminalPopout, worktreeCleanupPrompt, onWorktreeCleanupPrompt, desktopNotifications, onResetPanels, popOut, onPopOut }: { workspace: string | null; home: string | undefined; popOut: boolean; onPopOut: (value: boolean) => void } & AppearanceProps) {
+  const storedLanguage = useSyncExternalStore(windowLanguage.subscribe, windowLanguage.stored);
   const session = useStore(replica, (s) => s.session);
   const sessionId = useStore(replica, (s) => s.sessionId);
   const { config, guardDialog } = useConfiguration(workspace);
@@ -1037,7 +1039,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
     });
   }, []);
   useEffect(() => { queueMicrotask(readStoreStatus); }, [readStoreStatus, workspace, config.snapshot, session?.executionStatus]);
-  const discoverySummary: SessionStoreDiscoverySummary | null = useMemo(() => {
+  const discoverySummary: SessionStoreDiscoverySummary | null = useWorded(() => {
     if (providers.loading || providers.error !== null) return null;
     const signedIn = providers.rows.filter((row) => row.authenticated).length;
     const snap = config.snapshot;
@@ -1112,7 +1114,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
     refreshUpdateAbout();
     return r.ok ? { ok: true } : { ok: false, reason: r.detail ?? r.headline };
   }, [refreshUpdateAbout]);
-  const shownUpdateAbout: UpdateAboutState | null = useMemo(() => {
+  const shownUpdateAbout: UpdateAboutState | null = useWorded(() => {
     if (updateAbout === null) return null;
     if (updateAbout.status === 'ready' || updateAbout.status === 'downloading' || shellUpdateState.phase === 'none') return updateAbout;
     if (shellUpdateState.phase === 'ready') {
@@ -1157,7 +1159,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
   // Part AJ2 — REQ-TRACE-508..511 from the Project category's traceability card, through the board's command family
   // (`requirements.operation` / `requirements.cancel`, REQ-TRACE-512): main replaces the workspace with the open root
   // and stamps the actor; the reply is the service's `traceability.result` value, which the card maps to §1481's sentences.
-  const traceability = useMemo(() => ({
+  const traceability = useWorded(() => ({
     workspace,
     onOperate: async (operation: 'check' | 'regenerate' | 'baselines' | 'compare', base?: string) => {
       const r = await bridge.command({ kind: 'requirements', command: { name: 'requirements.operation', workspace: workspace ?? '', operation, ...(base === undefined ? {} : { base }) } });
@@ -1176,7 +1178,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
   const setupStatus = mcp.setup;
   const { onRefresh: readRecord } = init;
   const { readSetup, setupError } = mcp;
-  const projectInit = useMemo(() => ({
+  const projectInit = useWorded(() => ({
     state: init.state, error: init.error, onInitialize: init.onInitialize, onCheckAgain: init.onCheckAgain, setup: setupStatus, setupError,
     // Refresh reads the record and the setup's status together, and answers with the record's read.
     onRefresh: async () => { const [read] = await Promise.all([readRecord(), readSetup()]); return read; },
@@ -1192,21 +1194,21 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
   const skillsChanged = useShellState((s) => s.skillsChanged);
   const refusalLine = (refused: { readonly headline: string; readonly detail?: string | undefined }): string => (refused.detail === undefined ? refused.headline : `${refused.headline}: ${refused.detail}`);
   // OQ-386 point 1: what the list says while it has no answer. Only a null here lets an empty list claim nothing was discovered.
-  const [skillsListNote, setSkillsListNote] = useState<string | null>(SKILLS_DISCOVERING_NOTE);
+  const [skillsListNote, setSkillsListNote] = useState<string | null>(SKILLS_DISCOVERING_NOTE());
   // The read that may still land: a newer read, a rescan or a hand-loaded skill retires the ones before it.
   const skillsRead = useRef(0);
   const readSkillsState = useCallback(async () => {
     const read = ++skillsRead.current;
     if (workspace === null) { setSkillsState(null); setSkillsListNote(null); return; }
-    setSkillsListNote(SKILLS_DISCOVERING_NOTE);
+    setSkillsListNote(SKILLS_DISCOVERING_NOTE());
     const r = await askUntilDiscovered(
       // A closed link rejects, and no asking again answers it: it is said where the list stands rather than left as "discovering".
-      () => bridge.command({ kind: 'skills.read' }).catch((cause: unknown) => ({ ok: false as const, code: 'skills.read-failed', headline: 'The portable skills could not be read', detail: String(cause) })),
+      () => bridge.command({ kind: 'skills.read' }).catch((cause: unknown) => ({ ok: false as const, code: 'skills.read-failed', headline: t('renderer.main.thePortableSkillsCouldNotBe'), detail: String(cause) })),
       (refused) => {
         if (refused.ok) return;
         // A catalogue on its way leaves nothing to show from a read before it, which may have been of another workspace.
         setSkillsState(null);
-        setSkillsListNote(refused.code === SKILLS_DISCOVERING_CODE ? SKILLS_DISCOVERING_NOTE : refused.code === SKILLS_DISCOVERY_STALLED_CODE ? SKILLS_DISCOVERY_STALLED : refusalLine(refused));
+        setSkillsListNote(refused.code === SKILLS_DISCOVERING_CODE ? SKILLS_DISCOVERING_NOTE() : refused.code === SKILLS_DISCOVERY_STALLED_CODE ? SKILLS_DISCOVERY_STALLED() : refusalLine(refused));
       },
       () => skillsRead.current !== read,
     );
@@ -1302,6 +1304,7 @@ function Settings({ workspace, home, theme, reducedMotion, settingsCategory, onT
         onTheme,
         reducedMotion,
         onReducedMotion: onMotion,
+        language: { offered: windowLanguage.offered, stored: storedLanguage, onChange: windowLanguage.change },
         agentPopout: popOut,
         onAgentPopout: onPopOut,
         terminalPopout,
@@ -1446,7 +1449,7 @@ function dispatchNoticeAction(action: NoticeAction): void {
           draft = stored.ok ? (stored.value as { text: string }).text : '';
         }
         const r = await retryRun(draft);
-        if (!r.ok) void bridge.command({ kind: 'notice.report', severity: 'warning', title: 'Nothing was retried', message: r.reason, persistent: true });
+        if (!r.ok) void bridge.command({ kind: 'notice.report', severity: 'warning', title: t('renderer.main.nothingWasRetried'), message: r.reason, persistent: true });
       })();
       return;
     case 'open-project-init':
@@ -1665,7 +1668,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
   }, []);
   // PD-CHAT-020: keep the exchange in this window while other views are active.
   const side = useSideChat(bridge.command, openLink, async (prompt) => {
-    if (useShellState.getState().composer?.hasDraft) return 'Send or stash the main draft before forking.';
+    if (useShellState.getState().composer?.hasDraft) return t('renderer.main.sendOrStashTheMainDraft');
     await startNewSession();
     // The New session transition clears its input on the second frame. Load after that reset.
     requestAnimationFrame(() => requestAnimationFrame(() => loadIntoComposer(prompt)));
@@ -1790,7 +1793,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
     }
     void bridge.command({ kind: 'approval.raise', requestId: trailer.requestId });
   }, []);
-  const branchItem = useMemo(() => branchStripItem(git.state, session?.worktreeBranch ?? null), [git.state, session]);
+  const branchItem = useWorded(() => branchStripItem(git.state, session?.worktreeBranch ?? null), [git.state, session]);
   // REQ-TOOLS-184 / REQ-TOOLS-131: the configured preset (the strip's mode with no session focused) and the file-access
   // opt-out, re-read on every configuration change. The saved values, which are what runs use.
   const stripConfig = useConfigSnapshot(workspace);
@@ -1804,7 +1807,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
   // REQ-SANDBOX-121 / REQ-MONITOR-257: the focused session's confinement backend, re-bound with focus; absent unless confined.
   const sandboxFlag = session ? session.sandboxed : null;
   const sandboxBackend = session?.sandboxBackend ?? '';
-  const sandboxItem = useMemo(() => statusStripSandboxItem(sandboxFlag === null ? null : { sandboxed: sandboxFlag, sandboxBackend }), [sandboxFlag, sandboxBackend]);
+  const sandboxItem = useWorded(() => statusStripSandboxItem(sandboxFlag === null ? null : { sandboxed: sandboxFlag, sandboxBackend }), [sandboxFlag, sandboxBackend]);
   // REQ-SHELL-041: the Settings view's unsaved edits.
   const unsavedSettings = useStore(settingsUnsaved, (s) => s.dirty);
   // REQ-SHELL-043: the model a run started from this window uses — the entry role's, as the composer's model chip names it.
@@ -1822,7 +1825,7 @@ function App({ initialOnboarding, version, workspace, home, generalWorkspace, in
   // replica update that changes nothing the strip displays rebuilds nothing.
   const focusedMode = session?.permissionMode ?? null;
   const backgroundSessions = session?.backgroundSessions ?? 0;
-  const status = useMemo<readonly StatusItem[]>(
+  const status = useWorded<readonly StatusItem[]>(
     () => stripItems(windowWidth, {
       // REQ-SHELL-038/039/040: the workspace path, as the title-bar chip shortens it, a link to the folder.
       workspace: workspace === '(no workspace)' ? null : { label: workspaceDisplayLabel(workspace, home, generalWorkspace), path: workspace, open: () => { openWorkspaceFolder(workspace); } },
@@ -2149,7 +2152,7 @@ function useMcp(initRunning: boolean): McpSettingsProps & { readonly setupError:
       for (const row of listing.rows) {
         setHealth((h) => ({ ...h, [row.name]: { state: 'checking' } }));
         const r = await bridge.command({ kind: 'mcp.probe', name: row.name });
-        const result = r.ok ? (r.value as { name: string; health: McpHealth }[])[0]?.health ?? { state: 'unreachable', detail: 'no answer' } : { state: 'unreachable' as const, detail: r.detail ?? r.headline };
+        const result = r.ok ? (r.value as { name: string; health: McpHealth }[])[0]?.health ?? { state: 'unreachable', detail: t('renderer.main.noAnswer') } : { state: 'unreachable' as const, detail: r.detail ?? r.headline };
         setHealth((h) => ({ ...h, [row.name]: result }));
       }
       setProbing(false);
@@ -2161,7 +2164,7 @@ function useMcp(initRunning: boolean): McpSettingsProps & { readonly setupError:
       if (!row) {
         const r = await bridge.command({ kind: 'mcp.setEnabled', name, enabled });
         await read();
-        return r.ok ? { ok: true, message: enabled ? `${name} enabled for this session.` : `${name} disabled for this session.` } : { ok: false, message: r.detail ?? r.headline };
+        return r.ok ? { ok: true, message: enabled ? t('renderer.main.enabledForThisSession', { name }) : t('renderer.main.disabledForThisSession', { name }) } : { ok: false, message: r.detail ?? r.headline };
       }
       return pressMcpToggle({ command: (req) => bridge.command(req), read: async () => { await read(); } }, row, enabled);
     },
@@ -2176,7 +2179,7 @@ function useMcp(initRunning: boolean): McpSettingsProps & { readonly setupError:
         setInbound(value);
         // REQ-MCP-121: the FRESH exposure rides back with the press, so the card shows the token the enabling answer
         // carries without reading a stale prop (BLOCKER of the review, 2026-11-25).
-        return { ok: true, message: enabled ? 'The surface is on for this session.' : 'The surface is off; its token is invalidated.', exposure: value };
+        return { ok: true, message: enabled ? t('renderer.main.theSurfaceIsOnForThis') : t('renderer.main.theSurfaceIsOffItsToken'), exposure: value };
       },
     },
     // PD-MCP-006 / ADR-0069 point 4: the ACP surface's switch, persisted by main until it is switched off.
@@ -2187,7 +2190,7 @@ function useMcp(initRunning: boolean): McpSettingsProps & { readonly setupError:
         if (!r.ok) { void readAcp(); return { ok: false, message: r.detail ?? r.headline }; }
         const value = r.value as AcpSurfaceState;
         setAcp(value);
-        return { ok: true, message: enabled ? 'ACP is on.' : 'ACP is off.', state: value };
+        return { ok: true, message: enabled ? t('renderer.main.aCPIsOn') : t('renderer.main.aCPIsOff'), state: value };
       },
     },
   };
@@ -2251,12 +2254,15 @@ function useDictationCredential(): DictationCredentialFieldProps {
   };
   return {
     masked, busy, message,
-    onStore: (value) => { void act({ kind: 'dictation.setCredential', value }, 'The credential was stored.'); },
-    onClear: () => { void act({ kind: 'dictation.clearCredential' }, 'The stored credential was removed.'); },
+    onStore: (value) => { void act({ kind: 'dictation.setCredential', value }, t('renderer.main.theCredentialWasStored')); },
+    onClear: () => { void act({ kind: 'dictation.clearCredential' }, t('renderer.main.theStoredCredentialWasRemoved')); },
   };
 }
 
 async function boot(): Promise<void> {
+  // PD-SHELL-024: before the first paint, in every window role, so nothing is drawn in another language first.
+  const languageReply = await bridge.command({ kind: 'prefs.get', key: 'interface/language' });
+  windowLanguage.adopt(languageReply.ok ? (languageReply.value as { value?: string }).value : undefined);
   const [themeReply, motionReply, categoryReply, layoutReply, gitLayoutReply, libraryLayoutReply, popOutReply, workspaceLayoutReply, sidebarLayoutReply, terminalPopoutReply, worktreePromptReply, desktopNotificationsReply] = await Promise.all([
     bridge.command({ kind: 'theme.get' }),
     bridge.command({ kind: 'prefs.get', key: 'ui/reduced_motion' }),

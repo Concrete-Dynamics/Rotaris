@@ -1,4 +1,4 @@
-import { countNoun } from '@rotaris/kernel';
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 
 /**
@@ -80,23 +80,23 @@ export const CheckpointRestoreOutcomeSchema = z.object({
 export type CheckpointRestoreOutcomePayload = z.infer<typeof CheckpointRestoreOutcomeSchema>;
 
 /** REQ-GIT-092's two refusal texts, fixed here so main and the dialog agree. */
-export const LIVE_RUN_REFUSAL = "This session is still running. Restoring would race the run's own writes, so wait for it to finish or pause it first.";
-export const LIVENESS_UNKNOWN_REFUSAL = 'Rotaris could not confirm whether this session is still running, and will not risk a restore racing a live run. Try again in a moment.';
+export const LIVE_RUN_REFUSAL = () => t('contracts.checkpoints.thisSessionIsStillRunningRestoring');
+export const LIVENESS_UNKNOWN_REFUSAL = () => t('contracts.checkpoints.rotarisCouldNotConfirmWhetherThis');
 /** REQ-GIT-091: the toast when a second desktop checkpoint operation arrives while one is in flight. */
-export const CHECKPOINT_BUSY_TOAST = 'Rotaris is still reading checkpoints. Try again in a moment.';
+export const CHECKPOINT_BUSY_TOAST = () => t('contracts.checkpoints.rotarisIsStillReadingCheckpointsTry');
 /** REQ-GIT-095: the two unavailable reasons the listing can carry. */
-export const CHECKPOINTS_NO_WORKSPACE = 'Checkpoints are unavailable without a workspace.';
-export const CHECKPOINTS_NO_TREE = 'This session has no Git working tree Rotaris can roll back, so its checkpoints cannot be restored.';
+export const CHECKPOINTS_NO_WORKSPACE = () => t('contracts.checkpoints.checkpointsAreUnavailableWithoutAWorkspace');
+export const CHECKPOINTS_NO_TREE = () => t('contracts.checkpoints.thisSessionHasNoGitWorking');
 /** REQ-GIT-095: the store could not be read. */
-export const CHECKPOINTS_STORE_UNREADABLE = 'Rotaris could not reach the session store for this workspace.';
+export const CHECKPOINTS_STORE_UNREADABLE = () => t('contracts.checkpoints.rotarisCouldNotReachTheSession');
 
 /** REQ-GIT-097: the summary sentence, once. */
 export function restoreSummary(sequence: number, changed: number, treeRoot: string): string {
-  return `This replaces ${changed === 0 ? 'nothing' : countNoun(changed, 'file')} in ${treeRoot} with the state recorded in checkpoint ${sequence}. Rotaris records a safety checkpoint of the current tree first, so the rollback can itself be rolled back. Your branch history is not rewritten.`;
+  return t('contracts.checkpoints.thisReplacesInWithTheState', { changed, treeRoot, sequence });
 }
 /** REQ-GIT-100: the success notice's body. */
 export function restoredNoticeBody(changed: number, safetySequence: number | null): string {
-  return `${countNoun(changed, 'file')} changed. ${safetySequence === null ? 'No safety checkpoint was needed: the tree already matched the last commit.' : `Safety checkpoint ${safetySequence} holds the pre-restore state.`}`;
+  return safetySequence === null ? t('contracts.checkpoints.restoredWithoutSafety', { changed }) : t('contracts.checkpoints.restoredWithSafety', { changed, safetySequence });
 }
 /** REQ-GIT-090: `YYYY-MM-DD HH:MM:SS` in local time, formatted where the clock is — never in the view. */
 export function localCheckpointLabel(iso: string): string {

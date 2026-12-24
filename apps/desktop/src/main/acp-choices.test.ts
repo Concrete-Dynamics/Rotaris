@@ -25,6 +25,15 @@ describe('PD-CONFIG-021 clause 5 — what an ACP session may choose from', () =>
     expect(asked).toEqual([{ sessionId: 'S1' }]);
   });
 
+  it('PD-CONFIG-022 clause 4 — the mode reported is the one the entry role actually gets, its own pin included', async () => {
+    const pinned = (rolePin: string | null, runtimeMode: string) => ({ models: ['a'], defaultPersona: 'planner', roles: [{ role: 'planner', effectiveModel: 'a', permissionMode: rolePin }], runtime: { permission_mode: runtimeMode } }) as unknown as ConfigSnapshot;
+    const reply = (s: ConfigSnapshot): ProcessReply => ({ kind: 'config.snapshot', snapshot: s });
+    const chosen = { ok: true as const, name: null, available };
+    expect(await acpChoices(deps(reply(pinned('restricted', 'ask')), chosen), '/w', { profileName: null })).toMatchObject({ permissionMode: 'restricted' });
+    expect(await acpChoices(deps(reply(pinned('autonomous', 'restricted')), chosen), '/w', { profileName: null })).toMatchObject({ permissionMode: 'autonomous' });
+    expect(await acpChoices(deps(reply(pinned(null, 'ask')), chosen), '/w', { profileName: null })).toMatchObject({ permissionMode: 'ask' });
+  });
+
   it('a name the catalog does not hold, or a profile that cannot be used, is said in its own words', async () => {
     expect(await acpChoices(deps(held, { ok: false, reason: 'Unknown run profile “X”. Available: Local.' }), '/w', { profileName: 'X' })).toEqual({ refused: 'Unknown run profile “X”. Available: Local.' });
     const refusal: ProcessReply = { kind: 'refused', code: 'config.profile', headline: 'h', detail: 'Sign in to one in Settings → Models' };

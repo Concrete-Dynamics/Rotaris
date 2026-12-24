@@ -1,5 +1,5 @@
 import type { ProfileChoice } from '@rotaris/config';
-import { PERMISSION_PRESETS, type ConfigSnapshot, type PermissionPreset, type ProcessReply } from '@rotaris/contracts';
+import { PERMISSION_PRESETS, resolvePreset, type ConfigSnapshot, type PermissionPreset, type ProcessReply } from '@rotaris/contracts';
 import type { AcpChoicesAt, AcpWorkspaceChoices } from './acp-sessions.js';
 
 /**
@@ -15,8 +15,11 @@ export interface AcpChoicesDeps {
 }
 
 function choicesOf(snap: ConfigSnapshot): Pick<AcpWorkspaceChoices, 'models' | 'model' | 'permissionMode'> {
-  const mode = PERMISSION_PRESETS.find((preset): preset is PermissionPreset => preset === snap.runtime.permission_mode) ?? 'restricted';
-  return { models: snap.models, model: snap.roles.find((role) => role.role === snap.defaultPersona)?.effectiveModel ?? null, permissionMode: mode };
+  const configured = PERMISSION_PRESETS.find((preset): preset is PermissionPreset => preset === snap.runtime.permission_mode) ?? 'restricted';
+  const entry = snap.roles.find((role) => role.role === snap.defaultPersona);
+  // PD-CONFIG-022 clause 4: the entry role's own pin is the mode its agents get, so it is the one reported and the ceiling.
+  const mode = entry?.permissionMode ? resolvePreset(entry.permissionMode).preset : configured;
+  return { models: snap.models, model: entry?.effectiveModel ?? null, permissionMode: mode };
 }
 
 export async function acpChoices(deps: AcpChoicesDeps, root: string, at: AcpChoicesAt): Promise<AcpWorkspaceChoices | { readonly refused: string } | null> {

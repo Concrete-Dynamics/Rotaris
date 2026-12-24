@@ -27,7 +27,7 @@ const DRAWING = [/^packages\/ui\//, /^apps\/desktop\/src\/renderer\//];
 /** Drawing files that no person using the product sees. */
 const HARNESS = [/RowProof/, /proof-entry/, /\/fixtures\//];
 /** Text that is the same in every language: names, keys, code and requirement ids. */
-const NAMES = /^(?:Rotaris(?: ACP| Cloud)?|GitHub|Enter|Escape|Esc|Tab|Shift|Ctrl|Alt|[A-Z]{2,}(?:-[A-Z0-9]+)*|[a-z][\w-]*(?:[._/:][\w./:*-]*)+|https?:\/\/\S+|v|x|s|ms)$/;
+const NAMES = /^(?:Rotaris(?: ACP| Cloud)?|GitHub|Enter|Escape|Esc|Tab|Shift|Ctrl|Alt|[A-Z]{2,}(?:-[A-Z0-9]+)*|[a-z][\w-]*[._/:][\w./:*-]*|https?:\/\/\S+|v|x|s|ms)$/;
 
 /** @param {string} text the placeholders of an ICU message, in the plural and select options as well */
 export function placeholders(text) {

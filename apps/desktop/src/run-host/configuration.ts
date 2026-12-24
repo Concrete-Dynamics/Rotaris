@@ -761,7 +761,7 @@ function assignedByProfile(cfg: LoadedConfiguration, role: string, server: strin
 type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'>;
 
 /** The configuration a run would start from: the files, the profile selected or held, the settings and the run's own choices. */
-function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice | undefined): Result<{ readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, ConfigureRefusal> {
+function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice | undefined): Result<{ readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null; readonly overrides: RunOverrides | undefined }, ConfigureRefusal> {
   const input = { globalDir: deps.globalDir, workspaceRoot, now: () => deps.clocks.monotonic.now(), builtinLaunch: deps.codeIntelligenceLaunch ?? null };
   let saved: SavedRunProfile | null = null;
   if (options?.runProfile === 'unreadable') return err({ reason: 'Which run profile this session was started with cannot be read, because the store that holds it is not open. Open its workspace again and continue from there.', code: 'unloaded' });
@@ -784,18 +784,26 @@ function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: Co
   // PD-CONFIG-021 clause 1: an open iteration goes on as the persona it ran as, so that is the entry role here, for the preview and the
   // run alike, and what was chosen for this run lands on it. One the configuration no longer has is told in `prepareRun`.
   const goesOnAs = loaded.value.profile && options?.entryPersona !== undefined && loaded.value.personas[options.entryPersona] !== undefined ? options.entryPersona : undefined;
-  const overrides = goesOnAs === undefined ? options?.overrides : { ...options?.overrides, persona: goesOnAs };
+  let overrides = goesOnAs === undefined ? options?.overrides : { ...options?.overrides, persona: goesOnAs };
+  const withdrawals: string[] = [];
   // A persona is looked up by the overlay, which leaves an unknown one out; for a choice made for this run that would be silent.
+  // A session that held a choice for its next run lets one that the configuration has since lost go with a message.
   const wantedRole = overrides?.persona;
-  if (wantedRole !== undefined && loaded.value.personas[wantedRole] === undefined) return err({ reason: `The persona '${wantedRole}' chosen for this run is not configured.`, cfg: loaded.value });
+  if (wantedRole !== undefined && loaded.value.personas[wantedRole] === undefined) {
+    if (held === null) return err({ reason: `The persona '${wantedRole}' chosen for this run is not configured.`, cfg: loaded.value });
+    const { persona: _persona, model: _model, reasoning: _reasoning, ...rest } = overrides ?? {};
+    overrides = Object.keys(rest).length === 0 ? undefined : rest;
+    withdrawals.push(`run profile: the persona '${wantedRole}' chosen for the next run is no longer configured; the run goes on as '${loaded.value.defaultPersona}' (PD-CONFIG-021)`);
+  }
   // The choices are over a profile's values (clause 1). With none in force they would move a run the person sees named by the configuration.
   if (!loaded.value.profile && Object.keys(overrides ?? {}).length > 0) return err({ reason: 'What was chosen for this run was chosen over a run profile, and the run is on Standard now. Choose again, then start it.', cfg: loaded.value, code: 'unloaded' });
   const live = overlayLiveState(loaded.value, { ...deps.liveState(workspaceRoot), ...liveStateOfOverrides(overrides) });
   if (!live.ok) return err({ reason: `The configuration could not be applied with the current settings: ${renderFatal(live.error)}`, cfg: loaded.value, code: 'unloaded' });
-  if (saved === null) return ok({ loaded: loaded.value, live: live.value, saved });
-  const usable = withoutLostServers(live.value, saved);
+  const applied = withdrawals.length === 0 ? live.value : { ...live.value, profileWithdrawals: [...(live.value.profileWithdrawals ?? []), ...withdrawals] };
+  if (saved === null) return ok({ loaded: loaded.value, live: applied, saved, overrides });
+  const usable = withoutLostServers(applied, saved);
   if (!usable.ok) return err({ reason: cannotContinue(usable.error), cfg: live.value, code: 'unloaded' });
-  return ok({ loaded: loaded.value, live: usable.value, saved });
+  return ok({ loaded: loaded.value, live: usable.value, saved, overrides });
 }
 
 /**
@@ -806,7 +814,7 @@ export function previewRun(workspaceRoot: string, deps: ConfigureDeps, options: 
   const read = configurationOf(workspaceRoot, deps, options);
   if (!read.ok) return read;
   const { live } = read.value;
-  const needs = profileNeeds(read.value, options.moneyStop ?? live.moneySlider.stop, deps, options.overrides);
+  const needs = profileNeeds(read.value, options.moneyStop ?? live.moneySlider.stop, deps, read.value.overrides);
   return needs.refusal === null ? ok(snapshotOf(live)) : err({ reason: needs.refusal, cfg: live });
 }
 
@@ -924,7 +932,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     if (granted.runtime.sandbox_mode !== mode.value) moded = { ...granted, runtime: { ...granted.runtime, sandbox_mode: mode.value } };
   }
   const warnings: string[] = [...moded.warnings.map((w) => `configuration: ${w}`), ...(live.profileWithdrawals ?? []), ...spendWarnings];
-  const needs = profileNeeds(read.value, stop, deps, options?.overrides);
+  const needs = profileNeeds(read.value, stop, deps, read.value.overrides);
   if (needs.refusal !== null) return err({ reason: needs.refusal, cfg: moded });
   warnings.push(...needs.beside.map((m) => `configuration: ${m} (this run does not reach it)`));
   // Under a profile REQ-CONFIG-246's refusal is the one above: it stops the run for what the run needs, watched or not.

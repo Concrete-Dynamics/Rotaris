@@ -246,6 +246,23 @@ default_summary_model: paid
       expect(resumed('s').cfg.personas['helper']?.tools).toEqual(['read_file']);
     });
 
+    it('L1 — a held persona the configuration has lost is let go with a message, so the session continues without a restart', async () => {
+      await begin({ personas: { 'coding-agent': { model: 'local' } } }, '  second: { name: Second, model: paid }\n');
+      workspace();
+      const options = { runProfile: dal.getRunProfile(asSessionId('s')), overrides: { persona: 'second', model: 'paid', strategy: 'single' as const } };
+      const preview = previewRun(dir, configuration, options);
+      expect(preview.ok).toBe(true);
+      if (preview.ok) expect(preview.value.defaultPersona).toBe('coding-agent');
+      const prepared = prepareRun(dir, true, configuration, undefined, options);
+      expect(prepared.ok).toBe(true);
+      if (!prepared.ok) return;
+      const run = prepared.value.complete({});
+      expect(run.profileWithdrawals?.join('\n')).toMatch(/persona 'second'.*no longer configured/);
+      expect(run.cfg.defaultPersona).toBe('coding-agent');
+      expect(entryModel(run)).toBe('local');
+      expect(run.cfg.delegationStrategy).toBe('single');
+    });
+
     it('F1 — the others stop delegating to it, and the entry role itself cannot be done without', async () => {
       const team = (helper: string): string => `${helper}  coding-agent: { delegates_to: [tester, helper], tool_restrictions: { helper: [read_file] } }\n`;
       await begin({ personas: { 'coding-agent': { model: 'local' } } }, team(HELPER));

@@ -19,6 +19,18 @@ describe('kernel — redaction (REQ-TOOLS-171/172, REQ-EVENTS-060..063)', () => 
     expect(redact('--api-key=shhh')).toBe('--api-key=***');
   });
 
+  it('REQ-TOOLS-171/REQ-EVENTS-060: a secret name taken as a value masks its own value too', () => {
+    expect(redact('curl -s --api-key abc123def456 https://x')).toBe('curl -s --api-key *** https://x');
+    expect(redact('cmd --verbose --password hunter22')).toBe('cmd --verbose --password ***');
+    expect(redact('say token Basic dXNlcjpwYXNz')).toBe('say token *** ***');
+    expect(redact('token bearer abc123')).toBe('token *** ***');
+    expect(redact('say token Basic\ndXNlcjpwYXNz')).toBe('say token ***\n***');
+    expect(redact('password: --token abc123def456')).toBe('password: *** ***');
+    expect(redact('"key" -key i7UjG8xTU36Z4w1S6Ass2fR8xLM7h')).toBe('"key" *** ***');
+    expect(redact('key= key = V7K3PCvlN7fLyjl2xQDssxbaGUALAN')).toBe('key= *** = ***');
+    expect(redact('key= "key" B3ZEhj60960dio5O')).toBe('key= "***" ***');
+  });
+
   it('layer 3 keywords fold case; layer 4 prefixes at a token boundary fold case', () => {
     expect(redact('basic dXNlcjpwYXNz')).toBe('basic ***');
     expect(redact('Token 12345')).toBe('Token ***');

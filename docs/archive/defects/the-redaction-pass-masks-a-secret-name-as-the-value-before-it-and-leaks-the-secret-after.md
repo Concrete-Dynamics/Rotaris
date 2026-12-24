@@ -22,7 +22,7 @@ these shapes out of their leak property and pin each one as still leaking):
   redacts to `key= *** = V7K3PCvlN7fLyjl2xQDssxbaGUALAN`, and `key= "key" B3ZEhj60960dio5O` leaves `B3ZEhj60960dio5O` —
   the outer `key=` masks the inner name as its value. Measured 2026-11-03 by the same tests once the pass's repair of a
   nested assignment
-  ([an-assignment-inside-a-non-secret-assignments-value-is-not-masked.md](../archive/defects/an-assignment-inside-a-non-secret-assignments-value-is-not-masked.md))
+  ([an-assignment-inside-a-non-secret-assignments-value-is-not-masked.md](an-assignment-inside-a-non-secret-assignments-value-is-not-masked.md))
   let them stop holding every assignment out where the text before it carries `=`, `:` or a quote: 40 of 60 seeds met it
   within 500 runs.
 
@@ -32,7 +32,7 @@ REQ-TOOLS-171 (layer 2 masks the value after a secret-looking flag, layer 3 the 
 `token`, wherever the text comes from) and REQ-EVENTS-060 ("everything after the scheme word is masked"): in each shape a
 secret-looking flag, a scheme word or a secret-looking name stands in the text and its value survives. The sibling shape
 for assignments, repaired, is
-[the-redaction-pass-leaves-a-secret-assignment-that-is-the-value-of-a-plain-one.md](../archive/defects/the-redaction-pass-leaves-a-secret-assignment-that-is-the-value-of-a-plain-one.md).
+[the-redaction-pass-leaves-a-secret-assignment-that-is-the-value-of-a-plain-one.md](the-redaction-pass-leaves-a-secret-assignment-that-is-the-value-of-a-plain-one.md).
 
 ## Relevant files
 
@@ -42,3 +42,24 @@ for assignments, repaired, is
 - `packages/kernel/src/redaction.property.test.ts` — `heldOut` and `endsTakingAValue` keep these shapes out of the leak
   property; the test "holds out a shape only while its note stands" pins each as leaking. The repair removes both.
 - `packages/kernel/src/redaction.test.ts` — no worked example of a flag after a flag or a scheme word after another.
+
+## Outcome — repaired 2026-12-24
+
+Every shape above now masks in one pass, and a second pass changes nothing: `curl -s --api-key *** https://x`,
+`cmd --verbose --password ***`, `say token *** ***`, `token *** ***`, `password: *** ***`, `"key" *** ***`,
+`key= *** = ***` and `key= "***" ***`. The pass keeps every mask it made before and adds the value the inner secret
+name would have masked:
+
+- Layer 1 (`layerAssignments`) reads its plain and quoted secret-name triggers from the pre-mask text, so an inner
+  assignment or quoted name that is an outer assignment's value masks its own value too; a masked value that is itself
+  a secret flag's name also masks the flag's value.
+- Layer 2 (`layerFlags`) does not consume a bare value token starting with `-`, so the next flag is still read; a
+  secret flag followed by another flag masks nothing extra when its value starts with `-` (the existing `--password
+  --verbose` shape is unchanged).
+- Layer 3 (`layerSchemes`) masks the value of every scheme word from the pre-mask text, so a scheme word that is
+  another's value masks its own value too.
+
+`redaction.property.test.ts` removed `heldOut` and `endsTakingAValue` and the pinning test; the leak property keeps
+only the no-defect quote-pairing exclusion and runs green with the idempotence and no-secret properties at its seeded
+500 runs. `redaction.test.ts` holds the worked examples above. No vocabulary, prefix list or layer order changed;
+the pass now does what REQ-TOOLS-171 and REQ-EVENTS-060 already required.

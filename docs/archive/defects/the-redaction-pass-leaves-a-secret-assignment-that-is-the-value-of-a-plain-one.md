@@ -48,4 +48,4 @@ file dropped `nestsAnAssignment` and the assignment branch of `heldOut` that bla
 worked case ("masks an assignment nested in a plain one in one pass"); the leak and idempotence properties ran green at
 500 runs over 60 seeds without them. What the broad branch had also been hiding, a secret name taken as the value of a
 secret assignment before it (`key= key = …`), is the other family, recorded on
-[the-redaction-pass-masks-a-secret-name-as-the-value-before-it-and-leaks-the-secret-after.md](../../defects/the-redaction-pass-masks-a-secret-name-as-the-value-before-it-and-leaks-the-secret-after.md).
+[the-redaction-pass-masks-a-secret-name-as-the-value-before-it-and-leaks-the-secret-after.md](the-redaction-pass-masks-a-secret-name-as-the-value-before-it-and-leaks-the-secret-after.md).

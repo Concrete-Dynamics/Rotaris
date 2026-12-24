@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { asSessionId, FakeClock, mintMachineId, textOf, type SessionId } from '@rotaris/kernel';
 import { migrateStore, openStore, RESIDENT_ROW_CAP, StoreDal, forgetSpelling } from '@rotaris/store';
-import type { SessionSnapshot } from '@rotaris/contracts';
+import type { PermissionPreset, SessionSnapshot } from '@rotaris/contracts';
 import { answer, DefaultAgentBackend, modelError, ScriptedModelClient, toolCalls, type ModelRef, type ScriptedCall } from '@rotaris/model';
 import { BUILT_IN_PERSONAS, helperChoiceOf, ResilienceMemory, RUN_CONFIG_DEFAULTS, Sessions, toSessionRecord, type CatalogueEntry, type DelegationOps, type HelperModel, type ModelChoice, type ModelLookup, type PortToolResult, type Publisher, type RoleName, type RunConfig, type ToolPort } from '../index.js';
 import { SUPERVISOR_DEFAULTS, type LoopClassifier, type SupervisorConfig } from './supervisor.js';
@@ -105,6 +105,10 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
     compressorModel?: ModelRef;
     /** PD-MCP-006 clause 8: collects the mode override every agent is built with. */
     seenModes?: (string | null | undefined)[];
+    /** PD-CONFIG-022 clause 4: the project's configured permission mode (default `ask`). */
+    projectMode?: PermissionPreset;
+    /** REQ-CONFIG-109: a role's own `permission_mode` pin, by role name. */
+    roleModes?: Record<string, PermissionPreset>;
   }
 
   function sessionsWith(script: (persona: string, turn: number, req: Parameters<ScriptedModelClient['stream']>[0]) => ScriptedCall, opts: Opts = {}) {
@@ -123,7 +127,7 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
     const catalogue = opts.catalogue ?? [entry('a1', 'a', A1, ['small_model'])];
     const config: RunConfig = { ...RUN_CONFIG_DEFAULTS, model: opts.entryModel ?? A1, credentialFor: () => async () => 'k', llmResponseTimeoutMs: opts.llmResponseTimeoutMs ?? 120_000, ...opts.over };
     const models = (key: string): ModelLookup => { const e = catalogue.find((c) => c.key === key); return e ? { ok: true, key, choice: { model: e.model, thinking: e.thinking } } : { ok: false, reason: `'${key}' is not a configured model` }; };
-    const personas = { resolve: (name: string) => { const base = BUILT_IN_PERSONAS[name as RoleName]; return base ? { persona: { ...base, ...(opts.roleModels?.[name] ? { modelRef: opts.roleModels[name] } : {}), ...(opts.roleFallback ? { fallbackModel: opts.roleFallback } : {}), ...(opts.roleStallTimeoutMs === undefined ? {} : { stallTimeoutMs: opts.roleStallTimeoutMs }) }, alias: null } : null; }, delegationTargets: () => Object.keys(BUILT_IN_PERSONAS) };
+    const personas = { resolve: (name: string) => { const base = BUILT_IN_PERSONAS[name as RoleName]; return base ? { persona: { ...base, ...(opts.roleModels?.[name] ? { modelRef: opts.roleModels[name] } : {}), ...(opts.roleFallback ? { fallbackModel: opts.roleFallback } : {}), ...(opts.roleStallTimeoutMs === undefined ? {} : { stallTimeoutMs: opts.roleStallTimeoutMs }), ...(opts.roleModes?.[name] ? { permissionMode: opts.roleModes[name] } : {}) }, alias: null } : null; }, delegationTargets: () => Object.keys(BUILT_IN_PERSONAS) };
     const backend = new DefaultAgentBackend(client);
     const results: string[] = [];
     const restingReads: string[] = [];
@@ -136,7 +140,7 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
       supervisor: (_root, _sid, _count, helper) => { helpers.supervisor.push(helper); return opts.supervisor ?? null; },
       configure: () => (++configured >= (opts.configureRefusesFrom ?? Infinity) ? { ok: false as const, error: { reason: 'the configuration no longer loads' } } : { ok: true, value: {
         model: { backend, config, ...(opts.inputLimits === undefined && opts.triggerTokens === undefined ? {} : { compression: { model: opts.compressorModel ? { model: opts.compressorModel, thinking: 'unset' } : null, timeoutMs: 120_000, charsPerToken: 4, preserveRecentTurns: 1, triggerFor: (m: ModelRef) => ({ tokens: opts.triggerTokens?.[m.modelId] ?? 10_000_000, thresholdPercentage: 60, capacity: opts.inputLimits?.[m.modelId] ?? 1000, advertisedInputLimit: opts.inputLimits?.[m.modelId] ?? null, defaultThreshold: 265_000 }) } }) }, models, personas,
-        runtime: { permissionMode: 'ask', allowUnsandboxedAutonomous: false, sandbox: { requested: false, available: false, backend: '' }, sessionLogLevel: 'WARNING', drainTimeoutMs: 0, ...(opts.runStartMode === undefined ? {} : { runStartMode: opts.runStartMode }), ...(opts.childTimeoutMs === undefined ? {} : { childTimeoutMs: opts.childTimeoutMs }), ...(opts.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: opts.childStallTimeoutMs }) },
+        runtime: { permissionMode: opts.projectMode ?? 'ask', allowUnsandboxedAutonomous: false, sandbox: { requested: false, available: false, backend: '' }, sessionLogLevel: 'WARNING', drainTimeoutMs: 0, ...(opts.runStartMode === undefined ? {} : { runStartMode: opts.runStartMode }), ...(opts.childTimeoutMs === undefined ? {} : { childTimeoutMs: opts.childTimeoutMs }), ...(opts.childStallTimeoutMs === undefined ? {} : { childStallTimeoutMs: opts.childStallTimeoutMs }) },
         resilience: { catalogue, fallbackModel: opts.fallbackModel ?? null },
       } }),
       ...(opts.restingCatalogue ? { restingCatalogue: (root: string) => { restingReads.push(root); return opts.restingCatalogue!; } } : {}),
@@ -494,6 +498,34 @@ describe('engine/run/ladder — the resilience paths in the run (REQ-ORCH-088/09
       expect(sessions.prompt(sid, 'stricter', [], { permissionMode: 'restricted' }).ok).toBe(true);
       await sessions.running(sid);
       expect(new Set(seenModes)).toEqual(new Set(['restricted']));
+    });
+
+    it('a chosen mode is compared with the entry role\'s own pin at start and continuation: a stricter choice holds, a looser one never', async () => {
+      // The role is looser than the project: its pin is the ceiling, so `ask` (stricter than `autonomous`) is installed.
+      const seenLooserRole: (string | null | undefined)[] = [];
+      const looserRole = sessionsWith(() => answer('done'), { catalogue, seenModes: seenLooserRole, projectMode: 'restricted', roleModes: { orchestrator: 'autonomous' } });
+      const started = (looserRole.sessions.start(dal, 'C:/ws-l1', 'x', { permissionMode: 'ask' }) as { value: SessionId }).value;
+      await looserRole.sessions.running(started);
+      expect(new Set(seenLooserRole)).toEqual(new Set(['ask']));
+      seenLooserRole.length = 0;
+      expect(looserRole.sessions.prompt(started, 'again', [], { permissionMode: 'ask' }).ok).toBe(true);
+      await looserRole.sessions.running(started);
+      expect(new Set(seenLooserRole)).toEqual(new Set(['ask']));
+
+      // The role is stricter than the project: `ask` is looser than the role's `restricted` and is dropped.
+      const seenStricterRole: (string | null | undefined)[] = [];
+      const stricterRole = sessionsWith(() => answer('done'), { catalogue, seenModes: seenStricterRole, projectMode: 'ask', roleModes: { orchestrator: 'restricted' } });
+      const second = (stricterRole.sessions.start(dal, 'C:/ws-l2', 'x', { permissionMode: 'ask' }) as { value: SessionId }).value;
+      await stricterRole.sessions.running(second);
+      expect(new Set(seenStricterRole)).toEqual(new Set([null]));
+      seenStricterRole.length = 0;
+      expect(stricterRole.sessions.prompt(second, 'again', [], { permissionMode: 'ask' }).ok).toBe(true);
+      await stricterRole.sessions.running(second);
+      expect(new Set(seenStricterRole)).toEqual(new Set([null]));
+      seenStricterRole.length = 0;
+      expect(stricterRole.sessions.prompt(second, 'stricter', [], { permissionMode: 'restricted' }).ok).toBe(true);
+      await stricterRole.sessions.running(second);
+      expect(new Set(seenStricterRole)).toEqual(new Set(['restricted']));
     });
   });
 

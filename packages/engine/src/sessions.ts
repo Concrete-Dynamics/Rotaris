@@ -234,6 +234,12 @@ export interface RuntimePosture {
   readonly allowUnsandboxedAutonomous: boolean;
   /** ADR-0022: on Windows there is no backend, so this is `{ available: false, backend: '' }`. */
   readonly sandbox: { readonly requested: boolean; readonly available: boolean; readonly backend: string };
+  /**
+   * REQ-SANDBOX-122: the confinement mode in force for this run (the session row keeps the creating run's) — `runtime.sandbox_mode` (REQ-SANDBOX-048) with the
+   * launch dialog's override already folded in, `off` when none is configured. Absent means the caller stated none (a
+   * literal posture), and the session row keeps its `off` default.
+   */
+  readonly sandboxMode?: string | undefined;
   readonly sessionLogLevel: LogLevel;
   /** REQ-ORCH-050 / REQ-MONITOR-021: a per-model cap the user set; null = uncapped. */
   readonly modelConcurrencyCap?: number | null;
@@ -1672,6 +1678,9 @@ export class Sessions {
     // session.start and row 0 commit before the run exists; their wire lines are held and replayed into the
     // run's forward queue so a consumer attached ahead of the start sees them too (REQ-EVENTS-069, REQ-SESSION-147).
     const entry: { owner?: ProjectionOwner; run?: Run; held: Committed[] } = { held: [] };
+    // REQ-SANDBOX-122: the row records the mode in force when the session is created — the launch dialog's override where one was
+    // chosen, else the one configuration resolved (`off` included, REQ-SANDBOX-048); absent leaves the row's default.
+    const sandboxMode = opts.sandboxMode ?? runtime.sandboxMode;
     const created = SessionWriter.create(
       {
         dal, sessionId, wall: this.deps.clocks.wall, retentionCap: setup.value.retentionCap ?? this.deps.retentionCap, warn,
@@ -1680,7 +1689,7 @@ export class Sessions {
       {
         workspaceRoot, pid: this.deps.pid, host: this.deps.host, task: prompt, persona: model.config.persona, maxIterations: model.config.iterationLimit,
         permissionMode: permission.effective, sandboxed: permission.sandboxed, sandboxBackend: permission.sandboxBackend,
-        worktree: opts.worktree ? JSON.stringify(opts.worktree) : null, runType: opts.runType ?? 'task_run', ...(opts.sandboxMode ? { sandboxMode: opts.sandboxMode } : {}),
+        worktree: opts.worktree ? JSON.stringify(opts.worktree) : null, runType: opts.runType ?? 'task_run', ...(sandboxMode === undefined ? {} : { sandboxMode }),
         runProfile: setup.value.runProfile,
       },
     );

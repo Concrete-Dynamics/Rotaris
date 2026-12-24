@@ -267,6 +267,24 @@ providers:
     expect(setups.size).toBe(0);
   });
 
+  /**
+   * REQ-SANDBOX-122 with REQ-SANDBOX-048: the session row records the mode in force when it is created — here the workspace
+   * configuration's `runtime.sandbox_mode: workspace-write`, with no launch override. It read `off` before the repair,
+   * because only `StartOptions.sandboxMode` reached `SessionWriter.create`; a run with the mode off still records `off`.
+   */
+  it('the session row records the effective sandbox mode from configuration, and off when unconfigured (REQ-SANDBOX-122)', async () => {
+    configuration = { ...configuration, confinement: () => ({ available: true, backend: 'bubblewrap', reason: '', remediation: '' }) };
+    const original = readFileSync(file(dir), 'utf8');
+    writeFileSync(file(dir), original.replace('  allow_unsandboxed_autonomous: false\n', '  allow_unsandboxed_autonomous: false\n  sandbox_mode: workspace-write\n'));
+    expect(await launch('confined', async () => ({ 'provider-one': 'bearer' }))).toMatchObject({ kind: 'session.started' });
+    await sessions.running(asSessionId('confined'));
+    expect(dal.getSession(asSessionId('confined'))!.sandbox_mode).toBe('workspace-write');
+    writeFileSync(file(dir), original);
+    expect(await launch('unconfined', async () => ({ 'provider-one': 'bearer' }))).toMatchObject({ kind: 'session.started' });
+    await sessions.running(asSessionId('unconfined'));
+    expect(dal.getSession(asSessionId('unconfined'))!.sandbox_mode).toBe('off');
+  });
+
   it('fatal configuration refuses before requesting credentials or creating a session', async () => {
     writeFileSync(file(dir), 'runtime: [invalid]\n');
     const lease = vi.fn(async () => ({ 'provider-one': 'bearer' }));

@@ -12,7 +12,11 @@ The entries from 2026-09-16 (the navigation pass) to 2026-10-13 were written in 
 reconciliation-log.md"), which here would point at itself. Since then each change writes its entry at the top of this file and moves only the date in
 `README.md` (its maintenance rule, item 2); since 2026-12-15 only a change that moved what a view describes does.
 
-Last reconciled with the code: **2026-12-23**
+Last reconciled with the code: **2026-12-24**
+
+**A session row's sandbox mode (REQ-SANDBOX-122; 2026-12-24).** Runtime §7 (the store the run writes): `sessions.sandbox_mode`
+holds the mode in force when the session is created, from configuration as well as from a launch override. Before, only
+the override was written.
 
 **Live settings are a workspace's (PD-CONFIG-022; 2026-12-23).** Runtime §8 (Tier B), process view (message families, part 5a) and
 volatile state: the run host holds one live state per workspace, of changed values alone, and `config.liveState` names the

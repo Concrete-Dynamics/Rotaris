@@ -105,6 +105,10 @@ overrides:
   # Goes when those two packages admit minimatch >=11 by themselves.
   'app-builder-lib>minimatch': 11.0.13
   '@electron/universal>minimatch': 11.0.13
+  # GHSA-ph3c-p786-j4rp (tar >=7.0.0 <7.5.24), reached through the build-only node-gyp@12.4.0 (`^7.5.4`) and
+  # app-builder-lib@26.18.0 (`^7.5.7`). The other tar advisories are patched only in 8.x, which breaks node-gyp's
+  # streaming extract; they stay residual in the reading and this line moves only within 7.x.
+  tar: ^7.5.24
 
 # patchedDependencies — app-builder-lib's AppImage generator writes the launcher that never disables Chromium's sandbox
 # (RQ-20261215-F05A3Q; ADR-0054 part 6's note of 2026-12-15) in place of the one that adds `--no-sandbox` when an

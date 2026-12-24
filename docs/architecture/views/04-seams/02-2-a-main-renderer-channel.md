@@ -4,7 +4,9 @@ Part 2 of 8 of [the seams](../04-seams.md), which indexes every part.
 
 ## 2. A main → renderer channel
 
-Eighteen exist. A nineteenth is a real decision — ask whether an existing one carries it first. The eighteenth,
+Nineteen exist. A twentieth is a real decision — ask whether an existing one carries it first. The nineteenth,
+`language:changed` (2026-12-24, PD-SHELL-024), is `theme:changed`'s shape: the stored language, to every window, which each
+resolves for itself; `display:changed` carries booleans alone. The eighteenth,
 `project-chat:changed` (2026-11-29, PD-ORCH-024 clause 1, R-137), was taken because the ledger moves when no window asked
 (a session ends, a queued one starts, an external agent posts): it is `library:changed`'s shape, a revision to every
 window, and each window reads its own workspace's ledger again with `projectChat.read`. The seventeenth,

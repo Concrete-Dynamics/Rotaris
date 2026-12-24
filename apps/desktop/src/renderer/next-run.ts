@@ -81,7 +81,7 @@ export interface FocusTarget { addEventListener(type: 'focus', listener: () => v
  * saved configuration is read again, so a mode or slot edited outside Rotaris reaches the status strip and composer.
  */
 export function watchConfigOnFocus(target: FocusTarget, read: () => Promise<ConfigSnapshot | null>, apply: (snapshot: ConfigSnapshot) => void): () => void {
-  const onFocus = (): void => { void read().then((snapshot) => { if (snapshot !== null) apply(snapshot); }); };
+  const onFocus = (): void => { void read().then((snapshot) => { if (snapshot !== null) apply(snapshot); }, () => undefined); };
   target.addEventListener('focus', onFocus);
   return () => target.removeEventListener('focus', onFocus);
 }

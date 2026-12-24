@@ -131,4 +131,15 @@ describe('REQ-CONFIG-014 — an externally edited configuration reaches the stri
     off();
     expect(listeners).toHaveLength(0);
   });
+
+  it('a rejected read on focus is swallowed, leaves the shown configuration alone, and raises no unhandled rejection', async () => {
+    const listeners: (() => void)[] = [];
+    const target: FocusTarget = { addEventListener: (_type, listener) => { listeners.push(listener); }, removeEventListener: (_type, listener) => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); } };
+    const applied: ConfigSnapshot[] = [];
+    const off = watchConfigOnFocus(target, () => Promise.reject(new Error('configuration is unreadable')), (s) => applied.push(s));
+    listeners[0]!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(applied).toEqual([]);
+    off();
+  });
 });

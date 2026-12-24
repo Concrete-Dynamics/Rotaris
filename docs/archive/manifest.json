@@ -827,6 +827,7 @@
     "defects/a-session-action-sent-with-background-true-is-refused-as-a-missing-command.md": "6ec6fcb527d4466ab729e29b4609716978cfcb87f4c7c951be8a9c8cd4ce1ab5",
     "defects/a-session-delete-leaves-its-plan-cycles-behind.md": "487bf130abad99371f0f956b5641507d4e8527e571cde370a733f8251ef684f3",
     "defects/a-session-lock-outlives-the-application-that-held-it-for-as-long-as-its-run-host-takes-to-exit.md": "560627404d7a1f9fe238be305c31191f2fcc90243485a8dc67f4b53e3371515d",
+    "defects/a-sessions-later-run-keeps-calling-a-tool-server-as-it-was-defined-for-an-earlier-one.md": "c91c1222936834c986aa9532d7a57c3ac01929bfe28bf31428d3ac8253a29825",
     "defects/a-settings-number-field-clamps-every-keystroke-so-some-values-cannot-be-typed.md": "6341036c5b26c762bfcf4dcecaf170365c77bdafacc8182f59f02a8300c41b3b",
     "defects/a-setup-start-the-run-host-never-answers-is-reported-as-a-task-with-no-outcome.md": "0c2a6409bd67b632458832da5e3ee1fc4253b940973ec5ddafb856f05dd331a3",
     "defects/a-setup-that-finishes-before-its-start-is-answered-is-never-seen-to-finish.md": "eb1883392334213e9ed25ea4f61c2e4aeba66c9ac86dbcb345831ae85d70c5ce",

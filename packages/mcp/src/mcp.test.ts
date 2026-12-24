@@ -192,6 +192,24 @@ describe('SessionConnections (REQ-MCP-066/067/068/069/070)', () => {
     const ok = await s.call('alpha', desc, 'echo', { text: 'still here' }, millis(5_000));
     expect(ok.text).toBe('still here');
   });
+  it('a changed server definition replaces the session\'s connection, never calling the old server under the new one', async () => {
+    const pids = join(dir, 'changed.pids');
+    writeFileSync(pids, '');
+    const s = new SessionConnections({ clocks, log, clientVersion, workspaceRoot: dir, unreachable: () => undefined });
+    registries.push(s);
+    const firstDesc = fixture('--pid-file', pids, '--tag', 'first');
+    const secondDesc = fixture('--pid-file', pids, '--tag', 'second');
+    const first = await s.connect('alpha', firstDesc);
+    expect(pidLines(pids)).toHaveLength(1);
+    const second = await s.connect('alpha', secondDesc);
+    expect(second).not.toBe(first);
+    expect(first.pid()).toBeNull();
+    expect(pidLines(pids)).toHaveLength(2);
+    // The same definition is still the session's one connection.
+    expect(await s.connect('alpha', secondDesc)).toBe(second);
+    expect(pidLines(pids)).toHaveLength(2);
+  });
+
   it('a crash after connect fails the call in flight, warns once, and the next call re-establishes (REQ-MCP-069)', async () => {
     const pids = join(dir, 'crash.pids');
     writeFileSync(pids, '');

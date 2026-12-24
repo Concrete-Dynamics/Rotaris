@@ -63,7 +63,7 @@ const UNTOUCHED = { dirty: false, save: {} };
 
 describe('a profile\'s slot never edits the workspace\'s (PD-CONFIG-021 clause 3, PD-CONFIG-020 clause 3)', () => {
   it('the first entry takes the slot out of the profile and sends neither a null slot nor a revert', () => {
-    const p = page(ModelsSettings, { large_model: 'ds41', fallback_model: 'tiny' });
+    const p = page(ModelsSettings, { large_model: 'local', fallback_model: 'tiny' });
     // Large is stated by the workspace too, Fallback by no file: neither key of the workspace may move.
     p.pick('Model for large_model', '');
     p.pick('Model for fallback_model', '');
@@ -73,7 +73,7 @@ describe('a profile\'s slot never edits the workspace\'s (PD-CONFIG-021 clause 3
   });
 
   it('Remove from profile does the same, and Remove override is not offered', () => {
-    const p = page(ModelsSettings, { large_model: 'ds41', retrospective_model: 'tiny' });
+    const p = page(ModelsSettings, { large_model: 'local', retrospective_model: 'tiny' });
     expect([...buttons.keys()].filter((label) => label.startsWith('Remove override'))).toEqual([]);
     p.press('Remove from profile: large_model');
     p.press('Remove from profile: retrospective_model');
@@ -95,7 +95,7 @@ describe('a profile\'s slot never edits the workspace\'s (PD-CONFIG-021 clause 3
   });
 
   it('a persona\'s controls edit the profile alone as well', () => {
-    const p = page(PersonasSettings, { personas: { architect: { model: 'ds41' } } });
+    const p = page(PersonasSettings, { personas: { architect: { model: 'local' } } });
     p.pick('Model for tester', 'large_model');
     p.choose('Reasoning for tester', 'high');
     p.press('Remove from profile: model of architect');
@@ -108,7 +108,7 @@ describe('a profile\'s slot never edits the workspace\'s (PD-CONFIG-021 clause 3
   });
 
   it('Save profile sends the profile and no slot of the workspace', () => {
-    const p = page(ModelsSettings, { large_model: 'ds41' });
+    const p = page(ModelsSettings, { large_model: 'local' });
     p.press('Remove from profile: large_model');
     p.press('Save profile');
     expect(p.saves).toEqual([{ stamp: 's', operation: { kind: 'put', original: 'Night', portable: expect.any(String) } }]);

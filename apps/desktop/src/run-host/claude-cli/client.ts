@@ -378,6 +378,10 @@ export class ClaudeCliModelClient implements ModelClient {
     let last: string | null = null;
     /** Their arguments, as the external tool read them from the message and will send them. */
     let inputs = new Map<string, Readonly<Record<string, unknown>>>();
+    /** The calls whose arguments the tool read as JSON but not as an object; the tool refuses them, so they are never owed. */
+    let unusable = new Set<string>();
+    /** The offered tool a name names, by its exact spelling; null where the message names none the session was offered. */
+    const offered = (name: string): string | null => (name.startsWith(BRIDGE_TOOL_PREFIX) && session.tools.some((t) => `${BRIDGE_TOOL_PREFIX}${t.name}` === name) ? name.slice(BRIDGE_TOOL_PREFIX.length) : null);
     let stopReason: unknown = null;
     const current: { usage: Usage | null } = { usage: null };
     let closing = false;
@@ -388,7 +392,10 @@ export class ClaudeCliModelClient implements ModelClient {
      */
     const whole = (): { id: string; name: string; args: Readonly<Record<string, unknown>> }[] | null => {
       if (!closing || !(stopReason === 'tool_use' || asked.some((a) => session.pending.has(a.id)))) return null;
-      const calls = asked.map((a) => ({ ...a, args: session.pending.get(a.id)?.call.args ?? inputs.get(a.id) })).filter((c) => c.args === undefined || !(UNPARSED_INPUT in c.args));
+      const calls = asked
+        .filter((a) => !unusable.has(a.id) || session.pending.has(a.id))
+        .map((a) => ({ ...a, args: session.pending.get(a.id)?.call.args ?? inputs.get(a.id) }))
+        .filter((c) => c.args === undefined || !(UNPARSED_INPUT in c.args));
       return calls.length > 0 && calls.every((c): c is typeof c & { args: Readonly<Record<string, unknown>> } => c.args !== undefined) ? calls : null;
     };
     let calls: ReturnType<typeof whole> = null;
@@ -429,7 +436,9 @@ export class ClaudeCliModelClient implements ModelClient {
           for (const block of Array.isArray(content) ? (content as unknown[]) : []) {
             const id = at(block, 'id');
             const input = at(block, 'input');
-            if (at(block, 'type') === 'tool_use' && typeof id === 'string' && input !== null && typeof input === 'object') inputs.set(id, input as Record<string, unknown>);
+            if (at(block, 'type') !== 'tool_use' || typeof id !== 'string') continue;
+            if (input !== null && typeof input === 'object') inputs.set(id, input as Record<string, unknown>);
+            else if (input !== undefined) unusable.add(id);
           }
           if ((calls = whole()) !== null) break;
           continue;
@@ -438,13 +447,14 @@ export class ClaudeCliModelClient implements ModelClient {
         if (m['type'] === 'stream_event') {
           const e = m['event'];
           const type = at(e, 'type');
-          if (type === 'message_start') { asked = []; last = null; inputs = new Map(); stopReason = null; current.usage = usageOf(at(e, 'message', 'usage')); closing = false; }
+          if (type === 'message_start') { asked = []; last = null; inputs = new Map(); unusable = new Set(); stopReason = null; current.usage = usageOf(at(e, 'message', 'usage')); closing = false; }
           else if (type === 'content_block_start') {
             const id = at(e, 'content_block', 'id');
             const name = at(e, 'content_block', 'name');
             last = at(e, 'content_block', 'type') === 'tool_use' && typeof id === 'string' && typeof name === 'string' ? id : null;
             if (last !== null && typeof name === 'string') {
-              if (name.startsWith(BRIDGE_TOOL_PREFIX)) asked.push({ id: last, name: name.slice(BRIDGE_TOOL_PREFIX.length) });
+              const known = offered(name);
+              if (known !== null) asked.push({ id: last, name: known });
               yield ok<StreamPart>({ kind: 'tool-input', callId: last });
             }
           } else if (type === 'content_block_delta') {

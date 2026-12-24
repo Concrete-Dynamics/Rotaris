@@ -867,8 +867,10 @@
 .bell[data-open='1'] { background: var(--rt-hover); }
 .bell[data-error='1'] .ph { color: var(--rt-danger-300); }
 .bell__count { font: var(--rt-weight-medium) var(--rt-text-xs) var(--rt-font-mono); }
-/* One earned surface; its entries are lines parted by hairlines, never cards (brief §8). It covers the view and never moves it. */
+/* One earned surface; its entries are lines parted by hairlines, never cards (brief §8). It covers the view and never moves it.
+   It is a child of the title bar, and `app-region` is inherited: without its own `no-drag` the window takes every press in it (PD-SHELL-003). */
 .popover-panel.bell-panel {
+  -webkit-app-region: no-drag;
   z-index: 40; gap: 0; padding: 0; margin: 0;
   top: calc(var(--rt-title-bar-height) + var(--rt-space-1)); right: var(--rt-space-2);
   width: min(var(--rt-notification-panel-width), calc(100vw - 2 * var(--rt-space-2)));

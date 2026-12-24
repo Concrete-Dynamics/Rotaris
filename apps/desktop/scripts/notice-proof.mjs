@@ -503,6 +503,9 @@ if (want('3')) {
     const opened = await look('the open panel', (l) => l.panel && l.toasts.length === 0);
     const entry = opened.entries.find((e) => e.title === FAILURE);
     expect(entry?.isNew === true && entry.open, `opening the bell settled the failure or did not mark it new: ${JSON.stringify(opened.entries)} (clause 8)`);
+    // PD-SHELL-003: a press in a drag region is the window's. The driver's own clicks never meet that region, so it is read.
+    const dragged = await d.eval(`[...document.querySelectorAll('[data-testid="notification-panel"], [data-testid="notification-panel"] button')].filter((e) => getComputedStyle(e).webkitAppRegion !== 'no-drag').map((e) => e.getAttribute('aria-label') ?? e.textContent)`);
+    expect(Array.isArray(dragged) && dragged.length === 0, `in the title bar's drag region, where no press reaches them: ${JSON.stringify(dragged)} (PD-SHELL-003)`);
     // Past the panel's entrance, so the picture shows it at rest.
     await d.eval(`Promise.allSettled(document.querySelector('[data-testid="notification-panel"]').getAnimations({ subtree: true }).map((a) => a.finished)).then(() => true)`);
     await d.screenshot(join(output, 'bell-panel.png'));

@@ -313,9 +313,8 @@ export class InitializationCoordinator {
   private readonly workspaces = new Map<string, WorkspaceEntry>();
   /**
    * The live setup's step sink, set for as long as `code-intelligence-setup` is following a setup, and cleared only by the
-   * follow that set it. The run host pushes `mcp.setupStatus` with no workspace on it, because it holds one setup at a
-   * time; `setupTurn` makes the coordinator's setups one at a time too, so the one sink always belongs to the setup the
-   * statuses describe.
+   * follow that set it. The run host pushes `mcp.setupStatus` carrying the workspace its one setup ran for; `setupTurn`
+   * makes the coordinator's setups one at a time too, so the one sink always belongs to the setup the statuses describe.
    */
   private setupListener: ((status: McpSetupStatus) => void) | null = null;
   /**

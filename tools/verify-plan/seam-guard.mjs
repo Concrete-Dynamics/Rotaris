@@ -291,6 +291,21 @@ export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object
     }),
   },
   {
+    // The 2026-12-24 dependency alerts: exactly these override lines and their lockfile. No other override or a later
+    // resolution is cleared, and nothing here loosens the manifest guard over `overrides`.
+    id: 'dependency-overrides-1224',
+    note: 'the hono, semver, minimatch and tar overrides and their lockfile (2026-12-24 dependency alerts)',
+    together: true,
+    seams: Object.freeze({
+      // overrides: hono, semver, minimatch (app-builder-lib, @electron/universal) and tar 7.5.24.
+      'pnpm-workspace.yaml': { areas: ['tooling', 'tools', 'configStartup'],
+        before: id('100644', 'd001195997cb2b60a9eba5820b5b9976561d415a'), after: id('100644', 'c6579f0d13ea2bc3d9f382e6fa41c73bf501e4ea') },
+      // The one resolution those overrides produce.
+      'pnpm-lock.yaml': { areas: ['tooling'],
+        before: id('100644', '4de1a07727d2657b21ee105f58f331b7da31c7a3'), after: id('100644', '769f59bef6256697f26a4dd7bf12c7c1907be2a3') },
+    }),
+  },
+  {
     id: 'PD-CHAT-020',
     note: 'Workspace side chat, model request, child window and New session draft (PD-CHAT-020)',
     seams: Object.freeze({

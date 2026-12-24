@@ -455,7 +455,7 @@ describe('ADR-0037 Tier B — the live state over the merged document, resolved 
 
   it('PD-CONFIG-022: an unsaved permission mode binds the next run where it is stricter than the files and never widens them', () => {
     for (const [file, draft, runs] of [
-      ['restricted', 'ask', 'restricted'], ['restricted', 'autonomous', 'restricted'], ['ask', 'autonomous', 'ask'], ['not-a-mode', 'ask', 'restricted'],
+      ['restricted', 'ask', 'restricted'], ['restricted', 'autonomous', 'restricted'], ['ask', 'autonomous', 'ask'], ['not-a-mode', 'ask', 'restricted'], ['true', 'ask', 'restricted'], ['7', 'ask', 'restricted'],
       ['ask', 'restricted', 'restricted'], ['autonomous', 'ask', 'ask'], [null, 'autonomous', 'ask'], [null, 'restricted', 'restricted'],
     ] as const) {
       const s = scope();

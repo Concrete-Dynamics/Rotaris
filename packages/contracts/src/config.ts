@@ -782,7 +782,12 @@ export type GuardSetting = 'permission_mode' | 'allow_outside_workspace' | 'run_
  */
 export function loosensGuard(setting: GuardSetting, value: unknown, stated: unknown): boolean {
   switch (setting) {
-    case 'permission_mode': return presetRank(String(value)) > presetRank(typeof stated === 'string' ? stated : null);
+    case 'permission_mode': {
+      // The loader reads a boolean or a number as text and resolves any unrecognised value to the strictest preset; a
+      // value of another type counts as absent, which is the default. Compared here as the loader resolved it.
+      const text = typeof stated === 'string' ? stated : typeof stated === 'number' ? String(stated) : typeof stated === 'boolean' ? (stated ? 'true' : 'false') : '';
+      return presetRank(String(value)) > presetRank(text);
+    }
     case 'allow_outside_workspace': return value !== false && stated !== true;
     case 'run_start_mode': return value !== 'plan' && stated === 'plan';
     case 'circuit_breaker': return value !== true && stated !== false;

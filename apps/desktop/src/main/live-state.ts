@@ -1,4 +1,4 @@
-import type { CommandOutcome, LiveStatePayload } from '@rotaris/contracts';
+import { presetRank, type CommandOutcome, type LiveStatePayload } from '@rotaris/contracts';
 
 /**
  * ADR-0037 Tier B / REQ-CONFIG-262 with REQ-SHELL-020 and REQ-NOTIFY-023: **which main window's Settings screen owns
@@ -52,6 +52,24 @@ export function isEmptyLiveState(state: LiveStatePayload): boolean {
   return Object.keys(state).length === 0;
 }
 
+/**
+ * PD-CONFIG-022 clause 3: a guard one window holds tighter than the file stays in force when another window publishes a
+ * different field. The owner's state supplies every other value; the four guards take the strictest any holding window states.
+ */
+function withGuards(owner: LiveStatePayload, held: readonly LiveStatePayload[]): LiveStatePayload {
+  const modes = held.map((s) => s.runtime?.['permission_mode']).filter((v): v is string => typeof v === 'string');
+  const outside = held.map((s) => s.runtime?.['allow_outside_workspace']).filter((v): v is boolean => typeof v === 'boolean');
+  const starts = held.map((s) => s.runtime?.['run_start_mode']).filter((v): v is string => typeof v === 'string');
+  const breakers = held.map((s) => s.circuitBreakerEnabled).filter((v): v is boolean => typeof v === 'boolean');
+  const runtime: Record<string, unknown> = { ...(owner.runtime ?? {}) };
+  let touched = false;
+  if (modes.length > 0) { runtime['permission_mode'] = modes.reduce((a, b) => (presetRank(b) < presetRank(a) ? b : a)); touched = true; }
+  if (outside.length > 0) { runtime['allow_outside_workspace'] = !outside.includes(false); touched = true; }
+  if (starts.length > 0) { runtime['run_start_mode'] = starts.includes('plan') ? 'plan' : 'auto'; touched = true; }
+  const breaker = breakers.length === 0 ? undefined : breakers.includes(true);
+  return { ...owner, ...(touched ? { runtime } : {}), ...(breaker === undefined ? {} : { circuitBreakerEnabled: breaker }) };
+}
+
 export function createLiveStateArbiter({ send, log }: LiveStateArbiterDeps): LiveStateArbiter {
   /**
    * Each holding window's last contribution, in the order they were published: a `Map` iterates in insertion order, and
@@ -59,6 +77,8 @@ export function createLiveStateArbiter({ send, log }: LiveStateArbiterDeps): Liv
    */
   const contributions = new Map<number, { readonly root: string; readonly state: LiveStatePayload }>();
   const ownerOf = (root: string) => [...contributions].filter(([, held]) => held.root === root).pop();
+  const statesFor = (root: string): LiveStatePayload[] => [...contributions].filter(([, held]) => held.root === root).map(([, held]) => held.state);
+  const mergedFor = (root: string, owner: LiveStatePayload): LiveStatePayload => withGuards(owner, statesFor(root));
   /**
    * One send, its outcome logged and never rethrown. Every caller is either a command answer or a window's teardown,
    * and neither may throw — a teardown that threw would take the window's close with it.
@@ -70,20 +90,19 @@ export function createLiveStateArbiter({ send, log }: LiveStateArbiterDeps): Liv
   const letGo = (wcId: number, why: string): void => {
     const left = contributions.get(wcId);
     if (left === undefined) return;
-    const owner = ownerOf(left.root)?.[0];
+    const owner = ownerOf(left.root);
+    const before = owner === undefined ? {} : mergedFor(left.root, owner[1].state);
     contributions.delete(wcId);
     const next = ownerOf(left.root);
     /*
-     * The run host holds the MOST RECENT publisher's state, so it has to be told something only when the window
-     * letting go was that publisher — a window that published before another never had its values in force, and its
-     * departure changes nothing.
+     * The run host holds the MOST RECENT publisher's state with the strictest guards every holding window states, so it
+     * has to be told something when the window letting go was that publisher — or when its guards were the stricter ones.
      */
     if (next === undefined) { forward(left.root, {}, why); return; }
-    if (wcId !== owner) { log(`${why}; window ${owner} still holds the live settings and the run host already has them`); return; }
-    // The survivor's VALUES, re-forwarded rather than assumed: the run host is holding the departed window's.
-    const [survivor, { state }] = next;
-    log(`${why}; window ${survivor}'s settings screen still holds the live settings, so the run host is given its values`);
-    forward(left.root, state, `window ${survivor}'s settings screen (restored after ${why})`);
+    const after = mergedFor(left.root, next[1].state);
+    if (wcId !== owner?.[0] && JSON.stringify(before) === JSON.stringify(after)) { log(`${why}; window ${next[0]} still holds the live settings and the run host already has them`); return; }
+    log(`${why}; window ${next[0]}'s settings screen still holds the live settings, so the run host is given its values`);
+    forward(left.root, after, `window ${next[0]}'s settings screen (restored after ${why})`);
   };
   return {
     publish: (wcId, root, state) => {
@@ -93,7 +112,7 @@ export function createLiveStateArbiter({ send, log }: LiveStateArbiterDeps): Liv
       // Delete first so this window becomes the most recent publisher, which is the one the run host holds.
       contributions.delete(wcId);
       contributions.set(wcId, { root, state });
-      forward(root, state, `window ${wcId}'s settings screen`);
+      forward(root, mergedFor(root, state), `window ${wcId}'s settings screen`);
     },
     release: (wcId) => { letGo(wcId, `window ${wcId} left Settings`); },
     gone: (wcId) => { letGo(wcId, `window ${wcId} went with live settings published`); },

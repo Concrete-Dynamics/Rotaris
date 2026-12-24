@@ -30,8 +30,9 @@ const A = 11;
 const B = 22;
 const W = '/work/one';
 const V = '/work/two';
-const AUTONOMOUS = { runtime: { permission_mode: 'autonomous' }, circuitBreakerEnabled: true };
-const RESTRICTED = { runtime: { permission_mode: 'restricted' }, circuitBreakerEnabled: false };
+// Ownership is told apart by a non-guard field; the guards have their own rule and test below (PD-CONFIG-022 clause 3).
+const AUTONOMOUS = { compressorThresholdPercentage: 90 };
+const RESTRICTED = { compressorThresholdPercentage: 70 };
 
 describe('a workspace\'s live state, and which window owns it (ADR-0037 Tier B, REQ-CONFIG-262)', () => {
   it('an empty payload is the "no live values" spelling every field of LiveState admits', () => {
@@ -99,6 +100,21 @@ describe('a workspace\'s live state, and which window owns it (ADR-0037 Tier B, 
     expect(s.states[s.states.length - 1]).toEqual(AUTONOMOUS);
     live.release(B);
     expect(s.states[s.states.length - 1]).toEqual({});
+  });
+
+  it('PD-CONFIG-022 clause 3 — a stricter guard draft of one window stays in force when the other changes another field, for all four guards', () => {
+    const s = scriptedSend();
+    const live = createLiveStateArbiter({ send: s.send, log: () => undefined });
+    const STRICT = { runtime: { permission_mode: 'restricted', allow_outside_workspace: false, run_start_mode: 'plan' }, circuitBreakerEnabled: true };
+    live.publish(A, W, STRICT);
+    live.publish(B, W, { compressorThresholdPercentage: 80 });
+    expect(s.states.at(-1)).toMatchObject({ compressorThresholdPercentage: 80, runtime: { permission_mode: 'restricted', allow_outside_workspace: false, run_start_mode: 'plan' }, circuitBreakerEnabled: true });
+    // A window opening a guard wider does not lift the stricter one the other holds either.
+    live.publish(B, W, { runtime: { permission_mode: 'autonomous', allow_outside_workspace: true, run_start_mode: 'auto' }, circuitBreakerEnabled: false });
+    expect(s.states.at(-1)).toMatchObject({ runtime: { permission_mode: 'restricted', allow_outside_workspace: false, run_start_mode: 'plan' }, circuitBreakerEnabled: true });
+    // Once the stricter window lets go, the surviving one's own values stand.
+    live.release(A);
+    expect(s.states.at(-1)).toMatchObject({ runtime: { permission_mode: 'autonomous', allow_outside_workspace: true, run_start_mode: 'auto' }, circuitBreakerEnabled: false });
   });
 
   it('a window that never published lets go silently, and a second release says nothing twice', () => {

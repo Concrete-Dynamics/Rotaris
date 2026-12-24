@@ -16,9 +16,11 @@ Last reconciled with the code: **2026-12-24**
 
 **The remaining run-profile and guard findings (PD-CONFIG-021, PD-CONFIG-022; 2026-12-24).** Runtime §8: a lost held
 persona is let go with a notice, an ACP-chosen entry model is required, harmless referential findings are noted, a stated
-mode is compared as the loader resolves it, and the window arbiter forwards the strictest guard any holding window states.
-Volatile state: the live settings' guard merge and a Claude Code process resumed only for the same launch. Process view,
-message families: the ACP mode reported is the entry role's effective one. A session's MCP connection is replaced when the
+mode is compared as the loader resolves it, a chosen mode is held to the entry role's pin, and the window arbiter
+forwards the strictest guard any holding window states; the editor shows what a profile leaves to the configuration with
+its effective model. Volatile state: the live settings' guard merge and a Claude Code process resumed only for the same
+launch. Process view, message families: the ACP mode reported is the entry role's effective one, `mcp.setupStatus`
+carries its workspace, and a window re-reads configuration on focus. A session's MCP connection is replaced when the
 server definition changes (`packages/mcp/src/sessions.ts`).
 
 **A session row's sandbox mode (REQ-SANDBOX-122; 2026-12-24).** Runtime §7 (the store the run writes): `sessions.sandbox_mode`

@@ -41,8 +41,7 @@ Part 6 of 13 of [domain 15](../15-settings-configuration.md), which indexes ever
   > **Extended by [`PD-LIBRARY-002`](../../product/directives/pd-library-002.md#pd-library-002) revision 6, 2026-10-20** ([OQ-363](../../archive/architecture/open-questions/65-spikes-and-later-questions-32.md#oq-363)). A
   > retrospective is no run: it starts no session, runs no tool and is started only by a person's gesture. Referential errors
   > therefore never refuse it, whether or not a presenter is live at its capture or at its analysis, and they are written to
-  > the application log at its capture. Every run reads this requirement word for word. For a run under a named run profile,
-  > [`PD-CONFIG-021`](../../product/directives/pd-config-021.md#pd-config-021) clause 4 narrows it: only an error in what that run can reach is fatal.
+  > the application log at its capture. Every run reads this requirement word for word.
 
   > **Narrowed by [`PD-CONFIG-021`](../../product/directives/pd-config-021.md#pd-config-021) clause 4, 2026-12-23.** For a run under a named
   > run profile, only an error in what that run can reach is fatal; the others are written to the application log. A run on Standard

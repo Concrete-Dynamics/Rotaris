@@ -18,12 +18,13 @@ Part 15 of 16 of [the runtime view](../03-runtime-view.md), which indexes every 
   so they land on the persona that runs; a choice for the next run naming a persona the configuration has since lost is let go
   with a withdrawal notice (`configurationOf`). What a profiled run can reach is decided in one place (`runReach`,
   `run-host/reach.ts`): the roles its delegations lead to, by the grant their tool ports resolve, and every model a request of it
-  can go to; a model an ACP client chose for the run joins that set. The preview and the start refuse with one sentence for what is missing among those (`profileNeeds`), and
+  can go to; a model an ACP client chose for the run joins that set, and a permission mode it chose is installed only where it is no looser than the entry role's own pin, else the project's (`chosenWithin`, `engine/src/sessions.ts`). The preview and the start refuse with one sentence for what is missing among those (`profileNeeds`), and
   the lease refuses for their logins alone; harmless referential findings of a reached role (a duplicated tool, a grant for a
   server the role does not carry, a delegation target no role names) are noted as on Standard and refuse nothing; the rest is logged. A session whose store is not open is refused, not read as Standard. The launch audit states the same facts masked, and nothing resumes from it. Ordinary saved reads,
   especially egress checks, never consult this catalog.
   Settings › Models and Personas draw a profile being edited over their own snapshot (`underProfile`,
-  `ui/src/settings/profile-view.ts`), since a draft is in no file; `renderer/profile-view-parity.test.ts` holds that reading to
+  `ui/src/settings/profile-view.ts`), since a draft is in no file, and show what the profile leaves to the configuration with
+  the model a run under it would use; `renderer/profile-view-parity.test.ts` holds that reading to
   the one a run gets, slot by slot and persona by persona. Both name a value the profile states by the origin `profile`.
 
 - **A fatal load, said when the workspace opens (OQ-279, ruled 2026-10-13 under R-072; 2026-10-14).** "A workspace opens"

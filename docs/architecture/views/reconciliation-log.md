@@ -18,6 +18,10 @@ Last reconciled with the code: **2026-12-25**
 operation `setContextSize`, and `contextSize` on the run host's `session.start`. Main asks the Claude Code tool for each
 model's window once and records it; discovery of an OpenAI-compatible endpoint may ask the same origin for its limits.
 
+**Interface text comes from message catalogues, in a language chosen in Settings ([`PD-SHELL-024`](../../product/directives/pd-shell-024.md#pd-shell-024),
+ADR-0070, issue #192; 2026-12-24).** Component view: the package `i18n`, below `contracts`, and its five edges. Process view:
+channel 19, `language:changed`. Seams: a text is a catalogue message (a drawn surface, step 2a). Durable state: `interface/language`.
+
 **The remaining run-profile and guard findings (PD-CONFIG-021, PD-CONFIG-022; 2026-12-24).** Runtime §8: a lost held
 persona is let go with a notice, an ACP-chosen entry model is required, harmless referential findings are noted, a stated
 mode is compared as the loader resolves it, a chosen mode is held to the entry role's pin, and the window arbiter

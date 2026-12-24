@@ -8,18 +8,18 @@
  * Seeded: each property runs `numRuns: 500` from `SEED`, so a run is the same 500 cases every time. A failure prints
  * the counterexample with its seed and path; `fc.assert(…, { seed, path })` with the printed values replays it alone.
  *
- * One family is held out of the leak property by a named predicate (`heldOut`), because the pass leaks there today and
- * it is recorded: a secret name read as the value of the token before it (a flag after a flag, a scheme word after a
- * scheme word, a flag, an assignment or a quoted name after a secret assignment's separator or a quoted name —
- * `docs/defects/the-redaction-pass-masks-a-secret-name-as-the-value-before-it-and-leaks-the-secret-after.md`). Its repair
- * removes that branch, in the same commit. A second hold-out is no defect: quotes that pair across the planted shape
- * (`quotesMayPairAcross`). An assignment nested in a non-secret assignment's value was held out of the leak and the
- * idempotence properties until 2026-11-03, when the pass's repair of it (hardening D1,
- * `docs/archive/defects/an-assignment-inside-a-non-secret-assignments-value-is-not-masked.md`) met this file's pin and
- * both hold-outs went (`docs/archive/defects/the-redaction-pass-leaves-a-secret-assignment-that-is-the-value-of-a-plain-one.md`).
+ * One shape is still held out of the leak property, and it is no defect: quotes that pair across the planted shape
+ * (`quotesMayPairAcross`). The leak where a secret name was read as the value of the token before it (a flag after a
+ * flag, a scheme word after a scheme word, a flag, an assignment or a quoted name after a secret assignment's separator
+ * or a quoted name) was repaired and its note archived
+ * (`docs/archive/defects/the-redaction-pass-masks-a-secret-name-as-the-value-before-it-and-leaks-the-secret-after.md`).
+ * An assignment nested in a non-secret assignment's value was held out until 2026-11-03, when the pass's repair of it
+ * (hardening D1, `docs/archive/defects/an-assignment-inside-a-non-secret-assignments-value-is-not-masked.md`) met this
+ * file's pin and both hold-outs went
+ * (`docs/archive/defects/the-redaction-pass-leaves-a-secret-assignment-that-is-the-value-of-a-plain-one.md`).
  *
- * Beyond the committed 500 runs, the leak property ran 20,000 times at each of seeds 1 to 12 on 2026-11-03 with these
- * hold-outs, green; that sweep is how the hold-outs were found, and it is the way to look for the next one.
+ * Beyond the committed 500 runs, the leak property ran 20,000 times at each of seeds 1 to 12 on 2026-11-03 with the
+ * former hold-outs, green; that sweep is how those shapes were found, and it is the way to look for the next one.
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -107,34 +107,12 @@ const fragment = fc.oneof(
 const context = fc.array(fragment, { maxLength: 6 }).map((parts) => parts.join(''));
 
 /**
- * The last token of `left` takes the next token as its value: a flag, a scheme word, an assignment's separator, or a
- * quoted name (layer 1's `"key" value` form).
+ * A quote in `left` and one in the planted shape may pair with each other rather than with their own partners
+ * (`key="` or `"key="` before `bearer "s rest"` makes `" bearer "` the key's value), so the planted value is not a
+ * value token of that text.
  */
-function endsTakingAValue(left: string): boolean {
-  return (
-    /(^|\s)-{1,2}[A-Za-z][A-Za-z0-9_.-]*\s*$/.test(left) ||
-    /(^|\s)(["'])[A-Za-z0-9_.-]{1,128}\2\s*$/.test(left) ||
-    new RegExp(String.raw`(^|[^A-Za-z0-9_])(${SCHEME_KEYWORDS.join('|')})\s*$`, 'i').test(left) ||
-    /[=:]\s*$/.test(left)
-  );
-}
-
-/** A quote in `left` and one in the planted shape may pair with each other rather than with their own partners. */
 function quotesMayPairAcross(left: string, planted: string): boolean {
   return ['"', "'"].some((q) => left.includes(q) && planted.includes(q));
-}
-
-/**
- * The recorded leak (this file's header): a flag, a scheme word, an assignment or a quoted name whose secret name the
- * token before it took as its value. And one case that is no defect: where a quote before the shape can pair with one inside it, the text's quotes pair differently from the planted
- * ones (`key="` or `"key="` before `bearer "s rest"` makes `" bearer "` the key's value), so the planted value is not
- * a value token of that text.
- */
-function heldOut(left: string, planted: Planted): boolean {
-  const kind = planted.kind;
-  if (quotesMayPairAcross(left, planted.text)) return true;
-  if (kind === 'flag' || kind === 'scheme' || kind === 'assignment' || kind === 'quoted-key') return endsTakingAValue(left);
-  return false;
 }
 
 /** Whole alphanumeric runs, as REQ-TOOLS-172 splits a name. */
@@ -160,7 +138,7 @@ describe('kernel — redaction, as properties (REQ-TOOLS-171, REQ-TOOLS-172, REQ
     fc.assert(
       fc.property(context, planted, context, (left, secret, right) => {
         fc.pre(!left.includes(secret.secret) && !right.includes(secret.secret));
-        fc.pre(!heldOut(left, secret));
+        fc.pre(!quotesMayPairAcross(left, secret.text));
         const out = redact(`${left} ${secret.text} ${right}`);
         expect(out, secret.kind).not.toContain(secret.secret);
         expect(out).toContain(REDACTION_MARK);
@@ -199,15 +177,5 @@ describe('kernel — redaction, as properties (REQ-TOOLS-171, REQ-TOOLS-172, REQ
     const once = redact('ghp_= key=f9Z3MQ06w0ZfbLzsnUuZ4DwNtYL94b');
     expect(once).not.toContain('f9Z3MQ06w0ZfbLzsnUuZ4DwNtYL94b');
     expect(redact(once)).toBe(once);
-  });
-
-  it('holds out a shape only while its note stands: each still leaks, so its repair is noticed here', () => {
-    // The first note's three shapes. When one is masked, the note is repaired: its branch of `heldOut` goes, and this line.
-    expect(redact('curl -s --api-key abc123def456 https://x')).toContain('abc123def456');
-    expect(redact('say token Basic dXNlcjpwYXNz')).toContain('dXNlcjpwYXNz');
-    expect(redact('password: --token abc123def456')).toContain('abc123def456');
-    expect(redact('"key" -key i7UjG8xTU36Z4w1S6Ass2fR8xLM7h')).toContain('i7UjG8xTU36Z4w1S6Ass2fR8xLM7h');
-    expect(redact('key= key = V7K3PCvlN7fLyjl2xQDssxbaGUALAN')).toContain('V7K3PCvlN7fLyjl2xQDssxbaGUALAN');
-    expect(redact('key= "key" B3ZEhj60960dio5O')).toContain('B3ZEhj60960dio5O');
   });
 });

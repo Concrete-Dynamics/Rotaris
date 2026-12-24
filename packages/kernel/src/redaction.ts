@@ -18,7 +18,9 @@ import { textOf } from './text-of.js';
  * Reading recorded here rather than left implicit: a layer-1/2 value that is itself a scheme keyword
  * (`Authorization: Bearer x`) is left in place so layer 3 masks the credential after it — the only
  * order of application under which `Bearer` survives AND nothing after it leaks, which is what both
- * REQ-TOOLS-171 and REQ-EVENTS-060 ("everything after the scheme word is masked") require.
+ * REQ-TOOLS-171 and REQ-EVENTS-060 ("everything after the scheme word is masked") require. A value
+ * token that is itself a secret name is masked as that value AND its own value is masked too:
+ * `password: --token x` → `password: *** ***`, `say token Basic x` → `say token *** ***`.
  */
 export const REDACTION_MARK = '***';
 
@@ -75,44 +77,32 @@ function maskToken(value: string): string {
   return REDACTION_MARK;
 }
 
-/**
- * (1) key=value / key: value. A value is consumed only when it is masked, so the value of an assignment whose key is
- * NOT secret-looking is still read for assignments of its own: `https://h/p?api_key=s` is an assignment of `https`
- * whose value holds `api_key=s`, and `error: token=s` one of `error` whose value holds `token=s`. Until 2026-11-01
- * the non-secret value was consumed whole and both secrets came through unmasked (REQ-EVENTS-060's "an assignment
- * inside the text"; `docs/archive/defects/an-assignment-inside-a-non-secret-assignments-value-is-not-masked.md`).
- *
- * The boundary before the key is a lookbehind and nothing after the separator is consumed, so the character that ends
- * one assignment's separator can begin the next (`x:token=s`, `error: token=s`). The value's extent is `VALUE`'s, found
- * by `valueEnd` only for a secret-looking key: a lookahead over the whole token at every key made a run of chained
- * assignments quadratic (3.8 s over 100 KB, measured while this was written).
- */
-function layerPlainAssignments(text: string): string {
-  const plain = new RegExp(String.raw`(?<![A-Za-z0-9_.\-])${KEY}(\s*[=:])`, 'g');
-  const unclosed = new Set<string>();
+interface MaskSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** Replace each value span with its mask; a span inside an earlier one is already masked by it. */
+function applyMaskSpans(text: string, spans: readonly MaskSpan[]): string {
+  if (spans.length === 0) return text;
+  const sorted = [...spans].sort((a, b) => a.start - b.start || b.end - a.end);
   let out = '';
   let last = 0;
-  for (let m = plain.exec(text); m !== null; m = plain.exec(text)) {
-    if (!isSecretLookingName(m[1] as string)) continue;
-    let start = m.index + m[0].length;
-    while (start < text.length && /\s/.test(text[start] as string)) start += 1;
-    const end = valueEnd(text, start, unclosed);
-    if (end === null) continue;
-    const value = text.slice(start, end);
-    if (SCHEME_WORDS.test(value)) continue;
-    out += text.slice(last, start) + maskToken(value);
-    last = end;
-    plain.lastIndex = end;
+  for (const span of sorted) {
+    if (span.start < last) continue;
+    out += text.slice(last, span.start) + maskToken(text.slice(span.start, span.end));
+    last = span.end;
   }
-  return last === 0 ? text : out + text.slice(last);
+  return out + text.slice(last);
 }
 
 /**
  * Where the one value token at `start` ends, by `VALUE`'s three alternatives — a quoted value to its closing quote, else
  * to the next whitespace or quote; null where none starts there. A quote found unclosed once is unclosed from every later
- * position too, so `unclosed` keeps a run of `token="` from re-scanning the text to its end at each one.
+ * position too, so `unclosed` keeps a run of `token="` from re-scanning the text to its end at each one. `bare` remembers
+ * the last bare run scanned, so a chained assignment's inner name inside the outer one's value is found in constant time.
  */
-function valueEnd(text: string, start: number, unclosed: Set<string>): number | null {
+function valueEnd(text: string, start: number, unclosed: Set<string>, bare?: { start: number; end: number }): number | null {
   const first = text[start];
   if (first === undefined) return null;
   if (first === '"' || first === "'") {
@@ -121,34 +111,99 @@ function valueEnd(text: string, start: number, unclosed: Set<string>): number | 
     if (close === -1) { unclosed.add(first); return null; }
     return close + 1;
   }
+  if (bare !== undefined && start >= bare.start && start < bare.end) return bare.end;
   let end = start;
   while (end < text.length && !/[\s"']/.test(text[end] as string)) end += 1;
+  if (bare !== undefined) {
+    bare.start = start;
+    bare.end = end;
+  }
   return end;
 }
 
+/**
+ * (1) key=value / key: value. A value is consumed only when it is masked, so the value of an assignment whose key is
+ * NOT secret-looking is still read for assignments of its own: `https://h/p?api_key=s` is an assignment of `https`
+ * whose value holds `api_key=s`, and `error: token=s` one of `error` whose value holds `token=s`. Until 2026-11-01
+ * the non-secret value was consumed whole and both secrets came through unmasked (REQ-EVENTS-060's "an assignment
+ * inside the text"; `docs/archive/defects/an-assignment-inside-a-non-secret-assignments-value-is-not-masked.md`).
+ *
+ * The boundary before the key is a lookbehind and nothing after the separator is consumed, so the character that ends
+ * one assignment's separator can begin the next (`x:token=s`, `error: token=s`). Every trigger is read from the text
+ * before any of it is masked, so a secret-looking name that is another assignment's value — `key= key = s`,
+ * `key= "key" s` — masks its own value too; a value that is itself a secret flag also masks the flag's value.
+ */
 function layerAssignments(text: string): string {
-  // (1) key=value / key: value; a quoted key followed by whitespace counts as an assignment too (REQ-EVENTS-060).
-  text = layerPlainAssignments(text);
-  const quoted = new RegExp(String.raw`(^|\s)(["'])([A-Za-z0-9_.\-]{1,128})\2(\s+)${VALUE}`, 'g');
-  return text.replace(quoted, (m, pre: string, q: string, key: string, ws: string, value: string) => {
-    if (!isSecretLookingName(key) || SCHEME_WORDS.test(value)) return m;
-    return `${pre}${q}${key}${q}${ws}${maskToken(value)}`;
-  });
+  const spans: MaskSpan[] = [];
+  const unclosed = new Set<string>();
+  const bare = { start: -1, end: -1 };
+  const plain = new RegExp(String.raw`(?<![A-Za-z0-9_.\-])${KEY}(\s*[=:])`, 'g');
+  for (let m = plain.exec(text); m !== null; m = plain.exec(text)) {
+    if (!isSecretLookingName(m[1] as string)) continue;
+    let start = m.index + m[0].length;
+    while (start < text.length && /\s/.test(text[start] as string)) start += 1;
+    const end = valueEnd(text, start, unclosed, bare);
+    if (end === null) continue;
+    const value = text.slice(start, end);
+    if (SCHEME_WORDS.test(value)) continue;
+    spans.push({ start, end });
+  }
+  // A quoted key followed by whitespace counts as an assignment too (REQ-EVENTS-060).
+  const quoted = new RegExp(String.raw`(?<![^\s])(["'])([A-Za-z0-9_.\-]{1,128})\1(\s+)`, 'g');
+  for (let m = quoted.exec(text); m !== null; m = quoted.exec(text)) {
+    if (!isSecretLookingName(m[2] as string)) continue;
+    const start = m.index + m[0].length;
+    const end = valueEnd(text, start, unclosed, bare);
+    if (end === null) continue;
+    const value = text.slice(start, end);
+    if (SCHEME_WORDS.test(value)) continue;
+    spans.push({ start, end });
+  }
+  // A value masked here that is itself a secret flag's name also masks the flag's value (layer 2 would
+  // no longer see the name).
+  const flagToken = /^-{1,2}[A-Za-z][A-Za-z0-9_.\-]{0,127}$/;
+  const initial = spans.length;
+  for (let i = 0; i < initial; i += 1) {
+    const span = spans[i];
+    if (span === undefined) continue;
+    const flag = text.slice(span.start, span.end);
+    if (!flagToken.test(flag) || !isSecretLookingName(flag)) continue;
+    let start = span.end;
+    const ws = start;
+    while (start < text.length && /\s/.test(text[start] as string)) start += 1;
+    if (start === ws) continue;
+    const end = valueEnd(text, start, unclosed, bare);
+    if (end === null) continue;
+    const value = text.slice(start, end);
+    if (SCHEME_WORDS.test(value) || value.startsWith('-')) continue;
+    spans.push({ start, end });
+  }
+  return applyMaskSpans(text, spans);
 }
 
 function layerFlags(text: string): string {
-  // (2) --flag value with a secret-looking flag.
-  const re = new RegExp(String.raw`(^|\s)(-{1,2}[A-Za-z][A-Za-z0-9_.\-]{0,127})(\s+)${VALUE}`, 'g');
+  // (2) --flag value with a secret-looking flag; a value starting `-` is not consumed, so the flag after it is read too.
+  const re = new RegExp(String.raw`(^|\s)(-{1,2}[A-Za-z][A-Za-z0-9_.\-]{0,127})(\s+)(?!-)${VALUE}`, 'g');
   return text.replace(re, (m, pre: string, flag: string, ws: string, value: string) => {
-    if (!isSecretLookingName(flag) || SCHEME_WORDS.test(value) || value.startsWith('-')) return m;
+    if (!isSecretLookingName(flag) || SCHEME_WORDS.test(value)) return m;
     return `${pre}${flag}${ws}${maskToken(value)}`;
   });
 }
 
 function layerSchemes(text: string): string {
-  // (3) the value after Bearer / Basic / token, keywords compared without regard to case.
-  const re = new RegExp(String.raw`(^|[^A-Za-z0-9_])(${SCHEME_ALTERNATION})(\s+)${VALUE}`, 'gi');
-  return text.replace(re, (_m, pre: string, word: string, ws: string, value: string) => `${pre}${word}${ws}${maskToken(value)}`);
+  // (3) the value after Bearer / Basic / token, keywords compared without regard to case. Each scheme
+  // word's value is read from the original text, so a scheme word that is another's value masks its own.
+  const spans: MaskSpan[] = [];
+  const unclosed = new Set<string>();
+  const bare = { start: -1, end: -1 };
+  const re = new RegExp(String.raw`(?<![A-Za-z0-9_])(?:${SCHEME_ALTERNATION})(\s+)`, 'gi');
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    const start = m.index + m[0].length;
+    const end = valueEnd(text, start, unclosed, bare);
+    if (end === null) continue;
+    spans.push({ start, end });
+  }
+  return applyMaskSpans(text, spans);
 }
 
 /** REQ-TOOLS-171 layer 4: the closed prefix list, at a token boundary, case-insensitive. */

@@ -25,6 +25,8 @@ import type { CallOutcome, McpLog, ServerDescription, ToolInfo } from './types.j
  */
 export interface Connected {
   readonly name: string;
+  /** The definition this connection was established for; a demand with another replaces it. */
+  readonly description: ServerDescription;
   readonly opened: OpenedClient;
   /** The unfiltered list as of the last `tools/list`. */
   readonly tools: () => readonly ToolInfo[];
@@ -94,7 +96,14 @@ export class SessionConnections {
   connect(name: string, description: ServerDescription, root?: string): Promise<Connected> {
     if (this.down) return Promise.reject(new ConnectionsClosed(name));
     const known = this.entries.get(name);
-    if (known) return known;
+    if (known) {
+      return known.then((connected) => {
+        if (JSON.stringify(connected.description) === JSON.stringify(description)) return connected;
+        // The server's definition changed since this session connected: later calls must reach the new one.
+        this.release(name, connected);
+        return this.connect(name, description, root);
+      });
+    }
     const p = this.establish(name, description, root ?? this.deps.workspaceRoot);
     this.entries.set(name, p);
     p.catch(() => { if (this.entries.get(name) === p) this.entries.delete(name); });
@@ -174,7 +183,7 @@ export class SessionConnections {
       }
     });
     const connected: Connected = {
-      name, opened,
+      name, description, opened,
       tools: () => current,
       connectTimeTools: connectTime,
       onToolsChanged: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },

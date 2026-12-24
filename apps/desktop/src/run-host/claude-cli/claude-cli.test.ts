@@ -451,6 +451,32 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
     });
   });
 
+  it('a step whose model or instructions differ from the waiting process starts its own, never answering with the old one', async () => {
+    for (const [what, change] of [
+      ['model', (r: ModelRequest): ModelRequest => ({ ...r, model: { ...r.model, modelId: 'opus' } })],
+      ['instructions', (r: ModelRequest): ModelRequest => ({ ...r, messages: [{ role: 'system', content: [{ kind: 'text', text: 'You are another orchestrator.' }] }, ...r.messages.slice(1)] })],
+    ] as const) {
+      const w = world();
+      await step(w.client.stream(request([sys, user('read it')])), () => {
+        w.launches[0]!.process.say(...toolTurn('toolu_1', 'read_file'));
+        void w.sessions[0]!.call({ callId: 'toolu_1', name: 'read_file', args: {} });
+      });
+      const history: ChatMessage[] = [sys, user('read it'),
+        { role: 'assistant', content: [{ kind: 'tool-call', callId: 'toolu_1', name: 'read_file', args: '{}' }] },
+        { role: 'tool', content: [{ kind: 'tool-result', callId: 'toolu_1', name: 'read_file', result: 'R', isError: false }] }];
+      const next = await step(w.client.stream(change(request(history))), () => {
+        const p = w.launches.at(-1)!.process;
+        p.say(...textTurn('done'));
+      });
+      expect(w.launches, what).toHaveLength(2);
+      expect(w.launches[0]!.process.killed, what).toBe(true);
+      expect(next.error).toBeNull();
+      const args = w.launches[1]!.args;
+      expect(args[args.indexOf('--model') + 1], what).toBe(what === 'model' ? 'opus' : 'haiku');
+      w.client.shutdown();
+    }
+  });
+
   it('starts anew with the conversation as text when no process waits for the results a step carries, and gives up a waiting one at its idle bound', async () => {
     const w = world();
     await step(w.client.stream(request([sys, user('read it')])), async () => {

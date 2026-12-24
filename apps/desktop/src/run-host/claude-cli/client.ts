@@ -115,6 +115,8 @@ class Session {
   private readonly queue: Event[] = [];
   private waiter: (() => void) | null = null;
   tools: readonly ToolSpec[] = [];
+  /** What this process was started for: its instructions, model, effort and tools. A step for another starts its own. */
+  launchKey = '';
   registration: BridgeRegistration | null = null;
   process: CliProcess | null = null;
   ended = false;
@@ -178,6 +180,16 @@ class Session {
 
 function textOf(parts: readonly ContentPart[]): string {
   return parts.map((p) => (p.kind === 'text' ? p.text : `[an image, ${p.mediaType}]`)).join('');
+}
+
+function systemOf(messages: readonly ChatMessage[]): string {
+  return messages.filter((m) => m.role === 'system').map((m) => textOf(m.content as readonly ContentPart[])).join('\n\n');
+}
+
+/** What a working process is bound to at launch: its instructions, model, effort and the tools its bridge offers. */
+function launchKeyOf(system: string, req: ModelRequest, tools: readonly ToolSpec[]): string {
+  const effort = req.thinking === 'unset' || req.thinking === 'off' ? '' : req.thinking;
+  return JSON.stringify([system, req.model, effort, tools]);
 }
 
 /** The conversation so far, as text, for a process that was not there for it. */
@@ -275,24 +287,29 @@ export class ClaudeCliModelClient implements ModelClient {
 
   private end(s: Session): void { s.close(); this.waiting.delete(s); this.all.delete(s); }
 
-  /** The process waiting for exactly the results this step carries, if there is one. */
-  private waitingFor(messages: readonly ChatMessage[]): { session: Session; results: Map<string, BridgeToolResult> } | null {
+  /** The process waiting for exactly the results this step carries, if there is one and it was started for the same request. */
+  private waitingFor(req: ModelRequest, system: string): { session: Session; results: Map<string, BridgeToolResult> } | null {
     const results = new Map<string, BridgeToolResult>();
-    for (let i = messages.length - 1; i >= 0 && messages[i]!.role === 'tool'; i -= 1) {
-      const m = messages[i]!;
+    for (let i = req.messages.length - 1; i >= 0 && req.messages[i]!.role === 'tool'; i -= 1) {
+      const m = req.messages[i]!;
       if (m.role === 'tool') for (const r of m.content) results.set(r.callId, { text: r.result, isError: r.isError });
     }
     if (results.size === 0) return null;
-    for (const session of this.waiting) {
-      if (session.owed.every((id) => results.has(id))) return { session, results };
+    for (const session of [...this.waiting]) {
+      if (!session.owed.every((id) => results.has(id))) continue;
+      // A process cannot change the instructions, model or effort it was started with: one waiting for these results
+      // but started for another request is given up, and this step starts its own.
+      if (launchKeyOf(system, req, req.tools ?? session.tools) === session.launchKey) return { session, results };
+      this.end(session);
     }
     return null;
   }
 
   private async start(req: ModelRequest): Promise<Result<Session, ModelError>> {
-    const system = req.messages.filter((m) => m.role === 'system').map((m) => textOf(m.content as readonly ContentPart[])).join('\n\n');
+    const system = systemOf(req.messages);
     const session = new Session();
     session.tools = req.tools ?? [];
+    session.launchKey = launchKeyOf(system, req, session.tools);
     try {
       session.registration = await this.opts.bridge.register({
         tools: () => session.tools,
@@ -348,7 +365,7 @@ export class ClaudeCliModelClient implements ModelClient {
     if (req.signal.aborted) { yield err(modelError({ code: 'aborted', headline: 'the call was aborted', transient: false })); return; }
 
     let session: Session;
-    const resumed = this.waitingFor(req.messages);
+    const resumed = this.waitingFor(req, systemOf(req.messages));
     /** Whether the process has said anything: one that ends before it does may have refused the display argument. */
     let heard = resumed !== null;
     if (resumed) {

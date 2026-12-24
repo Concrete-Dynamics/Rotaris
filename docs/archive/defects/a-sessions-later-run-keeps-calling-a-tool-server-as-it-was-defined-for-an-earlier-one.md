@@ -18,3 +18,9 @@ session and names no change of its definition.
 - `packages/mcp/src/sessions.ts` — `SessionConnections.connect` answers from `entries` by name and reads the description only for
   a connection it makes.
 - `apps/desktop/src/run-host/mcp.ts` — `connectionsFor` keeps one `SessionConnections` per session id until the process ends.
+
+## Outcome
+
+Reproduced and repaired 2026-12-24. `packages/mcp/src/mcp.test.ts` connects a session to one definition, demands another
+under the same name and sees the same connection (one process) returned; `packages/mcp/src/sessions.ts` now keeps the
+definition on `Connected` and, when a demand names a changed one, releases the connection and establishes the new one.

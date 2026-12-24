@@ -74,6 +74,8 @@ export interface SessionStartInput {
    * composer showed.
    */
   readonly moneyStop?: MoneyStop | undefined;
+  /** PD-MONITOR-014 clause 3: the context size chosen before the session existed. */
+  readonly contextSize?: number | undefined;
   /**
    * PD-ORCH-023 clause 3: the session goal a start brings — the one `/goal` held before the session existed, or the one an
    * inbound caller named (clause 8). Carried on the run host's `session.start` and recorded as the session's own.
@@ -284,6 +286,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     ...(input.profileName === undefined ? {} : { profileName: input.profileName }),
     ...(input.runOverrides === undefined ? {} : { runOverrides: input.runOverrides }),
     ...(input.moneyStop === undefined ? {} : { moneyStop: input.moneyStop }),
+    ...(input.contextSize === undefined ? {} : { contextSize: input.contextSize }),
     ...(input.goal === undefined ? {} : { goal: input.goal }),
     ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),
     ...(input.entryModel === undefined ? {} : { entryModel: input.entryModel }),

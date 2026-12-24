@@ -47,6 +47,8 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 
 **REQ-MONITOR-049** — Context used is the agent's most recent recorded prompt-token reading; the context limit is the model's maximum input tokens, defaulting to the configured default context capacity (REQ-MONITOR-080) when the model's own maximum is unknown. Tool-call count and per-tool history come from the agent's recorded metrics; active tool names come from the live snapshot; the tool list is the granted tool set, and where no grant was recorded, the persona's declared tools stand in.
 
+> **Narrowed by [`PD-MONITOR-014`](../../product/directives/pd-monitor-014.md#pd-monitor-014), 2026-12-25.** The context limit is the context size in force for the model, never more than its maximum input tokens; the rest governs in full.
+
 **REQ-MONITOR-304** — The delegation tree is fully operable from the keyboard, and every action it offers is reachable without a pointer (REQ-SHELL-022). Given tree focus, Up and Down move the selection through the tree's own depth-first row order (REQ-MONITOR-036) one row at a time, Left collapses a row that has children and otherwise moves to the row's parent, Right expands a collapsed row and otherwise moves to its first child, Home and End move to the first and last row, and moving the selection has exactly the effect clicking that row has (REQ-MONITOR-042). At a boundary — the first row, the last row, a root row's parent, a leaf's child — the key is a no-op and moves nothing. The tree claims no chord the application's action vocabulary already binds (REQ-SHELL-048, REQ-SHELL-049).
 
 ### 6. Per-agent inspector
@@ -138,6 +140,8 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 **REQ-MONITOR-077** — Given a model call that fails because the context window was exceeded, the system must be able to recover by compressing and retrying rather than failing the agent outright.
 
 **REQ-MONITOR-078** — The effective threshold in tokens is the capacity multiplied by the threshold percentage divided by 100, where capacity is resolved in this priority order: (1) an explicit per-model compression threshold; (2) the smaller of the model's maximum input tokens and the configured default capacity; (3) the configured default capacity.
+
+> **Narrowed by [`PD-MONITOR-014`](../../product/directives/pd-monitor-014.md#pd-monitor-014), 2026-12-25.** Where the session holds a context size of its own, the capacity is that size, held to the model's maximum, before (1).
 
 **REQ-MONITOR-079** — The threshold percentage is the primary interactive control and persists across application restarts. Switching models keeps the percentage and recomputes the token threshold against the new model's capacity.
 

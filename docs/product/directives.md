@@ -14,7 +14,7 @@ that writes it.
 
 ## Count
 
-**One hundred and ninety-eight.** The count here is the number of entries below, written nowhere else so that it cannot go
+**Two hundred.** The count here is the number of entries below, written nowhere else so that it cannot go
 stale. A **revised** directive keeps its number and does not add to it (`README.md`: "a changed
 directive gets a new revision, not a new number"); `PD-CHAT-004` is at revision 4.
 
@@ -148,6 +148,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-MONITOR-011](directives/pd-monitor-011.md) | the inspector names the changes its agent made, and draws them as a diff |
 | [PD-MONITOR-012](directives/pd-monitor-012.md) | the Overview shows spending over time, and the cloud balance stands in it |
 | [PD-MONITOR-013](directives/pd-monitor-013.md) | the delegation tree stands in groups, the agents at work first |
+| [PD-MONITOR-014](directives/pd-monitor-014.md) | the context size: one default for every project, and one a session may hold of its own |
 
 ### NOTIFY
 
@@ -199,6 +200,7 @@ a new file of the same shape and a row in its domain's table below; a link to it
 | [PD-PROVIDER-003](directives/pd-provider-003.md) | each launch checks the signed-in providers, the Claude Code tool is connected when it is found, and its catalogue is the one the tool reports |
 | [PD-PROVIDER-004](directives/pd-provider-004.md) | Rotaris Cloud is available, at the address the backend is deployed on, and the user may point it at another server |
 | [PD-PROVIDER-005](directives/pd-provider-005.md) | the codex catalogue is asked as a current published Codex CLI release, and says which |
+| [PD-PROVIDER-006](directives/pd-provider-006.md) | a model's context window is read at every provider that states it |
 
 ### SESSION
 

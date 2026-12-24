@@ -31,7 +31,7 @@ import { readVerifierSection } from './sections/verifier.js'; // PD-CONFIG-018
 import { FieldReader, typeName, vocabularyString, type Problem, type ProblemSink } from './sections/field.js';
 import { resolveSlotsAndReasoning } from './slots.js';
 import { referentialProblems, renderProblems, type FatalLoadReport, type ReferentialProblem } from './validate.js';
-import { PROJECT_SETTINGS_FILE, readProjectSnapshot, snapshotCapabilityRecords, snapshotLayer } from './project-settings.js';
+import { PROJECT_SETTINGS_FILE, readProjectSnapshot, snapshotCapabilityRecords, snapshotInputLimits, snapshotLayer, withDiscoveredLimits } from './project-settings.js';
 import { readMoneySlider, type MoneySliderSetting } from './money-slider-key.js'; // PD-ORCH-021
 
 /**
@@ -126,6 +126,8 @@ export interface LoadedConfiguration {
    * the first). Threaded like `authenticatedProviders` and `discoveredSlots`; empty without a snapshot.
    */
   readonly snapshotCapabilities: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** PD-PROVIDER-006 clause 4: the maximum input the snapshot carries per model, keyed by qualified id. */
+  readonly snapshotLimits: Readonly<Record<string, number>>;
   /** REQ-CONFIG-233's warn-and-continue conditions, rendered. */
   readonly warnings: readonly string[];
   /** REQ-CONFIG-229: the referential stage's messages; empty means valid. */
@@ -344,6 +346,7 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
   let authenticatedProviders: readonly string[] = [];
   let discoveredSlots: Readonly<Partial<Record<ModelSlot, string>>> = {};
   let snapshotCapabilities: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {};
+  let snapshotLimits: Readonly<Record<string, number>> = {};
   // Layer 3 (REQ-CONFIG-031): the discovery snapshot; an invalid one is ignored with a warning (REQ-PROVIDER-091).
   const snapshotPath = opts.snapshotPath === undefined ? join(opts.globalDir, PROJECT_SETTINGS_FILE) : opts.snapshotPath;
   if (snapshotPath !== null) {
@@ -354,6 +357,7 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
       authenticatedProviders = folded.authenticated;
       discoveredSlots = folded.slots;
       snapshotCapabilities = snapshotCapabilityRecords(snap.value);
+      snapshotLimits = snapshotInputLimits(snap.value);
       if (folded.layer) layers.push({ source: snapshotPath, value: folded.layer });
     }
   }
@@ -429,7 +433,7 @@ export function loadConfiguration(opts: LoadOptions): Result<LoadedConfiguration
   const resolved = resolveMerged(merged.value, {
     workspaceRoot: opts.workspaceRoot, hooks, files, raw, problems, delegationStrategy: profile?.strategy ?? readDelegationStrategy(workspaceAgents),
     mergeWarnings: [...snapshotWarnings, ...merged.warnings.map((w) => `${w.source}: ${w.message}`)], ...(opts.toolServers ? { toolServers: opts.toolServers } : {}),
-    authenticatedProviders, discoveredSlots, snapshotCapabilities,
+    authenticatedProviders, discoveredSlots, snapshotCapabilities, snapshotLimits,
     loadMs: started === null || !opts.now ? null : opts.now() - started,
     mcp: { discovered: discovered.value, discoveryDiagnostics: discovered.diagnostics, globalDir: opts.globalDir, env, platform, onPath: opts.onPath, readFile: opts.readFile, builtinLaunch: opts.builtinLaunch },
   });
@@ -451,6 +455,8 @@ export interface ResolveContext {
   readonly discoveredSlots?: Readonly<Partial<Record<ModelSlot, string>>>;
   /** REQ-CONFIG-332 / REQ-CONFIG-202: the snapshot's per-model capability records, keyed by qualified id. */
   readonly snapshotCapabilities?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** PD-PROVIDER-006 clause 4: the maximum input the snapshot carries per model, keyed by qualified id. */
+  readonly snapshotLimits?: Readonly<Record<string, number>>;
   readonly loadMs: number | null;
   readonly mcp: McpResolveContext;
 }
@@ -671,7 +677,7 @@ export function resolveMerged(top: PlainMap, ctx: ResolveContext): Result<Loaded
   const worktreeCollision = worktreeStorageCollision(worktree);
   if (worktreeCollision !== null) new FieldReader(top, '', sink).error('worktree_storage_subpath', worktreeCollision);
   const injectAgentsMd = new FieldReader(top, '', sink).bool('inject_agents_md', true);
-  const models = readModelsSection(top['models'], sink);
+  const models = withDiscoveredLimits(readModelsSection(top['models'], sink), ctx.snapshotLimits ?? {});
   const personas = readPersonasSection(top['personas'], sink);
   const runtime = readRuntimeSection(top['runtime'], sink);
   const compressor = readCompressorSection(top['compressor'], sink);
@@ -752,6 +758,7 @@ export function resolveMerged(top: PlainMap, ctx: ResolveContext): Result<Loaded
     authenticatedProviders: ctx.authenticatedProviders ?? [],
     discoveredSlots: ctx.discoveredSlots ?? {},
     snapshotCapabilities: ctx.snapshotCapabilities ?? {},
+    snapshotLimits: ctx.snapshotLimits ?? {},
     warnings,
     referential: problemsFound.map((p) => p.message),
     referentialProblems: problemsFound,

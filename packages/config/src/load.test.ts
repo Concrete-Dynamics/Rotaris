@@ -779,6 +779,28 @@ providers:
         discovered_at: ${NOW}
 ${extra}`;
 
+  it('PD-PROVIDER-006 clause 4: a configured entry stating no input limit takes the one discovery read, and a stated one stands', () => {
+    const s = scopes(null, `models:
+  haiku:
+    auth_provider: openai-compatible--openrouter
+    provider: openai
+    model_id: anthropic/claude-haiku-4.5
+  narrow:
+    auth_provider: openai-compatible--openrouter
+    provider: openai
+    model_id: anthropic/claude-haiku-4.5
+    max_input_tokens: 50000
+  unread:
+    auth_provider: openai-compatible--openrouter
+    provider: openai
+    model_id: openai/gpt-4o
+`);
+    writeFileSync(join(s.globalDir, 'project_settings.yaml'), snapshot());
+    const r = loadConfiguration(s);
+    if (!r.ok) throw new Error('refused');
+    expect(['haiku', 'narrow', 'unread'].map((k) => r.value.models[k]!.max_input_tokens)).toEqual([200_000, 50_000, null]);
+  });
+
   it('folds an authenticated provider\'s models as entries keyed by qualified id with auth_provider and base_url, and seeds the slots; an unauthenticated provider contributes nothing', () => {
     const s = scopes(null, null);
     writeFileSync(join(s.globalDir, 'project_settings.yaml'), snapshot());

@@ -242,6 +242,30 @@ export function snapshotCapabilityRecords(snapshot: ProjectSnapshot): Readonly<R
   return out;
 }
 
+/** The maximum input the discovery snapshot carries for each model, by qualified id, for every provider it holds; a model with none is absent. */
+export function snapshotInputLimits(snapshot: ProjectSnapshot): Readonly<Record<string, number>> {
+  const out: Record<string, number> = {};
+  for (const id of Object.keys(snapshot.providers).sort()) {
+    for (const m of snapshot.providers[id]!.models) {
+      const limit = m.limits['context_window'];
+      if (out[m.id] === undefined && typeof limit === 'number' && Number.isSafeInteger(limit) && limit > 0) out[m.id] = limit;
+    }
+  }
+  return out;
+}
+
+/**
+ * REQ-CONFIG-096 for the input limit, from what discovery read (PD-PROVIDER-006 clause 4): a configured entry stating no
+ * `max_input_tokens` takes the one its provider reported, found by that requirement's candidate ladder. A stated value is
+ * never replaced, and an entry no candidate names keeps an unknown limit.
+ */
+export function withDiscoveredLimits<T extends ModelEntry>(models: Readonly<Record<string, T>>, limits: Readonly<Record<string, number>>): Record<string, T> {
+  return Object.fromEntries(Object.entries(models).map(([key, entry]) => {
+    const name = entry.max_input_tokens === null ? snapshotCandidateNames(key, entry).find((n) => limits[n] !== undefined) : undefined;
+    return [key, name === undefined ? entry : { ...entry, max_input_tokens: limits[name]! }];
+  }));
+}
+
 /**
  * The reasoning levels one capability record declares under the product's own name for REQ-PROVIDER-076's raw
  * `supported_reasoning_levels` — `capabilities.reasoning_levels`, exactly as `input_modalities` maps to

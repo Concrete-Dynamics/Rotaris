@@ -933,15 +933,15 @@ export class Run {
    * against. The entry role has no `children` row, so `toAgentRecord` never projects it and the surface's
    * synthetic root agent had nothing to read; the tracker has held the figure since Part R.
    *
-   * REQ-MONITOR-049: the limit is the maximum input of the model the root's ladder cell calls — after a same-tier or
+   * REQ-MONITOR-049 as PD-MONITOR-014 clause 5 narrows it: the limit is the context size in force for the model the root's ladder cell calls — after a same-tier or
    * unresponsive-model move (REQ-ORCH-090, REQ-ORCH-091 b) or an override it follows (REQ-ORCH-091 d) — and the requested
    * model's only before the cell exists. (Until 2026-10-02 it was always the requested model's:
    * the-entry-agents-context-limit-is-read-from-the-requested-model-not-the-one-it-runs-on.)
    */
   get entryContext(): { readonly used: number; readonly limit: number } {
     const model = this.rootCell?.model.model ?? this.entryModel;
-    const advertised = this.deps.compression?.triggerFor(model).advertisedInputLimit ?? null;
-    return { used: this.deps.writer.activity.contextUsed(this.rootName), limit: advertised !== null && advertised > 0 ? advertised : DEFAULT_CONTEXT_CAPACITY };
+    const size = this.deps.compression?.triggerFor(model).capacity ?? 0;
+    return { used: this.deps.writer.activity.contextUsed(this.rootName), limit: size > 0 ? size : DEFAULT_CONTEXT_CAPACITY };
   }
   /**
    * REQ-MONITOR-117/119/120: the entry agent's stalled figure — the seconds of silence its stall watch's latest evaluation
@@ -1049,13 +1049,13 @@ export class Run {
   }
   /**
    * REQ-MONITOR-052 / REQ-MONITOR-066 / REQ-MONITOR-069 with REQ-MONITOR-049: the key a child's ladder cell of this run runs
-   * on, and that model's maximum input, once the cell has left the pair and key its row records — a same-tier move after a
+   * on, and the context size in force for that model (PD-MONITOR-014), once the cell has left the pair and key its row records — a same-tier move after a
    * quota or rate-limit answer or before the call off a pair held out of quota (REQ-ORCH-091 b, REQ-NOTIFY-082,
    * REQ-MONITOR-194), the unresponsive-model fallback (REQ-ORCH-090), REQ-ORCH-088's timeout fallback, a model chosen during
    * its wait, or an override it follows (REQ-ORCH-091 a/d) — so `toAgentRecord` names it in the inspector's Model and the
    * persona window and measures the context ring against it, as the run-level agent's are (`entryModelKey`, `entryContext`).
    * Null for a child this run has not executed, or one still on its recorded pair and key: the row's `model_key` stands.
-   * The limit is null where the model advertises none, and the caller looks the key up instead.
+   * The limit is null where the run compresses nothing, and the caller looks the key up instead.
    */
   childModel(taskId: string): { readonly key: string; readonly limit: number | null } | null {
     const held = this.childCells.get(taskId);
@@ -1064,8 +1064,8 @@ export class Run {
     if (sameRef(cell.model.model, configured) && cell.key === key) return null;
     const named = this.keyOfCell(cell);
     if (named === null) return null;
-    const advertised = this.deps.compression?.triggerFor(cell.model.model).advertisedInputLimit ?? null;
-    return { key: named, limit: advertised !== null && advertised > 0 ? advertised : null };
+    const size = this.deps.compression?.triggerFor(cell.model.model).capacity ?? 0;
+    return { key: named, limit: size > 0 ? size : null };
   }
   /** REQ-MONITOR-048 (Part R): the persona's configured thinking level as this run resolved it; null when the persona is unknown or states none. */
   reasoningFor(persona: string): string | null {

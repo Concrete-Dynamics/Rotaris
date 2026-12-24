@@ -2,6 +2,7 @@ export * from './catalogue.js';
 export * from './credentials/lock.js';
 export * from './credentials/store.js';
 export * from './discovery.js';
+export * from './context-window.js';
 export * from './discovery-strategies.js';
 export * from './flows/oauth.js';
 export * from './flows/loopback.js';

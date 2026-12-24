@@ -90,6 +90,7 @@ export const SETTINGS_INDEX: readonly SettingMatch[] = [
   { label: 'Fan-out limit', page: 'delegation', target: '#max-active' },
   { label: 'Per-agent timeout', page: 'delegation', target: '#child-timeout' },
   { label: 'Iteration cap', page: 'runs', target: '#iterations' },
+  { label: 'Context size', page: 'runs', target: '#context-size' },
   { label: 'Compression threshold', page: 'runs', target: '#threshold' },
   { label: 'Circuit breaker', page: 'runs', target: '#cb-label' },
   { label: 'Progress review', page: 'runs', target: '#cb-review-mode' },

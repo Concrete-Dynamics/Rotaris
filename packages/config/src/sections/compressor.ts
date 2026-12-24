@@ -1,3 +1,4 @@
+import { contextSizeInForce, type ModelContext } from '@rotaris/contracts';
 import { FieldReader, sectionMap, type ProblemSink } from './field.js';
 
 /**
@@ -38,9 +39,21 @@ export function readCompressorSection(value: unknown, sink: ProblemSink): Compre
   };
 }
 
-/** REQ-CONFIG-134: the trigger with the four inputs that produced it (REQ-CONFIG-135's statement). */
-export function compressionTrigger(section: CompressorSection, model: { context_compression_threshold: number | null; max_input_tokens: number | null }): { tokens: number; thresholdPercentage: number; capacity: number; advertisedInputLimit: number | null; defaultThreshold: number } {
+/** What the capacity ladder reads of a model entry. */
+export type ContextFields = { readonly context_compression_threshold: number | null; readonly max_input_tokens: number | null };
+
+/** REQ-CONFIG-134 / REQ-MONITOR-078: a model's maximum input and its capacity where the session holds no context size (PD-MONITOR-014). */
+export function modelContextOf(section: CompressorSection, model: ContextFields): ModelContext {
   const fallback = section.default_threshold > 0 ? section.default_threshold : 265_000;
-  const capacity = model.context_compression_threshold ?? (model.max_input_tokens !== null ? Math.min(model.max_input_tokens, fallback) : fallback);
-  return { tokens: Math.floor((capacity * section.threshold_percentage) / 100), thresholdPercentage: section.threshold_percentage, capacity, advertisedInputLimit: model.max_input_tokens, defaultThreshold: section.default_threshold };
+  const max = model.max_input_tokens;
+  return { max, size: model.context_compression_threshold ?? (max !== null ? Math.min(max, fallback) : fallback) };
+}
+
+/**
+ * REQ-CONFIG-134: the trigger with the four inputs that produced it (REQ-CONFIG-135's statement). PD-MONITOR-014 clause 2:
+ * `session` is the size the session holds of its own; held to the model's maximum, it stands before the ladder.
+ */
+export function compressionTrigger(section: CompressorSection, model: ContextFields, session: number | null = null): { tokens: number; thresholdPercentage: number; capacity: number; advertisedInputLimit: number | null; defaultThreshold: number; sessionContextSize?: number } {
+  const capacity = contextSizeInForce(modelContextOf(section, model), session);
+  return { tokens: Math.floor((capacity * section.threshold_percentage) / 100), thresholdPercentage: section.threshold_percentage, capacity, advertisedInputLimit: model.max_input_tokens, defaultThreshold: section.default_threshold, ...(session === null ? {} : { sessionContextSize: session }) };
 }

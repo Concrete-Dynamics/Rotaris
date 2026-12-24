@@ -397,6 +397,27 @@ describe('PD-ORCH-021 clause 9: the money slider chip', () => {
   });
 });
 
+describe('PD-MONITOR-014 clause 3: the context size chip', () => {
+  it('with a session followed, the size is that session\'s own, set and given back by the control live or at rest', async () => {
+    const a = actions([{ ok: true, value: { ok: true } }, { ok: true, value: { ok: true } }]);
+    expect(await a.setContextSize(400_000)).toEqual({ ok: true });
+    expect(await a.setContextSize(null)).toEqual({ ok: true });
+    expect(a.sent).toEqual([
+      { kind: 'session.control', request: { op: 'setContextSize', sessionId: 'S1', args: { size: 400_000 } } },
+      { kind: 'session.control', request: { op: 'setContextSize', sessionId: 'S1', args: { size: null } } },
+    ]);
+  });
+
+  it('with none, the size is held and rides on the start of the next session, which consumes it', async () => {
+    const a = actions([{ ok: true, value: { sessionId: 'S9' } }, { ok: true, value: {} }], null);
+    expect(await a.setContextSize(64_000)).toEqual({ ok: true });
+    expect(a.sent).toEqual([]);
+    await a.submitPrompt('do it', []);
+    expect(a.sent[0]).toMatchObject({ kind: 'session.start', prompt: 'do it', contextSize: 64_000 });
+    expect(useShellState.getState().pendingContextSize).toBeNull();
+  });
+});
+
 describe('PD-ORCH-023 clauses 1 to 3: /goal\'s write', () => {
   it('with a session followed, the goal is that session\'s own, set and cleared by the control live or at rest', async () => {
     const a = actions([{ ok: true, value: { ok: true } }, { ok: true, value: { ok: true } }]);

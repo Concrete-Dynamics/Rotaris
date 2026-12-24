@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import type { Clocks, Result } from '@rotaris/kernel';
 import { countNoun, err, ok } from '@rotaris/kernel';
-import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, SLOT_STAND_INS, type HeadlessPolicy, type ModelTier, type MoneyStop, type SandboxModeName, type RunOverride, resolveMoneyStop, type ConfigSnapshot, type RunOverrides } from '@rotaris/contracts';
-import { compressionTrigger, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadConfiguration, moneyLeversOf, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot, resolveAgain, loadProfileConfiguration, modelIdentity, parseRunProfileRecord, PROFILE_FILE, runProfileRecord, liveStateOfOverrides, snapshotOf, type SavedRunProfile } from '@rotaris/config';
+import { declaredToolsOf, isDelegationTarget, NOT_DELEGATION_TARGETS, resolvePreset, SANDBOX_MODE_NAMES, SLOT_STAND_INS, type HeadlessPolicy, type ModelContext, type ModelTier, type MoneyStop, type SandboxModeName, type RunOverride, resolveMoneyStop, type ConfigSnapshot, type RunOverrides } from '@rotaris/contracts';
+import { compressionTrigger, modelContextOf, effectivePricing, isPlainMap, modelCapInForce, launchConfigurationSnapshot, loadConfiguration, moneyLeversOf, overlayLiveState, PROJECT_SETTINGS_FILE, providerEffort, readProjectSnapshot, readSavedConfiguration, renderFatal, syntheticOriginOf, type BuiltinLaunch, type LiveState, type LoadedConfiguration, type ModelEntry, type ProjectSnapshot, resolveAgain, loadProfileConfiguration, modelIdentity, parseRunProfileRecord, PROFILE_FILE, runProfileRecord, liveStateOfOverrides, snapshotOf, type SavedRunProfile } from '@rotaris/config';
 import { renderUnavailability, type AvailabilityVerdict, type PolicyRead } from '@rotaris/agent-tools';
 import { BUILT_IN_PERSONAS, parseLogLevel, resolveRole, RUN_CONFIG_DEFAULTS, TIER_ROLES, type AdvisorSetup, type CatalogueEntry, type ClassifierSlots, type HelperModel, type ModelChoice, type ModelLookup, type ModelSetup, type Persona, type PersonaResolver, type ResolvedTrigger, type RoleName, type RunSetup, type RuntimePosture, type TierRole } from '@rotaris/engine';
 import { runReach } from './reach.js';
@@ -428,26 +428,26 @@ export function compressorOf(cfg: LoadedConfiguration, scripted: boolean): { mod
 
 /**
  * REQ-CONFIG-134 / REQ-MONITOR-078: the trigger for the model an agent actually calls, resolved by the ONE
- * implementation of the capacity ladder (`compressionTrigger`). A model this configuration does not name —
- * a discovered one, or one reached by a mid-run switch — resolves against the configured default capacity,
- * which is what REQ-MONITOR-078 (3) says to do when nothing better is known.
+ * implementation of the capacity ladder (`compressionTrigger`), the session's own context size before it (PD-MONITOR-014).
+ * The entry is the one that produced the reference: two providers may offer one model id with different maximums, so the id
+ * alone names an entry only where no entry gives the whole reference. A model this configuration does not name resolves
+ * against the configured default, which is what REQ-MONITOR-078 (3) says to do when nothing better is known.
  */
-export function compressionTriggerFor(cfg: LoadedConfiguration): (model: ModelRef) => ResolvedTrigger {
-  return (model) => {
-    const entry = Object.values(cfg.models).find((e) => e.model_id === model.modelId) ?? null;
-    return compressionTrigger(cfg.compressor, { context_compression_threshold: entry?.context_compression_threshold ?? null, max_input_tokens: entry?.max_input_tokens ?? null });
+export function compressionTriggerFor(cfg: LoadedConfiguration, scripted = false): (model: ModelRef, contextSize?: number | null) => ResolvedTrigger {
+  const byReference = new Map<string, ModelEntry>();
+  for (const [key, entry] of Object.entries(cfg.models)) {
+    const ref = modelRefOf(cfg, key, scripted);
+    if (ref !== null && !byReference.has(credentialKey(ref))) byReference.set(credentialKey(ref), entry);
+  }
+  return (model, contextSize = null) => {
+    const entry = byReference.get(credentialKey(model)) ?? Object.values(cfg.models).find((e) => e.model_id === model.modelId) ?? null;
+    return compressionTrigger(cfg.compressor, { context_compression_threshold: entry?.context_compression_threshold ?? null, max_input_tokens: entry?.max_input_tokens ?? null }, contextSize);
   };
 }
 
-/**
- * REQ-MONITOR-049 / REQ-CONFIG-085 (Part AH, ADR-0060 decision 8): each configured model's own maximum input
- * tokens by `models:` key — the figure an agent's context meter is measured against. Part R declared the
- * lookup and recorded it unfilled because nothing carried these figures out of the configuration; this does.
- */
-export function contextLimitsOf(cfg: LoadedConfiguration): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [key, entry] of Object.entries(cfg.models)) if (entry.max_input_tokens !== null && entry.max_input_tokens > 0) out[key] = entry.max_input_tokens;
-  return out;
+/** REQ-MONITOR-049 / REQ-CONFIG-085 with PD-MONITOR-014: each configured model's maximum input and context size, by `models:` key. */
+export function modelContextsOf(cfg: LoadedConfiguration): Record<string, ModelContext> {
+  return Object.fromEntries(Object.entries(cfg.models).map(([key, entry]) => [key, modelContextOf(cfg.compressor, entry)]));
 }
 
 /** REQ-CONFIG-065: the summariser's model, when `default_summary_model` names one this run can reach. */
@@ -1054,7 +1054,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
       compression: {
         model: compressorOf(cfg, scripted), timeoutMs: cfg.compressor.timeout_seconds * 1000,
         charsPerToken: cfg.compressor.chars_per_token, preserveRecentTurns: cfg.compressor.preserve_recent_turns,
-        triggerFor: compressionTriggerFor(cfg),
+        triggerFor: compressionTriggerFor(cfg, scripted),
       },
       config: {
         ...RUN_CONFIG_DEFAULTS,
@@ -1109,6 +1109,6 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
       cfg: spendBase, levers: moneyLeversOf(spendBase, loaded), startStop: stop, fold,
       personasOf: (c) => personaResolverFor(c, scripted, (m) => warnings.push(m)), warn: (m) => warnings.push(m),
     });
-    return { cfg, model: setup, runtime, configurationSnapshot, ...(live.profileWithdrawals?.length ? { profileWithdrawals: live.profileWithdrawals } : {}), ...(runProfile ? { runProfile } : {}), ...(profileInstructions === undefined ? {} : { profileInstructions }), ...(spend === undefined ? {} : { spend }), retentionCap: runtime.retentionCap, personas, models, warnings, scripted: isScripted, authProviders, entryAuthProvider, tier, resilience: { catalogue, fallbackModel, ...(fallbackModel && fallbackName ? { fallbackKey: fallbackName } : {}) }, contextLimits: contextLimitsOf(cfg) };
+    return { cfg, model: setup, runtime, configurationSnapshot, ...(live.profileWithdrawals?.length ? { profileWithdrawals: live.profileWithdrawals } : {}), ...(runProfile ? { runProfile } : {}), ...(profileInstructions === undefined ? {} : { profileInstructions }), ...(spend === undefined ? {} : { spend }), retentionCap: runtime.retentionCap, personas, models, warnings, scripted: isScripted, authProviders, entryAuthProvider, tier, resilience: { catalogue, fallbackModel, ...(fallbackModel && fallbackName ? { fallbackKey: fallbackName } : {}) }, modelContext: modelContextsOf(cfg) };
   } });
 }

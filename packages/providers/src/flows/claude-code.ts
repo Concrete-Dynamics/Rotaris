@@ -1,5 +1,5 @@
 import type { CredentialStatus, StoredCredential } from '../credentials/store.js';
-import type { DiscoveredModel } from '../discovery.js';
+import { acceptableLimit, type DiscoveredModel } from '../discovery.js';
 
 /**
  * PD-PROVIDER-002 (superseding REQ-PROVIDER-044 to 046, narrowing REQ-PROVIDER-008 and 049) — the Claude Code
@@ -53,10 +53,13 @@ export function claudeCodeStatus(c: StoredCredential | null): CredentialStatus {
   return c !== null && c.access_token === CLAUDE_CODE_MARKER ? 'authenticated' : 'unauthenticated';
 }
 
+/** The window recorded where the tool does not state one (PD-PROVIDER-006 clause 1): the smallest any of its models has. */
+export const LOCAL_TOOL_WINDOW_FALLBACK = 200_000;
+
 /** REQ-PROVIDER-047: exactly three version-independent aliases; no network call. The catalogue where the tool cannot be asked. */
 export function claudeCodeModels(): DiscoveredModel[] {
   return ([['opus', 'Claude Opus (subscription)'], ['sonnet', 'Claude Sonnet (subscription)'], ['haiku', 'Claude Haiku (subscription)']] as const)
-    .map(([id, displayName]) => ({ id, qualifiedId: `claude-code/${id}`, displayName, capabilities: { accepts_image_input: true }, limits: { context_window: 200_000 }, pricing: {}, raw: { id } }));
+    .map(([id, displayName]) => ({ id, qualifiedId: `claude-code/${id}`, displayName, capabilities: { accepts_image_input: true }, limits: { context_window: LOCAL_TOOL_WINDOW_FALLBACK }, pricing: {}, raw: { id } }));
 }
 
 /**
@@ -98,7 +101,62 @@ export function localToolModelsOf(line: string): DiscoveredModel[] | null {
     const levels = Array.isArray(m['supportedEffortLevels']) ? m['supportedEffortLevels'].filter((l): l is string => typeof l === 'string' && l.length > 0) : [];
     if (levels.length > 0) capabilities['reasoning_levels'] = levels;
     if (typeof m['resolvedModel'] === 'string' && m['resolvedModel'].length > 0) capabilities['resolved_model'] = m['resolvedModel'];
-    models.push({ id, qualifiedId: `claude-code/${id}`, displayName: `${name} (subscription)`, capabilities, limits: { context_window: 200_000 }, pricing: {}, raw: { id } });
+    models.push({ id, qualifiedId: `claude-code/${id}`, displayName: `${name} (subscription)`, capabilities, limits: { context_window: LOCAL_TOOL_WINDOW_FALLBACK }, pricing: {}, raw: { id } });
   }
   return models;
+}
+
+/**
+ * PD-PROVIDER-006 clause 1 — the two control requests that ask the tool how large one model's context window is: make it
+ * the model of this process, then say what its context holds. Neither carries a prompt of ours, but the tool checks a
+ * switch with one short request to the model on the user's subscription (seen in 2.1.358's own log), so a model is asked
+ * once and its window remembered (`WINDOW_READ_FOR`). The second request is sent only once the first is answered: the tool
+ * does not take requests in the order they were written, and asked together it described the model before.
+ */
+export type WindowStep = 'model' | 'window';
+const windowRequestId = (step: WindowStep, index: number): string => `rotaris-${step}-${index}`;
+export function localToolWindowRequest(step: WindowStep, model: DiscoveredModel, index: number): string {
+  const request = step === 'model' ? { subtype: 'set_model', model: model.id } : { subtype: 'get_context_usage' };
+  return `${JSON.stringify({ type: 'control_request', request_id: windowRequestId(step, index), request })}\n`;
+}
+
+/** The payload of the tool's answer to one of those requests; undefined where the line is not that answer. A refusal has none. */
+export function localToolWindowAnswer(line: string, step: WindowStep, index: number): Readonly<Record<string, unknown>> | undefined {
+  let v: unknown;
+  try { v = JSON.parse(line); } catch { return undefined; }
+  const o = v as { readonly type?: unknown; readonly response?: { readonly request_id?: unknown; readonly response?: Readonly<Record<string, unknown>> | null } | null } | null;
+  return o?.type === 'control_response' && o.response?.request_id === windowRequestId(step, index) ? o.response.response ?? {} : undefined;
+}
+
+/**
+ * `model` with the window the tool stated. An answer naming another model than the one asked for is no answer about it
+ * (the switch was refused, so the tool described the model before), and the window is left as it was.
+ */
+export function withStatedWindow(model: DiscoveredModel, usage: Readonly<Record<string, unknown>>): DiscoveredModel {
+  const plain = (name: unknown): unknown => (typeof name === 'string' ? name.replace(/\[[^\]]*\]$/, '') : null);
+  const tokens = acceptableLimit(usage['rawMaxTokens']) ?? acceptableLimit(usage['maxTokens']);
+  const about = plain(usage['model']);
+  if (tokens === null || about === null || (about !== plain(model.capabilities['resolved_model']) && about !== plain(model.id))) return model;
+  return withWindowRead(model, tokens);
+}
+
+/** The capability naming the model a recorded window was read for; without it the window is only the fallback. */
+export const WINDOW_READ_FOR = 'window_read_for';
+/** What a window belongs to: the model an alias stands for now, so an alias the tool moves to a newer model is asked again. */
+export function windowKeyOf(model: Pick<DiscoveredModel, 'id' | 'capabilities'>): string {
+  const resolved = model.capabilities['resolved_model'];
+  return typeof resolved === 'string' ? resolved : model.id;
+}
+export function withWindowRead(model: DiscoveredModel, tokens: number): DiscoveredModel {
+  return { ...model, capabilities: { ...model.capabilities, [WINDOW_READ_FOR]: windowKeyOf(model) }, limits: { ...model.limits, context_window: tokens } };
+}
+/** The windows an earlier reading recorded, by the model they were read for. */
+export function windowsRead(models: readonly { readonly capabilities: Readonly<Record<string, unknown>>; readonly limits: Readonly<Record<string, unknown>> }[]): ReadonlyMap<string, number> {
+  const out = new Map<string, number>();
+  for (const m of models) {
+    const key = m.capabilities[WINDOW_READ_FOR];
+    const tokens = acceptableLimit(m.limits['context_window']);
+    if (typeof key === 'string' && tokens !== null) out.set(key, tokens);
+  }
+  return out;
 }

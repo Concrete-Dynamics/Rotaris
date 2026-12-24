@@ -199,6 +199,8 @@ export interface ResolvedTrigger {
   readonly capacity: number;
   readonly advertisedInputLimit: number | null;
   readonly defaultThreshold: number;
+  /** PD-MONITOR-014 clause 2: the size the session holds of its own, where it holds one; it stood before the default. */
+  readonly sessionContextSize?: number;
 }
 
 /** What a turn is given so its agent can compress: the pass, the trigger, the section's two figures and the plan. */
@@ -436,7 +438,7 @@ export class CompressionRunner {
       agent, trigger: kind, counted_tokens: counted.tokens, count_source: counted.source,
       before_tokens: outcome.beforeTokens, after_tokens: outcome.afterTokens, before_messages: outcome.beforeMessages, after_messages: outcome.afterMessages, latency_ms: Math.round(latencyMs),
     };
-    const metadata = kind === 'manual' ? figures : { ...figures, threshold_percentage: t.thresholdPercentage, capacity: t.capacity, advertised_input_limit: t.advertisedInputLimit, default_threshold: t.defaultThreshold, trigger_tokens: t.tokens };
+    const metadata = kind === 'manual' ? figures : { ...figures, threshold_percentage: t.thresholdPercentage, capacity: t.capacity, advertised_input_limit: t.advertisedInputLimit, default_threshold: t.defaultThreshold, ...(t.sessionContextSize === undefined ? {} : { session_context_size: t.sessionContextSize }), trigger_tokens: t.tokens };
     const reason = kind === 'manual' ? MANUAL_COMPRESSION_REASON : compressionReason(t, counted.tokens, counted.source);
     writer.appendTimeline('context_compressed', 'rotaris', `${agent}'s context was compressed (${kind}): ${outcome.beforeMessages} → ${outcome.afterMessages} messages, ${outcome.beforeTokens} → ${outcome.afterTokens} estimated tokens. ${reason}`, metadata);
     // REQ-CONFIG-135's second venue: the transcript entry's reason line, RENDERED FROM THOSE FIELDS.
@@ -453,5 +455,6 @@ export const MANUAL_COMPRESSION_REASON = 'Requested by the user; the automatic-c
 /** `REQ-CONFIG-135`: the reason the user is given, rendered from the same fields the entry carries. */
 export function compressionReason(t: ResolvedTrigger, countedTokens: number, source: 'provider' | 'estimate'): string {
   const advertised = t.advertisedInputLimit === null ? 'the model advertises no input limit' : `the model advertises ${t.advertisedInputLimit.toLocaleString('en-US')}`;
-  return `${t.thresholdPercentage} % of a capacity of ${t.capacity.toLocaleString('en-US')} is ${t.tokens.toLocaleString('en-US')} tokens (${advertised}; the configured default capacity is ${t.defaultThreshold.toLocaleString('en-US')}), and the ${source === 'provider' ? "provider's last prompt count" : 'estimate from character length'} was ${countedTokens.toLocaleString('en-US')}.`;
+  const chosen = t.sessionContextSize === undefined ? `the configured default capacity is ${t.defaultThreshold.toLocaleString('en-US')}` : `this session's context size is ${t.sessionContextSize.toLocaleString('en-US')}`;
+  return `${t.thresholdPercentage} % of a capacity of ${t.capacity.toLocaleString('en-US')} is ${t.tokens.toLocaleString('en-US')} tokens (${advertised}; ${chosen}), and the ${source === 'provider' ? "provider's last prompt count" : 'estimate from character length'} was ${countedTokens.toLocaleString('en-US')}.`;
 }

@@ -61,15 +61,17 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
       const options = useShellState.getState().launchOptions;
       // PD-ORCH-021 clause 9: the stop the chip held before the session existed becomes the session's own.
       const moneyStop = useShellState.getState().pendingMoneyStop;
+      const contextSize = useShellState.getState().pendingContextSize;
       // PD-ORCH-023 clause 3: the goal `/goal` held before the session existed becomes the session's own.
       const goal = useShellState.getState().pendingGoal;
-      const r = await send({ kind: 'session.start', prompt: text, ...start, ...(moneyStop === null ? {} : { moneyStop }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
+      const r = await send({ kind: 'session.start', prompt: text, ...start, ...(moneyStop === null ? {} : { moneyStop }), ...(contextSize === null ? {} : { contextSize }), ...(goal === null ? {} : { goal }), ...(attachments.length === 0 ? {} : { attachments: [...attachments] }), ...(options === null ? {} : { isolation: options.isolation }) });
       if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
       // A refused start keeps the profile and the choices for the retry; a started session has taken both.
       useShellState.getState().setPendingProfile(undefined);
       useShellState.getState().dropPendingOverrides();
       useShellState.getState().takeLaunchOptions();
       useShellState.getState().takePendingMoneyStop();
+      useShellState.getState().setPendingContextSize(null);
       useShellState.getState().takePendingGoal();
       const { sessionId } = r.value as { sessionId: string };
       replica.getState().follow(sessionId);
@@ -329,6 +331,16 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   }
 
   /**
+   * PD-MONITOR-014 clause 3: the context size chip's choice. With a session followed it is that session's own, written live or
+   * at rest; with none it is held for the session the next prompt starts. Null follows the default.
+   */
+  async function setContextSize(size: number | null): Promise<{ ok: true } | { ok: false; reason: string }> {
+    if (!replica.getState().sessionId) { useShellState.getState().setPendingContextSize(size); return { ok: true }; }
+    const r = await control('setContextSize', { size }, 'The session did not take that context size.');
+    return r.ok ? { ok: true } : r;
+  }
+
+  /**
    * PD-ORCH-023 clauses 1 to 3: `/goal`'s write. With a session followed the goal is that session's own, written live or at
    * rest (`setGoal`); with none it is held for the session the next prompt starts. Null clears either.
    */
@@ -339,5 +351,5 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
     return r.ok ? { ok: true } : r;
   }
 
-  return { answerQuestions, setGoal, setMoneyStop, cancelAgent, cancelQuestions, cancelRun, continueSession, control, overrideNextRun, planDecision, planEdit, retryRun, setDelegationStrategy, setMode, setNextModel, setRunStartMode, stopRun, submitPrompt };
+  return { answerQuestions, setContextSize, setGoal, setMoneyStop, cancelAgent, cancelQuestions, cancelRun, continueSession, control, overrideNextRun, planDecision, planEdit, retryRun, setDelegationStrategy, setMode, setNextModel, setRunStartMode, stopRun, submitPrompt };
 }

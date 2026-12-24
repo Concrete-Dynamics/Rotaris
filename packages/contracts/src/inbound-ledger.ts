@@ -137,6 +137,7 @@ export const INBOUND_START_FIELD_LEDGER = {
   profileName: { disposition: 'served', via: 'rotaris_start_run' },
   attachments: open('May a caller attach images to its prompt? The desktop composer accepts up to ten.'),
   moneyStop: open('May a caller name a money stop (PD-ORCH-021)? REQ-MCP-126 reserves a per-run ceiling for the owner, and a caller-chosen stop above the Settings default would spend more than the user set.'),
+  contextSize: open('May a caller name a context size (PD-MONITOR-014)? A size above the Settings default sends more tokens with every call than the user set.'),
   runOverrides: withheld('REQ-MCP-124', 'the composer’s choices over a profile; a caller names the profile alone'),
   isolation: withheld('REQ-MCP-124', 'a worktree is an execution field'),
   attach: withheld('REQ-MCP-124', 'a caller-chosen path is a caller-chosen workspace'),

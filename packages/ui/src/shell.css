@@ -679,6 +679,8 @@
  */
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-reasoning'] .strip-btn__value,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-reasoning'] .strip-btn__caret,
+.composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-context-size'] .strip-btn__value,
+.composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-context-size'] .strip-btn__caret,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-run-start-mode'] .strip-btn__value,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-run-start-mode'] .strip-btn__caret,
 .composer__strip:is([data-compact='tight'], [data-compact='narrow']) .strip-control[data-testid='chip-strategy'] .strip-btn__value,

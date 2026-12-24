@@ -49,7 +49,9 @@ export const DISCOVERY_TIMEOUT_MS = 10_000;
 export const DISCOVERY_USER_AGENT = 'rotaris/discovery';
 
 /** REQ-PROVIDER-078: the fixed key orders and the acceptability predicate. */
-export const INPUT_LIMIT_KEYS = ['context_tokens', 'max_input_tokens', 'context_window', 'max_context_window_tokens', 'max_context_tokens', 'context_length', 'max_prompt_tokens', 'input_tokens', 'token_limit', 'max_tokens'] as const;
+export const INPUT_LIMIT_KEYS = ['context_tokens', 'max_input_tokens', 'context_window', 'max_context_window_tokens', 'max_context_tokens', 'context_length', 'max_prompt_tokens', 'input_tokens', 'token_limit', 'max_tokens',
+  // PD-PROVIDER-006 clause 2, read after REQ-PROVIDER-078's own: vLLM's, Mistral's and Gemini's names for the same limit.
+  'max_model_len', 'max_context_length', 'inputTokenLimit'] as const;
 export const OUTPUT_LIMIT_KEYS = ['output_tokens', 'max_output_tokens', 'max_completion_tokens'] as const;
 
 export function acceptableLimit(v: unknown): number | null {

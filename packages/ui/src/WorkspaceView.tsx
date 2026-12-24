@@ -2,7 +2,8 @@ import { DictationControl, type DictationHost } from './DictationControl.js';
 import { insertTranscript } from './dictation.js';
 import { caretLines } from './caret-lines.js'; // PD-CHAT-018
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { DELEGATION_STRATEGY_NAMES, isBusy, PERMISSION_PRESETS, type DelegationStrategyName, type MoneyStop, resolveTheme, RUN_AGENT_ID, THEME_NAMES, type AgentRecord, type ControlOp, type ImageAttachment, type ImageAttachmentInput, PROJECT_SETUP_SEND_REASON, PROJECT_SETUP_SUBMIT_DETAIL, PROJECT_SETUP_SUBMIT_HEADLINE, type InitializationStateView, type PermissionPreset, type PlanDecision, type QuestionAnswers, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
+import { DELEGATION_STRATEGY_NAMES, isBusy, PERMISSION_PRESETS, type DelegationStrategyName, type MoneyStop, resolveTheme, RUN_AGENT_ID, THEME_NAMES, type AgentRecord, type ControlOp, type ImageAttachment, type ImageAttachmentInput, PROJECT_SETUP_SEND_REASON, PROJECT_SETUP_SUBMIT_DETAIL, PROJECT_SETUP_SUBMIT_HEADLINE, type InitializationStateView, type PermissionPreset, type PlanDecision, type QuestionAnswers, type SessionRecord, type TranscriptRow, type ModelContext } from '@rotaris/contracts';
+import { CONTEXT_SIZE_DEFAULT, contextSizeChip } from './context-size.js';
 import { projectSidebarSection } from './settings/project-init.js'; // Part AS
 import { err, ok } from '@rotaris/kernel';
 import {
@@ -201,6 +202,9 @@ export interface WorkspaceViewProps {
    * profile's values are not known, and none is named. `nextRunRefusal`: the reason, where it is one a start would be refused for.
    */
   readonly nextEntry?: WorkspaceViewProps['entry'] | null;
+  /** PD-MONITOR-014: the size chosen for this session (null follows the default), the default, and what each model takes. */
+  readonly contextSize?: { readonly chosen: number | null; readonly configured?: number | undefined; readonly models: Readonly<Record<string, ModelContext>>;
+    readonly onChoose: (size: number | null) => Promise<{ ok: true } | { ok: false; reason: string }> } | undefined;
   readonly nextRunReason?: string | null | undefined;
   readonly nextRunRefusal?: string | null | undefined;
   readonly onSetNextPersona?: ((persona: string) => Promise<{ ok: true } | { ok: false; reason: string }>) | undefined;
@@ -707,7 +711,8 @@ function PopoverChip({ id, testId, ariaLabel, value, options, reason, icon, labe
         ariaLabel={ariaLabel}
         aria-describedby={`${id}-reason`}
         icon={icon}
-        value={shown}
+        // The strip's trigger words the value through `labels`; the menu marks its choice by the value itself.
+        value={strip ? value : shown}
         className={wave === value ? 'is-wave' : undefined}
         disabled={reason !== null}
         title={strip ? stripIconTitle(ariaLabel, shown, reason) : reason ?? `Chosen for the next run.`}
@@ -803,7 +808,7 @@ function ModeSelector({ current, enabled, onSetMode, strip = false, stripCompact
 
 export { STRATEGY_HINTS, STRATEGY_LABELS } from './strategy-labels.js';
 
-export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], modelReasoning = {}, imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, nextEntry, nextRunReason = null, nextRunRefusal = null, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, delegationStrategy = 'orchestrator', onSetDelegationStrategy, money, onStopWorkflow, dictation}: WorkspaceViewProps) {
+export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, onStop, onCancelRun, onSetMode, onCancelAgent, nowIso = null, panelWidths, onPanelWidths, onQueue, onEditQueued, onRemoveQueued, onEditTodo, onPause, onContinue, onPlanEdit, onPlanDecision, runStartMode = 'auto', onSetRunStartMode, onSteer, onSetModel, onSetReasoning, onKeepWaiting, models = [], modelReasoning = {}, imageInputModels = [], personas = [], entry, compressionThresholdPercent = 60, onSelectAgent, onOpenPersona, onStash, stashCount = 0, onOpenStash, onRecordPrompt, onPageOlder, reachedOldest = false, groupTools = true, displayCaps, onOpenLink, onReadAttachment, onAcknowledge, showReasoning = false, autoCollapseTools = false, needsRecovery = false, projectSetupPending = false, initialization = null, onOpenProjectSetup, modelsLoaded = false, configuredMode, nextEntry, nextRunReason = null, nextRunRefusal = null, onSetNextPersona, onSetNextModel, onSetNextReasoning, history = [], draft, onPublishDraft, onWriteDraft, composerHeight, onComposerHeight, onOpenTrailer, onUndoConfigChange, onAnswerQuestions, onCancelQuestions, slash, reauthPrompt = null, delegationStrategy = 'orchestrator', onSetDelegationStrategy, contextSize, money, onStopWorkflow, dictation}: WorkspaceViewProps) {
   const [sourcesFor, setSourcesFor] = useState<string | null>(null);
   const [text, setText] = useState(draft ?? '');
   // PD-CHAT-015: whose transcript is shown — the run's own conversation first. REQ-CHAT-069's "This task" needs a
@@ -1899,6 +1904,15 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
               labels={REASONING_LABELS}
               onChoose={(v) => { void onSetNextReasoning(v).then((r) => { if (!r.ok) setError(r.reason); }); }} />
           )}
+          {/* PD-MONITOR-014 clause 3: usable in every run state, since a running agent takes it at its next model call. */}
+          {contextSize && (() => {
+            const chip = contextSizeChip(next === undefined ? undefined : contextSize.models[next.model], contextSize.chosen, contextSize.configured);
+            return (
+              <PopoverChip id="chip-context-size" testId="chip-context-size" ariaLabel="Context size for this session" icon="ph-arrows-out-line-horizontal" reason={null}
+                strip stripCompact={stripTight} value={chip.value} options={chip.options} labels={chip.labels} hints={chip.hints}
+                onChoose={(v) => { void contextSize.onChoose(v === CONTEXT_SIZE_DEFAULT ? null : Number(v)).then((r) => { if (!r.ok) setError(r.reason); }); }} />
+            );
+          })()}
           {/* PD-CONFIG-021: before the start, the profile to start with; afterwards the one the session holds, with its sources. */}
           {profile && (session
             ? <DesignButton type="button" className="btn btn-ghost btn-compact composer__profile-chip" title="Run profile and sources" data-testid="active-profile"

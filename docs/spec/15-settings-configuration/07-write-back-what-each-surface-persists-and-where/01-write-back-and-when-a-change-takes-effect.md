@@ -42,6 +42,7 @@ Part 1 of 2 of [domain 15's write-back part](../07-write-back-what-each-surface-
   > the user removed on Settings › Models has its workspace key deleted, with its reasoning companion where the slot's
   > reasoning follows its stand-in; an empty selection still leaves the existing key alone. Disjoint from
   > `PD-WORKSPACE-002`, `PD-CONFIG-003`, `PD-CONFIG-015` and `PD-SESSION-006`.
+  > **Extended by [`PD-MONITOR-014`](../../../product/directives/pd-monitor-014.md#pd-monitor-014), 2026-12-25.** The save also writes `compressor.default_threshold`, to the global file unless the workspace file states the key. This still governs in full.
 
 - **REQ-CONFIG-257** — A pre-existing non-mapping value at any of the sections the desktop save writes into is **silently replaced with a fresh mapping** rather than raising.
 - **REQ-CONFIG-258** — Skill maps are written **sparsely**: only skills whose load mode differs from `name-only` land in the load-override map, and only skills whose invocation mode differs from `default` land in the invocation-override map. Skill names are normalized on write. `name-only` and `default` are the implicit baselines that are never persisted — **except where a lower layer states a policy for that skill**, in which case the baseline is written out explicitly so that the choice the user made in the higher scope is what the merge produces. Omitting it there would silently leave the lower layer's override winning and make returning one skill to the baseline impossible from the screen (REQ-CONFIG-169).

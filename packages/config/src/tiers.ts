@@ -1,4 +1,4 @@
-import { loosensGuard, MONEY_STOPS, type MoneyStop, type RunOverrides } from '@rotaris/contracts';
+import { CONTEXT_SIZE_RANGE, isContextSize, loosensGuard, MONEY_STOPS, type MoneyStop, type RunOverrides } from '@rotaris/contracts';
 import { ok, type Result } from '@rotaris/kernel';
 import { inProfileVocabulary, PROFILE_FILE } from './run-profiles.js';
 import { clonePlain, isPlainMap, type PlainMap } from './merge.js';
@@ -46,7 +46,12 @@ export interface LiveState {
   readonly runtime?: Partial<Pick<RuntimeSection, TierBRuntimeKey>>;
   readonly circuitBreakerEnabled?: boolean;
   readonly compressorThresholdPercentage?: number;
+  /** PD-MONITOR-014 clause 1: the screen's default context size, saved or not. */
+  readonly contextSize?: number;
 }
+
+/** The refusal both write paths of the default context size give (PD-MONITOR-014 clause 1). */
+export const CONTEXT_SIZE_FAULT = `must be an integer between ${CONTEXT_SIZE_RANGE.min} and ${CONTEXT_SIZE_RANGE.max}`;
 
 /**
  * REQ-CONFIG-111 applied to Tier B: the load's own schema over each value `overlayLiveState` would lay on the merged
@@ -84,6 +89,7 @@ export function liveStateProblems(live: LiveState): readonly Problem[] {
   }
   if (live.circuitBreakerEnabled !== undefined) readCircuitBreakerSection({ enabled: live.circuitBreakerEnabled }, sink);
   if (live.compressorThresholdPercentage !== undefined) readCompressorSection({ threshold_percentage: live.compressorThresholdPercentage }, sink);
+  if (live.contextSize !== undefined && !isContextSize(live.contextSize)) problems.push({ path: 'compressor.default_threshold', message: CONTEXT_SIZE_FAULT });
   return problems;
 }
 
@@ -167,6 +173,11 @@ export function overlayLiveState(config: LoadedConfiguration, live: LiveState): 
     setting(c, 'threshold_percentage', live.compressorThresholdPercentage, 'compressor');
     top['compressor'] = c;
   }
+  if (live.contextSize !== undefined) {
+    const c = isPlainMap(top['compressor']) ? (top['compressor']) : {};
+    setting(c, 'default_threshold', live.contextSize, 'compressor');
+    top['compressor'] = c;
+  }
 
   // The load's `raw` scope documents go with the overlaid document, so a fault the passes find names the scope file that
   // stated it (REQ-CONFIG-478, `statingFile`). A fault on a value the overlay supplied would be named the same way, in a
@@ -190,6 +201,7 @@ export function resolveAgain(config: LoadedConfiguration, top: PlainMap, delegat
     workspaceRoot: config.workspaceRoot, hooks: config.hooks, files: config.files, raw: config.raw,
     delegationStrategy, loadMs: config.loadMs, authenticatedProviders: config.authenticatedProviders, discoveredSlots: config.discoveredSlots,
     snapshotCapabilities: config.snapshotCapabilities,
+    snapshotLimits: config.snapshotLimits,
     mcp: config.mcpInputs,
   });
   if (!result.ok || !config.profile) return result;

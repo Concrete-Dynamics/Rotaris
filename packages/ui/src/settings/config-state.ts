@@ -1,4 +1,4 @@
-import { declaredToolsOf, dictationFieldProblem, slotStandInOf, STORE_CONFIG_DEFAULT, worktreeSubpathProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type EditableSlotName, type ConfigSnapshot, type RoleView, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload, type StoreConfigResolved, type StoreConfigScope, type StoreConfigView, type StoreFieldEditsPayload, type StoreSavePayload } from '@rotaris/contracts';
+import { declaredToolsOf, dictationFieldProblem, slotStandInOf, STORE_CONFIG_DEFAULT, worktreeSubpathProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type EditableSlotName, type ConfigSnapshot, type RoleView, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload, type StoreConfigResolved, type StoreConfigScope, type StoreConfigView, type StoreFieldEditsPayload, type StoreSavePayload, DEFAULT_CONTEXT_CAPACITY } from '@rotaris/contracts';
 
 /**
  * REQ-CONFIG-332 / REQ-CONFIG-093 / REQ-CONFIG-254: what a reasoning-strength control shows and does, derived from the
@@ -169,6 +169,8 @@ export interface PendingSettings {
   /** PD-TOOLS-022 clause 8: the advisor's switch and its cap per agent, committed by Save. */
   readonly advisor: AdvisorView;
   readonly compressorThresholdPercentage: number;
+  /** PD-MONITOR-014 clause 1: the default context size, in tokens. */
+  readonly contextSize: number;
   readonly delegationStrategy: 'orchestrator' | 'swarm' | 'single' | 'lead' | 'intelligent';
   /** PD-ORCH-021 clause 1: the money slider's default stop, `rotaris.money_slider`. */
   readonly moneySlider: MoneyStop;
@@ -351,6 +353,7 @@ export function pendingFrom(snapshot: ConfigSnapshot): PendingSettings {
     circuitBreakerReview: { ...snapshot.circuitBreakerReview },
     advisor: { ...snapshot.advisor },
     compressorThresholdPercentage: snapshot.compressorThresholdPercentage,
+    contextSize: snapshot.contextSize?.size ?? DEFAULT_CONTEXT_CAPACITY,
     delegationStrategy: snapshot.delegationStrategy,
     moneySlider: snapshot.moneySlider.stop,
     display: { ...snapshot.display },
@@ -509,6 +512,7 @@ export function rebasePending(previousSaved: PendingSettings, pending: PendingSe
     advisor: { enabled: pending.advisor.enabled !== previousSaved.advisor.enabled ? pending.advisor.enabled : fresh.advisor.enabled, max_uses: pending.advisor.max_uses !== previousSaved.advisor.max_uses ? pending.advisor.max_uses : fresh.advisor.max_uses },
     compressorThresholdPercentage: pending.compressorThresholdPercentage !== previousSaved.compressorThresholdPercentage ? pending.compressorThresholdPercentage : fresh.compressorThresholdPercentage,
     delegationStrategy: pending.delegationStrategy !== previousSaved.delegationStrategy ? pending.delegationStrategy : fresh.delegationStrategy,
+    contextSize: pending.contextSize !== previousSaved.contextSize ? pending.contextSize : fresh.contextSize,
     moneySlider: pending.moneySlider !== previousSaved.moneySlider ? pending.moneySlider : fresh.moneySlider,
     roles: pending.roles,
     runtimePermissionModeFallback:
@@ -573,6 +577,7 @@ export type PendingChange =
   | { readonly kind: 'circuitBreakerReview'; readonly key: keyof CircuitBreakerReviewView; readonly value: CircuitBreakerReviewView[keyof CircuitBreakerReviewView] }
   | { readonly kind: 'advisor'; readonly key: keyof AdvisorView; readonly value: AdvisorView[keyof AdvisorView] }
   | { readonly kind: 'compressorThreshold'; readonly value: number }
+  | { readonly kind: 'contextSize'; readonly value: number }
   | { readonly kind: 'delegationStrategy'; readonly value: PendingSettings['delegationStrategy'] }
   | { readonly kind: 'moneySlider'; readonly value: MoneyStop }
   | { readonly kind: 'display'; readonly key: keyof DisplayView; readonly value: DisplayView[keyof DisplayView] }
@@ -686,6 +691,8 @@ export function applyChange(pending: PendingSettings, change: PendingChange): Pe
       return pending.compressorThresholdPercentage === change.value ? pending : { ...pending, compressorThresholdPercentage: change.value };
     case 'delegationStrategy':
       return pending.delegationStrategy === change.value ? pending : { ...pending, delegationStrategy: change.value };
+    case 'contextSize':
+      return pending.contextSize === change.value ? pending : { ...pending, contextSize: change.value };
     case 'moneySlider':
       return pending.moneySlider === change.value ? pending : { ...pending, moneySlider: change.value };
     case 'display':
@@ -815,6 +822,7 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
   if (Object.keys(advisor).length > 0) out.advisor = advisor;
   if (pending.compressorThresholdPercentage !== saved.compressorThresholdPercentage) out.compressorThresholdPercentage = pending.compressorThresholdPercentage;
   if (pending.delegationStrategy !== saved.delegationStrategy) out.delegationStrategy = pending.delegationStrategy;
+  if (pending.contextSize !== saved.contextSize) out.contextSize = pending.contextSize;
   if (pending.moneySlider !== saved.moneySlider) out.moneySlider = pending.moneySlider;
   // REQ-CONFIG-256/472: written per field and under the file's own key names, with unlimited stored as 0 (REQ-CONFIG-172).
   const display: DisplaySavePayload = {};
@@ -953,12 +961,13 @@ export function savePayload(saved: PendingSettings, pending: PendingSettings): D
  * and nothing it merely shows, so an untouched page can put no value over a file written since it was read (PD-CONFIG-022).
  */
 export function liveStateOf({ saved, pending }: SettingsForm): LiveStatePayload {
-  const { slots, runtime, circuitBreakerEnabled, compressorThresholdPercentage, delegationStrategy, moneySlider } = savePayload(saved, pending);
+  const { slots, runtime, circuitBreakerEnabled, compressorThresholdPercentage, contextSize, delegationStrategy, moneySlider } = savePayload(saved, pending);
   // A null slot is a removal, which counts on Save alone (PD-CONFIG-020 clause 3).
   const picked = Object.fromEntries(Object.entries(slots ?? {}).filter(([, model]) => model !== null));
   return {
     ...(Object.keys(picked).length === 0 ? {} : { slots: picked }), ...(runtime === undefined ? {} : { runtime }),
     ...(circuitBreakerEnabled === undefined ? {} : { circuitBreakerEnabled }), ...(compressorThresholdPercentage === undefined ? {} : { compressorThresholdPercentage }),
+    ...(contextSize === undefined ? {} : { contextSize }),
     ...(delegationStrategy === undefined ? {} : { delegationStrategy }), ...(moneySlider === undefined ? {} : { moneySlider }),
   };
 }

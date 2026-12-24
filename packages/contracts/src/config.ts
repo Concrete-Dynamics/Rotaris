@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { FREE_TEXT_MAX, jsonBounded, LIST_MAX, NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
 import { SKILL_INVOCATION_MODE_NAMES, SKILL_LOAD_MODE_NAMES } from './skills.js'; // ADR-0063
 import { MoneyLeversSchema, MONEY_STOPS } from './money-slider.js'; // PD-ORCH-021
+import { ContextSizeSchema, ModelContextSchema } from './context-size.js'; // PD-MONITOR-014
 import { DELEGATION_STRATEGY_NAMES } from './delegation.js';
 import { PERMISSION_PRESETS, presetRank } from './tools.js';
 import { VERIFIER_ROLES, VERIFIER_SEVERITIES } from './improvements.js'; // PD-CONFIG-018
@@ -517,6 +518,13 @@ export const ConfigSnapshotSchema = z.object({
    */
   verifier: VerifierViewSchema.optional(),
   compressorThresholdPercentage: z.number().int(),
+  /**
+   * PD-MONITOR-014: the default context size (`compressor.default_threshold`) with the scope that states it, and by
+   * configured model the most input it takes and the size its agents get with no choice of the session's. Optional because
+   * a snapshot that read no configuration states neither.
+   */
+  contextSize: z.object({ size: z.number().int().positive(), origin: z.enum(['default', 'global', 'workspace']) }).optional(),
+  modelContext: z.record(z.string(), ModelContextSchema).optional(),
   /** REQ-MONITOR-080 / PD-CONFIG-021: the compressing model as resolved, so a profile can say it leaves it to the configuration. */
   compressorModel: z.string().nullable().optional(),
   /** REQ-CHAT-166 (Part Z): the transcript's four display caps, resolved. */
@@ -755,6 +763,8 @@ export const DesktopSaveSchema = z.object({
   /** PD-TOOLS-022 clause 8: the changed keys of `advisor:`. */
   advisor: AdvisorSaveSchema.optional(),
   compressorThresholdPercentage: z.number().int().optional(),
+  /** PD-MONITOR-014 clause 1: `compressor.default_threshold`, the default context size. */
+  contextSize: ContextSizeSchema.optional(),
   delegationStrategy: z.enum(DELEGATION_STRATEGY_NAMES).optional(),
   /** PD-ORCH-021 clause 1: `rotaris.money_slider`, written from Settings › Runs into the workspace file. */
   moneySlider: z.enum(MONEY_STOPS).optional(),
@@ -807,5 +817,7 @@ export const LiveStateSchema = z.object({
   runtime: jsonBounded(z.record(z.string().max(NAME_MAX), z.unknown())).optional(),
   circuitBreakerEnabled: z.boolean().optional(),
   compressorThresholdPercentage: z.number().int().optional(),
+  /** PD-MONITOR-014 clause 1: `compressor.default_threshold`, the default context size. */
+  contextSize: ContextSizeSchema.optional(),
 });
 export type LiveStatePayload = z.infer<typeof LiveStateSchema>;

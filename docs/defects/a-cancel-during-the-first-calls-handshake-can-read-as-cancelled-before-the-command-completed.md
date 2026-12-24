@@ -60,3 +60,7 @@ first.
 `packages/agent-tools/src/terminal/terminal.pty-01.test.ts`, the real-PTY cases having been spread over part files. Red
 in the same way in two of twelve copies of the unsplit file run at once on a 24-thread Linux host, and in one run of
 eight of the real-process project at twelve files side by side; green in the one sequential run taken.
+
+*2026-12-25 (branch `feat-context-size`, no `agent-tools` file touched):* red with the same text in six of six full
+`pnpm check` runs that reached the tests on a 12-CPU Linux host (load about 3), and in two of three full test runs of
+unchanged `main` at `e1f04567b` on the same host. The part file alone was red in one of six runs.

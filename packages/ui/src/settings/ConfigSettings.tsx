@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
-import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow, type RoleView, type ModeComparison, type DesktopSavePayload } from '@rotaris/contracts';
+import { CIRCUIT_BREAKER_ESCALATION_NAMES, CIRCUIT_BREAKER_REVIEW_MODE_NAMES, DELEGATION_STRATEGY_NAMES, DEPTH_STEPS, MONEY_STOPS, UNLIMITED_DEPTH_FROM, PERMISSION_PRESETS, RUN_START_MODE_NAMES, slotStandInOf, type ConfigSnapshot, type ConfinementVerdict, type EditableSlotName, type ModelSlotName, type ProviderRow, type RoleView, type ModeComparison, type DesktopSavePayload, contextSizeChoices, contextSizeLabel } from '@rotaris/contracts';
 import { ORIGIN_WORDS } from '../design-system/origin.js';
 import { authenticatePress, authenticateWords, ProvidersCard, providerStateTone, statesSignIn, type ProvidersCardProps } from './Providers.js';
 import { providerOrder, SLOT_DETAILS, SLOT_LABELS, slotPurpose, slotRepair, tierPersonas, type SlotRepair } from './model-uses.js';
@@ -814,11 +814,22 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
           <Hint>The preset a run starts from. Deferred to Save; it never reaches a live run — the composer's control does that.</Hint>
         </div>
     </>);
+  // PD-MONITOR-014 clause 1: the default for every project; a workspace that states its own is the one edited here, and the origin says so.
+  const contextSizeRow = (<>
+        <div className="settings__action">
+          <label htmlFor="context-size">Context size</label>
+          <DesignSelect id="context-size" className="input select settings__select" aria-label="Context size" value={String(pending.contextSize)} onChange={(e) => onChange({ kind: 'contextSize', value: Number(e.currentTarget.value) })}>
+            {contextSizeChoices(null, pending.contextSize).map((size) => <option key={size} value={String(size)}>{contextSizeLabel(size)} tokens</option>)}
+          </DesignSelect>
+          {snapshot.contextSize && <Origin of={snapshot.contextSize.origin} />}
+          <Hint about="Context size">How much of a model’s context an agent may use. A model that takes less uses its own maximum. The composer can set another size for one session.</Hint>
+        </div>
+    </>);
   const thresholdRow = (<>
         <div className="settings__action">
           <label htmlFor="threshold">Compression threshold</label>
           <ClampedNumberField id="threshold" range={COMPRESSION_THRESHOLD_RANGE} shown={clampForDisplay(pending.compressorThresholdPercentage, COMPRESSION_THRESHOLD_RANGE.min, COMPRESSION_THRESHOLD_RANGE.max)} onCommit={(value) => onChange({ kind: 'compressorThreshold', value })} /><span className="text-secondary">%</span>
-          <Hint about="Compression threshold">Older conversation is summarised once an agent has filled this much of its model’s context.</Hint>
+          <Hint about="Compression threshold">Older conversation is summarised once an agent has filled this much of its context size.</Hint>
         </div>
     </>);
   const iterationRow = (<>
@@ -868,7 +879,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       <h2 className="settings__heading">Starting</h2>
       {moneyRow}{runStartRow}
       <h2 className="settings__heading">Limits</h2>
-      {iterationRow}{thresholdRow}
+      {iterationRow}{contextSizeRow}{thresholdRow}
       <h2 className="settings__heading">When an agent gets stuck</h2>
       {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}
       <h2 className="settings__heading">Finishing</h2>
@@ -900,7 +911,7 @@ export function RuntimeSettings(props: ConfigSettingsProps & { readonly part?: '
       {depthRow}{fanOutRow}{childTimeoutRow}
       <h2 className="settings__heading">Runtime policy</h2>
       <DesignCard className="card settings__card">
-        {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}{outsideRow}<ImprovementRows {...props} />{keepGoingRow}{permissionRow}{thresholdRow}{iterationRow}{redactionRow}
+        {circuitBreakerRow}{circuitBreakerReviewRows}{advisorRows}{outsideRow}<ImprovementRows {...props} />{keepGoingRow}{permissionRow}{contextSizeRow}{thresholdRow}{iterationRow}{redactionRow}
       </DesignCard>
       <h2 className="settings__heading">Security policy</h2>
       {securityPolicy}

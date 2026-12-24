@@ -4,6 +4,7 @@ import { CONFIG_KEY_PATH_MAX, CONFIGURE_SCOPES } from './configuration-keys.js';
 import { CONFIG_SCOPES, DesktopSaveSchema, LiveStateSchema, SANDBOX_MODE_NAMES } from './config.js';
 import { z } from 'zod';
 import { MoneyStopSchema } from './money-slider.js'; // PD-ORCH-021
+import { ContextSizeSchema } from './context-size.js'; // PD-MONITOR-014
 import { SessionGoalSchema } from './goal.js'; // PD-ORCH-023
 import { RunOverridesSchema } from './run-overrides.js'; // PD-CONFIG-021
 import { HOOK_AGENT_IDS } from './hooks.js';
@@ -118,7 +119,7 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * derived from is the one main minted through `session.newId`); `attach` and `sandboxMode` remain for callers that
    * name them, never isolation and attach both (REQ-GIT-021's refusal).
    */
-  z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional(), runOverrides: RunOverridesSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
+  z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional(), contextSize: ContextSizeSchema.optional(), goal: SessionGoalSchema.optional(), runOverrides: RunOverridesSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
   /**
    * PD-SHELL-019: the id `/new worktree` derives its default branch from; main mints it and uses it for the next isolated
    * start. Answered `{sessionId, isolationRequired}`: PD-GIT-001's count for the window's workspace, above zero or

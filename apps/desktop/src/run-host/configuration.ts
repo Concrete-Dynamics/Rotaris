@@ -608,6 +608,8 @@ export interface PrepareOptions {
   readonly entryPersona?: string | undefined;
   /** PD-ORCH-021 clause 9: the session's own money slider stop; absent means the configured default (`rotaris.money_slider`). */
   readonly moneyStop?: MoneyStop | undefined;
+  /** PD-MCP-006 clause 8: a configured model key an ACP client chose for this run; the run requires it, login included. */
+  readonly entryModel?: string | undefined;
   /**
    * PD-LIBRARY-002 with ADR-0030: the setup is a retrospective's (`leasedSetup`), whose one request goes to its own model
    * (`retrospectiveOf`: `retrospective_model`, then `medium_model`) and nothing to the entry role's. An entry role with no usable
@@ -758,7 +760,7 @@ function assignedByProfile(cfg: LoadedConfiguration, role: string, server: strin
   return from('mcp_servers') || from('mcp_tools', server);
 }
 
-type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'>;
+type ConfigurationChoice = Pick<PrepareOptions, 'launch' | 'profileName' | 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop' | 'entryModel'>;
 
 /** The configuration a run would start from: the files, the profile selected or held, the settings and the run's own choices. */
 function configurationOf(workspaceRoot: string, deps: ConfigureDeps, options: ConfigurationChoice | undefined): Result<{ readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null; readonly overrides: RunOverrides | undefined }, ConfigureRefusal> {
@@ -814,7 +816,7 @@ export function previewRun(workspaceRoot: string, deps: ConfigureDeps, options: 
   const read = configurationOf(workspaceRoot, deps, options);
   if (!read.ok) return read;
   const { live } = read.value;
-  const needs = profileNeeds(read.value, options.moneyStop ?? live.moneySlider.stop, deps, read.value.overrides);
+  const needs = profileNeeds(read.value, options.moneyStop ?? live.moneySlider.stop, deps, read.value.overrides, options.entryModel);
   return needs.refusal === null ? ok(snapshotOf(live)) : err({ reason: needs.refusal, cfg: live });
 }
 
@@ -834,7 +836,7 @@ interface ProfileNeeds {
  * refused every profile, so one expired sign-in took away the profile kept for just that case. The money slider can move a role
  * the profile left open to another tier once the intent is known, so each reading its stop can yield is asked.
  */
-function profileNeeds({ loaded, live, saved }: { readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, stop: MoneyStop, deps: ConfigureDeps, overrides: RunOverrides | undefined): ProfileNeeds {
+function profileNeeds({ loaded, live, saved }: { readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, stop: MoneyStop, deps: ConfigureDeps, overrides: RunOverrides | undefined, entryModel?: string): ProfileNeeds {
   if (!live.profile) return { refusal: null, beside: [], providers: [] };
   const scripted = scriptedDialect(deps.env);
   const wrong = new Set<string>();
@@ -843,7 +845,10 @@ function profileNeeds({ loaded, live, saved }: { readonly loaded: LoadedConfigur
   const levers = moneyLeversOf(live, loaded);
   const quiet = (): void => undefined;
   for (const cfg of new Set((['unknown', 'answer', 'large_build'] as const).map((hold) => appliedConfiguration(live, resolveMoneyStop(levers, stop, hold), quiet)))) {
-    const { roles, models } = runReach(cfg, personaResolverFor(cfg, scripted, quiet), deps.env);
+    const reach = runReach(cfg, personaResolverFor(cfg, scripted, quiet), deps.env);
+    const roles = reach.roles;
+    const models = new Map(reach.models);
+    if (entryModel !== undefined && !models.has(entryModel)) models.set(entryModel, 'the model chosen over ACP for this run');
     for (const { about, message } of cfg.referentialProblems) {
       // A model the run reaches is judged below, where it can be said what needs it.
       if (about.kind === 'model') { if (!models.has(about.name)) beside.add(message); continue; }
@@ -932,7 +937,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
     if (granted.runtime.sandbox_mode !== mode.value) moded = { ...granted, runtime: { ...granted.runtime, sandbox_mode: mode.value } };
   }
   const warnings: string[] = [...moded.warnings.map((w) => `configuration: ${w}`), ...(live.profileWithdrawals ?? []), ...spendWarnings];
-  const needs = profileNeeds(read.value, stop, deps, read.value.overrides);
+  const needs = profileNeeds(read.value, stop, deps, read.value.overrides, options?.entryModel);
   if (needs.refusal !== null) return err({ reason: needs.refusal, cfg: moded });
   warnings.push(...needs.beside.map((m) => `configuration: ${m} (this run does not reach it)`));
   // Under a profile REQ-CONFIG-246's refusal is the one above: it stops the run for what the run needs, watched or not.
@@ -987,6 +992,21 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
   const entry = entryModelName ? cfg.models[entryModelName] : undefined;
   const roleModelKey = entryRole ? entryRole.persona.modelKey : undefined;
   const snapshotRead = readProjectSnapshot(join(deps.globalDir, PROJECT_SETTINGS_FILE), () => undefined);
+  // PD-MCP-006 clause 8 with PD-CONFIG-022 clause 4: a model an ACP client chose is the model the run takes; where it cannot
+  // resolve or its login is missing, the run is refused rather than started on another model unsaid.
+  if (options?.entryModel !== undefined && !cfg.profile) {
+    const key = options.entryModel;
+    const chosen = cfg.models[key];
+    const ref = chosen === undefined ? null : modelRefOf(cfg, key, scripted);
+    if (chosen === undefined || ref === null) return err({ reason: `The model ${key} chosen over ACP for this run is not usable in this configuration.`, cfg });
+    const real = !scripted && !isScriptedProvider(ref.providerId);
+    if (real && chosen.auth_provider && !cfg.authenticatedProviders.includes(chosen.auth_provider)) {
+      return err({ reason: `Sign in to ${chosen.auth_provider} in Settings → Models. Its model ${key} was chosen for this run.`, cfg });
+    }
+    if (real && !chosen.auth_provider && !chosen.api_key && ((chosen.api_key_env && !deps.env[chosen.api_key_env]) || (!chosen.base_url && chosen.provider === 'openai'))) {
+      return err({ reason: `Configure the API key for ${key} in Settings → Models. It was chosen for this run.`, cfg });
+    }
+  }
   const authProviders = authProvidersOf(cfg);
   const isScripted = scripted || isScriptedProvider(model.providerId);
   const entryAuthProvider = isScripted ? null : entry?.auth_provider ?? null;

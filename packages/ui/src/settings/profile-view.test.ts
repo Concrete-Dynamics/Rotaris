@@ -6,7 +6,7 @@ import { ModelsSettings, PersonasSettings, type ConfigSettingsProps } from './Co
 import { applyChange, applyProfileSlot, effectiveSlot, pendingFrom, slotModelPick, type PendingSettings } from './config-state.js';
 import { modelsSnapshot, PROVIDER_ROWS, providersProps } from './models-page.test-support.js';
 import { ProfileNote, type ProfileDraft } from './ProfileEditor.js';
-import { profileStates, underProfile } from './profile-view.js';
+import { profileStates, underProfile, unsetInProfile } from './profile-view.js';
 import { setupAttention } from './Setup.js';
 
 /**
@@ -28,6 +28,7 @@ const props = (snapshot: ConfigSnapshot, draft: ProfileDraft | null, pending: Pe
   saveProfile: async () => null, profileDraft: [draft, () => undefined],
 });
 const editing = (agents: Agents): ProfileDraft => ({ original: 'Night', stamp: 's', text: portable(agents) });
+const uploadCompressor = (s: ConfigSnapshot): ConfigSnapshot => ({ ...s, compressorModel: 'large_model' });
 const models = (p: ConfigSettingsProps): string => renderToStaticMarkup(createElement(ModelsSettings, p));
 const personas = (p: ConfigSettingsProps): string => renderToStaticMarkup(createElement(PersonasSettings, p));
 const text = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -138,5 +139,26 @@ describe('the pages a default profile states values of (PD-CONFIG-021 clause 2)'
     const attention = (over: Partial<ConfigSnapshot>) => setupAttention({ config: props(modelsSnapshot(over), null), storeHeld: null, providerSignedIn: true });
     expect(attention({ profileError: 'broken' })).toMatchObject([{ id: 'run-profiles', kind: 'blocks', page: 'models' }]);
     expect(attention({})).toEqual([]);
+  });
+});
+
+describe('PD-CONFIG-021: what a profile leaves to the configuration', () => {
+  it('names unset roles, slots and the circuit-breaker models with the model a run under it takes', () => {
+    const snapshot = uploadCompressor(withProfile(portable({})));
+    const view = unsetInProfile(snapshot, pendingFrom(snapshot), { small_model: 'r1', large_model: 'deep', personas: { tester: { model: 'large_model' } } });
+    expect(view.slots.map((s) => [s.id, s.model])).toEqual([
+      ['default_summary_model', 'discovered-x'], ['improvement_collector_model', 'env-model'], ['retrospective_model', 'r1'],
+      ['advisor_model', 'deep'], ['medium_model', 'env-model'], ['fallback_model', 'r1'],
+    ]);
+    expect(view.roles.find((r) => r.id === 'orchestrator')?.model).toBe('deep');
+    expect(view.roles.some((r) => r.id === 'tester')).toBe(false);
+    expect(view.breaker).toEqual([
+      { id: 'circuit_breaker_model', name: 'Circuit breaker', model: 'r1' },
+      { id: 'compressor_model', name: 'Compressor', model: 'deep' },
+    ]);
+    const html = renderToStaticMarkup(createElement(ModelsSettings, props(snapshot, editing({ small_model: 'r1', large_model: 'deep', personas: { tester: { model: 'large_model' } } }))));
+    expect(html).toContain('data-profile-unset');
+    expect(text(html)).toContain('Model slots · Summaries: discovered-x · Improvement analysis: env-model');
+    expect(text(html)).toContain('Circuit breaker: r1 · Compressor: deep');
   });
 });

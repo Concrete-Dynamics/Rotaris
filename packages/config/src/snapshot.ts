@@ -157,6 +157,7 @@ export function snapshotOf(cfg: LoadedConfiguration, env: InstructionSnapshotEnv
     // PD-CONFIG-018: the `verifier:` section, resolved — the checks and the five judgments Settings › Review draws.
     verifier: { ...cfg.verifier, checks: cfg.verifier.checks.map((c) => ({ ...c })) },
     compressorThresholdPercentage: cfg.compressor.threshold_percentage,
+    compressorModel: cfg.compressor.model,
     // REQ-CHAT-166 (Part Z): the transcript reads its caps from the same snapshot the settings screen does.
     display: { ...cfg.display },
     // PD-WORKSPACE-002: every present file with its on/off state under the master switch and its policy.
@@ -240,7 +241,7 @@ export function fatalSnapshot(globalDir: string, workspaceRoot: string, report: 
     },
     advisor: { ...ADVISOR_DEFAULTS },
     verifier: { ...VERIFIER_CONFIG_DEFAULT, checks: [] },
-    compressorThresholdPercentage: 60, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', storeConfig: { resolved: { ...STORE_CONFIG_DEFAULT }, workspace: {}, global: {} }, delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], signInReferences: {}, warnings: [],
+    compressorThresholdPercentage: 60, compressorModel: null, display: { ...DISPLAY_DEFAULTS }, skills: { ...SKILLS_CONFIG_DEFAULT }, instructionsPolicy: { ...INSTRUCTIONS_CONFIG_DEFAULT }, dictation: { ...DICTATION_CONFIG_DEFAULT }, injectAgentsMd: true, worktreeStorageSubpath: 'worktrees', storeConfig: { resolved: { ...STORE_CONFIG_DEFAULT }, workspace: {}, global: {} }, delegationStrategy: 'orchestrator', moneySlider: { stop: 'regular', origin: 'default' }, moneyLevers: null, referential: [], signInReferences: {}, warnings: [],
     // The instruction files exist or do not whatever the configuration says, so the inventory stands in a fatal snapshot too.
     instructions: instructionFiles(workspaceRoot, { ...env, globalDir: env.globalDir ?? globalDir }).map((f) => ({ ...f, enabled: true })),
     files: { workspace: files.workspace.agents, global: files.global.agents },

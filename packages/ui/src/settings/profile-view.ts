@@ -1,4 +1,4 @@
-import { declaredToolsOf, MODEL_SLOT_NAMES, type ConfigSnapshot, type EditableSlotName, type ModelSlotName, type RoleView } from '@rotaris/contracts';
+import { declaredToolsOf, EDITABLE_SLOTS, MODEL_SLOT_NAMES, type ConfigSnapshot, type EditableSlotName, type ModelSlotName, type RoleView } from '@rotaris/contracts';
 import type { SearchableOption } from '../design-system/searchable-select.js';
 import { effectiveSlot, offeredForModel, pendingFrom, personaGroupOf, reasoningModelKey, roleReasoningOptions, scopeCellOf, type PendingSettings } from './config-state.js';
 import { providerUses, type ProviderUse } from './model-uses.js';
@@ -164,4 +164,49 @@ export function profileStates(snapshot: ConfigSnapshot | null, page: ProfiledPag
     ...(roles.length > 0 ? [`${of} of ${roles.join(', ')}`] : []),
   ];
   return states.length === 0 ? null : { name: active.name, states };
+}
+
+
+/** PD-CONFIG-021: one thing a profile leaves to the configuration, with the model a run under it would use. */
+export interface UnsetRunSetting { readonly id: string; readonly name: string; readonly model: string | null }
+/** PD-CONFIG-021: what a profile does not set — roles, model slots and the circuit-breaker models — each with its effective model. */
+export interface UnsetInProfile { readonly roles: readonly UnsetRunSetting[]; readonly slots: readonly UnsetRunSetting[]; readonly breaker: readonly UnsetRunSetting[] }
+
+const SLOT_WORDS: Readonly<Record<string, string>> = {
+  large_model: 'Large', medium_model: 'Medium', small_model: 'Small', fallback_model: 'Fallback',
+  default_summary_model: 'Summaries', improvement_collector_model: 'Improvement analysis',
+  retrospective_model: 'Retrospective', advisor_model: 'Advisor', gatekeeper_model: 'Gatekeeper',
+};
+const slotWord = (slot: string): string => SLOT_WORDS[slot] ?? slot;
+const isEditableSlotName = (name: string): name is EditableSlotName => (EDITABLE_SLOTS as readonly string[]).includes(name);
+const isModelSlotName = (name: string): name is ModelSlotName => (MODEL_SLOT_NAMES as readonly string[]).includes(name);
+
+/** The concrete model a value names: a slot resolves through the existing resolver, anything else stands as it is. */
+function resolvedModel(value: string | null, view: TargetView): string | null {
+  if (value === null || value === '') return null;
+  if (isEditableSlotName(value)) return effectiveSlot(value, view.snapshot, view.pending).model;
+  if (isModelSlotName(value)) return view.snapshot.slots.find((s) => s.slot === value)?.value ?? null;
+  return value;
+}
+
+/**
+ * PD-CONFIG-021: what a run profile leaves to the configuration and what a run under it would actually take there. The
+ * resolution is the one a run reads (`underProfile`, `effectiveSlot`, `SLOT_STAND_INS`), never a list of its own.
+ */
+export function unsetInProfile(snapshot: ConfigSnapshot, pending: PendingSettings, agents: Fields): UnsetInProfile {
+  const view = underProfile(snapshot, pending, agents);
+  const personas = fields(agents['personas']);
+  const statedModel = (role: string): boolean => text(fields(personas[role])['model']) !== null;
+  const roles = view.snapshot.roles
+    .filter((row) => !statedModel(row.role))
+    .map((row): UnsetRunSetting => ({ id: row.role, name: row.role.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()), model: resolvedModel(row.rawModel ?? row.effectiveModel, view) }));
+  const slots = MODEL_SLOT_NAMES
+    .filter((slot) => view.snapshot.slots.some((s) => s.slot === slot))
+    .filter((slot) => !(typeof agents[slot] === 'string' && agents[slot].trim() !== ''))
+    .map((slot): UnsetRunSetting => ({ id: slot, name: slotWord(slot), model: resolvedModel(slot, view) }));
+  const breaker: UnsetRunSetting[] = [
+    { id: 'circuit_breaker_model', name: 'Circuit breaker', model: resolvedModel(snapshot.circuitBreakerReview.model, view) },
+    ...(snapshot.compressorModel === undefined ? [] : [{ id: 'compressor_model', name: 'Compressor', model: resolvedModel(snapshot.compressorModel, view) }]),
+  ];
+  return { roles, slots, breaker };
 }

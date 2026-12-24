@@ -4928,3 +4928,6 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .settings__profile-actions { display: flex; flex-wrap: wrap; gap: var(--rt-space-2); padding: var(--rt-space-2) 0 var(--rt-space-4); }
 .settings__profiles > .settings__hint { display: block; padding-top: var(--rt-space-2); }
 .settings__profile-problem { margin: 0; padding-block: var(--rt-space-2); font-size: var(--rt-text-sm); color: var(--rt-fail); overflow-wrap: anywhere; }
+.settings__profile-unset { padding: var(--rt-space-2) 0; border-bottom: var(--rt-hairline-width) solid var(--rt-divider); font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+.settings__profile-unset-title { margin: 0 0 var(--rt-space-1); max-width: none; font-weight: var(--rt-weight-medium); color: var(--rt-text); }
+.settings__profile-unset-line { margin: 0; max-width: none; overflow-wrap: anywhere; }

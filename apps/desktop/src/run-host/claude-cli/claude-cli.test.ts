@@ -56,7 +56,10 @@ function world(over: { env?: Record<string, string | undefined>; settings?: stri
   return { clock, client, launches, sessions, released, files, warns };
 }
 
-const tools: ToolSpec[] = [{ name: 'read_file', description: 'Reads a file', parameters: { type: 'object', properties: { path: { type: 'string' } } } }];
+const tools: ToolSpec[] = [
+  { name: 'read_file', description: 'Reads a file', parameters: { type: 'object', properties: { path: { type: 'string' } } } },
+  { name: 'write_file', description: 'Writes a file', parameters: { type: 'object', properties: { path: { type: 'string' } } } },
+];
 const sys: ChatMessage = { role: 'system', content: [{ kind: 'text', text: 'You are the orchestrator.' }] };
 const user = (text: string): ChatMessage => ({ role: 'user', content: [{ kind: 'text', text }] });
 const request = (messages: ChatMessage[], over: Partial<ModelRequest> = {}): ModelRequest => ({
@@ -123,7 +126,7 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
       { kind: 'usage', usage: { input: 5, output: 20 } },
       { kind: 'finish', reason: 'stop' },
     ]);
-    expect(w.sessions[0]!.tools().map((t) => t.name)).toEqual(['read_file']);
+    expect(w.sessions[0]!.tools().map((t) => t.name)).toEqual(['read_file', 'write_file']);
     // The process waits; nothing was answered and nothing killed.
     expect(w.launches[0]!.process.killed).toBe(false);
     expect(answered).toEqual([]);
@@ -420,6 +423,32 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
       expect(ran(parts)).toEqual([]);
       expect(parts.filter((p) => p.kind === 'text')).toEqual([{ kind: 'text', delta: 'sorry' }]);
     });
+
+    it('a tool name the session was not offered is not run, though only its spelling differs from one that was', async () => {
+      const w = world();
+      const { parts, error } = await step(w.client.stream(request([sys, user('write it')])), () => {
+        w.launches[0]!.process.say(...made([{ id: 'toolu_1', name: 'mcp__rotaris__Write_File', input }]), ...made([{ id: 'toolu_2', name: 'mcp__rotaris__write_file', input }]));
+        void w.sessions[0]!.call({ callId: 'toolu_2', name: 'write_file', args: input });
+      });
+      expect(error).toBeNull();
+      expect(ran(parts)).toEqual(['toolu_2 write_file']);
+      w.client.shutdown();
+    });
+
+    it('arguments that are JSON but no object beside a valid call do not hold the step, and only the valid call is owed', async () => {
+      const w = world();
+      const { parts, error } = await step(w.client.stream(request([sys, user('go')])), () => {
+        w.launches[0]!.process.say(...made([
+          { id: 'toolu_1', name: 'mcp__rotaris__read_file', input: { path: 'y' } },
+          { id: 'toolu_2', name: 'mcp__rotaris__write_file', input: 'not an object' as unknown as Record<string, unknown> },
+        ]));
+        void w.sessions[0]!.call({ callId: 'toolu_1', name: 'read_file', args: { path: 'y' } });
+      });
+      expect(error).toBeNull();
+      expect(ran(parts)).toEqual(['toolu_1 read_file']);
+      expect(parts.at(-1)).toEqual({ kind: 'finish', reason: 'stop' });
+      w.client.shutdown();
+    });
   });
 
   it('starts anew with the conversation as text when no process waits for the results a step carries, and gives up a waiting one at its idle bound', async () => {
@@ -499,7 +528,7 @@ describe('the tool bridge (PD-PROVIDER-002 clause 3)', () => {
     expect((await fetch(url, { headers })).status).toBe(405);
     expect(await (await post({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25' } })).json()).toMatchObject({ result: { protocolVersion: '2025-11-25', capabilities: { tools: {} } } });
     expect((await post({ jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
-    expect(await (await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()).toEqual({ jsonrpc: '2.0', id: 1, result: { tools: [{ name: 'read_file', description: 'Reads a file', inputSchema: tools[0]!.parameters }] } });
+    expect(await (await post({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).json()).toEqual({ jsonrpc: '2.0', id: 1, result: { tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.parameters })) } });
     const called = await (await post({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'read_file', arguments: { path: 'a' }, _meta: { 'claudecode/toolUseId': 'toolu_5' } } })).json();
     expect(called).toEqual({ jsonrpc: '2.0', id: 2, result: { content: [{ type: 'text', text: 'result text' }], isError: false } });
     expect(calls).toEqual([{ callId: 'toolu_5', name: 'read_file', args: { path: 'a' } }]);

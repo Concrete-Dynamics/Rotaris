@@ -81,6 +81,16 @@ describe('PD-CONFIG-021 clause 1 — a persona, and the open iteration that goes
     expect(held.of('U')).toBeUndefined();
   });
 
+  it('L2 — choosing the persona the next run is already shown as changes nothing, its model least of all', () => {
+    const held = new NextRunOverrides();
+    held.choose('S', { persona: 'second', model: 'standard' });
+    held.started('S');
+    held.choose('S', { persona: 'second' }, 'second');
+    expect(held.of('S')).toEqual({ persona: 'second', model: 'standard' });
+    held.ended('S', 'completed');
+    expect(held.of('S')).toBeUndefined();
+  });
+
   it('S1 — a run that never started ends nothing', () => {
     const held = new NextRunOverrides();
     held.choose('S', { model: 'a' });

@@ -27,9 +27,11 @@ export class NextRunOverrides {
 
   /** `shown` is the persona the next run is announced as: choosing that one again changes nothing, its model least of all. */
   choose(sessionId: string, choice: RunOverrides, shown?: string): void {
+    const chosen = withoutPersona(choice, shown);
+    if (Object.keys(chosen).length === 0) return;
     const held = this.#held.get(sessionId);
-    if (held === undefined || (this.#live.has(sessionId) && held === this.#live.get(sessionId))) this.#hold(sessionId, this.#live.has(sessionId) ? choice : withoutPersona(choice, shown));
-    else this.#hold(sessionId, withRunOverride(held, withoutPersona(choice, shown)));
+    if (held === undefined || (this.#live.has(sessionId) && held === this.#live.get(sessionId))) this.#hold(sessionId, chosen);
+    else this.#hold(sessionId, withRunOverride(held, chosen));
   }
 
   /** A run of the session starts, set up under what is held now. */

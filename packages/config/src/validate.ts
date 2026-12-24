@@ -101,7 +101,7 @@ export type ReferentialSubject =
   | { readonly kind: 'role'; readonly role: string }
   | { readonly kind: 'slot'; readonly slot: ModelSlot }
   | { readonly kind: 'run' };
-export interface ReferentialProblem { readonly about: ReferentialSubject; readonly message: string }
+export interface ReferentialProblem { readonly about: ReferentialSubject; readonly message: string; /** A finding Standard only notes: it removes nothing a run would use. */ readonly advisory?: true }
 
 /** The messages of `referentialProblems`, in its order. */
 export function referentialMessages(input: ReferentialInput): string[] {
@@ -111,7 +111,7 @@ export function referentialMessages(input: ReferentialInput): string[] {
 /** REQ-CONFIG-231/232: the problems, in order; empty means valid. Never throws. */
 export function referentialProblems(input: ReferentialInput): ReferentialProblem[] {
   const problems: ReferentialProblem[] = [];
-  const say = (about: ReferentialSubject, message: string): void => { problems.push({ about, message }); };
+  const say = (about: ReferentialSubject, message: string, advisory?: true): void => { problems.push({ about, message, ...(advisory === true ? { advisory: true as const } : {}) }); };
   const model = (name: string): ReferentialSubject => ({ kind: 'model', name });
   const models = input.models;
   const servers = new Set(input.toolServers ?? []);
@@ -128,13 +128,13 @@ export function referentialProblems(input: ReferentialInput): ReferentialProblem
     const its: ReferentialSubject = { kind: 'role', role };
     if (!modelKnown(persona.model)) say(model(persona.model), `persona ${role}: model '${persona.model}' names no configured model`);
     if (persona.summary_model !== null && !modelKnown(persona.summary_model)) say(model(persona.summary_model), `persona ${role}: summary_model '${persona.summary_model}' names no configured model`);
-    for (const target of persona.delegates_to) if (!Object.prototype.hasOwnProperty.call(input.personas, target)) say(its, `persona ${role}: delegates_to '${target}' names no configured role`);
+    for (const target of persona.delegates_to) if (!Object.prototype.hasOwnProperty.call(input.personas, target)) say(its, `persona ${role}: delegates_to '${target}' names no configured role`, true);
     // REQ-MCP-103 / REQ-MCP-104: the forms the requirements fix, naming persona and server.
     for (const server of persona.mcp_servers) if (!servers.has(server)) say(its, `Persona '${role}' references unknown MCP server '${server}'`);
-    for (const server of Object.keys(persona.mcp_tools ?? {})) if (!persona.mcp_servers.includes(server)) say(its, `Persona '${role}' grants MCP tools for server '${server}', which it does not carry in mcp_servers; the grant confers nothing (REQ-MCP-104)`);
+    for (const server of Object.keys(persona.mcp_tools ?? {})) if (!persona.mcp_servers.includes(server)) say(its, `Persona '${role}' grants MCP tools for server '${server}', which it does not carry in mcp_servers; the grant confers nothing (REQ-MCP-104)`, true);
     const all = [...persona.tools, ...persona.custom_tools];
     const duplicates = [...new Set(all.filter((name, i) => all.indexOf(name) !== i))].sort();
-    if (duplicates.length > 0) say(its, `persona ${role}: tools named more than once across tools and custom_tools: ${duplicates.join(', ')}`);
+    if (duplicates.length > 0) say(its, `persona ${role}: tools named more than once across tools and custom_tools: ${duplicates.join(', ')}`, true);
     for (const name of persona.tools) if (!acceptedSet.has(name) && !servers.has(name)) say(its, `persona ${role}: tool '${name}' is neither an accepted public tool name nor a configured tool server; accepted names: ${accepted.join(', ')}`);
   }
 

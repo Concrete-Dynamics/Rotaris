@@ -456,6 +456,18 @@ default_summary_model: paid
       expect(prepareRun(dir, true, configuration, undefined, { launch: true, profileName: null })).toMatchObject({ ok: true });
     });
 
+    it('harmless referential findings of a reached role are noted as on Standard, and refuse nothing', async () => {
+      base();
+      local({}, { 'coding-agent': { model: 'local', tools: ['read_file', 'read_file'], delegates_to: ['nobody'], mcp_servers: [], mcp_tools: { other: ['x'] } } });
+      expect(await refusal()).toBeNull();
+      const run = await launch('s');
+      const entries = run.warnings ?? [];
+      expect(entries).toContain("configuration: persona coding-agent: delegates_to 'nobody' names no configured role");
+      expect(entries).toContain("configuration: Persona 'coding-agent' grants MCP tools for server 'other', which it does not carry in mcp_servers; the grant confers nothing (REQ-MCP-104)");
+      expect(entries).toContain('configuration: persona coding-agent: tools named more than once across tools and custom_tools: read_file');
+      await sessions.running(asSessionId('s'));
+    });
+
     it('PD-MCP-006 clause 8 — a model the ACP client chose is required, so its missing login refuses the launch and the continuation instead of the profile model', async () => {
       base();
       local();

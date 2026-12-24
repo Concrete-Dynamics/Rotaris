@@ -319,7 +319,7 @@ export function createRunHost() {
     },
   });
 
-  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, held: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop'> = {}) => {
+  const configure = (workspaceRoot: string, attended: boolean, entryPersona?: string, moneyStop?: MoneyStop, held: Pick<PrepareOptions, 'runProfile' | 'overrides' | 'entryPersona' | 'moneyStop' | 'entryModel'> = {}) => {
     const r = configureRun(workspaceRoot, attended, configurationDeps, { ...held, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === undefined ? {} : { moneyStop }) });
     if (r.ok) { configured.set(workspaceRoot, r.value); mcp.newConfiguration(r.value.cfg); }
     return r;
@@ -461,7 +461,7 @@ export function createRunHost() {
     restingCatalogue: (workspaceRoot) => restingCatalogueOf(workspaceRoot, configurationDeps),
     // ADR-0036/0037: the files, the live state, the loader's passes — once per run start.
     configure: (workspaceRoot, ctx) => {
-      const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, heldBy(workspaceRoot, ctx.sessionId));
+      const r = configure(workspaceRoot, ctx.attended, ctx.entryPersona, ctx.moneyStop, { ...heldBy(workspaceRoot, ctx.sessionId), ...(ctx.entryModel === undefined ? {} : { entryModel: ctx.entryModel }) });
       if (r.ok) { configuredRuns.set(ctx.sessionId, r.value); runBearers.set(ctx.sessionId, leased.get(workspaceRoot) ?? {}); }
       if (r.ok) { sayWithdrawn(ctx.sessionId, r.value.profileWithdrawals ?? []); }
       // REQ-WORKSPACE-060: the units as a GETTER, read at every agent construction, so a skill invoked between

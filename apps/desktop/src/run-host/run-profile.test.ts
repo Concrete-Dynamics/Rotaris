@@ -456,6 +456,23 @@ default_summary_model: paid
       expect(prepareRun(dir, true, configuration, undefined, { launch: true, profileName: null })).toMatchObject({ ok: true });
     });
 
+    it('PD-MCP-006 clause 8 — a model the ACP client chose is required, so its missing login refuses the launch and the continuation instead of the profile model', async () => {
+      base();
+      local();
+      const leased: string[][] = [];
+      const reply = await launchSession({ kind: 'session.start', workspaceId: dir, sessionId: 'acp', prompt: 'go', entryModel: 'needs' }, {
+        workspaceRoot: dir, attended: true, configuration, leaseCredentials: async (ids) => { leased.push([...ids]); return {}; },
+        start: () => ({ ok: true, value: asSessionId('acp') }),
+      });
+      expect(reply).toMatchObject({ kind: 'refused', code: 'session.configuration', detail: expect.stringMatching(/^Profile Local: Sign in to codex in Settings → Models\. Its model needs is used by /) });
+      expect(leased).toEqual([]);
+      // The continuation is refused by the same reading, never continuing on the profile's own model.
+      await launch('s');
+      await sessions.running(asSessionId('s'));
+      const continued = prepareRun(dir, true, configuration, undefined, { runProfile: dal.getRunProfile(asSessionId('s')), entryModel: 'needs' });
+      expect(continued).toMatchObject({ ok: false, error: { reason: expect.stringMatching(/Sign in to codex.*needs/) } });
+    });
+
     it.each([
       ['the entry persona', {}, { 'coding-agent': { model: 'needs' } }, '', 'the persona coding-agent'],
       ['a delegation', {}, { tester: { model: 'needs' } }, '', 'the persona tester'],

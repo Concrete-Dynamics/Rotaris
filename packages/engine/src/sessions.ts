@@ -374,7 +374,7 @@ export interface SessionsDeps {
    * (Tier B). Present, it supplies the model and the runtime for that run; absent, `model` and `runtime` stand.
    */
   /** `code: 'confinement'` (REQ-NOTIFY-060/061): the refusal is the start-time confinement gate's, kept as its own class. */
-  readonly configure?: ((workspaceRoot: string, ctx: { readonly attended: boolean; readonly sessionId: SessionId; readonly executionRoot: string; readonly entryPersona?: string | undefined; readonly moneyStop?: MoneyStop | undefined }) => Result<RunSetup, { readonly reason: string; readonly code?: 'confinement' }>) | undefined;
+  readonly configure?: ((workspaceRoot: string, ctx: { readonly attended: boolean; readonly sessionId: SessionId; readonly executionRoot: string; readonly entryPersona?: string | undefined; readonly moneyStop?: MoneyStop | undefined; readonly entryModel?: string | undefined }) => Result<RunSetup, { readonly reason: string; readonly code?: 'confinement' }>) | undefined;
   /**
    * REQ-CHAT-006 / REQ-SESSION-026: the model catalogue of a workspace's configuration as it stands, for READING a session no
    * run of this process has started — which configured key a session-wide override replaces. A read, never a run start: it
@@ -1870,7 +1870,7 @@ export class Sessions {
     if (storeFailure !== null) return err({ code: 'store-failed', reason: `The workspace store requires recovery before continuing work: ${storeFailure}` });
     if (s.run && !s.run.isEnded) return err({ code: 'run-active', reason: 'A run is already active.' });
     const storedForSetup = s.dal.getSession(sessionId);
-    const setup = this.setupFor(storedForSetup?.workspace_root ?? '', this.deps.attended?.() ?? false, sessionId, storedForSetup ? effectiveRootOf(storedForSetup).root : '', resumedPersona(s.dal, sessionId, false));
+    const setup = this.setupFor(storedForSetup?.workspace_root ?? '', this.deps.attended?.() ?? false, sessionId, storedForSetup ? effectiveRootOf(storedForSetup).root : '', resumedPersona(s.dal, sessionId, false), undefined, choices?.entryModel);
     if (!setup.ok) return err(this.refusedAtStart(s, setup.error));
     if (inputs.length > 0 && setup.value.model.config.model.acceptsImageInput !== true) return err({ code: 'image-input-unsupported', reason: 'The selected model does not declare image input support.' });
     const stored = s.dal.getSession(sessionId);
@@ -2008,12 +2008,12 @@ export class Sessions {
     };
   }
 
-  private setupFor(workspaceRoot: string, attended: boolean, sessionId: SessionId, executionRoot: string, entryPersona?: string, startStop?: MoneyStop): Result<RunSetup, StartRefusal> {
+  private setupFor(workspaceRoot: string, attended: boolean, sessionId: SessionId, executionRoot: string, entryPersona?: string, startStop?: MoneyStop, entryModel?: string): Result<RunSetup, StartRefusal> {
     const refused = (code: string, summary: string): StartRefusal => ({ code, reason: summary, failedBeforeStart: true, result: { status: 'error', session_id: '', stop_reason: '', summary, error: summary } });
     if (this.deps.configure) {
       // PD-ORCH-021 clause 9: the session's own stop, where it has one, governs its run; else the configured default.
       const moneyStop = startStop ?? this.sessionStop(sessionId);
-      const r = this.deps.configure(workspaceRoot, { attended, sessionId, executionRoot, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === null || moneyStop === undefined ? {} : { moneyStop }) });
+      const r = this.deps.configure(workspaceRoot, { attended, sessionId, executionRoot, ...(entryPersona === undefined ? {} : { entryPersona }), ...(moneyStop === null || moneyStop === undefined ? {} : { moneyStop }), ...(entryModel === undefined ? {} : { entryModel }) });
       // REQ-EVENTS-021 / REQ-CONFIG-478: refused before it starts, carrying the report.
       return r.ok ? ok(r.value) : err(refused(r.error.code === 'confinement' ? 'confinement' : 'configuration', r.error.reason));
     }

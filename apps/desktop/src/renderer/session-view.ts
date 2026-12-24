@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createStore, useStore } from 'zustand';
 import { isBusy, type AgentRecord, type ConfigSnapshot, type SessionListItemPayload, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
 import { entryRole, shownSession, useShellState, type EntryRole, type PersonaEntry } from '@rotaris/ui';
-import { nextStart, previewRequest, scopeOf, shownNextRun, type NextStart, type PreviewAnswer, type PreviewRequest } from './next-run.js'; // PD-CONFIG-021
+import { nextStart, previewRequest, scopeOf, shownNextRun, watchConfigOnFocus, type NextStart, type PreviewAnswer, type PreviewRequest } from './next-run.js'; // PD-CONFIG-021
 import { bridge, cancelOverlays, replica } from './shell.js';
 
 /**
@@ -35,8 +35,12 @@ export function useConfigSnapshot(workspace: string): ConfigSnapshot | null {
   const hasWorkspace = workspace !== '(no workspace)';
   useEffect(() => {
     if (!hasWorkspace) return;
-    queueMicrotask(() => { void bridge.command({ kind: 'config.read' }).then((r) => { if (r.ok) setSnapshot(r.value as ConfigSnapshot); }); });
-    return bridge.onConfigChanged((p) => setSnapshot((p as { snapshot: ConfigSnapshot }).snapshot));
+    const read = (): Promise<ConfigSnapshot | null> => bridge.command({ kind: 'config.read' }).then((r) => (r.ok ? r.value as ConfigSnapshot : null));
+    queueMicrotask(() => { void read().then((s) => { if (s !== null) setSnapshot(s); }); });
+    const offChanged = bridge.onConfigChanged((p) => setSnapshot((p as { snapshot: ConfigSnapshot }).snapshot));
+    // REQ-CONFIG-014: an external edit of the project's configuration file reaches the strip when the window is focused again.
+    const offFocus = typeof window === 'undefined' ? () => undefined : watchConfigOnFocus(window, read, setSnapshot);
+    return () => { offChanged(); offFocus(); };
   }, [hasWorkspace]);
   return snapshot;
 }

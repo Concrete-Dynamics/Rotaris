@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ConfigSnapshot } from '@rotaris/contracts';
-import { chooseForNextRun, expiredChoices, nextEntryOf, nextStart, previewRequest, READING_PROFILE, shownNextRun } from './next-run.js';
+import { chooseForNextRun, expiredChoices, nextEntryOf, nextStart, previewRequest, READING_PROFILE, shownNextRun, watchConfigOnFocus, type FocusTarget } from './next-run.js';
 
 describe('PD-CONFIG-021 clause 2 — what the composer reads the next run from', () => {
   const planned = { activeDefault: 'Planning' };
@@ -113,5 +113,22 @@ describe('PD-CONFIG-021 — main.tsx draws, chooses and sends by the one resolut
   it('drops choices whose profile is no longer the next one, and says so', () => {
     expect(main).toContain('expiredChoices(pendingOverrides, nextRun.start)');
     expect(main).toMatch(/dropPendingOverrides\(\);\n    acknowledge\('info', 'Your choices for the next run no longer apply', expired\);/);
+  });
+});
+
+
+describe('REQ-CONFIG-014 — an externally edited configuration reaches the strip on focus', () => {
+  it('reads the saved configuration again when the window regains focus, and unregisters cleanly', async () => {
+    const listeners: (() => void)[] = [];
+    const target: FocusTarget = { addEventListener: (_type, listener) => { listeners.push(listener); }, removeEventListener: (_type, listener) => { const i = listeners.indexOf(listener); if (i >= 0) listeners.splice(i, 1); } };
+    const restricted = { runtime: { permission_mode: 'restricted' } } as unknown as ConfigSnapshot;
+    const applied: ConfigSnapshot[] = [];
+    const off = watchConfigOnFocus(target, async () => restricted, (s) => applied.push(s));
+    expect(listeners).toHaveLength(1);
+    listeners[0]!();
+    await Promise.resolve();
+    expect(applied).toEqual([restricted]);
+    off();
+    expect(listeners).toHaveLength(0);
   });
 });

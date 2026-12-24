@@ -111,6 +111,13 @@ describe('Settings › Personas with a run profile as the target (PD-CONFIG-021 
     expect(personaRow(saved, 'tester')).not.toContain('Not saved');
   });
 
+  it('shows a persona only the draft JSON defines at once, without waiting for Save', () => {
+    const row = personaRow(personas(props(withProfile(portable({})), editing({ personas: { scout: { model: 'large_model' } } }))), 'scout');
+    expect(row).not.toBe('');
+    expect(text(row)).toContain('As configured');
+    expect(row).toContain('data-origin="profile"');
+  });
+
   it('shows the configured value and its origin where the profile says nothing, with no Unset or Remove override', () => {
     const row = personaRow(personas(props(withProfile(portable({})), editing({}))), 'architect');
     expect(text(row)).toMatch(/opus.*Workspace override/);

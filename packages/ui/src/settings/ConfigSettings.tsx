@@ -454,7 +454,11 @@ export function PersonasSettings(props: ConfigSettingsProps & { readonly onOpenM
   if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   // PD-CONFIG-021: under a profile too the personas stand where the saved values put them, so no row moves under the pointer.
-  const { groups, status: filterStatus } = personaGroups(profile.saved?.snapshot ?? snapshot, pending, query);
+  // A persona only the draft's JSON defines stands beside them at once, under the tier its own model names.
+  const savedSnapshot = profile.saved?.snapshot ?? snapshot;
+  const draftOnly = profile.view === null ? [] : profile.view.snapshot.roles.filter((r) => !savedSnapshot.roles.some((known) => known.role === r.role));
+  const grouped = draftOnly.length === 0 ? savedSnapshot : { ...savedSnapshot, roles: [...savedSnapshot.roles, ...draftOnly] };
+  const { groups, status: filterStatus } = personaGroups(grouped, pending, query);
   const rowOf = (roles: readonly RoleView[] | undefined, role: string) => roles?.find((r) => r.role === role);
   const act = (change: PendingChange | null) => { if (change !== null) onChange(change); };
   return (

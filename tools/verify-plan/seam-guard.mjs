@@ -53,10 +53,19 @@ const MAIN_WINDOW_AREAS = Object.freeze(['composer', 'configStartup', 'driver', 
 // PD-CONFIG-021: the shared start also drives requirement-board and library improvement runs.
 const PROFILE_AREAS = Object.freeze(['acp', 'composer', 'configStartup', 'run', 'tools', 'transcript', 'themeLayout', 'record', 'driver', 'requirements', 'library']);
 /** Where a profile's values are drawn as well: the Overview's delegation cards and the persona window (Mission's suite). */
-const PROFILE_SURFACE_AREAS = Object.freeze([...PROFILE_AREAS, 'overview', 'mission']);
+const PROFILE_SURFACE_AREAS = Object.freeze([...PROFILE_AREAS, 'overview', 'mission', 'git', 'notice', 'palette', 'terminal']);
 
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
+  {
+    id: 'REQ-MCP-099-rest',
+    note: 'the code-intelligence setup status belongs to the workspace that ran it (REQ-MCP-099), cleared at base da82bb15c',
+    seams: Object.freeze({
+      // The setup status and its cancel are asked for the workspace the window holds; another workspace reads its own idle status.
+      'apps/desktop/src/run-host/dispatch.ts': { areas: PROFILE_AREAS,
+        before: id('100644', 'e77987cf61dab1a9d686dfa8097e027ae9d1dfde'), after: id('100644', '0e6791760477b1be0457e61e7517dee39120e3b1') },
+    }),
+  },
   {
     id: 'PD-CONFIG-022',
     note: 'a Settings page\'s unsaved values, per workspace and never widening its permission mode (RQ-20261223-V4ZAX3), cleared at base 594c52493',

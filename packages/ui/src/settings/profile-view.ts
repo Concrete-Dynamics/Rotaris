@@ -166,7 +166,6 @@ export function profileStates(snapshot: ConfigSnapshot | null, page: ProfiledPag
   return states.length === 0 ? null : { name: active.name, states };
 }
 
-
 /** PD-CONFIG-021: one thing a profile leaves to the configuration, with the model a run under it would use. */
 export interface UnsetRunSetting { readonly id: string; readonly name: string; readonly model: string | null }
 /** PD-CONFIG-021: what a profile does not set — roles, model slots and the circuit-breaker models — each with its effective model. */

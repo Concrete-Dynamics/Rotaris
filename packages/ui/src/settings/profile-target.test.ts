@@ -115,6 +115,12 @@ describe('a profile\'s slot never edits the workspace\'s (PD-CONFIG-021 clause 3
     expect(JSON.stringify(p.agents())).not.toContain('null');
   });
 
+  it('can pin a slot to the very model it inherits, so a later change beneath does not move it', () => {
+    const p = page(ModelsSettings, {});
+    p.pick('Model for large_model', 'opus');
+    expect(p.agents()).toEqual({ large_model: 'opus' });
+  });
+
   it('Save profile sends the profile and no slot of the workspace', () => {
     const p = page(ModelsSettings, { large_model: 'local' });
     p.press('Remove from profile: large_model');

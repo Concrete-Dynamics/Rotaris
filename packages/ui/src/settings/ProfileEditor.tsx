@@ -20,11 +20,12 @@ export function useProfileEditor({ snapshot, pending, saveProfile, profileDraft 
   const [draft, setDraft] = profileDraft ?? local;
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [json, setJson] = useState(false);
   const targetId = useId();
   /** A profile opens with its JSON closed, whatever the one before it left open. */
-  const open = (next: ProfileDraft) => { setJson(false); setDraft(next); };
+  const open = (next: ProfileDraft) => { setJson(false); setDraft(next); setError(null); setNotice(null); };
   const data = draft && parseProfile(draft.text);
   const agents = fields(data?.['agents']);
   const personas = fields(agents['personas']);
@@ -113,6 +114,13 @@ export function useProfileEditor({ snapshot, pending, saveProfile, profileDraft 
             {unset.breaker.length > 0 && <p className="settings__profile-unset-line" data-unset="breaker">{line(unset.breaker)}</p>}
           </div>;
         })()}
+        {(() => {
+          const strategy = textOf(fields(agents['rotaris'])['delegation_strategy']) || snapshot?.delegationStrategy;
+          const withTools = Object.keys(personas).filter((role) => Array.isArray(fields(personas[role])['tools']));
+          return strategy === 'single' && withTools.length > 0
+            ? <p className="settings__profile-note" data-profile-tools-single>Under Single, a persona’s tool list applies to delegated roles; the entry role keeps its built-in tools (REQ-ORCH-025).</p>
+            : null;
+        })()}
       </>}
       <details className="settings__profile-json" open={json || !data} onToggle={(e) => setJson(e.currentTarget.open)}>
         <summary>Portable JSON · paste to import, or copy a saved profile to export</summary>
@@ -122,18 +130,22 @@ export function useProfileEditor({ snapshot, pending, saveProfile, profileDraft 
       <p className="text-secondary settings__hint">Review prompts, permissions, tools and delegation before saving. Do not include credentials.</p>
       <div className="settings__profile-actions">
         <Button type="button" className="btn btn-secondary btn-compact" disabled={busy || !data || !name.trim()} onClick={() => { void submit(false); }}>Save profile</Button>
-        <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => { setDraft(null); setError(null); }}>Cancel</Button>
+        <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => { setDraft(null); setError(null); setNotice(null); }}>Cancel</Button>
         {draft.original && <>
           <Button type="button" className="btn btn-ghost btn-compact" disabled={busy || !data} onClick={() => setDraft({ stamp: draft.stamp, text: JSON.stringify({ ...data, name: name + ' copy' }, null, 2) })}>Duplicate</Button>
           <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => {
-            if (original) void navigator.clipboard.writeText(original.portable).catch(() => setError('Clipboard unavailable. Copy the saved JSON instead.'));
+            if (original) void navigator.clipboard.writeText(original.portable).then(() => { setError(null); setNotice('Copied the saved profile to the clipboard.'); }, () => setError('Clipboard unavailable. Copy the saved JSON instead.'));
           }}>Export saved profile</Button>
           <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => setConfirm(true)}>Delete profile</Button>
-          {confirm && <Confirm title={'Delete ' + draft.original + '?'} body="Every default using this profile will reset to Standard. Existing runs keep their settings." busy={busy} onYes={() => { void submit(true); }} onCancel={() => setConfirm(false)} />}
+          {confirm && (() => {
+            const used = [catalog.global === draft.original ? 'the global default' : null, catalog.workspace === draft.original ? "this workspace's default" : null].filter((v): v is string => v !== null);
+            return <Confirm title={'Delete ' + draft.original + '?'} yesLabel="Delete profile" body={`Every default using this profile${used.length === 0 ? '' : ` (${used.join(' and ')})`} will reset to Standard. Existing runs keep their settings.`} busy={busy} onYes={() => { void submit(true); }} onCancel={() => setConfirm(false)} />;
+          })()}
         </>}
       </div>
     </>}
     {error && <p className="settings__profile-problem" role="alert">{error}</p>}
+    {notice && <p className="settings__profile-note" role="status">{notice}</p>}
   </section> : null;
   return { panel, name: draft?.original ?? null, invalid: !!draft && !data, editing: draft !== null, change, inherit, value, view, saved, without };
 }

@@ -1251,6 +1251,37 @@ function isRunSetting(keys: readonly string[]): boolean {
   return ['personas', 'default_persona', 'rotaris'].includes(head) || head.endsWith('_model') || head.endsWith('_model_thinking') || (head === 'runtime' && keys[1] === 'permission_mode');
 }
 
+/** The value a record holds at `keys`, written for a person: arrays joined, null and absent omitted. */
+function recordedValue(agents: unknown, keys: readonly string[]): string | null {
+  let current = agents;
+  for (const key of keys) {
+    if (current === null || typeof current !== 'object' || Array.isArray(current)) return null;
+    current = (current as Record<string, unknown>)[key];
+  }
+  if (typeof current === 'string') return current === '' ? null : current;
+  if (typeof current === 'number' || typeof current === 'boolean') return String(current);
+  if (Array.isArray(current)) return current.length === 0 ? 'none' : current.map((v) => String(v)).join(', ');
+  return null;
+}
+
+/** A setting's path in words instead of the record's keys. */
+function settingLabel(keys: readonly string[]): string {
+  const head = keys[0] ?? '';
+  const words = (text: string): string => text.replace(/_/g, ' ');
+  const cap = (text: string): string => text.replace(/^./, (c) => c.toUpperCase());
+  if (head === 'personas') {
+    const role = cap((keys[1] ?? '').replace(/-/g, ' '));
+    const field = keys.slice(2).join(' ');
+    return field === '' ? role : `${role} · ${words(field)}`;
+  }
+  if (head === 'runtime') return 'Permission mode';
+  if (head === 'rotaris') return 'Delegation strategy';
+  if (head === 'default_persona') return 'Default persona';
+  if (head.endsWith('_thinking')) return `${cap(words(head.slice(0, -'_thinking'.length)))} reasoning`;
+  if (head.endsWith('_model')) return `${cap(words(head.slice(0, -'_model'.length)))} model`;
+  return cap(words(head));
+}
+
 /**
  * PD-CONFIG-021 clause 2: the profile a session shows and where each value came from, from the record made as it was created —
  * so it stands while the request is classified, and no later change of the catalog moves it. The record never changes, so a
@@ -1260,11 +1291,13 @@ export function profileBadge(held: ReturnType<StoreDal['getRunProfile']>): { rea
   if (held === null) return {};
   const lines: string[] = [];
   try {
-    const { origins } = JSON.parse(held.record ?? '{}') as { origins?: Readonly<Record<string, unknown>> };
+    const { origins, profile } = JSON.parse(held.record ?? '{}') as { origins?: Readonly<Record<string, unknown>>; profile?: { agents?: unknown } };
     for (const [path, source] of Object.entries(origins ?? {})) {
       const keys: unknown = JSON.parse(path);
       if (typeof source !== 'string' || !Array.isArray(keys) || !keys.every((key) => typeof key === 'string') || !isRunSetting(keys)) continue;
-      lines.push(`${keys.join('.')} · ${source === PROFILE_SOURCE ? held.name : source}`);
+      const value = recordedValue(profile?.agents, keys);
+      const from = source === PROFILE_SOURCE ? `profile ${held.name}` : source;
+      lines.push(`${settingLabel(keys)}${value === null ? '' : `: ${value}`} — ${from}`);
     }
   } catch { /* The name still stands; the next run is refused for the same record, and says so. */ }
   return { profileName: held.name, profileSources: lines.sort() };

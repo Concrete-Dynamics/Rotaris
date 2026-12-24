@@ -1901,7 +1901,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
           )}
           {/* PD-CONFIG-021: before the start, the profile to start with; afterwards the one the session holds, with its sources. */}
           {profile && (session
-            ? <DesignButton type="button" className="btn btn-ghost btn-compact" title="Run profile and sources" data-testid="active-profile"
+            ? <DesignButton type="button" className="btn btn-ghost btn-compact composer__profile-chip" title="Run profile and sources" data-testid="active-profile"
                 aria-expanded={sourcesFor === session.id} disabled={!session.profileSources?.length}
                 onClick={() => setSourcesFor(sourcesFor === session.id ? null : session.id)}>{session.profileName ?? 'Standard'}</DesignButton>
             : <PopoverChip id="chip-profile" testId="chip-profile" ariaLabel="Run profile" icon="ph-stack" strip stripCompact={stripTight}

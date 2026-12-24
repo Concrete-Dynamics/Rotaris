@@ -25,7 +25,7 @@ export function parseProfile(text: string): Fields | null {
 /** The reasoning option that takes a field out of the profile again, so the configured value shows through. */
 export const AS_CONFIGURED = 'as-configured';
 /** It names what that is now, and nothing beyond that where no file states one: the closed control is a narrow one. */
-export const asConfigured = (inherited: string | null): string => (inherited === null || inherited === '' ? 'As configured' : `As configured (${LEVEL_LABELS[inherited] ?? inherited})`);
+export const asConfigured = (inherited: string | null): string => (inherited === null || inherited === '' || inherited === 'default' || inherited === 'provider_default' ? 'As configured' : `As configured (${LEVEL_LABELS[inherited] ?? inherited})`);
 
 export interface TargetView { readonly snapshot: ConfigSnapshot; readonly pending: PendingSettings }
 

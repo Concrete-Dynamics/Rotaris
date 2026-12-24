@@ -123,7 +123,8 @@ describe('REQ-SESSION-031: the listing\'s awaiting-input flag reads pending appr
 
 it('PD-CONFIG-021 names a session\'s profile and sources from its own record, models and credentials left out', () => {
   const origins = { '["small_model"]': 'run-profiles.json', '["personas","writer","tools"]': 'Workspace', '["models","x","api_key"]': 'Global', '["mcp_servers","docs","url"]': 'Global' };
-  expect(profileBadge({ name: 'Planning', record: JSON.stringify({ origins }) })).toEqual({ profileName: 'Planning', profileSources: ['personas.writer.tools · Workspace', 'small_model · Planning'] });
+  const profile = { agents: { small_model: 'local', personas: { writer: { tools: ['read_file', 'glob'] } } } };
+  expect(profileBadge({ name: 'Planning', record: JSON.stringify({ origins, profile }) })).toEqual({ profileName: 'Planning', profileSources: ['Small model: local — profile Planning', 'Writer · tools: read_file, glob — Workspace'] });
   expect(profileBadge(null)).toEqual({});
   // A damaged record still names the profile the session will refuse to run without.
   for (const record of [null, '{']) expect(profileBadge({ name: 'Planning', record })).toEqual({ profileName: 'Planning', profileSources: [] });

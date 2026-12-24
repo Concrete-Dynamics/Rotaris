@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { identityOf, measureKey, sourceTextOf } from './cache.js';
 import { OVERSCAN, ROW_MIN_HEIGHT } from './constants.js';
 import { FACT_SEPARATOR, segmentFacts } from './project.js';
@@ -595,5 +596,5 @@ function changedInPlace(was: DisplayRow, now: DisplayRow): boolean {
 
 /** REQ-CHAT-072: the count is in DISPLAYED rows, grouping-aware, and REQ-CHAT-168 fixes the wording at 0, 1 and many. */
 export function newUpdatesLabel(n: number): string {
-  return `${n} new ${n === 1 ? 'update' : 'updates'}`;
+  return t('transcript.pool.newNPluralOneOther', { n });
 }

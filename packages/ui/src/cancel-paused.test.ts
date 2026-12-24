@@ -59,8 +59,8 @@ describe('PD-ORCH-005 clause 16 (revision 4, OQ-101): a paused child offers Canc
     expect(button(mission(paused.id), 'mission-cancel')).toMatch(/^<button/);
     expect(button(mission(paused.id), 'mission-cancel')).not.toContain('disabled');
     expect(button(mission(finished.id), 'mission-cancel')).toContain('disabled');
-    expect(missionCancelBody(paused, [agent({ presentationState: 'paused' })])).toBe(`one (coding-agent) will be cancelled. ${PAUSED_CANCEL_WITH}`);
-    expect(missionCancelBody(paused, [])).toBe(`one (coding-agent) will be cancelled. ${PAUSED_CANCEL_ALONE}`);
+    expect(missionCancelBody(paused, [agent({ presentationState: 'paused' })])).toBe(`one (coding-agent) will be cancelled. ${PAUSED_CANCEL_WITH()}`);
+    expect(missionCancelBody(paused, [])).toBe(`one (coding-agent) will be cancelled. ${PAUSED_CANCEL_ALONE()}`);
     expect(missionCancelBody(agent({ presentationState: 'running' }), [])).toBe('one (coding-agent) will be cancelled. Nothing cascades.');
   });
 
@@ -92,7 +92,7 @@ describe('PD-ORCH-005 clauses 13 and 16 (revision 4, OQ-100/OQ-101): the Mission
     const recovery = session({ executionStatus: 'running' });
     const html = mission(RUN_AGENT_ID, { session: recovery, recovery: true, runLevel: restingRun });
     expect(button(html, 'mission-pause')).toContain('data-enabled="0"');
-    expect(html).toContain(PAUSE_NO_RUN);
+    expect(html).toContain(PAUSE_NO_RUN());
     expect(html).not.toContain('Pauses the whole run after its current step.');
     // The same busy status with a run under way here still offers it.
     expect(button(mission(RUN_AGENT_ID, { session: recovery, resting: false, recovery: false, runLevel: restingRun }), 'mission-pause')).toContain('data-enabled="1"');
@@ -136,11 +136,11 @@ describe('PD-ORCH-005 clauses 13 and 16 (revision 4, OQ-100/OQ-101): the Mission
   it('the Mission view\'s confirmation takes its title and buttons from cancelConfirmation: "Keep it paused" for a paused child', () => {
     const all = [paused, grand, finished];
     const forPaused = missionConfirmation(paused, [grand], all);
-    expect(forPaused).toEqual({ title: 'Cancel one?', body: `one (coding-agent) will be cancelled. ${PAUSED_CANCEL_WITH}`, lines: ['grand'], confirmLabel: 'Cancel one', cancelLabel: 'Keep it paused' });
+    expect(forPaused).toEqual({ title: 'Cancel one?', body: `one (coding-agent) will be cancelled. ${PAUSED_CANCEL_WITH()}`, lines: ['grand'], confirmLabel: 'Cancel one', cancelLabel: 'Keep it paused' });
     const live = agent({ id: 'bg_00000009', name: 'live', state: 'running', presentationState: 'running', live: true, interruption: null });
     expect(missionConfirmation(live, [], [...all, live]).cancelLabel).toBe('Keep running');
     const run = agent({ id: RUN_AGENT_ID, name: 'orchestrator', state: 'running', presentationState: 'running', live: true });
-    expect(missionConfirmation(run, [live], [live])).toEqual({ title: 'Cancel the run?', body: CANCEL_RUN_TEXT, lines: ['live'], confirmLabel: 'Cancel the run', cancelLabel: 'Keep running' });
+    expect(missionConfirmation(run, [live], [live])).toEqual({ title: 'Cancel the run?', body: CANCEL_RUN_TEXT(), lines: ['live'], confirmLabel: 'Cancel the run', cancelLabel: 'Keep running' });
   });
 });
 

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { AgentRecord } from '@rotaris/contracts';
 
 /**
@@ -49,7 +50,7 @@ export function treeRows(agents: readonly AgentRecord[], collapsed: ReadonlySet<
 
 export type AgentGroupKey = 'active' | 'failed' | 'finished';
 /** PD-MONITOR-013: the groups in the order they are drawn, each with its heading. */
-export const AGENT_GROUP_LABELS: Readonly<Record<AgentGroupKey, string>> = { active: 'Active', failed: 'Failed', finished: 'Finished' };
+export const AGENT_GROUP_LABELS: Readonly<Record<AgentGroupKey, string>> = { get active() { return t('ui.agentTreeRows.active'); }, get failed() { return t('ui.agentTreeRows.failed'); }, get finished() { return t('ui.agentTreeRows.finished'); } };
 export interface AgentGroup {
   readonly key: AgentGroupKey;
   /** Every agent of the group, those under a collapsed row included. */

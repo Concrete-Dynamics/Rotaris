@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { GOAL_CLEAR_KEYWORD, GOAL_MAX, normaliseGoal } from '@rotaris/contracts'; // PD-ORCH-023
 import { COMMANDS, slashDescription, slashName, type Command } from '../commands/registry.js';
 import { defaultUnavailableReason } from './parse.js';
@@ -47,22 +48,22 @@ const executed: SlashOutcome = { kind: 'executed' };
 const failed = (message: string): SlashOutcome => ({ kind: 'failed', message });
 
 /** REQ-CHAT-029: offered only while the frontend reports a run in the RUNNING state; every other state is listed but unavailable with this reason. */
-export const NO_RUN_ACTIVE = 'No run is active.';
+export const NO_RUN_ACTIVE = () => t('slash.catalogue.noRunIsActive');
 /** REQ-CHAT-030: `/clear` and `/search` against an empty transcript. */
-export const TRANSCRIPT_EMPTY = 'The transcript is empty.';
+export const TRANSCRIPT_EMPTY = () => t('slash.catalogue.theTranscriptIsEmpty');
 /** REQ-CHAT-031: `/worktree` when no git service exists. */
-export const NO_GIT_SERVICE = 'No git service is available for this workspace.';
+export const NO_GIT_SERVICE = () => t('slash.catalogue.noGitServiceIsAvailableFor');
 /** REQ-CHAT-032: `/model` while no models are configured. */
-export const NO_MODELS = 'No models are configured. Choose one in Settings.';
+export const NO_MODELS = () => t('slash.catalogue.noModelsAreConfiguredChooseOne');
 /** REQ-CHAT-033 mirrors REQ-CHAT-032; the requirement fixes no sentence for the persona case, so the model sentence's shape is reused. */
-export const NO_PERSONAS = 'No personas are configured. Choose one in Settings.';
+export const NO_PERSONAS = () => t('slash.catalogue.noPersonasAreConfiguredChooseOne');
 /** REQ-CHAT-043's own sentence, reused as `/pop`'s reason while the stash is empty (REQ-LIBRARY-142: "always reflect the current stash"). */
-export const STASH_EMPTY = 'No stashed prompts. Use Stash beside the composer first.';
+export const STASH_EMPTY = () => t('slash.catalogue.noStashedPromptsUseStashBeside');
 /** REQ-CHAT-159 for `/logout` while the provider list is empty. */
-export const NO_PROVIDERS = 'No providers are configured. Choose one in Settings.';
+export const NO_PROVIDERS = () => t('slash.catalogue.noProvidersAreConfiguredChooseOne');
 
 /** PD-SHELL-019 clause 2: `/new` with an argument that is not `worktree [branch]`. */
-export const NEW_SESSION_USAGE = 'Usage: /new, or /new worktree [branch]';
+export const NEW_SESSION_USAGE = () => t('slash.catalogue.usageNewOrNewWorktreeBranch');
 
 /** PD-SHELL-019 clause 2: `/new`'s argument read — none, `worktree`, or `worktree <branch>`; null for anything else. */
 export function newSessionOptionsOf(args: string): NewSessionOptions | null {
@@ -73,9 +74,9 @@ export function newSessionOptionsOf(args: string): NewSessionOptions | null {
 }
 
 /** PD-ORCH-023 clause 2: `/goal` with no argument, or `/goal clear`, while the session holds no goal. */
-export const NO_GOAL = 'No goal is set. Usage: /goal <objective>';
+export const NO_GOAL = () => t('slash.catalogue.noGoalIsSetUsageGoal');
 /** PD-ORCH-023 clause 1: a goal over the bound is refused where it is typed, never cut. */
-export const GOAL_TOO_LONG = `A goal holds at most ${GOAL_MAX} characters. Shorten it and set it again.`;
+export const GOAL_TOO_LONG = () => t('slash.catalogue.aGoalHoldsAtMostCharacters', { goalMax: GOAL_MAX });
 
 /**
  * PD-ORCH-023 clause 2 — `/goal`, three forms on one name, told apart by the argument alone:
@@ -88,24 +89,24 @@ export const GOAL_TOO_LONG = `A goal holds at most ${GOAL_MAX} characters. Short
  */
 export function goalCommand(reachable: Availability): SlashCommand {
   return {
-    name: 'goal', description: 'Set, show or clear the session goal', argumentHint: `[objective | ${GOAL_CLEAR_KEYWORD}]`, kind: 'action',
+    name: 'goal', description: t('slash.catalogue.setShowOrClearTheSession'), argumentHint: t('slash.catalogue.objective', { goalClearKeyword: GOAL_CLEAR_KEYWORD }), kind: 'action',
     availability: () => reachable,
     run: async (argument, ctx) => {
       if (argument === '') {
-        if (ctx.goal === null) return failed(NO_GOAL);
-        ctx.notify(`Goal: ${ctx.goal}`);
+        if (ctx.goal === null) return failed(NO_GOAL());
+        ctx.notify(t('slash.catalogue.goal', { goal: ctx.goal }));
         return executed;
       }
       if (argument.toLowerCase() === GOAL_CLEAR_KEYWORD) {
-        if (ctx.goal === null) return failed(NO_GOAL);
+        if (ctx.goal === null) return failed(NO_GOAL());
         const outcome = await attempt(() => ctx.setGoal(null));
-        if (outcome.kind === 'executed') ctx.notify('Goal cleared.');
+        if (outcome.kind === 'executed') ctx.notify(t('slash.catalogue.goalCleared'));
         return outcome;
       }
       const goal = normaliseGoal(argument);
-      if (goal === null) return failed(GOAL_TOO_LONG);
+      if (goal === null) return failed(GOAL_TOO_LONG());
       const outcome = await attempt(() => ctx.setGoal(goal));
-      if (outcome.kind === 'executed') ctx.notify(`Goal set: ${goal}`);
+      if (outcome.kind === 'executed') ctx.notify(t('slash.catalogue.goalSet', { goal }));
       return outcome;
     },
   };
@@ -118,10 +119,10 @@ export function goalCommand(reachable: Availability): SlashCommand {
  * apply and report what was set. The separator is `, ` — read by a person, never parsed.
  */
 export function usageMessage(name: string, argument: string): string {
-  return `Usage: /${name} <${argument}>`;
+  return t('slash.catalogue.usage', { name, argument });
 }
 export function unknownValueMessage(noun: string, value: string, available: readonly string[]): string {
-  return `Unknown ${noun} '${value}'. Available: ${available.length === 0 ? 'none' : available.join(', ')}`;
+  return t('slash.catalogue.unknownAvailable', { noun, value, value2: available.length === 0 ? t('common.none') : available.join(', ') });
 }
 
 /** REQ-CHAT-159: `/theme` matches registered theme names case-insensitively; the other value commands match exactly, as their sources list them. */
@@ -166,9 +167,9 @@ function valueCommand(input: {
 }
 
 /** REQ-CHAT-029's gate: the frontend's run state is `running`, and nothing else (`starting`, `pausing`, `paused`, `recovery` are all "no run is active" here). */
-const whileRunning = (ctx: SlashContext): Availability => (ctx.runState === 'running' ? ok : unavailable(NO_RUN_ACTIVE));
+const whileRunning = (ctx: SlashContext): Availability => (ctx.runState === 'running' ? ok : unavailable(NO_RUN_ACTIVE()));
 /** REQ-CHAT-030's gate. */
-const whileRows = (ctx: SlashContext): Availability => (ctx.rowCount > 0 ? ok : unavailable(TRANSCRIPT_EMPTY));
+const whileRows = (ctx: SlashContext): Availability => (ctx.rowCount > 0 ? ok : unavailable(TRANSCRIPT_EMPTY()));
 
 /** A control operation's `Result<unknown, string>` turned into an outcome: the refusal's own text is the failure message. */
 async function controlOutcome(ctx: SlashContext, op: Parameters<SlashContext['control']>[0]): Promise<SlashOutcome> {
@@ -188,7 +189,7 @@ export function builtInCommands(options: CatalogueOptions): readonly SlashComman
   const reach = (key: Reachable, name: string, otherwise: Availability = ok): Availability => (options.reachable[key] === true ? otherwise : unavailable(defaultUnavailableReason(name)));
   return [
     // PD-CHAT-020
-    { name: 'btw', description: 'Open side chat', kind: 'action', argumentHint: '[question]',
+    { name: 'btw', description: t('slash.catalogue.openSideChat'), kind: 'action', argumentHint: t('slash.catalogue.question'),
       availability: (ctx) => ctx.sideChat ? ok : unavailable(defaultUnavailableReason('btw')),
       run: async (argument, ctx) => {
         if (!ctx.sideChat) return { kind: 'failed', message: defaultUnavailableReason('btw') };
@@ -199,26 +200,26 @@ export function builtInCommands(options: CatalogueOptions): readonly SlashComman
     // during a live run it sends the stop control's graceful first activation (the `cancel` op, REQ-SESSION-186), which
     // brings the run to rest with its agents `paused` (clause 3), and sends no text to any agent. It is never the
     // confirmed explicit cancel (the reserved run id), so it asks nothing.
-    { name: 'stop', description: 'Stop the active run', kind: 'action', availability: whileRunning, run: (_a, ctx) => controlOutcome(ctx, 'cancel') },
+    { name: 'stop', description: t('slash.catalogue.stopTheActiveRun'), kind: 'action', availability: whileRunning, run: (_a, ctx) => controlOutcome(ctx, 'cancel') },
     // REQ-CHAT-029 fixes `/pause`'s gating and no description; this wording is the composer's, matching REQ-MONITOR-123's control.
-    { name: 'pause', description: 'Pause the active run', kind: 'action', availability: whileRunning, run: (_a, ctx) => controlOutcome(ctx, 'pause') },
+    { name: 'pause', description: t('slash.catalogue.pauseTheActiveRun'), kind: 'action', availability: whileRunning, run: (_a, ctx) => controlOutcome(ctx, 'pause') },
     // REQ-CHAT-029: `forceCompression` is the run host's control op (Part AO, `Sessions.forceCompression`); a refusal it
     // answers is reported as the command's `failed`, stated, not hidden. (Until 2026-10-13 this said the op had no arm.)
-    { name: 'compress', description: 'Compress agent context', kind: 'action', availability: (ctx) => reach('compress', 'compress', whileRunning(ctx)), run: (_a, ctx) => controlOutcome(ctx, 'forceCompression') },
+    { name: 'compress', description: t('slash.catalogue.compressAgentContext'), kind: 'action', availability: (ctx) => reach('compress', 'compress', whileRunning(ctx)), run: (_a, ctx) => controlOutcome(ctx, 'forceCompression') },
     // REQ-CHAT-030: `clearTranscript` is armed likewise (Part AO, `Sessions.clearTranscript`), as are the toolbar Clear and its
     // confirmation (REQ-CHAT-073/082/083, `controls.tsx`). (Until 2026-10-13 this said none of the three was armed.)
-    { name: 'clear', description: 'Clear the transcript', kind: 'action', availability: (ctx) => reach('clear', 'clear', whileRows(ctx)), run: (_a, ctx) => controlOutcome(ctx, 'clearTranscript') },
+    { name: 'clear', description: t('slash.catalogue.clearTheTranscript'), kind: 'action', availability: (ctx) => reach('clear', 'clear', whileRows(ctx)), run: (_a, ctx) => controlOutcome(ctx, 'clearTranscript') },
     // REQ-CHAT-030 fixes `/search`'s gating and no description; it opens REQ-CHAT-074's panel, the same surface Ctrl+F opens.
-    { name: 'search', description: 'Search the transcript', kind: 'action', availability: (ctx) => reach('search', 'search', whileRows(ctx)), run: (_a, ctx) => attempt(async () => ctx.open('search')) },
+    { name: 'search', description: t('slash.catalogue.searchTheTranscript'), kind: 'action', availability: (ctx) => reach('search', 'search', whileRows(ctx)), run: (_a, ctx) => attempt(async () => ctx.open('search')) },
     // REQ-CHAT-031.
     // PD-SHELL-019: no dialog. `/new` clears the composer for the next session; `/new worktree [branch]` holds an isolated worktree for it.
-    { name: 'new', description: 'Start a new session', argumentHint: '[worktree [branch]]', kind: 'action', availability: () => reach('start-session', 'new'), run: (args, ctx) => {
+    { name: 'new', description: t('slash.catalogue.startANewSession'), argumentHint: t('slash.catalogue.worktreeBranch'), kind: 'action', availability: () => reach('start-session', 'new'), run: (args, ctx) => {
       const options = newSessionOptionsOf(args);
-      return options === null ? Promise.resolve(failed(NEW_SESSION_USAGE)) : attempt(async () => ctx.open('start-session', options));
+      return options === null ? Promise.resolve(failed(NEW_SESSION_USAGE())) : attempt(async () => ctx.open('start-session', options));
     } },
-    { name: 'resume', description: 'Browse and resume sessions', kind: 'action', availability: () => reach('sessions', 'resume'), run: (_a, ctx) => attempt(async () => ctx.open('sessions')) },
-    { name: 'sessions', description: 'Browse and resume sessions', kind: 'action', availability: () => reach('sessions', 'sessions'), run: (_a, ctx) => attempt(async () => ctx.open('sessions')) },
-    { name: 'worktree', description: 'Create a git worktree', kind: 'action', availability: (ctx) => (options.reachable.worktree === true && ctx.hasGit ? ok : unavailable(NO_GIT_SERVICE)), run: (_a, ctx) => attempt(async () => ctx.open('worktree')) },
+    { name: 'resume', description: t('slash.catalogue.browseAndResumeSessions'), kind: 'action', availability: () => reach('sessions', 'resume'), run: (_a, ctx) => attempt(async () => ctx.open('sessions')) },
+    { name: 'sessions', description: t('slash.catalogue.browseAndResumeSessions'), kind: 'action', availability: () => reach('sessions', 'sessions'), run: (_a, ctx) => attempt(async () => ctx.open('sessions')) },
+    { name: 'worktree', description: t('slash.catalogue.createAGitWorktree'), kind: 'action', availability: (ctx) => (options.reachable.worktree === true && ctx.hasGit ? ok : unavailable(NO_GIT_SERVICE())), run: (_a, ctx) => attempt(async () => ctx.open('worktree')) },
     /*
      * REQ-CHAT-031 / REQ-LIBRARY-142: `/stash` "stashes the composer's current text exactly as the composer's Stash
      * button does". REQ-CHAT-019 has already cleared the composer when a command runs, and a slash command is one line,
@@ -227,36 +228,36 @@ export function builtInCommands(options: CatalogueOptions): readonly SlashComman
      * button's own no-text behaviour (focus, nothing pushed) would be a silent no-op here. The seam's `stash(text)`
      * takes that argument (the change was ruled into the plan on 2026-09-09).
      */
-    { name: 'stash', description: 'Stash the composer prompt', argumentHint: '<prompt>', kind: 'action', availability: () => ok, run: async (argument, ctx) => (argument === '' ? failed(usageMessage('stash', 'prompt')) : attempt(async () => ctx.stash(argument))) },
+    { name: 'stash', description: t('slash.catalogue.stashTheComposerPrompt'), argumentHint: t('slash.catalogue.prompt'), kind: 'action', availability: () => ok, run: async (argument, ctx) => (argument === '' ? failed(usageMessage('stash', 'prompt')) : attempt(async () => ctx.stash(argument))) },
     // REQ-CHAT-031 / REQ-LIBRARY-142: `/pop` opens the dialog and removes nothing itself; the user's Apply or Pop decides.
-    { name: 'pop', description: 'Apply a stashed prompt', kind: 'action', availability: () => (options.stashCount > 0 ? ok : unavailable(STASH_EMPTY)), run: (_a, ctx) => attempt(async () => ctx.open('stash')) },
+    { name: 'pop', description: t('slash.catalogue.applyAStashedPrompt'), kind: 'action', availability: () => (options.stashCount > 0 ? ok : unavailable(STASH_EMPTY())), run: (_a, ctx) => attempt(async () => ctx.open('stash')) },
     /*
      * REQ-CHAT-032. The "withheld by the provider" limb ("<name> is unavailable. <reason>") is NOT built: the composer
      * receives the configured model names and nothing about a provider's verdict on each (`SessionRecord`/`ConfigSnapshot`
      * carry no such field), so there is no reason to quote. It is recorded here and in the handoff rather than faked.
      */
     valueCommand({
-      name: 'model', description: 'Switch the model', noun: 'model', hint: 'name',
-      values: (ctx) => ctx.models, reachable: (ctx) => (ctx.models.length === 0 ? unavailable(NO_MODELS) : ok),
-      apply: (value, ctx) => ctx.setModel(value), report: (value) => `Model set to ${value}.`,
+      name: 'model', description: t('slash.catalogue.switchTheModel'), noun: t('slash.catalogue.noun.model'), hint: t('slash.catalogue.name'),
+      values: (ctx) => ctx.models, reachable: (ctx) => (ctx.models.length === 0 ? unavailable(NO_MODELS()) : ok),
+      apply: (value, ctx) => ctx.setModel(value), report: (value) => t('slash.catalogue.modelSetTo', { value }),
     }),
     // REQ-CHAT-033 mirrors REQ-CHAT-032.
     valueCommand({
-      name: 'persona', description: 'Switch the persona', noun: 'persona', hint: 'name',
-      values: (ctx) => ctx.personas, reachable: (ctx) => (ctx.personas.length === 0 ? unavailable(NO_PERSONAS) : ok),
-      apply: (value, ctx) => ctx.setPersona(value), report: (value) => `Persona set to ${value}.`,
+      name: 'persona', description: t('slash.catalogue.switchThePersona'), noun: t('slash.catalogue.noun.persona'), hint: t('slash.catalogue.name'),
+      values: (ctx) => ctx.personas, reachable: (ctx) => (ctx.personas.length === 0 ? unavailable(NO_PERSONAS()) : ok),
+      apply: (value, ctx) => ctx.setPersona(value), report: (value) => t('slash.catalogue.personaSetTo', { value }),
     }),
     // REQ-CHAT-159: `/theme <name>`, case-insensitive against the registered theme names; the value vocabulary is the settings domain's.
     valueCommand({
-      name: 'theme', description: 'Switch the theme', noun: 'theme', hint: 'name', caseInsensitive: true,
+      name: 'theme', description: t('slash.catalogue.switchTheTheme'), noun: t('slash.catalogue.noun.theme'), hint: t('slash.catalogue.name'), caseInsensitive: true,
       values: (ctx) => ctx.themes, reachable: () => reach('theme', 'theme'),
-      apply: (value, ctx) => ctx.setTheme(value), report: (value) => `Theme set to ${value}.`,
+      apply: (value, ctx) => ctx.setTheme(value), report: (value) => t('slash.catalogue.themeSetTo', { value }),
     }),
     // REQ-CHAT-159: `/logout <provider>`; the value vocabulary is the model-provider domain's.
     valueCommand({
-      name: 'logout', description: 'Sign out of a provider', noun: 'provider', hint: 'provider',
-      values: (ctx) => ctx.providers, reachable: (ctx) => reach('logout', 'logout', ctx.providers.length === 0 ? unavailable(NO_PROVIDERS) : ok),
-      apply: (value, ctx) => ctx.logout(value), report: (value) => `Signed out of ${value}.`,
+      name: 'logout', description: t('slash.catalogue.signOutOfAProvider'), noun: t('slash.catalogue.noun.provider'), hint: t('slash.catalogue.provider'),
+      values: (ctx) => ctx.providers, reachable: (ctx) => reach('logout', 'logout', ctx.providers.length === 0 ? unavailable(NO_PROVIDERS()) : ok),
+      apply: (value, ctx) => ctx.logout(value), report: (value) => t('slash.catalogue.signedOutOf', { value }),
     }),
     // PD-ORCH-023 clause 2: the session goal. Last of the built-ins, so every position REQ-CHAT-029..033 and REQ-CHAT-159 fix stays.
     goalCommand(reach('goal', 'goal')),

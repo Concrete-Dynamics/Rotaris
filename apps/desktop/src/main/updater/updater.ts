@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { UPDATE_STATE_NONE, type CommandOutcome, type Notice, type NoticeSeverity, type UpdateAboutState, type UpdateState } from '@rotaris/contracts';
 import { isStrictlyNewer } from '@rotaris/release-naming';
 import { millis, toIsoUtc, type Millis, type TimerHandle, type Timers, type WallClock } from '@rotaris/kernel';
@@ -76,33 +77,33 @@ import type { StrategyFiles, StrategySpawn } from './strategies.js';
  */
 
 /** REQ-STARTUP-116's title and action label. */
-export const offerTitle = (version: string): string => `Rotaris ${version} is available`;
-export const UPDATE_NOW = 'Update now';
+export const offerTitle = (version: string): string => t('main.updater.updater.rotarisIsAvailable', { version });
+export const UPDATE_NOW = () => t('main.updater.updater.updateNow');
 /** REQ-STARTUP-118's title and message (PD-SHELL-005). */
-export const downloadingTitle = (version: string): string => `Downloading Rotaris ${version}`;
-export const downloadingMessage = (measured: string): string => `${measured} — verifying against the published checksum when it finishes.`;
+export const downloadingTitle = (version: string): string => t('main.updater.updater.downloadingRotaris', { version });
+export const downloadingMessage = (measured: string): string => t('main.updater.updater.verifyingAgainstThePublishedChecksumWhen', { measured });
 /** REQ-STARTUP-119's two titles and the restart action's label; REQ-STARTUP-121 offers it on `Update installed` alone. */
-export const INSTALLED_TITLE = 'Update installed';
-export const RESTART_NOW = 'Restart now';
-export const FINISH_TITLE = 'Finish the update';
+export const INSTALLED_TITLE = () => t('main.updater.updater.updateInstalled');
+export const RESTART_NOW = () => t('main.updater.updater.restartNow');
+export const FINISH_TITLE = () => t('main.updater.updater.finishTheUpdate');
 /** REQ-STARTUP-119: the installer hand-off's single auto-close delay. */
 export const INSTALLER_AUTO_CLOSE_MS = 1_200;
 /** REQ-STARTUP-120's title, message and action label. */
-export const NOT_INSTALLED_TITLE = 'Update not installed';
-export const NOT_INSTALLED_MESSAGE = 'Rotaris is unchanged. You can try again or download the release manually.';
-export const TRY_AGAIN = 'Try again';
+export const NOT_INSTALLED_TITLE = () => t('main.updater.updater.updateNotInstalled');
+export const NOT_INSTALLED_MESSAGE = () => t('main.updater.updater.rotarisIsUnchangedYouCanTry');
+export const TRY_AGAIN = () => t('main.updater.updater.tryAgain');
 /** PD-STARTUP-008 item 15 (OQ-555): an authenticity or integrity refusal's message — REQ-STARTUP-120's without "try again or". */
-export const REFUSED_MESSAGE = 'Rotaris is unchanged. You can download the release manually.';
+export const REFUSED_MESSAGE = () => t('main.updater.updater.rotarisIsUnchangedYouCanDownload');
 /** PD-SHELL-005 revision 2's cancel, labelled by the notice-banner brief §6 row 2. */
-export const CANCEL_DOWNLOAD = 'Cancel download';
+export const CANCEL_DOWNLOAD = () => t('main.updater.updater.cancelDownload');
 /** PD-STARTUP-008 item 13 (OQ-553): the in-place ready notice's message, under REQ-STARTUP-119's `Update installed`. */
-export const installedInPlaceMessage = (version: string): string => `Rotaris ${version} has been downloaded, verified and installed. It runs the next time Rotaris starts, or now with Restart now.`;
+export const installedInPlaceMessage = (version: string): string => t('main.updater.updater.rotarisHasBeenDownloadedVerifiedAnd', { version });
 /** UD-7 (PD-SHELL-018 "The acknowledgement"): the one transient the first window of an updated version shows. */
-export const updatedToTitle = (version: string): string => `Updated to Rotaris ${version}`;
+export const updatedToTitle = (version: string): string => t('main.updater.updater.updatedToRotaris', { version });
 /** PD-STARTUP-014's action, labelled by the notice-banner brief §6 row 5 (the arrow after it is the banner's, `Notice.tsx`). */
-export const OPEN_RELEASE_PAGE = 'Open release page';
+export const OPEN_RELEASE_PAGE = () => t('main.updater.updater.openReleasePage');
 /** REQ-SHELL-040's transient error when the default browser does not open the release page; its body names the address. */
-export const RELEASE_PAGE_NOT_OPENED = 'The release page could not be opened';
+export const RELEASE_PAGE_NOT_OPENED = () => t('main.updater.updater.theReleasePageCouldNotBe');
 /** REQ-STARTUP-170: a cancel ends the transfer within this bound of its activation. */
 export const CANCEL_BOUND_MS = 2_000;
 /** UD-8: the flavours whose target is replaced while the application runs, and so the ones whose download starts by itself. */
@@ -231,13 +232,13 @@ export function mustAskAtHandOff(click: ClickAnswer, now: number | null, downloa
  * requirement names — a run is still executing, closing ends it, and the alternative is to return and let it finish —
  * and the returning answer is the first, the default and Escape's.
  */
-export const RETURN_TO_WINDOW = 'Return to the window';
-export const updateCloseMessage = (activeRuns: number | null): string => (activeRuns !== null && activeRuns > 1 ? `${activeRuns} runs are still executing.` : 'A run is still executing.');
+export const RETURN_TO_WINDOW = () => t('main.updater.updater.returnToTheWindow');
+export const updateCloseMessage = (activeRuns: number | null): string => (activeRuns !== null && activeRuns > 1 ? t('main.updater.updater.runsAreStillExecuting', { activeRuns }) : t('main.updater.updater.aRunIsStillExecuting2'));
 export const updateCloseDetail = (action: 'install' | 'restart', moment: 'click' | 'hand-off' = 'click'): string =>
   action === 'install' && moment === 'hand-off'
-    ? 'The update is downloaded and verified. Installing it closes every Rotaris window, which ends the run. Return to the window to let it finish; the update stays offered.'
-    : `${action === 'install' ? 'Installing the update' : 'Restarting into the update'} closes every Rotaris window, which ends the run. Return to the window to let it finish, and ${action === 'install' ? 'update' : 'restart'} afterwards.`;
-export const closeAnywayLabel = (action: 'install' | 'restart'): string => (action === 'install' ? 'Close and install the update' : 'Close and restart');
+    ? t('main.updater.updater.theUpdateIsDownloadedAndVerified')
+    : t('main.updater.updater.installingTheUpdateClosesEveryRotaris', { action: String(action === 'install') });
+export const closeAnywayLabel = (action: 'install' | 'restart'): string => (action === 'install' ? t('main.updater.updater.closeAndInstallTheUpdate') : t('main.updater.updater.closeAndRestart'));
 
 /**
  * The message box main shows for one `CloseAsk` (OQ-86): two answers, the returning one first, the default, and what
@@ -246,8 +247,8 @@ export const closeAnywayLabel = (action: 'install' | 'restart'): string => (acti
  */
 export function updateCloseBox(ask: CloseAsk): { type: 'warning'; title: string; message: string; detail: string; buttons: string[]; defaultId: 0; cancelId: 0; noLink: true } {
   return {
-    type: 'warning', title: 'A run is still executing', message: updateCloseMessage(ask.activeRuns), detail: updateCloseDetail(ask.action, ask.moment),
-    buttons: [RETURN_TO_WINDOW, closeAnywayLabel(ask.action)], defaultId: 0, cancelId: 0, noLink: true,
+    type: 'warning', title: t('main.updater.updater.aRunIsStillExecuting'), message: updateCloseMessage(ask.activeRuns), detail: updateCloseDetail(ask.action, ask.moment),
+    buttons: [RETURN_TO_WINDOW(), closeAnywayLabel(ask.action)], defaultId: 0, cancelId: 0, noLink: true,
   };
 }
 
@@ -344,35 +345,35 @@ export const progressOf = (p: DownloadProgress): number | null => (p.claimedTota
 export const UPDATE_FACES = Object.freeze({
   /** Row 1: the offer — metered (UD-1), after a cancel (UD-2), after a silent transport failure (OQ-552), the installer's click flow. */
   offer: (offer: Pick<Offer, 'version' | 'summary'>): Face => ({
-    severity: 'info', title: offerTitle(offer.version), message: offer.summary !== '' ? offer.summary : SUMMARY_FALLBACK, detail: '', persistent: true,
-    action: { label: UPDATE_NOW, action: { kind: 'install-update' } }, progress: null,
+    severity: 'info', title: offerTitle(offer.version), message: offer.summary !== '' ? offer.summary : SUMMARY_FALLBACK(), detail: '', persistent: true,
+    action: { label: UPDATE_NOW(), action: { kind: 'install-update' } }, progress: null,
   }),
   /** Row 2: downloading — persistent, its Dismiss only hiding it (UD-3, OQ-552), its one action the cancel (PD-SHELL-005 rev. 2). */
   downloading: (version: string, measured: string, progress: number | null): Face => ({
     severity: 'info', title: downloadingTitle(version), message: downloadingMessage(measured), detail: '', persistent: true,
-    action: { label: CANCEL_DOWNLOAD, action: { kind: 'cancel-update' } }, progress,
+    action: { label: CANCEL_DOWNLOAD(), action: { kind: 'cancel-update' } }, progress,
   }),
   /** Row 3′: ready, replaced in place (UD-8, OQ-553). */
   installedInPlace: (version: string): Face => ({
-    severity: 'success', title: INSTALLED_TITLE, message: installedInPlaceMessage(version), detail: '', persistent: true,
-    action: { label: RESTART_NOW, action: { kind: 'restart' } }, progress: null,
+    severity: 'success', title: INSTALLED_TITLE(), message: installedInPlaceMessage(version), detail: '', persistent: true,
+    action: { label: RESTART_NOW(), action: { kind: 'restart' } }, progress: null,
   }),
   /** The installer's click-flow hand-off (REQ-STARTUP-119), kept until its next-start apply is built. */
-  handedOff: (message: string): Face => ({ severity: 'success', title: FINISH_TITLE, message, detail: '', persistent: true, action: null, progress: null }),
+  handedOff: (message: string): Face => ({ severity: 'success', title: FINISH_TITLE(), message, detail: '', persistent: true, action: null, progress: null }),
   /** Row 4: a failure the user can retry — a download the user started, `Restart now`, a disk or apply failure (REQ-STARTUP-120). */
   failure: (sentence: string): Face => ({
-    severity: 'error', title: NOT_INSTALLED_TITLE, message: NOT_INSTALLED_MESSAGE, detail: sentence, persistent: true,
-    action: { label: TRY_AGAIN, action: { kind: 'install-update' } }, progress: null,
+    severity: 'error', title: NOT_INSTALLED_TITLE(), message: NOT_INSTALLED_MESSAGE(), detail: sentence, persistent: true,
+    action: { label: TRY_AGAIN(), action: { kind: 'install-update' } }, progress: null,
   }),
   /** Row 4′: a refusal on authenticity or integrity — no action, never retried for that release by this process (OQ-555). */
-  refused: (sentence: string): Face => ({ severity: 'error', title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE, detail: sentence, persistent: true, action: null, progress: null }),
+  refused: (sentence: string): Face => ({ severity: 'error', title: NOT_INSTALLED_TITLE(), message: REFUSED_MESSAGE(), detail: sentence, persistent: true, action: null, progress: null }),
   /**
    * Row 5: link-only (PD-STARTUP-014) — row 1's title and message with `Open release page`, or with no action where the page
    * was refused (the brief's §4, "link-only page refused"). Its Dismiss waves the version off, as row 1's does.
    */
   linkOnly: (offer: Pick<LinkOffer, 'version' | 'summary'>, withAction: boolean): Face => ({
-    severity: 'info', title: offerTitle(offer.version), message: offer.summary !== '' ? offer.summary : SUMMARY_FALLBACK, detail: '', persistent: true,
-    action: withAction ? { label: OPEN_RELEASE_PAGE, action: { kind: 'open-release-page' } } : null, progress: null,
+    severity: 'info', title: offerTitle(offer.version), message: offer.summary !== '' ? offer.summary : SUMMARY_FALLBACK(), detail: '', persistent: true,
+    action: withAction ? { label: OPEN_RELEASE_PAGE(), action: { kind: 'open-release-page' } } : null, progress: null,
   }),
 });
 
@@ -538,7 +539,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     if (!page.ok) deps.log('warn', `update check: the release page the feed states for Rotaris ${offer.version} is refused — ${page.reason}; the offer is shown with no action (PD-STARTUP-014, OQ-556)`);
     const noticeId = await show(null, UPDATE_FACES.linkOnly(offer, page.ok), 'announced');
     enter({ kind: 'link-offered', offer, noticeId });
-    deps.log('info', `update check: Rotaris ${offer.version} is available; offered ${page.ok ? `with ${OPEN_RELEASE_PAGE} (${page.url})` : 'with no action'} on notice #${noticeId}; nothing is matched, downloaded or applied (PD-STARTUP-014)`);
+    deps.log('info', `update check: Rotaris ${offer.version} is available; offered ${page.ok ? `with ${OPEN_RELEASE_PAGE()} (${page.url})` : 'with no action'} on notice #${noticeId}; nothing is matched, downloaded or applied (PD-STARTUP-014)`);
     return 'offered';
   };
 
@@ -705,7 +706,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       // The quit's bound ended it (REQ-STARTUP-175, REQ-SHELL-121): nothing to show, the next launch downloads again.
       enter({ kind: 'idle' });
       deps.log('info', `update download: Rotaris ${offer.version} abandoned — ${result.sentence}; the next launch downloads it again (REQ-STARTUP-175)`);
-      return { ok: false, code: 'update.download', headline: 'The update download was abandoned', detail: result.sentence };
+      return { ok: false, code: 'update.download', headline: t('main.updater.updater.theUpdateDownloadWasAbandoned'), detail: result.sentence };
     }
     if (!result.ok && result.kind === 'transport' && !userStarted) {
       // UD-4 (OQ-552 (3)): a transport failure of a download the user did not start is not shown. The
@@ -714,7 +715,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       enter({ kind: 'offered', offer, noticeId });
       await show(noticeId, UPDATE_FACES.offer(offer), 'quiet');
       deps.log('warn', `update download: Rotaris ${offer.version} failed on its transport — ${result.sentence}; not shown (UD-4); the next launch downloads it again`);
-      return { ok: false, code: `update.${result.stage}`, headline: NOT_INSTALLED_TITLE, detail: result.sentence };
+      return { ok: false, code: `update.${result.stage}`, headline: NOT_INSTALLED_TITLE(), detail: result.sentence };
     }
     if (!result.ok) {
       // A failure the record shows is announced (PD-SHELL-005 revision 4). A refusal on authenticity or
@@ -725,7 +726,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       enter({ kind: 'failed', offer, noticeId });
       noticeId = await show(noticeId, refusal ? UPDATE_FACES.refused(result.sentence) : UPDATE_FACES.failure(result.sentence), 'announced');
       enter({ kind: 'failed', offer, noticeId });
-      return { ok: false, code: `update.${result.stage}`, headline: NOT_INSTALLED_TITLE, detail: result.sentence };
+      return { ok: false, code: `update.${result.stage}`, headline: NOT_INSTALLED_TITLE(), detail: result.sentence };
     }
     if (result.applied.outcome === 'replaced') {
       // UD-8, OQ-553: replaced in place on verification — the ready state, in place and unannounced; where the user
@@ -765,7 +766,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
       enter({ kind: 'failed', offer, noticeId });
       const id = await show(noticeId, UPDATE_FACES.failure(sentence), 'announced');
       enter({ kind: 'failed', offer, noticeId: id });
-      return { ok: false, code: 'update.restart', headline: NOT_INSTALLED_TITLE, detail: sentence };
+      return { ok: false, code: 'update.restart', headline: NOT_INSTALLED_TITLE(), detail: sentence };
     }
     deps.log('info', 'update restart: the record passed to the successor; this instance closes its windows and exits (REQ-STARTUP-121)');
     deps.closeWindows();
@@ -839,7 +840,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     return await ask({ action, activeRuns, moment: 'hand-off' }) ? null : UPDATE_DECLINED;
   };
 
-  const busyRefusal = (): CommandOutcome => ({ ok: false, code: 'update.busy', headline: 'An update operation is already in flight', detail: 'Only one update check or install runs at a time (REQ-STARTUP-114).' });
+  const busyRefusal = (): CommandOutcome => ({ ok: false, code: 'update.busy', headline: t('main.updater.updater.anUpdateOperationIsAlreadyIn'), detail: t('main.updater.updater.onlyOneUpdateCheckOrInstall') });
 
   return {
     async activate({ windowId, demo }) {
@@ -862,15 +863,15 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     },
     async install() {
       const refused = (): CommandOutcome | null => {
-        if (!classification.updatable) return { ok: false, code: 'update.notUpdatable', headline: 'This build cannot update itself', detail: classification.reason };
+        if (!classification.updatable) return { ok: false, code: 'update.notUpdatable', headline: t('main.updater.updater.thisBuildCannotUpdateItself'), detail: classification.reason };
         if (busy !== null) return busyRefusal();
-        if (state.kind !== 'offered' && state.kind !== 'failed') return { ok: false, code: 'update.none', headline: 'No update is offered', detail: 'Nothing is held to install; the next check offers a newer release when there is one.' };
-        if (refusedReleases.has(state.offer.version)) return { ok: false, code: 'update.refused', headline: 'This release was refused', detail: `Rotaris ${state.offer.version} failed its authenticity or integrity check, and is not retried by this process (REQ-STARTUP-179).` };
+        if (state.kind !== 'offered' && state.kind !== 'failed') return { ok: false, code: 'update.none', headline: t('main.updater.updater.noUpdateIsOffered'), detail: t('main.updater.updater.nothingIsHeldToInstallThe') };
+        if (refusedReleases.has(state.offer.version)) return { ok: false, code: 'update.refused', headline: t('main.updater.updater.thisReleaseWasRefused'), detail: t('main.updater.updater.rotarisFailedItsAuthenticityOrIntegrity', { version: state.offer.version }) };
         return null;
       };
       const before = refused();
       if (before !== null) return before;
-      if (!classification.updatable) return { ok: false, code: 'update.notUpdatable', headline: 'This build cannot update itself' };
+      if (!classification.updatable) return { ok: false, code: 'update.notUpdatable', headline: t('main.updater.updater.thisBuildCannotUpdateItself') };
       const updatable = classification;
       // The confirmation is part of the one operation in flight (REQ-STARTUP-114), so a second click while its box is
       // open is refused rather than asking twice.
@@ -883,7 +884,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
         if (updatable.flavour === 'installer' && !await askIntegration('install', 'click')) return UPDATE_DECLINED_INTEGRATION;
         const click = updatable.flavour === 'installer' ? await confirmAtClick('install') : NOTHING_ASKED;
         if (click === null) return UPDATE_DECLINED;
-        if (state.kind !== 'offered' && state.kind !== 'failed') return { ok: false, code: 'update.none', headline: 'No update is offered' };
+        if (state.kind !== 'offered' && state.kind !== 'failed') return { ok: false, code: 'update.none', headline: t('main.updater.updater.noUpdateIsOffered') };
         const { offer, noticeId } = state;
         return doInstall(offer, noticeId, updatable, click, true);
       });
@@ -891,12 +892,12 @@ export function createUpdater(deps: UpdaterDeps): Updater {
     async restart() {
       const refused = (): CommandOutcome | null => {
         if (busy !== null) return busyRefusal();
-        if (state.kind !== 'applied' || !classification.updatable) return { ok: false, code: 'update.notApplied', headline: 'No installed update to restart into', detail: 'Restart now is offered on the Update installed notice alone (REQ-STARTUP-121).' };
+        if (state.kind !== 'applied' || !classification.updatable) return { ok: false, code: 'update.notApplied', headline: t('main.updater.updater.noInstalledUpdateToRestartInto'), detail: t('main.updater.updater.restartNowIsOfferedOnThe') };
         return null;
       };
       const before = refused();
       if (before !== null) return before;
-      if (!classification.updatable) return { ok: false, code: 'update.notApplied', headline: 'No installed update to restart into' };
+      if (!classification.updatable) return { ok: false, code: 'update.notApplied', headline: t('main.updater.updater.noInstalledUpdateToRestartInto') };
       const { target } = classification;
       return guard(async () => {
         // OQ-311 (REQ-SHELL-119 guard (1), REQ-SHELL-124), OQ-361 (guard (2), REQ-NOTIFY-056) then OQ-86 (REQ-STARTUP-046,
@@ -907,7 +908,7 @@ export function createUpdater(deps: UpdaterDeps): Updater {
         if (!await askIntegration('restart', 'click')) return UPDATE_DECLINED_INTEGRATION;
         const click = await confirmAtClick('restart');
         if (click === null) return UPDATE_DECLINED;
-        if (state.kind !== 'applied') return { ok: false, code: 'update.notApplied', headline: 'No installed update to restart into' };
+        if (state.kind !== 'applied') return { ok: false, code: 'update.notApplied', headline: t('main.updater.updater.noInstalledUpdateToRestartInto') };
         const { offer, noticeId } = state;
         return doRestart(offer, noticeId, target, click);
       });
@@ -950,8 +951,8 @@ export function createUpdater(deps: UpdaterDeps): Updater {
         // REQ-SHELL-040: never silent — the transient error says the page did not open and names the address attempted.
         const detail = `${page.url} — ${opened.reason}`;
         deps.log('warn', `update release page: ${detail} (REQ-SHELL-040)`);
-        deps.notices.acknowledge('fail', RELEASE_PAGE_NOT_OPENED, detail);
-        return { ok: false, code: 'update.releasePage', headline: RELEASE_PAGE_NOT_OPENED, detail };
+        deps.notices.acknowledge('fail', RELEASE_PAGE_NOT_OPENED(), detail);
+        return { ok: false, code: 'update.releasePage', headline: RELEASE_PAGE_NOT_OPENED(), detail };
       }
       deps.log('info', `update release page: opened ${page.url} for Rotaris ${version} in the default browser (PD-STARTUP-014)`);
       return { ok: true, value: { opened: true, url: page.url } };

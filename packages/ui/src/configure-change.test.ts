@@ -24,7 +24,7 @@ describe('the approval dialog states a configure set\'s change (PD-CONFIG-014 cl
     expect(html).toContain('&quot;autonomous&quot;');
     expect(html).toContain('&quot;restricted&quot;');
     expect(html).toContain('— workspace file');
-    expect(html).toContain(APPROVAL_CHANGE_FOOT);
+    expect(html).toContain(APPROVAL_CHANGE_FOOT());
     expect(html.indexOf('approval-change"')).toBeLessThan(html.indexOf('id="approval-detail"'));
     expect(html).toContain('aria-describedby="approval-change approval-detail"');
     // REQ-TOOLS-063's three buttons stand.

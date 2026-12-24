@@ -1,3 +1,4 @@
+import { languagesOffered, resolveLanguage, setLanguage, t } from '@rotaris/i18n';
 import { BrowserWindow, Notification, app, nativeTheme, shell } from 'electron';
 import { CHANNEL, CONTRACT_SCHEMA_VERSION, type DisplayPreferenceKey } from '@rotaris/contracts';
 import { buildIdentifier, thirdPartyLicensesPath } from '../about.js';
@@ -39,10 +40,15 @@ export function announceDisplayPreference(key: DisplayPreferenceKey, value: bool
   return sent;
 }
 
+/** PD-SHELL-024: the language of main's notices, native dialogs and window titles. A notice already raised keeps its words. */
+export function adoptLanguage(stored: string | undefined): void {
+  setLanguage(resolveLanguage(stored, app.getPreferredSystemLanguages(), languagesOffered(__ROTARIS_SEAMS__)));
+}
+
 export function shellCommands(
-  ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'currentTheme' | 'log' | 'mainWindows' | 'noticeWindows' | 'notices' | 'preferences' | 'processes' | 'requirementsPreferenceKey' | 'runHost' | 'services' | 'setTheme' | 'themeBackground' | 'updater' | 'userDirs'>,
+  ctx: Pick<CommandContext, 'capturing' | 'clocks' | 'currentTheme' | 'initialization' | 'log' | 'mainWindows' | 'noticeWindows' | 'notices' | 'preferences' | 'processes' | 'requirementsPreferenceKey' | 'runHost' | 'services' | 'setTheme' | 'themeBackground' | 'updater' | 'userDirs'>,
 ): Pick<CommandHandlers, 'shell.hello' | 'shell.openExternal' | 'shell.openThirdPartyLicenses' | 'shell.openConfigFile' | 'theme.get' | 'theme.set' | 'prefs.get' | 'prefs.set' | 'composer.readDraft' | 'composer.writeDraft' | 'notice.close' | 'notice.list' | 'notice.openProject' | 'notice.read' | 'notice.remove' | 'notice.report'> {
-  const { capturing, clocks, currentTheme, log, mainWindows, noticeWindows, notices, preferences, processes, requirementsPreferenceKey, runHost, services, setTheme, themeBackground, updater, userDirs } = ctx;
+  const { capturing, clocks, currentTheme, initialization, log, mainWindows, noticeWindows, notices, preferences, processes, requirementsPreferenceKey, runHost, services, setTheme, themeBackground, updater, userDirs } = ctx;
   return {
     'shell.hello': async (_req, { w }) => {
       const cb = w.workspaceId
@@ -82,17 +88,17 @@ export function shellCommands(
     'shell.openExternal': async (req) => {
       let parsed: URL;
       try { parsed = new URL(req.url); }
-      catch { return { ok: false, code: 'link.unreadable', headline: 'That link could not be opened', detail: `“${req.url}” is not a web address.` }; }
+      catch { return { ok: false, code: 'link.unreadable', headline: t('main.commands.shell.thatLinkCouldNotBeOpened'), detail: t('main.commands.shell.isNotAWebAddress', { url: req.url }) }; }
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        return { ok: false, code: 'link.scheme', headline: 'That link could not be opened', detail: `Only http and https links open in the browser; this one is “${parsed.protocol.replace(':', '')}”.` };
+        return { ok: false, code: 'link.scheme', headline: t('main.commands.shell.thatLinkCouldNotBeOpened'), detail: t('main.commands.shell.onlyHttpAndHttpsLinksOpen', { protocol: parsed.protocol.replace(':', '') }) };
       }
       // Verification seam (only with ROTARIS_CAPTURE_PNG): `record` opens nothing and reports success, `fail`
       // reports the platform refusal, so both halves of the requirement are exercised without launching a browser.
       const scripted = __ROTARIS_SEAMS__ && capturing ? process.env['ROTARIS_CAPTURE_OPEN_EXTERNAL'] : undefined;
-      if (scripted === 'fail') { log(`capture: open-external REFUSED ${parsed.href}`); return { ok: false, code: 'link.failed', headline: 'That link could not be opened', detail: 'The system browser refused to open it (scripted).' }; }
+      if (scripted === 'fail') { log(`capture: open-external REFUSED ${parsed.href}`); return { ok: false, code: 'link.failed', headline: t('main.commands.shell.thatLinkCouldNotBeOpened'), detail: 'The system browser refused to open it (scripted).' }; }
       if (scripted === 'record') { log(`capture: open-external ${parsed.href}`); return { ok: true, value: { url: parsed.href } }; }
       try { await shell.openExternal(parsed.href); }
-      catch (cause) { return { ok: false, code: 'link.failed', headline: 'That link could not be opened', detail: cause instanceof Error ? cause.message : String(cause) }; }
+      catch (cause) { return { ok: false, code: 'link.failed', headline: t('main.commands.shell.thatLinkCouldNotBeOpened'), detail: cause instanceof Error ? cause.message : String(cause) }; }
       log(`opened externally: ${parsed.href}`);
       return { ok: true, value: { url: parsed.href } };
     },
@@ -103,13 +109,13 @@ export function shellCommands(
      */
     'shell.openThirdPartyLicenses': async () => {
       const path = thirdPartyLicensesPath();
-      if (path === null) return { ok: false, code: 'licenses.absent', headline: 'No third-party license bundle', detail: 'This build does not carry a third-party license bundle.' };
+      if (path === null) return { ok: false, code: 'licenses.absent', headline: t('main.commands.shell.noThirdPartyLicenseBundle'), detail: t('main.commands.shell.thisBuildDoesNotCarryA') };
       const scripted = __ROTARIS_SEAMS__ && capturing ? process.env['ROTARIS_CAPTURE_OPEN_EXTERNAL'] : undefined;
-      if (scripted === 'fail') { log(`capture: open-licenses REFUSED ${path}`); return { ok: false, code: 'licenses.failed', headline: 'The license bundle could not be opened', detail: 'The system refused to open it (scripted).' }; }
+      if (scripted === 'fail') { log(`capture: open-licenses REFUSED ${path}`); return { ok: false, code: 'licenses.failed', headline: t('main.commands.shell.theLicenseBundleCouldNotBe'), detail: 'The system refused to open it (scripted).' }; }
       if (scripted === 'record') { log(`capture: open-licenses ${path}`); return { ok: true, value: { path } }; }
       // REQ-SHELL-142's failed open includes an opener that never answers: bounded, as the strip's open-folder is.
       const opened = await openFile(path, (p) => shell.openPath(p), clocks.timers);
-      if (!opened.ok) return { ok: false, code: 'licenses.failed', headline: 'The license bundle could not be opened', detail: opened.reason };
+      if (!opened.ok) return { ok: false, code: 'licenses.failed', headline: t('main.commands.shell.theLicenseBundleCouldNotBe'), detail: opened.reason };
       log(`opened licenses: ${path}`);
       return { ok: true, value: { path } };
     },
@@ -121,13 +127,13 @@ export function shellCommands(
      * nothing (REQ-CONFIG-464); the file's own edit stays the user's.
      */
     'shell.openConfigFile': async (_req, { w }) => {
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before opening its configuration file' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.shell.openAWorkspaceBeforeOpeningIts') };
       const path = scopeFiles(userDirs.config, w.workspace).workspace.agents;
       const scripted = __ROTARIS_SEAMS__ && capturing ? process.env['ROTARIS_CAPTURE_OPEN_EXTERNAL'] : undefined;
-      if (scripted === 'fail') { log(`capture: open-config REFUSED ${path}`); return { ok: false, code: 'config.open-failed', headline: 'The configuration file could not be opened', detail: `${path} — the system refused to open it (scripted).` }; }
+      if (scripted === 'fail') { log(`capture: open-config REFUSED ${path}`); return { ok: false, code: 'config.open-failed', headline: t('main.commands.shell.theConfigurationFileCouldNotBe'), detail: `${path} — the system refused to open it (scripted).` }; }
       if (scripted === 'record') { log(`capture: open-config ${path}`); return { ok: true, value: { path } }; }
       const opened = await openFile(path, (p) => shell.openPath(p), clocks.timers);
-      if (!opened.ok) { log(`the configuration file could not be opened: ${path} — ${opened.reason}`); return { ok: false, code: 'config.open-failed', headline: 'The configuration file could not be opened', detail: `${path} — ${opened.reason}` }; }
+      if (!opened.ok) { log(`the configuration file could not be opened: ${path} — ${opened.reason}`); return { ok: false, code: 'config.open-failed', headline: t('main.commands.shell.theConfigurationFileCouldNotBe'), detail: `${path} — ${opened.reason}` }; }
       log(`opened the configuration file: ${path}`);
       return { ok: true, value: { path } };
     },
@@ -180,6 +186,17 @@ export function shellCommands(
         if (typeof req.value !== 'boolean') return { ok: false, code: 'preference.type', headline: 'Tool grouping requires a boolean value' };
         await preferences.write(req.key, req.value);
         announceDisplayPreference(req.key, req.value);
+      } else if (req.key === 'interface/language') {
+        // PD-SHELL-024: per user, like the theme, and announced to every window, main's own notices and dialogs included.
+        if (typeof req.value !== 'string' || !/^[A-Za-z][A-Za-z0-9-]{1,34}$/.test(req.value)) return { ok: false, code: 'preference.type', headline: 'The language requires a language tag' };
+        await preferences.write(req.key, req.value);
+        adoptLanguage(req.value);
+        for (const window of BrowserWindow.getAllWindows()) {
+          if (window.isDestroyed()) continue;
+          try { window.webContents.send(CHANNEL.languageChanged, { v: CONTRACT_SCHEMA_VERSION, language: req.value }); } catch { /* a disposed frame */ }
+        }
+        // The setup tasks' names are main's words and stand in every window's state.
+        await initialization.republish().catch((cause: unknown) => { log(`the initialization state was not announced again after the language changed: ${String(cause)}`, 'warn'); });
       } else {
         if (typeof req.value !== 'string') return { ok: false, code: 'preference.type', headline: 'The Settings category requires a string value' };
         await preferences.write(requirementsPreferenceKey(req.key), req.value);
@@ -217,7 +234,7 @@ export function shellCommands(
     /** Clause 5: open the project of a notice announced where no window held it. The window names the entry, never a folder. */
     'notice.openProject': async (req) => {
       const project = notices.entry(req.noticeId)?.project ?? null;
-      if (project === null) return { ok: false, code: 'notice.gone', headline: 'This notification is no longer listed' };
+      if (project === null) return { ok: false, code: 'notice.gone', headline: t('main.commands.shell.thisNotificationIsNoLongerListed') };
       const reached = await mainWindows.reach(project);
       if (!reached.ok) return reached.outcome;
       log(`notice #${req.noticeId}: ${reached.added ? 'added' : 'surfaced'} window ${reached.window.wcId} for ${project} (PD-NOTIFY-002)`);
@@ -233,7 +250,7 @@ export function shellCommands(
     'notice.list': async (_req, { senderId }) => {
       await notices.settled();
       const opened = noticeWindows.open(senderId, notices.entries());
-      if (opened === null) return { ok: false, code: 'window.notMain', headline: 'Only a main window has a bell' };
+      if (opened === null) return { ok: false, code: 'window.notMain', headline: t('main.commands.shell.onlyAMainWindowHasABell') };
       void notices.windowReady(opened.holds);
       return { ok: true, value: opened.list };
     },

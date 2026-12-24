@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { NoticeAction, UpdateState } from '@rotaris/contracts';
 import { Button as DesignButton, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js';
@@ -36,14 +37,14 @@ export interface UpdateIndicatorProps {
 }
 
 /** §6: the visible label. */
-export const updateIndicatorLabel = (state: UpdateState): string => (state.phase === 'ready' ? `${state.version ?? ''} ready` : `Downloading ${state.version ?? ''}`);
+export const updateIndicatorLabel = (state: UpdateState): string => (state.phase === 'ready' ? t('ui.updateIndicator.ready', { version: state.version ?? '' }) : t('ui.updateIndicator.downloading', { version: state.version ?? '' }));
 
 /** §7: the indicator's description, which is also its tooltip. */
 export function updateIndicatorDescription(state: UpdateState): string {
   const version = state.version ?? '';
-  if (state.phase === 'downloading') return `Downloading Rotaris ${version}: ${state.measured ?? ''}. You can keep working; it is verified against the published checksum when it finishes.`;
-  if (state.inPlace === true) return `Rotaris ${version} has been downloaded, verified and installed. It runs the next time Rotaris starts, or now with Restart now.`;
-  return `Rotaris ${version} has been downloaded and verified. It installs the next time Rotaris starts, or now with Restart now.`;
+  if (state.phase === 'downloading') return t('ui.updateIndicator.downloadingRotarisYouCanKeepWorking', { version, measured: state.measured ?? '' });
+  if (state.inPlace === true) return t('ui.updateIndicator.rotarisHasBeenDownloadedVerifiedAnd', { version });
+  return t('ui.updateIndicator.rotarisHasBeenDownloadedAndVerified', { version });
 }
 
 /** §7: R3's accessible name, description and visible label, by phase. */
@@ -51,18 +52,18 @@ export function updateIndicatorAction(state: UpdateState): { readonly name: stri
   const version = state.version ?? '';
   if (state.phase === 'downloading') {
     return {
-      name: 'Cancel the update download', label: 'Cancel', icon: 'ph-x', action: { kind: 'cancel-update' },
-      description: `Stops the download of Rotaris ${version} and removes what it wrote. It downloads again the next time Rotaris starts.`,
+      name: t('ui.updateIndicator.cancelTheUpdateDownload'), label: t('common.cancel'), icon: 'ph-x', action: { kind: 'cancel-update' },
+      description: t('ui.updateIndicator.stopsTheDownloadOfRotarisAnd', { version }),
     };
   }
   return {
-    name: 'Restart now', label: 'Restart now', icon: 'ph-arrow-clockwise', action: { kind: 'restart' },
-    description: `Restarts Rotaris to ${state.inPlace === true ? 'run' : 'install'} ${version}. You are asked first about unsaved settings, a running integration and active runs.`,
+    name: t('ui.updateIndicator.restartNow'), label: t('ui.updateIndicator.restartNow'), icon: 'ph-arrow-clockwise', action: { kind: 'restart' },
+    description: t('ui.updateIndicator.restartsRotarisToInPlaceSelectTrue', { inPlace: String(state.inPlace === true), version }),
   };
 }
 
 /** §7: what the visually hidden status says on a phase change. */
-export const updatePhaseAnnouncement = (state: UpdateState): string => (state.phase === 'ready' ? `Rotaris ${state.version ?? ''} is ready. Restart now is in the title bar.` : `Rotaris ${state.version ?? ''} is downloading.`);
+export const updatePhaseAnnouncement = (state: UpdateState): string => (state.phase === 'ready' ? t('ui.updateIndicator.rotarisIsReadyRestartNowIs', { version: state.version ?? '' }) : t('ui.updateIndicator.rotarisIsDownloading', { version: state.version ?? '' }));
 
 /** §8's relations: one line with its neighbour, inside the bar; the action centred on the label it serves. */
 const INDICATOR_LAYOUT: UiLayoutContract = { id: 'update-indicator', relations: [{ kind: 'containment', target: 'shell-title' }, { kind: 'spacing-token', property: 'column-gap', token: '--rt-space-1' }] };
@@ -177,7 +178,7 @@ export function UpdateIndicator({ state, onAction, workspacePath = '' }: UpdateI
   return (
     <div ref={attach} className="update-indicator" data-testid="update-indicator" data-phase={state.phase} data-form={form}
       data-in-place={state.inPlace === true ? '1' : undefined} {...layoutContractAttributes(INDICATOR_LAYOUT)}>
-      <span className="update-indicator__status" role="group" aria-label="Update status" aria-describedby={descriptionId} title={description}>
+      <span className="update-indicator__status" role="group" aria-label={t('ui.updateIndicator.updateStatus')} aria-describedby={descriptionId} title={description}>
         <i className={`ph ${state.phase === 'ready' ? 'ph-arrow-circle-up' : 'ph-download-simple'} update-indicator__icon`} aria-hidden="true" />
         {form === 'full' && <span className="update-indicator__label" {...layoutContractAttributes(LABEL_LAYOUT)}>{updateIndicatorLabel(state)}</span>}
         {state.phase === 'downloading' && form !== 'icon' && <span className="update-indicator__figure mono">{state.measured ?? ''}</span>}

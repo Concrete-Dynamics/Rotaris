@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { canonicalPath } from '@rotaris/platform';
 import { NoReplyWithinBound } from '@rotaris/shell';
 import { millis } from '@rotaris/kernel';
@@ -20,25 +21,25 @@ export function skillsCommands(
    * gesture in that workspace's pending bucket for the next session to adopt (OQ-58).
    */
   const onSkillsRead = async (req: Extract<CommandRequest, { kind: 'skills.read' | 'skills.rescan' }>, { w }: CommandAt): Promise<CommandOutcome> => {
-    if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before reading its portable skills' };
+    if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.skills.openAWorkspaceBeforeReadingIts') };
     let r: ProcessReply;
     try {
       r = await runHost.request({ kind: req.kind, workspaceRoot: canonicalPath(w.workspace), ...(w.followedSessionId === null ? {} : { sessionId: w.followedSessionId }) }, millis(SKILLS_READ_REPLY_BOUND_MS));
     } catch (cause) {
       // OQ-386 point 1: a read that met a loaded run host is a refusal the surface can name and ask past, not a thrown handler.
-      if (req.kind === 'skills.read' && cause instanceof NoReplyWithinBound) return { ok: false, code: SKILLS_NO_REPLY_CODE, headline: 'The portable skills could not be read', detail: cause.message };
+      if (req.kind === 'skills.read' && cause instanceof NoReplyWithinBound) return { ok: false, code: SKILLS_NO_REPLY_CODE, headline: t('main.commands.skills.thePortableSkillsCouldNotBe'), detail: cause.message };
       throw cause;
     }
-    return r.kind === 'skills.state' ? { ok: true, value: r.state } : refusal(r, 'The portable skills could not be read');
+    return r.kind === 'skills.state' ? { ok: true, value: r.state } : refusal(r, t('main.commands.skills.thePortableSkillsCouldNotBe'));
   };
   return {
     'skills.read': onSkillsRead,
     'skills.rescan': onSkillsRead,
     'skills.forceLoad': async (req, { w }) => {
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace first' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.skills.openAWorkspaceFirst') };
       const r = await runHost.request({ kind: 'skills.forceLoad', workspaceRoot: canonicalPath(w.workspace), name: req.name, ...(w.followedSessionId === null ? {} : { sessionId: w.followedSessionId }) }, millis(SKILLS_GESTURE_REPLY_BOUND_MS));
       // REQ-WORKSPACE-073: the refusal text is the run host's — "Skills are disabled. Enable them in Settings."
-      return r.kind === 'skills.state' ? { ok: true, value: { name: r.loaded, state: r.state, ...(r.marked === true ? { marked: true } : {}) } } : refusal(r, 'The skill could not be loaded');
+      return r.kind === 'skills.state' ? { ok: true, value: { name: r.loaded, state: r.state, ...(r.marked === true ? { marked: true } : {}) } } : refusal(r, t('main.commands.skills.theSkillCouldNotBeLoaded'));
     },
     /*
      * REQ-WORKSPACE-151 — "Load skill file…". With no path the platform's own chooser opens on REQ-SHELL-164's
@@ -51,7 +52,7 @@ export function skillsCommands(
      * reachable through the typed command, so no capability is lost; only the dialog is narrower.
      */
     'skills.loadFile': async (req, { w }) => {
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace first' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.skills.openAWorkspaceFirst') };
       let path = req.path;
       if (path === undefined) {
         const chosen = await chooseSkillFile(w.win, canonicalPath(w.workspace));
@@ -59,7 +60,7 @@ export function skillsCommands(
         path = chosen;
       }
       const r = await runHost.request({ kind: 'skills.loadFile', workspaceRoot: canonicalPath(w.workspace), path, ...(w.followedSessionId === null ? {} : { sessionId: w.followedSessionId }) }, millis(SKILLS_GESTURE_REPLY_BOUND_MS));
-      return r.kind === 'skills.state' ? { ok: true, value: { cancelled: false, name: r.loaded, state: r.state, ...(r.marked === true ? { marked: true } : {}) } } : refusal(r, 'The skill file could not be loaded');
+      return r.kind === 'skills.state' ? { ok: true, value: { cancelled: false, name: r.loaded, state: r.state, ...(r.marked === true ? { marked: true } : {}) } } : refusal(r, t('main.commands.skills.theSkillFileCouldNotBe'));
     },
     /*
      * REQ-CHAT-162 — `/skills`: the listing written into the followed session's transcript as one saved system
@@ -67,10 +68,10 @@ export function skillsCommands(
      * session, so a window following none is refused here, before anything crosses to the run host (OQ-67).
      */
     'skills.list': async (_req, { w }) => {
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace first' };
-      if (w.followedSessionId === null) return { ok: false, code: 'session.none', headline: SKILL_LISTING_NO_SESSION };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.skills.openAWorkspaceFirst') };
+      if (w.followedSessionId === null) return { ok: false, code: 'session.none', headline: SKILL_LISTING_NO_SESSION() };
       const r = await runHost.request({ kind: 'skills.list', workspaceRoot: canonicalPath(w.workspace), sessionId: w.followedSessionId }, millis(SKILLS_GESTURE_REPLY_BOUND_MS));
-      return r.kind === 'skills.listed' ? { ok: true, value: { count: r.count, index: r.index } } : refusal(r, 'The skills could not be listed in the transcript');
+      return r.kind === 'skills.listed' ? { ok: true, value: { count: r.count, index: r.index } } : refusal(r, t('main.commands.skills.theSkillsCouldNotBeListed'));
     },
   };
 }

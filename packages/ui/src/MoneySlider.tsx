@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import {
   childLimitsLabel, isWarningStop, MONEY_RULE_ALL_SET, MONEY_STOP_LABELS, MONEY_STOP_SENTENCES, MONEY_STOPS, resolveMoneyStop,
@@ -14,14 +15,14 @@ import { STRATEGY_LABELS } from './strategy-labels.js';
  * the run host resolves them with (`resolveMoneyStop`), so the preview and the run never read them differently.
  */
 export const MONEY_SLIDER_STEPS: readonly StepSliderStep[] = MONEY_STOPS.map((stop) => ({
-  label: MONEY_STOP_LABELS[stop],
-  description: MONEY_STOP_SENTENCES[stop],
+  get label() { return MONEY_STOP_LABELS[stop]; },
+  get description() { return MONEY_STOP_SENTENCES[stop]; },
   ...(isWarningStop(stop) ? { tone: 'warn' as const } : {}),
 }));
-export const MONEY_SETTINGS_EXPLANATION = 'How willing you are to spend, in five stops. A stop chooses the delegation strategy, each role\'s model tier and reasoning level, and the child limits, wherever you have set none; it states no sum and stops no run. A session can hold its own stop, chosen from the composer\'s chip. Applies to runs started from now.';
-export const MONEY_CHIP_DESCRIPTION = 'How willing this session is to spend. It moves only what you have not set.';
-export const MONEY_LIVE_LINE = 'A run is live. This move reaches only agents delegated from now; everything else applies from the next run.';
-const NO_DELEGATION = 'No agent is delegated: a single run works alone.';
+export const MONEY_SETTINGS_EXPLANATION = () => t('ui.moneySlider.howWillingYouAreToSpend');
+export const MONEY_CHIP_DESCRIPTION = () => t('ui.moneySlider.howWillingThisSessionIsTo');
+export const MONEY_LIVE_LINE = () => t('ui.moneySlider.aRunIsLiveThisMove');
+const NO_DELEGATION = () => t('ui.moneySlider.noAgentIsDelegatedASingle');
 
 export function moneyStopIndex(stop: MoneyStop): number {
   return MONEY_STOPS.indexOf(stop);
@@ -29,14 +30,14 @@ export function moneyStopIndex(stop: MoneyStop): number {
 
 /** The chip's tooltip (§6): the stop and its sentence, and whether the session follows the default. */
 export function moneyChipTitle(stop: MoneyStop, following: boolean): string {
-  return `Money slider: ${MONEY_STOP_LABELS[stop]}${following ? ', the default' : ''}. ${MONEY_STOP_SENTENCES[stop]}`;
+  return t('ui.moneySlider.moneySliderTheDefault', { moneyStopLabels: MONEY_STOP_LABELS[stop], following: String(following), moneyStopSentences: MONEY_STOP_SENTENCES[stop] });
 }
 
 const SET_WORDS: Readonly<Record<LeverOrigin, string>> = {
-  workspace: 'Set for this workspace; no stop moves it',
-  global: 'Set in your global configuration; no stop moves it',
-  session: 'Chosen for this session; no stop moves it',
-  profile: 'Set by the run profile; no stop moves it',
+  get workspace() { return t('ui.moneySlider.setForThisWorkspaceNoStop'); },
+  get global() { return t('ui.moneySlider.setInYourGlobalConfigurationNo'); },
+  get session() { return t('ui.moneySlider.chosenForThisSessionNoStop'); },
+  get profile() { return t('ui.moneySlider.setByTheRunProfileNo'); },
   default: '',
   discovered: '',
 };
@@ -48,12 +49,12 @@ type LeverKind = 'tier' | 'level' | 'limits' | 'strategy';
 /** One mark line under a value: moved, set, or "stays: <reason>"; an unchanged value carries none. */
 export function markText(mark: LeverMark | null, kind: LeverKind): { visible: string; name: string } | null {
   if (mark === null) return null;
-  if (mark.kind === 'set') return { visible: 'set', name: SET_WORDS[mark.origin] };
-  if (mark.kind === 'stays') return { visible: `stays: ${mark.reason}`, name: `Stays: ${mark.reason}` };
+  if (mark.kind === 'set') return { visible: t('ui.moneySlider.set'), name: SET_WORDS[mark.origin] };
+  if (mark.kind === 'stays') return { visible: t('ui.moneySlider.stays', { reason: mark.reason }), name: t('ui.moneySlider.staysName', { reason: mark.reason }) };
   const from = mark.from;
-  if (kind === 'tier') return { visible: `from ${from}`, name: `One tier ${mark.direction === 'down' ? 'lower' : 'higher'}, from ${from}` };
-  if (kind === 'level') return { visible: `from ${from}`, name: `One reasoning level ${mark.direction === 'down' ? 'lower' : 'higher'}, from ${from}` };
-  return { visible: `from ${from}`, name: `Moved by this stop, from ${from}` };
+  if (kind === 'tier') return { visible: t('ui.moneySlider.from', { from }), name: t('ui.moneySlider.oneTierDirectionSelectTrueOther', { direction: String(mark.direction === 'down'), from }) };
+  if (kind === 'level') return { visible: t('ui.moneySlider.from', { from }), name: t('ui.moneySlider.oneReasoningLevelDirectionSelectTrue', { direction: String(mark.direction === 'down'), from }) };
+  return { visible: t('ui.moneySlider.from', { from }), name: t('ui.moneySlider.movedByThisStopFrom', { from }) };
 }
 
 function Mark({ mark, kind, slots }: { readonly mark: LeverMark | null; readonly kind: LeverKind; readonly slots?: MoneyLevers['slots'] | undefined }) {
@@ -98,8 +99,8 @@ export function roleGroups(resolution: MoneyResolution): readonly RoleGroup[] {
 }
 
 function levelText(thinking: LeverResult<string | null>, offered: readonly string[]): { text: string; none: boolean } {
-  if (offered.length === 0) return { text: 'none', none: true };
-  return { text: thinking.value ?? 'default', none: false };
+  if (offered.length === 0) return { text: t('common.none'), none: true };
+  return { text: thinking.value ?? t('ui.moneySlider.defaultWord'), none: false };
 }
 
 export interface MoneyPreviewProps {
@@ -113,44 +114,44 @@ export interface MoneyPreviewProps {
 
 /** The preview (§3): the title, the rule line, Strategy and Child limits, and the role table. */
 export function MoneyPreview({ resolution, slots, pointed, ruleId }: MoneyPreviewProps) {
-  const rule = resolution.allSet ? MONEY_RULE_ALL_SET : resolution.rule;
+  const rule = resolution.allSet ? MONEY_RULE_ALL_SET() : resolution.rule;
   const limits = resolution.limits;
   // PD-ORCH-026: only concurrency moves with the stop.
   const mark = limits?.maxActive.mark ?? null;
   const limitsFrom: LeverMark | null = mark?.kind === 'moved'
-    ? { ...mark, from: `${mark.from} at once` }
+    ? { ...mark, from: t('ui.moneySlider.atOnce', { from: mark.from }) }
     : mark;
   const groups = roleGroups(resolution);
   const strategy = resolution.strategy;
   return (
     <section className="money-preview" aria-labelledby={`${ruleId}-title`} data-ui="money-preview" data-testid="money-preview">
       <h3 id={`${ruleId}-title`} className="money-preview__title">
-        Next run{pointed ? <span className="money-preview__if">, if you choose {MONEY_STOP_LABELS[resolution.stop]}</span> : null}
+        {t('ui.moneySlider.nextRun')}{pointed ? <span className="money-preview__if">{t('ui.moneySlider.ifYouChoose', { moneyStopLabels: MONEY_STOP_LABELS[resolution.stop] })}</span> : null}
       </h3>
       {rule === null ? null : <p id={ruleId} className="money-preview__rule" data-testid="money-rule">{rule}</p>}
       <DesignTable className="money-preview__table">
         <colgroup><col className="money-preview__col-role" /><col /></colgroup>
         <tbody>
           <tr className="money-preview__fact">
-            <th scope="row">Strategy</th>
+            <th scope="row">{t('ui.moneySlider.strategy')}</th>
             <td><span className="money-value">{STRATEGY_LABELS[strategy.value]}</span><Mark mark={strategy.mark} kind="strategy" /></td>
           </tr>
           <tr className="money-preview__fact">
-            <th scope="row">Child limits</th>
+            <th scope="row">{t('ui.moneySlider.childLimits')}</th>
             <td>
               {limits === null
-                ? <span className="money-value" data-none="">none: nothing is delegated</span>
+                ? <span className="money-value" data-none="">{t('ui.moneySlider.noneNothingIsDelegated')}</span>
                 : <><span className="money-value">{childLimitsLabel(limits)}</span><Mark mark={limitsFrom} kind="limits" /></>}
             </td>
           </tr>
         </tbody>
       </DesignTable>
       {strategy.value === 'single'
-        ? <p className="money-preview__rule money-preview__empty">{NO_DELEGATION}</p>
+        ? <p className="money-preview__rule money-preview__empty">{NO_DELEGATION()}</p>
         : (
           <DesignTable className="money-preview__table" data-testid="money-roles">
             <colgroup><col className="money-preview__col-role" /><col className="money-preview__col-model" /><col /></colgroup>
-            <thead><tr><th scope="col">Role</th><th scope="col">Model</th><th scope="col">Reasoning level</th></tr></thead>
+            <thead><tr><th scope="col">{t('ui.moneySlider.role')}</th><th scope="col">{t('common.model')}</th><th scope="col">{t('ui.moneySlider.reasoningLevel')}</th></tr></thead>
             <tbody>
               {groups.map((g) => {
                 const level = levelText(g.result.thinking, g.result.offered);
@@ -159,11 +160,11 @@ export function MoneyPreview({ resolution, slots, pointed, ruleId }: MoneyPrevie
                   <tr key={g.roles.join(',')} className="money-preview__group" data-entry={g.entry ? '' : undefined}>
                     <th scope="row">
                       <span className="money-role">{g.roles.map((r, i) => <Fragment key={r}><span className="money-role__name">{r}{i < g.roles.length - 1 ? ',' : ''}</span>{i < g.roles.length - 1 ? ' ' : ''}</Fragment>)}</span>
-                      {g.entry ? <span className="money-role__note">entry role</span> : null}
+                      {g.entry ? <span className="money-role__note">{t('ui.moneySlider.entryRole')}</span> : null}
                     </th>
                     <td><span className="money-value" title={model}>{model}</span><Mark mark={g.result.model.mark} kind="tier" slots={slots} /></td>
                     <td>
-                      <span className="money-value" data-none={level.none ? '' : undefined} title={level.none ? 'This model offers no reasoning levels; no stop changes it.' : undefined}>{level.text}</span>
+                      <span className="money-value" data-none={level.none ? '' : undefined} title={level.none ? t('ui.moneySlider.thisModelOffersNoReasoningLevels') : undefined}>{level.text}</span>
                       <Mark mark={g.result.thinking.mark} kind="level" />
                     </td>
                   </tr>
@@ -212,25 +213,25 @@ export function MoneyChip({ stop, following, defaultStop, levers, live, onChoose
   const warn = isWarningStop(shownStop);
   return (
     <div className="strip-control" data-testid="chip-money" data-ui="money-chip">
-      <span id="chip-money-description" className="visually-hidden">{MONEY_CHIP_DESCRIPTION}</span>
-      <PopoverPanel icon="ph-coins" value={MONEY_STOP_LABELS[shownStop]} ariaLabel="Money slider" aria-describedby="chip-money-description"
+      <span id="chip-money-description" className="visually-hidden">{MONEY_CHIP_DESCRIPTION()}</span>
+      <PopoverPanel icon="ph-coins" value={MONEY_STOP_LABELS[shownStop]} ariaLabel={t('ui.moneySlider.moneySlider')} aria-describedby="chip-money-description"
         title={moneyChipTitle(shownStop, followsDefault)} tone={warn ? 'warn' : undefined}
         initialFocus={range} panelClassName="money-panel" panelTestId="money-panel">
         {(close) => (
           <>
             <div className="popover-panel__head">
-              <h2 className="popover-panel__title">Money slider</h2>
-              <span className="popover-panel__aside">{followsDefault ? 'Follows the default' : 'This session'} ·</span>
-              <DesignButton type="button" className="btn btn-link popover-panel__link" aria-label={`Default: ${MONEY_STOP_LABELS[defaultStop]}. Open Settings › Runs`}
-                onClick={() => { close(false); onOpenDefault(); }}>Default: {MONEY_STOP_LABELS[defaultStop]}</DesignButton>
+              <h2 className="popover-panel__title">{t('ui.moneySlider.moneySlider')}</h2>
+              <span className="popover-panel__aside">{t('ui.moneySlider.followsTheDefault', { followsDefault: String(followsDefault) })}</span>
+              <DesignButton type="button" className="btn btn-link popover-panel__link" aria-label={t('ui.moneySlider.defaultOpenSettingsRuns', { moneyStopLabels: MONEY_STOP_LABELS[defaultStop] })}
+                onClick={() => { close(false); onOpenDefault(); }}>{t('ui.moneySlider.default', { moneyStopLabels: MONEY_STOP_LABELS[defaultStop] })}</DesignButton>
             </div>
-            {live ? <p id="money-live" className="money-live" role="status"><i className="ph ph-info" aria-hidden="true" />{MONEY_LIVE_LINE}</p> : null}
-            <StepSlider ref={range} id="money-slider" className="money-slider" aria-label="Money slider for this session"
+            {live ? <p id="money-live" className="money-live" role="status"><i className="ph ph-info" aria-hidden="true" />{MONEY_LIVE_LINE()}</p> : null}
+            <StepSlider ref={range} id="money-slider" className="money-slider" aria-label={t('ui.moneySlider.moneySliderForThisSession')}
               aria-describedby={[resolutions?.[moneyStopIndex(shownStop)]?.rule ? 'money-rule' : '', live ? 'money-live' : ''].filter(Boolean).join(' ')}
               steps={MONEY_SLIDER_STEPS} value={moneyStopIndex(shownStop)} onChange={choose}
               renderShown={(index, pointed) => {
                 const resolution = resolutions?.[index];
-                if (resolution === undefined) return <p className="money-preview__rule" data-testid="money-preview">Reading the models…</p>;
+                if (resolution === undefined) return <p className="money-preview__rule" data-testid="money-preview">{t('ui.moneySlider.readingTheModels')}</p>;
                 return <MoneyPreview resolution={resolution} slots={levers?.slots} pointed={pointed} ruleId={pointed ? 'money-rule-pointed' : 'money-rule'} />;
               }} />
           </>

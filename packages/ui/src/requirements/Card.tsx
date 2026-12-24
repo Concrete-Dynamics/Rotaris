@@ -1,9 +1,12 @@
+import { t } from '@rotaris/i18n';
+import { useLanguage } from '../i18n.js';
 import { Fragment, memo } from 'react';
 import type { BoardCard, HealthToken, ReqId } from '@rotaris/contracts';
-import { HEALTH_GLOSS, cardFacts, columnLabel, evidenceSegments, evidenceSummary, executionLine, joinCapped } from '@rotaris/ui-core';
+import { HEALTH_GLOSS, cardFacts, columnLabel, evidenceSegments, evidenceSummary, executionLine, factWord, joinCapped, tokenWord } from '@rotaris/ui-core';
 import { EvidenceIndicator } from './EvidenceIndicator.js';
 import { ALERT_GLYPH, DISMISS_FEEDBACK, PRIVATE_TRANSFER_TYPE, SELECTED_EXPLANATION, SELECTED_WORD, alertSeverity } from './model.js';
 import { Button as DesignButton, StatusDot as DesignStatusDot, Tag as DesignTag } from '../design-system/index.js';
+import { requirementAlertText } from '@rotaris/contracts';
 
 /**
  * R-124 (the owner, 2026-11-22: "the info on cards could also be a little more distinctive"). What a card says is
@@ -55,10 +58,11 @@ export interface CardProps {
 /** REQ-TRACE-485: the accessible description carries the delivery-state word, the health token and the rendered health label. */
 export function cardDescription(card: BoardCard, execution: string): string {
   const summary = evidenceSummary(evidenceSegments(card));
-  return `${columnLabel(card.column)}. Health ${card.health}: ${HEALTH_GLOSS[card.health]} ${execution}. ${summary}${card.alerts.length > 0 ? ` ${card.alerts.join(' ')}` : ''}`;
+  return t('requirements.card.health', { columnLabel: columnLabel(card.column), health: tokenWord(card.health), healthGloss: HEALTH_GLOSS[card.health], execution, summary, value: card.alerts.length > 0 ? ` ${card.alerts.join(' ')}` : '' });
 }
 
 export const RequirementCard = memo(function RequirementCard({ card, now, localOffsetMinutes, selected, draggable, inFlightLabel, feedback, onSelect, onOpen, onOpenEvidence, onDismissFeedback, onDragStart, onDragRefused, onDragEnd, onKeyNavigate }: CardProps) {
+  useLanguage();
   const execution = executionLine(card, now);
   // REQ-TRACE-243/256: the dependencies holding it, read off the card's own relations here so the memo's inputs are the card and nothing derived per render.
   const dependencies = card.relations.filter((r) => r.kind === 'depends-on').map((r) => r.id);
@@ -99,13 +103,13 @@ export const RequirementCard = memo(function RequirementCard({ card, now, localO
     >
       <div className="req-card__head">
         <span className="req-card__id mono">{card.id}</span>
-        <DesignTag kind="outline" data-testid="req-lifecycle">{card.lifecycle}</DesignTag>
+        <DesignTag kind="outline" data-testid="req-lifecycle">{tokenWord(card.lifecycle)}</DesignTag>
         <span className={`tag ${condition === 'blocked' ? 'tag-fail' : condition === 'running' ? 'tag-run' : condition === 'needs-update' || condition === 'review' ? 'tag-wait' : condition === 'done' ? 'tag-done' : 'tag-neutral'}`} data-testid="req-condition">{columnLabel(condition).toLowerCase()}</span>
         <EvidenceIndicator card={card} onOpen={onOpenEvidence} />
       </div>
       <span className="req-card__title">{card.title}</span>
-      <span className="req-card__health" data-testid="req-health" data-health={card.health} data-tone={HEALTH_TONE[card.health]} title={HEALTH_GLOSS[card.health]}><DesignStatusDot state={HEALTH_TONE[card.health]} className="req-card__health-dot" />health: <span className="mono req-card__health-word">{card.health}</span></span>
-      {selected && <span className="req-card__selected" data-testid="req-selected">{SELECTED_WORD} — {SELECTED_EXPLANATION}</span>}
+      <span className="req-card__health" data-testid="req-health" data-health={card.health} data-tone={HEALTH_TONE[card.health]} title={HEALTH_GLOSS[card.health]}><DesignStatusDot state={HEALTH_TONE[card.health]} className="req-card__health-dot" />{t('requirements.card.health2')}{' '}<span className="mono req-card__health-word">{tokenWord(card.health)}</span></span>
+      {selected && <span className="req-card__selected" data-testid="req-selected">{SELECTED_WORD()} — {SELECTED_EXPLANATION()}</span>}
       {inFlightLabel && <DesignTag kind="run" className="req-card__in-flight" role="status" data-testid="req-in-flight">{inFlightLabel}</DesignTag>}
       {/* REQ-TRACE-261's `<Obligation>: <State>` sentence, its text unchanged; each state drawn in its own colour. */}
       <span className="card-meta req-card__evidence-summary" data-testid="req-evidence-summary" data-segmented={segments.length > 0}>
@@ -117,25 +121,25 @@ export const RequirementCard = memo(function RequirementCard({ card, now, localO
       {(facts.length > 0 || dependencies.length > 0) && (
         <dl className="req-card__facts">
           {facts.map((f) => (f.label === 'Last change'
-            ? <div key={f.label} className="req-card__fact"><dt>{f.label}</dt><dd title={f.detail} aria-description={f.detail}>{f.value}</dd></div>
-            : <div key={f.label} className="req-card__fact"><dt>{f.label}</dt><dd className={MONO_FACTS.has(f.label) ? 'mono' : undefined}>{f.value}</dd></div>))}
-          {dependencies.length > 0 && <div className="req-card__fact"><dt>Dependencies</dt><dd className="mono">{joinCapped(dependencies)}</dd></div>}
+            ? <div key={f.label} className="req-card__fact"><dt>{factWord(f.label)}</dt><dd title={f.detail} aria-description={f.detail}>{f.value}</dd></div>
+            : <div key={f.label} className="req-card__fact"><dt>{factWord(f.label)}</dt><dd className={MONO_FACTS.has(f.label) ? 'mono' : undefined}>{f.value}</dd></div>))}
+          {dependencies.length > 0 && <div className="req-card__fact"><dt>{t('requirements.card.dependencies')}</dt><dd className="mono">{joinCapped(dependencies)}</dd></div>}
         </dl>
       )}
       {card.alerts.length > 0 && (
-        <ul className="req-card__alerts" aria-label={`Alerts for ${card.id}`}>
-          {card.alerts.map((a) => { const s = alertSeverity(a); return <li key={a} className={`req-alert req-alert--${s}`} data-severity={s}><span className="req-alert__glyph" aria-hidden="true">{ALERT_GLYPH[s]}</span>{a}</li>; })}
+        <ul className="req-card__alerts" aria-label={t('requirements.card.alertsFor', { id: card.id })}>
+          {card.alerts.map((a) => { const s = alertSeverity(a); return <li key={a} className={`req-alert req-alert--${s}`} data-severity={s}><span className="req-alert__glyph" aria-hidden="true">{ALERT_GLYPH[s]}</span>{requirementAlertText(a)}</li>; })}
         </ul>
       )}
       {feedback.length > 0 && (
         <div className="req-card__feedback" role="alert" data-testid="req-feedback">
           <ul className="req-card__feedback-lines">{feedback.map((line) => <li key={line}>{line}</li>)}</ul>
-          <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={(event) => { event.stopPropagation(); onDismissFeedback(card.id); }} aria-label={`${DISMISS_FEEDBACK} for ${card.id}`}>{DISMISS_FEEDBACK}</DesignButton>
+          <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={(event) => { event.stopPropagation(); onDismissFeedback(card.id); }} aria-label={t('requirements.card.for', { dismissFeedback: DISMISS_FEEDBACK(), id: card.id })}>{DISMISS_FEEDBACK()}</DesignButton>
         </div>
       )}
       <div className="req-card__foot">
-        <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-card-open" onClick={(event) => { event.stopPropagation(); onOpen(card.id); }} aria-label={`Open ${card.id}`}>Open</DesignButton>
-        <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-card-evidence" onClick={(event) => { event.stopPropagation(); onOpenEvidence(card.id); }} aria-label={`Open the evidence of ${card.id}`}>Evidence</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-card-open" onClick={(event) => { event.stopPropagation(); onOpen(card.id); }} aria-label={t('requirements.card.open', { id: card.id })}>{t('common.open')}</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-card-evidence" onClick={(event) => { event.stopPropagation(); onOpenEvidence(card.id); }} aria-label={t('requirements.card.openTheEvidenceOf', { id: card.id })}>{t('requirements.card.evidence')}</DesignButton>
       </div>
     </article>
   );

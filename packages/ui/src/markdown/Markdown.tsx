@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { Fragment, type ReactNode } from 'react';
 import { markdownCache } from './cache.js';
 import type { Block, ListItem, Span } from './parse.js';
@@ -57,7 +58,7 @@ function Spans({ spans, onOpenLink }: { spans: readonly Span[]; onOpenLink?: ((h
 function Item({ item, onOpenLink }: { item: ListItem; onOpenLink?: ((href: string) => void) | undefined }): ReactNode {
   return (
     <li className={item.task === null ? 'md__item' : 'md__item md__item--task'}>
-      {item.task !== null && <DesignCheckbox className="check md__task" checked={item.task} readOnly aria-label={item.task ? 'done' : 'not done'} />}
+      {item.task !== null && <DesignCheckbox className="check md__task" checked={item.task} readOnly aria-label={item.task ? t('markdown.markdown.done') : t('markdown.markdown.notDone')} />}
       <Blocks blocks={item.blocks} onOpenLink={onOpenLink} />
     </li>
   );

@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { PERMISSION_PRESETS, TOOL_ALIASES, type Decision, type PermissionPreset, type RoleView } from '@rotaris/contracts';
 import { radioStep } from '../auth-recovery.js';
@@ -10,6 +12,7 @@ import type { PendingChange, PendingRolePermissions, RolePermissionField } from 
 import { UnsavedCue } from './UnsavedCue.js';
 import { Hint, Origin, SettingsTitle, type ValueOrigin } from './page.js';
 import { roleDescription, roleDisplayName } from './persona-names.js';
+import { exampleWord } from '../state-words.js';
 
 /**
  * PD-CONFIG-015 revision 2: Settings › Permissions answers first. The run default permission mode heads a table of six
@@ -23,30 +26,30 @@ const PERMISSIONS_MATRIX_LAYOUT: UiLayoutContract = { id: 'permissions-matrix', 
 
 export type PermissionsMatrixFilter = 'all' | 'own' | 'overridden' | 'gaps';
 
-const PRESET_LABEL: Readonly<Record<PermissionPreset, string>> = { restricted: 'Restricted', ask: 'Ask', autonomous: 'Autonomous' };
-const VERDICT_WORD: Readonly<Record<Decision, string>> = { allow: 'Allowed', ask: 'Asks you', deny: 'Refused' };
+const PRESET_LABEL: Readonly<Record<PermissionPreset, string>> = { get restricted() { return t('settings.permissionsSettings.restricted2'); }, get ask() { return t('settings.permissionsSettings.ask'); }, get autonomous() { return t('settings.permissionsSettings.autonomous'); } };
+const VERDICT_WORD: Readonly<Record<Decision, string>> = { get allow() { return t('settings.permissionsSettings.allowed'); }, get ask() { return t('settings.permissionsSettings.asksYou'); }, get deny() { return t('settings.permissionsSettings.refused'); } };
 
 /**
  * PD-CONFIG-015 revision 2 §1: per row, what bounds the call beyond the mode and how far an approval for the session
  * reaches — the path fence and the starter rules of `agent-tools/src/policy.ts`, and its session approvals: a path-scoped
  * one for the public `write_file` and `haet_edit` (PD-TOOLS-004), else the exact call (REQ-TOOLS-024).
  */
-const COMMAND_REACH = 'An approval for the session covers this exact command line, by the same persona.';
+const COMMAND_REACH = () => t('settings.permissionsSettings.anApprovalForTheSessionCovers');
 const ROW_EXPLANATION: Readonly<Record<string, string>> = {
-  'read-file': 'Inside the workspace. Outside it, Restricted asks first, and the file tools refuse the path unless access outside the workspace allows it. An approval for the session covers the same call with the same arguments, by the same persona.',
-  'edit-file': 'Inside the workspace the mode alone decides; outside it the file tools refuse the path unless access outside the workspace allows it. An approval for the session covers further edits of the same files with the same tool, by the same persona.',
-  'run-command': `The mode alone decides. ${COMMAND_REACH}`,
-  'install-package': `A starter rule asks first; Autonomous does not carry it. ${COMMAND_REACH}`,
-  'reach-network': `Restricted refuses a network command; Ask asks about it. Where confinement closes the network, an allowed command still cannot connect. ${COMMAND_REACH}`,
-  'force-push': 'A starter rule refuses it in every mode. Never asked, so it cannot be approved.',
+  get 'read-file'() { return t('settings.permissionsSettings.insideTheWorkspaceOutsideItRestricted'); },
+  get 'edit-file'() { return t('settings.permissionsSettings.insideTheWorkspaceTheModeAlone'); },
+  get 'run-command'() { return t('settings.permissionsSettings.theModeAloneDecides', { commandReach: COMMAND_REACH() }); },
+  get 'install-package'() { return t('settings.permissionsSettings.aStarterRuleAsksFirstAutonomous', { commandReach: COMMAND_REACH() }); },
+  get 'reach-network'() { return t('settings.permissionsSettings.restrictedRefusesANetworkCommandAsk', { commandReach: COMMAND_REACH() }); },
+  get 'force-push'() { return t('settings.permissionsSettings.aStarterRuleRefusesItIn'); },
 };
 
 /** The four channels the Tools column names. `artifact_write` publishes; it is no channel of its own. */
-const CHANNELS: readonly (readonly [string, ReadonlySet<string>])[] = [
-  ['Read', new Set(['read_file', 'haet_read', 'grep', 'glob', 'git_read', 'artifact_read', 'artifact_list'])],
-  ['Write', new Set(['write_file', 'haet_edit', 'configure'])],
-  ['Terminal', new Set(['terminal'])],
-  ['Delegate', new Set(['delegate', 'todo', 'ask_questions', 'advisor'])],
+const CHANNELS = (): readonly (readonly [string, ReadonlySet<string>])[] => [
+  [t('settings.permissionsSettings.read'), new Set(['read_file', 'haet_read', 'grep', 'glob', 'git_read', 'artifact_read', 'artifact_list'])],
+  [t('settings.permissionsSettings.write'), new Set(['write_file', 'haet_edit', 'configure'])],
+  [t('settings.permissionsSettings.terminal'), new Set(['terminal'])],
+  [t('settings.permissionsSettings.delegate'), new Set(['delegate', 'todo', 'ask_questions', 'advisor'])],
 ];
 
 export interface ToolChannels {
@@ -66,7 +69,7 @@ export function toolChannelsOf(declaredTools: readonly string[], readOnly: boole
   const kept = (tool: string): boolean => !readOnly || (readOnlyTools ?? []).includes(tool);
   const active: string[] = [];
   const withheld: string[] = [];
-  for (const [label, members] of CHANNELS) {
+  for (const [label, members] of CHANNELS()) {
     const has = tools.filter((t) => members.has(t));
     if (has.length > 0) (has.some(kept) ? active : withheld).push(label);
   }
@@ -156,7 +159,7 @@ function focusAfterReset(pressed: { current: ResetFocus | null }): void {
   if (doc.activeElement === null || doc.activeElement === doc.body) at.radio?.focus();
 }
 
-const ORIGIN_LINE: Readonly<Partial<Record<string, 'Workspace override' | 'Global override'>>> = { workspace: 'Workspace override', global: 'Global override' };
+const ORIGIN_LINE: Readonly<Partial<Record<string, string>>> = { get workspace() { return t('settings.permissionsSettings.workspaceOverride'); }, get global() { return t('settings.permissionsSettings.globalOverride'); } };
 
 /** Where a value comes from, in words beside its glyph (PD-CONFIG-012 clause 5); nothing for a default. */
 function OriginWords({ of }: { readonly of: string }) {
@@ -165,7 +168,7 @@ function OriginWords({ of }: { readonly of: string }) {
   return <span className="perm-origin" data-origin={of}><i className={`ph ${ORIGIN_WORDS[of as 'workspace' | 'global'].glyph}`} aria-hidden="true" />{words}</span>;
 }
 
-const dash = <><span className="perm-quiet-dash" aria-hidden="true" /><span className="visually-hidden">no</span></>;
+const dash = () => <><span className="perm-quiet-dash" aria-hidden="true" /><span className="visually-hidden">{t('settings.permissionsSettings.no')}</span></>;
 
 type ConfirmState =
   | null
@@ -195,7 +198,7 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
   });
 
   if (!snapshot || !pending) {
-    return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
+    return <p className="text-secondary">{props.loading ? t('common.readingTheConfiguration') : props.error ?? t('common.noConfigurationService')}</p>;
   }
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
 
@@ -245,37 +248,36 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
 
   return (
     <div className="settings__section perm-page" data-testid="permissions-posture-page">
-      <SettingsTitle>Permissions</SettingsTitle>
+      <SettingsTitle>{t('settings.permissionsSettings.permissions')}</SettingsTitle>
 
       <section className="perm-modes" aria-labelledby="perm-modes-heading" {...layoutContractAttributes(PERMISSIONS_MODES_LAYOUT)}>
         <div className="perm-modes__head">
-          <h2 className="perm-modes__title" id="perm-modes-heading">Permission mode</h2>
+          <h2 className="perm-modes__title" id="perm-modes-heading">{t('common.permissionMode')}</h2>
           <UnsavedCue setting="permission_mode" value={rt.permission_mode} saved={snapshot.runtime.permission_mode} changed={modePending} />
           <OriginWords of={from('permission_mode')} />
-          <Hint about="Permission mode">
-            Applies to every role without a mode of its own. The composer&apos;s mode control writes this value to the workspace file at once and switches the session in view to it.
-            {' '}<code className="mono">runtime.permission_mode</code>: restricted, ask or autonomous, strictest first; ask where no file sets it.
+          <Hint about={t('common.permissionMode')}>
+            <Msg id="settings.permissionsSettings.appliesToEveryRoleWithoutA" values={{ code: <code className="mono">{'runtime.permission_mode'}</code> }} />
           </Hint>
         </div>
 
         {fallback !== null ? (
           <div className="perm-banner" role="status" data-testid="runtime-fallback-banner">
             <span>
-              The {from('permission_mode') === 'global' ? 'global configuration' : 'workspace'} file sets the mode to <code className="mono">{fallback}</code>, which is not a mode. Runs start Restricted until it is fixed.
+              <Msg id="settings.permissionsSettings.theFromSelectTrueGlobalConfiguration" values={{ from: String(from('permission_mode') === 'global'), code: <code className="mono">{fallback}</code> }} />
             </span>
             <DesignButton
               type="button"
               className="btn btn-ghost btn-compact"
               onClick={(event) => { reset.current = resetFrom(event.currentTarget, '.perm-modes', 'ask'); onChange({ kind: 'runtime', key: 'permission_mode', value: 'ask' }); }}
             >
-              Reset to Ask
+              {t('settings.permissionsSettings.resetToAsk')}
             </DesignButton>
           </div>
         ) : null}
 
         <div className={`perm-cmp${fallback !== null ? ' is-fallback' : ''}`}>
-          <div className="perm-cmp__corner">Operation</div>
-          <div className="perm-cmp__heads" role="radiogroup" aria-label="Permission mode, strictest first" onKeyDown={moveRadio}>
+          <div className="perm-cmp__corner">{t('settings.permissionsSettings.operation')}</div>
+          <div className="perm-cmp__heads" data-permission-modes role="radiogroup" aria-label={t('settings.permissionsSettings.permissionModeStrictestFirst')} onKeyDown={moveRadio}>
             {PERMISSION_PRESETS.map((mode) => (
               <div key={mode} className={`perm-cmp__h${mode === runMode ? ' is-chosen' : ''}`}>
                 <DesignButton
@@ -296,9 +298,9 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
           {modes.state === 'read' ? modes.comparison.rows.map((row) => (
             <div key={row.id} className="perm-cmp__row">
               <div className="perm-cmp__ex">
-                <span className="perm-cmp__what">{row.label}</span>
+                <span className="perm-cmp__what">{exampleWord(row)}</span>
                 <code className="mono perm-cmp__call" title={row.call}>{row.call}</code>
-                {ROW_EXPLANATION[row.id] !== undefined ? <Hint about={row.label}>{ROW_EXPLANATION[row.id]}</Hint> : null}
+                {ROW_EXPLANATION[row.id] !== undefined ? <Hint about={exampleWord(row)}>{ROW_EXPLANATION[row.id]}</Hint> : null}
               </div>
               {PERMISSION_PRESETS.map((mode) => (
                 <div key={mode} className={`perm-cmp__v${mode === runMode ? ' is-chosen' : ''}`} data-row={row.id} data-mode={mode}>
@@ -312,15 +314,15 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
             </div>
           )) : (
             <p className="perm-cmp__wait" role="status">
-              {modes.state === 'reading' ? 'Reading…' : `The comparison could not be read: ${modes.reason.replace(/\.$/, '')}.`}
+              {modes.state === 'reading' ? t('common.reading') : t('settings.permissionsSettings.theComparisonCouldNotBeRead', { reason: modes.reason.replace(/\.$/, '') })}
             </p>
           )}
         </div>
 
         <p className="perm-modes__foot">
-          <span>For a fresh, attended session and a role that follows this mode and has the tool.</span>
+          <span>{t('settings.permissionsSettings.forAFreshAttendedSessionAnd')}</span>
           <span>
-            {roles.length - own} of {roles.length} {roles.length === 1 ? 'role follows' : 'roles follow'} it
+            {t('settings.permissionsSettings.ofRolesFollowIt', { n: roles.length - own, n2: roles.length })}
             {own > 0 ? (
               <DesignButton
                 type="button"
@@ -328,36 +330,36 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
                 aria-controls="perm-roles"
                 onClick={() => { focusOwn.current = true; setView(chooseFilter(view, 'own', roles, pending.rolePermissions)); }}
               >
-                Show the other {own}
+                {t('settings.permissionsSettings.showTheOther', { own })}
               </DesignButton>
             ) : null}
           </span>
         </p>
       </section>
 
-      <section className="perm-section" id="perm-roles" aria-label="Roles and their permissions" {...layoutContractAttributes(PERMISSIONS_MATRIX_LAYOUT)}>
+      <section className="perm-section" id="perm-roles" aria-label={t('settings.permissionsSettings.rolesAndTheirPermissions')} {...layoutContractAttributes(PERMISSIONS_MATRIX_LAYOUT)}>
         <div className="perm-section__head">
-          <h2 className="perm-section__heading">Roles and their permissions</h2>
-          <Hint about="Roles and their permissions">
-            One row per role: its mode, read-only, tools and outside access. Select a role to edit it; changes save to this workspace&apos;s file when you press Save.
+          <h2 className="perm-section__heading">{t('settings.permissionsSettings.rolesAndTheirPermissions')}</h2>
+          <Hint about={t('settings.permissionsSettings.rolesAndTheirPermissions')}>
+            {t('settings.permissionsSettings.oneRowPerRoleItsMode')}
           </Hint>
-          <div className="perm-filters" role="group" aria-label="Filter roles">
-            {filterButton('all', 'All')}
-            {filterButton('own', 'Own mode')}
-            {filterButton('overridden', 'Overridden')}
-            {filterButton('gaps', 'Gaps')}
+          <div className="perm-filters" role="group" aria-label={t('settings.permissionsSettings.filterRoles')}>
+            {filterButton('all', t('settings.permissionsSettings.all'))}
+            {filterButton('own', t('settings.permissionsSettings.ownMode'))}
+            {filterButton('overridden', t('settings.permissionsSettings.overridden'))}
+            {filterButton('gaps', t('settings.permissionsSettings.gaps'))}
           </div>
         </div>
 
-        <DesignTable className="perm-matrix" aria-label="Roles and their permissions">
+        <DesignTable className="perm-matrix" aria-label={t('settings.permissionsSettings.rolesAndTheirPermissions')}>
           <thead>
             <tr>
-              <th scope="col">Role</th>
-              <th scope="col">Mode</th>
-              <th scope="col">Read-only</th>
-              <th scope="col">Tools</th>
-              {publishColumn ? <th scope="col">Publish</th> : null}
-              <th scope="col">Outside access</th>
+              <th scope="col">{t('settings.permissionsSettings.role')}</th>
+              <th scope="col">{t('settings.permissionsSettings.mode')}</th>
+              <th scope="col">{t('settings.permissionsSettings.readOnly')}</th>
+              <th scope="col">{t('common.tools')}</th>
+              {publishColumn ? <th scope="col">{t('settings.permissionsSettings.publish')}</th> : null}
+              <th scope="col">{t('settings.permissionsSettings.outsideAccess')}</th>
             </tr>
           </thead>
           <tbody>
@@ -391,26 +393,26 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
         {visibleRoles.length === 0 ? (
           <p className="perm-empty-line text-tertiary" role="status">
             {view.filter === 'gaps'
-              ? 'No roles have an unresolved fallback gap.'
+              ? t('settings.permissionsSettings.noRolesHaveAnUnresolvedFallback')
               : view.filter === 'own'
-                ? 'Every role follows the run default.'
+                ? t('settings.permissionsSettings.everyRoleFollowsTheRunDefault')
                 : view.filter === 'overridden'
-                  ? 'No role is set differently in a file.'
-                  : 'No roles configured.'}
+                  ? t('settings.permissionsSettings.noRoleIsSetDifferentlyIn')
+                  : t('settings.permissionsSettings.noRolesConfigured')}
           </p>
         ) : null}
       </section>
 
       {/* Run defaults and Security policy — REQ-CONFIG-323/326 and REQ-SANDBOX-113..130 */}
-      <h2 className="settings__heading">Run defaults</h2>
+      <h2 className="settings__heading">{t('settings.permissionsSettings.runDefaults')}</h2>
       <div className="settings__action">
-        <span id="outside-label">Allow outside workspace</span>
+        <span id="outside-label">{t('common.allowOutsideWorkspace')}</span>
         <DesignButton
           type="button"
           className={`toggle${rt.allow_outside_workspace ? ' is-on' : ''}`}
           role="switch"
           aria-labelledby="outside-label"
-          aria-description={`Allow outside workspace is ${rt.allow_outside_workspace ? 'enabled' : 'disabled'}.`}
+          aria-description={t('settings.permissionsSettings.allowOutsideWorkspaceIsAllowOutside', { allow_outside_workspace: String(rt.allow_outside_workspace) })}
           aria-checked={rt.allow_outside_workspace}
           onClick={() => {
             if (!rt.allow_outside_workspace) setConfirm({ kind: 'outside' });
@@ -419,17 +421,17 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
         />
         <UnsavedCue setting="allow_outside_workspace" value={rt.allow_outside_workspace} saved={snapshot.runtime.allow_outside_workspace} />
         <Origin of={from('allow_outside_workspace')} />
-        <Hint about="Allow outside workspace">Lets agents read and change files outside the chosen workspace.</Hint>
+        <Hint about={t('common.allowOutsideWorkspace')}>{t('settings.permissionsSettings.letsAgentsReadAndChangeFiles')}</Hint>
       </div>
 
       <div className="settings__action" data-testid="redaction-row">
-        <span>Secret redaction</span>
-        <span className="text-secondary">Always on</span>
+        <span>{t('settings.permissionsSettings.secretRedaction')}</span>
+        <span className="text-secondary">{t('settings.permissionsSettings.alwaysOn')}</span>
         <Origin of="fixed" />
-        <Hint about="Secret redaction">Secret redaction is always active; there is no way to disable it from this screen.</Hint>
+        <Hint about={t('settings.permissionsSettings.secretRedaction')}>{t('settings.permissionsSettings.secretRedactionIsAlwaysActiveThere')}</Hint>
       </div>
 
-      <h2 className="settings__heading">Security policy</h2>
+      <h2 className="settings__heading">{t('settings.permissionsSettings.securityPolicy')}</h2>
       <SecurityPolicy
         runtime={pending.runtime}
         onChange={onChange}
@@ -462,7 +464,7 @@ export function PermissionsSettings(props: ConfigSettingsProps) {
       ) : null}
       {confirm?.kind === 'role-autonomous' ? (
         <Confirm
-          title={`Pin ${roleDisplayName(confirm.role)} to autonomous mode?`}
+          title={t('settings.permissionsSettings.pinToAutonomousMode', { roleDisplayName: roleDisplayName(confirm.role) })}
           body={RUNTIME_CONFIRMATIONS.autonomous.body}
           onCancel={() => setConfirm(null)}
           onYes={() => {
@@ -492,7 +494,7 @@ function cellOf(value: ReactNode, sub: ReactNode | null, pending = false): React
 function flagCell(on: boolean, origin: string, removed: boolean, edited: boolean): ReactNode | null {
   if (!removed && !edited && origin === 'default' && !on) return null;
   const word = ORIGIN_LINE[origin];
-  return cellOf(<span className="perm-cell__value">{on ? 'On' : 'Off'}</span>, removed ? 'Removed on Save' : word !== undefined && !edited ? word : null, removed);
+  return cellOf(<span className="perm-cell__value">{on ? t('settings.permissionsSettings.on') : t('settings.permissionsSettings.off')}</span>, removed ? t('settings.permissionsSettings.removedOnSave') : word !== undefined && !edited ? word : null, removed);
 }
 
 /**
@@ -501,9 +503,9 @@ function flagCell(on: boolean, origin: string, removed: boolean, edited: boolean
  * the count is the cell, and stays (review built-permissions-1, minor 2).
  */
 function toolsCell(channels: ToolChannels): ReactNode {
-  if (channels.declared === 0) return <span className="perm-tools--none">No tools</span>;
-  const words = [...channels.active, ...(channels.withheld.length > 0 ? [`${channels.withheld.join(', ')} withheld`] : [])];
-  if (words.length === 0) return <span className="perm-k">{`${channels.declared} declared`}</span>;
+  if (channels.declared === 0) return <span className="perm-tools--none">{t('settings.permissionsSettings.noTools')}</span>;
+  const words = [...channels.active, ...(channels.withheld.length > 0 ? [t('settings.permissionsSettings.withheld', { withheld: channels.withheld.join(', ') })] : [])];
+  if (words.length === 0) return <span className="perm-k">{t('settings.permissionsSettings.declared', { declared: channels.declared })}</span>;
   return (
     <>
       {words.map((word, i) => (
@@ -514,7 +516,7 @@ function toolsCell(channels: ToolChannels): ReactNode {
           {' '}
         </Fragment>
       ))}
-      <span className="perm-k perm-tools__count">{`· ${channels.declared} declared`}</span>
+      <span className="perm-k perm-tools__count">{t('settings.permissionsSettings.declared2', { declared: channels.declared })}</span>
     </>
   );
 }
@@ -528,20 +530,20 @@ function RoleRows({ role, state, open, columns, publishColumn, runMode, allowOut
 
   const modeCell = state.permissionModeFallback !== null
     ? cellOf(
-      <span className="perm-state perm-state--warn perm-cell__value"><span className="perm-dot" aria-hidden="true" />Restricted</span>,
-      <><code className="mono">{state.permissionModeFallback}</code> is not a mode</>,
+      <span className="perm-state perm-state--warn perm-cell__value"><Msg id="settings.permissionsSettings.restricted" values={{ span: <span className="perm-dot" aria-hidden="true" /> }} /></span>,
+      <><Msg id="settings.permissionsSettings.isNotAMode" values={{ code: <code className="mono">{state.permissionModeFallback}</code> }} /></>,
     )
     : cellOf(
-      state.permissionMode !== null ? <span className="perm-cell__value">{PRESET_LABEL[state.permissionMode]}</span> : <span className="perm-inherit perm-cell__value">Inherited · {PRESET_LABEL[runMode]}</span>,
-      removed.includes('permissionMode') ? 'Removed on Save' : modeWord !== undefined && state.permissionMode === role.permissionMode ? modeWord : null,
+      state.permissionMode !== null ? <span className="perm-cell__value">{PRESET_LABEL[state.permissionMode]}</span> : <span className="perm-inherit perm-cell__value">{t('settings.permissionsSettings.inherited', { presetLabel: PRESET_LABEL[runMode] })}</span>,
+      removed.includes('permissionMode') ? t('settings.permissionsSettings.removedOnSave') : modeWord !== undefined && state.permissionMode === role.permissionMode ? modeWord : null,
       removed.includes('permissionMode'),
     );
   const readOnlyCell = flagCell(state.readOnly, state.readOnlyOrigin, removed.includes('readOnly'), state.readOnly !== role.readOnly)
     ?? (channels.declared === 0
-      ? <span className="perm-tools--none">No tools</span>
+      ? <span className="perm-tools--none">{t('settings.permissionsSettings.noTools')}</span>
       : readOnlyTools !== null && role.declaredTools.every((t) => readOnlyTools.includes(TOOL_ALIASES[t] ?? t))
-        ? <span className="perm-state perm-state--muted">read tools</span>
-        : dash);
+        ? <span className="perm-state perm-state--muted">{t('settings.permissionsSettings.readTools')}</span>
+        : dash());
 
   return (
     <>
@@ -564,9 +566,9 @@ function RoleRows({ role, state, open, columns, publishColumn, runMode, allowOut
         <td>{modeCell}</td>
         <td>{readOnlyCell}</td>
         <td>{toolsCell(channels)}</td>
-        {publishColumn ? <td>{flagCell(state.canPublishArtifacts, state.canPublishArtifactsOrigin, removed.includes('canPublishArtifacts'), state.canPublishArtifacts !== role.canPublishArtifacts) ?? dash}</td> : null}
+        {publishColumn ? <td>{flagCell(state.canPublishArtifacts, state.canPublishArtifactsOrigin, removed.includes('canPublishArtifacts'), state.canPublishArtifacts !== role.canPublishArtifacts) ?? dash()}</td> : null}
         <td>
-          {allowOutside ? <span className="perm-state perm-state--warn">outside too</span> : <span className="perm-state perm-state--muted">workspace only</span>}
+          {allowOutside ? <span className="perm-state perm-state--warn">{t('settings.permissionsSettings.outsideToo')}</span> : <span className="perm-state perm-state--muted">{t('settings.permissionsSettings.workspaceOnly')}</span>}
         </td>
       </tr>
       {open ? (
@@ -595,7 +597,11 @@ export interface RoleEditorProps {
   readonly onOutside: (next: boolean) => void;
 }
 
-const FIELD_WORD: Readonly<Record<RolePermissionField, string>> = { permissionMode: 'mode', readOnly: 'read-only', canPublishArtifacts: 'publishing' };
+const FIELD_WORD: Readonly<Record<RolePermissionField, string>> = {
+  get permissionMode() { return t('settings.permissionsSettings.modeWord'); },
+  get readOnly() { return t('settings.permissionsSettings.readOnlyWord'); },
+  get canPublishArtifacts() { return t('settings.permissionsSettings.publishing'); },
+};
 
 /**
  * PD-CONFIG-015 revision 2 §3: where a field's value comes from, and Remove override where the workspace states it and
@@ -608,17 +614,17 @@ function FieldMeta({ role, field, origin, edited, removed, offer, onChange }: {
   if (removed) {
     return (
       <span className="perm-field__meta">
-        <span className="perm-pending">Removed on Save</span>
-        <DesignButton type="button" className="btn btn-link perm-link" aria-label={`Undo the removal of ${role}'s ${FIELD_WORD[field]}`} onClick={() => onChange({ kind: 'rolePermissionRemoval', role, field, removed: false })}>Undo</DesignButton>
+        <span className="perm-pending">{t('settings.permissionsSettings.removedOnSave')}</span>
+        <DesignButton type="button" className="btn btn-link perm-link" aria-label={t('settings.permissionsSettings.undoTheRemovalOfS', { role, fieldWord: FIELD_WORD[field] })} onClick={() => onChange({ kind: 'rolePermissionRemoval', role, field, removed: false })}>{t('common.undo')}</DesignButton>
       </span>
     );
   }
-  if (edited) return <span className="perm-field__meta"><span className="perm-pending"><span className="perm-dot" aria-hidden="true" />Not saved</span></span>;
+  if (edited) return <span className="perm-field__meta"><span className="perm-pending"><Msg id="settings.permissionsSettings.notSaved" values={{ span: <span className="perm-dot" aria-hidden="true" /> }} /></span></span>;
   return (
     <span className="perm-field__meta">
       <OriginWords of={origin} />
       {offer && origin === 'workspace' ? (
-        <DesignButton type="button" className="btn btn-link perm-link" aria-label={`Remove override: ${FIELD_WORD[field]} of ${role}`} onClick={() => onChange({ kind: 'rolePermissionRemoval', role, field, removed: true })}>Remove override</DesignButton>
+        <DesignButton type="button" className="btn btn-link perm-link" aria-label={t('settings.permissionsSettings.removeOverrideOf', { fieldWord: FIELD_WORD[field], role })} onClick={() => onChange({ kind: 'rolePermissionRemoval', role, field, removed: true })}>{t('settings.permissionsSettings.removeOverride')}</DesignButton>
       ) : null}
     </span>
   );
@@ -647,17 +653,17 @@ export function RoleEditor({ role, state, runMode, allowOutside, onChange, onPin
       <p className="perm-ed__purpose">{roleDescription(role)}</p>
       {gap ? (
         <div className="perm-banner" role="status" data-testid={`role-fallback-banner-${role.role}`}>
-          <span><code className="mono">{state.permissionModeFallback}</code> is not a mode, so this role runs Restricted until it is fixed.</span>
+          <span><Msg id="settings.permissionsSettings.isNotAModeSoThis" values={{ code: <code className="mono">{state.permissionModeFallback}</code> }} /></span>
           <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid={`reset-fallback-${role.role}`} onClick={(event) => { reset.current = resetFrom(event.currentTarget, '[data-role-editor]', 'inherit'); onChange({ kind: 'rolePermission', role: role.role, clearFallback: true }); }}>
-            Reset value
+            {t('settings.permissionsSettings.resetValue')}
           </DesignButton>
         </div>
       ) : null}
 
       <div className="perm-field">
-        <span className="perm-field__label">Mode</span>
+        <span className="perm-field__label">{t('settings.permissionsSettings.mode')}</span>
         <div className="perm-field__ctl">
-          <div className="seg perm-seg" role="radiogroup" aria-label={`Permission mode for ${role.role}`} onKeyDown={moveRadio}>
+          <div className="seg perm-seg" role="radiogroup" aria-label={t('settings.permissionsSettings.permissionModeFor', { role: role.role })} onKeyDown={moveRadio}>
             {(['inherit', ...PERMISSION_PRESETS] as const).map((value) => {
               const on = value === modeValue;
               return (
@@ -671,90 +677,90 @@ export function RoleEditor({ role, state, runMode, allowOutside, onChange, onPin
                   tabIndex={on ? 0 : -1}
                   onClick={() => chooseMode(value)}
                 >
-                  {value === 'inherit' ? `Inherit (${PRESET_LABEL[runMode]})` : PRESET_LABEL[value]}
+                  {value === 'inherit' ? t('settings.permissionsSettings.inherit', { presetLabel: PRESET_LABEL[runMode] }) : PRESET_LABEL[value]}
                 </DesignButton>
               );
             })}
           </div>
         </div>
         <FieldMeta role={role.role} field="permissionMode" origin={state.permissionModeOrigin} edited={modeEdited} removed={removed.includes('permissionMode')} offer={!gap} onChange={onChange} />
-        <Hint about={`Mode for ${name}`}>Pins the permission mode for this role, overriding the run default. Inherit follows the run default.</Hint>
+        <Hint about={t('settings.permissionsSettings.modeFor', { name })}>{t('settings.permissionsSettings.pinsThePermissionModeForThis')}</Hint>
       </div>
 
       <div className="perm-field">
-        <span className="perm-field__label">Read-only</span>
+        <span className="perm-field__label">{t('settings.permissionsSettings.readOnly')}</span>
         <div className="perm-field__ctl">
           <DesignButton
             type="button"
             className={`toggle${state.readOnly ? ' is-on' : ''}`}
             role="switch"
-            aria-label={`Read-only for ${role.role}`}
-            aria-description={`Read-only for ${name} is ${state.readOnly ? 'enabled' : 'disabled'}.`}
+            aria-label={t('settings.permissionsSettings.readOnlyFor', { role: role.role })}
+            aria-description={t('settings.permissionsSettings.readOnlyForIsReadOnlySelect', { name, readOnly: String(state.readOnly) })}
             aria-checked={state.readOnly}
             onClick={() => onChange({ kind: 'rolePermission', role: role.role, readOnly: !state.readOnly })}
           />
         </div>
         <FieldMeta role={role.role} field="readOnly" origin={state.readOnlyOrigin} edited={readOnlyEdited} removed={removed.includes('readOnly')} offer onChange={onChange} />
-        <Hint about={`Read-only for ${name}`}>Keeps this role to the gate&apos;s read-only tools whatever the mode: its write, terminal and delegation tools are withheld, and so are all its MCP tools.</Hint>
+        <Hint about={t('settings.permissionsSettings.readOnlyFor2', { name })}>{t('settings.permissionsSettings.keepsThisRoleToTheGates')}</Hint>
       </div>
 
       <div className="perm-field">
-        <span className="perm-field__label">Publish artifacts</span>
+        <span className="perm-field__label">{t('settings.permissionsSettings.publishArtifacts')}</span>
         <div className="perm-field__ctl">
           <DesignButton
             type="button"
             className={`toggle${state.canPublishArtifacts ? ' is-on' : ''}`}
             role="switch"
-            aria-label={`Publish artifacts for ${role.role}`}
-            aria-description={`Publish artifacts for ${name} is ${state.canPublishArtifacts ? 'enabled' : 'disabled'}.`}
+            aria-label={t('settings.permissionsSettings.publishArtifactsFor', { role: role.role })}
+            aria-description={t('settings.permissionsSettings.publishArtifactsForIsCanPublishArtifactsSele', { name, canPublishArtifacts: String(state.canPublishArtifacts) })}
             aria-checked={state.canPublishArtifacts}
             onClick={() => onChange({ kind: 'rolePermission', role: role.role, canPublishArtifacts: !state.canPublishArtifacts })}
           />
         </div>
         <FieldMeta role={role.role} field="canPublishArtifacts" origin={state.canPublishArtifactsOrigin} edited={publishEdited} removed={removed.includes('canPublishArtifacts')} offer onChange={onChange} />
-        <Hint about={`Publish artifacts for ${name}`}>Permits this role to publish finished artifacts when artifact_write is declared. No built-in role carries this grant by default.</Hint>
+        <Hint about={t('settings.permissionsSettings.publishArtifactsFor2', { name })}>{t('settings.permissionsSettings.permitsThisRoleToPublishFinished')}</Hint>
         {state.canPublishArtifacts && !role.declaredTools.includes('artifact_write') ? (
-          <p className="perm-field__note">Publishing also requires <code className="mono">artifact_write</code>.</p>
+          <p className="perm-field__note"><Msg id="settings.permissionsSettings.publishingAlsoRequires" values={{ code: <code className="mono">{'artifact_write'}</code> }} /></p>
         ) : null}
       </div>
 
       <div className="perm-field">
-        <span className="perm-field__label">Tool limits</span>
+        <span className="perm-field__label">{t('settings.permissionsSettings.toolLimits')}</span>
         <div className="perm-field__ctl">
-          {limits.length === 0 ? <span className="perm-k">None set</span> : (
+          {limits.length === 0 ? <span className="perm-k">{t('settings.permissionsSettings.noneSet')}</span> : (
             <ul className="perm-limits">
               {limits.map(([child, tools]) => (
                 <li key={child}>
-                  {child === role.role ? 'It' : <><code className="mono">{child}</code> started by it</>} gets {tools.length === 0 ? 'no tools' : <>only <code className="mono">{tools.join(', ')}</code></>}
+                  {child === role.role ? t('settings.permissionsSettings.it') : <><Msg id="settings.permissionsSettings.startedByIt" values={{ code: <code className="mono">{child}</code> }} /></>}{' '}{t('settings.permissionsSettings.gets')}{' '}{tools.length === 0 ? t('settings.permissionsSettings.noTools2') : <><Msg id="settings.permissionsSettings.only" values={{ code: <code className="mono">{tools.join(', ')}</code> }} /></>}
                 </li>
               ))}
             </ul>
           )}
         </div>
-        <span className="perm-field__meta">{limits.length > 0 ? <span className="perm-k">Set in the {role.toolRestrictionsOrigin === 'global' ? 'global' : 'workspace'} file</span> : null}</span>
-        <Hint about={`Tool limits of ${name}`}>Each entry limits the tools of the role it names when this role starts it; an entry naming this role limits its own. Set in the file, not here.</Hint>
+        <span className="perm-field__meta">{limits.length > 0 ? <span className="perm-k">{t('settings.permissionsSettings.setInTheToolRestrictionsOriginSelectTrue', { toolRestrictionsOrigin: String(role.toolRestrictionsOrigin === 'global') })}</span> : null}</span>
+        <Hint about={t('settings.permissionsSettings.toolLimitsOf', { name })}>{t('settings.permissionsSettings.eachEntryLimitsTheToolsOf')}</Hint>
       </div>
 
       <div className="perm-field">
-        <span className="perm-field__label">Declared tools</span>
-        <div className="perm-field__ctl"><code className="mono perm-field__tools">{role.declaredTools.length > 0 ? role.declaredTools.join(', ') : 'none'}</code></div>
+        <span className="perm-field__label">{t('settings.permissionsSettings.declaredTools')}</span>
+        <div className="perm-field__ctl"><code className="mono perm-field__tools">{role.declaredTools.length > 0 ? role.declaredTools.join(', ') : t('common.none')}</code></div>
       </div>
 
       <div className="perm-field">
-        <span className="perm-field__label">Outside workspace</span>
+        <span className="perm-field__label">{t('settings.permissionsSettings.outsideWorkspace')}</span>
         <div className="perm-field__ctl">
           <DesignButton
             type="button"
             className={`toggle${allowOutside ? ' is-on' : ''}`}
             role="switch"
-            aria-label="Access outside workspace, all roles"
-            aria-description={`Access outside workspace is ${allowOutside ? 'enabled' : 'disabled'}.`}
+            aria-label={t('settings.permissionsSettings.accessOutsideWorkspaceAllRoles')}
+            aria-description={t('settings.permissionsSettings.accessOutsideWorkspaceIsAllowOutsideSelect', { allowOutside: String(allowOutside) })}
             aria-checked={allowOutside}
             onClick={() => onOutside(!allowOutside)}
           />
         </div>
-        <span className="perm-field__meta"><span className="perm-k">All roles</span></span>
-        <Hint about="Access outside workspace">Applies to the entire workspace rather than this role alone: lets agents read and write paths outside the workspace root.</Hint>
+        <span className="perm-field__meta"><span className="perm-k">{t('settings.permissionsSettings.allRoles')}</span></span>
+        <Hint about={t('settings.permissionsSettings.accessOutsideWorkspace')}>{t('settings.permissionsSettings.appliesToTheEntireWorkspaceRather')}</Hint>
       </div>
     </div>
   );

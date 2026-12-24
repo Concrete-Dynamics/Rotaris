@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { defaultSessionBranch, ISOLATION_REQUIRED_HINT, SANDBOX_MODE_NAMES, type CommandOutcome, type PermissionPreset, type ImageAttachmentInput, type MoneyStop, type ProcessReply, type RunHostRequest, type RunOverrides, type SandboxModeName, type WorktreeBinding } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
 import { millis } from '@rotaris/kernel';
@@ -156,13 +157,13 @@ export interface StartRefusal {
  * A refusal names the field, never a value.
  */
 export function checkStartInput(input: Pick<SessionStartInput, 'workspaceId' | 'workspaceRoot' | 'prompt' | 'attachments' | 'sandboxMode'>): StartRefusal | null {
-  if (input.workspaceId.trim() === '') return { ok: false, code: 'session.workspace-none', headline: 'No workspace is open' };
-  if (input.workspaceRoot.trim() === '') return { ok: false, code: 'session.workspace-none', headline: 'No workspace is open' };
+  if (input.workspaceId.trim() === '') return { ok: false, code: 'session.workspace-none', headline: t('main.sessionStart.noWorkspaceIsOpen') };
+  if (input.workspaceRoot.trim() === '') return { ok: false, code: 'session.workspace-none', headline: t('main.sessionStart.noWorkspaceIsOpen') };
   const hasPrompt = input.prompt.trim() !== '';
   const hasAttachments = (input.attachments?.length ?? 0) > 0;
-  if (!hasPrompt && !hasAttachments) return { ok: false, code: 'session.empty', headline: 'A prompt or an attachment is required' };
+  if (!hasPrompt && !hasAttachments) return { ok: false, code: 'session.empty', headline: t('main.sessionStart.aPromptOrAnAttachmentIs') };
   if (input.sandboxMode !== undefined && !SESSION_START_SANDBOX_MODES.includes(input.sandboxMode)) {
-    return { ok: false, code: 'session.sandbox-mode', headline: 'The sandbox mode is not one this product offers' };
+    return { ok: false, code: 'session.sandbox-mode', headline: t('main.sessionStart.theSandboxModeIsNotOne') };
   }
   return null;
 }
@@ -206,7 +207,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   const held = input.workspaceRoot === '(no workspace)' ? undefined : deps.storeRefusal?.(input.workspaceRoot);
   if (held) {
     log(`run refused before start: the session store could not be opened (${held.code}); nothing was started`);
-    return { ok: false, code: held.code, headline: 'Nothing was started: the session store for this workspace could not be opened', ...(held.detail === undefined ? {} : { detail: held.detail }) };
+    return { ok: false, code: held.code, headline: t('main.sessionStart.nothingWasStartedTheSessionStore'), ...(held.detail === undefined ? {} : { detail: held.detail }) };
   }
   const root = canonicalPath(input.workspaceRoot);
   const svc = services.get(root);
@@ -218,7 +219,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   // REQ-GIT-021: the two conflicting choices, refused before anything is created (no surface of the product sends both).
   if (input.isolation && input.attach) {
     log('run refused before start: isolation and attach together');
-    return { ok: false, code: 'session.worktree-options', headline: 'Choose either an isolated worktree or an existing worktree to attach, not both.' };
+    return { ok: false, code: 'session.worktree-options', headline: t('main.sessionStart.chooseEitherAnIsolatedWorktreeOr') };
   }
 
   let binding: WorktreeBinding | undefined;
@@ -236,7 +237,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   }
   const isolationBranch = effectiveIsolation?.branch;
   if (isolationBranch !== undefined || effectiveAttach) {
-    if (!svc) { log('run refused before start: the workspace service is not running'); return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' }; }
+    if (!svc) { log('run refused before start: the workspace service is not running'); return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') }; }
     const key = input.sessionId ?? forcedSessionId ?? (followerId === null ? undefined : mainWindows.takeMintedSession(followerId)) ?? randomUUID();
     sessionId = key;
     const made = await bindWorktree(svc.link, root, isolationBranch !== undefined ? { isolation: { branch: isolationBranch, key } } : { attach: { path: effectiveAttach?.path ?? '' } });
@@ -246,7 +247,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
         log(`run refused before start: the configuration did not load, so no worktree was created — ${(made.detail ?? '').split('\n')[0]}`);
         return { ok: false, code: made.code, headline: made.headline, ...(made.detail === undefined ? {} : { detail: made.detail }) };
       }
-      const failed = 'Error: could not create or attach the requested worktree';
+      const failed = t('main.sessionStart.errorCouldNotCreateOrAttach');
       const headline = `${failed}: ${made.detail ?? made.headline}`;
       deps.raiseNotice('error', failed, made.detail ?? made.headline, undefined, undefined, root);
       log(`run refused before start: ${headline}`);
@@ -272,7 +273,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
       void svc.link.request({ kind: 'worktree.remove', workspaceRoot: root, path, force: true }, millis(60_000)).then((x) => log(`worktree ${path} removed after the refused start (${x.kind})`)).catch(() => undefined);
     }
     log('run refused before start: the open workspace changed between the request and admission (REQ-MCP-124, the shared fence)');
-    return { ok: false, code: 'session.workspace-changed', headline: 'The workspace changed before the run could start, so nothing was started' };
+    return { ok: false, code: 'session.workspace-changed', headline: t('main.sessionStart.theWorkspaceChangedBeforeTheRun') };
   }
 
   const runHostRequest: Extract<RunHostRequest, { kind: 'session.start' }> = {
@@ -288,7 +289,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
     ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),
     ...(input.entryModel === undefined ? {} : { entryModel: input.entryModel }),
   };
-  const r = await runHost.request(runHostRequest, input.hostStartBoundMs === undefined ? DEFAULT_START_BOUND_MS : (input.hostStartBoundMs as ReturnType<typeof millis>), input.onLateOutcome).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
+  const r = await runHost.request(runHostRequest, input.hostStartBoundMs === undefined ? DEFAULT_START_BOUND_MS : (input.hostStartBoundMs as ReturnType<typeof millis>), input.onLateOutcome).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: t('main.authRecovery.theRunHostDidNotAnswer'), detail: cause.message }));
   /*
    * BLOCKER (REQ-MCP-126, 2026-11-25): the confirmation is reported as the FIRST thing the reply does. Everything below
    * may throw — `clearForRunStart` is the case the review named — and a caller that recorded this moment can no longer
@@ -335,7 +336,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
       else deps.raiseNotice('error', r.headline, r.detail, r.code === 'session.no-model' || r.code === 'session.provider-auth' ? deps.recoveryFor('config.models') : undefined, undefined, root);
       log(`run refused: ${r.headline}${r.detail ? ` — ${r.detail}` : ''}`);
     }
-    return { ok: false, code: r.kind === 'refused' ? r.code : 'reply.unexpected', headline: 'The session could not be started', detail: r.kind === 'refused' ? [r.headline, r.detail].filter(Boolean).join(': ') : `unexpected reply ${r.kind}` };
+    return { ok: false, code: r.kind === 'refused' ? r.code : 'reply.unexpected', headline: t('main.sessionStart.theSessionCouldNotBeStarted'), detail: r.kind === 'refused' ? [r.headline, r.detail].filter(Boolean).join(': ') : `unexpected reply ${r.kind}` };
   }
   if (binding) log(`session ${r.sessionId} bound to ${binding.worktree_path} on ${binding.branch} (${binding.created_by_session ? 'created by the session' : 'attached'})`);
   /*
@@ -348,7 +349,7 @@ export async function startSessionRun(deps: SessionStartDeps, input: SessionStar
   try {
     await notices.clearForRunStart(r.sessionId);
     if (deps.configFatal) await deps.configFatal.loaded(root);
-    if (forcedSessionId !== undefined && binding && input.background !== true) deps.raiseNotice('info', ISOLATION_REQUIRED_HINT, `This session runs on branch ${binding.branch}.`, undefined, r.sessionId, root);
+    if (forcedSessionId !== undefined && binding && input.background !== true) deps.raiseNotice('info', ISOLATION_REQUIRED_HINT(), t('main.sessionStart.thisSessionRunsOnBranch', { branch: binding.branch }), undefined, r.sessionId, root);
     if (input.background !== true) window?.personaWindows.destroyAll('a new session started');
   } catch (cause) {
     log(`session ${r.sessionId} started, but the post-start work failed: ${cause instanceof Error ? cause.message : String(cause)}`, 'warn');
@@ -370,7 +371,7 @@ export type WorktreeBindOutcome = { readonly ok: true; readonly binding: Worktre
  * the agent's `enter_worktree` (`agent-worktree.ts`) both bind through it; each says a refusal in its own words.
  */
 export async function bindWorktree(link: ServiceLink, root: string, request: WorktreeBindRequest): Promise<WorktreeBindOutcome> {
-  const unreachable = (cause: Error) => ({ kind: 'refused' as const, code: 'link.unreachable', headline: 'The workspace service did not answer', detail: cause.message });
+  const unreachable = (cause: Error) => ({ kind: 'refused' as const, code: 'link.unreachable', headline: t('main.sessionStart.theWorkspaceServiceDidNotAnswer'), detail: cause.message });
   const failure = (r: ProcessReply): WorktreeBindOutcome => r.kind === 'refused'
     ? { ok: false, code: r.code, headline: r.headline, detail: [r.headline, r.detail].filter(Boolean).join(': ') }
     : { ok: false, code: 'reply.unexpected', headline: `unexpected reply ${r.kind}`, detail: `unexpected reply ${r.kind}` };
@@ -381,7 +382,7 @@ export async function bindWorktree(link: ServiceLink, root: string, request: Wor
   }
   const config = await link.request({ kind: 'config.read', workspaceRoot: root }, millis(10_000)).catch(unreachable);
   if (config.kind !== 'config.snapshot') return failure(config);
-  if (!config.snapshot.loadOk) return { ok: false, code: 'session.configuration', headline: 'The run was refused before it started', detail: config.snapshot.fatal ?? 'The configuration could not be loaded.' };
+  if (!config.snapshot.loadOk) return { ok: false, code: 'session.configuration', headline: t('main.sessionStart.theRunWasRefusedBeforeIt'), detail: config.snapshot.fatal ?? t('main.sessionStart.theConfigurationCouldNotBeLoaded') };
   const made = await link.request({ kind: 'worktree.create', workspaceRoot: root, branch: request.isolation.branch, collisionSafe: true, target: { kind: 'session', sessionId: request.isolation.key, subpath: config.snapshot.worktreeStorageSubpath } }, millis(120_000)).catch(unreachable);
   if (made.kind !== 'worktree.created') return failure(made);
   return { ok: true, binding: { worktree_path: made.path, branch: made.branch, base_branch: made.baseBranch, base_revision: made.baseRevision, created_by_session: true, merge_status: 'ready', integration_session_id: null } };

@@ -23,15 +23,15 @@
  * `docs/archive/defects/a-windows-logout-skips-the-orderly-shutdown.md`).
  */
 
+import { t } from '@rotaris/i18n';
 /** The answer `1` is Yes, "close anyway"; `0`, Cancel, is the default and what Escape and the close control give. */
 export const CLOSE_ANYWAY = 1;
 
 export const activeRunCloseTitle = (activeRuns: number | null): string =>
-  activeRuns !== null && activeRuns > 1 ? `Quit while ${activeRuns} runs are active?` : 'Quit while a run is active?';
+  activeRuns !== null && activeRuns > 1 ? t('main.closeConfirmation.quitWhileRunsAreActive', { activeRuns }) : t('main.closeConfirmation.quitWhileARunIsActive');
 
 export const activeRunCloseDetail = (activeRuns: number | null): string => {
-  const many = activeRuns !== null && activeRuns > 1;
-  return `${many ? `${activeRuns} runs are` : 'A run is'} still executing. Closing this window ends ${many ? 'them' : 'it'}: Rotaris will request shutdown of the ${many ? 'runs' : 'run'}, and work in flight may not finish. Choose Cancel to return to the window and let ${many ? 'them' : 'it'} finish.`;
+  return t('main.closeConfirmation.stillExecutingClosingThisWindowEnds', { n: activeRuns !== null && activeRuns > 1 ? activeRuns : 1 });
 };
 
 /** The message box main shows (Electron's `MessageBoxOptions`): Cancel first, the default and the `cancelId`. */
@@ -39,22 +39,21 @@ export interface ActiveRunBox { type: 'warning'; title: string; message: string;
 
 export function activeRunCloseBox(activeRuns: number | null): ActiveRunBox {
   const question = activeRunCloseTitle(activeRuns);
-  return { type: 'warning', title: question, message: question, detail: activeRunCloseDetail(activeRuns), buttons: ['Cancel', 'Yes'], defaultId: 0, cancelId: 0, noLink: true };
+  return { type: 'warning', title: question, message: question, detail: activeRunCloseDetail(activeRuns), buttons: [t('main.closeConfirmation.cancel'), t('main.closeConfirmation.yes')], defaultId: 0, cancelId: 0, noLink: true };
 }
 
 /** PD-SHELL-009: the question at the close of one of several main windows, about the runs of its own project. */
 export const windowCloseTitle = (activeRuns: number | null): string =>
-  activeRuns !== null && activeRuns > 1 ? `Close this window while ${activeRuns} runs are active?` : 'Close this window while a run is active?';
+  activeRuns !== null && activeRuns > 1 ? t('main.closeConfirmation.closeThisWindowWhileRunsAre', { activeRuns }) : t('main.closeConfirmation.closeThisWindowWhileARun');
 
 export const windowCloseDetail = (activeRuns: number | null): string => {
-  const many = activeRuns !== null && activeRuns > 1;
-  return `${many ? `${activeRuns} runs are` : 'A run is'} still executing in this project. Closing this window ends ${many ? 'them' : 'it'}: Rotaris will stop the ${many ? 'runs' : 'run'}, and work in flight may not finish. Choose Cancel to return to the window and let ${many ? 'them' : 'it'} finish.`;
+  return t('main.closeConfirmation.stillExecutingInThisProjectClosing', { n: activeRuns !== null && activeRuns > 1 ? activeRuns : 1 });
 };
 
 /** PD-SHELL-009's box: REQ-STARTUP-046's two answers, Cancel first, the default and the `cancelId`, as the last close's. */
 export function windowCloseBox(activeRuns: number | null): ActiveRunBox {
   const question = windowCloseTitle(activeRuns);
-  return { type: 'warning', title: question, message: question, detail: windowCloseDetail(activeRuns), buttons: ['Cancel', 'Yes'], defaultId: 0, cancelId: 0, noLink: true };
+  return { type: 'warning', title: question, message: question, detail: windowCloseDetail(activeRuns), buttons: [t('main.closeConfirmation.cancel'), t('main.closeConfirmation.yes')], defaultId: 0, cancelId: 0, noLink: true };
 }
 
 /**

@@ -1,3 +1,5 @@
+import { formatNumber, t } from '@rotaris/i18n';
+import { Msg, useWorded } from './i18n.js';
 import { DictationControl, type DictationHost } from './DictationControl.js';
 import { insertTranscript } from './dictation.js';
 import { caretLines } from './caret-lines.js'; // PD-CHAT-018
@@ -8,7 +10,7 @@ import { err, ok } from '@rotaris/kernel';
 import {
   clampComposerHeight, composerAfterSubmission, composerChipReason, composerPlaceholderFor, composerReclaimsFocus, COMPOSER_DEFAULT_HEIGHT, COMPOSER_MIN_HEIGHT,
   draftErrorAfterWrite, DRAFT_PUBLISH_MS, DRAFT_WRITE_MS, formatDuration, historyDown, historyKeyApplies, historyUp, modelCallStartedAt, modelChipLabel, refusalAhead,
-  pausePendingAfter, REASONING_LABELS, reasoningChoices, runStateOf, sendRefusal,
+  pausePendingAfter, reasoningLabels, reasoningChoices, runStateOf, sendRefusal,
   type DraftWriteOutcome, type HistoryWalk, type PauseScope, type RunState,
 } from './composer.js';
 import { RunCompress, RunHeader, RunSwitches } from './RunHeader.js';
@@ -299,15 +301,15 @@ export interface SlashHost {
 }
 
 /** REQ-CHAT-074 / REQ-SHELL-049: the search control's accessible name, the command's own label. */
-export const SEARCH_TRANSCRIPT_LABEL = 'Search transcript';
+export const SEARCH_TRANSCRIPT_LABEL = () => t('ui.workspaceView.searchTranscript');
 /**
  * REQ-CHAT-074: the transcript toolbar's search control — the way in to the pane's search panel for a reader who does
  * not know the chord. The chord shown is the registry's own (REQ-SHELL-049), formatted for the host (REQ-SHELL-057/058).
  */
 export function TranscriptSearchControl({ onOpen, platform = detectPlatform() }: { readonly onOpen: () => void; readonly platform?: KeyboardPlatform }) {
-  const description = describeWithShortcut(SEARCH_TRANSCRIPT_LABEL, commandById('transcript.search')?.shortcut, platform);
+  const description = describeWithShortcut(SEARCH_TRANSCRIPT_LABEL(), commandById('transcript.search')?.shortcut, platform);
   return (
-    <DesignButton type="button" className="btn btn-ghost btn-compact transcript__search-open" aria-label={SEARCH_TRANSCRIPT_LABEL}
+    <DesignButton type="button" className="btn btn-ghost btn-compact transcript__search-open" aria-label={SEARCH_TRANSCRIPT_LABEL()}
       aria-description={description} title={description} data-testid="transcript-search-open" onClick={onOpen}>
       <i className="ph ph-magnifying-glass" aria-hidden="true" />
     </DesignButton>
@@ -315,7 +317,7 @@ export function TranscriptSearchControl({ onOpen, platform = detectPlatform() }:
 }
 /** REQ-LIBRARY-140: the toolbar control's exact label, with its live count. */
 export function applyStashLabel(count: number): string {
-  return `Apply stash (${count})`;
+  return t('ui.workspaceView.applyStash', { count });
 }
 /**
  * REQ-CHAT-044: an entry going into a non-empty composer is appended after one blank line; into an empty one it
@@ -405,21 +407,21 @@ function QueuePanel({ prompts, onEdit, onRemove, onError }: { prompts: SessionRe
     onError(r.ok ? null : r.reason);
   };
   return (
-    <section className="queue" aria-label="Queued messages">
-      <div className="queue__head"><span>Queued messages ({prompts.length})</span><span className="queue__hint" title="Sent after the current iteration finishes">Sent after current iteration</span></div>
+    <section className="queue" aria-label={t('ui.workspaceView.queuedMessages')}>
+      <div className="queue__head"><span>{t('ui.workspaceView.queuedMessages2', { n: prompts.length })}</span><span className="queue__hint" title={t('ui.workspaceView.sentAfterTheCurrentIterationFinishes')}>{t('ui.workspaceView.sentAfterCurrentIteration')}</span></div>
       <ul className="queue__list">
         {prompts.map((p) => (
           <li key={p.id} className="queue__row" data-prompt-id={p.id}>
             {editing?.id === p.id ? (
               <>
-                <DesignInput className="input queue__editor" aria-label="Edit queued message" value={editing.text} onChange={(e) => setEditing({ id: p.id, text: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save(); } if (e.key === 'Escape') setEditing(null); }} />
-                <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void save(); }}>Save</DesignButton>
+                <DesignInput className="input queue__editor" aria-label={t('ui.workspaceView.editQueuedMessage')} value={editing.text} onChange={(e) => setEditing({ id: p.id, text: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void save(); } if (e.key === 'Escape') setEditing(null); }} />
+                <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void save(); }}>{t('common.save')}</DesignButton>
               </>
             ) : (
               <>
                 <span className="queue__text" title={p.content}>{p.content}</span>
-                {onEdit && <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => setEditing({ id: p.id, text: p.content })}>Edit</DesignButton>}
-                {onRemove && <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => { void onRemove(p.id).then((r) => onError(r.ok ? null : r.reason)); }}>Delete</DesignButton>}
+                {onEdit && <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => setEditing({ id: p.id, text: p.content })}>{t('common.edit')}</DesignButton>}
+                {onRemove && <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => { void onRemove(p.id).then((r) => onError(r.ok ? null : r.reason)); }}>{t('common.delete')}</DesignButton>}
               </>
             )}
           </li>
@@ -434,20 +436,20 @@ function SteerDialog({ target, onSteer, onClose }: { target: { id: string; name:
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const send = async () => {
-    if (text.trim() === '') { setError('Steering is unavailable for this run: the text is empty.'); return; }
+    if (text.trim() === '') { setError(t('ui.workspaceView.steeringIsUnavailableForThisRun')); return; }
     const r = await onSteer(target.id, text);
     if (r.ok) onClose(); else setError(r.reason);
   };
   return (
     <div className="dialog-backdrop" role="presentation">
       <div className="dialog steer" role="dialog" aria-modal="true" aria-labelledby="steer-title">
-        <h2 id="steer-title" className="dialog-title">Steer {target.name}</h2>
-        <p className="dialog-body">The text reaches the agent at its next step as an instruction from you.</p>
-        <DesignTextArea className="input" aria-label="Steering text" rows={3} value={text} autoFocus onChange={(e) => setText(e.currentTarget.value)} />
+        <h2 id="steer-title" className="dialog-title">{t('ui.workspaceView.steer', { name: target.name })}</h2>
+        <p className="dialog-body">{t('ui.workspaceView.theTextReachesTheAgentAt')}</p>
+        <DesignTextArea className="input" aria-label={t('ui.workspaceView.steeringText')} rows={3} value={text} autoFocus onChange={(e) => setText(e.currentTarget.value)} />
         {error && <p className="composer__error" role="alert">{error}</p>}
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" onClick={onClose}>Cancel</DesignButton>
-          <DesignButton type="button" className="btn btn-primary" onClick={() => { void send(); }}>Steer</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" onClick={() => { void send(); }}>{t('ui.workspaceView.steer2')}</DesignButton>
         </div>
       </div>
     </div>
@@ -469,7 +471,7 @@ export function composerPlaceholder(session: SessionRecord | null, localRunActiv
 }
 /** PD-ORCH-005 clauses 6 and 19: the Continue action states how many agents will resume — the open iteration's root, which resumes with them, and every unfinished agent. */
 export function resumeCountText(agents: number): string {
-  return agents === 1 ? '1 agent will resume' : `${agents} agents will resume`;
+  return agents === 1 ? t('ui.workspaceView.m1AgentWillResume') : t('ui.workspaceView.agentsWillResume', { agents });
 }
 
 /**
@@ -479,28 +481,32 @@ export function resumeCountText(agents: number): string {
  */
 export function declineText(agents: number): string {
   const others = agents - 1;
-  const ended = others === 0 ? '' : `${others === 1 ? 'The paused agent ends' : `The ${others} paused agents end`} cancelled and cannot be resumed. `;
-  return `${ended}The open iteration closes, and its task is taken up again in a new iteration.`;
+  const ended = others === 0 ? '' : t('ui.workspaceView.thePausedAgentsEndCancelledAnd', { others });
+  return t('ui.workspaceView.theOpenIterationClosesAndIts', { ended });
 }
 
+const ACTION_WORDS = {
+  get 'Queue'() { return t('ui.workspaceView.queue'); }, get 'Continue run'() { return t('ui.workspaceView.continueRun'); }, get 'Start run'() { return t('ui.workspaceView.startRun'); },
+  get 'Stop run'() { return t('ui.workspaceView.stopRun'); }, get 'Force stop'() { return t('ui.workspaceView.forceStop'); },
+};
 /** REQ-CHAT-005: the primary action states the mode; `Queue` needs a LOCAL run, not merely a busy session. */
 export function composerAction(session: SessionRecord | null, localRunActive: boolean): 'Queue' | 'Continue run' | 'Start run' {
   if (localRunActive) return 'Queue';
   return session ? 'Continue run' : 'Start run';
 }
 /** REQ-SESSION-186: the control says which of the two the next activation will do. */
-export function stopLabel(stopPending: boolean): 'Stop run' | 'Force stop' {
-  return stopPending ? 'Force stop' : 'Stop run';
+export function stopLabel(stopPending: boolean): string {
+  return stopPending ? t('ui.workspaceView.forceStop') : t('ui.workspaceView.stopRun');
 }
 /** REQ-ORCH-014: the transient status, then the classified one in its place — the category identifier exact, never colour alone. */
 export function intentStatusText(intent: SessionRecord['intent']): string | null {
   if (!intent) return null;
-  if (intent.phase === 'classifying') return 'Classifying intent…';
+  if (intent.phase === 'classifying') return t('ui.workspaceView.classifyingIntent');
   const extras = [
-    ...(intent.carried_over ? ['continued from the previous run'] : []),
+    ...(intent.carried_over ? [t('ui.workspaceView.continuedFromThePreviousRun')] : []),
     ...(intent.fallback ? [`fallback${intent.reason ? `: ${intent.reason}` : ''}`] : []),
   ];
-  return `Intent: ${intent.category}${extras.length > 0 ? ` (${extras.join('; ')})` : ''}`;
+  return t('ui.workspaceView.intent', { category: intent.category, value: extras.length > 0 ? ` (${extras.join('; ')})` : '' });
 }
 /**
  * `m:ss` / `h:mm:ss` of a remaining span, never negative. Part AB moved the arithmetic to `composer.ts`, where
@@ -516,10 +522,10 @@ export function formatRemaining(seconds: number): string {
  * own clock, or that the run resumes only when the user decides. Every state is text as well as colour.
  */
 export function waitHeaderText(wait: NonNullable<SessionRecord['wait']>, nowMs: number): { headline: string; timing: string; remainingS: number | null } {
-  const headline = `Waiting on a provider limit: ${wait.provider} / ${wait.model} (${wait.agent}) — ${wait.exhausted ? 'provider marked exhausted' : 'provider not marked exhausted'}, attempt ${wait.attempt}.`;
-  if (wait.resumeAt === null) return { headline, timing: 'Resumes only when you decide.', remainingS: null };
+  const headline = t('ui.workspaceView.waitingOnAProviderLimitProvider', { provider: wait.provider, model: wait.model, agent: wait.agent, exhausted: String(wait.exhausted), attempt: wait.attempt });
+  if (wait.resumeAt === null) return { headline, timing: t('ui.workspaceView.resumesOnlyWhenYouDecide'), remainingS: null };
   const remainingS = Math.max(0, Math.ceil((Date.parse(wait.resumeAt) - nowMs) / 1000));
-  return { headline, timing: `Resumes automatically in ${formatRemaining(remainingS)}.`, remainingS };
+  return { headline, timing: t('ui.workspaceView.resumesAutomaticallyIn', { formatRemaining: formatRemaining(remainingS) }), remainingS };
 }
 
 /**
@@ -531,7 +537,7 @@ export function waitHeaderText(wait: NonNullable<SessionRecord['wait']>, nowMs: 
  * `ResilienceMemory.clearExhausted`; in a quota wait on that very pair, a retry on it).
  */
 export function waitModelOptions(models: readonly string[], excluded: readonly string[]): SearchableOption[] {
-  return [{ value: '', label: 'Choose a model…' }, ...annotatedModelOptions(models, excluded)];
+  return [{ value: '', label: t('ui.workspaceView.chooseAModel') }, ...annotatedModelOptions(models, excluded)];
 }
 
 /**
@@ -586,28 +592,28 @@ function WaitHeader({ wait, models, onSetModel, onKeepWaiting, onCancel }: { wai
         {acknowledged && !wait.rejection && <span className="wait-header__ack text-secondary">{acknowledged}</span>}
         {error && <span className="composer__error" role="alert">{error}</span>}
       </div>
-      <div className="wait-header__actions" aria-label="Wait choices">
+      <div className="wait-header__actions" aria-label={t('ui.workspaceView.waitChoices')}>
         <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => {
           setChoosing(false);
           const action = keepWaitingAction(wait, onKeepWaiting !== undefined, retrySent.current);
           if (action.kind === 'sent') return;
-          if (action.kind === 'acknowledge' || onKeepWaiting === undefined) { setAcknowledged('Still waiting.'); return; }
+          if (action.kind === 'acknowledge' || onKeepWaiting === undefined) { setAcknowledged(t('ui.workspaceView.stillWaiting')); return; }
           retrySent.current = true;
-          setAcknowledged(`Retrying ${action.key} now.`);
+          setAcknowledged(t('ui.workspaceView.retryingNow', { key: action.key }));
           void onKeepWaiting({ model: action.key, agent: action.agent, attempt: action.attempt }).then((r) => {
             setError(r.ok ? null : r.reason);
             if (!r.ok) { setAcknowledged(null); retrySent.current = false; }
           });
-        }}>Keep waiting</DesignButton>
+        }}>{t('ui.workspaceView.keepWaiting')}</DesignButton>
         {onSetModel && models.length > 0 && (choosing ? (
-          <DesignSearchableSelect className="input select" ariaLabel="Change model" value="" autoFocus
-            filterPlaceholder="Filter models…"
+          <DesignSearchableSelect className="input select" ariaLabel={t('ui.workspaceView.changeModel')} value="" autoFocus
+            filterPlaceholder={t('common.filterModels')}
             options={waitModelOptions(models, wait.excluded)}
             onChange={(v) => { if (v !== '') void onSetModel(v).then((r) => { setError(r.ok ? null : r.reason); setChoosing(false); }); }} />
         ) : (
-          <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { setAcknowledged(null); setChoosing(true); }}>Change model</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { setAcknowledged(null); setChoosing(true); }}>{t('ui.workspaceView.changeModel')}</DesignButton>
         ))}
-        {onCancel && <DesignButton type="button" className="btn btn-danger btn-compact" onClick={onCancel}>Cancel the run</DesignButton>}
+        {onCancel && <DesignButton type="button" className="btn btn-danger btn-compact" onClick={onCancel}>{t('common.cancelTheRun')}</DesignButton>}
       </div>
     </div>
   );
@@ -648,7 +654,7 @@ function ChipShell({ id, label, reason, testId, children, strip = false }: { id:
  * PD-CHAT-001 revision 2: `strip` renders the picker's borderless strip trigger instead of the bordered
  * chip — same value, options, reason and callback; the strip shell reads its icon and display labels here.
  */
-function SelectorChip({ id, testId, label, ariaLabel, value, options, reason, onChoose, icon, stripIcon, stripLabels, stripCompact, filterPlaceholder = 'Filter…', emptyText = 'No matches.' }: {
+function SelectorChip({ id, testId, label, ariaLabel, value, options, reason, onChoose, icon, stripIcon, stripLabels, stripCompact, filterPlaceholder = t('ui.workspaceView.filter'), emptyText = t('ui.workspaceView.noMatches') }: {
   id: string; testId: string; label: string; ariaLabel: string; value: string; options: readonly string[]; reason: string | null;
   onChoose: (value: string) => void; icon?: string | undefined; stripIcon?: string | undefined; stripLabels?: Readonly<Record<string, string>> | undefined;
   stripCompact?: boolean | undefined; filterPlaceholder?: string | undefined; emptyText?: string | undefined;
@@ -662,7 +668,7 @@ function SelectorChip({ id, testId, label, ariaLabel, value, options, reason, on
         : null}
       <DesignSearchableSelect
         id={id} className="input select chip-control__select" ariaLabel={ariaLabel} value={value} disabled={reason !== null}
-        title={stripIcon === undefined ? reason ?? `Chosen for the next run.` : stripIconTitle(ariaLabel, value, reason)} aria-describedby={`${id}-reason`}
+        title={stripIcon === undefined ? reason ?? t('ui.workspaceView.chosenForTheNextRun') : stripIconTitle(ariaLabel, value, reason)} aria-describedby={`${id}-reason`}
         filterPlaceholder={filterPlaceholder} emptyText={emptyText}
         options={options.length === 0 ? [{ value: '', label: '—' }] : options.map((o) => ({ value: o, label: o }))}
         onChange={(v) => { if (v !== '') onChoose(v); }}
@@ -710,7 +716,7 @@ function PopoverChip({ id, testId, ariaLabel, value, options, reason, icon, labe
         value={shown}
         className={wave === value ? 'is-wave' : undefined}
         disabled={reason !== null}
-        title={strip ? stripIconTitle(ariaLabel, shown, reason) : reason ?? `Chosen for the next run.`}
+        title={strip ? stripIconTitle(ariaLabel, shown, reason) : reason ?? t('ui.workspaceView.chosenForTheNextRun')}
         options={options.map((o) => ({ value: o, label: labels?.[o] ?? o, hint: hints?.[o] }))}
         onChoose={onChoose}
         strip={strip ? { labels, iconOnly: stripCompact ? true : undefined } : undefined}
@@ -762,37 +768,37 @@ function ModeSelector({ current, enabled, onSetMode, strip = false, stripCompact
   };
   const shown = current ?? 'default';
   return (
-    <div className={strip ? 'strip-control' : 'mode chip-control'} data-testid="chip-mode" aria-label="Permission mode">
-      <span className="visually-hidden" data-testid="chip-mode-label">mode: {current ?? 'default'}</span>
+    <div className={strip ? 'strip-control' : 'mode chip-control'} data-testid="chip-mode" aria-label={t('common.permissionMode')}>
+      <span className="visually-hidden" data-testid="chip-mode-label">{t('ui.workspaceView.mode', { current: current ?? t('ui.workspaceView.default') })}</span>
       <PopoverMenu
-        ariaLabel="Permission mode, strictest first"
+        ariaLabel={t('ui.workspaceView.permissionModeStrictestFirst')}
         aria-describedby="chip-mode-reason"
         icon="ph-shield-check"
         value={shown}
-        title={strip ? stripIconTitle('Permission mode', shown, null) : enabled
-          ? 'Switch the active run\'s mode from the next tool call, and write it as the configured mode.'
-          : 'Write the configured permission mode; the next run starts from it (REQ-CONFIG-288).'}
+        title={strip ? stripIconTitle(t('common.permissionMode'), shown, null) : enabled
+          ? t('ui.workspaceView.switchTheActiveRunsModeFrom')
+          : t('ui.workspaceView.writeTheConfiguredPermissionModeThe')}
         options={PERMISSION_PRESETS.map((m) => ({
           value: m,
           label: m,
-          hint: m === 'autonomous' ? 'runs without asking' : m === 'ask' ? 'asks per tool call' : 'denies by default',
+          hint: m === 'autonomous' ? t('ui.workspaceView.runsWithoutAsking') : m === 'ask' ? t('ui.workspaceView.asksPerToolCall') : t('ui.workspaceView.deniesByDefault'),
         }))}
         onChoose={(m) => { if (m === 'autonomous') setConfirming(m); else void apply(m as PermissionPreset); }}
         strip={strip ? { iconOnly: stripCompact ? true : undefined } : undefined}
       />
       {/* REQ-CHAT-007's dual channel: the mode chip never disables, so the description carries the tooltip's sentence. */}
       <span className="visually-hidden" id="chip-mode-reason">{enabled
-        ? 'Switch the active run\'s mode from the next tool call, and write it as the configured mode.'
-        : 'Write the configured permission mode; the next run starts from it (REQ-CONFIG-288).'}</span>
+        ? t('ui.workspaceView.switchTheActiveRunsModeFrom')
+        : t('ui.workspaceView.writeTheConfiguredPermissionModeThe')}</span>
       {error && <span className="composer__error" role="alert">{error}</span>}
       {confirming && (
         <div className="dialog-backdrop" role="presentation">
           <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="mode-confirm-title">
-            <h2 id="mode-confirm-title" className="dialog-title">Run without asking?</h2>
-            <p className="dialog-body">In 'autonomous' mode the agent runs commands and edits files without asking, except for the destructive commands the starter rules always deny.</p>
+            <h2 id="mode-confirm-title" className="dialog-title">{t('ui.workspaceView.runWithoutAsking')}</h2>
+            <p className="dialog-body">{t('ui.workspaceView.inAutonomousModeTheAgentRuns')}</p>
             <div className="dialog-actions">
-              <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={() => setConfirming(null)}>Keep current mode</DesignButton>
-              <DesignButton type="button" className="btn btn-danger" onClick={() => { void apply(confirming); }}>Switch to autonomous</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={() => setConfirming(null)}>{t('ui.workspaceView.keepCurrentMode')}</DesignButton>
+              <DesignButton type="button" className="btn btn-danger" onClick={() => { void apply(confirming); }}>{t('ui.workspaceView.switchToAutonomous')}</DesignButton>
             </div>
           </div>
         </div>
@@ -855,14 +861,14 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
   const sendReasonId = useId();
   const acceptsImages = next !== undefined && imageInputModels.includes(next.model);
   const nextReasoning = reasoningChoices(modelReasoning[next?.model ?? ''] ?? [], next?.rawReasoning ?? null);
-  const attachmentReason = acceptsImages ? null : 'The selected model does not declare image input support.';
+  const attachmentReason = acceptsImages ? null : t('ui.workspaceView.theSelectedModelDoesNotDeclare');
   const estimate = composerTokenEstimate(text, attachments);
 
   // PD-CHAT-019: hold submission and removal while reading, so the batch cannot replace a newer draft.
   const addFiles = async (files: readonly File[]) => {
     if (!files.length) return;
     if (!acceptsImages) { setError(attachmentReason); return; }
-    if (busy) { setError('Wait for the current operation to finish before adding images.'); return; }
+    if (busy) { setError(t('ui.workspaceView.waitForTheCurrentOperationTo')); return; }
     setBusy(true);
     try {
       const { images, error } = await addImageFiles(attachments, files);
@@ -969,7 +975,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
    * command context (the palette mirror runs against it). Run state, rows and the configured models are read by each
    * command's availability at the moment it is asked, so a change to those needs no rebuild.
    */
-  const registry = useMemo(() => buildCatalogue({
+  const registry = useWorded(() => buildCatalogue({
     stashCount,
     reachable,
     runPalette: (command) => command.run(commandContext),
@@ -1002,7 +1008,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
       // PD-ORCH-005 clause 15 (REQ-CHAT-029 as narrowed): `/stop` is the stop — the Stop control's graceful first
       // activation, which brings the run to rest — and sends no text anywhere.
       if (op === 'cancel') { setStopRequested(true); const r = await onStop(false); if (!r.ok) setStopRequested(false); return r.ok ? ok(undefined) : err(r.reason); }
-      if (op === 'pause') { if (!onPause) return err('Pause is unavailable because no active run exists.'); const r = await onPause(); if (r.ok) setPausePending(true); return r.ok ? ok(undefined) : err(r.reason); }
+      if (op === 'pause') { if (!onPause) return err(t('ui.workspaceView.pauseIsUnavailableBecauseNoActive')); const r = await onPause(); if (r.ok) setPausePending(true); return r.ok ? ok(undefined) : err(r.reason); }
       if (op === 'forceCompression' || op === 'clearTranscript') {
         // Part AN: neither op has an arm in the run host until Part AO, and nothing passes `slash.control` yet, so the
         // catalogue lists both commands as unavailable (REQ-CHAT-020's default reason) and this branch is not reached
@@ -1011,7 +1017,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
         const r = await slash.control(op);
         return r.ok ? ok(r.value) : err(r.reason);
       }
-      return err(`The composer does not dispatch ${op}.`);
+      return err(t('ui.workspaceView.theComposerDoesNotDispatch', { op }));
     },
     open: (dialog, options) => {
       switch (dialog) {
@@ -1034,11 +1040,11 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
      * skills are switched off, so a stale snapshot here cannot make the wrong claim. Without a host the command
      * fails with the reason rather than pretending to have loaded anything.
      */
-    forceLoadSkill: async (name) => (slash?.forceLoadSkill ? slash.forceLoadSkill(name) : { ok: false as const, reason: 'Skills are not available in this window.' }),
+    forceLoadSkill: async (name) => (slash?.forceLoadSkill ? slash.forceLoadSkill(name) : { ok: false as const, reason: t('ui.workspaceView.skillsAreNotAvailableInThis') }),
   };
   /** REQ-CHAT-021: the persistent notice, routed to the host where it can publish one, else drawn by the composer. */
   const raiseCommandNotice = (message: string) => {
-    if (slash?.raiseNotice) { slash.raiseNotice({ title: COMMAND_NOT_RUN_TITLE, message }); return; }
+    if (slash?.raiseNotice) { slash.raiseNotice({ title: COMMAND_NOT_RUN_TITLE(), message }); return; }
     noticeSerial.current += 1;
     setCommandNotice({ id: noticeSerial.current, message });
   };
@@ -1132,7 +1138,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
   const steerRun = async () => {
     if (!onSteer) return;
     if (!steerDraft) {
-      setSteering({ id: 'run', name: 'the run' });
+      setSteering({ id: 'run', name: t('ui.workspaceView.theRun') });
       return;
     }
     if (busy) return;
@@ -1150,9 +1156,9 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
         setWalk(null);
         flushDraft('');
       }
-      setStatus('Steering instruction submitted.');
+      setStatus(t('ui.workspaceView.steeringInstructionSubmitted'));
     } catch {
-      setError('Steering is unavailable for this run.');
+      setError(t('ui.workspaceView.steeringIsUnavailableForThisRun2'));
     } finally {
       setBusy(false);
       reclaimFocus(focusAtSubmit);
@@ -1182,20 +1188,20 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
      * so the only way to arrive here with the gate on is Ctrl+Enter, which is exactly what the
      * requirement means by "caught separately".
      */
-    if (projectSetupPending) { setText(value); setSetupSubmitRefused(true); setError(`${PROJECT_SETUP_SUBMIT_HEADLINE}. ${PROJECT_SETUP_SUBMIT_DETAIL}`); area.current?.focus(); return; }
+    if (projectSetupPending) { setText(value); setSetupSubmitRefused(true); setError(`${PROJECT_SETUP_SUBMIT_HEADLINE()}. ${PROJECT_SETUP_SUBMIT_DETAIL()}`); area.current?.focus(); return; }
     if (refusal !== null) { setText(value); setError(refusal); area.current?.focus(); return; }
     setWalk(null);
     setBusy(true);
     setText('');
     setStatus(null);
     if (runActive && onQueue) {
-      if (attachments.length > 0) { setBusy(false); setText(value); setError('Images can be sent when starting or continuing a session.'); area.current?.focus(); return; }
+      if (attachments.length > 0) { setBusy(false); setText(value); setError(t('ui.workspaceView.imagesCanBeSentWhenStarting')); area.current?.focus(); return; }
       // REQ-CHAT-035: during a run an ordinary submission is queued for the running session.
       const q = await onQueue(value);
       setBusy(false);
       // REQ-CHAT-017 / REQ-LIBRARY-137: recorded on a SUCCESSFUL queue and on nothing else; the head dedupe is the list's.
-      if (q.ok) { setError(null); setStatus('Message queued for the next iteration.'); onRecordPrompt?.(value); }
-      else { setText(value); setError('Message could not be queued because the run is no longer active.'); }
+      if (q.ok) { setError(null); setStatus(t('ui.workspaceView.messageQueuedForTheNextIteration')); onRecordPrompt?.(value); }
+      else { setText(value); setError(t('ui.workspaceView.messageCouldNotBeQueuedBecause')); }
       flushDraft(q.ok ? '' : value);
       reclaimFocus(focusAtSubmit);
       return;
@@ -1227,8 +1233,9 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
 
   /** The send control's label and accessible name, by composer mode (PD-CHAT-001 revision 2, R-040).
     * Reads only `session` and `runActive`, which are declared above — never the gate or the pause below. */
-  const sendLabel = composerAction(session, runActive);
-  const sendShortLabel = sendLabel === 'Start run' ? 'Run' : sendLabel === 'Continue run' ? 'Continue' : sendLabel;
+  const sendAction = composerAction(session, runActive);
+  const sendLabel = ACTION_WORDS[sendAction];
+  const sendShortLabel = sendAction === 'Start run' ? t('ui.workspaceView.run') : sendAction === 'Continue run' ? t('ui.workspaceView.continue') : sendLabel;
   /** REQ-CHAT-042 / REQ-LIBRARY-140: the trimmed text onto the top of the stash, and the composer cleared. */
   const stash = () => {
     if (!onStash) return;
@@ -1520,12 +1527,12 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
   /** The send control's accessible name, by composer mode (PD-CHAT-001 revision 2, R-040). Set beside the
     * gate and the pause it reads, so no declaration order can break it again. */
   const sendName = runActive
-    ? 'Queue the message for the next iteration'
+    ? t('ui.workspaceView.queueTheMessageForTheNext')
     : planGate
-      ? 'Answer the plan first'
+      ? t('ui.workspaceView.answerThePlanFirst')
       : paused && onContinue
-        ? 'Continue with a message'
-        : `${sendLabel}. ${next?.persona !== undefined && next?.persona !== '' ? `Persona ${next.persona}. ` : ''}${next?.model !== undefined && next?.model !== '' ? `Model ${next.model}. ` : ''}Control Enter submits from anywhere in the window.`;
+        ? t('ui.workspaceView.continueWithAMessage')
+        : t('ui.workspaceView.controlEnterSubmitsFromAnywhereIn', { sendLabel, value: next?.persona !== undefined && next?.persona !== '' ? t('ui.workspaceView.persona', { persona: next.persona }) : '', value2: next?.model !== undefined && next?.model !== '' ? t('ui.workspaceView.model', { model: next.model }) : '' });
   const queued = session?.queuedPrompts ?? [];
   // REQ-CHAT-158: the step the run is inside now, from the newest row it produced (live one first). See `composer.ts`.
   const stepStartedAt = useMemo(() => modelCallStartedAt(rows), [rows]);
@@ -1595,18 +1602,18 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
       <RunHeader runState={runState} session={session} runActive={runActive} stepStartedAt={stepStartedAt}
         /* PD-SHELL-017 revision 2: the Run panel's toggle leads the band, on the side the panel stands; folded, it says how many agents the run holds. */
         lead={(
-          <DesignButton type="button" className={`btn btn-ghost btn-compact panel-toggle run-panel-toggle${runShown ? ' is-active' : ''}`} aria-pressed={runShown} aria-label="Run panel" title={runShown ? 'Hide the run panel' : 'Show the run panel: the agents and the task plan'} data-testid="run-panel-toggle" onClick={toggleRun}>
-            <i className="ph ph-sidebar-simple" aria-hidden="true" />{!runShown && agents.length > 0 && <span className="mono">{agents.length} agent{agents.length === 1 ? '' : 's'}</span>}
+          <DesignButton type="button" className={`btn btn-ghost btn-compact panel-toggle run-panel-toggle${runShown ? ' is-active' : ''}`} aria-pressed={runShown} aria-label={t('ui.workspaceView.runPanel')} title={runShown ? t('ui.workspaceView.hideTheRunPanel') : t('ui.workspaceView.showTheRunPanelTheAgents')} data-testid="run-panel-toggle" onClick={toggleRun}>
+            <i className="ph ph-sidebar-simple" aria-hidden="true" />{!runShown && agents.length > 0 && <span className="mono">{t('ui.workspaceView.nPluralOneOther', { n: agents.length })}</span>}
           </DesignButton>
         )}>
         {intentStatusText(session?.intent ?? null) && (
           <div className="intent-status mono" role="status" aria-live="polite" data-phase={session?.intent?.phase} title={intentStatusText(session?.intent ?? null) ?? undefined}>{intentStatusText(session?.intent ?? null)}</div>
         )}
-        <div className="transcript__toolbar" role="toolbar" aria-label="Transcript actions">
+        <div className="transcript__toolbar" role="toolbar" aria-label={t('ui.workspaceView.transcriptActions')}>
           {/* The controls' own condition is the toolbar's as it was: the renderer always passes `onOpenStash`. */}
           {(onOpenStash || agents.length > 0) && <>
             {onOpenStash && (
-              <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label="Manage prompt stash" title="Apply or pop a stashed prompt"
+              <DesignButton type="button" className="btn btn-ghost btn-compact" aria-label={t('ui.workspaceView.managePromptStash')} title={t('ui.workspaceView.applyOrPopAStashedPrompt')}
                 data-testid="transcript-stash" data-count={stashCount} onClick={onOpenStash}><i className="ph ph-push-pin" aria-hidden="true" /><span className="tool-label">{applyStashLabel(stashCount)}</span>{stashCount > 0 && <span className="tool-count mono" aria-hidden="true">{stashCount}</span>}</DesignButton>
             )}
             {/* Part AO — REQ-CHAT-073/082/083/084: "Clear transcript" beside "Apply stash", and the binding of the chat-controls host
@@ -1626,7 +1633,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
             <TerminalToolbarControl />
           </>}
           {/* PD-SHELL-017 revision 2: the inspector's toggle ends the band, on the side the inspector stands. */}
-          <DesignButton type="button" className={`btn btn-ghost btn-compact panel-toggle panel-toggle--end${inspectorShown ? ' is-active' : ''}`} aria-pressed={inspectorShown} aria-label="Inspector" title={inspectorShown ? 'Hide the inspector' : 'Show the inspector'} data-testid="inspector-toggle" onClick={toggleInspector}>
+          <DesignButton type="button" className={`btn btn-ghost btn-compact panel-toggle panel-toggle--end${inspectorShown ? ' is-active' : ''}`} aria-pressed={inspectorShown} aria-label={t('ui.workspaceView.inspector')} title={inspectorShown ? t('ui.workspaceView.hideTheInspector') : t('ui.workspaceView.showTheInspector')} data-testid="inspector-toggle" onClick={toggleInspector}>
             <i className="ph ph-sidebar-simple" aria-hidden="true" />
           </DesignButton>
         </div>
@@ -1649,7 +1656,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
           onToggleCollapsed={() => setPlanCollapsed(!planCollapsed)}
           onOpenLink={onOpenLink} />
       )}
-      <div className="transcript" role="log" aria-label="Transcript" aria-live="polite">
+      <div className="transcript" role="log" aria-label={t('ui.workspaceView.transcript')} aria-live="polite">
         {/* REQ-LIBRARY-140 (Part X): the transcript toolbar and, so far, its one control — the stash opener with its live count. */}
         {session?.wait && runActive && (
           <WaitHeader key={`${session.wait.agent}:${session.wait.attempt}:${session.wait.provider}:${session.wait.model}:${session.wait.rejection ?? ''}`} wait={session.wait} models={models} onSetModel={onSetModel} onKeepWaiting={onKeepWaiting} onCancel={onCancelRun ? () => setConfirming('cancelRun') : undefined} />
@@ -1708,39 +1715,39 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
       {inspectorDrawer && drawer !== null && <div className="run-panel__scrim" aria-hidden="true" onClick={() => setDrawer(null)} />}
       {inspectorShown && inspector}
       {runDocked && (
-        <PaneDivider className="workspace__divider--run" label={RUN_PANEL_DIVIDER_NAME} size={drawnPanels[0]} bounds={runBounds} side="before" testId="run-panel-divider"
+        <PaneDivider className="workspace__divider--run" label={RUN_PANEL_DIVIDER_NAME()} size={drawnPanels[0]} bounds={runBounds} side="before" testId="run-panel-divider"
           onPreview={(size) => setPanelDrag({ which: 'run', size })} onCancel={() => setPanelDrag(null)} onCommit={(size) => commitPanel('run', size)} />
       )}
       {inspectorDocked && (
-        <PaneDivider className="workspace__divider--inspector" label={INSPECTOR_DIVIDER_NAME} size={drawnPanels[1]} bounds={inspectorBounds} side="after" testId="inspector-divider"
+        <PaneDivider className="workspace__divider--inspector" label={INSPECTOR_DIVIDER_NAME()} size={drawnPanels[1]} bounds={inspectorBounds} side="after" testId="inspector-divider"
           onPreview={(size) => setPanelDrag({ which: 'inspector', size })} onCancel={() => setPanelDrag(null)} onCommit={(size) => commitPanel('inspector', size)} />
       )}
       {runShown && (
-        <aside className={`run-panel${narrow ? ' run-panel--drawer' : ''}`} aria-label="Run panel" data-testid="run-panel" {...layoutContractAttributes(RUN_PANEL_LAYOUT)}>
+        <aside className={`run-panel${narrow ? ' run-panel--drawer' : ''}`} aria-label={t('ui.workspaceView.runPanel')} data-testid="run-panel" {...layoutContractAttributes(RUN_PANEL_LAYOUT)}>
           <div className="run-panel__head">
-            <span className="run-panel__title">Run</span>
+            <span className="run-panel__title">{t('ui.workspaceView.run')}</span>
             <RunCompress runState={runState} runActive={runActive} />
             {/* REQ-SHELL-055 (2): the drawer also closes on Escape; this is the same act for a pointer. */}
-            {narrow && <DesignButton type="button" className="btn btn-ghost btn-compact run-panel__close" aria-label="Close the run panel" onClick={() => setDrawer(null)}><i className="ph ph-x" aria-hidden="true" /></DesignButton>}
+            {narrow && <DesignButton type="button" className="btn btn-ghost btn-compact run-panel__close" aria-label={t('ui.workspaceView.closeTheRunPanel')} onClick={() => setDrawer(null)}><i className="ph ph-x" aria-hidden="true" /></DesignButton>}
           </div>
           <div className="run-panel__switches">
             <RunSwitches runState={runState} session={session} runActive={runActive} models={models} {...entryInForce(session, entry, runActive)} modelReasoning={modelReasoning} onSetModel={onSetModel} onSetReasoning={onSetReasoning} onError={setError} />
           </div>
-          <section className="agents" aria-label="Delegation">
+          <section className="agents" aria-label={t('ui.workspaceView.delegation')}>
             <div className="agents__header">
-              <span className="agents__title">Agents</span>
-              <span className="agents__count mono" data-testid="agents-count" data-count={agents.length}>{agents.length} agent{agents.length === 1 ? '' : 's'}</span>
+              <span className="agents__title">{t('common.agents')}</span>
+              <span className="agents__count mono" data-testid="agents-count" data-count={agents.length}>{t('ui.workspaceView.nPluralOneOther', { n: agents.length })}</span>
             </div>
             <AgentTree agents={agents} selected={selectedAgent} onSelect={select} nowIso={nowIso} />
             {/* PD-SHELL-017: the selected agent's two acts stand under the tree they act on, the cancel in the tone a cancel carries. */}
             <div className="agents__acts">
             {/* A paused agent is not live (PD-ORCH-005 clause 13, OQ-100): it offers no Steer, as the inspector offers none. */}
             {selected && steerOffered(selected, runActive) && onSteer && (
-              <DesignButton type="button" className="btn btn-secondary btn-compact agents__cancel" title={`Steer ${agentTitle(selected)}`} onClick={() => setSteering({ id: selected.id, name: agentTitle(selected) })}>Steer {agentTitle(selected)}</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact agents__cancel" title={t('ui.workspaceView.steer3', { agentTitle: agentTitle(selected) })} onClick={() => setSteering({ id: selected.id, name: agentTitle(selected) })}>{t('ui.workspaceView.steer3', { agentTitle: agentTitle(selected) })}</DesignButton>
             )}
             {/* PD-ORCH-005 clause 16: a paused child is cancellable while its session rests; a live agent while its run is active. */}
             {selected && cancelOffered(selected, runActive, resting) && onCancelAgent && (
-              <DesignButton type="button" className="btn btn-danger btn-compact agents__cancel" title={`Cancel ${agentTitle(selected)}`} onClick={() => setConfirming({ agent: { id: selected.id, name: agentTitle(selected) } })}>Cancel {agentTitle(selected)}</DesignButton>
+              <DesignButton type="button" className="btn btn-danger btn-compact agents__cancel" title={t('ui.workspaceView.cancel', { agentTitle: agentTitle(selected) })} onClick={() => setConfirming({ agent: { id: selected.id, name: agentTitle(selected) } })}>{t('ui.workspaceView.cancel', { agentTitle: agentTitle(selected) })}</DesignButton>
             )}
             </div>
           </section>
@@ -1753,7 +1760,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
             */}
           {projectSection !== null && !projectSection.hidden && onOpenProjectSetup && (
             <div className="agents__project" data-testid="project-section">
-              <div className="agents__header"><span className="agents__title">Project setup</span></div>
+              <div className="agents__header"><span className="agents__title">{t('ui.workspaceView.projectSetup')}</span></div>
               <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={projectSection.disabled} title={projectSection.hint} onClick={onOpenProjectSetup} data-action="project-initialize">{projectSection.label}</DesignButton>
               {/* REQ-WORKSPACE-113's hint, word for word; its failure sentence is said as a failure is (REQ-SHELL-116, REQ-NOTIFY-005): the danger rule and a glyph beside the words. */}
               <p className="text-tertiary settings__hint" data-testid="project-section-hint">
@@ -1766,7 +1773,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
       )}
       <QueuePanel prompts={queued} onEdit={onEditQueued} onRemove={onRemoveQueued} onError={setError} />
       {/* REQ-CHAT-010: the divider between transcript and composer — draggable, keyboard-reachable, position persisted. */}
-      <div className="composer__divider" role="separator" aria-orientation="horizontal" aria-label="Resize the composer" tabIndex={0}
+      <div className="composer__divider" role="separator" aria-orientation="horizontal" aria-label={t('ui.workspaceView.resizeTheComposer')} tabIndex={0}
         aria-valuemin={COMPOSER_MIN_HEIGHT} aria-valuemax={Math.max(COMPOSER_MIN_HEIGHT, box - 188)} aria-valuenow={height} data-testid="composer-divider"
         onPointerDown={onDividerDown} onPointerMove={onDividerMove} onPointerUp={onDividerUp} onKeyDown={onDividerKey} />
       <form className={`composer${planGate ? ' composer--locked' : ''}`} onSubmit={(e) => { e.preventDefault(); void submit(); }}
@@ -1783,14 +1790,14 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
           */}
         {commandNotice && (
           <div className="composer__notice" data-testid="composer-notice">
-            <NoticeBanner severity="warning" title={COMMAND_NOT_RUN_TITLE} message={commandNotice.message} onDismiss={() => setCommandNotice(null)} />
+            <NoticeBanner severity="warning" title={COMMAND_NOT_RUN_TITLE()} message={commandNotice.message} onDismiss={() => setCommandNotice(null)} />
           </div>
         )}
         {error && (
           <div className={`composer__error${setupSubmitRefused ? ' composer__error--action' : ''}`} role="alert">
             <span>{error}</span>
             {setupSubmitRefused && projectSetupPending && onOpenProjectSetup && (
-              <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={onOpenProjectSetup}>Open project setup</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={onOpenProjectSetup}>{t('ui.workspaceView.openProjectSetup')}</DesignButton>
             )}
           </div>
         )}
@@ -1819,9 +1826,9 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
         {pending[0] && onOpenTrailer && (
           <div className="composer__ask" role="status" data-testid="composer-ask" data-request-id={pending[0].request_id}>
             <i className="ph ph-shield-warning" aria-hidden="true" />
-            <span className="composer__ask-text"><span className="composer__ask-who">{pending[0].agent_id || pending[0].persona}</span> Approval needed — <span className="mono">{pending[0].command !== '' ? pending[0].command : pending[0].tool_name}</span></span>
+            <span className="composer__ask-text"><Msg id="ui.workspaceView.approvalNeeded" values={{ span: <span className="composer__ask-who">{pending[0].agent_id || pending[0].persona}</span>, span2: <span className="mono">{pending[0].command !== '' ? pending[0].command : pending[0].tool_name}</span> }} /></span>
             {pending.length > 1 && <span className="composer__ask-more mono">+{pending.length - 1}</span>}
-            <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => onOpenTrailer({ sort: 'approval', requestId: pending[0]!.request_id, role: pending[0]!.agent_id || pending[0]!.persona, text: `Approval needed — ${pending[0]!.command !== '' ? pending[0]!.command : pending[0]!.tool_name}`, approval: pending[0]! })}>Review</DesignButton>
+            <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => onOpenTrailer({ sort: 'approval', requestId: pending[0]!.request_id, role: pending[0]!.agent_id || pending[0]!.persona, text: t('ui.workspaceView.approvalNeeded2', { value: pending[0]!.command !== '' ? pending[0]!.command : pending[0]!.tool_name }), approval: pending[0]! })}>{t('common.review')}</DesignButton>
           </div>
         )}
         <div className="composer__dock" data-testid="composer-dock">
@@ -1834,7 +1841,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
               void addFiles([...e.clipboardData.files]);
             }}
             className={`input composer__input${tokenState !== null ? ' is-slash' : ''}`}
-            aria-label="Composer"
+            aria-label={t('ui.workspaceView.composer')}
             /* REQ-CHAT-004: one of exactly four strings, chosen by the first condition that holds. */
             placeholder={composerPlaceholder(session, runActive, sessionBusy)}
             value={text}
@@ -1858,55 +1865,55 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
           )}
           {popupOpen && <SlashPopup commands={suggestions} selected={current} ctx={slashContext} listId={listId} anchor={area} onHover={setRowIndex} onActivate={activate} />}
         </div>
-        {session && sourcesFor === session.id && session.profileSources && <div id="run-profile-sources" className="composer__profile-sources" role="region" aria-label="Run profile sources" tabIndex={0}>
+        {session && sourcesFor === session.id && session.profileSources && <div id="run-profile-sources" className="composer__profile-sources" role="region" aria-label={t('ui.workspaceView.runProfileSources')} tabIndex={0}>
           {session.profileSources.map((line, index) => <div key={index}>{line}</div>)}
         </div>}
-        <div ref={stripRef} className="composer__strip" role="toolbar" aria-label="Composer controls" data-testid="composer-strip" data-compact={density}>
+        <div ref={stripRef} className="composer__strip" role="toolbar" aria-label={t('ui.workspaceView.composerControls')} data-testid="composer-strip" data-compact={density}>
           <DesignInput ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(e) => { void addFiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
           {/* Revision 5 (R-141): two regions. The controls shrink and scroll inside their own box; the actions are
             * pinned at the strip's end and never leave the dock, whatever the controls hold. */}
           <div ref={stripControlsRef} className="composer__strip-controls" data-testid="composer-strip-controls">
           {/* PD-CHAT-001: the explanatory sentence rides as tooltip + accessible description; a refusal reason stays visible text.
             * Revision 2: the strip's attach is the action shell — icon only, never a sentence. */}
-          <span id="attachment-capability" className="visually-hidden">{attachmentReason ?? 'Attach images — paste or drop PNG, JPEG, WebP, or GIF here.'}</span>
-          <StripActionButton icon="ph-paperclip" aria-label="Attach images" aria-describedby="attachment-capability" title={attachmentReason ?? 'Attach images — paste or drop PNG, JPEG, WebP, or GIF here.'} disabled={!acceptsImages || busy} data-testid="composer-attach" onClick={() => fileInput.current?.click()} />
+          <span id="attachment-capability" className="visually-hidden">{attachmentReason ?? t('ui.workspaceView.attachImagesPasteOrDropPNG')}</span>
+          <StripActionButton icon="ph-paperclip" aria-label={t('ui.workspaceView.attachImages')} aria-describedby="attachment-capability" title={attachmentReason ?? t('ui.workspaceView.attachImagesPasteOrDropPNG')} disabled={!acceptsImages || busy} data-testid="composer-attach" onClick={() => fileInput.current?.click()} />
           {onSetNextPersona && (
-            <SelectorChip id="chip-persona" testId="chip-persona" label="persona" ariaLabel="Persona for the next run" reason={chipReason}
+            <SelectorChip id="chip-persona" testId="chip-persona" label={t('ui.workspaceView.persona2')} ariaLabel={t('ui.workspaceView.personaForTheNextRun')} reason={chipReason}
               stripIcon="ph-user-circle" stripCompact={stripNarrow} value={next?.persona ?? ''} options={personas.length > 0 ? personas.map((p) => p.role) : next ? [next.persona] : []}
-              filterPlaceholder="Filter personas…" emptyText="No matching persona."
+              filterPlaceholder={t('ui.workspaceView.filterPersonas')} emptyText={t('ui.workspaceView.noMatchingPersona')}
               onChoose={(v) => { void onSetNextPersona(v).then((r) => { if (!r.ok) setError(r.reason); }); }} />
           )}
           {onSetNextModel && (
-            <ChipShell id="chip-model" testId="chip-model" label={modelChipLabel(modelsLoaded, models, next?.model ?? null, nextEntry !== null)} reason={modelsLoaded ? chipReason : 'Model options are still loading.'} strip>
-              <DesignSearchableSelect id="chip-model" className="input select chip-control__select" ariaLabel="Model for the next run"
+            <ChipShell id="chip-model" testId="chip-model" label={modelChipLabel(modelsLoaded, models, next?.model ?? null, nextEntry !== null)} reason={modelsLoaded ? chipReason : t('ui.workspaceView.modelOptionsAreStillLoading')} strip>
+              <DesignSearchableSelect id="chip-model" className="input select chip-control__select" ariaLabel={t('ui.workspaceView.modelForTheNextRun')}
                 value={next?.model && models.includes(next.model) ? next.model : ''}
                 /* REQ-CHAT-009: disabled while the neutral loading label is showing, so no run starts against a model nobody chose. */
                 disabled={!modelsLoaded || chipReason !== null}
-                title={stripNarrow ? stripIconTitle('Model for the next run', next?.model && models.includes(next.model) ? next.model : modelChipLabel(modelsLoaded, models, next?.model ?? null, nextEntry !== null), !modelsLoaded ? 'Model options are still loading.' : chipReason) : modelsLoaded ? chipReason ?? 'Chosen for the next run.' : 'Model options are still loading.'} aria-describedby="chip-model-reason"
-                filterPlaceholder="Filter models…"
+                title={stripNarrow ? stripIconTitle(t('ui.workspaceView.modelForTheNextRun'), next?.model && models.includes(next.model) ? next.model : modelChipLabel(modelsLoaded, models, next?.model ?? null, nextEntry !== null), !modelsLoaded ? t('ui.workspaceView.modelOptionsAreStillLoading') : chipReason) : modelsLoaded ? chipReason ?? t('ui.workspaceView.chosenForTheNextRun') : t('ui.workspaceView.modelOptionsAreStillLoading')} aria-describedby="chip-model-reason"
+                filterPlaceholder={t('common.filterModels')}
                 /* REQ-MONITOR-194: a key the session holds out of quota is annotated, still choosable — the choice clears it. */
-                options={[{ value: '', label: '—' }, ...annotatedModelOptions(models, session?.excludedModels ?? [])]}                onChange={(v) => { if (v !== '' && attachments.length > 0 && !imageInputModels.includes(v)) { setError(`${v} does not declare image input support. Remove the images before selecting it.`); return; } if (v !== '') void onSetNextModel(v).then((r) => { if (!r.ok) setError(r.reason); }); }}
+                options={[{ value: '', label: '—' }, ...annotatedModelOptions(models, session?.excludedModels ?? [])]}                onChange={(v) => { if (v !== '' && attachments.length > 0 && !imageInputModels.includes(v)) { setError(t('ui.workspaceView.doesNotDeclareImageInputSupport', { v })); return; } if (v !== '') void onSetNextModel(v).then((r) => { if (!r.ok) setError(r.reason); }); }}
                 strip={{ icon: 'ph-cpu', iconOnly: stripNarrow ? true : undefined }} />
             </ChipShell>
           )}
           <span className="strip-sep" aria-hidden="true" data-testid="strip-sep" />
           {onSetNextReasoning && (
-            <PopoverChip id="chip-reasoning" testId="chip-reasoning" ariaLabel="Reasoning effort for the next run"
+            <PopoverChip id="chip-reasoning" testId="chip-reasoning" ariaLabel={t('ui.workspaceView.reasoningEffortForTheNextRun')}
               icon="ph-brain" reason={chipReason} strip stripCompact={stripTight}
               /* PD-CHAT-017 (REQ-CHAT-009 narrowed): the selected model's own levels, after the provider default. */
               value={nextReasoning.value}
               options={nextReasoning.options}
-              labels={REASONING_LABELS}
+              labels={reasoningLabels()}
               onChoose={(v) => { void onSetNextReasoning(v).then((r) => { if (!r.ok) setError(r.reason); }); }} />
           )}
           {/* PD-CONFIG-021: before the start, the profile to start with; afterwards the one the session holds, with its sources. */}
           {profile && (session
-            ? <DesignButton type="button" className="btn btn-ghost btn-compact composer__profile-chip" title="Run profile and sources" data-testid="active-profile"
+            ? <DesignButton type="button" className="btn btn-ghost btn-compact composer__profile-chip" title={t('ui.workspaceView.runProfileAndSources')} data-testid="active-profile"
                 aria-expanded={sourcesFor === session.id} disabled={!session.profileSources?.length}
-                onClick={() => setSourcesFor(sourcesFor === session.id ? null : session.id)}>{session.profileName ?? 'Standard'}</DesignButton>
-            : <PopoverChip id="chip-profile" testId="chip-profile" ariaLabel="Run profile" icon="ph-stack" strip stripCompact={stripTight}
+                onClick={() => setSourcesFor(sourcesFor === session.id ? null : session.id)}>{session.profileName ?? t('ui.workspaceView.standard')}</DesignButton>
+            : <PopoverChip id="chip-profile" testId="chip-profile" ariaLabel={t('ui.workspaceView.runProfile')} icon="ph-stack" strip stripCompact={stripTight}
                 reason={null} value={profile.choice === undefined ? '' : profile.choice ?? 'Standard'}
-                labels={{ '': `Default · ${profile.inherited ?? 'Standard'}` }}
+                labels={{ '': t('ui.workspaceView.default2', { inherited: profile.inherited ?? t('ui.workspaceView.standard') }), Standard: t('ui.workspaceView.standard') }}
                 options={['', 'Standard', ...profile.names]}
                 onChoose={(name) => profile.choose(name === '' ? undefined : name === 'Standard' ? null : name)} />)}
           {/* PD-ORCH-021 clauses 9 and 10: the money slider, after the reasoning chip and enabled in every run state. */}
@@ -1920,17 +1927,17 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
             * for the next run (REQ-ORCH-154). PD-CHAT-001 revision 2: the strip shell, same labels and hints.
             * Revision 3: `tight` shortens the trigger to its icon — the panel keeps the released wording. */}
           {onSetRunStartMode && (
-            <PopoverChip id="chip-run-start-mode" testId="chip-run-start-mode" ariaLabel="Run-start mode for the next run"
+            <PopoverChip id="chip-run-start-mode" testId="chip-run-start-mode" ariaLabel={t('ui.workspaceView.runStartModeForTheNext')}
               icon="ph-play-circle" reason={chipReason} value={runStartMode} options={['auto', 'plan']} strip stripCompact={stripTight}
-              labels={{ auto: 'Auto', plan: planReleased ? 'Plan first · released' : 'Plan first' }}
+              labels={{ auto: t('ui.workspaceView.auto'), plan: planReleased ? t('ui.workspaceView.planFirstReleased') : t('ui.workspaceView.planFirst') }}
               /* PD-ORCH-003: the released hint names the gesture that re-arms, because choosing `plan` IS that gesture. */
-              hints={{ auto: 'start at once', plan: planReleased ? 'approved — choose again to plan the next run' : 'plan gate first' }}
+              hints={{ auto: t('ui.workspaceView.startAtOnce'), plan: planReleased ? t('ui.workspaceView.approvedChooseAgainToPlanThe') : t('ui.workspaceView.planGateFirst') }}
               onChoose={(v) => { void onSetRunStartMode(v as 'auto' | 'plan').then((r) => { if (!r.ok) setError(r.reason); }); }} />
           )}
           {/* PD-ORCH-019 clause 10: the strategy of the NEXT run, beside the run-start mode and on its terms — the same
             * enablement, the same strip shell, and a change made while a run is in flight reaches the next run only. */}
           {onSetDelegationStrategy && (
-            <PopoverChip id="chip-strategy" testId="chip-strategy" ariaLabel="Delegation strategy for the next run"
+            <PopoverChip id="chip-strategy" testId="chip-strategy" ariaLabel={t('ui.workspaceView.delegationStrategyForTheNextRun')}
               icon="ph-tree-structure" reason={chipReason} value={delegationStrategy} options={DELEGATION_STRATEGY_NAMES} strip stripCompact={stripTight}
               labels={STRATEGY_LABELS} hints={STRATEGY_HINTS} wave="intelligent"
               onChoose={(v) => { void onSetDelegationStrategy(v as DelegationStrategyName).then((r) => { if (!r.ok) setError(r.reason); }); }} />
@@ -1940,14 +1947,14 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
             * PD-CHAT-001 revision 2: the strip's stash is the action shell — icon only, the sentence as tooltip. */}
           {/* OQ-455: beside Attach and Stash, and like Stash enabled in every run state. It only ever inserts text. */}
           {dictation && <DictationControl host={dictation} onError={setError} onTranscript={insertDictated} />}
-          {onStash && <StripActionButton icon="ph-push-pin" aria-label="Stash prompt for later" title="Stash prompt for later" data-testid="composer-stash" onClick={stash} />}
+          {onStash && <StripActionButton icon="ph-push-pin" aria-label={t('ui.workspaceView.stashPromptForLater')} title={t('ui.workspaceView.stashPromptForLater')} data-testid="composer-stash" onClick={stash} />}
           </div>
           <div ref={stripActionsRef} className="composer__strip-actions" data-testid="composer-strip-actions">
           {/* PD-CHAT-001 revision 2: the estimate lives on the strip, so the legacy attachments row
             * below keeps only the ordered removable list — REQ-CHAT-169's own surface.
             * Revision 3: `data-estimate` mirrors the figure for the compact probe — one figure, one home. */}
           <span className="composer__estimate mono" data-lower-bound={estimate.lowerBound ? '1' : '0'} data-estimate={estimate.label} data-testid="composer-estimate-strip">{estimate.label}</span>
-          {runActive && onPause && <StripActionButton icon={pausePending || session?.executionStatus === 'pausing' ? 'ph-dots-three' : 'ph-pause'} aria-label="Pause the run" title="Pause after the current step" disabled={pausePending || session?.executionStatus === 'pausing'} onClick={() => { void pause(); }} />}
+          {runActive && onPause && <StripActionButton icon={pausePending || session?.executionStatus === 'pausing' ? 'ph-dots-three' : 'ph-pause'} aria-label={t('ui.workspaceView.pauseTheRun')} title={t('ui.workspaceView.pauseAfterTheCurrentStep')} disabled={pausePending || session?.executionStatus === 'pausing'} onClick={() => { void pause(); }} />}
           {runActive ? (
             <>
               {/* REQ-SESSION-186's two-step stop: the hint sentence rides as tooltip + accessible description
@@ -1956,14 +1963,14 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
                 * button, the queue is the send pill in its Queue mode, so the run state the strip draws needs no
                 * button family the strip does not own. PD-ORCH-005 clause 3: the stop brings the run to rest and
                 * destroys nothing, so it acts at once; the confirmed, final cancel is the run-level cancel's (clause 15). */}
-              <DesignButton type="button" className="btn btn-danger btn-compact" onClick={() => { void stop(); }} aria-describedby="stop-hint" title={stopPending ? 'The stop is pending; the next activation forces it.' : 'Stops gracefully; a second activation forces.'}>{stopLabel(stopPending)}</DesignButton>
-              <span id="stop-hint" className="visually-hidden">{stopPending ? 'The stop is pending; the next activation forces it.' : 'Stops gracefully; a second activation forces.'}</span>
+              <DesignButton type="button" className="btn btn-danger btn-compact" onClick={() => { void stop(); }} aria-describedby="stop-hint" title={stopPending ? t('ui.workspaceView.theStopIsPendingTheNext') : t('ui.workspaceView.stopsGracefullyASecondActivationForces')}>{stopLabel(stopPending)}</DesignButton>
+              <span id="stop-hint" className="visually-hidden">{stopPending ? t('ui.workspaceView.theStopIsPendingTheNext') : t('ui.workspaceView.stopsGracefullyASecondActivationForces')}</span>
               {onSteer && (
-                <DesignButton type="button" className="btn btn-secondary btn-compact" aria-label="Steer the run"
-                  title={steerDraft ? 'Send this message to the agent at its next step' : 'Write an instruction for the agent’s next step'}
-                  aria-describedby={deliveryId} disabled={busy && steerDraft} onClick={() => { void steerRun(); }}>Steer</DesignButton>
+                <DesignButton type="button" className="btn btn-secondary btn-compact" aria-label={t('ui.workspaceView.steerTheRun')}
+                  title={steerDraft ? t('ui.workspaceView.sendThisMessageToTheAgent') : t('ui.workspaceView.writeAnInstructionForTheAgent')}
+                  aria-describedby={deliveryId} disabled={busy && steerDraft} onClick={() => { void steerRun(); }}>{t('ui.workspaceView.steer2')}</DesignButton>
               )}
-              <DesignSendPill shortLabel="Queue" sendName="Queue the message for the next iteration" disabled={busy} title="Queue for the next iteration (Enter)" aria-describedby={onSteer ? deliveryId : undefined} data-testid="composer-send" />
+              <DesignSendPill shortLabel={t('ui.workspaceView.queue')} sendName={t('ui.workspaceView.queueTheMessageForTheNext')} disabled={busy} title={t('ui.workspaceView.queueForTheNextIterationEnter')} aria-describedby={onSteer ? deliveryId : undefined} data-testid="composer-send" />
             </>
           ) : planGate ? (
             /*
@@ -1974,7 +1981,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
               * points at it. The tension is with REQ-NOTIFY-050, under which `awaiting_plan_decision` presents as
               * paused and is therefore not busy: this lock is the gate's, not the status mapping's.
               */
-            <DesignButton type="submit" className="btn btn-primary" disabled aria-describedby="plan-gate-hint">Answer the plan first</DesignButton>
+            <DesignButton type="submit" className="btn btn-primary" disabled aria-describedby="plan-gate-hint">{t('ui.workspaceView.answerThePlanFirst')}</DesignButton>
           ) : (paused || crashLeft) && onContinue ? (
             <>
               {/* PD-ORCH-005 clause 6: both continues resume the open iteration's agents, so the count below describes
@@ -1988,8 +1995,8 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
                 * paused session" only; drawing them on a crash-left one too was OQ-103's reading of clause 18's "as a
                 * `paused` session does", confirmed by its ruling of 2026-10-06 (R-071) and stated by PD-ORCH-005 clause 26
                 * (revision 6). */}
-              <DesignButton type="button" className="btn btn-primary composer__continue" onClick={() => { void continueRun(); }} aria-label="Continue run" title="Continue run" aria-describedby={resumable ? 'composer-resume-count' : undefined}>Continue</DesignButton>
-              <DesignButton type="submit" className="btn btn-secondary composer__continue" disabled={busy} aria-label="Continue with a message" title="Continue with a message" aria-describedby={resumable ? 'composer-resume-count' : undefined}>Send</DesignButton>
+              <DesignButton type="button" className="btn btn-primary composer__continue" onClick={() => { void continueRun(); }} aria-label={t('ui.workspaceView.continueRun')} title={t('ui.workspaceView.continueRun')} aria-describedby={resumable ? 'composer-resume-count' : undefined}>{t('ui.workspaceView.continue')}</DesignButton>
+              <DesignButton type="submit" className="btn btn-secondary composer__continue" disabled={busy} aria-label={t('ui.workspaceView.continueWithAMessage')} title={t('ui.workspaceView.continueWithAMessage')} aria-describedby={resumable ? 'composer-resume-count' : undefined}>{t('common.send')}</DesignButton>
             </>
           ) : (
             /*
@@ -2001,7 +2008,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
               * short label visible ("Run" / "Continue" / "Queue"), the spec's own wording as the
               * accessible name, so REQ-CHAT-005 still states the mode and the strip stays one band.
               */
-            <DesignSendPill shortLabel={sendShortLabel} sendName={projectSetupPending ? PROJECT_SETUP_SEND_REASON : sendName} disabled={busy || projectSetupPending} title={projectSetupPending ? PROJECT_SETUP_SEND_REASON : undefined} aria-describedby={projectSetupPending ? sendReasonId : resumable ? 'composer-resume-count' : undefined} data-testid="composer-send" />
+            <DesignSendPill shortLabel={sendShortLabel} sendName={projectSetupPending ? PROJECT_SETUP_SEND_REASON() : sendName} disabled={busy || projectSetupPending} title={projectSetupPending ? PROJECT_SETUP_SEND_REASON() : undefined} aria-describedby={projectSetupPending ? sendReasonId : resumable ? 'composer-resume-count' : undefined} data-testid="composer-send" />
           )}
           </div>
         </div>
@@ -2010,8 +2017,8 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
           {attachments.length > 0 && <ol className="composer__attachment-list">
             {attachments.map((a, i) => <li key={`${a.name}-${i}`}>
               <img alt="" src={`data:${a.mediaType};base64,${a.base64}`} />
-              <span>{a.name} · {a.mediaType} · {a.size.toLocaleString()} bytes</span>
-              <DesignButton type="button" className="btn btn-ghost" disabled={busy} aria-label={`Remove ${a.name}`} onClick={() => setAttachments((xs) => xs.filter((_, x) => x !== i))}>Remove</DesignButton>
+              <span>{t('ui.workspaceView.bytes', { name: a.name, mediaType: a.mediaType, n: formatNumber(a.size) })}</span>
+              <DesignButton type="button" className="btn btn-ghost" disabled={busy} aria-label={t('ui.workspaceView.remove', { name: a.name })} onClick={() => setAttachments((xs) => xs.filter((_, x) => x !== i))}>{t('ui.workspaceView.remove2')}</DesignButton>
             </li>)}
           </ol>}
         </div>
@@ -2025,13 +2032,13 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
           {runActive && onSteer && (
             <span id={deliveryId} className="composer__hint">
               {steerDraft || (text.trim() === '' && attachments.length === 0)
-                ? 'Steer guides the next step. Queue (Enter) sends a follow-up after this iteration.'
-                : 'Steer opens a separate instruction for the next step.'}
+                ? t('ui.workspaceView.steerGuidesTheNextStepQueue')
+                : t('ui.workspaceView.steerOpensASeparateInstructionFor')}
             </span>
           )}
-          {projectSetupPending && <span id={sendReasonId} className="visually-hidden">{PROJECT_SETUP_SEND_REASON}</span>}
-          {planGate && <span id="plan-gate-hint" className="composer__hint">A plan is waiting for your decision above. Approve, revise, or cancel the run to continue.</span>}
-          {paused && !planGate && <span className="composer__hint">Paused. Run controls need the run continued before they can be used.</span>}
+          {projectSetupPending && <span id={sendReasonId} className="visually-hidden">{PROJECT_SETUP_SEND_REASON()}</span>}
+          {planGate && <span id="plan-gate-hint" className="composer__hint">{t('ui.workspaceView.aPlanIsWaitingForYour')}</span>}
+          {paused && !planGate && <span className="composer__hint">{t('ui.workspaceView.pausedRunControlsNeedTheRun')}</span>}
           {resumable && (
             /* PD-ORCH-005 clauses 6 and 19: the continue states how many agents will resume, and the Continue action
              * alone offers to continue without them — confirmed, since it ends them `cancelled` for good (clauses 3 and
@@ -2042,7 +2049,7 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
               {onContinue && (
                 <>
                   <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="composer-continue-without" onClick={() => setConfirming('decline')}
-                    title={declineText(resumable.agents)} aria-describedby="composer-decline-hint">Continue without them</DesignButton>
+                    title={declineText(resumable.agents)} aria-describedby="composer-decline-hint">{t('ui.workspaceView.continueWithoutThem')}</DesignButton>
                   <span id="composer-decline-hint" className="visually-hidden">{declineText(resumable.agents)}</span>
                 </>
               )}
@@ -2051,10 +2058,10 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
         </div>
       </form>
       {confirming === 'cancelRun' && (
-        <AgentCancelConfirm agent={{ id: RUN_AGENT_ID, name: 'the run' }} agents={session?.agents ?? []} testId="cancel-run-confirm" onCancel={() => setConfirming(null)} onConfirm={() => { setConfirming(null); void cancelRun(); }} />
+        <AgentCancelConfirm agent={{ id: RUN_AGENT_ID, name: t('ui.workspaceView.theRun') }} agents={session?.agents ?? []} testId="cancel-run-confirm" onCancel={() => setConfirming(null)} onConfirm={() => { setConfirming(null); void cancelRun(); }} />
       )}
       {confirming === 'decline' && resumable && (
-        <ConfirmDialog title="Continue without them?" body={declineText(resumable.agents)} confirmLabel="Continue without them" cancelLabel="Keep them" destructive testId="decline-confirm" onCancel={() => setConfirming(null)} onConfirm={() => { setConfirming(null); void continueRun(true); }} />
+        <ConfirmDialog title={t('ui.workspaceView.continueWithoutThem2')} body={declineText(resumable.agents)} confirmLabel={t('ui.workspaceView.continueWithoutThem')} cancelLabel={t('ui.workspaceView.keepThem')} destructive testId="decline-confirm" onCancel={() => setConfirming(null)} onConfirm={() => { setConfirming(null); void continueRun(true); }} />
       )}
       {confirming !== null && confirming !== 'cancelRun' && confirming !== 'decline' && (
         <AgentCancelConfirm agent={confirming.agent} agents={session?.agents ?? []} onCancel={() => setConfirming(null)} onConfirm={() => { const target = confirming.agent; setConfirming(null); void onCancelAgent?.(target.id).then((r) => { if (!r.ok) setError(r.reason); }); }} />

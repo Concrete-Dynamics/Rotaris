@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useState } from 'react';
 import type { UpdateAboutState } from '@rotaris/contracts';
 import { Hint, SettingsTitle } from './page.js';
@@ -23,18 +25,18 @@ import { DiagnosticsCard, type DiagnosticsCardProps } from './DiagnosticsCard.js
  */
 
 /** REQ-SHELL-140: fixed values, stated by the requirement rather than configured. */
-export const PUBLISHER = 'Concrete Dynamics UG (haftungsbeschränkt)';
+export const PUBLISHER = () => t('settings.about.concreteDynamicsUGHaftungsbeschrNkt');
 export const SECURITY_CONTACT = 'security@concrete-dynamics.com';
 export const PRODUCT_LICENCE = 'GPL-3.0-only';
 /** PD-SHELL-020: fixed read-only display of the product's public GitHub release feed (REQ-STARTUP-105, REQ-STARTUP-111). */
-export const DEFAULT_UPDATE_CHANNEL = 'GitHub Releases · Concrete-Dynamics/Rotaris';
+export const DEFAULT_UPDATE_CHANNEL = () => t('settings.about.gitHubReleasesConcreteDynamicsRotaris');
 /** REQ-SHELL-141: the five documents, in order, under one base. */
 export const LEGAL_BASE = 'https://rotaris.ai';
 export const LEGAL_DOCUMENTS: readonly { readonly name: string; readonly path: string }[] = [
-  { name: 'Privacy Policy', path: '/privacy' },
+  { get name() { return t('settings.about.privacyPolicy'); }, path: '/privacy' },
   { name: 'EULA', path: '/eula' },
   { name: 'Terms / AGB', path: '/terms' },
-  { name: 'Acceptable Use Policy', path: '/acceptable-use' },
+  { get name() { return t('settings.about.acceptableUsePolicy'); }, path: '/acceptable-use' },
   { name: 'Withdrawal / Widerrufsbelehrung', path: '/widerruf' },
 ];
 /**
@@ -52,25 +54,20 @@ export const NETWORK_DISCLOSURE = {
    * that server first starts (PD-STARTUP-005), and a language's server provisioned by the bundled code-intelligence runtime
    * at that language's first use (REQ-STARTUP-159, REQ-STARTUP-058's second list). No host is named.
    */
-  setup: 'The first time a tool is needed, such as a tool server or a language\'s code intelligence, it may be downloaded from '
-    + 'the package registry that serves it, and only when this machine does not already have it.',
+  get setup() { return t('settings.about.theFirstTimeAToolIs'); },
   /** REQ-STARTUP-105, REQ-STARTUP-111, REQ-STARTUP-114. */
-  updates: 'A supported standalone build asks the product\'s release endpoint whether a newer release exists, once each time one '
-    + 'of its windows is activated. This check cannot be turned off.',
+  get updates() { return t('settings.about.aSupportedStandaloneBuildAsksThe'); },
   /**
    * REQ-STARTUP-180 (PD-STARTUP-008; R-117): the background download, and UD-1's metered skip. No host is named
    * (REQ-STARTUP-160).
    */
-  download: 'When that endpoint names a newer release, a supported standalone build downloads it in the background from the host '
-    + 'that serves the release\'s files, and installs it the next time Rotaris starts or when you restart it. On a connection the '
-    + 'system reports as metered, it is not downloaded until you choose Update now.',
+  get download() { return t('settings.about.whenThatEndpointNamesANewer'); },
   /** REQ-STARTUP-160's third statement. */
-  exposure: 'Like any connection, these requests can reveal ordinary connection metadata, such as your IP address, to the hosts '
-    + 'they reach. They never carry your project files, your prompt text or your provider credentials.',
+  get exposure() { return t('settings.about.likeAnyConnectionTheseRequestsCan'); },
 } as const;
 
 /** REQ-SHELL-142: the caption when no notices file is bundled with the build. */
-export const NO_THIRD_PARTY_BUNDLE = 'This build does not carry a third-party license bundle.';
+export const NO_THIRD_PARTY_BUNDLE = () => t('settings.about.thisBuildDoesNotCarryA');
 
 /** PD-SHELL-020: containment contract evaluated by `pnpm ui-audit`. */
 const ABOUT_GRID_LAYOUT: UiLayoutContract = {
@@ -119,7 +116,7 @@ export function formatCheckedAt(iso: string | null | undefined, now: Date = new 
   const sameDay = parsed.getFullYear() === now.getFullYear()
     && parsed.getMonth() === now.getMonth()
     && parsed.getDate() === now.getDate();
-  if (sameDay) return `Today ${hh}:${mm}`;
+  if (sameDay) return t('settings.about.today', { hh, mm });
   const yyyy = parsed.getFullYear();
   const mo = String(parsed.getMonth() + 1).padStart(2, '0');
   const dd = String(parsed.getDate()).padStart(2, '0');
@@ -130,29 +127,29 @@ export function formatCheckedAt(iso: string | null | undefined, now: Date = new 
 export function updateStatusDisplay(state: UpdateAboutState): { readonly dot: StatusDotState; readonly label: string } {
   switch (state.status) {
     case 'ready':
-      return { dot: 'done', label: state.inPlace ? 'Ready to restart' : 'Ready to install' };
+      return { dot: 'done', label: state.inPlace ? t('settings.about.readyToRestart') : t('settings.about.readyToInstall') };
     case 'downloading':
-      return { dot: 'run', label: state.measured ? `Downloading (${state.measured})` : 'Downloading' };
+      return { dot: 'run', label: state.measured ? t('settings.about.downloading', { measured: state.measured }) : t('settings.about.downloading2') };
     case 'available':
     case 'link-available':
-      return { dot: 'wait', label: state.version ? `v${state.version} available` : 'Update available' };
+      return { dot: 'wait', label: state.version ? t('settings.about.vAvailable', { version: state.version }) : t('settings.about.updateAvailable') };
     case 'handed-off':
-      return { dot: 'done', label: 'Installer started' };
+      return { dot: 'done', label: t('settings.about.installerStarted') };
     case 'failed':
-      return { dot: 'fail', label: 'Update not installed' };
+      return { dot: 'fail', label: t('settings.about.updateNotInstalled') };
     case 'up-to-date':
-      return { dot: 'done', label: 'Up to date' };
+      return { dot: 'done', label: t('settings.about.upToDate') };
     case 'unchecked':
-      return { dot: 'idle', label: 'Waiting for check' };
+      return { dot: 'idle', label: t('settings.about.waitingForCheck') };
     case 'not-updatable':
-      return { dot: 'idle', label: 'Standalone builds only' };
+      return { dot: 'idle', label: t('settings.about.standaloneBuildsOnly') };
   }
 }
 
 function defaultUpdatesState(info: AboutInfo | null): UpdateAboutState {
   const standalone = info?.standalone === true;
   return {
-    channel: DEFAULT_UPDATE_CHANNEL,
+    channel: DEFAULT_UPDATE_CHANNEL(),
     policy: standalone ? 'activation' : 'none',
     latestVersion: null,
     checkedAt: null,
@@ -183,11 +180,11 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
 
   const open = async (name: string, url: string) => {
     const r = await onOpenExternal(url);
-    setLinkError(r.ok ? null : `Could not open a browser for ${name} (${url}).`);
+    setLinkError(r.ok ? null : t('settings.about.couldNotOpenABrowserFor', { name, url }));
   };
   const openNotices = async () => {
     const r = await onOpenThirdPartyLicenses();
-    setNoticesError(r.ok ? null : 'Could not open the third-party license bundle.');
+    setNoticesError(r.ok ? null : t('settings.about.couldNotOpenTheThirdParty'));
   };
   const runUpdate = async (act: () => Promise<Outcome>) => {
     const r = await act();
@@ -200,53 +197,51 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
 
   return (
     <div className="settings__section about">
-      <SettingsTitle>About</SettingsTitle>
+      <SettingsTitle>{t('settings.about.about')}</SettingsTitle>
 
       <div className="about-grid" {...layoutContractAttributes(ABOUT_GRID_LAYOUT)}>
         {/* 1. Product (span 7) — REQ-SHELL-140 */}
         <section className="about__sect about__sect--7" aria-labelledby="about-product-heading" data-testid="about-product">
           <h2 className="about__sect-h" id="about-product-heading">
-            <i className="ph ph-cube" aria-hidden="true" />
-            Product
+            <Msg id="settings.about.product" values={{ i: <i className="ph ph-cube" aria-hidden="true" /> }} />
           </h2>
           <div className="about__facts about__facts--2">
-            <ProductFact name="Version" value={info ? `v${info.version}` : 'v—'} mono />
-            <ProductFact name="Installation" value={info?.standalone ? 'Standalone build' : 'Package installation'} />
+            <ProductFact name={t('settings.about.version')} value={info ? `v${info.version}` : 'v—'} mono />
+            <ProductFact name={t('settings.about.installation')} value={info?.standalone ? t('settings.about.standaloneBuild') : t('settings.about.packageInstallation')} />
             {/* REQ-SHELL-140: an em dash where the bundled build asset is absent or unreadable. */}
-            <ProductFact name="Build" value={info?.build ?? '—'} mono />
-            <ProductFact name="Publisher" value={PUBLISHER} />
-            <ProductFact name="Security contact" value={SECURITY_CONTACT} mono />
+            <ProductFact name={t('settings.about.build')} value={info?.build ?? '—'} mono />
+            <ProductFact name={t('settings.about.publisher')} value={PUBLISHER()} />
+            <ProductFact name={t('settings.about.securityContact')} value={SECURITY_CONTACT} mono />
           </div>
         </section>
 
         {/* 2. Updates (span 5) — PD-SHELL-020, REQ-STARTUP-111/114/121, PD-SHELL-018 */}
         <section className="about__sect about__sect--5" aria-labelledby="about-updates-heading" data-testid="about-updates">
           <h2 className="about__sect-h" id="about-updates-heading">
-            <i className="ph ph-arrows-clockwise" aria-hidden="true" />
-            Updates
+            <Msg id="settings.about.updates" values={{ i: <i className="ph ph-arrows-clockwise" aria-hidden="true" /> }} />
           </h2>
           <div className="about__facts">
             <div className="about__fact">
-              <span className="about__fact-k">Version in channel</span>
+              <span className="about__fact-k">{t('settings.about.versionInChannel')}</span>
               <span className="about__value about__value--mono" data-testid="about-update-version">{channelVersion}</span>
             </div>
             <div className="about__fact">
-              <span className="about__fact-k">Channel</span>
+              <span className="about__fact-k">{t('settings.about.channel')}</span>
               <span className="about__value" data-testid="about-update-channel">{updateState.channel}</span>
             </div>
             <div className="about__fact">
-              <span className="about__fact-k">Check</span>
+              <span className="about__fact-k">{t('settings.about.check')}</span>
               <div className="about__fact-v">
                 <span className="about__value" data-testid="about-update-policy">
-                  {updateState.policy === 'activation' ? 'On each window activation' : 'Not checked in this build'}
+                  {updateState.policy === 'activation' ? t('settings.about.onEachWindowActivation') : t('settings.about.notCheckedInThisBuild')}
                 </span>
-                <Hint about="Update check">
-                  A supported standalone build checks the release endpoint once per window activation; this cannot be turned off. Dismissed offers are kept in <code className="mono">updates/dismissedVersion</code>.
+                <Hint about={t('settings.about.updateCheck')}>
+                  <Msg id="settings.about.aSupportedStandaloneBuildChecksThe" values={{ code: <code className="mono">{t('settings.about.updatesDismissedVersion')}</code> }} />
                 </Hint>
               </div>
             </div>
             <div className="about__fact">
-              <span className="about__fact-k">Last checked</span>
+              <span className="about__fact-k">{t('settings.about.lastChecked')}</span>
               <span className="about__value about__value--mono" data-testid="about-update-checked">{formatCheckedAt(updateState.checkedAt)}</span>
             </div>
           </div>
@@ -264,7 +259,7 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
                 data-testid="about-update-restart"
                 onClick={() => { void runUpdate(updates.onRestart); }}
               >
-                Restart now
+                {t('settings.about.restartNow')}
               </DesignButton>
             )}
             {updates !== undefined && updateState.status === 'downloading' && (
@@ -276,7 +271,7 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
                 data-testid="about-update-cancel"
                 onClick={() => { void runUpdate(updates.onCancel); }}
               >
-                Cancel
+                {t('common.cancel')}
               </DesignButton>
             )}
             {updates !== undefined && (updateState.status === 'available' || (updateState.status === 'failed' && updateState.canRetry)) && (
@@ -288,7 +283,7 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
                 data-testid="about-update-install"
                 onClick={() => { void runUpdate(updates.onInstall); }}
               >
-                {updateState.status === 'failed' ? 'Try again' : 'Update now'}
+                {updateState.status === 'failed' ? t('settings.about.tryAgain') : t('settings.about.updateNow')}
               </DesignButton>
             )}
             {updates !== undefined && updateState.status === 'link-available' && updateState.canOpenReleasePage && (
@@ -301,7 +296,7 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
                 data-testid="about-update-release-page"
                 onClick={() => { void runUpdate(updates.onOpenReleasePage); }}
               >
-                Open release page
+                {t('settings.about.openReleasePage')}
               </DesignButton>
             )}
           </div>
@@ -311,8 +306,7 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
         {/* 3. Legal documents (span 7) — REQ-SHELL-141 */}
         <section className="about__sect about__sect--7" aria-labelledby="about-legal-heading" data-testid="about-legal">
           <h2 className="about__sect-h" id="about-legal-heading">
-            <i className="ph ph-scales" aria-hidden="true" />
-            Legal documents
+            <Msg id="settings.about.legalDocuments" values={{ i: <i className="ph ph-scales" aria-hidden="true" /> }} />
           </h2>
           <div className="about__links">
             {LEGAL_DOCUMENTS.map(({ name, path }) => {
@@ -325,9 +319,9 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
                   icon="ph-arrow-square-out"
                   data-testid="legal-link"
                   data-url={url}
-                  aria-label={`Open ${name}`}
-                  aria-description={`Opens ${url} in the system browser.`}
-                  title={`Opens ${url} in the system browser`}
+                  aria-label={t('settings.about.open', { name })}
+                  aria-description={t('settings.about.opensInTheSystemBrowser', { url })}
+                  title={t('settings.about.opensInTheSystemBrowser2', { url })}
                   onClick={() => { void open(name, url); }}
                 >
                   {name}
@@ -335,40 +329,39 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
               );
             })}
           </div>
-          <p className="about__note">Each document opens in the system browser.</p>
+          <p className="about__note">{t('settings.about.eachDocumentOpensInTheSystem')}</p>
           {linkError && <p className="composer__error" role="alert" data-testid="legal-error">{linkError}</p>}
         </section>
 
         {/* 4. Licensing (span 5) — REQ-SHELL-142 */}
         <section className="about__sect about__sect--5" aria-labelledby="about-licensing-heading" data-testid="about-licensing">
           <h2 className="about__sect-h" id="about-licensing-heading">
-            <i className="ph ph-certificate" aria-hidden="true" />
-            Licensing
+            <Msg id="settings.about.licensing" values={{ i: <i className="ph ph-certificate" aria-hidden="true" /> }} />
           </h2>
           <div className="about__facts">
             <div className="about__fact">
-              <span className="about__fact-k">Product license</span>
+              <span className="about__fact-k">{t('settings.about.productLicense')}</span>
               <span className="about__value about__value--mono">{PRODUCT_LICENCE}</span>
             </div>
           </div>
-          <p className="about__value about__licence-statement">Rotaris is licensed under the {PRODUCT_LICENCE} License.</p>
-          <p className="about__note">Bundled components carry MIT, Apache-2.0, MPL-2.0, ISC, BSD, and SIL OFL 1.1 (the font families).</p>
+          <p className="about__value about__licence-statement">{t('settings.about.rotarisIsLicensedUnderTheLicense', { productLicence: PRODUCT_LICENCE })}</p>
+          <p className="about__note">{t('settings.about.bundledComponentsCarryMITApache2')}</p>
           <div className="about__act">
             <DesignButton
               type="button"
               variant="secondary"
               data-testid="licenses-open"
-              aria-label="Open third-party licenses"
-              aria-description="Opens the third-party license bundle shipped with this build."
-              title="Opens THIRD-PARTY-LICENSES.txt from this installation"
+              aria-label={t('settings.about.openThirdPartyLicenses')}
+              aria-description={t('settings.about.opensTheThirdPartyLicenseBundle')}
+              title={t('settings.about.opensTHIRDPARTYLICENSESTxtFrom')}
               onClick={() => { void openNotices(); }}
             >
-              Open third-party licenses
+              {t('settings.about.openThirdPartyLicenses')}
             </DesignButton>
           </div>
           {/* The control stays reachable whether or not a bundle exists (REQ-SHELL-143); the caption says which it is. It is
               secondary text at the licence line's own scale (`.about__caption`, `--rt-text-sm`). */}
-          {info !== null && !info.thirdPartyLicenses && <p className="about__caption" data-testid="licenses-caption">{NO_THIRD_PARTY_BUNDLE}</p>}
+          {info !== null && !info.thirdPartyLicenses && <p className="about__caption" data-testid="licenses-caption">{NO_THIRD_PARTY_BUNDLE()}</p>}
           {noticesError && <p className="composer__error" role="alert" data-testid="licenses-error">{noticesError}</p>}
         </section>
 
@@ -384,21 +377,20 @@ export function AboutSettings({ info, onOpenExternal, onOpenThirdPartyLicenses, 
           data-testid="network-disclosure"
         >
           <h2 className="about__sect-h" id="about-network-heading">
-            <i className="ph ph-globe-hemisphere-west" aria-hidden="true" />
-            Network activity
+            <Msg id="settings.about.networkActivity" values={{ i: <i className="ph ph-globe-hemisphere-west" aria-hidden="true" /> }} />
           </h2>
           <ul className="about__rows">
             <li className="about__net-row">
-              <span className="about__net-k">Tool provisioning</span>
-              <span className="about__net-v">Package registries · on first use</span>
+              <span className="about__net-k">{t('settings.about.toolProvisioning')}</span>
+              <span className="about__net-v">{t('settings.about.packageRegistriesOnFirstUse')}</span>
             </li>
             <li className="about__net-row">
-              <span className="about__net-k">Updates</span>
-              <span className="about__net-v">Release endpoint · once per window activation</span>
+              <span className="about__net-k">{t('settings.about.updates2')}</span>
+              <span className="about__net-v">{t('settings.about.releaseEndpointOncePerWindowActivation')}</span>
             </li>
             <li className="about__net-row">
-              <span className="about__net-k">Never sent</span>
-              <span className="about__net-v">Project files · prompt text · provider credentials</span>
+              <span className="about__net-k">{t('settings.about.neverSent')}</span>
+              <span className="about__net-v">{t('settings.about.projectFilesPromptTextProviderCredentials')}</span>
             </li>
           </ul>
           <div className="about__disclosure-notes">

@@ -12,7 +12,7 @@ describe('ui/ProviderDialog — what the window offers before a sign-in starts',
   it('a browser or device-code provider shows the start instruction, no key field, and an enabled Authenticate', () => {
     const html = draw({ mode: 'reauthenticate', providerId: 'codex', displayName: 'OpenAI Codex', choices: [choice({})] });
     expect(html).toContain('Re-authenticate OpenAI Codex');
-    expect(html).toContain(OAUTH_INSTRUCTION.replace("'", '&#x27;'));
+    expect(html).toContain(OAUTH_INSTRUCTION().replace("'", '&#x27;'));
     expect(html).not.toContain('id="provider-key"');
     expect(html).not.toContain('does not provide yet');
     expect(html).toMatch(/<button[^>]*data-action="authenticate"(?![^>]*disabled)/);
@@ -20,7 +20,7 @@ describe('ui/ProviderDialog — what the window offers before a sign-in starts',
 
   it('an API-key provider shows the key instruction and its masked field', () => {
     const html = draw({ mode: 'authenticate', providerId: 'deepseek', displayName: 'DeepSeek', choices: [choice({ id: 'deepseek', displayName: 'DeepSeek', method: 'api-key', methodLabel: 'Paste an API key' })] });
-    expect(html).toContain(KEY_INSTRUCTION.replace("'", '&#x27;'));
+    expect(html).toContain(KEY_INSTRUCTION().replace("'", '&#x27;'));
     expect(html).toContain('type="password"');
   });
 
@@ -42,7 +42,7 @@ describe('ui/ProviderDialog — what the window offers before a sign-in starts',
 
   it('PD-PROVIDER-004: Rotaris Cloud is a browser sign-in that starts enabled; its Server section waits for the stored choice, so the first paint offers only Authenticate', () => {
     const html = draw({ mode: 'authenticate', providerId: 'concrete-cloud', displayName: 'Rotaris Cloud (recommended)', choices: [choice({ id: 'concrete-cloud', displayName: 'Rotaris Cloud (recommended)' })] });
-    expect(html).toContain(OAUTH_INSTRUCTION.replace("'", '&#x27;'));
+    expect(html).toContain(OAUTH_INSTRUCTION().replace("'", '&#x27;'));
     expect(html).not.toContain('id="provider-key"');
     expect(html).toMatch(/<button[^>]*data-action="authenticate"(?![^>]*disabled)/);
   });

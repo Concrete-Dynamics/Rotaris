@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERY_STALLED_CODE, SKILLS_NO_REPLY_CODE, skillLoadedToast, type SkillRow, type SkillsState } from '@rotaris/contracts';
 import type { SlashCommand, SlashContext, SlashOutcome, SlashRegistry } from './types.js';
 
@@ -50,9 +51,9 @@ export function freeName(name: string, taken: (candidate: string) => boolean): s
 
 /** REQ-SHELL-056: the skill's own one-line description, else a sentence stating it is available and naming it. */
 export function skillCommandDescription(skill: SkillRow, renamed: boolean): string {
-  const base = skill.description.trim() === '' ? `Skill ${skill.name} is available.` : skill.description;
+  const base = skill.description.trim() === '' ? t('slash.skills.skillIsAvailable', { name: skill.name }) : skill.description;
   // A renamed entry additionally names the skill it came from, so a `-2` suffix is never unexplained.
-  return renamed ? `${base} (skill: ${skill.name})` : base;
+  return renamed ? t('slash.skills.skill', { base, name: skill.name }) : base;
 }
 
 export interface SkillRegistration {
@@ -88,7 +89,7 @@ export function skillRegistrations(skills: readonly SkillRow[], taken: (name: st
       any = true;
     }
     // A declared name and every trigger normalising to nothing: the skill is in the catalog and has no command.
-    if (!any) skipped.push({ name: skill.name, reason: 'its declared name and triggers all normalise to an empty command name' });
+    if (!any) skipped.push({ name: skill.name, reason: t('slash.skills.itsDeclaredNameAndTriggersAll') });
   }
   return { registrations, skipped };
 }
@@ -211,13 +212,13 @@ export function readWhileMounted(read: () => void, retire: () => void): () => vo
  * narrower on two of three hosts.
  */
 export const SKILL_COMMAND_NAME = 'skill';
-export const skillLoadUsage = (): string => 'Usage: /skill <path to a SKILL.md file or a directory containing one>';
+export const skillLoadUsage = (): string => t('slash.skills.usageSkillPathToASKILL');
 
 export function skillPathCommand(load: (path: string) => Promise<{ ok: true; name: string; marked?: boolean } | { ok: false; reason: string }>, onLoaded: () => void): SlashCommand {
   return {
     name: SKILL_COMMAND_NAME,
-    description: 'Load a skill from a path for this session',
-    argumentHint: '<path>',
+    description: t('slash.skills.loadASkillFromAPath'),
+    argumentHint: t('slash.skills.path'),
     kind: 'skill',
     availability: () => ({ ok: true }),
     run: async (argument: string, ctx: SlashContext): Promise<SlashOutcome> => {
@@ -229,7 +230,7 @@ export function skillPathCommand(load: (path: string) => Promise<{ ok: true; nam
         if (!r.ok) return { kind: 'failed', message: r.reason };
         onLoaded();
         // PD-CHAT-016 clause 4: the skill-load marker reports the name; the toast only where none was written.
-        if (r.marked !== true) ctx.notify(`Skill loaded for this session: ${r.name}`);
+        if (r.marked !== true) ctx.notify(t('slash.skills.skillLoadedForThisSession', { name: r.name }));
         return { kind: 'executed' };
       } catch (cause) {
         return { kind: 'failed', message: cause instanceof Error ? cause.message : String(cause) };
@@ -249,12 +250,12 @@ export function skillPathCommand(load: (path: string) => Promise<{ ok: true; nam
  * argument; like `/clear`, text after the name is not read.
  */
 export const SKILLS_LIST_COMMAND_NAME = 'skills';
-export const SKILLS_LIST_DESCRIPTION = 'List the discovered skills in the transcript';
+export const SKILLS_LIST_DESCRIPTION = () => t('slash.skills.listTheDiscoveredSkillsInThe');
 
 export function skillsListCommand(list: () => Promise<{ ok: true; count: number } | { ok: false; reason: string }>): SlashCommand {
   return {
     name: SKILLS_LIST_COMMAND_NAME,
-    description: SKILLS_LIST_DESCRIPTION,
+    description: SKILLS_LIST_DESCRIPTION(),
     kind: 'skill',
     availability: () => ({ ok: true }),
     run: async (): Promise<SlashOutcome> => {

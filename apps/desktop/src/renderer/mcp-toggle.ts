@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { CommandOutcome, CommandRequest } from '@rotaris/contracts';
 
 /**
@@ -54,7 +55,7 @@ export async function pressMcpToggle(
   /** ADR-0019: `bridge.command` rejects when main's handler throws or the channel is gone, and the caller is a click handler. */
   async function command(req: CommandRequest): Promise<CommandOutcome> {
     try { return await deps.command(req); }
-    catch (cause) { return { ok: false, code: 'command.unreachable', headline: 'The application did not answer', detail: cause instanceof Error ? cause.message : String(cause) }; }
+    catch (cause) { return { ok: false, code: 'command.unreachable', headline: t('renderer.mcpToggle.theApplicationDidNotAnswer'), detail: cause instanceof Error ? cause.message : String(cause) }; }
   }
   const plan = mcpTogglePlan(row, enabled);
   if (plan.durable !== null) {
@@ -62,11 +63,11 @@ export async function pressMcpToggle(
     if (!w.ok) return { ok: false, message: w.detail ?? w.headline };
     await command(plan.session);
     await deps.read();
-    return { ok: true, message: `${row.name} enabled — written to the configuration file.` };
+    return { ok: true, message: t('renderer.mcpToggle.enabledWrittenToTheConfigurationFile', { name: row.name }) };
   }
   const r = await command(plan.session);
   await deps.read();
   return r.ok
-    ? { ok: true, message: enabled ? `${row.name} enabled for this session.` : `${row.name} disabled for this session.` }
+    ? { ok: true, message: enabled ? t('renderer.mcpToggle.enabledForThisSession', { name: row.name }) : t('renderer.mcpToggle.disabledForThisSession', { name: row.name }) }
     : { ok: false, message: r.detail ?? r.headline };
 }

@@ -874,7 +874,7 @@ describe('the run host answers workspace.opened before it warms the skill catalo
       await until(() => answered > 0, 20);
       expect(answered).toBe(0);
       clock.advance(1);
-      const refusal = { kind: 'refused', code: SKILLS_DISCOVERING_CODE, headline: SKILLS_STILL_DISCOVERING };
+      const refusal = { kind: 'refused', code: SKILLS_DISCOVERING_CODE, headline: SKILLS_STILL_DISCOVERING() };
       expect(await first).toEqual(refusal);
       expect(await second).toEqual(refusal);
       // Said once, whatever the number of waiters.
@@ -914,7 +914,7 @@ describe('the run host answers workspace.opened before it warms the skill catalo
         await until(() => answered, 20);
         expect(answered).toBe(false);
         clock.advance(1);
-        expect(await answer).toEqual({ kind: 'refused', code: SKILLS_DISCOVERING_CODE, headline: SKILLS_STILL_DISCOVERING });
+        expect(await answer).toEqual({ kind: 'refused', code: SKILLS_DISCOVERING_CODE, headline: SKILLS_STILL_DISCOVERING() });
         expect(fx.calls.filter((c) => c.startsWith('sync readDir'))).toEqual([]);
       } finally { fx.release(); close(); }
     });
@@ -942,7 +942,7 @@ describe('the run host answers workspace.opened before it warms the skill catalo
    * bound, so a surface asking again neither spins nor misses the walk's end.
    */
   it('states the figure the stalled sentence names', () => {
-    expect(SKILLS_DISCOVERY_STALLED).toContain(`${WARM_UP_STALL_BOUND / 1000} s`);
+    expect(SKILLS_DISCOVERY_STALLED()).toContain(`${WARM_UP_STALL_BOUND / 1000} s`);
   });
   for (const ask of asks.filter((a) => a.name !== 'skills.read')) {
     it(`${ask.name} on a walk past the stall bound is refused at once, without the wait`, async () => {
@@ -954,7 +954,7 @@ describe('the run host answers workspace.opened before it warms the skill catalo
         await until(() => fx.parkedCount() > 0);
         clock.advance(WARM_UP_STALL_BOUND);
         // No time passes after this: only an answer at once settles it.
-        expect(await dispatch(ask.req, host)).toEqual({ kind: 'refused', code: SKILLS_DISCOVERY_STALLED_CODE, headline: SKILLS_DISCOVERY_STALLED });
+        expect(await dispatch(ask.req, host)).toEqual({ kind: 'refused', code: SKILLS_DISCOVERY_STALLED_CODE, headline: SKILLS_DISCOVERY_STALLED() });
         expect(warnings.filter((w) => w.includes('may never return'))).toHaveLength(1);
         // The walk ending is what ends it: nothing stays stalled, and the same request is now answered.
         fx.release();
@@ -977,7 +977,7 @@ describe('the run host answers workspace.opened before it warms the skill catalo
       await until(() => answered, 20);
       expect(answered).toBe(false);
       clock.advance(warmUpWaitBound('read'));
-      expect(await first).toEqual({ kind: 'refused', code: SKILLS_DISCOVERY_STALLED_CODE, headline: SKILLS_DISCOVERY_STALLED });
+      expect(await first).toEqual({ kind: 'refused', code: SKILLS_DISCOVERY_STALLED_CODE, headline: SKILLS_DISCOVERY_STALLED() });
       const second = dispatch({ kind: 'skills.read', workspaceRoot: root }, host);
       await until(() => false, 20);
       fx.release();

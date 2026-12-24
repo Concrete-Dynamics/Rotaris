@@ -1,4 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { t } from '@rotaris/i18n';
+import { useWorded } from './i18n.js';
+import { useEffect, useId, useRef, useState } from 'react';
 import { derivedWorktreeDirectory, validateBranchName } from '@rotaris/contracts';
 import { Button as DesignButton, Input as DesignInput } from './design-system/index.js';
 
@@ -23,12 +25,12 @@ const foldPath = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowe
 
 /** REQ-GIT-116's five cases, in the order they are checked; null when creation may proceed. */
 export function worktreeDialogMessage(branch: string, directory: string, existingBranches: readonly string[], existingPaths: readonly string[], probe: { exists: boolean; nonEmpty: boolean } | null): string | null {
-  if (branch.trim() === '') return 'Enter a branch name.';
+  if (branch.trim() === '') return t('ui.worktreeDialog.enterABranchName');
   const check = validateBranchName(branch, { derived: false });
-  if (!check.ok) return `This is not a usable Git branch name: it ${check.detail}.`;
-  if (existingBranches.includes(check.name)) return `The branch ${check.name} already has a worktree.`;
-  if (directory.trim() === '') return 'Choose a directory for the worktree.';
-  if (existingPaths.some((p) => foldPath(p) === foldPath(directory)) || (probe?.exists && probe.nonEmpty)) return 'That directory already exists; choose a new, empty path.';
+  if (!check.ok) return t('ui.worktreeDialog.thisIsNotAUsableGit', { detail: check.detail });
+  if (existingBranches.includes(check.name)) return t('ui.worktreeDialog.theBranchAlreadyHasAWorktree', { name: check.name });
+  if (directory.trim() === '') return t('ui.worktreeDialog.chooseADirectoryForTheWorktree');
+  if (existingPaths.some((p) => foldPath(p) === foldPath(directory)) || (probe?.exists && probe.nonEmpty)) return t('ui.worktreeDialog.thatDirectoryAlreadyExistsChooseA');
   return null;
 }
 
@@ -56,7 +58,7 @@ export function WorktreeDialog({ workspaceRoot, existingBranches, existingPaths,
     const t = setTimeout(() => { void probePath(wanted).then((r) => { if (r) setProbe({ directory: wanted, ...r }); }); }, 200);
     return () => clearTimeout(t);
   }, [effectiveDirectory, probePath]);
-  const message = useMemo(() => worktreeDialogMessage(branch, effectiveDirectory, existingBranches, existingPaths, probe !== null && probe.directory === effectiveDirectory ? probe : null), [branch, effectiveDirectory, existingBranches, existingPaths, probe]);
+  const message = useWorded(() => worktreeDialogMessage(branch, effectiveDirectory, existingBranches, existingPaths, probe !== null && probe.directory === effectiveDirectory ? probe : null), [branch, effectiveDirectory, existingBranches, existingPaths, probe]);
   const create = async () => {
     if (message !== null || busy) return;
     setBusy(true);
@@ -68,26 +70,26 @@ export function WorktreeDialog({ workspaceRoot, existingBranches, existingPaths,
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <form className="dialog worktree-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="worktree-dialog" onSubmit={(event) => { event.preventDefault(); void create(); }}>
-        <h2 id={titleId} className="dialog-title">New worktree</h2>
-        <p className="dialog-body">Create an isolated branch directory for a separate Rotaris session.</p>
+        <h2 id={titleId} className="dialog-title">{t('ui.worktreeDialog.newWorktree')}</h2>
+        <p className="dialog-body">{t('ui.worktreeDialog.createAnIsolatedBranchDirectoryFor')}</p>
         <label className="field">
-          <span className="field-label">Branch</span>
+          <span className="field-label">{t('ui.worktreeDialog.branch')}</span>
           <DesignInput ref={branchRef} className="input mono" data-testid="worktree-branch" placeholder="feature/short-name" value={branch} disabled={busy} onChange={(event) => setBranch(event.currentTarget.value)} />
         </label>
         <label className="field">
-          <span className="field-label">Directory</span>
+          <span className="field-label">{t('ui.worktreeDialog.directory')}</span>
           <DesignInput className="input mono" data-testid="worktree-directory" value={effectiveDirectory} disabled={busy} onChange={(event) => { setEdited(true); setDirectory(event.currentTarget.value); }} />
         </label>
-        <p className={message ? 'worktree-dialog__message' : 'worktree-dialog__message worktree-dialog__message--ok'} role="status" data-testid="worktree-message">{message ?? `The worktree will be created beside the workspace, not under .rotaris/.`}</p>
+        <p className={message ? 'worktree-dialog__message' : 'worktree-dialog__message worktree-dialog__message--ok'} role="status" data-testid="worktree-message">{message ?? t('ui.worktreeDialog.theWorktreeWillBeCreatedBeside')}</p>
         {failure !== null && (
           <div className="worktree-dialog__failure" role="alert" data-testid="worktree-failure">
-            <span className="worktree-dialog__failure-title">Could not create worktree</span>
+            <span className="worktree-dialog__failure-title">{t('ui.worktreeDialog.couldNotCreateWorktree')}</span>
             <pre className="notice__detail mono">{failure}</pre>
           </div>
         )}
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>Cancel</DesignButton>
-          <DesignButton type="submit" className="btn btn-primary" disabled={message !== null || busy} data-testid="worktree-create">{busy ? 'Creating…' : 'Create'}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" disabled={busy} onClick={onClose}>{t('common.cancel')}</DesignButton>
+          <DesignButton type="submit" className="btn btn-primary" disabled={message !== null || busy} data-testid="worktree-create">{busy ? t('ui.worktreeDialog.creating') : t('ui.worktreeDialog.create')}</DesignButton>
         </div>
       </form>
     </div>

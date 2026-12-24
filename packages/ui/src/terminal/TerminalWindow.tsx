@@ -1,3 +1,4 @@
+import { t as message } from '@rotaris/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Result } from '@rotaris/kernel';
 import { describeKey, type EncodedKey, type TerminalRefusal, type TerminalStreamMeta } from '@rotaris/contracts';
@@ -118,7 +119,7 @@ export function TerminalWindow({ streams, actions, onGoToWorkspace, focusStream,
         } else if (lastRunning.current.get(t.id) === false && t.running) {
           // Part AL2 (defect AL2-4): the agent's next command re-opened the same stream — the exit notice leaves the slot,
           // and the once-per-lifetime notices are re-enabled by the exited state changing (REQ-SHELL-090/091).
-          patch(t.id, (s) => ({ readOnlySpent: false, exitedShown: false, banner: s.banner?.title === 'Process exited' ? null : s.banner }));
+          patch(t.id, (s) => ({ readOnlySpent: false, exitedShown: false, banner: s.banner?.title === message('terminal.labels.processExited') ? null : s.banner }));
         }
         lastRunning.current.set(t.id, t.running);
       }
@@ -165,7 +166,7 @@ export function TerminalWindow({ streams, actions, onGoToWorkspace, focusStream,
     } else {
       submitAudit(id, auditOf(id).releasedControl());
       // Releasing clears the banner unless a process-exit notice occupies the slot.
-      patch(id, (s) => ({ armed: false, readOnlySpent: false, banner: s.banner?.title === 'Process exited' ? s.banner : null }));
+      patch(id, (s) => ({ armed: false, readOnlySpent: false, banner: s.banner?.title === message('terminal.labels.processExited') ? s.banner : null }));
     }
   };
   // REQ-SHELL-090: once per tab lifetime, re-enabled when the armed or exited state changes.
@@ -181,16 +182,16 @@ export function TerminalWindow({ streams, actions, onGoToWorkspace, focusStream,
     const { acknowledge: ack, clipboard: clip } = latest.current;
     if (!outcome.ok) {
       // REQ-SHELL-101: an empty-selection copy puts nothing on the clipboard and REPORTS failure.
-      if (ack) ack('fail', 'Nothing copied', outcome.reason);
-      else patch(id, { banner: { severity: 'warning', title: 'Nothing copied', body: outcome.reason } });
+      if (ack) ack('fail', message('terminal.terminalWindow.nothingCopied'), outcome.reason);
+      else patch(id, { banner: { severity: 'warning', title: message('terminal.terminalWindow.nothingCopied'), body: outcome.reason } });
       return;
     }
     void clip(outcome.text).then(
-      () => ack?.('ok', 'Copied terminal output'),
-      () => { if (ack) ack('fail', 'Nothing copied', 'The platform refused the clipboard.'); else patch(id, { banner: { severity: 'warning', title: 'Nothing copied', body: 'The platform refused the clipboard.' } }); },
+      () => ack?.('ok', message('terminal.terminalWindow.copiedTerminalOutput')),
+      () => { if (ack) ack('fail', message('terminal.terminalWindow.nothingCopied'), message('terminal.terminalWindow.thePlatformRefusedTheClipboard')); else patch(id, { banner: { severity: 'warning', title: message('terminal.terminalWindow.nothingCopied'), body: message('terminal.terminalWindow.thePlatformRefusedTheClipboard') } }); },
     );
   };
-  const copyAll = (id: string, view: TerminalView) => reportCopy(id, copyText(view.allText(), NOTHING_TO_COPY));
+  const copyAll = (id: string, view: TerminalView) => reportCopy(id, copyText(view.allText(), NOTHING_TO_COPY()));
   const geometry = (id: string, g: GridGeometry) => { void latest.current.actions.resize(id, g.cols, g.rows); };
 
   const frontTab = tabs.find((t) => t.id === front) ?? null;
@@ -209,7 +210,7 @@ export function TerminalWindow({ streams, actions, onGoToWorkspace, focusStream,
         </div>
       ) : (
         <>
-          <div className="tabs term-window__tabs" role="tablist" aria-label={TABLIST_NAME} data-testid="term-tablist">
+          <div className="tabs term-window__tabs" role="tablist" aria-label={TABLIST_NAME()} data-testid="term-tablist">
             {tabs.map((t) => (
               <DesignButton
                 key={t.id}

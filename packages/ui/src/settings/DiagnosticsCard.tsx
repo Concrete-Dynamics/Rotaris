@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useState, type KeyboardEvent } from 'react';
 import { DIAGNOSTICS_LEVELS, type DiagnosticsCardState, type DiagnosticsLevel } from '@rotaris/contracts';
 import { Button as DesignButton, Input as DesignInput, SegmentedControl } from '../design-system/index.js';
@@ -35,18 +37,18 @@ export interface DiagnosticsCardProps {
 }
 
 /** The words for each level, the value stored being the level itself. */
-export const DIAGNOSTICS_LEVEL_LABELS: Readonly<Record<DiagnosticsLevel, string>> = { off: 'Off', light: 'Light', deep: 'Deep' };
+export const DIAGNOSTICS_LEVEL_LABELS: Readonly<Record<DiagnosticsLevel, string>> = { get off() { return t('common.off'); }, get light() { return t('settings.diagnosticsCard.light'); }, get deep() { return t('settings.diagnosticsCard.deep'); } };
 
 /** REQ-SHELL-163: "the card SHALL say so in words". */
-export const DIAGNOSTICS_TAKES_EFFECT = 'A change to either choice applies to windows opened from now on. The capture running in this window, if any, carries on as it started.';
+export const DIAGNOSTICS_TAKES_EFFECT = () => t('settings.diagnosticsCard.aChangeToEitherChoiceApplies');
 
 /**
  * PD-STARTUP-011's three sentences on what a run directory holds, said in words on the card: whose log, what it includes,
  * and what it never holds (REQ-STARTUP-134).
  */
-export const DIAGNOSTICS_LOG_SCOPE = "A run directory holds this application's log for every open window, not only this one.";
-export const DIAGNOSTICS_LOG_INCLUDES = 'The log includes folder paths and error messages.';
-export const DIAGNOSTICS_LOG_EXCLUDES = 'It holds no conversation, model output or file contents.';
+export const DIAGNOSTICS_LOG_SCOPE = () => t('settings.diagnosticsCard.aRunDirectoryHoldsThisApplications');
+export const DIAGNOSTICS_LOG_INCLUDES = () => t('settings.diagnosticsCard.theLogIncludesFolderPathsAnd');
+export const DIAGNOSTICS_LOG_EXCLUDES = () => t('settings.diagnosticsCard.itHoldsNoConversationModelOutput');
 
 /**
  * PD-STARTUP-011 revision 2: where this window took the per-user folder in place of its workspace's own, the sentence saying
@@ -56,18 +58,18 @@ export const DIAGNOSTICS_LOG_EXCLUDES = 'It holds no conversation, model output 
  */
 export function fallbackSentence(state: DiagnosticsCardState | null): string {
   if (state?.fallback === undefined) return '';
-  const where = state.capture.state === 'active' ? "this window's diagnostics go to the per-user folder" : 'this window tried the per-user folder';
-  return `This workspace's own folder could not be written (${state.fallback.cause}), so ${where} instead of ${state.fallback.from}.`;
+  const where = state.capture.state === 'active' ? t('settings.diagnosticsCard.thisWindowsDiagnosticsGoToThe') : 'this window tried the per-user folder';
+  return t('settings.diagnosticsCard.thisWorkspacesOwnFolderCouldNot', { cause: state.fallback.cause, where, from: state.fallback.from });
 }
 
 /** What this window's own capture is doing, in one sentence. */
 export function captureSentence(state: DiagnosticsCardState | null): string {
   if (state === null) return '';
   const { capture, lastCapture } = state;
-  if (capture.state === 'active') return `This window captures at ${DIAGNOSTICS_LEVEL_LABELS[capture.level].toLowerCase()} into ${capture.runDirectory}.`;
-  if (capture.state === 'inactive') return `This window's diagnostics are inactive: ${capture.reason}`;
-  if (lastCapture !== undefined) return `Captured a diagnostics snapshot into ${lastCapture.runDirectory}.`;
-  return 'This window is not capturing diagnostics.';
+  if (capture.state === 'active') return t('settings.diagnosticsCard.thisWindowCapturesAtInto', { diagnosticsLevelLabels: DIAGNOSTICS_LEVEL_LABELS[capture.level].toLowerCase(), runDirectory: capture.runDirectory });
+  if (capture.state === 'inactive') return t('settings.diagnosticsCard.thisWindowsDiagnosticsAreInactive', { reason: capture.reason });
+  if (lastCapture !== undefined) return t('settings.diagnosticsCard.capturedADiagnosticsSnapshotInto', { runDirectory: lastCapture.runDirectory });
+  return t('settings.diagnosticsCard.thisWindowIsNotCapturingDiagnostics');
 }
 
 export function DiagnosticsCard({ state, onLevel, onChooseFolder, onCapture, onOpenRunDirectory }: DiagnosticsCardProps) {
@@ -97,15 +99,14 @@ export function DiagnosticsCard({ state, onLevel, onChooseFolder, onCapture, onO
   return (
     <section className="about__sect about__sect--5" aria-labelledby="about-diagnostics-heading" data-testid="diagnostics-card">
       <h2 className="about__sect-h" id="about-diagnostics-heading">
-        <i className="ph ph-stethoscope" aria-hidden="true" />
-        Diagnostics
+        <Msg id="settings.diagnosticsCard.diagnostics" values={{ i: <i className="ph ph-stethoscope" aria-hidden="true" /> }} />
       </h2>
 
       <div className="about__seg-row">
-        <span className="about__fact-k" id="diagnostics-level-label">Capture level</span>
+        <span className="about__fact-k" id="diagnostics-level-label">{t('settings.diagnosticsCard.captureLevel')}</span>
         <SegmentedControl
           className="seg about__seg"
-          label="Diagnostics capture"
+          label={t('settings.diagnosticsCard.diagnosticsCapture')}
           data-testid="diagnostics-level"
           value={state?.level ?? 'off'}
           onChange={(next) => { void run(() => onLevel(next as DiagnosticsLevel)); }}
@@ -115,15 +116,15 @@ export function DiagnosticsCard({ state, onLevel, onChooseFolder, onCapture, onO
             disabled: state === null,
           }))}
         />
-        <Hint about="Diagnostics capture">
-          {DIAGNOSTICS_TAKES_EFFECT} <code className="mono">diagnostics/level</code>
+        <Hint about={t('settings.diagnosticsCard.diagnosticsCapture')}>
+          {DIAGNOSTICS_TAKES_EFFECT()} <code className="mono">{t('settings.diagnosticsCard.diagnosticsLevel')}</code>
         </Hint>
       </div>
 
       <div className="about__facts about__diag-facts">
         <div className="about__fact">
           <label className="about__fact-k" htmlFor="diagnostics-folder">
-            Output folder{state !== null && !state.folderChosen ? ' (the default)' : ''}
+            {t('settings.diagnosticsCard.outputFolderTheDefault', { state: String(state !== null && !state.folderChosen) })}
           </label>
           <div className="about__fact-v">
             {/* REQ-SHELL-163: selectable text that opens the chooser when activated. */}
@@ -131,8 +132,8 @@ export function DiagnosticsCard({ state, onLevel, onChooseFolder, onCapture, onO
               id="diagnostics-folder"
               className="input about__folder-input"
               readOnly
-              aria-label="Diagnostics output folder"
-              aria-description="Opens the folder chooser to change where diagnostics are written."
+              aria-label={t('settings.diagnosticsCard.diagnosticsOutputFolder')}
+              aria-description={t('settings.diagnosticsCard.opensTheFolderChooserToChange')}
               data-testid="diagnostics-folder"
               title={folder || undefined}
               value={folder}
@@ -140,11 +141,9 @@ export function DiagnosticsCard({ state, onLevel, onChooseFolder, onCapture, onO
               onClick={() => { void run(onChooseFolder); }}
               onKeyDown={activateFolder}
             />
-            <Hint about="Diagnostics output folder">
-              {state !== null && state.folderChosen
-                ? 'Custom folder selected for future windows.'
-                : 'Unchanged — the product default location is in force.'}{' '}
-              <code className="mono">diagnostics/outputDir</code>
+            <Hint about={t('settings.diagnosticsCard.diagnosticsOutputFolder')}>
+              {t('settings.diagnosticsCard.customFolderSelectedForFutureWindows', { state: String(state !== null && state.folderChosen) })}{' '}
+              <code className="mono">{t('settings.diagnosticsCard.diagnosticsOutputDir')}</code>
             </Hint>
           </div>
         </div>
@@ -156,12 +155,12 @@ export function DiagnosticsCard({ state, onLevel, onChooseFolder, onCapture, onO
             type="button"
             variant="primary"
             data-testid="diagnostics-capture-now"
-            aria-label="Capture diagnostics"
-            aria-description="Writes a content-free diagnostics snapshot immediately into this window's diagnostics folder."
+            aria-label={t('settings.diagnosticsCard.captureDiagnostics')}
+            aria-description={t('settings.diagnosticsCard.writesAContentFreeDiagnosticsSnapshot')}
             disabled={state === null || capturing}
             onClick={() => { void captureNow(); }}
           >
-            {capturing ? 'Capturing…' : 'Capture diagnostics'}
+            {capturing ? t('settings.diagnosticsCard.capturing') : t('settings.diagnosticsCard.captureDiagnostics')}
           </DesignButton>
         )}
         <DesignButton
@@ -171,18 +170,18 @@ export function DiagnosticsCard({ state, onLevel, onChooseFolder, onCapture, onO
           disabled={state === null}
           onClick={() => { void run(onChooseFolder); }}
         >
-          Choose folder
+          {t('settings.diagnosticsCard.chooseFolder')}
         </DesignButton>
         <DesignButton
           type="button"
           variant="secondary"
           data-testid="diagnostics-open-run"
-          aria-label="Open this window's diagnostics run directory"
+          aria-label={t('settings.diagnosticsCard.openThisWindowsDiagnosticsRunDirectory')}
           disabled={!canOpenRunDirectory}
-          title={!canOpenRunDirectory ? 'This window has no diagnostics run directory yet.' : undefined}
+          title={!canOpenRunDirectory ? t('settings.diagnosticsCard.thisWindowHasNoDiagnosticsRun') : undefined}
           onClick={() => { void run(onOpenRunDirectory); }}
         >
-          Open run directory
+          {t('settings.diagnosticsCard.openRunDirectory')}
         </DesignButton>
       </div>
 
@@ -192,12 +191,12 @@ export function DiagnosticsCard({ state, onLevel, onChooseFolder, onCapture, onO
       <p className="about__value about__diag-status" data-testid="diagnostics-capture">{captureSentence(state)}</p>
       {state?.lastCapture !== undefined && state.capture.state === 'active' && (
         <p className="about__note" data-testid="diagnostics-last-snapshot">
-          Latest manual snapshot: <code className="mono">{state.lastCapture.snapshotFile}</code>
+          <Msg id="settings.diagnosticsCard.latestManualSnapshot" values={{ code: <code className="mono">{state.lastCapture.snapshotFile}</code> }} />
         </p>
       )}
-      <p className="about__note" data-testid="diagnostics-takes-effect">{DIAGNOSTICS_TAKES_EFFECT}</p>
+      <p className="about__note" data-testid="diagnostics-takes-effect">{DIAGNOSTICS_TAKES_EFFECT()}</p>
       <p className="about__note" data-testid="diagnostics-log-contents">
-        {DIAGNOSTICS_LOG_SCOPE} {DIAGNOSTICS_LOG_INCLUDES} {DIAGNOSTICS_LOG_EXCLUDES}
+        {DIAGNOSTICS_LOG_SCOPE()} {DIAGNOSTICS_LOG_INCLUDES()} {DIAGNOSTICS_LOG_EXCLUDES()}
       </p>
       {error && <p className="composer__error" role="alert" data-testid="diagnostics-error">{error}</p>}
     </section>

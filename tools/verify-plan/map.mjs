@@ -335,6 +335,9 @@ export const RULES = Object.freeze([
 
   // --- kernel ---
   { paths: ['packages/kernel/'], areas: ['known'] },
+  // PD-SHELL-024: the words every surface draws, so a message changed here is read by every suite that drives a window.
+  { paths: ['packages/i18n/', 'packages/ui/src/i18n', 'packages/ui/src/state-words', 'packages/contracts/src/host-text', 'tools/host-text.test.ts'],
+    areas: ['composer', 'configStartup', 'driver', 'git', 'library', 'mission', 'notice', 'overview', 'palette', 'requirements', 'run', 'terminal', 'themeLayout', 'tools', 'transcript'] },
 
   // --- ui / ui-core ---
   { paths: ['packages/ui/src/design-system/'], areas: ['themeLayout'],

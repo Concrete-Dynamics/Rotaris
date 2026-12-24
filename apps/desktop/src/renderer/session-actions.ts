@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { RUN_AGENT_ID, type CommandOutcome, type DelegationStrategyName, type CommandRequest, type ImageAttachmentInput, type MoneyStop, type PauseResolution, type PermissionPreset, type PlanDecision, type QuestionAnswers, type RendererBridge, type RunOverrides, type SessionRecord } from '@rotaris/contracts';
 import { useShellState, type CancelOverlayStore } from '@rotaris/ui';
 import type { NextStart } from './next-run.js'; // PD-CONFIG-021
@@ -46,7 +47,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
    */
   async function send(req: CommandRequest): Promise<CommandOutcome> {
     try { return await bridge.command(req); }
-    catch (cause) { return { ok: false, code: 'command.unreachable', headline: 'The application did not answer', detail: cause instanceof Error ? cause.message : String(cause) }; }
+    catch (cause) { return { ok: false, code: 'command.unreachable', headline: t('renderer.sessionActions.theApplicationDidNotAnswer'), detail: cause instanceof Error ? cause.message : String(cause) }; }
   }
   /**
    * REQ-CHAT-011: no session → start one; a loaded session with no run → record the prompt.
@@ -90,11 +91,11 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
    */
   async function stopRun(force: boolean): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: false, reason: 'No run is active.' };
+    if (!sessionId) return { ok: false, reason: t('renderer.sessionActions.noRunIsActive') };
     const r = await send({ kind: 'session.control', request: { op: 'cancel', sessionId, args: { force } } });
     if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
     const result = r.value as { ok: boolean };
-    return result.ok ? { ok: true } : { ok: false, reason: 'The run is no longer cancellable.' };
+    return result.ok ? { ok: true } : { ok: false, reason: t('renderer.sessionActions.theRunIsNoLongerCancellable') };
   }
 
   /** REQ-TOOLS-077 / REQ-MONITOR-150: the mode change goes to the focused session; the run decides what actually happened. */
@@ -106,7 +107,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
     if (!sessionId) return { ok: true };
     const r = await send({ kind: 'session.control', request: { op: 'setPermissionMode', sessionId, args: { mode } } });
     if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
-    return (r.value as { ok: boolean }).ok ? { ok: true } : { ok: false, reason: 'The run did not accept the mode change.' };
+    return (r.value as { ok: boolean }).ok ? { ok: true } : { ok: false, reason: t('renderer.sessionActions.theRunDidNotAcceptThe') };
   }
 
   /**
@@ -122,7 +123,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
    */
   async function cancelRun(): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: false, reason: 'No run is active.' };
+    if (!sessionId) return { ok: false, reason: t('renderer.sessionActions.noRunIsActive') };
     const token = cancels?.getState().beginRun(replica.getState().session ?? null, now()) ?? null;
     const r = await send({ kind: 'session.control', request: { op: 'cancelAgent', sessionId, args: { agentId: RUN_AGENT_ID } } });
     const accepted = r.ok && (r.value as { ok: boolean }).ok;
@@ -131,7 +132,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
       else cancels.getState().refuse(token);
     }
     if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
-    return accepted ? { ok: true } : { ok: false, reason: 'The run is no longer cancellable.' };
+    return accepted ? { ok: true } : { ok: false, reason: t('renderer.sessionActions.theRunIsNoLongerCancellable') };
   }
 
   /**
@@ -147,7 +148,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
    */
   async function cancelAgent(agentId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
     const token = cancels?.getState().begin(replica.getState().session ?? null, agentId, now()) ?? null;
-    const r = await control('cancelAgent', { agentId }, 'That agent is no longer cancellable.');
+    const r = await control('cancelAgent', { agentId }, t('renderer.sessionActions.thatAgentIsNoLongerCancellable'));
     if (cancels && token !== null) {
       if (r.ok) cancels.getState().accept(token, replica.getState().session ?? null);
       else cancels.getState().refuse(token);
@@ -158,7 +159,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   /** ADR-0010 channel 1: one control against the focused session, `false` named as a refusal (REQ-MONITOR-006). */
   async function control(op: Parameters<typeof bridge.command>[0] extends infer R ? R extends { kind: 'session.control'; request: { op: infer O } } ? O : never : never, args: Record<string, string | number | boolean | null>, refusal: string): Promise<{ ok: true; value?: string } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: false, reason: 'No run is active.' };
+    if (!sessionId) return { ok: false, reason: t('renderer.sessionActions.noRunIsActive') };
     const r = await send({ kind: 'session.control', request: { op, sessionId, args } });
     if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
     // A refusal carries the ENGINE's words; the caller's sentence is only the fallback for a reply that states none.
@@ -202,7 +203,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
    */
   async function continueSession(action: PauseResolution = 'continue', opts: { readonly withoutPaused?: boolean } = {}): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: false, reason: 'No session is loaded.' };
+    if (!sessionId) return { ok: false, reason: t('renderer.sessionActions.noSessionIsLoaded') };
     const r = await send({ kind: 'session.continue', sessionId, action, ...(opts.withoutPaused === true ? { withoutPaused: true } : {}) });
     return r.ok ? { ok: true } : { ok: false, reason: r.detail ?? r.headline };
   }
@@ -213,7 +214,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
    */
   async function planEdit(text: string): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: false, reason: 'No session is loaded.' };
+    if (!sessionId) return { ok: false, reason: t('renderer.sessionActions.noSessionIsLoaded') };
     const r = await send({ kind: 'session.planEdit', sessionId, text });
     return r.ok ? { ok: true } : { ok: false, reason: r.detail ?? r.headline };
   }
@@ -221,7 +222,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   /** REQ-ORCH-153: one of exactly three answers, with the changes `revise` hands to the next cycle. */
   async function planDecision(decision: PlanDecision, changes: string): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: false, reason: 'No session is loaded.' };
+    if (!sessionId) return { ok: false, reason: t('renderer.sessionActions.noSessionIsLoaded') };
     const r = await send({ kind: 'session.planDecision', sessionId, decision, changes });
     return r.ok ? { ok: true } : { ok: false, reason: r.detail ?? r.headline };
   }
@@ -286,7 +287,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   async function overrideNextRun(choice: RunOverrides, profileName: string | null | undefined): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
     if (!sessionId) {
-      if (profileName == null) return { ok: false, reason: 'The next session starts on Standard; choose again.' };
+      if (profileName == null) return { ok: false, reason: t('renderer.sessionActions.theNextSessionStartsOnStandard') };
       useShellState.getState().choosePendingOverride(profileName, choice);
       return { ok: true };
     }
@@ -308,7 +309,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
    */
   async function retryRun(draft: string): Promise<{ ok: true; resubmitted: 'draft' | 'last-prompt' } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
-    if (!sessionId) return { ok: false, reason: 'No session is loaded.' };
+    if (!sessionId) return { ok: false, reason: t('renderer.sessionActions.noSessionIsLoaded') };
     if (draft.trim() !== '') {
       const r = await submitPrompt(draft, []);
       return r.ok ? { ok: true, resubmitted: 'draft' } : r;
@@ -324,7 +325,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   async function setMoneyStop(stop: MoneyStop): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
     if (!sessionId) { useShellState.getState().setPendingMoneyStop(stop); return { ok: true }; }
-    const r = await control('setMoneyStop', { stop }, 'The session did not take that stop.');
+    const r = await control('setMoneyStop', { stop }, t('renderer.sessionActions.theSessionDidNotTakeThat'));
     return r.ok ? { ok: true } : r;
   }
 
@@ -335,7 +336,7 @@ export function createSessionActions({ bridge, replica, cancels, now = () => new
   async function setGoal(goal: string | null): Promise<{ ok: true } | { ok: false; reason: string }> {
     const sessionId = replica.getState().sessionId;
     if (!sessionId) { useShellState.getState().setPendingGoal(goal); return { ok: true }; }
-    const r = await control('setGoal', { goal }, 'The session did not take that goal.');
+    const r = await control('setGoal', { goal }, t('renderer.sessionActions.theSessionDidNotTakeThat2'));
     return r.ok ? { ok: true } : r;
   }
 

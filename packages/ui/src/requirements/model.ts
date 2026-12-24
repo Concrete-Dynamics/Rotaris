@@ -1,3 +1,4 @@
+import { rich, t } from '@rotaris/i18n';
 import type { BoardAction, BoardCard, BoardProjection, ColumnToken, DeliveryColumn, EpicCard, Reachability, ReqId } from '@rotaris/contracts';
 import { DELIVERY_COLUMNS, HEALTH_TOKENS } from '@rotaris/contracts';
 import { AXIS_OPEN, UNSET_BUCKET, columnLabel, pruneFolds, type GroupingAxis } from '@rotaris/ui-core';
@@ -59,37 +60,37 @@ export const CONFIRM_ACTIONS: ReadonlySet<BoardAction> = new Set<BoardAction>(['
 
 /** The payload a move needs from the person before the engine will take it: `hold` a reason, `send-back` the instructions (REQ-TRACE-389/423). */
 export function payloadFieldFor(action: BoardAction): { readonly field: string; readonly title: string; readonly prompt: string; readonly refusal: string } | undefined {
-  if (action === 'hold') return { field: 'reason', title: 'Hold this requirement', prompt: 'State why the requirement is blocked. The reason is recorded with the hold and shown on the card until the block clears.', refusal: 'A hold needs a stated reason; nothing was written.' };
-  if (action === 'send-back') return { field: 'instructions', title: 'Send the agent back', prompt: 'What you write here is placed into the context given to the following run. Submitting nothing would repeat the previous run unaltered, so an empty instruction is refused.', refusal: 'The instruction is what the next run will receive; submitting nothing would repeat the previous run unaltered, so it is refused.' };
+  if (action === 'hold') return { field: 'reason', title: t('requirements.model.holdThisRequirement'), prompt: t('requirements.model.stateWhyTheRequirementIsBlocked'), refusal: t('requirements.model.aHoldNeedsAStatedReason') };
+  if (action === 'send-back') return { field: 'instructions', title: t('requirements.model.sendTheAgentBack'), prompt: t('requirements.model.whatYouWriteHereIsPlaced'), refusal: t('requirements.model.theInstructionIsWhatTheNext') };
   return undefined;
 }
 
 /** REQ-TRACE-388: the per-action progress label naming what is happening, shown while the engine has not yet agreed. The service's projection carries the same words while the action is in flight there; this is the board's optimistic copy for the round trip. */
 export function inFlightLabelFor(action: BoardAction): string {
   switch (action) {
-    case 'release': return 'Releasing…';
-    case 'return': return 'Returning…';
-    case 'accept': return 'Accepting…';
-    case 'rerun': return 'Re-running…';
-    case 'send-back': return 'Sending back…';
-    case 'reject': return 'Rejecting…';
-    case 'hold': return 'Holding…';
-    case 'resume': return 'Resuming…';
-    case 'answer-blocker': return 'Answering the blocker…';
-    case 'edit': return 'Saving the edit…';
-    case 'create': return 'Creating…';
-    case 'accept-proposal': return 'Accepting the proposal…';
-    case 'accept-change-work': return 'Accepting the change-work…';
-    case 'keep-worktree': return 'Keeping the worktree…';
+    case 'release': return t('requirements.model.releasing');
+    case 'return': return t('requirements.model.returning');
+    case 'accept': return t('requirements.model.accepting');
+    case 'rerun': return t('requirements.model.reRunning');
+    case 'send-back': return t('requirements.model.sendingBack');
+    case 'reject': return t('requirements.model.rejecting');
+    case 'hold': return t('requirements.model.holding');
+    case 'resume': return t('requirements.model.resuming');
+    case 'answer-blocker': return t('requirements.model.answeringTheBlocker');
+    case 'edit': return t('requirements.model.savingTheEdit');
+    case 'create': return t('requirements.model.creating');
+    case 'accept-proposal': return t('requirements.model.acceptingTheProposal');
+    case 'accept-change-work': return t('requirements.model.acceptingTheChangeWork');
+    case 'keep-worktree': return t('requirements.model.keepingTheWorktree');
   }
 }
 
 // ---- sentences (REQ-TRACE-231, 291, 336, 341..346, 390..392, 397, 507) ----
 
-export const BOARD_TITLE = 'Requirements';
+export const BOARD_TITLE = () => t('requirements.model.requirements');
 /** REQ-TRACE-231: never a blank pane — what a requirement source is and how one is configured. */
-export const EMPTY_SOURCE_TITLE = 'No requirement source';
-export const EMPTY_SOURCE_WHAT = 'A requirement source is a directory of Markdown documents, one requirement per document (or several per document under their own headings), each opening with a frontmatter block that declares its identifier, its lifecycle and its title.';
+export const EMPTY_SOURCE_TITLE = () => t('requirements.model.noRequirementSource');
+export const EMPTY_SOURCE_WHAT = () => t('requirements.model.aRequirementSourceIsADirectory');
 /**
  * A sentence that names a file, a key or a path: the name is its own part, so the view draws it in the mono face
  * (`.mono`, as the store's directory beside it already was) and the sentence carries no markup of its own. UIR-310 of
@@ -102,10 +103,9 @@ export const phraseText = (parts: readonly Phrase[]): string => parts.map((p) =>
 export const TRACEABILITY_FILE = 'rotaris-traceability.json';
 export const REQUIREMENTS_DIR_KEY = 'layout.requirements_dir';
 export const DEFAULT_REQUIREMENTS_DIR = 'docs/requirements';
-export const EMPTY_SOURCE_HOW: readonly Phrase[] = [
-  'Configure one by placing a ', { mono: TRACEABILITY_FILE }, ' at the repository root whose ', { mono: REQUIREMENTS_DIR_KEY },
-  ' names that directory (the default is ', { mono: DEFAULT_REQUIREMENTS_DIR }, '), then ', { whole: 're-evaluate' }, '. The board reads the documents where they stand and keeps no copy of them.',
-];
+export const EMPTY_SOURCE_HOW = (): readonly Phrase[] => rich<Phrase>('requirements.model.configureOneByPlacingWhose', {
+  file: { mono: TRACEABILITY_FILE }, key: { mono: REQUIREMENTS_DIR_KEY }, directory: { mono: DEFAULT_REQUIREMENTS_DIR }, action: { whole: t('requirements.model.reEvaluateVerb') },
+});
 /**
  * The source that could not be read at all — the layout file does not parse, or the read failed. The engine then
  * reports no store, and the view drew REQ-TRACE-231's state over the engine's error: "Configure one by placing a
@@ -113,8 +113,8 @@ export const EMPTY_SOURCE_HOW: readonly Phrase[] = [
  * of 2026-11-11). A failed read is not a workspace with no source: it is stated as what it is, with the report, as
  * REQ-TRACE-515 states the store whose documents were rejected.
  */
-export const UNREAD_SOURCE_SENTENCE = 'The requirement source could not be read.';
-export const UNREAD_SOURCE_HOW: readonly Phrase[] = ['The reason is reported below. Where it names a file, correct that file, then ', { whole: 're-evaluate' }, '.'];
+export const UNREAD_SOURCE_SENTENCE = () => t('requirements.model.theRequirementSourceCouldNotBe');
+export const UNREAD_SOURCE_HOW = (): readonly Phrase[] => rich<Phrase>('requirements.model.theReasonIsReportedBelow', { action: { whole: t('requirements.model.reEvaluateVerb') } });
 /**
  * The store that holds nothing. The engine reports a store whenever the layout resolves, and the layout always
  * resolves to at least its default (REQ-TRACE-038/039): this state is drawn for a directory named in the file, for
@@ -122,7 +122,7 @@ export const UNREAD_SOURCE_HOW: readonly Phrase[] = ['The reason is reported bel
  * three — it said "is configured but holds no requirement documents yet" until 2026-11-11, over a workspace nobody
  * had configured.
  */
-export const EMPTY_STORE_SENTENCE = 'The requirement source holds no requirement documents yet.';
+export const EMPTY_STORE_SENTENCE = () => t('requirements.model.theRequirementSourceHoldsNoRequirement');
 /**
  * UIR-310's second part: under that sentence the view printed `EMPTY_SOURCE_HOW`, the instruction for configuring a
  * source, to a reader it had just told a source exists. What this state owes is the next act (REQ-NOTIFY-006): put
@@ -131,16 +131,15 @@ export const EMPTY_STORE_SENTENCE = 'The requirement source holds no requirement
  * a requirement document is stays in it, since REQ-TRACE-231's reader, who has no source in any ordinary sense,
  * meets this state and not the other when the default directory is merely absent.
  */
-export const NEW_REQUIREMENT_LABEL = 'New requirement';
+export const NEW_REQUIREMENT_LABEL = () => t('requirements.model.newRequirement');
 export function emptyStoreHow(dir: string, canCreate: boolean): readonly Phrase[] {
-  const byHand: readonly Phrase[] = [{ mono: dir }, ' as a Markdown document that opens with a frontmatter block declaring its identifier, its lifecycle and its title, then ', { whole: 're-evaluate' }, '.'];
+  const directory = { mono: dir };
+  const action = { whole: t('requirements.model.reEvaluateVerb') };
   return canCreate
-    ? ['Use ', { whole: NEW_REQUIREMENT_LABEL }, ' above to add the first one. Or write it into ', ...byHand]
-    : ['Write the first one into ', ...byHand];
+    ? rich<Phrase>('requirements.model.useAboveToAddTheFirstOne', { button: { whole: NEW_REQUIREMENT_LABEL() }, directory, action })
+    : rich<Phrase>('requirements.model.writeTheFirstOneIntoAs', { directory, action });
 }
-export const EMPTY_STORE_ELSEWHERE: readonly Phrase[] = [
-  'To read requirements from another directory, name it as ', { mono: REQUIREMENTS_DIR_KEY }, ' in a ', { mono: TRACEABILITY_FILE }, ' at the repository root.',
-];
+export const EMPTY_STORE_ELSEWHERE = (): readonly Phrase[] => rich<Phrase>('requirements.model.toReadRequirementsFromAnother', { key: { mono: REQUIREMENTS_DIR_KEY }, file: { mono: TRACEABILITY_FILE } });
 /**
  * REQ-TRACE-515, over REQ-TRACE-022/026: a document whose `req-id` is not an identifier is REJECTED and
  * contributes nothing, so a store
@@ -149,8 +148,8 @@ export const EMPTY_STORE_ELSEWHERE: readonly Phrase[] = [
  * while the projection was carrying the engine's own errors the whole time (REQ-TRACE-231: never a blank pane, and
  * never a wrong one). The sentence names the condition; the errors themselves are the engine's words, unaltered.
  */
-export const UNPARSED_STORE_SENTENCE = 'The requirement source is configured, but nothing in it could be read: every document was rejected.';
-export const UNPARSED_STORE_HOW = 'Each rejection is listed below as the engine reported it. Correct the documents it names and re-evaluate; until then the board has nothing to show.';
+export const UNPARSED_STORE_SENTENCE = () => t('requirements.model.theRequirementSourceIsConfiguredBut');
+export const UNPARSED_STORE_HOW = () => t('requirements.model.eachRejectionIsListedBelowAs');
 /**
  * REQ-TRACE-380 with REQ-TRACE-515: which stated state the body shows is decided here, as a pure function of the projection, rather
  * than by a chain of conditions inside the drawn tree — `source` for no configured source, `unread` for a source the
@@ -163,31 +162,31 @@ export const UNPARSED_STORE_HOW = 'Each rejection is listed below as the engine 
  * the board with no way to tell. The count is stated, and the engine's errors are listed beside it.
  */
 export const rejectedDocumentsSentence = (n: number): string =>
-  `${n} document${n === 1 ? '' : 's'} in the requirement source ${n === 1 ? 'was' : 'were'} rejected and ${n === 1 ? 'is' : 'are'} not on the board.`;
+  t('requirements.model.nPluralOneOtherInThe', { n });
 export function bodyStateOf(board: Pick<BoardProjection, 'source' | 'cards' | 'parseErrors'>): 'source' | 'unread' | 'unparsed' | 'store' | null {
   if (board.source.kind === 'none') return board.parseErrors.length > 0 ? 'unread' : 'source';
   if (board.cards.length > 0) return null;
   return board.parseErrors.length > 0 ? 'unparsed' : 'store';
 }
 /** REQ-TRACE-342: ONE plain re-evaluation control, in exactly these words. */
-export const REEVALUATE_LABEL = 'Re-evaluate';
-export const REEVALUATE_DESCRIPTION = 'Re-reads the sources and the delivery store and applies the propagation rules. Consults no model and measures nothing; cards a rule moves will move.';
-export const EVALUATING_LABEL = 'Re-evaluating…';
+export const REEVALUATE_LABEL = () => t('requirements.model.reEvaluate');
+export const REEVALUATE_DESCRIPTION = () => t('requirements.model.reReadsTheSourcesAndThe');
+export const EVALUATING_LABEL = () => t('requirements.model.reEvaluating');
 /** REQ-TRACE-346: the pass reports whether analysis is enabled; the board states the fact and deduces nothing. */
 export const ANALYSIS_KEY = 'requirements.change.analyze_changes';
-export const ANALYSIS_OFF_SENTENCE: readonly Phrase[] = ['Change analysis is switched off for this workspace (', { mono: ANALYSIS_KEY }, '), as the pass reports; no analysis runs on refresh and nothing is put on offer.'];
-export const ANALYSIS_ON_SENTENCE = 'Change analysis is enabled for this workspace; a refresh that might reach a model announces itself for its duration and can be stopped. No such refresh exists in this build.';
+export const ANALYSIS_OFF_SENTENCE = (): readonly Phrase[] => rich<Phrase>('requirements.model.changeAnalysisIsSwitchedOff', { key: { mono: ANALYSIS_KEY } });
+export const ANALYSIS_ON_SENTENCE = () => t('requirements.model.changeAnalysisIsEnabledForThis');
 /** REQ-TRACE-345: what the pass left unjudged, by identifier. This build's pass judges nothing, so the list is what it reports: none. */
-export const AWAITING_JUDGEMENT_NONE = 'Awaiting judgement: none — this pass records no analyses, so no requirement is waiting on one.';
+export const AWAITING_JUDGEMENT_NONE = () => t('requirements.model.awaitingJudgementNoneThisPassRecords');
 /**
  * The header's status line (the owner, 2026-11-21: the board carried too much text). REQ-TRACE-346 asks the board to
  * STATE that analysis is off and REQ-TRACE-345 to list and count what awaits judgement; neither asks for a paragraph.
  * The visible line states both facts in a few words; the full sentences above stay the line's tooltip and accessible
  * description, so nothing the pass reports is lost.
  */
-export const ANALYSIS_OFF_LABEL = 'Change analysis off';
-export const ANALYSIS_ON_LABEL = 'Change analysis on';
-export const AWAITING_JUDGEMENT_NONE_LABEL = 'Awaiting judgement: none';
+export const ANALYSIS_OFF_LABEL = () => t('requirements.model.changeAnalysisOff');
+export const ANALYSIS_ON_LABEL = () => t('requirements.model.changeAnalysisOn');
+export const AWAITING_JUDGEMENT_NONE_LABEL = () => t('requirements.model.awaitingJudgementNone');
 /**
  * REQ-TRACE-507 and REQ-TRACE-334, in what the reader sees. The board is told of a change by a reply to a command of
  * its own (a move, an acceptance, an edit, a creation) or of a run it started; the requirement documents are read
@@ -205,52 +204,52 @@ export const AWAITING_JUDGEMENT_NONE_LABEL = 'Awaiting judgement: none';
 // Its fourth, since PD-TRACE-002 clause 10 built the watcher: the board reads itself again when a requirement document
 // changes by any hand. Where the watcher could not be set up or stopped, the survey strip says so, and the sentence
 // here keeps the guaranteed route (REQ-TRACE-342, REQ-TRACE-507).
-export const SUBSCRIPTION_SENTENCE: readonly Phrase[] = ['The board reads itself again when a requirement document changes, and for what is done on it and the runs it starts. ', { whole: 'Re-evaluate' }, ' is always the way to a current board.'];
-export const PROJECTION_UNAVAILABLE = 'The board could not be read';
-export const READING_LABEL = 'Reading the board…';
+export const SUBSCRIPTION_SENTENCE = (): readonly Phrase[] => rich<Phrase>('requirements.model.theBoardReadsItselfAgain', { action: { whole: t('requirements.model.reEvaluate') } });
+export const PROJECTION_UNAVAILABLE = () => t('requirements.model.theBoardCouldNotBeRead');
+export const READING_LABEL = () => t('requirements.model.readingTheBoard');
 /** REQ-TRACE-397: a refusal persists and can be acted on — the dismiss control's name. */
-export const DISMISS_FEEDBACK = 'Dismiss this reason';
+export const DISMISS_FEEDBACK = () => t('requirements.model.dismissThisReason');
 /** REQ-TRACE-255: selection is stated in a word, with an explanation. */
-export const SELECTED_WORD = 'Selected';
-export const SELECTED_EXPLANATION = "the board's controls act on this requirement";
-export const FILTER_SHOW = 'Show filters';
-export const FILTER_HIDE = 'Hide filters';
-export const FILTER_CLEAR = 'Clear filter';
-export const FILTER_NOTHING = 'No requirement matches the filter.';
-export const BLOCKED_COLUMN_LABEL = 'Blocked column';
-export const BLOCKED_COLUMN_DESCRIPTION = 'Whether blocked cards also gather into a column of their own; the delivery model is untouched either way.';
-export const MOVE_CONTROL_NAME = 'Move requirement';
+export const SELECTED_WORD = () => t('requirements.model.selected');
+export const SELECTED_EXPLANATION = () => t('requirements.model.theBoardsControlsActOnThis');
+export const FILTER_SHOW = () => t('requirements.model.showFilters');
+export const FILTER_HIDE = () => t('requirements.model.hideFilters');
+export const FILTER_CLEAR = () => t('requirements.model.clearFilter');
+export const FILTER_NOTHING = () => t('requirements.model.noRequirementMatchesTheFilter');
+export const BLOCKED_COLUMN_LABEL = () => t('requirements.model.blockedColumn');
+export const BLOCKED_COLUMN_DESCRIPTION = () => t('requirements.model.whetherBlockedCardsAlsoGatherInto');
+export const MOVE_CONTROL_NAME = () => t('requirements.model.moveRequirement');
 
 /** REQ-TRACE-390/391: the prompt when nothing is selected names the chord actually in force. */
 export function nothingSelectedSentence(chord: string): string {
-  return `Select a requirement on the board to move it (${chord}).`;
+  return t('requirements.model.selectARequirementOnTheBoard', { chord });
 }
 /** REQ-TRACE-297: a drag on a non-delivery axis is refused in words, never silently. */
 export function dragRefusedOnAxisSentence(axis: GroupingAxis, chord: string): string {
-  return `Dragging moves a requirement between delivery states, and on the ${axis} axis the columns are not delivery states, so nothing can be dragged here. Use the move control (${chord}) or group by delivery.`;
+  return t('requirements.model.draggingMovesARequirementBetweenDelivery', { axis, chord });
 }
 /** REQ-TRACE-391: the reachable sentence names the requirement, its source column, the target and the consequence, in the sentence itself. */
 export function moveReachableSentence(id: ReqId, from: ColumnToken, to: ColumnToken, consequence: string | undefined): string {
-  return `Move ${id} from ${columnLabel(from)} to ${columnLabel(to)}. ${consequence ?? ''}`.trim();
+  return t('requirements.model.moveFromTo', { id, columnLabel: columnLabel(from), columnLabel2: columnLabel(to), consequence: consequence ?? '' }).trim();
 }
 /** REQ-TRACE-391: the refused sentence, then the engine's own words unchanged. */
 export function moveRefusedSentence(id: ReqId, from: ColumnToken, to: ColumnToken, reason: string): string {
-  return `${id} cannot move from ${columnLabel(from)} to ${columnLabel(to)}: ${reason}`;
+  return t('requirements.model.cannotMoveFromTo', { id, columnLabel: columnLabel(from), columnLabel2: columnLabel(to), reason });
 }
 /** REQ-TRACE-506: a prompt withdrawn because its requirement left the state the action was offered from. */
 export function promptWithdrawnSentence(id: ReqId, action: BoardAction, from: ColumnToken): string {
-  return `${id} is no longer in ${columnLabel(from)}, the state ${action.replaceAll('-', ' ')} was offered for; nothing was done. Invoke the action again against the requirement as it now stands.`;
+  return t('requirements.model.isNoLongerInTheState', { id, columnLabel: columnLabel(from), action: action.replaceAll('-', ' ') });
 }
 /** REQ-TRACE-336: when the board last evaluated. */
 export function evaluatedSentence(age: string): string {
-  return age === '' ? 'Not evaluated yet' : `Evaluated ${age}`;
+  return age === '' ? t('requirements.model.notEvaluatedYet') : t('requirements.model.evaluated', { age });
 }
 /** REQ-TRACE-234: the heading's accessible name states the label, the count and the fold action (REQ-TRACE-320). */
 export function headingAccessibleName(label: string, count: number): string {
-  return `${label} · ${count}, fold column`;
+  return t('requirements.model.foldColumn', { label, count });
 }
 export function railAccessibleName(label: string, count: number): string {
-  return `Unfold ${label} · ${count}`;
+  return t('requirements.model.unfold', { label, count });
 }
 
 // ---- the move control (REQ-TRACE-390..392) ----
@@ -269,7 +268,7 @@ export type MoveControlState =
 export function moveControlState(selected: BoardCard | undefined, answers: ReadonlyMap<DeliveryColumn, Reachability>, chord: string): MoveControlState {
   if (selected === undefined) return { kind: 'none', sentence: nothingSelectedSentence(chord) };
   const first = [...answers.values()][0];
-  if (first === undefined) return { kind: 'none', sentence: `Asking the engine what ${selected.id} can reach…` };
+  if (first === undefined) return { kind: 'none', sentence: t('requirements.model.askingTheEngineWhatCanReach', { id: selected.id }) };
   const target = first.reachableFromSource[0];
   if (target !== undefined) {
     const a = answers.get(target);
@@ -277,7 +276,7 @@ export function moveControlState(selected: BoardCard | undefined, answers: Reado
   }
   // Nothing reachable: the first refused answer carries the engine's enumeration of what the source column can reach.
   const refusedTo = [...answers.keys()][0] ?? 'ready';
-  const reason = first.reason ?? 'the engine gave no reason.';
+  const reason = first.reason ?? t('requirements.model.theEngineGaveNoReason');
   return { kind: 'refused', id: selected.id, from: selected.column, to: refusedTo, reason, glyph: first.glyph, sentence: moveRefusedSentence(selected.id, selected.column, refusedTo, reason) };
 }
 
@@ -286,7 +285,7 @@ export interface DropTargetOption { readonly target: DeliveryColumn; readonly la
 export function dropTargetOptions(answers: ReadonlyMap<DeliveryColumn, Reachability>): readonly DropTargetOption[] {
   return DELIVERY_COLUMNS.map((target) => {
     const a = answers.get(target);
-    if (a === undefined) return { target, label: columnLabel(target), reachable: false, reason: 'Not answered yet.', glyph: '…' };
+    if (a === undefined) return { target, label: columnLabel(target), reachable: false, reason: t('requirements.model.notAnsweredYet'), glyph: '…' };
     return a.reachable
       ? { target, label: columnLabel(target), reachable: true, ...(a.consequence === undefined ? {} : { consequence: a.consequence }), confirm: a.confirm, glyph: a.glyph }
       : { target, label: columnLabel(target), reachable: false, reason: a.reason ?? '', glyph: a.glyph };
@@ -455,8 +454,8 @@ export function epicSummary(epic: EpicCard, cards: readonly BoardCard[]): EpicSu
   };
 }
 export function epicSummaryLine(s: EpicSummary): string {
-  const spread = s.distribution.length === 0 ? 'no children on the board' : s.distribution.map((d) => `${d.count} ${columnLabel(d.column).toLowerCase()}`).join(', ');
-  return `${s.children} ${s.children === 1 ? 'child' : 'children'} · ${spread} · ${s.tracedOf} of ${s.tracedTotal} traced · ${s.running} running · ${s.blockers} ${s.blockers === 1 ? 'blocker' : 'blockers'}`;
+  const spread = s.distribution.length === 0 ? t('requirements.model.noChildrenOnTheBoard') : s.distribution.map((d) => `${d.count} ${columnLabel(d.column).toLowerCase()}`).join(', ');
+  return t('requirements.model.childrenPluralOneOtherOfTraced', { children: s.children, spread, tracedOf: s.tracedOf, tracedTotal: s.tracedTotal, running: s.running, blockers: s.blockers });
 }
 
 // ---- the observable state the proof and any caller reads (REQ-TRACE-366) ----

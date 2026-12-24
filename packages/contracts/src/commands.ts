@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { SideChatMessagesSchema } from './side-chat.js';
 import { PAUSE_RESOLUTIONS, PausePayloadSchema, PLAN_DECISIONS, ControlRequestSchema } from './control.js';
 import { CONFIG_KEY_PATH_MAX, CONFIGURE_SCOPES } from './configuration-keys.js'; // PD-CONFIG-014
@@ -69,7 +70,7 @@ export const REQUIREMENT_FOLDS_PREFERENCE_KEY = 'workspaces/{workspace}/requirem
  */
 export const PANE_LAYOUT_PREFERENCE_KEYS = ['panels/overview/state', 'panels/git/state', 'panels/library/state', 'panels/workspace/state', 'panels/sidebar/state'] as const;
 export const REQUIREMENTS_PREFERENCE_KEYS = ['requirements/filter/text', 'requirements/filter/epic', 'requirements/filter/source', 'requirements/filter/lifecycle', 'requirements/filter/health', 'requirements/filter/priority', 'requirements/sort', 'requirements/blocked_column', 'requirements/axis', 'requirements/fullPermissionRuns', 'requirements/fullPermissionNoticeSuppressed', 'requirements/answerWaitSeconds', REQUIREMENT_FOLDS_PREFERENCE_KEY] as const;
-const PREFERENCE_COMMAND_KEYS = ['ui/reduced_motion', 'appearance/themeChosen', 'interface/settingsTab', ...PANE_LAYOUT_PREFERENCE_KEYS, 'interface/agentPopout', 'interface/terminalPopout', 'interface/worktreeCleanupPrompt', 'notifications/desktop', 'display/groupToolCalls', 'display/showReasoning', 'display/autoCollapseTools', ...REQUIREMENTS_PREFERENCE_KEYS] as const;
+const PREFERENCE_COMMAND_KEYS = ['ui/reduced_motion', 'appearance/themeChosen', 'interface/language', 'interface/settingsTab', ...PANE_LAYOUT_PREFERENCE_KEYS, 'interface/agentPopout', 'interface/terminalPopout', 'interface/worktreeCleanupPrompt', 'notifications/desktop', 'display/groupToolCalls', 'display/showReasoning', 'display/autoCollapseTools', ...REQUIREMENTS_PREFERENCE_KEYS] as const;
 
 /**
  * Channel 5: request/response. Every command returns an explicit outcome
@@ -118,7 +119,7 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    * derived from is the one main minted through `session.newId`); `attach` and `sandboxMode` remain for callers that
    * name them, never isolation and attach both (REQ-GIT-021's refusal).
    */
-  z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional(), runOverrides: RunOverridesSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
+  z.object({ kind: z.literal('session.start'), profileName: z.string().min(1).max(100).nullable().optional(), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional(), isolation: z.object({ branch: z.string().max(NAME_MAX).min(1) }).optional(), attach: z.object({ path: z.string().max(PATH_MAX).min(1) }).optional(), sandboxMode: z.enum(SANDBOX_MODE_NAMES).optional(), moneyStop: MoneyStopSchema.optional(), goal: SessionGoalSchema.optional(), runOverrides: RunOverridesSchema.optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { error: () => t('contracts.commands.aPromptOrAttachmentIsRequired') }),
   /**
    * PD-SHELL-019: the id `/new worktree` derives its default branch from; main mints it and uses it for the next isolated
    * start. Answered `{sessionId, isolationRequired}`: PD-GIT-001's count for the window's workspace, above zero or
@@ -179,7 +180,7 @@ export const CommandRequestSchema = z.discriminatedUnion('kind', [
    */
   z.object({ kind: z.literal('session.focusReady') }),
   /** REQ-CHAT-011 again for a loaded session with no active run: append the user row. */
-  z.object({ kind: z.literal('session.prompt'), sessionId: z.string().max(NAME_MAX), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { message: 'A prompt or attachment is required.' }),
+  z.object({ kind: z.literal('session.prompt'), sessionId: z.string().max(NAME_MAX), prompt: z.string().max(FREE_TEXT_MAX), attachments: z.array(ImageAttachmentInputSchema).max(10).optional() }).refine((v) => v.prompt.trim() !== '' || (v.attachments?.length ?? 0) > 0, { error: () => t('contracts.commands.aPromptOrAttachmentIsRequired') }),
   /** REQ-CHAT-173: thumbnail bytes are fetched on demand and never join a transcript snapshot. */
   /**
    * REQ-NOTIFY-045 / REQ-NOTIFY-030 / REQ-CHAT-173 (OQ-178): a notice's retry with a blank draft — the engine resubmits the
@@ -605,6 +606,7 @@ export interface RendererBridge {
   /** Channel 8 (Part V): a transient acknowledgement for THIS window's stack (REQ-NOTIFY-013). */
   readonly onAcknowledgement: (fn: (p: unknown) => void) => () => void;
   readonly onThemeChanged: (fn: (p: unknown) => void) => () => void;
+  readonly onLanguageChanged: (fn: (p: unknown) => void) => () => void;
   readonly onConfigChanged: (fn: (p: unknown) => void) => () => void;
   /** Part X: the library-change broadcast (REQ-LIBRARY-105) — a revision counter, so a surface that is off screen re-reads when it is next shown. */
   readonly onLibraryChanged: (fn: (p: unknown) => void) => () => void;
@@ -633,4 +635,4 @@ export const BRIDGE_KEY = 'rotaris' as const;
  * REQ-GIT-119's hint, one text for the two places that say it (PD-GIT-001): the launch dialog's locked isolation, and the
  * informational notice main raises when `session.start` forces a launch into a worktree the dialog did not show.
  */
-export const ISOLATION_REQUIRED_HINT = 'Another run is already active, so this session gets its own Git worktree. Two runs sharing one working tree would overwrite each other\'s edits.';
+export const ISOLATION_REQUIRED_HINT = () => t('contracts.commands.anotherRunIsAlreadyActiveSo');

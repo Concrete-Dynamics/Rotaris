@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import {
   Fragment, useEffect, useId, useLayoutEffect, useRef, useState,
   type ButtonHTMLAttributes, type ReactNode,
@@ -152,10 +153,10 @@ export function filterSearchableOptions(options: readonly SearchableOption[], qu
 
 function rowSuffix(option: SearchableOption): string {
   if (option.unavailableReason === undefined) return option.label;
-  return `${option.label} — ${option.suffix ?? 'unavailable'}`;
+  return `${option.label} — ${option.suffix ?? t('designSystem.searchableSelect.unavailable')}`;
 }
 
-export function SearchableSelect({ value, options, ariaLabel, onChange, filterPlaceholder = 'Filter models…', emptyText = 'No matching model.', className, disabled, title, ui, children, strip, defaultOpen, closedLabel, nameWithValue, ...rest }: SearchableSelectProps) {
+export function SearchableSelect({ value, options, ariaLabel, onChange, filterPlaceholder = t('common.filterModels'), emptyText = t('designSystem.searchableSelect.noMatchingModel'), className, disabled, title, ui, children, strip, defaultOpen, closedLabel, nameWithValue, ...rest }: SearchableSelectProps) {
   const [open, setOpen] = useState(defaultOpen ?? false);
   const [query, setQuery] = useState('');
   const debounced = useDebouncedValue(query, FILTER_DEBOUNCE_MS);
@@ -325,7 +326,7 @@ export function SearchableSelect({ value, options, ariaLabel, onChange, filterPl
               type="text"
               role="combobox"
               className="input searchable-select__input"
-              aria-label={`${ariaLabel} filter`}
+              aria-label={t('designSystem.searchableSelect.filter', { ariaLabel })}
               aria-expanded="true"
               aria-controls={listId}
               aria-autocomplete="list"

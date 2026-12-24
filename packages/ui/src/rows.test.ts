@@ -338,7 +338,7 @@ describe('rows — REQ-CHAT-068/069, delegation and scope', () => {
     // With no agent selected nothing is filtered: the toggle is unavailable with a stated reason instead.
     expect(scopedRows(rows, null)).toEqual(rows);
     expect(RUN_OWNED_KINDS.has('verifier')).toBe(true);
-    expect(SCOPE_NO_AGENT).toMatch(/Select an agent/);
+    expect(SCOPE_NO_AGENT()).toMatch(/Select an agent/);
   });
 
   it('REQ-CHAT-069: the kept kinds are the five the requirement names, another agent\'s question and approval included', () => {

@@ -269,9 +269,9 @@ describe('agents — chips, enablement, cascade, pause (REQ-MONITOR-060/062/063/
     expect(cascadeNote([a, b, d])).toBe('Cancelling cascades to 3 live descendants.');
   });
   it('pause is valid for the run-level selection only while a run executes; the refusal is the explanation text', () => {
-    expect(pauseAvailability('bg_1', true, 'running')).toEqual({ enabled: false, reason: PAUSE_SELECT_RUN });
-    expect(pauseAvailability(null, true, 'running')).toEqual({ enabled: false, reason: PAUSE_SELECT_RUN });
-    expect(pauseAvailability(RUN_AGENT_ID, false, 'completed')).toEqual({ enabled: false, reason: PAUSE_NO_RUN });
+    expect(pauseAvailability('bg_1', true, 'running')).toEqual({ enabled: false, reason: PAUSE_SELECT_RUN() });
+    expect(pauseAvailability(null, true, 'running')).toEqual({ enabled: false, reason: PAUSE_SELECT_RUN() });
+    expect(pauseAvailability(RUN_AGENT_ID, false, 'completed')).toEqual({ enabled: false, reason: PAUSE_NO_RUN() });
     expect(pauseAvailability(RUN_AGENT_ID, true, 'running').enabled).toBe(true);
     expect(pauseAvailability(RUN_AGENT_ID, true, 'pausing').enabled).toBe(false);
   });
@@ -338,7 +338,7 @@ describe('REQ-MONITOR-126 / REQ-MONITOR-128: what confirming a cancel states (PD
   const c = agent({ id: 'c', name: 'gamma', parentId: 'a', presentationState: 'done', state: 'succeeded' });
 
   it('the run instance\'s cancel is the run\'s own, final — whichever surface confirms it', () => {
-    expect(cancelConfirmation({ id: RUN_AGENT_ID, name: 'orchestrator' }, [a, b])).toEqual({ title: 'Cancel the run?', body: CANCEL_RUN_TEXT, lines: [], confirmLabel: 'Cancel the run', cancelLabel: 'Keep running' });
+    expect(cancelConfirmation({ id: RUN_AGENT_ID, name: 'orchestrator' }, [a, b])).toEqual({ title: 'Cancel the run?', body: CANCEL_RUN_TEXT(), lines: [], confirmLabel: 'Cancel the run', cancelLabel: 'Keep running' });
   });
 
   it('an agent\'s names it, and one line per live descendant cancelled with it', () => {
@@ -411,11 +411,11 @@ describe('agents — PD-ORCH-005 clause 16 (revision 4): one paused child is can
     expect(cascadeNote([grand, two])).toBe('Cancelling cascades to 2 paused descendants.');
   });
   it('the confirmation names the child, gives one line per paused descendant, says it is final, and keeps it paused on dismissal (REQ-MONITOR-128)', () => {
-    expect(cancelConfirmation({ id: 'one', name: 'one' }, agents)).toEqual({ title: 'Cancel one?', body: PAUSED_CANCEL_WITH, lines: ['grand'], confirmLabel: 'Cancel one', cancelLabel: 'Keep it paused' });
-    expect(cancelConfirmation({ id: 'two', name: 'two' }, agents)).toEqual({ title: 'Cancel two?', body: PAUSED_CANCEL_ALONE, lines: [], confirmLabel: 'Cancel two', cancelLabel: 'Keep it paused' });
+    expect(cancelConfirmation({ id: 'one', name: 'one' }, agents)).toEqual({ title: 'Cancel one?', body: PAUSED_CANCEL_WITH(), lines: ['grand'], confirmLabel: 'Cancel one', cancelLabel: 'Keep it paused' });
+    expect(cancelConfirmation({ id: 'two', name: 'two' }, agents)).toEqual({ title: 'Cancel two?', body: PAUSED_CANCEL_ALONE(), lines: [], confirmLabel: 'Cancel two', cancelLabel: 'Keep it paused' });
     // The sentences the owner reads, pinned as literals rather than against the constants they are built from.
-    expect(PAUSED_CANCEL_WITH).toBe('Cancellation cannot be undone: the agent will not resume, and its paused descendants are cancelled with it:');
-    expect(PAUSED_CANCEL_ALONE).toBe('Cancellation cannot be undone: the agent will not resume. The other paused agents resume when the session continues.');
+    expect(PAUSED_CANCEL_WITH()).toBe('Cancellation cannot be undone: the agent will not resume, and its paused descendants are cancelled with it:');
+    expect(PAUSED_CANCEL_ALONE()).toBe('Cancellation cannot be undone: the agent will not resume. The other paused agents resume when the session continues.');
   });
 });
 
@@ -458,7 +458,7 @@ describe('agents — PD-ORCH-005 clause 16 (revision 4): a paused child\'s confi
   });
   it('at rest, where every unfinished descendant is paused, the set and the wording are what they were', () => {
     const rested = agent({ id: 'g2', name: 'g2', parentId: 'one', state: 'paused', presentationState: 'paused', live: false });
-    expect(cancelConfirmation({ id: 'one', name: 'one' }, [one, rested])).toMatchObject({ body: PAUSED_CANCEL_WITH, lines: ['g2'] });
+    expect(cancelConfirmation({ id: 'one', name: 'one' }, [one, rested])).toMatchObject({ body: PAUSED_CANCEL_WITH(), lines: ['g2'] });
   });
 });
 

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId, useState } from 'react';
 import { Button as DesignButton } from './design-system/index.js';
 
@@ -19,7 +20,7 @@ export interface ConfirmDialogProps {
   readonly testId?: string | undefined;
 }
 
-export function ConfirmDialog({ title, body, lines = [], confirmLabel, cancelLabel = 'Cancel', destructive = false, busy = false, onConfirm, onCancel, testId }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, body, lines = [], confirmLabel, cancelLabel = t('ui.confirmDialog.cancel'), destructive = false, busy = false, onConfirm, onCancel, testId }: ConfirmDialogProps) {
   const titleId = useId();
   const bodyId = useId();
   useEffect(() => {

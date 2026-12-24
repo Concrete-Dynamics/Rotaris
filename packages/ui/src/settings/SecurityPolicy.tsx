@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useState } from 'react';
 import { Hint } from './page.js';
 import { confinementMessage, hostPatternProblem, NO_CONFINEMENT_DISCLOSURE, owesNoConfinementDisclosure, SANDBOX_MODE_NAMES, writableRootProblem, type ConfinementVerdict } from '@rotaris/contracts';
@@ -63,19 +64,19 @@ function EntryList(props: {
         onChange={(e) => { setDraft(e.currentTarget.value); if (problem !== null) setProblem(null); }}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
       />
-      <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-plus" title={`Add to ${props.label}`} data-testid={`${props.id}-add`} onClick={add}>Add</DesignButton>
+      <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-plus" title={t('settings.securityPolicy.addTo', { label: props.label })} data-testid={`${props.id}-add`} onClick={add}>{t('settings.securityPolicy.add')}</DesignButton>
       <Hint about={props.label}>{props.hint}</Hint>
       {props.values.length > 0 && (
-        <ul className="settings__chips" aria-label={`${props.label} entries`}>
+        <ul className="settings__chips" aria-label={t('settings.securityPolicy.entries', { label: props.label })}>
           {props.values.map((v) => (
             <li key={v} className="settings__chip">
               <span className="mono">{v}</span>
-              <DesignButton type="button" className="btn btn-link btn-compact" aria-label={`Remove ${v}`} onClick={() => props.onCommit(props.values.filter((x) => x !== v))}>Remove</DesignButton>
+              <DesignButton type="button" className="btn btn-link btn-compact" aria-label={t('settings.securityPolicy.remove', { v })} onClick={() => props.onCommit(props.values.filter((x) => x !== v))}>{t('settings.securityPolicy.remove2')}</DesignButton>
             </li>
           ))}
         </ul>
       )}
-      {props.values.length === 0 && <span className="text-tertiary settings__hint">(none)</span>}
+      {props.values.length === 0 && <span className="text-tertiary settings__hint">{t('settings.securityPolicy.none')}</span>}
       {/* REQ-SANDBOX-113: a per-list problem label, and REQ-SHELL-149: the problem is TEXT. */}
       {problem !== null && <span className="composer__error" role="alert" data-testid={`${props.id}-problem`}>{problem}</span>}
     </div>
@@ -101,13 +102,13 @@ export function SecurityPolicy({ runtime, onChange, confinement, onRecheck, dirt
    * reason and remediation and warning that sessions will fail to start rather than start unconfined.
    */
   const availability = ((): { readonly text: string; readonly detail: string } => {
-    if (checking) return { text: 'Checking…', detail: '' };
-    if (confinement === null) return { text: 'Not yet checked', detail: '' };
-    if (runtime.sandbox_mode === 'off') return { text: 'Confinement is turned off', detail: '' };
-    if (confinement.available) return { text: `Active — ${confinement.backend}`, detail: '' };
+    if (checking) return { text: t('settings.securityPolicy.checking'), detail: '' };
+    if (confinement === null) return { text: t('settings.securityPolicy.notYetChecked'), detail: '' };
+    if (runtime.sandbox_mode === 'off') return { text: t('settings.securityPolicy.confinementIsTurnedOff'), detail: '' };
+    if (confinement.available) return { text: t('settings.securityPolicy.active', { backend: confinement.backend }), detail: '' };
     return {
-      text: 'Unavailable on this host',
-      detail: `${confinementMessage(confinement)}\nSessions that request confinement will fail to start rather than start unconfined.`,
+      text: t('settings.securityPolicy.unavailableOnThisHost'),
+      detail: `${confinementMessage(confinement)}\n${t('settings.securityPolicy.sessionsThatRequestConfinementWillFail')}`,
     };
   })();
 
@@ -121,13 +122,13 @@ export function SecurityPolicy({ runtime, onChange, confinement, onRecheck, dirt
         * text and leans on neither colour nor a disabled control (REQ-SHELL-149).
         */}
       {owesNoConfinementDisclosure(confinement) && (
-        <p className="text-secondary settings__disclosure" data-testid="confinement-disclosure">{NO_CONFINEMENT_DISCLOSURE}</p>
+        <p className="text-secondary settings__disclosure" data-testid="confinement-disclosure">{NO_CONFINEMENT_DISCLOSURE()}</p>
       )}
       <div className="settings__action">
-        <label htmlFor="sandbox-mode">Sandbox mode</label>
+        <label htmlFor="sandbox-mode">{t('settings.securityPolicy.sandboxMode')}</label>
         <DesignSelect
-          id="sandbox-mode" className="input select settings__select" aria-label="Sandbox mode"
-          aria-description="Whether agent commands run inside OS-level confinement, and how much of the filesystem they may write."
+          id="sandbox-mode" className="input select settings__select" aria-label={t('settings.securityPolicy.sandboxMode')}
+          aria-description={t('settings.securityPolicy.whetherAgentCommandsRunInsideOS')}
           value={runtime.sandbox_mode} data-testid="sandbox-mode"
           onChange={(e) => set('sandbox_mode', e.currentTarget.value)}
         >
@@ -136,34 +137,34 @@ export function SecurityPolicy({ runtime, onChange, confinement, onRecheck, dirt
         {/* REQ-SANDBOX-116: selecting a mode on an incapable host is still STORED — the setting exists for hosts that can honour it. */}
         <span className="settings__availability" role="status" data-testid="confinement-availability">{availability.text}</span>
         {onRecheck && (
-          <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title="Re-check confinement" data-testid="confinement-recheck" disabled={checking} onClick={() => { void recheck(); }}>
-            {checking ? 'Checking…' : 'Re-check'}
+          <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title={t('settings.securityPolicy.reCheckConfinement')} data-testid="confinement-recheck" disabled={checking} onClick={() => { void recheck(); }}>
+            {checking ? t('common.checking') : t('settings.securityPolicy.reCheck')}
           </DesignButton>
         )}
       </div>
       {availability.detail !== '' && <p className="text-secondary settings__hint" data-testid="confinement-detail">{availability.detail}</p>}
       <EntryList
-        id="sandbox-writable-roots" label="Writable roots"
-        hint="Absolute paths writable inside the sandbox in addition to the workspace. A path that does not exist when a command runs is skipped, not an error."
+        id="sandbox-writable-roots" label={t('settings.securityPolicy.writableRoots')}
+        hint={t('settings.securityPolicy.absolutePathsWritableInsideTheSandbox')}
         values={runtime.sandbox_writable_roots} validate={(entry) => writableRootProblem(entry)}
         onCommit={(next) => set('sandbox_writable_roots', next)}
       />
       <div className="settings__action">
-        <span id="sandbox-network-label">Allow network in sandbox</span>
+        <span id="sandbox-network-label">{t('settings.securityPolicy.allowNetworkInSandbox')}</span>
         <DesignButton
           type="button" role="switch" aria-labelledby="sandbox-network-label" aria-checked={runtime.sandbox_allow_network}
-          aria-description={`Network access inside the sandbox is ${runtime.sandbox_allow_network ? 'allowed' : 'closed'}.`}
+          aria-description={t('settings.securityPolicy.networkAccessInsideTheSandboxIs', { sandbox_allow_network: String(runtime.sandbox_allow_network) })}
           className={`toggle${runtime.sandbox_allow_network ? ' is-on' : ''}`} data-testid="sandbox-allow-network"
           onClick={() => set('sandbox_allow_network', !runtime.sandbox_allow_network)}
         />
-        <Hint>Has effect only while a confinement mode other than off is selected. The shipped posture is closed.</Hint>
+        <Hint>{t('settings.securityPolicy.hasEffectOnlyWhileAConfinement')}</Hint>
       </div>
       <div className="settings__action">
-        <label htmlFor="egress-policy">Egress policy</label>
+        <label htmlFor="egress-policy">{t('settings.securityPolicy.egressPolicy')}</label>
         <DesignSelect
-          id="egress-policy" className="input select settings__select" aria-label="Egress policy"
+          id="egress-policy" className="input select settings__select" aria-label={t('settings.securityPolicy.egressPolicy')}
           // REQ-SANDBOX-115: the description teaches the rule users most often get backwards.
-          aria-description="The disposition for a host on neither list. A denied host stays denied: deny wins over allow."
+          aria-description={t('settings.securityPolicy.theDispositionForAHostOn')}
           value={runtime.network_egress_policy} data-testid="egress-policy"
           onChange={(e) => {
             // REQ-SANDBOX-117: loosening the default disposition to `allow` requires an explicit
@@ -174,18 +175,18 @@ export function SecurityPolicy({ runtime, onChange, confinement, onRecheck, dirt
         >
           {(['allow', 'ask', 'deny'] as const).map((d) => <option key={d} value={d}>{d}</option>)}
         </DesignSelect>
-        <Hint>The disposition for a host on neither list. A denied host stays denied: deny wins over allow.</Hint>
+        <Hint>{t('settings.securityPolicy.theDispositionForAHostOn')}</Hint>
       </div>
       <EntryList
-        id="network-allowed-hosts" label="Allowed hosts"
+        id="network-allowed-hosts" label={t('settings.securityPolicy.allowedHosts')}
         // REQ-SANDBOX-115: the second rule users get backwards.
-        hint="Exact host, or one leading wildcard as in *.example.com — which does not match example.com on its own."
+        hint={t('settings.securityPolicy.exactHostOrOneLeadingWildcard')}
         values={runtime.network_allowed_hosts} validate={(entry) => hostPatternProblem(entry)}
         onCommit={(next) => set('network_allowed_hosts', next)}
       />
       <EntryList
-        id="network-denied-hosts" label="Denied hosts"
-        hint="Consulted before the allowed list: a host matching here is denied whatever else says. *.example.com does not match example.com on its own."
+        id="network-denied-hosts" label={t('settings.securityPolicy.deniedHosts')}
+        hint={t('settings.securityPolicy.consultedBeforeTheAllowedListA')}
         values={runtime.network_denied_hosts} validate={(entry) => hostPatternProblem(entry)}
         onCommit={(next) => set('network_denied_hosts', next)}
       />
@@ -195,13 +196,13 @@ export function SecurityPolicy({ runtime, onChange, confinement, onRecheck, dirt
         */}
       {dirty && (
         <p className="text-secondary settings__hint" role="status" data-testid="security-unsaved">
-          These settings have unsaved changes. A run started now uses the values saved on disk, not the ones shown here.
+          {t('settings.securityPolicy.theseSettingsHaveUnsavedChangesA')}
         </p>
       )}
       {confirmAllow && (
         <Confirm
-          title="Allow every host by default?"
-          body="Any host not on the denied list will then be reached without asking. The denied list still wins, but nothing else will stop an agent reaching a host you have not thought about."
+          title={t('settings.securityPolicy.allowEveryHostByDefault')}
+          body={t('settings.securityPolicy.anyHostNotOnTheDenied')}
           onCancel={() => setConfirmAllow(false)}
           onYes={() => { setConfirmAllow(false); set('network_egress_policy', 'allow'); }}
         />

@@ -86,8 +86,8 @@ describe('REQ-SHELL-163 / PD-SHELL-020: the diagnostics region', () => {
   });
 
   it('says in words that a change reaches windows opened afterwards, not the capture running here', () => {
-    expect(decoded(draw(OFF))).toContain(DIAGNOSTICS_TAKES_EFFECT);
-    expect(DIAGNOSTICS_TAKES_EFFECT).toMatch(/windows opened from now on/);
+    expect(decoded(draw(OFF))).toContain(DIAGNOSTICS_TAKES_EFFECT());
+    expect(DIAGNOSTICS_TAKES_EFFECT()).toMatch(/windows opened from now on/);
   });
 
   it('says what this window\'s capture is doing, an inactive one with its reason, and an on-demand snapshot path', () => {
@@ -118,13 +118,13 @@ describe('REQ-SHELL-163 / PD-SHELL-020: the diagnostics region', () => {
   it('says in words what a run directory holds, at every level (PD-STARTUP-011)', () => {
     for (const level of ['off', 'light', 'deep'] as const) {
       const html = decoded(draw({ ...OFF, level }));
-      expect(html).toContain(DIAGNOSTICS_LOG_SCOPE);
-      expect(html).toContain(DIAGNOSTICS_LOG_INCLUDES);
-      expect(html).toContain(DIAGNOSTICS_LOG_EXCLUDES);
+      expect(html).toContain(DIAGNOSTICS_LOG_SCOPE());
+      expect(html).toContain(DIAGNOSTICS_LOG_INCLUDES());
+      expect(html).toContain(DIAGNOSTICS_LOG_EXCLUDES());
     }
-    expect(DIAGNOSTICS_LOG_SCOPE).toMatch(/this application's log for every open window/);
-    expect(DIAGNOSTICS_LOG_INCLUDES).toMatch(/folder paths and error messages/);
-    expect(DIAGNOSTICS_LOG_EXCLUDES).toMatch(/no conversation, model output or file contents/);
+    expect(DIAGNOSTICS_LOG_SCOPE()).toMatch(/this application's log for every open window/);
+    expect(DIAGNOSTICS_LOG_INCLUDES()).toMatch(/folder paths and error messages/);
+    expect(DIAGNOSTICS_LOG_EXCLUDES()).toMatch(/no conversation, model output or file contents/);
   });
 
   it('shows the per-user default as the folder in force for a window with no workspace (PD-STARTUP-011)', () => {

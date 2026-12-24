@@ -65,7 +65,7 @@ describe('sort and filter (REQ-TRACE-287..292, 302)', () => {
     expect(filterCards(cards, { ...EMPTY_FILTER, text: 'log' }).map((c) => c.id)).toEqual(['REQ-101', 'REQ-102']);
     expect(filterCards(cards, { ...EMPTY_FILTER, epic: 'REQ-100' }, epics).map((c) => c.id)).toEqual(['REQ-100', 'REQ-101']);
     expect(filterCards(cards, { ...EMPTY_FILTER, health: 'blocked' }).map((c) => c.id)).toEqual(['REQ-102']);
-    expect(describeFilter(EMPTY_FILTER)).toBe(NO_FILTER_SENTENCE);
+    expect(describeFilter(EMPTY_FILTER)).toBe(NO_FILTER_SENTENCE());
     expect(describeFilter({ text: 'x', epic: 'REQ-100', source: '', lifecycle: 'approved', health: '', priority: 'High' })).toBe('Filtered by text "x", epic REQ-100, lifecycle approved, priority High.');
   });
 });
@@ -124,7 +124,7 @@ describe('actions, time, health, evidence (REQ-TRACE-382, 250, 251, 252, 258..26
     expect(seg.map((s) => [s.kind, s.state])).toEqual([['implementation-trace', 'satisfied'], ['covering-test', 'missing'], ['verification', 'failed']]);
     expect(evidenceSummary(seg)).toBe('Implementation trace: Satisfied · Covering test: Missing · Verification: Failing');
     expect(evidenceSegments(card('REQ-2'))).toEqual([]);
-    expect(evidenceSummary([])).toBe(NOTHING_OWED);
+    expect(evidenceSummary([])).toBe(NOTHING_OWED());
   });
   it('REQ-TRACE-249: the execution line is always a sentence, with the age collapsing when unavailable', () => {
     expect(executionLine(card('a'), NOW)).toBe('No execution units yet · never run');

@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useState } from 'react';
 import type { ConfigSnapshot } from '@rotaris/contracts';
 import { Button as DesignButton, Checkbox as DesignCheckbox } from '../design-system/index.js';
@@ -32,15 +34,14 @@ export function DelegationRoster({ snapshot, pending, onChange, disabled }: Dele
   return (
     <section className="roster" aria-labelledby="who-may-delegate" data-delegation-roster>
       <div className="roster__head">
-        <h2 className="settings__heading" id="who-may-delegate">Who may delegate</h2>
-        <span className="text-secondary" data-delegation-count>{rows.filter((r) => r.delegating).length} of {rows.length} personas</span>
-        <Hint about="Who may delegate">
-          A persona may start other agents when it has the <span className="mono">delegate</span> tool, which this switch and the Tools page both set. Changes are saved to this workspace’s configuration.
-          Rotaris runs {RESERVED_PERSONAS.join(', ')} itself, so no persona can start them.
+        <h2 className="settings__heading" id="who-may-delegate">{t('settings.delegationRoster.whoMayDelegate')}</h2>
+        <span className="text-secondary" data-delegation-count>{t('settings.delegationRoster.ofPersonas', { n: rows.filter((r) => r.delegating).length, n2: rows.length })}</span>
+        <Hint about={t('settings.delegationRoster.whoMayDelegate')}>
+          <Msg id="settings.delegationRoster.aPersonaMayStartOtherAgents" values={{ span: <span className="mono">{t('settings.delegationRoster.delegate')}</span>, reservedPersonas: RESERVED_PERSONAS.join(', ') }} />
         </Hint>
       </div>
       {cycles.length === 0 ? null : (
-        <p className="composer__error" role="alert" data-delegation-cycles>The saved configuration lets personas start each other in a circle, so unattended runs are refused. {cycles.join('; ')}.</p>
+        <p className="composer__error" role="alert" data-delegation-cycles>{t('settings.delegationRoster.theSavedConfigurationLetsPersonasStart', { cycles: cycles.join('; ') })}</p>
       )}
       <ul className="roster__rows">
         {rows.map((row) => <RosterRow key={row.role} row={row} open={open === row.role} onOpen={(next) => setOpen(next ? row.role : null)} onChange={settle} disabled={disabled} />)}
@@ -63,20 +64,20 @@ export function RosterRow({ row, open, onOpen, onChange, disabled }: { readonly 
     <li className="roster__row" data-delegation-row={row.role} data-delegating={row.delegating ? 'yes' : 'no'} data-changed={row.changed ? '' : undefined}>
       <div className="roster__line">
         <span className="mono roster__name" id={labelId}>{row.role}</span>
-        <DesignButton type="button" className={`toggle${row.delegating ? ' is-on' : ''}`} role="switch" aria-checked={row.delegating} aria-label={`${row.role} may delegate`}
+        <DesignButton type="button" className={`toggle${row.delegating ? ' is-on' : ''}`} role="switch" aria-checked={row.delegating} aria-label={t('settings.delegationRoster.mayDelegate', { role: row.role })}
           disabled={disabled || lastTool} onClick={() => send(delegatePressChange(row, !row.delegating))} />
-        <span className={row.delegating ? 'roster__summary' : 'text-tertiary roster__summary'}>{delegationSummaryOf(row)}{lastTool ? ' · its only tool, so it stays on' : ''}{row.changed ? <span className="roster__unsaved"> · unsaved</span> : null}</span>
+        <span className={row.delegating ? 'roster__summary' : 'text-tertiary roster__summary'}>{t('settings.delegationRoster.itsOnlyToolSoItStays', { delegationSummaryOf: delegationSummaryOf(row), lastTool: String(lastTool) })}{row.changed ? <span className="roster__unsaved">{' '}{t('settings.delegationRoster.unsaved')}</span> : null}</span>
         {row.delegating ? (
-          <DesignButton type="button" className="btn btn-ghost btn-compact" aria-expanded={expanded} aria-controls={panelId} aria-label={`${expanded ? 'Close' : 'Choose'} whom ${row.role} may start`} onClick={() => onOpen(!expanded)}>
-            {expanded ? 'Close' : 'Choose'}
+          <DesignButton type="button" className="btn btn-ghost btn-compact" aria-expanded={expanded} aria-controls={panelId} aria-label={t('settings.delegationRoster.expandedSelectTrueOtherWhomMay', { expanded: String(expanded), role: row.role })} onClick={() => onOpen(!expanded)}>
+            {expanded ? t('common.close') : t('settings.delegationRoster.choose')}
           </DesignButton>
         ) : null}
       </div>
       {expanded ? (
         <div className="roster__targets" id={panelId}>
-          <div className="seg" role="radiogroup" aria-label={`Whom ${row.role} may start`}>
-            <DesignButton type="button" role="radio" aria-checked={!only} className={`seg-opt${only ? '' : ' is-active'}`} disabled={disabled} onClick={() => send(targetModeChange(row, false))}>Any persona</DesignButton>
-            <DesignButton type="button" role="radio" aria-checked={only} className={`seg-opt${only ? ' is-active' : ''}`} disabled={disabled} onClick={() => send(targetModeChange(row, true))}>Only these</DesignButton>
+          <div className="seg" role="radiogroup" aria-label={t('settings.delegationRoster.whomMayStart', { role: row.role })}>
+            <DesignButton type="button" role="radio" aria-checked={!only} className={`seg-opt${only ? '' : ' is-active'}`} disabled={disabled} onClick={() => send(targetModeChange(row, false))}>{t('settings.delegationRoster.anyPersona')}</DesignButton>
+            <DesignButton type="button" role="radio" aria-checked={only} className={`seg-opt${only ? ' is-active' : ''}`} disabled={disabled} onClick={() => send(targetModeChange(row, true))}>{t('settings.delegationRoster.onlyThese')}</DesignButton>
           </div>
           {only ? (
             <>
@@ -85,13 +86,13 @@ export function RosterRow({ row, open, onOpen, onChange, disabled }: { readonly 
                   <li key={target.id}>
                     <DesignCheckbox checked={target.permits} disabled={disabled || (target.permits && admitted.length === 1)} data-delegation-target={target.id}
                       onChange={() => send(targetPressChange(row, target.id))} label={<span className="mono">{target.id}</span>}
-                      {...(target.id === row.role ? { hint: 'Itself: a cycle' } : target.narrowed ? { hint: 'With fewer tools' } : {})} />
+                      {...(target.id === row.role ? { hint: t('settings.delegationRoster.itselfACycle') } : target.narrowed ? { hint: t('settings.delegationRoster.withFewerTools') } : {})} />
                   </li>
                 ))}
               </ul>
-              {admitted.length === 1 ? <p className="text-secondary settings__hint" role="note">{DELEGATION_LAST_TARGET_REASON}</p> : null}
+              {admitted.length === 1 ? <p className="text-secondary settings__hint" role="note">{DELEGATION_LAST_TARGET_REASON()}</p> : null}
             </>
-          ) : <p className="text-secondary settings__hint">Includes personas added later.{narrowed.length === 0 ? '' : ` With fewer tools: ${narrowed.join(', ')}.`}</p>}
+          ) : <p className="text-secondary settings__hint">{t('settings.delegationRoster.includesPersonasAddedLater', { value: narrowed.length === 0 ? '' : t('settings.delegationRoster.withFewerTools2', { narrowed: narrowed.join(', ') }) })}</p>}
         </div>
       ) : null}
     </li>

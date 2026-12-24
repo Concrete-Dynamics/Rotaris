@@ -97,6 +97,14 @@ overrides:
   # header), reached through @modelcontextprotocol/node@2.1.2 (`^4.11.4`), shipped. Goes when @modelcontextprotocol/node
   # itself requires a patched hono (reading: docs/architecture/dependency-alerts/2026-12-24-lane-dependency-alerts.md).
   '@modelcontextprotocol/node>hono': ^4.13.26
+  # GHSA-rfgr-cjwv-66j6 (semver >=7.0.0 <7.8.6, moderate: ReDoS while parsing a crafted range), reached through the
+  # build-only app-builder-lib@26.18.0 (`~7.7.3`). Goes when electron-builder's app-builder-lib admits 7.8.6.
+  'app-builder-lib>semver': 7.8.6
+  # GHSA-g3hv-75wg-m249 (minimatch >=7.0.0 <11.0.1) and GHSA-c859-jr93-m5j4 (>=7.4.0 <=11.0.7), reached through the
+  # build-only app-builder-lib@26.18.0 (`^10.2.5`) and @electron/universal@2.0.3 (`^9.0.3`). No 9.x or 10.x is patched.
+  # Goes when those two packages admit minimatch >=11 by themselves.
+  'app-builder-lib>minimatch': 11.0.13
+  '@electron/universal>minimatch': 11.0.13
 
 # patchedDependencies — app-builder-lib's AppImage generator writes the launcher that never disables Chromium's sandbox
 # (RQ-20261215-F05A3Q; ADR-0054 part 6's note of 2026-12-15) in place of the one that adds `--no-sandbox` when an

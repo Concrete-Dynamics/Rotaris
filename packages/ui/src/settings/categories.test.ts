@@ -108,10 +108,10 @@ describe('REQ-CONFIG-277 / REQ-TOOLS-165 — the Tools inventory', () => {
 
 describe('REQ-SHELL-140..142 — the About page’s fixed values', () => {
   it('carries the publisher, the security contact and the licence the requirement states', () => {
-    expect(PUBLISHER).toBe('Concrete Dynamics UG (haftungsbeschränkt)');
+    expect(PUBLISHER()).toBe('Concrete Dynamics UG (haftungsbeschränkt)');
     expect(SECURITY_CONTACT).toBe('security@concrete-dynamics.com');
     expect(PRODUCT_LICENCE).toBe('GPL-3.0-only');
-    expect(NO_THIRD_PARTY_BUNDLE).toBe('This build does not carry a third-party license bundle.');
+    expect(NO_THIRD_PARTY_BUNDLE()).toBe('This build does not carry a third-party license bundle.');
   });
 
   it('REQ-SHELL-141: five documents, in order, at the exact paths under one base', () => {

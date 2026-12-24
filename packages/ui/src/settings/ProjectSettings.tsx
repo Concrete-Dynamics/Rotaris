@@ -1,4 +1,4 @@
-import { countNoun } from '@rotaris/kernel';
+import { t } from '@rotaris/i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEntry, Finding, InitializationStateView, McpSetupStatus, ParseError, TraceabilityFailure, VerificationReport } from '@rotaris/contracts';
 import { RESOLUTION_FAILED_DETAIL, RESOLUTION_FAILED_HEADLINE } from '@rotaris/contracts';
@@ -58,17 +58,17 @@ export interface TraceabilitySettingsProps {
 }
 
 export const OPERATION_LABEL: Readonly<Record<TraceabilityOperation, string>> = {
-  check: 'Check traceability',
-  regenerate: 'Regenerate requirement symbols',
-  baselines: 'Update baselines',
-  compare: 'Compare against a base',
+  get check() { return t('settings.projectSettings.checkTraceability'); },
+  get regenerate() { return t('settings.projectSettings.regenerateRequirementSymbols'); },
+  get baselines() { return t('settings.projectSettings.updateBaselines'); },
+  get compare() { return t('settings.projectSettings.compareAgainstABase'); },
 };
-const OPERATION_NOUN: Readonly<Record<TraceabilityOperation, string>> = { check: 'check', regenerate: 'regeneration', baselines: 'baseline update', compare: 'comparison' };
+const OPERATION_NOUN: Readonly<Record<TraceabilityOperation, string>> = { check: 'check', regenerate: 'regeneration', get baselines() { return t('settings.projectSettings.baselineUpdate'); }, compare: 'comparison' };
 const OPERATION_HINT: Readonly<Record<TraceabilityOperation, string>> = {
-  check: 'Runs the verification pass over one reading of the store and one of the repository, states every finding in the fixed order with the statistics, and writes nothing; no control here suppresses a finding.',
-  regenerate: 'Brings the generated requirement-symbol artifact up to date, writing the retired-identifier log first; a run that rewrote the artifact is told apart from one that found it already up to date.',
-  baselines: 'Rewrites the three shrink-only baselines in their fixed order — only entries now satisfied are removed, never one added. Deliberate: never a consequence of opening or reading the board.',
-  compare: 'Lists the requirement changes since a base revision with the obligation each carries and every annotation site, and states drift apart from the changes. Writes nothing.',
+  get check() { return t('settings.projectSettings.runsTheVerificationPassOverOne'); },
+  get regenerate() { return t('settings.projectSettings.bringsTheGeneratedRequirementSymbolArtifact'); },
+  get baselines() { return t('settings.projectSettings.rewritesTheThreeShrinkOnlyBaselines'); },
+  get compare() { return t('settings.projectSettings.listsTheRequirementChangesSinceA'); },
 };
 
 /** One operation's result as the sentences §1481 requires a surface to be able to state. */
@@ -84,70 +84,70 @@ function describeFailure(operation: TraceabilityOperation, error: TraceabilityFa
   switch (error.kind) {
     case 'configuration':
       // REQ-TRACE-046 / REQ-TRACE-512: the configuration path and the cause; no operation performed, nothing written.
-      return { tone: 'error', headline: `The layout configuration ${error.path} cannot be used: ${error.cause}`, lines: ['No operation was performed and nothing was written.'] };
+      return { tone: 'error', headline: t('settings.projectSettings.theLayoutConfigurationCannotBeUsed', { path: error.path, cause: error.cause }), lines: [t('settings.projectSettings.noOperationWasPerformedAndNothing')] };
     case 'parse': {
       // REQ-TRACE-509: each parse error reported, nothing written, the artifact left exactly as it stood.
       const lines = error.errors.map(describeParseError);
-      lines.push(operation === 'regenerate' ? 'Nothing was written; the artifact was left exactly as it stood.' : 'Nothing was written.');
-      return { tone: 'error', headline: `The requirement store does not parse: ${countNoun(error.errors.length, 'parse error')}.`, lines };
+      lines.push(operation === 'regenerate' ? t('settings.projectSettings.nothingWasWrittenTheArtifactWas') : t('settings.projectSettings.nothingWasWritten'));
+      return { tone: 'error', headline: t('settings.projectSettings.theRequirementStoreDoesNotParse', { n: error.errors.length }), lines };
     }
     case 'busy':
       // REQ-TRACE-512: at most one operation of a kind per workspace; a second is refused with the reason, never queued.
-      return { tone: 'warning', headline: `A ${noun} is already in flight for this workspace; this request was refused rather than queued or raced.`, lines: [] };
+      return { tone: 'warning', headline: t('settings.projectSettings.aIsAlreadyInFlightFor', { noun }), lines: [] };
     case 'cancelled':
-      return { tone: 'warning', headline: `The ${noun} was cancelled; nothing was written.`, lines: [] };
+      return { tone: 'warning', headline: t('settings.projectSettings.theWasCancelledNothingWasWritten', { noun }), lines: [] };
     case 'failed':
       // REQ-TRACE-512: a failure the operation did not anticipate is stated, naming what failed.
-      return { tone: 'error', headline: `${error.what} failed: ${error.cause}`, lines: ['The failure is stated rather than reduced to a code; nothing further was done.'] };
+      return { tone: 'error', headline: t('settings.projectSettings.failed', { what: error.what, cause: error.cause }), lines: [t('settings.projectSettings.theFailureIsStatedRatherThan')] };
   }
 }
 
-const describeParseError = (e: ParseError): string => `parse error: ${e.path}${e.line === undefined ? '' : `:${e.line}`}: ${e.message}`;
+const describeParseError = (e: ParseError): string => t('settings.projectSettings.parseError', { path: e.path, line: String(e.line === undefined), line2: e.line, message: e.message });
 
 function describeCheck(value: { readonly report: VerificationReport; readonly parseErrorsOnly: boolean }): OperationStatement {
   const { report, parseErrorsOnly } = value;
   if (parseErrorsOnly) {
-    return { tone: 'error', headline: `The requirement store does not parse: ${countNoun(report.findings.length, 'parse error')}.`, lines: [...report.findings.map((f) => `parse error: ${f.message}`), 'Nothing else was checked; the parse errors are the whole report.'] };
+    return { tone: 'error', headline: t('settings.projectSettings.theRequirementStoreDoesNotParse', { n: report.findings.length }), lines: [...report.findings.map((f) => t('settings.projectSettings.parseError2', { message: f.message })), t('settings.projectSettings.nothingElseWasCheckedTheParse')] };
   }
   const errors = report.findings.filter((f) => f.severity === 'error').length;
   const warnings = report.findings.filter((f) => f.severity === 'warning').length;
   const s = report.statistics;
   const lines = report.findings.map((f: Finding) => `${f.severity}: ${f.message}`);
   // REQ-TRACE-101: the statistics, stated on every check.
-  lines.push(`Statistics: ${countNoun(s.total, 'requirement')}; ${s.approved} approved, ${s.traced} traced, ${s.testCovered} test-covered; baselined debt — trace ${s.debt.trace}, test ${s.debt.test}, orphan ${s.debt.orphan}, orphan-test ${s.debt.orphanTest}.`);
-  const tail = warnings === 0 ? '' : ` ${countNoun(warnings, 'warning')}.`;
+  lines.push(t('settings.projectSettings.statisticsTotalPluralOneOtherApproved', { total: s.total, approved: s.approved, traced: s.traced, testCovered: s.testCovered, trace: s.debt.trace, test: s.debt.test, orphan: s.debt.orphan, orphanTest: s.debt.orphanTest }));
+  const tail = warnings === 0 ? '' : ` ${t('settings.projectSettings.warningsPluralOneOther', { warnings })}.`;
   return errors === 0
-    ? { tone: warnings === 0 ? 'ok' : 'warning', headline: `No violations.${tail}`, lines }
-    : { tone: 'error', headline: `${countNoun(errors, 'violation')}.${tail}`, lines };
+    ? { tone: warnings === 0 ? 'ok' : 'warning', headline: t('settings.projectSettings.noViolations', { tail }), lines }
+    : { tone: 'error', headline: `${t('settings.projectSettings.errorsPluralOneOther', { errors })}.${tail}`, lines };
 }
 
 function describeRegenerate(value: { readonly artifactPath: string; readonly outcome: 'regenerated' | 'already up to date'; readonly count: number }): OperationStatement {
   // REQ-TRACE-509: the path, which of the two outcomes, the count — a rewrite distinguishable from nothing to do.
-  return { tone: 'ok', headline: `${value.artifactPath}: ${value.outcome} (${countNoun(value.count, 'requirement')}).`, lines: [value.outcome === 'regenerated' ? 'The retired-identifier log was written before the artifact.' : 'Nothing was written.'] };
+  return { tone: 'ok', headline: `${value.artifactPath}: ${value.outcome} (${t('settings.projectSettings.countPluralOneOther', { count: value.count })}).`, lines: [value.outcome === 'regenerated' ? t('settings.projectSettings.theRetiredIdentifierLogWasWritten') : t('settings.projectSettings.nothingWasWritten')] };
 }
 
 function describeBaselines(value: readonly { readonly path: string; readonly entries: number }[]): OperationStatement {
   // REQ-TRACE-510 / REQ-TRACE-123: each baseline, the file written and the resulting entry count.
-  return { tone: 'ok', headline: `${countNoun(value.length, 'baseline')} written.`, lines: value.map((b) => `${b.path}: ${countNoun(b.entries, 'entry', 'entries')}`) };
+  return { tone: 'ok', headline: t('settings.projectSettings.nPluralOneOtherWritten', { n: value.length }), lines: value.map((b) => `${b.path}: ${t('settings.projectSettings.entriesPluralOneOther', { entries: b.entries })}`) };
 }
 
 /** The Data & Formats line form of a change-comparison entry (REQ-TRACE-164/165/166), sites beneath it. */
 export function changeEntryLines(e: ChangeEntry): string[] {
   const transition = e.from !== undefined && e.to !== undefined ? ` (${e.from} -> ${e.to})` : '';
-  const lines = [`${e.kind.toUpperCase()} ${e.id} '${e.title}'${transition}: ${e.obligation}${e.drift ? '  [drift]' : ''}`];
+  const lines = [`${e.kind.toUpperCase()} ${e.id} '${e.title}'${transition}: ${e.obligation}${e.drift ? t('settings.projectSettings.drift') : ''}`];
   if (e.sites.length > 0) for (const s of e.sites) lines.push(`    ${s.path}:${s.line} (${s.kind})`);
-  else if (e.kind === 'added' || e.kind === 'modified') lines.push('    no annotation sites yet');
+  else if (e.kind === 'added' || e.kind === 'modified') lines.push(t('settings.projectSettings.noAnnotationSitesYet'));
   return lines;
 }
 
 function describeCompare(value: { readonly entries: readonly ChangeEntry[]; readonly drift: boolean; readonly noBase: boolean; readonly unpropagated: number }): OperationStatement {
-  if (value.noBase) return { tone: 'warning', headline: 'No base artifact to compare against.', lines: ['The base revision holds no generated requirement-symbol artifact, so there is nothing to classify changes against (REQ-TRACE-158).'] };
-  if (value.entries.length === 0) return { tone: 'ok', headline: 'No requirement changes.', lines: [] };
+  if (value.noBase) return { tone: 'warning', headline: t('settings.projectSettings.noBaseArtifactToCompareAgainst'), lines: [t('settings.projectSettings.theBaseRevisionHoldsNoGenerated')] };
+  if (value.entries.length === 0) return { tone: 'ok', headline: t('settings.projectSettings.noRequirementChanges'), lines: [] };
   const lines = value.entries.flatMap(changeEntryLines);
   // REQ-TRACE-511: the drift finding presented distinctly from the changes themselves; the unpropagated count stated.
-  lines.push(`${countNoun(value.unpropagated, 'unpropagated requirement')}.`);
-  if (value.drift) lines.push('Drift: at least one changed requirement has annotation sites untouched since the base (REQ-TRACE-168); those sites are marked [drift] above.');
-  return { tone: value.drift ? 'warning' : 'ok', headline: `${countNoun(value.entries.length, 'requirement change')}; ${value.unpropagated} unpropagated${value.drift ? '; drift found' : ''}.`, lines };
+  lines.push(`${t('settings.projectSettings.unpropagatedRequirements', { unpropagated: value.unpropagated })}.`);
+  if (value.drift) lines.push(t('settings.projectSettings.driftAtLeastOneChangedRequirement'));
+  return { tone: value.drift ? 'warning' : 'ok', headline: t('settings.projectSettings.requirementChangesUnpropagated', { n: value.entries.length, unpropagated: value.unpropagated, drift: String(value.drift) }), lines };
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -208,20 +208,20 @@ export function ProjectInitVerdict({ state, setup, flight, message, reading = fa
   const card = projectInitCard(state.view, state.labels);
   const controls = projectInitControls(card, { setupRunning: setup?.state === 'running', flight });
   return (
-    <section className="init-verdict" aria-label="Project initialization" data-project-init data-init-state={card.state}>
+    <section className="init-verdict" aria-label={t('settings.projectSettings.projectInitialization')} data-project-init data-init-state={card.state}>
       <p className="init-verdict__head" role="status" data-init-headline><StatusDot state={VERDICT_DOT[card.state]} pulse={card.busy} />{card.headline}</p>
       {card.lines.map((line, i) => <p key={i} className="init-verdict__detail" data-init-detail>{line}</p>)}
-      {card.busy ? <p className="init-verdict__detail" aria-busy="true" data-init-progress>Running the pending setup tasks.</p> : null}
+      {card.busy ? <p className="init-verdict__detail" aria-busy="true" data-init-progress>{t('settings.projectSettings.runningThePendingSetupTasks')}</p> : null}
       <div className="init-verdict__actions">
         <DesignButton type="button" className={`btn ${card.state === 'failed' ? 'btn-secondary' : 'btn-primary'} btn-compact`} aria-disabled={controls.runDisabled || undefined} title={controls.runReason === '' ? undefined : controls.runReason} onClick={() => { if (!controls.runDisabled) onStart(); }} data-action="init-run">{card.button}</DesignButton>
-        <DesignButton type="button" className="btn btn-secondary btn-compact" aria-disabled={reading || undefined} onClick={() => { if (!reading) onRefresh(); }} data-action="init-refresh"><i className="ph ph-arrow-clockwise" aria-hidden="true" />{reading ? 'Reading…' : 'Refresh'}</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary btn-compact" aria-disabled={reading || undefined} onClick={() => { if (!reading) onRefresh(); }} data-action="init-refresh"><i className="ph ph-arrow-clockwise" aria-hidden="true" />{reading ? t('common.reading') : t('settings.projectSettings.refresh')}</DesignButton>
         {controls.runDisabled && controls.runReason !== '' ? <p className="init-verdict__reason" data-init-reason>{controls.runReason}</p> : null}
       </div>
       {state.resolutionFailed ? (
         <div className="init-verdict__resolution" data-init-resolution-failed>
-          <p role="alert" className="composer__error">{RESOLUTION_FAILED_HEADLINE}</p>
-          <p className="init-verdict__detail">{RESOLUTION_FAILED_DETAIL}</p>
-          <DesignButton type="button" className="btn btn-secondary btn-compact" aria-disabled={controls.checkDisabled || undefined} title={controls.checkReason === '' ? undefined : controls.checkReason} onClick={(event) => { if (!controls.checkDisabled) onCheckAgain(event.currentTarget); }} data-action="init-check-again">Check again</DesignButton>
+          <p role="alert" className="composer__error">{RESOLUTION_FAILED_HEADLINE()}</p>
+          <p className="init-verdict__detail">{RESOLUTION_FAILED_DETAIL()}</p>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" aria-disabled={controls.checkDisabled || undefined} title={controls.checkReason === '' ? undefined : controls.checkReason} onClick={(event) => { if (!controls.checkDisabled) onCheckAgain(event.currentTarget); }} data-action="init-check-again">{t('settings.projectSettings.checkAgain')}</DesignButton>
         </div>
       ) : null}
       {message !== null ? <p className="composer__error" role="alert" data-init-refused>{message}</p> : null}
@@ -244,7 +244,7 @@ export function ProjectInitSettings({ state, error = null, onInitialize, onRefre
     const doc = button.ownerDocument;
     if (doc.activeElement === null || doc.activeElement === doc.body) doc.querySelector<HTMLElement>('[data-project-init] [data-action="init-run"]')?.focus();
   });
-  if (state === null) return <p className="text-secondary" role="status">{error ?? 'Reading…'}</p>;
+  if (state === null) return <p className="text-secondary" role="status">{error ?? t('common.reading')}</p>;
   const answer = async (request: () => Promise<InitAnswer>) => { const r = await request(); if (!r.ok) setMessage(r.message); };
   const start = async () => {
     setMessage(null);
@@ -273,7 +273,7 @@ export function ProjectInitSettings({ state, error = null, onInitialize, onRefre
 /** The one pure mapping from an operation's reply to the sentences a surface must be able to state (§1481). */
 export function describeOperation(operation: TraceabilityOperation, reply: unknown): OperationStatement {
   if (!isRecord(reply) || reply['kind'] !== 'traceability.result' || !isRecord(reply['result'])) {
-    return { tone: 'error', headline: `The ${OPERATION_NOUN[operation]} answered in a form this build does not read.`, lines: [JSON.stringify(reply).slice(0, 400)] };
+    return { tone: 'error', headline: t('settings.projectSettings.theAnsweredInAFormThis', { operationNoun: OPERATION_NOUN[operation] }), lines: [JSON.stringify(reply).slice(0, 400)] };
   }
   const result = reply['result'] as OperationReply['result'];
   if (!result.ok) return describeFailure(operation, result.error);
@@ -293,7 +293,7 @@ export function TraceabilitySettings({ workspace, onOperate, onCancel }: Traceab
   const [base, setBase] = useState('');
   const [last, setLast] = useState<{ operation: TraceabilityOperation; statement: OperationStatement; elapsedMs: number | null } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const unavailable = workspace === null ? 'Open a workspace first.' : inFlight !== null ? `Wait for the running ${OPERATION_NOUN[inFlight]} to finish, or stop it.` : null;
+  const unavailable = workspace === null ? t('settings.projectSettings.openAWorkspaceFirst') : inFlight !== null ? t('settings.projectSettings.waitForTheRunningToFinish', { operationNoun: OPERATION_NOUN[inFlight] }) : null;
 
   const run = async (operation: TraceabilityOperation) => {
     setMessage(null);
@@ -311,22 +311,19 @@ export function TraceabilitySettings({ workspace, onOperate, onCancel }: Traceab
     if (inFlight === null) return;
     const r = await onCancel(inFlight);
     if (!r.ok) setMessage(r.reason);
-    else if (!r.cancelled) setMessage('There was nothing to stop: the operation had already finished.');
+    else if (!r.cancelled) setMessage(t('settings.projectSettings.thereWasNothingToStopThe'));
   };
 
   return (
     <DesignCard className="card settings__card" data-traceability-card data-traceability-state={inFlight ?? 'idle'}>
       <div className="providers-card__head">
-        <div className="card-kicker">Requirement traceability</div>
+        <div className="card-kicker">{t('settings.projectSettings.requirementTraceability')}</div>
         <div className="providers-card__actions">
-          {inFlight !== null ? <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void stop(); }} data-action="traceability-stop">Stop</DesignButton> : null}
+          {inFlight !== null ? <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void stop(); }} data-action="traceability-stop">{t('settings.projectSettings.stop')}</DesignButton> : null}
         </div>
       </div>
       <p className="text-secondary settings__lede">
-        The four operations of the requirement toolchain, run against the repository root this workspace resolves to and the layout
-        configuration found there — never a root or a configuration you nominate. A check writes nothing and gates nothing by itself;
-        regenerate writes the requirement-symbol artifact and the retired-identifier log; a baseline update writes the three baselines;
-        a comparison writes nothing. At most one operation of a kind runs at a time; a second is refused, not queued.
+        {t('settings.projectSettings.theFourOperationsOfTheRequirement')}
       </p>
       <div className="settings__actions">
         {OPERATIONS.map((operation) => (
@@ -335,29 +332,28 @@ export function TraceabilitySettings({ workspace, onOperate, onCancel }: Traceab
               {inFlight === operation ? `${OPERATION_LABEL[operation]}…` : OPERATION_LABEL[operation]}
             </DesignButton>
             {operation === 'compare' ? (
-              <DesignInput className="input settings__number" aria-label="Base revision" placeholder="HEAD" value={base} disabled={unavailable !== null} onChange={(event) => setBase(event.currentTarget.value)} data-traceability-base />
+              <DesignInput className="input settings__number" aria-label={t('settings.projectSettings.baseRevision')} placeholder={t('settings.projectSettings.hEAD')} value={base} disabled={unavailable !== null} onChange={(event) => setBase(event.currentTarget.value)} data-traceability-base />
             ) : null}
-            <Hint about={OPERATION_LABEL[operation]}>{OPERATION_HINT[operation]}{operation === 'compare' ? ' The base defaults to the revision the working tree sits on.' : ''}{unavailable === null ? '' : ` ${unavailable}`}</Hint>
+            <Hint about={OPERATION_LABEL[operation]}>{t('settings.projectSettings.theBaseDefaultsToTheRevision', { operationHint: OPERATION_HINT[operation], operation: String(operation === 'compare'), value: unavailable === null ? '' : ` ${unavailable}` })}</Hint>
           </div>
         ))}
       </div>
       {inFlight !== null ? (
         // REQ-CONFIG-390: an indeterminate indicator — the pass reports phases, not a fraction — shown only while something runs.
-        <p role="status" className="text-secondary" aria-busy="true" data-traceability-progress>Running the {OPERATION_NOUN[inFlight]}… Phases are reported to the workspace service's log; this card states the result when the pass returns.</p>
+        <p role="status" className="text-secondary" aria-busy="true" data-traceability-progress>{t('settings.projectSettings.runningThePhasesAreReportedTo', { operationNoun: OPERATION_NOUN[inFlight] })}</p>
       ) : null}
       {message !== null ? <p className="composer__error" role="alert" data-traceability-refused>{message}</p> : null}
       {last !== null ? (
         <div data-traceability-result data-traceability-tone={last.statement.tone}>
           <p role="status" data-traceability-headline>
             <strong>{OPERATION_LABEL[last.operation]}: {last.statement.headline}</strong>
-            {last.elapsedMs === null ? null : <span className="text-secondary"> ({last.elapsedMs} ms)</span>}
+            {last.elapsedMs === null ? null : <span className="text-secondary">{' '}{t('settings.projectSettings.ms', { elapsedMs: last.elapsedMs })}</span>}
           </p>
-          {last.statement.lines.length > 0 ? <pre className="settings__raw" aria-label={`${OPERATION_LABEL[last.operation]} detail`} data-traceability-lines>{last.statement.lines.join('\n')}</pre> : null}
+          {last.statement.lines.length > 0 ? <pre className="settings__raw" aria-label={t('settings.projectSettings.detail', { operationLabel: OPERATION_LABEL[last.operation] })} data-traceability-lines>{last.statement.lines.join('\n')}</pre> : null}
         </div>
       ) : null}
       <p className="text-tertiary settings__hint settings__lede">
-        Progress by phase reaches the workspace service's log, not this card. The check's findings also reach the requirements view's cards
-        through the board's next reading; the view's own control for the check is not built in this version.
+        {t('settings.projectSettings.progressByPhaseReachesTheWorkspace')}
       </p>
     </DesignCard>
   );

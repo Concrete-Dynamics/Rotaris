@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { err, ok } from '@rotaris/kernel';
 import { audioExtension, TRANSCRIPTION_TIMEOUT_MS, type Transcriber } from './port.js';
 
@@ -31,15 +32,15 @@ export function endpointTranscriber(deps: EndpointDeps): Transcriber {
       try {
         response = await send(url, { method: 'POST', body: form, headers: deps.bearer === null ? {} : { Authorization: `Bearer ${deps.bearer}` }, signal: AbortSignal.timeout(deps.timeoutMs ?? TRANSCRIPTION_TIMEOUT_MS) });
       } catch (cause) {
-        if (cause instanceof Error && cause.name === 'TimeoutError') return err({ code: 'dictation.timeout', reason: `The transcription endpoint did not answer in time (${url}).` });
-        return err({ code: 'dictation.unreachable', reason: `The transcription endpoint could not be reached (${url}).` });
+        if (cause instanceof Error && cause.name === 'TimeoutError') return err({ code: 'dictation.timeout', reason: t('main.dictation.endpoint.theTranscriptionEndpointDidNotAnswer', { url }) });
+        return err({ code: 'dictation.unreachable', reason: t('main.dictation.endpoint.theTranscriptionEndpointCouldNotBe', { url }) });
       }
-      if (!response.ok) return err({ code: 'dictation.endpoint-refused', reason: response.status === 401 || response.status === 403 ? `The transcription endpoint refused the credential (HTTP ${response.status}). Check Settings › Models.` : `The transcription endpoint answered HTTP ${response.status} (${url}).` });
+      if (!response.ok) return err({ code: 'dictation.endpoint-refused', reason: response.status === 401 || response.status === 403 ? t('main.dictation.endpoint.theTranscriptionEndpointRefusedTheCredential', { status: response.status }) : t('main.dictation.endpoint.theTranscriptionEndpointAnsweredHTTP', { status: response.status, url }) });
       let body: unknown;
       try { body = await response.json(); }
-      catch { return err({ code: 'dictation.no-result', reason: 'The transcription endpoint answered something other than JSON.' }); }
+      catch { return err({ code: 'dictation.no-result', reason: t('main.dictation.endpoint.theTranscriptionEndpointAnsweredSomethingOth') }); }
       const text = typeof body === 'object' && body !== null ? (body as { text?: unknown }).text : undefined;
-      return typeof text === 'string' ? ok(text.trim()) : err({ code: 'dictation.no-result', reason: 'The transcription endpoint answered without a transcript.' });
+      return typeof text === 'string' ? ok(text.trim()) : err({ code: 'dictation.no-result', reason: t('main.dictation.endpoint.theTranscriptionEndpointAnsweredWithoutA') });
     },
   };
 }

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { err, failure, ok, REDACTION_MARK, type Failure, type Result } from '@rotaris/kernel';
@@ -56,10 +57,10 @@ async function ensureDirectory(deps: DictationCredentialDeps): Promise<Result<vo
   try {
     mkdirSync(deps.dir, { recursive: true });
   } catch (cause) {
-    return err(failure('dictation.credential-dir', `No dictation credential was stored: the directory at ${deps.dir} could not be created`, String(cause), cause));
+    return err(failure('dictation.credential-dir', t('main.dictation.credential.noDictationCredentialWasStoredThe', { dir: deps.dir }), String(cause), cause));
   }
   const r = await deps.protector.protect(deps.dir, 'directory');
-  return r.ok ? ok(undefined) : err(failure('dictation.credential-protect', `No dictation credential was stored: the directory at ${deps.dir} could not be protected`, r.error.detail ?? r.error.headline, r.error));
+  return r.ok ? ok(undefined) : err(failure('dictation.credential-protect', t('main.dictation.credential.noDictationCredentialWasStoredThe2', { dir: deps.dir }), r.error.detail ?? r.error.headline, r.error));
 }
 
 /** Stores (or replaces) the bearer. A refusal writes nothing and leaves the previous file in place. */
@@ -78,7 +79,7 @@ export async function clearDictationCredential(deps: DictationCredentialDeps): P
     rmSync(file, { force: true });
     return ok({ removed: true });
   } catch (cause) {
-    return err(failure('dictation.credential-delete', 'The stored dictation credential could not be removed', String(cause), cause));
+    return err(failure('dictation.credential-delete', t('main.dictation.credential.theStoredDictationCredentialCouldNot'), String(cause), cause));
   }
 }
 

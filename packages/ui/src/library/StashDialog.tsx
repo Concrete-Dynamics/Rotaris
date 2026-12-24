@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button as DesignButton } from '../design-system/index.js';
 
@@ -16,9 +17,9 @@ import { Button as DesignButton } from '../design-system/index.js';
  * keyboard (REQ-CHAT-026) — continues on the keyboard, and a keystroke meant for the dialog never lands in the
  * composer behind it. Pop and Apply already return focus to the composer through the load (REQ-CHAT-044).
  */
-export const STASH_DIALOG_TITLE = 'Prompt stash';
-export const STASH_DIALOG_INTRO = 'Apply copies the selected prompt into the composer and keeps it in the stash. Pop copies it and removes it from the stash.';
-export const STASH_DIALOG_EMPTY = 'No stashed prompts. Use Stash beside the composer first.';
+export const STASH_DIALOG_TITLE = () => t('library.stashDialog.promptStash');
+export const STASH_DIALOG_INTRO = () => t('library.stashDialog.applyCopiesTheSelectedPromptInto');
+export const STASH_DIALOG_EMPTY = () => t('library.stashDialog.noStashedPromptsUseStashBeside');
 /** REQ-LIBRARY-141: minimum 560×360, as logical pixels; the dialog never opens smaller. */
 export const STASH_DIALOG_MIN_WIDTH = 560;
 export const STASH_DIALOG_MIN_HEIGHT = 360;
@@ -55,14 +56,14 @@ export function StashDialog({ stash, onTake, onClose }: StashDialogProps) {
     <div className="dialog-backdrop" role="presentation">
       <div className="dialog stash-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="stash-dialog"
         style={{ minWidth: STASH_DIALOG_MIN_WIDTH, minHeight: STASH_DIALOG_MIN_HEIGHT }}>
-        <h2 id={titleId} className="dialog-title">{STASH_DIALOG_TITLE}</h2>
-        <p className="dialog-body">{STASH_DIALOG_INTRO}</p>
+        <h2 id={titleId} className="dialog-title">{STASH_DIALOG_TITLE()}</h2>
+        <p className="dialog-body">{STASH_DIALOG_INTRO()}</p>
         {empty ? (
-          <ul className="library-list stash-dialog__list is-disabled" aria-label="Stashed prompts" aria-disabled="true" data-testid="stash-dialog-empty">
-            <li><span className="library-list__row is-disabled">{STASH_DIALOG_EMPTY}</span></li>
+          <ul className="library-list stash-dialog__list is-disabled" aria-label={t('library.stashDialog.stashedPrompts')} aria-disabled="true" data-testid="stash-dialog-empty">
+            <li><span className="library-list__row is-disabled">{STASH_DIALOG_EMPTY()}</span></li>
           </ul>
         ) : (
-          <ul className="library-list stash-dialog__list" aria-label="Stashed prompts" data-testid="stash-dialog-list">
+          <ul className="library-list stash-dialog__list" aria-label={t('library.stashDialog.stashedPrompts')} data-testid="stash-dialog-list">
             {stash.map((text, i) => (
               <li key={i}>
                 <DesignButton type="button" className={`library-list__row${index === i ? ' is-selected' : ''}`} aria-selected={index === i} data-index={i}
@@ -72,9 +73,9 @@ export function StashDialog({ stash, onTake, onClose }: StashDialogProps) {
           </ul>
         )}
         <div className="dialog-actions">
-          <DesignButton ref={closeControl} type="button" className="btn btn-ghost" data-testid="stash-dialog-close" onClick={onClose}>Close</DesignButton>
-          <DesignButton type="button" className="btn btn-secondary" disabled={empty} data-testid="stash-dialog-apply" onClick={() => take(false)}>Apply</DesignButton>
-          <DesignButton ref={primary} type="button" className="btn btn-primary" disabled={empty} data-testid="stash-dialog-pop" onClick={() => take(true)}>Pop</DesignButton>
+          <DesignButton ref={closeControl} type="button" className="btn btn-ghost" data-testid="stash-dialog-close" onClick={onClose}>{t('common.close')}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" disabled={empty} data-testid="stash-dialog-apply" onClick={() => take(false)}>{t('library.stashDialog.apply')}</DesignButton>
+          <DesignButton ref={primary} type="button" className="btn btn-primary" disabled={empty} data-testid="stash-dialog-pop" onClick={() => take(true)}>{t('library.stashDialog.pop')}</DesignButton>
         </div>
       </div>
     </div>

@@ -1,10 +1,11 @@
+import { t } from '@rotaris/i18n';
 import type { NoticeAction } from '@rotaris/contracts';
 import { samePath } from '@rotaris/platform';
 import type { NoticeStore, ReportInput } from './notices.js';
 import { projectNameOf } from './project-name.js';
 
 /** REQ-NOTIFY-224's headline, before OQ-293's project name. */
-export const HOOKS_REVIEW_HEADLINE = 'Workspace hooks need review';
+export const HOOKS_REVIEW_HEADLINE = (): string => t('main.hooksReviewNotice.workspaceHooksNeedReview');
 
 /** The words and the action of REQ-NOTIFY-224's unreviewed-hooks notice, whichever site raises it. */
 export interface HooksReviewNotice {
@@ -26,10 +27,10 @@ export interface HooksReviewNotice {
  */
 export function hooksReviewNotice(root: string, notice: string): HooksReviewNotice {
   return {
-    title: `${HOOKS_REVIEW_HEADLINE}: ${projectNameOf(root)}`,
+    title: `${HOOKS_REVIEW_HEADLINE()}: ${projectNameOf(root)}`,
     message: notice,
-    detail: `Project folder: ${root}`,
-    action: { label: 'Review hooks', action: { kind: 'open-hook-review', workspace: root } },
+    detail: t('main.hooksReviewNotice.projectFolder', { root }),
+    action: { label: t('main.hooksReviewNotice.reviewHooks'), action: { kind: 'open-hook-review', workspace: root } },
   };
 }
 

@@ -1,8 +1,10 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
-import { PROVIDER_STATE_LABELS, type ProviderRow, type ProviderStateName } from '@rotaris/contracts';
-import { countNoun } from '@rotaris/kernel';
+import { PROVIDER_STATE_LABELS, type ProviderRow, type ProviderStateName, providerText } from '@rotaris/contracts';
 import { Button as DesignButton, Checkbox as DesignCheckbox, Input as DesignInput, ConfirmDialog, EmptyState, Table as DesignTable, TableCard, Tooltip as DesignTooltip } from '../design-system/index.js';
 import type { ProviderUse } from './model-uses.js';
+import { signInMethodText } from '../state-words.js';
 
 /**
  * REQ-CONFIG-329's providers card and REQ-PROVIDER-140/141: one right-aligned "Add endpoint" action
@@ -49,8 +51,8 @@ export function providerStateTone(state: ProviderStateName): { readonly dot: str
  * With none stored it says the provider signs in with a key (REQ-PROVIDER-050 states that answer for DeepSeek; every
  * `api-key` provider is treated so).
  */
-export const KEY_PROVIDER_REPLACE_SENTENCE = 'Enter a replacement key in the field above and save it.';
-export const KEY_PROVIDER_FIRST_SENTENCE = 'This provider signs in with an API key. Enter the key in the field above and save it.';
+export const KEY_PROVIDER_REPLACE_SENTENCE = () => t('settings.providers.enterAReplacementKeyInThe');
+export const KEY_PROVIDER_FIRST_SENTENCE = () => t('settings.providers.thisProviderSignsInWithAn');
 
 /**
  * What a press of a row's Authenticate does. A provider that signs in with a stored key has no flow to start: the
@@ -62,7 +64,7 @@ export const KEY_PROVIDER_FIRST_SENTENCE = 'This provider signs in with an API k
 export function authenticatePress(row: Pick<ProviderRow, 'method' | 'authenticated'> & { readonly local?: boolean }): { readonly kind: 'key-field'; readonly message: string } | { readonly kind: 'flow' } {
   // PD-PROVIDER-002: a provider connected through the locally installed tool has a check to start and no key to enter.
   if (row.method !== 'api-key' || row.local === true) return { kind: 'flow' };
-  return { kind: 'key-field', message: row.authenticated ? KEY_PROVIDER_REPLACE_SENTENCE : KEY_PROVIDER_FIRST_SENTENCE };
+  return { kind: 'key-field', message: row.authenticated ? KEY_PROVIDER_REPLACE_SENTENCE() : KEY_PROVIDER_FIRST_SENTENCE() };
 }
 
 /**
@@ -74,9 +76,9 @@ export function authenticatePress(row: Pick<ProviderRow, 'method' | 'authenticat
  * of a fresh list showed one word and was named the other (UIR-405 of that day's critiques).
  */
 const CONNECTED_STATES: readonly ProviderStateName[] = ['healthy', 'warning'];
-export function authenticateWords(row: Pick<ProviderRow, 'authenticated' | 'health'>): { readonly text: 'Authenticate' | 'Re-authenticate'; readonly name: 'Authenticate' | 'Re-authenticate' } {
+export function authenticateWords(row: Pick<ProviderRow, 'authenticated' | 'health'>): { readonly text: string; readonly name: string } {
   const connected = row.health !== null && CONNECTED_STATES.includes(row.health.state);
-  return { text: row.authenticated ? 'Re-authenticate' : 'Authenticate', name: connected ? 'Re-authenticate' : 'Authenticate' };
+  return { text: row.authenticated ? t('settings.providers.reAuthenticate') : t('settings.providers.authenticate'), name: connected ? t('settings.providers.reAuthenticate') : t('settings.providers.authenticate') };
 }
 
 /**
@@ -123,7 +125,7 @@ export interface ProvidersCardProps {
 /** PD-CONFIG-002 revision 2: the uses line, parts joined by " · ", the identifiers in the mono face with the explanations. */
 function UsesLine({ use }: { readonly use: ProviderUse }) {
   const parts = [
-    ...(use.entry === null ? [] : [<span key="entry"><strong>{`Required for ${use.entry.name}`}</strong><span className="mono settings__lede">{` ${use.entry.id}`}</span></span>]),
+    ...(use.entry === null ? [] : [<span key="entry"><strong>{t('settings.providers.requiredFor', { name: use.entry.name })}</strong><span className="mono settings__lede">{` ${use.entry.id}`}</span></span>]),
     ...(use.slots.length === 0 ? [] : [<span key="slots">{use.slots.join(', ')}</span>]),
     ...(use.personas.length === 0 ? [] : [<span key="personas">{use.personas.map((p, i) => <span key={p.id} className="provider-row__use">{`${i > 0 ? ', ' : ''}${p.name}`}<span className="mono settings__lede">{` ${p.id}`}</span></span>)}</span>]),
     ...(use.others === undefined ? [] : [<span key="others">{use.others.join(', ')}</span>]),
@@ -145,7 +147,7 @@ function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: Pro
     setBusy(what);
     const r = await fn();
     setBusy(null);
-    setMessage({ ok: r.ok, text: r.message });
+    setMessage({ ok: r.ok, text: providerText(r.message) });
     if (r.ok && what === 'save') setApiKey('');
   };
   const { name: stateName, label: word } = stateWord(row);
@@ -164,24 +166,24 @@ function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: Pro
   if (asked !== answered) {
     setAnswered(asked);
     const press = authenticatePress(row);
-    if (asked > 0 && press.kind === 'key-field') { setOpen(true); setMessage({ ok: true, text: press.message }); setKeyFocus((n) => n + 1); }
+    if (asked > 0 && press.kind === 'key-field') { setOpen(true); setMessage({ ok: true, text: providerText(press.message) }); setKeyFocus((n) => n + 1); }
   }
   return (
     <>
       <tr data-provider={row.id} data-authenticated={row.authenticated ? 'yes' : 'no'} data-health={stateName} hidden={hidden}>
         <td>
           <div className="provider-row__status">
-            <DesignTooltip content={row.health?.detail || word} placement="top">
+            <DesignTooltip content={providerText(row.health?.detail ?? '') || word} placement="top">
               {/* A used provider that is not signed in draws its dot in the failure colour, as its first word. */}
               <span className="provider-row__dot" data-state={stateName} style={{ background: signIn && stateName !== 'unauthenticated' ? STATE_TONES.unauthenticated.dot : tone.dot }} />
             </DesignTooltip>
             <span className="provider-row__name" title={row.displayName}>{row.displayName}</span>
             <span className="mono text-tertiary settings__origin settings__lede">{row.id}</span>
-            {signIn && stateName !== 'unauthenticated' && <><span className="provider-row__word" data-sign-in="missing" style={{ color: STATE_TONES.unauthenticated.word }}>Not signed in</span><span className="provider-row__word text-tertiary" aria-hidden="true">·</span></>}
+            {signIn && stateName !== 'unauthenticated' && <><span className="provider-row__word" data-sign-in="missing" style={{ color: STATE_TONES.unauthenticated.word }}>{t('settings.providers.notSignedIn')}</span><span className="provider-row__word text-tertiary" aria-hidden="true">·</span></>}
             <span className="provider-row__word" style={{ color: tone.word }}>{word}</span>
           </div>
           {use !== undefined && <UsesLine use={use} />}
-          <div className={`provider-row__detail text-tertiary${row.health?.detail ? '' : ' settings__lede'}`}>{row.health?.detail || row.methodLabel}</div>
+          <div className={`provider-row__detail text-tertiary${row.health?.detail ? '' : ' settings__lede'}`}>{providerText(row.health?.detail ?? '') || signInMethodText(row)}</div>
           {row.displayMask ? <div className="mono text-tertiary settings__origin" data-mask>{row.displayMask}</div> : null}
         </td>
         {/* UIR-309: a table cell, not `.settings__action`'s wrapping flex line — a flex box in a cell's place is only as
@@ -197,8 +199,8 @@ function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: Pro
               className="btn btn-secondary btn-compact"
               aria-label={`${authName} ${row.displayName}`}
               disabled={busy !== null || !row.available}
-              title={row.available ? undefined : row.health?.detail || word}
-              onClick={() => { const press = authenticatePress(row); if (press.kind === 'key-field') { setOpen(true); setMessage({ ok: true, text: press.message }); setKeyFocus((n) => n + 1); } else props.onReauthenticate(row.id); }}
+              title={row.available ? undefined : providerText(row.health?.detail ?? '') || word}
+              onClick={() => { const press = authenticatePress(row); if (press.kind === 'key-field') { setOpen(true); setMessage({ ok: true, text: providerText(press.message) }); setKeyFocus((n) => n + 1); } else props.onReauthenticate(row.id); }}
             >
               {authAction}
             </DesignButton>
@@ -208,10 +210,10 @@ function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: Pro
               disabled={busy !== null || !row.authenticated}
               onClick={() => setConfirmSignOut(true)}
             >
-              Sign out
+              {t('settings.providers.signOut')}
             </DesignButton>
-            <DesignButton type="button" className="btn btn-link btn-compact settings__glyph ph ph-gear" title={open ? `Close ${row.displayName} settings` : `${row.displayName} settings`} aria-expanded={open} aria-pressed={open} onClick={() => setOpen((o) => !o)}>
-              {open ? 'Close' : 'Settings'}
+            <DesignButton type="button" className="btn btn-link btn-compact settings__glyph ph ph-gear" title={open ? t('settings.providers.closeSettings', { displayName: row.displayName }) : t('settings.providers.settings', { displayName: row.displayName })} aria-expanded={open} aria-pressed={open} onClick={() => setOpen((o) => !o)}>
+              {open ? t('common.close') : t('settings.providers.settings2')}
             </DesignButton>
           </div>
         </td>
@@ -220,21 +222,21 @@ function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: Pro
         <tr className="provider-settings" data-provider-settings={row.id} hidden={hidden}>
           <td colSpan={2}>
             <div className="provider-settings__panel">
-              <div className="card-kicker">{row.displayName} settings</div>
+              <div className="card-kicker">{t('settings.providers.settings', { displayName: row.displayName })}</div>
               <div className="provider-settings__fields">
                 <label className="provider-dialog__field">
-                  <span className="text-secondary">API key{canKey ? ' (leave empty to keep the current key)' : ''}</span>
-                  <DesignInput ref={keyField} className="input mono" type="password" autoComplete="off" value={apiKey} disabled={!canKey || busy !== null} onChange={(e) => setApiKey(e.currentTarget.value)} aria-label={`API key for ${row.displayName}`} aria-describedby={message ? messageId : undefined} title={canKey ? undefined : `${row.displayName} does not sign in with a key`} />
+                  <span className="text-secondary">{t('settings.providers.aPIKeyLeaveEmptyToKeep', { canKey: String(canKey) })}</span>
+                  <DesignInput ref={keyField} className="input mono" type="password" autoComplete="off" value={apiKey} disabled={!canKey || busy !== null} onChange={(e) => setApiKey(e.currentTarget.value)} aria-label={t('settings.providers.aPIKeyFor', { displayName: row.displayName })} aria-describedby={message ? messageId : undefined} title={canKey ? undefined : t('settings.providers.doesNotSignInWithA', { displayName: row.displayName })} />
                 </label>
                 <label className="provider-dialog__field">
-                  <span className="text-secondary">Base URL{row.userDefined ? '' : ' (fixed for this provider)'}</span>
-                  <DesignInput className="input mono" value={baseUrl} disabled={!row.userDefined || busy !== null} onChange={(e) => setBaseUrl(e.currentTarget.value)} aria-label={`Base URL for ${row.displayName}`} />
+                  <span className="text-secondary">{t('settings.providers.baseURL', { userDefined: String(row.userDefined) })}</span>
+                  <DesignInput className="input mono" value={baseUrl} disabled={!row.userDefined || busy !== null} onChange={(e) => setBaseUrl(e.currentTarget.value)} aria-label={t('settings.providers.baseURLFor', { displayName: row.displayName })} />
                 </label>
                 {canKey && (
                   <DesignCheckbox
                     className="provider-settings__opt"
-                    label="Skip validation on save"
-                    hint="The key is stored without a catalog check."
+                    label={t('settings.providers.skipValidationOnSave')}
+                    hint={t('settings.providers.theKeyIsStoredWithoutA')}
                     checked={skipValidation}
                     disabled={busy !== null}
                     onChange={(e) => setSkipValidation(e.currentTarget.checked)}
@@ -242,10 +244,10 @@ function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: Pro
                 )}
               </div>
               <div className="provider-settings__actions">
-                <DesignButton type="button" className="btn btn-secondary btn-compact" data-action="save-provider" disabled={busy !== null} onClick={() => { void act('save', () => props.onSave(row.id, { apiKey, baseUrl: row.userDefined && baseUrl.trim() !== (row.baseUrl ?? '') ? baseUrl.trim() : null, validate: !skipValidation })); }}>{busy === 'save' ? 'Saving…' : 'Save'}</DesignButton>
-                <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy !== null} onClick={() => { void act('validate', () => props.onValidate(row.id)); }}>{busy === 'validate' ? 'Validating…' : 'Validate'}</DesignButton>
-                <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy !== null} onClick={() => { void act('check', async () => { await props.onCheck(row.id); return { ok: true, message: 'Checked.' }; }); }}>{busy === 'check' ? 'Checking…' : 'Check health'}</DesignButton>
-                {row.userDefined && <DesignButton type="button" className="btn btn-danger btn-compact" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>Delete</DesignButton>}
+                <DesignButton type="button" className="btn btn-secondary btn-compact" data-action="save-provider" disabled={busy !== null} onClick={() => { void act('save', () => props.onSave(row.id, { apiKey, baseUrl: row.userDefined && baseUrl.trim() !== (row.baseUrl ?? '') ? baseUrl.trim() : null, validate: !skipValidation })); }}>{busy === 'save' ? t('common.saving') : t('common.save')}</DesignButton>
+                <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy !== null} onClick={() => { void act('validate', () => props.onValidate(row.id)); }}>{busy === 'validate' ? t('settings.providers.validating') : t('settings.providers.validate')}</DesignButton>
+                <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy !== null} onClick={() => { void act('check', async () => { await props.onCheck(row.id); return { ok: true, message: t('settings.providers.checked') }; }); }}>{busy === 'check' ? t('common.checking') : t('settings.providers.checkHealth')}</DesignButton>
+                {row.userDefined && <DesignButton type="button" className="btn btn-danger btn-compact" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>{t('common.delete')}</DesignButton>}
               </div>
               {message && <p id={messageId} className={message.ok ? 'text-secondary' : 'composer__error'} role={message.ok ? 'status' : 'alert'} data-provider-message>{message.text}</p>}
             </div>
@@ -254,34 +256,34 @@ function Row({ row, props, hidden, use, signIn }: { row: ProviderRow; props: Pro
       )}
       {confirmSignOut && (
         <ConfirmDialog
-          title={`Sign out of ${row.displayName}?`}
-          confirmLabel="Sign out"
-          cancelLabel="Keep it"
+          title={t('settings.providers.signOutOf', { displayName: row.displayName })}
+          confirmLabel={t('settings.providers.signOut')}
+          cancelLabel={t('settings.providers.keepIt')}
           onConfirm={() => { setConfirmSignOut(false); void act('sign-out', () => props.onSignOut(row.id)); }}
           onCancel={() => setConfirmSignOut(false)}
         >
-          Stored authentication for {row.displayName} is removed. Its configuration stays; you can sign in again at any time.
+          {t('settings.providers.storedAuthenticationForIsRemovedIts', { displayName: row.displayName })}
         </ConfirmDialog>
       )}
       {confirmDelete && (
         <ConfirmDialog
-          title={`Delete ${row.displayName}?`}
+          title={t('settings.providers.delete', { displayName: row.displayName })}
           danger
-          confirmLabel={`Delete ${row.displayName}`}
-          cancelLabel="Keep it"
+          confirmLabel={t('settings.providers.delete2', { displayName: row.displayName })}
+          cancelLabel={t('settings.providers.keepIt')}
           onConfirm={() => { setConfirmDelete(false); void act('delete', () => props.onDelete(row.id)); }}
           onCancel={() => setConfirmDelete(false)}
         >
-          The endpoint <strong>{row.displayName}</strong> ({row.id}) is removed with its stored key and catalog entry. Workspace model references will not be changed.
+          <Msg id="settings.providers.theEndpointIsRemovedWithIts" values={{ strong: <strong>{row.displayName}</strong>, id: row.id }} />
         </ConfirmDialog>
       )}
     </>
   );
 }
 
-export const READING_PROVIDERS = 'Reading providers…';
+export const READING_PROVIDERS = () => t('settings.providers.readingProviders');
 /** REQ-CONFIG-388's two statements, and REQ-NOTIFY-006's instruction: the control that puts a provider here, by its name. */
-export const NO_PROVIDERS_HINT = 'No providers were discovered. A provider or model endpoint must be configured before starting a run: use Add endpoint above.';
+export const NO_PROVIDERS_HINT = () => t('settings.providers.noProvidersWereDiscoveredAProvider');
 
 const byId = (a: ProviderRow, b: ProviderRow): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -310,23 +312,23 @@ export function ProvidersCard(props: ProvidersCardProps) {
   return (
     <TableCard
       className="providers-card"
-      title={used.length === 0 ? 'Providers' : 'Providers your models use'}
+      title={used.length === 0 ? t('settings.providers.providers') : t('settings.providers.providersYourModelsUse')}
       data-providers
       actions={
         <>
           {unused.length > 0 && (
             <DesignButton type="button" className="btn btn-ghost btn-compact providers-card__more" aria-expanded={moreOpen} title={unused.map((r) => r.displayName).join(', ')} onClick={() => setMoreOpen((o) => !o)}>
-              <i className={`ph ${moreOpen ? 'ph-caret-down' : 'ph-caret-right'}`} aria-hidden="true" />{countNoun(unused.length, 'more provider', 'more providers')}
+              <i className={`ph ${moreOpen ? 'ph-caret-down' : 'ph-caret-right'}`} aria-hidden="true" />{t('settings.providers.moreProviders', { n: unused.length })}
             </DesignButton>
           )}
           <div className="providers-card__actions">
-            {jump && <DesignButton type="button" className="btn btn-link btn-compact" aria-controls="model-slots-heading" onClick={props.onJumpToSlots}>Model slots <i className="ph ph-arrow-down" aria-hidden="true" /></DesignButton>}
-            <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title="Refresh catalogs" disabled={refreshing !== null} onClick={() => { setRefreshing('…'); void props.onRefreshAll().then((r) => setRefreshing(r.message)); }}>Refresh catalogs</DesignButton>
-            <DesignButton type="button" className="btn btn-primary btn-compact" onClick={props.onAdd} data-action="add-endpoint">Add endpoint</DesignButton>
+            {jump && <DesignButton type="button" className="btn btn-link btn-compact" aria-controls="model-slots-heading" onClick={props.onJumpToSlots}><Msg id="settings.providers.modelSlots" values={{ i: <i className="ph ph-arrow-down" aria-hidden="true" /> }} /></DesignButton>}
+            <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title={t('settings.providers.refreshCatalogs')} disabled={refreshing !== null} onClick={() => { setRefreshing('…'); void props.onRefreshAll().then((r) => setRefreshing(r.message)); }}>{t('settings.providers.refreshCatalogs')}</DesignButton>
+            <DesignButton type="button" className="btn btn-primary btn-compact" onClick={props.onAdd} data-action="add-endpoint">{t('settings.providers.addEndpoint')}</DesignButton>
           </div>
         </>
       }
-      footer="Endpoints are user-wide: a provider added here is available to every workspace. Only a masked form of a stored key is ever shown."
+      footer={t('settings.providers.endpointsAreUserWideAProvider')}
     >
       {props.error && <p className="composer__error" role="alert">{props.error}</p>}
       {refreshing && refreshing !== '…' && <p className="text-secondary" role="status">{refreshing}</p>}
@@ -336,23 +338,23 @@ export function ProvidersCard(props: ProvidersCardProps) {
         // control rather than drawing a second "Add endpoint" 60 px under the first (PD-CONFIG-009; REQ-NOTIFY-006).
         // A read that failed is stated by the error above and by nothing else: the empty state's sentence is for a
         // read that answered with no provider.
-        props.loading ? <p className="text-secondary providers-card__reading" role="status" data-providers-reading>{READING_PROVIDERS}</p> : props.error !== null ? null : (
+        props.loading ? <p className="text-secondary providers-card__reading" role="status" data-providers-reading>{READING_PROVIDERS()}</p> : props.error !== null ? null : (
           <EmptyState
             icon="ph-plugs-connected"
-            title="No providers yet"
-            hint={NO_PROVIDERS_HINT}
+            title={t('settings.providers.noProvidersYet')}
+            hint={NO_PROVIDERS_HINT()}
             data-providers-empty
           />
         )
       ) : (
-        <DesignTable className="table providers-card__table" aria-label="Providers">
+        <DesignTable className="table providers-card__table" aria-label={t('settings.providers.providers')}>
           {/* PD-CONFIG-020: each row names itself, so the header row stays for a screen reader only. */}
           <thead className="visually-hidden">
-            <tr><th scope="col">Provider</th><th scope="col">Actions</th></tr>
+            <tr><th scope="col">{t('common.provider')}</th><th scope="col">{t('common.actions')}</th></tr>
           </thead>
           <tbody>
             {shown.map((row) => <Row key={row.id} row={row} props={props} hidden={false} use={props.uses?.[row.id]} signIn={statesSignIn(row, props.used ?? [])} />)}
-            {unused.length > 0 && <tr className="providers-card__group" hidden={!moreOpen}><td colSpan={2}>No model uses these</td></tr>}
+            {unused.length > 0 && <tr className="providers-card__group" hidden={!moreOpen}><td colSpan={2}>{t('settings.providers.noModelUsesThese')}</td></tr>}
             {unused.map((row) => <Row key={row.id} row={row} props={props} hidden={!moreOpen} use={props.uses?.[row.id]} signIn={false} />)}
           </tbody>
         </DesignTable>

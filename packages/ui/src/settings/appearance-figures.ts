@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { contrastRatio, parseOklch, type Theme } from '@rotaris/contracts';
 
 /**
@@ -45,17 +46,17 @@ export const CONTRAST_AXIS_MAX = 21;
 
 /** The four planes, in the order the design stacks them: the chrome recedes below the ground, the content is lit. */
 const PLANES = [
-  { label: 'Sidebar', token: '--rt-chrome' },
-  { label: 'Ground', token: '--rt-bg' },
-  { label: 'Surface', token: '--rt-surface' },
-  { label: 'Raised', token: '--rt-surface-2' },
+  { get label() { return t('settings.appearanceFigures.sidebar'); }, token: '--rt-chrome' },
+  { get label() { return t('settings.appearanceFigures.ground'); }, token: '--rt-bg' },
+  { get label() { return t('settings.appearanceFigures.surface'); }, token: '--rt-surface' },
+  { get label() { return t('settings.appearanceFigures.raised'); }, token: '--rt-surface-2' },
 ] as const satisfies readonly { readonly label: string; readonly token: `--rt-${string}` }[];
 
 /** The three pairs REQ-SHELL-129's floors are read on, named as the design names them. */
 const FIGURES = [
-  { label: 'Text / ground', foreground: '--rt-text', background: '--rt-bg' },
-  { label: 'Secondary / surface', foreground: '--rt-text-secondary', background: '--rt-surface' },
-  { label: 'Tertiary / ground', foreground: '--rt-text-tertiary', background: '--rt-bg' },
+  { get label() { return t('settings.appearanceFigures.textGround'); }, foreground: '--rt-text', background: '--rt-bg' },
+  { get label() { return t('settings.appearanceFigures.secondarySurface'); }, foreground: '--rt-text-secondary', background: '--rt-surface' },
+  { get label() { return t('settings.appearanceFigures.tertiaryGround'); }, foreground: '--rt-text-tertiary', background: '--rt-bg' },
 ] as const satisfies readonly { readonly label: string; readonly foreground: `--rt-${string}`; readonly background: `--rt-${string}` }[];
 
 /**

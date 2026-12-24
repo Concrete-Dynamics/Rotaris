@@ -1,9 +1,11 @@
-import { contextPercent, DEFAULT_CONTEXT_CAPACITY, isBusy, presentationStatus, PRIMARY_VIEWS, RUN_AGENT_ID, type AgentRecord, type ConfigSnapshot, type EntryRoot, type SessionArtifactLink, type SessionRecord, type TranscriptRow } from '@rotaris/contracts';
+import { t } from '@rotaris/i18n';
+import { contextPercent, DEFAULT_CONTEXT_CAPACITY, isBusy, presentationStatus, PRIMARY_VIEWS, RUN_AGENT_ID, type AgentRecord, type ConfigSnapshot, type EntryRoot, type SessionArtifactLink, type SessionRecord, type TranscriptRow, runSummaryText } from '@rotaris/contracts';
 import { countNoun } from '@rotaris/kernel';
 import { agentGroups, treeRows } from './agent-tree-rows.js';
 import type { StatusDotState } from './design-system/core.js';
 import type { SearchableOption } from './design-system/searchable-select.js';
 import { PER_AGENT_TIMEOUT_LABEL, RUNTIME_CATEGORY_LABEL } from './settings/config-state.js';
+import { AGENT_STATE_WORDS, RUN_STATUS_WORDS } from './state-words.js';
 
 /**
  * The agent surfaces' pure rules (Part R): what the inspector follows (REQ-MONITOR-053), the run-level agent as a
@@ -44,9 +46,9 @@ export function cancelOffered(agent: Pick<AgentRecord, 'id' | 'presentationState
  * stated.
  */
 export function cancelUnavailableReason(agent: Pick<AgentRecord, 'id' | 'presentationState'> | null): string {
-  if (agent === null) return 'Select a live agent or the run while the run is active, or a paused child while its session rests, to cancel it.';
-  if (agent.id === RUN_AGENT_ID && agent.presentationState === 'paused') return 'The resting run is not cancelled here: "Continue without them" ends its paused agents (PD-ORCH-005 clause 6).';
-  return 'Cancel is enabled while the agent is running, waiting or queued, and for a paused child while its session rests.';
+  if (agent === null) return t('ui.agents.selectALiveAgentOrThe');
+  if (agent.id === RUN_AGENT_ID && agent.presentationState === 'paused') return t('ui.agents.theRestingRunIsNotCancelled');
+  return t('ui.agents.cancelIsEnabledWhileTheAgent');
 }
 
 /**
@@ -114,7 +116,7 @@ export function runLevelAgent(session: SessionRecord | null, entry: { readonly p
   const childCalls = session.agents.reduce((n, a) => n + a.toolCalls, 0);
   return {
     id: RUN_AGENT_ID, name: entry.persona, givenName: entry.persona, persona: entry.persona, state: resting ? 'paused' : busy ? 'running' : presentationState === 'done' ? 'succeeded' : presentationState === 'failed' ? 'failed' : 'cancelled',
-    presentationState, parentId: '', dependencies: [], activity: session.summary?.message ?? '', model: runLevelModel(session, entry.model, busy), depth: 0, background: false, category: '',
+    presentationState, parentId: '', dependencies: [], activity: session.summary ? runSummaryText(session.summary.message) : '', model: runLevelModel(session, entry.model, busy), depth: 0, background: false, category: '',
     spawnedAt: session.runStartedAt, completedAt: busy || resting ? null : session.updatedAt, toolCalls: session.entryToolCalls ?? Math.max(0, session.toolCalls.total - childCalls), delegationTask: '',
     // REQ-MONITOR-086: the run-wide count, which the synthetic root shows (OQ-159 as ruled, R-071): the session's
     // maintained aggregate, the roots' own compressions included. Until 2026-10-02 it summed `session.agents`, which holds
@@ -227,8 +229,8 @@ export function restingView(session: SessionRecord | null, entry: Parameters<typ
  * run's cancel before it does.
  */
 export function agentStateLabel(agent: Pick<AgentRecord, 'id' | 'presentationState' | 'live'>, session: Pick<SessionRecord, 'executionStatus'> | null): string {
-  if (agent.id === RUN_AGENT_ID && agent.live && session !== null && presentationStatus(session.executionStatus) === 'cancelling') return 'cancelling';
-  return agent.presentationState;
+  if (agent.id === RUN_AGENT_ID && agent.live && session !== null && presentationStatus(session.executionStatus) === 'cancelling') return RUN_STATUS_WORDS.cancelling;
+  return AGENT_STATE_WORDS[agent.presentationState];
 }
 
 const NOT_FOLLOWED_KINDS = new Set(['user', 'system', 'intent', 'verifier', 'diff']);
@@ -268,6 +270,8 @@ export function followedAgent(rows: readonly TranscriptRow[], agents: readonly A
 }
 
 export type ChipState = 'active' | 'used' | 'not used';
+/** The word a chip's state is drawn as; the state itself is a value the panel counts by. */
+export const chipStateWord = (state: ChipState): string => (state === 'active' ? t('ui.agents.active') : state === 'used' ? t('ui.agents.used') : t('ui.agents.notUsed'));
 /**
  * REQ-MONITOR-060/062: one chip per tool of the resolved set in the set's own order (the grant, else the persona's
  * declared tools), marked from the live and historical records. A state-only change leaves the list and its order
@@ -289,7 +293,7 @@ export function mcpChipStates(server: string, granted: readonly string[], called
 }
 /** REQ-MCP-114: the fate of a carried server as one sentence of text (REQ-SHELL-149). */
 export function mcpFateText(s: { readonly fate: 'connected' | 'dropped'; readonly reason?: string | undefined }): string {
-  return s.fate === 'connected' ? 'connected' : `dropped${s.reason ? ` — ${s.reason}` : ''}`;
+  return s.fate === 'connected' ? t('ui.agents.connected') : s.reason ? t('ui.agents.droppedBecause', { reason: s.reason }) : t('ui.agents.dropped');
 }
 /**
  * REQ-MONITOR-049/060: the granted set, else the persona's declared tools stand in — but never for a LIVE run-level agent
@@ -325,9 +329,9 @@ export function cancelCascade(agents: readonly AgentRecord[], agent: Pick<AgentR
   return out;
 }
 /** The adjective a cascade's agents share (OQ-100): `live`, `paused`, or `live and paused` for a mix. */
-export function cascadeKind(cascade: readonly Pick<AgentRecord, 'presentationState'>[]): 'live' | 'paused' | 'live and paused' {
+export function cascadeKind(cascade: readonly Pick<AgentRecord, 'presentationState'>[]): string {
   const paused = cascade.filter((a) => a.presentationState === 'paused').length;
-  return paused === 0 ? 'live' : paused === cascade.length ? 'paused' : 'live and paused';
+  return paused === 0 ? t('ui.agents.live') : paused === cascade.length ? t('ui.agents.paused') : t('ui.agents.liveAndPaused');
 }
 
 /**
@@ -335,7 +339,7 @@ export function cascadeKind(cascade: readonly Pick<AgentRecord, 'presentationSta
  * shows. PD-ORCH-005 clause 3 keeps that cancel final, so "cannot be undone" stays true of it, from whichever surface asks
  * (clause 15).
  */
-export const CANCEL_RUN_TEXT = 'Cancellation cannot be undone in this session. The active run and every active task agent will be cancelled.';
+export const CANCEL_RUN_TEXT = () => t('ui.agents.cancellationCannotBeUndoneInThis');
 
 /**
  * REQ-MONITOR-126 / REQ-MONITOR-128: what confirming a cancel states. For the run instance it is the run's own cancel,
@@ -345,20 +349,20 @@ export const CANCEL_RUN_TEXT = 'Cancellation cannot be undone in this session. T
  * longer cancel unconfirmed (found by phase 5's third review).
  */
 export function cancelConfirmation(agent: { readonly id: string; readonly name: string }, agents: readonly AgentRecord[]): { title: string; body: string; lines: string[]; confirmLabel: string; cancelLabel: string } {
-  if (agent.id === RUN_AGENT_ID) return { title: 'Cancel the run?', body: CANCEL_RUN_TEXT, lines: [], confirmLabel: 'Cancel the run', cancelLabel: 'Keep running' };
+  if (agent.id === RUN_AGENT_ID) return { title: t('ui.agents.cancelTheRun'), body: CANCEL_RUN_TEXT(), lines: [], confirmLabel: t('common.cancelTheRun'), cancelLabel: t('ui.agents.keepRunning') };
   const cascade = cancelCascade(agents, agent);
   // PD-ORCH-005 clause 16 (OQ-101): a paused child is confirmed naming it and one line per descendant cancelled with it —
   // paused at rest, and any a `pausing` run has not yet brought to rest; it is final (clause 3), and the rest of its
   // iteration still resumes.
   if (agents.find((a) => a.id === agent.id)?.presentationState === 'paused') {
-    return { title: `Cancel ${agent.name}?`, body: cascade.length > 0 ? pausedCancelWith(cascadeKind(cascade)) : PAUSED_CANCEL_ALONE, lines: cascade.map((a) => a.name), confirmLabel: `Cancel ${agent.name}`, cancelLabel: 'Keep it paused' };
+    return { title: t('ui.agents.cancel', { name: agent.name }), body: cascade.length > 0 ? pausedCancelWith(cascadeKind(cascade)) : PAUSED_CANCEL_ALONE(), lines: cascade.map((a) => a.name), confirmLabel: t('ui.agents.cancel2', { name: agent.name }), cancelLabel: t('ui.agents.keepItPaused') };
   }
-  return { title: `Cancel ${agent.name}?`, body: cascade.length > 0 ? `Its ${cascadeKind(cascade)} descendants will be cancelled with it:` : 'The agent will be cancelled.', lines: cascade.map((a) => a.name), confirmLabel: `Cancel ${agent.name}`, cancelLabel: 'Keep running' };
+  return { title: t('ui.agents.cancel', { name: agent.name }), body: cascade.length > 0 ? t('ui.agents.itsDescendantsWillBeCancelledWith', { cascadeKind: cascadeKind(cascade) }) : t('ui.agents.theAgentWillBeCancelled'), lines: cascade.map((a) => a.name), confirmLabel: t('ui.agents.cancel2', { name: agent.name }), cancelLabel: t('ui.agents.keepRunning') };
 }
 /** PD-ORCH-005 clauses 3 and 16: what cancelling a paused child states — it will not resume; the rest of its iteration will. */
-export const pausedCancelWith = (kind: ReturnType<typeof cascadeKind>): string => `Cancellation cannot be undone: the agent will not resume, and its ${kind} descendants are cancelled with it:`;
-export const PAUSED_CANCEL_WITH = pausedCancelWith('paused');
-export const PAUSED_CANCEL_ALONE = 'Cancellation cannot be undone: the agent will not resume. The other paused agents resume when the session continues.';
+export const pausedCancelWith = (kind: ReturnType<typeof cascadeKind>): string => t('ui.agents.cancellationCannotBeUndoneTheAgent', { kind });
+export const PAUSED_CANCEL_WITH = () => pausedCancelWith('paused');
+export const PAUSED_CANCEL_ALONE = () => t('ui.agents.cancellationCannotBeUndoneTheAgent2');
 
 /**
  * REQ-MONITOR-064's sentence over what cancelling cascades to (`cancelCascade`), empty when nothing does (REQ-SHELL-044's
@@ -368,17 +372,17 @@ export const PAUSED_CANCEL_ALONE = 'Cancellation cannot be undone: the agent wil
 export function cascadeNote(cascade: readonly Pick<AgentRecord, 'presentationState'>[]): string {
   const count = cascade.length;
   if (count <= 0) return '';
-  return `Cancelling cascades to ${count} ${cascadeKind(cascade)} ${count === 1 ? 'descendant' : 'descendants'}.`;
+  return t('ui.agents.cancellingCascadesToCountPluralOne', { count, cascadeKind: cascadeKind(cascade) });
 }
 
 /** REQ-MONITOR-274/276: pause is valid for the run-level selection only, while a run executes; the explanation is text. */
-export const PAUSE_SELECT_RUN = 'Pause applies to the whole run; select the run to pause it.';
-export const PAUSE_NO_RUN = 'Pause is unavailable because no active run exists.';
+export const PAUSE_SELECT_RUN = () => t('ui.agents.pauseAppliesToTheWholeRun');
+export const PAUSE_NO_RUN = () => t('ui.agents.pauseIsUnavailableBecauseNoActive');
 export function pauseAvailability(selection: string | null, runActive: boolean, executionStatus: string | null): { enabled: boolean; reason: string } {
-  if (!runActive) return { enabled: false, reason: PAUSE_NO_RUN };
-  if (selection !== RUN_AGENT_ID) return { enabled: false, reason: PAUSE_SELECT_RUN };
-  if (executionStatus === 'pausing') return { enabled: false, reason: 'The pause is in progress; the current step finishes first.' };
-  return { enabled: true, reason: 'Pauses the whole run after its current step.' };
+  if (!runActive) return { enabled: false, reason: PAUSE_NO_RUN() };
+  if (selection !== RUN_AGENT_ID) return { enabled: false, reason: PAUSE_SELECT_RUN() };
+  if (executionStatus === 'pausing') return { enabled: false, reason: t('ui.agents.thePauseIsInProgressThe') };
+  return { enabled: true, reason: t('ui.agents.pausesTheWholeRunAfterIts') };
 }
 
 /** REQ-MONITOR-274/116 with PD-MONITOR-013: the agents in the order the tree draws them. */
@@ -478,7 +482,7 @@ export function personaArtifacts(instances: readonly (Pick<AgentRecord, 'name'> 
  */
 export function stalledText(seconds: number | null): string | null {
   // A no-break space: the figure never wraps away from its word (the live run's inspector broke `stalled` / `104s`).
-  return seconds === null ? null : `stalled\u00a0${Math.max(0, Math.floor(seconds))}s`;
+  return seconds === null ? null : t('ui.agents.stalled', { seconds: String(Math.max(0, Math.floor(seconds))) });
 }
 
 /**
@@ -495,7 +499,7 @@ export function stalledText(seconds: number | null): string | null {
  * reading) and says so; a child's is its own.
  */
 export function compressionLine(agent: AgentRecord): string {
-  return `${countNoun(agent.compressions, 'compression')} ${agent.id === RUN_AGENT_ID ? 'across the run' : "of this agent's context"}`;
+  return `${t('ui.agents.compressionsPluralOneOther', { compressions: agent.compressions })} ${agent.id === RUN_AGENT_ID ? t('ui.agents.acrossTheRun') : t('ui.agents.ofThisAgentsContext')}`;
 }
 
 /**
@@ -505,28 +509,28 @@ export function compressionLine(agent: AgentRecord): string {
  * `timeoutLine`. The limit is the one the agent ran under, read from REQ-ORCH-088's error in its stored report
  * (`AgentRecord.timedOut`); the control's path is built from the labels Settings renders, so the two cannot drift.
  */
-export const TIMED_OUT_TAG = 'timed out';
+export const TIMED_OUT_TAG = () => t('ui.agents.timedOut');
 
 /** The limit in words: "1 minute" or "<m> minutes" when it is a whole number of minutes, else "<N> seconds" ("1 second"). */
 export function timeoutLimitText(seconds: number): string {
-  if (seconds >= 60 && Number.isInteger(seconds / 60)) return countNoun(seconds / 60, 'minute');
-  return countNoun(seconds, 'second');
+  if (seconds >= 60 && Number.isInteger(seconds / 60)) return t('ui.agents.secondsPluralOneOther', { seconds: seconds / 60 });
+  return t('ui.agents.secondsPluralOneOther2', { seconds });
 }
 
 /** "Settings › Runtime › Per-agent timeout", from the nav rail's view label, the category's and the control's own. */
 export function perAgentTimeoutPath(): string {
   const settings = PRIMARY_VIEWS.find((v) => v.id === 'settings')!.label;
-  return [settings, RUNTIME_CATEGORY_LABEL, PER_AGENT_TIMEOUT_LABEL].join(' \u203a ');
+  return [settings, RUNTIME_CATEGORY_LABEL(), PER_AGENT_TIMEOUT_LABEL()].join(' \u203a ');
 }
 
 /** The line: the limit, "while making progress" exactly when the report carries PD-ORCH-004's cut-off statement, and the control. */
 export function timeoutLine(timedOut: NonNullable<AgentRecord['timedOut']>): string {
-  return `Cut off at its per-agent timeout of ${timeoutLimitText(timedOut.limitSeconds)}${timedOut.makingProgress ? ' while making progress' : ''}. ${perAgentTimeoutPath()} sets this limit for runs started from now.`;
+  return t('ui.agents.cutOffAtItsPerAgent', { timeoutLimitText: timeoutLimitText(timedOut.limitSeconds), makingProgress: String(timedOut.makingProgress), perAgentTimeoutPath: perAgentTimeoutPath() });
 }
 
 export function metaLine(agent: AgentRecord, session: Pick<SessionRecord, 'executionStatus'> | null, elapsed: string | null): string {
   const stalled = stalledText(agent.stalledSeconds);
-  return `${agentStateLabel(agent, session)} · ${elapsed ?? '—'} · ${countNoun(agent.toolCalls, 'tool call')}${stalled === null ? '' : ` · ${stalled}`}`;
+  return `${agentStateLabel(agent, session)} · ${elapsed ?? '—'} · ${t('ui.agents.toolCalls', { toolCalls: agent.toolCalls })}${stalled === null ? '' : ` · ${stalled}`}`;
 }
 
 /**

@@ -128,7 +128,7 @@ describe('PD-CONFIG-016 — the drawing', () => {
   it('an opened narrow row draws its targets, and says why the last one stays on', () => {
     const html = open(rowOf('docs-writer'));
     expect([...html.matchAll(/data-delegation-target="([^"]+)"/g)].map((m) => m[1])).toEqual(['orchestrator', 'architect', 'tester', 'docs-writer']);
-    expect(html).toContain(DELEGATION_LAST_TARGET_REASON);
+    expect(html).toContain(DELEGATION_LAST_TARGET_REASON());
     const any = open(rowOf('orchestrator'));
     expect(any).not.toContain('data-delegation-target');
     expect(any).toContain('With fewer tools: tester.');

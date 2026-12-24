@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { SettingsPageContext, SettingsTitle } from './page.js';
 import type { AcpSurfaceState, ConfigSnapshot, InboundExposure, McpHealth, McpListing, McpProvisioning, McpSecretsView, McpServerRow, McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
@@ -5,7 +7,6 @@ import { Button as DesignButton, Card as DesignCard, Input as DesignInput, Selec
 import { Confirm } from './Confirm.js';
 import { Fatal } from './ConfigSettings.js';
 import { setUpActionLabel, stepElapsed } from './mcp-setup.js';
-import { countNoun } from '@rotaris/kernel';
 import {
   deletedKeySentence, webSearchFileLine, webSearchHost, webSearchKeyApplies, webSearchOtherTransport, webSearchPreset, webSearchProbeBasis,
   webSearchProbeSentence, webSearchPressFailure, webSearchProviderOf, webSearchRowSetupVisible, webSearchSituation, webSearchStanza, webSearchStatus,
@@ -15,6 +16,7 @@ import {
   WEB_SEARCH_SETUP_ROW_DESCRIPTION, WEB_SEARCH_SETUP_ROW_LABEL,
   type WebSearchInFlight, type WebSearchPreset, type WebSearchSaveReply, type WebSearchScope, type WebSearchSetupHandlers,
 } from './web-search-setup.js';
+import { SETUP_STEP_WORDS, setupOutcomeText } from '../state-words.js';
 
 /**
  * REQ-MCP-091/092/108/109/115, REQ-CONFIG-350..353/437: the "MCP Servers" category. Structure from docs/spec; craft from
@@ -140,21 +142,21 @@ export function AcpSurfaceCard({ acp }: { acp: AcpSurfaceProps }) {
   return (
     <DesignCard className="card settings__card" data-mcp-acp>
       <div className="providers-card__head">
-        <div className="card-kicker">Agent Client Protocol (ACP)</div>
+        <div className="card-kicker">{t('settings.mcpSettings.agentClientProtocolACP')}</div>
         <div className="providers-card__actions">
-          <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-checked={on} aria-label={on ? 'Turn the ACP server off' : 'Turn the ACP server on'} disabled={busy} onClick={() => { void toggle(); }} data-acp-toggle />
+          <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-checked={on} aria-label={on ? t('settings.mcpSettings.turnTheACPServerOff') : t('settings.mcpSettings.turnTheACPServerOn')} disabled={busy} onClick={() => { void toggle(); }} data-acp-toggle />
         </div>
       </div>
-      <p className="text-secondary settings__lede">Lets an agent host on this computer — an editor, a coding agent, a script — start and drive sessions here over ACP. The host runs <code className="mono">rotaris --acp</code>, which speaks ACP on its standard streams and reaches this running instance through a private channel only your user can open; no network port is opened. A session works only in a project open here or in a worktree of it, four at most at once, under that project’s permissions: approvals still appear here, and the host may answer those of its own sessions first. The switch is remembered until you turn it off.</p>
+      <p className="text-secondary settings__lede"><Msg id="settings.mcpSettings.letsAnAgentHostOnThis" values={{ code: <code className="mono">{'rotaris --acp'}</code> }} /></p>
       {on && state?.listening === true ? (
-        <p className="text-secondary" data-acp-state><span className="card-kicker">Listening</span> {countNoun(state.connections, 'host')} connected · {state.active} of {state.max} sessions active</p>
+        <p className="text-secondary" data-acp-state><Msg id="settings.mcpSettings.connectionsPluralOneOtherConnectedOf" values={{ span: <span className="card-kicker">{t('settings.mcpSettings.listening')}</span>, connections: state.connections, active: state.active, max: state.max }} /></p>
       ) : null}
       {problem ? <p className="composer__error" role="alert">{problem}</p> : null}
     </DesignCard>
   );
 }
 
-const HEALTH_TEXT: Record<McpHealth['state'], string> = { unknown: 'Unknown', checking: 'Checking…', healthy: 'Healthy', unreachable: 'Unreachable' };
+const HEALTH_TEXT: Record<McpHealth['state'], string> = { get unknown() { return t('settings.mcpSettings.unknown'); }, get checking() { return t('settings.mcpSettings.checking'); }, get healthy() { return t('settings.mcpSettings.healthy'); }, get unreachable() { return t('settings.mcpSettings.unreachable'); } };
 
 /**
  * ADR-0067 / REQ-MCP-120: the inbound surface's card. One switch, in the register of the per-server enable toggle —
@@ -192,33 +194,33 @@ function InboundSurfaceCard({ inbound }: { inbound: InboundSurfaceProps }) {
   return (
     <DesignCard className="card settings__card" data-mcp-inbound>
       <div className="providers-card__head">
-        <div className="card-kicker">External agents</div>
+        <div className="card-kicker">{t('settings.mcpSettings.externalAgents')}</div>
         <div className="providers-card__actions">
-          <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-checked={on} aria-label={on ? 'Turn the external agents surface off' : 'Turn the external agents surface on for this session'} disabled={busy} onClick={() => { void toggle(); }} data-inbound-toggle />
+          <DesignButton type="button" className={`toggle${on ? ' is-on' : ''}`} role="switch" aria-checked={on} aria-label={on ? t('settings.mcpSettings.turnTheExternalAgentsSurfaceOff') : t('settings.mcpSettings.turnTheExternalAgentsSurfaceOn')} disabled={busy} onClick={() => { void toggle(); }} data-inbound-toggle />
         </div>
       </div>
-      <p className="text-secondary settings__lede">Serves this running instance to external agents over MCP on the loopback interface only — <code className="mono">127.0.0.1</code> and <code className="mono">::1</code> — on an ephemeral port. Six tools are offered: start a run in the workspace that is open or follow up an ended run the surface started, returning a new handle for the same session; read that run’s state and available actions, and once it ends its stop reason and closing answer; pause, steer it with text, continue unfinished work, and at the message limit continue or double and resume; stop a run the surface started (a second call forces while pending); post an ask to the open workspace’s project chat; and read the project chat ledger — asks, replies, spawned sessions and their closing reports. Sessions started from a project chat ask are ordinary sessions under the desktop’s own sandbox and permissions. A new run may name a run profile, Standard included, which decides models, roles and how far permissions are narrowed. Approvals and questions are still answered here, by you; the caller cannot answer them or set the sandbox or permission mode directly. Off until you switch it on, and for this session only — quitting the application revokes it. This is not an entry in your configuration file.</p>
+      <p className="text-secondary settings__lede"><Msg id="settings.mcpSettings.servesThisRunningInstanceToExternal" values={{ code: <code className="mono">127.0.0.1</code>, code2: <code className="mono">::1</code> }} /></p>
       {on ? (
         <div data-inbound-exposure>
-          <p className="text-secondary"><span className="card-kicker">Address</span> <code className="mono" data-inbound-address>{port === null ? '(binding…)' : `http://127.0.0.1:${port}/mcp`}</code></p>
+          <p className="text-secondary"><span className="card-kicker">{t('settings.mcpSettings.address')}</span> <code className="mono" data-inbound-address>{port === null ? t('settings.mcpSettings.binding') : `http://127.0.0.1:${port}/mcp`}</code></p>
           {token !== null ? (
-            <p className="text-secondary" data-inbound-token><span className="card-kicker">Bearer token</span> <code className="mono">{token}</code> — shown once. Give it to the agent that may call this surface; it is required on every request, and switching the surface off invalidates it.</p>
+            <p className="text-secondary" data-inbound-token><Msg id="settings.mcpSettings.shownOnceGiveItToThe" values={{ span: <span className="card-kicker">{t('settings.mcpSettings.bearerToken')}</span>, code: <code className="mono">{token}</code> }} /></p>
           ) : (
-            <p className="text-secondary" data-inbound-token-hidden>The bearer token is shown once, when the surface is switched on. Switch it off and on again to mint a new one.</p>
+            <p className="text-secondary" data-inbound-token-hidden>{t('settings.mcpSettings.theBearerTokenIsShownOnce')}</p>
           )}
         </div>
       ) : null}
       {message ? <p className="composer__error" role="alert">{message}</p> : null}
     </DesignCard>
   );
-}const STEP_TEXT: Record<McpSetupStep['status'], string> = { pending: 'Not started', running: 'In progress…', succeeded: 'Succeeded', failed: 'Failed', 'skipped-no-code': 'Skipped — no code', 'not-attempted': 'Not attempted' };
-const OUTCOME_TEXT: Record<NonNullable<McpSetupStatus['outcome']>, string> = { completed: 'Completed', failed: 'Only partly set up', cancelled: 'Cancelled', unavailable: 'Not available' };
+}const STEP_TEXT: Record<McpSetupStep['status'], string> = { get pending() { return t('settings.mcpSettings.notStarted'); }, get running() { return t('settings.mcpSettings.inProgress'); }, get succeeded() { return t('settings.mcpSettings.succeeded'); }, get failed() { return t('settings.mcpSettings.failed'); }, get 'skipped-no-code'() { return t('settings.mcpSettings.skippedNoCode'); }, get 'not-attempted'() { return t('settings.mcpSettings.notAttempted'); } };
+const OUTCOME_TEXT: Record<NonNullable<McpSetupStatus['outcome']>, string> = { get completed() { return t('settings.mcpSettings.completed'); }, get failed() { return t('settings.mcpSettings.onlyPartlySetUp'); }, get cancelled() { return t('settings.mcpSettings.cancelled'); }, get unavailable() { return t('settings.mcpSettings.notAvailable'); } };
 
 function Row({ row, health, probing, onToggle, onOpenWebSearchSetup, showWebSearchSetup }: { row: McpServerRow; health: McpHealth; probing: boolean; onToggle: McpSettingsProps['onToggle']; onOpenWebSearchSetup?: (() => void) | undefined; showWebSearchSetup?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const on = row.enabled && !row.overridden && row.available;
-  const stateText = health.state === 'healthy' ? `${HEALTH_TEXT.healthy} · ${health.toolCount ?? 0} tool${health.toolCount === 1 ? '' : 's'}` : HEALTH_TEXT[health.state];
+  const stateText = health.state === 'healthy' ? t('settings.mcpSettings.toolToolCount2SelectTrueOther', { healthy: HEALTH_TEXT.healthy, toolCount: health.toolCount ?? 0, toolCount2: String(health.toolCount === 1) }) : HEALTH_TEXT[health.state];
   const tooltip = health.state === 'unreachable' ? health.detail ?? '' : undefined;
   // PD-CONFIG-006: an available row whose configured value is `false` is the one case the press is DURABLE — it writes
   // `mcp_servers.<name>.enabled: true` through the scoped per-field write path, so its switch, its accessible name and
@@ -231,14 +233,14 @@ function Row({ row, health, probing, onToggle, onOpenWebSearchSetup, showWebSear
   // prerequisite is its url: REQ-CONFIG-225 marks an entry whose url still carries an unresolved placeholder unavailable.
   // So a remote row reads the host's own detail. Until 2026-11-08 every unavailable row read the PATH sentence, which on
   // a remote row named a command the entry does not have.
-  const unavailableText = row.type !== 'stdio' && row.availabilityDetail !== '' ? row.availabilityDetail : 'the command was not found on the executable search path';
-  const enablement = !row.enabled ? 'Configured off (enabled: false in the configuration file).' : row.overridden ? 'Overridden for this session — not persistent. To make it durable, set enabled in the configuration file.' : row.available ? 'On.' : `Off: ${unavailableText}`;
+  const unavailableText = row.type !== 'stdio' && row.availabilityDetail !== '' ? row.availabilityDetail : t('settings.mcpSettings.theCommandWasNotFoundOn');
+  const enablement = !row.enabled ? t('settings.mcpSettings.configuredOffEnabledFalseInThe') : row.overridden ? t('settings.mcpSettings.overriddenForThisSessionNotPersistent') : row.available ? t('settings.mcpSettings.on') : t('settings.mcpSettings.off', { unavailableText });
   const durablePress = !row.enabled && row.available;
-  const accessibleName = durablePress ? `Enable ${row.name}` : `Enable ${row.name} for this session`;
+  const accessibleName = durablePress ? t('settings.mcpSettings.enable', { name: row.name }) : t('settings.mcpSettings.enableForThisSession', { name: row.name });
   const accessibleDescription = durablePress
-    ? `Configured off (enabled: false in the configuration file). Switching on writes enabled: true to the configuration file; the change is persistent.`
+    ? t('settings.mcpSettings.configuredOffEnabledFalseInThe2')
     : enablement;
-  const title = !row.available ? unavailableText : durablePress ? 'Switching this on writes enabled: true to the configuration file; the change is persistent.' : undefined;
+  const title = !row.available ? unavailableText : durablePress ? t('settings.mcpSettings.switchingThisOnWritesEnabledTrue') : undefined;
   const toggle = async () => {
     if (busy || !row.available) return;
     setBusy(true);
@@ -256,7 +258,7 @@ function Row({ row, health, probing, onToggle, onOpenWebSearchSetup, showWebSear
       <td>
         <div><span className="mono">{row.name}</span> · {row.type}</div>
         <div className="mono text-tertiary settings__origin" data-line>{row.line}</div>
-        {row.unresolved.length > 0 ? <div className="text-tertiary settings__hint">Present but unavailable: {row.unresolved.map((v) => `\${${v}}`).join(', ')} unresolved.</div> : null}
+        {row.unresolved.length > 0 ? <div className="text-tertiary settings__hint">{t('settings.mcpSettings.presentButUnavailableUnresolved', { unresolved: row.unresolved.map((v) => `\${${v}}`).join(', ') })}</div> : null}
       </td>
       <td data-origin>{row.origin === 'default' ? <span className="settings__lede">{row.origin}</span> : row.origin}</td>
       <td>
@@ -267,8 +269,8 @@ function Row({ row, health, probing, onToggle, onOpenWebSearchSetup, showWebSear
         */}
         {showWebSearchSetup ? (
           <DesignButton type="button" className="btn btn-link btn-compact" data-websearch-row-setup
-            aria-label={WEB_SEARCH_SETUP_ROW_LABEL} aria-description={WEB_SEARCH_SETUP_ROW_DESCRIPTION}
-            onClick={() => onOpenWebSearchSetup?.()}>{WEB_SEARCH_SETUP_ROW_ACTION}</DesignButton>
+            aria-label={WEB_SEARCH_SETUP_ROW_LABEL()} aria-description={WEB_SEARCH_SETUP_ROW_DESCRIPTION()}
+            onClick={() => onOpenWebSearchSetup?.()}>{WEB_SEARCH_SETUP_ROW_ACTION()}</DesignButton>
         ) : null}
         <div className={`text-tertiary settings__hint${row.overridden || (row.enabled && !row.available) ? '' : ' settings__lede'}`} data-enablement>{enablement}</div>
         {message ? <div className="composer__error" role="alert">{message}</div> : null}
@@ -281,20 +283,18 @@ function Row({ row, health, probing, onToggle, onOpenWebSearchSetup, showWebSear
 function LanguageServers({ provisioning }: { provisioning: McpProvisioning }) {
   return (
     <details data-language-servers>
-      <summary>Language servers</summary>
+      <summary>{t('settings.mcpSettings.languageServers')}</summary>
       <p className="text-secondary settings__lede">
-        The bundled runtime is installed with Rotaris; the language servers its symbol tools use are not. At the first use of a symbol tool for a
-        language, the runtime downloads that language's server into <span className="mono" data-language-server-store>{provisioning.store}</span>.
-        Nothing is downloaded before then.
+        <Msg id="settings.mcpSettings.theBundledRuntimeIsInstalledWith" values={{ span: <span className="mono" data-language-server-store>{provisioning.store}</span> }} />
       </p>
-      <ul className="settings__hint" aria-label="Declared language servers">
+      <ul className="settings__hint" aria-label={t('settings.mcpSettings.declaredLanguageServers')}>
         {provisioning.servers.map((s) => s.packages.map((p) => (
           <li key={`${s.language}/${p.name}`} data-language-server={p.name} data-language={s.language} data-version={p.version}>
-            <span className="mono">{p.name} {p.version}</span> — {s.language}; licence {p.license}; via {s.provisioner} from <span className="mono">{p.source}</span>
+            <Msg id="settings.mcpSettings.licenceViaFrom" values={{ span: <span className="mono">{p.name} {p.version}</span>, language: s.language, license: p.license, provisioner: s.provisioner, span2: <span className="mono">{p.source}</span> }} />
           </li>
         )))}
       </ul>
-      <p className="text-tertiary settings__hint">A further language the runtime supports obtains its server the same way at first use and is not declared here.</p>
+      <p className="text-tertiary settings__hint">{t('settings.mcpSettings.aFurtherLanguageTheRuntimeSupports')}</p>
     </details>
   );
 }
@@ -307,30 +307,30 @@ function SetupCard({ setup, onStart, onCancel }: { setup: McpSetupStatus | null;
   return (
     <DesignCard className="card settings__card" data-mcp-setup data-setup-state={setup?.state ?? 'unknown'} data-setup-outcome={setup?.outcome ?? ''}>
       <div className="providers-card__head">
-        <div className="card-kicker">Code intelligence</div>
+        <div className="card-kicker">{t('settings.mcpSettings.codeIntelligence')}</div>
         <div className="providers-card__actions">
           {running
-            ? <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void onCancel(); }} data-action="setup-cancel">Cancel</DesignButton>
+            ? <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void onCancel(); }} data-action="setup-cancel">{t('common.cancel')}</DesignButton>
             : <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={setup === null} onClick={() => { void start(); }} data-action="setup-start">{setUpActionLabel(setup)}</DesignButton>}
         </div>
       </div>
-      <p className="text-secondary settings__lede">Creates the bundled runtime's project for this workspace, indexes it and initialises its project memories — three steps, in order, each bounded; a workspace without code gets the project only. Runs in the background; you can cancel between steps or while a step is running.</p>
+      <p className="text-secondary settings__lede">{t('settings.mcpSettings.createsTheBundledRuntimesProjectFor')}</p>
       {setup ? <LanguageServers provisioning={setup.provisioning} /> : null}
       {message ? <p className="composer__error" role="alert" data-setup-refused>{message}</p> : null}
-      {setup === null ? <p className="text-secondary">Reading…</p> : (
+      {setup === null ? <p className="text-secondary">{t('common.reading')}</p> : (
         <>
-          <ol className="settings__steps" aria-label="Setup steps" data-setup-steps>
+          <ol className="settings__steps" aria-label={t('settings.mcpSettings.setupSteps')} data-setup-steps>
             {setup.steps.map((s) => (
               <li key={s.id} data-setup-step={s.id} data-step-status={s.status}>
                 <span className="mcp__dot" data-state={s.status === 'running' ? 'checking' : s.status === 'succeeded' ? 'healthy' : s.status === 'failed' ? 'unreachable' : 'unknown'} aria-hidden="true" />
-                <span>{s.label}: </span><span data-step-text>{STEP_TEXT[s.status]}{stepElapsed(s) === '' ? '' : ` (${stepElapsed(s)})`}</span>
+                <span>{SETUP_STEP_WORDS[s.id]}: </span><span data-step-text>{STEP_TEXT[s.status]}{stepElapsed(s) === '' ? '' : ` (${stepElapsed(s)})`}</span>
                 {s.detail ? <div className="text-tertiary settings__hint mono" data-step-detail>{s.detail}</div> : null}
               </li>
             ))}
           </ol>
-          {setup.state === 'finished' && setup.outcome ? <p role="status" data-setup-message><strong>{OUTCOME_TEXT[setup.outcome]}.</strong> {setup.message}</p> : null}
-          {setup.state === 'running' ? <p role="status" className="text-secondary" data-setup-message>Running{setup.containsCode === false ? ' — the workspace contains no code, so indexing and the memory store will be skipped' : ''}…</p> : null}
-          {setup.invocation ? <details><summary>Command</summary><p className="text-tertiary settings__hint mono" data-setup-invocation>Runs {setup.invocation}</p></details> : null}
+          {setup.state === 'finished' && setup.outcome ? <p role="status" data-setup-message><strong>{OUTCOME_TEXT[setup.outcome]}.</strong> {setupOutcomeText(setup)}</p> : null}
+          {setup.state === 'running' ? <p role="status" className="text-secondary" data-setup-message>{t('settings.mcpSettings.runningTheWorkspaceContainsNoCode', { containsCode: String(setup.containsCode === false) })}</p> : null}
+          {setup.invocation ? <details><summary>{t('settings.mcpSettings.command')}</summary><p className="text-tertiary settings__hint mono" data-setup-invocation>{t('settings.mcpSettings.runs', { invocation: setup.invocation })}</p></details> : null}
         </>
       )}
     </DesignCard>
@@ -353,7 +353,7 @@ function WebSearchPanel(props: McpSettingsProps) {
   // REQ-CONFIG-424/478: with no configuration service (the listing read's refusal) or a fatal load, the panel draws its
   // empty state and nothing is pressable; the words are the layer's that determined the condition.
   const unavailable = fatalLoad
-    ? 'The configuration could not be loaded, so web search cannot be set up yet. Fix the reported problem, then reload.'
+    ? t('settings.mcpSettings.theConfigurationCouldNotBeLoaded')
     : props.error;
   const { explain } = useContext(SettingsPageContext);
   const provider = webSearchProviderOf(row);
@@ -478,7 +478,7 @@ function WebSearchPanel(props: McpSettingsProps) {
   const copy = () => {
     setCopyNote(null);
     // The stanza carries the placeholder, never a key: no value of a secret reaches the clipboard.
-    void navigator.clipboard?.writeText(stanza.text).then(() => setCopyNote('Copied.')).catch(() => setCopyNote('The clipboard refused the copy.'));
+    void navigator.clipboard?.writeText(stanza.text).then(() => setCopyNote(t('settings.mcpSettings.copied'))).catch(() => setCopyNote(t('settings.mcpSettings.theClipboardRefusedTheCopy')));
   };
   const onRadioKey = (event: { key: string; preventDefault: () => void }) => {
     const next = presetAfter(chosen.id, event.key);
@@ -491,13 +491,13 @@ function WebSearchPanel(props: McpSettingsProps) {
   if (situation === 'no-entry' || situation === 'unavailable') {
     return (
       <DesignCard className="card settings__card" data-mcp-websearch-setup data-websearch-situation={situation}>
-        <div className="card-kicker">Web search</div>
-        <p className="text-secondary" data-websearch-empty>{situation === 'no-entry' ? WEB_SEARCH_NO_ENTRY : unavailable}</p>
+        <div className="card-kicker">{t('settings.mcpSettings.webSearch')}</div>
+        <p className="text-secondary" data-websearch-empty>{situation === 'no-entry' ? WEB_SEARCH_NO_ENTRY() : unavailable}</p>
         {situation === 'unavailable' && fatalLoad && props.fatal !== undefined ? <Fatal snapshot={props.fatal} /> : null}
         {situation === 'no-entry' ? (
           <div className="settings__action">
             {/* The empty state's one filled control (§1.7): the remedy its sentence names (REQ-CONFIG-437). */}
-            <DesignButton type="button" className="btn btn-primary btn-compact" data-websearch-open disabled={props.listing === null || busy} onClick={() => { void openFile(); }}>Open the file</DesignButton>
+            <DesignButton type="button" className="btn btn-primary btn-compact" data-websearch-open disabled={props.listing === null || busy} onClick={() => { void openFile(); }}>{t('settings.mcpSettings.openTheFile')}</DesignButton>
             {openFailure !== null ? <span className="composer__error" role="alert" data-websearch-open-failure>{openFailure}</span> : null}
           </div>
         ) : null}
@@ -509,25 +509,25 @@ function WebSearchPanel(props: McpSettingsProps) {
   return (
     <DesignCard className="card settings__card" data-mcp-websearch-setup data-websearch-situation={situation} data-websearch-fill={fill}>
       <div className="providers-card__head">
-        <div className="card-kicker">Web search</div>
+        <div className="card-kicker">{t('settings.mcpSettings.webSearch')}</div>
         {explain ? null : (
-          <DesignButton type="button" className="btn btn-ghost btn-icon settings__info" aria-label={WEB_SEARCH_ABOUT_CONTROL} title={WEB_SEARCH_ABOUT_CONTROL}
+          <DesignButton type="button" className="btn btn-ghost btn-icon settings__info" aria-label={WEB_SEARCH_ABOUT_CONTROL()} title={WEB_SEARCH_ABOUT_CONTROL()}
             aria-expanded={aboutOpen} aria-controls="websearch-about" data-websearch-about-control onClick={() => setAboutOpen((v) => !v)}>
             <i className="ph ph-info" aria-hidden="true" />
           </DesignButton>
         )}
       </div>
       <div id="websearch-about" data-websearch-about hidden={!(explain || aboutOpen)}>
-        {WEB_SEARCH_ABOUT.map((sentence) => <p key={sentence} className="text-secondary settings__hint">{sentence}</p>)}
+        {WEB_SEARCH_ABOUT().map((sentence) => <p key={sentence} className="text-secondary settings__hint">{sentence}</p>)}
       </div>
 
       <div className="settings__action" data-websearch-provider={provider?.id ?? 'other'}>
-        <span>Provider</span>
-        <span data-websearch-provider-name>{provider?.name ?? 'Your own server'}</span>
+        <span>{t('common.provider')}</span>
+        <span data-websearch-provider-name>{provider?.name ?? t('settings.mcpSettings.yourOwnServer')}</span>
         {host !== null && provider?.host !== host ? <span className="mono text-tertiary" data-websearch-host>{host}</span> : null}
         {provider !== null && provider.keyPage !== null && keyApplies ? (
           <DesignButton type="button" className="btn btn-link btn-compact" data-websearch-get-key aria-label={WEB_SEARCH_CONTROLS.key(provider.name)} disabled={busy} onClick={() => { void getKey(provider); }}>
-            Get a key <i className="ph ph-arrow-square-out" aria-hidden="true" />
+            <Msg id="settings.mcpSettings.getAKey" values={{ i: <i className="ph ph-arrow-square-out" aria-hidden="true" /> }} />
           </DesignButton>
         ) : null}
       </div>
@@ -536,38 +536,38 @@ function WebSearchPanel(props: McpSettingsProps) {
 
       {keyApplies ? (
         <div className="settings__action" data-websearch-key-row>
-          <label htmlFor="websearch-key">API key</label>
+          <label htmlFor="websearch-key">{t('common.aPIKey')}</label>
           <div className="websearch__controls">
           <DesignInput ref={keyField} id="websearch-key" type="password" autoComplete="off" spellCheck={false} className="input mono settings__key-field" data-websearch-key-field
-            placeholder={storedKey === null ? 'Paste your key' : 'Paste a new key'}
-            aria-description="Never shown after it is stored; the stored value is only ever displayed masked."
+            placeholder={storedKey === null ? t('settings.mcpSettings.pasteYourKey') : t('settings.mcpSettings.pasteANewKey')}
+            aria-description={t('settings.mcpSettings.neverShownAfterItIsStored')}
             value={keyDraft} disabled={busy}
             onChange={(e) => setKeyDraft(e.currentTarget.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && keyDraft !== '') { e.preventDefault(); void save(); } }} />
-          <DesignSelect className="input select settings__select" aria-label="Scope the key is stored in" data-websearch-scope value={scope} disabled={busy}
+          <DesignSelect className="input select settings__select" aria-label={t('settings.mcpSettings.scopeTheKeyIsStoredIn')} data-websearch-scope value={scope} disabled={busy}
             onChange={(e) => setScope(e.currentTarget.value === 'global' ? 'global' : 'workspace')}>
             <option value="workspace">{WEB_SEARCH_SCOPE_LABELS.workspace}</option>
             <option value="global">{WEB_SEARCH_SCOPE_LABELS.global}</option>
           </DesignSelect>
           <DesignButton type="button" className={`btn ${fill === 'save' ? 'btn-primary' : 'btn-secondary'} btn-compact`} data-websearch-save aria-label={WEB_SEARCH_CONTROLS.save}
             disabled={busy}
-            onClick={() => { void save(); }}>{inFlight === 'save' ? 'Saving…' : storedKey === null ? 'Save and test' : 'Replace and test'}</DesignButton>
+            onClick={() => { void save(); }}>{inFlight === 'save' ? t('common.saving') : storedKey === null ? t('settings.mcpSettings.saveAndTest') : t('settings.mcpSettings.replaceAndTest')}</DesignButton>
           {storedKey !== null ? (
-            <DesignButton type="button" className="btn btn-ghost btn-compact" data-websearch-delete aria-label={WEB_SEARCH_CONTROLS.delete} disabled={busy} onClick={() => setConfirmingDelete(true)}>Delete</DesignButton>
+            <DesignButton type="button" className="btn btn-ghost btn-compact" data-websearch-delete aria-label={WEB_SEARCH_CONTROLS.delete} disabled={busy} onClick={() => setConfirmingDelete(true)}>{t('common.delete')}</DesignButton>
           ) : null}
           </div>
         </div>
       ) : null}
       {keyApplies && storedKey !== null ? (
         <div className="websearch__under">
-          <p className="text-secondary settings__hint" data-websearch-stored>Stored in the {storedKey.scope} scope, value <span className="mono" data-mask>{storedKey.masked}</span>.</p>
-          {provider !== null && !provider.needsKey ? <p className="text-secondary settings__hint" data-websearch-key-unused>{provider.name} searches without a key, so the stored key is not sent to it.</p> : null}
+          <p className="text-secondary settings__hint" data-websearch-stored><Msg id="settings.mcpSettings.storedInTheScopeValue" values={{ scope: storedKey.scope, span: <span className="mono" data-mask>{storedKey.masked}</span> }} /></p>
+          {provider !== null && !provider.needsKey ? <p className="text-secondary settings__hint" data-websearch-key-unused>{t('settings.mcpSettings.searchesWithoutAKeySoThe', { name: provider.name })}</p> : null}
         </div>
       ) : null}
 
       {situation !== 'other-transport' ? (
         <div className="settings__action" data-websearch-status-row>
-          <span>Status</span>
+          <span>{t('common.status')}</span>
           <div className="websearch__controls">
           <span data-websearch-status>
             <span className="mcp__dot" data-state={status.dot} aria-hidden="true" />
@@ -575,12 +575,12 @@ function WebSearchPanel(props: McpSettingsProps) {
           </span>
           {canEnable ? (
             <DesignButton type="button" className={`btn ${fill === 'enable' ? 'btn-primary' : 'btn-secondary'} btn-compact`} data-websearch-enable aria-label={WEB_SEARCH_CONTROLS.enable} disabled={busy} onClick={() => { void enable(); }}>
-              {inFlight === 'enable' ? 'Turning on…' : 'Turn on and test'}
+              {inFlight === 'enable' ? t('settings.mcpSettings.turningOn') : t('settings.mcpSettings.turnOnAndTest')}
             </DesignButton>
           ) : (
             <DesignButton type="button" className={`btn ${fill === 'test' ? 'btn-primary' : 'btn-secondary'} btn-compact`} data-websearch-check aria-label={WEB_SEARCH_CONTROLS.check}
-              disabled={busy || !canTest} title={canTest ? undefined : 'Nothing to test until the server is set up and on.'} onClick={() => { void test(); }}>
-              {inFlight === 'probe' ? 'Testing…' : 'Test'}
+              disabled={busy || !canTest} title={canTest ? undefined : t('settings.mcpSettings.nothingToTestUntilTheServer')} onClick={() => { void test(); }}>
+              {inFlight === 'probe' ? t('settings.mcpSettings.testing') : t('settings.mcpSettings.test')}
             </DesignButton>
           )}
           </div>
@@ -592,18 +592,18 @@ function WebSearchPanel(props: McpSettingsProps) {
         {lines.length > 0 ? <div role="status" data-websearch-result>{lines.map((l) => <p key={l} className="text-secondary settings__hint">{l}</p>)}</div> : null}
         {refusal !== null ? <p className="composer__error" role="alert" data-websearch-refusal>{refusal}</p> : null}
         {refreshNote !== null ? <p className="composer__error" role="alert" data-websearch-refresh-failure>{refreshNote}</p> : null}
-        {situation === 'off' && row !== null && row.overridden ? <p className="text-secondary settings__hint" data-websearch-overridden>The server is switched off for this session. Switch it on in the list above.</p> : null}
-        {situation === 'off' && lines.length === 0 && !(row?.overridden ?? false) ? <p className="text-secondary settings__hint" data-websearch-off>{WEB_SEARCH_OFF}</p> : null}
+        {situation === 'off' && row !== null && row.overridden ? <p className="text-secondary settings__hint" data-websearch-overridden>{t('settings.mcpSettings.theServerIsSwitchedOffFor')}</p> : null}
+        {situation === 'off' && lines.length === 0 && !(row?.overridden ?? false) ? <p className="text-secondary settings__hint" data-websearch-off>{WEB_SEARCH_OFF()}</p> : null}
         {situation === 'unresolved' && row !== null ? <p className="text-secondary settings__hint" data-websearch-unresolved>{webSearchUnresolvedNote(row.unresolved)}</p> : null}
         {shownHealth.state === 'unreachable' && shownHealth.detail ? <p className="text-tertiary settings__hint mono" data-websearch-health-detail>{shownHealth.detail}</p> : null}
       </div>
 
       <DesignButton type="button" className="btn btn-link btn-compact websearch__more" aria-expanded={otherOpen} aria-controls="websearch-other" data-websearch-other-control onClick={() => setOtherOpen((v) => !v)}>
-        <i className="ph ph-caret-right" aria-hidden="true" />{WEB_SEARCH_OTHER_PROVIDER}
+        <i className="ph ph-caret-right" aria-hidden="true" />{WEB_SEARCH_OTHER_PROVIDER()}
       </DesignButton>
       <div id="websearch-other" data-websearch-other hidden={!otherOpen}>
-        <p className="text-secondary settings__hint">{WEB_SEARCH_OTHER_PROVIDER_LEDE}</p>
-        <div role="radiogroup" aria-label="Search provider" data-websearch-presets onKeyDown={onRadioKey}>
+        <p className="text-secondary settings__hint">{WEB_SEARCH_OTHER_PROVIDER_LEDE()}</p>
+        <div role="radiogroup" aria-label={t('settings.mcpSettings.searchProvider')} data-websearch-presets onKeyDown={onRadioKey}>
           {WEB_SEARCH_PRESETS.map((p) => (
             <div key={p.id} className="settings__action" data-websearch-preset={p.id} data-preset-selected={chosen.id === p.id ? 'yes' : 'no'}>
               <DesignButton
@@ -616,21 +616,21 @@ function WebSearchPanel(props: McpSettingsProps) {
           ))}
         </div>
         {chosen.host === null ? (
-          <DesignInput type="url" className="input mono websearch__url" data-websearch-own-url aria-label="Your search server's address"
+          <DesignInput type="url" className="input mono websearch__url" data-websearch-own-url aria-label={t('settings.mcpSettings.yourSearchServersAddress')}
             placeholder={`https://your-server/mcp?key=\${${WEB_SEARCH_KEY_VARIABLE}}`} spellCheck={false} autoComplete="off"
             value={ownUrl} disabled={busy} onChange={(e) => setOwnUrl(e.currentTarget.value)} />
         ) : null}
         <div className="settings__action">
           <DesignButton type="button" className="btn btn-secondary btn-compact" data-websearch-use disabled={busy || inUse}
-            aria-description="Writes this provider's address to the configuration file of the scope chosen above."
-            onClick={() => { void chooseProvider(); }}>{inFlight === 'provider' ? 'Writing…' : inUse ? `${chosen.name} is in use` : chosen.host === null ? 'Use this server' : `Use ${chosen.name}`}</DesignButton>
+            aria-description={t('settings.mcpSettings.writesThisProvidersAddressToThe')}
+            onClick={() => { void chooseProvider(); }}>{inFlight === 'provider' ? t('settings.mcpSettings.writing') : inUse ? t('settings.mcpSettings.isInUse', { name: chosen.name }) : chosen.host === null ? t('settings.mcpSettings.useThisServer') : t('settings.mcpSettings.use', { name: chosen.name })}</DesignButton>
         </div>
-        <p className="text-secondary settings__hint">{WEB_SEARCH_EDIT_YOURSELF}</p>
+        <p className="text-secondary settings__hint">{WEB_SEARCH_EDIT_YOURSELF()}</p>
         <pre className="mono" data-websearch-stanza>{stanza.text}</pre>
         {stanza.note !== null ? <p className="text-tertiary settings__hint" data-websearch-example>{stanza.note}</p> : null}
         <div className="settings__action">
-          <DesignButton type="button" className="btn btn-secondary btn-compact" data-websearch-copy disabled={busy} onClick={copy}>Copy</DesignButton>
-          <DesignButton type="button" className="btn btn-secondary btn-compact" data-websearch-open disabled={busy || props.listing === null} onClick={() => { void openFile(); }}>Open the file</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" data-websearch-copy disabled={busy} onClick={copy}>{t('settings.mcpSettings.copy')}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" data-websearch-open disabled={busy || props.listing === null} onClick={() => { void openFile(); }}>{t('settings.mcpSettings.openTheFile')}</DesignButton>
           {copyNote !== null ? <span className="text-tertiary" role="status">{copyNote}</span> : null}
           {openFailure !== null ? <span className="composer__error" role="alert" data-websearch-open-failure>{openFailure}</span> : null}
         </div>
@@ -639,8 +639,8 @@ function WebSearchPanel(props: McpSettingsProps) {
 
       {confirmingDelete ? (
         <Confirm
-          title="Delete the stored key?"
-          body={`This removes the web search key from the ${storedKey?.scope ?? 'Workspace'} secrets file. Search stops working until a key is stored again; nothing else in the file is touched.`}
+          title={t('settings.mcpSettings.deleteTheStoredKey')}
+          body={t('settings.mcpSettings.thisRemovesTheWebSearchKey', { scope: storedKey?.scope ?? t('common.workspace') })}
           busy={busy}
           onYes={() => { void remove(); }}
           onCancel={() => setConfirmingDelete(false)}
@@ -664,7 +664,7 @@ function presetAfter(current: string, key: string): string | null {
 export function McpSettings(props: McpSettingsProps) {
   const rows = props.listing?.rows ?? [];
   const [probeMessage, setProbeMessage] = useState<string | null>(null);
-  const probeAll = async () => { setProbeMessage(null); await props.onProbeAll(); setProbeMessage('Probed every configured server.'); };
+  const probeAll = async () => { setProbeMessage(null); await props.onProbeAll(); setProbeMessage(t('settings.mcpSettings.probedEveryConfiguredServer')); };
   const chosen = props.secrets?.server ?? null;
   /**
    * The row's way into the web search panel: the cell holds the function the panel
@@ -677,28 +677,28 @@ export function McpSettings(props: McpSettingsProps) {
   const registerSetupFocus = useCallback((focus: (() => void) | null) => { setupFocus.current = focus; }, []);
   return (
     <div className="settings__section" data-mcp-settings>
-      <SettingsTitle>MCP Servers</SettingsTitle>
+      <SettingsTitle>{t('settings.mcpSettings.mCPServers')}</SettingsTitle>
       <DesignCard className="card settings__card" data-mcp-servers>
         <div className="providers-card__head">
-          <div className="card-kicker">Configured servers</div>
+          <div className="card-kicker">{t('settings.mcpSettings.configuredServers')}</div>
           <div className="providers-card__actions">
-            <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title="Reload" onClick={props.onRefresh} disabled={props.loading}>Reload</DesignButton>
+            <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-arrow-clockwise" title={t('settings.mcpSettings.reload')} onClick={props.onRefresh} disabled={props.loading}>{t('settings.mcpSettings.reload')}</DesignButton>
             {/* FND-3 of the Opus 5.5 review (2026-11-09): §1.7's one filled control is per screen/view, and this
                 view carried THREE `.btn-primary` at once (this one, the web search panel's save, and the code
                 intelligence card's action). The card-head action is the mockup's own secondary variant —
                 `SETTINGS`' Providers card head draws `Check status` as `btn btn-secondary btn-compact` — so the
                 fill belongs to the one control that writes something, the web search panel's `Save and test`. */}
-            <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-heartbeat" title="Check status" aria-description="Probe every configured MCP server" disabled={props.probing || rows.length === 0} onClick={() => { void probeAll(); }} data-action="check-status">{props.probing ? 'Checking…' : 'Check status'}</DesignButton>
+            <DesignButton type="button" className="btn btn-secondary btn-compact settings__glyph ph ph-heartbeat" title={t('settings.mcpSettings.checkStatus')} aria-description={t('settings.mcpSettings.probeEveryConfiguredMCPServer')} disabled={props.probing || rows.length === 0} onClick={() => { void probeAll(); }} data-action="check-status">{props.probing ? t('common.checking') : t('settings.mcpSettings.checkStatus')}</DesignButton>
           </div>
         </div>
-        <p className="text-secondary settings__lede">Every server the configuration declares, whether or not it is enabled. Health is probed on demand and never remembered across launches; the switch turns a server off for this session only, and switching on a server the configuration holds disabled writes <code className="mono">enabled: true</code> to the configuration file.</p>
+        <p className="text-secondary settings__lede"><Msg id="settings.mcpSettings.everyServerTheConfigurationDeclaresWhether" values={{ code: <code className="mono">{'enabled: true'}</code> }} /></p>
         {props.error ? <p className="composer__error" role="alert">{props.error}</p> : null}
         {probeMessage ? <p className="text-secondary" role="status">{probeMessage}</p> : null}
         {rows.length === 0 ? (
-          <p className="text-secondary" data-mcp-empty>{props.loading ? 'Reading the configuration…' : `No tool servers are configured. Declare them under mcp_servers in ${props.listing?.configFile ?? 'the workspace configuration file'}.`}</p>
+          <p className="text-secondary" data-mcp-empty>{props.loading ? t('common.readingTheConfiguration') : t('settings.mcpSettings.noToolServersAreConfiguredDeclare', { configFile: props.listing?.configFile ?? t('settings.mcpSettings.theWorkspaceConfigurationFile') })}</p>
         ) : (
-          <DesignTable className="table settings__grid" aria-label="Configured MCP servers">
-            <thead><tr><th>Health</th><th>Server</th><th>Origin</th><th>Enabled</th></tr></thead>
+          <DesignTable className="table settings__grid" aria-label={t('settings.mcpSettings.configuredMCPServers')}>
+            <thead><tr><th>{t('settings.mcpSettings.health')}</th><th>{t('settings.mcpSettings.server')}</th><th>{t('settings.mcpSettings.origin')}</th><th>{t('settings.mcpSettings.enabled')}</th></tr></thead>
             <tbody>
               {rows.map((row) => <Row key={row.name} row={row} health={props.health[row.name] ?? { state: 'unknown' }} probing={props.probing} onToggle={props.onToggle} showWebSearchSetup={webSearchRowSetupVisible(row, webSearchStoredKey(props.webSearchSecrets))} onOpenWebSearchSetup={() => setupFocus.current?.()} />)}
             </tbody>
@@ -708,35 +708,35 @@ export function McpSettings(props: McpSettingsProps) {
       <WebSearchPanel {...props} onSetupFocusRoute={registerSetupFocus} />
       <SetupCard setup={props.setup} onStart={props.onSetupStart} onCancel={props.onSetupCancel} />
       <DesignCard className="card settings__card" data-mcp-secrets>
-        <div className="card-kicker">Stored secrets</div>
-        <p className="text-secondary settings__lede">What the two secrets files hold, per server and key, with every value masked. The web search key is added, replaced and deleted in the Web search panel above; any other server's secrets are edited in <code className="mono">secrets.yaml</code> beside the configuration file (workspace or global). A stored secret takes effect on the next configuration load.</p>
+        <div className="card-kicker">{t('settings.mcpSettings.storedSecrets')}</div>
+        <p className="text-secondary settings__lede"><Msg id="settings.mcpSettings.whatTheTwoSecretsFilesHold" values={{ code: <code className="mono">{t('settings.mcpSettings.secretsYaml')}</code> }} /></p>
         <div className="settings__action">
-          <label htmlFor="mcp-secrets-server">View</label>
-          <DesignSelect id="mcp-secrets-server" className="input select settings__select" aria-label="Secrets for" value={chosen ?? ''} onChange={(e) => props.onSecretsServer(e.currentTarget.value === '' ? null : e.currentTarget.value)}>
-            <option value="">All servers</option>
+          <label htmlFor="mcp-secrets-server">{t('settings.mcpSettings.view')}</label>
+          <DesignSelect id="mcp-secrets-server" className="input select settings__select" aria-label={t('settings.mcpSettings.secretsFor')} value={chosen ?? ''} onChange={(e) => props.onSecretsServer(e.currentTarget.value === '' ? null : e.currentTarget.value)}>
+            <option value="">{t('settings.mcpSettings.allServers')}</option>
             {(props.secrets?.servers ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
           </DesignSelect>
         </div>
         {props.secrets && props.secrets.servers.length === 0 ? (
-          <p className="text-secondary" data-secrets-empty="no-servers">No server is configured, so there is nothing a secret could belong to.</p>
+          <p className="text-secondary" data-secrets-empty="no-servers">{t('settings.mcpSettings.noServerIsConfiguredSoThere')}</p>
         ) : props.secrets && props.secrets.rows.length === 0 ? (
-          <p className="text-secondary" data-secrets-empty={chosen === null ? 'none-at-all' : 'none-for-server'}>{chosen === null ? 'No server holds a stored secret.' : `${chosen} holds no stored secret.`}</p>
+          <p className="text-secondary" data-secrets-empty={chosen === null ? 'none-at-all' : 'none-for-server'}>{chosen === null ? t('settings.mcpSettings.noServerHoldsAStoredSecret') : t('settings.mcpSettings.holdsNoStoredSecret', { chosen })}</p>
         ) : props.secrets ? (
-          <DesignTable className="table settings__grid" aria-label="Stored secrets">
-            <thead><tr><th>Server</th><th>Key</th><th>Value</th><th>Scope</th></tr></thead>
+          <DesignTable className="table settings__grid" aria-label={t('settings.mcpSettings.storedSecrets')}>
+            <thead><tr><th>{t('settings.mcpSettings.server')}</th><th>{t('settings.mcpSettings.key')}</th><th>{t('settings.mcpSettings.value')}</th><th>{t('settings.mcpSettings.scope')}</th></tr></thead>
             <tbody>
               {props.secrets.rows.map((r) => <tr key={`${r.server} ${r.key}`} data-secret-row={`${r.server}.${r.key}`}><td className="mono">{r.server}</td><td className="mono">{r.key}</td><td className="mono" data-mask>{r.masked}</td><td data-scope>{r.scope}</td></tr>)}
             </tbody>
           </DesignTable>
-        ) : <p className="text-secondary">Reading…</p>}
+        ) : <p className="text-secondary">{t('common.reading')}</p>}
         {chosen !== null && props.secrets ? (
           <div className="settings__hint text-secondary" data-expected-keys>
-            {props.secrets.expected.length === 0 ? `${chosen} declares no env keys.` : <>Expected keys of {chosen}: {props.secrets.expected.map((e) => <span key={e.key} className="mono" data-expected={e.key} data-satisfied={e.satisfied ? 'yes' : 'no'}>{e.key} ({e.satisfied ? 'stored' : 'missing'}) </span>)}</>}
+            {props.secrets.expected.length === 0 ? t('settings.mcpSettings.declaresNoEnvKeys', { chosen }) : <>{t('settings.mcpSettings.expectedKeysOf', { chosen })}{' '}{props.secrets.expected.map((e) => <span key={e.key} className="mono" data-expected={e.key} data-satisfied={e.satisfied ? 'yes' : 'no'}>{t('settings.mcpSettings.satisfiedSelectTrueOther', { key: e.key, satisfied: String(e.satisfied) })}{' '}</span>)}</>}
           </div>
         ) : null}
       </DesignCard>
       {/* The other direction: these let programs outside drive Rotaris, so they stand apart from the servers it calls. */}
-      {props.inbound || props.acp ? <h2 className="settings__subtitle">Let other programs use Rotaris</h2> : null}
+      {props.inbound || props.acp ? <h2 className="settings__subtitle">{t('settings.mcpSettings.letOtherProgramsUseRotaris')}</h2> : null}
       {/* ADR-0067 / REQ-MCP-120: the inbound surface's card — the one switch that exposes the product to external agents. */}
       {props.inbound ? <InboundSurfaceCard inbound={props.inbound} /> : null}
       {/* PD-MCP-006 / ADR-0069: the ACP surface's card, beside the inbound surface's. */}

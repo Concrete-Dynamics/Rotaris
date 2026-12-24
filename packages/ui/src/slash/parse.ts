@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { SlashOutcome, SlashParse } from './types.js';
 
 /**
@@ -36,11 +37,11 @@ export function slashNameToken(text: string): string {
 }
 
 /** REQ-CHAT-021: the title of the persistent notice a non-executed slash submission raises. */
-export const COMMAND_NOT_RUN_TITLE = 'Command not run';
+export const COMMAND_NOT_RUN_TITLE = () => t('slash.parse.commandNotRun');
 
 /** REQ-CHAT-020: the default reason of an unavailable command that states none. */
 export function defaultUnavailableReason(name: string): string {
-  return `/${name} is not available right now.`;
+  return t('slash.parse.isNotAvailableRightNow', { name });
 }
 
 /**
@@ -49,7 +50,7 @@ export function defaultUnavailableReason(name: string): string {
  */
 export function slashOutcomeMessage(outcome: SlashOutcome, name: string): string | null {
   switch (outcome.kind) {
-    case 'unknown': return `Unknown command /${outcome.name}`;
+    case 'unknown': return t('slash.parse.unknownCommand', { name: outcome.name });
     case 'unavailable': return outcome.reason.trim() === '' ? defaultUnavailableReason(name) : outcome.reason;
     case 'failed': return outcome.message;
     case 'executed': case 'not-a-command':

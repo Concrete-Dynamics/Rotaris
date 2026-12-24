@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { AcknowledgementAction, CommandOutcome } from '@rotaris/contracts';
 import type { HandOver } from '@rotaris/platform';
 import type { BrowserWindow, BrowserWindowConstructorOptions, OpenDialogOptions } from 'electron';
@@ -622,7 +623,7 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
    */
   async choose(senderId: number, options: { readonly newWindow: boolean; readonly general?: boolean }): Promise<CommandOutcome> {
     const requester = this.#liveRecord(senderId);
-    if (!requester) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
+    if (!requester) return { ok: false, code: 'window.notMain', headline: t('main.commandDispatch.noMainWindowIsOpen') };
     requester.questionAnswered = true;
     requester.deferredOffer?.cancel();
     requester.deferredOffer = null;
@@ -648,7 +649,7 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
       this.dependencies.raiseTransient(
         requester.wcId,
         'info',
-        'Open a project folder when you\'re ready by selecting the workspace path in the title bar.',
+        t('main.mainWindows.openAProjectFolderWhenYoure'),
       );
       return { ok: true, value: { cancelled: true } };
     }
@@ -673,7 +674,7 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
    */
   async chooseForSetup(senderId: number, options: { readonly useCurrent: boolean; readonly general?: boolean }): Promise<CommandOutcome> {
     const requester = this.#liveRecord(senderId);
-    if (!requester) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
+    if (!requester) return { ok: false, code: 'window.notMain', headline: t('main.commandDispatch.noMainWindowIsOpen') };
     requester.questionAnswered = true;
     requester.deferredOffer?.cancel();
     requester.deferredOffer = null;
@@ -682,7 +683,7 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
     // PD-WORKSPACE-011: the window stands on the general workspace, so "the folder the application started in" is read
     // from the launch itself, and working without a project is the setup's third answer.
     const startedIn = this.startedIn();
-    if (options.useCurrent && !this.dependencies.isDirectory(startedIn)) return { ok: false, code: 'workspace.none', headline: 'The folder Rotaris was started in cannot be opened' };
+    if (options.useCurrent && !this.dependencies.isDirectory(startedIn)) return { ok: false, code: 'workspace.none', headline: t('main.mainWindows.theFolderRotarisWasStartedIn') };
     const chosen = options.general
       ? this.#takeGeneralWorkspace()
       : options.useCurrent ? startedIn : await this.dependencies.chooseProjectFolder(requester.win, undefined);
@@ -719,7 +720,7 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
     const requester = this.#windowHolding(this.dependencies.canonicalPath(from));
     if (!requester) {
       const active = this.#activeRecord();
-      if (!active) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
+      if (!active) return { ok: false, code: 'window.notMain', headline: t('main.commandDispatch.noMainWindowIsOpen') };
       this.dependencies.log(`no window holds ${from} any more; adding a window for ${chosen} and replacing none (PD-WORKSPACE-012, PD-SHELL-001)`);
       return this.#addWindow(active, chosen, 'open-request');
     }
@@ -797,14 +798,14 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
         this.dependencies.log(`notice action reached ${target}: window ${holder.wcId} is still opening it; waiting for the open`);
         await this.awaitWorkspace(holder.wcId);
         if (this.#liveRecord(holder.wcId) === undefined) {
-          return { ok: false, outcome: { ok: false, code: 'workspace.openFailed', headline: `Could not open the selected project: ${target} could not be opened as a workspace.` } };
+          return { ok: false, outcome: { ok: false, code: 'workspace.openFailed', headline: t('main.mainWindows.couldNotOpenTheSelectedProject', { target }) } };
         }
         if (holder.workspaceId === undefined) this.dependencies.log(`notice action reached ${target}: window ${holder.wcId} stands with no workspace open; its surface answers the action`);
       }
       return { ok: true, window: this.#view(holder), added: false };
     }
     const requester = this.#activeRecord();
-    if (!requester) return { ok: false, outcome: { ok: false, code: 'window.notMain', headline: 'No main window is open' } };
+    if (!requester) return { ok: false, outcome: { ok: false, code: 'window.notMain', headline: t('main.commandDispatch.noMainWindowIsOpen') } };
     const outcome = await this.#addWindow(requester, target, 'open-request');
     const wcId = outcome.ok ? (outcome.value as { wcId?: number } | undefined)?.wcId : undefined;
     const added = wcId === undefined ? undefined : this.#liveRecord(wcId);
@@ -873,16 +874,16 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
       added = await this.build({ workspace: chosen, origin });
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause);
-      this.dependencies.reportFailure(requester.wcId, `Could not open the selected project: ${reason}`, 'window');
-      return { ok: false, code: 'workspace.buildFailed', headline: `Could not open the selected project: ${reason}` };
+      this.dependencies.reportFailure(requester.wcId, t('main.mainWindows.couldNotOpenTheSelectedProject2', { reason }), 'window');
+      return { ok: false, code: 'workspace.buildFailed', headline: t('main.mainWindows.couldNotOpenTheSelectedProject2', { reason }) };
     }
     const opened = await this.open(added.wcId, chosen).catch(() => undefined);
     if (!opened) {
-      const reason = `${chosen} could not be opened as a workspace.`;
-      this.dependencies.reportFailure(requester.wcId, `Could not open the selected project: ${reason}`, 'window');
+      const reason = t('main.mainWindows.couldNotBeOpenedAsA', { chosen });
+      this.dependencies.reportFailure(requester.wcId, t('main.mainWindows.couldNotOpenTheSelectedProject2', { reason }), 'window');
       const record = this.#liveRecord(added.wcId);
       if (record) this.dependencies.adapter.destroy(record.win);
-      return { ok: false, code: 'workspace.openFailed', headline: `Could not open the selected project: ${reason}` };
+      return { ok: false, code: 'workspace.openFailed', headline: t('main.mainWindows.couldNotOpenTheSelectedProject2', { reason }) };
     }
     const record = this.#liveRecord(added.wcId)!;
     this.#surface(record);
@@ -900,16 +901,16 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
       replacement = await this.build({ workspace: chosen, origin: 'open-request' });
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause);
-      this.dependencies.reportFailure(outgoing.wcId, `Could not open the selected project: ${reason}`, 'application');
-      return { ok: false, code: 'workspace.buildFailed', headline: `Could not open the selected project: ${reason}` };
+      this.dependencies.reportFailure(outgoing.wcId, t('main.mainWindows.couldNotOpenTheSelectedProject2', { reason }), 'application');
+      return { ok: false, code: 'workspace.buildFailed', headline: t('main.mainWindows.couldNotOpenTheSelectedProject2', { reason }) };
     }
     const opened = await this.open(replacement.wcId, chosen).catch(() => undefined);
     if (!opened) {
-      const reason = `${chosen} could not be opened as a workspace.`;
-      this.dependencies.reportFailure(outgoing.wcId, `Could not open the selected project: ${reason}`, 'application');
+      const reason = t('main.mainWindows.couldNotBeOpenedAsA', { chosen });
+      this.dependencies.reportFailure(outgoing.wcId, t('main.mainWindows.couldNotOpenTheSelectedProject2', { reason }), 'application');
       const record = this.#liveRecord(replacement.wcId);
       if (record) this.dependencies.adapter.destroy(record.win);
-      return { ok: false, code: 'workspace.openFailed', headline: `Could not open the selected project: ${reason}` };
+      return { ok: false, code: 'workspace.openFailed', headline: t('main.mainWindows.couldNotOpenTheSelectedProject2', { reason }) };
     }
     const replacementRecord = this.#liveRecord(replacement.wcId)!;
     this.dependencies.adapter.show(replacementRecord.win);
@@ -933,9 +934,9 @@ export class MainWindows<TWindow, TPersonaWindows, TTerminalWindows, TApproval =
     this.dependencies.raiseTransient(
       requester.wcId,
       'info',
-      'That project folder is already open in this window.',
+      t('main.mainWindows.thatProjectFolderIsAlreadyOpen'),
       undefined,
-      { kind: 'start-session', label: 'Start a new session' },
+      { kind: 'start-session', label: t('main.mainWindows.startANewSession') },
     );
     return { ok: true, value: { unchanged: true, workspace: requester.workspace, offered: 'start-session' } };
   }
@@ -1435,7 +1436,7 @@ export function createElectronMainWindowAdapter(
           minWidth: 560,
           minHeight: 420,
           show: false,
-          title: `Rotaris · ${persona}`,
+          title: t('main.mainWindows.rotaris2', { persona }),
           backgroundColor: dependencies.themeBackground(),
           webPreferences: { ...secureWebPreferences() },
         }),
@@ -1476,7 +1477,7 @@ export function createElectronMainWindowAdapter(
           minWidth: 560,
           minHeight: 360,
           show: false,
-          title: 'Rotaris · Terminal',
+          title: t('main.mainWindows.rotarisTerminal'),
           backgroundColor: dependencies.themeBackground(),
           webPreferences: { ...secureWebPreferences() },
         }),
@@ -1588,7 +1589,7 @@ export function createElectronProjectFolderChooser(dependencies: ElectronProject
       return answer === '(cancel)' ? null : dependencies.canonicalPath(answer);
     }
     const result = await dependencies.showOpenDialog(parent, {
-      title: 'Open a project folder',
+      title: t('main.mainWindows.openAProjectFolder'),
       properties: ['openDirectory'],
       defaultPath: startAt ?? dependencies.homeDirectory(),
     });

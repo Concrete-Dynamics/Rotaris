@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useState } from 'react';
 import type { EncodedKey, TerminalStreamMeta } from '@rotaris/contracts';
 import { ConfirmDialog } from '../ConfirmDialog.js';
@@ -60,7 +61,7 @@ export function TerminalTab(props: TerminalTabProps) {
   // tooltip AND accessible description) and reachable through the enabled help control beside them.
   const disabledProps = ended ? { disabled: true, title: CONTROLS.endedReason, 'aria-description': CONTROLS.endedReason } : {};
   const canTakeControl = running && meta.acceptsInput;
-  const takeControlReason = ended ? CONTROLS.endedReason : meta.acceptsInput ? undefined : 'This terminal does not accept input.';
+  const takeControlReason = ended ? CONTROLS.endedReason : meta.acceptsInput ? undefined : t('terminal.terminalTab.thisTerminalDoesNotAcceptInput');
   return (
     <section className="term-tab" data-testid="term-tab" data-stream-id={meta.streamId} data-running={running} data-armed={state.armed} aria-label={label.full}>
       <header className="term-tab__header">
@@ -78,7 +79,7 @@ export function TerminalTab(props: TerminalTabProps) {
         )}
         <span className={`tag ${running ? 'tag-run' : 'tag-neutral'} term-tab__outcome mono`} aria-label={HEADER.outcomeName} data-testid="term-outcome">{outcome}</span>
       </header>
-      <div className="term-tab__controls" role="toolbar" aria-label="Terminal controls">
+      <div className="term-tab__controls" role="toolbar" aria-label={t('terminal.terminalTab.terminalControls')}>
         <DesignButton
           ref={registerTakeControl}
           type="button"

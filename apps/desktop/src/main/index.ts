@@ -4,6 +4,7 @@ import './sentinel.js';
 // PD-MCP-006 / ADR-0069 point 1: the ACP bridge's branch is the SECOND import and must never be reordered — with `--acp` on the
 // command line it takes the process, and nothing below is evaluated (`acp-bridge.ts`).
 import './acp-bridge.js';
+import { t } from '@rotaris/i18n';
 import type { PersonaWindows, TerminalWindows } from './windows.js'; // Part AL2: the terminal window's registry beside the persona windows'
 import { integrationAllowsClose, integrationAllowsUpdate, noWorktreeIntegration } from './integration-guard.js';
 import { askRendererGuard, askUnsavedInTurn, createElectronMainWindowAdapter, createElectronProjectFolderChooser, MainWindows, removeApplicationMenu, RENDERER_UNSAVED_PROBE_SCRIPT, type CloseGuard, type UnsavedGuardAnswer } from './main-windows.js';
@@ -93,7 +94,7 @@ import { rendererLossNotice } from './renderer-loss-notice.js'; // R-091, harden
 import { secureWebPreferences } from './secure-web-preferences.js'; // R-091: one set of web preferences for every window
 import { commandRefusals, dispatchCommand } from './command-dispatch.js'; // R-091: nothing throws out of runCommand (ADR-0019); OQ-485
 import { refuseCommandSender } from './command-sender.js'; // R-091: who may send a command (checklist 17)
-import { shellCommands } from './commands/shell.js';
+import { adoptLanguage, shellCommands } from './commands/shell.js';
 import { skillsCommands } from './commands/skills.js';
 import { windowCommands, windowsCommands } from './commands/windows.js';
 import { anotherMainWindowStays, confirmActiveRunClose } from './close-confirmation.js';
@@ -366,6 +367,7 @@ async function main(): Promise<void> {
 
   const preferenceRoot = resolvePreferenceRoot();
   const preferences = new PreferenceStore(preferenceRoot);
+  adoptLanguage(preferences.read('interface/language')); // PD-SHELL-024: before main raises or draws anything
   const onboarding = createOnboarding({
     readState: () => preferences.read('onboarding/state'),
     writeState: (state) => preferences.write('onboarding/state', state),
@@ -571,7 +573,7 @@ async function main(): Promise<void> {
    */
   const liveState = createLiveStateArbiter({
     log: (m, level) => log(m, level),
-    send: (workspaceRoot, state) => runHost.request({ kind: 'config.liveState', workspaceRoot, state }, millis(5_000)).then((r) => (r.kind === 'ack' ? { ok: true as const } : refusal(r, 'The live settings could not be handed over')), (cause: unknown) => ({ ok: false as const, code: 'run-host.unreachable', headline: 'The live settings could not be handed over', detail: cause instanceof Error ? cause.message : String(cause) })),
+    send: (workspaceRoot, state) => runHost.request({ kind: 'config.liveState', workspaceRoot, state }, millis(5_000)).then((r) => (r.kind === 'ack' ? { ok: true as const } : refusal(r, t('main.index.theLiveSettingsCouldNotBe'))), (cause: unknown) => ({ ok: false as const, code: 'run-host.unreachable', headline: t('main.index.theLiveSettingsCouldNotBe'), detail: cause instanceof Error ? cause.message : String(cause) })),
   });
   /** Each open main window's close guard, by its `webContents` id (`guardClose`, `main-windows.ts`). */
   const closeGuards = new Map<number, CloseGuard>();
@@ -669,7 +671,7 @@ async function main(): Promise<void> {
         await endBeforeMain(child, own.exit, clocks.timers, { graceMs: 0, boundMs: RUN_HOST_END_BOUND_MS }, () => { log(`the workspace service for ${key} (pid ${servicePid ?? '?'}) was still running ${RUN_HOST_END_BOUND_MS} ms after main ended it`, 'error'); });
       });
       if (ready === null) {
-        notices.acknowledge('fail', 'The project could not be opened', `Its workspace service did not start within ${WORKSPACE_SERVICE_READY_BOUND_MS / 1000} s. Open the project again to retry.`);
+        notices.acknowledge('fail', t('main.index.theProjectCouldNotBeOpened'), t('main.index.itsWorkspaceServiceDidNotStart', { workspaceServiceReadyBoundMs: WORKSPACE_SERVICE_READY_BOUND_MS / 1000 }));
         return undefined;
       }
     }
@@ -997,28 +999,31 @@ async function main(): Promise<void> {
     if (repaired.length === 0) return;
     if (repaired.length === 1) {
       const one = repaired[0]!;
-      raiseNotice('warning', 'Session marked interrupted', `This session was still marked '${one.from}', but ${one.reason}. Rotaris marked it interrupted, so its checkpoints can be restored again.`);
+      raiseNotice('warning', t('main.index.sessionMarkedInterrupted'), t('main.index.thisSessionWasStillMarkedBut', { from: one.from, reason: one.reason }));
       log(`notice: Session marked interrupted (${one.sessionId}: was '${one.from}', ${one.reason})`);
       return;
     }
     raiseNotice(
-      'warning', 'Sessions marked interrupted',
-      `${repaired.length} sessions were still marked as running with no process behind them. Rotaris marked them interrupted, so their checkpoints can be restored again. Open Overview and choose "List sessions" to see them: ${repaired.map((r) => r.sessionId).join(', ')}.`,
-      [{ label: 'Open Overview', action: { kind: 'open-view', view: 'overview' } }],
+      'warning', t('main.index.sessionsMarkedInterrupted'),
+      t('main.index.sessionsWereStillMarkedAsRunning', { n: repaired.length, repaired: repaired.map((r) => r.sessionId).join(', ') }),
+      [{ label: t('main.index.openOverview'), action: { kind: 'open-view', view: 'overview' } }],
     );
     log(`notice: Sessions marked interrupted (${repaired.length}: ${repaired.map((r) => r.sessionId).join(', ')})`);
   };
   /** REQ-WORKSPACE-152 (3): the first-launch notice — persistent, informational, dismissible, gating nothing. */
-  const NO_PROVIDER_HEADLINE = 'No model provider is authenticated yet';
+  const noProviderHeadline = (): string => t('main.index.noModelProviderIsAuthenticatedYet');
+  /** The entry this launch raised, whatever language it was raised in; one an earlier launch kept is known by its words. */
+  let noProviderTitle = noProviderHeadline();
   /** REQ-WORKSPACE-152 (3): the persistent INFO notice, published only while no provider is authenticated. */
   const raiseNoProviderNotice = (): void => {
     if (providers.list().some((row) => row.authenticated)) return;
     const recovery = recoveryFor('providers.add');
-    void notices.report({ severity: 'info', title: NO_PROVIDER_HEADLINE, key: 'providers.none', project: null, condition: true, message: NO_PROVIDER_MESSAGE, ...(recovery.length === 0 ? {} : { action: recovery[0]! }) });
-    log(`notice: ${NO_PROVIDER_HEADLINE}`);
+    noProviderTitle = noProviderHeadline();
+    void notices.report({ severity: 'info', title: noProviderTitle, key: 'providers.none', project: null, condition: true, message: NO_PROVIDER_MESSAGE, ...(recovery.length === 0 ? {} : { action: recovery[0]! }) });
+    log('notice: No model provider is authenticated yet');
   };
   /** REQ-WORKSPACE-152 (3)'s second clause, the message row under that title; it agrees with the one action and names no other route. */
-  const NO_PROVIDER_MESSAGE = 'Runs cannot start until a model provider is authenticated.';
+  const NO_PROVIDER_MESSAGE = t('main.index.runsCannotStartUntilAModel');
   /**
    * ADR-0019 / REQ-TOOLS-063: main owns the per-window DIALOG QUEUE and nothing else — it never decides.
    * One approval dialog open per window, oldest first by the payload's sequence, the next within 100 ms
@@ -1037,7 +1042,7 @@ async function main(): Promise<void> {
     const parent = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !dialogs.has(w.webContents.id) && !pausePayloads.has(w.webContents.id) && !authRecoveryPayloads.has(w.webContents.id));
     if (!parent) { log('pause: no main window to present the dialog over'); return; }
     const dlg = new BrowserWindow({
-      parent, modal: true, width: 560, height: 360, minWidth: 560, minHeight: 360, show: false, title: 'Run paused', backgroundColor: themeBackground(),
+      parent, modal: true, width: 560, height: 360, minWidth: 560, minHeight: 360, show: false, title: t('main.index.runPaused'), backgroundColor: themeBackground(),
       resizable: true, minimizable: false, maximizable: false,
       webPreferences: { ...secureWebPreferences(join(__dirname, '../preload/index.cjs')) },
     });
@@ -1077,7 +1082,7 @@ async function main(): Promise<void> {
     const parent = owner && !owner.isDestroyed() ? owner : BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && !dialogs.has(w.webContents.id) && !pausePayloads.has(w.webContents.id) && !authRecoveryPayloads.has(w.webContents.id));
     if (!parent) { log('authentication recovery: no main window to present the dialog over'); return; }
     const dlg = new BrowserWindow({
-      parent, modal: true, width: AUTH_RECOVERY_DIALOG_WIDTH, height: 600, minWidth: AUTH_RECOVERY_DIALOG_WIDTH, maxWidth: AUTH_RECOVERY_DIALOG_WIDTH, minHeight: 420, show: false, title: 'Authentication failed', backgroundColor: themeBackground(),
+      parent, modal: true, width: AUTH_RECOVERY_DIALOG_WIDTH, height: 600, minWidth: AUTH_RECOVERY_DIALOG_WIDTH, maxWidth: AUTH_RECOVERY_DIALOG_WIDTH, minHeight: 420, show: false, title: t('main.index.authenticationFailed'), backgroundColor: themeBackground(),
       resizable: true, minimizable: false, maximizable: false, fullscreenable: false,
       webPreferences: { ...secureWebPreferences(join(__dirname, '../preload/index.cjs')) },
     });
@@ -1223,7 +1228,7 @@ async function main(): Promise<void> {
     // REQ-PROVIDER-036: sign-in surfaces brand the codex provider.
     const nameOf = (c: (typeof CATALOGUE)[number]): string => (c.id === 'codex' ? `${c.displayName} (Sign in with ChatGPT)` : c.displayName);
     return [
-      { id: custom.id, displayName: 'OpenAI-compatible endpoint (custom URL)', method: custom.signInMethod, methodLabel: METHOD_LABELS[custom.signInMethod], hint: destinationHint(custom), defaultBaseUrl: custom.baseUrl, custom: true, available: true, unavailabilityReason: null },
+      { id: custom.id, displayName: t('main.index.openAICompatibleEndpointCustomURL'), method: custom.signInMethod, methodLabel: METHOD_LABELS[custom.signInMethod], hint: destinationHint(custom), defaultBaseUrl: custom.baseUrl, custom: true, available: true, unavailabilityReason: null },
       ...builtIns.map((c) => ({
         id: c.id, displayName: nameOf(c), method: c.signInMethod, methodLabel: METHOD_LABELS[c.signInMethod], hint: destinationHint(c), defaultBaseUrl: null, custom: false,
         // PD-PROVIDER-002: a local-sdk provider is unavailable exactly when its tool is not on the search path, and takes no key.
@@ -1242,7 +1247,7 @@ async function main(): Promise<void> {
     if (!parent) { log('providers: no main window to present the dialog over'); return; }
     const name = providerId ? providers.displayName(providerId) : null;
     const dlg = new BrowserWindow({
-      parent, modal: true, width: 560, height: 560, minWidth: 500, minHeight: 420, show: false, title: mode === 'reauthenticate' ? `Re-authenticate ${name}` : mode === 'authenticate' ? `Authenticate ${name}` : 'Add provider', backgroundColor: themeBackground(),
+      parent, modal: true, width: 560, height: 560, minWidth: 500, minHeight: 420, show: false, title: mode === 'reauthenticate' ? t('main.index.reAuthenticate', { name }) : mode === 'authenticate' ? t('main.index.authenticate', { name }) : t('main.index.addProvider'), backgroundColor: themeBackground(),
       resizable: true, minimizable: false, maximizable: false,
       webPreferences: { ...secureWebPreferences(join(__dirname, '../preload/index.cjs')) },
     });
@@ -1297,7 +1302,7 @@ async function main(): Promise<void> {
   /** After any change to the credential store or the snapshot: the workspace's starter file if absent, the load again, every window told. */
   const afterProviderChange = async (): Promise<void> => {
     // PD-NOTIFY-002 clause 7: a provider is authenticated, so the first-launch notice's condition has ended.
-    if (providers.list().some((row) => row.authenticated)) void notices.resolve((e) => e.title === NO_PROVIDER_HEADLINE);
+    if (providers.list().some((row) => row.authenticated)) void notices.resolve((e) => e.title === noProviderTitle || e.title === noProviderHeadline());
     const target = activeWindow();
     if (!target?.workspaceId || target.workspace === '(no workspace)') return;
     const root = canonicalPath(target.workspace);
@@ -1323,7 +1328,7 @@ async function main(): Promise<void> {
       if (connected?.outcome === 'signed-in') {
         authRecovery.credentialsChanged(connected.id);
         log(`providers: launch check connected ${connected.displayName}, found signed in on this computer`);
-        raiseNotice('info', `${connected.displayName} was connected`, `Claude Code is installed and signed in on this computer, so Rotaris uses it; it offers ${connected.discovered === 1 ? '1 model' : `${connected.discovered} models`}. Review the model slots under Settings → Models, or sign out of it there.`, recoveryFor('config.models'), undefined, null);
+        raiseNotice('info', t('main.index.wasConnected', { displayName: connected.displayName }), t('main.index.claudeCodeIsInstalledAndSigned', { n: connected.discovered }), recoveryFor('config.models'), undefined, null);
       } else if (connected?.outcome === 'failed') {
         log(`providers: launch check could not connect the Claude Code tool: ${connected.message}`, 'warn');
       }
@@ -1339,7 +1344,7 @@ async function main(): Promise<void> {
       for (const [id, h] of healthCache) if (h.state === 'checking' && !health.has(id)) healthCache.delete(id);
       if (connected?.outcome === 'signed-in' || health.size > 0) await afterProviderChange();
       if (failing.length > 0) {
-        raiseNotice('warning', failing.length === 1 ? 'A model provider did not pass its launch check' : `${failing.length} model providers did not pass their launch check`, failing.join(' · '), recoveryFor('config.models'), undefined, null);
+        raiseNotice('warning', failing.length === 1 ? t('main.index.aModelProviderDidNotPass') : t('main.index.modelProvidersDidNotPassTheir', { n: failing.length }), failing.join(' · '), recoveryFor('config.models'), undefined, null);
       }
     } catch (cause) {
       log(`providers: launch check failed: ${String(cause)}`, 'warn');
@@ -1379,7 +1384,7 @@ async function main(): Promise<void> {
     const payload = mainWindows.takeApproval(w.wcId, (a, b) => a.sequence - b.sequence)!;
     if (w.win.isDestroyed()) { await runHost.request({ kind: 'approval.shown', requestId: payload.request_id, ok: false, error: 'no main window is open' }, millis(5_000)).catch(() => undefined); return; }
     const dlg = new BrowserWindow({
-      parent: w.win, modal: true, width: 560, height: 380, minWidth: 560, minHeight: 380, show: false, title: 'Permission required', backgroundColor: themeBackground(),
+      parent: w.win, modal: true, width: 560, height: 380, minWidth: 560, minHeight: 380, show: false, title: t('main.index.permissionRequired'), backgroundColor: themeBackground(),
       resizable: true, minimizable: false, maximizable: false,
       webPreferences: { ...secureWebPreferences(join(__dirname, '../preload/index.cjs')) },
     });
@@ -1456,13 +1461,13 @@ async function main(): Promise<void> {
       target = reached.window;
     }
     const workspaceId = target?.workspaceId;
-    if (!target || !workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before reviewing its hooks' };
+    if (!target || !workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.index.openAWorkspaceBeforeReviewingIts') };
     const r = await runHost.request({ kind: 'hooks.summary', workspaceId }, millis(10_000));
-    if (r.kind !== 'hooks.summary') return refusal(r, 'The hooks could not be read');
-    if (r.summary.declaredCount === 0) return { ok: false, code: 'hooks.none', headline: 'This workspace declares no hooks' };
+    if (r.kind !== 'hooks.summary') return refusal(r, t('main.index.theHooksCouldNotBeRead'));
+    if (r.summary.declaredCount === 0) return { ok: false, code: 'hooks.none', headline: t('main.index.thisWorkspaceDeclaresNoHooks') };
     const parent = target.win.isDestroyed() ? undefined : target.win;
     const dlg = new BrowserWindow({
-      ...(parent ? { parent, modal: true } : {}), width: 720, height: 520, minWidth: 620, minHeight: 440, show: false, title: "Review this workspace's hooks", backgroundColor: themeBackground(),
+      ...(parent ? { parent, modal: true } : {}), width: 720, height: 520, minWidth: 620, minHeight: 440, show: false, title: t('main.index.reviewThisWorkspacesHooks'), backgroundColor: themeBackground(),
       resizable: true, minimizable: false, maximizable: false,
       webPreferences: { ...secureWebPreferences(join(__dirname, '../preload/index.cjs')) },
     });
@@ -1490,7 +1495,7 @@ async function main(): Promise<void> {
           if (dlg.isDestroyed()) return;
           const png = __ROTARIS_SEAMS__ ? process.env['ROTARIS_CAPTURE_REVIEW_PNG'] : undefined;
           if (png) { const { writeFileSync } = await import('node:fs'); writeFileSync(png, (await dlg.webContents.capturePage()).toPNG()); log(`captured review dialog ${png}`); }
-          const label = scriptedReview === 'allow' ? 'Allow these hooks' : 'Do not run these hooks';
+          const label = scriptedReview === 'allow' ? t('main.index.allowTheseHooks') : t('main.index.doNotRunTheseHooks');
           const rect = await dlg.webContents.executeJavaScript(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`) as { x: number; y: number } | null;
           if (!rect) { log(`capture: no "${label}" button in the review dialog`); return; }
           dlg.webContents.sendInputEvent({ type: 'mouseDown', x: Math.round(rect.x), y: Math.round(rect.y), button: 'left', clickCount: 1 });
@@ -1503,7 +1508,7 @@ async function main(): Promise<void> {
       log(`the hook review could not be opened: ${String(cause)}`, 'warn');
       entry.decided = true;
       if (!dlg.isDestroyed()) dlg.close();
-      return { ok: false, code: 'hooks.review', headline: 'The review dialog could not be opened', detail: String(cause) };
+      return { ok: false, code: 'hooks.review', headline: t('main.index.theReviewDialogCouldNotBe'), detail: String(cause) };
     }
   };
 
@@ -1555,8 +1560,8 @@ async function main(): Promise<void> {
         // PD-LIBRARY-002's "its own label", and both open the Library where the proposals landed. The retrospective's
         // three notices are PD-LIBRARY-002 revision 2's clause (c) (OQ-236), which narrows REQ-LIBRARY-124 for that pass.
         retrospective ? `${count} retrospective proposal${count === 1 ? '' : 's'} ready` : `${count} improvement proposal${count === 1 ? '' : 's'} ready`,
-        retrospective ? `Collected in ${record.artifact.artifact_id} from this workspace's own history.` : `Collected in ${record.artifact.artifact_id}.`,
-        [{ label: 'Review proposals', action: { kind: 'open-library', tab: 'proposals' } }],
+        retrospective ? t('main.index.collectedInFromThisWorkspacesOwn', { artifact_id: record.artifact.artifact_id }) : t('main.index.collectedIn', { artifact_id: record.artifact.artifact_id }),
+        [{ label: t('main.index.reviewProposals'), action: { kind: 'open-library', tab: 'proposals' } }],
         session,
         job.workspace_root,
       );
@@ -1645,9 +1650,9 @@ async function main(): Promise<void> {
             libraryRevision.bump('improvement-artifacts');
             log(`improvement ${improvement.artifactId}: applied checkpoint recorded after session ${e.sessionId}`);
           } else {
-            raiseNotice('warning', `Improvement ${improvement.artifactId} completed without a post-run checkpoint`, reply.kind === 'refused' ? [reply.headline, reply.detail].filter(Boolean).join(': ') : `unexpected reply ${reply.kind}`, undefined, e.sessionId, improvement.workspaceRoot);
+            raiseNotice('warning', t('main.index.improvementCompletedWithoutAPostRun', { artifactId: improvement.artifactId }), reply.kind === 'refused' ? [reply.headline, reply.detail].filter(Boolean).join(': ') : `unexpected reply ${reply.kind}`, undefined, e.sessionId, improvement.workspaceRoot);
           }
-        }).catch((cause: Error) => raiseNotice('warning', `Improvement ${improvement.artifactId} completed without a post-run checkpoint`, cause.message, undefined, e.sessionId, improvement.workspaceRoot));
+        }).catch((cause: Error) => raiseNotice('warning', t('main.index.improvementCompletedWithoutAPostRun', { artifactId: improvement.artifactId }), cause.message, undefined, e.sessionId, improvement.workspaceRoot));
       }
       // REQ-SESSION-186 / REQ-NOTIFY-003: the terminal outcome, presented once, at the severity summarisation assigned.
       // REQ-NOTIFY-060: a FAILED run's failure is matched against four classes in order (`failure-class.ts`), the first match
@@ -2054,7 +2059,7 @@ async function main(): Promise<void> {
         // REQ-SHELL-080/081/085: open or raise, as a request (REQ-SHELL-161); the stream is brought forward when retained.
         // A3: the asking main window's own terminal window — REQ-SHELL-081 is "exactly one per main window".
         const asking = windowFor(senderId) ?? activeWindow();
-        if (!asking) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
+        if (!asking) return { ok: false, code: 'window.notMain', headline: t('main.commandDispatch.noMainWindowIsOpen') };
         const r = await asking.terminalWindows.open({ automatic: false, streamId: req.streamId ?? null });
         const value: TerminalWindowOpened = { opened: true, reused: r.reused };
         return { ok: true, value };
@@ -2062,14 +2067,14 @@ async function main(): Promise<void> {
       case 'window.terminalPayload': {
         // A3: this command comes FROM the terminal window, so its owner is found through the registries.
         const owner = ownerOfAuxiliary(senderId);
-        if (!owner?.terminalWindows.bySender(senderId)) return { ok: false, code: 'window.unknown', headline: 'This window is not the terminal window' };
+        if (!owner?.terminalWindows.bySender(senderId)) return { ok: false, code: 'window.unknown', headline: t('main.index.thisWindowIsNotTheTerminal') };
         const value: TerminalWindowPayload = { sessionId: owner.terminalWindows.followed() ?? owner.followedSessionId, focusStream: owner.terminalWindows.takeFocus(senderId), autoOpen: preferences.read(TERMINAL_AUTO_OPEN_PREFERENCE) === true };
         return { ok: true, value };
       }
       case 'window.terminalSession': {
         // Only the main window follows a session; a terminal or persona window reporting one is refused.
         const reporting = windowFor(senderId);
-        if (reporting === undefined) return { ok: false, code: 'window.notMain', headline: 'Only the main window reports the session it follows' };
+        if (reporting === undefined) return { ok: false, code: 'window.notMain', headline: t('main.index.onlyTheMainWindowReportsTheSession') };
         const reopened = await reporting.terminalWindows.onSessionChange(req.sessionId);
         return { ok: true, value: { reopened } };
       }
@@ -2083,7 +2088,7 @@ async function main(): Promise<void> {
         // A3: the command comes FROM a terminal window, so the window to surface is the one that owns it. With two
         // open, "the main window" would raise the other project's window over the one the user asked from.
         const home = ownerOfAuxiliary(senderId) ?? windowFor(senderId) ?? activeWindow();
-        if (!home) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
+        if (!home) return { ok: false, code: 'window.notMain', headline: t('main.commandDispatch.noMainWindowIsOpen') };
         void home.win.webContents.executeJavaScript('typeof window.__rotarisShowWorkspace === "function" ? window.__rotarisShowWorkspace() : false').catch(() => undefined);
         if (home.win.isMinimized()) home.win.restore();
         if (!home.win.isVisible()) home.win.show(); else home.win.focus();
@@ -2157,10 +2162,10 @@ async function main(): Promise<void> {
     const forced = scriptedSkillFiles.shift();
     if (forced) { log(`capture: skill file chooser → ${forced}`); return forced === '(cancel)' ? null : forced; }
     const r = await dialog.showOpenDialog(parent, {
-      title: 'Load a skill file',
+      title: t('main.index.loadASkillFile'),
       defaultPath: startAt,
       properties: process.platform === 'darwin' ? ['openFile', 'openDirectory'] : ['openFile'],
-      filters: [{ name: 'Skill document', extensions: ['md'] }],
+      filters: [{ name: t('main.index.skillDocument'), extensions: ['md'] }],
     });
     return r.canceled || r.filePaths.length === 0 ? null : r.filePaths[0]!;
   };
@@ -2221,7 +2226,7 @@ async function main(): Promise<void> {
     service: (root) => services.get(root)?.link,
     runHost,
     heldRefusal: (root) => storeRefusals.get(root)?.held,
-    chooseArtifact: (w) => chooseOpen(w.win, { title: 'Restore a session store backup', properties: ['openFile'], filters: [{ name: 'Rotaris session store backup', extensions: ['tar'] }] }),
+    chooseArtifact: (w) => chooseOpen(w.win, { title: t('main.index.restoreASessionStoreBackup'), properties: ['openFile'], filters: [{ name: t('main.index.rotarisSessionStoreBackup'), extensions: ['tar'] }] }),
     ask: (w, box) => askBox(w.win, box),
     raiseNotice: (severity, headline, detail) => raiseNotice(severity, headline, detail),
     reopen: (root, w) => openWorkspace(root, w),
@@ -2352,7 +2357,7 @@ async function main(): Promise<void> {
     switchFrom: (from, target) => mainWindows.switchFrom(from, target),
     start: async (wcId, prompt, profileName) => {
       const view = mainWindows.forSender(wcId);
-      if (view === undefined || view.workspaceId === undefined || view.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'The new project\'s window holds no workspace' };
+      if (view === undefined || view.workspaceId === undefined || view.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.index.theNewProjectsWindowHoldsNo') };
       const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, profileName, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
       const sessionId = outcome.ok ? (outcome.value as { sessionId?: string } | undefined)?.sessionId : undefined;
       if (sessionId !== undefined) log(`the session an agent asked for in ${view.workspace} is ${sessionId}; window ${wcId}'s focus was ${mainWindows.focusSession(wcId, sessionId)} (PD-WORKSPACE-012)`);
@@ -2393,7 +2398,7 @@ async function main(): Promise<void> {
     canonicalPath,
     start: async (workspaceRoot, prompt, branch, profileName) => {
       const view = mainWindows.ordered().find((w) => w.workspace !== '(no workspace)' && canonicalPath(w.workspace) === workspaceRoot);
-      if (view === undefined || view.workspaceId === undefined) return { ok: false, code: 'workspace.none', headline: 'No window holds this project any more' };
+      if (view === undefined || view.workspaceId === undefined) return { ok: false, code: 'workspace.none', headline: t('main.index.noWindowHoldsThisProjectAny') };
       const sessionId = randomUUID();
       const isolation = { branch: branch ?? defaultSessionBranch(sessionId) };
       const outcome = await startSessionRun(runHostProjection, { workspaceId: view.workspaceId, workspaceRoot: view.workspace, prompt, profileName, sessionId, isolation, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS });
@@ -2457,7 +2462,7 @@ async function main(): Promise<void> {
    */
   const acpRunHost = (request: RunHostRequest, late?: (reply: ProcessReply) => void): Promise<ProcessReply> => {
     const bound = request.kind === 'session.prompt' || request.kind === 'session.resume' ? INBOUND_START_BOUND_MS : 10_000;
-    return runHost.request(request, millis(bound), late).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
+    return runHost.request(request, millis(bound), late).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: t('main.authRecovery.theRunHostDidNotAnswer'), detail: cause.message }));
   };
   const acpSurface = createAcpSurface({
     log: (m, level) => log(m, level ?? 'info'),
@@ -2487,14 +2492,14 @@ async function main(): Promise<void> {
       choices: (root, at) => acpChoices({
         preview: (own, asked) => {
           const workspaceId = mainWindows.ordered().find((view) => view.workspaceId !== undefined && canonicalPath(view.workspace) === own)?.workspaceId;
-          if (workspaceId === undefined) return Promise.resolve({ kind: 'refused', code: 'workspace.not-open', headline: 'The workspace is not open in Rotaris' });
+          if (workspaceId === undefined) return Promise.resolve({ kind: 'refused', code: 'workspace.not-open', headline: t('main.index.theWorkspaceIsNotOpenIn') });
           return acpRunHost({ kind: 'config.preview', workspaceId, ...asked });
         },
         choose: (own, requested) => chooseRunProfile(dirs.config, own, requested),
       }, root, at),
       start: (input) => {
         const view = mainWindows.forSender(input.wcId);
-        if (view === undefined || view.workspaceId !== input.workspaceId) return Promise.resolve({ ok: false, code: 'session.workspace-changed', headline: 'The workspace is no longer open in the window that held it, so nothing was started' });
+        if (view === undefined || view.workspaceId !== input.workspaceId) return Promise.resolve({ ok: false, code: 'session.workspace-changed', headline: t('main.index.theWorkspaceIsNoLongerOpen') });
         return startSessionRun(runHostProjection, {
           workspaceId: input.workspaceId, workspaceRoot: view.workspace, prompt: input.prompt, sessionId: input.sessionId, window: view, background: true, hostStartBoundMs: INBOUND_START_BOUND_MS,
           ...(input.attach === null ? {} : { attach: input.attach }),
@@ -2546,7 +2551,7 @@ async function main(): Promise<void> {
         inboundLink = link;
       }
       const link = inboundLink;
-      if (link === null) return { ok: false, outcome: { ok: false, code: 'inbound.fork-failed', headline: 'The inbound listener could not be started' }, definite: true };
+      if (link === null) return { ok: false, outcome: { ok: false, code: 'inbound.fork-failed', headline: t('main.index.theInboundListenerCouldNotBeStarted') }, definite: true };
       /*
        * MINOR (REWORK 7, 2026-11-25): a request that times out here is NOT removed in the listener. `ProcessLink` discards
        * the reply at its bound, but there is no cancel across this boundary — the listener still holds the work and will
@@ -2556,7 +2561,7 @@ async function main(): Promise<void> {
        * driving enable in a loop cannot grow the listener's queue without end. Nothing is "cleaned up" here because
        * nothing CAN be: the honest reading is that the request may still land.
        */
-      const reply = await link.request({ kind: 'inbound.enable', token }, 25_000).catch((cause: Error) => ({ kind: 'refused' as const, code: 'inbound.unreachable', headline: 'The inbound listener did not answer', detail: cause.message }));
+      const reply = await link.request({ kind: 'inbound.enable', token }, 25_000).catch((cause: Error) => ({ kind: 'refused' as const, code: 'inbound.unreachable', headline: t('main.index.theInboundListenerDidNotAnswer'), detail: cause.message }));
       if (reply.kind !== 'inbound.state' || reply.state.port === null) {
         /*
          * MAJOR 3 (REQ-MCP-120/121, 2026-11-25): whether the bind question is CLOSED depends on who decided it. A
@@ -2572,7 +2577,7 @@ async function main(): Promise<void> {
          * into `askState → null`.
          */
         const definite = reply.kind === 'inbound.state' ? !reply.state.listening : reply.kind === 'refused' && (reply.code === 'inbound.bindFailed' || reply.code === 'inbound.gone');
-        return { ok: false, outcome: reply.kind === 'refused' ? { ok: false, code: reply.code, headline: reply.headline, ...(reply.detail === undefined ? {} : { detail: reply.detail }) } : { ok: false, code: 'inbound.not-bound', headline: 'The inbound listener did not bind to loopback' }, definite };
+        return { ok: false, outcome: reply.kind === 'refused' ? { ok: false, code: reply.code, headline: reply.headline, ...(reply.detail === undefined ? {} : { detail: reply.detail }) } : { ok: false, code: 'inbound.not-bound', headline: t('main.index.theInboundListenerDidNotBindTo') }, definite };
       }
       log(`inbound surface enabled for this session on 127.0.0.1:${reply.state.port} (loopback, ephemeral; REQ-MCP-119/120)`);
       return { ok: true, port: reply.state.port };
@@ -2621,15 +2626,15 @@ async function main(): Promise<void> {
     // PD-CHAT-020. Only this window's workspace supplies the model.
     'sideChat.ask': async (req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace to use side chat.' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.index.openAWorkspaceToUseSide') };
       const reply = await runHost.request({ kind: 'sideChat.ask', workspaceRoot: canonicalPath(w.workspace), messages: req.messages }, millis(130_000));
       if (reply.kind === 'sideChat.answer') return { ok: true, value: reply.text };
-      return { ok: false, code: 'sideChat.failed', headline: reply.kind === 'refused' ? reply.headline : 'No answer received.' };
+      return { ok: false, code: 'sideChat.failed', headline: reply.kind === 'refused' ? reply.headline : t('main.index.noAnswerReceived') };
     },
     'sideChat.popOut': async ({ channel }, { w }) => {
       const child = new BrowserWindow({
         parent: w.win, width: 460, height: 640, minWidth: 350, minHeight: 340, show: false,
-        title: 'Side chat', backgroundColor: themeBackground(),
+        title: t('main.index.sideChat'), backgroundColor: themeBackground(),
         webPreferences: { ...secureWebPreferences(join(__dirname, '../preload/index.cjs')) },
       });
       const query = { role: 'side-chat', channel };

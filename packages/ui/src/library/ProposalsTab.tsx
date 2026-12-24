@@ -1,4 +1,5 @@
-import { countNoun } from '@rotaris/kernel';
+import { formatDate, t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PROPOSAL_STATUSES,
@@ -23,6 +24,7 @@ import {
 } from '../design-system/index.js';
 import { useShellState } from '../shell-state.js';
 import { startRetrospective } from '../workspace-host.js';
+import { PROPOSAL_STATUS_WORDS } from '../state-words.js';
 
 /**
  * PD-LIBRARY-002's gesture, on the first of its three surfaces. Revision 2, clause (e) (OQ-236): it is unavailable only
@@ -36,16 +38,16 @@ import { startRetrospective } from '../workspace-host.js';
  * NOT to disable it: REQ-LIBRARY-125 lets no control be disabled while analysis runs, and the palette queued anyway
  * (`docs/archive/defects/the-retrospective-start-gesture-is-disabled-while-any-analysis-runs.md`).
  */
-export const RETROSPECTIVE_LABEL = 'Run retrospective';
+export const RETROSPECTIVE_LABEL = () => t('library.proposalsTab.runRetrospective');
 
 /** The proposals surface stays inside the view and never scrolls the window; published by the one publisher. */
 export const PROPOSALS_LAYOUT: UiLayoutContract = {
   id: 'library-proposals',
   relations: [{ kind: 'containment' }, { kind: 'viewport-scroll', axis: 'both', expected: false }],
 };
-export const RETROSPECTIVE_DESCRIPTION = "Look back over this workspace's own history and propose improvements.";
+export const RETROSPECTIVE_DESCRIPTION = () => t('library.proposalsTab.lookBackOverThisWorkspacesOwn');
 /** PD-LIBRARY-002 revision 2 (e): the reason the gesture states while a retrospective is queued or running. */
-export const RETROSPECTIVE_BUSY_REASON = 'A retrospective is already queued or running.';
+export const RETROSPECTIVE_BUSY_REASON = () => t('library.proposalsTab.aRetrospectiveIsAlreadyQueuedOr');
 
 /**
  * The retrospective's start gesture, as the Library tab and the Overview card both draw it: one component, so the two
@@ -64,7 +66,7 @@ export const retrospectivePendingOf = (state: { readonly improvementAnalysis: { 
 export function RetrospectiveGestureButton({ className, testId, pending }: { readonly className: string; readonly testId: string; readonly pending: boolean }) {
   return (
     <DesignButton type="button" className={className} data-testid={testId} disabled={pending} aria-disabled={pending}
-      title={pending ? RETROSPECTIVE_BUSY_REASON : RETROSPECTIVE_DESCRIPTION} onClick={() => { startRetrospective(); }}>{RETROSPECTIVE_LABEL}</DesignButton>
+      title={pending ? RETROSPECTIVE_BUSY_REASON() : RETROSPECTIVE_DESCRIPTION()} onClick={() => { startRetrospective(); }}>{RETROSPECTIVE_LABEL()}</DesignButton>
   );
 }
 
@@ -72,8 +74,8 @@ export function RetrospectiveGestureButton({ className, testId, pending }: { rea
  * PD-LIBRARY-002 revision 2, clause (g) (OQ-236), narrowing REQ-LIBRARY-109: the proposals card's note and empty label
  * name both sources, since the card lists retrospective proposals beside the per-run collector's.
  */
-export const PROPOSALS_NOTE = "Evidence-backed suggestions from the improvement collector after each run, and from retrospectives over this workspace's history.";
-export const PROPOSALS_EMPTY_LABEL = "No proposals yet. They appear here after a run's improvement collector finds signals, or after a retrospective over this workspace's history.";
+export const PROPOSALS_NOTE = () => t('library.proposalsTab.evidenceBackedSuggestionsFromTheImprovement');
+export const PROPOSALS_EMPTY_LABEL = () => t('library.proposalsTab.noProposalsYetTheyAppearHere');
 
 export interface ImprovementHistoryPayload {
   readonly versions: readonly RecordedImprovementVersion[];
@@ -115,14 +117,14 @@ export interface ProposalRow {
 }
 
 export const categoryLabel = (value: string): string => value.replaceAll('_', ' ');
-export const statusLabel = (value: ProposalStatus): string => value === 'pending_review' ? 'pending' : value;
+export const statusLabel = (value: ProposalStatus): string => PROPOSAL_STATUS_WORDS[value];
 
 export function relativeCreatedLabel(value: string, now = Date.now()): string {
   const seconds = Math.max(0, Math.floor((now - new Date(value).getTime()) / 1_000));
-  if (seconds < 60) return 'now';
-  if (seconds < 3_600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3_600)}h`;
-  return `${Math.floor(seconds / 86_400)}d`;
+  if (seconds < 60) return t('library.proposalsTab.now');
+  if (seconds < 3_600) return t('library.proposalsTab.minutes', { n: Math.floor(seconds / 60) });
+  if (seconds < 86_400) return t('library.proposalsTab.hours', { n: Math.floor(seconds / 3_600) });
+  return t('library.proposalsTab.days', { n: Math.floor(seconds / 86_400) });
 }
 
 export function proposalRows(records: readonly ImprovementArtifactRecord[]): readonly ProposalRow[] {
@@ -159,30 +161,30 @@ export function artifactCounts(record: ImprovementArtifactRecord): string {
     const count = counts.get(status) ?? 0;
     return count === 0 ? [] : [`${count} ${statusLabel(status)}`];
   });
-  return labels.length === 0 ? 'no proposals' : labels.join(' · ');
+  return labels.length === 0 ? t('library.proposalsTab.noProposals') : labels.join(' · ');
 }
 
 export function rollbackLabel(record: ImprovementArtifactRecord): string {
-  return record.artifact.checkpoints.some((checkpoint) => checkpoint.kind === 'pre_improvement') ? 'rollback point recorded' : 'no rollback point';
+  return record.artifact.checkpoints.some((checkpoint) => checkpoint.kind === 'pre_improvement') ? t('library.proposalsTab.rollbackPointRecorded') : t('library.proposalsTab.noRollbackPoint');
 }
 
 export function ProposalDecisionDialog({ proposal, status, onConfirm, onCancel }: { proposal: ImprovementProposal; status: ProposalStatus; onConfirm: () => void; onCancel: () => void }) {
   const titles: Record<ProposalStatus, string> = {
-    approved: 'Approve proposal?',
-    rejected: 'Reject proposal?',
-    deferred: 'Defer proposal?',
-    pending_review: 'Reset proposal to pending review?',
+    approved: t('library.proposalsTab.approveProposal'),
+    rejected: t('library.proposalsTab.rejectProposal'),
+    deferred: t('library.proposalsTab.deferProposal'),
+    pending_review: t('library.proposalsTab.resetProposalToPendingReview'),
   };
   return (
     <div className="dialog-backdrop" role="presentation">
       <div className="dialog proposal-dialog" role="alertdialog" aria-modal="true" aria-labelledby="proposal-decision-title">
         <h2 id="proposal-decision-title" className="dialog-title">{titles[status]}</h2>
         <p className="dialog-body">{proposal.summary}</p>
-        <p className="dialog-body">Category: {categoryLabel(proposal.category)}</p>
-        <p className="dialog-body">This records a review decision; it does not execute workspace changes.</p>
+        <p className="dialog-body">{t('library.proposalsTab.category', { categoryLabel: categoryLabel(proposal.category) })}</p>
+        <p className="dialog-body">{t('library.proposalsTab.thisRecordsAReviewDecisionIt')}</p>
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={onCancel}>Cancel</DesignButton>
-          <DesignButton type="button" className="btn btn-primary" onClick={onConfirm}>Yes</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={onCancel}>{t('common.cancel')}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" onClick={onConfirm}>{t('library.proposalsTab.yes')}</DesignButton>
         </div>
       </div>
     </div>
@@ -197,13 +199,13 @@ function ProposalEditor({ proposal, onSave, onCancel }: { proposal: ImprovementP
   return (
     <div className="dialog-backdrop" role="presentation">
       <div className="dialog proposal-dialog proposal-dialog--edit" role="dialog" aria-modal="true" aria-labelledby="proposal-edit-title">
-        <h2 id="proposal-edit-title" className="dialog-title">Edit improvement proposal</h2>
-        <label className="field"><span className="field-label">Summary</span><DesignInput className="input" aria-label="Proposal summary" value={summary} onChange={(event) => setSummary(event.currentTarget.value)} /></label>
-        <label className="field"><span className="field-label">Recommended action</span><DesignTextArea className="input proposal-dialog__action" aria-label="Proposal recommended action" value={action} onChange={(event) => setAction(event.currentTarget.value)} /></label>
-        <div className="proposal-dialog__validation" role="status">{summaryError ? 'Summary cannot be empty.' : actionError ? 'Recommended action cannot be empty.' : ''}</div>
+        <h2 id="proposal-edit-title" className="dialog-title">{t('library.proposalsTab.editImprovementProposal')}</h2>
+        <label className="field"><span className="field-label">{t('library.proposalsTab.summary')}</span><DesignInput className="input" aria-label={t('library.proposalsTab.proposalSummary')} value={summary} onChange={(event) => setSummary(event.currentTarget.value)} /></label>
+        <label className="field"><span className="field-label">{t('library.proposalsTab.recommendedAction')}</span><DesignTextArea className="input proposal-dialog__action" aria-label={t('library.proposalsTab.proposalRecommendedAction')} value={action} onChange={(event) => setAction(event.currentTarget.value)} /></label>
+        <div className="proposal-dialog__validation" role="status">{summaryError ? t('library.proposalsTab.summaryCannotBeEmpty') : actionError ? t('library.proposalsTab.recommendedActionCannotBeEmpty') : ''}</div>
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</DesignButton>
-          <DesignButton type="button" className="btn btn-primary" disabled={summaryError || actionError} onClick={() => onSave(summary.trim(), action.trim())}>Save changes</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" onClick={onCancel}>{t('common.cancel')}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" disabled={summaryError || actionError} onClick={() => onSave(summary.trim(), action.trim())}>{t('library.proposalsTab.saveChanges')}</DesignButton>
         </div>
       </div>
     </div>
@@ -214,12 +216,12 @@ function DeleteDialog({ proposal, onConfirm, onCancel }: { proposal: Improvement
   return (
     <div className="dialog-backdrop" role="presentation">
       <div className="dialog proposal-dialog" role="alertdialog" aria-modal="true" aria-labelledby="proposal-delete-title">
-        <h2 id="proposal-delete-title" className="dialog-title">Delete proposal?</h2>
+        <h2 id="proposal-delete-title" className="dialog-title">{t('library.proposalsTab.deleteProposal')}</h2>
         <p className="dialog-body">{proposal.summary}</p>
-        <p className="dialog-body">This permanently removes the proposal. This cannot be undone.</p>
+        <p className="dialog-body">{t('library.proposalsTab.thisPermanentlyRemovesTheProposalThis')}</p>
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={onCancel}>Cancel</DesignButton>
-          <DesignButton type="button" className="btn btn-warning" onClick={onConfirm}>Yes</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={onCancel}>{t('common.cancel')}</DesignButton>
+          <DesignButton type="button" className="btn btn-warning" onClick={onConfirm}>{t('library.proposalsTab.yes')}</DesignButton>
         </div>
       </div>
     </div>
@@ -233,16 +235,16 @@ function RollbackDialog({ preview, busy, onConfirm, onCancel }: { preview: Impro
   return (
     <div className="dialog-backdrop" role="presentation">
       <div className="dialog proposal-dialog proposal-dialog--rollback" role="alertdialog" aria-modal="true" aria-labelledby="proposal-rollback-title">
-        <h2 id="proposal-rollback-title" className="dialog-title">Roll back improvement?</h2>
+        <h2 id="proposal-rollback-title" className="dialog-title">{t('library.proposalsTab.rollBackImprovement')}</h2>
         {preview.blocked_reason !== null && <p className="dialog-body proposal-dialog__warning" role="alert">{preview.blocked_reason}</p>}
         {preview.entries.length === 0 && preview.blocked_reason === null
-          ? <p className="dialog-body">This rollback would change nothing.</p>
-          : preview.entries.length > 0 && <div className="proposal-dialog__paths"><span className="field-label">Workspace changes</span>{preview.entries.map((entry) => <div key={entry.path}><DesignTag kind="outline">{entry.action}</DesignTag><span className="mono">{entry.path}</span></div>)}</div>}
-        {preview.dirty.length > 0 && <div className="proposal-dialog__paths"><span className="field-label">Work made since the run ({preview.dirty.length})</span>{preview.dirty.map((path) => <div key={path}><span className="mono">{path}</span></div>)}</div>}
-        {preview.dirty_only && <DesignCheckbox checked={force} onChange={(event) => setForce(event.currentTarget.checked)} label="Overwrite work made since the improvement run" />}
+          ? <p className="dialog-body">{t('library.proposalsTab.thisRollbackWouldChangeNothing')}</p>
+          : preview.entries.length > 0 && <div className="proposal-dialog__paths"><span className="field-label">{t('library.proposalsTab.workspaceChanges')}</span>{preview.entries.map((entry) => <div key={entry.path}><DesignTag kind="outline">{entry.action}</DesignTag><span className="mono">{entry.path}</span></div>)}</div>}
+        {preview.dirty.length > 0 && <div className="proposal-dialog__paths"><span className="field-label">{t('library.proposalsTab.workMadeSinceTheRun', { n: preview.dirty.length })}</span>{preview.dirty.map((path) => <div key={path}><span className="mono">{path}</span></div>)}</div>}
+        {preview.dirty_only && <DesignCheckbox checked={force} onChange={(event) => setForce(event.currentTarget.checked)} label={t('library.proposalsTab.overwriteWorkMadeSinceTheImprovement')} />}
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" autoFocus disabled={busy} onClick={onCancel}>Cancel</DesignButton>
-          {!refused && <DesignButton type="button" className="btn btn-warning" disabled={!canConfirm || busy} onClick={() => onConfirm(force)}>Confirm rollback</DesignButton>}
+          <DesignButton type="button" className="btn btn-secondary" autoFocus disabled={busy} onClick={onCancel}>{t('common.cancel')}</DesignButton>
+          {!refused && <DesignButton type="button" className="btn btn-warning" disabled={!canConfirm || busy} onClick={() => onConfirm(force)}>{t('library.proposalsTab.confirmRollback')}</DesignButton>}
         </div>
       </div>
     </div>
@@ -337,49 +339,49 @@ export function ProposalsTab(props: ProposalsTabProps) {
   const selectedHistory = history?.versions.find((version) => version.version === selectedVersion) ?? null;
   const checkpoint = chosenRecord?.artifact.checkpoints.find((item) => item.kind === 'pre_improvement') ?? null;
   return (
-    <section className="library-proposals" aria-label="Improvement proposals" data-testid="library-proposals" {...layoutContractAttributes(PROPOSALS_LAYOUT)}>
+    <section className="library-proposals" aria-label={t('common.improvementProposals')} data-testid="library-proposals" {...layoutContractAttributes(PROPOSALS_LAYOUT)}>
       <div className="library-proposals__toolbar">
-        <span className="card-meta">Workspace-scoped review records stay available across sessions.</span>
+        <span className="card-meta">{t('library.proposalsTab.workspaceScopedReviewRecordsStayAvailable')}</span>
         <div className="library-proposals__toolbar-actions">
           <RetrospectiveGesture className="btn btn-secondary btn-compact" testId="library-retrospective" />
-          <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy} onClick={() => { void props.onExport(); }}>Export all</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy} onClick={() => { void props.onExport(); }}>{t('library.proposalsTab.exportAll')}</DesignButton>
         </div>
       </div>
       {error && <div className="composer__error" role="alert" data-testid="library-proposals-error">{error}</div>}
       {records.length === 0 ? (
-        <section className="card library-proposals__empty-sect" aria-label="Improvement proposals">
+        <section className="card library-proposals__empty-sect" aria-label={t('common.improvementProposals')}>
           <div className="ov-card__head library-sect__head">
-            <h2 className="card-kicker library-sect__title">Improvement proposals</h2>
+            <h2 className="card-kicker library-sect__title">{t('common.improvementProposals')}</h2>
             <span className="card-meta mono">0</span>
           </div>
           <DesignEmptyState className="empty-state library__empty" data-testid="library-improvements-empty">
-            <span className="empty-state-title">No improvement artifacts exist yet.</span>
-            <span className="empty-state-hint">Finishing a task run produces them when the improvement collector finds reviewable suggestions, and a retrospective produces them from this workspace&rsquo;s own history.</span>
+            <span className="empty-state-title">{t('library.proposalsTab.noImprovementArtifactsExistYet')}</span>
+            <span className="empty-state-hint">{t('library.proposalsTab.finishingATaskRunProducesThem')}</span>
           </DesignEmptyState>
         </section>
       ) : (
         <div className="library-proposals__grid">
-          <section className="card card--accent library-proposals__artifacts" aria-label="Improvement artifacts" data-ui="library-proposal-artifacts">
+          <section className="card card--accent library-proposals__artifacts" aria-label={t('library.proposalsTab.improvementArtifacts')} data-ui="library-proposal-artifacts">
             <div className="ov-card__head library-sect__head">
-              <h2 className="card-kicker library-sect__title">Improvement artifacts</h2>
+              <h2 className="card-kicker library-sect__title">{t('library.proposalsTab.improvementArtifacts')}</h2>
               <span className="card-meta library-sect__meta">
                 <span className="mono">{visibleArtifacts.length}</span>
-                <DesignButton type="button" className="btn btn-link btn-compact" onClick={() => setSelectedArtifact(null)}>Show all proposals</DesignButton>
+                <DesignButton type="button" className="btn btn-link btn-compact" onClick={() => setSelectedArtifact(null)}>{t('library.proposalsTab.showAllProposals')}</DesignButton>
               </span>
             </div>
             {visibleArtifacts.length === 0 ? (
               <DesignEmptyState className="empty-state library__empty">
-                <span className="empty-state-hint">No improvement artifacts match the current filter.</span>
+                <span className="empty-state-hint">{t('library.proposalsTab.noImprovementArtifactsMatchTheCurrent')}</span>
               </DesignEmptyState>
             ) : (
               <div className="library-proposals__table-wrap">
-                <DesignTable className="table library-proposals__table" aria-label="Improvement artifacts">
-                  <thead><tr><th>Artifact</th><th>Generated</th><th>Rollback</th><th className="library-table__num">Proposal counts</th></tr></thead>
+                <DesignTable className="table library-proposals__table" aria-label={t('library.proposalsTab.improvementArtifacts')}>
+                  <thead><tr><th>{t('library.proposalsTab.artifact')}</th><th>{t('library.proposalsTab.generated')}</th><th>{t('library.proposalsTab.rollback')}</th><th className="library-table__num">{t('library.proposalsTab.proposalCounts')}</th></tr></thead>
                   <tbody>{visibleArtifacts.map((record) => {
                     const id = record.artifact.artifact_id;
                     return <tr key={id} className={selectedArtifact === id ? 'is-selected' : ''} aria-selected={selectedArtifact === id} onClick={() => setSelectedArtifact(id)}>
                       <td className="mono">{id}</td>
-                      <td className="mono text-secondary">{new Date(record.artifact.generated_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })}</td>
+                      <td className="mono text-secondary">{formatDate(new Date(record.artifact.generated_at), { dateStyle: 'short', timeStyle: 'medium' })}</td>
                       <td className="text-secondary">{rollbackLabel(record)}</td>
                       <td className="text-secondary library-table__num">{artifactCounts(record)}</td>
                     </tr>;
@@ -389,18 +391,18 @@ export function ProposalsTab(props: ProposalsTabProps) {
             )}
           </section>
 
-          <section className="card card--accent library-proposals__proposals" aria-label="Improvement proposals" data-ui="library-proposal-table">
+          <section className="card card--accent library-proposals__proposals" aria-label={t('common.improvementProposals')} data-ui="library-proposal-table">
             <div className="ov-card__head library-sect__head">
               <span>
-                <h2 className="card-kicker library-sect__title">Improvement proposals</h2>
-                <span className="card-meta library-proposals__note">{PROPOSALS_NOTE}</span>
+                <h2 className="card-kicker library-sect__title">{t('common.improvementProposals')}</h2>
+                <span className="card-meta library-proposals__note">{PROPOSALS_NOTE()}</span>
               </span>
-              <span className="card-meta"><span className="mono">{visibleRows.length}</span> shown</span>
+              <span className="card-meta"><Msg id="library.proposalsTab.shown" values={{ span: <span className="mono">{visibleRows.length}</span> }} /></span>
             </div>
-            {visibleRows.length === 0 ? <DesignEmptyState className="empty-state library__empty"><span className="empty-state-title">{PROPOSALS_EMPTY_LABEL}</span></DesignEmptyState> : (
+            {visibleRows.length === 0 ? <DesignEmptyState className="empty-state library__empty"><span className="empty-state-title">{PROPOSALS_EMPTY_LABEL()}</span></DesignEmptyState> : (
               <div className="library-proposals__table-wrap">
-                <DesignTable className="table library-proposals__table" aria-label="Improvement proposals">
-                  <thead><tr><th>Summary</th><th>Category</th><th>Risk</th><th>Status</th><th className="library-table__num">Created</th></tr></thead>
+                <DesignTable className="table library-proposals__table" aria-label={t('common.improvementProposals')}>
+                  <thead><tr><th>{t('library.proposalsTab.summary')}</th><th>{t('library.proposalsTab.category2')}</th><th>{t('library.proposalsTab.risk')}</th><th>{t('common.status')}</th><th className="library-table__num">{t('library.proposalsTab.created')}</th></tr></thead>
                   <tbody>{visibleRows.map((row) => <tr key={`${row.artifactId}:${row.proposal.id}`} ref={row.proposal.id === chosenRow?.proposal.id ? selectedRowRef : undefined} className={row.proposal.id === chosenRow?.proposal.id ? 'is-selected' : ''} aria-selected={row.proposal.id === chosenRow?.proposal.id} onClick={() => setSelectedProposal(row.proposal.id)} onDoubleClick={() => setEditing(true)}>
                     <td title={row.proposal.recommended_action}>{row.proposal.summary}</td>
                     <td className="text-secondary">{categoryLabel(row.proposal.category)}</td>
@@ -411,32 +413,32 @@ export function ProposalsTab(props: ProposalsTabProps) {
                 </DesignTable>
               </div>
             )}
-            <div className="library-proposals__recommendation">{chosenRow ? `Recommended action: ${chosenRow.proposal.recommended_action}` : 'Select a proposal to see its recommended action.'}</div>
+            <div className="library-proposals__recommendation">{chosenRow ? t('library.proposalsTab.recommendedAction2', { recommended_action: chosenRow.proposal.recommended_action }) : t('library.proposalsTab.selectAProposalToSeeIts')}</div>
             <div className="library-proposals__actions">
-              {PROPOSAL_STATUSES.map((status) => <DesignButton key={status} type="button" className="btn btn-secondary btn-compact" disabled={!chosenRow || chosenRow.proposal.status === status || busy} onClick={() => setDecision(status)}>{status === 'approved' ? 'Approve' : status === 'rejected' ? 'Reject' : status === 'deferred' ? 'Defer' : 'Reset to pending'}</DesignButton>)}
+              {PROPOSAL_STATUSES.map((status) => <DesignButton key={status} type="button" className="btn btn-secondary btn-compact" disabled={!chosenRow || chosenRow.proposal.status === status || busy} onClick={() => setDecision(status)}>{status === 'approved' ? t('library.proposalsTab.approve') : status === 'rejected' ? t('library.proposalsTab.reject') : status === 'deferred' ? t('library.proposalsTab.defer') : t('library.proposalsTab.resetToPending')}</DesignButton>)}
               <span className="library-proposals__spacer" />
-              <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={!chosenRow || busy} onClick={() => setEditing(true)}>Edit</DesignButton>
-              <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={!chosenRow || busy} onClick={() => setDeleting(true)}>Delete</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={!chosenRow || busy} onClick={() => setEditing(true)}>{t('common.edit')}</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={!chosenRow || busy} onClick={() => setDeleting(true)}>{t('common.delete')}</DesignButton>
             </div>
           </section>
 
-          {chosenRecord && <section className="card library-proposals__detail" aria-label={`Improvement artifact ${chosenRecord.artifact.artifact_id}`} data-ui="library-proposal-detail">
-            <div className="ov-card__head library-sect__head"><h2 className="card-kicker library-sect__title">Artifact detail</h2><span className="mono card-meta">{chosenRecord.artifact.artifact_id}</span></div>
+          {chosenRecord && <section className="card library-proposals__detail" aria-label={t('library.proposalsTab.improvementArtifact', { artifact_id: chosenRecord.artifact.artifact_id })} data-ui="library-proposal-detail">
+            <div className="ov-card__head library-sect__head"><h2 className="card-kicker library-sect__title">{t('library.proposalsTab.artifactDetail')}</h2><span className="mono card-meta">{chosenRecord.artifact.artifact_id}</span></div>
             <dl className="library-proposals__facts">
-              <div><dt>Generated</dt><dd>{new Date(chosenRecord.artifact.generated_at).toLocaleString()}</dd></div>{/* PD-LIBRARY-002: a retrospective belongs to no session, so the cell says what it DOES belong to — an empty
+              <div><dt>{t('library.proposalsTab.generated')}</dt><dd>{formatDate(new Date(chosenRecord.artifact.generated_at), { dateStyle: 'short', timeStyle: 'medium' })}</dd></div>{/* PD-LIBRARY-002: a retrospective belongs to no session, so the cell says what it DOES belong to — an empty
                   cell would read as a session the record failed to name rather than as a pass that never had one. */}
-              <div><dt>Source</dt><dd className="mono" data-testid="library-proposal-source">{chosenRecord.artifact.source_kind === 'retrospective' ? `This workspace's history · ${countNoun(chosenRecord.artifact.considered_session_ids.length, 'session')}` : chosenRecord.artifact.source_session_id}</dd></div>
-              <div><dt>Proposals</dt><dd>{artifactCounts(chosenRecord)}</dd></div><div><dt>Rollback</dt><dd>{checkpoint ? `${checkpoint.ref} · ${checkpoint.commit.slice(0, 12)}` : 'No rollback point recorded.'}{chosenRecord.artifact.rolled_back_at ? ` Rolled back ${new Date(chosenRecord.artifact.rolled_back_at).toLocaleString()}.` : ''}</dd></div>
+              <div><dt>{t('common.source')}</dt><dd className="mono" data-testid="library-proposal-source">{chosenRecord.artifact.source_kind === 'retrospective' ? t('library.proposalsTab.thisWorkspacesHistoryNPluralOne', { n: chosenRecord.artifact.considered_session_ids.length }) : chosenRecord.artifact.source_session_id}</dd></div>
+              <div><dt>{t('library.proposalsTab.proposals')}</dt><dd>{artifactCounts(chosenRecord)}</dd></div><div><dt>{t('library.proposalsTab.rollback')}</dt><dd>{`${checkpoint ? `${checkpoint.ref} · ${checkpoint.commit.slice(0, 12)}` : t('library.proposalsTab.noRollbackPointRecorded')}${chosenRecord.artifact.rolled_back_at ? t('library.proposalsTab.rolledBack', { value: formatDate(new Date(chosenRecord.artifact.rolled_back_at), { dateStyle: 'short', timeStyle: 'medium' }) }) : ''}`}</dd></div>
             </dl>
             <div className="library-proposals__detail-actions">
-              <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void props.onExport(chosenRecord.artifact.artifact_id); }}>Export artifact</DesignButton>
-              <DesignButton type="button" className="btn btn-primary btn-compact" disabled={busy || chosenRecord.artifact.proposals.every((proposal) => proposal.status !== 'approved') || props.onStart === undefined} onClick={() => { if (!props.onStart) return; void mutate(() => props.onStart!(chosenRecord.artifact.artifact_id)); }}>Start improvement run</DesignButton>
-              <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy || !checkpoint || props.onRollbackPreview === undefined || props.onRollback === undefined} title={!checkpoint ? 'This artifact has no rollback point.' : undefined} onClick={() => { void previewRollback(chosenRecord.artifact.artifact_id); }}>Roll back</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => { void props.onExport(chosenRecord.artifact.artifact_id); }}>{t('library.proposalsTab.exportArtifact')}</DesignButton>
+              <DesignButton type="button" className="btn btn-primary btn-compact" disabled={busy || chosenRecord.artifact.proposals.every((proposal) => proposal.status !== 'approved') || props.onStart === undefined} onClick={() => { if (!props.onStart) return; void mutate(() => props.onStart!(chosenRecord.artifact.artifact_id)); }}>{t('library.proposalsTab.startImprovementRun')}</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy || !checkpoint || props.onRollbackPreview === undefined || props.onRollback === undefined} title={!checkpoint ? t('library.proposalsTab.thisArtifactHasNoRollbackPoint') : undefined} onClick={() => { void previewRollback(chosenRecord.artifact.artifact_id); }}>{t('library.proposalsTab.rollBack')}</DesignButton>
             </div>
-            <div className="library-proposals__stored"><span className="field-label">Stored proposal order</span>{chosenRecord.artifact.proposals.map((proposal) => <div key={proposal.id}><span className="mono">{proposal.id}</span> · {statusLabel(proposal.status)} · {proposal.risk} · {proposal.summary}</div>)}</div>
+            <div className="library-proposals__stored"><span className="field-label">{t('library.proposalsTab.storedProposalOrder')}</span>{chosenRecord.artifact.proposals.map((proposal) => <div key={proposal.id}><span className="mono">{proposal.id}</span> · {statusLabel(proposal.status)} · {proposal.risk} · {proposal.summary}</div>)}</div>
             <div className="library-proposals__history">
-              <div className="library-proposals__history-list"><span className="field-label">Recorded history</span>{history?.versions.map((version) => <DesignButton key={version.version} type="button" className={`btn btn-link${version.version === selectedVersion ? ' is-active' : ''}`} onClick={() => setSelectedVersion(version.version)}>v{version.version} · {new Date(version.recorded_at).toLocaleString()} · {version.cause}</DesignButton>)}</div>
-              <div className="library-proposals__history-state"><span className="field-label">Version contents</span>{selectedHistory?.artifact.proposals.map((proposal) => <div key={proposal.id} className="library-proposals__history-proposal"><span className="mono">{proposal.id}</span><strong>{proposal.summary}</strong><span>{proposal.recommended_action}</span></div>)}{history && <span className="card-meta">Retention pruned {history.versionsPruned}; never recorded {history.versionsNeverRecorded}; unreadable versions {history.skipped.length === 0 ? 'none' : history.skipped.join(', ')}.</span>}</div>
+              <div className="library-proposals__history-list"><span className="field-label">{t('library.proposalsTab.recordedHistory')}</span>{history?.versions.map((version) => <DesignButton key={version.version} type="button" className={`btn btn-link${version.version === selectedVersion ? ' is-active' : ''}`} onClick={() => setSelectedVersion(version.version)}>{`v${version.version} · ${formatDate(new Date(version.recorded_at), { dateStyle: 'short', timeStyle: 'medium' })} · ${version.cause}`}</DesignButton>)}</div>
+              <div className="library-proposals__history-state"><span className="field-label">{t('library.proposalsTab.versionContents')}</span>{selectedHistory?.artifact.proposals.map((proposal) => <div key={proposal.id} className="library-proposals__history-proposal"><span className="mono">{proposal.id}</span><strong>{proposal.summary}</strong><span>{proposal.recommended_action}</span></div>)}{history && <span className="card-meta">{t('library.proposalsTab.retentionPrunedNeverRecordedUnreadableVersio', { versionsPruned: history.versionsPruned, versionsNeverRecorded: history.versionsNeverRecorded, value: history.skipped.length === 0 ? t('common.none') : history.skipped.join(', ') })}</span>}</div>
             </div>
           </section>}
         </div>

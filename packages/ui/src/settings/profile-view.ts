@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { declaredToolsOf, EDITABLE_SLOTS, MODEL_SLOT_NAMES, type ConfigSnapshot, type EditableSlotName, type ModelSlotName, type RoleView } from '@rotaris/contracts';
 import type { SearchableOption } from '../design-system/searchable-select.js';
 import { effectiveSlot, offeredForModel, pendingFrom, personaGroupOf, reasoningModelKey, roleReasoningOptions, scopeCellOf, type PendingSettings } from './config-state.js';
@@ -25,7 +26,7 @@ export function parseProfile(text: string): Fields | null {
 /** The reasoning option that takes a field out of the profile again, so the configured value shows through. */
 export const AS_CONFIGURED = 'as-configured';
 /** It names what that is now, and nothing beyond that where no file states one: the closed control is a narrow one. */
-export const asConfigured = (inherited: string | null): string => (inherited === null || inherited === '' || inherited === 'default' || inherited === 'provider_default' ? 'As configured' : `As configured (${LEVEL_LABELS[inherited] ?? inherited})`);
+export const asConfigured = (inherited: string | null): string => (inherited === null || inherited === '' || inherited === 'default' || inherited === 'provider_default' ? t('settings.profileView.asConfigured') : t('settings.profileView.asConfigured2', { levelLabels: LEVEL_LABELS[inherited] ?? inherited }));
 
 export interface TargetView { readonly snapshot: ConfigSnapshot; readonly pending: PendingSettings }
 
@@ -96,12 +97,12 @@ export function usesOfTargets(snapshot: ConfigSnapshot, pending: PendingSettings
   const also = (name: string, uses: Readonly<Record<string, ProviderUse>>): void => {
     for (const id of Object.keys(uses)) if (!own.has(id)) out[id] = { entry: null, slots: [], personas: [], others: [...(out[id]?.others ?? []), name] };
   };
-  if (target !== null) also('Standard settings', providerUses(snapshot, pending));
+  if (target !== null) also(t('settings.profileView.standardSettings'), providerUses(snapshot, pending));
   for (const entry of snapshot.runProfiles?.entries ?? []) {
     const parsed = entry.name === target?.name ? null : parseProfile(entry.portable);
     if (parsed === null) continue;
     const view = underProfile(snapshot, pending, fields(parsed['agents']));
-    also(`Run profile ${entry.name}`, providerUses(view.snapshot, view.pending));
+    also(t('settings.profileView.runProfile', { name: entry.name }), providerUses(view.snapshot, view.pending));
   }
   return out;
 }
@@ -117,7 +118,7 @@ export interface ProfileCells {
 export function profilePersonaCells(row: RoleView, configured: RoleView | undefined, saved: RoleView | undefined, view: TargetView): ProfileCells {
   const own = row.modelOrigin === 'profile' ? row.rawModel : null;
   const inherited = configured === undefined ? null : configured.rawModel ?? configured.builtInDefault ?? configured.effectiveModel;
-  const words = inherited === null ? 'no model' : modelWords(inherited);
+  const words = inherited === null ? t('common.noModel') : modelWords(inherited);
   const rest = personaModelPicker(row, view.snapshot, view.pending, 'workspace').options.slice(1);
   const tier = personaGroupOf(row);
   const key = tier === null ? reasoningModelKey(view.snapshot, row.effectiveModel) : effectiveSlot(tier, view.snapshot, view.pending).model;
@@ -125,25 +126,25 @@ export function profilePersonaCells(row: RoleView, configured: RoleView | undefi
   const before = saved === undefined ? tier : personaGroupOf(saved);
   return {
     model: {
-      value: own ?? '', closed: own === null ? words : undefined, foot: own === null ? UNSET_FOOT : SET_FOOT,
-      options: [{ value: '', label: `As configured (${words})`, group: 'Tiers' }, ...rest, ...(own === null || rest.some((o) => o.value === own) ? [] : [{ value: own, label: own, group: 'Specific model' }])],
+      value: own ?? '', closed: own === null ? words : undefined, foot: own === null ? UNSET_FOOT() : SET_FOOT(),
+      options: [{ value: '', label: t('settings.profileView.asConfigured3', { words }), group: t('settings.profileView.tiers') }, ...rest, ...(own === null || rest.some((o) => o.value === own) ? [] : [{ value: own, label: own, group: t('settings.profileView.specificModel') }])],
     },
     reasoning: {
       value: level ?? AS_CONFIGURED,
       options: [{ value: AS_CONFIGURED, label: asConfigured(configured?.rawThinking ?? null) }, ...roleReasoningOptions(offeredForModel(view.snapshot, key), level ?? 'default').map((l) => ({ value: l, label: LEVEL_LABELS[l] ?? l }))],
     },
-    moves: before === tier ? null : `Not saved · Moves to ${groupName(tier)} after Save`,
+    moves: before === tier ? null : t('settings.profileView.notSavedMovesToAfterSave', { groupName: groupName(tier) }),
   };
 }
 
 /** The Settings pages whose values a profile can state besides Models and Personas, which draw it as a target of their own. */
 export type ProfiledPage = 'instructions' | 'permissions' | 'delegation' | 'tools' | 'mcp';
 const PERSONA_FIELDS: Readonly<Record<ProfiledPage, { readonly of: string; readonly keys: readonly string[] }>> = {
-  instructions: { of: 'the role prompt', keys: ['system_prompt'] },
-  permissions: { of: 'the permissions', keys: ['permission_mode', 'read_only', 'can_publish_artifacts'] },
-  delegation: { of: 'the delegation targets', keys: ['delegates_to', 'tool_restrictions'] },
-  tools: { of: 'the tools', keys: ['tools', 'custom_tools'] },
-  mcp: { of: 'the MCP servers', keys: ['mcp_servers', 'mcp_tools'] },
+  instructions: { get of() { return t('settings.profileView.theRolePrompt'); }, keys: ['system_prompt'] },
+  permissions: { get of() { return t('settings.profileView.thePermissions'); }, keys: ['permission_mode', 'read_only', 'can_publish_artifacts'] },
+  delegation: { get of() { return t('settings.profileView.theDelegationTargets'); }, keys: ['delegates_to', 'tool_restrictions'] },
+  tools: { get of() { return t('settings.profileView.theTools'); }, keys: ['tools', 'custom_tools'] },
+  mcp: { get of() { return t('settings.profileView.theMCPServers'); }, keys: ['mcp_servers', 'mcp_tools'] },
 };
 
 /**
@@ -158,10 +159,10 @@ export function profileStates(snapshot: ConfigSnapshot | null, page: ProfiledPag
   const { of, keys } = PERSONA_FIELDS[page];
   const roles = Object.entries(fields(agents['personas'])).filter(([, value]) => keys.some((key) => Object.hasOwn(fields(value), key))).map(([role]) => roleDisplayName(role));
   const states = [
-    ...(page === 'instructions' && text(parsed['instructions']) !== null ? ['shared instructions, given after the instruction files'] : []),
-    ...(page === 'permissions' && text(fields(agents['runtime'])['permission_mode']) !== null ? [`the permission mode (${text(fields(agents['runtime'])['permission_mode'])})`] : []),
-    ...(page === 'delegation' && text(fields(agents['rotaris'])['delegation_strategy']) !== null ? [`the delegation strategy (${text(fields(agents['rotaris'])['delegation_strategy'])})`] : []),
-    ...(roles.length > 0 ? [`${of} of ${roles.join(', ')}`] : []),
+    ...(page === 'instructions' && text(parsed['instructions']) !== null ? [t('settings.profileView.sharedInstructionsGivenAfterTheInstruction')] : []),
+    ...(page === 'permissions' && text(fields(agents['runtime'])['permission_mode']) !== null ? [t('settings.profileView.thePermissionMode', { text: text(fields(agents['runtime'])['permission_mode']) })] : []),
+    ...(page === 'delegation' && text(fields(agents['rotaris'])['delegation_strategy']) !== null ? [t('settings.profileView.theDelegationStrategy', { text: text(fields(agents['rotaris'])['delegation_strategy']) })] : []),
+    ...(roles.length > 0 ? [t('settings.profileView.of', { of, roles: roles.join(', ') })] : []),
   ];
   return states.length === 0 ? null : { name: active.name, states };
 }
@@ -172,9 +173,9 @@ export interface UnsetRunSetting { readonly id: string; readonly name: string; r
 export interface UnsetInProfile { readonly roles: readonly UnsetRunSetting[]; readonly slots: readonly UnsetRunSetting[]; readonly breaker: readonly UnsetRunSetting[] }
 
 const SLOT_WORDS: Readonly<Record<string, string>> = {
-  large_model: 'Large', medium_model: 'Medium', small_model: 'Small', fallback_model: 'Fallback',
-  default_summary_model: 'Summaries', improvement_collector_model: 'Improvement analysis',
-  retrospective_model: 'Retrospective', advisor_model: 'Advisor', gatekeeper_model: 'Gatekeeper',
+  get large_model() { return t('settings.profileView.large'); }, get medium_model() { return t('common.medium'); }, get small_model() { return t('settings.profileView.small'); }, get fallback_model() { return t('settings.profileView.fallback'); },
+  get default_summary_model() { return t('settings.profileView.summaries'); }, get improvement_collector_model() { return t('settings.profileView.improvementAnalysis'); },
+  get retrospective_model() { return t('settings.profileView.retrospective'); }, get advisor_model() { return t('settings.profileView.advisor'); }, get gatekeeper_model() { return t('settings.profileView.gatekeeper'); },
 };
 const slotWord = (slot: string): string => SLOT_WORDS[slot] ?? slot;
 const isEditableSlotName = (name: string): name is EditableSlotName => (EDITABLE_SLOTS as readonly string[]).includes(name);
@@ -204,8 +205,8 @@ export function unsetInProfile(snapshot: ConfigSnapshot, pending: PendingSetting
     .filter((slot) => !(typeof agents[slot] === 'string' && agents[slot].trim() !== ''))
     .map((slot): UnsetRunSetting => ({ id: slot, name: slotWord(slot), model: resolvedModel(slot, view) }));
   const breaker: UnsetRunSetting[] = [
-    { id: 'circuit_breaker_model', name: 'Circuit breaker', model: resolvedModel(snapshot.circuitBreakerReview.model, view) },
-    ...(snapshot.compressorModel === undefined ? [] : [{ id: 'compressor_model', name: 'Compressor', model: resolvedModel(snapshot.compressorModel, view) }]),
+    { id: 'circuit_breaker_model', name: t('settings.profileView.circuitBreaker'), model: resolvedModel(snapshot.circuitBreakerReview.model, view) },
+    ...(snapshot.compressorModel === undefined ? [] : [{ id: 'compressor_model', name: t('settings.profileView.compressor'), model: resolvedModel(snapshot.compressorModel, view) }]),
   ];
   return { roles, slots, breaker };
 }

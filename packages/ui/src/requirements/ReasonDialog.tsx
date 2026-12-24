@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId, useState } from 'react';
 import { Button as DesignButton, TextArea as DesignTextArea } from '../design-system/index.js';
 
@@ -41,7 +42,7 @@ export function ReasonDialog({ title, prompt, consequence, refusal, confirmLabel
         </div>
         {refused && <p className="req-reason__refusal" role="alert">{refusal}</p>}
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" onClick={onCancel}>{t('common.cancel')}</DesignButton>
           <DesignButton type="button" className="btn btn-primary" onClick={submit}>{confirmLabel}</DesignButton>
         </div>
       </div>

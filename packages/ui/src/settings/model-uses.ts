@@ -1,11 +1,12 @@
+import { t } from '@rotaris/i18n';
 import { EDITABLE_SLOTS, type ConfigSnapshot, type EditableSlotName, type ProviderRow, type RoleView } from '@rotaris/contracts';
 import { effectiveSlot, INTENT_CLASSIFIER, personaGroupOf as tierOf, type PendingSettings } from './config-state.js';
 import { roleDisplayName } from './persona-names.js';
 
 /** PD-CONFIG-020 clause 1: each editable slot named by its job; the key stays beside it in the mono face. */
 export const SLOT_LABELS: Readonly<Record<EditableSlotName, string>> = {
-  large_model: 'Large', medium_model: 'Medium', small_model: 'Small', fallback_model: 'Fallback', default_summary_model: 'Summaries',
-  improvement_collector_model: 'Improvement analysis', retrospective_model: 'Retrospective', advisor_model: 'Advisor',
+  get large_model() { return t('settings.modelUses.large'); }, get medium_model() { return t('common.medium'); }, get small_model() { return t('settings.modelUses.small'); }, get fallback_model() { return t('settings.modelUses.fallback'); }, get default_summary_model() { return t('settings.modelUses.summaries'); },
+  get improvement_collector_model() { return t('settings.modelUses.improvementAnalysis'); }, get retrospective_model() { return t('settings.modelUses.retrospective'); }, get advisor_model() { return t('settings.modelUses.advisor'); },
 };
 
 const isEditableSlot = (name: string | null): name is EditableSlotName => name !== null && (EDITABLE_SLOTS as readonly string[]).includes(name);
@@ -15,32 +16,32 @@ export function tierPersonas(snapshot: ConfigSnapshot, tier: EditableSlotName): 
   return snapshot.roles.filter((r) => r.role !== INTENT_CLASSIFIER && tierOf(r) === tier);
 }
 
-const personaCount = (n: number): string => (n === 0 ? 'no persona' : n === 1 ? '1 persona' : `${n} personas`);
+const personaCount = (n: number): string => (n === 0 ? t('settings.modelUses.noPersona') : n === 1 ? t('settings.modelUses.m1Persona') : t('settings.modelUses.personas', { n }));
 
 /** PD-CONFIG-020 clause 1: what a slot is for, from the settings that decide when a background slot runs. */
 export function slotPurpose(slot: EditableSlotName, snapshot: ConfigSnapshot): string {
   switch (slot) {
     case 'large_model':
-    case 'medium_model': return `Used by ${personaCount(tierPersonas(snapshot, slot).length)}`;
-    case 'small_model': return `Classifies tasks · used by ${personaCount(tierPersonas(snapshot, slot).length)}`;
-    case 'fallback_model': return 'When a model does not answer';
-    case 'default_summary_model': return 'Helper agents’ reports';
-    case 'improvement_collector_model': return snapshot.runtime.improvement_collector_enabled ? 'After each run' : 'Off · switch on under Review';
-    case 'retrospective_model': return 'Learns from past sessions';
-    case 'advisor_model': return snapshot.advisor.enabled && snapshot.advisor.max_uses > 0 ? `On request, up to ${snapshot.advisor.max_uses} per agent` : 'Off · switch on under Runs';
+    case 'medium_model': return t('settings.modelUses.usedBy', { personaCount: personaCount(tierPersonas(snapshot, slot).length) });
+    case 'small_model': return t('settings.modelUses.classifiesTasksUsedBy', { personaCount: personaCount(tierPersonas(snapshot, slot).length) });
+    case 'fallback_model': return t('settings.modelUses.whenAModelDoesNotAnswer');
+    case 'default_summary_model': return t('settings.modelUses.helperAgentsReports');
+    case 'improvement_collector_model': return snapshot.runtime.improvement_collector_enabled ? t('settings.modelUses.afterEachRun') : t('settings.modelUses.offSwitchOnUnderReview');
+    case 'retrospective_model': return t('settings.modelUses.learnsFromPastSessions');
+    case 'advisor_model': return snapshot.advisor.enabled && snapshot.advisor.max_uses > 0 ? t('settings.modelUses.onRequestUpToPerAgent', { max_uses: snapshot.advisor.max_uses }) : t('settings.modelUses.offSwitchOnUnderRuns');
   }
 }
 
 /** The sentence a background slot's explanation carries, each checked against the pass that reads the slot. */
 export const SLOT_DETAILS: Readonly<Partial<Record<EditableSlotName, string>>> = {
-  small_model: 'Intent classification tries Small first, then Fallback, then Summaries.',
+  get small_model() { return t('settings.modelUses.intentClassificationTriesSmallFirstThen'); },
   // The engine's fallback: a model silent past its response timeout (`run/ladder.ts`), a helper agent's hard timeout
   // (`children/orchestration.ts`), a session's first sign-in failure. Other failures retry, condense, wait or switch.
-  fallback_model: 'Also when a helper agent times out or a sign-in fails.',
-  default_summary_model: 'Writes the report a helper agent hands back.',
-  improvement_collector_model: 'Looks for improvements after a run ends.',
-  retrospective_model: 'Reads past sessions and proposes what to teach Rotaris.',
-  advisor_model: 'Answers an agent that asks for a second opinion.',
+  get fallback_model() { return t('settings.modelUses.alsoWhenAHelperAgentTimes'); },
+  get default_summary_model() { return t('settings.modelUses.writesTheReportAHelperAgent'); },
+  get improvement_collector_model() { return t('settings.modelUses.looksForImprovementsAfterARun'); },
+  get retrospective_model() { return t('settings.modelUses.readsPastSessionsAndProposesWhat'); },
+  get advisor_model() { return t('settings.modelUses.answersAnAgentThatAsksFor'); },
 };
 
 /** A persona's model as Save would leave it: a tier or another slot through `effectiveSlot`, else the model it names. */

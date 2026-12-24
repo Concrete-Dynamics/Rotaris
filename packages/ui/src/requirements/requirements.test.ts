@@ -458,8 +458,8 @@ describe('a blocker answer held behind the launch disclosure (REQ-TRACE-453/454/
  */
 describe('the empty states\' and the foot\'s sentences (REQ-TRACE-231, REQ-TRACE-507, REQ-NOTIFY-006)', () => {
   const sentences: readonly (string | readonly Phrase[])[] = [
-    EMPTY_SOURCE_TITLE, EMPTY_SOURCE_WHAT, EMPTY_SOURCE_HOW, EMPTY_STORE_SENTENCE, EMPTY_STORE_ELSEWHERE, UNPARSED_STORE_SENTENCE, UNPARSED_STORE_HOW, UNREAD_SOURCE_SENTENCE, UNREAD_SOURCE_HOW,
-    SUBSCRIPTION_SENTENCE, ANALYSIS_OFF_SENTENCE, emptyStoreHow('docs/requirements', true), emptyStoreHow('docs/requirements', false),
+    EMPTY_SOURCE_TITLE(), EMPTY_SOURCE_WHAT(), EMPTY_SOURCE_HOW(), EMPTY_STORE_SENTENCE(), EMPTY_STORE_ELSEWHERE(), UNPARSED_STORE_SENTENCE(), UNPARSED_STORE_HOW(), UNREAD_SOURCE_SENTENCE(), UNREAD_SOURCE_HOW(),
+    SUBSCRIPTION_SENTENCE(), ANALYSIS_OFF_SENTENCE(), emptyStoreHow('docs/requirements', true), emptyStoreHow('docs/requirements', false),
   ];
   const text = (s: string | readonly Phrase[]) => (typeof s === 'string' ? s : phraseText(s));
   const names = (s: readonly Phrase[]) => s.flatMap((p) => (typeof p !== 'string' && 'mono' in p ? [p.mono] : []));
@@ -470,22 +470,22 @@ describe('the empty states\' and the foot\'s sentences (REQ-TRACE-231, REQ-TRACE
   });
 
   it('names the file, the key and the default directory as parts of their own, which the view draws in the mono face', () => {
-    expect(names(EMPTY_SOURCE_HOW)).toEqual(['rotaris-traceability.json', 'layout.requirements_dir', 'docs/requirements']);
-    expect(names(EMPTY_STORE_ELSEWHERE)).toEqual(['layout.requirements_dir', 'rotaris-traceability.json']);
+    expect(names(EMPTY_SOURCE_HOW())).toEqual(['rotaris-traceability.json', 'layout.requirements_dir', 'docs/requirements']);
+    expect(names(EMPTY_STORE_ELSEWHERE())).toEqual(['layout.requirements_dir', 'rotaris-traceability.json']);
     expect(names(emptyStoreHow('specs/reqs', true))).toEqual(['specs/reqs']);
-    expect(names(ANALYSIS_OFF_SENTENCE)).toEqual(['requirements.change.analyze_changes']);
+    expect(names(ANALYSIS_OFF_SENTENCE())).toEqual(['requirements.change.analyze_changes']);
   });
 
   it('keeps a control\'s name and its verb whole wherever a sentence names them, so neither breaks at its hyphen (UIR-412)', () => {
     for (const s of sentences) if (typeof s !== 'string') expect(s.filter((p) => typeof p === 'string').join('')).not.toMatch(/re-evaluate/i);
-    expect(wholes(SUBSCRIPTION_SENTENCE)).toEqual(['Re-evaluate']);
+    expect(wholes(SUBSCRIPTION_SENTENCE())).toEqual(['Re-evaluate']);
     expect(wholes(emptyStoreHow('specs/reqs', true))).toEqual(['New requirement', 're-evaluate']);
-    expect(wholes(EMPTY_SOURCE_HOW)).toEqual(['re-evaluate']);
+    expect(wholes(EMPTY_SOURCE_HOW())).toEqual(['re-evaluate']);
   });
 
   it('says what a source is and how one is configured where there is none (REQ-TRACE-231)', () => {
-    expect(EMPTY_SOURCE_WHAT).toMatch(/^A requirement source is /);
-    expect(phraseText(EMPTY_SOURCE_HOW)).toMatch(/^Configure one by placing a rotaris-traceability\.json at the repository root/);
+    expect(EMPTY_SOURCE_WHAT()).toMatch(/^A requirement source is /);
+    expect(phraseText(EMPTY_SOURCE_HOW())).toMatch(/^Configure one by placing a rotaris-traceability\.json at the repository root/);
   });
 
   it('tells a store that holds nothing its next act, and never how to configure a source it has', () => {
@@ -495,7 +495,7 @@ describe('the empty states\' and the foot\'s sentences (REQ-TRACE-231, REQ-TRACE
       expect(how).toContain('specs/reqs');
       expect(how).toMatch(/then re-evaluate\.$/);
     }
-    expect(phraseText(EMPTY_STORE_ELSEWHERE)).not.toMatch(/Configure one/);
+    expect(phraseText(EMPTY_STORE_ELSEWHERE())).not.toMatch(/Configure one/);
   });
 
   it('names the board\'s own control only where the store offers creation, in a sentence of its own (REQ-TRACE-444, UIR-413)', () => {
@@ -505,17 +505,17 @@ describe('the empty states\' and the foot\'s sentences (REQ-TRACE-231, REQ-TRACE
   });
 
   it('claims no more than holds for a default directory nobody configured', () => {
-    expect(EMPTY_STORE_SENTENCE).not.toMatch(/configured/);
+    expect(EMPTY_STORE_SENTENCE()).not.toMatch(/configured/);
   });
 
   it('tells a source that could not be read to correct what the report names, and never to configure one (UIR-408)', () => {
-    expect(UNREAD_SOURCE_SENTENCE).toBe('The requirement source could not be read.');
-    expect(phraseText(UNREAD_SOURCE_HOW)).not.toMatch(/Configure|placing/);
-    expect(phraseText(UNREAD_SOURCE_HOW)).toMatch(/then re-evaluate\.$/);
+    expect(UNREAD_SOURCE_SENTENCE()).toBe('The requirement source could not be read.');
+    expect(phraseText(UNREAD_SOURCE_HOW())).not.toMatch(/Configure|placing/);
+    expect(phraseText(UNREAD_SOURCE_HOW())).toMatch(/then re-evaluate\.$/);
   });
 
   it('states the foot in the reader\'s terms and keeps Re-evaluate as the route to a current board (REQ-TRACE-507, PD-TRACE-002 clause 10)', () => {
-    const foot = phraseText(SUBSCRIPTION_SENTENCE);
+    const foot = phraseText(SUBSCRIPTION_SENTENCE());
     expect(foot).not.toMatch(/channel|engine|watcher|subscription/i);
     // Two earlier sentences were false while nothing watched the repository (UIR-401, UIR-502) and stay out in those
     // words. Since PD-TRACE-002 clause 10 a watcher in the workspace service reads the board again when a requirement

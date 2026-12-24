@@ -42,7 +42,7 @@ const decoded = (html: string): string => html.replaceAll('&#x27;', "'").replace
 
 const makeUpdates = (patch: Partial<UpdateAboutState> = {}): AboutUpdatesProps => ({
   state: {
-    channel: DEFAULT_UPDATE_CHANNEL,
+    channel: DEFAULT_UPDATE_CHANNEL(),
     policy: 'activation',
     latestVersion: '0.1.0rc14',
     checkedAt: '2026-12-11T14:02:00.000Z',
@@ -64,7 +64,7 @@ describe('the About licensing caption (REQ-SHELL-142)', () => {
   it('states that the build carries no third-party bundle, in the caption class and not a bare colour class', () => {
     const html = draw(false);
     const caption = /<p class="([^"]*)" data-testid="licenses-caption">([^<]*)<\/p>/.exec(html);
-    expect(caption?.[2]).toBe(NO_THIRD_PARTY_BUNDLE);
+    expect(caption?.[2]).toBe(NO_THIRD_PARTY_BUNDLE());
     expect(caption?.[1]).toBe('about__caption');
   });
 
@@ -98,7 +98,7 @@ describe('the About raster layout and Updates region (PD-SHELL-020)', () => {
   it('shows the ready state with Restart now when an update is ready to restart', () => {
     const html = decoded(draw(true, 'standalone', makeUpdates({ status: 'ready', version: '0.1.0rc14', inPlace: true })));
     expect(html).toContain('data-testid="about-update-version">v0.1.0rc14<');
-    expect(html).toContain('data-testid="about-update-channel">' + DEFAULT_UPDATE_CHANNEL + '<');
+    expect(html).toContain('data-testid="about-update-channel">' + DEFAULT_UPDATE_CHANNEL() + '<');
     expect(html).toContain('data-testid="about-update-policy">On each window activation<');
     expect(html).toContain('data-status="ready"');
     expect(html).toContain('Ready to restart');

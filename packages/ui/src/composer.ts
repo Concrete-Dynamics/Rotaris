@@ -1,5 +1,6 @@
+import { t } from '@rotaris/i18n';
 import { presentationStatus, PROJECT_SETUP_SEND_REASON, resolvePreset, type PresentationStatus } from '@rotaris/contracts';
-import { countNoun, formatAmount } from '@rotaris/kernel';
+import { formatAmount } from '@rotaris/kernel';
 
 /**
  * Part AB — the composer's and the run header's rules, as values rather than as markup, so each is checkable
@@ -16,16 +17,16 @@ import { countNoun, formatAmount } from '@rotaris/kernel';
  * is a LABEL for a condition over the nine, not a tenth run state.
  */
 export const RUN_STATE_LABELS: Readonly<Record<PresentationStatus | 'recovery', string>> = {
-  idle: 'Ready',
-  starting: 'Starting run…',
-  running: 'Run active',
-  pausing: 'Pausing after current step…',
-  paused: 'Paused',
-  completed: 'Completed',
-  failed: 'Run failed',
-  cancelling: 'Cancelling…',
-  stopped: 'Stopped',
-  recovery: 'Run needs recovery',
+  get idle() { return t('ui.composer.ready'); },
+  get starting() { return t('ui.composer.startingRun'); },
+  get running() { return t('ui.composer.runActive'); },
+  get pausing() { return t('ui.composer.pausingAfterCurrentStep'); },
+  get paused() { return t('ui.composer.paused'); },
+  get completed() { return t('ui.composer.completed'); },
+  get failed() { return t('ui.composer.runFailed'); },
+  get cancelling() { return t('ui.composer.cancelling'); },
+  get stopped() { return t('ui.composer.stopped'); },
+  get recovery() { return t('ui.composer.runNeedsRecovery'); },
 };
 export type RunState = keyof typeof RUN_STATE_LABELS;
 
@@ -72,7 +73,7 @@ export function runStateLabel(state: RunState): string {
  * L7), understating an `autonomous` workspace on the one indicator that is there for safety.
  */
 export function statusStripModeItem(sessionMode: string | null, configuredMode: string | null): string {
-  return `mode: ${sessionMode ?? resolvePreset(configuredMode).preset}`;
+  return t('ui.composer.mode', { sessionMode: sessionMode ?? resolvePreset(configuredMode).preset });
 }
 
 /**
@@ -90,8 +91,8 @@ export function statusStripModeItem(sessionMode: string | null, configuredMode: 
 export function statusStripSandboxItem(session: { readonly sandboxed: boolean; readonly sandboxBackend: string } | null): { readonly text: string; readonly name: string; readonly title: string; readonly testId: string } | null {
   if (session === null || !session.sandboxed) return null;
   const backend = session.sandboxBackend.trim();
-  const text = backend === '' ? 'sandbox: confined' : `sandbox: ${backend}`;
-  return { text, name: 'Confinement backend', title: `${text} — Sandbox mode active${backend === '' ? '' : ` (${backend})`}: agent commands in this session run inside OS-level confinement.`, testId: 'strip-sandbox' };
+  const text = backend === '' ? t('ui.composer.sandboxConfined') : t('ui.composer.sandbox', { backend });
+  return { text, name: t('ui.composer.confinementBackend'), title: t('ui.composer.sandboxModeActiveAgentCommandsIn', { text, backend: String(backend === ''), backend2: backend }), testId: 'strip-sandbox' };
 }
 
 /**
@@ -137,8 +138,8 @@ export function stripWidthBand(width: number): number {
 
 /** REQ-SHELL-038: the accessible names, word for word. */
 export const STRIP_NAMES = {
-  workspace: 'Workspace folder', branch: 'Checked-out branch', safety: 'Safety settings in force', model: 'Model runs use',
-  tokens: 'Tokens used', cost: 'Cost so far', credit: 'Rotaris Cloud credit', background: 'Background sessions',
+  get workspace() { return t('ui.composer.workspaceFolder'); }, get branch() { return t('ui.composer.checkedOutBranch'); }, get safety() { return t('ui.composer.safetySettingsInForce'); }, get model() { return t('ui.composer.modelRunsUse'); },
+  get tokens() { return t('ui.composer.tokensUsed'); }, get cost() { return t('ui.composer.costSoFar'); }, get credit() { return t('ui.composer.rotarisCloudCredit'); }, get background() { return t('ui.composer.backgroundSessions'); },
 } as const;
 
 /**
@@ -170,10 +171,10 @@ export function stripCircuitBreakerArmed(configured: boolean | undefined, atBoot
   if (hostOff) return false;
   return configured ?? atBoot;
 }
-export const CIRCUIT_BREAKER_EXPLANATION = 'Circuit breaker: Rotaris stops a run that keeps repeating a failing step.';
-export const REDACTION_EXPLANATION = 'Secret redaction: anything that looks like a credential is masked before it reaches a model or the transcript.';
-export const UNSAVED_SETTINGS_EXPLANATION = 'The Settings view is holding edits that have not been saved; runs keep using the last saved values until they are saved.';
-export const OUTSIDE_WORKSPACE_EXPLANATION = 'File access: agents may read and write outside this workspace folder.';
+export const CIRCUIT_BREAKER_EXPLANATION = () => t('ui.composer.circuitBreakerRotarisStopsARun');
+export const REDACTION_EXPLANATION = () => t('ui.composer.secretRedactionAnythingThatLooksLike');
+export const UNSAVED_SETTINGS_EXPLANATION = () => t('ui.composer.theSettingsViewIsHoldingEdits');
+export const OUTSIDE_WORKSPACE_EXPLANATION = () => t('ui.composer.fileAccessAgentsMayReadAnd');
 /**
  * PD-WORKSPACE-009 (OQ-468, ruled 2026-11-04): the boundary per tool, as OQ-464 ruled it — the fence binds the file tools,
  * and the terminal and MCP are bounded by OS confinement where it is active and by nothing where it is not (IC-8). One
@@ -181,9 +182,9 @@ export const OUTSIDE_WORKSPACE_EXPLANATION = 'File access: agents may read and w
  * after this flag. Until 2026-11-05 it read "File access: agents may read and write inside this workspace folder only.",
  * true of the file tools and false of a shell command.
  */
-export const WORKSPACE_SCOPED_EXPLANATION = 'File access: Rotaris\'s file tools read and write inside this workspace folder only; terminal commands and MCP tools reach what OS confinement allows, or everything this account can where none is active.';
+export const WORKSPACE_SCOPED_EXPLANATION = () => t('ui.composer.fileAccessRotarissFileToolsRead');
 export function modeExplanation(mode: string): string {
-  return `Permission mode ${mode}: how much agents may do without asking. Change it under the composer or in Settings → Runtime.`;
+  return t('ui.composer.permissionModeHowMuchAgentsMay', { mode });
 }
 function flag(text: string, explanation: string, testId: string): StripItem {
   return { kind: 'text', text, name: STRIP_NAMES.safety, title: `${text} — ${explanation}`, testId };
@@ -191,10 +192,10 @@ function flag(text: string, explanation: string, testId: string): StripItem {
 export function statusStripSafetyFlags(f: SafetyFacts, sandbox: { readonly text: string; readonly name: string; readonly title: string; readonly testId: string } | null): StripItem[] {
   const mode = f.mode.replace(/^mode: /, '');
   return [
-    ...(f.circuitBreakerArmed ? [flag('● CB armed', CIRCUIT_BREAKER_EXPLANATION, 'strip-circuit-breaker')] : []),
-    flag('redaction: always on', REDACTION_EXPLANATION, 'strip-redaction'),
-    ...(f.unsavedSettings ? [flag('unsaved settings', UNSAVED_SETTINGS_EXPLANATION, 'strip-unsaved')] : []),
-    f.outsideWorkspace ? flag('outside-workspace!', OUTSIDE_WORKSPACE_EXPLANATION, 'strip-file-access') : flag('workspace-scoped', WORKSPACE_SCOPED_EXPLANATION, 'strip-file-access'),
+    ...(f.circuitBreakerArmed ? [flag(t('ui.composer.cBArmed'), CIRCUIT_BREAKER_EXPLANATION(), 'strip-circuit-breaker')] : []),
+    flag(t('ui.composer.redactionAlwaysOn'), REDACTION_EXPLANATION(), 'strip-redaction'),
+    ...(f.unsavedSettings ? [flag(t('ui.composer.unsavedSettings'), UNSAVED_SETTINGS_EXPLANATION(), 'strip-unsaved')] : []),
+    f.outsideWorkspace ? flag(t('ui.composer.outsideWorkspace'), OUTSIDE_WORKSPACE_EXPLANATION(), 'strip-file-access') : flag(t('ui.composer.workspaceScoped'), WORKSPACE_SCOPED_EXPLANATION(), 'strip-file-access'),
     // OQ-184's build reading, confirmed 2026-10-06 by R-071: REQ-SANDBOX-121's indicator right after the file-access flag, at every width.
     ...(sandbox === null ? [] : [{ kind: 'text' as const, ...sandbox }]),
     flag(f.mode, modeExplanation(mode), 'strip-mode'),
@@ -213,7 +214,7 @@ export function stripModelItem(chipLabel: string, reason: string | null = null):
 
 /** REQ-SHELL-044: the running total, its digits grouped into thousands with commas, then ` tok` — `12,480 tok`, and `0 tok`. */
 export function stripTokensText(total: number): string {
-  return `${String(Math.max(0, Math.trunc(total))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} tok`;
+  return t('ui.composer.tok', { max: String(Math.max(0, Math.trunc(total))).replace(/\B(?=(\d{3})+(?!\d))/g, ',') });
 }
 
 /**
@@ -223,9 +224,9 @@ export function stripTokensText(total: number): string {
  */
 export function stripCostText(cost: string | null): string | null {
   if (cost === null) return null;
-  if (cost === 'n/a') return 'n/a cost';
+  if (cost === 'n/a') return t('ui.composer.cost', { figure: 'n/a' });
   const figure = formatAmount(cost);
-  return figure === null ? null : `${figure} cost`;
+  return figure === null ? null : t('ui.composer.cost', { figure });
 }
 
 export interface StripFacts {
@@ -252,7 +253,7 @@ export interface StripFacts {
 export function stripItems(width: number, f: StripFacts): StripItem[] {
   const items: StripItem[] = [];
   if (f.workspace !== null && width >= STRIP_PATH_MIN_WIDTH) {
-    items.push({ kind: 'link', text: f.workspace.label, name: STRIP_NAMES.workspace, title: `Workspace folder: ${f.workspace.path}. Opens it in your file manager.`, testId: 'strip-workspace', onActivate: f.workspace.open, middle: true });
+    items.push({ kind: 'link', text: f.workspace.label, name: STRIP_NAMES.workspace, title: t('ui.composer.workspaceFolderOpensItInYour', { path: f.workspace.path }), testId: 'strip-workspace', onActivate: f.workspace.open, middle: true });
   }
   items.push({
     kind: 'text', text: f.branch.text, name: STRIP_NAMES.branch, title: f.branch.title, testId: 'strip-branch', figure: true,
@@ -268,16 +269,16 @@ export function stripItems(width: number, f: StripFacts): StripItem[] {
   });
   items.push({ kind: 'spacer' });
   items.push(...statusStripSafetyFlags(f.safety, f.sandbox));
-  items.push({ kind: 'text', text: f.model.label, name: STRIP_NAMES.model, title: f.model.reason ?? `Runs started from this window use ${f.model.name}. Change it in the composer or in Settings → Models.`, testId: 'strip-model', strong: true });
+  items.push({ kind: 'text', text: f.model.label, name: STRIP_NAMES.model, title: f.model.reason ?? t('ui.composer.runsStartedFromThisWindowUse', { name: f.model.name }), testId: 'strip-model', strong: true });
   const tokens = stripTokensText(f.tokens);
-  items.push({ kind: 'text', text: tokens, name: STRIP_NAMES.tokens, title: `Tokens used by this workspace's runs so far: ${tokens}.`, testId: 'strip-tokens', figure: true });
+  items.push({ kind: 'text', text: tokens, name: STRIP_NAMES.tokens, title: t('ui.composer.tokensUsedByThisWorkspacesRuns', { tokens }), testId: 'strip-tokens', figure: true });
   const cost = stripCostText(f.cost);
   if (cost !== null) {
-    items.push({ kind: 'text', text: cost, name: STRIP_NAMES.cost, title: `Cost of this workspace's runs so far: ${cost.slice(0, -' cost'.length)}. Reported by the model provider; an unpriced model reads n/a.`, testId: 'strip-cost', figure: true });
+    items.push({ kind: 'text', text: cost, name: STRIP_NAMES.cost, title: t('ui.composer.costOfThisWorkspacesRunsSo', { cost: cost.slice(0, -' cost'.length) }), testId: 'strip-cost', figure: true });
   }
   if (width >= STRIP_BACKGROUND_MIN_WIDTH) {
-    const count = countNoun(f.backgroundSessions, 'bg session');
-    items.push({ kind: 'text', text: count, name: STRIP_NAMES.background, title: `Background terminal sessions running: ${count}.`, testId: 'strip-background' });
+    const count = t('ui.composer.bgSessions', { backgroundSessions: f.backgroundSessions });
+    items.push({ kind: 'text', text: count, name: STRIP_NAMES.background, title: t('ui.composer.backgroundTerminalSessionsRunning', { count }), testId: 'strip-background' });
   }
   return items;
 }
@@ -317,10 +318,10 @@ export const CHIPS_ENABLED_STATES: readonly RunState[] = ['idle', 'completed', '
  * added, because the labels of REQ-CHAT-008 end variously in a word or an ellipsis and the requirement adds none.
  */
 export function runControlReason(state: RunState): string {
-  if (state === 'recovery') return 'Recover this session before using run controls.';
-  if (state === 'paused') return 'Continue the paused run before using run controls.';
-  if (state === 'starting' || state === 'running' || state === 'pausing' || state === 'cancelling') return `Run controls are unavailable while ${runStateLabel(state).toLowerCase()}`;
-  return 'Start or continue a run to enable run controls.';
+  if (state === 'recovery') return t('ui.composer.recoverThisSessionBeforeUsingRun');
+  if (state === 'paused') return t('ui.composer.continueThePausedRunBeforeUsing');
+  if (state === 'starting' || state === 'running' || state === 'pausing' || state === 'cancelling') return t('ui.composer.runControlsAreUnavailableWhile', { runStateLabel: runStateLabel(state).toLowerCase() });
+  return t('ui.composer.startOrContinueARunTo');
 }
 /** REQ-CHAT-006: the composer chip's reason, or null while it is enabled. Only three of the four can be reached from here. */
 export function composerChipReason(state: RunState): string | null {
@@ -352,11 +353,11 @@ export function runHeaderControlReason(state: RunState): string | null {
  * rather than settled here. The string itself lives in `contracts` beside the keyboard path's two, so the
  * gate and the error a submit raises cannot drift apart.
  */
-export const CANCELLING_REFUSAL = 'Wait for the current run to finish cancelling.';
+export const CANCELLING_REFUSAL = () => t('ui.composer.waitForTheCurrentRunTo');
 export const PROJECT_SETUP_REFUSAL = PROJECT_SETUP_SEND_REASON;
 export function sendRefusal(state: RunState, projectSetupPending: boolean): string | null {
-  if (state === 'cancelling') return CANCELLING_REFUSAL;
-  if (projectSetupPending) return PROJECT_SETUP_REFUSAL;
+  if (state === 'cancelling') return CANCELLING_REFUSAL();
+  if (projectSetupPending) return PROJECT_SETUP_REFUSAL();
   return null;
 }
 
@@ -367,10 +368,10 @@ export function sendRefusal(state: RunState, projectSetupPending: boolean): stri
  * and (2) could never be chosen.
  */
 export const COMPOSER_PLACEHOLDERS = {
-  localRun: 'Run active — write a follow-up for the next iteration…',
-  remoteBusy: 'Describe how to continue this session…',
-  session: 'Message orchestrator — type / for commands, ↑ for history…',
-  none: 'Describe the outcome you want…',
+  get localRun() { return t('ui.composer.runActiveWriteAFollowUp'); },
+  get remoteBusy() { return t('ui.composer.describeHowToContinueThisSession'); },
+  get session() { return t('ui.composer.messageOrchestratorTypeForCommandsFor'); },
+  get none() { return t('ui.composer.describeTheOutcomeYouWant'); },
 } as const;
 export function composerPlaceholderFor(hasSession: boolean, localRunActive: boolean, busy: boolean): string {
   if (localRunActive) return COMPOSER_PLACEHOLDERS.localRun;
@@ -386,11 +387,11 @@ export function composerPlaceholderFor(hasSession: boolean, localRunActive: bool
  * the provider default `provider_default`; the runtime's `setReasoning` spells it `unset`.
  */
 export const PROVIDER_DEFAULT_REASONING = 'provider_default';
-export const PROVIDER_DEFAULT_LABEL = 'Provider default';
-export const REASONING_LABELS: Readonly<Record<string, string>> = { [PROVIDER_DEFAULT_REASONING]: PROVIDER_DEFAULT_LABEL };
+export const PROVIDER_DEFAULT_LABEL = () => t('ui.composer.providerDefault');
+export const reasoningLabels = (): Readonly<Record<string, string>> => ({ [PROVIDER_DEFAULT_REASONING]: PROVIDER_DEFAULT_LABEL() });
 const statesNoLevel = (level: string | null): boolean => level === null || level === '' || level === 'default' || level === 'unset' || level === PROVIDER_DEFAULT_REASONING;
 export function reasoningChipLabel(level: string | null): string {
-  return `reasoning: ${statesNoLevel(level) ? PROVIDER_DEFAULT_LABEL : level}`;
+  return t('ui.composer.reasoning', { value: statesNoLevel(level) ? PROVIDER_DEFAULT_LABEL() : level });
 }
 /** The composer's choices for a role on a model: the provider default, the model's levels, then a stored level it no longer offers (REQ-CONFIG-332's appending rule). */
 export function reasoningChoices(offered: readonly string[], stored: string | null): { readonly options: readonly string[]; readonly value: string } {
@@ -400,7 +401,7 @@ export function reasoningChoices(offered: readonly string[], stored: string | nu
 }
 /** A live run's switch: the runtime's `unset` as the provider default, then the model's own levels. */
 export function liveReasoningOptions(offered: readonly string[]): { value: string; label: string }[] {
-  return [{ value: 'unset', label: PROVIDER_DEFAULT_LABEL }, ...offered.map((level) => ({ value: level, label: level }))];
+  return [{ value: 'unset', label: PROVIDER_DEFAULT_LABEL() }, ...offered.map((level) => ({ value: level, label: level }))];
 }
 /** The live switch with the level in force shown: `liveReasoningOptions`, then a level in force the model does not list. */
 export function liveReasoningChoices(offered: readonly string[], inForce: string | null): { readonly options: readonly { value: string; label: string }[]; readonly value: string } {
@@ -414,19 +415,19 @@ export function liveReasoningChoices(offered: readonly string[], inForce: string
  * never chose". A workspace whose configuration lists no model is LOADED with nothing to offer, which is a
  * different sentence and gets a different one.
  */
-export const MODELS_LOADING_LABEL = 'model: loading…';
-export const NO_MODELS_LABEL = 'model: none configured';
+export const MODELS_LOADING_LABEL = () => t('ui.composer.modelLoading');
+export const NO_MODELS_LABEL = () => t('ui.composer.modelNoneConfigured');
 /** PD-CONFIG-021 clause 2: why the next run would be refused, said before it is sent; not beside a run, nor beside a refusal that says it. */
 export function refusalAhead(refusal: string | null, runActive: boolean, error: string | null): string | null {
   return refusal === null || runActive || error?.includes(refusal) === true ? null : refusal;
 }
 /** PD-CONFIG-021 clause 2: what the next run takes cannot be read, so no model is named, least of all the first of the list. */
-export const UNNAMED_MODEL_LABEL = 'model: unknown';
+export const UNNAMED_MODEL_LABEL = () => t('ui.composer.modelUnknown');
 export function modelChipLabel(loaded: boolean, models: readonly string[], selected: string | null, known = true): string {
-  if (!loaded) return MODELS_LOADING_LABEL;
-  if (!known) return UNNAMED_MODEL_LABEL;
-  if (models.length === 0) return NO_MODELS_LABEL;
-  return `model: ${selected && models.includes(selected) ? selected : models[0]}`;
+  if (!loaded) return MODELS_LOADING_LABEL();
+  if (!known) return UNNAMED_MODEL_LABEL();
+  if (models.length === 0) return NO_MODELS_LABEL();
+  return t('ui.composer.model', { value: selected && models.includes(selected) ? selected : models[0] });
 }
 
 /**

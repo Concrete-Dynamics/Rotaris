@@ -87,6 +87,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@rotaris/kernel': `${root}packages/kernel/src/index.ts`,
+      '@rotaris/i18n': `${root}packages/i18n/src/index.ts`,
       '@rotaris/contracts': `${root}packages/contracts/src/index.ts`,
       '@rotaris/platform': `${root}packages/platform/src/index.ts`,
       '@rotaris/config': `${root}packages/config/src/index.ts`,

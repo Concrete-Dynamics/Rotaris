@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { useLanguage } from '../i18n.js';
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BoardCard, Reachability, ReqId } from '@rotaris/contracts';
 import { PRIVATE_TRANSFER_TYPE, headingAccessibleName, railAccessibleName, realisedBand } from './model.js';
@@ -72,6 +74,7 @@ export interface ColumnProps {
  * primitive compared by value, a stable callback, or null while no drag is running.
  */
 export const Column = memo(function Column({ colKey, label, count, members, folded, emptySentence, deliveryWord, drag, revealIndex, estimateHint, onMeasured, onFold, onDrop, onDragHover, onRealised, renderCard }: ColumnProps) {
+  useLanguage();
   const listRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLButtonElement | null>(null);
   const headingRef = useRef<HTMLButtonElement | null>(null);
@@ -134,7 +137,7 @@ export const Column = memo(function Column({ colKey, label, count, members, fold
   }, [revealIndex, folded, estimate]);
 
   const dragState: 'idle' | 'reachable' | 'refused' = drag === null || !drag.droppable ? 'idle' : drag.answer?.reachable ? 'reachable' : 'refused';
-  const dragSentence = drag === null || !drag.droppable ? '' : drag.answer === undefined ? 'Asking the engine…' : drag.answer.reachable ? `${drag.answer.glyph} ${drag.answer.consequence ?? 'Reachable.'}` : `${drag.answer.glyph} ${drag.answer.reason ?? 'Refused.'}`;
+  const dragSentence = drag === null || !drag.droppable ? '' : drag.answer === undefined ? t('requirements.column.askingTheEngine') : drag.answer.reachable ? `${drag.answer.glyph} ${drag.answer.consequence ?? t('requirements.column.reachable')}` : `${drag.answer.glyph} ${drag.answer.reason ?? t('requirements.column.refused')}`;
 
   // REQ-TRACE-493, cited here because this is where it is met: the rail is a real `<button>` with its own accessible
   // name (`railAccessibleName`), so it is in the tab sequence and fully operable without a pointer, and the heading it
@@ -176,8 +179,8 @@ export const Column = memo(function Column({ colKey, label, count, members, fold
       data-column={colKey}
       data-count={count}
       data-realised={realised.length}
-      aria-label={`${label} column`}
-      aria-description={`${deliveryWord}. ${count} ${count === 1 ? 'requirement' : 'requirements'}.${count === 0 ? ` ${emptySentence}` : ''}`}
+      aria-label={t('requirements.column.column', { label })}
+      aria-description={`${deliveryWord}. ${count} ${t('requirements.column.countPluralOneOther', { count })}.${count === 0 ? ` ${emptySentence}` : ''}`}
       onFocusCapture={() => { hadFocus.current = true; }}
       onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) hadFocus.current = false; }}
       onDragOver={(event) => {
@@ -201,7 +204,7 @@ export const Column = memo(function Column({ colKey, label, count, members, fold
         className="req-column__heading"
         data-testid="req-heading"
         aria-label={headingAccessibleName(label, count)}
-        title={`${label} · ${count} — fold this column`}
+        title={t('requirements.column.foldThisColumn', { label, count })}
         onClick={() => onFold(colKey, true)}
       >
         <span className="card-kicker req-column__label">{label}</span>

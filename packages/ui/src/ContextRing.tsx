@@ -1,3 +1,4 @@
+import { formatNumber, t } from '@rotaris/i18n';
 import { ringFigures } from './agents.js';
 
 /**
@@ -15,7 +16,7 @@ export function ContextRing({ used, limit, thresholdPercent, size = 64, label }:
   const rad = (tickAngle * Math.PI) / 180;
   const tick = { x1: 32 + Math.cos(rad) * (r - 5), y1: 32 + Math.sin(rad) * (r - 5), x2: 32 + Math.cos(rad) * (r + 5), y2: 32 + Math.sin(rad) * (r + 5) };
   return (
-    <div className={`ctx-ring ctx-ring--${f.band}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={f.percent} aria-valuetext={`${f.percent} % of ${limit.toLocaleString()} used; compression at ${f.threshold} %`} data-percent={f.percent} data-threshold={f.threshold} data-band={f.band} style={{ width: size, height: size }}>
+    <div className={`ctx-ring ctx-ring--${f.band}`} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={f.percent} aria-valuetext={t('ui.contextRing.ofUsedCompressionAt', { percent: f.percent, limit: formatNumber(limit), threshold: f.threshold })} data-percent={f.percent} data-threshold={f.threshold} data-band={f.band} style={{ width: size, height: size }}>
       <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
         <circle className="ctx-ring__track" cx="32" cy="32" r={r} />
         <circle className="ctx-ring__fill" cx="32" cy="32" r={r} strokeDasharray={`${fill} ${c - fill}`} transform="rotate(-90 32 32)" />

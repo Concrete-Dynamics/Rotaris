@@ -1,4 +1,5 @@
 export * from './version.js';
+export * from './host-text.js';
 export * from './channels.js';
 export * from './commands.js';
 export * from './control.js';

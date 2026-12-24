@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { declaredToolsOf, dictationFieldProblem, slotStandInOf, STORE_CONFIG_DEFAULT, worktreeSubpathProblem, type AdvisorView, type CircuitBreakerReviewView, displayCapToFile, EDITABLE_SLOTS, type EditableSlotName, type ConfigSnapshot, type RoleView, type DictationConfigView, type DesktopSavePayload, type DisplaySavePayload, type DisplayView, type InstructionStateName, type LiveStatePayload, type MoneyStop, type ModelSlotName, type PermissionPreset, type ReasoningLevelName, type RoleFieldEditsPayload, type SkillInvocationModeName, type SkillLoadModeName, type SkillsSavePayload, type StoreConfigResolved, type StoreConfigScope, type StoreConfigView, type StoreFieldEditsPayload, type StoreSavePayload, DEFAULT_CONTEXT_CAPACITY } from '@rotaris/contracts';
 
 /**
@@ -87,7 +88,7 @@ export function slotModelPick(
 export function leaveAsConfiguredLabel(slot: EditableSlotName, snapshot: ConfigSnapshot, pending: PendingSettings): string {
   const view = snapshot.slots.find((s) => s.slot === slot);
   const left = view?.follows != null ? effectiveSlot(view.follows, snapshot, pending).model : view?.value ?? null;
-  return left === null ? 'Leave as configured' : `Leave as configured (${left})`;
+  return left === null ? t('settings.configState.leaveAsConfigured') : t('settings.configState.leaveAsConfigured2', { left });
 }
 
 /** PD-CONFIG-020: the change "Leave as configured" makes — the slot back to the model and level the file stores. */
@@ -417,7 +418,7 @@ export function scopeCellOf(row: RoleView, pending: PendingSettings, scope: Edit
       if (value !== undefined) edits[s] = value;
     }
     const atScope = Object.hasOwn(edits, scope) ? edits[scope] : origin === scope ? saved : undefined;
-    return { origin, saved, pending: edits, atScope, offerRemove: origin === scope && !Object.hasOwn(edits, scope), removeLabel: `Remove override: ${name} of ${row.role}` };
+    return { origin, saved, pending: edits, atScope, offerRemove: origin === scope && !Object.hasOwn(edits, scope), removeLabel: t('settings.configState.removeOverrideOf', { name, role: row.role }) };
   };
   return {
     model: field('model', row.modelOrigin, row.rawModel, (e) => (e.unsetModel ? null : e.model)),
@@ -1018,8 +1019,8 @@ export function clampedNumberCommit(draft: string, range: NumberRange): number {
  * written inline, because PD-CONFIG-003 revision 3 has the agent surfaces name the control by its path, and "one wording"
  * means the path's segments are exactly what Settings shows (`perAgentTimeoutPath` in `agents.ts`).
  */
-export const RUNTIME_CATEGORY_LABEL = 'Runtime';
-export const PER_AGENT_TIMEOUT_LABEL = 'Per-agent timeout';
+export const RUNTIME_CATEGORY_LABEL = () => t('settings.configState.runtime');
+export const PER_AGENT_TIMEOUT_LABEL = () => t('settings.configState.perAgentTimeout');
 
 /** PD-CONFIG-003: the per-agent timeout control's widget clamp, in whole minutes. */
 export const CHILD_TIMEOUT_MINUTES = { min: 1, max: 240 } as const;
@@ -1054,7 +1055,7 @@ export function storedTimeoutNote(stored: number, pending: number = stored): str
 
 /** REQ-CONFIG-446's stated value, one wording for both timeout controls (PD-CONFIG-003 and its revision 2). */
 function storedSecondsLine(seconds: number): string {
-  return `Stored as ${seconds} seconds; kept until you change this field.`;
+  return t('settings.configState.storedAsSecondsKeptUntilYou', { seconds });
 }
 
 /**
@@ -1062,7 +1063,7 @@ function storedSecondsLine(seconds: number): string {
  * read from the saved configuration and never from an unsaved edit, which the field itself already shows.
  */
 export function storedSecondsDescription(stored: number): string {
-  return `Stored as ${stored} seconds.`;
+  return t('settings.configState.storedAsSeconds', { stored });
 }
 
 /** PD-CONFIG-003 revision 2: the improvement analysis timeout control's widget clamp, in whole seconds. */
@@ -1101,12 +1102,12 @@ export function storedImprovementTimeoutNote(stored: number, pending: number = s
 }
 
 const STORE_RULE_META: readonly { readonly key: StoreRuleKey; readonly unsetKey: keyof PendingStoreFields; readonly label: string }[] = [
-  { key: 'checkpointsEnabled', unsetKey: 'unsetCheckpointsEnabled', label: 'Automatic checkpoints' },
-  { key: 'checkpointsMaxPerSession', unsetKey: 'unsetCheckpointsMaxPerSession', label: 'Checkpoints per session' },
-  { key: 'checkpointsIncludeUntracked', unsetKey: 'unsetCheckpointsIncludeUntracked', label: 'Include untracked files' },
-  { key: 'worktreeStorageSubpath', unsetKey: 'unsetWorktreeStorageSubpath', label: 'Worktree storage folder' },
-  { key: 'eventRetentionPerSession', unsetKey: 'unsetEventRetentionPerSession', label: 'Events per session' },
-  { key: 'sessionLogLevel', unsetKey: 'unsetSessionLogLevel', label: 'Session log verbosity' },
+  { key: 'checkpointsEnabled', unsetKey: 'unsetCheckpointsEnabled', get label() { return t('common.automaticCheckpoints'); } },
+  { key: 'checkpointsMaxPerSession', unsetKey: 'unsetCheckpointsMaxPerSession', get label() { return t('common.checkpointsPerSession'); } },
+  { key: 'checkpointsIncludeUntracked', unsetKey: 'unsetCheckpointsIncludeUntracked', get label() { return t('common.includeUntrackedFiles'); } },
+  { key: 'worktreeStorageSubpath', unsetKey: 'unsetWorktreeStorageSubpath', get label() { return t('common.worktreeStorageFolder'); } },
+  { key: 'eventRetentionPerSession', unsetKey: 'unsetEventRetentionPerSession', get label() { return t('common.eventsPerSession'); } },
+  { key: 'sessionLogLevel', unsetKey: 'unsetSessionLogLevel', get label() { return t('common.sessionLogVerbosity'); } },
 ];
 
 function compactStoreFields(fields: PendingStoreFields | undefined): PendingStoreFields | undefined {
@@ -1245,9 +1246,9 @@ export function storeResetScopeFields(
 }
 
 function formatStoreRuleValue(key: StoreRuleKey, value: StoreConfigResolved[StoreRuleKey]): string {
-  if (key === 'checkpointsEnabled') return value === null ? 'Isolated' : value === true ? 'All' : 'Off';
-  if (key === 'checkpointsIncludeUntracked') return value === true ? 'On' : 'Off';
-  if (key === 'eventRetentionPerSession') return value === 0 ? 'Unlimited' : String(value);
+  if (key === 'checkpointsEnabled') return value === null ? t('settings.configState.isolated') : value === true ? t('settings.configState.all') : t('common.off');
+  if (key === 'checkpointsIncludeUntracked') return value === true ? t('settings.configState.on') : t('common.off');
+  if (key === 'eventRetentionPerSession') return value === 0 ? t('settings.configState.unlimited') : String(value);
   return String(value);
 }
 
@@ -1272,17 +1273,17 @@ export function storeSaveProblem(pending: PendingSettings): string | null {
     const edit = pending.storeEdits[scope];
     if (edit === undefined) continue;
     if (edit.checkpointsMaxPerSession !== undefined && (!Number.isInteger(edit.checkpointsMaxPerSession) || edit.checkpointsMaxPerSession < 1)) {
-      return 'Checkpoints per session must be a whole number of at least 1.';
+      return t('settings.configState.checkpointsPerSessionMustBeA');
     }
     if (edit.worktreeStorageSubpath !== undefined) {
       const problem = worktreeSubpathProblem(edit.worktreeStorageSubpath);
-      if (problem !== null) return `Worktree storage folder ${problem}.`;
+      if (problem !== null) return t('settings.configState.worktreeStorageFolder', { problem });
     }
     if (edit.eventRetentionPerSession !== undefined && (!Number.isInteger(edit.eventRetentionPerSession) || edit.eventRetentionPerSession < 0)) {
-      return 'Events per session must be a whole number of 0 or greater.';
+      return t('settings.configState.eventsPerSessionMustBeA');
     }
     if (edit.sessionLogLevel !== undefined && edit.sessionLogLevel.trim() === '') {
-      return 'Session log verbosity must not be blank.';
+      return t('settings.configState.sessionLogVerbosityMustNotBe');
     }
   }
   return null;
@@ -1290,7 +1291,7 @@ export function storeSaveProblem(pending: PendingSettings): string | null {
 
 /** PD-CONFIG-005: the sentence Save refuses with when a dictation value would fail the loader, or null. */
 export function dictationSaveProblem(pending: PendingSettings): string | null {
-  const labels = { local_model: 'Dictation local model name', base_url: 'Dictation base URL', language: 'Dictation language' } as const;
+  const labels = { local_model: t('settings.configState.dictationLocalModelName'), base_url: t('settings.configState.dictationBaseURL'), language: t('settings.configState.dictationLanguage') } as const;
   for (const key of ['local_model', 'base_url', 'language'] as const) {
     const problem = dictationFieldProblem(key, pending.dictation[key]);
     if (problem !== null) return `${labels[key]} ${problem}.`;

@@ -197,6 +197,9 @@ importers:
       '@rotaris/hooks':
         specifier: workspace:*
         version: link:../../packages/hooks
+      '@rotaris/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@rotaris/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -317,6 +320,9 @@ importers:
 
   packages/contracts:
     dependencies:
+      '@rotaris/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@rotaris/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -363,6 +369,12 @@ importers:
       '@rotaris/platform':
         specifier: workspace:*
         version: link:../platform
+
+  packages/i18n:
+    dependencies:
+      intl-messageformat:
+        specifier: 12.2.1
+        version: 12.2.1
 
   packages/kernel: {}
 
@@ -450,6 +462,9 @@ importers:
       '@rotaris/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@rotaris/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@rotaris/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -484,6 +499,9 @@ importers:
       '@rotaris/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@rotaris/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@rotaris/kernel':
         specifier: workspace:*
         version: link:../kernel
@@ -934,6 +952,15 @@ packages:
   '@eslint/plugin-kit@0.7.3':
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  '@formatjs/fast-memoize@3.1.8':
+    resolution: {integrity: sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA==}
+
+  '@formatjs/icu-messageformat-parser@3.5.23':
+    resolution: {integrity: sha512-iB1fYfhtSGd8uH9A8b1m01Ujcv6QtQnJasefP3jPApmz72L/zNipzf3BdoinTMd1xuviVChjUJWL60iTwjUQ+w==}
+
+  '@formatjs/icu-skeleton-parser@2.1.13':
+    resolution: {integrity: sha512-IdAJ9NrHn7AF0zqncD9UpxQozTYyJtbwwrZnJMEKVxTcOOXtVkUb2XYTpNOGTAv58NCsk0rjRB9G+i2SvBmGAQ==}
 
   '@hono/node-server@2.1.9':
     resolution: {integrity: sha512-Sk4NQd3GFY0WZWCzndwFMPwJhtD0y9qjsQ+pjID0/03nK9pxyBCUoUHCho8QYBLBVhi0ssL8UkNPHqbgSOFPIQ==}
@@ -2441,6 +2468,9 @@ packages:
   inherits@2.0.4:
     resolution: {integrity: sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==}
 
+  intl-messageformat@12.2.1:
+    resolution: {integrity: sha512-GvlBHj5Blu0ro39QT/QEbX3I23GAYvDh9/B+l33NnXjmYe/UoqFgZjNZoqPa6QdWwAliP/i27y5JeKjFkqlbRA==}
+
   is-bun-module@2.0.0:
     resolution: {integrity: sha512-gNCGbnnnnFAUGKeZ9PdbyeGYJqewpmc2aKHUEMO5nQPWU9lOmv7jcmQIv+qHD8fXW6W7qfuCwX4rY9LNRjXrkQ==}
 
@@ -3765,6 +3795,14 @@ snapshots:
     dependencies:
       '@eslint/core': 1.2.1
       levn: 0.4.1
+
+  '@formatjs/fast-memoize@3.1.8': {}
+
+  '@formatjs/icu-messageformat-parser@3.5.23':
+    dependencies:
+      '@formatjs/icu-skeleton-parser': 2.1.13
+
+  '@formatjs/icu-skeleton-parser@2.1.13': {}
 
   '@hono/node-server@2.1.9(hono@4.13.27)':
     dependencies:
@@ -5227,6 +5265,11 @@ snapshots:
       wrappy: 1.0.2
 
   inherits@2.0.4: {}
+
+  intl-messageformat@12.2.1:
+    dependencies:
+      '@formatjs/fast-memoize': 3.1.8
+      '@formatjs/icu-messageformat-parser': 3.5.23
 
   is-bun-module@2.0.0:
     dependencies:

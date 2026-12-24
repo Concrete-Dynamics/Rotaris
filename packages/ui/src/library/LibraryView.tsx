@@ -1,6 +1,6 @@
+import { t } from '@rotaris/i18n';
 import { useId, useState, type ReactNode } from 'react';
 import { LIBRARY_TABS } from '@rotaris/contracts';
-import { countNoun } from '@rotaris/kernel';
 import { useShellState } from '../shell-state.js';
 import {
   Input as DesignInput,
@@ -30,9 +30,9 @@ import {
  * This file is also the seam between the Library's parts: it owns the shell, `PromptsTab` is Part X's,
  * `ArtifactsTab` is Part Y's, and `ProposalsTab` is the third, each built against `LibraryTabProps`.
  */
-export const LIBRARY_TITLE = 'Library';
-export const LIBRARY_SEARCH_PLACEHOLDER = 'Search prompts, artifacts, and proposals…';
-export const LIBRARY_SEARCH_NAME = 'Search Library';
+export const LIBRARY_TITLE = () => t('library.libraryView.library');
+export const LIBRARY_SEARCH_PLACEHOLDER = () => t('library.libraryView.searchPromptsArtifactsAndProposals');
+export const LIBRARY_SEARCH_NAME = () => t('library.libraryView.searchLibrary');
 
 /** The Library shell stays contained in the primary view and never scrolls the window horizontally. */
 export const LIBRARY_LAYOUT: UiLayoutContract = {
@@ -43,11 +43,11 @@ export const LIBRARY_LAYOUT: UiLayoutContract = {
 export type LibraryTab = (typeof LIBRARY_TABS)[number];
 
 /** REQ-LIBRARY-103's three labels, keyed by the stable names that requirement closes the set to. */
-export const LIBRARY_TAB_LABELS: Readonly<Record<LibraryTab, string>> = { prompts: 'Prompts', artifacts: 'Artifacts', proposals: 'Improvement proposals' };
+export const LIBRARY_TAB_LABELS: Readonly<Record<LibraryTab, string>> = { get prompts() { return t('library.libraryView.prompts'); }, get artifacts() { return t('library.libraryView.artifacts'); }, get proposals() { return t('common.improvementProposals'); } };
 
 /** PD-LIBRARY-006: accessible description for a tab's exact match count while a search query applies. */
 export function libraryTabMatchDescription(count: number): string {
-  return countNoun(count, 'matching row');
+  return t('library.libraryView.matchingRows', { count });
 }
 
 /** REQ-LIBRARY-103: tabs are addressed by stable name; activating an unknown name is ignored. */
@@ -107,17 +107,17 @@ export function LibraryView({ query, onQuery, counts, prompts, artifacts, propos
   return (
     <div className="library" data-testid="library" data-tab={active} {...layoutContractAttributes(LIBRARY_LAYOUT)}>
       <DesignPageHeader className="library__header page-header">
-        <h1 className="display library__title">{LIBRARY_TITLE}</h1>
+        <h1 className="display library__title">{LIBRARY_TITLE()}</h1>
         <span className="library__spacer" />
         <div className="field library__search">
-          <label className="visually-hidden" htmlFor={searchId}>{LIBRARY_SEARCH_NAME}</label>
+          <label className="visually-hidden" htmlFor={searchId}>{LIBRARY_SEARCH_NAME()}</label>
           <i className="ph ph-magnifying-glass library__search-icon" aria-hidden="true" />
           <DesignInput
             id={searchId}
             className="input library__search-input"
             type="search"
-            aria-label={LIBRARY_SEARCH_NAME}
-            placeholder={LIBRARY_SEARCH_PLACEHOLDER}
+            aria-label={LIBRARY_SEARCH_NAME()}
+            placeholder={LIBRARY_SEARCH_PLACEHOLDER()}
             data-testid="library-search"
             value={query}
             onChange={(event) => onQuery(event.currentTarget.value)}
@@ -126,7 +126,7 @@ export function LibraryView({ query, onQuery, counts, prompts, artifacts, propos
       </DesignPageHeader>
       <DesignTabs
         className="library__tabs"
-        label="Library sections"
+        label={t('library.libraryView.librarySections')}
         tabs={tabs}
         value={active}
         onChange={(next) => { if (isLibraryTab(next)) choose(next); }}

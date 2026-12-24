@@ -1,6 +1,8 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
-import { stepsPhrase, type QuestionAnswer, type QuestionAnswers, type QuestionPrompt, type QuestionStep } from '@rotaris/contracts';
+import { type QuestionAnswer, type QuestionAnswers, type QuestionPrompt, type QuestionStep } from '@rotaris/contracts';
 import { Button as DesignButton, TextArea as DesignTextArea } from './design-system/index.js';
+import { questionStepsText } from './state-words.js';
 
 /**
  * PD-CHAT-002 (superseding REQ-CHAT-098/099, narrowing REQ-CHAT-101/103, extending REQ-CHAT-061/097/100/102):
@@ -27,9 +29,9 @@ export interface QuestionFormProps {
 export type QuestionStepperProps = QuestionFormProps;
 
 /** REQ-CHAT-102's exact sentence for a delivery that found no waiting call. */
-export const QUESTION_DELIVERY_FAILED = 'Could not deliver answers. The waiting agent is no longer available.';
+export const QUESTION_DELIVERY_FAILED = () => t('ui.questionStepper.couldNotDeliverAnswersTheWaiting');
 /** REQ-CHAT-100's exact placeholder. */
-export const FREEFORM_PLACEHOLDER = 'Or type your own answer…';
+export const FREEFORM_PLACEHOLDER = () => t('ui.questionStepper.orTypeYourOwnAnswer');
 
 /** REQ-CHAT-100: whitespace-only text does not count as an answer. */
 export function hasAnswer(a: QuestionAnswer | undefined): boolean {
@@ -118,7 +120,7 @@ export function QuestionForm({ prompt, onSubmit, onCancel, onClose }: QuestionFo
       tabIndex={-1}
       className="question-form"
       role="region"
-      aria-label="Agent Questions"
+      aria-label={t('ui.questionStepper.agentQuestions')}
       aria-labelledby={titleId}
       data-testid="question-stepper"
       data-request={prompt.request_id}
@@ -130,11 +132,11 @@ export function QuestionForm({ prompt, onSubmit, onCancel, onClose }: QuestionFo
         <div className="question-form__title-row">
           <span className="question-form__role-badge mono">{prompt.persona || prompt.agent_id || 'orchestrator'}</span>
           <h2 id={titleId} className="question-form__title">
-            {prompt.persona ? `${prompt.persona} has questions` : 'Agent Questions'} · {stepsPhrase(steps.length)}
+            {t('ui.questionStepper.hasQuestions', { persona: String(Boolean(prompt.persona)), persona2: prompt.persona, stepsPhrase: questionStepsText(steps.length) })}
           </h2>
         </div>
         {/* REQ-CHAT-099 pills (superseded by PD-CHAT-002) retained as overall progress indicator */}
-        <ol className="question-form__pills" aria-label={`Question steps (${stepsPhrase(steps.length)})`} data-testid="question-pills">
+        <ol className="question-form__pills" aria-label={t('ui.questionStepper.questionSteps', { stepsPhrase: questionStepsText(steps.length) })} data-testid="question-pills">
           {steps.map((s, i) => {
             const isDone = hasAnswer(answers[s.id]);
             return (
@@ -151,7 +153,7 @@ export function QuestionForm({ prompt, onSubmit, onCancel, onClose }: QuestionFo
         </ol>
       </div>
       <p className="question-form__hint text-secondary">
-        All answers are returned to the waiting agent in one submission.
+        {t('ui.questionStepper.allAnswersAreReturnedToThe')}
       </p>
 
       {/* PD-CHAT-002: All-in-one scrollable steps container */}
@@ -193,9 +195,9 @@ export function QuestionForm({ prompt, onSubmit, onCancel, onClose }: QuestionFo
               {freeform && (
                 <DesignTextArea
                   className="input question-form__freeform"
-                  aria-label={`A free answer for: ${s.title}`}
+                  aria-label={t('ui.questionStepper.aFreeAnswerFor', { title: s.title })}
                   data-testid="question-freeform"
-                  placeholder={FREEFORM_PLACEHOLDER}
+                  placeholder={FREEFORM_PLACEHOLDER()}
                   value={current?.freeform_text ?? ''}
                   disabled={busy}
                   onChange={(e) => setAnswer(s.id, { selected_option: null, freeform_text: e.target.value })}
@@ -206,9 +208,9 @@ export function QuestionForm({ prompt, onSubmit, onCancel, onClose }: QuestionFo
         })}
       </div>
 
-      {failed && <p className="question-form__status" role="alert" data-testid="question-failure">{QUESTION_DELIVERY_FAILED}</p>}
+      {failed && <p className="question-form__status" role="alert" data-testid="question-failure">{QUESTION_DELIVERY_FAILED()}</p>}
       <div className="question-form__actions">
-        <DesignButton type="button" className="btn btn-ghost" data-testid="question-cancel" disabled={busy} onClick={() => close(true)}>Cancel</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost" data-testid="question-cancel" disabled={busy} onClick={() => close(true)}>{t('common.cancel')}</DesignButton>
         <DesignButton
           type="button"
           className="btn btn-primary"
@@ -217,7 +219,7 @@ export function QuestionForm({ prompt, onSubmit, onCancel, onClose }: QuestionFo
           disabled={!allAnswered || busy}
           onClick={() => { void submit(); }}
         >
-          {busy ? 'Submitting…' : 'Submit answers'}
+          {busy ? t('ui.questionStepper.submitting') : t('ui.questionStepper.submitAnswers')}
         </DesignButton>
       </div>
     </div>
@@ -295,26 +297,26 @@ export function QuestionSummaryCard({ input, output, blockedReason }: QuestionSu
     <div className="tool__card question-summary" data-testid="question-summary">
       <div className="question-summary__header">
         <div className="question-summary__meta">
-          <span className="question-summary__title mono">Structured Questions ({steps ? stepsPhrase(steps.length) : 'raw'})</span>
+          <span className="question-summary__title mono">{t('ui.questionStepper.structuredQuestions', { value: steps ? questionStepsText(steps.length) : 'raw' })}</span>
           {parsedOutput.kind === 'cancelled' && (
-            <span className="question-summary__badge question-summary__badge--cancelled">Cancelled</span>
+            <span className="question-summary__badge question-summary__badge--cancelled">{t('ui.questionStepper.cancelled')}</span>
           )}
           {parsedOutput.kind === 'timed_out' && (
-            <span className="question-summary__badge question-summary__badge--timeout">Timed Out</span>
+            <span className="question-summary__badge question-summary__badge--timeout">{t('ui.questionStepper.timedOut')}</span>
           )}
           {parsedOutput.kind === 'answers' && (
-            <span className="question-summary__badge question-summary__badge--answered">Answered</span>
+            <span className="question-summary__badge question-summary__badge--answered">{t('ui.questionStepper.answered')}</span>
           )}
         </div>
         {steps !== null && (
-          <div className="question-summary__toggle" role="tablist" aria-label="Question display format">
+          <div className="question-summary__toggle" role="tablist" aria-label={t('ui.questionStepper.questionDisplayFormat')}>
             <DesignButton
               type="button"
               className={`btn btn-ghost btn-compact${viewMode === 'summary' ? ' is-active' : ''}`}
               data-testid="question-view-summary"
               onClick={() => setViewMode('summary')}
             >
-              Summary
+              {t('ui.questionStepper.summary')}
             </DesignButton>
             <DesignButton
               type="button"
@@ -322,7 +324,7 @@ export function QuestionSummaryCard({ input, output, blockedReason }: QuestionSu
               data-testid="question-view-json"
               onClick={() => setViewMode('json')}
             >
-              Raw JSON
+              {t('ui.questionStepper.rawJSON')}
             </DesignButton>
           </div>
         )}
@@ -347,7 +349,7 @@ export function QuestionSummaryCard({ input, output, blockedReason }: QuestionSu
                     <span className="question-summary__answer-val">✓ {answerVal}</span>
                   ) : (
                     <span className="question-summary__answer-none text-secondary">
-                      {parsedOutput.kind === 'cancelled' ? '(cancelled)' : parsedOutput.kind === 'timed_out' ? '(timed out)' : '(no answer)'}
+                      {parsedOutput.kind === 'cancelled' ? t('ui.questionStepper.cancelled2') : parsedOutput.kind === 'timed_out' ? t('ui.questionStepper.timedOut2') : t('ui.questionStepper.noAnswer')}
                     </span>
                   )}
                 </div>
@@ -359,13 +361,13 @@ export function QuestionSummaryCard({ input, output, blockedReason }: QuestionSu
         <div className="question-summary__raw" data-testid="question-summary-raw">
           {input !== undefined && input !== '' && (
             <>
-              <div className="tool__caption">INPUT</div>
+              <div className="tool__caption">{t('ui.questionStepper.iNPUT')}</div>
               <pre className="tool__pre mono" data-testid="tool-input">{input}</pre>
             </>
           )}
           {output !== undefined && output !== '' && (
             <>
-              <div className="tool__caption">OUTPUT</div>
+              <div className="tool__caption">{t('ui.questionStepper.oUTPUT')}</div>
               <pre className="tool__pre mono" data-testid="tool-output">{output}</pre>
             </>
           )}

@@ -32,8 +32,8 @@ describe('the non-modal re-authentication prompt (REQ-NOTIFY-071/078, ADR-0048)'
     expect(html).toContain('data-testid="reauth-error">scripted authentication failure (HTTP 401) — HTTP 401 — Incorrect API key provided</p>');
     // REQ-NOTIFY-071's dismissal "meaning that the fallback is kept", in the words the surface shows.
     expect(html).toContain('data-action="reauth-keep">Keep the fallback</button>');
-    expect(html).toContain(`data-action="reauth-submit">${REAUTH_SUBMIT_LABEL}</button>`);
-    expect(html.indexOf('Keep the fallback')).toBeLessThan(html.indexOf(`>${REAUTH_SUBMIT_LABEL}<`));
+    expect(html).toContain(`data-action="reauth-submit">${REAUTH_SUBMIT_LABEL()}</button>`);
+    expect(html.indexOf('Keep the fallback')).toBeLessThan(html.indexOf(`>${REAUTH_SUBMIT_LABEL()}<`));
   });
 
   it('REQ-NOTIFY-078: a key-based provider is offered a masked key field', () => {

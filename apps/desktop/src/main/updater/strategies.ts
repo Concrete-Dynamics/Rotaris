@@ -1,5 +1,6 @@
 import { messageOf } from './download.js';
 import type { Flavour } from './classify.js';
+import { t } from '@rotaris/i18n';
 
 /**
  * REQ-STARTUP-125, REQ-STARTUP-115, REQ-STARTUP-126 — the apply strategies, selected by installation flavour and
@@ -48,8 +49,8 @@ export type ApplyOutcome =
   | { readonly ok: false; readonly sentence: string };
 
 /** REQ-STARTUP-125's exact messages. */
-export const REPLACED_MESSAGE = 'The update is installed. Restart Rotaris to run it.';
-export const INSTALLER_HANDOFF_MESSAGE = 'Rotaris will close so the installer can replace it.';
+export const REPLACED_MESSAGE = (): string => t('main.updater.strategies.theUpdateIsInstalled');
+export const INSTALLER_HANDOFF_MESSAGE = (): string => t('main.updater.strategies.rotarisWillClose');
 export const NO_TARGET_SENTENCE = 'this Rotaris was not installed from a released artifact';
 
 /**
@@ -161,7 +162,7 @@ export async function applyPortable(target: string, verifiedFile: string, files:
   } catch (error) {
     return putPreviousBack(target, holder, files, error);
   }
-  return { ok: true, outcome: 'replaced', message: REPLACED_MESSAGE };
+  return { ok: true, outcome: 'replaced', message: REPLACED_MESSAGE() };
 }
 
 /**
@@ -258,7 +259,7 @@ export async function applyAppImage(target: string, verifiedFile: string, files:
     return fail(error);
   }
   await files.flushDirectory(holder).catch(() => undefined);
-  return { ok: true, outcome: 'replaced', message: REPLACED_MESSAGE };
+  return { ok: true, outcome: 'replaced', message: REPLACED_MESSAGE() };
 }
 
 /**
@@ -272,7 +273,7 @@ export async function applyInstaller(setupPath: string, spawn: StrategySpawn): P
   } catch (error) {
     return { ok: false, sentence: `could not start the installer at ${setupPath}: ${messageOf(error)}` };
   }
-  return { ok: true, outcome: 'handed-off', quitRequired: true, message: INSTALLER_HANDOFF_MESSAGE };
+  return { ok: true, outcome: 'handed-off', quitRequired: true, message: INSTALLER_HANDOFF_MESSAGE() };
 }
 
 /** The strategy for a flavour (REQ-STARTUP-125). The one PD-STARTUP-001 still leaves unbuilt, the disk image's, refuses with one sentence. */

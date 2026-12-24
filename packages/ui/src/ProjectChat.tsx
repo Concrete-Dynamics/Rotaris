@@ -1,6 +1,9 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from './i18n.js';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { PROJECT_CHAT_ASK_MAX, PROJECT_CHAT_MAX_PARALLEL, type ProjectChatEntry, type SessionListItemPayload } from '@rotaris/contracts';
 import { Button as DesignButton, Card as DesignCard, layoutContractAttributes, StatusDot as DesignStatusDot, Tag as DesignTag, TextArea as DesignTextArea, type UiLayoutContract } from './design-system/index.js';
+import { FLIGHT_WORDS } from './state-words.js';
 
 /**
  * PD-ORCH-024 clause 6 (R-137): the project chat as the Overview draws it. One card, three bands: the sessions the chat
@@ -8,10 +11,10 @@ import { Button as DesignButton, Card as DesignCard, layoutContractAttributes, S
  * the session list the Overview already holds; the card names no workspace and starts nothing itself — `onPost` hands
  * the ask to main, and a session is opened through the Overview's own `onOpenSession` (REQ-MONITOR-171's switcher).
  */
-export const PROJECT_CHAT_KICKER = 'Project chat';
-export const PROJECT_CHAT_PLACEHOLDER = 'Say what you want built. Each piece of work gets a session of its own.';
-export const PROJECT_CHAT_EMPTY = 'Nothing asked yet. An ask starts a session, and the chat reports here when it ends.';
-export const PROJECT_CHAT_READ_FAILED = 'The project chat could not be read.';
+export const PROJECT_CHAT_KICKER = () => t('ui.projectChat.projectChat');
+export const PROJECT_CHAT_PLACEHOLDER = () => t('ui.projectChat.sayWhatYouWantBuiltEach');
+export const PROJECT_CHAT_EMPTY = () => t('ui.projectChat.nothingAskedYetAnAskStarts');
+export const PROJECT_CHAT_READ_FAILED = () => t('ui.projectChat.theProjectChatCouldNotBe');
 export const PROJECT_CHAT_UI: UiLayoutContract = { id: 'overview-project-chat', relations: [{ kind: 'spacing-token', property: 'gap', token: '--rt-space-3' }] };
 
 /** One row of the in-flight band: a spawn that waits, or one whose session has not been reported yet. */
@@ -53,7 +56,7 @@ export function projectChatReportTone(status: string | null): 'done' | 'fail' | 
   return 'fail';
 }
 
-const WHO: Record<ProjectChatEntry['kind'], string> = { ask: 'You', reply: 'Coordinator', spawn: 'Session', report: 'Report', notice: 'Notice' };
+const WHO: Record<ProjectChatEntry['kind'], string> = { get ask() { return t('ui.projectChat.you'); }, get reply() { return t('ui.projectChat.coordinator'); }, get spawn() { return t('ui.projectChat.session'); }, get report() { return t('ui.projectChat.report'); }, get notice() { return t('ui.projectChat.notice'); } };
 
 export interface ProjectChatProps {
   readonly entries: readonly ProjectChatEntry[];
@@ -98,33 +101,33 @@ export function ProjectChatCard(props: ProjectChatProps) {
     : <DesignButton type="button" className="btn btn-link pchat__title" title={sessionId} onClick={() => props.onOpenSession(sessionId)}>{label}</DesignButton>;
 
   return (
-    <DesignCard className="card ov-card pchat" role="region" aria-label={PROJECT_CHAT_KICKER} data-testid="project-chat" {...layoutContractAttributes(PROJECT_CHAT_UI)}>
+    <DesignCard className="card ov-card pchat" role="region" aria-label={PROJECT_CHAT_KICKER()} data-testid="project-chat" {...layoutContractAttributes(PROJECT_CHAT_UI)}>
       <div className="ov-card__head">
-        <span className="card-kicker">{PROJECT_CHAT_KICKER}</span>
-        <span className="card-meta" data-testid="project-chat-counts"><span><span className="mono">{running}</span> of <span className="mono">{PROJECT_CHAT_MAX_PARALLEL}</span> running{queued > 0 && <> · <span className="mono">{queued}</span> queued</>}</span></span>
+        <span className="card-kicker">{PROJECT_CHAT_KICKER()}</span>
+        <span className="card-meta" data-testid="project-chat-counts"><span><span className="mono">{running}</span>{' '}{t('ui.projectChat.of')}{' '}<span className="mono">{PROJECT_CHAT_MAX_PARALLEL}</span>{' '}{t('ui.projectChat.running')}{queued > 0 && <>{' '}<Msg id="ui.projectChat.queued" values={{ span: <span className="mono">{queued}</span> }} /></>}</span></span>
       </div>
       {flights.length > 0 && (
-        <ul className="pchat__flights" aria-label="Sessions in flight" data-testid="project-chat-flights">
+        <ul className="pchat__flights" aria-label={t('ui.projectChat.sessionsInFlight')} data-testid="project-chat-flights">
           {flights.map((f) => (
             <li key={f.seq} className="pchat__flight" data-state={f.state} data-session={f.sessionId ?? ''}>
               <DesignStatusDot state={FLIGHT_DOT[f.state]} pulse={(f.state === 'running' || f.state === 'starting') && !reducedMotion} />
               {open(f.sessionId, f.title)}
-              {f.sessionId !== null && f.sessionId === focusedSessionId && <DesignTag kind="accent">focused</DesignTag>}
-              <DesignTag kind={FLIGHT_TAG[f.state]}>{f.state}</DesignTag>
+              {f.sessionId !== null && f.sessionId === focusedSessionId && <DesignTag kind="accent">{t('ui.projectChat.focused')}</DesignTag>}
+              <DesignTag kind={FLIGHT_TAG[f.state]}>{FLIGHT_WORDS[f.state]}</DesignTag>
             </li>
           ))}
         </ul>
       )}
       {state === 'error' ? (
         <div className="ov-card__failed" role="alert" data-testid="project-chat-failed">
-          <p className="card-body">{PROJECT_CHAT_READ_FAILED}</p>
+          <p className="card-body">{PROJECT_CHAT_READ_FAILED()}</p>
           {error && <pre className="ov-card__failed-detail mono">{error}</pre>}
-          <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={props.onRefresh}>Read again</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={props.onRefresh}>{t('ui.projectChat.readAgain')}</DesignButton>
         </div>
       ) : entries.length === 0 ? (
-        <p className="card-body pchat__empty" data-testid="project-chat-empty">{state === 'loading' ? 'Reading the project chat…' : PROJECT_CHAT_EMPTY}</p>
+        <p className="card-body pchat__empty" data-testid="project-chat-empty">{state === 'loading' ? t('ui.projectChat.readingTheProjectChat') : PROJECT_CHAT_EMPTY()}</p>
       ) : (
-        <ol className="pchat__log" ref={log} tabIndex={0} aria-label="Project chat entries" data-testid="project-chat-log">
+        <ol className="pchat__log" ref={log} tabIndex={0} aria-label={t('ui.projectChat.projectChatEntries')} data-testid="project-chat-log">
           {entries.map((e) => (
             <li key={e.seq} className={`pchat__entry pchat__entry--${e.kind}`} data-kind={e.kind} data-seq={e.seq}>
               <span className="pchat__who card-kicker">{WHO[e.kind]}</span>
@@ -132,13 +135,13 @@ export function ProjectChatCard(props: ProjectChatProps) {
                 {e.kind === 'spawn' ? (
                   <div className="pchat__line">
                     {open(e.spawnState === 'started' ? e.sessionId : null, e.title ?? e.text)}
-                    <DesignTag kind={e.spawnState === 'refused' ? 'fail' : e.spawnState === 'started' ? 'outline' : 'neutral'} data-testid="project-chat-spawn-state">{e.spawnState ?? 'queued'}</DesignTag>
+                    <DesignTag kind={e.spawnState === 'refused' ? 'fail' : e.spawnState === 'started' ? 'outline' : 'neutral'} data-testid="project-chat-spawn-state">{e.spawnState ?? t('ui.projectChat.queued2')}</DesignTag>
                   </div>
                 ) : e.kind === 'report' ? (
                   <>
                     <div className="pchat__line">
-                      {open(e.sessionId, e.title ?? 'Session')}
-                      <DesignTag kind={projectChatReportTone(e.status)} data-testid="project-chat-report-status">{e.status ?? 'ended'}</DesignTag>
+                      {open(e.sessionId, e.title ?? t('ui.projectChat.session'))}
+                      <DesignTag kind={projectChatReportTone(e.status)} data-testid="project-chat-report-status">{e.status ?? t('ui.projectChat.ended')}</DesignTag>
                       {e.stopReason && <span className="card-meta mono">{e.stopReason}</span>}
                       {e.cost && <span className="card-meta mono">{e.cost}</span>}
                     </div>
@@ -151,9 +154,9 @@ export function ProjectChatCard(props: ProjectChatProps) {
         </ol>
       )}
       <div className="pchat__composer">
-        <DesignTextArea className="input pchat__input" rows={2} value={text} maxLength={PROJECT_CHAT_ASK_MAX} placeholder={PROJECT_CHAT_PLACEHOLDER} aria-label="Ask the project chat" disabled={posting}
+        <DesignTextArea className="input pchat__input" rows={2} value={text} maxLength={PROJECT_CHAT_ASK_MAX} placeholder={PROJECT_CHAT_PLACEHOLDER()} aria-label={t('ui.projectChat.askTheProjectChat')} disabled={posting}
           onChange={(e) => setText(e.currentTarget.value)} onKeyDown={onKey} data-testid="project-chat-input" />
-        <DesignButton type="button" className="btn btn-secondary" disabled={posting || text.trim() === ''} onClick={() => { void send(); }} data-testid="project-chat-send">{posting ? 'Routing…' : 'Send'}</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary" disabled={posting || text.trim() === ''} onClick={() => { void send(); }} data-testid="project-chat-send">{posting ? t('ui.projectChat.routing') : t('common.send')}</DesignButton>
       </div>
       {refusal && <p className="overview__error" role="alert" data-testid="project-chat-refusal">{refusal}</p>}
     </DesignCard>

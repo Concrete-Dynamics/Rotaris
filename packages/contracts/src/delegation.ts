@@ -2,6 +2,7 @@
  * The delegation strategies and the depth steps, apart from `config.ts` so that `money-slider.ts` (PD-ORCH-021), which
  * `config.ts` reads for its snapshot, can read them without an import cycle. `config.ts` re-exports both.
  */
+import { t } from '@rotaris/i18n';
 export const DELEGATION_STRATEGY_NAMES = ['orchestrator', 'swarm', 'single', 'lead', 'intelligent'] as const;
 /** REQ-ORCH-025 with PD-ORCH-019: the override a strategy puts on a run; `orchestrator` puts none. */
 export type DelegationStrategyName = (typeof DELEGATION_STRATEGY_NAMES)[number];
@@ -21,5 +22,5 @@ export function enforcedDepth(maxDepth: number): number {
 }
 /** How a surface names a configured `max_depth` as a limit: the number, or `no limit`. */
 export function depthLimitLabel(maxDepth: number): string {
-  return isUnlimitedDepth(maxDepth) ? 'no limit' : String(maxDepth);
+  return isUnlimitedDepth(maxDepth) ? t('contracts.delegation.noLimit') : String(maxDepth);
 }

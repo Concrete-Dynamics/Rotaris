@@ -54,15 +54,15 @@ describe('Settings › Initialization below the verdict (PD-WORKSPACE-013 revisi
   it('two groups and their heads', () => {
     const html = draw(state({ pending: [TASK] }), setup());
     expect(html.match(/<h2[ >]/g)).toHaveLength(2);
-    expect(html).toMatch(new RegExp(`<h2[^>]*id="init-tasks-title"[^>]*>${INIT_TASKS_TITLE.replace(/'/g, '&#x27;')}</h2>`));
-    expect(html).toMatch(new RegExp(`<h2[^>]*id="init-setup-title"[^>]*>${INIT_SETUP_TITLE}</h2>`));
+    expect(html).toMatch(new RegExp(`<h2[^>]*id="init-tasks-title"[^>]*>${INIT_TASKS_TITLE().replace(/'/g, '&#x27;')}</h2>`));
+    expect(html).toMatch(new RegExp(`<h2[^>]*id="init-setup-title"[^>]*>${INIT_SETUP_TITLE()}</h2>`));
     // Each group names its source once, in its head.
-    expect(html.split(INIT_TASKS_SOURCE.replace(/'/g, '&#x27;'))).toHaveLength(2);
-    expect(html.split(INIT_SETUP_SOURCE)).toHaveLength(2);
+    expect(html.split(INIT_TASKS_SOURCE().replace(/'/g, '&#x27;'))).toHaveLength(2);
+    expect(html.split(INIT_SETUP_SOURCE())).toHaveLength(2);
     expect(html).toContain('aria-labelledby="init-tasks-title"');
     expect(html).toContain('aria-labelledby="init-setup-title"');
     // The caveat's reason is an explanation, shown with the page's explain switch.
-    expect(html).toContain(`class="settings__lede init-grid__lede">${INIT_SETUP_LEDE.replace(/'/g, '&#x27;')}</p>`);
+    expect(html).toContain(`class="settings__lede init-grid__lede">${INIT_SETUP_LEDE().replace(/'/g, '&#x27;')}</p>`);
   });
 
   it('one task row per id the record names, with its state word', () => {
@@ -73,7 +73,7 @@ describe('Settings › Initialization below the verdict (PD-WORKSPACE-013 revisi
     const running = initGrid(state({ running: true, pending: [TASK], completed: ['done-task'] }), null);
     expect(running.tasks.map((r) => r.word)).toEqual(['Running', 'Completed']);
     // A record that names no task draws no tasks group: the verdict already says nothing applies.
-    expect(draw(state(), setup())).not.toContain(INIT_TASKS_TITLE.replace(/'/g, '&#x27;'));
+    expect(draw(state(), setup())).not.toContain(INIT_TASKS_TITLE().replace(/'/g, '&#x27;'));
   });
 
   it('no Where-from or Action column', () => {
@@ -107,17 +107,17 @@ describe('Settings › Initialization below the verdict (PD-WORKSPACE-013 revisi
   it('the none-line when idle', () => {
     expect(initGrid(state(), idle()).steps).toEqual([]);
     const html = draw(state({ pending: [TASK] }), idle());
-    expect(html).toContain(INIT_SETUP_NONE);
+    expect(html).toContain(INIT_SETUP_NONE());
     expect(html).not.toContain('<th scope="col">Step</th>');
     // Before the status has been read, nothing is claimed about it.
     expect(initGrid(state(), null).steps).toBeNull();
     const unread = draw(state({ pending: [TASK] }), null);
-    expect(unread).toContain(INIT_SETUP_UNREAD.replace(/'/g, '&#x27;'));
-    expect(unread).not.toContain(INIT_SETUP_NONE);
+    expect(unread).toContain(INIT_SETUP_UNREAD().replace(/'/g, '&#x27;'));
+    expect(unread).not.toContain(INIT_SETUP_NONE());
     // A refused read is said, never read forever (review built-initialization-1, finding 2).
     const refused = renderToStaticMarkup(createElement(InitGrid, { state: state({ pending: [TASK] }), setup: null, setupError: 'The workspace service is not running', onOpenMcpSetup: () => {} }));
     expect(refused).toContain('The workspace service is not running');
-    expect(refused).not.toContain(INIT_SETUP_UNREAD.replace(/'/g, '&#x27;'));
+    expect(refused).not.toContain(INIT_SETUP_UNREAD().replace(/'/g, '&#x27;'));
   });
 
   it('a running row looks as the running verdict does: the run dot, pulsing (review built-initialization-1, finding 3)', () => {
@@ -130,7 +130,7 @@ describe('Settings › Initialization below the verdict (PD-WORKSPACE-013 revisi
 
   it('the link calls onOpenMcpSetup and sends nothing', () => {
     const onOpenMcpSetup = vi.fn();
-    for (const [st, running, label] of [[setup(), false, INIT_LINK_AGAIN], [setup({ state: 'running' }), true, INIT_LINK_AGAIN], [idle(), false, INIT_LINK_FIRST], [null, false, INIT_LINK_FIRST]] as const) {
+    for (const [st, running, label] of [[setup(), false, INIT_LINK_AGAIN()], [setup({ state: 'running' }), true, INIT_LINK_AGAIN()], [idle(), false, INIT_LINK_FIRST()], [null, false, INIT_LINK_FIRST()]] as const) {
       const s = state({ running, pending: [TASK] });
       expect(initGrid(s, st).link).toBe(label);
       const links = elements(InitGrid({ state: s, setup: st, onOpenMcpSetup })).filter((e) => e.props['data-action'] === 'open-mcp-setup');

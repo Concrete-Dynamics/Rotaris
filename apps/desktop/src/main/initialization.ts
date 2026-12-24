@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { millis, toIsoUtc, type Clocks, type TimerHandle } from '@rotaris/kernel';
 import {
   BACKGROUND_BROKE_DOWN, BACKGROUND_FAILED_ACTION_LABEL, BACKGROUND_FAILED_FALLBACK, BACKGROUND_FAILED_HEADLINE,
@@ -34,26 +35,26 @@ import { namedBanner } from './project-name.js';
  * is kept so every existing reader of this module goes on reading one thing.
  */
 export const CODE_INTELLIGENCE_TASK_ID = CODE_INTELLIGENCE_SETUP_TASK_ID;
-export const CODE_INTELLIGENCE_TASK_LABEL = 'Code intelligence project setup';
-export const CODE_INTELLIGENCE_TASK_DESCRIPTION = "Index this project's symbols so coding personas can search symbols and references without re-reading the tree.";
+export const CODE_INTELLIGENCE_TASK_LABEL = () => t('main.initialization.codeIntelligenceProjectSetup');
+export const CODE_INTELLIGENCE_TASK_DESCRIPTION = () => t('main.initialization.indexThisProjectsSymbolsSoCoding');
 
 /** REQ-WORKSPACE-093: one reason per stage, "{reason}: {detail}". */
 const STAGE_REASON: Readonly<Record<string, string>> = {
-  create: "Code intelligence could not create this project's configuration",
-  index: "Code intelligence could not index this project's symbols",
-  memory: "Code intelligence could not seed this project's memory layout",
+  get create() { return t('main.initialization.codeIntelligenceCouldNotCreateThis'); },
+  get index() { return t('main.initialization.codeIntelligenceCouldNotIndexThis'); },
+  get memory() { return t('main.initialization.codeIntelligenceCouldNotSeedThis'); },
 };
-export const CODE_INTELLIGENCE_FAILED_SUMMARY = 'Code intelligence setup did not complete for this project. It runs again the next time this workspace is opened.';
+export const CODE_INTELLIGENCE_FAILED_SUMMARY = () => t('main.initialization.codeIntelligenceSetupDidNotComplete');
 /**
  * REQ-WORKSPACE-093's "{reason}" for a setup in which no stage failed or began — a start the run host refused, a run
  * cancelled before its setup started. The requirement names per-stage reasons only; this is the build's, under OQ-167.
  */
-const SETUP_REASON = "Code intelligence could not complete this project's setup";
+const SETUP_REASON = () => t('main.initialization.codeIntelligenceCouldNotCompleteThis');
 /**
  * REQ-WORKSPACE-093/109: a run cancelled while its setup waited for another to end — "{reason}: {detail}", no stage begun.
  * The detail is the build's: REQ-WORKSPACE-092's cancelled sentence names a step, and none began (OQ-167).
  */
-export const CANCELLED_BEFORE_SETUP_ERROR = `${SETUP_REASON}: the setup was cancelled before it started.`;
+export const CANCELLED_BEFORE_SETUP_ERROR = () => t('main.initialization.theSetupWasCancelledBeforeIt', { setupReason: SETUP_REASON() });
 
 /**
  * REQ-WORKSPACE-109/084/093: the two ways a setup's follow ends without the run host's `finished` status — the run host
@@ -82,14 +83,14 @@ export const SETUP_FOLLOW_BOUND_MS = CODE_INTELLIGENCE_SETUP_STEPS.reduce((sum, 
  * REQ-WORKSPACE-092: a step stopped before it finished reads in one of two fixed sentences, so it is told apart from one
  * that ran to completion and exited non-zero. The run host's own words for it stay the MCP category's (REQ-MCP-099/112).
  */
-export const STEP_STOPPED_BY_CANCEL = 'Setup was stopped before this step finished.';
-export const STEP_STOPPED_BY_BUDGET = 'This step did not finish within its time budget.';
+export const STEP_STOPPED_BY_CANCEL = () => t('main.initialization.setupWasStoppedBeforeThisStep');
+export const STEP_STOPPED_BY_BUDGET = () => t('main.initialization.thisStepDidNotFinishWithin');
 /** REQ-WORKSPACE-091: creation skipped because the runtime's marker file is present reports success with this output. */
 export const STEP_MARKER_PRESENT = 'project file already exists; left as is';
 /** REQ-WORKSPACE-091: the two stages a `non-code` workspace skips, each with its own fixed detail. */
 export const STEP_NO_CODE: Readonly<Record<string, string>> = {
-  index: 'No source files found, so there are no symbols to index.',
-  memory: 'No source files found, so no memory layout was seeded.',
+  get index() { return t('main.initialization.noSourceFilesFoundSoThere'); },
+  get memory() { return t('main.initialization.noSourceFilesFoundSoNo'); },
 };
 /** REQ-WORKSPACE-092: "every other step's detail SHALL be the last 400 bytes of its combined standard output and standard error". */
 export const STEP_DETAIL_BYTES = 400;
@@ -116,15 +117,15 @@ export function lastUtf8Bytes(text: string, bytes: number): string {
  * reads in the launch's own error (OQ-175 records that reading and the empty ones).
  */
 const stepDetail = (s: McpSetupStatus['steps'][number]): string => {
-  if (s.stopped === 'cancelled') return STEP_STOPPED_BY_CANCEL;
-  if (s.stopped === 'budget') return STEP_STOPPED_BY_BUDGET;
+  if (s.stopped === 'cancelled') return STEP_STOPPED_BY_CANCEL();
+  if (s.stopped === 'budget') return STEP_STOPPED_BY_BUDGET();
   if (s.skipped === 'marker-present') return STEP_MARKER_PRESENT;
   if (s.skipped === 'no-code' || s.status === 'skipped-no-code') return STEP_NO_CODE[s.id] ?? '';
   if (s.startError !== undefined) return s.startError;
   return lastUtf8Bytes(s.output ?? '', STEP_DETAIL_BYTES);
 };
 
-const ROSLYN_RECOVERY = 'The C# language server could not be installed. Check your connection to NuGet.org and available disk space, then try again. You can still start a session.';
+const ROSLYN_RECOVERY = () => t('main.initialization.theCLanguageServerCouldNot');
 
 function roslynInstallFailed(detail: string): boolean {
   return detail.includes('Roslyn installation failed after retry.')
@@ -138,7 +139,7 @@ function roslynInstallFailed(detail: string): boolean {
  */
 export function failureDetail(failed: readonly { readonly error: string; readonly steps: readonly { readonly name: string; readonly status: string; readonly detail: string }[] }[]): string {
   return failed
-    .map((t) => t.error.endsWith(ROSLYN_RECOVERY) ? t.error
+    .map((t) => t.error.endsWith(ROSLYN_RECOVERY()) ? t.error
       : [t.error, ...t.steps.map((s) => (s.detail === '' ? `${s.name}: ${s.status}` : `${s.name}: ${s.status} — ${s.detail}`))].filter((line) => line !== '').join('\n'))
     .filter((block) => block !== '')
     .join('\n\n');
@@ -151,12 +152,12 @@ export function failureDetail(failed: readonly { readonly error: string; readonl
 export { namedBanner, projectNameOf } from './project-name.js';
 
 /** REQ-WORKSPACE-095: the two success summaries, by classification. */
-export const CODE_INTELLIGENCE_SUCCESS_CODE = 'Code intelligence is set up for this project and its symbols are indexed.';
-export const CODE_INTELLIGENCE_SUCCESS_NON_CODE = 'Code intelligence is set up for this project. No symbols were indexed because the workspace contains documentation only.';
+export const CODE_INTELLIGENCE_SUCCESS_CODE = () => t('main.initialization.codeIntelligenceIsSetUpFor');
+export const CODE_INTELLIGENCE_SUCCESS_NON_CODE = () => t('main.initialization.codeIntelligenceIsSetUpFor2');
 
 /** REQ-WORKSPACE-094: the entry is not a local launch — non-retryable, no substitute invocation. */
-export const NOT_A_LOCAL_LAUNCH_ERROR = "This workspace's `code_intelligence` entry is not a local launch, so its setup commands cannot be derived from it.";
-export const NOT_A_LOCAL_LAUNCH_SUMMARY = 'Code intelligence project setup was skipped: the configured `code_intelligence` server is not one Rotaris can run setup commands against.';
+export const NOT_A_LOCAL_LAUNCH_ERROR = () => t('main.initialization.thisWorkspacesCodeIntelligenceEntryIs');
+export const NOT_A_LOCAL_LAUNCH_SUMMARY = () => t('main.initialization.codeIntelligenceProjectSetupWasSkipped');
 
 /** REQ-WORKSPACE-013: why a closed workspace's run records nothing — the reason its refused recording carries in the log. */
 export const CLOSED_WORKSPACE_RECORDS_NOTHING = 'the workspace was closed while its run was under way, so nothing is recorded for the cancelled run';
@@ -302,7 +303,7 @@ interface WorkspaceEntry {
 }
 
 /** REQ-WORKSPACE-091: the step names the log and the dialog show, in the requirement's order. */
-const STEP_LABEL: Readonly<Record<string, string>> = { create: 'Project configuration', index: 'Symbol indexing', memory: 'Memory-layout seeding' };
+const STEP_LABEL: Readonly<Record<string, string>> = { get create() { return t('main.initialization.projectConfiguration'); }, get index() { return t('main.initialization.symbolIndexing'); }, get memory() { return t('main.initialization.memoryLayoutSeeding'); } };
 
 export class InitializationCoordinator {
   readonly registry = new TaskRegistry();
@@ -370,8 +371,8 @@ export class InitializationCoordinator {
   private codeIntelligenceTask(): InitializationTask {
     return {
       id: CODE_INTELLIGENCE_TASK_ID,
-      label: CODE_INTELLIGENCE_TASK_LABEL,
-      description: CODE_INTELLIGENCE_TASK_DESCRIPTION,
+      get label() { return CODE_INTELLIGENCE_TASK_LABEL(); },
+      get description() { return CODE_INTELLIGENCE_TASK_DESCRIPTION(); },
       requiresConsent: false,
       // REQ-WORKSPACE-090: judged against the asked workspace's own configuration; a workspace no window holds has none.
       applicable: async ({ workspaceRoot }) => {
@@ -389,7 +390,7 @@ export class InitializationCoordinator {
         try {
           // REQ-WORKSPACE-109: cancelled while it waited, the task never starts its setup and fails as REQ-WORKSPACE-093 says.
           // A workspace no window holds any more had its run aborted when it closed (`close`), so it fails the same way.
-          if (workspaceId === null || !await this.turnReached(previous, ctx.signal)) return this.failure(CANCELLED_BEFORE_SETUP_ERROR, CODE_INTELLIGENCE_FAILED_SUMMARY, true, []);
+          if (workspaceId === null || !await this.turnReached(previous, ctx.signal)) return this.failure(CANCELLED_BEFORE_SETUP_ERROR(), CODE_INTELLIGENCE_FAILED_SUMMARY(), true, []);
           // REQ-WORKSPACE-084/093: a start the run host never answers — main's request rejects on its bound, as when the run
           // host has exited — is this task's own retryable failure, not one that ended without an outcome
           // (`docs/archive/defects/a-setup-start-the-run-host-never-answers-is-reported-as-a-task-with-no-outcome.md`).
@@ -401,7 +402,7 @@ export class InitializationCoordinator {
           } catch (cause) {
             const error = cause instanceof Error ? cause.message : String(cause);
             this.deps.log(`initialization: the run host did not answer ${CODE_INTELLIGENCE_TASK_ID}'s setup start for ${ctx.workspaceRoot} (${error})`, 'warn');
-            return this.failure(`${SETUP_REASON}: ${SETUP_START_UNANSWERED_DETAIL} (${error})`, CODE_INTELLIGENCE_FAILED_SUMMARY, true, []);
+            return this.failure(`${SETUP_REASON()}: ${SETUP_START_UNANSWERED_DETAIL} (${error})`, CODE_INTELLIGENCE_FAILED_SUMMARY(), true, []);
           } finally {
             early = this.setupEarly ?? null;
             this.setupEarly = undefined;
@@ -412,7 +413,7 @@ export class InitializationCoordinator {
           // (`docs/archive/defects/a-refused-setup-start-is-reported-as-not-a-local-launch.md`).
           if (!started.ok) {
             this.deps.log(`initialization: the run host refused ${CODE_INTELLIGENCE_TASK_ID}'s setup start for ${ctx.workspaceRoot} (${started.code}: ${started.reason})`, 'warn');
-            return this.failure(`${SETUP_REASON}: ${started.reason}`, CODE_INTELLIGENCE_FAILED_SUMMARY, true, []);
+            return this.failure(`${SETUP_REASON()}: ${started.reason}`, CODE_INTELLIGENCE_FAILED_SUMMARY(), true, []);
           }
           return await this.followSetup(workspaceId, started.status, early, ctx.signal, ctx.onStep);
         } finally {
@@ -524,7 +525,7 @@ export class InitializationCoordinator {
       .filter((s) => s.status !== 'pending' && s.status !== 'running')
       .map((s) => ({ name: STEP_LABEL[s.id] ?? s.label, status: s.status, detail: stepDetail(s) }));
     const classification: WorkspaceClassification | null = status.containsCode === null ? null : status.containsCode ? 'code' : 'non-code';
-    if (status.outcome === 'unavailable') return this.failure(NOT_A_LOCAL_LAUNCH_ERROR, NOT_A_LOCAL_LAUNCH_SUMMARY, false, steps);
+    if (status.outcome === 'unavailable') return this.failure(NOT_A_LOCAL_LAUNCH_ERROR(), NOT_A_LOCAL_LAUNCH_SUMMARY(), false, steps);
     if (status.outcome === 'completed') {
       return {
         status: 'success',
@@ -532,18 +533,18 @@ export class InitializationCoordinator {
         classification,
         error: '',
         retryable: false,
-        summary: classification === 'non-code' ? CODE_INTELLIGENCE_SUCCESS_NON_CODE : CODE_INTELLIGENCE_SUCCESS_CODE,
+        summary: classification === 'non-code' ? CODE_INTELLIGENCE_SUCCESS_NON_CODE() : CODE_INTELLIGENCE_SUCCESS_CODE(),
       };
     }
     // REQ-WORKSPACE-093: cancelling leaves the task in exactly the same retryable condition a failure would.
     const bad = status.steps.find((s) => s.status === 'failed');
-    const reason = bad ? STAGE_REASON[bad.id] ?? `Code intelligence could not complete ${bad.label}` : SETUP_REASON;
+    const reason = bad ? STAGE_REASON[bad.id] ?? t('main.initialization.codeIntelligenceCouldNotComplete', { label: bad.label }) : SETUP_REASON();
     const detail = bad !== undefined && stepDetail(bad) !== '' ? stepDetail(bad) : status.message;
     // R-160: retain REQ-WORKSPACE-092's captured bytes in the step report, not in the recovery message.
     if (bad?.id === 'index' && !bad.stopped && roslynInstallFailed(detail)) {
-      return this.failure(`${reason}: ${ROSLYN_RECOVERY}`, CODE_INTELLIGENCE_FAILED_SUMMARY, true, steps);
+      return this.failure(`${reason}: ${ROSLYN_RECOVERY()}`, CODE_INTELLIGENCE_FAILED_SUMMARY(), true, steps);
     }
-    return this.failure(`${reason}: ${detail}`, CODE_INTELLIGENCE_FAILED_SUMMARY, true, steps);
+    return this.failure(`${reason}: ${detail}`, CODE_INTELLIGENCE_FAILED_SUMMARY(), true, steps);
   }
 
   /**
@@ -555,8 +556,8 @@ export class InitializationCoordinator {
       .filter((s) => s.status !== 'pending' && s.status !== 'running')
       .map((s) => ({ name: STEP_LABEL[s.id] ?? s.label, status: s.status, detail: stepDetail(s) }));
     const running = last.steps.find((s) => s.status === 'running');
-    const reason = running ? STAGE_REASON[running.id] ?? `Code intelligence could not complete ${running.label}` : SETUP_REASON;
-    return this.failure(`${reason}: ${detail}`, CODE_INTELLIGENCE_FAILED_SUMMARY, true, steps);
+    const reason = running ? STAGE_REASON[running.id] ?? t('main.initialization.codeIntelligenceCouldNotComplete', { label: running.label }) : SETUP_REASON();
+    return this.failure(`${reason}: ${detail}`, CODE_INTELLIGENCE_FAILED_SUMMARY(), true, steps);
   }
 
   /** The run host pushes here; main routes it in. */
@@ -687,6 +688,11 @@ export class InitializationCoordinator {
     if (!e.closed) this.deps.publish(e.root, view);
   }
 
+  /** PD-SHELL-024: every open workspace's labels again, in the language just chosen. */
+  async republish(): Promise<void> {
+    for (const e of this.workspaces.values()) await this.publish(e);
+  }
+
   /** REQ-WORKSPACE-115: the persisted section of `root` as it is on disk right now, and nothing else disturbed. */
   async read(root: string): Promise<InitializationStateView> {
     const e = this.held(root);
@@ -757,7 +763,7 @@ export class InitializationCoordinator {
         return await this.viewFor(e);
       }
       this.deps.log(`initialization: resolution failed for ${e.root} (${String(cause)})`, 'warn');
-      this.banner(e, RESOLUTION_FAILED_HEADLINE, RESOLUTION_FAILED_DETAIL, String(cause), RESOLUTION_FAILED_ACTION_LABEL);
+      this.banner(e, RESOLUTION_FAILED_HEADLINE(), RESOLUTION_FAILED_DETAIL(), String(cause), RESOLUTION_FAILED_ACTION_LABEL());
       await this.publish(e);
       return await this.viewFor(e);
     }
@@ -770,14 +776,14 @@ export class InitializationCoordinator {
    */
   async start(root: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly headline: string; readonly detail: string }> {
     const e = this.held(root);
-    if (!e) return { ok: false, headline: 'No workspace is open', detail: 'Open a workspace before running its setup.' };
+    if (!e) return { ok: false, headline: t('main.initialization.noWorkspaceIsOpen'), detail: t('main.initialization.openAWorkspaceBeforeRunningIts') };
     // REQ-WORKSPACE-110: pressing Initialize while a run is already live starts nothing.
     if (e.running !== null) return { ok: true };
     e.state = readInitializationState(e.agentsFile);
     const sets = await this.sets(e);
-    if (sets.runnable.length === 0) return { ok: false, headline: NOTHING_LEFT, detail: '' };
+    if (sets.runnable.length === 0) return { ok: false, headline: NOTHING_LEFT(), detail: '' };
     if (sets.runnable.some((t) => t.requiresConsent === true) && !this.deps.modelReachable()) {
-      return { ok: false, headline: NEEDS_PROVIDER_HEADLINE, detail: NEEDS_PROVIDER_DETAIL };
+      return { ok: false, headline: NEEDS_PROVIDER_HEADLINE(), detail: NEEDS_PROVIDER_DETAIL() };
     }
     void this.run(e, sets.runnable, false);
     return { ok: true };
@@ -821,7 +827,7 @@ export class InitializationCoordinator {
       if (background && failed.length > 0 && !e.closed) {
         // REQ-WORKSPACE-103: a banner carrying the task's own summary, with the stated fallback.
         // The summary is a fixed sentence and says nothing of what went wrong; what did is the task's error and its steps.
-        this.banner(e, BACKGROUND_FAILED_HEADLINE, failed[0]?.summary ?? BACKGROUND_FAILED_FALLBACK, failureDetail(failed), BACKGROUND_FAILED_ACTION_LABEL);
+        this.banner(e, BACKGROUND_FAILED_HEADLINE(), failed[0]?.summary ?? BACKGROUND_FAILED_FALLBACK(), failureDetail(failed), BACKGROUND_FAILED_ACTION_LABEL());
       }
       for (const t of result.report.tasks) this.deps.log(`initialization: ${t.id} → ${t.status}${t.error === '' ? '' : ` — ${t.error}`}`);
     } catch (cause) {
@@ -829,7 +835,7 @@ export class InitializationCoordinator {
       e.lastError = String(cause);
       e.report = { running: false, current: null, currentLabel: '', currentSteps: [], tasks: [], outcome: 'failed', error: String(cause) };
       this.deps.log(`initialization: the run broke down for ${e.root} (${String(cause)})`, 'warn');
-      if (background && !e.closed) this.banner(e, BACKGROUND_FAILED_HEADLINE, `${BACKGROUND_FAILED_FALLBACK} ${BACKGROUND_BROKE_DOWN}`, String(cause), BACKGROUND_FAILED_ACTION_LABEL);
+      if (background && !e.closed) this.banner(e, BACKGROUND_FAILED_HEADLINE(), `${BACKGROUND_FAILED_FALLBACK()} ${BACKGROUND_BROKE_DOWN()}`, String(cause), BACKGROUND_FAILED_ACTION_LABEL());
     } finally {
       e.running = null;
       e.attempting = new Set();

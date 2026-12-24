@@ -144,8 +144,8 @@ describe('main/auth-fallback — the non-modal re-authentication prompt (REQ-NOT
   it('REQ-NOTIFY-077: a key that cannot be STORED raises the error acknowledgement naming the storage failure; the prompt stays with the fallback', async () => {
     const h = harness(RESTARTED, true, { save: { ok: false, stage: 'storage', message: 'the keychain is locked' } });
     await h.fallback.onAuthenticationFailure('S1', AUTH);
-    expect(await h.fallback.submitPrompt('S1', 'sk-good')).toEqual({ ok: false, message: `${KEY_NOT_STORED}: the keychain is locked` });
-    expect(h.acks.at(-1)).toEqual({ kind: 'fail', title: KEY_NOT_STORED, body: 'Provider scripted: the keychain is locked' });
+    expect(await h.fallback.submitPrompt('S1', 'sk-good')).toEqual({ ok: false, message: `${KEY_NOT_STORED()}: the keychain is locked` });
+    expect(h.acks.at(-1)).toEqual({ kind: 'fail', title: KEY_NOT_STORED(), body: 'Provider scripted: the keychain is locked' });
     expect(h.changed).toEqual([]);
     expect(h.repinned).toEqual([]);
     expect(h.fallback.promptOf('S1')).toBeDefined();

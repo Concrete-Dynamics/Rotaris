@@ -8,6 +8,6 @@
     "lib": ["ES2024"],
     "types": []
   },
-  "include": ["packages/kernel/src/**/*.ts", "packages/contracts/src/**/*.ts"],
+  "include": ["packages/kernel/src/**/*.ts", "packages/contracts/src/**/*.ts", "packages/i18n/src/**/*.ts", "packages/i18n/src/**/*.json"],
   "exclude": ["**/node_modules", "**/dist", "**/out", "**/*.test.ts", "**/*.test-support.ts"]
 }

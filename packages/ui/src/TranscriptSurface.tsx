@@ -1,13 +1,16 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from './i18n.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { RUN_AGENT_ID, type AgentRecord, type EntryRoot, type TranscriptRow } from '@rotaris/contracts';
 import { elapsedLabel } from './AgentTree.js';
-import { agentTitle, countNoun, ownRow, tableOrder } from './agents.js';
+import { agentTitle, ownRow, tableOrder } from './agents.js';
 import {
   Row, TranscriptSurfaceProvider, defaultExpanded, delegationSummary, expansionKey, isMessageRow, isReasoningRow, personaColourToken, placements, rowKey as memberRowKey, rowMenuEntries,
   type DisplayRow, type RowMenuEntry, type RowMenuRequest, type TranscriptSurface,
 } from './transcript/Row.js';
 import { describeToolCall } from './transcript/tool-description.js';
 import { Button as DesignButton, Tabs as DesignTabs, type TabItem } from './design-system/index.js';
+import { AGENT_STATE_WORDS } from './state-words.js';
 
 /**
  * Part AA — everything ONE row is not: the surface that holds a set of rows, the single context menu, the
@@ -64,9 +67,9 @@ export type Acknowledger = (kind: 'ok' | 'fail' | 'info' | 'warn', title: string
  * (ADR-0051), and a group yields its summary rather than raw tool input or output (REQ-CHAT-065).
  */
 export async function copyRowEntry(entry: RowMenuEntry, acknowledge: Acknowledger | undefined): Promise<boolean> {
-  const what = entry.key === 'message' ? 'the message' : entry.key === 'input' ? 'the tool input' : 'the tool output';
+  const what = entry.key === 'message' ? t('ui.transcriptSurface.theMessage') : entry.key === 'input' ? t('ui.transcriptSurface.theToolInput') : t('ui.transcriptSurface.theToolOutput');
   if (entry.disabled || entry.text === '') {
-    acknowledge?.('fail', `Could not copy ${what}`, 'It is empty.');
+    acknowledge?.('fail', t('ui.transcriptSurface.couldNotCopy', { what }), t('ui.transcriptSurface.itIsEmpty'));
     return false;
   }
   try {
@@ -74,10 +77,10 @@ export async function copyRowEntry(entry: RowMenuEntry, acknowledge: Acknowledge
     if (!clipboard) throw new Error('The clipboard is not available in this window.');
     await clipboard.writeText(entry.text);
   } catch (cause) {
-    acknowledge?.('fail', `Could not copy ${what}`, cause instanceof Error ? cause.message : String(cause));
+    acknowledge?.('fail', t('ui.transcriptSurface.couldNotCopy', { what }), cause instanceof Error ? cause.message : String(cause));
     return false;
   }
-  acknowledge?.('ok', `Copied ${what}`, `${countNoun(entry.text.length, 'character')}.`);
+  acknowledge?.('ok', t('ui.transcriptSurface.copied', { what }), `${t('ui.transcriptSurface.nPluralOneOther', { n: entry.text.length })}.`);
   return true;
 }
 
@@ -95,7 +98,7 @@ export function RowContextMenu({ request, acknowledge, onClose }: { request: Row
       ref={box}
       className="row__menu"
       role="menu"
-      aria-label="Row actions"
+      aria-label={t('ui.transcriptSurface.rowActions')}
       data-testid="row-menu"
       style={{ left: `${request.x}px`, top: `${request.y}px` }}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
@@ -140,7 +143,7 @@ export function DelegationHeader({ agent }: { agent: AgentRecord }) {
     <article className="row row--delegation" data-testid="row-delegation" data-agent-id={agent.id} tabIndex={-1}>
       <div className="row__grid">
         <time className="row__time mono" />
-        <span className="row__attribution"><span className="row__role">delegation</span></span>
+        <span className="row__attribution"><span className="row__role">{t('ui.transcriptSurface.delegation')}</span></span>
         <div className="row__main">
           <DesignButton
             type="button"
@@ -155,13 +158,13 @@ export function DelegationHeader({ agent }: { agent: AgentRecord }) {
           </DesignButton>
           {expanded && (
             <dl className="row__delegation" data-testid="delegation-detail">
-              {agent.name !== '' && (<><dt>Task</dt><dd title={agent.name}>{agentTitle(agent)}</dd></>)}
-              {agent.persona !== '' && (<><dt>Persona</dt><dd>{agent.persona}</dd></>)}
-              {agent.category !== '' && (<><dt>Category</dt><dd>{agent.category}</dd></>)}
-              <dt>Runs</dt><dd>{agent.background ? 'in the background' : 'blocking its parent'}</dd>
-              {task !== '' && (<><dt>Task text</dt><dd className="row__delegation-text">{task}</dd></>)}
-              {agent.dependencies.length > 0 && (<><dt>Depends on</dt><dd className="mono">{agent.dependencies.join(', ')}</dd></>)}
-              {agent.inheritedContext !== '' && (<><dt>Inherited context</dt><dd className="row__delegation-text">{agent.inheritedContext}</dd></>)}
+              {agent.name !== '' && (<><dt>{t('ui.transcriptSurface.task')}</dt><dd title={agent.name}>{agentTitle(agent)}</dd></>)}
+              {agent.persona !== '' && (<><dt>{t('common.persona')}</dt><dd>{agent.persona}</dd></>)}
+              {agent.category !== '' && (<><dt>{t('ui.transcriptSurface.category')}</dt><dd>{agent.category}</dd></>)}
+              <dt>{t('ui.transcriptSurface.runs')}</dt><dd>{agent.background ? t('ui.transcriptSurface.inTheBackground') : t('ui.transcriptSurface.blockingItsParent')}</dd>
+              {task !== '' && (<><dt>{t('ui.transcriptSurface.taskText')}</dt><dd className="row__delegation-text">{task}</dd></>)}
+              {agent.dependencies.length > 0 && (<><dt>{t('ui.transcriptSurface.dependsOn')}</dt><dd className="mono">{agent.dependencies.join(', ')}</dd></>)}
+              {agent.inheritedContext !== '' && (<><dt>{t('ui.transcriptSurface.inheritedContext')}</dt><dd className="row__delegation-text">{agent.inheritedContext}</dd></>)}
             </dl>
           )}
         </div>
@@ -172,7 +175,7 @@ export function DelegationHeader({ agent }: { agent: AgentRecord }) {
 
 // ── REQ-CHAT-069: the transcript scope toggle ──────────────────────────────────────────────────────────────
 
-export const SCOPE_NO_AGENT = 'Select an agent to scope the transcript to its task.';
+export const SCOPE_NO_AGENT = () => t('ui.transcriptSurface.selectAnAgentToScopeThe');
 /** REQ-CHAT-069: the run-owned kinds a scoped transcript always keeps; a verifier row is never filtered out per agent. */
 export const RUN_OWNED_KINDS = new Set(['user', 'system', 'question', 'approval', 'verifier']);
 
@@ -195,7 +198,7 @@ export function scopedRows(rows: readonly TranscriptRow[], agent: AgentRecord | 
  * a waiting or queued one included, keeps its time as REQ-CHAT-069 asks.
  */
 export function scopeDetail(agent: AgentRecord, nowIso: string | null): string {
-  return agent.presentationState === 'paused' ? agent.presentationState : `${agent.presentationState} · ${elapsedLabel(agent, nowIso)}`;
+  return agent.presentationState === 'paused' ? AGENT_STATE_WORDS.paused : `${AGENT_STATE_WORDS[agent.presentationState]} · ${elapsedLabel(agent, nowIso)}`;
 }
 
 /**
@@ -206,11 +209,11 @@ export function scopeDetail(agent: AgentRecord, nowIso: string | null): string {
  */
 export function ScopeToggle({ scope, agent, nowIso, onScope }: { scope: 'all' | 'task'; agent: AgentRecord | null; nowIso: string | null; onScope: (s: 'all' | 'task') => void }) {
   const available = agent !== null;
-  const label = agent === null ? 'This task' : `This task · ${agentTitle(agent)}`;
-  const detail = agent === null ? SCOPE_NO_AGENT : scopeDetail(agent, nowIso);
+  const label = agent === null ? t('ui.transcriptSurface.thisTask') : t('ui.transcriptSurface.thisTask2', { agentTitle: agentTitle(agent) });
+  const detail = agent === null ? SCOPE_NO_AGENT() : scopeDetail(agent, nowIso);
   return (
-    <div className="seg row__scope" role="radiogroup" aria-label="Transcript scope" data-testid="scope-toggle" data-scope={scope}>
-      <DesignButton type="button" role="radio" aria-checked={scope === 'all'} className={`seg-opt${scope === 'all' ? ' is-active' : ''}`} onClick={() => onScope('all')}>All activity</DesignButton>
+    <div className="seg row__scope" role="radiogroup" aria-label={t('ui.transcriptSurface.transcriptScope')} data-testid="scope-toggle" data-scope={scope}>
+      <DesignButton type="button" role="radio" aria-checked={scope === 'all'} className={`seg-opt${scope === 'all' ? ' is-active' : ''}`} onClick={() => onScope('all')}>{t('ui.transcriptSurface.allActivity')}</DesignButton>
       <DesignButton
         type="button"
         role="radio"
@@ -263,7 +266,7 @@ function firstSentence(text: string): string {
 export function threadLatest(own: readonly TranscriptRow[], ended: boolean): string {
   for (let i = own.length - 1; i >= 0; i -= 1) {
     const row = own[i]!;
-    if (isMessageRow(row)) { const line = firstSentence(row.body); if (line !== '') return ended ? `Reported: ${line}` : line; }
+    if (isMessageRow(row)) { const line = firstSentence(row.body); if (line !== '') return ended ? t('ui.transcriptSurface.reported', { line }) : line; }
     if (ended) continue;
     if (row.kind === 'tool') { const derived = describeToolCall(row.toolName ?? '', row.input); return derived !== '' ? derived : firstSentence(row.body); }
     if (isReasoningRow(row)) return 'reasoning';
@@ -345,7 +348,7 @@ export function ThreadTabs({ scope, agents, selected, nowIso, onScope, onSelect 
   const value = scope === 'all' ? 'all' : task !== null ? `agent:${task.id}` : 'run';
   // "All activity" ends the strip and is pinned there by the stylesheet, so a run of many agents — whose tabs scroll — never pushes it out of reach.
   const tabs: TabItem[] = [
-    { value: 'run', label: <span className="thread-tab" data-testid="scope-run"><i className="ph ph-chats" aria-hidden="true" />Run</span> },
+    { value: 'run', label: <span className="thread-tab" data-testid="scope-run"><Msg id="ui.transcriptSurface.run" values={{ i: <i className="ph ph-chats" aria-hidden="true" /> }} /></span> },
     ...tableOrder(agents).map((a): TabItem => {
       const shown = task?.id === a.id;
       const ended = a.completedAt !== null;
@@ -364,10 +367,10 @@ export function ThreadTabs({ scope, agents, selected, nowIso, onScope, onSelect 
         ),
       };
     }),
-    { value: 'all', label: <span className="thread-tab" data-testid="scope-all">All activity</span> },
+    { value: 'all', label: <span className="thread-tab" data-testid="scope-all">{t('ui.transcriptSurface.allActivity')}</span> },
   ];
   return (
-    <DesignTabs className="thread-tabs" label="Transcript scope" data-testid="scope-toggle" data-scope={scope === 'task' && task === null ? 'run' : scope}
+    <DesignTabs className="thread-tabs" label={t('ui.transcriptSurface.transcriptScope')} data-testid="scope-toggle" data-scope={scope === 'task' && task === null ? 'run' : scope}
       tabs={tabs} value={value}
       onChange={(next) => {
         if (next === 'run' || next === 'all') { onScope(next); return; }
@@ -431,7 +434,7 @@ export function RowList({ rows, surface, acknowledge, trailers, displays: given,
       const current = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.row');
       const key = current?.dataset['key'];
       const display = key === undefined ? undefined : displays.find((d) => d.key === key);
-      if (selected !== '') { void copyRowEntry({ key: 'message', label: 'Copy message', text: selected, disabled: false }, acknowledge); e.preventDefault(); return; }
+      if (selected !== '') { void copyRowEntry({ key: 'message', label: t('ui.transcriptSurface.copyMessage'), text: selected, disabled: false }, acknowledge); e.preventDefault(); return; }
       if (display) { void copyRowEntry(rowMenuEntries(display)[0]!, acknowledge); e.preventDefault(); }
       return;
     }

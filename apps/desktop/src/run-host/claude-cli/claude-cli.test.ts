@@ -449,6 +449,21 @@ describe('the Claude Code client (PD-PROVIDER-002)', () => {
       expect(parts.at(-1)).toEqual({ kind: 'finish', reason: 'stop' });
       w.client.shutdown();
     });
+
+    it('arguments that are an array are no object either, beside a valid call', async () => {
+      const w = world();
+      const { parts, error } = await step(w.client.stream(request([sys, user('go')])), () => {
+        w.launches[0]!.process.say(...made([
+          { id: 'toolu_1', name: 'mcp__rotaris__read_file', input: { path: 'y' } },
+          { id: 'toolu_2', name: 'mcp__rotaris__write_file', input: [] as unknown as Record<string, unknown> },
+        ]));
+        void w.sessions[0]!.call({ callId: 'toolu_1', name: 'read_file', args: { path: 'y' } });
+      });
+      expect(error).toBeNull();
+      expect(ran(parts)).toEqual(['toolu_1 read_file']);
+      expect(parts.at(-1)).toEqual({ kind: 'finish', reason: 'stop' });
+      w.client.shutdown();
+    });
   });
 
   it('a step whose model or instructions differ from the waiting process starts its own, never answering with the old one', async () => {

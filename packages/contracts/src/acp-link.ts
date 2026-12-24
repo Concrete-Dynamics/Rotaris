@@ -63,6 +63,12 @@ export type AcpLinkRequest = z.infer<typeof AcpLinkRequestSchema>;
 export const ACP_REFUSAL_CODES = ['not-found', 'invalid', 'limit', 'refused', 'unavailable', 'busy'] as const;
 export type AcpRefusalCode = (typeof ACP_REFUSAL_CODES)[number];
 
+/**
+ * The most model choices a session view carries. The configuration sets no bound of its own (`ConfigSnapshotSchema.models`),
+ * so main keeps the view inside this one (`acp-sessions.ts`): PD-MCP-006's session opens however many models a provider lists.
+ */
+export const ACP_MODEL_CHOICES_MAX = 4_096;
+
 /** What a held session looks like to its client: where it is, and the choices the workspace's configuration leaves open. */
 export const AcpSessionViewSchema = z.object({
   /** PD-CONFIG-021: the session's run profile (null: Standard), and the names a new session could ask for. */
@@ -73,7 +79,7 @@ export const AcpSessionViewSchema = z.object({
   workspaceRoot: Path,
   title: z.string().max(NAME_MAX).nullable(),
   mode: z.object({ current: z.enum(PERMISSION_PRESETS), available: z.array(z.enum(PERMISSION_PRESETS)) }),
-  model: z.object({ current: z.string().max(NAME_MAX).nullable(), available: z.array(z.string().max(NAME_MAX)).max(512) }),
+  model: z.object({ current: z.string().max(NAME_MAX).nullable(), available: z.array(z.string().max(NAME_MAX)).max(ACP_MODEL_CHOICES_MAX) }),
   /**
    * The rows the session already holds that its client is NOT to be told about: a resumed session's history, which
    * `session/resume` must not replay. Zero for a new session, and for a loaded one, whose history was just replayed.

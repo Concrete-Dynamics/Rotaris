@@ -1,5 +1,5 @@
 import {
-  ACP_MAX_SESSIONS, CONTRACT_SCHEMA_VERSION, isBusy, PERMISSION_PRESETS, presetRank,
+  ACP_MAX_SESSIONS, ACP_MODEL_CHOICES_MAX, CONTRACT_SCHEMA_VERSION, isBusy, PERMISSION_PRESETS, presetRank,
   type AcpClientIdentity, type AcpLinkDownFrame, type AcpLinkEvent, type AcpLinkReply, type AcpLinkRequest, type AcpRefusalCode, type AcpSessionView,
   type AcpTurnEnd, type CommandOutcome, type PermissionPreset, type ProcessEvent, type ProcessReply, type QuestionPrompt, type RunHostRequest, type TranscriptRow,
 } from '@rotaris/contracts';
@@ -194,6 +194,14 @@ class Refusal extends Error {
   }
 }
 
+/** The configured models a client may choose from, inside the link's bound; the session's own model is always among them. */
+function modelChoices(models: readonly string[], current: string | null): string[] {
+  if (models.length <= ACP_MODEL_CHOICES_MAX) return [...models];
+  const kept = models.slice(0, ACP_MODEL_CHOICES_MAX);
+  if (current !== null && models.includes(current) && !kept.includes(current)) kept[kept.length - 1] = current;
+  return kept;
+}
+
 export class AcpSessions {
   readonly #deps: AcpSessionsDeps;
   readonly #connections = new Map<string, Connection>();
@@ -364,7 +372,7 @@ export class AcpSessions {
     return {
       ...(s.profileName === undefined ? {} : { profileName: s.profileName, availableProfiles: [...s.profiles] }), sessionId: s.sessionId, cwd: s.cwd, workspaceRoot: s.workspaceRoot, title: s.title,
       mode: { current: s.mode, available: PERMISSION_PRESETS.filter((p) => presetRank(p) <= presetRank(s.ceiling)) },
-      model: { current: s.model, available: [...s.models] },
+      model: { current: s.model, available: modelChoices(s.models, s.model) },
       knownRows,
     };
   }

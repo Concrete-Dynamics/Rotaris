@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CONTRACT_SCHEMA_VERSION } from '@rotaris/contracts';
+import { CONTRACT_SCHEMA_VERSION, NAME_MAX } from '@rotaris/contracts';
 import { FakeClock } from '@rotaris/kernel';
 import { nodeClocks, posixProtector, type AcpEndpointRecord } from '@rotaris/platform';
 import { createAcpSurface, type AcpEndpointChild } from './acp-surface.js';
@@ -37,7 +37,7 @@ const READY_BOUND_MS = 10_000;
 /** `enable` takes its turn in a queue before it forks: the bound runs from the fork, so wait until its timer is set. */
 const boundSet = (clock: FakeClock): Promise<void> => vi.waitFor(() => { expect(clock.pendingCount()).toBe(1); }, { interval: 1 });
 
-function surface(endpoint: ReturnType<typeof fakeEndpoint>, startOn = false, timers = nodeClocks().timers) {
+function surface(endpoint: ReturnType<typeof fakeEndpoint>, startOn = false, timers = nodeClocks().timers, coordinator: Partial<Parameters<typeof createAcpSurface>[0]['coordinator']> = {}) {
   let pref = startOn;
   const records: (AcpEndpointRecord | null)[] = [];
   const released: string[] = [];
@@ -55,6 +55,7 @@ function surface(endpoint: ReturnType<typeof fakeEndpoint>, startOn = false, tim
     coordinator: {
       openWorkspaces: () => [], checkAttach: async () => ({ ok: false, message: 'no' }), choices: async () => null,
       start: async () => ({ ok: true }), runHost: async () => ({ kind: 'ack' }), audit: () => undefined, mintSessionId: () => 's', canonical: (p) => p,
+      ...coordinator,
     },
   });
   return { s, records, released, logs, pref: () => pref };
@@ -62,6 +63,19 @@ function surface(endpoint: ReturnType<typeof fakeEndpoint>, startOn = false, tim
 
 /** PD-MCP-006 clauses 2 and 3 / ADR-0069 points 3 to 5: the switch, the endpoint and the record. */
 describe('the ACP surface in main', () => {
+  it('refuses in words a reply the link would drop, so no client waits for an answer that never comes', async () => {
+    const e = fakeEndpoint();
+    const { s, logs } = surface(e, false, nodeClocks().timers, {
+      openWorkspaces: () => [{ workspaceId: 'ws', root: '/w', wcId: 1 }],
+      choices: async () => ({ models: ['m'.repeat(NAME_MAX + 1)], model: null, permissionMode: 'ask' }),
+    });
+    await s.enable();
+    e.emit({ v: CONTRACT_SCHEMA_VERSION, opened: { connection: 'c1', client: null, elicitation: false } });
+    e.emit({ v: CONTRACT_SCHEMA_VERSION, frame: { connection: 'c1', id: 5, request: { kind: 'session.new', cwd: '/w', goal: null } } });
+    await vi.waitFor(() => { expect(e.received).toContainEqual({ v: CONTRACT_SCHEMA_VERSION, deliver: { connection: 'c1', frame: { kind: 'reply', id: 5, reply: { kind: 'refused', code: 'unavailable', message: expect.stringMatching(/log/) } } } }); });
+    expect(logs.join('\n')).toMatch(/request 5 .*session\.model\.available/);
+  });
+
   it('switches on: forks once, binds with a fresh token, then writes the record, and persists the switch', async () => {
     const e = fakeEndpoint();
     const { s, records, pref, logs } = surface(e);

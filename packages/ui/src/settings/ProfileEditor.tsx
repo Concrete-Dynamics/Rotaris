@@ -6,7 +6,7 @@ import { Confirm } from './Confirm.js';
 import type { ConfigSettingsProps } from './ConfigSettings.js';
 import { applyProfileSlot, type PendingChange } from './config-state.js';
 import { Hint } from './page.js';
-import { fields, parseProfile, profileStates, underProfile, type Fields, type ProfiledPage, type TargetView } from './profile-view.js';
+import { fields, parseProfile, profileStates, underProfile, unsetInProfile, type Fields, type ProfiledPage, type TargetView } from './profile-view.js';
 
 // PD-CONFIG-021: the editor holds only portable JSON. Never send profile edits through Tier B.
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -100,6 +100,16 @@ export function useProfileEditor({ snapshot, pending, saveProfile, profileDraft 
       {data && <>
         <div className="settings__action"><label htmlFor={`${targetId}-name`}>Profile name</label><Input id={`${targetId}-name`} className="input settings__entry" value={name} onChange={(e) => write({ ...data, name: e.currentTarget.value })} /></div>
         <div className="settings__action"><label htmlFor={`${targetId}-instructions`}>Shared instructions</label><TextArea id={`${targetId}-instructions`} rows={2} className="input settings__entry" value={textOf(data['instructions'])} onChange={(e) => write({ ...data, instructions: e.currentTarget.value })} /></div>
+        {snapshot?.loadOk && pending && (() => {
+          const unset = unsetInProfile(snapshot, pending, agents);
+          const line = (items: readonly { readonly name: string; readonly model: string | null }[]) => items.map((i) => `${i.name}: ${i.model ?? 'no model'}`).join(' · ');
+          return <div className="settings__profile-unset" data-profile-unset>
+            <p className="settings__profile-unset-title">Not set in this profile; runs follow the configuration:</p>
+            {unset.roles.length > 0 && <p className="settings__profile-unset-line" data-unset="roles">{`Roles · ${line(unset.roles)}`}</p>}
+            {unset.slots.length > 0 && <p className="settings__profile-unset-line" data-unset="slots">{`Model slots · ${line(unset.slots)}`}</p>}
+            {unset.breaker.length > 0 && <p className="settings__profile-unset-line" data-unset="breaker">{line(unset.breaker)}</p>}
+          </div>;
+        })()}
       </>}
       <details className="settings__profile-json" open={json || !data} onToggle={(e) => setJson(e.currentTarget.open)}>
         <summary>Portable JSON · paste to import, or copy a saved profile to export</summary>

@@ -517,6 +517,8 @@ export const ConfigSnapshotSchema = z.object({
    */
   verifier: VerifierViewSchema.optional(),
   compressorThresholdPercentage: z.number().int(),
+  /** REQ-MONITOR-080 / PD-CONFIG-021: the compressing model as resolved, so a profile can say it leaves it to the configuration. */
+  compressorModel: z.string().nullable().optional(),
   /** REQ-CHAT-166 (Part Z): the transcript's four display caps, resolved. */
   display: DisplayViewSchema,
   /**

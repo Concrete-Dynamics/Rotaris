@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import type { ConfigSnapshot } from '@rotaris/contracts';
+import { MODEL_SLOT_NAMES, type ConfigSnapshot } from '@rotaris/contracts';
 import { Button, Input, Select, TextArea } from '../design-system/index.js';
 import { ORIGIN_WORDS } from '../design-system/origin.js';
 import { Confirm } from './Confirm.js';
@@ -64,8 +64,11 @@ export function useProfileEditor({ snapshot, pending, saveProfile, profileDraft 
   };
   const inherit = (key: string, of?: string) => {
     if (!data) return;
-    if (of === undefined) delete agents[key];
-    else setRole(of, key, undefined);
+    if (of === undefined) {
+      delete agents[key];
+      // PD-CONFIG-021: a slot taken out of the profile takes its stated strength with it, so no `null` is left behind.
+      if ((MODEL_SLOT_NAMES as readonly string[]).includes(key)) delete agents[`${key}_thinking`];
+    } else setRole(of, key, undefined);
     write(data);
   };
   /** What the profile states, null included; undefined where it states nothing and the configured value shows through. */

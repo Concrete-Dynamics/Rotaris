@@ -72,7 +72,6 @@ export function nextEntryOf(snapshot: ConfigSnapshot, session: Pick<SessionRecor
   return entryRole(snapshot.roles, [], [], [], null, session?.modelOverrides ?? [], snapshot.defaultPersona);
 }
 
-
 /** A window's focus target as the status strip's refresh needs it, so the wiring is testable without a DOM. */
 export interface FocusTarget { addEventListener(type: 'focus', listener: () => void): void; removeEventListener(type: 'focus', listener: () => void): void }
 

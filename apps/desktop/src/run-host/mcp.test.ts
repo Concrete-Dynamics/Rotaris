@@ -1309,3 +1309,21 @@ describe('a remote entry made unavailable by its url (REQ-CONFIG-225, REQ-MCP-04
     expect(row.availabilityDetail).toContain('${NOPE}');
   });
 });
+
+
+it('REQ-MCP-099 — the setup status belongs to the workspace that ran it, never to the one beside it', () => {
+  const dir = scratchDir('rotaris-setup-owner-');
+  const [a, b] = [join(dir, 'a'), join(dir, 'b')];
+  for (const root of [a, b]) mkdirSync(join(root, '.rotaris'), { recursive: true });
+  const config = (root: string): LoadedConfiguration => ({
+    files: { workspace: { agents: join(root, '.rotaris', 'agents.yaml') } },
+    mcp: { servers: {}, origins: {}, diagnostics: [] },
+  } as unknown as LoadedConfiguration);
+  const mcp = new McpHost({ clocks: nodeClocks(), log: () => undefined, acknowledge: () => undefined, parentEnv: process.env as Record<string, string>, productVersion: '0.0.0' });
+  expect(mcp.startSetup(config(a), a).ok).toBe(true);
+  expect(mcp.setupStatus(config(a), a)).toMatchObject({ state: 'finished', workspaceRoot: a });
+  expect(mcp.setupStatus(config(b), b)).toMatchObject({ state: 'idle', workspaceRoot: b });
+  // Cancelling from the other workspace does not touch the setup status of the one that ran it.
+  expect(mcp.cancelSetup(b, config(b))).toMatchObject({ state: 'idle', workspaceRoot: b });
+  expect(mcp.setupStatus(config(a), a)).toMatchObject({ state: 'finished', workspaceRoot: a });
+});

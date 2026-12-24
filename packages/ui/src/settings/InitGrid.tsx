@@ -6,8 +6,8 @@ import { setupHasRun, stepElapsed } from './mcp-setup.js';
  * PD-WORKSPACE-013 revision 2 — what Settings › Initialization draws below REQ-WORKSPACE-114's verdict: two named groups and
  * a closed disclosure, each from one source, named once in its head.
  *  · *This workspace's tasks* — one row per task id the persisted record names (REQ-WORKSPACE-078, REQ-WORKSPACE-105).
- *  · *Last code-intelligence setup* — the three steps of the run host's setup status (REQ-MCP-099). That status is one slot
- *    for the process, not persisted, and names no workspace, so the head marks it as possibly another workspace's.
+ *  · *Last code-intelligence setup* — the three steps of this workspace's setup status (REQ-MCP-099). The run host runs one
+ *    setup at a time and answers each workspace with its own, so two open workspaces never show each other's steps.
  *  · *Language servers* — REQ-MCP-118's disclosure, closed, with no state per language, since none is recorded.
  * No row carries an action. The setup group's one link opens Settings › MCP servers at its code-intelligence card, where the
  * setup's start, cancel and holds live; it starts nothing, so nothing holds it.
@@ -15,8 +15,8 @@ import { setupHasRun, stepElapsed } from './mcp-setup.js';
 export const INIT_TASKS_TITLE = "This workspace's tasks";
 export const INIT_TASKS_SOURCE = "From this workspace's initialization record";
 export const INIT_SETUP_TITLE = 'Last code-intelligence setup';
-export const INIT_SETUP_SOURCE = 'May be from another workspace';
-export const INIT_SETUP_LEDE = "Rotaris keeps one report of the last code-intelligence setup while it runs. The report does not say which workspace started it, so with two workspaces open it can be the other one's.";
+export const INIT_SETUP_SOURCE = "This workspace only";
+export const INIT_SETUP_LEDE = 'Rotaris keeps the last code-intelligence setup of this workspace while it runs. A setup in another open workspace stays its own.';
 export const INIT_SETUP_NONE = 'No setup has run since Rotaris started.';
 export const INIT_SETUP_UNREAD = "Reading the setup's status…";
 /** The link's words follow the status, as MCP servers' own button does (`mcp-setup.ts`): "again" only once a setup has run. */

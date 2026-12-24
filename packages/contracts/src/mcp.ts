@@ -145,6 +145,8 @@ export const McpProvisioningSchema = z.object({
 });
 export type McpProvisioning = z.infer<typeof McpProvisioningSchema>;
 export const McpSetupStatusSchema = z.object({
+  /** PD-CONFIG-021 / REQ-MCP-099: the workspace whose setup this status describes; null before any setup has run. */
+  workspaceRoot: z.string().nullable().optional(),
   /** REQ-MCP-118: present on every status so the disclosure is readable before any fetch it describes. */
   provisioning: McpProvisioningSchema,
   state: z.enum(['idle', 'running', 'finished']),

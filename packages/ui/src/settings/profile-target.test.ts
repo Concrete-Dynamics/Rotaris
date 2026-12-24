@@ -107,6 +107,14 @@ describe('a profile\'s slot never edits the workspace\'s (PD-CONFIG-021 clause 3
     expect(p.payload()).toEqual(UNTOUCHED);
   });
 
+  it('As configured on a model takes its stated strength out as well, leaving no null behind', () => {
+    const p = page(ModelsSettings, { large_model: 'local', large_model_thinking: null, fallback_model: 'tiny', fallback_model_thinking: 'high' });
+    p.pick('Model for large_model', '');
+    p.press('Remove from profile: fallback_model');
+    expect(p.agents()).toEqual({});
+    expect(JSON.stringify(p.agents())).not.toContain('null');
+  });
+
   it('Save profile sends the profile and no slot of the workspace', () => {
     const p = page(ModelsSettings, { large_model: 'local' });
     p.press('Remove from profile: large_model');

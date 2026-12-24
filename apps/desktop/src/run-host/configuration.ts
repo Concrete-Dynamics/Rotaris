@@ -826,6 +826,8 @@ interface ProfileNeeds {
   readonly refusal: string | null;
   /** What the configuration holds that is wrong and that this run cannot reach: said in the log, as on Standard. */
   readonly beside: readonly string[];
+  /** Harmless findings a reachable role carries: noted in the log as on Standard, refusing nothing. */
+  readonly noted: readonly string[];
   /** The sign-in providers of the models it can reach, each to be leased. */
   readonly providers: readonly string[];
 }
@@ -837,10 +839,11 @@ interface ProfileNeeds {
  * the profile left open to another tier once the intent is known, so each reading its stop can yield is asked.
  */
 function profileNeeds({ loaded, live, saved }: { readonly loaded: LoadedConfiguration; readonly live: LoadedConfiguration; readonly saved: SavedRunProfile | null }, stop: MoneyStop, deps: ConfigureDeps, overrides: RunOverrides | undefined, entryModel?: string): ProfileNeeds {
-  if (!live.profile) return { refusal: null, beside: [], providers: [] };
+  if (!live.profile) return { refusal: null, beside: [], noted: [], providers: [] };
   const scripted = scriptedDialect(deps.env);
   const wrong = new Set<string>();
   const beside = new Set<string>();
+  const noted = new Set<string>();
   const providers = new Set<string>();
   const levers = moneyLeversOf(live, loaded);
   const quiet = (): void => undefined;
@@ -849,7 +852,9 @@ function profileNeeds({ loaded, live, saved }: { readonly loaded: LoadedConfigur
     const roles = reach.roles;
     const models = new Map(reach.models);
     if (entryModel !== undefined && !models.has(entryModel)) models.set(entryModel, 'the model chosen over ACP for this run');
-    for (const { about, message } of cfg.referentialProblems) {
+    for (const { about, message, advisory } of cfg.referentialProblems) {
+      // PD-CONFIG-021 clause 4: a finding that removes nothing the run would use is only noted, exactly as on Standard.
+      if (advisory === true) { noted.add(message); continue; }
       // A model the run reaches is judged below, where it can be said what needs it.
       if (about.kind === 'model') { if (!models.has(about.name)) beside.add(message); continue; }
       const needed = about.kind === 'run' || (about.kind === 'role' ? roles.has(about.role) : about.slot === 'small_model' || about.slot === 'default_summary_model');
@@ -883,7 +888,7 @@ function profileNeeds({ loaded, live, saved }: { readonly loaded: LoadedConfigur
       }
     }
   }
-  return { refusal: wrong.size === 0 ? null : `Profile ${live.profile.name}: ${[...wrong].join(' ')}`, beside: [...beside].filter((m) => !wrong.has(m)), providers: [...providers] };
+  return { refusal: wrong.size === 0 ? null : `Profile ${live.profile.name}: ${[...wrong].join(' ')}`, beside: [...beside].filter((m) => !wrong.has(m)), noted: [...noted].filter((m) => !wrong.has(m) && !beside.has(m)), providers: [...providers] };
 }
 
 /** Load and validate once, before the asynchronous credential lease. */
@@ -940,6 +945,7 @@ export function prepareRun(workspaceRoot: string, attended: boolean, deps: Confi
   const needs = profileNeeds(read.value, stop, deps, read.value.overrides, options?.entryModel);
   if (needs.refusal !== null) return err({ reason: needs.refusal, cfg: moded });
   warnings.push(...needs.beside.map((m) => `configuration: ${m} (this run does not reach it)`));
+  warnings.push(...needs.noted.map((m) => `configuration: ${m}`));
   // Under a profile REQ-CONFIG-246's refusal is the one above: it stops the run for what the run needs, watched or not.
   if (!moded.profile && moded.referential.length > 0) {
     const lines = moded.referential.map((m) => `configuration: ${m}`);

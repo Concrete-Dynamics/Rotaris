@@ -454,7 +454,7 @@ export class ClaudeCliModelClient implements ModelClient {
             const id = at(block, 'id');
             const input = at(block, 'input');
             if (at(block, 'type') !== 'tool_use' || typeof id !== 'string') continue;
-            if (input !== null && typeof input === 'object') inputs.set(id, input as Record<string, unknown>);
+            if (input !== null && typeof input === 'object' && !Array.isArray(input)) inputs.set(id, input as Record<string, unknown>);
             else if (input !== undefined) unusable.add(id);
           }
           if ((calls = whole()) !== null) break;

@@ -102,6 +102,9 @@ export function runtimeFromConfiguration(cfg: LoadedConfiguration, verdict: Avai
      * (REQ-SANDBOX-094).
      */
     sandbox: { requested: r.sandbox_mode !== 'off', available: verdict?.available ?? false, backend: verdict?.available === true ? verdict.backend : '' },
+    // REQ-SANDBOX-122: the mode in force for this run, which `prepareRun` already folded the launch override into
+    // (`r.sandbox_mode` is the effective mode, `off` when none is configured); the session row records it.
+    sandboxMode: r.sandbox_mode,
     confinement: { mode: r.sandbox_mode, writableRoots: r.sandbox_writable_roots, allowNetwork: r.sandbox_allow_network, verdict },
     sessionLogLevel: parseLogLevel(r.session_log_level).level,
     modelConcurrencyCap: null,

@@ -159,14 +159,16 @@ describe('config.liveState — a window publishes, and letting go is the last ho
     // a set of window identities would leave the run host holding B's values only by luck.
     expect(await facet['config.liveState']({ kind: 'config.liveState', state: autonomous }, at(2))).toEqual({ ok: true });
     expect(await facet['config.liveState']({ kind: 'config.liveState', state: {} }, at(1))).toEqual({ ok: true });
-    await vi.waitFor(() => { expect(states).toEqual([ask, autonomous]); });
+    // While both windows hold a guard the second publication carries the strictest one (PD-CONFIG-022 clause 3); once
+    // the first window lets go, the survivor's own autonomous mode is back in force.
+    await vi.waitFor(() => { expect(states).toEqual([ask, ask, autonomous]); });
     // A publishes again, so A owns the state; B letting go now changes nothing (B's values were already displaced).
     expect(await facet['config.liveState']({ kind: 'config.liveState', state: ask }, at(1))).toEqual({ ok: true });
     expect(await facet['config.liveState']({ kind: 'config.liveState', state: {} }, at(2))).toEqual({ ok: true });
-    await vi.waitFor(() => { expect(states).toEqual([ask, autonomous, ask]); });
+    await vi.waitFor(() => { expect(states).toEqual([ask, ask, autonomous, ask]); });
     // The last holder (A, the owner) lets go, so the run host is told "none".
     expect(await facet['config.liveState']({ kind: 'config.liveState', state: {} }, at(1))).toEqual({ ok: true });
-    await vi.waitFor(() => { expect(states).toEqual([ask, autonomous, ask, {}]); });
+    await vi.waitFor(() => { expect(states).toEqual([ask, ask, autonomous, ask, {}]); });
   });
 
   it('names the workspace the window holds, and takes nothing from a window that holds none (PD-CONFIG-022)', async () => {

@@ -1487,7 +1487,8 @@ export function WorkspaceView({ profile, session, rows, initialScope, onSubmit, 
       onCancel={inspectorCancel} onPopOut={(agent) => onOpenPersona?.(agent, false)} onSetModel={onSetModel} onSetReasoning={onSetReasoning}
       // REQ-MONITOR-052 / REQ-LIBRARY-102 (live-run finding K1): a link deep-links to the Library, which opens the artifact.
       drawer={inspectorDrawer} onClose={toggleInspector}
-      onOpenArtifact={(id) => useShellState.getState().openLibrary('artifacts', id)} />
+      onOpenArtifact={(id) => useShellState.getState().openLibrary('artifacts', id)}
+      onOpenPersonaSettings={() => useShellState.getState().openSettings('personas')} />
   );
   /*
    * REQ-ORCH-153 / REQ-NOTIFY-049: a session held at the plan gate presents as paused, so the paused read takes it

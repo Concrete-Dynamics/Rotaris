@@ -941,8 +941,9 @@ export interface StartOptions {
 }
 
 /**
- * PD-MCP-006 clause 8, held in the engine as well as in main: a chosen mode more permissive than the mode the run would
- * start in is never installed — the run takes its configured mode, as if nothing had been chosen.
+ * PD-MCP-006 clause 8, held in the engine as well as in main: a chosen mode more permissive than the mode the entry role
+ * would start in without one — its own `permission_mode` pin, else the project's — is never installed, as if nothing had
+ * been chosen. A stricter choice always holds.
  */
 function chosenWithin(chosen: string | undefined, configured: string): string | undefined {
   if (chosen === undefined) return undefined;
@@ -1771,10 +1772,11 @@ export class Sessions {
     const artifacts = live.artifacts!;
     // REQ-TOOLS-075: one override holder per RUN — installed here, read at every agent construction below. PD-MCP-006
     // clause 8: an ACP client's chosen mode is the run's override from its first agent on.
-    const startMode = chosenWithin(opts.permissionMode, permission.effective);
+    const entryPin = setup.value.personas?.resolve(model.config.persona)?.persona.permissionMode ?? permission.effective;
+    const startMode = chosenWithin(opts.permissionMode, entryPin);
     const modeOverride: { value: string | null } = { value: startMode ?? null };
     live.modeOverride = modeOverride;
-    if (startMode !== undefined) this.auditChosenMode(writer, sessionId, permission.effective, startMode);
+    if (startMode !== undefined) this.auditChosenMode(writer, sessionId, entryPin, startMode);
     // PD-TOOLS-005: one away holder per RUN, on the same terms — reached by every agent through `baseCtx`, discarded with the run.
     const presence = new UserPresence({ record: warn, writer });
     live.presence = presence;
@@ -2100,10 +2102,11 @@ export class Sessions {
     // PD-MCP-006 clause 8: the one exception is the mode the ACP prompt that launched it chose, consumed here.
     const choices = s.launchChoices ?? null;
     s.launchChoices = null;
-    const continuationMode = chosenWithin(choices?.permissionMode, permission.effective);
+    const entryPin = setupIn.personas?.resolve(model.config.persona)?.persona.permissionMode ?? permission.effective;
+    const continuationMode = chosenWithin(choices?.permissionMode, entryPin);
     const modeOverride: { value: string | null } = { value: continuationMode ?? null };
     s.modeOverride = modeOverride;
-    if (continuationMode !== undefined) this.auditChosenMode(s.writer, sessionId, permission.effective, continuationMode);
+    if (continuationMode !== undefined) this.auditChosenMode(s.writer, sessionId, entryPin, continuationMode);
     // PD-TOOLS-005: a continuation is a new run, so it starts with the user present — a previous run's away stretch is not inherited.
     const presence = new UserPresence({ record: warn, writer: s.writer });
     s.presence = presence;

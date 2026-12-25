@@ -1691,8 +1691,12 @@ export class ForegroundSession {
         };
         soft = timers.after(win, tick);
       }
-      opts.signal?.addEventListener('abort', () => resolve({ kind: 'abort' }), { once: true });
-      const clear = () => { hard?.cancel(); soft?.cancel(); watch?.cancel(); lookForEnd?.cancel(); };
+      // The signal is the run's, not the call's: an agent works under one for hours and hundreds of calls. A listener left on
+      // it keeps everything this call closed over, its screen first of all, so it goes with the call's timers
+      // (docs/archive/defects/a-finished-terminal-call-keeps-its-screen-until-its-run-ends.md).
+      const onAbort = () => resolve({ kind: 'abort' });
+      opts.signal?.addEventListener('abort', onAbort, { once: true });
+      const clear = () => { hard?.cancel(); soft?.cancel(); watch?.cancel(); lookForEnd?.cancel(); opts.signal?.removeEventListener('abort', onAbort); };
       void Promise.resolve().then(() => undefined);
       this.clearers.set(nonce, clear);
     });

@@ -683,6 +683,7 @@
     "defects/a-fatal-report-names-a-legacy-role-by-a-name-its-file-does-not-hold.md": "5c5b1542e9082926f69863929f5f01c478b3c443f531aafd8839ec3b69c79d25",
     "defects/a-fault-inside-a-wholesale-replaced-value-is-attributed-to-an-earlier-file-that-states-the-deeper-path.md": "5bab1367f71dd9ab5b412005baf1d2bec235bc0c1a8d7528000527b1c0f92c4a",
     "defects/a-fetch-calls-record-carries-its-tools-name-as-outcome-kind.md": "c507cf51406e66f435d069adcfffdde0b1f1ad0a3db2238525950f8ff9adf626",
+    "defects/a-finished-terminal-call-keeps-its-screen-until-its-run-ends.md": "6b717e60f9bd0a5700464cc1736c263e728b4c215ce40889177cc0ab8fb04a42",
     "defects/a-first-run-workspace-never-gets-the-starter-agents-yaml.md": "9b600e658432507553c376eb9e91cad17a190d1332565a3b17698971679283fa",
     "defects/a-first-store-at-247-to-251-characters-cannot-be-created-on-windows.md": "bb24544d3c64d0a1cbec6fbdf89fc1698fc4e8d1bf486df0f0e7147731f1ed48",
     "defects/a-first-store-open-killed-between-making-its-place-and-its-file-leaves-an-empty-place.md": "e7886289e416f8a7bc6aa641f174f358f0e031ae0b1c99c8330ee6b7f564b6c9",

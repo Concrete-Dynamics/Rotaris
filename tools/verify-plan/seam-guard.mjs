@@ -58,6 +58,15 @@ const PROFILE_SURFACE_AREAS = Object.freeze([...PROFILE_AREAS, 'overview', 'miss
 /** The changes a review cleared: per seam, the areas it named and the two sides it cleared. */
 export const REVIEWED_CHANGES = /** @type {readonly ReviewedChange[]} */ (Object.freeze([
   {
+    id: 'run-host-heap-watch',
+    note: 'the forbidden list names the run host\'s heap watch, a diagnostic seam (2026-12-25)',
+    seams: Object.freeze({
+      // One name more on the list; its importers are the packaging step and the terminal proof's packaged launch.
+      'apps/desktop/scripts/lib/seam-check.mjs': { areas: Object.freeze(['configStartup', 'terminal']),
+        before: id('100644', '93ddf05b6fff34a54fac1fb52c529e076f765c14'), after: id('100644', '748451d4a7146a7292d17616f4c1433c81719626') },
+    }),
+  },
+  {
     id: 'PD-MONITOR-014',
     note: 'the context size, set globally and per session (PD-MONITOR-014, PD-PROVIDER-006, RQ-20261224-2N77NV), cleared at base e1f04567b',
     seams: Object.freeze({

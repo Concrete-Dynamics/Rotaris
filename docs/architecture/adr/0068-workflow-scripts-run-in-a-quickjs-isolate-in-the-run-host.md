@@ -42,7 +42,10 @@ it runs in. The run host holds the run's credentials and its store writer.
 6. **The journal.** Calls are numbered in the order the script makes them. Each answer is recorded with the call's kind
    and its arguments as canonical JSON. A script started over a journal is answered from it while its calls match, and
    from the host from the first call that does not; a call cut off by a stop or a rest records nothing and is asked again
-   (`workflow/journal.ts`).
+   (`workflow/journal.ts`). *Amended 2026-12-25:* a script that works on several things side by side makes its calls in
+   another order the second time, so its replay ends early although it is the same script. From there on an `agent` call
+   is matched by its arguments instead of its position: it takes the report of the dropped agent that was asked the same,
+   or waits for that agent. Every other call goes to the host.
 7. **Where the code lives.** The isolate, the journal and the tool are in `@rotaris/agent-tools`, beside the other
    executors; the engine holds only item 5; the run host binds the two. The two npm packages are dependencies of
    `@rotaris/agent-tools` and of `@rotaris/desktop`, the second so that the build keeps them external and the interpreter

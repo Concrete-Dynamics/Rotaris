@@ -104,6 +104,17 @@ under the task id it had before the quit: nothing was started twice. The drive a
 at the cut has no recorded answer and is made again. Not measured: a real model deciding to start the script again, a
 crash in place of a quit, a restore from a backup.
 
+**Clause 8 and work done side by side, 2026-12-25.** A script that runs several pieces of work at once makes its calls in
+the order the answers arrive, so a second start makes them in another order. The replay compares by position; it ended at
+the first call out of place, dropped every later entry, and the agents behind it were started again beside the ones still
+at work. On this machine a planned restart on 2026-12-25 at 10:58 left four of nine agents doubled, with the very same briefs.
+They ran beside their originals for 18 to 60 minutes, and two of the four were builders writing the same files. After the end of a replay an `agent` call is now matched by
+what it asks: where a dropped entry asked the same, the call takes that agent's report or waits for it. Every other call
+after that point is made again, as before. Held by three unit tests of the journal, red on the code before. Driven the same
+day at 18:12, a planned restart with eleven workflows and eleven agents at work: the same eleven went on and none was
+started twice. In two of the workflows the replay had ended early, and the agent behind the cut was found by its request.
+Not measured: a crash in place of a planned restart, two agents of one workflow asked in the other order after a restart.
+
 **Proofs on the head that holds clause 8, 2026-11-24.** Green on store v37: `continuation`, `sessions` (11 scenarios),
 `delegation`, `rows`, `transcript` and `settings`, and `pnpm live-run --only=lead` against the unmetered local endpoint
 (both launches; in the second a real model's workflow ran two agents as children of the run and came to rest

@@ -109,4 +109,9 @@ describe('the panel covers the view and never moves it (clause 1)', () => {
     expect(css).not.toContain('.notice-slot');
     expect(readFileSync(new URL('./AppShell.tsx', import.meta.url), 'utf8')).not.toContain('NoticeBanner');
   });
+
+  it('stands outside the title bar\'s drag region, so its buttons take the press (PD-SHELL-003)', () => {
+    expect(css).toMatch(/\.title-bar\s*\{[^}]*-webkit-app-region: drag;/);
+    expect(css).toMatch(/\.popover-panel\.bell-panel\s*\{[^}]*-webkit-app-region: no-drag;/);
+  });
 });

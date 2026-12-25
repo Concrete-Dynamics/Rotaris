@@ -792,9 +792,9 @@ await scenarioRun('child-timeout-no-fallback', async () => {
 // 6c. REQ-MONITOR-052/066/069 with REQ-MONITOR-049 (the repair of a-child-moved-by-a-fallback-is-drawn-on-its-configured-model):
 // the same timeout fallback, driven, with the child selected in the inspector. While the child hangs on alpha its Model reads
 // alpha and its ring alpha's 100,000-token maximum input; once REQ-ORCH-088 retries it on beta (held 3 s, its answers inside the 8 s
-// limit), its Model reads beta and its ring beta's 300,000. Before the repair the record carried `children.model_key` for
+// limit), its Model reads beta and its ring beta's 200,000 (under the default context size, which would otherwise be what both read: PD-MONITOR-014). Before the repair the record carried `children.model_key` for
 // both, so the inspector read alpha against 100,000 while every call of the retry went to beta.
-const s6c = scenario('child-timeout-inspector', childYaml, { delegation: true, limits: { alpha: 100_000, beta: 300_000 }, personas: ['personas:', '  coding-agent:', '    fallback_model: beta'] });
+const s6c = scenario('child-timeout-inspector', childYaml, { delegation: true, limits: { alpha: 100_000, beta: 200_000 }, personas: ['personas:', '  coding-agent:', '    fallback_model: beta'] });
 await scenarioRun('child-timeout-inspector', async () => {
   const model = '[data-testid="inspector-model"]';
   const read = (d) => d.eval(`(() => { const caption = document.querySelector('.inspector__ring-caption')?.textContent ?? ''; return { name: document.querySelector('[data-testid="inspector-name"]')?.textContent ?? null, model: document.querySelector(${JSON.stringify(model)})?.dataset.value ?? null, limit: /of ([\\d,]+) tokens/.exec(caption)?.[1] ?? null }; })()`);
@@ -828,7 +828,7 @@ await scenarioRun('child-timeout-inspector', async () => {
   expect(childCalls[0]?.model === 'scripted/alpha' && childCalls[1]?.model === 'scripted-b/beta', `the child was not retried on beta: ${JSON.stringify(childCalls)}`);
   expect(r.value.before.limit === '100,000', `the inspector measured the child on alpha against ${JSON.stringify(r.value.before.limit)}, not alpha's 100,000`);
   expect(r.value.after?.model === 'beta', `the inspector named ${JSON.stringify(r.value.after?.model)} while the child's retry ran on beta`);
-  expect(r.value.after.limit === '300,000', `the inspector measured the child on beta against ${JSON.stringify(r.value.after.limit)}, not beta's 300,000`);
+  expect(r.value.after.limit === '200,000', `the inspector measured the child on beta against ${JSON.stringify(r.value.after.limit)}, not beta's 200,000`);
   results.childTimeoutInspector = { before: r.value.before, after: r.value.after, child: children[0], fallback: JSON.parse(entry.metadata), childCalls, png: r.png, elapsedMs: r.elapsedMs };
 });
 

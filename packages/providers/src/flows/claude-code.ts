@@ -133,7 +133,12 @@ export function localToolWindowAnswer(line: string, step: WindowStep, index: num
  * (the switch was refused, so the tool described the model before), and the window is left as it was.
  */
 export function withStatedWindow(model: DiscoveredModel, usage: Readonly<Record<string, unknown>>): DiscoveredModel {
-  const plain = (name: unknown): unknown => (typeof name === 'string' ? name.replace(/\[[^\]]*\]$/, '') : null);
+  // A variant's mark at the end of a name (`claude-x-9[1m]`) is not part of the model's.
+  const plain = (name: unknown): string | null => {
+    if (typeof name !== 'string') return null;
+    const mark = name.endsWith(']') ? name.lastIndexOf('[') : -1;
+    return mark < 0 ? name : name.slice(0, mark);
+  };
   const tokens = acceptableLimit(usage['rawMaxTokens']) ?? acceptableLimit(usage['maxTokens']);
   const about = plain(usage['model']);
   if (tokens === null || about === null || (about !== plain(model.capabilities['resolved_model']) && about !== plain(model.id))) return model;

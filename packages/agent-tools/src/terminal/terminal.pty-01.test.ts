@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { getEventListeners } from 'node:events';
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -171,6 +172,19 @@ describe.skipIf(!shell)('terminal — a real shell through a real PTY (ADR-0020,
       expect((output(after.text) ?? '').split('\n').map((l) => l.trim())).toEqual(['paused', sub]);
     } finally { await m.dispose(); }
   }, 40_000);
+  it('a call that has ended leaves no listener on the run\'s cancel signal, whichever way it ended', async () => {
+    const t = await tool();
+    const run = new AbortController();
+    const held = () => getEventListeners(run.signal, 'abort').length;
+    for (const [command, timeout] of [[SH.echo('one'), 15], [SH.fails(), 15], [SH.sleep(20), 1]] as const) {
+      await t.execute(args({ command, timeout }), ctx(run.signal));
+      expect(held(), command).toBe(0);
+    }
+    // The signal still ends a call that is running.
+    const running = t.execute(args({ command: SH.sleep(20), timeout: 30 }), ctx(run.signal));
+    setTimeout(() => run.abort(), 500);
+    expect(await running).toMatchObject({ isError: true, failureKind: 'interrupted', outcomeKind: 'interrupted' });
+  }, 60_000);
   it.runIf(process.platform === 'linux' && shell?.kind === 'posix')('REQ-TOOLS-097/099 (OQ-144, acceptance round 1): a run\'s cancel that lands while a fresh shell answers the first call\'s handshake ends the call at once, and the command never runs', async () => {
     const { m, t, marker, dir } = await slowStart('a9-abort', 3);
     try {

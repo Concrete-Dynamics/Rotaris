@@ -820,7 +820,7 @@ const s6 = scenario('inspector');
   const meta = probesAt(r.log, 8500, '[data-testid="inspector-meta"]')?.[0]?.text ?? '';
   expect(/^running · \d+s · 1 tool call$/.test(meta), `the meta line: "${meta}" (REQ-MONITOR-052)`);
   const note = probesAt(r.log, 8500, '[data-testid="inspector-controls-note"]')?.[0]?.text;
-  expect(note === 'Set by the persona coding-agent, not for a single agent.', `the controls note for a child: "${note}" (REQ-MONITOR-058, PD-SHELL-017 revision 4)`);
+  expect(note?.startsWith('Set by the persona coding-agent, not for a single agent.'), `the controls note for a child: "${note}" (REQ-MONITOR-058, PD-SHELL-017 revision 4)`);
   const ring = probesAt(r.log, 8500, '.ctx-ring')?.[0]?.data ?? {};
   expect(ring['data-threshold'] === '60' && Number(ring['aria-valuenow']) >= 0, `the ring: ${JSON.stringify(ring)} (REQ-MONITOR-065)`);
   const steered = entries.find((t) => t.name === 'steering_submitted');

@@ -2275,11 +2275,6 @@
 /* The controls column holds model identifiers that do not break (`openai-compatible--…`),
  * so the field column must be allowed to shrink: a bare `1fr` floors at its content size and
  * pushed the trigger past the 300 px pane. The trigger itself fills the column and clips. */
-.inspector__controls { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--rt-space-2, 8px); }
-.inspector__controls > * { min-width: 0; }
-.inspector__controls .searchable-select, .inspector__controls .select { width: 100%; max-width: 100%; }
-.inspector__controls .inspector__note { grid-column: 1 / -1; }
-.inspector__note { font-size: var(--rt-text-2xs, 10px); }
 .inspector__tools { display: flex; flex-direction: column; gap: var(--rt-space-2, 8px); }
 /* Live-run finding K1 (REQ-MONITOR-052/068/069): an agent's artifact links — the mockup's inspector "Artifacts" line, a
  * link in the accent (`.btn-link`) with the metadata beside it in the tertiary text at the small scale. */
@@ -3804,7 +3799,6 @@ table, .mono { font-variant-numeric: tabular-nums; }
 /* PD-SHELL-017: inside the panel every heading is the one ruled-section label, and a control is the compact one. */
 .run-panel .card-kicker, .inspector .card-kicker { font-size: var(--rt-text-2xs); font-weight: 500; letter-spacing: 0.075em; text-transform: uppercase; color: var(--rt-text-tertiary); }
 .run-panel > .todo-pane { padding-top: var(--rt-space-3); border-top: 0; }
-.inspector .inspector__controls .input { min-height: 0; height: var(--rt-control-height-compact); padding-block: 0; font-size: var(--rt-text-xs); }
 .inspector .inspector__ring { gap: var(--rt-space-2); }
 .inspector .inspector__ring-caption { font-size: var(--rt-text-xs); }
 .workspace--run-panel > .transcript { padding-top: var(--rt-space-2); }
@@ -3881,9 +3875,23 @@ table, .mono { font-variant-numeric: tabular-nums; }
 /* Revision 4: the mode stands beside the title, and what follows it goes to the head's far end. */
 .inspector__head > .inspector__tag { flex: 0 1 auto; min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inspector__who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-1) var(--rt-space-2); }
-.inspector__involved { font-size: var(--rt-text-xs); }
-.inspector .inspector__persona { max-width: 100%; gap: var(--rt-space-1); padding-inline: var(--rt-space-2); font-size: var(--rt-text-xs); }
-.inspector .inspector__persona.is-active { color: var(--rt-accent-200); background: var(--rt-accent-tint-10); }
+.inspector__crew { position: relative; display: flex; flex-direction: column; gap: var(--rt-space-2); }
+.inspector__section { position: relative; }
+/* A heading is an icon, the name, and what belongs to it; an explanation waits behind the information mark. */
+.inspector__heading { display: flex; align-items: center; gap: var(--rt-space-1); min-height: var(--rt-space-5); color: var(--rt-text-tertiary); }
+.inspector__none { margin-left: auto; color: var(--rt-text-tertiary); }
+.inspector__info { position: static; display: inline-flex; }
+.inspector__info-mark { display: inline-flex; color: var(--rt-text-tertiary); cursor: help; border-radius: var(--rt-radius-sm); }
+.inspector__info-mark:hover, .inspector__info-mark:focus-visible { color: var(--rt-text); }
+.inspector__info-mark:focus-visible { outline: var(--rt-focus-ring-width) solid var(--rt-focus); outline-offset: var(--rt-hairline-width); }
+/* The bubble spans its section, under the heading: at the panel's width a centred one was cut by the scrolling body. */
+.inspector .inspector__info > .tooltip-bubble { left: 0; right: 0; top: calc(var(--rt-space-5) + var(--rt-space-4)); bottom: auto; transform: none; width: auto; max-width: none; white-space: normal; text-align: start; }
+/* The shown agent stands on a card with its persona's colour at the edge, the colour its choice above and its transcript rows carry. */
+.inspector__card { position: relative; display: flex; flex-direction: column; gap: var(--rt-space-1); padding: var(--rt-space-2) var(--rt-space-3); background: var(--rt-surface); border: var(--rt-hairline-width) solid var(--rt-border); border-left: var(--rt-space-1) solid var(--inspector-persona); border-radius: var(--rt-radius-md); }
+.inspector__tokens { display: flex; align-items: center; gap: var(--rt-space-1); }
+.inspector__ring { position: relative; }
+.inspector .inspector__persona { max-width: 100%; gap: var(--rt-space-1); padding-inline: var(--rt-space-2); font-size: var(--rt-text-xs); color: var(--inspector-persona); border: var(--rt-hairline-width) solid var(--rt-border); border-radius: var(--rt-radius-pill); }
+.inspector .inspector__persona.is-active { border-color: var(--inspector-persona); background: var(--rt-surface-2); font-weight: 600; }
 .inspector__persona-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inspector__persona-count { color: var(--rt-text-secondary); }
 /* Revision 3: the persona's agents are one selector, on a line of its own. */
@@ -3892,20 +3900,21 @@ table, .mono { font-variant-numeric: tabular-nums; }
 .inspector .inspector__body { display: flex; flex-direction: column; gap: var(--rt-space-2); margin-top: var(--rt-space-2); }
 .inspector .inspector__title { gap: var(--rt-space-2); }
 .inspector .inspector__name { font-size: var(--rt-text-md); font-weight: 600; letter-spacing: 0; }
-.inspector .inspector__scope { color: var(--rt-text-tertiary); }
 .inspector__section { display: flex; flex-direction: column; gap: var(--rt-space-2); margin-top: var(--rt-space-2); padding-top: var(--rt-space-3); border-top: var(--rt-hairline-width) solid var(--rt-divider); }
 .inspector__count { margin-left: var(--rt-space-1); letter-spacing: 0; text-transform: none; }
 .inspector .inspector__ring-caption > :first-child { color: var(--rt-text); }
 .inspector .inspector__ring-caption > :not(:first-child) { color: var(--rt-text-tertiary); }
-.inspector .inspector__controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--rt-space-1) var(--rt-space-2); }
-.inspector .inspector__controls > label { grid-row: 1; color: var(--rt-text-tertiary); }
-.inspector .inspector__controls > .inspector__note { color: var(--rt-text-tertiary); }
-/* Revision 4: a model and a level that cannot be set here are read, a line each, over who sets them. */
-.inspector__settings { display: flex; flex-direction: column; align-items: flex-start; gap: var(--rt-space-2); }
-.inspector__readings { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--rt-space-1) var(--rt-space-3); width: 100%; margin: 0; }
-.inspector__readings > dt { color: var(--rt-text-tertiary); }
-.inspector__readings > dd { min-width: 0; margin: 0; color: var(--rt-text); overflow-wrap: anywhere; }
-.inspector__settings > .inspector__note { font-size: var(--rt-text-xs); color: var(--rt-text-secondary); }
+/* Revision 4: a model and a level that cannot be set here are read on one line. */
+.inspector__readings { display: flex; gap: var(--rt-space-4); margin: 0; }
+.inspector__reading { display: flex; align-items: center; gap: var(--rt-space-1); min-width: 0; }
+.inspector__reading:last-child { flex: none; }
+.inspector__reading > dt { display: inline-flex; color: var(--rt-text-tertiary); }
+.inspector__reading > dd { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rt-text); }
+.inspector__readings--controls .inspector__reading { flex: 1 1 0; }
+.inspector__readings--controls .inspector__reading > dd { flex: 1 1 auto; }
+.inspector .inspector__readings .searchable-select { width: 100%; min-width: 0; min-height: 0; height: var(--rt-control-height-compact); padding-block: 0; font-size: var(--rt-text-xs); }
+.inspector__pending { font-size: var(--rt-text-2xs); color: var(--rt-text-secondary); }
+.inspector .inspector__persona-settings { margin-left: auto; }
 .inspector .inspector__cascade:empty { display: none; }
 .inspector__foot { flex: none; display: flex; align-items: center; gap: var(--rt-space-2); margin: 0; padding: var(--rt-space-2) var(--rt-space-3); border-top: var(--rt-hairline-width) solid var(--rt-border); background: var(--rt-chrome); }
 .inspector__foot-gap { flex: 1 1 auto; }

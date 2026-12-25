@@ -420,7 +420,7 @@ await scenarioRun('next-run-choice', async () => {
     const headerRows = await readOpen('the run header\'s switch', header, 'next-run-choice-run-header.png');
     // The inspector's Model field is writable for the run-level agent of a live run; read it where it is drawn writable.
     const inspector = '[data-testid="inspector-model"]';
-    const inspectorLive = await step('the inspector\'s Model field', d.eval(`(() => { const b = document.querySelector(${JSON.stringify(inspector)}); return b === null ? 'absent' : b.tagName !== 'BUTTON' || b.disabled ? 'disabled' : 'live'; })()`));
+    const inspectorLive = await step('the inspector\'s Model field', d.eval(`(() => { const b = document.querySelector('[data-testid="inspector-model"]'); return b === null ? 'absent' : b.tagName !== 'BUTTON' || b.disabled ? 'disabled' : 'live'; })()`));
     // REQ-MONITOR-052/066 (the repair of the-inspector-names-the-configured-model-while-the-root-runs-on-a-same-tier-candidate):
     // the run-level agent's Model names the key the root runs on — beta, moved before its call — not the configured alpha.
     const inspectorValue = await step('the inspector\'s Model value', d.eval(`document.querySelector(${JSON.stringify(inspector)})?.dataset.value ?? null`));

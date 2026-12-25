@@ -97,7 +97,7 @@ describe('PD-SHELL-017 revision 4: the inspector says who took part, and what ca
 
   it('names every persona that took part and none that did not, the shown one pressed', () => {
     const html = draw();
-    expect(html).toContain('4 agents so far');
+    expect(html).toContain('data-testid="inspector-involved" data-count="4"');
     expect([...html.matchAll(/aria-pressed="(true|false)"[^>]*data-persona="([^"]*)"/g)].map((m) => [m[2], m[1]])).toEqual([['orchestrator', 'true'], ['coding-agent', 'false'], ['tester', 'false']]);
     // One agent of the shown persona leaves nothing to choose; two leave a selector.
     expect(element(html, 'inspector-instance')).toBeNull();
@@ -120,7 +120,14 @@ describe('PD-SHELL-017 revision 4: the inspector says who took part, and what ca
   it('keeps the live run\'s two controls, and once it ended points to the next run\'s', () => {
     const live = draw();
     expect(element(live, 'inspector-model')?.[1]).toBe('button');
-    expect(live).toContain('Takes effect from the next iteration');
+    expect(live).toContain('A change takes effect from the next iteration, for the rest of this run');
+    // An accepted switch shows at once, beside what the run is still on; one entry alone is no choice and is read.
+    const switched = draw({ session: session(crew, { entrySettings: { model: 'beta', reasoning: 'medium' } }) });
+    expect(switched).toMatch(/data-value="beta"[^>]*data-testid="inspector-model"|data-testid="inspector-model"[^>]*data-value="beta"/);
+    expect(switched).toContain('From the next iteration; now on alpha.');
+    expect(live).not.toContain('inspector-model-pending');
+    const single = draw({ models: ['alpha'], modelReasoning: {} });
+    expect([element(single, 'inspector-model')?.[1], element(single, 'inspector-reasoning')?.[1]]).toEqual(['dd', 'dd']);
     expect(element(live, 'inspector-persona-settings')).toBeNull();
     const ended = draw({ runActive: false, runLevel: { ...run, presentationState: 'done', live: false } });
     expect(element(ended, 'inspector-model')?.[1]).toBe('dd');

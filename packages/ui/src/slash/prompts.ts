@@ -1,3 +1,4 @@
+import { trimChars } from '@rotaris/kernel';
 import { t } from '@rotaris/i18n';
 import type { PromptFile, PromptsRootsResult } from '@rotaris/contracts';
 import { FIXED_SKILL_COMMAND_NAMES } from './skills.js';
@@ -14,7 +15,7 @@ import type { SlashCommand, SlashContext, SlashOutcome, SlashRegistry } from './
 
 /** REQ-CHAT-160: lowercase, every run outside `[a-z0-9:_-]` → one `-`, leading and trailing `-` stripped. Empty means no command. */
 export function normalisePromptStem(stem: string): string {
-  return stem.toLowerCase().replace(/[^a-z0-9:_-]+/g, '-').replace(/^-+|-+$/g, '');
+  return trimChars(stem.toLowerCase().replace(/[^a-z0-9:_-]+/g, '-'), '-');
 }
 
 export const PROMPT_COMMAND_PREFIX = 'prompts:';

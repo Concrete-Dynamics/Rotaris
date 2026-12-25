@@ -1,3 +1,4 @@
+import { trimChars } from '@rotaris/kernel';
 import { t } from '@rotaris/i18n';
 import { SKILLS_DISCOVERING_CODE, SKILLS_DISCOVERY_STALLED_CODE, SKILLS_NO_REPLY_CODE, skillLoadedToast, type SkillRow, type SkillsState } from '@rotaris/contracts';
 import type { SlashCommand, SlashContext, SlashOutcome, SlashRegistry } from './types.js';
@@ -24,7 +25,7 @@ import type { SlashCommand, SlashContext, SlashOutcome, SlashRegistry } from './
  * what REQ-SHELL-056 says it contributes and what the amended REQ-CHAT-034 cites.
  */
 export function catalogueNormalForm(declared: string): string {
-  return declared.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, '').replace(/^-+|-+$/g, '');
+  return trimChars(declared.toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]/g, ''), '-');
 }
 
 /** REQ-WORKSPACE-072: a slash-trigger keyword contributes a command too — leading `/` stripped, then normalised. */

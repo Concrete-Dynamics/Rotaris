@@ -1,3 +1,4 @@
+import { trimChars, trimEndChars } from '@rotaris/kernel';
 import { t } from '@rotaris/i18n';
 import { useEffect, useId, useState } from 'react';
 import type { ReqId } from '@rotaris/contracts';
@@ -116,8 +117,8 @@ export interface CreatePaneProps {
 export interface CreateDraft { readonly source: string; readonly epic?: ReqId; readonly kind: 'product' | 'technical'; readonly derivedFrom: readonly ReqId[]; readonly title: string; readonly prose: string; readonly priority?: string }
 /** REQ-TRACE-443: the previewed path with the title's slug substituted by the same rule the write applies (REQ-GIT-139's slug over the title). */
 export function locationWithTitle(location: string, title: string): string {
-  const folded = title.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '');
-  const slug = folded.slice(0, 40).replace(/[-.]+$/, '') || 'x';
+  const folded = trimChars(title.toLowerCase().replace(/[^a-z0-9._-]+/g, '-'), '-.');
+  const slug = trimEndChars(folded.slice(0, 40), '-.') || 'x';
   return location.replace('<slug>', slug);
 }
 

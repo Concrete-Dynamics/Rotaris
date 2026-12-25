@@ -25,6 +25,7 @@ import { CommandRequestSchema, malformedClass, malformedHeadline, type CommandOu
 import { REFUSAL_FOLD_WINDOW_MS, RefusalFold } from '@rotaris/shell';
 import type { AppLogLevel } from './app-log.js';
 import type { CommandHandler, CommandHandlers, MainWindowState } from './commands/context.js';
+import { t } from '@rotaris/i18n';
 
 /** The kinds of the command union: the one `kind` a refusal line may name (OQ-485), since any other is the sender's own text. */
 const COMMAND_KINDS: ReadonlySet<string> = new Set(CommandRequestSchema.options.map((option) => option.shape.kind.value));
@@ -51,7 +52,7 @@ export const COMMAND_FAILED_DETAIL_MAX = 500;
 /** The outcome a handler's throw is answered with. */
 export function commandFailed(cause: unknown): CommandOutcome {
   const message = cause instanceof Error ? cause.message : String(cause);
-  return { ok: false, code: 'command.failed', headline: 'The command failed', detail: redact(message).slice(0, COMMAND_FAILED_DETAIL_MAX) };
+  return { ok: false, code: 'command.failed', headline: t('main.commandDispatch.theCommandFailed'), detail: redact(message).slice(0, COMMAND_FAILED_DETAIL_MAX) };
 }
 
 export interface CommandDispatch<W extends MainWindowState> {
@@ -70,7 +71,7 @@ export interface CommandDispatch<W extends MainWindowState> {
 
 export async function dispatchCommand<W extends MainWindowState>(raw: unknown, senderId: number, deps: CommandDispatch<W>): Promise<CommandOutcome> {
   const w = deps.forCommand(senderId);
-  if (!w) return { ok: false, code: 'window.notMain', headline: 'No main window is open' };
+  if (!w) return { ok: false, code: 'window.notMain', headline: t('main.commandDispatch.noMainWindowIsOpen') };
   const parsed = CommandRequestSchema.safeParse(raw);
   // OQ-467: a request past a bound is refused here, its headline naming the field and the bound and never the value; OQ-485:
   // with one warning line, folded.

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { CommandContext, CommandHandlers } from './context.js';
 
 /**
@@ -9,6 +10,6 @@ export function reauthCommands(ctx: Pick<CommandContext, 'authFallback'>): Pick<
   return {
     'reauth.read': () => ({ ok: true, value: { prompts: ctx.authFallback.openPrompts() } }),
     'reauth.submit': async (req) => ({ ok: true, value: await ctx.authFallback.submitPrompt(req.sessionId, req.apiKey) }),
-    'reauth.dismiss': (req) => (ctx.authFallback.dismissPrompt(req.sessionId) ? { ok: true } : { ok: false, code: 'reauth.none', headline: 'No re-authentication prompt is open for this session' }),
+    'reauth.dismiss': (req) => (ctx.authFallback.dismissPrompt(req.sessionId) ? { ok: true } : { ok: false, code: 'reauth.none', headline: t('main.commands.reauth.noReAuthenticationPromptIsOpen') }),
   };
 }

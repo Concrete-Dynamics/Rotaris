@@ -3,14 +3,15 @@
  * from Settings for the money slider's preview (`docs/design/briefs/composer.md` §9), which marks a set lever outside Settings
  * and adds the fourth origin a session's own choice is (PD-ORCH-021 clause 2). `profile` is a run profile's (PD-CONFIG-021).
  */
+import { t } from '@rotaris/i18n';
 export type ValueOrigin = 'workspace' | 'global' | 'yours' | 'fixed' | 'session' | 'profile' | 'default';
 export const ORIGIN_WORDS: Readonly<Record<Exclude<ValueOrigin, 'default'>, { readonly glyph: string; readonly words: string }>> = {
-  workspace: { glyph: 'ph-folder', words: 'Set for this workspace' },
-  global: { glyph: 'ph-user', words: 'Set in your global configuration' },
-  yours: { glyph: 'ph-user', words: 'Yours, kept on this machine' },
-  fixed: { glyph: 'ph-lock', words: 'Fixed; it cannot be changed here' },
-  session: { glyph: 'ph-chat-circle-text', words: 'Chosen for this session' },
-  profile: { glyph: 'ph-stack', words: 'Set by the run profile' },
+  workspace: { glyph: 'ph-folder', get words() { return t('designSystem.origin.setForThisWorkspace'); } },
+  global: { glyph: 'ph-user', get words() { return t('designSystem.origin.setInYourGlobalConfiguration'); } },
+  yours: { glyph: 'ph-user', get words() { return t('designSystem.origin.yoursKeptOnThisMachine'); } },
+  fixed: { glyph: 'ph-lock', get words() { return t('designSystem.origin.fixedItCannotBeChangedHere'); } },
+  session: { glyph: 'ph-chat-circle-text', get words() { return t('designSystem.origin.chosenForThisSession'); } },
+  profile: { glyph: 'ph-stack', get words() { return t('designSystem.origin.setByTheRunProfile'); } },
 };
 export function Origin({ of, words }: { readonly of: ValueOrigin; readonly words?: string | undefined }) {
   if (of === 'default') return null;

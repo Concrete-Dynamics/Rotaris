@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useId } from 'react';
 import type { AnalysisPass } from '@rotaris/contracts';
 import { StatusDot, Tag } from './design-system/index.js';
@@ -18,20 +19,20 @@ import { markMotionStart } from './motion.js';
  * REQ-NOTIFY-250 for that pass; the post-run ones are REQ-LIBRARY-125's, unchanged.
  */
 export const IMPROVEMENT_ACTIVITY_LABELS: Readonly<Record<AnalysisPass, string>> = Object.freeze({
-  post_run: 'Reviewing run for improvements…',
-  retrospective: 'Reviewing workspace history for improvements…',
+  get post_run() { return t('ui.improvementActivity.reviewingRunForImprovements'); },
+  get retrospective() { return t('ui.improvementActivity.reviewingWorkspaceHistoryForImprovements'); },
 });
 
 /** REQ-LIBRARY-125 fixes the post-run title-bar wording exactly; the retrospective's says what it is reading. */
 const TITLE_DESCRIPTIONS: Readonly<Record<AnalysisPass, string>> = Object.freeze({
-  post_run: 'Reviewing the completed run for improvements in the background. You can continue working.',
-  retrospective: "Reviewing this workspace's own history for improvements in the background. You can continue working.",
+  get post_run() { return t('ui.improvementActivity.reviewingTheCompletedRunForImprovements'); },
+  get retrospective() { return t('ui.improvementActivity.reviewingThisWorkspacesOwnHistoryFor'); },
 });
 
 /** The same three facts, in the run header's own wording (REQ-LIBRARY-125 leaves this one free). */
 const HEADER_DESCRIPTIONS: Readonly<Record<AnalysisPass, string>> = Object.freeze({
-  post_run: 'A completed run is being reviewed for improvements in the background; you can keep working while it runs.',
-  retrospective: "This workspace's own history is being reviewed for improvements in the background; you can keep working while it runs.",
+  get post_run() { return t('ui.improvementActivity.aCompletedRunIsBeingReviewed'); },
+  get retrospective() { return t('ui.improvementActivity.thisWorkspacesOwnHistoryIsBeing'); },
 });
 
 export interface ImprovementActivityProps {
@@ -57,7 +58,7 @@ export function ImprovementActivity({ active, pass, placement }: ImprovementActi
    */
   return (
     <Tag kind="run" className={`improvement-activity improvement-activity--${placement}`} role="status"
-      aria-label="Improvement analysis status" aria-describedby={descriptionId} data-pass={pass}
+      aria-label={t('ui.improvementActivity.improvementAnalysisStatus')} aria-describedby={descriptionId} data-pass={pass}
       data-testid={`improvement-activity-${placement}`}>
       <StatusDot state="run" pulse ref={(element) => { if (element) markMotionStart(element); }} />
       <span className="improvement-activity__label">{IMPROVEMENT_ACTIVITY_LABELS[pass]}</span>

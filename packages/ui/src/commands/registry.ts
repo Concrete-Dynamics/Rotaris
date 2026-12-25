@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { PRIMARY_VIEWS, type ViewId } from '@rotaris/contracts';
 import { openTerminalWindow } from '../terminal/host.js'; // Part AL2
 import { compressFromPalette } from '../slash/host.js'; // Part AO
@@ -71,66 +72,66 @@ export const COMMANDS: readonly Command[] = [
   // REQ-SHELL-049 as PD-SHELL-015 narrows it: Ctrl+1 … Ctrl+6 open the six views in view order, labelled "Open {Label}"; Ctrl+7 is bound to nothing.
   ...PRIMARY_VIEWS.map((view, index): Command => ({
     id: `view.${view.id}`,
-    label: `Open ${view.label}`,
+    get label() { return t('commands.registry.open', { label: view.label }); },
     shortcut: `Ctrl+${index + 1}`,
     keywords: VIEW_KEYWORDS[view.id],
     available: always,
     run: (ctx) => ctx.switchView(view.id),
   })),
   // REQ-SHELL-049 names no label for Ctrl+K ("opens the command palette"); "Open command palette" is the reading taken.
-  { id: 'palette.open', label: 'Open command palette', shortcut: 'Ctrl+K', keywords: ['commands', 'actions', 'search', 'find'], available: always, run: (ctx) => ctx.openPalette() },
+  { id: 'palette.open', get label() { return t('commands.registry.openCommandPalette'); }, shortcut: 'Ctrl+K', keywords: ['commands', 'actions', 'search', 'find'], available: always, run: (ctx) => ctx.openPalette() },
   // REQ-SHELL-049: Ctrl+, "Open Settings" — the same label as Ctrl+6's entry (PD-SHELL-015) and a second row; both are the record's.
-  { id: 'settings.open', label: 'Open Settings', shortcut: 'Ctrl+,', keywords: VIEW_KEYWORDS.settings, available: always, run: (ctx) => ctx.switchView('settings') },
+  { id: 'settings.open', get label() { return t('commands.registry.openSettings'); }, shortcut: 'Ctrl+,', keywords: VIEW_KEYWORDS.settings, available: always, run: (ctx) => ctx.switchView('settings') },
   // REQ-SHELL-049 / REQ-CHAT-074: Ctrl+F "Search transcript" — switches to Workspace, then opens the pane's search panel.
   // This entry is the ONE binding of Ctrl+F: the pane's own window listener is gone and `/search` runs this command, so
   // the chord works from every view, is listed by the palette and keyboard help, and is never handled twice.
-  { id: 'transcript.search', label: 'Search transcript', shortcut: 'Ctrl+F', keywords: ['find', 'search', 'transcript', 'look up', 'match', 'text'], available: always, run: (ctx) => { ctx.switchView('workspace'); ctx.openTranscriptSearch(); } },
+  { id: 'transcript.search', get label() { return t('commands.registry.searchTranscript'); }, shortcut: 'Ctrl+F', keywords: ['find', 'search', 'transcript', 'look up', 'match', 'text'], available: always, run: (ctx) => { ctx.switchView('workspace'); ctx.openTranscriptSearch(); } },
   // REQ-SHELL-049 / REQ-CHAT-002: Ctrl+L "Focus run prompt" — switches to Workspace, then the caret goes to the composer.
-  { id: 'composer.focus', label: 'Focus run prompt', shortcut: 'Ctrl+L', keywords: ['prompt', 'composer', 'chat', 'type', 'message', 'input'], available: always, run: (ctx) => { ctx.switchView('workspace'); ctx.focusComposer(); } },
+  { id: 'composer.focus', get label() { return t('commands.registry.focusRunPrompt'); }, shortcut: 'Ctrl+L', keywords: ['prompt', 'composer', 'chat', 'type', 'message', 'input'], available: always, run: (ctx) => { ctx.switchView('workspace'); ctx.focusComposer(); } },
   // REQ-SHELL-049 / REQ-SHELL-050: Ctrl+Return "Start or continue run" — switches to Workspace, submits only while the send control is enabled.
-  { id: 'run.submit', label: 'Start or continue run', shortcut: 'Ctrl+Return', keywords: ['send', 'go', 'execute', 'submit', 'launch'], available: always, run: (ctx) => { ctx.switchView('workspace'); ctx.submitRun(); } },
+  { id: 'run.submit', get label() { return t('commands.registry.startOrContinueRun'); }, shortcut: 'Ctrl+Return', keywords: ['send', 'go', 'execute', 'submit', 'launch'], available: always, run: (ctx) => { ctx.switchView('workspace'); ctx.submitRun(); } },
   // REQ-SHELL-049 / REQ-SHELL-054: F1 "Show keyboard help".
-  { id: 'help.keyboard', label: 'Show keyboard help', shortcut: 'F1', keywords: ['shortcuts', 'keys', 'hotkeys', 'bindings', 'keyboard'], available: always, run: (ctx) => ctx.openKeyboardHelp() },
+  { id: 'help.keyboard', get label() { return t('commands.registry.showKeyboardHelp'); }, shortcut: 'F1', keywords: ['shortcuts', 'keys', 'hotkeys', 'bindings', 'keyboard'], available: always, run: (ctx) => ctx.openKeyboardHelp() },
   // REQ-SHELL-138 / REQ-SHELL-049: "About & Legal" is palette-only, no shortcut; it opens Settings on the About tab.
-  { id: 'about.open', label: 'About & Legal', keywords: ['version', 'licence', 'license', 'legal', 'credits', 'notices', 'diagnostics'], available: always, run: (ctx) => ctx.openSettings('about') },
+  { id: 'about.open', get label() { return t('commands.registry.aboutLegal'); }, keywords: ['version', 'licence', 'license', 'legal', 'credits', 'notices', 'diagnostics'], available: always, run: (ctx) => ctx.openSettings('about') },
   // REQ-LIBRARY-174: the durable route to proposals appears in every surface backed by this one vocabulary.
-  { id: 'library.proposals', label: 'Improvement proposals', keywords: ['review', 'post-run', 'suggestions', 'library'], available: always, run: (ctx) => ctx.openLibrary('proposals') },
+  { id: 'library.proposals', get label() { return t('common.improvementProposals'); }, keywords: ['review', 'post-run', 'suggestions', 'library'], available: always, run: (ctx) => ctx.openLibrary('proposals') },
   // Part AK2 — REQ-TRACE-390: the board's move control is reached by the platform's primary modifier with M, registered
   // HERE rather than bound privately by the view, so a collision is settled in one place and the chord stays
   // re-bindable; every sentence that names it reads `commandById('requirements.move').shortcut`. The command does
   // nothing but place focus on the control: it shows the Requirements view (the control lives there) and focuses
   // `[data-req-move]` now or two frames on, the way `focusComposer` waits for the Workspace view to mount.
-  { id: 'requirements.move', label: 'Move requirement', shortcut: 'Ctrl+M', keywords: ['move', 'requirement', 'board', 'release', 'column', 'transition'], available: always, run: (ctx) => { ctx.switchView('requirements'); if (typeof document === 'undefined') return; const focus = () => { const el = document.querySelector<HTMLElement>('[data-req-move]'); if (el) el.focus(); return el !== null; }; if (!focus()) requestAnimationFrame(() => requestAnimationFrame(() => { focus(); })); } },
+  { id: 'requirements.move', get label() { return t('commands.registry.moveRequirement'); }, shortcut: 'Ctrl+M', keywords: ['move', 'requirement', 'board', 'release', 'column', 'transition'], available: always, run: (ctx) => { ctx.switchView('requirements'); if (typeof document === 'undefined') return; const focus = () => { const el = document.querySelector<HTMLElement>('[data-req-move]'); if (el) el.focus(); return el !== null; }; if (!focus()) requestAnimationFrame(() => requestAnimationFrame(() => { focus(); })); } },
   // Part AL2 — REQ-SHELL-049 / REQ-SHELL-080: Ctrl+Shift+T "Open terminal". The context is the shell's and carries no
   // terminal, so the entry opens through the terminal host's module-level opener (`terminal/host.tsx`), which the
   // Workspace's provider registers; in a window with no host (an auxiliary window) it does nothing, and is still listed
   // because REQ-SHELL-108 keeps the feature discoverable from a cold start.
-  { id: 'terminal.open', label: 'Open terminal', shortcut: 'Ctrl+Shift+T', keywords: ['terminal', 'shell', 'console', 'pty', 'command', 'output'], available: always, run: () => { openTerminalWindow(); } },
+  { id: 'terminal.open', get label() { return t('commands.registry.openTerminal'); }, shortcut: 'Ctrl+Shift+T', keywords: ['terminal', 'shell', 'console', 'pty', 'command', 'output'], available: always, run: () => { openTerminalWindow(); } },
   // Part AO — REQ-MONITOR-097 / REQ-MONITOR-271: the palette's `compress`, listed always and refused with "No run is active."
   // when run while no run executes (the palette hides an unavailable entry, so "listed with its reason" is the refusal on
   // activation); its slash mirror is `/compress-context`, beside the built-in `/compress` (REQ-CHAT-028's rule keeps both).
-  { id: 'run.compress', label: 'Compress context', keywords: ['compress', 'context', 'condense', 'compact', 'memory'], available: always, run: () => compressFromPalette() },
+  { id: 'run.compress', get label() { return t('commands.registry.compressContext'); }, keywords: ['compress', 'context', 'condense', 'compact', 'memory'], available: always, run: () => compressFromPalette() },
   // Part AT — PD-LIBRARY-002: the third of the retrospective's three surfaces. Listed always, on the terms
   // `Open terminal` above states: a window with no starter bound does nothing, and the refusals a workspace
   // can meet — no model, nothing to read — arrive as notices rather than as a hidden entry.
-  { id: 'improvements.retrospective', label: 'Run workspace retrospective', keywords: ['retrospective', 'improve', 'history', 'insights', 'review', 'proposals', 'look back'], available: always, run: () => { startRetrospective(); } },
+  { id: 'improvements.retrospective', get label() { return t('commands.registry.runWorkspaceRetrospective'); }, keywords: ['retrospective', 'improve', 'history', 'insights', 'review', 'proposals', 'look back'], available: always, run: () => { startRetrospective(); } },
   // Stage C — PD-SHELL-001: one of the add route's exactly two gestures (the other is the chip with the platform's
   // secondary-activation modifier held). Shortcut-less and labelled as the directive words it. Registering it HERE
   // rather than binding it privately is what puts it in the keyboard help and the composer's slash catalogue too,
   // by construction: REQ-SHELL-048 makes this table the window's one action vocabulary. In a window with no opener
   // bound — an auxiliary window — it does nothing, on the same terms as `Open terminal` above.
-  { id: 'workspace.chooseNewWindow', label: 'Open project folder in a new window', keywords: ['project', 'folder', 'workspace', 'window', 'open', 'second', 'another'], available: always, run: () => { openProjectFolderInNewWindow(); } },
+  { id: 'workspace.chooseNewWindow', get label() { return t('commands.registry.openProjectFolderInANew'); }, keywords: ['project', 'folder', 'workspace', 'window', 'open', 'second', 'another'], available: always, run: () => { openProjectFolderInNewWindow(); } },
   // PD-WORKSPACE-011: the one route back to the general workspace once a project has been opened, since its folder is
   // the product's own and no chooser leads there. Shortcut-less; main runs the replacement's gates.
-  { id: 'workspace.openGeneral', label: 'Work without a project', keywords: ['project', 'workspace', 'none', 'general', 'computer', 'machine', 'close', 'folder'], available: always, run: () => { openGeneralWorkspace(); } },
+  { id: 'workspace.openGeneral', get label() { return t('commands.registry.workWithoutAProject'); }, keywords: ['project', 'workspace', 'none', 'general', 'computer', 'machine', 'close', 'folder'], available: always, run: () => { openGeneralWorkspace(); } },
   // REQ-CHAT-167: the reasoning-visibility preference from the palette, and through REQ-CHAT-028's mirror from slash as
   // `/toggle-reasoning-bodies`. Shortcut-less (REQ-SHELL-049 gives it no chord). It flips `display/showReasoning` and
   // reports the new state through the renderer's binding (`display-host.ts`); a window with nothing bound does nothing,
   // on the terms `Open terminal` above states. Settings → Display is the third surface and writes the same key.
-  { id: 'display.toggleReasoning', label: 'Toggle reasoning bodies', keywords: ['reasoning', 'thinking', 'thoughts', 'show', 'hide', 'display', 'preference'], available: always, run: () => { void toggleReasoningBodies(); } },
+  { id: 'display.toggleReasoning', get label() { return t('commands.registry.toggleReasoningBodies'); }, keywords: ['reasoning', 'thinking', 'thoughts', 'show', 'hide', 'display', 'preference'], available: always, run: () => { void toggleReasoningBodies(); } },
   // PD-NOTIFY-002: the bell from the keyboard. Shortcut-less, since REQ-SHELL-049's list of chords is closed.
-  { id: 'notifications.show', label: 'Show notifications', keywords: ['bell', 'alerts', 'errors', 'messages', 'notices'], available: always, run: (ctx) => ctx.openNotifications() },
-  { id: 'notifications.clear', label: 'Clear all notifications', keywords: ['bell', 'dismiss', 'remove', 'empty', 'notices'], available: always, run: () => { clearAllNotifications(); } },
+  { id: 'notifications.show', get label() { return t('commands.registry.showNotifications'); }, keywords: ['bell', 'alerts', 'errors', 'messages', 'notices'], available: always, run: (ctx) => ctx.openNotifications() },
+  { id: 'notifications.clear', get label() { return t('commands.registry.clearAllNotifications'); }, keywords: ['bell', 'dismiss', 'remove', 'empty', 'notices'], available: always, run: () => { clearAllNotifications(); } },
 ];
 
 /** REQ-SHELL-048's last sentence applied to REQ-SHELL-049's table: what is not offered, and why. Owed, not dropped. */
@@ -138,7 +139,7 @@ export const COMMANDS: readonly Command[] = [
 // no search panel, an unregistered `display/showReasoning` — had been false since Parts Z and AA, and the entries stayed
 // withheld until the defect note `docs/archive/defects/search-transcript-and-the-reasoning-toggle-are-withheld-for-reasons-no-longer-true.md` was repaired.
 export const OMITTED_COMMANDS: readonly OmittedCommand[] = [
-  { label: 'Open demo window', shortcut: null, reason: 'no demo mode exists yet (REQ-SHELL-162, REQ-SHELL-005); the entry returns with the mode' },
+  { get label() { return t('commands.registry.openDemoWindow'); }, shortcut: null, get reason() { return t('commands.registry.noDemoModeExistsYetREQ'); } },
 ];
 
 export function commandById(id: string): Command | undefined {

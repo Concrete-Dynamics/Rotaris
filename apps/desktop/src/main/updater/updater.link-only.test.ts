@@ -108,20 +108,20 @@ describe('the link-only check — PD-STARTUP-014, REQ-STARTUP-105, REQ-STARTUP-1
   it('a newer release raises `Rotaris {version} is available` with the summary and `Open release page`, and no indicator', async () => {
     const h = harness();
     await h.updater.activate({ windowId: 1 });
-    expect(newestOf(h.notices)).toMatchObject({ severity: 'info', title: offerTitle('0.2.0'), message: 'Faster startup', persistent: true, action: { label: OPEN_RELEASE_PAGE, action: { kind: 'open-release-page' } } });
+    expect(newestOf(h.notices)).toMatchObject({ severity: 'info', title: offerTitle('0.2.0'), message: 'Faster startup', persistent: true, action: { label: OPEN_RELEASE_PAGE(), action: { kind: 'open-release-page' } } });
     expect(newestOf(h.notices)?.progress).toBeUndefined();
     expect(h.updater.state()).toMatchObject({ kind: 'link-offered', offer: { version: '0.2.0', page: PAGE } });
     // PD-SHELL-018: the title-bar indicator has nothing to draw for a link-only offer.
     expect(h.updater.updateState().phase).toBe('none');
     for (const s of h.states) expect(s.phase).toBe('none');
-    expect(h.logged.some((l) => l.includes(`offered with ${OPEN_RELEASE_PAGE} (${PAGE})`) && l.includes('nothing is matched, downloaded or applied'))).toBe(true);
+    expect(h.logged.some((l) => l.includes(`offered with ${OPEN_RELEASE_PAGE()} (${PAGE})`) && l.includes('nothing is matched, downloaded or applied'))).toBe(true);
   });
 
   it('offers a release whose assets name no file for this build: no asset condition applies (REQ-STARTUP-107/108 as narrowed)', async () => {
     const h = harness({ feed: { text: JSON.stringify({ tag_name: 'v0.2.0', draft: false, prerelease: false, body: '', html_url: PAGE, assets: [] }) } });
     expect(await h.updater.activate({ windowId: 1 })).toBe('offered');
     // REQ-STARTUP-116: an empty summary falls back.
-    expect(newestOf(h.notices)).toMatchObject({ message: SUMMARY_FALLBACK });
+    expect(newestOf(h.notices)).toMatchObject({ message: SUMMARY_FALLBACK() });
   });
 
   it('offers nothing for the running version or an older one (REQ-STARTUP-109)', async () => {
@@ -259,9 +259,9 @@ describe('`open-release-page` — PD-SHELL-018 revision 2, OQ-556, REQ-SHELL-040
       const h = harness({ open });
       await h.updater.activate({ windowId: 1 });
       const outcome = await h.updater.openReleasePage();
-      expect(outcome).toMatchObject({ ok: false, code: 'update.releasePage', headline: RELEASE_PAGE_NOT_OPENED });
+      expect(outcome).toMatchObject({ ok: false, code: 'update.releasePage', headline: RELEASE_PAGE_NOT_OPENED() });
       expect(h.acks).toHaveLength(1);
-      expect(h.acks[0]).toMatch(new RegExp(`^fail:${RELEASE_PAGE_NOT_OPENED}:${PAGE.replace(/[.?]/g, '\\$&')} — `));
+      expect(h.acks[0]).toMatch(new RegExp(`^fail:${RELEASE_PAGE_NOT_OPENED()}:${PAGE.replace(/[.?]/g, '\\$&')} — `));
       expect(h.logged.some((l) => l.startsWith(`warn: update release page: ${PAGE} — `) && l.endsWith('(REQ-SHELL-040)'))).toBe(true);
       // The action stays: pressed again, it is tried again.
       expect(newestOf(h.notices)).toMatchObject({ action: { action: { kind: 'open-release-page' } } });

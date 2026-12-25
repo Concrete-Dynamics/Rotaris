@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONTEXT_CAPACITY, RUN_AGENT_ID, type AgentRecord, type SessionRecord } from '@rotaris/contracts';
 import { agentGroups } from './agent-tree-rows.js';
 import { AgentTree } from './AgentTree.js';
-import { agentTitle, entryInForce, instanceOptions, instancesOf, tableOrder } from './agents.js';
+import { agentTitle, entryInForce, instanceOptions, instancesOf, involvedPersonas, tableOrder } from './agents.js';
 import { liveReasoningChoices } from './composer.js';
-import { Inspector } from './Inspector.js';
+import { Inspector, type InspectorProps } from './Inspector.js';
 import { RunSwitches } from './RunHeader.js';
 
 /** PD-MONITOR-013 (the agents in groups, active first) and PD-SHELL-017 revision 3 (the switches and the inspector's selector). */
@@ -77,6 +77,62 @@ describe('PD-SHELL-017 revision 3: the inspector names agents by title, in one s
     expect(html).toMatch(/data-value="b"[^>]*data-testid="inspector-instance"|data-testid="inspector-instance"[^>]*data-value="b"/);
     expect(html).toMatch(/data-testid="inspector-name" title="b-slug">Task b</);
     expect(html).not.toContain('Task a');
+  });
+});
+
+describe('PD-SHELL-017 revision 4: the inspector says who took part, and what can be set where', () => {
+  const run = active(RUN_AGENT_ID, 'running', { name: 'orchestrator', givenName: 'orchestrator', persona: 'orchestrator' });
+  const crew = [agent('a'), active('b', 'running'), agent('c', { persona: 'tester' })];
+  const row = { index: 0, kind: 'agent', settled: true, body: 'x', at: 'x', ts: '10:00:00', persona: 'orchestrator', name: 'orchestrator' } as const;
+  const draw = (over: Partial<InspectorProps> = {}) => renderToStaticMarkup(createElement(Inspector, {
+    session: session(crew), rows: [row], personas: ['orchestrator', 'coding-agent', 'tester', 'reviewer'].map((role) => ({ role, tools: [], thinking: null, effectiveModel: 'alpha' })), runLevel: run, selectedAgentId: null, onSelect: () => undefined,
+    models: ['alpha', 'beta'], modelReasoning: { alpha: ['low', 'medium'] }, compressionThresholdPercent: 60, runActive: true, resting: false, nowIso: null, onSteer: () => undefined, onCancel: () => undefined, onPopOut: () => undefined, onOpenPersonaSettings: () => undefined, ...over,
+  }));
+  const element = (html: string, testId: string) => new RegExp(`<(\\w+)[^>]*data-testid="${testId}"[^>]*>`).exec(html);
+
+  it('groups the run\'s agents by persona, the run-level agent first, a running agent leading its persona', () => {
+    expect(involvedPersonas(crew, run).map((p) => [p.persona, p.agents.length, p.lead.id])).toEqual([['orchestrator', 1, RUN_AGENT_ID], ['coding-agent', 2, 'b'], ['tester', 1, 'c']]);
+    expect(involvedPersonas([], null)).toEqual([]);
+  });
+
+  it('names every persona that took part and none that did not, the shown one pressed', () => {
+    const html = draw();
+    expect(html).toContain('data-testid="inspector-involved" data-count="4"');
+    expect([...html.matchAll(/aria-pressed="(true|false)"[^>]*data-persona="([^"]*)"/g)].map((m) => [m[2], m[1]])).toEqual([['orchestrator', 'true'], ['coding-agent', 'false'], ['tester', 'false']]);
+    // One agent of the shown persona leaves nothing to choose; two leave a selector.
+    expect(element(html, 'inspector-instance')).toBeNull();
+    expect(element(draw({ selectedAgentId: 'b' }), 'inspector-instance')).not.toBeNull();
+  });
+
+  it('states the mode in a short tag, explained by its tooltip', () => {
+    expect(draw()).toMatch(/data-testid="inspector-tag" title="Shows whichever agent wrote last[^"]*">Following latest</);
+    expect(draw({ selectedAgentId: 'b' })).toMatch(/data-testid="inspector-tag" title="[^"]+">Pinned</);
+  });
+
+  it('reads a delegated agent\'s model and level, names the persona that sets them and leads to its settings', () => {
+    const html = draw({ selectedAgentId: 'b' });
+    expect(element(html, 'inspector-model')?.[1]).toBe('dd');
+    expect(html).toMatch(/data-testid="inspector-reasoning" data-value="medium">medium</);
+    expect(html).toContain('Set by the persona coding-agent, not for a single agent.');
+    expect(element(html, 'inspector-persona-settings')).not.toBeNull();
+  });
+
+  it('keeps the live run\'s two controls, and once it ended points to the next run\'s', () => {
+    const live = draw();
+    expect(element(live, 'inspector-model')?.[1]).toBe('button');
+    expect(live).toContain('A change takes effect from the next iteration, for the rest of this run');
+    // An accepted switch shows at once, beside what the run is still on; one entry alone is no choice and is read.
+    const switched = draw({ session: session(crew, { entrySettings: { model: 'beta', reasoning: 'medium' } }) });
+    expect(switched).toMatch(/data-value="beta"[^>]*data-testid="inspector-model"|data-testid="inspector-model"[^>]*data-value="beta"/);
+    expect(switched).toContain('From the next iteration; now on alpha.');
+    expect(live).not.toContain('inspector-model-pending');
+    const single = draw({ models: ['alpha'], modelReasoning: {} });
+    expect([element(single, 'inspector-model')?.[1], element(single, 'inspector-reasoning')?.[1]]).toEqual(['dd', 'dd']);
+    expect(element(live, 'inspector-persona-settings')).toBeNull();
+    const ended = draw({ runActive: false, runLevel: { ...run, presentationState: 'done', live: false } });
+    expect(element(ended, 'inspector-model')?.[1]).toBe('dd');
+    expect(ended).toContain('For the next run, choose them below the message box.');
+    expect(element(ended, 'inspector-persona-settings')).toBeNull();
   });
 });
 

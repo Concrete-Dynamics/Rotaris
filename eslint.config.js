@@ -21,6 +21,8 @@ import rotaris from './tools/eslint-rules/index.js';
  */
 const ELEMENTS = [
   { type: 'kernel', pattern: 'packages/kernel/**' },
+  // PD-SHELL-024: the message catalogues and `t`, below every package whose text reaches a screen.
+  { type: 'i18n', pattern: 'packages/i18n/**' },
   { type: 'contracts', pattern: 'packages/contracts/**' },
   { type: 'platform', pattern: 'packages/platform/**' },
   // ADR-0036's loader (first slice) sits below every process-side package that reads configuration; hooks (ADR-0015) beside model.
@@ -54,7 +56,8 @@ const ELEMENTS = [
 /** @type {Record<string, string[]>} allowed imports, by element type */
 const ALLOW = {
   kernel: [],
-  contracts: ['kernel'],
+  i18n: [],
+  contracts: ['kernel', 'i18n'],
   platform: ['kernel'],
   store: ['kernel', 'platform'],
   config: ['kernel', 'contracts', 'platform'],
@@ -67,12 +70,12 @@ const ALLOW = {
   mcp: ['kernel', 'platform'],
   workspace: ['kernel', 'contracts', 'store', 'platform', 'config'],
   shell: ['kernel', 'contracts', 'platform', 'release-naming'],
-  'ui-core': ['kernel', 'contracts'],
-  ui: ['kernel', 'contracts', 'ui-core'],
+  'ui-core': ['kernel', 'i18n', 'contracts'],
+  ui: ['kernel', 'i18n', 'contracts', 'ui-core'],
   'release-naming': [],
-  'app-main': ['kernel', 'contracts', 'platform', 'shell', 'release-naming', 'providers', 'config'],
+  'app-main': ['kernel', 'i18n', 'contracts', 'platform', 'shell', 'release-naming', 'providers', 'config'],
   'app-preload': ['contracts'],
-  'app-renderer': ['kernel', 'contracts', 'ui-core', 'ui'],
+  'app-renderer': ['kernel', 'i18n', 'contracts', 'ui-core', 'ui'],
   'app-run-host': ['kernel', 'contracts', 'platform', 'store', 'engine', 'agent-tools', 'model', 'mcp', 'config', 'hooks'],
   'app-workspace-service': ['kernel', 'contracts', 'platform', 'store', 'workspace', 'config'],
   // REQ-MCP-127: the listener reaches kernel, contracts, platform and the MCP SDK — never a store, an engine or a

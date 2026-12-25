@@ -117,7 +117,7 @@ describe('the Windows portable strategy — REQ-STARTUP-125, REQ-STARTUP-126', (
   it('places the verified file beside the target, deletes any previous backup, copies the target aside and renames the new file onto it, in that order', async () => {
     const v = volume({ [TARGET]: 'v0.1.0', [`${TARGET}.old`]: 'v0.0.9', [STAGED]: 'v0.2.0' });
     const out = await applyPortable(TARGET, STAGED, v.port);
-    expect(out).toEqual({ ok: true, outcome: 'replaced', message: REPLACED_MESSAGE });
+    expect(out).toEqual({ ok: true, outcome: 'replaced', message: REPLACED_MESSAGE() });
     expect(v.ops).toEqual([
       `copy:${STAGED}→${TARGET}.update`,
       `flush:${TARGET}.update`,
@@ -276,7 +276,7 @@ describe('the Windows installer strategy — REQ-STARTUP-125, REQ-STARTUP-127', 
     const spawned: string[] = [];
     const spawn: StrategySpawn = { spawnDetached: async (exe, args) => { spawned.push(`${exe} ${args.join(' ')}`.trim()); } };
     const setup = 'C:\\Temp\\rotaris-update-x\\Rotaris-0.2.0-windows-x64-setup.exe';
-    expect(await applyInstaller(setup, spawn)).toEqual({ ok: true, outcome: 'handed-off', quitRequired: true, message: INSTALLER_HANDOFF_MESSAGE });
+    expect(await applyInstaller(setup, spawn)).toEqual({ ok: true, outcome: 'handed-off', quitRequired: true, message: INSTALLER_HANDOFF_MESSAGE() });
     expect(spawned).toEqual([setup]);
   });
 
@@ -319,7 +319,7 @@ describe('the AppImage strategy — REQ-STARTUP-125 (PD-STARTUP-013 publishes th
 
   it('places the hidden sibling (0755, flushed), copies the target aside to <name>.old (flushed), and moves the sibling onto the path in one rename', async () => {
     const v = fs();
-    expect(await applyAppImage(A, '/tmp/s/new', v.port)).toEqual({ ok: true, outcome: 'replaced', message: REPLACED_MESSAGE });
+    expect(await applyAppImage(A, '/tmp/s/new', v.port)).toEqual({ ok: true, outcome: 'replaced', message: REPLACED_MESSAGE() });
     expect(v.ops).toEqual([
       `copy:/tmp/s/new→${HIDDEN}`, `chmod:${HIDDEN}`, `flush:${HIDDEN}`, `remove:${OLD}`, `copy-aside:${A}→${OLD}`, `flush:${OLD}`, 'flush-dir:/home/u/Apps',
       `rename:${HIDDEN}→${A}`, 'flush-dir:/home/u/Apps',

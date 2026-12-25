@@ -60,6 +60,7 @@ This table is the registry REQ-SHELL-006 makes closed: every key the product may
 | `diagnostics/outputDir` | absolute folder diagnostics runs are written under; unset means the product default | unset |
 | `workspaces/{workspace-key}/composerDraft` | per-workspace composer draft, debounced writes, keyed by workspace path | `""` |
 | `workspaces/{workspace-key}/requirementColumnFolds` | per-workspace requirements board column folds, one JSON object string; meaning and default owned by REQ-TRACE-312 and REQ-TRACE-313 | `{}` |
+| `interface/language` | the interface language, a language tag or `system`; meaning owned by [`PD-SHELL-024`](../../product/directives/pd-shell-024.md#pd-shell-024), which added the row on 2026-12-24 | `system` |
 
 Pane-size values are never written under `workspaces/`. Preference values may come back from native stores as strings; integer parsing is tolerant.
 

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { forwardRef, useEffect, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { Button } from './core.js';
 import { layoutContractAttributes, type UiLayoutContract } from './layout-contract.js';
@@ -39,7 +40,7 @@ export interface AcknowledgementProps extends Omit<HTMLAttributes<HTMLDivElement
   readonly onClose?: () => void;
 }
 export const Acknowledgement = forwardRef<HTMLDivElement, AcknowledgementProps>(function Acknowledgement({ title, kind = 'info', onClose, children, className, ...rest }, ref) {
-  return <div ref={ref} className={classes('toast', `toast-${kind}`, className)} role="status" data-ui-component="Acknowledgement" {...rest}><div><div className="toast-title">{title}</div>{children === undefined ? null : <div className="toast-body">{children}</div>}</div>{onClose === undefined ? null : <Button className="toast-close" aria-label="Close acknowledgement" onClick={onClose}><i className="ph ph-x" aria-hidden="true" /></Button>}</div>;
+  return <div ref={ref} className={classes('toast', `toast-${kind}`, className)} role="status" data-ui-component="Acknowledgement" {...rest}><div><div className="toast-title">{title}</div>{children === undefined ? null : <div className="toast-body">{children}</div>}</div>{onClose === undefined ? null : <Button className="toast-close" aria-label={t('designSystem.feedback.closeAcknowledgement')} onClick={onClose}><i className="ph ph-x" aria-hidden="true" /></Button>}</div>;
 });
 
 export type AcknowledgementStackProps = HTMLAttributes<HTMLDivElement>;
@@ -48,6 +49,6 @@ export const AcknowledgementStack = forwardRef<HTMLDivElement, AcknowledgementSt
 });
 
 export interface SpinnerProps extends HTMLAttributes<HTMLSpanElement> { readonly label?: string }
-export const Spinner = forwardRef<HTMLSpanElement, SpinnerProps>(function Spinner({ label = 'Loading', className, ...rest }, ref) {
+export const Spinner = forwardRef<HTMLSpanElement, SpinnerProps>(function Spinner({ label = t('designSystem.feedback.loading'), className, ...rest }, ref) {
   return <span ref={ref} className={classes('spinner', className)} role="status" aria-label={label} data-ui-component="Spinner" {...rest} />;
 });

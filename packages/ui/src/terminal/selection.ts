@@ -3,6 +3,7 @@
  * row right-trimmed, rows joined with newlines, and a copy with nothing selected puts nothing on the clipboard and
  * reports failure. The library paints the selection; the extraction is ours (ADR-0047 B's "against" list).
  */
+import { t } from '@rotaris/i18n';
 export interface CellPosition {
   /** 0-based column. */
   readonly x: number;
@@ -31,12 +32,12 @@ export function extractSelection(read: CellReader, range: CellRange, cols: numbe
   return rows.join('\n');
 }
 
-export const NOTHING_SELECTED = 'Nothing is selected.';
-export const NOTHING_TO_COPY = 'There is no terminal output to copy.';
+export const NOTHING_SELECTED = () => t('terminal.selection.nothingIsSelected');
+export const NOTHING_TO_COPY = () => t('terminal.selection.thereIsNoTerminalOutputTo');
 
 export type CopyOutcome = { readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: string };
 
 /** An empty selection is a failure, never an empty success. */
-export function copyText(text: string, emptyReason = NOTHING_SELECTED): CopyOutcome {
+export function copyText(text: string, emptyReason = NOTHING_SELECTED()): CopyOutcome {
   return text === '' ? { ok: false, reason: emptyReason } : { ok: true, text };
 }

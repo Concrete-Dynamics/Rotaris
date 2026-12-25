@@ -98,8 +98,8 @@ describe('"Toggle reasoning bodies" — REQ-CHAT-167, the one writer of display/
     expect(await toggleReasoningBodies()).toBe(false);
     expect(write).toHaveBeenLastCalledWith(false);
     expect(acks).toEqual([
-      { kind: 'ok', title: REASONING_SHOWN_TITLE, body: REASONING_SHOWN_BODY },
-      { kind: 'ok', title: REASONING_HIDDEN_TITLE, body: REASONING_HIDDEN_BODY },
+      { kind: 'ok', title: REASONING_SHOWN_TITLE(), body: REASONING_SHOWN_BODY() },
+      { kind: 'ok', title: REASONING_HIDDEN_TITLE(), body: REASONING_HIDDEN_BODY() },
     ]);
   });
 
@@ -117,14 +117,14 @@ describe('"Toggle reasoning bodies" — REQ-CHAT-167, the one writer of display/
     expect([first, second]).toEqual([true, false]);
     expect(written).toEqual([true, false]);
     expect(stored).toBe(false);
-    expect(acks.map((a) => a.title)).toEqual([REASONING_SHOWN_TITLE, REASONING_HIDDEN_TITLE]);
+    expect(acks.map((a) => a.title)).toEqual([REASONING_SHOWN_TITLE(), REASONING_HIDDEN_TITLE()]);
   });
 
   it('reports a refused write with main\'s reason and claims no new state', async () => {
     refuse = 'The preference store is read-only.';
     expect(await toggleReasoningBodies()).toBeNull();
     expect(stored).toBe(false);
-    expect(acks).toEqual([{ kind: 'fail', title: REASONING_NOT_CHANGED_TITLE, body: 'The preference store is read-only.' }]);
+    expect(acks).toEqual([{ kind: 'fail', title: REASONING_NOT_CHANGED_TITLE(), body: 'The preference store is read-only.' }]);
   });
 
   it('does nothing in a window with nothing bound', async () => {

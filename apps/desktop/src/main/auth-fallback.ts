@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { AcknowledgementKind, ReauthPrompt, ReauthSubmitResult } from '@rotaris/contracts';
 import { KEY_NOT_STORED } from './auth-recovery.js';
 
@@ -104,7 +105,7 @@ export const RUN_ACTIVE = 'session.run-active';
 
 /** REQ-NOTIFY-070's acknowledgement: an error acknowledgement naming the model that failed and the fallback now in use. */
 export function fallbackAcknowledgement(r: FallbackRestarted): { readonly title: string; readonly body: string } {
-  return { title: `Authentication failed on ${pairLabel(r.failed)}`, body: `The run restarted on the fallback model ${pairLabel(r.fallback)}, which stays in use for this session.` };
+  return { title: t('main.authFallback.authenticationFailedOn', { pairLabel: pairLabel(r.failed) }), body: t('main.authFallback.theRunRestartedOnTheFallback', { pairLabel: pairLabel(r.fallback) }) };
 }
 
 /** REQ-NOTIFY-071's copy, pure so a test can hold every word of it. */
@@ -116,7 +117,7 @@ export function reauthPromptOf(sessionId: string, restarted: FallbackRestarted, 
 /** REQ-NOTIFY-078's acknowledgement: from the next iteration where the run is live, else for the next run. */
 export function reauthAcknowledgement(prompt: ReauthPrompt, applies: 'next-iteration' | 'next-run'): { readonly title: string; readonly body: string } {
   const primary = pairLabel(prompt.primary);
-  return { title: `Re-authenticated ${prompt.provider.name}`, body: applies === 'next-iteration' ? `The run switches back to ${primary} from the next iteration.` : `${primary} will be used for the next run.` };
+  return { title: t('main.authFallback.reAuthenticated', { name: prompt.provider.name }), body: applies === 'next-iteration' ? t('main.authFallback.theRunSwitchesBackToFrom', { primary }) : t('main.authFallback.willBeUsedForTheNext', { primary }) };
 }
 
 export interface AuthFallback {
@@ -195,26 +196,26 @@ export function createAuthFallback(deps: AuthFallbackDeps): AuthFallback {
     openPrompts: () => [...prompts.values()],
     async submitPrompt(sessionId, apiKey) {
       const prompt = prompts.get(sessionId);
-      if (!prompt) return { ok: false, message: 'No re-authentication prompt is open for this session.' };
+      if (!prompt) return { ok: false, message: t('main.authFallback.noReAuthenticationPromptIsOpen') };
       if (apiKey.trim() !== '') {
-        if (prompt.method !== 'api-key') return { ok: false, message: prompt.unavailableReason ?? `${prompt.provider.name} takes no key here.` };
+        if (prompt.method !== 'api-key') return { ok: false, message: prompt.unavailableReason ?? t('main.authFallback.takesNoKeyHere', { name: prompt.provider.name }) };
         const saved = await deps.saveKey(prompt.provider.id, apiKey).catch((cause: unknown): KeySaved => ({ ok: false, stage: 'storage', message: String(cause) }));
         if (!saved.ok) {
           // REQ-NOTIFY-077's words, the dialog's and the prompt's alike: a key that could not be STORED is acknowledged as such;
           // a key the provider refused (or one with no valid form) is the sentence the prompt shows, and nothing changed.
-          if (saved.stage === 'storage') deps.acknowledge('fail', KEY_NOT_STORED, `${prompt.provider.name}: ${saved.message}`);
-          return { ok: false, message: saved.stage === 'storage' ? `${KEY_NOT_STORED}: ${saved.message}` : saved.message };
+          if (saved.stage === 'storage') deps.acknowledge('fail', KEY_NOT_STORED(), `${prompt.provider.name}: ${saved.message}`);
+          return { ok: false, message: saved.stage === 'storage' ? `${KEY_NOT_STORED()}: ${saved.message}` : saved.message };
         }
         // REQ-NOTIFY-068: the credentials changed, so the provider's refused pairs may be offered and retried again.
         deps.credentialsChanged(prompt.provider.id);
       }
       // REQ-NOTIFY-076: the confirmation of a provider that signs in by its own flow is checked, never taken on its word.
-      if (prompt.method === 'interactive' && !(await deps.signedIn(prompt.provider.id).catch(() => false))) return { ok: false, message: `${prompt.provider.name} is not signed in yet. Start its sign-in here and complete it at the provider, then confirm.` };
+      if (prompt.method === 'interactive' && !(await deps.signedIn(prompt.provider.id).catch(() => false))) return { ok: false, message: t('main.authFallback.isNotSignedInYetStart', { name: prompt.provider.name }) };
       const repinned = await deps.repinPrimary(sessionId, prompt.primary).catch((cause: unknown) => ({ ok: false as const, reason: `the run host did not answer (${String(cause)})` }));
       if (!repinned.ok) {
         // The primary was not re-pinned, so the session is still on the fallback: the bookkeeping stands, and a further
         // authentication failure there is the fallback's, which is not tried again (REQ-NOTIFY-075).
-        deps.acknowledge('fail', `${pairLabel(prompt.primary)} could not be re-pinned`, repinned.reason);
+        deps.acknowledge('fail', t('main.authFallback.couldNotBeRePinned', { pairLabel: pairLabel(prompt.primary) }), repinned.reason);
         return { ok: false, message: repinned.reason };
       }
       // REQ-NOTIFY-078: cleared once the primary is re-pinned, so a further fallback attempt is available.

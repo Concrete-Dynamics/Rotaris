@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { createContext, useContext, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { WORKFLOW_STARTED } from './constants.js';
 import { advisorQuestionOf, configureChangeOf, type WorkflowStatus, parseAdvisorResult, parseSkillListing, parseSkillLoadMarker, parseStrategyChosen, type ConfigureChangeRecord, type ParsedStrategyChosen, type ImageAttachment, type ParsedSkillListing, type ParsedSkillLoadMarker, type SkillListingSpan, type TranscriptRow } from '@rotaris/contracts';
@@ -167,9 +168,9 @@ export function rowTime(at: string): string {
 
 /** REQ-CHAT-047: displayed role `you`; an agent row shows its persona; a system row is the product's; a tool row its agent. */
 export function rowRole(row: Pick<TranscriptRow, 'kind' | 'persona' | 'name'>): string {
-  if (row.kind === 'user') return 'you';
+  if (row.kind === 'user') return t('transcript.row.you');
   if (row.kind === 'system') return 'rotaris';
-  if (row.kind === 'diff') return 'edit';
+  if (row.kind === 'diff') return t('transcript.row.edit');
   return row.persona ?? row.name ?? row.kind;
 }
 
@@ -218,10 +219,10 @@ export function toolOutcome(
   const s = row.toolStatus;
   if (s === undefined || s === '') return { text: '', state: 'none' };
   const secs = `${((row.durationMs ?? 0) / 1000).toFixed(1)}s`;
-  if (s === 'running') return row.settled || !runActive ? { text: '', state: 'none' } : { text: '◉ running…', state: 'running' };
-  if (s === 'ok') return { text: `ok · ${secs}`, state: 'ok' };
-  if (s === 'blocked') return { text: `blocked · ${secs}`, state: 'blocked' };
-  return { text: 'failed', state: 'failed' };
+  if (s === 'running') return row.settled || !runActive ? { text: '', state: 'none' } : { text: t('transcript.row.running'), state: 'running' };
+  if (s === 'ok') return { text: t('transcript.row.ok', { secs }), state: 'ok' };
+  if (s === 'blocked') return { text: t('transcript.row.blocked', { secs }), state: 'blocked' };
+  return { text: t('transcript.row.failed'), state: 'failed' };
 }
 
 /** REQ-CHAT-065: the header's colour is the most severe member outcome — failed, then blocked, then running, then ok. */
@@ -279,7 +280,7 @@ export function reasoningSummary(row: TranscriptRow, nowMs: number, runActive = 
   // The two forms are written exactly as the requirement writes them, separator included: the settled one carries a
   // `·` after `reasoning` and the streaming one does not.
   const marker = live ? '◉' : '▸';
-  const label = live ? `reasoning… ${seconds}s · ~${tokens} tok` : `reasoning · ${seconds}s · ~${tokens} tok`;
+  const label = live ? t('transcript.row.reasoningSTok', { seconds, tokens }) : t('transcript.row.reasoningSTok2', { seconds, tokens });
   // `marker` is the row's CHEVRON, not part of the label: the collapsed summary reads `▸ reasoning …` because the
   // chevron is that `▸`. Drawing both a chevron and a marker inside the label reads `▾▸ reasoning …` once expanded,
   // which is one state stated twice — the defect this record's second execution found (ADR-0051's note).
@@ -293,7 +294,7 @@ export function reasoningSummary(row: TranscriptRow, nowMs: number, runActive = 
  */
 export function stalledLabel(seconds: number): string {
   const n = Math.max(0, Math.floor(seconds));
-  return `⏱ no output for ${n} ${n === 1 ? 'second' : 'seconds'}`;
+  return t('transcript.row.noOutputForNPluralOne', { n });
 }
 
 /** REQ-CHAT-068: the compaction bound for the collapsed delegation summary's task text. */
@@ -326,18 +327,18 @@ export function rowMenuEntries(display: DisplayRow): readonly RowMenuEntry[] {
   if (display.shape === 'group') {
     // PD-CHAT-004: the per-segment summary, which for a run of one family and no reasoning is still
     // REQ-CHAT-065's own string. Raw tool input and output are never emitted, as that requirement says.
-    return [{ key: 'message', label: 'Copy message', text: activitySummary(display.segments), disabled: false }];
+    return [{ key: 'message', label: t('transcript.row.copyMessage'), text: activitySummary(display.segments), disabled: false }];
   }
   if (display.shape === 'trailer') {
-    return [{ key: 'message', label: 'Copy message', text: trailerText(display.trailer), disabled: false }];
+    return [{ key: 'message', label: t('transcript.row.copyMessage'), text: trailerText(display.trailer), disabled: false }];
   }
   const row = display.row;
-  const message = { key: 'message' as const, label: 'Copy message', text: rowText(row), disabled: rowText(row) === '' };
+  const message = { key: 'message' as const, label: t('transcript.row.copyMessage'), text: rowText(row), disabled: rowText(row) === '' };
   if (row.kind !== 'tool') return [message];
   return [
     message,
-    { key: 'input', label: 'Copy tool input', text: row.input ?? '', disabled: (row.input ?? '') === '' },
-    { key: 'output', label: 'Copy tool output', text: row.output ?? '', disabled: (row.output ?? '') === '' },
+    { key: 'input', label: t('transcript.row.copyToolInput'), text: row.input ?? '', disabled: (row.input ?? '') === '' },
+    { key: 'output', label: t('transcript.row.copyToolOutput'), text: row.output ?? '', disabled: (row.output ?? '') === '' },
   ];
 }
 
@@ -665,7 +666,7 @@ function SkillListingBlock({ listing, match, onOpenLink }: { listing: ParsedSkil
     <div className="row__body skill-listing" data-testid="skill-listing" data-count={listing.count} data-names={listing.skills.map((s) => s.name.text).join(',')} {...layoutContractAttributes(SKILL_LISTING_LAYOUT)}>
       <div className="skill-listing__count">{field(listing.header)}</div>
       {listing.skills.length > 0 && (
-        <ol className="skill-listing__skills" aria-label="Listed skills">
+        <ol className="skill-listing__skills" aria-label={t('transcript.row.listedSkills')}>
           {listing.skills.map((s) => (
             <li key={s.name.start} className="skill-listing__skill" data-testid="skill-listing-entry"
               data-name={s.name.text} data-scope={s.scope.text} data-triggers={s.triggers?.text ?? ''} data-description={s.description.text} data-path={s.path.text}>
@@ -673,7 +674,7 @@ function SkillListingBlock({ listing, match, onOpenLink }: { listing: ParsedSkil
                 <span className="skill-listing__name">{field(s.name)}</span>
                 <span className="skill-listing__facts">
                   {FACT_SEPARATOR}{field(s.scope)}
-                  {s.triggers !== null && <>{FACT_SEPARATOR}<span className="skill-listing__label">triggers </span>{field(s.triggers)}</>}
+                  {s.triggers !== null && <>{FACT_SEPARATOR}<span className="skill-listing__label">{t('transcript.row.triggers')}{' '}</span>{field(s.triggers)}</>}
                 </span>
               </div>
               {s.description.text !== '' && <div className="skill-listing__description">{field(s.description)}</div>}
@@ -710,8 +711,8 @@ export function workflowIdOf(row: Pick<TranscriptRow, 'toolName' | 'output'>): s
 
 /** PD-ORCH-019 clause 9: what the workflow's line says: its phase, how many of its agents have ended, and its state. */
 export function workflowLineText(status: WorkflowStatus | null, id: string): string {
-  if (status === null) return `${id} · its progress is shown while its run is live`;
-  const agents = status.agentsStarted === 0 ? 'no agent started yet' : `${status.agentsEnded} of ${status.agentsStarted} ${status.agentsStarted === 1 ? 'agent' : 'agents'} ended`;
+  if (status === null) return t('transcript.row.itsProgressIsShownWhileIts', { id });
+  const agents = status.agentsStarted === 0 ? t('transcript.row.noAgentStartedYet') : t('transcript.row.ofAgentsStartedPluralOneOtherEnded', { agentsEnded: status.agentsEnded, agentsStarted: status.agentsStarted });
   return [status.name, status.phase === '' ? null : status.phase, agents, status.state].filter((part) => part !== null).join(' · ');
 }
 
@@ -736,7 +737,7 @@ function WorkflowLine({ agent, id, status, stop }: { agent: string; id: string; 
       <div className="config-change__line">
         <span className={`config-change__text text-secondary mono${running ? ' workflow-line__text--live' : ''}`} data-testid="workflow-line-text">⤷ {refusal ?? workflowLineText(status, id)}</span>
         {running && stop !== undefined && (
-          <DesignButton type="button" variant="link" size="compact" className="config-change__undo" onClick={() => { void press(); }} disabled={busy} data-testid="workflow-stop" aria-label={`Stop the workflow ${status.name}`}>Stop</DesignButton>
+          <DesignButton type="button" variant="link" size="compact" className="config-change__undo" onClick={() => { void press(); }} disabled={busy} data-testid="workflow-stop" aria-label={t('transcript.row.stopTheWorkflow', { name: status.name })}>{t('transcript.row.stop')}</DesignButton>
         )}
       </div>
     </div>
@@ -745,7 +746,7 @@ function WorkflowLine({ agent, id, status, stop }: { agent: string; id: string; 
 
 function ConfigChangeLine({ change, undo }: { change: ConfigureChangeRecord; undo: TranscriptSurface['undoConfigChange'] }) {
   const [state, setState] = useState<UndoState>({ kind: 'idle' });
-  const before = change.stated ? configValue(change.before) : 'not set';
+  const before = change.stated ? configValue(change.before) : t('transcript.row.notSet');
   const after = configValue(change.after);
   const press = async () => {
     if (undo === undefined || state.kind === 'busy' || state.kind === 'done') return;
@@ -753,16 +754,16 @@ function ConfigChangeLine({ change, undo }: { change: ConfigureChangeRecord; und
     const r = await undo(change);
     setState(r.ok ? { kind: 'done' } : { kind: 'refused', message: r.message });
   };
-  const done = change.stated ? `Undone — ${change.setting} is ${before} again.` : `Undone — ${change.setting} is no longer set in the ${change.scope} file.`;
+  const done = change.stated ? t('transcript.row.undoneIsAgain', { setting: change.setting, before }) : t('transcript.row.undoneIsNoLongerSetIn', { setting: change.setting, scope: change.scope });
   return (
     <div className="config-change" data-testid="config-change" data-setting={change.setting} {...layoutContractAttributes(CONFIG_CHANGE_LAYOUT)}>
       <div className="config-change__line">
-        <span className="config-change__text text-secondary mono" aria-description={`${change.setting} changed from ${before} to ${after}, in the ${change.scope} file.`}>
+        <span className="config-change__text text-secondary mono" aria-description={t('transcript.row.changedFromToInTheFile', { setting: change.setting, before, after, scope: change.scope })}>
           ⤷ {change.setting}: {before} → {after} · {change.scope}
         </span>
         {undo !== undefined && state.kind !== 'done' && (
-          <DesignButton type="button" className="row__trailer config-change__undo" data-action="config-undo" aria-label={`Undo the change to ${change.setting}`} disabled={state.kind === 'busy'} onClick={() => { void press(); }}>
-            {state.kind === 'busy' ? 'Undoing…' : 'Undo'}
+          <DesignButton type="button" className="row__trailer config-change__undo" data-action="config-undo" aria-label={t('transcript.row.undoTheChangeTo', { setting: change.setting })} disabled={state.kind === 'busy'} onClick={() => { void press(); }}>
+            {state.kind === 'busy' ? t('transcript.row.undoing') : t('common.undo')}
           </DesignButton>
         )}
       </div>
@@ -787,7 +788,7 @@ function SkillLoadMarkerLine({ marker, body, match, onOpenLink }: { marker: Pars
       <span className="skill-load__lead">{field(marker.lead)}</span>
       <span className="skill-load__name mono">{field(marker.skill)}</span>
       {/* A flex item drops its leading space, so the separator's gap is the span's padding, not its text. */}
-      <span className="skill-load__by">{FACT_SEPARATOR.trim()} by {field(marker.by)}</span>
+      <span className="skill-load__by">{t('transcript.row.by', { factSeparator: FACT_SEPARATOR.trim() })}{' '}{field(marker.by)}</span>
     </div>
   );
 }
@@ -810,7 +811,7 @@ function StrategyChosenLine({ chosen, match, onOpenLink }: { chosen: ParsedStrat
         ? <span className="strategy-chosen__reason"> ({field(reason)})</span>
         : (
           <DesignTooltip className="strategy-chosen__info" content={reason.text} placement="bottom" data-testid="strategy-chosen-info">
-            <span className="strategy-chosen__icon" role="img" tabIndex={0} aria-label={`Why: ${reason.text}`}><i className="ph ph-info" aria-hidden="true" /></span>
+            <span className="strategy-chosen__icon" role="img" tabIndex={0} aria-label={t('transcript.row.why', { text: reason.text })}><i className="ph ph-info" aria-hidden="true" /></span>
           </DesignTooltip>
         ))}
     </div>
@@ -831,7 +832,7 @@ function DiffBody({ body, expanded, onToggle, match, onOpenLink }: { body: strin
       <div className="row__body mono row__body--diff"><PlainText text={shown} match={shown === body ? match : null} onOpenLink={onOpenLink} /></div>
       {hidden > 1 && (
         <DesignButton type="button" className="row__more" aria-expanded={expanded} onClick={onToggle} data-testid="diff-more">
-          {expanded ? 'Show fewer lines' : `Show ${hidden} more lines`}
+          {expanded ? t('transcript.row.showFewerLines') : t('transcript.row.showMoreLines', { hidden })}
         </DesignButton>
       )}
     </>
@@ -914,7 +915,7 @@ export function Row(p: RowProps) {
               {/* PD-CHAT-004 rev 3: the run's elapsed span is a fact about the run, not about the failure — it keeps its
                   ordinary colour. `data-severity` on the article above is still where the line PUBLISHES the
                   ordering REQ-CHAT-065 fixes, which the directive leaves untouched. */}
-              <span className="tool__outcome" data-severity={severity}>{(durationMs / 1000).toFixed(1)}s</span>
+              <span className="tool__outcome" data-severity={severity}>{t('transcript.row.s', { durationMs: (durationMs / 1000).toFixed(1) })}</span>
             </DesignButton>
             {/* REQ-CHAT-065: while a member is in flight the header carries that call's text. */}
             {/* PD-CHAT-015: a preview that only repeats the word in flight (a call with no text but its tool's name) is not drawn. */}
@@ -974,8 +975,8 @@ export function Row(p: RowProps) {
     const outcome = toolOutcome(row, surface.runActive);
     const expandable = (row.input !== undefined && row.input !== '') || (row.output !== undefined && row.output !== '');
     const collapsedToName = autoCollapsed(display, surface, place);
-    const blockedReason = row.blockedReason ?? row.output ?? 'the call was not executed';
-    const description = outcome.state === 'blocked' ? `Blocked: ${blockedReason}` : undefined;
+    const blockedReason = row.blockedReason ?? row.output ?? t('transcript.row.theCallWasNotExecuted');
+    const description = outcome.state === 'blocked' ? t('transcript.row.blocked2', { blockedReason }) : undefined;
     const stream = streamIdOf(row);
     // REQ-CHAT-175..178: the header is the call's derived description — what the agent is doing, in words — and the
     // tool's own name is the fallback for a call this build derives none for. It is drawn at every stop of
@@ -1016,8 +1017,8 @@ export function Row(p: RowProps) {
             {/* PD-CONFIG-014 revision 3 (clause 7): a settled `configure` set draws its change, and offers its Undo. */}
             {configChange !== null && !collapsedToName && <ConfigChangeLine change={configChange} undo={surface.undoConfigChange} />}
             {consult !== null && !collapsedToName && (
-              <div className="tool__preview text-secondary mono" data-testid="advisor-line" data-advisor-model={consult.model} aria-description={`The advisor ${consult.model} answered; consult ${consult.use} of ${consult.of}.`}>
-                ⤷ Advisor consulted{FACT_SEPARATOR}{consult.model}{FACT_SEPARATOR}{consult.use} of {consult.of}
+              <div className="tool__preview text-secondary mono" data-testid="advisor-line" data-advisor-model={consult.model} aria-description={t('transcript.row.theAdvisorAnsweredConsultOf', { model: consult.model, use: consult.use, of: consult.of })}>
+                {t('transcript.row.advisorConsultedOf', { factSeparator: FACT_SEPARATOR, model: consult.model, use: consult.use, of: consult.of })}
               </div>
             )}
             {workflowId !== null && !collapsedToName && <WorkflowLine agent={row.name ?? ''} id={workflowId} status={surface.workflowStatus?.(row.name ?? '', workflowId) ?? null} stop={surface.stopWorkflow} />}
@@ -1031,13 +1032,13 @@ export function Row(p: RowProps) {
                 <QuestionSummaryCard input={row.input} output={row.output} blockedReason={outcome.state === 'blocked' ? blockedReason : undefined} />
               ) : consult !== null ? (
                 <div className="tool__card" data-testid="advisor-card">
-                  <div className="tool__caption">QUESTION</div><pre className="tool__pre mono" data-testid="advisor-question">{advisorQuestionOf(row.input)}</pre>
-                  <div className="tool__caption">ADVICE</div><pre className="tool__pre mono" data-testid="advisor-advice">{consult.advice}</pre>
+                  <div className="tool__caption">{t('transcript.row.qUESTION')}</div><pre className="tool__pre mono" data-testid="advisor-question">{advisorQuestionOf(row.input)}</pre>
+                  <div className="tool__caption">{t('transcript.row.aDVICE')}</div><pre className="tool__pre mono" data-testid="advisor-advice">{consult.advice}</pre>
                 </div>
               ) : (
                 <div className="tool__card">
-                  {row.input !== undefined && row.input !== '' && (<><div className="tool__caption">INPUT</div><pre className="tool__pre mono" data-testid="tool-input">{row.input}</pre></>)}
-                  {row.output !== undefined && row.output !== '' && (<><div className="tool__caption">OUTPUT</div><pre className="tool__pre mono" data-testid="tool-output">{row.output}</pre></>)}
+                  {row.input !== undefined && row.input !== '' && (<><div className="tool__caption">{t('transcript.row.iNPUT')}</div><pre className="tool__pre mono" data-testid="tool-input">{row.input}</pre></>)}
+                  {row.output !== undefined && row.output !== '' && (<><div className="tool__caption">{t('transcript.row.oUTPUT')}</div><pre className="tool__pre mono" data-testid="tool-output">{row.output}</pre></>)}
                   {outcome.state === 'blocked' && <div className="tool__blocked">{blockedReason}</div>}
                 </div>
               )
@@ -1062,7 +1063,7 @@ export function Row(p: RowProps) {
               <span
                 ref={(element) => { if (element && summary.live && stalled === null) markMotionStart(element); }}
                 className={`tool__name${summary.live && stalled === null ? ' row__pulse' : ''}`}
-              >{stalled === null ? summary.label : `reasoning · ${summary.seconds}s · ~${summary.tokens} tok`}</span>
+              >{stalled === null ? summary.label : t('transcript.row.reasoningSTok2', { seconds: summary.seconds, tokens: summary.tokens })}</span>
               {stalled !== null && <span className="row__stalled" data-testid="row-stalled" aria-description={stalledLabel(stalled)}>{stalledLabel(stalled)}</span>}
             </DesignButton>
             {expanded && <div className="row__body row__body--thinking" data-testid="thinking-body">{row.body}</div>}
@@ -1081,7 +1082,7 @@ export function Row(p: RowProps) {
     return (
       <article {...common} className={`row row--thread${running ? ' row--streaming' : ''}${blockStartClass}`} data-settled={row.settled} data-agent={row.name} data-state={row.toolStatus} data-testid="row-thread">
         <DesignButton type="button" className="thread" style={personaVar(row)} onClick={() => surface.openThread?.(name)} disabled={surface.openThread === undefined}
-          aria-label={`Open ${rowRole(row)}${row.input ? `, ${row.input}` : ''}`} aria-description={[state, row.body].filter((t) => t !== '').join('. ')} data-testid="thread-open">
+          aria-label={t('transcript.row.open', { rowRole: rowRole(row), input: String(Boolean(row.input)), input2: row.input })} aria-description={[state, row.body].filter((t) => t !== '').join('. ')} data-testid="thread-open">
           <span className="thread__name" style={personaInk(row)}>{rowRole(row)}</span>
           <span className="thread__task">{row.input ?? ''}</span>
           <span className="thread__state mono" data-running={running ? '1' : undefined} data-state={row.toolStatus}>{state}</span>
@@ -1117,14 +1118,14 @@ export function Row(p: RowProps) {
                 ? <DiffBody body={row.body} expanded={expanded || match !== null} onToggle={p.onToggle} match={match} onOpenLink={surface.openLink} />
                 : <div className="row__body"><PlainText text={row.body} match={match} onOpenLink={surface.openLink} /></div>}
           {row.attachments && row.attachments.length > 0 && (
-            <ol className="row__attachments" aria-label="Image attachments">
+            <ol className="row__attachments" aria-label={t('transcript.row.imageAttachments')}>
               {row.attachments.map((attachment, index) => (
                 <li key={`${attachment.digest}-${index}`} className="row__attachment" data-available={attachment.available ? '1' : '0'}>
                   <details>
                     <summary><span className="row__attachment-thumb" aria-hidden="true">▧</span> {attachment.name}</summary>
                     {attachment.available
-                      ? <>{surface.attachmentUrl?.(attachment) && <img className="row__attachment-image" src={surface.attachmentUrl(attachment)!} alt={attachment.name} />}<div className="row__attachment-meta mono">{attachment.mediaType} · {Math.ceil(attachment.size / 1024)} KiB · {attachment.digest.slice(0, 12)}</div></>
-                      : <div className="row__attachment-unavailable" role="status">{attachment.unavailableReason ?? 'Image is no longer available.'}</div>}
+                      ? <>{surface.attachmentUrl?.(attachment) && <img className="row__attachment-image" src={surface.attachmentUrl(attachment)!} alt={attachment.name} />}<div className="row__attachment-meta mono">{t('transcript.row.kiB', { mediaType: attachment.mediaType, ceil: Math.ceil(attachment.size / 1024), digest: attachment.digest.slice(0, 12) })}</div></>
+                      : <div className="row__attachment-unavailable" role="status">{attachment.unavailableReason ?? t('transcript.row.imageIsNoLongerAvailable')}</div>}
                   </details>
                 </li>
               ))}

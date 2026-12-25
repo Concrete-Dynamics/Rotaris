@@ -145,16 +145,16 @@ describe('the Initialization verdict (PD-WORKSPACE-013 revision 2)', () => {
 
   it('Retry is held while setup.state is running', () => {
     const card = projectInitCard(state(FAILED).view, LABELS);
-    expect(projectInitControls(card, { setupRunning: true, flight: null })).toMatchObject({ runDisabled: true, runReason: INIT_SETUP_UNDER_WAY });
+    expect(projectInitControls(card, { setupRunning: true, flight: null })).toMatchObject({ runDisabled: true, runReason: INIT_SETUP_UNDER_WAY() });
     expect(projectInitControls(card, { setupRunning: false, flight: null })).toMatchObject({ runDisabled: false, runReason: '' });
-    expect(INIT_SETUP_UNDER_WAY).toBe('A setup run is already under way.');
+    expect(INIT_SETUP_UNDER_WAY()).toBe('A setup run is already under way.');
     for (const s of [state(FAILED), state({ pending: [CODE_INTELLIGENCE_SETUP_TASK_ID] }), state({ skipped: [CODE_INTELLIGENCE_SETUP_TASK_ID] })]) {
       const held = draw(s, { setup: setup('running') });
       // Held with aria-disabled, which keeps the focus it has; `disabled` would drop it to the document.
       expect(button(held, 'init-run')).toContain('aria-disabled="true"');
       expect(button(held, 'init-run')).not.toMatch(/ disabled(=|>| )/);
-      expect(button(held, 'init-run')).toContain(`title="${INIT_SETUP_UNDER_WAY}"`);
-      expect(held).toContain(`data-init-reason="true">${INIT_SETUP_UNDER_WAY}</p>`);
+      expect(button(held, 'init-run')).toContain(`title="${INIT_SETUP_UNDER_WAY()}"`);
+      expect(held).toContain(`data-init-reason="true">${INIT_SETUP_UNDER_WAY()}</p>`);
       for (const st of [null, setup('finished'), setup('idle')]) expect(button(draw(s, { setup: st }), 'init-run')).not.toContain('disabled');
     }
     // A run the record says is under way holds it with REQ-WORKSPACE-114's own reason, whatever the setup reads.
@@ -182,8 +182,8 @@ describe('the Initialization verdict (PD-WORKSPACE-013 revision 2)', () => {
     for (const over of [{}, FAILED, { completed: [CODE_INTELLIGENCE_SETUP_TASK_ID] }, { skipped: [CODE_INTELLIGENCE_SETUP_TASK_ID] }]) {
       const shown = draw(state(over, true));
       expect(shown).toContain('data-init-resolution-failed');
-      expect(shown).toContain(RESOLUTION_FAILED_HEADLINE);
-      expect(shown).toContain(RESOLUTION_FAILED_DETAIL.replace(/'/g, '&#x27;'));
+      expect(shown).toContain(RESOLUTION_FAILED_HEADLINE());
+      expect(shown).toContain(RESOLUTION_FAILED_DETAIL().replace(/'/g, '&#x27;'));
       expect(shown).toContain('data-action="init-check-again"');
       const hidden = draw(state(over, false));
       expect(hidden).not.toContain('data-init-resolution-failed');

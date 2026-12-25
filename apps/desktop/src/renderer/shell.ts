@@ -1,3 +1,4 @@
+import { languagesOffered, onMissingMessage, resolveLanguage, setLanguage, SYSTEM_LANGUAGE, t } from '@rotaris/i18n';
 import { createStore } from 'zustand/vanilla';
 import { BRIDGE_KEY, resolveTheme, TERMINAL_WINDOW_ROLE, type DisplayView, type RendererBridge, type TerminalFrame, type Theme, type ThemeName } from '@rotaris/contracts';
 import { createAcknowledgementStore, createNoticeStore, createReplicaStore, type AcknowledgementStore, type NoticeStore, type ReplicaStore } from '@rotaris/ui-core';
@@ -234,7 +235,7 @@ export const acknowledge = (kind: 'ok' | 'fail' | 'info' | 'warn', title: string
 export const reloadThisWindow = (): void => { void bridge.command({ kind: 'window.reload' }); };
 export const openLink = (href: string): void => {
   void bridge.command({ kind: 'shell.openExternal', url: href }).then((r) => {
-    if (r.ok) acknowledge('ok', 'Opened in your browser', href);
+    if (r.ok) acknowledge('ok', t('renderer.shell.openedInYourBrowser'), href);
     else acknowledge('fail', r.headline, r.detail ?? href);
   });
 };
@@ -288,6 +289,34 @@ export const writeDisplayPref = display.write;
  * of disagreement no test looks for. There is one copy now, and `change` is the same three moves after the
  * command main answers, so a surface changing the theme states the name and nothing else.
  */
+/**
+ * PD-SHELL-024: the language this window is drawn in. `stored` is the preference (a tag, or `system`); the operating
+ * system's own list is the renderer's `navigator.languages`. A change is stored by main, which tells every window.
+ */
+let storedLanguage: string = SYSTEM_LANGUAGE;
+const languageSubscribers = new Set<() => void>();
+export const windowLanguage = {
+  offered: languagesOffered(__ROTARIS_SEAMS__),
+  stored: (): string => storedLanguage,
+  subscribe: (react: () => void): (() => void) => { languageSubscribers.add(react); return () => { languageSubscribers.delete(react); }; },
+  adopt: (stored: string | undefined): void => {
+    storedLanguage = stored ?? SYSTEM_LANGUAGE;
+    const language = resolveLanguage(storedLanguage, navigator.languages, windowLanguage.offered);
+    document.documentElement.lang = language.tag;
+    document.documentElement.dir = language.direction;
+    setLanguage(language);
+    for (const subscriber of languageSubscribers) subscriber();
+  },
+  change: async (stored: string): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    const r = await bridge.command({ kind: 'prefs.set', key: 'interface/language', value: stored });
+    if (!r.ok) return { ok: false, reason: r.detail ?? r.headline };
+    windowLanguage.adopt(stored);
+    return { ok: true };
+  },
+};
+bridge.onLanguageChanged((payload) => { windowLanguage.adopt((payload as { language?: string }).language); });
+onMissingMessage((id, language) => { console.warn(`[i18n] ${language} has no message ${id}; drawn in English`); });
+
 export const windowTheme = {
   /** What the window is wearing right now — read at mount, never stored by a surface. */
   current: (): Theme => runningTheme,

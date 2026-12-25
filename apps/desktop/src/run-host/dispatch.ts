@@ -168,7 +168,7 @@ export async function dispatch(req: RunHostRequest, h: RunHost): Promise<Process
     case 'skills.forceLoad':
       return skillsAnswerSettled(skills, req.workspaceRoot, 'gesture', () => {
         const r = skills.forceLoad(req.workspaceRoot, req.sessionId, req.name);
-        if (!r.ok) return { kind: 'refused', code: r.reason === 'disabled' ? 'skills.disabled' : 'skills.unknown', headline: r.reason === 'disabled' ? SKILLS_DISABLED_MESSAGE : r.reason };
+        if (!r.ok) return { kind: 'refused', code: r.reason === 'disabled' ? 'skills.disabled' : 'skills.unknown', headline: r.reason === 'disabled' ? SKILLS_DISABLED_MESSAGE() : r.reason };
         // PD-CHAT-016 clause 4: the force-load's marker, in the followed session's transcript; the toast only when none could be written.
         return { kind: 'skills.state', state: skills.state(req.workspaceRoot, req.sessionId), loaded: r.name, marked: markUserLoad(req.sessionId, r.name) };
       });
@@ -1036,8 +1036,8 @@ export async function skillsAnswerSettled(skills: Pick<SkillHost, 'fault' | 'set
   const unloaded = skillsUnloaded(skills, workspaceRoot);
   if (unloaded) return unloaded;
   const waited = await skills.settled(workspaceRoot, waiter);
-  if (waited === 'discovering') return { kind: 'refused', code: SKILLS_DISCOVERING_CODE, headline: SKILLS_STILL_DISCOVERING };
-  if (waited === 'stalled') return { kind: 'refused', code: SKILLS_DISCOVERY_STALLED_CODE, headline: SKILLS_DISCOVERY_STALLED };
+  if (waited === 'discovering') return { kind: 'refused', code: SKILLS_DISCOVERING_CODE, headline: SKILLS_STILL_DISCOVERING() };
+  if (waited === 'stalled') return { kind: 'refused', code: SKILLS_DISCOVERY_STALLED_CODE, headline: SKILLS_DISCOVERY_STALLED() };
   return answeredUnlessUnloaded(answer);
 }
 

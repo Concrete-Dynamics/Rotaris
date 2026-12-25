@@ -277,7 +277,7 @@ describe('keyboard help — REQ-SHELL-054', () => {
     const rows = shortcutCommands();
     expect(rows.map((c) => c.id)).toEqual(COMMANDS.filter((c) => c.shortcut).map((c) => c.id));
     expect(rows.some((c) => c.id === 'about.open')).toBe(false);
-    expect(ESCAPE_HELP_LINE).toMatch(/escape/i);
-    expect(ESCAPE_HELP_LINE).toMatch(/workspace/i);
+    expect(ESCAPE_HELP_LINE()).toMatch(/escape/i);
+    expect(ESCAPE_HELP_LINE()).toMatch(/workspace/i);
   });
 });

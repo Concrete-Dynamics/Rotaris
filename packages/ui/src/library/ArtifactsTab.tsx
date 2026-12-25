@@ -1,7 +1,9 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useMemo, useState } from 'react';
 import type { ArtifactRowPayload } from '@rotaris/contracts';
 import type { LibraryTabProps } from './types.js';
 import { Button as DesignButton, EmptyState as DesignEmptyState, Table as DesignTable } from '../design-system/index.js';
+import { relativeTimeText } from '@rotaris/contracts';
 
 /**
  * REQ-LIBRARY-108 / REQ-LIBRARY-136 — the Library's Artifacts tab: one ruled section holding a dense flat
@@ -32,7 +34,7 @@ export function artifactMatches(row: ArtifactRowPayload, query: string): boolean
 
 /** REQ-LIBRARY-108: the status cell appends ` · edited` when the record has been hand-edited. */
 export function statusCell(row: ArtifactRowPayload): string {
-  return row.edited ? `${row.status} · edited` : row.status;
+  return row.edited ? t('library.artifactsTab.edited', { status: row.status }) : row.status;
 }
 
 export function ArtifactsTab({ query, revision, onRead, onInspect, onLoaded }: ArtifactsTabProps) {
@@ -63,10 +65,10 @@ export function ArtifactsTab({ query, revision, onRead, onInspect, onLoaded }: A
   const selectedRow = visible.find((r) => r.id === selected) ?? null;
 
   return (
-    <section className="card card--accent library-artifacts" aria-label="Session artifacts" data-testid="library-artifacts" data-artifact-count={String(visible.length)} data-loaded={loaded ? 'yes' : 'no'}>
+    <section className="card card--accent library-artifacts" aria-label={t('library.artifactsTab.sessionArtifacts')} data-testid="library-artifacts" data-artifact-count={String(visible.length)} data-loaded={loaded ? 'yes' : 'no'}>
       <div className="ov-card__head library-sect__head">
-        <h2 className="card-kicker library-sect__title">Session artifacts</h2>
-        <span className="card-meta">Everything agents published or reported in the loaded session.</span>
+        <h2 className="card-kicker library-sect__title">{t('library.artifactsTab.sessionArtifacts')}</h2>
+        <span className="card-meta">{t('library.artifactsTab.everythingAgentsPublishedOrReportedIn')}</span>
       </div>
       {error !== null && <div className="composer__error" role="alert" data-testid="library-artifacts-error">{error}</div>}
       {/* REQ-LIBRARY-091: hydration never raises; what it could not read is stated beside what it could. */}
@@ -74,17 +76,17 @@ export function ArtifactsTab({ query, revision, onRead, onInspect, onLoaded }: A
       {visible.length === 0
         ? (
           <DesignEmptyState className="empty-state library__empty" data-testid="library-artifacts-empty">
-            <span className="empty-state-title">No artifacts have been published in this session.</span>
-            <span className="empty-state-hint">An agent publishes one with the artifact_write tool, and every child report is recorded here when its task ends.</span>
+            <span className="empty-state-title">{t('library.artifactsTab.noArtifactsHaveBeenPublishedIn')}</span>
+            <span className="empty-state-hint">{t('library.artifactsTab.anAgentPublishesOneWithThe')}</span>
           </DesignEmptyState>
         )
         : (
           // REQ-LIBRARY-108: columns auto-size to contents on every refresh — `table-layout: auto` is that rule,
           // and it re-applies on each render because the widths are the browser's function of the cells.
           <div className="library-table-scroll">
-            <DesignTable className="table library-artifacts__table" aria-label="Session artifacts">
+            <DesignTable className="table library-artifacts__table" aria-label={t('library.artifactsTab.sessionArtifacts')}>
               <thead>
-                <tr><th>Title</th><th>Producer</th><th>Persona</th><th>Kind</th><th>Status</th><th className="library-table__num">Created</th></tr>
+                <tr><th>{t('library.artifactsTab.title')}</th><th>{t('library.artifactsTab.producer')}</th><th>{t('common.persona')}</th><th>{t('common.kind')}</th><th>{t('common.status')}</th><th className="library-table__num">{t('library.artifactsTab.created')}</th></tr>
               </thead>
               <tbody>
                 {visible.map((row) => (
@@ -98,7 +100,7 @@ export function ArtifactsTab({ query, revision, onRead, onInspect, onLoaded }: A
                     <td className="library-artifacts__persona text-secondary">{row.persona || '—'}</td>
                     <td className="library-artifacts__kind text-secondary">{row.kind}</td>
                     <td className="library-artifacts__status text-secondary" data-status={row.status} data-edited={row.edited ? 'yes' : 'no'}>{statusCell(row)}</td>
-                    <td className="library-artifacts__created mono text-tertiary library-table__num" title={row.createdAt}>{row.createdLabel}</td>
+                    <td className="library-artifacts__created mono text-tertiary library-table__num" title={row.createdAt}>{relativeTimeText(row.createdLabel)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -107,8 +109,8 @@ export function ArtifactsTab({ query, revision, onRead, onInspect, onLoaded }: A
         )}
       <div className="library-artifacts__actions">
         <DesignButton type="button" className="btn btn-primary" data-testid="library-artifacts-inspect" disabled={selectedRow === null}
-          title={selectedRow === null ? 'Select an artifact to inspect or edit it.' : `Inspect ${selectedRow.title}`}
-          onClick={() => { if (selectedRow) onInspect(selectedRow.id); }}>Inspect / edit selected</DesignButton>
+          title={selectedRow === null ? t('library.artifactsTab.selectAnArtifactToInspectOr') : t('library.artifactsTab.inspect', { title: selectedRow.title })}
+          onClick={() => { if (selectedRow) onInspect(selectedRow.id); }}>{t('library.artifactsTab.inspectEditSelected')}</DesignButton>
       </div>
     </section>
   );

@@ -18,8 +18,8 @@ describe('a workspace-scoped refusal in a window holding a refused store (OQ-281
     }
   });
 
-  it('the checkpoints\' own "no workspace" refusal is said as the held condition too (CHECKPOINTS_NO_WORKSPACE)', () => {
-    const checkpoints: CommandOutcome = { ok: false, code: 'checkpoint.no-workspace', headline: CHECKPOINTS_NO_WORKSPACE };
+  it('the checkpoints\' own "no workspace" refusal is said as the held condition too (CHECKPOINTS_NO_WORKSPACE())', () => {
+    const checkpoints: CommandOutcome = { ok: false, code: 'checkpoint.no-workspace', headline: CHECKPOINTS_NO_WORKSPACE() };
     expect(answerUnderHeldRefusal(checkpoints, { workspaceId: undefined }, held)).toEqual({ ok: false, code: held.code, headline: held.headline, detail: held.detail });
     expect(answerUnderHeldRefusal(checkpoints, { workspaceId: undefined }, undefined)).toBe(checkpoints);
   });

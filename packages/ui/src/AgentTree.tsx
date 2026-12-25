@@ -1,10 +1,12 @@
+import { t } from '@rotaris/i18n';
 import { useState, type KeyboardEvent } from 'react';
 import type { AgentRecord } from '@rotaris/contracts';
 import { markMotionStart } from './motion.js';
 import { AGENT_GROUP_LABELS, agentGroups } from './agent-tree-rows.js';
-import { agentDotState, countNoun, stalledText, TIMED_OUT_TAG, timeoutLine } from './agents.js';
+import { agentDotState, stalledText, TIMED_OUT_TAG, timeoutLine } from './agents.js';
 import { wholeSeconds } from './composer.js';
 import { StatusDot as DesignStatusDot, Tag as DesignTag, type UiLayoutContract } from './design-system/index.js';
+import { AGENT_STATE_WORDS } from './state-words.js';
 
 /**
  * REQ-MONITOR-036..047, REQ-MONITOR-304: the delegation tree — a depth-first list of rows with box-drawing
@@ -85,11 +87,11 @@ export function AgentTree({ agents, selected, onSelect, nowIso = null, firstDotU
       default: break;
     }
   };
-  if (agents.length === 0) return <div className="agent-tree agent-tree--empty text-secondary" aria-label="Agents">No delegated agents.</div>;
+  if (agents.length === 0) return <div className="agent-tree agent-tree--empty text-secondary" aria-label={t('common.agents')}>{t('ui.agentTree.noDelegatedAgents')}</div>;
   return (
-    <div className="agent-tree" role="tree" aria-label="Agents" tabIndex={0} onKeyDown={onKey}>
+    <div className="agent-tree" role="tree" aria-label={t('common.agents')} tabIndex={0} onKeyDown={onKey}>
       {groups.map((g) => (
-        <div key={g.key} role="group" className="agent-group" aria-label={`${AGENT_GROUP_LABELS[g.key]}, ${countNoun(g.count, 'agent')}`} data-group={g.key}>
+        <div key={g.key} role="group" className="agent-group" aria-label={`${AGENT_GROUP_LABELS[g.key]}, ${t('ui.agentTree.countPluralOneOther', { count: g.count })}`} data-group={g.key}>
           <div className="agent-group__head" aria-hidden="true">{AGENT_GROUP_LABELS[g.key]} <span className="mono">{g.count}</span></div>
           {g.rows.map((r) => {
             const a = r.agent;
@@ -118,7 +120,7 @@ export function AgentTree({ agents, selected, onSelect, nowIso = null, firstDotU
                     PD-CONFIG-003 revision 3: a failed agent its per-agent timeout stopped closes it with a `tag-fail` "timed out" in the same slot (a terminal agent is never stalled).
                     Either tag takes a line of its own under the state (`--stacked`): beside it, the stalled tag squeezed the persona onto two lines
                     as the timed-out tag did (docs/archive/defects/the-stalled-tag-beside-a-tree-rows-state-can-squeeze-the-persona-onto-two-lines.md). */}
-                <span className={`agent-row__meta mono${a.timedOut !== null || a.stalledSeconds !== null ? ' agent-row__meta--stacked' : ''}`}>{a.presentationState}{elapsedShown(a) ? ` · ${elapsedLabel(a, nowIso)}` : ''}{a.stalledSeconds !== null && <>{' '}<DesignTag kind="wait" className="agent-row__stalled" data-testid="agent-stalled">{stalledText(a.stalledSeconds)}</DesignTag></>}{a.timedOut !== null && <>{' '}<DesignTag kind="fail" className="agent-row__timed-out" data-testid="agent-timed-out" title={timeoutLine(a.timedOut)} aria-description={timeoutLine(a.timedOut)}>{TIMED_OUT_TAG}</DesignTag></>}</span>
+                <span className={`agent-row__meta mono${a.timedOut !== null || a.stalledSeconds !== null ? ' agent-row__meta--stacked' : ''}`}>{AGENT_STATE_WORDS[a.presentationState]}{elapsedShown(a) ? ` · ${elapsedLabel(a, nowIso)}` : ''}{a.stalledSeconds !== null && <>{' '}<DesignTag kind="wait" className="agent-row__stalled" data-testid="agent-stalled">{stalledText(a.stalledSeconds)}</DesignTag></>}{a.timedOut !== null && <>{' '}<DesignTag kind="fail" className="agent-row__timed-out" data-testid="agent-timed-out" title={timeoutLine(a.timedOut)} aria-description={timeoutLine(a.timedOut)}>{TIMED_OUT_TAG()}</DesignTag></>}</span>
               </div>
             );
           })}

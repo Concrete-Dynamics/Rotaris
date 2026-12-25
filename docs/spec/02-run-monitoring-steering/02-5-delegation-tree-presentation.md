@@ -55,6 +55,9 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 
 **REQ-MONITOR-050** — The inspector groups agents by persona with one tab per configured persona; selecting an agent anywhere selects that persona's tab and shows that instance.
 
+> **Narrowed by [`PD-SHELL-017`](../../product/directives/pd-shell-017.md#pd-shell-017) revision 4, 2026-12-24.** The choices are
+> the personas that have an agent in the run; a configured persona with none is not offered.
+
 **REQ-MONITOR-051** — Below a viewport width of 1180 px, choosing an agent opens the inspector as an overlay drawer that is mutually exclusive with the agents/todos drawer. The workspace must remain usable down to 1000×680.
 
 > **Narrowed by [`PD-MONITOR-008`](../../product/directives/pd-monitor-008.md#pd-monitor-008), 2026-11-03.** Workspace
@@ -63,7 +66,7 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 
 **REQ-MONITOR-052** — The inspector for an agent shows: a state-colored status dot that pulses while live; the agent name; a meta line of the form `{state} · {elapsed or em-dash} · {N} tool calls`; a context ring showing used against limit with the compression threshold marked; a caption naming it the context window and stating the compression threshold percentage; a model selector; a reasoning selector offering low / medium / high; a scope note; tool chips; artifact links; a cascade note; and Steer, Cancel, and Pop out actions.
 
-> **Narrowed by [`PD-SHELL-017`](../../product/directives/pd-shell-017.md#pd-shell-017), 2026-11-18.** The tool chips stand in one counted disclosure, the tools in use and used named on a line above it; with no agent to show, the dot, the ring and the three acts are not drawn. Revision 3 (2026-12-22): the agent is named by its task's title, and a persona's agents are one selector.
+> **Narrowed by [`PD-SHELL-017`](../../product/directives/pd-shell-017.md#pd-shell-017), 2026-11-18.** The tool chips stand in one counted disclosure, the tools in use and used named on a line above it; with no agent to show, the dot, the ring and the three acts are not drawn. Revision 3 (2026-12-22): the agent is named by its task's title, and a persona's agents are one selector. Revision 4 (2026-12-24): the two selectors stand only where they can be used and offer more than one entry, and are readings elsewhere; the scope note and the caption's sentences stand behind information marks.
   > **Extended by [`PD-CONFIG-003`](../../product/directives/pd-config-003.md#pd-config-003) revision 3, 2026-10-07 (revision 4, 2026-10-13: a one-second limit reads "1 second").** Directly under the meta line, unchanged in form, the
   > inspector of an agent cut off at its per-agent timeout shows one line giving the limit and naming
   > Settings › Runtime › Per-agent timeout.
@@ -78,6 +81,9 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 
 **REQ-MONITOR-054** — Following is display-only: the transcript scope remains "all activity", a visible tag states in words that the panel is tracking whichever agent wrote last, picking an agent pins the panel to it, and dropping the selection returns the panel to tracking.
 
+> **Narrowed by [`PD-SHELL-017`](../../product/directives/pd-shell-017.md#pd-shell-017) revision 4, 2026-12-24.** The tag reads
+> "Following latest"; the full statement is its tooltip.
+
 **REQ-MONITOR-055** — Steer, Cancel, and Pop out always act on the agent currently shown (followed or pinned), and the cancel confirmation must name that agent, so that an agent the panel has since switched away from is never cancelled without the user seeing which one it was.
 
 **REQ-MONITOR-056** — Given no transcript row can be attributed to a known agent, the inspector shows an empty state: em-dash name, a statement that no agent is selected, an idle dot, an empty context ring, and disabled controls.
@@ -85,6 +91,10 @@ Part 2 of 8 of [domain 02](../02-run-monitoring-steering.md), which indexes ever
 **REQ-MONITOR-057** — Only the run-level model and reasoning controls are writable, only while a run is executing, and each carries a note stating that the change takes effect from the next iteration.
 
 **REQ-MONITOR-058** — For a non-run-level or terminal agent, the model and reasoning controls are disabled and accompanied by a note stating that model and reasoning are set per persona and edited in persona settings.
+
+> **Narrowed by [`PD-SHELL-017`](../../product/directives/pd-shell-017.md#pd-shell-017) revision 4, 2026-12-24.** The two are
+> readings and not disabled controls; the note stands behind an information mark and names the persona, with a control
+> that opens its settings, or, for the run-level agent, says where the next run's are chosen.
 
 **REQ-MONITOR-059** — Auxiliary agent windows present the model and the reasoning level as read-only readings, so a window reflects runtime state rather than claiming to change it.
 

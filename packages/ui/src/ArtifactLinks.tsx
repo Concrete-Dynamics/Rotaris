@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { SessionArtifactLink } from '@rotaris/contracts';
 import { Button as DesignButton } from './design-system/index.js';
 
@@ -16,8 +17,8 @@ export function ArtifactLinkList({ links, onOpen, testId }: { links: readonly Se
       {links.map((a) => (
         <span key={a.id} className="artifact-link" data-artifact-id={a.id} data-ready={a.ready ? '1' : '0'}>
           <DesignButton type="button" className="btn btn-link artifact-link__open mono" disabled={!onOpen} title={a.title === '' ? a.slug : a.title}
-            aria-label={`Open artifact ${a.title === '' ? a.slug : a.title}`} onClick={() => onOpen?.(a.id)}>{a.slug}</DesignButton>
-          <span className="artifact-link__state">{a.ready ? 'ready' : a.status}</span>
+            aria-label={t('ui.artifactLinks.openArtifact', { value: a.title === '' ? a.slug : a.title })} onClick={() => onOpen?.(a.id)}>{a.slug}</DesignButton>
+          <span className="artifact-link__state">{a.ready ? t('ui.artifactLinks.ready') : a.status}</span>
         </span>
       ))}
     </span>
@@ -31,8 +32,8 @@ export function AgentArtifactLinks({ produced, received, empty, onOpen, testId }
   if (produced.length === 0 && received.length === 0) return <span className="text-secondary" data-testid={`${testId}-empty`}>{empty}</span>;
   return (
     <span className="artifact-groups">
-      {produced.length > 0 && <span className="artifact-group" data-group="produced"><span className="artifact-group__label">Produced</span><ArtifactLinkList links={produced} onOpen={onOpen} testId={`${testId}-produced`} /></span>}
-      {received.length > 0 && <span className="artifact-group" data-group="received"><span className="artifact-group__label">Received</span><ArtifactLinkList links={received} onOpen={onOpen} testId={`${testId}-received`} /></span>}
+      {produced.length > 0 && <span className="artifact-group" data-group="produced"><span className="artifact-group__label">{t('ui.artifactLinks.produced')}</span><ArtifactLinkList links={produced} onOpen={onOpen} testId={`${testId}-produced`} /></span>}
+      {received.length > 0 && <span className="artifact-group" data-group="received"><span className="artifact-group__label">{t('ui.artifactLinks.received')}</span><ArtifactLinkList links={received} onOpen={onOpen} testId={`${testId}-received`} /></span>}
     </span>
   );
 }

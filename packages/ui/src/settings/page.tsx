@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { createContext, useContext, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { Button as DesignButton } from '../design-system/index.js';
 
@@ -47,7 +48,7 @@ export function Hint({ about, always = false, children, className, ...rest }: HT
   // The class stands first, as it did when the element was written out: tests and proofs read the attributes in that order.
   if (always) return <span className={className ?? 'text-secondary settings__hint'} {...rest}>{children}</span>;
   const subject = about ?? rowLabel;
-  const name = subject === null ? 'Explanation' : `Explanation of ${subject}`;
+  const name = subject === null ? t('settings.page.explanation') : t('settings.page.explanationOf', { subject });
   return (
     <>
       {/* With every explanation open the row's own control has nothing left to do, so it is not drawn: a control that

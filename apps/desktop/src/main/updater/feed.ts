@@ -1,5 +1,6 @@
 import { artifactName, CHECKSUM_MANIFEST_NAME, CHECKSUM_SIGNATURE_NAME, isStrictlyNewer, parseReleaseTag } from '@rotaris/release-naming';
 import { ARTIFACT_KIND_BY_FLAVOUR, type Flavour } from './classify.js';
+import { t } from '@rotaris/i18n';
 
 /**
  * REQ-STARTUP-105, REQ-STARTUP-107 to REQ-STARTUP-110, REQ-STARTUP-112 — the release feed: the one endpoint, what
@@ -19,7 +20,7 @@ export const FEED_TIMEOUT_MS = 10_000;
 /** REQ-STARTUP-112: the banner summary's length limit. */
 export const SUMMARY_LIMIT = 160;
 /** REQ-STARTUP-116: the message when the release body yields no summary. */
-export const SUMMARY_FALLBACK = 'Open the release notes for the full changelog.';
+export const SUMMARY_FALLBACK = (): string => t('main.updater.feed.openTheReleaseNotes');
 
 /** The fields consumed of a GitHub release (domain 11, Data & Formats: "Release feed consumption"). */
 export interface FeedAsset {

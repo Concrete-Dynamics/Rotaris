@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { isBusy, isParkedStatus, presentationStatus, STATUS_LABELS, type NoticeEntry, type SessionRecord, type UpdateState } from '@rotaris/contracts';
 import { redact } from '@rotaris/kernel';
 import { projectNameOf } from './project-name.js';
@@ -44,14 +45,14 @@ const PATH = /(?:^|[\s("'`“])(?:[A-Za-z]:[\\/]|\\\\|~?\/[^\s/]+\/)\S/;
 function headlineOf({ title, project }: Pick<NoticeEntry, 'title' | 'project'>): string {
   const [first = ''] = redact(title).split('\n');
   const named = project === null ? first : first.replaceAll(project, projectNameOf(project));
-  return PATH.test(named) ? 'Something failed in Rotaris' : named;
+  return PATH.test(named) ? t('main.desktopNotifications.somethingFailedInRotaris') : named;
 }
 
 /** What a run waits for, or null: an approval, a question or a plan decision. */
 function waitsFor(session: Pick<SessionRecord, 'pendingApprovals' | 'pendingQuestions' | 'planGate'>): string | null {
-  if (session.pendingApprovals.length > 0) return 'A run needs your approval';
-  if (session.pendingQuestions.length > 0) return 'A run has a question for you';
-  return session.planGate === null ? null : 'A plan waits for your decision';
+  if (session.pendingApprovals.length > 0) return t('main.desktopNotifications.aRunNeedsYourApproval');
+  if (session.pendingQuestions.length > 0) return t('main.desktopNotifications.aRunHasAQuestionFor');
+  return session.planGate === null ? null : t('main.desktopNotifications.aPlanWaitsForYourDecision');
 }
 
 export function createDesktopNotifications(deps: DesktopNotificationsDeps) {
@@ -89,7 +90,7 @@ export function createDesktopNotifications(deps: DesktopNotificationsDeps) {
       const publishesError = publication.kind === 'reported' || (onScreen && (publication.kind === 'failure' || publication.notice.severity === 'error'));
       if (publishesError) return;
       const state = publication.kind === 'failure' ? 'failed' : presentationStatus(executionStatus);
-      await tell(`Run ${STATUS_LABELS[state].toLowerCase()}`, { project: project ?? null, sessionId });
+      await tell(t('main.desktopNotifications.run', { statusLabels: STATUS_LABELS[state].toLowerCase() }), { project: project ?? null, sessionId });
     },
     /** A notice was announced. One held back for a window is announced again later, at the rank it already had. */
     async notice(entry: NoticeEntry): Promise<void> {

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 
 /**
@@ -30,7 +31,7 @@ export type ConfinementVerdict = z.infer<typeof ConfinementVerdictSchema>;
  * needing repair, because it is neither: this is a stated limit of the product on this platform,
  * and telling a user to fix something that is not broken teaches them to ignore the notice.
  */
-export const NO_CONFINEMENT_DISCLOSURE = 'This host cannot confine anything: every command an agent runs executes with the same operating-system privileges as the account running Rotaris, reaching whatever that account can read and whatever it can write, and no value of the sandbox mode changes that here. That is a stated limit of the product on this platform, not a fault to fix; the answer changes only when the workspace runs on a host Rotaris can confine.';
+export const NO_CONFINEMENT_DISCLOSURE = () => t('contracts.confinement.thisHostCannotConfineAnythingEvery');
 
 /**
  * Whether a surface owes REQ-SANDBOX-130's disclosure: only on a host for which no confinement
@@ -48,7 +49,7 @@ export function owesNoConfinementDisclosure(verdict: ConfinementVerdict | null):
 
 /** REQ-SANDBOX-072: the reason, then the remediation on its own line; a generic line when neither exists. */
 export function confinementMessage(verdict: ConfinementVerdict): string {
-  if (verdict.reason === '') return 'No OS-level confinement can be used on this host.';
+  if (verdict.reason === '') return t('contracts.confinement.noOSLevelConfinementCanBe');
   return verdict.remediation === '' ? verdict.reason : `${verdict.reason}\n${verdict.remediation}`;
 }
 

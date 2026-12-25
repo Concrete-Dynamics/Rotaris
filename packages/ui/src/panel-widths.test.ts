@@ -71,7 +71,7 @@ describe('the three columns\' bounds and the stored width read back (PD-SHELL-02
     expect(SIDEBAR_WIDTH).toEqual({ min: 232, max: 400, defaultSize: 232 });
     expect(RUN_PANEL_BOUNDS).toEqual({ min: 280, max: 480, defaultSize: 280 });
     expect(INSPECTOR_BOUNDS).toEqual({ min: 320, max: 560, defaultSize: 320 });
-    for (const name of [SIDEBAR_DIVIDER_NAME, RUN_PANEL_DIVIDER_NAME, INSPECTOR_DIVIDER_NAME]) expect(name).toMatch(/^Resize /);
+    for (const name of [SIDEBAR_DIVIDER_NAME(), RUN_PANEL_DIVIDER_NAME(), INSPECTOR_DIVIDER_NAME()]) expect(name).toMatch(/^Resize /);
   });
 
   it('reads a stored width tolerantly and restores the default over anything it cannot apply', () => {
@@ -184,8 +184,8 @@ describe('the Workspace draws its panels at the stored widths, each with its div
     const html = workspace([400, 480]);
     expect(html).toContain('--rt-run-panel-width:400px');
     expect(html).toContain('--rt-inspector-width:480px');
-    expect(html).toContain(`aria-label="${RUN_PANEL_DIVIDER_NAME}"`);
-    expect(html).toContain(`aria-label="${INSPECTOR_DIVIDER_NAME}"`);
+    expect(html).toContain(`aria-label="${RUN_PANEL_DIVIDER_NAME()}"`);
+    expect(html).toContain(`aria-label="${INSPECTOR_DIVIDER_NAME()}"`);
     expect(html).toContain('aria-valuenow="400"');
     expect(html).toContain('aria-valuenow="480"');
   });
@@ -199,8 +199,8 @@ describe('the Workspace draws its panels at the stored widths, each with its div
 
   it('a folded panel draws no divider', () => {
     const html = workspace([0, 400]);
-    expect(html).not.toContain(`aria-label="${RUN_PANEL_DIVIDER_NAME}"`);
-    expect(html).toContain(`aria-label="${INSPECTOR_DIVIDER_NAME}"`);
+    expect(html).not.toContain(`aria-label="${RUN_PANEL_DIVIDER_NAME()}"`);
+    expect(html).toContain(`aria-label="${INSPECTOR_DIVIDER_NAME()}"`);
   });
 });
 
@@ -210,10 +210,10 @@ describe('the open sidebar takes its stored width and offers its divider (PD-SHE
   it('applies a stored width and draws the divider only where a store receives the result', () => {
     const stored = shell({ sidebarLayout: { version: 1, panes: 1, sizes: [340] }, onSidebarLayout: () => undefined });
     expect(stored).toContain('--rt-sidebar-width:340px');
-    expect(stored).toContain(`aria-label="${SIDEBAR_DIVIDER_NAME}"`);
+    expect(stored).toContain(`aria-label="${SIDEBAR_DIVIDER_NAME()}"`);
     expect(stored).toContain('aria-valuenow="340"');
     expect(shell()).toContain('--rt-sidebar-width:232px');
-    expect(shell()).not.toContain(`aria-label="${SIDEBAR_DIVIDER_NAME}"`);
+    expect(shell()).not.toContain(`aria-label="${SIDEBAR_DIVIDER_NAME()}"`);
   });
 
   it('a stored layout of the wrong shape restores the default width', () => {

@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import type { ReactNode } from 'react';
 import { type ConfigSnapshot, type InstructionStateName } from '@rotaris/contracts';
 import { Hint } from './page.js';
@@ -33,16 +35,15 @@ export interface InstructionsSettingsProps {
 /** PD-CONFIG-017 revision 2 §1: the By settings cell, in words. */
 function outcomeWords(outcome: InstructionFileOutcome): string {
   const state = outcome.state;
-  return state.kind === 'used' ? 'Used' : state.kind === 'off' ? 'Off' : state.kind === 'replaced' ? `Replaced by ${state.by}` : 'Not used';
+  return state.kind === 'used' ? t('settings.inventories.used') : state.kind === 'off' ? t('settings.inventories.off') : state.kind === 'replaced' ? t('settings.inventories.replacedBy', { by: state.by }) : t('settings.inventories.notUsed');
 }
 
 function Head({ count }: { readonly count?: ReactNode }) {
   return (
     <div className="settings__sect-head">
-      <h2 className="settings__subtitle" id="instr-files" tabIndex={-1}>Instruction files</h2>
-      <Hint about="Instruction files">
-        Your settings select these files; a run reads them when it starts, skips an empty or unreadable one and cuts each at 32 KB,
-        all together at 128 KB, at a line end. An enabled override file replaces the file of the same name beside it.
+      <h2 className="settings__subtitle" id="instr-files" tabIndex={-1}>{t('settings.inventories.instructionFiles')}</h2>
+      <Hint about={t('settings.inventories.instructionFiles')}>
+        {t('settings.inventories.yourSettingsSelectTheseFilesA')}
       </Hint>
       {count === undefined ? null : <span className="settings__sect-count" data-testid="instructions-count">{count}</span>}
     </div>
@@ -63,8 +64,8 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
       <div className="settings__section" data-stage="context">
         <Head />
         <p className="text-secondary" data-testid="inventory-empty">{workspace === null
-          ? 'No workspace is open, so there are no instruction files to list.'
-          : `No instruction files. Create AGENTS.md in ${workspace} to give every agent standing instructions, and AGENTS.override.md beside it for instructions that take precedence.`}</p>
+          ? t('settings.inventories.noWorkspaceIsOpenSoThere')
+          : t('settings.inventories.noInstructionFilesCreateAGENTSMd', { workspace })}</p>
       </div>
     );
   }
@@ -72,10 +73,10 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
   const tally = (kind: string) => Object.values(outcomes).filter((o) => o.state.kind === kind).length;
   const [used, replaced, off] = [tally('used'), tally('replaced'), tally('off')];
   const count = !snapshot.loadOk
-    ? <><span className="mono">0</span> used · the configuration did not load</>
+    ? <><Msg id="settings.inventories.usedTheConfigurationDidNotLoad" values={{ span: <span className="mono">0</span> }} /></>
     : !snapshot.injectAgentsMd
-      ? <><span className="mono">0</span> used · instruction files are off</>
-      : <><span className="mono">{used}</span> used{replaced > 0 ? <> · <span className="mono">{replaced}</span> replaced</> : null}{off > 0 ? <> · <span className="mono">{off}</span> off</> : null}</>;
+      ? <><Msg id="settings.inventories.usedInstructionFilesAreOff" values={{ span: <span className="mono">0</span> }} /></>
+      : <><span className="mono">{used}</span>{' '}{t('settings.inventories.used2')}{replaced > 0 ? <>{' '}<Msg id="settings.inventories.replaced" values={{ span: <span className="mono">{replaced}</span> }} /></> : null}{off > 0 ? <>{' '}<Msg id="settings.inventories.off2" values={{ span: <span className="mono">{off}</span> }} /></> : null}</>;
   return (
     <div className="settings__section" data-stage="context">
       <Head count={count} />
@@ -83,14 +84,12 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
         <p className="text-secondary instr-files__master" data-testid="instructions-master-off">
           <i className="ph ph-warning" aria-hidden="true" />
           <span>
-            <strong>Instruction files are off for this workspace</strong>, so agents get none of these, whatever the switches say. To turn
-            them on, set <span className="mono">inject_agents_md: true</span> in{' '}
-            <span className="mono">{workspace === null ? '.rotaris/agents.yaml' : `${workspace}/.rotaris/agents.yaml`}</span>.
+            <Msg id="settings.inventories.soAgentsGetNoneOfThese" values={{ strong: <strong>{t('settings.inventories.instructionFilesAreOffForThis')}</strong>, span: <span className="mono">{'inject_agents_md: true'}</span>, span2: <span className="mono">{workspace === null ? '.rotaris/agents.yaml' : `${workspace}/.rotaris/agents.yaml`}</span> }} />
           </span>
         </p>
       )}
-      <DesignTable className="table settings__grid settings__instructions" aria-label="Instruction files">
-        <thead><tr><th>Name</th><th>Source</th><th>Path</th><th>By settings</th><th className="settings__col-toggle">Enabled</th></tr></thead>
+      <DesignTable className="table settings__grid settings__instructions" aria-label={t('settings.inventories.instructionFiles')}>
+        <thead><tr><th>{t('settings.inventories.name')}</th><th>{t('common.source')}</th><th>{t('settings.inventories.path')}</th><th>{t('settings.inventories.bySettings')}</th><th className="settings__col-toggle">{t('settings.inventories.enabled')}</th></tr></thead>
         <tbody>
           {rows.map((f) => {
             const outcome = outcomes[f.id]!;
@@ -101,14 +100,14 @@ export function InstructionsSettings({ snapshot, workspace, pending, onToggle }:
                 {/* The path is cut at its start, so its file name stays; the focus unwraps it whole. */}
                 <td className="mono text-tertiary settings__instruction-path" tabIndex={0} title={f.path}><bdi>{f.path}</bdi></td>
                 <td className="instr-files__outcome" data-by-settings>
-                  {outcomeWords(outcome)}{outcome.unsaved ? <span className="instr-files__unsaved"> · unsaved</span> : null}
+                  {outcomeWords(outcome)}{outcome.unsaved ? <span className="instr-files__unsaved">{' '}{t('settings.inventories.unsaved')}</span> : null}
                 </td>
                 <td className="settings__col-toggle">
                   <ToggleSwitch
                     checked={f.switchedOn === 'on'}
                     onChange={(value) => onToggle?.(f.id, value ? 'on' : 'off')}
-                    label={`Enable ${f.id}`}
-                    aria-description={`Controls whether ${f.path} is injected into newly created agents`}
+                    label={t('settings.inventories.enable', { id: f.id })}
+                    aria-description={t('settings.inventories.controlsWhetherIsInjectedIntoNewly', { path: f.path })}
                     disabled={workspace === null || onToggle === undefined || !snapshot.loadOk}
                     data-testid="instruction-toggle"
                     data-id={f.id}

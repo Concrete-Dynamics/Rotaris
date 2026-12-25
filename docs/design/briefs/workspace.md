@@ -83,6 +83,14 @@ Eleven agents in one run ([RQ-20261221-ED9BDM](../../product/request-records/rq-
 groups, active first ([`PD-MONITOR-013`](../../product/directives/pd-monitor-013.md#pd-monitor-013)); the two live switches
 are a name and the value in force; the inspector's instance buttons are one selector (PD-SHELL-017 revision 3).
 
+### Revision 4 — 2026-12-24
+
+The inspector's mode sentence, the persona selector over every configured persona and two disabled selectors
+([RQ-20261224-AE4192](../../product/request-records/rq-20261224-ae4192.md)). The mode is a short tag in the head; the personas
+that took part stand under it in their transcript colours, each with its count; the shown agent is a card edged in the same
+colour. The model and the level are one line, readings wherever they cannot be set. Every explanation moved behind an
+information mark, and an empty section is its heading alone (PD-SHELL-017 revision 4).
+
 ## 6. Left open
 
 - The agents' "Steer" and "Cancel" and the inspector's carry the same words for two paths (the steer dialog, the persona window).

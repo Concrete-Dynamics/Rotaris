@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { type CommandContext, type CommandHandlers } from './context.js';
 
 /**
@@ -12,12 +13,12 @@ export function dialogsCommands(
   return {
     'approval.payload': (_req, { senderId }) => {
       const p = dialogPayloads.get(senderId);
-      return p ? { ok: true, value: p } : { ok: false, code: 'approval.none', headline: 'This window was not opened for an approval' };
+      return p ? { ok: true, value: p } : { ok: false, code: 'approval.none', headline: t('main.commands.dialogs.thisWindowWasNotOpenedForAn') };
     },
     'approval.raise': (req, { w }) => {
       // Part AC — REQ-CHAT-098/103 (098 superseded by PD-CHAT-002): the approval trailer re-opens what is already up. Main raises; it never decides.
       const open = mainWindows.openDialog(w.wcId);
-      if (!open || open.requestId !== req.requestId || open.win.isDestroyed()) return { ok: false, code: 'approval.none', headline: 'No approval dialog is open for that request' };
+      if (!open || open.requestId !== req.requestId || open.win.isDestroyed()) return { ok: false, code: 'approval.none', headline: t('main.commands.dialogs.noApprovalDialogIsOpenFor') };
       open.win.show();
       open.win.focus();
       log(`approval ${req.requestId} raised from the transcript trailer`);
@@ -25,7 +26,7 @@ export function dialogsCommands(
     },
     'pause.payload': (_req, { senderId }) => {
       const p = pausePayloads.get(senderId);
-      return p ? { ok: true, value: p } : { ok: false, code: 'pause.none', headline: 'This window was not opened for a pause' };
+      return p ? { ok: true, value: p } : { ok: false, code: 'pause.none', headline: t('main.commands.dialogs.thisWindowWasNotOpenedForA') };
     },
     'pause.present': (req) => {
       void presentPause(req.payload);

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useSyncExternalStore } from 'react';
 import type { RunState } from '../composer.js';
 
@@ -20,18 +21,18 @@ import type { RunState } from '../composer.js';
  * relabel, the nothing-to-compress toast on a refusal, REQ-CHAT-082's already-empty toast, REQ-CHAT-083's dialog,
  * and REQ-MONITOR-090/097/271's "No run is active." for a command or keyboard path taken while no run executes.
  */
-export const COMPRESSING_TOAST = 'Compressing active agent contexts…';
-export const NOTHING_TO_COMPRESS_TOAST = 'No active agent contexts are available to compress.';
-export const COMPRESS_LABEL = 'Compress context';
-export const COMPRESSING_LABEL = 'Compressing…';
-export const COMPRESS_DESCRIPTION = 'Manually compress context for all active agents';
-export const CLEAR_LABEL = 'Clear transcript';
-export const CLEAR_DESCRIPTION = 'Permanently remove transcript messages from the loaded session';
-export const TRANSCRIPT_ALREADY_EMPTY_TOAST = 'Transcript is already empty.';
-export const CLEAR_DIALOG_TITLE = 'Clear transcript?';
-export const CLEAR_DIALOG_BODY = 'This removes the visible conversation from the loaded session. Agent state, artifacts, and Git changes remain.';
-export const CLEAR_DIALOG_IMPACT = 'Transcript messages cannot be restored after the session snapshot is saved.';
-export const CLEAR_DIALOG_CONFIRM = 'Clear transcript';
+export const COMPRESSING_TOAST = () => t('slash.host.compressingActiveAgentContexts');
+export const NOTHING_TO_COMPRESS_TOAST = () => t('slash.host.noActiveAgentContextsAreAvailable');
+export const COMPRESS_LABEL = () => t('slash.host.compressContext');
+export const COMPRESSING_LABEL = () => t('slash.host.compressing');
+export const COMPRESS_DESCRIPTION = () => t('slash.host.manuallyCompressContextForAllActive');
+export const CLEAR_LABEL = () => t('slash.host.clearTranscript');
+export const CLEAR_DESCRIPTION = () => t('slash.host.permanentlyRemoveTranscriptMessagesFromThe');
+export const TRANSCRIPT_ALREADY_EMPTY_TOAST = () => t('slash.host.transcriptIsAlreadyEmpty');
+export const CLEAR_DIALOG_TITLE = () => t('slash.host.clearTranscript2');
+export const CLEAR_DIALOG_BODY = () => t('slash.host.thisRemovesTheVisibleConversationFrom');
+export const CLEAR_DIALOG_IMPACT = () => t('slash.host.transcriptMessagesCannotBeRestoredAfter');
+export const CLEAR_DIALOG_CONFIRM = () => t('slash.host.clearTranscript');
 
 export type ControlAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 export type ChatAcknowledger = (kind: 'ok' | 'fail' | 'info' | 'warn', title: string, body?: string) => void;
@@ -69,10 +70,10 @@ export function useChatControls(): ChatControlsHost | null {
  */
 export async function compressNow(host: ChatControlsHost): Promise<ControlAnswer> {
   if (host.runState !== 'running') { host.acknowledge('warn', host.noRunReason); return { ok: false, reason: host.noRunReason }; }
-  host.acknowledge('info', COMPRESSING_TOAST);
+  host.acknowledge('info', COMPRESSING_TOAST());
   const r = await host.compress();
   // REQ-CHAT-079: a refusal from a running run means nothing could be compressed; the helper's own wording, where it differs, rides as the body.
-  if (!r.ok) host.acknowledge('warn', NOTHING_TO_COMPRESS_TOAST, r.reason === NOTHING_TO_COMPRESS_TOAST ? undefined : r.reason);
+  if (!r.ok) host.acknowledge('warn', NOTHING_TO_COMPRESS_TOAST(), r.reason === NOTHING_TO_COMPRESS_TOAST() ? undefined : r.reason);
   return r;
 }
 

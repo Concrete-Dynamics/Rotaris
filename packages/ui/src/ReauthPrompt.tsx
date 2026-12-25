@@ -1,7 +1,9 @@
+import { t } from '@rotaris/i18n';
 import { useId, useState } from 'react';
 import type { ReauthPrompt as ReauthPromptState, ReauthSubmitResult } from '@rotaris/contracts';
 import { Button as DesignButton, Input as DesignInput } from './design-system/index.js';
 import { InPlaceSignIn, type InPlaceSignInHost } from './sign-in-prompt.js';
+import { providerText } from '@rotaris/contracts';
 
 /**
  * REQ-NOTIFY-071 / REQ-NOTIFY-078 (the 401 note's part B) — the non-modal re-authentication prompt, opened by main after
@@ -31,24 +33,24 @@ import { InPlaceSignIn, type InPlaceSignInHost } from './sign-in-prompt.js';
  * the medium radius, a three-hairline leading edge) with the leading edge in the warning ink, since the run is degraded to
  * its fallback. No colour and no size is written here; every state is a word (REQ-SHELL-149).
  */
-export const REAUTH_KEEP_LABEL = 'Keep the fallback';
-export const REAUTH_SUBMIT_LABEL = 'Re-authenticate';
-export const REAUTH_KEY_LABEL = 'API key';
-export const REAUTH_KEY_HINT = 'Leave it empty if the provider was re-authenticated elsewhere, in Settings › Models for instance.';
-export const REAUTH_ERROR_LABEL = 'The provider answered';
-export const REAUTH_CONFIRM_LABEL = 'Signed in — switch back';
+export const REAUTH_KEEP_LABEL = () => t('ui.reauthPrompt.keepTheFallback');
+export const REAUTH_SUBMIT_LABEL = () => t('ui.reauthPrompt.reAuthenticate2');
+export const REAUTH_KEY_LABEL = () => t('common.aPIKey');
+export const REAUTH_KEY_HINT = () => t('ui.reauthPrompt.leaveItEmptyIfTheProvider');
+export const REAUTH_ERROR_LABEL = () => t('ui.reauthPrompt.theProviderAnswered');
+export const REAUTH_CONFIRM_LABEL = () => t('ui.reauthPrompt.signedInSwitchBack');
 
 const pair = (p: { readonly provider: string; readonly model: string }): string => `${p.provider}/${p.model}`;
 
 /** REQ-NOTIFY-071's words, pure so a test holds every one of them. */
 export function reauthCopy(prompt: ReauthPromptState): { readonly title: string; readonly body: string; readonly method: string | null } {
   return {
-    title: `Re-authenticate ${prompt.provider.name}`,
-    body: `${pair(prompt.primary)} could not authenticate. The run continues on the fallback model ${pair(prompt.fallback)}; re-authenticating switches back to ${pair(prompt.primary)} from the next iteration.`,
+    title: t('ui.reauthPrompt.reAuthenticate', { name: prompt.provider.name }),
+    body: t('ui.reauthPrompt.couldNotAuthenticateTheRunContinues', { pair: pair(prompt.primary), pair2: pair(prompt.fallback) }),
     method: prompt.method === 'unavailable'
-      ? prompt.unavailableReason ?? `${prompt.provider.name} cannot be re-authenticated from here in this build.`
-      : prompt.method === 'interactive' ? `Sign in to ${prompt.provider.name} here, or confirm once it is signed in elsewhere; the run then switches back.`
-      : prompt.method === 'none' ? `This application holds no credential for ${prompt.provider.name}; its key comes from the model configuration. Re-authenticate it there, then switch back here.` : null,
+      ? prompt.unavailableReason ?? t('ui.reauthPrompt.cannotBeReAuthenticatedFromHere', { name: prompt.provider.name })
+      : prompt.method === 'interactive' ? t('ui.reauthPrompt.signInToHereOrConfirm', { name: prompt.provider.name })
+      : prompt.method === 'none' ? t('ui.reauthPrompt.thisApplicationHoldsNoCredentialFor', { name: prompt.provider.name }) : null,
   };
 }
 
@@ -104,7 +106,7 @@ export function ReauthPrompt({ prompt, onSubmit, onDismiss, signIn }: ReauthProm
     const r = await onSubmit(apiKey);
     setBusy(false);
     if (r.ok) setApiKey('');
-    else setMessage(r.message);
+    else setMessage(providerText(r.message));
   };
 
   return (
@@ -115,21 +117,21 @@ export function ReauthPrompt({ prompt, onSubmit, onDismiss, signIn }: ReauthProm
       </div>
       <div className="reauth-prompt__detail">
         <div className="reauth-prompt__error">
-          <span className="reauth-prompt__caption">{REAUTH_ERROR_LABEL}</span>
+          <span className="reauth-prompt__caption">{REAUTH_ERROR_LABEL()}</span>
           <p className="reauth-prompt__quote mono" data-testid="reauth-error">{prompt.error}</p>
         </div>
         {prompt.method === 'api-key'
-          ? <p id={hintId} className="reauth-prompt__caption" data-testid="reauth-key-hint">{REAUTH_KEY_HINT}</p>
+          ? <p id={hintId} className="reauth-prompt__caption" data-testid="reauth-key-hint">{REAUTH_KEY_HINT()}</p>
           : <p className="reauth-prompt__caption" data-testid="reauth-method">{copy.method}</p>}
       </div>
       <div className="reauth-prompt__answer">
         {prompt.method === 'api-key' ? (
-          <DesignInput label={REAUTH_KEY_LABEL} className="input mono" type="password" autoComplete="off" aria-describedby={hintId} value={apiKey} disabled={busy} onChange={(e) => setApiKey(e.currentTarget.value)} data-testid="reauth-key" />
+          <DesignInput label={REAUTH_KEY_LABEL()} className="input mono" type="password" autoComplete="off" aria-describedby={hintId} value={apiKey} disabled={busy} onChange={(e) => setApiKey(e.currentTarget.value)} data-testid="reauth-key" />
         ) : null}
         {interactive && signIn !== undefined ? <InPlaceSignIn providerName={prompt.provider.name} host={signIn} disabled={busy} onBusy={setSigningIn} onSignedIn={() => { void submit(); }} /> : null}
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" disabled={busy} title={`Close this and keep running on ${pair(prompt.fallback)}.`} onClick={() => { if (signingIn) signIn?.onCancelSignIn(); void onDismiss(); }} data-action="reauth-keep">{REAUTH_KEEP_LABEL}</DesignButton>
-          <DesignButton type="button" className="btn btn-primary" disabled={busy || signingIn} title={`Switch back to ${pair(prompt.primary)}${prompt.method === 'api-key' ? ', saving the key typed above' : interactive ? `, once ${prompt.provider.name} is signed in` : ''}.`} onClick={() => { void submit(); }} data-action="reauth-submit">{busy ? 'Re-authenticating…' : interactive ? REAUTH_CONFIRM_LABEL : REAUTH_SUBMIT_LABEL}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" disabled={busy} title={t('ui.reauthPrompt.closeThisAndKeepRunningOn', { pair: pair(prompt.fallback) })} onClick={() => { if (signingIn) signIn?.onCancelSignIn(); void onDismiss(); }} data-action="reauth-keep">{REAUTH_KEEP_LABEL()}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" disabled={busy || signingIn} title={t('ui.reauthPrompt.switchBackToSavingTheKey', { pair: pair(prompt.primary), method: String(prompt.method === 'api-key'), interactive: String(interactive), name: prompt.provider.name })} onClick={() => { void submit(); }} data-action="reauth-submit">{busy ? t('ui.reauthPrompt.reAuthenticating') : interactive ? REAUTH_CONFIRM_LABEL() : REAUTH_SUBMIT_LABEL()}</DesignButton>
         </div>
         {message !== null ? <p role="alert" className="composer__error reauth-prompt__refused" data-testid="reauth-refused">{message}</p> : null}
       </div>

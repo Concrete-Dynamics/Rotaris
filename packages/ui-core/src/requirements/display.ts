@@ -1,4 +1,4 @@
-import { countNoun } from '@rotaris/kernel';
+import { t as message } from '@rotaris/i18n';
 import type { BlockerKind, BoardAction, BoardCard, ColumnToken, EpicCard, HealthToken, RelationToken, ReqId } from '@rotaris/contracts';
 import { BLOCKER_KINDS, COLUMN_TOKENS, DELIVERY_COLUMNS, HEALTH_TOKENS, compareReqIds } from '@rotaris/contracts';
 
@@ -12,25 +12,69 @@ import { BLOCKER_KINDS, COLUMN_TOKENS, DELIVERY_COLUMNS, HEALTH_TOKENS, compareR
 
 // ---- columns (REQ-TRACE-232..236, 293..298) ----
 
+/** The words of the board's own vocabulary: its columns, axes, health, lifecycle and priority values. */
+const BOARD_WORDS: Readonly<Record<string, string>> = {
+  get 'backlog'() { return message('uiCore.requirements.words.backlog'); },
+  get 'ready'() { return message('uiCore.requirements.words.ready'); },
+  get 'running'() { return message('uiCore.requirements.words.running'); },
+  get 'review'() { return message('uiCore.requirements.words.review'); },
+  get 'needs-update'() { return message('uiCore.requirements.words.needsUpdate'); },
+  get 'done'() { return message('uiCore.requirements.words.done'); },
+  get 'blocked'() { return message('uiCore.requirements.words.blocked'); },
+  get 'delivery'() { return message('uiCore.requirements.words.delivery'); },
+  get 'health'() { return message('uiCore.requirements.words.health'); },
+  get 'lifecycle'() { return message('uiCore.requirements.words.lifecycle'); },
+  get 'epic'() { return message('uiCore.requirements.words.epic'); },
+  get 'priority'() { return message('uiCore.requirements.words.priority'); },
+  get 'source'() { return message('uiCore.requirements.words.source'); },
+  get 'healthy'() { return message('uiCore.requirements.words.healthy'); },
+  get 'incomplete-traceability'() { return message('uiCore.requirements.words.incompleteTraceability'); },
+  get 'verification-failed'() { return message('uiCore.requirements.words.verificationFailed'); },
+  get 'superseded'() { return message('uiCore.requirements.words.superseded'); },
+  get 'deprecated'() { return message('uiCore.requirements.words.deprecated'); },
+  get 'draft'() { return message('uiCore.requirements.words.draft'); },
+  get 'approved'() { return message('uiCore.requirements.words.approved'); },
+  get 'critical'() { return message('uiCore.requirements.words.critical'); },
+  get 'high'() { return message('uiCore.requirements.words.high'); },
+  get 'normal'() { return message('uiCore.requirements.words.normal'); },
+  get 'low'() { return message('uiCore.requirements.words.low'); },
+  get 'none'() { return message('uiCore.requirements.words.none'); },
+  get 'identifier'() { return message('uiCore.requirements.words.identifier'); },
+};
 /** REQ-TRACE-234: a non-identifier key is title-cased by splitting on hyphens; a project-supplied identifier prints as-is. */
 export function columnLabel(key: string, projectSupplied = false): string {
   if (projectSupplied) return key;
+  if (Object.hasOwn(BOARD_WORDS, key)) return BOARD_WORDS[key]!;
   return key.split('-').filter(Boolean).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ');
 }
+/** A lifecycle or health value as a card's tag writes it: the document's own token in English. A value no build knows stays as it is. */
+const TOKEN_WORDS: Readonly<Record<string, string>> = {
+  get 'draft'() { return message('uiCore.requirements.tokens.draft'); },
+  get 'approved'() { return message('uiCore.requirements.tokens.approved'); },
+  get 'deprecated'() { return message('uiCore.requirements.tokens.deprecated'); },
+  get 'healthy'() { return message('uiCore.requirements.tokens.healthy'); },
+  get 'needs-update'() { return message('uiCore.requirements.tokens.needsUpdate'); },
+  get 'incomplete-traceability'() { return message('uiCore.requirements.tokens.incompleteTraceability'); },
+  get 'verification-failed'() { return message('uiCore.requirements.tokens.verificationFailed'); },
+  get 'blocked'() { return message('uiCore.requirements.tokens.blocked'); },
+  get 'superseded'() { return message('uiCore.requirements.tokens.superseded'); },
+};
+export const tokenWord = (token: string): string => (Object.hasOwn(TOKEN_WORDS, token) ? TOKEN_WORDS[token]! : token);
+
 export function columnHeader(key: string, count: number, projectSupplied = false): string {
   return `${columnLabel(key, projectSupplied)} · ${count}`;
 }
 /** REQ-TRACE-236: an empty delivery column says what belongs in it, specifically; every other axis has one sentence. */
 export const EMPTY_COLUMN_SENTENCE: Readonly<Record<ColumnToken, string>> = Object.freeze({
-  'backlog': 'Requirements nobody has released yet belong here.',
-  'ready': 'Released requirements waiting for the queue to start their work belong here.',
-  'running': 'Requirements with an execution unit running now belong here.',
-  'review': 'Requirements whose run finished and awaits your decision belong here.',
-  'needs-update': 'Delivered requirements whose specification changed since belong here.',
-  'done': 'Requirements accepted against their delivered specification belong here.',
-  'blocked': 'Requirements a blocker is holding belong here; each returns to the state it came from.',
+  get 'backlog'() { return message('uiCore.requirements.display.requirementsNobodyHasReleasedYetBelong'); },
+  get 'ready'() { return message('uiCore.requirements.display.releasedRequirementsWaitingForTheQueue'); },
+  get 'running'() { return message('uiCore.requirements.display.requirementsWithAnExecutionUnitRunning'); },
+  get 'review'() { return message('uiCore.requirements.display.requirementsWhoseRunFinishedAndAwaits'); },
+  get 'needs-update'() { return message('uiCore.requirements.display.deliveredRequirementsWhoseSpecificationChang'); },
+  get 'done'() { return message('uiCore.requirements.display.requirementsAcceptedAgainstTheirDeliveredSpe'); },
+  get 'blocked'() { return message('uiCore.requirements.display.requirementsABlockerIsHoldingBelong'); },
 });
-export const EMPTY_AXIS_SENTENCE = 'No requirement carries this value.';
+export const EMPTY_AXIS_SENTENCE = () => message('uiCore.requirements.display.noRequirementCarriesThisValue');
 
 export type GroupingAxis = 'delivery' | 'health' | 'lifecycle' | 'epic' | 'priority' | 'source';
 export const AXES = ['delivery', 'health', 'lifecycle', 'epic', 'priority', 'source'] as const satisfies readonly GroupingAxis[];
@@ -126,16 +170,16 @@ export function filterCards(cards: readonly BoardCard[], f: BoardFilter, epics: 
     && (f.priority === '' || c.priority === f.priority));
 }
 /** REQ-TRACE-291: the fixed part order, and a distinguishable statement when nothing is set. */
-export const NO_FILTER_SENTENCE = 'No filter is active: every requirement is shown.';
+export const NO_FILTER_SENTENCE = () => message('uiCore.requirements.display.noFilterIsActiveEveryRequirement');
 export function describeFilter(f: BoardFilter): string {
   const parts: string[] = [];
-  if (f.text !== '') parts.push(`text "${f.text}"`);
-  if (f.epic !== '') parts.push(`epic ${f.epic}`);
-  if (f.source !== '') parts.push(`source ${f.source}`);
-  if (f.lifecycle !== '') parts.push(`lifecycle ${f.lifecycle}`);
-  if (f.health !== '') parts.push(`health ${f.health}`);
-  if (f.priority !== '') parts.push(`priority ${f.priority}`);
-  return parts.length === 0 ? NO_FILTER_SENTENCE : `Filtered by ${parts.join(', ')}.`;
+  if (f.text !== '') parts.push(message('uiCore.requirements.display.text', { text: f.text }));
+  if (f.epic !== '') parts.push(message('uiCore.requirements.display.epic', { epic: f.epic }));
+  if (f.source !== '') parts.push(message('uiCore.requirements.display.source', { source: f.source }));
+  if (f.lifecycle !== '') parts.push(message('uiCore.requirements.display.lifecycle', { lifecycle: tokenWord(f.lifecycle) }));
+  if (f.health !== '') parts.push(message('uiCore.requirements.display.health', { health: tokenWord(f.health) }));
+  if (f.priority !== '') parts.push(message('uiCore.requirements.display.priority', { priority: f.priority }));
+  return parts.length === 0 ? NO_FILTER_SENTENCE() : message('uiCore.requirements.display.filteredBy', { parts: parts.join(', ') });
 }
 
 // ---- folds (REQ-TRACE-303..316) ----
@@ -199,11 +243,10 @@ export function relativeAge(iso: string | undefined, now: string | undefined): s
   const n = Date.parse(now);
   if (Number.isNaN(t) || Number.isNaN(n)) return iso;
   const s = Math.floor((n - t) / 1000);
-  if (s < 60) return 'just now';
-  const plural = (v: number, unit: string) => `${countNoun(v, unit)} ago`;
-  if (s < 3600) return plural(Math.floor(s / 60), 'minute');
-  if (s < 86_400) return plural(Math.floor(s / 3600), 'hour');
-  return plural(Math.floor(s / 86_400), 'day');
+  if (s < 60) return message('uiCore.requirements.display.justNow');
+  if (s < 3600) return message('uiCore.requirements.display.minutesAgo', { n: Math.floor(s / 60) });
+  if (s < 86_400) return message('uiCore.requirements.display.hoursAgo', { n: Math.floor(s / 3600) });
+  return message('uiCore.requirements.display.daysAgo', { n: Math.floor(s / 86_400) });
 }
 /**
  * REQ-TRACE-251: local time at minute resolution followed by the UTC offset, the offset appended only when the stamp
@@ -225,15 +268,15 @@ export function absoluteMoment(iso: string, localOffsetMinutes: number): string 
 
 /** REQ-TRACE-252: a gloss defining THE WORD, not describing the requirement it was applied to. */
 export const HEALTH_GLOSS: Readonly<Record<HealthToken, string>> = Object.freeze({
-  'healthy': 'Every evidence obligation the requirement owes is satisfied and nothing holds it.',
-  'needs-update': 'The requirement was delivered against a specification that has since changed.',
-  'incomplete-traceability': 'An evidence obligation the requirement owes is missing or stale.',
-  'verification-failed': 'A recorded verification of the requirement is failing.',
-  'blocked': 'A blocker is holding the requirement.',
-  'superseded': 'Another requirement supersedes this one.',
-  'deprecated': "The requirement's lifecycle is deprecated.",
+  get 'healthy'() { return message('uiCore.requirements.display.everyEvidenceObligationTheRequirementOwes'); },
+  get 'needs-update'() { return message('uiCore.requirements.display.theRequirementWasDeliveredAgainstA'); },
+  get 'incomplete-traceability'() { return message('uiCore.requirements.display.anEvidenceObligationTheRequirementOwes'); },
+  get 'verification-failed'() { return message('uiCore.requirements.display.aRecordedVerificationOfTheRequirement'); },
+  get 'blocked'() { return message('uiCore.requirements.display.aBlockerIsHoldingTheRequirement'); },
+  get 'superseded'() { return message('uiCore.requirements.display.anotherRequirementSupersedesThisOne'); },
+  get 'deprecated'() { return message('uiCore.requirements.display.theRequirementsLifecycleIsDeprecated'); },
 });
-export const HEALTH_DERIVATION_SENTENCE = "Health is derived from three inputs — the requirement's lifecycle, its delivery state and its evidence — and is set by nobody directly.";
+export const HEALTH_DERIVATION_SENTENCE = () => message('uiCore.requirements.display.healthIsDerivedFromThreeInputs');
 export function healthGloss(token: HealthToken): string {
   const g = HEALTH_GLOSS[token];
   if (g === undefined) throw new Error(`unknown health token '${String(token)}' (REQ-TRACE-252 closes the set)`);
@@ -246,8 +289,8 @@ export type ObligationKind = 'implementation-trace' | 'covering-test' | 'verific
 export const OBLIGATION_KINDS = ['implementation-trace', 'covering-test', 'verification'] as const satisfies readonly ObligationKind[];
 export type SegmentState = 'satisfied' | 'stale' | 'failed' | 'missing';
 export interface EvidenceSegment { readonly kind: ObligationKind; readonly label: string; readonly state: SegmentState; readonly stateLabel: string; readonly required: true }
-const OBLIGATION_LABEL: Readonly<Record<ObligationKind, string>> = Object.freeze({ 'implementation-trace': 'Implementation trace', 'covering-test': 'Covering test', 'verification': 'Verification' });
-const STATE_LABEL: Readonly<Record<SegmentState, string>> = Object.freeze({ satisfied: 'Satisfied', stale: 'Stale', failed: 'Failing', missing: 'Missing' });
+const OBLIGATION_LABEL: Readonly<Record<ObligationKind, string>> = Object.freeze({ get 'implementation-trace'() { return message('uiCore.requirements.display.implementationTrace'); }, get 'covering-test'() { return message('uiCore.requirements.display.coveringTest'); }, get 'verification'() { return message('uiCore.requirements.display.verification'); } });
+const STATE_LABEL: Readonly<Record<SegmentState, string>> = Object.freeze({ get satisfied() { return message('uiCore.requirements.display.satisfied'); }, get stale() { return message('uiCore.requirements.display.stale'); }, get failed() { return message('uiCore.requirements.display.failing'); }, get missing() { return message('uiCore.requirements.display.missing'); } });
 /**
  * REQ-TRACE-258: one segment per obligation the requirement OWES, in the fixed order, its state as the projection
  * reports it. An obligation is owed exactly when the projection recorded a state for it or raised its missing-evidence
@@ -265,47 +308,54 @@ export function evidenceSegments(card: BoardCard): readonly EvidenceSegment[] {
   return out;
 }
 /** REQ-TRACE-260: an indicator with nothing owed is drawn empty, with this reason. */
-export const NOTHING_OWED = 'This requirement owes no evidence: it declares no trace or test obligation and is not verified.';
+export const NOTHING_OWED = () => message('uiCore.requirements.display.thisRequirementOwesNoEvidenceIt');
 /** REQ-TRACE-261: `<Obligation>: <State>` for every segment. */
 export function evidenceSummary(segments: readonly EvidenceSegment[]): string {
-  return segments.length === 0 ? NOTHING_OWED : segments.map((s) => `${s.label}: ${s.stateLabel}`).join(' · ');
+  return segments.length === 0 ? NOTHING_OWED() : segments.map((s) => `${s.label}: ${s.stateLabel}`).join(' · ');
 }
-export const EVIDENCE_EXPLANATION = 'The counts are evidence obligations, not annotations; "not applicable" means the requirement does not owe that kind of evidence at all.';
+export const EVIDENCE_EXPLANATION = () => message('uiCore.requirements.display.theCountsAreEvidenceObligationsNot');
 
 // ---- the execution line (REQ-TRACE-249) ----
 
-export const UNITS_EXPLANATION = 'An execution unit is one run of agent work released for this requirement; a requirement nobody has released has none.';
+export const UNITS_EXPLANATION = () => message('uiCore.requirements.display.anExecutionUnitIsOneRun');
 export function executionLine(card: BoardCard, now: string | undefined): string {
   const units = Number(card.facts.find((f) => f.label === 'Units')?.value ?? '0');
-  const unitsPart = units === 0 ? 'No execution units yet' : units === 1 ? '1 execution unit' : `${units} execution units`;
+  const unitsPart = units === 0 ? message('uiCore.requirements.display.noExecutionUnitsYet') : units === 1 ? message('uiCore.requirements.display.m1ExecutionUnit') : message('uiCore.requirements.display.executionUnits', { units });
   const last = card.facts.find((f) => f.label === 'Last run')?.value;
-  if (last === undefined) return `${unitsPart} · never run`;
+  if (last === undefined) return message('uiCore.requirements.display.neverRun', { unitsPart });
   const [at, status] = last.split('|');
   const age = relativeAge(at, now);
   const outcome = status === undefined || status === '' ? '' : ` (${status})`;
-  return age === '' ? `${unitsPart} · last run${outcome}` : `${unitsPart} · last run ${age}${outcome}`;
+  return age === '' ? message('uiCore.requirements.display.lastRun', { unitsPart, outcome }) : message('uiCore.requirements.display.lastRun2', { unitsPart, age, outcome });
 }
 
 // ---- card facts and the last-change moment (REQ-TRACE-243) ----
+
+/** The word a card draws for a fact. The projection names each fact in English and surfaces find it by that name. */
+const FACT_WORDS: Readonly<Record<string, string>> = {
+  get Priority() { return message('uiCore.requirements.display.factPriority'); }, get Epic() { return message('uiCore.requirements.display.factEpic'); },
+  get Source() { return message('uiCore.requirements.display.factSource'); }, get 'Last change'() { return message('uiCore.requirements.display.factLastChange'); },
+};
+export const factWord = (label: string): string => FACT_WORDS[label] ?? label;
 
 /** The optional facts in their fixed order, minus the two the execution line consumes. Last change carries the relative age with the absolute moment as its detail. */
 export function cardFacts(card: BoardCard, now: string | undefined, localOffsetMinutes: number): readonly { readonly label: string; readonly value: string; readonly detail?: string }[] {
   return card.facts.filter((f) => f.label !== 'Units' && f.label !== 'Last run').map((f) => f.label === 'Last change' ? { label: f.label, value: relativeAge(f.value, now), detail: absoluteMoment(f.value, localOffsetMinutes) } : f);
 }
-export const SOURCE_EXPLANATION = 'Source names the configured requirement source this requirement was read from.';
+export const SOURCE_EXPLANATION = () => message('uiCore.requirements.display.sourceNamesTheConfiguredRequirementSource');
 
 // ---- blockers (REQ-TRACE-446/447) ----
 
 export interface BlockerWording { readonly heading: string; readonly lead: string }
 const BLOCKER_WORDING: Readonly<Record<BlockerKind, BlockerWording>> = Object.freeze({
-  'dependency': { heading: 'Waiting on a dependency', lead: 'This requirement waits for another requirement to be delivered.' },
-  'conflict': { heading: 'Conflict', lead: 'This requirement and another cannot both be satisfied as written.' },
-  'decision': { heading: 'Decision needed', lead: 'The engine halted and put the question to you, because the choice is not one it may make.' },
-  'run-failure': { heading: 'Run failed', lead: 'The run did not succeed and no retries remain; the requirement is waiting on a person.' },
-  'stated': { heading: 'Blocked by a person', lead: 'A person blocked this requirement and gave the reason below.' },
+  'dependency': { get heading() { return message('uiCore.requirements.display.waitingOnADependency'); }, get lead() { return message('uiCore.requirements.display.thisRequirementWaitsForAnotherRequirement'); } },
+  'conflict': { get heading() { return message('uiCore.requirements.display.conflict'); }, get lead() { return message('uiCore.requirements.display.thisRequirementAndAnotherCannotBoth'); } },
+  'decision': { get heading() { return message('uiCore.requirements.display.decisionNeeded'); }, get lead() { return message('uiCore.requirements.display.theEngineHaltedAndPutThe'); } },
+  'run-failure': { get heading() { return message('uiCore.requirements.display.runFailed'); }, get lead() { return message('uiCore.requirements.display.theRunDidNotSucceedAnd'); } },
+  'stated': { get heading() { return message('uiCore.requirements.display.blockedByAPerson'); }, get lead() { return message('uiCore.requirements.display.aPersonBlockedThisRequirementAnd'); } },
 });
-export const BLOCKER_FALLBACK: BlockerWording = Object.freeze({ heading: 'Progress halted', lead: 'Progress has halted; the engine supplied the explanation below.' });
-export const NOTHING_HOLDING = 'Nothing is holding this requirement.';
+export const BLOCKER_FALLBACK: BlockerWording = Object.freeze({ get heading() { return message('uiCore.requirements.display.progressHalted'); }, get lead() { return message('uiCore.requirements.display.progressHasHaltedTheEngineSupplied'); } });
+export const NOTHING_HOLDING = () => message('uiCore.requirements.display.nothingIsHoldingThisRequirement');
 /** REQ-TRACE-446: a kind outside the closed five fails the lookup at once rather than receiving a fallback. */
 export function blockerWording(kind: BlockerKind): BlockerWording {
   if (!(BLOCKER_KINDS as readonly string[]).includes(kind)) throw new Error(`unknown blocker kind '${String(kind)}' (REQ-TRACE-446 closes the set)`);
@@ -315,24 +365,24 @@ export function blockerWording(kind: BlockerKind): BlockerWording {
 // ---- relations (REQ-TRACE-274) ----
 
 export const RELATION_LABEL: Readonly<Record<RelationToken, string>> = Object.freeze({
-  'parent': 'Parent epic', 'children': 'Children', 'derived-from': 'Derived from', 'derived-requirements': 'Derived requirements',
-  'supersedes': 'Supersedes', 'superseded-by': 'Superseded by', 'depends-on': 'Depends on', 'blocks': 'Blocks',
-  'refines': 'Refines', 'refined-by': 'Refined by', 'conflicts-with': 'Conflicts with', 'related-to': 'Related to',
+  get 'parent'() { return message('uiCore.requirements.display.parentEpic'); }, get 'children'() { return message('uiCore.requirements.display.children'); }, get 'derived-from'() { return message('uiCore.requirements.display.derivedFrom'); }, get 'derived-requirements'() { return message('uiCore.requirements.display.derivedRequirements'); },
+  get 'supersedes'() { return message('uiCore.requirements.display.supersedes'); }, get 'superseded-by'() { return message('uiCore.requirements.display.supersededBy'); }, get 'depends-on'() { return message('uiCore.requirements.display.dependsOn'); }, get 'blocks'() { return message('uiCore.requirements.display.blocks'); },
+  get 'refines'() { return message('uiCore.requirements.display.refines'); }, get 'refined-by'() { return message('uiCore.requirements.display.refinedBy'); }, get 'conflicts-with'() { return message('uiCore.requirements.display.conflictsWith'); }, get 'related-to'() { return message('uiCore.requirements.display.relatedTo'); },
 });
 
 // ---- epics (REQ-TRACE-282/285) ----
 
 export function epicProgressLine(epic: EpicCard): string {
-  if (epic.children.length === 0) return 'This epic has no children yet.';
+  if (epic.children.length === 0) return message('uiCore.requirements.display.thisEpicHasNoChildrenYet');
   const left = epic.children.length - epic.total;
-  return `${epic.done} of ${epic.total} requirements done${left > 0 ? ` (${left} deprecated ${left === 1 ? 'child' : 'children'} left out)` : ''}`;
+  return message('uiCore.requirements.display.ofRequirementsDoneLeftSelectTrue', { done: epic.done, total: epic.total, left: String(left > 0), left2: left });
 }
 
 // ---- the blocked summary (REQ-TRACE-240) ----
 
 export const BLOCKED_SUMMARY_CAP = 20;
 export function blockedHeading(total: number): string {
-  return `${total} blocked requirement${total === 1 ? '' : 's'}`;
+  return message('uiCore.requirements.display.blockedTotalPluralOneOther', { total });
 }
 export function blockedRows(blocked: readonly { readonly id: ReqId; readonly reason: string }[]): { readonly rows: readonly { readonly id: ReqId; readonly reason: string }[]; readonly notListed: number } {
   const rows = blocked.slice(0, BLOCKED_SUMMARY_CAP).map((b) => ({ id: b.id, reason: b.reason.replace(/^Blocked(?: \([a-z-]+\))?: /, '') }));
@@ -343,5 +393,5 @@ export function blockedRows(blocked: readonly { readonly id: ReqId; readonly rea
 
 export function joinCapped(ids: readonly ReqId[], cap = 4): string {
   if (ids.length <= cap) return ids.join(', ');
-  return `${ids.slice(0, cap).join(', ')} and ${ids.length - cap} more`;
+  return message('uiCore.requirements.display.andMore', { ids: ids.slice(0, cap).join(', '), n: ids.length - cap });
 }

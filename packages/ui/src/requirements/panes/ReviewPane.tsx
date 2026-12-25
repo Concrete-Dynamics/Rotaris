@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useId, useState } from 'react';
 import type { BoardAction, ReviewPayload } from '@rotaris/contracts';
 import { ConfirmDialog } from '../../ConfirmDialog.js';
@@ -86,12 +87,12 @@ export function ReviewPane(p: ReviewPaneProps) {
     <div className="req-pane req-pane--review" role="region" aria-labelledby={titleId} data-testid="req-pane-review">
       <header className="req-pane__header">
         <span className="req-pane__id">{p.id}</span>
-        <h2 id={titleId} className="req-pane__title">{payload?.title ?? 'Review'} — review delivery</h2>
+        <h2 id={titleId} className="req-pane__title">{t('requirements.panes.reviewPane.reviewDelivery', { title: payload?.title ?? t('common.review') })}</h2>
         {payload !== null && <DesignTag kind="wait" className="req-pane__state">{payload.column}</DesignTag>}
-        <DesignButton type="button" className="btn btn-secondary req-pane__close" onClick={p.onClose} aria-label="Close the review">Close</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary req-pane__close" onClick={p.onClose} aria-label={t('requirements.panes.reviewPane.closeTheReview')}>{t('common.close')}</DesignButton>
       </header>
-      {p.payload === 'reading' && <p className="req-pane__status" role="status">{REVIEW_READING}</p>}
-      {p.busy && <p className="req-pane__status" role="status">{REVIEW_BUSY}</p>}
+      {p.payload === 'reading' && <p className="req-pane__status" role="status">{REVIEW_READING()}</p>}
+      {p.busy && <p className="req-pane__status" role="status">{REVIEW_BUSY()}</p>}
       {p.error !== undefined && <p className="req-pane__notice req-pane__notice--error" role="alert">{p.error}</p>}
       {payload?.refusal !== undefined && <p className="req-pane__notice" role="status" data-testid="req-pane-review-refusal">{payload.refusal}</p>}
       {payload !== null && payload.refusal === undefined && (
@@ -100,9 +101,9 @@ export function ReviewPane(p: ReviewPaneProps) {
           <p className="req-pane__lead" data-testid="req-pane-review-completion">{payload.claim.completion.statement}</p>
           {/* PD-TRACE-002 clause 7: the agent proposes, the review confirms — each criterion with what the run reported of it. */}
           {payload.criteria !== undefined && payload.criteria.length > 0 && (
-            <section className="req-pane__criteria" data-testid="req-pane-review-criteria" aria-label="Acceptance criteria">
-              <h3 className="req-pane__kicker">Acceptance criteria</h3>
-              <p className="req-pane__attribution">What the agent reported of each. A report is the agent's word, not a measurement.</p>
+            <section className="req-pane__criteria" data-testid="req-pane-review-criteria" aria-label={t('requirements.panes.reviewPane.acceptanceCriteria')}>
+              <h3 className="req-pane__kicker">{t('requirements.panes.reviewPane.acceptanceCriteria')}</h3>
+              <p className="req-pane__attribution">{t('requirements.panes.reviewPane.whatTheAgentReportedOfEach')}</p>
               <ul className="req-pane__criteria-list">
                 {payload.criteria.map((c) => (
                   <li key={c.index} className="req-pane__criterion" data-claim={c.claim}>
@@ -115,20 +116,20 @@ export function ReviewPane(p: ReviewPaneProps) {
             </section>
           )}
           <div className="req-pane__sides">
-            {side('claim', CLAIM_HEADING, CLAIM_ATTRIBUTION)}
-            {side('measurement', MEASUREMENT_HEADING, MEASUREMENT_ATTRIBUTION)}
-            {side('work', WORK_HEADING, null)}
+            {side('claim', CLAIM_HEADING(), CLAIM_ATTRIBUTION())}
+            {side('measurement', MEASUREMENT_HEADING(), MEASUREMENT_ATTRIBUTION())}
+            {side('work', WORK_HEADING(), null)}
           </div>
         </>
       )}
       {decided !== null ? (
         <div className="req-pane__notice" role="status" data-testid="req-pane-review-decided">
           <span>{decided}</span>
-          <DesignButton type="button" className="btn btn-primary" onClick={() => { setDecidedOn(null); p.onReload(); }}>{RELOAD_REVIEW}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" onClick={() => { setDecidedOn(null); p.onReload(); }}>{RELOAD_REVIEW()}</DesignButton>
         </div>
       ) : payload !== null && payload.refusal === undefined && (
         <footer className="req-pane__decisions" data-testid="req-pane-review-decisions">
-          <span className="req-pane__footnote">Each decision states what it does to the branch and the worktree before it is taken.</span>
+          <span className="req-pane__footnote">{t('requirements.panes.reviewPane.eachDecisionStatesWhatItDoes')}</span>
           {reviewDecisions().map((d) => <DesignButton key={d.action} type="button" className={d.action === 'accept' ? 'btn btn-primary' : d.action === 'reject' ? 'btn btn-danger' : 'btn btn-secondary'} disabled={inFlight} onClick={() => setPending(d.action)} aria-label={`${d.label} ${p.id}`}>{d.label}</DesignButton>)}
         </footer>
       )}
@@ -140,18 +141,18 @@ export function ReviewPane(p: ReviewPaneProps) {
       {offer !== null && (
         // REQ-TRACE-429/431: the acceptance is the write, confirmed like the review's other decisions and never by the
         // source-write confirmation (`confirm_source_writes` is not consulted); a refusal comes back in the engine's words.
-        <ConfirmDialog title={`Accept the proposed technical requirement for ${p.id}`} body={proposalConsequence(offer)} confirmLabel="Accept proposal" busy={inFlight} onConfirm={() => { void decide('accept-proposal', { proposal: String(offer.index), title: offer.title }); }} onCancel={() => setOffer(null)} testId="req-pane-review-proposal-confirm" />
+        <ConfirmDialog title={t('requirements.panes.reviewPane.acceptTheProposedTechnicalRequirementFor', { id: p.id })} body={proposalConsequence(offer)} confirmLabel={t('requirements.panes.reviewPane.acceptProposal')} busy={inFlight} onConfirm={() => { void decide('accept-proposal', { proposal: String(offer.index), title: offer.title }); }} onCancel={() => setOffer(null)} testId="req-pane-review-proposal-confirm" />
       )}
       {pending === 'send-back' && (
         <div className="dialog-backdrop" role="presentation">
-          <div className="dialog req-pane__dialog" role="dialog" aria-modal="true" aria-label={`Send ${p.id} back with instructions`}>
-            <h2 className="dialog-title">Send the agent back</h2>
+          <div className="dialog req-pane__dialog" role="dialog" aria-modal="true" aria-label={t('requirements.panes.reviewPane.sendBackWithInstructions', { id: p.id })}>
+            <h2 className="dialog-title">{t('requirements.panes.reviewPane.sendTheAgentBack')}</h2>
             <p className="dialog-body">{p.consequenceOf('send-back')}</p>
-            <label className="field"><span className="field-label">Instructions for the next run</span>
-              <DesignTextArea className="input req-pane__textarea" value={instructions} onChange={(e) => setInstructions(e.target.value)} aria-label="Instructions for the next run" placeholder="What the next run must do differently. Submitting nothing would repeat the previous run unaltered." /></label>
+            <label className="field"><span className="field-label">{t('requirements.panes.reviewPane.instructionsForTheNextRun')}</span>
+              <DesignTextArea className="input req-pane__textarea" value={instructions} onChange={(e) => setInstructions(e.target.value)} aria-label={t('requirements.panes.reviewPane.instructionsForTheNextRun')} placeholder={t('requirements.panes.reviewPane.whatTheNextRunMustDo')} /></label>
             <div className="dialog-actions">
-              <DesignButton type="button" className="btn btn-secondary" onClick={() => setPending(null)} disabled={inFlight}>Cancel</DesignButton>
-              <DesignButton type="button" className="btn btn-primary" onClick={() => { void decide('send-back'); }} disabled={inFlight}>Send back</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary" onClick={() => setPending(null)} disabled={inFlight}>{t('common.cancel')}</DesignButton>
+              <DesignButton type="button" className="btn btn-primary" onClick={() => { void decide('send-back'); }} disabled={inFlight}>{t('requirements.panes.reviewPane.sendBack')}</DesignButton>
             </div>
           </div>
         </div>

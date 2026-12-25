@@ -71,6 +71,8 @@ export const FORBIDDEN = [
   // answers no `provider: scripted` entry, so the client is compiled out with the seams and its module is not emitted
   // (docs/archive/defects/a-packaged-build-answers-a-scripted-provider-entry-with-the-scripted-client.md).
   'scripted model call:',
+  // The run host's opt-in heap watch (2026-12-25): a source build's diagnostic, which writes files where a variable says.
+  'ROTARIS_HEAP_WATCH',
 ];
 
 /**

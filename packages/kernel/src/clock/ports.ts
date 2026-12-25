@@ -19,6 +19,11 @@ export interface WallClock {
 
 export interface TimerHandle {
   cancel(): void;
+  /**
+   * Release this handle's hold on the event loop where the runtime's timer supports it (`nodeClocks`'s adapter does,
+   * `FakeClock`'s never holds one). Optional so a controlled clock need not implement a notion it does not have.
+   */
+  unref?(): void;
 }
 
 export interface Timers {

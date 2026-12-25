@@ -14,6 +14,10 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-25**
 
+**An opt-in heap watch in the run host (diagnostic seam; 2026-12-25).** Process view, what each process owns: in a source
+build with `ROTARIS_HEAP_WATCH_DIR` set, the run host samples its own heap over an in-process inspector session and writes
+a CSV and sampling profiles into that directory. No message, store or configuration change.
+
 **The context size (PD-MONITOR-014, PD-PROVIDER-006; store v42; 2026-12-25).** Runtime §7: `sessions.context_size`. New control
 operation `setContextSize`, and `contextSize` on the run host's `session.start`. Main asks the Claude Code tool for each
 model's window once and records it; discovery of an OpenAI-compatible endpoint may ask the same origin for its limits.

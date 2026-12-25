@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runWorkflowScript, type WorkflowCall, type WorkflowHost } from './isolate.js';
-import { canonicalJson, journaledHost, WorkflowInterrupted, type JournalEntry } from './journal.js';
+import { canonicalJson, journaledHost, WorkflowInterrupted, type JournalEntry, type LinkedWorkflowHost } from './journal.js';
 
 const now = () => performance.now();
 /** A host that records each call and answers an `agent` call with its prompt, upper-cased, after `delay(seq)` ms. */
@@ -147,6 +147,54 @@ describe('the workflow journal (PD-ORCH-019 clause 8)', () => {
     expect(second.calls.map((c) => c.seq)).toEqual([1, 2]);
     expect(journal.map((e) => e.seq).sort()).toEqual([0, 1, 2]);
     expect(journal.find((e) => e.seq === 1)!.payload).toBe(canonicalJson({ prompt: 'TWO, differently' }));
+  });
+
+  describe('agents of a script whose calls come in another order the second time', () => {
+    // Two packages side by side: each reads its state, then asks its agent. Which read is answered first decides the order.
+    const SIDE_BY_SIDE = `
+      const pkg = async (id) => { await tool('terminal', { command: 'read ' + id }); return agent('build ' + id); };
+      return await Promise.all([pkg('a'), pkg('b')]);`;
+
+    it('a finished agent is not asked again', async () => {
+      const journal: JournalEntry[] = [];
+      await runWorkflowScript(SIDE_BY_SIDE, journaledHost(recordingHost().host, [], sinkOf(journal)), { now });
+      const asked = journal.filter((e) => e.kind === 'agent').sort((x, y) => x.seq - y.seq).map((e) => e.payload);
+      expect(asked).toEqual([canonicalJson({ prompt: 'build a' }), canonicalJson({ prompt: 'build b' })]);
+      // The journal as the other order would have written it: the same calls, the agents' places exchanged.
+      const other = journal.map((e) => (e.kind === 'agent' ? { ...e, seq: e.seq === 2 ? 3 : 2 } : e));
+      const second = recordingHost();
+      const kept = [...other];
+      const replay = journaledHost(second.host, other, sinkOf(kept));
+      expect(await runWorkflowScript(SIDE_BY_SIDE, replay, { now })).toMatchObject({ ok: true, value: ['BUILD A', 'BUILD B'] });
+      expect(second.calls.filter((c) => c.kind === 'agent')).toEqual([]);
+      expect(replay.replayed()).toBe(4);
+      // What was taken over is recorded at its new place, so a third start replays it by position.
+      const third = recordingHost();
+      expect(await runWorkflowScript(SIDE_BY_SIDE, journaledHost(third.host, kept, sinkOf([])), { now })).toMatchObject({ ok: true, value: ['BUILD A', 'BUILD B'] });
+      expect(third.calls).toEqual([]);
+    });
+
+    it('an agent still at work is waited for, whatever place its call has now', async () => {
+      const links: (string | null)[] = [];
+      const host: LinkedWorkflowHost = { call: async (c, link) => { await Promise.resolve(); if (c.kind !== 'agent') return 'ok'; links.push(link.resumeTaskId); return `report of ${link.resumeTaskId ?? 'a new agent'}`; } };
+      const running = (seq: number, id: string): JournalEntry => ({ seq, kind: 'agent', payload: canonicalJson({ prompt: `build ${id}` }), taskId: `bg_${id}` });
+      // The read of the first package was cut off: nothing is recorded at place 0, and both agents ran.
+      const recorded: JournalEntry[] = [{ seq: 1, kind: 'tool', payload: canonicalJson({ args: { command: 'read b' }, name: 'terminal' }), outcome: { ok: true, value: 'ok' } }, running(2, 'b'), running(3, 'a')];
+      const kept = [...recorded];
+      expect(await runWorkflowScript(SIDE_BY_SIDE, journaledHost(host, recorded, sinkOf(kept)), { now })).toMatchObject({ ok: true, value: ['report of bg_a', 'report of bg_b'] });
+      expect([...links].sort()).toEqual(['bg_a', 'bg_b']);
+      // A stop right now finds both children in the journal again.
+      expect(kept.filter((e) => e.kind === 'agent').map((e) => e.taskId).sort()).toEqual(expect.arrayContaining(['bg_a', 'bg_b']));
+    });
+
+    it('a recorded failure is asked again, and one agent answers one call only', async () => {
+      const agentAt = (seq: number, outcome: JournalEntry['outcome']): JournalEntry => ({ seq, kind: 'agent', payload: canonicalJson({ prompt: 'same' }), taskId: `bg_${seq}`, outcome });
+      const recorded = [agentAt(1, { ok: false, error: 'Max active children 12 exceeded' }), agentAt(2, { ok: true, value: 'kept' })];
+      const second = recordingHost();
+      const script = `await tool('terminal', { command: 'new' }); return [await agent('same'), await agent('same')];`;
+      expect(await runWorkflowScript(script, journaledHost(second.host, recorded, sinkOf([])), { now })).toMatchObject({ ok: true, value: ['kept', 'SAME'] });
+      expect(second.calls.filter((c) => c.kind === 'agent')).toHaveLength(1);
+    });
   });
 
   it('canonical JSON ignores key order', () => {

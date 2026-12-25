@@ -2,6 +2,7 @@ import { CONTRACT_SCHEMA_VERSION, ProcessRequestEnvelopeSchema, RunHostRequestSc
 import { holdMessagesFor, injectChildFault, nodeClocks, superviseUtilityProcess } from '@rotaris/platform';
 import { createRunHost } from './host.js';
 import { dispatch } from './dispatch.js';
+import { startHeapWatch } from './heap-watch.js';
 
 /**
  * RUN HOST — one utilityProcess, forked after `app.ready`, living exactly as
@@ -33,12 +34,20 @@ import { dispatch } from './dispatch.js';
  * end (`superviseUtilityProcess`, `@rotaris/platform`). Nothing more is written to the store either way: the sessions
  * it held are repaired by the engine's crash path on the next open (`packages/engine/src/run/crash.ts`).
  */
+const logToMain = (level: 'info' | 'warn' | 'error', message: string): void => {
+  process.parentPort.postMessage({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'log', level, message } });
+};
 superviseUtilityProcess({
   process,
   name: 'run host',
-  logError: (message) => { process.parentPort.postMessage({ v: CONTRACT_SCHEMA_VERSION, event: { kind: 'log', level: 'error', message } }); },
+  logError: (message) => { logToMain('error', message); },
   timers: nodeClocks().timers,
 });
+try {
+  if (__ROTARIS_SEAMS__) startHeapWatch({ env: process.env, pid: process.pid, log: (message) => { logToMain('warn', message); } });
+} catch (error) {
+  logToMain('warn', `heap watch: could not start: ${error instanceof Error ? error.message : String(error)}`);
+}
 // Verification only, compiled out of a packaged build: a fault the last-resort handler is proved against (`exit-trace-proof`),
 // silence, which misses main's ready bound (OQ-462 (2)), or a slow start, which meets it late (OQ-473).
 const fault = __ROTARIS_SEAMS__ ? injectChildFault(process.env['ROTARIS_CAPTURE_CHILD_FAULT'], 'run-host', nodeClocks().timers) : { silent: false, slowMs: 0 };

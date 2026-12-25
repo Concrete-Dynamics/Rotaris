@@ -18,11 +18,11 @@ class NodeWall implements WallClock {
 class NodeTimers implements Timers {
   after(delay: Millis, fn: () => void): TimerHandle {
     const h = setTimeout(fn, delay);
-    return { cancel: () => clearTimeout(h) };
+    return { cancel: () => clearTimeout(h), unref: () => { h.unref(); } };
   }
   every(period: Millis, fn: () => void): TimerHandle {
     const h = setInterval(fn, period);
-    return { cancel: () => clearInterval(h) };
+    return { cancel: () => clearInterval(h), unref: () => { h.unref(); } };
   }
 }
 

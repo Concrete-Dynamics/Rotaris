@@ -113,7 +113,8 @@ parent's next message carries the ending (`endWorkflow`), or nothing where the a
 journal entry through the session's writer (store v37), an `agent` call twice — when its child is admitted and when its
 report arrives. A manager built for an agent loads that agent's workflows; one cut off is told to the agent once
 (`announceInterrupted`, the `notified` column), and a start of the same script continues it over its journal under its
-own id, waiting for a child already started. The session record reads a workflow no live port reports from the store.
+own id, waiting for a child already started. Where the calls come in another order than recorded, the replay ends, and an
+`agent` call after that point is matched by its arguments with the agents behind it (`journaledHost`). The session record reads a workflow no live port reports from the store.
 
 **The cold path is timed, and it runs after first input.** `workspaceContext` reads the monotonic clock port four
 times on a cache miss: before the saved-policy read, after it, after the discovery and after the merge. It then logs

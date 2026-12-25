@@ -14,6 +14,9 @@ reconciliation-log.md"), which here would point at itself. Since then each chang
 
 Last reconciled with the code: **2026-12-25**
 
+**A workflow started again finds its agents by their request (PD-ORCH-019 clause 8; 2026-12-25).** Runtime §1: after the end of
+a replay an `agent` call is matched by its arguments with the agents behind it, instead of starting them a second time.
+
 **The context size (PD-MONITOR-014, PD-PROVIDER-006; store v42; 2026-12-25).** Runtime §7: `sessions.context_size`. New control
 operation `setContextSize`, and `contextSize` on the run host's `session.start`. Main asks the Claude Code tool for each
 model's window once and records it; discovery of an OpenAI-compatible endpoint may ask the same origin for its limits.

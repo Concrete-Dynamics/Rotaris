@@ -9,6 +9,11 @@ import type { WorkflowCall, WorkflowCallKind, WorkflowHost } from './isolate.js'
  * means the script is not the one the journal was written for (or no longer reads the same), so the replay ends there:
  * that call and every later one go to the host, and the entries from that position on are dropped.
  *
+ * The dropped entries of agents are the exception. A script that works on several things side by side makes its calls in
+ * the order their answers arrive, which is another one every time, so its replay ends early although it is the same
+ * script. An agent is hours of work and may still be running: an `agent` call after the end of the replay is therefore
+ * matched by what it asks. Where a dropped entry asked the same, the call takes that agent's report, or waits for it.
+ *
  * An `agent` call is recorded twice: when its child is admitted (the child's task id, no outcome) and when its report
  * arrives. A script started over a journal that holds the first and not the second waits for that child and starts no
  * second one, so a workflow cut off while its agents ran picks them up again.
@@ -75,6 +80,13 @@ export function journaledHost(host: LinkedWorkflowHost | WorkflowHost, recorded:
   for (const entry of recorded) bySeq.set(entry.seq, entry);
   let live = Number.POSITIVE_INFINITY;
   let replayed = 0;
+  /** The agents of the entries dropped where the replay ended, in the order they were asked, until a call asks the same again. */
+  let adrift: JournalEntry[] = [];
+  const adopt = (payload: string): JournalEntry | undefined => {
+    // A recorded failure is no work worth keeping: such a call is asked again.
+    const at = adrift.findIndex((e) => e.payload === payload && (e.outcome === undefined ? e.taskId !== undefined : e.outcome.ok));
+    return at < 0 ? undefined : adrift.splice(at, 1)[0];
+  };
   return {
     replayed: () => replayed,
     call: async (call: WorkflowCall): Promise<unknown> => {
@@ -94,7 +106,20 @@ export function journaledHost(host: LinkedWorkflowHost | WorkflowHost, recorded:
         else {
           // The first call the journal cannot answer: from here on the host does the work.
           live = call.seq;
+          adrift = [...bySeq.values()].filter((e) => e.kind === 'agent' && e.seq >= call.seq).sort((a, b) => a.seq - b.seq);
           if (entry !== undefined || [...bySeq.keys()].some((seq) => seq > call.seq)) sink.truncate(call.seq);
+        }
+      }
+      if (call.seq >= live && call.kind === 'agent') {
+        const known = adopt(payload);
+        if (known?.outcome?.ok === true) {
+          replayed += 1;
+          sink.append({ ...known, seq: call.seq });
+          return known.outcome.value;
+        }
+        if (known?.taskId !== undefined) {
+          resumeTaskId = known.taskId;
+          sink.append({ ...known, seq: call.seq });
         }
       }
       let taskId: string | undefined = resumeTaskId ?? undefined;

@@ -1,3 +1,4 @@
+import { trimEndChars } from '@rotaris/kernel';
 import { t } from '@rotaris/i18n';
 import { useWorded } from './i18n.js';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -21,7 +22,7 @@ export interface WorktreeDialogProps {
   readonly onClose: () => void;
 }
 
-const foldPath = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+const foldPath = (p: string) => trimEndChars(p.replace(/\\/g, '/'), '/').toLowerCase();
 
 /** REQ-GIT-116's five cases, in the order they are checked; null when creation may proceed. */
 export function worktreeDialogMessage(branch: string, directory: string, existingBranches: readonly string[], existingPaths: readonly string[], probe: { exists: boolean; nonEmpty: boolean } | null): string | null {

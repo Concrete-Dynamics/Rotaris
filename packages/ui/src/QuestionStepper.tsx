@@ -261,9 +261,9 @@ export function parseAnswersText(output: string | undefined): ParsedAnswers {
       continue;
     }
     if (inAnswersSection) {
-      const match = /^- \*\*([^*]+)\*\*:\s*(.*)$/.exec(line.trim());
+      const match = /^- \*\*([^*]+)\*\*:(.*)$/.exec(line.trim());
       if (match && match[1]) {
-        answers[match[1]] = match[2] ?? '';
+        answers[match[1]] = (match[2] ?? '').trimStart();
       }
     }
   }

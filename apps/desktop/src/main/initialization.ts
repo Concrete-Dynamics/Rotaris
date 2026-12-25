@@ -129,7 +129,11 @@ const ROSLYN_RECOVERY = () => t('main.initialization.theCLanguageServerCouldNot'
 
 function roslynInstallFailed(detail: string): boolean {
   return detail.includes('Roslyn installation failed after retry.')
-    || /Failed to download package roslyn-language-server\.win-(?:x64|arm64) .+Error extracting archive\./.test(detail);
+    || detail.split('\n').some((line) => {
+      // Two searches and not one expression with `.+` between: that one restarts at every "Failed to download" it meets.
+      const failed = /Failed to download package roslyn-language-server\.win-(?:x64|arm64) /.exec(line);
+      return failed !== null && line.includes('Error extracting archive.', failed.index + failed[0].length + 1);
+    });
 }
 
 /**

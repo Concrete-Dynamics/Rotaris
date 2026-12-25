@@ -7,7 +7,7 @@ import { CredentialStore } from './credentials/store.js';
 import { ProjectSettingsStore } from './project-settings.js';
 import { ProviderService } from './signin.js';
 import type { DiscoveredModel } from './discovery.js';
-import { LOCAL_TOOL_MODELS_REQUEST, LOCAL_TOOL_MODELS_REQUEST_ID, localToolModelsOf } from './flows/claude-code.js';
+import { LOCAL_TOOL_MODELS_REQUEST, LOCAL_TOOL_MODELS_REQUEST_ID, localToolModelsOf, withStatedWindow } from './flows/claude-code.js';
 
 let dir: string;
 let clock: FakeClock;
@@ -470,6 +470,13 @@ describe('PD-PROVIDER-003 — the tool is asked for its catalogue, the tool conn
     expect(localToolModelsOf(JSON.stringify({ type: 'control_response', response: { request_id: 'another', response: { models: [{ value: 'opus' }] } } }))).toBeNull();
     expect(localToolModelsOf(answer([]))).toEqual([]);
     expect(JSON.parse(LOCAL_TOOL_MODELS_REQUEST)).toEqual({ type: 'control_request', request_id: LOCAL_TOOL_MODELS_REQUEST_ID, request: { subtype: 'initialize' } });
+  });
+
+  it('PD-PROVIDER-006 clause 1: takes a window only from an answer about the same model, a variant\'s mark aside', () => {
+    const opus = listed[0]!;
+    const window = (model: string) => withStatedWindow(opus, { model, rawMaxTokens: 1_000_000 }).limits['context_window'];
+    expect(['claude-opus-9', 'claude-opus-9[1m]', 'opus'].map(window)).toEqual([1_000_000, 1_000_000, 1_000_000]);
+    expect(['claude-x-9', 'claude-opus-9]', '[1m]', ''].map(window)).toEqual([200_000, 200_000, 200_000, 200_000]);
   });
 
   it('records the catalogue of the tool on connecting, and the three aliases where the tool cannot be asked', async () => {

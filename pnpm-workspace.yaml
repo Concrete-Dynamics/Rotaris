@@ -66,15 +66,15 @@ engineStrict: true
 # manifest writes `catalog:` (pnpm catalogs). A version moves here, once.
 catalog:
   '@jitl/quickjs-wasmfile-release-sync': 0.32.0
-  '@modelcontextprotocol/client': 2.5.0
+  '@modelcontextprotocol/client': 2.6.0
   # ADR-0067 / REQ-MCP-119..130 (2026-11-25): the inbound surface's MCP server primitives. The client pin above is the
   # product-as-client line; these two build the one surface the product serves. The change that builds the surface is the
   # one that adds them (ADR-0067, closing note), verified on the registry 2026-11-25 and past minimumReleaseAge.
-  '@modelcontextprotocol/node': 2.1.2
-  '@modelcontextprotocol/server': 2.5.0
+  '@modelcontextprotocol/node': 2.1.3
+  '@modelcontextprotocol/server': 2.6.0
   '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
-  '@vitejs/plugin-react': ^6.3.1
+  '@vitejs/plugin-react': ^6.4.0
   '@xterm/headless': 6.0.0
   ajv: 8.20.0
   better-sqlite3: ^13.2.0
@@ -82,10 +82,10 @@ catalog:
   quickjs-emscripten-core: 0.32.0
   react: ^19.3.1
   react-dom: ^19.3.1
-  vite: ^8.4.2
+  vite: ^8.4.5
   yaml: ^2.9.1
   zod: ^4.6.6
-  zustand: ^5.1.0
+  zustand: ^5.1.1
 
 # overrides — a transitive dependency moved past an advisory its dependents' own ranges already admit. Each entry names
 # its advisory and goes when every dependent resolves a patched version by itself.

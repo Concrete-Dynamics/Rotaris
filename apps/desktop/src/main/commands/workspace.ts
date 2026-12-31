@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { shell } from 'electron';
 import { EMPTY_STORE_STATUS } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
@@ -23,22 +24,22 @@ export function workspaceCommands(
      * reports success, `fail` reports the platform refusal, as `shell.openExternal`'s does.
      */
     'workspace.openFolder': async (_req, { w }) => {
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'No workspace folder is open' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.workspace.noWorkspaceFolderIsOpen') };
       const path = w.workspace;
       const scripted = __ROTARIS_SEAMS__ && capturing ? process.env['ROTARIS_CAPTURE_OPEN_EXTERNAL'] : undefined;
-      if (scripted === 'fail') { log(`capture: open-folder REFUSED ${path}`); return { ok: false, code: 'folder.failed', headline: 'The workspace folder could not be opened', detail: `${path} — the file manager refused to open it (scripted).` }; }
+      if (scripted === 'fail') { log(`capture: open-folder REFUSED ${path}`); return { ok: false, code: 'folder.failed', headline: t('main.commands.workspace.theWorkspaceFolderCouldNotBe'), detail: `${path} — the file manager refused to open it (scripted).` }; }
       if (scripted === 'record') { log(`capture: open-folder ${path}`); return { ok: true, value: { path } }; }
       const opened = await openFolder(path, (p) => shell.openPath(p), clocks.timers);
-      if (!opened.ok) { log(`the workspace folder could not be opened: ${path} — ${opened.reason}`); return { ok: false, code: 'folder.failed', headline: 'The workspace folder could not be opened', detail: `${path} — ${opened.reason}` }; }
+      if (!opened.ok) { log(`the workspace folder could not be opened: ${path} — ${opened.reason}`); return { ok: false, code: 'folder.failed', headline: t('main.commands.workspace.theWorkspaceFolderCouldNotBe'), detail: `${path} — ${opened.reason}` }; }
       log(`opened the workspace folder: ${path}`);
       return { ok: true, value: { path } };
     },
     /** REQ-SHELL-044/045: the strip's tokens and cost, relayed to the run host that owns the store. */
     'workspace.usage': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'No workspace is open' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.commands.workspace.noWorkspaceIsOpen') };
       const r = await runHost.request({ kind: 'workspace.usage', workspaceId: w.workspaceId }, millis(5_000));
-      return r.kind === 'workspace.usage' ? { ok: true, value: { tokens: r.tokens, cost: r.cost } } : refusal(r, 'The workspace usage could not be read');
+      return r.kind === 'workspace.usage' ? { ok: true, value: { tokens: r.tokens, cost: r.cost } } : refusal(r, t('main.commands.workspace.theWorkspaceUsageCouldNotBe'));
     },
     /** PD-SESSION-006 (R-149): read-only observed facts of the window's session store for Settings › Session store. */
     'workspace.storeStatus': async (_req, { w, awaitWorkspace }) => {
@@ -59,7 +60,7 @@ export function workspaceCommands(
         };
       }
       const r = await svc.link.request({ kind: 'workspace.storeStatus', workspaceRoot: root }, millis(5_000));
-      if (r.kind !== 'workspace.storeStatus') return refusal(r, 'The session store status could not be read');
+      if (r.kind !== 'workspace.storeStatus') return refusal(r, t('main.commands.workspace.theSessionStoreStatusCouldNot'));
       let activeRuns = 0;
       if (w.workspaceId) {
         const runs = await runHost.request({ kind: 'runs.active', workspaceId: w.workspaceId }, millis(5_000)).catch(() => null);
@@ -77,18 +78,18 @@ export function workspaceCommands(
     },
     'workspace.backup': async (_req, { w }) => {
       // REQ-SESSION-201: the destination is a file the user chooses; nothing is written until then.
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before backing up its session store' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.workspace.openAWorkspaceBeforeBackingUp') };
       const svc = services.get(canonicalPath(w.workspace));
-      if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+      if (!svc) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
       const stamp = new Date(clocks.wall.instant()).toISOString().replace(/[:.]/g, '-');
       const destination = await chooseSave(w.win, {
-        title: 'Back up the session store', defaultPath: `rotaris-sessions-${w.workspaceId}-${stamp}.tar`,
-        filters: [{ name: 'Rotaris session store backup', extensions: ['tar'] }],
+        title: t('main.commands.workspace.backUpTheSessionStore'), defaultPath: `rotaris-sessions-${w.workspaceId}-${stamp}.tar`,
+        filters: [{ name: t('main.commands.workspace.rotarisSessionStoreBackup'), extensions: ['tar'] }],
       });
       if (!destination) return { ok: true, value: { cancelled: true } };
       const r = await svc.link.request({ kind: 'workspace.backup', workspaceRoot: canonicalPath(w.workspace), destination }, millis(600_000));
-      if (r.kind !== 'workspace.backedUp') { if (r.kind === 'refused') raiseNotice('error', 'The backup could not be taken', [r.headline, r.detail].filter(Boolean).join(': ')); return refusal(r, 'The backup could not be taken'); }
-      raiseTransient(w, 'ok', `Backed up ${r.sessions} session${r.sessions === 1 ? '' : 's'} to ${r.destination}.`);
+      if (r.kind !== 'workspace.backedUp') { if (r.kind === 'refused') raiseNotice('error', t('main.commands.workspace.theBackupCouldNotBeTaken'), [r.headline, r.detail].filter(Boolean).join(': ')); return refusal(r, t('main.commands.workspace.theBackupCouldNotBeTaken')); }
+      raiseTransient(w, 'ok', t('main.commands.workspace.backedUpSessionsPluralOneOther', { sessions: r.sessions, destination: r.destination }));
       return { ok: true, value: { destination: r.destination, sessions: r.sessions, bytes: r.bytes } };
     },
     'workspace.restore': (_req, { w }) => {

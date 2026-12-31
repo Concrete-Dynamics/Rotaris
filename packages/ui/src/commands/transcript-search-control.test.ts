@@ -25,7 +25,7 @@ describe('the transcript toolbar\'s search control — REQ-CHAT-074, REQ-SHELL-0
     const toolbar = /<div class="transcript__toolbar"[^]*?<\/div>/.exec(html)?.[0] ?? '';
     const control = /<button[^>]*data-testid="transcript-search-open"[^>]*>/.exec(toolbar)?.[0];
     expect(control, 'the toolbar has no search control').toBeDefined();
-    expect(control).toContain(`aria-label="${SEARCH_TRANSCRIPT_LABEL}"`);
+    expect(control).toContain(`aria-label="${SEARCH_TRANSCRIPT_LABEL()}"`);
     expect(control).toMatch(/title="Search transcript \((Ctrl)\+F\)"/);
     expect(control).toMatch(/aria-description="Search transcript \(Ctrl\+F\)"/);
   });

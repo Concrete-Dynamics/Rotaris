@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { BoardAction, PaneKey } from '@rotaris/contracts';
 import type { DecisionResult } from './panes/presentation.js';
 
@@ -13,19 +14,19 @@ import type { DecisionResult } from './panes/presentation.js';
 
 /** REQ-TRACE-375's five keys, titled. The key namespace is closed in `contracts`; this only names them. */
 export const PANE_TITLE: Readonly<Record<PaneKey, string>> = Object.freeze({
-  review: 'Review delivery',
-  queue: 'Delivery queue',
-  editor: 'Edit requirement',
-  create: 'New requirement',
-  blockers: 'Blockers',
+  get review() { return t('requirements.panesHost.reviewDelivery'); },
+  get queue() { return t('requirements.panesHost.deliveryQueue'); },
+  get editor() { return t('requirements.panesHost.editRequirement'); },
+  get create() { return t('requirements.panesHost.newRequirement'); },
+  get blockers() { return t('requirements.panesHost.blockers'); },
 });
 
-export const QUEUE_CONTROL_LABEL = 'Queue';
-export const CREATE_CONTROL_LABEL = 'New requirement';
-export const GRAPH_CONTROL_LABEL = 'Graph';
-export const REVIEW_CONTROL_LABEL = 'Review';
-export const BLOCKERS_CONTROL_LABEL = 'Blockers';
-export const EDIT_CONTROL_LABEL = 'Edit';
+export const QUEUE_CONTROL_LABEL = () => t('requirements.panesHost.queue');
+export const CREATE_CONTROL_LABEL = () => t('requirements.panesHost.newRequirement');
+export const GRAPH_CONTROL_LABEL = () => t('requirements.panesHost.graph');
+export const REVIEW_CONTROL_LABEL = () => t('requirements.panesHost.review');
+export const BLOCKERS_CONTROL_LABEL = () => t('requirements.panesHost.blockers');
+export const EDIT_CONTROL_LABEL = () => t('requirements.panesHost.edit');
 
 /**
  * REQ-TRACE-422: each of the six decisions states what it does to the branch and to the worktree BEFORE it is taken.
@@ -34,20 +35,20 @@ export const EDIT_CONTROL_LABEL = 'Edit';
  */
 export function consequenceForDecision(action: BoardAction, id: string): string {
   switch (action) {
-    case 'accept': return `Accepting records ${id} as delivered. The unit's branch and worktree are left exactly as they are: nothing is merged, nothing is deleted, and the completion conditions are checked first — accepting with a condition unmet is refused and the condition is named.`;
-    case 'rerun': return `Re-running starts a fresh execution unit for ${id} in a new worktree on a new branch. The previous unit's branch and worktree are kept, so nothing already done is lost.`;
-    case 'send-back': return `Sending back returns ${id} to the agent with your instructions placed into the context of the next run. A new unit is started; the previous unit's branch and worktree are kept.`;
-    case 'edit': return `Editing opens the requirement's own source document for ${id}. The work already done keeps its branch and worktree, and the edit is recorded against the requirement.`;
-    case 'reject': return `Rejecting the integration leaves every unit branch and worktree intact — nothing is deleted and nothing is merged — and returns ${id} for another pass.`;
-    case 'keep-worktree': return `Keeping the worktree leaves the unit's branch and directory on disk so the work can be continued by hand. Nothing is merged and no further run is started for ${id}.`;
+    case 'accept': return t('requirements.panesHost.acceptingRecordsAsDeliveredTheUnits', { id });
+    case 'rerun': return t('requirements.panesHost.reRunningStartsAFreshExecution', { id });
+    case 'send-back': return t('requirements.panesHost.sendingBackReturnsToTheAgent', { id });
+    case 'edit': return t('requirements.panesHost.editingOpensTheRequirementsOwnSource', { id });
+    case 'reject': return t('requirements.panesHost.rejectingTheIntegrationLeavesEveryUnit', { id });
+    case 'keep-worktree': return t('requirements.panesHost.keepingTheWorktreeLeavesTheUnits', { id });
     case 'create': case 'release': case 'return': case 'hold': case 'resume': case 'answer-blocker': case 'accept-proposal': case 'accept-change-work':
-    default: return `${id}: this decision states no consequence of its own for the branch or the worktree.`;
+    default: return t('requirements.panesHost.thisDecisionStatesNoConsequenceOf', { id });
   }
 }
 
 /** REQ-TRACE-472: declining the disclosure causes nothing whatsoever to happen, and the surface says so rather than leaving silence. */
 export function launchAbandoned(id: string): string {
-  return `Nothing was started for ${id} and nothing was written: the launch was abandoned before the first action that would have started a run.`;
+  return t('requirements.panesHost.nothingWasStartedForAndNothing', { id });
 }
 export const LAUNCH_ABANDONED = launchAbandoned;
 
@@ -56,7 +57,7 @@ export const LAUNCH_ABANDONED = launchAbandoned;
  * The surface that asked is told exactly that, in the shape of a refusal, because nothing has been recorded.
  */
 export function disclosurePending(id: string): string {
-  return `Nothing has been recorded for ${id} yet: a run started from the board receives raised permissions, so the launch states them first. The disclosure is on screen; accepting it takes this decision, and abandoning it leaves everything as it stands.`;
+  return t('requirements.panesHost.nothingHasBeenRecordedForYet', { id });
 }
 export const DISCLOSURE_PENDING = disclosurePending;
 
@@ -85,7 +86,7 @@ export function heldLaunch(id: string): HeldLaunch {
 
 /** REQ-TRACE-463: where the act succeeded but nothing was dispatched, the reason is reported on the action's result rather than dropped. */
 export function dispatchNothingStarted(id: string, reason: string): string {
-  return `${id} moved, and no run began: ${reason}`;
+  return t('requirements.panesHost.movedAndNoRunBegan', { id, reason });
 }
 export const DISPATCH_NOTHING_STARTED = dispatchNothingStarted;
 
@@ -94,15 +95,15 @@ export const DISPATCH_NOTHING_STARTED = dispatchNothingStarted;
  * disabled field. The editor pane takes it as a value; this is the host's wording for the board's own case.
  */
 export function readOnlyEditorRefusal(id: string, path: string): string {
-  return `The requirement source is read-only for this account, so ${id} cannot be written here. Its document is ${path}; open it in the editor of your choice to change it, then re-evaluate the board.`;
+  return t('requirements.panesHost.theRequirementSourceIsReadOnly', { id, path });
 }
 
 /** REQ-TRACE-370: a pane a caller attached first is never displaced, and the host says which of the five it has built. */
 export function installedPanesSentence(keys: readonly PaneKey[], installed: (key: PaneKey) => boolean): string {
   const built = keys.filter((k) => installed(k));
   return built.length === 0
-    ? 'No pane has been opened yet, so none is built: asking builds nothing.'
-    : `Built panes: ${built.map((k) => PANE_TITLE[k]).join(', ')}. Each was constructed the first time it was needed and is reused after.`;
+    ? t('requirements.panesHost.noPaneHasBeenOpenedYet')
+    : t('requirements.panesHost.builtPanesEachWasConstructedThe', { built: built.map((k) => PANE_TITLE[k]).join(', ') });
 }
 
 /** The draft the create pane hands back, narrowed to what `requirements.source.write` carries in its one `document` string. */

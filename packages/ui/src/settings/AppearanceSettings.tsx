@@ -1,6 +1,7 @@
+import { SYSTEM_LANGUAGE, t, type Language } from '@rotaris/i18n';
 import { useState, type ReactNode } from 'react';
 import type { Theme, ThemeName } from '@rotaris/contracts';
-import { Button as DesignButton } from '../design-system/index.js';
+import { Button as DesignButton, Select as DesignSelect } from '../design-system/index.js';
 import { Hint } from './page.js';
 import { AgentPopOutToggle, Toggle, type ConfigSettingsProps } from './ConfigSettings.js';
 import { TOOL_ROWS, TRANSCRIPT_ROWS, ToolRows, TranscriptRows, type DisplayRowsProps } from './DisplaySettings.js';
@@ -39,6 +40,8 @@ export interface AppearanceSettingsProps {
   /** REQ-CONFIG-400: default inherited from the operating system's own setting until chosen here. */
   readonly reducedMotion: boolean;
   readonly onReducedMotion: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** PD-SHELL-024: the languages this build offers, the stored choice (a tag, or `system`) and its writer. */
+  readonly language: { readonly offered: readonly Language[]; readonly stored: string; readonly onChange: (stored: string) => Promise<{ ok: true } | { ok: false; reason: string }> };
   /** PD-NOTIFY-004 clause 4 (`notifications/desktop`), default on; `supported` is whether this system shows any (clause 5). */
   readonly desktopNotifications: { readonly on: boolean; readonly supported: boolean; readonly onChange: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }> };
   /** REQ-SHELL-073 / REQ-MONITOR-072 (`interface/agentPopout`), default off. */
@@ -59,9 +62,9 @@ export interface AppearanceSettingsProps {
 }
 
 /** REQ-SHELL-070's own words for the outcome, shown on the page and not in a transient notice. */
-export const PANELS_RESET_NOTICE = 'Panel sizes reset to defaults.';
+export const PANELS_RESET_NOTICE = () => t('settings.appearanceSettings.panelSizesResetToDefaults');
 
-const countWord = (n: number): string => `${n} ${n === 1 ? 'setting' : 'settings'}`;
+const countWord = (n: number): string => `${n} ${t('settings.appearanceSettings.nPluralOneOther', { n })}`;
 
 /**
  * One theme plate. It is ONE control — the design system's `Button` with `role="radio"` inside the band's
@@ -79,7 +82,7 @@ function ThemePlate({ theme, active, onPick }: { readonly theme: Theme; readonly
       role="radio"
       aria-checked={active}
       aria-label={theme.label}
-      aria-description={`${theme.label} is a ${theme.dark ? 'dark' : 'light'} theme. ${theme.description}`}
+      aria-description={t('settings.appearanceSettings.isADarkSelectTrueOther', { label: theme.label, dark: String(theme.dark), description: theme.description })}
       className={`appearance__plate${active ? ' is-active' : ''}`}
       data-theme-option={theme.name}
       data-theme-active={active ? 'true' : 'false'}
@@ -87,12 +90,12 @@ function ThemePlate({ theme, active, onPick }: { readonly theme: Theme; readonly
     >
       <span className="appearance__plate-head">
         <span className="appearance__plate-name">{theme.label}</span>
-        <span className="appearance__plate-mode mono">{theme.dark ? 'dark' : 'light'}</span>
+        <span className="appearance__plate-mode mono">{theme.dark ? t('settings.appearanceSettings.dark') : t('settings.appearanceSettings.light')}</span>
         {active && <i className="ph ph-check appearance__plate-tick" aria-hidden="true" />}
       </span>
       <span className="appearance__ladder">
         {planes.map((plane) => (
-          <span key={plane.token} className="appearance__ladder-row" title={`${plane.token} at ${plane.lightness ?? '?'}%`}>
+          <span key={plane.token} className="appearance__ladder-row" title={t('settings.appearanceSettings.at', { token: plane.token, lightness: plane.lightness ?? '?' })}>
             <span className="appearance__plane-name">{plane.label}</span>
             <span className="appearance__bar"><i style={{ width: `${plane.lightness ?? 0}%` }} /></span>
             <span className="appearance__figure mono">{plane.lightness === null ? '—' : `${plane.lightness}%`}</span>
@@ -101,7 +104,7 @@ function ThemePlate({ theme, active, onPick }: { readonly theme: Theme; readonly
       </span>
       <span className="appearance__figures">
         {figures.map((figure) => (
-          <span key={figure.label} className="appearance__figure-row" title={`${figure.foreground} on ${figure.background} — ${figure.ratio ?? '?'}:1`}>
+          <span key={figure.label} className="appearance__figure-row" title={t('settings.appearanceSettings.on1', { foreground: figure.foreground, background: figure.background, ratio: figure.ratio ?? '?' })}>
             <span className="appearance__figure-name">{figure.label}</span>
             <span className="appearance__bar appearance__bar--figure"><i style={{ width: `${figure.ratio === null ? 0 : contrastAxisPercent(figure.ratio)}%` }} /></span>
             <span className="appearance__figure mono">{figure.ratio === null ? '—' : figure.ratio.toFixed(2)}</span>
@@ -130,29 +133,43 @@ function Band({ id, title, reach, hint, children }: { readonly id: string; reado
   );
 }
 
-export function AppearanceSettings({ themes, activeTheme, onTheme, reducedMotion, onReducedMotion, desktopNotifications, agentPopout, onAgentPopout, terminalPopout, onTerminalPopout, worktreeCleanupPrompt, onWorktreeCleanupPrompt, onResetPanels, display, config }: AppearanceSettingsProps) {
+export function AppearanceSettings({ themes, activeTheme, onTheme, language, reducedMotion, onReducedMotion, desktopNotifications, agentPopout, onAgentPopout, terminalPopout, onTerminalPopout, worktreeCleanupPrompt, onWorktreeCleanupPrompt, onResetPanels, display, config }: AppearanceSettingsProps) {
   const [notice, setNotice] = useState<{ readonly kind: 'ok' | 'error'; readonly text: string } | null>(null);
   const active = themes.find((theme) => theme.name === activeTheme) ?? themes[0];
   const settle = (r: { ok: true } | { ok: false; reason: string }, done?: string) => {
     setNotice(r.ok ? (done === undefined ? null : { kind: 'ok', text: done }) : { kind: 'error', text: r.reason });
   };
   const chooseTheme = (name: ThemeName) => { setNotice(null); void onTheme(name).then((r) => settle(r)); };
-  const reset = async () => { setNotice(null); settle(await onResetPanels(), PANELS_RESET_NOTICE); };
+  const reset = async () => { setNotice(null); settle(await onResetPanels(), PANELS_RESET_NOTICE()); };
   // PD-SHELL-021 clause 1: each band's head states how many settings it holds, and each of these two bands is a list
   // this page builds and counts (`everyWindow.length`, `thisWindow.length`) — the figure cannot be left behind by a row
   // that moves, and the sentence that follows each heading names no count of its own.
   const everyWindow: readonly ReactNode[] = [
+    <div key="language" className="settings__action">
+      <label id="interface-language-label" htmlFor="interface-language">{t('settings.appearanceSettings.language')}</label>
+      <DesignSelect
+        id="interface-language"
+        data-testid="interface-language"
+        className="input select settings__select"
+        value={language.offered.some((l) => l.tag === language.stored) ? language.stored : SYSTEM_LANGUAGE}
+        onChange={(e) => { setNotice(null); void language.onChange(e.currentTarget.value).then((r) => settle(r)); }}
+      >
+        <option value={SYSTEM_LANGUAGE}>{t('settings.appearanceSettings.languageOfTheSystem')}</option>
+        {language.offered.map((l) => <option key={l.tag} value={l.tag} lang={l.tag}>{l.label}</option>)}
+      </DesignSelect>
+      <Hint about={t('settings.appearanceSettings.language')}>{t('settings.appearanceSettings.languageHint')}</Hint>
+    </div>,
     <div key="reduce-motion" className="settings__action" data-testid="reduce-motion">
-      <span id="reduce-motion-label">Reduce motion</span>
-      <DesignButton type="button" className={`toggle${reducedMotion ? ' is-on' : ''}`} role="switch" aria-labelledby="reduce-motion-label" aria-description={`Reduce motion is ${reducedMotion ? 'enabled' : 'disabled'}.`} aria-checked={reducedMotion} data-testid="reduce-motion-toggle" onClick={() => { void onReducedMotion(!reducedMotion).then((r) => settle(r)); }} />
-      <Hint about="Reduce motion">Every animation collapses to its end state. The operating-system setting is inherited until you choose here.</Hint>
+      <span id="reduce-motion-label">{t('settings.appearanceSettings.reduceMotion')}</span>
+      <DesignButton type="button" className={`toggle${reducedMotion ? ' is-on' : ''}`} role="switch" aria-labelledby="reduce-motion-label" aria-description={t('settings.appearanceSettings.reduceMotionIsReducedMotionSelectTrue', { reducedMotion: String(reducedMotion) })} aria-checked={reducedMotion} data-testid="reduce-motion-toggle" onClick={() => { void onReducedMotion(!reducedMotion).then((r) => settle(r)); }} />
+      <Hint about={t('settings.appearanceSettings.reduceMotion')}>{t('settings.appearanceSettings.everyAnimationCollapsesToItsEnd')}</Hint>
     </div>,
     <Toggle
       key="desktop-notifications"
       id="desktop-notifications"
       testId="desktop-notifications"
-      label="Desktop notifications"
-      hint="When no Rotaris window has focus, tell me that a run needs an answer or has ended, that something failed, or that an update is ready."
+      label={t('settings.appearanceSettings.desktopNotifications')}
+      hint={t('settings.appearanceSettings.whenNoRotarisWindowHasFocus')}
       on={desktopNotifications.on}
       onChange={(v) => { void desktopNotifications.onChange(v).then((r) => settle(r)); }}
     />,
@@ -163,8 +180,8 @@ export function AppearanceSettings({ themes, activeTheme, onTheme, reducedMotion
       key="terminal-popout"
       id="terminal-popout"
       testId="terminal-popout"
-      label="Open the terminal window when a command starts"
-      hint="Off, a command's output stays in the transcript and the terminal window is still opened by hand. On, it opens without taking focus when an agent's terminal starts while it is closed."
+      label={t('settings.appearanceSettings.openTheTerminalWindowWhenA')}
+      hint={t('settings.appearanceSettings.offACommandsOutputStaysIn')}
       on={terminalPopout}
       onChange={(v) => { void onTerminalPopout(v).then((r) => settle(r)); }}
     />,
@@ -175,41 +192,41 @@ export function AppearanceSettings({ themes, activeTheme, onTheme, reducedMotion
       key="worktree-cleanup-prompt"
       id="worktree-cleanup-prompt"
       testId="worktree-cleanup-prompt"
-      label="Prompt to delete worktrees after merge"
-      hint="Whether the prompt after a merge offers to delete the just-merged worktrees, and whether its Not now box clears this switch. The prompt itself is not built yet, so this switch records what it will do when it is."
+      label={t('settings.appearanceSettings.promptToDeleteWorktreesAfterMerge')}
+      hint={t('settings.appearanceSettings.whetherThePromptAfterAMerge')}
       on={worktreeCleanupPrompt}
       onChange={(v) => { void onWorktreeCleanupPrompt(v).then((r) => settle(r)); }}
     />,
     <div key="reset-panel-sizes" className="settings__action" id="reset-panel-sizes" data-testid="reset-panel-sizes">
-      <DesignButton type="button" className="btn btn-secondary" data-testid="reset-panel-sizes-button" onClick={() => { void reset(); }}>Reset panel sizes</DesignButton>
-      <Hint about="Reset panel sizes">Every resizable pane in every view returns to its declared default size, including the views not on screen. It takes effect at once and asks for no confirmation.</Hint>
+      <DesignButton type="button" className="btn btn-secondary" data-testid="reset-panel-sizes-button" onClick={() => { void reset(); }}>{t('settings.appearanceSettings.resetPanelSizes')}</DesignButton>
+      <Hint about={t('settings.appearanceSettings.resetPanelSizes')}>{t('settings.appearanceSettings.everyResizablePaneInEveryView')}</Hint>
     </div>,
   ];
   const themeHint = active === undefined
-    ? 'Every registered theme, drawn as the planes it stacks and the contrast it holds. Choosing one applies it to every Rotaris window at once, with no relaunch.'
-    : `Every registered theme, drawn as the planes it stacks and the contrast it holds. Choosing one applies it to every Rotaris window at once, with no relaunch. The running theme is ${active.label}: ${active.description}`;
+    ? t('settings.appearanceSettings.everyRegisteredThemeDrawnAsThe')
+    : t('settings.appearanceSettings.everyRegisteredThemeDrawnAsThe2', { label: active.label, description: active.description });
   return (
     <div className="settings__section settings__appearance">
-      <Band id="themes" title="Themes" reach={`${themes.length} registered · contrast axis 0–${CONTRAST_AXIS_MAX}:1`} hint={themeHint}>
-        <div className="appearance__plates" role="radiogroup" aria-label="Theme" aria-description="The registered colour themes; each plate states its own planes and contrast. Choosing one applies it at once." data-testid="appearance-themes">
+      <Band id="themes" title={t('settings.appearanceSettings.themes')} reach={t('settings.appearanceSettings.registeredContrastAxis01', { n: themes.length, contrastAxisMax: CONTRAST_AXIS_MAX })} hint={themeHint}>
+        <div className="appearance__plates" role="radiogroup" aria-label={t('settings.appearanceSettings.theme')} aria-description={t('settings.appearanceSettings.theRegisteredColourThemesEachPlate')} data-testid="appearance-themes">
           {themes.map((theme) => <ThemePlate key={theme.name} theme={theme} active={theme.name === activeTheme} onPick={chooseTheme} />)}
         </div>
       </Band>
 
-      <Band id="every-window" title="Every window" reach={countWord(everyWindow.length)} hint="Kept with your desktop preferences: these take effect as you change them, they persist across windows and restarts, and Discard does not undo them.">
+      <Band id="every-window" title={t('settings.appearanceSettings.everyWindow')} reach={countWord(everyWindow.length)} hint={t('settings.appearanceSettings.keptWithYourDesktopPreferencesThese')}>
         {everyWindow}
-        {!desktopNotifications.supported && <p className="text-secondary settings__hint" data-testid="desktop-notifications-unsupported">This system shows no desktop notifications. The bell in the title bar lists everything.</p>}
+        {!desktopNotifications.supported && <p className="text-secondary settings__hint" data-testid="desktop-notifications-unsupported">{t('settings.appearanceSettings.thisSystemShowsNoDesktopNotifications')}</p>}
       </Band>
 
-      <Band id="this-window" title="This window" reach={countWord(thisWindow.length)} hint="What this window and the surfaces it opens do. Each is written the moment its control moves, outside Save and Discard.">
+      <Band id="this-window" title={t('settings.appearanceSettings.thisWindow')} reach={countWord(thisWindow.length)} hint={t('settings.appearanceSettings.whatThisWindowAndTheSurfaces')}>
         {thisWindow}
       </Band>
 
-      <Band id="transcript-rows" title="Transcript rows" reach={countWord(TRANSCRIPT_ROWS.length)} hint="These are yours, not this workspace's: they are kept with your desktop preferences, take effect as you change them, and Discard does not undo them.">
+      <Band id="transcript-rows" title={t('settings.appearanceSettings.transcriptRows')} reach={countWord(TRANSCRIPT_ROWS.length)} hint={t('settings.appearanceSettings.theseAreYoursNotThisWorkspaces')}>
         {display ? <TranscriptRows {...display} /> : null}
       </Band>
 
-      <Band id="tool-call-rows" title="Tool call rows" reach={countWord(TOOL_ROWS.length)} hint="These are this workspace's configuration and are written on Save. A change shows on the rows already on screen straight away — Save settles what the file says, not what the transcript is drawing. A cap changes only what is drawn: the session record keeps the full text, so raising a cap or reopening the session shows the rest without re-running anything.">
+      <Band id="tool-call-rows" title={t('settings.appearanceSettings.toolCallRows')} reach={countWord(TOOL_ROWS.length)} hint={t('settings.appearanceSettings.theseAreThisWorkspacesConfigurationAnd')}>
         <ToolRows config={config} />
       </Band>
 

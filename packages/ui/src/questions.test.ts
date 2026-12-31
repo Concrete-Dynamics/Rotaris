@@ -20,10 +20,10 @@ describe('REQ-CHAT-100 — what counts as an answer', () => {
 
 describe('REQ-CHAT-102 / REQ-CHAT-103 — the two fixed sentences, which differ by one word each and are not interchangeable', () => {
   it('states each exactly as its requirement quotes it', () => {
-    expect(QUESTION_DELIVERY_FAILED).toBe('Could not deliver answers. The waiting agent is no longer available.');
-    expect(APPROVAL_DELIVERY_FAILED).toBe('Could not deliver the decision. The waiting agent is no longer available.');
-    expect(QUESTION_DELIVERY_FAILED).not.toBe(APPROVAL_DELIVERY_FAILED);
-    expect(FREEFORM_PLACEHOLDER).toBe('Or type your own answer…');
+    expect(QUESTION_DELIVERY_FAILED()).toBe('Could not deliver answers. The waiting agent is no longer available.');
+    expect(APPROVAL_DELIVERY_FAILED()).toBe('Could not deliver the decision. The waiting agent is no longer available.');
+    expect(QUESTION_DELIVERY_FAILED()).not.toBe(APPROVAL_DELIVERY_FAILED());
+    expect(FREEFORM_PLACEHOLDER()).toBe('Or type your own answer…');
   });
 });
 

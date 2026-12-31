@@ -66,7 +66,7 @@ describe('REQ-TRACE-427..430: the run\'s proposed technical requirements on the 
   it('REQ-TRACE-428/429: states the difference in prose, names each title and origin, and offers each proposal for acceptance on its own', () => {
     const e = element(proposed());
     expect(e.lines).toEqual([
-      PROPOSAL_DIFFERENCE,
+      PROPOSAL_DIFFERENCE(),
       'Audit log retention — derived from REQ-101 (unit u1): Kept seven years.',
       'Audit log export — derived from REQ-101 (unit u1): CSV.',
     ]);
@@ -74,8 +74,8 @@ describe('REQ-TRACE-427..430: the run\'s proposed technical requirements on the 
       { index: 0, title: 'Audit log retention', origin: 'REQ-101', unit: 'u1', label: 'Accept "Audit log retention"' },
       { index: 1, title: 'Audit log export', origin: 'REQ-101', unit: 'u1', label: 'Accept "Audit log export"' },
     ]);
-    expect(PROPOSAL_DIFFERENCE).toMatch(/execution unit .* discarded .* technical requirement is durable/);
-    expect(proposalConsequence(e.offers![0]!)).toBe(`Accepting writes "Audit log retention" into this project's own requirement store as a technical requirement derived from REQ-101. ${PROPOSAL_DIFFERENCE}`);
+    expect(PROPOSAL_DIFFERENCE()).toMatch(/execution unit .* discarded .* technical requirement is durable/);
+    expect(proposalConsequence(e.offers![0]!)).toBe(`Accepting writes "Audit log retention" into this project's own requirement store as a technical requirement derived from REQ-101. ${PROPOSAL_DIFFERENCE()}`);
   });
   it('REQ-TRACE-428/429: the origin named and confirmed is the one the write links, and a run\'s own naming the store does not hold is said beside it', () => {
     const e = element(payload({ work: { ...payload().work, proposalsState: 'present', proposals: [

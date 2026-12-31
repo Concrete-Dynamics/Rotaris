@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { isBusy, presentationStatus, RUN_AGENT_ID, type AgentRecord, type SessionRecord } from '@rotaris/contracts';
 import { cancelCascade } from './agents.js';
@@ -86,7 +87,7 @@ export interface CancelOverlay {
 }
 
 /** REQ-MONITOR-128's activity line: the user cancelled the agent, or the agent was cancelled with the one the user cancelled. */
-export const cancelledByUser = (agentName: string, own: boolean): string => (own ? 'The user cancelled this agent.' : `Cancelled with ${agentName}, which the user cancelled.`);
+export const cancelledByUser = (agentName: string, own: boolean): string => (own ? t('ui.cancelOverlay.theUserCancelledThisAgent') : t('ui.cancelOverlay.cancelledWithWhichTheUserCancelled', { agentName }));
 
 const FINISHED: ReadonlySet<AgentRecord['presentationState']> = new Set(['done', 'failed', 'cancelled']);
 
@@ -223,7 +224,7 @@ export function createCancelOverlayStore(): CancelOverlayStore {
       witness(session);
       const token = next++;
       const run = { startedAt: session.runStartedAt, confirmedAt: order.get(session) ?? newest };
-      set({ overlays: [...get().overlays, { token, sessionId: session.id, agentId: RUN_AGENT_ID, agentName: 'the run', agentIds: [], at: nowIso, run }] });
+      set({ overlays: [...get().overlays, { token, sessionId: session.id, agentId: RUN_AGENT_ID, agentName: t('ui.cancelOverlay.theRun'), agentIds: [], at: nowIso, run }] });
       return token;
     },
     refuse(token) {

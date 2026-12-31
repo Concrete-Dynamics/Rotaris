@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { TerminalStreamMeta } from '@rotaris/contracts';
 
 /**
@@ -21,12 +22,12 @@ export function elide(text: string, max: number): string {
 /** REQ-SHELL-082: a raw stream identifier never appears; an unknown stream is "Terminal". */
 export function displayNameOf(meta: Pick<TerminalStreamMeta, 'displayName'> | null | undefined): string {
   const name = meta?.displayName?.trim() ?? '';
-  return name === '' ? 'Terminal' : name;
+  return name === '' ? t('terminal.labels.terminal') : name;
 }
 
 /** REQ-SHELL-082: the background stream's display name — the run host builds it; the rule lives here for the tests. */
 export function backgroundDisplayName(sessionId: string): string {
-  return `Background session ${elide(sessionId, BACKGROUND_ID_MAX)}`;
+  return t('terminal.labels.backgroundSession', { elide: elide(sessionId, BACKGROUND_ID_MAX) });
 }
 
 export function tabLabel(meta: Pick<TerminalStreamMeta, 'command' | 'displayName'> | null | undefined): string {
@@ -36,8 +37,8 @@ export function tabLabel(meta: Pick<TerminalStreamMeta, 'command' | 'displayName
 
 /** REQ-SHELL-087: "running", "exit {code}", or "exited" when the code is unknown. */
 export function outcomeLabel(meta: Pick<TerminalStreamMeta, 'running' | 'exitCode'>): string {
-  if (meta.running) return 'running';
-  return meta.exitCode === undefined ? 'exited' : `exit ${meta.exitCode}`;
+  if (meta.running) return t('terminal.labels.running');
+  return meta.exitCode === undefined ? t('terminal.labels.exited') : t('terminal.labels.exit', { exitCode: meta.exitCode });
 }
 
 /** REQ-SHELL-082: "{name} · running" while the command runs, "{name} · exit N" once it has ended. */
@@ -55,84 +56,95 @@ export function commandLabel(meta: Pick<TerminalStreamMeta, 'command' | 'display
 /** REQ-SHELL-081. */
 export function terminalWindowTitle(sessionLabel: string | null | undefined): string {
   const label = sessionLabel?.trim() ?? '';
-  return label === '' ? 'Rotaris · Terminal' : `Rotaris · Terminal — ${label}`;
+  return label === '' ? t('terminal.labels.rotarisTerminal') : t('terminal.labels.rotarisTerminal2', { label });
 }
 
-export const TABLIST_NAME = 'Terminal sessions';
-export const GRID_NAME = 'Terminal output';
+export const TABLIST_NAME = () => t('terminal.labels.terminalSessions');
+export const GRID_NAME = () => t('terminal.labels.terminalOutput');
 
 /** REQ-SHELL-099. */
 export const GRID_DESCRIPTION = Object.freeze({
-  armed: 'Live output of the running command. You have control: what you type is sent to the command. Shift+Tab leaves the terminal, Shift+Page Up scrolls back.',
-  readOnly: 'Live output of the running command. Shift+Tab leaves the terminal, Shift+Page Up scrolls back. Read-only until you take control.',
+  get armed() { return t('terminal.labels.liveOutputOfTheRunningCommand'); },
+  get readOnly() { return t('terminal.labels.liveOutputOfTheRunningCommand2'); },
 });
 
 /** REQ-SHELL-087. */
 export const HEADER = Object.freeze({
-  statusName: 'Command status',
-  commandName: 'Command',
-  truncationLabel: 'Earlier output dropped',
-  truncationName: 'Scrollback limit reached',
-  truncationTooltip: 'This terminal produced more output than Rotaris keeps; the oldest lines are gone.',
-  outcomeName: 'Command outcome',
+  get statusName() { return t('terminal.labels.commandStatus'); },
+  get commandName() { return t('terminal.labels.command'); },
+  get truncationLabel() { return t('terminal.labels.earlierOutputDropped'); },
+  get truncationName() { return t('terminal.labels.scrollbackLimitReached'); },
+  get truncationTooltip() { return t('terminal.labels.thisTerminalProducedMoreOutputThan'); },
+  get outcomeName() { return t('terminal.labels.commandOutcome'); },
 });
 
 /** REQ-SHELL-088 / REQ-SHELL-089 / REQ-SHELL-091. */
 export const CONTROLS = Object.freeze({
-  takeControl: 'Take control',
-  releaseControl: 'Release control',
-  takeControlName: 'Take control of this terminal',
-  takeControlDescription: 'Keystroke forwarding is off by default: this terminal belongs to the agent, and anything you type becomes part of the output it reads back. Turn it on to send what you type to the command.',
-  interrupt: 'Interrupt (Ctrl-C)',
-  interruptName: 'Interrupt the running command',
-  endInput: 'End input (Ctrl-D)',
-  endInputName: 'Send end of input to the running command',
-  helpName: 'Input availability',
-  helpAvailable: 'Interrupt and end input need no arming. Typed keys reach the command only after you take control.',
-  copyAll: 'Copy all',
-  copyAllName: 'Copy all terminal output',
-  kill: 'Kill',
-  killName: 'Kill the process behind this terminal',
-  killDescription: 'Terminates the running process. Asks for confirmation first.',
-  endedReason: 'The process has ended, so it cannot accept input.',
+  get takeControl() { return t('terminal.labels.takeControl'); },
+  get releaseControl() { return t('terminal.labels.releaseControl'); },
+  get takeControlName() { return t('terminal.labels.takeControlOfThisTerminal'); },
+  get takeControlDescription() { return t('terminal.labels.keystrokeForwardingIsOffByDefault'); },
+  get interrupt() { return t('terminal.labels.interruptCtrlC'); },
+  get interruptName() { return t('terminal.labels.interruptTheRunningCommand'); },
+  get endInput() { return t('terminal.labels.endInputCtrlD'); },
+  get endInputName() { return t('terminal.labels.sendEndOfInputToThe'); },
+  get helpName() { return t('terminal.labels.inputAvailability'); },
+  get helpAvailable() { return t('terminal.labels.interruptAndEndInputNeedNo'); },
+  get copyAll() { return t('terminal.labels.copyAll'); },
+  get copyAllName() { return t('terminal.labels.copyAllTerminalOutput'); },
+  get kill() { return t('terminal.labels.kill'); },
+  get killName() { return t('terminal.labels.killTheProcessBehindThisTerminal'); },
+  get killDescription() { return t('terminal.labels.terminatesTheRunningProcessAsksFor'); },
+  get endedReason() { return t('terminal.labels.theProcessHasEndedSoIt'); },
 });
 
 /** REQ-SHELL-092. */
 export const KILL_DIALOG = Object.freeze({
-  title: 'Kill this command?',
-  body: 'The process behind this terminal is terminated immediately.',
-  confirm: 'Kill command',
+  get title() { return t('terminal.labels.killThisCommand'); },
+  get body() { return t('terminal.labels.theProcessBehindThisTerminalIs'); },
+  get confirm() { return t('terminal.labels.killCommand'); },
   lines(command: string | undefined): readonly string[] {
-    const named = (command?.trim() ?? '') === '' ? 'The command running in this terminal' : `$ ${command!.trim()}`;
-    return [named, "The agent reads the killed command's output as its result.", 'Anything the command had not written yet is lost.'];
+    const named = (command?.trim() ?? '') === '' ? t('terminal.labels.theCommandRunningInThisTerminal') : `$ ${command!.trim()}`;
+    return [named, t('terminal.labels.theAgentReadsTheKilledCommands'), t('terminal.labels.anythingTheCommandHadNotWritten')];
   },
 });
 
 /** REQ-SHELL-083. */
 export const EMPTY_STATE = Object.freeze({
-  title: 'No terminal yet',
-  body: 'A terminal appears here as soon as an agent runs a shell command. Start a run in Workspace and this window fills itself.',
-  action: 'Go to Workspace',
+  get title() { return t('terminal.labels.noTerminalYet'); },
+  get body() { return t('terminal.labels.aTerminalAppearsHereAsSoon'); },
+  get action() { return t('terminal.labels.goToWorkspace'); },
   maxWidthPx: 460,
 });
 
 /** REQ-SHELL-094's attempt phrases. */
 export type Attempt = 'send that key' | `send ${string}` | 'interrupt the command' | "end the command's input" | 'kill the process';
 
+/** An attempt as the banner says it; the attempt itself stays the value the window passes about. */
+function attemptWords(attempt: Attempt): string {
+  switch (attempt) {
+    case 'send that key': return t('terminal.labels.sendThatKey');
+    case 'interrupt the command': return t('terminal.labels.interruptTheCommand');
+    case "end the command's input": return t('terminal.labels.endTheCommandsInput');
+    case 'kill the process': return t('terminal.labels.killTheProcess');
+    default: return t('terminal.labels.sendKey', { key: attempt.slice('send '.length) });
+  }
+}
+
 export type BannerSeverity = 'info' | 'warning';
 export interface BannerText { readonly severity: BannerSeverity; readonly title: string; readonly body: string; readonly action?: string | undefined }
 
 /** REQ-SHELL-089 / 090 / 091 / 094 — the four banners, one slot per tab, the newest replacing whatever occupied it. */
 export const BANNERS = Object.freeze({
-  control: (): BannerText => ({ severity: 'warning', title: 'You have control', body: "You are typing into the agent's terminal. Keys you send become part of the command output the agent reads back." }),
-  readOnly: (): BannerText => ({ severity: 'info', title: 'This terminal is read-only', body: 'It belongs to the agent. Take control to send what you type to the command.', action: 'Take control' }),
-  exited: (outcome: string): BannerText => ({ severity: 'info', title: 'Process exited', body: `${outcome}. The output stays readable and copyable.` }),
-  refused: (attempt: Attempt): BannerText => ({ severity: 'warning', title: 'The terminal did not take that', body: `Rotaris could not ${attempt}. The process may have ended already.` }),
+  control: (): BannerText => ({ severity: 'warning', title: t('terminal.labels.youHaveControl'), body: t('terminal.labels.youAreTypingIntoTheAgents') }),
+  readOnly: (): BannerText => ({ severity: 'info', title: t('terminal.labels.thisTerminalIsReadOnly'), body: t('terminal.labels.itBelongsToTheAgentTake'), action: t('terminal.labels.takeControl') }),
+  exited: (outcome: string): BannerText => ({ severity: 'info', title: t('terminal.labels.processExited'), body: t('terminal.labels.theOutputStaysReadableAndCopyable', { outcome }) }),
+  refused: (attempt: Attempt): BannerText => ({ severity: 'warning', title: t('terminal.labels.theTerminalDidNotTakeThat'), body: t('terminal.labels.rotarisCouldNotTheProcessMay', { attempt: attemptWords(attempt) }) }),
 });
 
 /** The transcript preview's caption (mockup craft; the wording is the design's). */
 export const PREVIEW = Object.freeze({
-  live: 'live screen',
-  caption: 'Read-only preview — take control in the terminal window to type; keys are forwarded only after you take control.',
-  openName: 'Open this terminal',
+  get live() { return t('terminal.labels.liveScreen'); },
+  get caption() { return t('terminal.labels.readOnlyPreviewTakeControlIn'); },
+  get openName() { return t('terminal.labels.openThisTerminal'); },
 });

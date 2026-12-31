@@ -1,9 +1,12 @@
+import { formatNumber, t } from '@rotaris/i18n';
+import { useLanguage } from './i18n.js';
 import { memo } from 'react';
 import { contextPercent, type AgentRecord } from '@rotaris/contracts';
 import { clockAdvances, elapsedLabel, elapsedShown } from './AgentTree.js';
-import { agentDotState, agentTitle, countNoun, stalledText, tableOrder, TIMED_OUT_TAG, timeoutLine } from './agents.js';
+import { agentDotState, agentTitle, stalledText, tableOrder, TIMED_OUT_TAG, timeoutLine } from './agents.js';
 import { markMotionStart } from './motion.js';
 import { Button as DesignButton, EmptyState as DesignEmptyState, StatusDot as DesignStatusDot, Table as DesignTable, Tag as DesignTag } from './design-system/index.js';
+import { AGENT_STATE_WORDS } from './state-words.js';
 
 /**
  * REQ-MONITOR-274/275/116/281 (Part R; on the Overview since PD-MONITOR-009): the agent activity table — one row per agent in the tree's
@@ -32,27 +35,27 @@ export interface AgentTableProps {
 }
 
 /** The table's columns, in order (REQ-MONITOR-274, -116, -281); the last heads the row's two controls and is named for assistive technology alone. */
-export const AGENT_TABLE_COLUMNS = ['State', 'Agent', 'Persona', 'Activity', 'Tool calls', 'Elapsed', 'Context (used/limit)', 'Compressions', 'Actions'] as const;
-const COLUMNS = AGENT_TABLE_COLUMNS;
+export const AGENT_TABLE_COLUMNS = () => [t('ui.agentTable.state'), t('ui.agentTable.agent'), t('ui.agentTable.persona'), t('ui.agentTable.activity'), t('ui.agentTable.toolCalls'), t('ui.agentTable.elapsed'), t('ui.agentTable.contextUsedLimit'), t('ui.agentTable.compressions'), t('common.actions')] as const;
 
 /** A token figure, grouped as the Overview's other figures are (`en-US`, as `formatTokens` and the Tokens card write theirs) and never by the host's locale (UIR-301 of the critique of 2026-11-11: `0/265.000` beside the Tokens card's `1,024`). */
-const figure = (n: number): string => n.toLocaleString('en-US');
+const figure = (n: number): string => formatNumber(n);
 
 const Row = memo(function Row({ a, selected, elapsed, onSelect, onOpen, onPopOut }: { a: AgentRecord; selected: boolean; elapsed: string; onSelect: (id: string) => void; onOpen: (a: AgentRecord) => void; onPopOut: (a: AgentRecord) => void }) {
+  useLanguage();
   const percent = contextPercent(a.contextUsed, a.contextLimit);
   return (
     <tr role="row" className={`agent-table__row${selected ? ' is-selected' : ''}`} data-agent-id={a.id} data-state={a.presentationState} aria-selected={selected} onClick={() => onSelect(a.id)}>
-      <td role="cell" className="agent-table__state"><DesignStatusDot ref={(element) => { if (element && a.live) markMotionStart(element); }} state={agentDotState(a.presentationState)} pulse={a.presentationState === 'running'} /><span className="agent-table__state-text">{a.presentationState}</span>{a.stalledSeconds !== null && <>{' '}<DesignTag kind="wait" className="agent-row__stalled" data-testid="agent-stalled">{stalledText(a.stalledSeconds)}</DesignTag></>}{a.timedOut !== null && <>{' '}<DesignTag kind="fail" className="agent-row__timed-out" data-testid="agent-timed-out" title={timeoutLine(a.timedOut)} aria-description={timeoutLine(a.timedOut)}>{TIMED_OUT_TAG}</DesignTag></>}</td>
+      <td role="cell" className="agent-table__state"><DesignStatusDot ref={(element) => { if (element && a.live) markMotionStart(element); }} state={agentDotState(a.presentationState)} pulse={a.presentationState === 'running'} /><span className="agent-table__state-text">{AGENT_STATE_WORDS[a.presentationState]}</span>{a.stalledSeconds !== null && <>{' '}<DesignTag kind="wait" className="agent-row__stalled" data-testid="agent-stalled">{stalledText(a.stalledSeconds)}</DesignTag></>}{a.timedOut !== null && <>{' '}<DesignTag kind="fail" className="agent-row__timed-out" data-testid="agent-timed-out" title={timeoutLine(a.timedOut)} aria-description={timeoutLine(a.timedOut)}>{TIMED_OUT_TAG()}</DesignTag></>}</td>
       <td role="cell" className="agent-table__name" title={a.name}>{agentTitle(a)}</td>
       <td role="cell" className="agent-table__persona" title={a.persona}>{a.persona}</td>
       <td role="cell" className="agent-table__activity" title={a.delegationTask || a.activity}>{a.activity || '—'}</td>
-      <td role="cell" className="agent-table__calls mono" data-label="tool calls">{a.toolCalls}</td>
+      <td role="cell" className="agent-table__calls mono" data-label={t('ui.agentTable.toolCallsWord')}>{a.toolCalls}</td>
       <td role="cell" className="agent-table__elapsed mono" data-testid="agent-elapsed">{elapsed}</td>
-      <td role="cell" className="agent-table__context mono" data-label="context" title={`${figure(a.contextUsed)} of ${figure(a.contextLimit)} tokens`}>{figure(a.contextUsed)}/{figure(a.contextLimit)} <span className="text-secondary">({percent}%)</span></td>
-      <td role="cell" className="agent-table__compressions mono" data-label="compressions" title={countNoun(a.compressions, 'compression')}>{a.compressions}</td>
+      <td role="cell" className="agent-table__context mono" data-label={t('ui.agentTable.context')} title={t('ui.agentTable.ofTokens', { figure: figure(a.contextUsed), figure2: figure(a.contextLimit) })}>{figure(a.contextUsed)}/{figure(a.contextLimit)} <span className="text-secondary">({percent}%)</span></td>
+      <td role="cell" className="agent-table__compressions mono" data-label={t('ui.agentTable.compressionsWord')} title={t('ui.agentTable.compressionsPluralOneOther', { compressions: a.compressions })}>{a.compressions}</td>
       <td role="cell" className="agent-table__actions">
-        <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={(e) => { e.stopPropagation(); onOpen(a); }} title="Open this agent in the inspector, or in its persona window when the agent pop-out preference is on.">Open</DesignButton>
-        <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={(e) => { e.stopPropagation(); onPopOut(a); }} title="Open this agent's persona window.">Pop out</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={(e) => { e.stopPropagation(); onOpen(a); }} title={t('ui.agentTable.openThisAgentInTheInspector')}>{t('common.open')}</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={(e) => { e.stopPropagation(); onPopOut(a); }} title={t('ui.agentTable.openThisAgentsPersonaWindow')}>{t('ui.agentTable.popOut')}</DesignButton>
       </td>
     </tr>
   );
@@ -63,15 +66,15 @@ export function AgentTable({ agents, selected, nowIso, onSelect, onOpen, onPopOu
   if (ordered.length === 0) {
     return (
       <DesignEmptyState className="empty-state agent-table__empty" data-testid="agent-table-empty">
-        <span className="empty-state-title">No agents are working.</span>
-        <span className="empty-state-hint">Start a run from the Workspace view, or resume a stored session from the title bar's Sessions browser; every delegated agent lands here as it is spawned.</span>
+        <span className="empty-state-title">{t('ui.agentTable.noAgentsAreWorking')}</span>
+        <span className="empty-state-hint">{t('ui.agentTable.startARunFromTheWorkspace')}</span>
       </DesignEmptyState>
     );
   }
   return (
-    <DesignTable role="table" className="table agent-table" aria-label="Agent activity">
+    <DesignTable role="table" className="table agent-table" aria-label={t('ui.agentTable.agentActivity')}>
       <thead role="rowgroup">
-        <tr role="row">{COLUMNS.map((column) => <th key={column} role="columnheader">{column === 'Actions' ? <span className="visually-hidden">Actions</span> : column}</th>)}</tr>
+        <tr role="row">{AGENT_TABLE_COLUMNS().map((column) => <th key={column} role="columnheader">{column === t('common.actions') ? <span className="visually-hidden">{t('common.actions')}</span> : column}</th>)}</tr>
       </thead>
       <tbody role="rowgroup">
         {ordered.map((a) => (

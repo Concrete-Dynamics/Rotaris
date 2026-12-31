@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '@rotaris/i18n';
+import { Msg, useWorded } from './i18n.js';
+import { useEffect, useRef, useState } from 'react';
 import type { AuthRecoveryPayload, AuthRecoveryResult } from '@rotaris/contracts';
 import { Button as DesignButton, Input as DesignInput } from './design-system/index.js';
 import { canSaveKey, modelLabel, providerErrorText, radioStep, recoveryModel, recoveryModelList, recoveryTitle } from './auth-recovery.js';
 import { EXCLUDED_MODEL_HINT } from './model-options.js';
 import { InPlaceSignIn, type InPlaceSignInHost } from './sign-in-prompt.js';
+import { providerText } from '@rotaris/contracts';
 
 /**
  * REQ-NOTIFY-072..077, REQ-NOTIFY-079/080, REQ-MONITOR-147 (the 401 note's parts C and D) — the authentication recovery dialog,
@@ -32,13 +35,13 @@ export interface AuthRecoveryDialogProps {
   readonly onCancel: () => void;
 }
 
-export const CONFIRM_AND_RETRY_LABEL = 'Signed in — retry';
-export const NO_OTHER_MODEL = 'No other configured model can be chosen: add a model on another provider under Settings → Models, or cancel.';
+export const CONFIRM_AND_RETRY_LABEL = () => t('ui.authRecoveryDialog.signedInRetry');
+export const NO_OTHER_MODEL = () => t('ui.authRecoveryDialog.noOtherConfiguredModelCanBe');
 
 export function AuthRecoveryDialog({ payload, onRetry, onReauthenticate, onConfirm, signIn, onCancel }: AuthRecoveryDialogProps) {
   const title = recoveryTitle(payload);
   const model = recoveryModel(payload);
-  const list = useMemo(() => recoveryModelList(payload.models, model), [payload.models, model]);
+  const list = useWorded(() => recoveryModelList(payload.models, model), [payload.models, model]);
   const [chosen, setChosen] = useState<string | null>(list[0]?.key ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +70,7 @@ export function AuthRecoveryDialog({ payload, onRetry, onReauthenticate, onConfi
     setBusy(true);
     setError(null);
     const r = await onRetry(chosen);
-    if (!r.ok) { setError(r.message); setBusy(false); }
+    if (!r.ok) { setError(providerText(r.message)); setBusy(false); }
   };
 
   const reauthenticate = async () => {
@@ -75,7 +78,7 @@ export function AuthRecoveryDialog({ payload, onRetry, onReauthenticate, onConfi
     setBusy(true);
     setError(null);
     const r = await onReauthenticate(apiKey);
-    if (!r.ok) { setError(r.message); setBusy(false); }
+    if (!r.ok) { setError(providerText(r.message)); setBusy(false); }
   };
 
   const confirm = async () => {
@@ -83,20 +86,20 @@ export function AuthRecoveryDialog({ payload, onRetry, onReauthenticate, onConfi
     setBusy(true);
     setError(null);
     const r = await onConfirm();
-    if (!r.ok) { setError(r.message); setBusy(false); }
+    if (!r.ok) { setError(providerText(r.message)); setBusy(false); }
   };
 
   return (
     <div className="pause auth-recovery" role="alertdialog" aria-modal="true" aria-labelledby="auth-recovery-title" aria-describedby="auth-recovery-body" data-testid="auth-recovery">
       <h1 id="auth-recovery-title" className="dialog-title" data-testid="auth-recovery-title">{title}</h1>
       <p id="auth-recovery-body" className="dialog-body">
-        {model === null ? 'The provider refused the credentials.' : <>{model.providerName} refused the credentials for <span className="mono">{model.model}</span>.</>} The session and the draft were kept.
+        {model === null ? t('ui.authRecoveryDialog.theProviderRefusedTheCredentials') : <><Msg id="ui.authRecoveryDialog.refusedTheCredentialsFor" values={{ providerName: model.providerName, span: <span className="mono">{model.model}</span> }} /></>}{' '}{t('ui.authRecoveryDialog.theSessionAndTheDraftWere')}
       </p>
       <p className="auth-recovery__error mono" data-testid="auth-recovery-error">{providerErrorText(payload.error)}</p>
       <section className="auth-recovery__path" aria-labelledby="auth-recovery-models">
-        <h2 id="auth-recovery-models" className="auth-recovery__heading">Retry with a different model</h2>
+        <h2 id="auth-recovery-models" className="auth-recovery__heading">{t('ui.authRecoveryDialog.retryWithADifferentModel')}</h2>
         {list.length === 0
-          ? <p className="text-secondary" data-testid="auth-recovery-empty">{NO_OTHER_MODEL}</p>
+          ? <p className="text-secondary" data-testid="auth-recovery-empty">{NO_OTHER_MODEL()}</p>
           : (
             <div className="auth-recovery__options" role="radiogroup" aria-labelledby="auth-recovery-models" data-testid="auth-recovery-models" onKeyDown={onOptionsKey}>
               {list.map((m, index) => {
@@ -125,7 +128,7 @@ export function AuthRecoveryDialog({ payload, onRetry, onReauthenticate, onConfi
                     <span className="auth-recovery__option-label" id={m.excluded === true ? `auth-recovery-option-${index}-label` : undefined}>{modelLabel(m)}</span>
                     {/* REQ-MONITOR-194: a pair the session holds out of quota is listed with the reason and stays choosable;
                       * choosing it clears the exclusion (`Sessions.restartAfterAuthFailure`). */}
-                    {m.excluded === true && <span className="auth-recovery__option-hint" id={`auth-recovery-option-${index}-hint`} data-testid="auth-recovery-excluded">{EXCLUDED_MODEL_HINT}</span>}
+                    {m.excluded === true && <span className="auth-recovery__option-hint" id={`auth-recovery-option-${index}-hint`} data-testid="auth-recovery-excluded">{EXCLUDED_MODEL_HINT()}</span>}
                   </DesignButton>
                 );
               })}
@@ -133,26 +136,26 @@ export function AuthRecoveryDialog({ payload, onRetry, onReauthenticate, onConfi
           )}
       </section>
       <section className="auth-recovery__path" aria-labelledby="auth-recovery-reauth" data-testid="auth-recovery-reauth" data-method={payload.reauth.method}>
-        <h2 id="auth-recovery-reauth" className="auth-recovery__heading">Re-authenticate {payload.reauth.providerName}</h2>
+        <h2 id="auth-recovery-reauth" className="auth-recovery__heading">{t('ui.authRecoveryDialog.reAuthenticate', { providerName: payload.reauth.providerName })}</h2>
         <p className="text-secondary" data-testid="auth-recovery-reauth-message">{payload.reauth.message}</p>
         {payload.reauth.method === 'api-key' && (
           <div className="auth-recovery__key">
-            <DesignInput id="auth-recovery-key" className="input mono" type="password" autoComplete="off" value={apiKey} disabled={busy} onChange={(e) => setApiKey(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void reauthenticate(); } }} aria-label={`New API key for ${payload.reauth.providerName}`} data-testid="auth-recovery-key" />
-            <DesignButton type="button" className="btn btn-secondary" disabled={busy || !canSaveKey(apiKey)} onClick={() => { void reauthenticate(); }} data-action="save-and-retry">Save and retry</DesignButton>
+            <DesignInput id="auth-recovery-key" className="input mono" type="password" autoComplete="off" value={apiKey} disabled={busy} onChange={(e) => setApiKey(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void reauthenticate(); } }} aria-label={t('ui.authRecoveryDialog.newAPIKeyFor', { providerName: payload.reauth.providerName })} data-testid="auth-recovery-key" />
+            <DesignButton type="button" className="btn btn-secondary" disabled={busy || !canSaveKey(apiKey)} onClick={() => { void reauthenticate(); }} data-action="save-and-retry">{t('ui.authRecoveryDialog.saveAndRetry')}</DesignButton>
           </div>
         )}
         {payload.reauth.method === 'interactive' && signIn !== undefined && onConfirm !== undefined && (
           <div className="auth-recovery__sign-in">
             <InPlaceSignIn providerName={payload.reauth.providerName} host={signIn} disabled={busy} onBusy={setSigningIn} onSignedIn={() => { void confirm(); }} />
-            {!signingIn && <DesignButton type="button" className="btn btn-secondary" disabled={busy} title={`Restart the run on the same model, once ${payload.reauth.providerName} is signed in.`} onClick={() => { void confirm(); }} data-action="confirm-and-retry">{CONFIRM_AND_RETRY_LABEL}</DesignButton>}
+            {!signingIn && <DesignButton type="button" className="btn btn-secondary" disabled={busy} title={t('ui.authRecoveryDialog.restartTheRunOnTheSame', { providerName: payload.reauth.providerName })} onClick={() => { void confirm(); }} data-action="confirm-and-retry">{CONFIRM_AND_RETRY_LABEL()}</DesignButton>}
           </div>
         )}
       </section>
-      {busy && <p className="text-secondary" role="status" data-busy>Restarting the run…</p>}
+      {busy && <p className="text-secondary" role="status" data-busy>{t('ui.authRecoveryDialog.restartingTheRun')}</p>}
       {error && <p className="composer__error" role="alert" data-testid="auth-recovery-failure">{error}</p>}
       <div className="dialog-actions">
-        <DesignButton type="button" className="btn btn-secondary" disabled={busy} onClick={() => { if (signingIn) signIn?.onCancelSignIn(); onCancel(); }} title="Escape" data-action="cancel">Cancel</DesignButton>
-        <DesignButton type="button" className="btn btn-primary" disabled={busy || signingIn || list.length === 0 || chosen === null} onClick={() => { void retry(); }} data-action="retry">Retry</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary" disabled={busy} onClick={() => { if (signingIn) signIn?.onCancelSignIn(); onCancel(); }} title={t('ui.authRecoveryDialog.escape')} data-action="cancel">{t('common.cancel')}</DesignButton>
+        <DesignButton type="button" className="btn btn-primary" disabled={busy || signingIn || list.length === 0 || chosen === null} onClick={() => { void retry(); }} data-action="retry">{t('ui.authRecoveryDialog.retry')}</DesignButton>
       </div>
     </div>
   );

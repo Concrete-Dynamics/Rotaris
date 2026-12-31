@@ -38,7 +38,7 @@ const seams = process.env['ROTARIS_BUILD'] !== 'package';
 const designSystem = resolve(repo, 'docs', 'design', 'system');
 const designAssets = resolve(repo, 'docs', 'design', 'assets');
 
-const WORKSPACE_PACKAGES = ['@rotaris/kernel', '@rotaris/contracts', '@rotaris/platform', '@rotaris/config', '@rotaris/hooks', '@rotaris/providers', '@rotaris/store', '@rotaris/engine', '@rotaris/agent-tools', '@rotaris/model', '@rotaris/mcp', '@rotaris/workspace', '@rotaris/shell', '@rotaris/ui-core', '@rotaris/ui', '@rotaris/release-naming'];
+const WORKSPACE_PACKAGES = ['@rotaris/kernel', '@rotaris/i18n', '@rotaris/contracts', '@rotaris/platform', '@rotaris/config', '@rotaris/hooks', '@rotaris/providers', '@rotaris/store', '@rotaris/engine', '@rotaris/agent-tools', '@rotaris/model', '@rotaris/mcp', '@rotaris/workspace', '@rotaris/shell', '@rotaris/ui-core', '@rotaris/ui', '@rotaris/release-naming'];
 
 // electron-vite's own default external list; it is REPLACED, not merged, once rollupOptions is given,
 // so it is restated here for both node-side sections. Bundling the `electron` npm shim into main or
@@ -55,6 +55,7 @@ const symbolArtifact = symbolArtifactPlugin({
 
 const workspaceAliases = {
   '@rotaris/kernel': resolve(repo, 'packages/kernel/src/index.ts'),
+  '@rotaris/i18n': resolve(repo, 'packages/i18n/src/index.ts'),
   '@rotaris/contracts': resolve(repo, 'packages/contracts/src/index.ts'),
   '@rotaris/platform': resolve(repo, 'packages/platform/src/index.ts'),
   '@rotaris/config': resolve(repo, 'packages/config/src/index.ts'),

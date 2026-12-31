@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useState, type ReactNode } from 'react';
 import {
   SESSION_LOG_LEVEL_NAMES,
@@ -6,7 +8,6 @@ import {
   type StoreConfigResolved,
   type StoreStatus,
 } from '@rotaris/contracts';
-import { countNoun } from '@rotaris/kernel';
 import {
   Button as DesignButton,
   Input as DesignInput,
@@ -61,25 +62,25 @@ type LedgerScope = 'workspace' | 'global';
 type LedgerFilter = 'all' | 'changed' | 'readonly';
 
 const CHECKPOINTS_MODE_OPTIONS = [
-  { value: 'isolated', label: 'Isolated' },
-  { value: 'all', label: 'All' },
-  { value: 'off', label: 'Off' },
+  { value: 'isolated', get label() { return t('settings.sessionStoreSettings.isolated'); } },
+  { value: 'all', get label() { return t('settings.sessionStoreSettings.all'); } },
+  { value: 'off', get label() { return t('settings.sessionStoreSettings.off'); } },
 ] as const;
 
 const LOG_LEVEL_LABELS: Readonly<Record<string, string>> = {
-  ERROR: 'Error',
-  WARNING: 'Warning',
-  INFO: 'Info',
-  DEBUG: 'Debug',
+  get ERROR() { return t('settings.sessionStoreSettings.error'); },
+  get WARNING() { return t('settings.sessionStoreSettings.warning'); },
+  get INFO() { return t('settings.sessionStoreSettings.info'); },
+  get DEBUG() { return t('settings.sessionStoreSettings.debug'); },
 };
 
 /** Format byte sizes cleanly with tabular-friendly figures (B, KB, MB, GB). */
 export function formatStoreBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
   if (bytes < 1024) return `${Math.round(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (bytes < 1024 * 1024) return t('settings.sessionStoreSettings.kB', { bytes: (bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0) });
+  if (bytes < 1024 * 1024 * 1024) return t('settings.sessionStoreSettings.mB', { bytes: (bytes / (1024 * 1024)).toFixed(1) });
+  return t('settings.sessionStoreSettings.gB', { bytes: (bytes / (1024 * 1024 * 1024)).toFixed(2) });
 }
 
 /** Compact count for large retention limits and observed event peaks (e.g. 18420 → 18.4k, 20000 → 20k). */
@@ -108,7 +109,7 @@ function checkpointsModeFromString(value: string): boolean | null {
 
 function schemaAndJournalLabel(status: StoreStatus): string {
   const parts: string[] = [];
-  if (status.schemaVersion !== null) parts.push(`SQLite v${status.schemaVersion}`);
+  if (status.schemaVersion !== null) parts.push(t('settings.sessionStoreSettings.sQLiteV', { schemaVersion: status.schemaVersion }));
   if (status.journalMode !== null && status.journalMode !== '') parts.push(status.journalMode);
   return parts.length > 0 ? parts.join(' · ') : 'SQLite';
 }
@@ -124,9 +125,9 @@ function logLevelOptionsFor(stored: string): readonly { readonly value: string; 
 
 function originWordsFor(origin: ValueOrigin, isPending: boolean): string | undefined {
   if (!isPending) return undefined;
-  if (origin === 'workspace') return 'Unsaved change for this workspace';
-  if (origin === 'global') return 'Unsaved change in your global configuration';
-  return 'Unsaved reset to built-in default';
+  if (origin === 'workspace') return t('settings.sessionStoreSettings.unsavedChangeForThisWorkspace');
+  if (origin === 'global') return t('settings.sessionStoreSettings.unsavedChangeInYourGlobalConfiguration');
+  return t('settings.sessionStoreSettings.unsavedResetToBuiltInDefault');
 }
 
 function LedgerColGroup() {
@@ -231,9 +232,9 @@ export function SessionStoreSettings({
 
   const effectiveActiveRuns = Math.max(runActive ? 1 : 0, storeStatus?.activeRuns ?? 0);
   const restoreBlockedReason = noWorkspace
-    ? 'Open a workspace first.'
+    ? t('settings.sessionStoreSettings.openAWorkspaceFirst')
     : effectiveActiveRuns > 0
-      ? 'Finish the active run first.'
+      ? t('settings.sessionStoreSettings.finishTheActiveRunFirst')
       : null;
 
   const recoveryIsReadonly = storeHeld === null;
@@ -264,7 +265,7 @@ export function SessionStoreSettings({
         : checkpointsEnabled === null
           ? healthyStatus.isolatedSessionCount
           : 0;
-      return <span className="mono text-secondary">{covered} / {countNoun(healthyStatus.sessionCount, 'session')}</span>;
+      return <span className="mono text-secondary">{covered} / {t('settings.sessionStoreSettings.sessionCountPluralOneOther', { sessionCount: healthyStatus.sessionCount })}</span>;
     })()
     : <span className="text-tertiary">—</span>;
 
@@ -272,14 +273,14 @@ export function SessionStoreSettings({
     ? (
       <span
         className="store-ledger__meter"
-        title={`Busiest session holds ${countNoun(healthyStatus.maxCheckpointsPerSession, 'checkpoint')} out of ${maxCheckpoints}`}
+        title={t('settings.sessionStoreSettings.busiestSessionHoldsMaxCheckpointsPerSessionP', { maxCheckpointsPerSession: healthyStatus.maxCheckpointsPerSession, maxCheckpoints })}
       >
         <MeterBar
           className="store-ledger__meter-bar"
           value={healthyStatus.maxCheckpointsPerSession}
           max={Math.max(1, maxCheckpoints)}
           tone={meterToneFor(healthyStatus.maxCheckpointsPerSession, maxCheckpoints)}
-          label={`Checkpoints peak ${healthyStatus.maxCheckpointsPerSession} of ${maxCheckpoints}`}
+          label={t('settings.sessionStoreSettings.checkpointsPeakOf', { maxCheckpointsPerSession: healthyStatus.maxCheckpointsPerSession, maxCheckpoints })}
         />
         <span className="mono store-ledger__meter-label">{healthyStatus.maxCheckpointsPerSession} / {maxCheckpoints}</span>
       </span>
@@ -288,18 +289,18 @@ export function SessionStoreSettings({
 
   const eventsMeterObserved: ReactNode = healthyStatus !== null
     ? eventRetention === 0
-      ? <span className="mono text-secondary">{formatCompactCount(healthyStatus.maxEventsPerSession)} · Unlimited</span>
+      ? <span className="mono text-secondary">{t('settings.sessionStoreSettings.unlimited', { formatCompactCount: formatCompactCount(healthyStatus.maxEventsPerSession) })}</span>
       : (
         <span
           className="store-ledger__meter"
-          title={`Busiest session holds ${countNoun(healthyStatus.maxEventsPerSession, 'event')} out of ${eventRetention}`}
+          title={t('settings.sessionStoreSettings.busiestSessionHoldsMaxEventsPerSessionPlural', { maxEventsPerSession: healthyStatus.maxEventsPerSession, eventRetention })}
         >
           <MeterBar
             className="store-ledger__meter-bar"
             value={healthyStatus.maxEventsPerSession}
             max={eventRetention}
             tone={meterToneFor(healthyStatus.maxEventsPerSession, eventRetention)}
-            label={`Events peak ${healthyStatus.maxEventsPerSession} of ${eventRetention}`}
+            label={t('settings.sessionStoreSettings.eventsPeakOf', { maxEventsPerSession: healthyStatus.maxEventsPerSession, eventRetention })}
           />
           <span className="mono store-ledger__meter-label">{formatCompactCount(healthyStatus.maxEventsPerSession)} / {formatCompactCount(eventRetention)}</span>
         </span>
@@ -307,26 +308,26 @@ export function SessionStoreSettings({
     : <span className="text-tertiary">—</span>;
 
   const logObserved: ReactNode = storeStatus !== null && storeStatus.workspaceId !== null
-    ? <span className="mono text-secondary">{formatStoreBytes(storeStatus.sessionLogBytes)} across {countNoun(storeStatus.sessionLogCount, 'log')}</span>
+    ? <span className="mono text-secondary">{t('settings.sessionStoreSettings.acrossSessionLogCountPluralOneOther', { formatStoreBytes: formatStoreBytes(storeStatus.sessionLogBytes), sessionLogCount: storeStatus.sessionLogCount })}</span>
     : <span className="text-tertiary">—</span>;
 
   const backupObserved: ReactNode = noWorkspace
-    ? <span className="text-tertiary">No workspace open</span>
+    ? <span className="text-tertiary">{t('settings.sessionStoreSettings.noWorkspaceOpen')}</span>
     : storeStatus !== null && storeStatus.workspaceId !== null
-      ? <span className="mono text-secondary">{formatStoreBytes(storeStatus.storeBytes)} · {countNoun(storeStatus.sessionCount, 'session')}</span>
+      ? <span className="mono text-secondary">{formatStoreBytes(storeStatus.storeBytes)} · {t('settings.sessionStoreSettings.sessionCountPluralOneOther', { sessionCount: storeStatus.sessionCount })}</span>
       : <span className="text-tertiary">—</span>;
 
   const restoreObserved: ReactNode = noWorkspace
-    ? <span className="text-tertiary">No workspace open</span>
+    ? <span className="text-tertiary">{t('settings.sessionStoreSettings.noWorkspaceOpen')}</span>
     : effectiveActiveRuns > 0
-      ? <span className="store-ledger__state store-ledger__state--warn"><StatusDot state="warn" />Locked · {countNoun(effectiveActiveRuns, 'active run')}</span>
-      : <span className="store-ledger__state"><StatusDot state="ok" />Ready · 0 active runs</span>;
+      ? <span className="store-ledger__state store-ledger__state--warn"><StatusDot state="warn" />{t('settings.sessionStoreSettings.lockedActiveRuns', { effectiveActiveRuns })}</span>
+      : <span className="store-ledger__state"><StatusDot state="ok" />{t('settings.sessionStoreSettings.ready0ActiveRuns')}</span>;
 
   const pendingTargetSentence = eff.workspaceDirty && eff.globalDirty
-    ? 'Writes to workspace and global configuration on Save'
+    ? t('settings.sessionStoreSettings.writesToWorkspaceAndGlobalConfiguration')
     : eff.globalDirty
-      ? 'Writes to global configuration on Save'
-      : 'Writes to workspace configuration on Save';
+      ? t('settings.sessionStoreSettings.writesToGlobalConfigurationOnSave')
+      : t('settings.sessionStoreSettings.writesToWorkspaceConfigurationOnSave');
 
   const renderOrigin = (key: StoreRuleKey) => {
     const isPending = pendingAtScope(key);
@@ -342,28 +343,28 @@ export function SessionStoreSettings({
 
   return (
     <div className="settings__section store-ledger" data-testid="session-store-ledger">
-      <SettingsTitle>Session store</SettingsTitle>
+      <SettingsTitle>{t('settings.sessionStoreSettings.sessionStore')}</SettingsTitle>
 
       {loadFailed && snapshot?.fatal ? (
         <div className="composer__error" role="alert">
-          Configuration could not be loaded; store rules are read-only until the file is repaired. {snapshot.fatal}
+          {t('settings.sessionStoreSettings.configurationCouldNotBeLoadedStore', { fatal: snapshot.fatal })}
         </div>
       ) : null}
 
       <div className="store-ledger__toolbar">
         <div className="store-ledger__toolbar-group">
-          <span className="store-ledger__toolbar-label">Edit scope</span>
+          <span className="store-ledger__toolbar-label">{t('common.editScope')}</span>
           <SegmentedControl
             className="store-ledger__scope"
-            label="Edit scope"
-            options={[{ value: 'workspace', label: 'Workspace' }, { value: 'global', label: 'Global' }]}
+            label={t('common.editScope')}
+            options={[{ value: 'workspace', label: t('common.workspace') }, { value: 'global', label: t('settings.sessionStoreSettings.global') }]}
             value={scope}
             onChange={switchScope}
           />
         </div>
 
         <div className="store-ledger__toolbar-group">
-          <div className="store-ledger__filters" role="group" aria-label="Filter settings">
+          <div className="store-ledger__filters" role="group" aria-label={t('settings.sessionStoreSettings.filterSettings')}>
             <DesignButton
               type="button"
               className={`store-ledger__filter${filter === 'all' ? ' is-active' : ''}`}
@@ -371,7 +372,7 @@ export function SessionStoreSettings({
               data-ledger-filter="all"
               onClick={() => setFilter('all')}
             >
-              All <span className="mono store-ledger__count">{totalRows}</span>
+              <Msg id="settings.sessionStoreSettings.all2" values={{ span: <span className="mono store-ledger__count">{totalRows}</span> }} />
             </DesignButton>
             <DesignButton
               type="button"
@@ -380,7 +381,7 @@ export function SessionStoreSettings({
               data-ledger-filter="changed"
               onClick={() => setFilter('changed')}
             >
-              Changed <span className="mono store-ledger__count">{changedCount}</span>
+              <Msg id="settings.sessionStoreSettings.changed" values={{ span: <span className="mono store-ledger__count">{changedCount}</span> }} />
             </DesignButton>
             <DesignButton
               type="button"
@@ -389,7 +390,7 @@ export function SessionStoreSettings({
               data-ledger-filter="readonly"
               onClick={() => setFilter('readonly')}
             >
-              Read-only <span className="mono store-ledger__count">{readonlyCount}</span>
+              <Msg id="settings.sessionStoreSettings.readOnly" values={{ span: <span className="mono store-ledger__count">{readonlyCount}</span> }} />
             </DesignButton>
           </div>
 
@@ -401,27 +402,27 @@ export function SessionStoreSettings({
             data-testid="store-reset-defaults"
             onClick={handleReset}
           >
-            Reset to defaults
+            {t('settings.sessionStoreSettings.resetToDefaults')}
           </DesignButton>
         </div>
       </div>
 
       {!anyVisible ? (
-        <p className="text-tertiary store-ledger__empty" role="status">No settings match this filter.</p>
+        <p className="text-tertiary store-ledger__empty" role="status">{t('settings.sessionStoreSettings.noSettingsMatchThisFilter')}</p>
       ) : null}
 
       {showCheckpointsSection ? (
         <section className="store-ledger__section store-ledger__section--first" aria-labelledby="store-lg-checkpoints">
-          <h2 id="store-lg-checkpoints" className="store-ledger__heading">Checkpoints</h2>
+          <h2 id="store-lg-checkpoints" className="store-ledger__heading">{t('settings.sessionStoreSettings.checkpoints')}</h2>
           <div className="store-ledger__table-wrap">
             <DesignTable className="store-ledger__table">
               <LedgerColGroup />
               <thead>
                 <tr>
-                  <th scope="col">Setting</th>
-                  <th scope="col">Value</th>
-                  <th scope="col">Observed</th>
-                  <th scope="col">Origin</th>
+                  <th scope="col">{t('settings.sessionStoreSettings.setting')}</th>
+                  <th scope="col">{t('settings.sessionStoreSettings.value')}</th>
+                  <th scope="col">{t('settings.sessionStoreSettings.observed')}</th>
+                  <th scope="col">{t('settings.sessionStoreSettings.origin')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -429,16 +430,16 @@ export function SessionStoreSettings({
                   <tr className={pendingAtScope('checkpointsEnabled') ? 'is-modified' : undefined} data-store-rule="checkpoints.enabled">
                     <td>
                       <div className="store-ledger__setting">
-                        <span>Automatic checkpoints</span>
-                        <Hint about="Automatic checkpoints">
-                          Unset enables checkpoints only in worktree-isolated sessions; All enables them everywhere; Off disables them even when isolated. Key: <code className="mono">checkpoints.enabled</code> (default: unset).
+                        <span>{t('common.automaticCheckpoints')}</span>
+                        <Hint about={t('common.automaticCheckpoints')}>
+                          <Msg id="settings.sessionStoreSettings.unsetEnablesCheckpointsOnlyInWorktree" values={{ code: <code className="mono">{t('settings.sessionStoreSettings.checkpointsEnabled')}</code> }} />
                         </Hint>
                       </div>
                     </td>
                     <td>
                       <SegmentedControl
                         className="store-ledger__segmented"
-                        label="Automatic checkpoints"
+                        label={t('common.automaticCheckpoints')}
                         options={CHECKPOINTS_MODE_OPTIONS.map((opt) => ({ ...opt, disabled: !editable }))}
                         value={checkpointsModeValue(checkpointsEnabled)}
                         onChange={(next) => setRule('checkpointsEnabled', checkpointsModeFromString(next))}
@@ -453,9 +454,9 @@ export function SessionStoreSettings({
                   <tr className={pendingAtScope('checkpointsMaxPerSession') ? 'is-modified' : undefined} data-store-rule="checkpoints.max_per_session">
                     <td>
                       <div className="store-ledger__setting">
-                        <label htmlFor="store-max-checkpoints">Checkpoints per session</label>
-                        <Hint about="Checkpoints per session">
-                          Retention limit per session (minimum 1). Older Git refs and stored checkpoint rows are pruned together. Key: <code className="mono">checkpoints.max_per_session</code> (default: {STORE_CONFIG_DEFAULT.checkpointsMaxPerSession}).
+                        <label htmlFor="store-max-checkpoints">{t('common.checkpointsPerSession')}</label>
+                        <Hint about={t('common.checkpointsPerSession')}>
+                          <Msg id="settings.sessionStoreSettings.retentionLimitPerSessionMinimum1" values={{ code: <code className="mono">{'checkpoints.max_per_session'}</code>, checkpointsMaxPerSession: STORE_CONFIG_DEFAULT.checkpointsMaxPerSession }} />
                         </Hint>
                       </div>
                     </td>
@@ -487,7 +488,7 @@ export function SessionStoreSettings({
                             setRule('checkpointsMaxPerSession', clamped);
                           }}
                         />
-                        <span className="store-ledger__unit">max.</span>
+                        <span className="store-ledger__unit">{t('settings.sessionStoreSettings.max')}</span>
                       </span>
                     </td>
                     <td>{checkpointsMeterObserved}</td>
@@ -499,9 +500,9 @@ export function SessionStoreSettings({
                   <tr className={pendingAtScope('checkpointsIncludeUntracked') ? 'is-modified' : undefined} data-store-rule="checkpoints.include_untracked">
                     <td>
                       <div className="store-ledger__setting">
-                        <span>Include untracked files</span>
-                        <Hint about="Include untracked files">
-                          Includes non-ignored untracked files in checkpoint trees. Gitignored files and <code className="mono">.rotaris/</code> are always excluded. Key: <code className="mono">checkpoints.include_untracked</code> (default: on).
+                        <span>{t('common.includeUntrackedFiles')}</span>
+                        <Hint about={t('common.includeUntrackedFiles')}>
+                          <Msg id="settings.sessionStoreSettings.includesNonIgnoredUntrackedFilesIn" values={{ code: <code className="mono">{t('settings.sessionStoreSettings.rotaris')}</code>, code2: <code className="mono">{'checkpoints.include_untracked'}</code> }} />
                         </Hint>
                       </div>
                     </td>
@@ -509,12 +510,12 @@ export function SessionStoreSettings({
                       <ToggleSwitch
                         checked={includeUntracked}
                         disabled={!editable}
-                        label="Include untracked files"
+                        label={t('common.includeUntrackedFiles')}
                         onChange={(checked) => setRule('checkpointsIncludeUntracked', checked)}
                       />
                     </td>
                     <td>
-                      <span className="text-tertiary">{includeUntracked ? 'Excludes .rotaris/' : 'Tracked files only'}</span>
+                      <span className="text-tertiary">{includeUntracked ? t('settings.sessionStoreSettings.excludesRotaris') : t('settings.sessionStoreSettings.trackedFilesOnly')}</span>
                     </td>
                     <td>{renderOrigin('checkpointsIncludeUntracked')}</td>
                   </tr>
@@ -524,9 +525,9 @@ export function SessionStoreSettings({
                   <tr className={pendingAtScope('worktreeStorageSubpath') ? 'is-modified' : undefined} data-store-rule="worktree_storage_subpath">
                     <td>
                       <div className="store-ledger__setting">
-                        <label htmlFor="store-worktree-subpath">Worktree storage folder</label>
-                        <Hint about="Worktree storage folder">
-                          Relative subfolder under <code className="mono">.rotaris/</code> holding isolated session checkouts. Key: <code className="mono">worktree_storage_subpath</code> (default: <code className="mono">{STORE_CONFIG_DEFAULT.worktreeStorageSubpath}</code>).
+                        <label htmlFor="store-worktree-subpath">{t('common.worktreeStorageFolder')}</label>
+                        <Hint about={t('common.worktreeStorageFolder')}>
+                          <Msg id="settings.sessionStoreSettings.relativeSubfolderUnderHoldingIsolatedSession" values={{ code: <code className="mono">{t('settings.sessionStoreSettings.rotaris')}</code>, code2: <code className="mono">{'worktree_storage_subpath'}</code>, code3: <code className="mono">{STORE_CONFIG_DEFAULT.worktreeStorageSubpath}</code> }} />
                         </Hint>
                       </div>
                     </td>
@@ -542,13 +543,13 @@ export function SessionStoreSettings({
                           onChange={(event) => setRule('worktreeStorageSubpath', event.currentTarget.value)}
                         />
                         {worktreeError !== null ? (
-                          <span className="store-ledger__field-error" role="alert">Worktree storage folder {worktreeError}.</span>
+                          <span className="store-ledger__field-error" role="alert">{t('settings.sessionStoreSettings.worktreeStorageFolder', { worktreeError })}</span>
                         ) : null}
                       </div>
                     </td>
                     <td>
                       {storeStatus !== null && !noWorkspace
-                        ? <span className="mono text-secondary">{storeStatus.activeWorktrees} active</span>
+                        ? <span className="mono text-secondary">{t('settings.sessionStoreSettings.active', { activeWorktrees: storeStatus.activeWorktrees })}</span>
                         : <span className="text-tertiary">—</span>}
                     </td>
                     <td>{renderOrigin('worktreeStorageSubpath')}</td>
@@ -562,7 +563,7 @@ export function SessionStoreSettings({
 
       {showRetentionSection ? (
         <section className={`store-ledger__section${!showCheckpointsSection ? ' store-ledger__section--first' : ''}`} aria-labelledby="store-lg-retention">
-          <h2 id="store-lg-retention" className="store-ledger__heading">Retention and logs</h2>
+          <h2 id="store-lg-retention" className="store-ledger__heading">{t('settings.sessionStoreSettings.retentionAndLogs')}</h2>
           <div className="store-ledger__table-wrap">
             <DesignTable className="store-ledger__table">
               <LedgerColGroup />
@@ -571,9 +572,9 @@ export function SessionStoreSettings({
                   <tr className={pendingAtScope('eventRetentionPerSession') ? 'is-modified' : undefined} data-store-rule="runtime.event_retention_per_session">
                     <td>
                       <div className="store-ledger__setting">
-                        <label htmlFor="store-event-retention">Events per session</label>
-                        <Hint about="Events per session">
-                          Maximum persisted event rows per session (0 keeps all). Excess rows are trimmed from the oldest first. Key: <code className="mono">runtime.event_retention_per_session</code> (default: {STORE_CONFIG_DEFAULT.eventRetentionPerSession}).
+                        <label htmlFor="store-event-retention">{t('common.eventsPerSession')}</label>
+                        <Hint about={t('common.eventsPerSession')}>
+                          <Msg id="settings.sessionStoreSettings.maximumPersistedEventRowsPerSession" values={{ code: <code className="mono">{'runtime.event_retention_per_session'}</code>, eventRetentionPerSession: STORE_CONFIG_DEFAULT.eventRetentionPerSession }} />
                         </Hint>
                       </div>
                     </td>
@@ -605,7 +606,7 @@ export function SessionStoreSettings({
                             setRule('eventRetentionPerSession', clamped);
                           }}
                         />
-                        <span className="store-ledger__unit">events</span>
+                        <span className="store-ledger__unit">{t('settings.sessionStoreSettings.events')}</span>
                       </span>
                     </td>
                     <td>{eventsMeterObserved}</td>
@@ -617,9 +618,9 @@ export function SessionStoreSettings({
                   <tr className={pendingAtScope('sessionLogLevel') ? 'is-modified' : undefined} data-store-rule="runtime.session_log_level">
                     <td>
                       <div className="store-ledger__setting">
-                        <label htmlFor="store-log-level">Session log verbosity</label>
-                        <Hint about="Session log verbosity">
-                          Log threshold written to machine-local per-session log files (<code className="mono">session.log</code>). Key: <code className="mono">runtime.session_log_level</code> (default: {STORE_CONFIG_DEFAULT.sessionLogLevel}).
+                        <label htmlFor="store-log-level">{t('common.sessionLogVerbosity')}</label>
+                        <Hint about={t('common.sessionLogVerbosity')}>
+                          <Msg id="settings.sessionStoreSettings.logThresholdWrittenToMachineLocal" values={{ code: <code className="mono">{t('settings.sessionStoreSettings.sessionLog')}</code>, code2: <code className="mono">{'runtime.session_log_level'}</code>, sessionLogLevel: STORE_CONFIG_DEFAULT.sessionLogLevel }} />
                         </Hint>
                       </div>
                     </td>
@@ -645,7 +646,7 @@ export function SessionStoreSettings({
 
       {showActionsSection ? (
         <section className={`store-ledger__section${!showCheckpointsSection && !showRetentionSection ? ' store-ledger__section--first' : ''}`} aria-labelledby="store-lg-actions">
-          <h2 id="store-lg-actions" className="store-ledger__heading">Store actions and bindings</h2>
+          <h2 id="store-lg-actions" className="store-ledger__heading">{t('settings.sessionStoreSettings.storeActionsAndBindings')}</h2>
           <div className="store-ledger__table-wrap">
             <DesignTable className="store-ledger__table">
               <LedgerColGroup />
@@ -654,9 +655,9 @@ export function SessionStoreSettings({
                   <tr className="settings__action" data-store-action="backup">
                     <td>
                       <div className="store-ledger__setting">
-                        <span>Back up session store</span>
-                        <Hint about="Back up session store">
-                          Exports one consistent archive of this workspace's SQLite store, improvement library and per-session files. Valid while a run is live.
+                        <span>{t('settings.sessionStoreSettings.backUpSessionStore')}</span>
+                        <Hint about={t('settings.sessionStoreSettings.backUpSessionStore')}>
+                          {t('settings.sessionStoreSettings.exportsOneConsistentArchiveOfThis')}
                         </Hint>
                       </div>
                     </td>
@@ -666,10 +667,10 @@ export function SessionStoreSettings({
                         variant="secondary"
                         size="compact"
                         disabled={busyAction !== null || noWorkspace}
-                        title={noWorkspace ? 'Open a workspace first.' : undefined}
+                        title={noWorkspace ? t('settings.sessionStoreSettings.openAWorkspaceFirst') : undefined}
                         onClick={onBackup}
                       >
-                        {busyAction === 'backup' ? 'Backing up…' : 'Back up session store…'}
+                        {busyAction === 'backup' ? t('settings.sessionStoreSettings.backingUp') : t('settings.sessionStoreSettings.backUpSessionStore2')}
                       </DesignButton>
                     </td>
                     <td>{backupObserved}</td>
@@ -681,13 +682,13 @@ export function SessionStoreSettings({
                   <tr className="settings__action" data-store-action="restore">
                     <td>
                       <div className="store-ledger__setting">
-                        <span>Restore session store</span>
-                        <Hint about="Restore session store">
+                        <span>{t('settings.sessionStoreSettings.restoreSessionStore')}</span>
+                        <Hint about={t('settings.sessionStoreSettings.restoreSessionStore')}>
                           {storeHeld === 'missing'
-                            ? 'The store is not in its place. Restoring moves what is in that place aside, keeps it, and puts the backup\'s sessions there.'
+                            ? t('settings.sessionStoreSettings.theStoreIsNotInIts')
                             : storeHeld === 'corrupt'
-                              ? 'The store failed its integrity check. Restoring moves the damaged store aside unchanged, keeps it, and puts the backup\'s sessions in its place.'
-                              : 'Replaces this workspace\'s store with a backup; the previous store is kept aside. Refused while a run is live.'}
+                              ? t('settings.sessionStoreSettings.theStoreFailedItsIntegrityCheck')
+                              : t('settings.sessionStoreSettings.replacesThisWorkspacesStoreWithA')}
                         </Hint>
                       </div>
                     </td>
@@ -700,12 +701,12 @@ export function SessionStoreSettings({
                         title={restoreBlockedReason ?? undefined}
                         onClick={onRestore}
                       >
-                        {busyAction === 'restore' ? 'Restoring…' : 'Restore session store…'}
+                        {busyAction === 'restore' ? t('settings.sessionStoreSettings.restoring') : t('settings.sessionStoreSettings.restoreSessionStore2')}
                       </DesignButton>
                     </td>
                     <td>{restoreObserved}</td>
                     <td>
-                      {effectiveActiveRuns > 0 ? <Origin of="fixed" words="Locked while a run is active" /> : null}
+                      {effectiveActiveRuns > 0 ? <Origin of="fixed" words={t('settings.sessionStoreSettings.lockedWhileARunIsActive')} /> : null}
                     </td>
                   </tr>
                 ) : null}
@@ -714,9 +715,9 @@ export function SessionStoreSettings({
                   <tr data-store-binding="recovery">
                     <td>
                       <div className="store-ledger__setting">
-                        <span>Store recovery</span>
-                        <Hint about="Store recovery">
-                          Offers starting a new store or setting a damaged store aside only when opening reports a missing or damaged store.
+                        <span>{t('settings.sessionStoreSettings.storeRecovery')}</span>
+                        <Hint about={t('settings.sessionStoreSettings.storeRecovery')}>
+                          {t('settings.sessionStoreSettings.offersStartingANewStoreOr')}
                         </Hint>
                       </div>
                     </td>
@@ -730,9 +731,9 @@ export function SessionStoreSettings({
                             disabled={busyAction !== null}
                             onClick={onEstablishStore}
                           >
-                            {busyAction === 'establish' ? 'Starting…' : 'Start a new session store…'}
+                            {busyAction === 'establish' ? t('settings.sessionStoreSettings.starting') : t('settings.sessionStoreSettings.startANewSessionStore')}
                           </DesignButton>
-                          <Hint always>Starts an empty store in that place and recovers nothing that may have been there; what is in the place now is moved aside and kept.</Hint>
+                          <Hint always>{t('settings.sessionStoreSettings.startsAnEmptyStoreInThat')}</Hint>
                         </div>
                       ) : storeHeld === 'corrupt' && onEstablishStore ? (
                         <div className="settings__action store-ledger__recovery-action" data-ui="settings-set-aside-store">
@@ -743,21 +744,21 @@ export function SessionStoreSettings({
                             disabled={busyAction !== null}
                             onClick={onEstablishStore}
                           >
-                            {busyAction === 'establish' ? 'Setting aside…' : 'Set the damaged store aside and start a new one…'}
+                            {busyAction === 'establish' ? t('settings.sessionStoreSettings.settingAside') : t('settings.sessionStoreSettings.setTheDamagedStoreAsideAnd')}
                           </DesignButton>
-                          <Hint always>Moves the damaged store aside unchanged and keeps it, then starts an empty store. It recovers nothing: the sessions in it will no longer be listed.</Hint>
+                          <Hint always>{t('settings.sessionStoreSettings.movesTheDamagedStoreAsideUnchanged')}</Hint>
                         </div>
                       ) : healthyStatus !== null ? (
-                        <span className="text-tertiary">Healthy: no recovery needed</span>
+                        <span className="text-tertiary">{t('settings.sessionStoreSettings.healthyNoRecoveryNeeded')}</span>
                       ) : (
-                        <span className="text-tertiary">{noWorkspace ? 'No workspace open' : 'Store not open'}</span>
+                        <span className="text-tertiary">{noWorkspace ? t('settings.sessionStoreSettings.noWorkspaceOpen') : t('settings.sessionStoreSettings.storeNotOpen')}</span>
                       )}
                     </td>
                     <td>
                       {storeHeld === 'missing' ? (
-                        <span className="store-ledger__state store-ledger__state--warn"><StatusDot state="warn" />Missing store</span>
+                        <span className="store-ledger__state store-ledger__state--warn"><StatusDot state="warn" />{t('settings.sessionStoreSettings.missingStore')}</span>
                       ) : storeHeld === 'corrupt' ? (
-                        <span className="store-ledger__state store-ledger__state--fail"><StatusDot state="fail" />Damaged store</span>
+                        <span className="store-ledger__state store-ledger__state--fail"><StatusDot state="fail" />{t('settings.sessionStoreSettings.damagedStore')}</span>
                       ) : healthyStatus !== null ? (
                         <span className="mono text-secondary">{schemaAndJournalLabel(healthyStatus)}</span>
                       ) : (
@@ -774,9 +775,9 @@ export function SessionStoreSettings({
                   <tr data-store-binding="identity">
                     <td>
                       <div className="store-ledger__setting">
-                        <span>Workspace identity</span>
-                        <Hint about="Workspace identity">
-                          Persistent identifier in <code className="mono">.rotaris/workspace-id</code> linking this workspace to its machine-local SQLite store even after moving or renaming the folder.
+                        <span>{t('settings.sessionStoreSettings.workspaceIdentity')}</span>
+                        <Hint about={t('settings.sessionStoreSettings.workspaceIdentity')}>
+                          <Msg id="settings.sessionStoreSettings.persistentIdentifierInLinkingThisWorkspace" values={{ code: <code className="mono">{t('settings.sessionStoreSettings.rotarisWorkspaceId')}</code> }} />
                         </Hint>
                       </div>
                     </td>
@@ -785,7 +786,7 @@ export function SessionStoreSettings({
                     </td>
                     <td>
                       {storeStatus !== null && storeStatus.workspaceId !== null
-                        ? <span className="mono text-secondary">{countNoun(storeStatus.displacedCopies, 'displaced copy', 'displaced copies')}</span>
+                        ? <span className="mono text-secondary">{t('settings.sessionStoreSettings.displacedCopies', { displacedCopies: storeStatus.displacedCopies })}</span>
                         : <span className="text-tertiary">—</span>}
                     </td>
                     <td><Origin of="fixed" /></td>
@@ -796,20 +797,20 @@ export function SessionStoreSettings({
                   <tr data-store-binding="discovery">
                     <td>
                       <div className="store-ledger__setting">
-                        <span>Discovery snapshot</span>
-                        <Hint about="Discovery snapshot">
-                          Lock-free snapshot of discovered providers and model capabilities (<code className="mono">project_settings.yaml</code>), folded into configuration layer 3.
+                        <span>{t('settings.sessionStoreSettings.discoverySnapshot')}</span>
+                        <Hint about={t('settings.sessionStoreSettings.discoverySnapshot')}>
+                          <Msg id="settings.sessionStoreSettings.lockFreeSnapshotOfDiscoveredProviders" values={{ code: <code className="mono">{'project_settings.yaml'}</code> }} />
                         </Hint>
                       </div>
                     </td>
                     <td>
                       {discoverySummary !== null
-                        ? <span className="text-secondary">{discoverySummary.signedIn} signed in · {countNoun(discoverySummary.models, 'model')}</span>
-                        : <span className="text-tertiary">Reading providers…</span>}
+                        ? <span className="text-secondary">{t('settings.sessionStoreSettings.signedInModelsPluralOneOther', { signedIn: discoverySummary.signedIn, models: discoverySummary.models })}</span>
+                        : <span className="text-tertiary">{t('settings.sessionStoreSettings.readingProviders')}</span>}
                     </td>
                     <td>
                       {discoverySummary !== null
-                        ? <span className="mono text-secondary">{discoverySummary.assignedSlots}/{discoverySummary.totalSlots} slots</span>
+                        ? <span className="mono text-secondary">{t('settings.sessionStoreSettings.slots', { assignedSlots: discoverySummary.assignedSlots, totalSlots: discoverySummary.totalSlots })}</span>
                         : <span className="text-tertiary">—</span>}
                     </td>
                     <td><Origin of="fixed" /></td>
@@ -822,7 +823,7 @@ export function SessionStoreSettings({
       ) : null}
 
       {pendingDiffs.length > 0 ? (
-        <aside className="store-ledger__pending" aria-label="Pending store changes" data-testid="store-pending-summary">
+        <aside className="store-ledger__pending" aria-label={t('settings.sessionStoreSettings.pendingStoreChanges')} data-testid="store-pending-summary">
           <div className="store-ledger__pending-list">
             {pendingDiffs.map((diff) => (
               <span key={diff.key} className="store-ledger__diff">

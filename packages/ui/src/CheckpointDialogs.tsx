@@ -1,11 +1,11 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId, useState } from 'react';
 import type { CheckpointListPayload, CheckpointPreviewPayload } from '@rotaris/contracts';
-import { countNoun } from '@rotaris/kernel';
 import { Button as DesignButton, Checkbox as DesignCheckbox, TextArea as DesignTextArea } from './design-system/index.js';
 
 /** REQ-GIT-098's overwrite consent, its noun agreeing with the count (REQ-SHELL-044 over the `change(s)` it quotes). */
 export function overwriteConsentLabel(dirty: number): string {
-  return `Overwrite ${countNoun(dirty, 'uncommitted change')}`;
+  return t('ui.checkpointDialogs.overwriteUncommittedChanges', { dirty });
 }
 
 /**
@@ -15,12 +15,12 @@ export function overwriteConsentLabel(dirty: number): string {
  * preview carries dirty paths, Cancel the default and every other exit "do not restore" (REQ-GIT-099). Language from
  * docs/design/system: Dialog, Field, Button; tokens by name; every state is text as well as colour.
  */
-export const RESTORE_LISTING_LOADING = "Rotaris is still reading this session's checkpoints.";
-export const RESTORE_UNAVAILABLE = "This session's checkpoints cannot be restored.";
-export const CHECKPOINTS_READING = "Reading this session's checkpoints…";
-export const RESTORE_CANCELLED = 'Restore cancelled. The working tree was not changed.';
-export const TREE_UNCHANGED = 'The working tree was left unchanged.';
-export const OVERWRITE_CONSENT_REASON = 'Confirm that the uncommitted changes above may be overwritten first.';
+export const RESTORE_LISTING_LOADING = () => t('ui.checkpointDialogs.rotarisIsStillReadingThisSessions');
+export const RESTORE_UNAVAILABLE = () => t('ui.checkpointDialogs.thisSessionsCheckpointsCannotBeRestored');
+export const CHECKPOINTS_READING = () => t('ui.checkpointDialogs.readingThisSessionsCheckpoints');
+export const RESTORE_CANCELLED = () => t('ui.checkpointDialogs.restoreCancelledTheWorkingTreeWas');
+export const TREE_UNCHANGED = () => t('ui.checkpointDialogs.theWorkingTreeWasLeftUnchanged');
+export const OVERWRITE_CONSENT_REASON = () => t('ui.checkpointDialogs.confirmThatTheUncommittedChangesAbove');
 
 export type ListingState =
   | { readonly state: 'none' }
@@ -32,8 +32,8 @@ export type ListingState =
 /** REQ-GIT-089: the four disabled reasons in order; null when the button is enabled. */
 export function restoreDisabledReason(listing: ListingState, selected: number | null, noSessionText: string, noRowText: string): string | null {
   if (listing.state === 'none') return noSessionText;
-  if (listing.state === 'reading') return RESTORE_LISTING_LOADING;
-  if (listing.state === 'unavailable') return listing.reason || RESTORE_UNAVAILABLE;
+  if (listing.state === 'reading') return RESTORE_LISTING_LOADING();
+  if (listing.state === 'unavailable') return listing.reason || RESTORE_UNAVAILABLE();
   if (listing.state === 'empty' && listing.reason) return listing.reason;
   if (listing.state === 'ready' && listing.listing.unavailable) return listing.listing.unavailable;
   if (selected === null) return noRowText;
@@ -43,7 +43,7 @@ export function restoreDisabledReason(listing: ListingState, selected: number | 
 /** REQ-GIT-087: the card's empty text by cause. */
 export function checkpointsEmptyText(listing: ListingState, noSessionText: string, emptyText: string): string | null {
   if (listing.state === 'none') return noSessionText;
-  if (listing.state === 'reading') return CHECKPOINTS_READING;
+  if (listing.state === 'reading') return CHECKPOINTS_READING();
   if (listing.state === 'unavailable') return listing.reason;
   if (listing.state === 'empty') return listing.reason ?? emptyText;
   if (listing.listing.unavailable) return listing.listing.unavailable;
@@ -56,9 +56,9 @@ export function CheckpointProgressDialog({ text }: { text: string }) {
   return (
     <div className="dialog-backdrop" role="presentation">
       <div className="dialog checkpoint-dialog checkpoint-dialog--progress" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy="true" data-testid="checkpoint-progress">
-        <h2 id={titleId} className="dialog-title">Checkpoints</h2>
+        <h2 id={titleId} className="dialog-title">{t('ui.checkpointDialogs.checkpoints')}</h2>
         <p className="dialog-body" data-testid="checkpoint-progress-text">{text}</p>
-        <div className="checkpoint-dialog__bar" role="progressbar" aria-label={text} aria-valuetext="in progress"><span className="checkpoint-dialog__bar-fill" /></div>
+        <div className="checkpoint-dialog__bar" role="progressbar" aria-label={text} aria-valuetext={t('ui.checkpointDialogs.inProgress')}><span className="checkpoint-dialog__bar-fill" /></div>
       </div>
     </div>
   );
@@ -85,9 +85,9 @@ export function RestoreConfirmDialog({ preview, onConfirm, onCancel }: RestoreCo
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel(); }}>
       <div className="dialog checkpoint-dialog checkpoint-dialog--confirm" role="alertdialog" aria-modal="true" aria-labelledby={titleId} data-testid="checkpoint-confirm" data-dirty={dirty ? '1' : '0'}>
-        <h2 id={titleId} className="dialog-title">Restore checkpoint {preview.sequence}?</h2>
+        <h2 id={titleId} className="dialog-title">{t('ui.checkpointDialogs.restoreCheckpoint', { sequence: preview.sequence })}</h2>
         <p className="dialog-body checkpoint-dialog__summary" data-testid="checkpoint-summary">{preview.summary}</p>
-        <DesignTextArea className="input mono checkpoint-dialog__preview" readOnly aria-label="Restore preview" data-testid="checkpoint-preview-text" value={preview.text} rows={Math.min(14, Math.max(4, preview.text.split('\n').length + 1))} />
+        <DesignTextArea className="input mono checkpoint-dialog__preview" readOnly aria-label={t('ui.checkpointDialogs.restorePreview')} data-testid="checkpoint-preview-text" value={preview.text} rows={Math.min(14, Math.max(4, preview.text.split('\n').length + 1))} />
         {dirty && (
           <div className="checkpoint-dialog__warning" role="alert" data-testid="checkpoint-warning">
             <p className="checkpoint-dialog__warning-text">{preview.blockedReason}</p>
@@ -98,10 +98,10 @@ export function RestoreConfirmDialog({ preview, onConfirm, onCancel }: RestoreCo
           </div>
         )}
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" autoFocus data-testid="checkpoint-cancel" onClick={onCancel}>Cancel</DesignButton>
-          <DesignButton type="button" className="btn btn-danger" data-testid="checkpoint-restore-confirm" disabled={!canConfirm} title={canConfirm ? undefined : OVERWRITE_CONSENT_REASON} aria-disabled={!canConfirm} onClick={() => { if (canConfirm) onConfirm(); }}>Restore checkpoint {preview.sequence}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" autoFocus data-testid="checkpoint-cancel" onClick={onCancel}>{t('common.cancel')}</DesignButton>
+          <DesignButton type="button" className="btn btn-danger" data-testid="checkpoint-restore-confirm" disabled={!canConfirm} title={canConfirm ? undefined : OVERWRITE_CONSENT_REASON()} aria-disabled={!canConfirm} onClick={() => { if (canConfirm) onConfirm(); }}>{t('ui.checkpointDialogs.restoreCheckpoint2', { sequence: preview.sequence })}</DesignButton>
         </div>
-        {!canConfirm && <p className="checkpoint-dialog__reason text-secondary" data-testid="checkpoint-consent-reason">{OVERWRITE_CONSENT_REASON}</p>}
+        {!canConfirm && <p className="checkpoint-dialog__reason text-secondary" data-testid="checkpoint-consent-reason">{OVERWRITE_CONSENT_REASON()}</p>}
       </div>
     </div>
   );

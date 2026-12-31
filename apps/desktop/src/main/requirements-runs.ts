@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { CommandOutcome, DispatchReport, LaunchPreview, LiveBoardRun, ProcessEvent, ProcessReply, ReqId, RequirementsChanged, RequirementsCommandPayload, RequirementsRunsCommand, RunClaim, RunLaunchPreview, RunOutcome, RunPermissions, RunHostRequest, StandingDisclosure, WorkspaceServiceRequest, WorktreeBinding } from '@rotaris/contracts';
 import { CONTRACT_SCHEMA_VERSION } from '@rotaris/contracts';
 import { millis, type Millis } from '@rotaris/kernel';
@@ -97,7 +98,7 @@ export function createRequirementsRuns(deps: RequirementsRunsDeps): Requirements
 
   const ask = async (root: string, command: RequirementsCommandPayload, bound: Millis = BOUND_SERVICE): Promise<{ readonly value: unknown; readonly changed?: { readonly generation: number; readonly affected: readonly ReqId[] | null } } | { readonly refused: string }> => {
     const pending = deps.service(root, { kind: 'requirements.command', workspaceRoot: root, command: { ...command, workspace: root }, actor: { kind: 'system' }, disclosure: standingDisclosure() }, bound);
-    if (pending === undefined) return { refused: 'The workspace service is not running' };
+    if (pending === undefined) return { refused: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
     let r: ProcessReply;
     try { r = await pending; } catch (e) { return { refused: e instanceof Error ? e.message : String(e) }; }
     if (r.kind !== 'requirements.result') return { refused: r.kind === 'refused' ? [r.headline, r.detail].filter(Boolean).join(': ') : `unexpected reply ${r.kind}` };
@@ -119,9 +120,9 @@ export function createRequirementsRuns(deps: RequirementsRunsDeps): Requirements
 
   const preview = async (root: string, id: ReqId, action: RunLaunchPreview['action']): Promise<CommandOutcome> => {
     const a = await ask(root, { name: 'requirements.run.preview', workspace: root, id, action });
-    if ('refused' in a) return { ok: false, code: 'requirements.preview', headline: 'The launch could not be previewed', detail: a.refused };
+    if ('refused' in a) return { ok: false, code: 'requirements.preview', headline: t('main.requirementsRuns.theLaunchCouldNotBePreviewed'), detail: a.refused };
     const facts = a.value as RunLaunchPreview | { ok: false; error: { reason: string } };
-    if ('ok' in facts && facts.ok === false) return { ok: false, code: 'requirements.preview', headline: 'The launch could not be previewed', detail: facts.error.reason };
+    if ('ok' in facts && facts.ok === false) return { ok: false, code: 'requirements.preview', headline: t('main.requirementsRuns.theLaunchCouldNotBePreviewed'), detail: facts.error.reason };
     const f = facts as RunLaunchPreview;
     // REQ-TRACE-472/473/474: on by default; suppressed permanently by acceptance; off in settings; silent where the workspace already opted in.
     const elevationOn = deps.preferences.read('requirements/fullPermissionRuns');
@@ -221,7 +222,7 @@ export function createRequirementsRuns(deps: RequirementsRunsDeps): Requirements
   return {
     async handle(command) {
       const root = deps.currentWorkspace();
-      if (root === undefined) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before starting its requirements' };
+      if (root === undefined) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.openAWorkspaceBeforeStartingIts') };
       switch (command.op) {
         case 'preview': {
           if (command.id === undefined || command.action === undefined) return { ok: false, code: 'requirements.preview', headline: 'A launch preview names the requirement and the action' };

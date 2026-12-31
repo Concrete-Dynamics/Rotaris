@@ -11,6 +11,9 @@ Part 10 of 13 of [domain 15](../15-settings-configuration.md), which indexes eve
   > above them, each band stating how many settings it holds. The two Interface controls the build never drew (the
   > terminal auto-open and the post-merge worktree prompt) are drawn there, and REQ-SHELL-070's panel reset with them.
   > Every control above keeps its label, its behaviour and its own requirement.
+  >
+  > **Extended by [`PD-SHELL-024`](../../product/directives/pd-shell-024.md#pd-shell-024), 2026-12-24.** A Language selector
+  > stands first under "Every window" and applies to every open window at once.
 - **REQ-CONFIG-401** — Theme changes require no restart and are applied by an application-level service that repaints every open window, including Settings. Reduced motion likewise requires **no relaunch and no restyle** — each animated surface consults the setting as an animation starts.
 - **REQ-CONFIG-402** — Restoring a theme selection into the control must suppress change notification (saving and restoring the previous suppression state rather than assuming it was off) and must set the hint from the active theme's description.
 - **REQ-CONFIG-403** — The Display category holds two transcript toggles, each wired **both** to the stored preference and to a live re-render notification, in that order: **Auto-collapse older tool outputs**, whose hint says that the latest tool call and its result stay open while earlier rows collapse to the tool name plus a control to expand them; and **Group consecutive tool calls**, whose hint explains that a run of same-kind calls becomes one counting row naming the call in flight, expandable to the individual calls.

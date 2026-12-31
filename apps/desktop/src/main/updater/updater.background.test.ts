@@ -147,7 +147,7 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     expect(await h.updater.activate({ windowId: 1 })).toBe('downloaded');
     expect(h.assetRequests()).toBe(1);
     expect(h.files.get(TARGET)).toBe(`copy of ${ROOT}/0.2.0/${ASSET}`);
-    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'success', title: INSTALLED_TITLE, message: installedInPlaceMessage('0.2.0'), persistent: true, action: { label: RESTART_NOW, action: { kind: 'restart' } } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'success', title: INSTALLED_TITLE(), message: installedInPlaceMessage('0.2.0'), persistent: true, action: { label: RESTART_NOW(), action: { kind: 'restart' } } });
     expect(installedInPlaceMessage('0.2.0')).toBe('Rotaris 0.2.0 has been downloaded, verified and installed. It runs the next time Rotaris starts, or now with Restart now.');
     expect(h.updater.updateState()).toEqual({ phase: 'ready', version: '0.2.0', inPlace: true });
     expect(h.logged).toContain('info: update check: Rotaris 0.2.0 is available (Rotaris-0.2.0-windows-x64-portable.exe); downloading it with no click (REQ-STARTUP-169)');
@@ -157,7 +157,7 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     const h = harness({ holdAsset: true });
     const run = h.updater.activate({ windowId: 1 });
     await h.downloading();
-    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: downloadingTitle('0.2.0'), persistent: true, action: { label: CANCEL_DOWNLOAD, action: { kind: 'cancel-update' } } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: downloadingTitle('0.2.0'), persistent: true, action: { label: CANCEL_DOWNLOAD(), action: { kind: 'cancel-update' } } });
     // REQ-NOTIFY-043: the meter from the first face, at the whole percent written so far (the first piece is under 1 MiB).
     expect(newestOf(h.notices)?.progress).toBe(0);
     expect(h.updater.updateState()).toMatchObject({ phase: 'downloading', version: '0.2.0' });
@@ -177,7 +177,7 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     expect(await h.updater.activate({ windowId: 1 })).toBe('offered');
     expect(h.assetRequests()).toBe(0);
     expect(h.requests).toEqual([FEED_ENDPOINT]);
-    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0'), persistent: true, action: { label: UPDATE_NOW, action: { kind: 'install-update' } } });
+    expect(newestOf(h.notices)).toMatchObject({ title: offerTitle('0.2.0'), persistent: true, action: { label: UPDATE_NOW(), action: { kind: 'install-update' } } });
     expect(h.logged.some((l) => l.includes('metered, so the download does not start on its own (UD-1)'))).toBe(true);
     expect(await h.updater.install()).toEqual({ ok: true, value: { outcome: 'replaced' } });
     expect(h.assetRequests()).toBe(1);
@@ -207,7 +207,7 @@ describe('the download starts on its own — REQ-STARTUP-169, UD-1, UD-5, UD-8',
     const h = harness({ classification: installer });
     expect(await h.updater.activate({ windowId: 1 })).toBe('offered');
     expect(h.assetRequests()).toBe(0);
-    expect(newestOf(h.notices)?.action?.label).toBe(UPDATE_NOW);
+    expect(newestOf(h.notices)?.action?.label).toBe(UPDATE_NOW());
   });
 });
 
@@ -226,7 +226,7 @@ describe('the cancel — REQ-STARTUP-170, UD-2', () => {
     expect(h.record()).toBeNull();
     expect(h.dismissed()).toBeUndefined();
     expect(h.files.get(TARGET)).toBe('v0.1.0');
-    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), action: { label: UPDATE_NOW() } });
     expect(h.updater.updateState()).toEqual({ phase: 'none' });
     expect(h.logged.some((l) => l.startsWith('warn:') || l.startsWith('error:'))).toBe(false);
   });
@@ -315,7 +315,7 @@ describe('how each transition reaches the bell — PD-SHELL-005 revision 4 "When
     await h.notices.report({ severity: 'warning', title: 'A run needs attention' });
     h.release();
     expect(await run).toBe('downloaded');
-    expect(h.notices.entries().map((e) => [e.id, e.title])).toEqual([[2, 'A run needs attention'], [1, INSTALLED_TITLE]]);
+    expect(h.notices.entries().map((e) => [e.id, e.title])).toEqual([[2, 'A run needs attention'], [1, INSTALLED_TITLE()]]);
     expect(h.announced).toEqual([2]);
   });
 
@@ -347,7 +347,7 @@ describe('how each transition reaches the bell — PD-SHELL-005 revision 4 "When
     await h.downloading();
     h.fail('ECONNRESET');
     expect(await run).toBe('download-ended');
-    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), action: { label: UPDATE_NOW } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'info', title: offerTitle('0.2.0'), action: { label: UPDATE_NOW() } });
     expect(h.disk.tree()).toEqual([]);
     expect(h.updater.updateState().phase).toBe('none');
     expect(h.logged.some((l) => l.startsWith('warn: update download: Rotaris 0.2.0 failed on its transport') && l.includes('not shown (UD-4)'))).toBe(true);
@@ -371,7 +371,7 @@ describe('how each transition reaches the bell — PD-SHELL-005 revision 4 "When
     const { h, run } = await removed({ wrongDigest: true });
     h.release();
     expect(await run).toBe('download-ended');
-    expect(newestOf(h.notices)).toMatchObject({ id: 2, severity: 'error', open: true, title: NOT_INSTALLED_TITLE, message: REFUSED_MESSAGE });
+    expect(newestOf(h.notices)).toMatchObject({ id: 2, severity: 'error', open: true, title: NOT_INSTALLED_TITLE(), message: REFUSED_MESSAGE() });
     expect(h.announced).toEqual([2]);
     expect(newestOf(h.notices)?.action).toBeUndefined();
     expect(newestOf(h.notices)?.detail).toContain('does not match the published hash');
@@ -383,7 +383,7 @@ describe('how each transition reaches the bell — PD-SHELL-005 revision 4 "When
     await h.updater.activate({ windowId: 1 });
     await h.notices.report({ severity: 'info', title: 'Something else' });
     expect(await h.updater.restart()).toMatchObject({ ok: false, code: 'update.restart' });
-    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE, message: NOT_INSTALLED_MESSAGE, action: { label: TRY_AGAIN } });
+    expect(newestOf(h.notices)).toMatchObject({ id: 1, severity: 'error', title: NOT_INSTALLED_TITLE(), message: NOT_INSTALLED_MESSAGE(), action: { label: TRY_AGAIN() } });
     expect(h.announced).toEqual([2, 1]);
   });
 });
@@ -399,7 +399,7 @@ describe('channel 17 — PD-SHELL-018, the title-bar brief §3.1', () => {
     expect(firstDownloading).toBeGreaterThanOrEqual(0);
     expect(firstDownloading).toBeLessThan(firstNotice);
     const ready = h.wire.indexOf('state:ready');
-    const readyNotice = h.wire.findIndex((w) => w === `notice:1:${INSTALLED_TITLE}`);
+    const readyNotice = h.wire.findIndex((w) => w === `notice:1:${INSTALLED_TITLE()}`);
     expect(ready).toBeLessThan(readyNotice);
     expect(h.states.filter((s) => s.phase === 'downloading').map((s) => s.measured)).toEqual(expect.arrayContaining(['0%', '41%', '83%', '100%']));
   });

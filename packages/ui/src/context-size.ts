@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { DEFAULT_CONTEXT_CAPACITY, contextSizeChoices, contextSizeInForce, contextSizeLabel, type ModelContext } from '@rotaris/contracts';
 
 /** The option that gives the choice back to the configured default. */
@@ -14,11 +15,11 @@ export function contextSizeChip(model: ModelContext | undefined, chosen: number 
   const context = model ?? { max: null, size: configured };
   const held = chosen === null ? null : contextSizeInForce(context, chosen);
   const choices = contextSizeChoices(context.max, held);
-  const labels: Record<string, string> = { [CONTEXT_SIZE_DEFAULT]: `Default \u00b7 ${contextSizeLabel(context.size)}` };
-  const hints: Record<string, string> = { [CONTEXT_SIZE_DEFAULT]: 'Follows the context size in Settings.' };
+  const labels: Record<string, string> = { [CONTEXT_SIZE_DEFAULT]: t('ui.contextSize.defaultSize', { size: contextSizeLabel(context.size) }) };
+  const hints: Record<string, string> = { [CONTEXT_SIZE_DEFAULT]: t('ui.contextSize.followsTheContextSizeInSettings') };
   for (const size of choices) {
     labels[size] = contextSizeLabel(size);
-    if (size === context.max) hints[size] = 'The most this model takes.';
+    if (size === context.max) hints[size] = t('ui.contextSize.theMostThisModelTakes');
   }
   return { value: held === null ? CONTEXT_SIZE_DEFAULT : String(held), options: [CONTEXT_SIZE_DEFAULT, ...choices.map(String)], labels, hints };
 }

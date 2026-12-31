@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { PROJECT_CHAT_MAX_PARALLEL, projectChatLinkedSessions, projectChatStartable, projectChatSummaryOf, type CommandOutcome, type ProcessReply, type ProjectChatEntry, type ProjectChatEntryInput, type ProjectChatState, type RunHostRequest } from '@rotaris/contracts';
 import { millis, type Millis } from '@rotaris/kernel';
 import { isDefiniteStartRefusal } from './start-refusal.js';
@@ -81,10 +82,10 @@ export function createProjectChat(deps: ProjectChatDeps): ProjectChat {
   const track = <T>(p: Promise<T>): Promise<T> => { inFlight.add(p); void p.finally(() => inFlight.delete(p)).catch(() => undefined); return p; };
 
   const ask = (req: RunHostRequest, bound: Millis): Promise<ProcessReply> =>
-    deps.runHost.request(req, bound).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: 'The run host did not answer', detail: cause.message }));
+    deps.runHost.request(req, bound).catch((cause: Error) => ({ kind: 'refused' as const, code: 'run-host.unreachable', headline: t('main.authRecovery.theRunHostDidNotAnswer'), detail: cause.message }));
 
   const learn = (workspaceId: string, entries: readonly ProjectChatEntry[]): void => {
-    for (const [sessionId, entry] of projectChatLinkedSessions(entries)) linked.set(sessionId, { workspaceId, title: entry.title ?? 'Untitled session' });
+    for (const [sessionId, entry] of projectChatLinkedSessions(entries)) linked.set(sessionId, { workspaceId, title: entry.title ?? t('main.projectChat.untitledSession') });
   };
 
   const readState = async (workspaceId: string): Promise<ProjectChatState | ProcessReply> => {
@@ -131,13 +132,13 @@ export function createProjectChat(deps: ProjectChatDeps): ProjectChat {
       const sessionId = deps.mintSessionId();
       const pending = deps.start({ workspaceId, prompt: entry.text, sessionId });
       if (pending === undefined) { deps.log(`project chat: no window holds workspace ${workspaceId}; its queued sessions wait for it to be opened`); break; }
-      const outcome = await pending.catch((cause: Error): CommandOutcome => ({ ok: false, code: 'request.failed', headline: 'The session could not be started', detail: cause.message }));
+      const outcome = await pending.catch((cause: Error): CommandOutcome => ({ ok: false, code: 'request.failed', headline: t('main.projectChat.theSessionCouldNotBeStarted'), detail: cause.message }));
       if (outcome.ok || !isDefiniteStartRefusal(outcome.code)) {
         // A confirmed start, or an answer that does not prove no run exists (`start-refusal.ts`): the session id was minted
         // here, so the entry names it either way and a run born late is still the chat's own, reported when it ends.
-        linked.set(sessionId, { workspaceId, title: entry.title ?? 'Untitled session' });
+        linked.set(sessionId, { workspaceId, title: entry.title ?? t('main.projectChat.untitledSession') });
         const settled = await settle(workspaceId, entry.seq, 'started', sessionId);
-        if (!outcome.ok) await append(workspaceId, [{ ...blank, kind: 'notice', askSeq: entry.askSeq, text: `The start of "${entry.title ?? 'a session'}" was not confirmed (${[outcome.headline, outcome.detail].filter(Boolean).join(': ')}). It is listed here in case it started.` }]);
+        if (!outcome.ok) await append(workspaceId, [{ ...blank, kind: 'notice', askSeq: entry.askSeq, text: t('main.projectChat.theStartOfWasNotConfirmed', { title: entry.title ?? t('main.projectChat.aSession'), value: [outcome.headline, outcome.detail].filter(Boolean).join(': ') }) }]);
         deps.log(`project chat: spawn ${entry.seq} started as session ${sessionId}${outcome.ok ? '' : ' (unconfirmed)'}`);
         if (settled === 'failed') { held.add(workspaceId); deps.log(`project chat: the ledger of workspace ${workspaceId} cannot record a start; nothing more is started there until the application restarts`, 'warn'); break; }
         started += 1;
@@ -173,23 +174,23 @@ export function createProjectChat(deps: ProjectChatDeps): ProjectChat {
   return {
     async read(workspaceId) {
       const state = await readState(workspaceId);
-      if ('kind' in state) return refusal(state, 'The project chat could not be read');
+      if ('kind' in state) return refusal(state, t('main.projectChat.theProjectChatCouldNotBe'));
       return { ok: true, value: { state } };
     },
     async post(workspaceId, text) {
       const ask_ = text.trim();
-      if (ask_ === '') return { ok: false, code: 'project-chat.empty', headline: 'An ask needs text' };
+      if (ask_ === '') return { ok: false, code: 'project-chat.empty', headline: t('main.projectChat.anAskNeedsText') };
       const root = deps.rootOf(workspaceId);
-      if (root === undefined) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before using its project chat' };
+      if (root === undefined) return { ok: false, code: 'workspace.none', headline: t('main.projectChat.openAWorkspaceBeforeUsingIts') };
       const recorded = await append(workspaceId, [{ ...blank, kind: 'ask', text: ask_ }]);
-      if (recorded.kind !== 'projectChat.state') return refusal(recorded, 'The ask could not be recorded');
+      if (recorded.kind !== 'projectChat.state') return refusal(recorded, t('main.projectChat.theAskCouldNotBeRecorded'));
       const askSeq = recorded.appended?.[0];
-      if (askSeq === undefined) return { ok: false, code: 'project-chat.store', headline: 'The ask could not be recorded' };
+      if (askSeq === undefined) return { ok: false, code: 'project-chat.store', headline: t('main.projectChat.theAskCouldNotBeRecorded') };
       const routed = await track(ask({ kind: 'projectChat.route', workspaceId, workspaceRoot: root, askSeq, text: ask_ }, BOUND_ROUTE));
       if (routed.kind !== 'projectChat.state') {
         // The ask stands in the ledger with nothing under it; say so there, where the person is looking.
-        await append(workspaceId, [{ ...blank, kind: 'notice', askSeq, text: `This ask could not be routed, and nothing was started: ${said(routed)}` }]);
-        return refusal(routed, 'The ask could not be routed');
+        await append(workspaceId, [{ ...blank, kind: 'notice', askSeq, text: t('main.projectChat.thisAskCouldNotBeRouted', { said: said(routed) }) }]);
+        return refusal(routed, t('main.projectChat.theAskCouldNotBeRouted'));
       }
       deps.changed();
       void drain(workspaceId);

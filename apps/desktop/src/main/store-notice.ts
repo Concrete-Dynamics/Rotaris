@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { CommandOutcome, NoticeAction, NoticeSeverity, ProcessReply } from '@rotaris/contracts';
 
 /**
@@ -24,7 +25,7 @@ export interface StoreNotice {
  * integrity check is resolved in the same place — the restore, or "Set the damaged store aside and start a new one…" — so its
  * notice carries the same action, withdrawn with the notice once an open succeeds.
  */
-export const OPEN_PROJECT_SETTINGS = { label: 'Open Project settings', action: { kind: 'open-settings', category: 'project' } } as const;
+export const OPEN_PROJECT_SETTINGS = { get label() { return t('main.storeNotice.openProjectSettings'); }, action: { kind: 'open-settings', category: 'project' } } as const;
 
 /** The held refusals Settings › Project resolves, whose notices open it there (OQ-281, OQ-477). */
 export const RESOLVED_IN_PROJECT_SETTINGS: ReadonlySet<string> = new Set(['workspace.store-missing', 'workspace.store-corrupt']);
@@ -129,12 +130,12 @@ export function holdOpenRefusal(
  * did not, a copy deleted by hand after the cut), so the sentence is never false.
  */
 export function cutRestoreNotice(cut: NonNullable<Opened['cutRestore']>): StoreNotice {
-  const before = cut.hadStore ? 'The sessions this workspace had here were put back' : 'This workspace had no sessions here before it';
+  const before = cut.hadStore ? t('main.storeNotice.theSessionsThisWorkspaceHadHere') : t('main.storeNotice.thisWorkspaceHadNoSessionsHere');
   const kept = cut.staging === null ? '' : ` The prepared copy is kept at ${cut.staging}.`;
   return {
     severity: 'info',
-    headline: `The restore begun at ${cut.stamp} did not finish`,
-    detail: `${before}, and nothing from the backup was applied. Restore again from Settings to apply it.${kept}`,
+    headline: t('main.storeNotice.theRestoreBegunAtDidNot', { stamp: cut.stamp }),
+    detail: t('main.storeNotice.andNothingFromTheBackupWas', { before, kept }),
   };
 }
 

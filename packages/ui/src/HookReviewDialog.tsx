@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from './i18n.js';
 import { useEffect, useRef, useState } from 'react';
 import type { HooksSummary } from '@rotaris/contracts';
 import { Button as DesignButton } from './design-system/index.js';
@@ -42,27 +44,26 @@ export function HookReviewDialog({ workspace, entries, onDecide }: HookReviewDia
   return (
     <div className="approval hook-review" role="dialog" aria-modal="true" aria-labelledby="hook-review-title" aria-describedby="hook-review-body">
       <div className="dialog hook-review__dialog">
-        <h1 id="hook-review-title" className="dialog-title">Review this workspace's hooks</h1>
+        <h1 id="hook-review-title" className="dialog-title">{t('ui.hookReviewDialog.reviewThisWorkspacesHooks')}</h1>
         <p id="hook-review-body" className="dialog-body">
-          <span className="mono">{workspace}</span> declares {n === 1 ? '1 hook' : `${n} hooks`} in <span className="mono">.rotaris/agents.yaml</span>.
-          {' '}{n === 1 ? 'It is a shell command' : 'They are shell commands'} supplied by the repository's authors that will run on this machine under your own account.
+          <Msg id="ui.hookReviewDialog.declaresHooksInTheyAreShell" values={{ span: <span className="mono">{workspace}</span>, n, span2: <span className="mono">{t('ui.hookReviewDialog.rotarisAgentsYaml')}</span> }} />
         </p>
-        <div className="hook-review__list" tabIndex={0} aria-label="The declared hooks, read-only">
+        <div className="hook-review__list" tabIndex={0} aria-label={t('ui.hookReviewDialog.theDeclaredHooksReadOnly')}>
           {entries.map((h, i) => (
-            <pre key={i} className="hook-review__entry mono" aria-label={`Hook ${i + 1}`}>{[
-              `name     ${h.name}`,
-              `event    ${h.event}`,
-              `matches  ${h.matcher === '' ? 'every tool call' : h.matcher}`,
-              `timeout  ${h.timeoutSeconds}s ${h.required ? '(blocks the tool call on failure)' : '(advisory)'}`,
-              h.enabled ? '' : 'declared with enabled: false — currently inert',
-              `command  ${h.command}`,
+            <pre key={i} className="hook-review__entry mono" aria-label={t('ui.hookReviewDialog.hook', { i: i + 1 })}>{[
+              t('ui.hookReviewDialog.name', { name: h.name }),
+              t('ui.hookReviewDialog.event', { event: h.event }),
+              t('ui.hookReviewDialog.matchesEveryToolCall', { matcher: String(h.matcher === ''), matcher2: h.matcher }),
+              t('ui.hookReviewDialog.timeoutSBlocksTheToolCall', { timeoutSeconds: h.timeoutSeconds, required: String(h.required) }),
+              h.enabled ? '' : t('ui.hookReviewDialog.declaredWithEnabledFalseCurrentlyInert'),
+              t('ui.hookReviewDialog.command', { command: h.command }),
             ].filter((l) => l !== '').join('\n')}</pre>
           ))}
         </div>
-        {error && <p className="approval__status" role="alert">The decision could not be saved: {error}</p>}
+        {error && <p className="approval__status" role="alert">{t('ui.hookReviewDialog.theDecisionCouldNotBeSaved', { error })}</p>}
         <div className="dialog-actions approval__actions">
-          <DesignButton ref={reject} type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void decide(false); }} aria-description="Records a refusal: these hooks stay skipped and you are not asked again while they are unchanged.">Do not run these hooks</DesignButton>
-          <DesignButton type="button" className="btn btn-danger" disabled={busy} onClick={() => { void decide(true); }} aria-description="Allows exactly these commands to run on later loads of this workspace; any change to them reopens the review.">Allow these hooks</DesignButton>
+          <DesignButton ref={reject} type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void decide(false); }} aria-description={t('ui.hookReviewDialog.recordsARefusalTheseHooksStay')}>{t('ui.hookReviewDialog.doNotRunTheseHooks')}</DesignButton>
+          <DesignButton type="button" className="btn btn-danger" disabled={busy} onClick={() => { void decide(true); }} aria-description={t('ui.hookReviewDialog.allowsExactlyTheseCommandsToRun')}>{t('ui.hookReviewDialog.allowTheseHooks')}</DesignButton>
         </div>
       </div>
     </div>

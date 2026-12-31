@@ -1,4 +1,6 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { t } from '@rotaris/i18n';
+import { Msg, useWorded } from '../i18n.js';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Kbd } from './Kbd.js';
 import { activateCommand, COMMANDS, filterCommands, type Command, type CommandContext, type KeyboardPlatform } from './registry.js';
@@ -38,7 +40,7 @@ function PaletteDialog({ ctx, onClose, platform, commands }: { ctx: CommandConte
   const restoreTo = useRef<Element | null>(null);
   const headingId = useId();
   const listId = useId();
-  const results = useMemo(() => filterCommands(query, commands).filter((c) => c.available(ctx)), [query, commands, ctx]);
+  const results = useWorded(() => filterCommands(query, commands).filter((c) => c.available(ctx)), [query, commands, ctx]);
   // REQ-SHELL-052: the first row is auto-selected whenever there are results; the selection never points past the list.
   const current = results.length === 0 ? -1 : Math.min(selected, results.length - 1);
 
@@ -70,20 +72,20 @@ function PaletteDialog({ ctx, onClose, platform, commands }: { ctx: CommandConte
 
   return (
     <div className="cmdk-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div ref={dialog} className="cmdk cmdk--palette" role="dialog" aria-modal="true" aria-label="Rotaris command palette" aria-describedby={headingId} data-testid="command-palette" data-title="Rotaris commands" onKeyDown={onKeyDown}>
+      <div ref={dialog} className="cmdk cmdk--palette" role="dialog" aria-modal="true" aria-label={t('commands.commandPalette.rotarisCommandPalette')} aria-describedby={headingId} data-testid="command-palette" data-title="Rotaris commands" onKeyDown={onKeyDown}>
         <div className="cmdk-head">
-          <span className="cmdk-title mono" data-testid="command-palette-title">Rotaris commands</span>
+          <span className="cmdk-title mono" data-testid="command-palette-title">{t('commands.commandPalette.rotarisCommands')}</span>
           <DesignInput
             ref={input}
             className="cmdk-input"
             type="text"
             role="combobox"
-            aria-label="Filter commands"
+            aria-label={t('commands.commandPalette.filterCommands')}
             aria-expanded="true"
             aria-controls={listId}
             aria-autocomplete="list"
             aria-activedescendant={activeRowId}
-            placeholder="Type an action…"
+            placeholder={t('commands.commandPalette.typeAnAction')}
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -92,8 +94,8 @@ function PaletteDialog({ ctx, onClose, platform, commands }: { ctx: CommandConte
           />
           <Kbd chord="Esc" platform={platform} />
         </div>
-        <h2 id={headingId} className="cmdk-group cmdk-heading">Commands</h2>
-        <ul id={listId} className="cmdk-list" role="listbox" aria-label="Available commands" data-testid="command-palette-list">
+        <h2 id={headingId} className="cmdk-group cmdk-heading">{t('commands.commandPalette.commands')}</h2>
+        <ul id={listId} className="cmdk-list" role="listbox" aria-label={t('commands.commandPalette.availableCommands')} data-testid="command-palette-list">
           {results.map((c, i) => (
             <li
               key={c.id}
@@ -110,14 +112,14 @@ function PaletteDialog({ ctx, onClose, platform, commands }: { ctx: CommandConte
               {c.shortcut && <Kbd chord={c.shortcut} platform={platform} className="cmdk-item-hint" />}
             </li>
           ))}
-          {results.length === 0 && <li className="cmdk-empty text-secondary" role="presentation" data-testid="command-palette-empty">No matching command.</li>}
+          {results.length === 0 && <li className="cmdk-empty text-secondary" role="presentation" data-testid="command-palette-empty">{t('commands.commandPalette.noMatchingCommand')}</li>}
         </ul>
         {/* The design's `.cmdk-foot`: the three keys this dialog answers to, stated where they are needed. Hidden from
             assistive technology — the listbox already announces its own navigation, and a second telling is noise. */}
         <div className="cmdk-foot" aria-hidden="true" data-testid="command-palette-foot">
-          <span><span className="kbd">↑↓</span>navigate</span>
-          <span><span className="kbd">↵</span>activate</span>
-          <span><span className="kbd">Esc</span>close</span>
+          <span><Msg id="commands.commandPalette.navigate" values={{ span: <span className="kbd">↑↓</span> }} /></span>
+          <span><Msg id="commands.commandPalette.activate" values={{ span: <span className="kbd">↵</span> }} /></span>
+          <span><Msg id="commands.commandPalette.close" values={{ span: <span className="kbd">{t('commands.commandPalette.esc')}</span> }} /></span>
         </div>
       </div>
     </div>

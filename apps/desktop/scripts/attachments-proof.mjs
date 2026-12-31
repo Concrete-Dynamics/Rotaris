@@ -17,11 +17,14 @@ const channels = readFileSync(join(repo, 'packages/contracts/src/channels.ts'), 
 const sessions = readFileSync(join(repo, 'packages/engine/src/sessions.ts'), 'utf8');
 const store = readFileSync(join(repo, 'packages/store/src/schema.ts'), 'utf8');
 const ui = readFileSync(join(repo, 'packages/ui/src/WorkspaceView.tsx'), 'utf8');
+// PD-SHELL-024: the refusal's words are the catalogue's; the composer reads them by id.
+const REFUSAL_ID = 'ui.workspaceView.theSelectedModelDoesNotDeclare';
+const messages = JSON.parse(readFileSync(join(repo, 'packages/i18n/src/catalogues/en.json'), 'utf8'));
 /** @type {Record<string, boolean>} */
 const results = {
   testsPassed: test.status === 0,
   contentValidated: readFileSync(join(repo, 'packages/ui/src/attachments.ts'), 'utf8').includes('sniffImageMediaType'),
-  capabilityDeclared: sessions.includes('acceptsImageInput !== true') && ui.includes('does not declare image input support'),
+  capabilityDeclared: sessions.includes('acceptsImageInput !== true') && ui.includes(REFUSAL_ID) && String(messages[REFUSAL_ID]).includes('does not declare image input support'),
   metadataOnlySnapshot: channels.includes('ImageAttachmentSchema') && !/ImageAttachmentSchema[\s\S]{0,500}base64/.test(channels),
   v14Storage: store.includes('to: 14') && store.includes("attachments TEXT NOT NULL DEFAULT '[]'"),
   digestRevalidated: sessions.includes('projectAttachments') && readFileSync(join(repo, 'packages/engine/src/attachments.ts'), 'utf8').includes('does not match its recorded digest'),

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { SearchableOption } from './design-system/searchable-select.js';
 
 /**
@@ -12,7 +13,7 @@ import type { SearchableOption } from './design-system/searchable-select.js';
  */
 
 /** REQ-MONITOR-194: the reason an excluded pair is annotated with — "the provider reported insufficient quota for it in this session". */
-export const EXCLUDED_MODEL_HINT = 'provider reported insufficient quota in this session';
+export const EXCLUDED_MODEL_HINT = () => t('ui.modelOptions.providerReportedInsufficientQuotaInThis');
 
 /**
  * The keys as options, each excluded one carrying `EXCLUDED_MODEL_HINT` as its hint and marked `rechoosable`, in the order
@@ -23,5 +24,5 @@ export const EXCLUDED_MODEL_HINT = 'provider reported insufficient quota in this
  * (`docs/archive/defects/the-composers-next-run-chip-cannot-choose-the-excluded-key-it-already-shows.md`).
  */
 export function annotatedModelOptions(models: readonly string[], excluded: readonly string[]): SearchableOption[] {
-  return models.map((m) => (excluded.includes(m) ? { value: m, label: m, hint: EXCLUDED_MODEL_HINT, rechoosable: true } : { value: m, label: m }));
+  return models.map((m) => (excluded.includes(m) ? { value: m, label: m, hint: EXCLUDED_MODEL_HINT(), rechoosable: true } : { value: m, label: m }));
 }

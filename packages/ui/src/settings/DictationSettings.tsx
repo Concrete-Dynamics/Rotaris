@@ -1,9 +1,10 @@
+import { t } from '@rotaris/i18n';
 import { useState, type ReactNode } from 'react';
 import { DICTATION_BACKEND_NAMES, dictationFieldProblem, type DictationConfigView } from '@rotaris/contracts';
 import { Button as DesignButton, Input as DesignInput, Select as DesignSelect } from '../design-system/index.js';
 import type { PendingChange } from './config-state.js';
 
-const BACKEND_LABELS: Readonly<Record<DictationConfigView['backend'], string>> = { off: 'Off', local: 'Local model', endpoint: 'OpenAI-compatible endpoint' };
+const BACKEND_LABELS: Readonly<Record<DictationConfigView['backend'], string>> = { get off() { return t('common.off'); }, get local() { return t('settings.dictationSettings.localModel'); }, get endpoint() { return t('settings.dictationSettings.openAICompatibleEndpoint'); } };
 
 function Field({ id, label, hint, field, value, onChange }: { id: string; label: string; hint: string; field: keyof DictationConfigView; value: string | null; onChange: (change: PendingChange) => void }) {
   const problem = dictationFieldProblem(field, value);
@@ -48,18 +49,18 @@ export function DictationCredentialField({ masked, busy, message, onStore, onCle
   };
   return (
     <div className="settings__dictation-field">
-      <label htmlFor={id}>Provider credential</label>
+      <label htmlFor={id}>{t('settings.dictationSettings.providerCredential')}</label>
       <div className="settings__action">
         <DesignInput id={id} className="input mono" type="password" autoComplete="off" spellCheck={false} value={draft} disabled={busy || reading}
-          aria-label="Provider credential" aria-describedby={hintId} onChange={(e) => setDraft(e.currentTarget.value)}
+          aria-label={t('settings.dictationSettings.providerCredential')} aria-describedby={hintId} onChange={(e) => setDraft(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }} />
-        <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy || reading || draft.trim() === ''} onClick={submit}>{stored ? 'Replace the credential' : 'Store the credential'}</DesignButton>
-        {stored ? <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy} onClick={onClear}>Delete the stored credential</DesignButton> : null}
+        <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy || reading || draft.trim() === ''} onClick={submit}>{stored ? t('settings.dictationSettings.replaceTheCredential') : t('settings.dictationSettings.storeTheCredential')}</DesignButton>
+        {stored ? <DesignButton type="button" className="btn btn-secondary btn-compact" disabled={busy} onClick={onClear}>{t('settings.dictationSettings.deleteTheStoredCredential')}</DesignButton> : null}
       </div>
       <span id={hintId} className="text-secondary settings__hint">
-        {reading ? 'Reading the stored credential…'
-          : stored ? `Stored, value ${masked}. Storing again replaces it; the field never shows the stored value.`
-            : 'Optional. Sent as the bearer. Stored outside the configuration file and never shown again.'}
+        {reading ? t('settings.dictationSettings.readingTheStoredCredential')
+          : stored ? t('settings.dictationSettings.storedValueStoringAgainReplacesIt', { masked })
+            : t('settings.dictationSettings.optionalSentAsTheBearerStored')}
       </span>
       {message !== null ? <p className="composer__error" role="alert">{message}</p> : null}
     </div>
@@ -69,22 +70,22 @@ export function DictationCredentialField({ masked, busy, message, onStore, onCle
 /** OQ-457, PD-CONFIG-005, PD-CONFIG-010: Settings › Models › Dictation, saved with the rest of the screen. Each backend shows only what it reads. */
 export function DictationSettings({ value, onChange, credential }: { value: DictationConfigView; onChange: (change: PendingChange) => void; credential?: ReactNode }) {
   return (
-    <section aria-label="Dictation" data-testid="settings-dictation">
-      <h2 className="settings__heading">Dictation</h2>
-      <p className="text-secondary settings__hint settings__lede">The composer's microphone uses this model. Rotaris downloads nothing by itself: a local model is read from this machine and the recording never leaves it, while an endpoint sends the recording to the host named above.</p>
+    <section aria-label={t('settings.dictationSettings.dictation')} data-testid="settings-dictation">
+      <h2 className="settings__heading">{t('settings.dictationSettings.dictation')}</h2>
+      <p className="text-secondary settings__hint settings__lede">{t('settings.dictationSettings.theComposersMicrophoneUsesThisModel')}</p>
       <div className="settings__dictation-field">
-        <label htmlFor="dictation-backend">Model source</label>
+        <label htmlFor="dictation-backend">{t('settings.dictationSettings.modelSource')}</label>
         <DesignSelect id="dictation-backend" className="input select" value={value.backend} onChange={(e) => onChange({ kind: 'dictation', key: 'backend', value: e.currentTarget.value })}>
           {DICTATION_BACKEND_NAMES.map((name) => <option key={name} value={name}>{BACKEND_LABELS[name]}</option>)}
         </DesignSelect>
       </div>
-      {value.backend === 'local' && <Field id="dictation-local-model" label="Local model name" hint="A Whisper model already on this machine, such as small or large-v3-turbo." field="local_model" value={value.local_model} onChange={onChange} />}
+      {value.backend === 'local' && <Field id="dictation-local-model" label={t('settings.dictationSettings.localModelName')} hint={t('settings.dictationSettings.aWhisperModelAlreadyOnThis')} field="local_model" value={value.local_model} onChange={onChange} />}
       {value.backend === 'endpoint' && <>
-        <Field id="dictation-base-url" label="Base URL" hint="Where /audio/transcriptions is served, such as http://127.0.0.1:8000/v1." field="base_url" value={value.base_url} onChange={onChange} />
-        <Field id="dictation-model" label="Model" hint="The name the endpoint knows it by." field="model" value={value.model} onChange={onChange} />
-        {credential ?? <p className="text-secondary settings__hint">The credential field is not available in this window.</p>}
+        <Field id="dictation-base-url" label={t('settings.dictationSettings.baseURL')} hint={t('settings.dictationSettings.whereAudioTranscriptionsIsServedSuch')} field="base_url" value={value.base_url} onChange={onChange} />
+        <Field id="dictation-model" label={t('common.model')} hint={t('settings.dictationSettings.theNameTheEndpointKnowsIt')} field="model" value={value.model} onChange={onChange} />
+        {credential ?? <p className="text-secondary settings__hint">{t('settings.dictationSettings.theCredentialFieldIsNotAvailable')}</p>}
       </>}
-      {value.backend !== 'off' && <Field id="dictation-language" label="Language" hint="Optional. A language tag such as en or de; empty lets the model detect it." field="language" value={value.language} onChange={onChange} />}
+      {value.backend !== 'off' && <Field id="dictation-language" label={t('settings.dictationSettings.language')} hint={t('settings.dictationSettings.optionalALanguageTagSuchAs')} field="language" value={value.language} onChange={onChange} />}
     </section>
   );
 }

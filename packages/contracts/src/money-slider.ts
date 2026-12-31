@@ -1,5 +1,6 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
-import { DELEGATION_STRATEGY_NAMES, depthLimitLabel, type DelegationStrategyName } from './delegation.js';
+import { DELEGATION_STRATEGY_NAMES, isUnlimitedDepth, type DelegationStrategyName } from './delegation.js';
 import { intentGroup, type IntentCategory, type ModelTier } from './intent.js';
 
 /**
@@ -19,18 +20,18 @@ export function isMoneyStop(value: unknown): value is MoneyStop {
 
 /** Clause 9's fixed names, in its order. */
 export const MONEY_STOP_LABELS: Readonly<Record<MoneyStop, string>> = {
-  money_saver: 'Money saver', small_budget: 'Small budget', regular: 'Regular', strong_budget: 'Strong budget', token_burner: 'Token burner',
+  get money_saver() { return t('contracts.moneySlider.moneySaver'); }, get small_budget() { return t('contracts.moneySlider.smallBudget'); }, get regular() { return t('contracts.moneySlider.regular'); }, get strong_budget() { return t('contracts.moneySlider.strongBudget'); }, get token_burner() { return t('contracts.moneySlider.tokenBurner'); },
 };
 /**
  * Clause 9: one sentence per stop. The composer brief's §6 copy, with one change found by building: `runtime.max_depth`
  * reads 3 as no limit since PD-ORCH-019 clause 4, so no stop moves the depth and Token burner's sentence names none.
  */
 export const MONEY_STOP_SENTENCES: Readonly<Record<MoneyStop, string>> = {
-  money_saver: 'One agent does the work and delegates nothing, one tier and one reasoning level lower except on a large build.',
-  small_budget: 'The entry role delegates only when it chooses, and every agent it delegates to runs one tier lower.',
-  regular: 'Runs as configured: this stop moves nothing.',
-  strong_budget: 'The entry role runs one tier and one reasoning level higher, and more children may run at once.',
-  token_burner: 'Every agent runs one tier and one reasoning level higher, and up to 12 children may run at once.',
+  get money_saver() { return t('contracts.moneySlider.oneAgentDoesTheWorkAnd'); },
+  get small_budget() { return t('contracts.moneySlider.theEntryRoleDelegatesOnlyWhen'); },
+  get regular() { return t('contracts.moneySlider.runsAsConfiguredThisStopMoves'); },
+  get strong_budget() { return t('contracts.moneySlider.theEntryRoleRunsOneTier'); },
+  get token_burner() { return t('contracts.moneySlider.everyAgentRunsOneTierAnd'); },
 };
 /** Clause 9: the chip is drawn in the design language's warning state at the two upper stops. */
 export function isWarningStop(stop: MoneyStop): boolean {
@@ -38,13 +39,13 @@ export function isWarningStop(stop: MoneyStop): boolean {
 }
 /** The rule a stop's result depends on, written as the rule (clause 9), for a reader who does not yet know the intent. */
 export const MONEY_STOP_RULES: Readonly<Record<MoneyStop, string | null>> = {
-  money_saver: 'Except on a large build, where the entry role keeps its tier and reasoning level.',
-  small_budget: 'A lead run classifies nothing, so this holds whatever you ask.',
+  get money_saver() { return t('contracts.moneySlider.exceptOnALargeBuildWhere'); },
+  get small_budget() { return t('contracts.moneySlider.aLeadRunClassifiesNothingSo'); },
   regular: null,
-  strong_budget: 'Except on an answer, a clarification or a micro edit, which run as at Regular.',
-  token_burner: 'Except on an answer, a clarification or a micro edit, which run as at Regular.',
+  get strong_budget() { return t('contracts.moneySlider.exceptOnAnAnswerAClarification'); },
+  get token_burner() { return t('contracts.moneySlider.exceptOnAnAnswerAClarification'); },
 };
-export const MONEY_RULE_ALL_SET = 'You have set every lever, so no stop moves anything. Clear a value in Settings to let the slider choose it.';
+export const MONEY_RULE_ALL_SET = () => t('contracts.moneySlider.youHaveSetEveryLeverSo');
 
 /**
  * Clause 4: how the classified intent bounds the stop. `unknown` is a reader's that does not yet know it (the preview, or
@@ -242,8 +243,9 @@ export function resolveMoneyStop(levers: MoneyLevers, stop: MoneyStop, hold: Mon
 
 /** PD-ORCH-026: the preview shows concurrency and depth. */
 export function childLimitsLabel(limits: NonNullable<MoneyResolution['limits']>): string {
-  const depth = depthLimitLabel(limits.maxDepth.value);
-  return `${limits.maxActive.value} at once · ${depth === 'no limit' ? 'no depth limit' : `${depth} deep`}`;
+  const active = limits.maxActive.value;
+  const depth = limits.maxDepth.value;
+  return isUnlimitedDepth(depth) ? t('contracts.moneySlider.atOnceNoDepthLimit', { active: String(active) }) : t('contracts.moneySlider.atOnceDeep', { active: String(active), depth: String(depth) });
 }
 
 /** REQ-ORCH-027 extended by clause 7: the audit payload's statement of the stop and, per lever, moved or set. */

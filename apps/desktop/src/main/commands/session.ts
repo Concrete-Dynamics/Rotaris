@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { millis, textOf } from '@rotaris/kernel';
 import { randomUUID } from 'node:crypto';
 import { refusal, type CommandContext, type CommandHandlers } from './context.js';
@@ -13,7 +14,7 @@ import type { ReportInput } from '../notices.js';
  */
 export function confinementRefusalNotice(r: { readonly headline: string; readonly detail?: string | undefined }): ReportInput {
   const wording = r.detail ?? r.headline;
-  return { severity: 'error', title: r.headline, message: wording, detail: wording, persistent: true, action: { label: 'Open Workspace', action: { kind: 'open-view', view: 'workspace' } } };
+  return { severity: 'error', title: r.headline, message: wording, detail: wording, persistent: true, action: { label: t('main.commands.session.openWorkspace'), action: { kind: 'open-view', view: 'workspace' } } };
 }
 
 /**
@@ -35,7 +36,7 @@ export function sessionCommands(
       const r = await runHost.request({ kind: 'session.continue', sessionId: req.sessionId, action: req.action, ...(req.withoutPaused === true ? { withoutPaused: true } : {}) }, millis(10_000));
       if (r.kind !== 'session.continued') {
         if (r.kind === 'refused') { if (r.code === 'session.confinement') void notices.report(confinementRefusalNotice(r)); else raiseNotice('error', r.headline, r.detail); }
-        return refusal(r, 'The session could not be continued');
+        return refusal(r, t('main.commands.session.theSessionCouldNotBeContinued'));
       }
       const open = pauseWindows.get(req.sessionId);
       if (open && !open.isDestroyed()) open.close();
@@ -51,11 +52,11 @@ export function sessionCommands(
      */
     'session.planEdit': async (req) => {
       const r = await runHost.request({ kind: 'session.planEdit', sessionId: req.sessionId, text: req.text }, millis(10_000));
-      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, 'The plan could not be edited');
+      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, t('main.commands.session.thePlanCouldNotBeEdited'));
     },
     'session.planDecision': async (req) => {
       const r = await runHost.request({ kind: 'session.planDecision', sessionId: req.sessionId, decision: req.decision, ...(req.changes === undefined ? {} : { changes: req.changes }) }, millis(10_000));
-      if (r.kind !== 'session.planResolved') { if (r.kind === 'refused') raiseNotice('error', r.headline, r.detail); return refusal(r, 'The plan decision could not be applied'); }
+      if (r.kind !== 'session.planResolved') { if (r.kind === 'refused') raiseNotice('error', r.headline, r.detail); return refusal(r, t('main.commands.session.thePlanDecisionCouldNotBe')); }
       // REQ-NOTIFY-058 / REQ-NOTIFY-029: a decision that relaunched started a further run of the session.
       if (r.relaunched) await notices.clearForRunStart(req.sessionId);
       log(`session ${req.sessionId} plan cycle ${r.cycle}: ${req.decision}${r.relaunched ? ' — a further segment is executing' : ' — the run came to rest'}`);
@@ -63,7 +64,7 @@ export function sessionCommands(
     },
     'session.planRearm': async (req) => {
       const r = await runHost.request({ kind: 'session.planRearm', sessionId: req.sessionId }, millis(10_000));
-      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, 'The plan gate could not be re-armed');
+      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, t('main.commands.session.thePlanGateCouldNotBe'));
     },
     /*
      * REQ-MONITOR-194 / REQ-MONITOR-146: the composer's next-run model, chosen explicitly — forwarded to the run host that owns
@@ -72,11 +73,11 @@ export function sessionCommands(
      */
     'session.chooseNextModel': async (req) => {
       const r = await runHost.request({ kind: 'session.chooseNextModel', sessionId: req.sessionId, modelKey: req.modelKey }, millis(10_000));
-      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, 'The model for the next run could not be applied to the session');
+      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, t('main.commands.session.theModelForTheNextRun'));
     },
     'session.overrideNextRun': async (req) => {
       const r = await runHost.request({ kind: 'session.overrideNextRun', sessionId: req.sessionId, runOverrides: req.runOverrides }, millis(10_000));
-      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, 'The choice for the next run could not be applied to the session');
+      return r.kind === 'ack' ? { ok: true, value: null } : refusal(r, t('main.commands.session.theChoiceForTheNextRun'));
     },
     'session.start': async (req, { w }) => {
       if (!w.workspaceId) {
@@ -85,9 +86,9 @@ export function sessionCommands(
         const held = w.workspace === '(no workspace)' ? undefined : ctx.storeRefusal?.(w.workspace);
         if (held) {
           log(`run refused before start: the session store could not be opened (${held.code}); nothing was started`);
-          return { ok: false, code: held.code, headline: 'Nothing was started: the session store for this workspace could not be opened', ...(held.detail === undefined ? {} : { detail: held.detail }) };
+          return { ok: false, code: held.code, headline: t('main.commands.session.nothingWasStartedTheSessionStore'), ...(held.detail === undefined ? {} : { detail: held.detail }) };
         }
-        log('run refused before start: no workspace is open'); return { ok: false, code: 'workspace.none', headline: 'Open a workspace before starting a run' };
+        log('run refused before start: no workspace is open'); return { ok: false, code: 'workspace.none', headline: t('main.commands.session.openAWorkspaceBeforeStartingA') };
       }
       /**
        * REQ-MCP-124 (ADR-0067): the DESKTOP start and the MCP surface's start are ONE path — `startSessionRun` in
@@ -121,7 +122,7 @@ export function sessionCommands(
       return { ok: true, value: { sessionId, isolationRequired: sharing === null || sharing > 0 } };
     },
     'session.resume': async (req, { w }) => {
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before loading a session' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.commands.session.openAWorkspaceBeforeLoadingA') };
       // REQ-MONITOR-249/252/258: multi-session host — focusing another session (idle or already live
       // in the background) stays available while a run is active. The engine still refuses the one
       // case that must not proceed: resuming the session a run is already executing where a fresh
@@ -137,9 +138,9 @@ export function sessionCommands(
         // which the renderer reads as a focus switch and follows (REQ-MONITOR-249/252). It is no error and raises none
         // (docs/archive/defects/focusing-a-session-whose-run-is-live-raises-a-could-not-be-loaded-error-notice.md).
         if (r.kind === 'refused' && r.code !== 'session.run-active') raiseNotice('error', r.headline, r.detail);
-        return refusal(r, 'The session could not be loaded');
+        return refusal(r, t('main.commands.session.theSessionCouldNotBeLoaded'));
       }
-      raiseTransient(w, 'ok', `Loaded session ${r.sessionId}.`);
+      raiseTransient(w, 'ok', t('main.commands.session.loadedSession', { sessionId: r.sessionId }));
       // REQ-SHELL-078 read for a loaded session too: the windows were opened onto the previous session's agents and would otherwise show them (Part R's reading, ADR-0048 note).
       if (w.followedSessionId !== null && w.followedSessionId !== r.sessionId) w.personaWindows.destroyAll('a different session was loaded');
       return { ok: true, value: { sessionId: r.sessionId } };
@@ -160,13 +161,13 @@ export function sessionCommands(
       }
       const delivered = mainWindows.focusSession(reached.window.wcId, req.sessionId);
       log(`notice action "focus-session" for ${req.sessionId}: ${reached.added ? 'added' : 'surfaced'} window ${reached.window.wcId} for ${req.workspace}; the focus was ${delivered} (PD-SHELL-001 revision 3, OQ-292)`);
-      if (delivered === 'gone') return { ok: false, code: 'window.gone', headline: 'The window holding the session closed before it could focus it' };
+      if (delivered === 'gone') return { ok: false, code: 'window.gone', headline: t('main.commands.session.theWindowHoldingTheSessionClosed') };
       return { ok: true, value: { window: reached.window.wcId, added: reached.added, delivered } };
     },
     /** The asking main window's renderer listens on channel 16 from now on; the focus held for it while it loaded, or null. */
     'session.focusReady': (_req, { senderId }) => {
       const own = mainWindows.forSender(senderId);
-      if (!own) return { ok: false, code: 'window.notMain', headline: 'Only a main window focuses a session' };
+      if (!own) return { ok: false, code: 'window.notMain', headline: t('main.commands.session.onlyAMainWindowFocusesASession') };
       return { ok: true, value: { sessionId: mainWindows.sessionFocusReady(own.wcId) } };
     },
     'session.control': async (req, { senderId }) => {
@@ -201,13 +202,13 @@ export function sessionCommands(
         log(`approval ${textOf(req.request.args['requestId'])} answered ${textOf(req.request.args['option'])} → ${r.result.ok ? 'delivered' : 'undeliverable'}`);
       }
       if (req.request.op !== 'answerApproval') log(`control ${req.request.op} on ${req.request.sessionId} → ${r.kind === 'control.result' ? (r.result.ok ? `ok${r.result.value ? ` (${r.result.value})` : ''}` : 'false') : r.kind}`);
-      return r.kind === 'control.result' ? { ok: true, value: r.result } : refusal(r, 'The control could not be delivered');
+      return r.kind === 'control.result' ? { ok: true, value: r.result } : refusal(r, t('main.commands.session.theControlCouldNotBeDelivered'));
     },
     'session.prompt': async (req) => {
       const r = await runHost.request({ kind: 'session.prompt', sessionId: req.sessionId, prompt: req.prompt, ...(req.attachments === undefined ? {} : { attachments: req.attachments }) }, millis(10_000));
       // REQ-NOTIFY-061: a continuation refused at the confinement gate never reached a run; it is reported as a start's is.
       if (r.kind === 'refused' && r.code === 'session.confinement') { void notices.report(confinementRefusalNotice(r)); log(`run refused: ${r.headline}${r.detail ? ` — ${r.detail}` : ''}`); }
-      if (r.kind !== 'ack') return refusal(r, 'The prompt could not be recorded');
+      if (r.kind !== 'ack') return refusal(r, t('main.commands.session.thePromptCouldNotBeRecorded'));
       // REQ-NOTIFY-058 / REQ-NOTIFY-029: the run host answers `ack` only once the prompt has launched a run of the session
       // (the engine refuses one while a run is active), so the session's standing notice — "The run failed", REQ-NOTIFY-032's
       // warning — is cleared as a start clears it. Until 2026-10-06 only `session.start` did
@@ -220,14 +221,14 @@ export function sessionCommands(
       const r = await runHost.request({ kind: 'session.retry', sessionId: req.sessionId }, millis(10_000));
       // REQ-NOTIFY-061: a retry refused at the confinement gate never reached a run; it is reported as a prompt's is.
       if (r.kind === 'refused' && r.code === 'session.confinement') { void notices.report(confinementRefusalNotice(r)); log(`run refused: ${r.headline}${r.detail ? ` — ${r.detail}` : ''}`); }
-      if (r.kind !== 'ack') return refusal(r, 'The prompt could not be retried');
+      if (r.kind !== 'ack') return refusal(r, t('main.commands.session.thePromptCouldNotBeRetried'));
       // REQ-NOTIFY-058 / REQ-NOTIFY-045: the retry launched a run of the session, as a prompt does; its notice is cleared.
       await notices.clearForRunStart(req.sessionId);
       return { ok: true };
     },
     'session.readAttachment': async (req) => {
       const r = await runHost.request(req, millis(10_000));
-      return r.kind === 'session.attachment' ? { ok: true, value: r } : refusal(r, 'The image attachment could not be loaded');
+      return r.kind === 'session.attachment' ? { ok: true, value: r } : refusal(r, t('main.commands.session.theImageAttachmentCouldNotBe'));
     },
     'session.subscribe': async (req, { senderId }) => {
       // A seam (verification only, ROTARIS_CAPTURE_PNG): ROTARIS_CAPTURE_SUBSCRIBE_DELAY_MS holds the subscription that long
@@ -264,7 +265,7 @@ export function sessionCommands(
         await new Promise<void>((done) => { clocks.timers.after(millis(hold), done); });
         log('capture: session.subscribe reply released');
       }
-      return r.kind === 'ack' ? { ok: true } : refusal(r, 'The session could not be followed');
+      return r.kind === 'ack' ? { ok: true } : refusal(r, t('main.commands.session.theSessionCouldNotBeFollowed'));
     },
     'session.unsubscribe': (req, { senderId }) => {
       relay.unsubscribe(senderId, req.sessionId);
@@ -280,11 +281,11 @@ export function sessionCommands(
     },
     'session.reconcile': async (req) => {
       const r = await runHost.request({ kind: 'session.reconcile', sessionId: req.sessionId }, millis(5_000));
-      return r.kind === 'ack' ? { ok: true } : refusal(r, 'The session could not be re-read');
+      return r.kind === 'ack' ? { ok: true } : refusal(r, t('main.commands.session.theSessionCouldNotBeRe'));
     },
     'session.pageOlder': async (req) => {
       const r = await runHost.request({ kind: 'session.pageOlder', sessionId: req.sessionId, beforeIndex: req.beforeIndex }, millis(5_000));
-      return r.kind === 'session.page' ? { ok: true, value: { rows: r.rows, oldest: r.oldest } } : refusal(r, 'Older messages could not be loaded');
+      return r.kind === 'session.page' ? { ok: true, value: { rows: r.rows, oldest: r.oldest } } : refusal(r, t('main.commands.session.olderMessagesCouldNotBeLoaded'));
     },
   };
 }

@@ -27,8 +27,8 @@ describe('the adoption strip', () => {
   });
 
   it('says which control consults a model', () => {
-    expect(RUN_DESCRIPTION).toMatch(/Consults a model\.$/);
-    expect(RECORD_DESCRIPTION).toMatch(/Consults no model\.$/);
+    expect(RUN_DESCRIPTION()).toMatch(/Consults a model\.$/);
+    expect(RECORD_DESCRIPTION()).toMatch(/Consults no model\.$/);
   });
 
   it('reports the outcome or the refusal', () => {

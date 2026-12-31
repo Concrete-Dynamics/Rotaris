@@ -54,7 +54,7 @@ const rows = (html: string, select: string): string[] => {
   const body = html.slice(at, html.indexOf('</div>', at));
   return [...body.matchAll(/data-option="([^"]*)" data-hint="([^"]*)" data-unavailable="([^"]*)"/g)].map((m) => `${m[1]}:${m[2]}:${m[3]}`);
 };
-const H = EXCLUDED_MODEL_HINT;
+const H = EXCLUDED_MODEL_HINT();
 
 describe('REQ-MONITOR-194: every model selector annotates a pair the session holds out of quota, still choosable', () => {
   it('the shared helper: an excluded key keeps its place with the reason as its hint and no unavailable reason', () => {

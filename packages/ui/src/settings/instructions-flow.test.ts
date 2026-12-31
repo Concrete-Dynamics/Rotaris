@@ -372,10 +372,10 @@ describe('PD-CONFIG-017 - the role prompt keeps its editor', () => {
     const inline = sourcePressPlan('orchestrator', 'workspace', empty, 'inline');
     expect(inline.ok).toBe(false);
     expect(inline.change).toBeNull();
-    expect(inline.reason).toBe(INLINE_EMPTY_REASON);
+    expect(inline.reason).toBe(INLINE_EMPTY_REASON());
     const file = sourcePressPlan('orchestrator', 'workspace', empty, 'file');
     expect(file.ok).toBe(false);
-    expect(file.reason).toBe(FILE_NEEDS_PATH_REASON);
+    expect(file.reason).toBe(FILE_NEEDS_PATH_REASON());
     expect(sourcePressPlan('orchestrator', 'workspace', { systemPrompt: 'x', systemPromptFile: 'a.md', modelFamilyVariants: null, edited: false }, 'builtin').change)
       .toEqual({ kind: 'role', role: 'orchestrator', scope: 'workspace', systemPrompt: null, systemPromptFile: null });
   });

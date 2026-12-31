@@ -207,15 +207,15 @@ describe('main/auth-recovery — the recovery dialog\'s coordinator (REQ-NOTIFY-
   it('REQ-NOTIFY-077: a key that cannot be stored, and a restart refused after a stored key, each raise their own error acknowledgement', async () => {
     const storage = harness(() => facts(), () => ({ ok: false, stage: 'storage', message: 'No credential was stored: the credential store could not be protected' }));
     await storage.recovery.onAuthenticationFailure('S1', 'HTTP 401');
-    expect(await storage.recovery.reauthenticate(storage.presented[0]!, 'k')).toEqual({ ok: false, message: `${KEY_NOT_STORED}: No credential was stored: the credential store could not be protected` });
-    expect(storage.acknowledged).toEqual([{ kind: 'fail', title: KEY_NOT_STORED, body: 'scripted: No credential was stored: the credential store could not be protected' }]);
+    expect(await storage.recovery.reauthenticate(storage.presented[0]!, 'k')).toEqual({ ok: false, message: `${KEY_NOT_STORED()}: No credential was stored: the credential store could not be protected` });
+    expect(storage.acknowledged).toEqual([{ kind: 'fail', title: KEY_NOT_STORED(), body: 'scripted: No credential was stored: the credential store could not be protected' }]);
     expect(storage.requests.filter((r) => r.kind === 'session.authRestart')).toEqual([]);
 
     const restart = harness((req) => req.kind === 'session.authRecovery' ? facts() : { kind: 'refused', code: 'session.run-active', headline: 'The run could not be restarted', detail: 'A run is already active.' });
     await restart.recovery.onAuthenticationFailure('S1', 'HTTP 401');
     const r = await restart.recovery.reauthenticate(restart.presented[0]!, 'k');
     expect(r.ok).toBe(false);
-    expect(restart.acknowledged).toEqual([{ kind: 'fail', title: RESTART_AFTER_REAUTH_FAILED, body: 'scripted was re-authenticated and its key is saved; The run could not be restarted: A run is already active.' }]);
+    expect(restart.acknowledged).toEqual([{ kind: 'fail', title: RESTART_AFTER_REAUTH_FAILED(), body: 'scripted was re-authenticated and its key is saved; The run could not be restarted: A run is already active.' }]);
     expect(restart.closed).toEqual([]);
   });
 });

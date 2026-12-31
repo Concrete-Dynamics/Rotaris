@@ -17,22 +17,22 @@ describe('the list before there is an answer about the catalogue (OQ-386 point 1
     onRescan: async () => ({ ok: true as const, count: 0, skipped: 0 }), onLoadFile: async () => ({ ok: true as const, cancelled: true }), ...props,
   }));
   it('says the skills are being discovered, and never that none were', () => {
-    const html = render({ listNote: SKILLS_DISCOVERING_NOTE });
-    expect(html).toContain(SKILLS_DISCOVERING_NOTE);
-    expect(html).not.toContain(SKILLS_EMPTY);
+    const html = render({ listNote: SKILLS_DISCOVERING_NOTE() });
+    expect(html).toContain(SKILLS_DISCOVERING_NOTE());
+    expect(html).not.toContain(SKILLS_EMPTY());
   });
   it('shows the refusal a read met in the list place', () => {
     const html = render({ listNote: 'The portable skills could not be read: EIO' });
     expect(html).toContain('The portable skills could not be read: EIO');
-    expect(html).not.toContain(SKILLS_EMPTY);
+    expect(html).not.toContain(SKILLS_EMPTY());
   });
   it('says none were discovered only on an answer', () => {
-    expect(render({ state: { enabled: true, skills: [], skipped: [] }, listNote: null })).toContain(SKILLS_EMPTY);
+    expect(render({ state: { enabled: true, skills: [], skipped: [] }, listNote: null })).toContain(SKILLS_EMPTY());
   });
   it('keeps the no-workspace sentence whatever the note says', () => {
-    const html = render({ workspace: null, listNote: SKILLS_DISCOVERING_NOTE });
+    const html = render({ workspace: null, listNote: SKILLS_DISCOVERING_NOTE() });
     expect(html).toContain('No workspace is open');
-    expect(html).not.toContain(SKILLS_DISCOVERING_NOTE);
+    expect(html).not.toContain(SKILLS_DISCOVERING_NOTE());
   });
 });
 

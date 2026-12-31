@@ -1,6 +1,8 @@
-import { parseSkillLoadMarker, stepsPhrase, type ApprovalPayload, type QuestionPrompt, type TranscriptRow } from '@rotaris/contracts';
+import { t } from '@rotaris/i18n';
+import { parseSkillLoadMarker, type ApprovalPayload, type QuestionPrompt, type TranscriptRow } from '@rotaris/contracts';
 import { DIFF_LINE_CAP, GROUP_BLOB_CAP, THINKING_STALE_SECONDS, WORKFLOW_STARTED } from './constants.js';
 import type { ActivitySegment, DisplayRow, OutcomeCounts, TrailerRow } from './types.js';
+import { questionStepsText } from '../state-words.js';
 
 /**
  * ADR-0046 **step 4 — the projection**: what is DISPLAYED, from what the session record holds. Pure and
@@ -114,18 +116,18 @@ export function segmentFacts(s: ActivitySegment): readonly SegmentFact[] {
     return [
       { text: `${s.label} ×${s.members}`, outcome: null },
       { text: `${Math.floor(s.durationMs / 1000)}s`, outcome: null },
-      { text: `~${s.tokens} tok`, outcome: null },
+      { text: t('transcript.project.tok', { tokens: s.tokens }), outcome: null },
     ];
   }
   return [{ text: `${s.label} ×${s.members}`, outcome: null }, ...outcomeFacts(s.counts)];
 }
 
 /** PD-CHAT-015: the four activity words of REQ-CHAT-064 as what was done, and what was counted. */
-const DONE: Readonly<Record<string, readonly [verb: string, one: string, many: string]>> = {
-  reading: ['Read', 'file', 'files'],
-  editing: ['Edited', 'file', 'files'],
-  searching: ['Searched', 'time', 'times'],
-  running: ['Ran', 'command', 'commands'],
+const DONE: Readonly<Record<string, (n: number) => string>> = {
+  reading: (n) => t('transcript.project.readFiles', { n }),
+  editing: (n) => t('transcript.project.editedFiles', { n }),
+  searching: (n) => t('transcript.project.searchedTimes', { n }),
+  running: (n) => t('transcript.project.ranCommands', { n }),
 };
 
 /**
@@ -138,9 +140,9 @@ const DONE: Readonly<Record<string, readonly [verb: string, one: string, many: s
  * the token figure are one press or one copy away. A tool the family table does not name keeps its name and its count.
  */
 export function drawnFacts(s: ActivitySegment): readonly SegmentFact[] {
-  if (s.reasoning) return [{ text: s.members === 1 ? 'Thought' : `Thought ×${s.members}`, outcome: null }, { text: `${Math.floor(s.durationMs / 1000)}s`, outcome: null }];
+  if (s.reasoning) return [{ text: s.members === 1 ? t('transcript.project.thought') : t('transcript.project.thought2', { members: s.members }), outcome: null }, { text: `${Math.floor(s.durationMs / 1000)}s`, outcome: null }];
   const done = DONE[s.label];
-  const lead = done === undefined ? `${s.label} ×${s.members}` : `${done[0]} ${s.members} ${s.members === 1 ? done[1] : done[2]}`;
+  const lead = done === undefined ? `${s.label} ×${s.members}` : done(s.members);
   return [{ text: lead, outcome: null }, ...outcomeFacts(s.counts).filter((f) => f.outcome !== 'ok')];
 }
 
@@ -220,7 +222,7 @@ export function capLines(text: string, cap: number | null): string {
   const lines = text.split('\n');
   if (lines.length <= cap) return text;
   const hidden = lines.length - cap;
-  return [...lines.slice(0, cap), `… cut short — ${hidden} more ${hidden === 1 ? 'line' : 'lines'}`].join('\n');
+  return [...lines.slice(0, cap), t('transcript.project.cutShortMoreHiddenPluralOne', { hidden })].join('\n');
 }
 
 /**
@@ -233,7 +235,7 @@ export function capDiff(text: string): string {
   const [header, ...body] = lines;
   if (body.length <= DIFF_LINE_CAP) return text;
   const hidden = body.length - DIFF_LINE_CAP;
-  return [header ?? '', ...body.slice(0, DIFF_LINE_CAP), `… +${hidden} more ${hidden === 1 ? 'line' : 'lines'}, diff truncated`].join('\n');
+  return [header ?? '', ...body.slice(0, DIFF_LINE_CAP), t('transcript.project.moreHiddenPluralOneOtherDiff', { hidden })].join('\n');
 }
 
 /**
@@ -578,7 +580,7 @@ export function trailerRows(o: Pick<ProjectOptions, 'pendingQuestions' | 'pendin
       sort: 'question', requestId: first.request_id, role: first.agent_id || o.questionAgent || first.persona || 'rotaris',
       // REQ-CHAT-168 at zero, one and many; and a first step with no title yields the count alone rather than a
       // dangling separator — Part AA's guard, kept through the widening.
-      text: title === '' ? stepsPhrase(n) : `${stepsPhrase(n)} — ${title}`,
+      text: title === '' ? questionStepsText(n) : `${questionStepsText(n)} — ${title}`,
       steps: n,
     };
     out.push({ shape: 'trailer', key: `trailer:question:${first.request_id}`, trailer });
@@ -586,7 +588,7 @@ export function trailerRows(o: Pick<ProjectOptions, 'pendingQuestions' | 'pendin
   for (const a of o.pendingApprovals) {
     const trailer: TrailerRow = {
       sort: 'approval', requestId: a.request_id, role: a.agent_id || a.persona,
-      text: `Approval needed — ${a.command !== '' ? a.command : a.tool_name}`, approval: a,
+      text: t('transcript.project.approvalNeeded', { value: a.command !== '' ? a.command : a.tool_name }), approval: a,
     };
     out.push({ shape: 'trailer', key: `trailer:approval:${a.request_id}`, trailer });
   }

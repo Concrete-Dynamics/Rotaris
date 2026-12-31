@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { SEVERITY_GLYPHS } from '@rotaris/contracts';
 import { markMotionStart } from '../motion.js';
 import type { BannerText } from './labels.js';
@@ -9,7 +10,7 @@ import { Button as DesignButton } from '../design-system/index.js';
  * a glyph, never a filled background (design G1) — with the severity word in its accessible name (REQ-SHELL-149). Not
  * `NoticeBanner`, whose one action is REQ-SHELL-115's closed vocabulary; this banner's action arms take-control.
  */
-const WORDS = { info: 'Notice', warning: 'Warning' } as const;
+const WORDS = { get info() { return t('terminal.terminalBanner.notice'); }, get warning() { return t('terminal.terminalBanner.warning'); } } as const;
 
 export interface TerminalBannerProps {
   readonly banner: BannerText;

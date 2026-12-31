@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { BoardProjection, ReqId } from '@rotaris/contracts';
 import { blockedHeading, blockedRows, columnLabel } from '@rotaris/ui-core';
 import { Button as DesignButton } from '../design-system/index.js';
@@ -32,14 +33,14 @@ export function BlockedStrip({ blocked, onResume, onNavigate, onFilterToBlocked 
             <li key={row.id} className="req-blocked__row" data-testid="req-blocked-row" data-req={row.id}>
               <span className="req-blocked__id mono">{row.id}</span>
               <span className="req-blocked__reason">{row.reason}</span>
-              <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => onResume(row.id)} aria-label={`Resume ${row.id}: return it to ${columnLabel(returnTo)}`} title={`Return ${row.id} to ${columnLabel(returnTo)}, the state it was blocked out of`}>Resume to {columnLabel(returnTo)}</DesignButton>
-              <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => onNavigate(row.id)} aria-label={`Go to the card of ${row.id}`}>Go to card</DesignButton>
+              <DesignButton type="button" className="btn btn-secondary btn-compact" onClick={() => onResume(row.id)} aria-label={t('requirements.blockedStrip.resumeReturnItTo', { id: row.id, columnLabel: columnLabel(returnTo) })} title={t('requirements.blockedStrip.returnToTheStateItWas', { id: row.id, columnLabel: columnLabel(returnTo) })}>{t('requirements.blockedStrip.resumeTo', { columnLabel: columnLabel(returnTo) })}</DesignButton>
+              <DesignButton type="button" className="btn btn-ghost btn-compact" onClick={() => onNavigate(row.id)} aria-label={t('requirements.blockedStrip.goToTheCardOf', { id: row.id })}>{t('requirements.blockedStrip.goToCard')}</DesignButton>
             </li>
           );
         })}
         {notListed > 0 && (
           <li className="req-blocked__row req-blocked__more">
-            <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-blocked-more" onClick={onFilterToBlocked}>{notListed} more not listed — filter the board to the blocked requirements</DesignButton>
+            <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-blocked-more" onClick={onFilterToBlocked}>{t('requirements.blockedStrip.moreNotListedFilterTheBoard', { notListed })}</DesignButton>
           </li>
         )}
       </ul>

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { instructionFileStates, isBuiltInRole, type ConfigSnapshot, type InstructionFileState, type InstructionStateName, type RoleView, type SkillInvocationModeName, type SkillLoadModeName, type SkillsState } from '@rotaris/contracts';
 import { sameValue, type PendingChange, type PendingSettings } from './config-state.js';
 
@@ -23,9 +24,9 @@ export type PromptSource = 'inline' | 'file' | 'builtin';
 
 /** The source control's three options, in the order the drawn direction offers them. */
 export const PROMPT_SOURCES: readonly { readonly source: PromptSource; readonly label: string }[] = Object.freeze([
-  { source: 'builtin', label: 'Built in' },
-  { source: 'file', label: 'File' },
-  { source: 'inline', label: 'Inline' },
+  { source: 'builtin', get label() { return t('settings.instructionsFlow.builtIn'); } },
+  { source: 'file', get label() { return t('settings.instructionsFlow.file'); } },
+  { source: 'inline', get label() { return t('settings.instructionsFlow.inline'); } },
 ]);
 
 /**
@@ -34,15 +35,10 @@ export const PROMPT_SOURCES: readonly { readonly source: PromptSource; readonly 
  * (`apps/desktop/src/run-host/configuration.ts`), so a stored empty string would leave this screen drawing "Inline"
  * while the agent received the file.
  */
-export const INLINE_EMPTY_REASON =
-  'An empty inline prompt is not stored: the run host reads an empty system_prompt as unstated and falls through to the prompt ' +
-  'file, so the screen would say "Inline" while the agent received the file. Pick another source, or empty the field on purpose ' +
-  'to remove the inline prompt.';
+export const INLINE_EMPTY_REASON = () => t('settings.instructionsFlow.anEmptyInlinePromptIsNot');
 
 /** PD-CONFIG-017 clause 4: why choosing "File" with no path writes nothing. */
-export const FILE_NEEDS_PATH_REASON =
-  'A prompt file needs a path: type one, or choose another source. The path is a value — this screen never reads, creates or ' +
-  'deletes the file it names.';
+export const FILE_NEEDS_PATH_REASON = () => t('settings.instructionsFlow.aPromptFileNeedsAPath');
 
 /** REQ-ORCH-009: the classifier is told its own fixed prompt; no part of this page reaches it. */
 export const INTENT_CLASSIFIER = 'intent-classifier';
@@ -85,30 +81,30 @@ export function promptSourceOf(values: Pick<PromptValues, 'systemPrompt' | 'syst
  */
 export function promptSourceWord(role: RoleView, pending: PendingSettings | null): string {
   const source = promptSourceOf(role);
-  const word = source === 'inline' ? 'your text' : source === 'file' ? `file ${role.systemPromptFile ?? ''}` : isBuiltInRole(role.role) ? 'built in' : 'none';
+  const word = source === 'inline' ? t('settings.instructionsFlow.yourText2') : source === 'file' ? t('settings.instructionsFlow.file2', { systemPromptFile: role.systemPromptFile ?? '' }) : isBuiltInRole(role.role) ? t('settings.instructionsFlow.builtIn2') : t('common.none');
   const edits = pending?.roles[role.role];
   const unsaved = [edits?.workspace, edits?.global].some((e) => e !== undefined
     && ((e.systemPrompt !== undefined && e.systemPrompt !== role.systemPrompt) || (e.systemPromptFile !== undefined && e.systemPromptFile !== role.systemPromptFile)));
-  return unsaved ? `${word} · unsaved` : word;
+  return unsaved ? t('settings.instructionsFlow.unsaved', { word }) : word;
 }
 
 /** The facts line's last clause: what the edited layer's prompt replaces. A persona with no built-in prompt replaces none. */
 export function promptReplacesWord(values: PromptValues, builtIn: boolean): string {
   const source = promptSourceOf(values);
-  if (source === 'inline' && promptSourceOf({ systemPrompt: null, systemPromptFile: values.systemPromptFile }) === 'file') return 'Your text replaces the file';
-  if (source === 'inline' && builtIn) return 'Your text replaces the built-in prompt';
-  if (source === 'file' && builtIn) return 'The file replaces the built-in prompt';
-  return 'Replaces nothing';
+  if (source === 'inline' && promptSourceOf({ systemPrompt: null, systemPromptFile: values.systemPromptFile }) === 'file') return t('settings.instructionsFlow.yourTextReplacesTheFile');
+  if (source === 'inline' && builtIn) return t('settings.instructionsFlow.yourTextReplacesTheBuiltIn');
+  if (source === 'file' && builtIn) return t('settings.instructionsFlow.theFileReplacesTheBuiltIn');
+  return t('settings.instructionsFlow.replacesNothing');
 }
 
 /** Finding 18: every built-in role gets a playbook picked per task (`run-host/intent.ts`); a persona the files add gets none. */
 export function playbookWord(role: string): string {
-  return isBuiltInRole(role) ? 'picked per task' : 'none for this persona';
+  return isBuiltInRole(role) ? t('settings.instructionsFlow.pickedPerTask') : t('settings.instructionsFlow.noneForThisPersona');
 }
 
 /** Finding 19: the run's goal and override reach the entry persona alone; the MCP section reaches any persona given tools. */
 export function thenLine(role: string, entry: string): string {
-  return role === entry ? 'Then, when a run has them: the session goal, MCP tools and the run override.' : 'Then MCP tools, when the persona is given any.';
+  return role === entry ? t('settings.instructionsFlow.thenWhenARunHasThem') : t('settings.instructionsFlow.thenMCPToolsWhenThePersona');
 }
 
 /** One instruction file as the page states it: the settings' outcome (C7) and whether its switch is unsaved. */
@@ -131,14 +127,14 @@ export function instructionFileOutcomes(snapshot: ConfigSnapshot, pending: Reado
   }]));
 }
 
-export const UNLOADED_WORD = 'none, the configuration did not load';
+export const UNLOADED_WORD = () => t('settings.instructionsFlow.noneTheConfigurationDidNotLoad');
 
 /** The strip's instruction-files part. */
 export function instructionFilesWord(snapshot: ConfigSnapshot, pending: Readonly<Record<string, InstructionStateName>> | undefined): string {
-  if (!snapshot.loadOk) return UNLOADED_WORD;
-  if (!snapshot.injectAgentsMd) return 'none, instruction files are off';
+  if (!snapshot.loadOk) return UNLOADED_WORD();
+  if (!snapshot.injectAgentsMd) return t('settings.instructionsFlow.noneInstructionFilesAreOff');
   const used = Object.values(instructionFileOutcomes(snapshot, pending)).filter((o) => o.state.kind === 'used').length;
-  return used === 0 ? 'none selected' : `${used} selected`;
+  return used === 0 ? t('settings.instructionsFlow.noneSelected') : t('settings.instructionsFlow.selected', { used });
 }
 
 /** The skill policy the screen holds, as `SkillsSettings` reads it. */
@@ -154,9 +150,9 @@ export interface SkillsPending {
  * applies). A session's forced load is not a policy and moves nothing here.
  */
 export function skillsWord(state: SkillsState | null, pending: SkillsPending | undefined, loadOk: boolean): string {
-  if (!loadOk) return UNLOADED_WORD;
-  if (!(pending?.enabled ?? state?.enabled ?? true)) return 'switched off';
-  if (state === null) return 'not read yet';
+  if (!loadOk) return UNLOADED_WORD();
+  if (!(pending?.enabled ?? state?.enabled ?? true)) return t('settings.instructionsFlow.switchedOff');
+  if (state === null) return t('settings.instructionsFlow.notReadYet');
   let listed = 0;
   let full = 0;
   for (const row of state.skills) {
@@ -165,8 +161,8 @@ export function skillsWord(state: SkillsState | null, pending: SkillsPending | u
     if (load === 'name-only' && invocation !== 'manual-only') listed += 1;
     if (load === 'on') full += 1;
   }
-  const words = [...(listed > 0 ? [`${listed} listed by name`] : []), ...(full > 0 ? [`${full} given in full`] : [])];
-  return words.length === 0 ? 'none given' : words.join(', ');
+  const words = [...(listed > 0 ? [t('settings.instructionsFlow.listedByName', { listed })] : []), ...(full > 0 ? [t('settings.instructionsFlow.givenInFull', { full })] : [])];
+  return words.length === 0 ? t('settings.instructionsFlow.noneGiven') : words.join(', ');
 }
 
 /** PD-CONFIG-017 clause 4: the source press's own plan — what it writes, or why it writes nothing. */
@@ -190,11 +186,11 @@ export function sourcePressPlan(role: string, scope: 'workspace' | 'global', val
   if (source === 'file') {
     return typeof values.systemPromptFile === 'string' && values.systemPromptFile.trim() !== ''
       ? change({ systemPrompt: null, systemPromptFile: values.systemPromptFile })
-      : { ok: false, change: null, reason: FILE_NEEDS_PATH_REASON };
+      : { ok: false, change: null, reason: FILE_NEEDS_PATH_REASON() };
   }
   return typeof values.systemPrompt === 'string' && values.systemPrompt.trim() !== ''
     ? change({ systemPrompt: values.systemPrompt })
-    : { ok: false, change: null, reason: INLINE_EMPTY_REASON };
+    : { ok: false, change: null, reason: INLINE_EMPTY_REASON() };
 }
 
 /**

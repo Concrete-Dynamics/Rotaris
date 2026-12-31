@@ -41,7 +41,7 @@ describe('PD-GIT-005 — the worktree flow model', () => {
 
   it('draws exactly one branch per node, and the literal for a detached checkout (REQ-GIT-010, REQ-GIT-105, REQ-GIT-148)', () => {
     const flow = worktreeFlow(rows, bindings);
-    expect(flow.nodes.map(flowBranch)).toEqual(['main', 'feat/a', FLOW_DETACHED]);
+    expect(flow.nodes.map(flowBranch)).toEqual(['main', 'feat/a', FLOW_DETACHED()]);
     // No node holds a list of branches: the shape is one string, or null for detached.
     for (const n of flow.nodes) expect(typeof n.branch === 'string' || n.branch === null).toBe(true);
   });
@@ -51,7 +51,7 @@ describe('PD-GIT-005 — the worktree flow model', () => {
     expect(flow.edges.map((e) => [e.from, e.to])).toEqual([['/ws', '/ws/wt-a'], ['/ws', '/ws/wt-b']]);
     expect(flow.edges.every((e) => e.relation === 'based on')).toBe(true);
     expect(flow.edges[1]!.sentence).toContain('/ws/wt-b');
-    expect(flow.edges[1]!.sentence).toContain(FLOW_DETACHED);
+    expect(flow.edges[1]!.sentence).toContain(FLOW_DETACHED());
   });
 
   it('binds a node\'s state and merge status through the same presented values the table draws (REQ-GIT-083/109)', () => {
@@ -65,7 +65,7 @@ describe('PD-GIT-005 — the worktree flow model', () => {
     const flow = worktreeFlow([row('/ws/wt-a', 'feat/a')], bindings);
     expect(flow.hasBase).toBe(false);
     expect(flow.edges).toEqual([]);
-    expect(flow.summary).toBe(FLOW_NO_BASE);
+    expect(flow.summary).toBe(FLOW_NO_BASE());
   });
 
   it('names every node in one sentence and never with a plural marker (REQ-SHELL-044)', () => {
@@ -159,7 +159,7 @@ describe('PD-GIT-005 — the surface is a structure, not a canvas', () => {
     expect(ariaLabels.every((label) => label.length > 0)).toBe(true);
     expect(ariaLabels[0]).toContain('base tree at /ws');
     expect(ariaLabels[1]).toContain('/ws/wt-a');
-    expect(ariaLabels[2]).toContain(FLOW_DETACHED);
+    expect(ariaLabels[2]).toContain(FLOW_DETACHED());
   });
 
   it('draws no absolutely positioned canvas and no decorative hidden overlay (REQ-TRACE-328)', () => {

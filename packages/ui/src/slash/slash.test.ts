@@ -59,7 +59,7 @@ describe('slash — REQ-CHAT-024: when the popup is open', () => {
 
 describe('slash — REQ-CHAT-020/021: outcomes and the notice', () => {
   it('names the notice and words every non-executed outcome; executed and not-a-command raise none', () => {
-    expect(COMMAND_NOT_RUN_TITLE).toBe('Command not run');
+    expect(COMMAND_NOT_RUN_TITLE()).toBe('Command not run');
     expect(slashOutcomeMessage({ kind: 'unknown', name: 'zzz' }, 'zzz')).toBe('Unknown command /zzz');
     expect(slashOutcomeMessage({ kind: 'unavailable', reason: 'No run is active.' }, 'stop')).toBe('No run is active.');
     expect(slashOutcomeMessage({ kind: 'unavailable', reason: '' }, 'theme')).toBe('/theme is not available right now.');
@@ -238,7 +238,7 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
     const registry = buildCatalogue(options());
     for (const state of ['idle', 'starting', 'pausing', 'paused', 'cancelling', 'completed', 'failed', 'stopped', 'recovery'] as const) {
       const ctx = fakeContext({ runState: state });
-      for (const name of ['stop', 'pause', 'compress']) expect(registry.lookup(name)!.availability(ctx), `${name} while ${state}`).toEqual({ ok: false, reason: NO_RUN_ACTIVE });
+      for (const name of ['stop', 'pause', 'compress']) expect(registry.lookup(name)!.availability(ctx), `${name} while ${state}`).toEqual({ ok: false, reason: NO_RUN_ACTIVE() });
     }
     const running = fakeContext({ runState: 'running' });
     for (const name of ['stop', 'pause', 'compress']) expect(registry.lookup(name)!.availability(running)).toEqual({ ok: true });
@@ -258,8 +258,8 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
   it('REQ-CHAT-030: /clear and /search need at least one transcript row', async () => {
     const registry = buildCatalogue(options());
     const empty = fakeContext({ rowCount: 0 });
-    expect(registry.lookup('clear')!.availability(empty)).toEqual({ ok: false, reason: TRANSCRIPT_EMPTY });
-    expect(registry.lookup('search')!.availability(empty)).toEqual({ ok: false, reason: TRANSCRIPT_EMPTY });
+    expect(registry.lookup('clear')!.availability(empty)).toEqual({ ok: false, reason: TRANSCRIPT_EMPTY() });
+    expect(registry.lookup('search')!.availability(empty)).toEqual({ ok: false, reason: TRANSCRIPT_EMPTY() });
     const rows = fakeContext({ rowCount: 3 });
     expect(registry.lookup('clear')!.availability(rows)).toEqual({ ok: true });
     expect(await run(registry, 'search', '', rows)).toEqual({ kind: 'executed' });
@@ -278,16 +278,16 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
     expect(registry.lookup('pop')?.description).toBe('Apply a stashed prompt');
     await run(registry, 'new', '', ctx); await run(registry, 'resume', '', ctx); await run(registry, 'sessions', '', ctx); await run(registry, 'worktree', '', ctx); await run(registry, 'pop', '', ctx);
     expect(ctx.log).toEqual(['open start-session', 'open sessions', 'open sessions', 'open worktree', 'open stash']);
-    expect(registry.lookup('worktree')!.availability(fakeContext({ hasGit: false }))).toEqual({ ok: false, reason: NO_GIT_SERVICE });
+    expect(registry.lookup('worktree')!.availability(fakeContext({ hasGit: false }))).toEqual({ ok: false, reason: NO_GIT_SERVICE() });
     // /stash takes the prompt to stash (REQ-CHAT-159's usage message without one); /pop reflects the current stash.
     expect(await run(registry, 'stash', '', ctx)).toEqual({ kind: 'failed', message: 'Usage: /stash <prompt>' });
     expect(await run(registry, 'stash', 'keep this', ctx)).toEqual({ kind: 'executed' });
     expect(ctx.log.at(-1)).toBe('stash keep this');
-    expect(buildCatalogue(options({ stashCount: 0 })).lookup('pop')!.availability(ctx)).toEqual({ ok: false, reason: STASH_EMPTY });
+    expect(buildCatalogue(options({ stashCount: 0 })).lookup('pop')!.availability(ctx)).toEqual({ ok: false, reason: STASH_EMPTY() });
     // What the composer has not been given an opener for stays listed and unavailable with REQ-CHAT-020's default reason.
     const unwired = buildCatalogue(options({ reachable: {} }));
     expect(unwired.lookup('new')!.availability(ctx)).toEqual({ ok: false, reason: '/new is not available right now.' });
-    expect(unwired.lookup('worktree')!.availability(ctx)).toEqual({ ok: false, reason: NO_GIT_SERVICE });
+    expect(unwired.lookup('worktree')!.availability(ctx)).toEqual({ ok: false, reason: NO_GIT_SERVICE() });
     expect(unwired.lookup('search')!.availability(fakeContext({ rowCount: 2 }))).toEqual({ ok: false, reason: '/search is not available right now.' });
   });
   it('PD-SHELL-019 clause 2: /new takes no dialog; `worktree [branch]` holds an isolated worktree for the next session', async () => {
@@ -298,7 +298,7 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
     expect(newSessionOptionsOf('isolated')).toBeNull();
     const registry = buildCatalogue(options());
     expect(registry.lookup('new')?.argumentHint).toBe('[worktree [branch]]');
-    expect(await run(registry, 'new', 'something else', fakeContext())).toEqual({ kind: 'failed', message: NEW_SESSION_USAGE });
+    expect(await run(registry, 'new', 'something else', fakeContext())).toEqual({ kind: 'failed', message: NEW_SESSION_USAGE() });
   });
   it('REQ-CHAT-032: /model’s exact outcomes', async () => {
     const registry = buildCatalogue(options());
@@ -312,7 +312,7 @@ describe('slash — REQ-CHAT-028..033, REQ-CHAT-159: the catalogue', () => {
     expect(unknownValueMessage('model', 'x', [])).toBe("Unknown model 'x'. Available: none");
     expect(usageMessage('model', 'name')).toBe('Usage: /model <name>');
     // While no models are configured the command is listed but unavailable with the stated reason.
-    expect(registry.lookup('model')!.availability(fakeContext({ models: [] }))).toEqual({ ok: false, reason: NO_MODELS });
+    expect(registry.lookup('model')!.availability(fakeContext({ models: [] }))).toEqual({ ok: false, reason: NO_MODELS() });
     // The change failing is `failed` with the raised error's message (REQ-CHAT-020).
     const failing = fakeContext({ setModel: async () => { throw new Error('The configuration file could not be written.'); } });
     expect(await run(registry, 'model', 'alpha', failing)).toEqual({ kind: 'failed', message: 'The configuration file could not be written.' });
@@ -357,14 +357,14 @@ describe('slash — PD-ORCH-023 clause 2: /goal', () => {
     expect(await run(registry, 'goal', '', held)).toEqual({ kind: 'executed' });
     expect(held.log).toEqual(['notify Goal: ship the importer']);
     const none = fakeContext();
-    expect(await run(registry, 'goal', '', none)).toEqual({ kind: 'failed', message: NO_GOAL });
+    expect(await run(registry, 'goal', '', none)).toEqual({ kind: 'failed', message: NO_GOAL() });
     expect(none.log).toEqual([]);
   });
   it('clears with the keyword in any case, and only where a goal is set', async () => {
     const held = fakeContext({ goal: 'ship the importer' });
     expect(await run(registry, 'goal', 'CLEAR', held)).toEqual({ kind: 'executed' });
     expect(held.log).toEqual(['setGoal null', 'notify Goal cleared.']);
-    expect(await run(registry, 'goal', 'clear', fakeContext())).toEqual({ kind: 'failed', message: NO_GOAL });
+    expect(await run(registry, 'goal', 'clear', fakeContext())).toEqual({ kind: 'failed', message: NO_GOAL() });
     // The keyword is the whole argument: a goal that merely starts with it is a goal.
     const ctx = fakeContext();
     expect(await run(registry, 'goal', 'clear the backlog', ctx)).toEqual({ kind: 'executed' });
@@ -372,7 +372,7 @@ describe('slash — PD-ORCH-023 clause 2: /goal', () => {
   });
   it('refuses a goal over the bound without writing it, and reports a refused write as the failure', async () => {
     const ctx = fakeContext();
-    expect(await run(registry, 'goal', 'x'.repeat(GOAL_MAX + 1), ctx)).toEqual({ kind: 'failed', message: GOAL_TOO_LONG });
+    expect(await run(registry, 'goal', 'x'.repeat(GOAL_MAX + 1), ctx)).toEqual({ kind: 'failed', message: GOAL_TOO_LONG() });
     expect(ctx.log).toEqual([]);
     const refused = fakeContext({ setGoal: async () => { throw new Error('The session did not take that goal.'); } });
     expect(await run(registry, 'goal', 'ship it', refused)).toEqual({ kind: 'failed', message: 'The session did not take that goal.' });

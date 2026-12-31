@@ -56,9 +56,9 @@ describe('improvements.retrospective — refused only while a retrospective is p
 
   it('refuses with one info notice and asks the run host nothing while a retrospective is queued or running', async () => {
     const r = rig((workspaceId) => workspaceId === 'ws-1');
-    expect(await r.press()).toEqual({ ok: false, code: 'retrospective.pending', headline: RETROSPECTIVE_PENDING_REASON });
-    expect(RETROSPECTIVE_PENDING_REASON).toBe('A retrospective is already queued or running.');
-    expect(r.notices).toEqual([{ severity: 'info', title: RETROSPECTIVE_PENDING_REASON }]);
+    expect(await r.press()).toEqual({ ok: false, code: 'retrospective.pending', headline: RETROSPECTIVE_PENDING_REASON() });
+    expect(RETROSPECTIVE_PENDING_REASON()).toBe('A retrospective is already queued or running.');
+    expect(r.notices).toEqual([{ severity: 'info', title: RETROSPECTIVE_PENDING_REASON() }]);
     expect(r.asked).toEqual([]);
     expect(r.queued).toEqual([]);
   });
@@ -72,7 +72,7 @@ describe('improvements.retrospective — refused only while a retrospective is p
     expect(await first).toMatchObject({ ok: true });
     expect(r.asked).toHaveLength(1);
     expect(r.queued).toEqual([id]);
-    expect(r.notices).toEqual([{ severity: 'info', title: RETROSPECTIVE_PENDING_REASON }]);
+    expect(r.notices).toEqual([{ severity: 'info', title: RETROSPECTIVE_PENDING_REASON() }]);
   });
 });
 

@@ -1,4 +1,5 @@
-import { countNoun, millis, type Millis } from '@rotaris/kernel';
+import { t } from '@rotaris/i18n';
+import { millis, type Millis } from '@rotaris/kernel';
 import type { CommandOutcome, ProcessReply, RunHostRequest, WorkspaceServiceRequest } from '@rotaris/contracts';
 import type { StoreRefusal } from './store-notice.js';
 
@@ -90,29 +91,26 @@ function placeOf<W extends FlowWindow>(w: W, deps: StoreFlowDeps<W>): { readonly
  * second question asked for it.
  */
 export function unreadableTargetText(report: readonly string[], backupSessions: number): string {
-  return `The session store this backup restores into failed its integrity check: ${report.join('; ')}. How many sessions it holds cannot be read, and neither can whether it holds lock records naming another machine, or how many. `
-    + 'Such a record would mean a run on another machine had claimed a session in it; nothing on this machine writes under one, because this store was not handed to any run here. '
-    + 'If this store is reachable from another machine, a run there may be writing to it now, and the restore replaces what it writes. '
-    + `Restoring moves the damaged store aside and keeps it unchanged, and the backup's ${countNoun(backupSessions, 'session')} take its place; every session in the damaged store will no longer be listed.`;
+  return t('main.storeResolution.theSessionStoreThisBackupRestores', { report: report.join('; '), backupSessions });
 }
 
 export async function restoreFlow<W extends FlowWindow>(w: W, deps: StoreFlowDeps<W>): Promise<CommandOutcome> {
   const { root, held } = placeOf(w, deps);
-  if (root === null || (!w.workspaceId && held === null)) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before restoring its session store' };
+  if (root === null || (!w.workspaceId && held === null)) return { ok: false, code: 'workspace.none', headline: t('main.storeResolution.openAWorkspaceBeforeRestoringIts') };
   const svc = deps.service(root);
-  if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+  if (!svc) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
   // REQ-SESSION-201 / REQ-SHELL-021's gate: refused while a run is active; the service's liveness gates hold it for the whole
   // restore. Under a held refusal no store was handed to the run host, so no run can be recording into one (OQ-281, OQ-477).
   if (held === null && w.workspaceId) {
     const active = await deps.runHost.request({ kind: 'runs.active', workspaceId: w.workspaceId }, millis(5_000));
-    if (active.kind === 'runs.count' && active.count > 0) return { ok: false, code: 'run.active', headline: 'Finish the active run before restoring the session store.' };
+    if (active.kind === 'runs.count' && active.count > 0) return { ok: false, code: 'run.active', headline: t('main.storeResolution.finishTheActiveRunBeforeRestoring') };
   }
   const artifact = await deps.chooseArtifact(w);
   if (!artifact) return cancelled();
   const assessed = await svc.request({ kind: 'workspace.restore.assess', workspaceRoot: root, artifact, ...(held === 'corrupt' ? { heldCorrupt: true } : {}) }, millis(120_000));
-  if (assessed.kind !== 'workspace.restore.assessment') return refusal(assessed, 'The backup could not be assessed');
+  if (assessed.kind !== 'workspace.restore.assessment') return refusal(assessed, t('main.storeResolution.theBackupCouldNotBeAssessed'));
   const a = assessed.assessment;
-  if (a.refusal) { deps.raiseNotice('error', 'The restore was refused', a.refusal.detail); return { ok: false, code: `restore.${a.refusal.why}`, headline: 'The restore was refused', detail: a.refusal.detail }; }
+  if (a.refusal) { deps.raiseNotice('error', t('main.storeResolution.theRestoreWasRefused'), a.refusal.detail); return { ok: false, code: `restore.${a.refusal.why}`, headline: t('main.storeResolution.theRestoreWasRefused'), detail: a.refusal.detail }; }
 
   // 1 — which workspace, when, and what it does to the store that is there now. Cancel is the default.
   const from = a.artifact.lastSeenWorkspacePath ?? a.artifact.workspaceId;
@@ -120,14 +118,14 @@ export async function restoreFlow<W extends FlowWindow>(w: W, deps: StoreFlowDep
   const nowText = unreadable
     ? unreadableTargetText(unreadable.report, a.artifact.sessions)
     : a.target.exists
-    ? `The store this backup restores into currently holds ${countNoun(a.target.sessions, 'session')}. Restoring replaces it: those sessions are moved aside and kept (never deleted), and the backup's ${countNoun(a.artifact.sessions, 'session')} take their place. A session here and absent from the backup will no longer be listed; one in the backup and absent here will appear.`
+    ? t('main.storeResolution.theStoreThisBackupRestoresInto', { sessions: a.target.sessions, sessions2: a.artifact.sessions })
     : a.target.placeEmpty
       // OQ-281: REQ-SESSION-202's condition, said as what was found; what is in the place is kept, never deleted.
-      ? `The place for this workspace's session store exists and the store is not in it. Restoring moves what is in that place aside, keeps it, and puts the backup's ${countNoun(a.artifact.sessions, 'session')} there.`
-      : `No store exists here for this backup's workspace yet; restoring creates it with the backup's ${countNoun(a.artifact.sessions, 'session')}.`;
+      ? t('main.storeResolution.thePlaceForThisWorkspacesSession2', { sessions: a.artifact.sessions })
+      : t('main.storeResolution.noStoreExistsHereForThis', { sessions: a.artifact.sessions });
   const first = await deps.ask(w, {
-    type: 'question', title: 'Restore the session store', message: `This backup was taken from ${from} on ${a.artifact.takenAtUtc}.`, detail: nowText,
-    buttons: ['Cancel', 'Restore'], defaultId: 0, cancelId: 0, noLink: true,
+    type: 'question', title: t('main.storeResolution.restoreTheSessionStore'), message: t('main.storeResolution.thisBackupWasTakenFromOn', { from, takenAtUtc: a.artifact.takenAtUtc }), detail: nowText,
+    buttons: [t('main.storeResolution.cancel'), t('main.storeResolution.restore')], defaultId: 0, cancelId: 0, noLink: true,
   });
   if (first !== 1) return cancelled();
 
@@ -137,10 +135,10 @@ export async function restoreFlow<W extends FlowWindow>(w: W, deps: StoreFlowDep
     const mine = a.identifier.current ?? '';
     const theirs = a.artifact.workspaceId;
     const second = await deps.ask(w, {
-      type: 'warning', title: 'This workspace carries a different identifier',
-      message: `This workspace's identifier is ${mine}. The backup was taken under ${theirs}.`,
-      detail: `Restore into the backup's own store: the sessions are restored under ${theirs}, this workspace keeps ${mine}, and they will not appear here until a workspace carrying ${theirs} is opened.\n\nReplace this workspace's identifier with ${theirs} and restore: this workspace's existing sessions, recorded under ${mine}, become unreachable from this workspace. The store under ${mine} is kept intact; writing ${mine} back into .rotaris/workspace-id is a complete undo.`,
-      buttons: ['Cancel', "Restore into the backup's own store", 'Replace the identifier and restore'], defaultId: 0, cancelId: 0, noLink: true,
+      type: 'warning', title: t('main.storeResolution.thisWorkspaceCarriesADifferentIdentifier'),
+      message: t('main.storeResolution.thisWorkspacesIdentifierIsTheBackup', { mine, theirs }),
+      detail: t('main.storeResolution.restoreIntoTheBackupsOwnStore', { theirs, mine }),
+      buttons: [t('main.storeResolution.cancel'), t('main.storeResolution.restoreIntoTheBackupsOwnStore2'), t('main.storeResolution.replaceTheIdentifierAndRestore')], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (second === 0) return cancelled();
     identifier = second === 1 ? 'artifact-store' : 'establish';
@@ -150,10 +148,10 @@ export async function restoreFlow<W extends FlowWindow>(w: W, deps: StoreFlowDep
   let proceedWithForeignLocks = false;
   if (a.target.foreignLocks.length > 0) {
     const third = await deps.ask(w, {
-      type: 'warning', title: 'Lock records name another machine',
-      message: `${countNoun(a.target.foreignLocks.length, 'session')} in the store ${a.target.foreignLocks.length === 1 ? 'carries' : 'carry'} lock records naming another machine: ${a.target.foreignLocks.join(', ')}.`,
-      detail: 'Nothing on this machine is writing under them. If this store genuinely is reachable from another machine, a run there may be writing to it now, and the restore replaces what it writes. Nothing needs to be cleared one at a time.',
-      buttons: ['Cancel', 'Restore anyway'], defaultId: 0, cancelId: 0, noLink: true,
+      type: 'warning', title: t('main.storeResolution.lockRecordsNameAnotherMachine'),
+      message: t('main.storeResolution.nPluralOneOtherInThe', { n: a.target.foreignLocks.length, foreignLocks: a.target.foreignLocks.join(', ') }),
+      detail: t('main.storeResolution.nothingOnThisMachineIsWriting'),
+      buttons: [t('main.storeResolution.cancel'), t('main.storeResolution.restoreAnyway')], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (third !== 1) return cancelled();
     proceedWithForeignLocks = true;
@@ -162,33 +160,33 @@ export async function restoreFlow<W extends FlowWindow>(w: W, deps: StoreFlowDep
   // PD-SESSION-005: `targetUnreadable` records the first question's confirmation over an unreadable target, sent only after it
   // was answered Restore; no second confirmation is asked for the same condition.
   const done = await svc.request({ kind: 'workspace.restore.perform', workspaceRoot: root, artifact, decisions: { identifier, proceedWithForeignLocks, ...(unreadable ? { targetUnreadable: true } : {}) } }, millis(600_000));
-  if (done.kind !== 'workspace.restored') return refusal(done, 'The restore could not be performed');
+  if (done.kind !== 'workspace.restored') return refusal(done, t('main.storeResolution.theRestoreCouldNotBePerformed'));
   const rep = done.report;
   if (rep.ok) {
     // The workspace now resolves as the restore left it; hand the run host the store again (W-18). Under a held refusal this
     // completes the window's open, which clears the refusal and withdraws its notice (OQ-281).
     await deps.reopen(root, w);
     const kept = rep.displaced === undefined ? '' : unreadable ? ` The damaged store was kept, unchanged, at ${rep.displaced}.` : a.target.placeEmpty ? ` What was in the place for this workspace's session store was kept at ${rep.displaced}.` : ` The previous store was kept at ${rep.displaced}.`;
-    deps.raiseNotice('info', `Restored ${countNoun(a.artifact.sessions, 'session')} from the backup taken on ${a.artifact.takenAtUtc}.${rep.identifierEstablished ? ' This workspace now carries the backup\'s identifier.' : ''}${kept}`);
+    deps.raiseNotice('info', t('main.storeResolution.restoredSessionsPluralOneOtherFrom', { sessions: a.artifact.sessions, takenAtUtc: a.artifact.takenAtUtc, identifierEstablished: String(rep.identifierEstablished), kept }));
     return { ok: true, value: { restoredInto: rep.restoredInto, identifierEstablished: rep.identifierEstablished } };
   }
   const why = rep.refusal
-    ? rep.refusal.why === 'sessions-live' ? `A session became live before the restore could finish (${rep.refusal.sessions.join(', ')}); nothing was changed.`
-      : rep.refusal.why === 'ack-timeout' ? `The run host did not answer within ${rep.refusal.boundMs} ms at step ${rep.refusal.step}; nothing was changed.`
-        : `Lock records name another machine (${rep.refusal.sessions.join(', ')}); nothing was changed.`
-    : rep.error ?? 'The restore did not complete.';
-  deps.raiseNotice('error', 'The restore was not performed', why);
+    ? rep.refusal.why === 'sessions-live' ? t('main.storeResolution.aSessionBecameLiveBeforeThe', { sessions: rep.refusal.sessions.join(', ') })
+      : rep.refusal.why === 'ack-timeout' ? t('main.storeResolution.theRunHostDidNotAnswer', { boundMs: rep.refusal.boundMs, step: rep.refusal.step })
+        : t('main.storeResolution.lockRecordsNameAnotherMachineNothing', { sessions: rep.refusal.sessions.join(', ') })
+    : rep.error ?? t('main.storeResolution.theRestoreDidNotComplete');
+  deps.raiseNotice('error', t('main.storeResolution.theRestoreWasNotPerformed'), why);
   await deps.reopen(root, w);
-  return { ok: false, code: rep.refusal ? `restore.${rep.refusal.why}` : 'restore.failed', headline: 'The restore was not performed', detail: why };
+  return { ok: false, code: rep.refusal ? `restore.${rep.refusal.why}` : 'restore.failed', headline: t('main.storeResolution.theRestoreWasNotPerformed'), detail: why };
 }
 
 /** OQ-281: the confirmation, in the ruling's words — what was found, that it recovers nothing, where the found place is kept. */
 export function establishBox(place: string, kept: string): BoxOptions {
   return {
-    type: 'warning', title: 'Start a new session store',
-    message: `The place for this workspace's session store exists (${place}) and the store is not in it.`,
-    detail: `Starting a new store recovers nothing that may have been there. If this workspace's sessions were moved or copied elsewhere, put them back or restore a backup instead. What is in that place now is moved aside to ${kept} and kept.`,
-    buttons: ['Cancel', 'Start a new store'], defaultId: 0, cancelId: 0, noLink: true,
+    type: 'warning', title: t('main.storeResolution.startANewSessionStore'),
+    message: t('main.storeResolution.thePlaceForThisWorkspacesSession', { place }),
+    detail: t('main.storeResolution.startingANewStoreRecoversNothing', { kept }),
+    buttons: [t('main.storeResolution.cancel'), t('main.storeResolution.startANewStore')], defaultId: 0, cancelId: 0, noLink: true,
   };
 }
 
@@ -200,10 +198,10 @@ export function establishBox(place: string, kept: string): BoxOptions {
  */
 export function setAsideBox(place: string, kept: string, report: readonly string[]): BoxOptions {
   return {
-    type: 'warning', title: 'Set the damaged store aside and start a new one',
-    message: `The session store for this workspace (${place}) failed its integrity check: ${report.join('; ')}.`,
-    detail: `How many sessions it holds cannot be read. Starting a new store recovers nothing: every session in the damaged store will no longer be listed, and this machine holds no other copy of them. The damaged store is moved aside to ${kept}, unchanged, and kept. If you hold a backup of this workspace, restoring it instead returns the sessions it holds.`,
-    buttons: ['Cancel', 'Set aside and start a new store'], defaultId: 0, cancelId: 0, noLink: true,
+    type: 'warning', title: t('main.storeResolution.setTheDamagedStoreAsideAnd'),
+    message: t('main.storeResolution.theSessionStoreForThisWorkspace', { place, report: report.join('; ') }),
+    detail: t('main.storeResolution.howManySessionsItHoldsCannot', { kept }),
+    buttons: [t('main.storeResolution.cancel'), t('main.storeResolution.setAsideAndStartANew')], defaultId: 0, cancelId: 0, noLink: true,
   };
 }
 
@@ -215,26 +213,26 @@ export function setAsideBox(place: string, kept: string, report: readonly string
  */
 export async function establishFlow<W extends FlowWindow>(w: W, deps: StoreFlowDeps<W>): Promise<CommandOutcome> {
   const { root, held } = placeOf(w, deps);
-  if (root === null) return { ok: false, code: 'workspace.none', headline: 'Open a workspace before starting its session store' };
-  if (held === null) return { ok: false, code: 'workspace.store-not-missing', headline: 'This workspace\'s session store is not missing from its place', detail: 'A new store is started only where the place for this workspace\'s store exists and the store is not in it, or where the store in it failed its integrity check.' };
+  if (root === null) return { ok: false, code: 'workspace.none', headline: t('main.storeResolution.openAWorkspaceBeforeStartingIts') };
+  if (held === null) return { ok: false, code: 'workspace.store-not-missing', headline: t('main.storeResolution.thisWorkspacesSessionStoreIsNot'), detail: t('main.storeResolution.aNewStoreIsStartedOnly') };
   const svc = deps.service(root);
-  if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+  if (!svc) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
   const heldField = held === 'corrupt' ? { held } : {};
   // The damaged store's check is asked of a copy of it, at both phases (`checkStoreIntegrity`): the bound is the restore's.
   const bound = millis(held === 'corrupt' ? 120_000 : 10_000);
   const assessed = await svc.request({ kind: 'workspace.store.establish.assess', workspaceRoot: root, ...heldField }, bound);
-  if (assessed.kind !== 'workspace.store.establishable') return refusal(assessed, 'A new session store was not started');
+  if (assessed.kind !== 'workspace.store.establishable') return refusal(assessed, t('main.storeResolution.aNewSessionStoreWasNot'));
   const box = held === 'corrupt' ? setAsideBox(assessed.place, assessed.kept, assessed.report ?? []) : establishBox(assessed.place, assessed.kept);
   if (await deps.ask(w, box) !== 1) return cancelled();
   const done = await svc.request({ kind: 'workspace.store.establish.perform', workspaceRoot: root, stamp: assessed.stamp, ...heldField }, millis(held === 'corrupt' ? 120_000 : 30_000));
   if (done.kind !== 'workspace.store.established') {
-    const out = refusal(done, 'A new session store was not started');
-    deps.raiseNotice('error', 'A new session store was not started', out.ok ? undefined : out.detail);
+    const out = refusal(done, t('main.storeResolution.aNewSessionStoreWasNot'));
+    deps.raiseNotice('error', t('main.storeResolution.aNewSessionStoreWasNot'), out.ok ? undefined : out.detail);
     return out;
   }
   await deps.reopen(root, w);
-  deps.raiseNotice('info', 'A new session store was started', held === 'corrupt'
-    ? `The damaged store was moved aside, unchanged, and kept at ${done.kept}. The new store holds no sessions.`
-    : `What was in the place for this workspace's session store was moved aside and kept at ${done.kept}. The new store holds no sessions.`);
+  deps.raiseNotice('info', t('main.storeResolution.aNewSessionStoreWasStarted'), held === 'corrupt'
+    ? t('main.storeResolution.theDamagedStoreWasMovedAside', { kept: done.kept })
+    : t('main.storeResolution.whatWasInThePlaceFor', { kept: done.kept }));
   return { ok: true, value: { kept: done.kept } };
 }

@@ -13,21 +13,21 @@ const failed = (error: string | null, over: Partial<RunEnding> = {}): RunEnding 
 describe('main/run-failure-notice — REQ-NOTIFY-064\'s generic notice and the other classes\' words', () => {
   it('REQ-NOTIFY-064/065: the generic notice states the run failed and that the session and the draft were kept, the failure as detail, the workspace action', () => {
     expect(genericFailureNotice('S1', 'scripted failure (HTTP 400)')).toEqual({
-      severity: 'error', title: RUN_FAILED, message: SESSION_AND_DRAFT_KEPT, detail: 'scripted failure (HTTP 400)', persistent: true,
+      severity: 'error', title: RUN_FAILED(), message: SESSION_AND_DRAFT_KEPT(), detail: 'scripted failure (HTTP 400)', persistent: true,
       action: { label: 'Back to the workspace', action: { kind: 'open-view', view: 'workspace' } }, sessionId: 'S1',
     });
-    expect(RUN_FAILED).toBe('The run failed');
-    expect(SESSION_AND_DRAFT_KEPT).toBe('The session and the draft were kept.');
+    expect(RUN_FAILED()).toBe('The run failed');
+    expect(SESSION_AND_DRAFT_KEPT()).toBe('The session and the draft were kept.');
   });
 
   it('the authentication class keeps the generic shape under its own title and names the recovery dialog', () => {
     const n = authenticationFailureNotice('S1', 'HTTP 401');
-    expect(n).toMatchObject({ severity: 'error', title: AUTHENTICATION_FAILED, detail: 'HTTP 401', persistent: true, sessionId: 'S1', action: { action: { kind: 'open-view', view: 'workspace' } } });
+    expect(n).toMatchObject({ severity: 'error', title: AUTHENTICATION_FAILED(), detail: 'HTTP 401', persistent: true, sessionId: 'S1', action: { action: { kind: 'open-view', view: 'workspace' } } });
     expect(n.message).toBe('The session and the draft were kept. Choose another model or re-authenticate in the recovery dialog.');
   });
 
   it('REQ-NOTIFY-063: the quota class names the limit and offers the model settings', () => {
-    expect(quotaFailureNotice('S1', 'HTTP 429')).toEqual({ severity: 'error', title: PROVIDER_LIMIT_REACHED, detail: 'HTTP 429\n\nChoose another model, or retry once the provider resets.', persistent: true, action: { label: 'Open Models settings', action: { kind: 'open-settings', category: 'models' } }, sessionId: 'S1' });
+    expect(quotaFailureNotice('S1', 'HTTP 429')).toEqual({ severity: 'error', title: PROVIDER_LIMIT_REACHED(), detail: 'HTTP 429\n\nChoose another model, or retry once the provider resets.', persistent: true, action: { label: 'Open Models settings', action: { kind: 'open-settings', category: 'models' } }, sessionId: 'S1' });
   });
 
   it('REQ-NOTIFY-032: the unfocused failure is a persistent warning naming the session, the failure text exactly as detail, focusing the session', () => {
@@ -123,7 +123,7 @@ describe('main/run-failure-notice — RunFailurePublisher: the class publication
     // No usable fallback, or a second failure: the dialog opens, every prompt is closed (REQ-NOTIFY-079), and the class's notice stands beside it.
     const dialog = harness(new Set(['S1']));
     await dialog.publisher.failed('S1', 'authentication', 'HTTP 401');
-    expect(dialog.order).toEqual(['fallback:dialog', 'dialog', 'prompts-closed', `notice:${AUTHENTICATION_FAILED}`]);
+    expect(dialog.order).toEqual(['fallback:dialog', 'dialog', 'prompts-closed', `notice:${AUTHENTICATION_FAILED()}`]);
     // REQ-NOTIFY-069's preconditions, or a restart that could not begin: the generic notice, and no dialog.
     const generic = harness(new Set(['S1']), undefined, () => ({ kind: 'generic', reason: 'the restart could not begin' }));
     await generic.publisher.failed('S1', 'authentication', 'HTTP 401');
@@ -136,7 +136,7 @@ describe('main/run-failure-notice — RunFailurePublisher: the class publication
     // A dialog that could not open closes no prompt.
     const unopened = harness(new Set(['S1']), () => ({ opened: false, reason: 'the run host did not answer' }));
     await unopened.publisher.failed('S1', 'authentication', 'HTTP 401');
-    expect(unopened.order).toEqual(['fallback:dialog', 'dialog', `notice:${RUN_FAILED}`]);
+    expect(unopened.order).toEqual(['fallback:dialog', 'dialog', `notice:${RUN_FAILED()}`]);
   });
 
   it('REQ-NOTIFY-032 with REQ-NOTIFY-070: an unfocused session\'s first failure is not restarted until it is focused', async () => {
@@ -303,6 +303,6 @@ describe('main/run-failure-notice — REQ-NOTIFY-032 with REQ-NOTIFY-058/070: tw
     focused.add('S2');
     await h.publisher.focused('S2');
     await h.store.settled();
-    expect(h.unread()).toEqual([AUTHENTICATION_FAILED]);
+    expect(h.unread()).toEqual([AUTHENTICATION_FAILED()]);
   });
 });

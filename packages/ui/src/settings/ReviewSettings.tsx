@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { VERIFIER_CONFIG_DEFAULT, type ConfigSnapshot, type VerifierCheckView, type VerifierView } from '@rotaris/contracts';
 import { Table as DesignTable } from '../design-system/index.js';
 import { Hint, SettingsTitle } from './page.js';
@@ -25,21 +26,21 @@ export function verifierOf(snapshot: ConfigSnapshot): VerifierView {
 }
 
 /** The words the checks table gives one check's declared role; unset is REQ-CONFIG-145's "deliberately unstated". */
-export const CHECK_ROLE_WORDS: Readonly<Record<string, string>> = { test: 'Test', typecheck: 'Typecheck', lint: 'Lint', other: 'Other' };
+export const CHECK_ROLE_WORDS: Readonly<Record<string, string>> = { get test() { return t('settings.reviewSettings.test'); }, get typecheck() { return t('settings.reviewSettings.typecheck'); }, get lint() { return t('settings.reviewSettings.lint'); }, get other() { return t('settings.reviewSettings.other'); } };
 export function checkRoleWords(role: string | null): string {
-  if (role === null) return 'Unstated';
+  if (role === null) return t('settings.reviewSettings.unstated');
   return CHECK_ROLE_WORDS[role] ?? role;
 }
 /** REQ-CONFIG-145: an advisory result is reported and withholds nothing; a blocking one gates (REQ-CONFIG-140). */
 export function checkEffectWords(severity: string): string {
-  return severity === 'advisory' ? 'Advisory' : 'Blocking';
+  return severity === 'advisory' ? t('settings.reviewSettings.advisory') : t('settings.reviewSettings.blocking');
 }
 export function checkLimitWords(timeout: number): string {
   return `${timeout} s`;
 }
 /** REQ-CONFIG-141: null is no suite budget at all, not a zero one. */
 export function suiteBudgetWords(suiteTimeout: number | null): string {
-  return suiteTimeout === null ? 'No suite budget' : `${suiteTimeout} s`;
+  return suiteTimeout === null ? t('settings.reviewSettings.noSuiteBudget') : `${suiteTimeout} s`;
 }
 /**
  * One check's working directory and failure pattern, as the row's own explanation (PD-CONFIG-012 clause 4).
@@ -50,11 +51,11 @@ export function suiteBudgetWords(suiteTimeout: number | null): string {
  * and nowhere else.
  */
 export function checkNote(check: VerifierCheckView): string {
-  const where = check.cwd === null ? 'Runs from the workspace root.' : `Runs in ${check.cwd}, relative to the workspace root.`;
-  if (check.failurePattern === null) return `${where} Recorded on its exit status alone.`;
+  const where = check.cwd === null ? t('settings.reviewSettings.runsFromTheWorkspaceRoot') : t('settings.reviewSettings.runsInRelativeToTheWorkspace', { cwd: check.cwd });
+  if (check.failurePattern === null) return t('settings.reviewSettings.recordedOnItsExitStatusAlone', { where });
   const failure = check.role === 'test'
-    ? `Also recorded failed where ${check.failurePattern} matches, whatever the exit status was.`
-    : `Declares the failure pattern ${check.failurePattern}, which a run honours for a check of role test and for no other role; this row is recorded on its exit status alone.`;
+    ? t('settings.reviewSettings.alsoRecordedFailedWhereMatchesWhatever', { failurePattern: check.failurePattern })
+    : t('settings.reviewSettings.declaresTheFailurePatternWhichA', { failurePattern: check.failurePattern });
   return `${where} ${failure}`;
 }
 
@@ -68,62 +69,60 @@ export interface GateRow {
 export function gateRows(view: VerifierView): readonly GateRow[] {
   return [
     {
-      id: 'gate-completion', label: 'Completion gate', value: view.gateCompletion ? 'On' : 'Off',
-      hint: 'While on, an iteration that changed at least one file cannot be reported complete while a check of severity blocking is failing; every result is still reported. With it off the suite still runs and no result withholds completion, and an iteration that changed no file is never gated either way.',
+      id: 'gate-completion', label: t('settings.reviewSettings.completionGate'), value: view.gateCompletion ? t('settings.reviewSettings.on') : t('common.off'),
+      hint: t('settings.reviewSettings.whileOnAnIterationThatChanged'),
     },
     {
-      id: 'suite-timeout', label: 'Suite budget', value: suiteBudgetWords(view.suiteTimeout),
+      id: 'suite-timeout', label: t('settings.reviewSettings.suiteBudget'), value: suiteBudgetWords(view.suiteTimeout),
       // REQ-CONFIG-141 reads a skipped check as never blocking completion; under REQ-ORCH-124 a blocking check skipped
       // for an exhausted budget leaves the gate unsatisfied. Both are live and no ruling
       // settles them, so the row names the disagreement it is rather than repeating the weaker side as fact. The
       // pair is raised as OQ-558 (docs/architecture/open-questions/71-spikes-and-later-questions-38.md), which asks
       // which of the two governs; nothing in this build runs a suite, so no reading is built into behaviour here.
-      hint: 'Caps one full suite execution. A check runs under whichever is lower, its own limit or what remains of this budget, and a check the budget never let start is recorded skipped. Where a skipped check leaves the completion gate is not settled between two rules that both stand: the requirement that fixes the gate decision has a blocking check skipped for an exhausted budget leave the gate unsatisfied, since it never answered its question, while the checks requirement reads a skipped check as withholding completion from nothing. Neither reading is drawn here as the fact, so this row is the budget and no promise about the gate. No budget at all leaves the per-check limits alone.',
+      hint: t('settings.reviewSettings.capsOneFullSuiteExecutionA'),
     },
     {
-      id: 'author-gate', label: 'Suite authoring', value: view.authorGate ? 'On' : 'Off',
-      hint: 'On: a designated role authors the suite once the technology stack settles and writes it into this section. Off: that write is a proposal that waits for approval. It stops mattering the moment the file states checks, because a suite that is already declared is not authored a second time.',
+      id: 'author-gate', label: t('settings.reviewSettings.suiteAuthoring'), value: view.authorGate ? t('settings.reviewSettings.on') : t('common.off'),
+      hint: t('settings.reviewSettings.onADesignatedRoleAuthorsThe'),
     },
     {
-      id: 'probe-timeout', label: 'Probe budget', value: `${view.probeTimeout} s`,
-      hint: 'Budgets one calibration probe, in whole seconds, deliberately independent of the suite budget. Nothing runs a probe yet, so the figure bounds an act this build cannot start.',
+      id: 'probe-timeout', label: t('settings.reviewSettings.probeBudget'), value: `${view.probeTimeout} s`,
+      hint: t('settings.reviewSettings.budgetsOneCalibrationProbeInWhole'),
     },
     {
-      id: 'max-repair-attempts', label: 'Repair passes', value: String(view.maxRepairAttempts),
-      hint: 'How many extra passes a gated task is granted to fix what the suite reported; each one is handed the failing output and re-runs the suite afterwards. Zero reports without retrying. It applies only while the completion gate is on.',
+      id: 'max-repair-attempts', label: t('settings.reviewSettings.repairPasses'), value: String(view.maxRepairAttempts),
+      hint: t('settings.reviewSettings.howManyExtraPassesAGated'),
     },
   ];
 }
 
 export function ReviewSettings(props: ConfigSettingsProps) {
   const { snapshot, pending } = props;
-  if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? 'Reading the configuration…' : props.error ?? 'No configuration service.'}</p>;
+  if (!snapshot || !pending) return <p className="text-secondary">{props.loading ? t('common.readingTheConfiguration') : props.error ?? t('common.noConfigurationService')}</p>;
   if (!snapshot.loadOk) return <Fatal snapshot={snapshot} />;
   const view = verifierOf(snapshot);
 
   return (
     <div className="settings__section">
-      <SettingsTitle>Review</SettingsTitle>
+      <SettingsTitle>{t('common.review')}</SettingsTitle>
       {/* The suite runner is not built: nothing in this build executes a check or puts a gate to a run, so this notice
           stands over the checks table and the five judgments and gates alike — each states the rule a run would be held to and
           not a result a suite produced. Said in words rather than left to the reader, because a hint in the present
           tense otherwise reads as a suite that has already run. */}
       <p className="text-secondary review__no-runner" data-testid="review-no-runner">
-        No suite runs yet: nothing in this build executes a check or puts a gate to a run. Every row of the checks table
-        and of the five judgments and gates states the rule a run would be held to once one does, read from the file as
-        it stands and not from a result a suite produced.
+        {t('settings.reviewSettings.noSuiteRunsYetNothingIn')}
       </p>
-      <h2 className="settings__heading">Checks</h2>
+      <h2 className="settings__heading">{t('settings.reviewSettings.checks')}</h2>
       {view.checks.length === 0 ? (
         <p className="text-secondary review__empty" data-testid="review-checks-empty">
           {view.suiteDeclared
-            ? 'This configuration declares an empty suite. An empty list is not an unstated one: it says the gate has nothing to run against, so a run reports completion on its own evidence alone.'
-            : 'No checks are declared. They stand in the verifier section of the workspace configuration; this page reads that section and writes none of it.'}
+            ? t('settings.reviewSettings.thisConfigurationDeclaresAnEmptySuite')
+            : t('settings.reviewSettings.noChecksAreDeclaredTheyStand')}
         </p>
       ) : (
         <DesignTable className="review__checks" data-testid="review-checks">
           <thead>
-            <tr><th scope="col">Check</th><th scope="col">Command</th><th scope="col">Role</th><th scope="col">Effect</th><th scope="col">Limit</th><th scope="col"><span className="visually-hidden">Explanation</span></th></tr>
+            <tr><th scope="col">{t('settings.reviewSettings.check')}</th><th scope="col">{t('settings.reviewSettings.command')}</th><th scope="col">{t('settings.reviewSettings.role')}</th><th scope="col">{t('settings.reviewSettings.effect')}</th><th scope="col">{t('settings.reviewSettings.limit')}</th><th scope="col"><span className="visually-hidden">{t('settings.reviewSettings.explanation')}</span></th></tr>
           </thead>
           <tbody>
             {view.checks.map((check) => (
@@ -133,13 +132,13 @@ export function ReviewSettings(props: ConfigSettingsProps) {
                 <td>{checkRoleWords(check.role)}</td>
                 <td>{checkEffectWords(check.severity)}</td>
                 <td className="mono">{checkLimitWords(check.timeout)}</td>
-                <td><Hint about={`check ${check.name}`}>{checkNote(check)}</Hint></td>
+                <td><Hint about={t('settings.reviewSettings.check2', { name: check.name })}>{checkNote(check)}</Hint></td>
               </tr>
             ))}
           </tbody>
         </DesignTable>
       )}
-      <h2 className="settings__heading">Judgments and gates</h2>
+      <h2 className="settings__heading">{t('settings.reviewSettings.judgmentsAndGates')}</h2>
       {gateRows(view).map((row) => (
         <div className="settings__action" key={row.id} id={`review-${row.id}`} data-testid={`review-${row.id}`}>
           <span>{row.label}</span>
@@ -148,16 +147,13 @@ export function ReviewSettings(props: ConfigSettingsProps) {
         </div>
       ))}
       <div className="settings__action" id="review-calibration" data-testid="review-calibration">
-        <span>Calibrate the gate</span>
-        <span className="text-secondary review__value">Not built</span>
-        <Hint about="Calibrate the gate">
-          A calibration asks the environment whether a candidate verification command can answer at all — one probe per
-          candidate, before a suite ever runs against it — and the state it produces is written by the tool and by no
-          edit of yours. Nothing here runs a probe, writes that state or records its event yet, so this page starts no
-          calibration and reports no coverage.
+        <span>{t('settings.reviewSettings.calibrateTheGate')}</span>
+        <span className="text-secondary review__value">{t('settings.reviewSettings.notBuilt')}</span>
+        <Hint about={t('settings.reviewSettings.calibrateTheGate')}>
+          {t('settings.reviewSettings.aCalibrationAsksTheEnvironmentWhether')}
         </Hint>
       </div>
-      <h2 className="settings__heading">Improvement</h2>
+      <h2 className="settings__heading">{t('settings.reviewSettings.improvement')}</h2>
       <ImprovementRows {...props} />
     </div>
   );

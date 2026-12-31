@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { captureRefusal, captureUnavailable, type DictationCapture } from '@rotaris/ui';
 
 /**
@@ -25,7 +26,7 @@ export async function startCapture(): Promise<{ ok: true; capture: DictationCapt
   const release = () => { for (const track of stream.getTracks()) track.stop(); };
   let recorder: MediaRecorder;
   try { recorder = new MediaRecorder(stream); recorder.start(); }
-  catch { release(); return { ok: false, reason: 'The microphone could not be recorded.' }; }
+  catch { release(); return { ok: false, reason: t('renderer.dictationCapture.theMicrophoneCouldNotBeRecorded') }; }
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
   return {
@@ -36,7 +37,7 @@ export async function startCapture(): Promise<{ ok: true; capture: DictationCapt
         recorder.onstop = () => {
           release();
           const blob = new Blob(chunks, { type: recorder.mimeType });
-          if (blob.size === 0) { resolve({ ok: false, reason: 'Nothing was recorded.' }); return; }
+          if (blob.size === 0) { resolve({ ok: false, reason: t('renderer.dictationCapture.nothingWasRecorded') }); return; }
           void blob.arrayBuffer().then((buffer) => { resolve({ ok: true, audioBase64: toBase64(new Uint8Array(buffer)), mimeType: recorder.mimeType }); });
         };
         recorder.stop();

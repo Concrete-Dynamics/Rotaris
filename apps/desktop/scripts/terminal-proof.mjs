@@ -50,7 +50,7 @@ const esbuild = requireFromHere('esbuild');
 // Under `out/`, which the lint's ignore list already covers (`**/out/**`): the bundle is not source and must not be linted.
 const page = join(output, 'out');
 mkdirSync(page, { recursive: true });
-const alias = Object.fromEntries(['kernel', 'contracts', 'ui-core', 'ui'].map((name) => [`@rotaris/${name}`, join(repo, 'packages', name, 'src', 'index.ts')]));
+const alias = Object.fromEntries(['kernel', 'i18n', 'contracts', 'ui-core', 'ui'].map((name) => [`@rotaris/${name}`, join(repo, 'packages', name, 'src', 'index.ts')]));
 await esbuild.build({
   entryPoints: [join(repo, 'packages', 'ui', 'src', 'terminal', 'proof-entry.tsx')],
   bundle: true, format: 'esm', platform: 'browser', target: 'chrome130', jsx: 'automatic', sourcemap: 'inline',

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SessionRecord } from '@rotaris/contracts';
 import { liveReasoningChoices, RUN_STATE_TAGS, runHeaderControlReason, runStateLabel, runTimingLabel, runTimingSeconds, type RunState } from './composer.js';
@@ -108,8 +109,8 @@ function CompressControl({ runState, runActive }: { runState: RunState; runActiv
     <>
       <DesignButton type="button" className="btn btn-ghost btn-compact run-header__compress" data-testid="run-compress" data-pending={pending ? '1' : '0'}
         disabled={disabled} aria-disabled={disabled} aria-describedby="run-compress-reason"
-        title={reason ?? COMPRESS_DESCRIPTION} onClick={activate}>{pending ? COMPRESSING_LABEL : COMPRESS_LABEL}</DesignButton>
-      <span className="visually-hidden" id="run-compress-reason">{reason ?? COMPRESS_DESCRIPTION}</span>
+        title={reason ?? COMPRESS_DESCRIPTION()} onClick={activate}>{pending ? COMPRESSING_LABEL() : COMPRESS_LABEL()}</DesignButton>
+      <span className="visually-hidden" id="run-compress-reason">{reason ?? COMPRESS_DESCRIPTION()}</span>
     </>
   );
 }
@@ -142,7 +143,7 @@ export function RunHeader({ runState, session, runActive, stepStartedAt, childre
    */
   const improvementAnalysis = useShellState((s) => s.improvementAnalysis);
   return (
-    <div ref={band} className="run-header" role="group" aria-label="Run" data-state={runState} data-compact={compact ? '1' : '0'} data-testid="run-header" {...layoutContractAttributes(RUN_HEADER_LAYOUT.root)}>
+    <div ref={band} className="run-header" role="group" aria-label={t('ui.runHeader.run')} data-state={runState} data-compact={compact ? '1' : '0'} data-testid="run-header" {...layoutContractAttributes(RUN_HEADER_LAYOUT.root)}>
       {lead}
       {/* The design's Tag with a status dot, which is how the material draws a run's state (README §7). */}
       <span className={`tag ${RUN_STATE_TAGS[runState].tone} run-header__state`} data-testid="run-state">
@@ -173,14 +174,14 @@ export function RunSwitches({ runState, session, models, model, reasoning, model
   return (
       <div className="run-header__end" {...layoutContractAttributes(RUN_HEADER_LAYOUT.end)}>
         {(onSetModel || onSetReasoning) && (
-          <div className="run-controls" aria-label="Active run model and reasoning">
+          <div className="run-controls" aria-label={t('ui.runHeader.activeRunModelAndReasoning')}>
             <span className="visually-hidden" id="run-controls-reason">{headerReason ?? ''}</span>
             {onSetModel && models.length > 0 && (
               <>
-                <label className="run-controls__label" htmlFor="run-model">Model</label>
-                <DesignSearchableSelect id="run-model" className="input select chip-control__select" ariaLabel="Active run model" data-testid="run-model" value={model} disabled={headerReason !== null}
-                  title={headerReason ?? 'Switch the live run to another model from its next iteration, for the rest of this run.'} aria-describedby="run-controls-reason"
-                  filterPlaceholder="Filter models…"
+                <label className="run-controls__label" htmlFor="run-model">{t('common.model')}</label>
+                <DesignSearchableSelect id="run-model" className="input select chip-control__select" ariaLabel={t('ui.runHeader.activeRunModel')} data-testid="run-model" value={model} disabled={headerReason !== null}
+                  title={headerReason ?? t('ui.runHeader.switchTheLiveRunToAnother')} aria-describedby="run-controls-reason"
+                  filterPlaceholder={t('common.filterModels')}
                   /* REQ-MONITOR-194: a key the session holds out of quota is annotated, still choosable — the switch clears it. */
                   options={[...(model === '' ? [{ value: '', label: '—' }] : []), ...annotatedModelOptions(choices, session?.excludedModels ?? [])]}
                   onChange={(v) => { if (v !== '') void onSetModel(v).then((r) => { if (!r.ok) onError(r.reason); }); }} />
@@ -188,16 +189,16 @@ export function RunSwitches({ runState, session, models, model, reasoning, model
             )}
             {onSetReasoning && (
               <>
-                <label className="run-controls__label" htmlFor="run-reasoning">Reasoning</label>
+                <label className="run-controls__label" htmlFor="run-reasoning">{t('common.reasoning')}</label>
                 {/* PD-SHELL-017: the same control as the model beside it, so the two read as a pair; PD-CHAT-017: the levels are the run's model's own, after the provider default. */}
-                <DesignSearchableSelect id="run-reasoning" className="input select chip-control__select" ariaLabel="Active run reasoning" data-testid="run-reasoning" value={levels.value} disabled={headerReason !== null}
-                  title={headerReason ?? 'Switch the live run to another reasoning effort from its next iteration, for the rest of this run.'} aria-describedby="run-controls-reason"
-                  filterPlaceholder="Filter levels…" emptyText="No matching level."
+                <DesignSearchableSelect id="run-reasoning" className="input select chip-control__select" ariaLabel={t('ui.runHeader.activeRunReasoning')} data-testid="run-reasoning" value={levels.value} disabled={headerReason !== null}
+                  title={headerReason ?? t('ui.runHeader.switchTheLiveRunToAnother2')} aria-describedby="run-controls-reason"
+                  filterPlaceholder={t('ui.runHeader.filterLevels')} emptyText={t('ui.runHeader.noMatchingLevel')}
                   options={levels.options}
                   onChange={(v) => { void onSetReasoning(v).then((r) => { if (!r.ok) onError(r.reason); }); }} />
               </>
             )}
-            {runningOn !== null && <span className="run-controls__note" role="status" data-testid="run-model-pending">From the next iteration; now on {runningOn}.</span>}
+            {runningOn !== null && <span className="run-controls__note" role="status" data-testid="run-model-pending">{t('ui.runHeader.fromTheNextIterationNowOn', { runningOn })}</span>}
           </div>
         )}
       </div>
@@ -207,7 +208,7 @@ export function RunSwitches({ runState, session, models, model, reasoning, model
 /** PD-SHELL-017: REQ-CHAT-078's "Compress context", on the Run panel's title line. */
 export function RunCompress({ runState, runActive }: { runState: RunState; runActive: boolean }) {
   return (
-    <div className="run-controls" aria-label="Active run controls">
+    <div className="run-controls" aria-label={t('ui.runHeader.activeRunControls')}>
       <CompressControl runState={runState} runActive={runActive} />
     </div>
   );

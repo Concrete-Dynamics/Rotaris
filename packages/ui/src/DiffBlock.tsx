@@ -1,5 +1,5 @@
+import { t } from '@rotaris/i18n';
 import { useState } from 'react';
-import { countNoun } from '@rotaris/kernel';
 import { Button as DesignButton } from './design-system/index.js';
 import { DIFF_LINE_CAP } from './transcript/constants.js';
 import { DIFF_PREVIEW_LINES } from './transcript/Row.js';
@@ -70,7 +70,7 @@ export function DiffBlock({ lines, empty, label, testId, cap = DIFF_LINE_CAP, pr
   const drawn = expanded || hidden <= 1 ? kept : kept.slice(0, preview);
   return (
     <>
-      <div className="diff" role="group" aria-label={`${label}: ${countNoun(drawn.length, 'line')} of the change shown`} data-testid={testId} data-lines={kept.length} data-drawn={drawn.length}>
+      <div className="diff" role="group" aria-label={t('ui.diffBlock.nPluralOneOtherOfThe', { label, n: drawn.length })} data-testid={testId} data-lines={kept.length} data-drawn={drawn.length}>
         {drawn.map((line, index) => (
           <div key={index} className={LINE_CLASS[line.kind]} data-kind={line.kind}>
             <span className="diff-ln" aria-hidden={line.kind === 'meta'}>{line.ln}</span>
@@ -82,13 +82,13 @@ export function DiffBlock({ lines, empty, label, testId, cap = DIFF_LINE_CAP, pr
           <div className="diff-line is-meta" data-kind="meta">
             <span className="diff-ln" aria-hidden="true" />
             <span className="diff-op" aria-hidden="true">{'…'}</span>
-            {` +${dropped} more ${dropped === 1 ? 'line' : 'lines'}, diff truncated`}
+            {t('ui.diffBlock.moreDroppedPluralOneOtherDiff', { dropped })}
           </div>
         )}
       </div>
       {hidden > 1 && (
         <DesignButton type="button" className="btn btn-ghost btn-compact diff__more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)} data-testid={testId === undefined ? undefined : `${testId}-more`}>
-          {expanded ? 'Show fewer lines' : `Show ${hidden} more lines`}
+          {expanded ? t('ui.diffBlock.showFewerLines') : t('ui.diffBlock.showMoreLines', { hidden })}
         </DesignButton>
       )}
     </>

@@ -4,6 +4,7 @@
  * (`hooks-review-notice.ts`). Moved here from `initialization.ts` unchanged.
  */
 
+import { t } from '@rotaris/i18n';
 /**
  * PD-WORKSPACE-005 (OQ-171, ruled 2026-10-06 under R-071): an initialization banner is an application notice, shown in every
  * open window (ADR-0049's one notice store), so it names the project it is about. The project's name is its folder's — the
@@ -21,6 +22,6 @@ export function projectNameOf(root: string): string {
  * and its detail area (REQ-NOTIFY-005) starts with the project's folder, which tells two projects of one name apart.
  */
 export function namedBanner(root: string, headline: string, detail: string): { readonly headline: string; readonly detail: string } {
-  const folder = `Project folder: ${root}`;
+  const folder = t('main.projectName.projectFolder', { root });
   return { headline: `${headline}: ${projectNameOf(root)}`, detail: detail === '' ? folder : `${folder}\n\n${detail}` };
 }

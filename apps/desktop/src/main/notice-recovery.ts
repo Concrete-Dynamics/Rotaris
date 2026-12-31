@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { Recovery } from './commands/context.js';
 
 /**
@@ -9,12 +10,12 @@ import type { Recovery } from './commands/context.js';
  */
 export const recoveryFor = (action: string | undefined, workspace?: string, sessionId?: string): Recovery =>
   action === 'hooks.review'
-    ? (workspace === undefined || workspace === '' || workspace === '(no workspace)' ? [] : [{ label: 'Review hooks', action: { kind: 'open-hook-review', workspace } }])
-    : action === 'hooks.settings' ? [{ label: 'Open hook settings', action: { kind: 'open-settings', category: 'hooks' } }]
-      : action === 'config.models' ? [{ label: 'Open Models settings', action: { kind: 'open-settings', category: 'models' } }]
+    ? (workspace === undefined || workspace === '' || workspace === '(no workspace)' ? [] : [{ label: t('main.noticeRecovery.reviewHooks'), action: { kind: 'open-hook-review', workspace } }])
+    : action === 'hooks.settings' ? [{ label: t('main.noticeRecovery.openHookSettings'), action: { kind: 'open-settings', category: 'hooks' } }]
+      : action === 'config.models' ? [{ label: t('main.noticeRecovery.openModelsSettings'), action: { kind: 'open-settings', category: 'models' } }]
         // OQ-279: the fatal configuration load's notice leads to the category whose card draws the report (ConfigSettings' Fatal).
-        : action === 'config.fatal' ? [{ label: 'Open Models settings', action: { kind: 'open-settings', category: 'models' } }]
-        : action === 'providers.add' ? [{ label: 'Add a provider', action: { kind: 'open-provider-sign-in' } }]
+        : action === 'config.fatal' ? [{ label: t('main.noticeRecovery.openModelsSettings'), action: { kind: 'open-settings', category: 'models' } }]
+        : action === 'providers.add' ? [{ label: t('main.noticeRecovery.addAProvider'), action: { kind: 'open-provider-sign-in' } }]
           /**
            * OQ-42: the durable-store failure's recovery. Reopening the session is what waits for every affected
            * run to settle, probes the store with a rolled-back write and rebuilds the session's writer and
@@ -25,5 +26,5 @@ export const recoveryFor = (action: string | undefined, workspace?: string, sess
            * recorded the session under (`notice.publish`'s `workspaceRoot`), never a window's — and with none known the
            * notice carries no action.
            */
-          : action === 'session.reopen' ? (sessionId === undefined || sessionId === '' || workspace === undefined || workspace === '' ? [] : [{ label: 'Reopen the session', action: { kind: 'focus-session', sessionId, workspace } }])
+          : action === 'session.reopen' ? (sessionId === undefined || sessionId === '' || workspace === undefined || workspace === '' ? [] : [{ label: t('main.noticeRecovery.reopenTheSession'), action: { kind: 'focus-session', sessionId, workspace } }])
             : [];

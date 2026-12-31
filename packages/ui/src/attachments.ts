@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { ImageAttachmentInput } from '@rotaris/contracts';
 
 export const IMAGE_SINGLE_LIMIT = 10 * 1024 * 1024;
@@ -20,10 +21,10 @@ function base64Of(bytes: Uint8Array): string {
 }
 
 function limitError(current: readonly ImageAttachmentInput[], name: string, size: number): string | null {
-  if (current.length >= IMAGE_COUNT_LIMIT) return `${name}: up to ${IMAGE_COUNT_LIMIT} images can be attached.`;
-  if (size > IMAGE_SINGLE_LIMIT) return `${name}: each image must be 10 MiB or smaller.`;
+  if (current.length >= IMAGE_COUNT_LIMIT) return t('ui.attachments.upToImagesCanBeAttached', { name, imageCountLimit: IMAGE_COUNT_LIMIT });
+  if (size > IMAGE_SINGLE_LIMIT) return t('ui.attachments.eachImageMustBe10MiB', { name });
   const total = current.reduce((sum, file) => sum + file.size, size);
-  return total > IMAGE_TOTAL_LIMIT ? `${name}: attached images must total 25 MiB or less.` : null;
+  return total > IMAGE_TOTAL_LIMIT ? t('ui.attachments.attachedImagesMustTotal25MiB', { name }) : null;
 }
 
 /** PD-CHAT-019 / REQ-CHAT-170: all three gestures use the same limits, before reading and on the actual bytes. */
@@ -35,7 +36,7 @@ export async function addImageFiles(current: readonly ImageAttachmentInput[], fi
     if (reason !== null) { errors.push(reason); break; }
     let buffer: ArrayBuffer;
     try { buffer = await file.arrayBuffer(); }
-    catch { errors.push(`${file.name}: the image could not be read.`); continue; }
+    catch { errors.push(t('ui.attachments.theImageCouldNotBeRead', { name: file.name })); continue; }
     const added = addImageBytes(images, file.name, new Uint8Array(buffer));
     if (added.ok) images.push(added.value);
     else errors.push(added.reason);
@@ -47,7 +48,7 @@ export function addImageBytes(current: readonly ImageAttachmentInput[], name: st
   const reason = limitError(current, name, bytes.byteLength);
   if (reason !== null) return { ok: false, reason };
   const mediaType = sniffImageMediaType(bytes);
-  if (mediaType === null) return { ok: false, reason: `${name}: supported image content is PNG, JPEG, WebP, or GIF.` };
+  if (mediaType === null) return { ok: false, reason: t('ui.attachments.supportedImageContentIsPNGJPEG', { name }) };
   return { ok: true, value: { name, mediaType, size: bytes.byteLength, base64: base64Of(bytes) } };
 }
 
@@ -55,5 +56,5 @@ export function addImageBytes(current: readonly ImageAttachmentInput[], name: st
 export function composerTokenEstimate(text: string, attachments: readonly ImageAttachmentInput[]): { tokens: number; lowerBound: boolean; label: string } {
   const tokens = Math.ceil(text.length / 4) + attachments.length;
   const lowerBound = attachments.length > 0;
-  return { tokens, lowerBound, label: `~${tokens} tok${lowerBound ? ' lower bound' : ''}` };
+  return { tokens, lowerBound, label: t('ui.attachments.tokLowerBound', { tokens, lowerBound: String(lowerBound) }) };
 }

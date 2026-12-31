@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 import { FREE_TEXT_MAX, NAME_MAX } from './limits.js'; // OQ-467
 import { CONTRACT_SCHEMA_VERSION } from './version.js';
@@ -84,7 +85,7 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 /** Clause 2's fallback title, and the title of any spawn whose own is blank: the prompt's first line, cut. */
 export function projectChatTitleOf(prompt: string): string {
   const first = oneLine(prompt.split('\n').find((line) => line.trim() !== '') ?? '');
-  return first === '' ? 'Untitled session' : cut(first, PROJECT_CHAT_TITLE_MAX);
+  return first === '' ? t('contracts.projectChat.untitledSession') : cut(first, PROJECT_CHAT_TITLE_MAX);
 }
 
 /**
@@ -157,5 +158,5 @@ export type ProjectChatChanged = z.infer<typeof ProjectChatChangedSchema>;
  */
 export const PROJECT_CHAT_COMMAND_SCHEMAS = [
   z.object({ kind: z.literal('projectChat.read') }),
-  z.object({ kind: z.literal('projectChat.post'), text: z.string().max(PROJECT_CHAT_ASK_MAX).refine((v) => v.trim() !== '', { message: 'An ask needs text.' }) }),
+  z.object({ kind: z.literal('projectChat.post'), text: z.string().max(PROJECT_CHAT_ASK_MAX).refine((v) => v.trim() !== '', { error: () => t('contracts.projectChat.anAskNeedsText') }) }),
 ] as const;

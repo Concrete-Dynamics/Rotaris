@@ -2,6 +2,7 @@ import { relayTerminalCommand } from '../terminal.js';
 import { type CommandOutcome, type CommandRequest } from '@rotaris/contracts';
 import { redact } from '@rotaris/kernel';
 import { type CommandAt, type CommandContext, type CommandHandlers } from './context.js';
+import { t } from '@rotaris/i18n';
 
 /**
  * WINDOWS AND TERMINALS — the auxiliary windows main opens beside a main window, and the seven terminal
@@ -47,13 +48,13 @@ export function windowsCommands(
       // A3: from the persona window itself, so its owner is found through the registries rather than assumed.
       const owner = ownerOfAuxiliary(senderId);
       const entry = owner?.personaWindows.bySender(senderId);
-      if (!owner || !entry) return { ok: false, code: 'window.unknown', headline: 'This window is not a persona window' };
+      if (!owner || !entry) return { ok: false, code: 'window.unknown', headline: t('main.commands.windows.thisWindowIsNotAPersonaWindow') };
       return { ok: true, value: { persona: entry.persona, sessionId: owner.followedSessionId, select: owner.personaWindows.takeSelection(senderId) } };
     },
     'window.modality': (req, { w, senderId }) => {
       // ADR-0048's application modality, second execution (Part W): the main window's palette or keyboard help is open or
       // closed; every persona window of the family stops taking input, or takes it again. Only the main window may say so.
-      if (windowFor(senderId) === undefined) return { ok: false, code: 'window.notMain', headline: 'Only the main window registers an application-modal surface' };
+      if (windowFor(senderId) === undefined) return { ok: false, code: 'window.notMain', headline: t('main.commands.windows.onlyTheMainWindowRegistersAnApplication') };
       const n = w.personaWindows.setFamilyModal(req.active);
       log(`application modality ${req.active ? 'on' : 'off'}: ${n} persona window(s) ${req.active ? 'disabled' : 'enabled'} (ADR-0048)`);
       return { ok: true, value: { windows: n } };
@@ -70,7 +71,7 @@ export function windowCommands(
 ): Pick<CommandHandlers, 'window.state' | 'window.minimize' | 'window.toggleMaximize' | 'window.close' | 'window.reload' | 'window.recovered'> {
   const forMain = (senderId: number, act: () => CommandOutcome): CommandOutcome => (
     ctx.windowFor(senderId) === undefined
-      ? { ok: false, code: 'window.notMain', headline: 'Only a main window controls its frame' }
+      ? { ok: false, code: 'window.notMain', headline: t('main.commands.windows.onlyAMainWindowControlsItsFrame') }
       : act()
   );
   return {
@@ -87,7 +88,7 @@ export function windowCommands(
     // since every window's root is wrapped, and always for the sender itself, never the main window it answers for.
     'window.reload': (_req, { senderId }) => (ctx.reloadWindow(senderId)
       ? { ok: true as const }
-      : { ok: false, code: 'window.gone', headline: 'This window can no longer be reloaded' }),
+      : { ok: false, code: 'window.gone', headline: t('main.commands.windows.thisWindowCanNoLongerBeReloaded') }),
     /*
      * OQ-475 (ruled 2026-11-04; REQ-NOTIFY-003, PD-MONITOR-002): an error React recovered from by drawing the tree again — the
      * window looks as it did and nothing was lost — is ONE `warning` line in main's log and nothing else: no notice (it would

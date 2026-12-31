@@ -61,8 +61,8 @@ describe('the providers card draws one filled control (PD-CONFIG-009, over REQ-C
     expect(filled(html)).toEqual(['Add endpoint']);
     expect([...html.matchAll(/>Add endpoint</g)]).toHaveLength(1);
     expect(html).toContain('data-providers-empty');
-    expect(html).toContain(NO_PROVIDERS_HINT);
-    expect(NO_PROVIDERS_HINT).toMatch(/Add endpoint above\.$/);
+    expect(html).toContain(NO_PROVIDERS_HINT());
+    expect(NO_PROVIDERS_HINT()).toMatch(/Add endpoint above\.$/);
   });
 
   it('states a read that failed by its error alone, never as an empty list', () => {
@@ -74,7 +74,7 @@ describe('the providers card draws one filled control (PD-CONFIG-009, over REQ-C
 
   it('states a read in flight as a read, never as an empty list', () => {
     const html = card([], { loading: true });
-    expect(html).toContain(`data-providers-reading="true">${READING_PROVIDERS}<`);
+    expect(html).toContain(`data-providers-reading="true">${READING_PROVIDERS()}<`);
     expect(html).not.toContain('data-providers-empty');
     expect(html).not.toContain('No providers were discovered');
     expect(filled(html)).toEqual(['Add endpoint']);
@@ -179,12 +179,12 @@ describe('a provider row\'s action cell (UIR-308, UIR-309)', () => {
 
 describe('what Authenticate does (REQ-PROVIDER-141, REQ-PROVIDER-050, REQ-PROVIDER-142)', () => {
   it('sends a key provider with no stored key to its key field, saying the provider signs in with a key', () => {
-    expect(authenticatePress({ method: 'api-key', authenticated: false })).toEqual({ kind: 'key-field', message: KEY_PROVIDER_FIRST_SENTENCE });
+    expect(authenticatePress({ method: 'api-key', authenticated: false })).toEqual({ kind: 'key-field', message: KEY_PROVIDER_FIRST_SENTENCE() });
   });
 
   it('sends a key provider with a stored key to its key field, saying a replacement key must be entered and saved (REQ-PROVIDER-141)', () => {
-    expect(authenticatePress({ method: 'api-key', authenticated: true })).toEqual({ kind: 'key-field', message: KEY_PROVIDER_REPLACE_SENTENCE });
-    expect(KEY_PROVIDER_REPLACE_SENTENCE).toMatch(/replacement key/);
+    expect(authenticatePress({ method: 'api-key', authenticated: true })).toEqual({ kind: 'key-field', message: KEY_PROVIDER_REPLACE_SENTENCE() });
+    expect(KEY_PROVIDER_REPLACE_SENTENCE()).toMatch(/replacement key/);
   });
 
   it('starts the flow for every other provider, and for one whose method is unknown', () => {

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 
 /**
@@ -114,17 +115,17 @@ export const EMPTY_INITIALIZATION_VIEW: InitializationView = Object.freeze({
  * second is the load-bearing half — a resolution that could not be made does **not** block runs
  * (REQ-WORKSPACE-142), and saying so is what stops a user treating it as a stop.
  */
-export const RESOLUTION_FAILED_HEADLINE = 'Project setup could not be checked';
-export const RESOLUTION_FAILED_DETAIL = 'Rotaris could not work out whether this workspace still needs setting up. Runs are not blocked; you can check again.';
+export const RESOLUTION_FAILED_HEADLINE = (): string => t('contracts.initialization.projectSetupCouldNotBeChecked');
+export const RESOLUTION_FAILED_DETAIL = () => t('contracts.initialization.rotarisCouldNotWorkOutWhether');
 
 /**
  * REQ-WORKSPACE-103: a failed **background** run — one the user never asked for — reaches a banner
  * rather than a dialog, carrying the task's own summary, and adds the second sentence when the run
  * broke down entirely rather than a task having failed.
  */
-export const BACKGROUND_FAILED_HEADLINE = 'Project setup did not finish';
-export const BACKGROUND_FAILED_FALLBACK = 'Rotaris could not finish setting this workspace up for code search.';
-export const BACKGROUND_BROKE_DOWN = 'Runs are not blocked; you can try again.';
+export const BACKGROUND_FAILED_HEADLINE = () => t('contracts.initialization.projectSetupDidNotFinish');
+export const BACKGROUND_FAILED_FALLBACK = () => t('contracts.initialization.rotarisCouldNotFinishSettingThis');
+export const BACKGROUND_BROKE_DOWN = () => t('contracts.initialization.runsAreNotBlockedYouCan');
 
 /**
  * PD-WORKSPACE-005 revision 2 (OQ-262, ruled 2026-10-13 under R-072): both project-setup banners carry the
@@ -134,8 +135,8 @@ export const BACKGROUND_BROKE_DOWN = 'Runs are not blocked; you can try again.';
  * 3, OQ-294: PD-SHELL-001 revision 2's reach), and opens Settings › Project there. Revision 2's info notice for a project no
  * window held, "Project <name> is not open in any window.", is gone with the case it answered.
  */
-export const BACKGROUND_FAILED_ACTION_LABEL = 'Try again';
-export const RESOLUTION_FAILED_ACTION_LABEL = 'Open Project settings';
+export const BACKGROUND_FAILED_ACTION_LABEL = () => t('contracts.initialization.tryAgain');
+export const RESOLUTION_FAILED_ACTION_LABEL = () => t('contracts.initialization.openProjectSettings');
 
 /**
  * REQ-WORKSPACE-112: the composer gate's two texts. The Send control's reason is stated here rather
@@ -145,28 +146,28 @@ export const RESOLUTION_FAILED_ACTION_LABEL = 'Open Project settings';
  * `docs/archive/defects/two-requirements-fix-the-composer-setup-refusal-differently.md` and the more specific
  * statement is followed here, its text satisfying both facts REQ-CHAT-007 requires.
  */
-export const PROJECT_SETUP_SEND_REASON = 'Answer the project setup prompt first. Initialize or skip it in the setup window; nothing else in Rotaris is blocked.';
-export const PROJECT_SETUP_SUBMIT_HEADLINE = 'Project setup is unanswered';
-export const PROJECT_SETUP_SUBMIT_DETAIL = 'Initialize this workspace or skip its setup before starting a run.';
+export const PROJECT_SETUP_SEND_REASON = () => t('contracts.initialization.answerTheProjectSetupPromptFirst');
+export const PROJECT_SETUP_SUBMIT_HEADLINE = (): string => t('contracts.initialization.projectSetupIsUnanswered');
+export const PROJECT_SETUP_SUBMIT_DETAIL = () => t('contracts.initialization.initializeThisWorkspaceOrSkipIts');
 
 /** REQ-WORKSPACE-101: the two sentences the Settings Project area explains a recorded verdict with. */
 export function classificationSentence(classification: WorkspaceClassificationValue | null): string {
   if (classification === null) return '';
   return classification === 'non-code'
-    ? 'No code memories were created — this workspace is a documentation-only project.'
-    : 'Code memories were created from this workspace\'s sources.';
+    ? t('contracts.initialization.noCodeMemoriesWereCreatedThis')
+    : t('contracts.initialization.codeMemoriesWereCreatedFromThis');
 }
 
 /** REQ-WORKSPACE-110: a consent-requiring task needs a model, and the refusal says so before anything starts. */
-export const NEEDS_PROVIDER_HEADLINE = 'Project setup needs a provider';
-export const NEEDS_PROVIDER_DETAIL = 'This setup step runs an agent, so it needs a model provider. Authenticate one in Settings, then start it again.';
+export const NEEDS_PROVIDER_HEADLINE = (): string => t('contracts.initialization.projectSetupNeedsAProvider');
+export const NEEDS_PROVIDER_DETAIL = () => t('contracts.initialization.thisSetupStepRunsAnAgent');
 
 /** REQ-WORKSPACE-110: nothing left to run. */
-export const NOTHING_LEFT = 'Everything in this workspace is already set up.';
+export const NOTHING_LEFT = () => t('contracts.initialization.everythingInThisWorkspaceIsAlready');
 
 /** REQ-WORKSPACE-111: a skip whose write failed keeps the dialog open and says why. */
-export const SKIP_WRITE_FAILED = (cause: string): string => `Your choice could not be saved: ${cause}`;
+export const SKIP_WRITE_FAILED = (cause: string): string => t('contracts.initialization.yourChoiceCouldNotBeSaved', { cause });
 
 /** REQ-WORKSPACE-085: a task that ran but whose marker write failed is a retryable failure, not a success. */
-export const MARKER_WRITE_FAILED = (label: string, cause: string): string => `${label} completed, but the workspace config could not be written: ${cause}`;
-export const MARKER_WRITE_FAILED_SUMMARY = (label: string): string => `${label} finished, but the result could not be saved. Retry initialization.`;
+export const MARKER_WRITE_FAILED = (label: string, cause: string): string => t('contracts.initialization.completedButTheWorkspaceConfigCould', { label, cause });
+export const MARKER_WRITE_FAILED_SUMMARY = (label: string): string => t('contracts.initialization.finishedButTheResultCouldNot', { label });

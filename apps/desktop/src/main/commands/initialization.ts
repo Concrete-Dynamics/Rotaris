@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { SKIP_WRITE_FAILED } from '@rotaris/contracts';
 import { canonicalPath } from '@rotaris/platform';
 import { type CommandContext, type CommandHandlers, type MainWindowState } from './context.js';
@@ -68,13 +69,13 @@ export function projectInitCommands(
       }
       const delivered = mainWindows.openProjectInit(reached.window.wcId);
       log(`project-setup action for ${req.workspace}: ${reached.added ? 'added' : 'surfaced'} window ${reached.window.wcId} and opened Settings › Project there (${delivered}; PD-WORKSPACE-005 revision 3, OQ-294)`);
-      if (delivered === 'gone') return { ok: false, code: 'window.gone', headline: 'The window holding the project closed before Settings › Project could open' };
+      if (delivered === 'gone') return { ok: false, code: 'window.gone', headline: t('main.commands.initialization.theWindowHoldingTheProjectClosed') };
       return { ok: true, value: { opened: true, window: reached.window.wcId, added: reached.added, delivered } };
     },
     /** The asking main window's renderer listens on channel 15 from now on; answers whether an open was held for it (once). */
     'projectInit.ready': (_req, { senderId }) => {
       const own = mainWindows.forSender(senderId);
-      if (!own) return { ok: false, code: 'window.notMain', headline: 'Only a main window opens Settings › Project' };
+      if (!own) return { ok: false, code: 'window.notMain', headline: t('main.commands.initialization.onlyAMainWindowOpensSettingsProject') };
       return { ok: true, value: { owed: mainWindows.projectInitReady(own.wcId) } };
     },
   };

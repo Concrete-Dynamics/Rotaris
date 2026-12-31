@@ -1,7 +1,10 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CloudServerSetting, ProviderChoice, ProviderDialogPayload, ProviderSignInPrompt, ProviderSignInResult } from '@rotaris/contracts';
 import { OAUTH_INSTRUCTION, SignInPromptView, signInKindOf, useSignInPrompt } from './sign-in-prompt.js';
 import { Button as DesignButton, Card as DesignCard, Input as DesignInput, Select as DesignSelect } from './design-system/index.js';
+import { signInMethodText } from './state-words.js';
+import { providerText } from '@rotaris/contracts';
 
 /**
  * REQ-PROVIDER-116/117 — the provider authentication window (ADR-0048, its own modal window like the
@@ -33,10 +36,10 @@ export interface ProviderDialogProps {
 }
 
 
-export const KEY_INSTRUCTION = 'Enter the provider API key. It will be validated with the provider\'s model catalog endpoint before it is saved.';
+export const KEY_INSTRUCTION = () => t('ui.providerDialog.enterTheProviderAPIKeyIt');
 export { OAUTH_INSTRUCTION, PKCE_PROMPT } from './sign-in-prompt.js';
-export const BUSY_AUTH = 'Authenticating and checking provider health…';
-export const BUSY_ADD = 'Validating endpoint and discovering models…';
+export const BUSY_AUTH = () => t('ui.providerDialog.authenticatingAndCheckingProviderHealth');
+export const BUSY_ADD = () => t('ui.providerDialog.validatingEndpointAndDiscoveringModels');
 
 export function ProviderDialog({ payload, onSubmit, onAuthenticate, onPrompt, onCancelSignIn, onOpenLink, onLoadCloudServer, onSaveCloudServer, onClose }: ProviderDialogProps) {
   const fixed = payload.mode !== 'add';
@@ -75,7 +78,7 @@ export function ProviderDialog({ payload, onSubmit, onAuthenticate, onPrompt, on
   };
 
   const name = choice ? (choice.custom ? (label.trim() || 'endpoint') : choice.displayName) : '';
-  const title = payload.mode === 'reauthenticate' ? `Re-authenticate ${payload.displayName ?? name}` : payload.mode === 'authenticate' ? `Authenticate ${payload.displayName ?? name}` : choice?.custom ? 'Add provider' : `Authenticate ${name}`;
+  const title = payload.mode === 'reauthenticate' ? t('ui.providerDialog.reAuthenticate', { displayName: payload.displayName ?? name }) : payload.mode === 'authenticate' ? t('ui.providerDialog.authenticate', { displayName: payload.displayName ?? name }) : choice?.custom ? t('ui.providerDialog.addProvider') : t('ui.providerDialog.authenticate2', { name });
   useEffect(() => { document.title = title; }, [title]);
   useEffect(() => { keyInput.current?.focus(); }, [choice]);
 
@@ -89,32 +92,32 @@ export function ProviderDialog({ payload, onSubmit, onAuthenticate, onPrompt, on
 
   const submit = async (opts: { replace?: boolean; allowEmpty?: boolean } = {}) => {
     if (!choice || busy) return;
-    if (!choice.available) { setError(choice.unavailabilityReason ?? 'This provider is not available.'); return; }
+    if (!choice.available) { setError((choice.unavailabilityReason === null ? null : providerText(choice.unavailabilityReason)) ?? t('ui.providerDialog.thisProviderIsNotAvailable')); return; }
     if (signInKindOf(choice) !== 'key') {
       if (cloud && onSaveCloudServer && server !== null && !server.environment && (serverApi.trim() !== (server.storedApiBase ?? '') || serverIssuer.trim() !== (server.storedIssuer ?? ''))) {
         setBusy(true);
         const saved = await onSaveCloudServer({ apiBase: serverApi.trim() === '' ? null : serverApi.trim(), issuer: serverIssuer.trim() === '' ? null : serverIssuer.trim() });
         setBusy(false);
-        if (!saved.ok) { setError(saved.message); return; }
+        if (!saved.ok) { setError(providerText(saved.message)); return; }
       }
-      if (!onAuthenticate) { setError(`${choice.displayName} signs in with "${choice.methodLabel}", which this window cannot start.`); return; }
+      if (!onAuthenticate) { setError(t('ui.providerDialog.signsInWithWhichThisWindow', { displayName: choice.displayName, methodLabel: signInMethodText(choice) })); return; }
       setBusy(true);
       setWaiting(true);
       setError(null);
       const r = await onAuthenticate({ providerId: choice.id, reauthenticate: payload.mode === 'reauthenticate', allowEmpty: opts.allowEmpty ?? false });
       setBusy(false);
       setWaiting(false);
-      if (r.outcome === 'signed-in') { setDone(r.message); return; }
+      if (r.outcome === 'signed-in') { setDone(providerText(r.message)); return; }
       if (r.outcome === 'no-models') { setNoModels((n) => ({ retries: n?.retries ?? 0 })); return; }
       if (r.outcome === 'cancelled') { onClose(); return; }
-      if (r.outcome === 'needs-confirmation') { setError(r.message); return; }
-      setError(r.message);
+      if (r.outcome === 'needs-confirmation') { setError(providerText(r.message)); return; }
+      setError(providerText(r.message));
       return;
     }
     const errs: { label?: string; baseUrl?: string; apiKey?: string } = {};
-    if (choice.custom && label.trim() === '') errs.label = 'Label is required.';
-    if (choice.custom && baseUrl.trim() === '') errs.baseUrl = 'Endpoint URL is required.';
-    if (apiKey.trim() === '') errs.apiKey = 'API key is required.';
+    if (choice.custom && label.trim() === '') errs.label = t('ui.providerDialog.labelIsRequired');
+    if (choice.custom && baseUrl.trim() === '') errs.baseUrl = t('ui.providerDialog.endpointURLIsRequired');
+    if (apiKey.trim() === '') errs.apiKey = t('ui.providerDialog.aPIKeyIsRequired');
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) return;
     setBusy(true);
@@ -122,11 +125,11 @@ export function ProviderDialog({ payload, onSubmit, onAuthenticate, onPrompt, on
     setConfirm(null);
     const r = await onSubmit({ providerId: choice.id, label: label.trim(), baseUrl: baseUrl.trim(), apiKey, replace: opts.replace ?? false, allowEmpty: opts.allowEmpty ?? false });
     setBusy(false);
-    if (r.outcome === 'signed-in') { setDone(r.message); setApiKey(''); return; }
-    if (r.outcome === 'needs-confirmation') { setConfirm({ message: r.message }); return; }
+    if (r.outcome === 'signed-in') { setDone(providerText(r.message)); setApiKey(''); return; }
+    if (r.outcome === 'needs-confirmation') { setConfirm({ message: providerText(r.message) }); return; }
     if (r.outcome === 'no-models') { setNoModels((n) => ({ retries: n?.retries ?? 0 })); return; }
     if (r.outcome === 'cancelled') { onClose(); return; }
-    setError(r.message);
+    setError(providerText(r.message));
   };
 
   useEffect(() => {
@@ -140,8 +143,8 @@ export function ProviderDialog({ payload, onSubmit, onAuthenticate, onPrompt, on
       <div className="pause provider-dialog" role="dialog" aria-labelledby="provider-title">
         <h1 id="provider-title" className="dialog-title">{title}</h1>
         <p className="dialog-body" role="status" data-outcome="signed-in">{done}</p>
-        <p className="text-secondary">Model slots were assigned from the discovered catalog; review them under Settings → Models.</p>
-        <div className="dialog-actions"><DesignButton type="button" className="btn btn-primary" autoFocus onClick={onClose}>Done</DesignButton></div>
+        <p className="text-secondary">{t('ui.providerDialog.modelSlotsWereAssignedFromThe')}</p>
+        <div className="dialog-actions"><DesignButton type="button" className="btn btn-primary" autoFocus onClick={onClose}>{t('ui.providerDialog.done')}</DesignButton></div>
       </div>
     );
   }
@@ -151,75 +154,75 @@ export function ProviderDialog({ payload, onSubmit, onAuthenticate, onPrompt, on
       <h1 id="provider-title" className="dialog-title">{title}</h1>
       {!fixed && (
         <label className="provider-dialog__field">
-          <span className="text-secondary">Provider</span>
-          <DesignSelect id="provider-choice" className="input select" value={choice?.id ?? ''} disabled={busy} onChange={(e) => pick(e.currentTarget.value)} aria-label="Provider">
-            {payload.choices.map((c) => <option key={c.id} value={c.id} disabled={!c.available}>{c.displayName}{c.available ? '' : ` — ${c.unavailabilityReason ?? 'coming soon'}`}</option>)}
+          <span className="text-secondary">{t('common.provider')}</span>
+          <DesignSelect id="provider-choice" className="input select" value={choice?.id ?? ''} disabled={busy} onChange={(e) => pick(e.currentTarget.value)} aria-label={t('common.provider')}>
+            {payload.choices.map((c) => <option key={c.id} value={c.id} disabled={!c.available}>{`${c.displayName}${c.available ? '' : ` — ${(c.unavailabilityReason === null ? null : providerText(c.unavailabilityReason)) ?? t('ui.providerDialog.comingSoon')}`}`}</option>)}
           </DesignSelect>
         </label>
       )}
-      {choice && <p className="text-secondary provider-dialog__hint" data-hint>{choice.hint}</p>}
+      {choice && <p className="text-secondary provider-dialog__hint" data-hint>{providerText(choice.hint)}</p>}
       {choice && choice.custom && (<>
         <label className="provider-dialog__field">
-          <span className="text-secondary">Endpoint label</span>
-          <DesignInput id="provider-label" className="input" value={label} disabled={busy} onChange={(e) => setLabel(e.currentTarget.value)} aria-invalid={fieldErrors.label ? true : undefined} placeholder="OpenRouter" />
+          <span className="text-secondary">{t('ui.providerDialog.endpointLabel')}</span>
+          <DesignInput id="provider-label" className="input" value={label} disabled={busy} onChange={(e) => setLabel(e.currentTarget.value)} aria-invalid={fieldErrors.label ? true : undefined} placeholder={t('ui.providerDialog.openRouter')} />
           {fieldErrors.label && <span className="composer__error" role="alert">{fieldErrors.label}</span>}
         </label>
         <label className="provider-dialog__field">
-          <span className="text-secondary">Endpoint URL</span>
+          <span className="text-secondary">{t('ui.providerDialog.endpointURL')}</span>
           <DesignInput id="provider-url" className="input mono" value={baseUrl} disabled={busy} onChange={(e) => setBaseUrl(e.currentTarget.value)} aria-invalid={fieldErrors.baseUrl ? true : undefined} />
           {fieldErrors.baseUrl && <span className="composer__error" role="alert">{fieldErrors.baseUrl}</span>}
         </label>
       </>)}
       {cloud && server !== null && (
         <details className="provider-dialog__server" data-cloud-server open={server.storedApiBase !== null || server.storedIssuer !== null || server.environment ? true : undefined}>
-          <summary className="text-secondary">Server</summary>
-          {server.environment && <p className="text-secondary" data-environment>The environment variables ROTARIS_OIDC_ISSUER and ROTARIS_API_BASE_URL are set and override this.</p>}
+          <summary className="text-secondary">{t('ui.providerDialog.server')}</summary>
+          {server.environment && <p className="text-secondary" data-environment>{t('ui.providerDialog.theEnvironmentVariablesROTARISOIDCISSUER')}</p>}
           <label className="provider-dialog__field">
-            <span className="text-secondary">API URL</span>
-            <DesignInput id="cloud-api-base" className="input mono" value={serverApi} disabled={busy || server.environment} placeholder={server.effectiveApiBase ?? 'https://api.rotaris.ai/v1'} onChange={(e) => setServerApi(e.currentTarget.value)} aria-label="Rotaris Cloud API URL" />
+            <span className="text-secondary">{t('ui.providerDialog.aPIURL')}</span>
+            <DesignInput id="cloud-api-base" className="input mono" value={serverApi} disabled={busy || server.environment} placeholder={server.effectiveApiBase ?? 'https://api.rotaris.ai/v1'} onChange={(e) => setServerApi(e.currentTarget.value)} aria-label={t('ui.providerDialog.rotarisCloudAPIURL')} />
           </label>
           <label className="provider-dialog__field">
-            <span className="text-secondary">Sign-in URL (Keycloak realm)</span>
-            <DesignInput id="cloud-issuer" className="input mono" value={serverIssuer} disabled={busy || server.environment} placeholder={server.effectiveIssuer ?? 'https://auth.rotaris.ai/realms/rotaris'} onChange={(e) => setServerIssuer(e.currentTarget.value)} aria-label="Rotaris Cloud sign-in URL" />
+            <span className="text-secondary">{t('ui.providerDialog.signInURLKeycloakRealm')}</span>
+            <DesignInput id="cloud-issuer" className="input mono" value={serverIssuer} disabled={busy || server.environment} placeholder={server.effectiveIssuer ?? 'https://auth.rotaris.ai/realms/rotaris'} onChange={(e) => setServerIssuer(e.currentTarget.value)} aria-label={t('ui.providerDialog.rotarisCloudSignInURL')} />
           </label>
-          <p className="text-secondary">Leave both empty for Rotaris Cloud. For a development or local backend, enter its API URL and its Keycloak realm URL, for example http://api.localhost/v1 and http://auth.localhost/realms/rotaris-dev.</p>
+          <p className="text-secondary">{t('ui.providerDialog.leaveBothEmptyForRotarisCloud')}</p>
         </details>
       )}
-      {choice && !choice.available && <p className="composer__error" role="alert" data-unavailable>{choice.unavailabilityReason ?? 'This provider is not available.'}</p>}
+      {choice && !choice.available && <p className="composer__error" role="alert" data-unavailable>{(choice.unavailabilityReason === null ? null : providerText(choice.unavailabilityReason)) ?? t('ui.providerDialog.thisProviderIsNotAvailable')}</p>}
       {choice && choice.available && choice.method === 'api-key' && !local && (
         <label className="provider-dialog__field">
-          <span className="text-secondary">{KEY_INSTRUCTION}</span>
-          <DesignInput id="provider-key" ref={keyInput} className="input mono" type="password" autoComplete="off" value={apiKey} disabled={busy} onChange={(e) => setApiKey(e.currentTarget.value)} aria-label="API key" aria-invalid={fieldErrors.apiKey ? true : undefined} />
+          <span className="text-secondary">{KEY_INSTRUCTION()}</span>
+          <DesignInput id="provider-key" ref={keyInput} className="input mono" type="password" autoComplete="off" value={apiKey} disabled={busy} onChange={(e) => setApiKey(e.currentTarget.value)} aria-label={t('common.aPIKey')} aria-invalid={fieldErrors.apiKey ? true : undefined} />
           {fieldErrors.apiKey && <span className="composer__error" role="alert">{fieldErrors.apiKey}</span>}
         </label>
       )}
-      {interactive && !prompt && <p className="text-secondary" data-instruction={local ? 'local' : 'flow'}>{local ? choice.localInstruction : OAUTH_INSTRUCTION}</p>}
+      {interactive && !prompt && <p className="text-secondary" data-instruction={local ? 'local' : 'flow'}>{local ? providerText(choice.localInstruction ?? '') : OAUTH_INSTRUCTION()}</p>}
       {interactive && prompt && <SignInPromptView prompt={prompt} onOpenLink={onOpenLink} />}
       {confirm && (
-        <DesignCard className="card provider-dialog__confirm" role="alertdialog" aria-label="Confirm replacement">
+        <DesignCard className="card provider-dialog__confirm" role="alertdialog" aria-label={t('ui.providerDialog.confirmReplacement')}>
           <p className="card-body">{confirm.message}</p>
           <div className="dialog-actions">
-            <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={() => setConfirm(null)}>No</DesignButton>
-            <DesignButton type="button" className="btn btn-danger" onClick={() => { void submit({ replace: true }); }}>Yes, replace</DesignButton>
+            <DesignButton type="button" className="btn btn-secondary" autoFocus onClick={() => setConfirm(null)}>{t('ui.providerDialog.no')}</DesignButton>
+            <DesignButton type="button" className="btn btn-danger" onClick={() => { void submit({ replace: true }); }}>{t('ui.providerDialog.yesReplace')}</DesignButton>
           </div>
         </DesignCard>
       )}
       {noModels && (
-        <DesignCard className="card provider-dialog__confirm" role="alertdialog" aria-label="No models discovered">
-          <p className="card-body">Discovery succeeded but returned no models. Continue anyway, retry discovery{noModels.retries >= 2 ? ' (the retry limit was reached)' : ''}, choose a different provider, or abandon.</p>
+        <DesignCard className="card provider-dialog__confirm" role="alertdialog" aria-label={t('ui.providerDialog.noModelsDiscovered')}>
+          <p className="card-body">{t('ui.providerDialog.discoverySucceededButReturnedNoModels', { retries: String(noModels.retries >= 2) })}</p>
           <div className="dialog-actions">
-            <DesignButton type="button" className="btn btn-secondary" onClick={() => { setNoModels(null); void submit({ replace: true, allowEmpty: true }); }}>Continue anyway</DesignButton>
-            <DesignButton type="button" className="btn btn-secondary" disabled={noModels.retries >= 2} onClick={() => { setNoModels({ retries: noModels.retries + 1 }); void submit({ replace: true }); }}>Retry discovery</DesignButton>
-            {!fixed && <DesignButton type="button" className="btn btn-secondary" onClick={() => { setNoModels(null); setError(null); }}>Choose a different provider</DesignButton>}
-            <DesignButton type="button" className="btn btn-ghost" autoFocus onClick={onClose}>Abandon</DesignButton>
+            <DesignButton type="button" className="btn btn-secondary" onClick={() => { setNoModels(null); void submit({ replace: true, allowEmpty: true }); }}>{t('ui.providerDialog.continueAnyway')}</DesignButton>
+            <DesignButton type="button" className="btn btn-secondary" disabled={noModels.retries >= 2} onClick={() => { setNoModels({ retries: noModels.retries + 1 }); void submit({ replace: true }); }}>{t('ui.providerDialog.retryDiscovery')}</DesignButton>
+            {!fixed && <DesignButton type="button" className="btn btn-secondary" onClick={() => { setNoModels(null); setError(null); }}>{t('ui.providerDialog.chooseADifferentProvider')}</DesignButton>}
+            <DesignButton type="button" className="btn btn-ghost" autoFocus onClick={onClose}>{t('ui.providerDialog.abandon')}</DesignButton>
           </div>
         </DesignCard>
       )}
-      {busy && <p className="text-secondary" role="status" data-busy>{choice?.custom ? BUSY_ADD : BUSY_AUTH}</p>}
+      {busy && <p className="text-secondary" role="status" data-busy>{choice?.custom ? BUSY_ADD() : BUSY_AUTH()}</p>}
       {error && <p className="composer__error" role="alert" data-outcome="failed">{error}</p>}
       <div className="dialog-actions">
-        <DesignButton type="button" className="btn btn-primary" disabled={busy || !choice || !choice.available} onClick={() => { void submit(); }} data-action="authenticate">{choice?.custom ? 'Add endpoint' : 'Authenticate'}</DesignButton>
-        <DesignButton type="button" className="btn btn-secondary" disabled={busy && !waiting} onClick={cancel} title="Escape" data-action="cancel">Cancel</DesignButton>
+        <DesignButton type="button" className="btn btn-primary" disabled={busy || !choice || !choice.available} onClick={() => { void submit(); }} data-action="authenticate">{choice?.custom ? t('ui.providerDialog.addEndpoint') : t('ui.providerDialog.authenticate3')}</DesignButton>
+        <DesignButton type="button" className="btn btn-secondary" disabled={busy && !waiting} onClick={cancel} title={t('ui.providerDialog.escape')} data-action="cancel">{t('common.cancel')}</DesignButton>
       </div>
     </div>
   );

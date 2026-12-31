@@ -29,10 +29,11 @@
  * integration is built; its builder replaces that one reader, and the guard's place in both orders is already held.
  */
 
-export const INTEGRATION_IN_PROGRESS_TITLE = 'Integration in progress';
-export const INTEGRATION_IN_PROGRESS_BODY = 'Keep Rotaris open until the isolated worktree integration finishes.';
+import { t } from '@rotaris/i18n';
+export const INTEGRATION_IN_PROGRESS_TITLE = () => t('main.integrationGuard.integrationInProgress');
+export const INTEGRATION_IN_PROGRESS_BODY = () => t('main.integrationGuard.keepRotarisOpenUntilTheIsolated');
 /** REQ-SHELL-021 gate (2) and REQ-STARTUP-053 gate (2): the decline's exact sentence. */
-export const FINISH_INTEGRATION_FIRST = 'Finish the worktree integration before opening another project.';
+export const FINISH_INTEGRATION_FIRST = () => t('main.integrationGuard.finishTheWorktreeIntegrationBeforeOpening');
 
 /**
  * The informational dialog main shows (Electron's `MessageBoxOptions`): its only answer is acknowledgement, which is also what
@@ -49,7 +50,7 @@ export interface IntegrationInProgressBox {
 }
 
 export function integrationInProgressBox(): IntegrationInProgressBox {
-  return { type: 'info', title: INTEGRATION_IN_PROGRESS_TITLE, message: INTEGRATION_IN_PROGRESS_BODY, buttons: ['OK'], defaultId: 0, cancelId: 0, noLink: true };
+  return { type: 'info', title: INTEGRATION_IN_PROGRESS_TITLE(), message: INTEGRATION_IN_PROGRESS_BODY(), buttons: [t('main.integrationGuard.oK')], defaultId: 0, cancelId: 0, noLink: true };
 }
 
 /**
@@ -90,7 +91,7 @@ async function showRefusal(deps: Pick<IntegrationCloseDeps, 'show' | 'log'>, wha
   await Promise.resolve()
     .then(() => deps.show(integrationInProgressBox()))
     .catch((cause: unknown) => {
-      writeLine(deps.log, `${what}: the "${INTEGRATION_IN_PROGRESS_TITLE}" dialog could not be shown (${causeOf(cause)}); ${what === 'close' ? 'the close is refused' : 'nothing is started'} all the same (REQ-SHELL-119 guard 2)`);
+      writeLine(deps.log, `${what}: the "${INTEGRATION_IN_PROGRESS_TITLE()}" dialog could not be shown (${causeOf(cause)}); ${what === 'close' ? 'the close is refused' : 'nothing is started'} all the same (REQ-SHELL-119 guard 2)`);
     });
 }
 
@@ -132,7 +133,7 @@ export async function integrationDeclinesWorkspaceOpen(
 ): Promise<string | null> {
   if (workspaceId === undefined || workspaceId === '') return null;
   try {
-    return (await running(workspaceId)) ? FINISH_INTEGRATION_FIRST : null;
+    return (await running(workspaceId)) ? FINISH_INTEGRATION_FIRST() : null;
   } catch (cause) {
     writeLine(warn, `workspace open: the worktree-integration record could not be read (${causeOf(cause)}); the flow goes on to gate 3 (REQ-SHELL-021 gate 2, PD-SHELL-009 revision 3)`);
     return null;

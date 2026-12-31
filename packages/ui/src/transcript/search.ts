@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { DisplayRow } from './types.js';
 
 /**
@@ -73,8 +74,8 @@ export function indexSuffix(previous: readonly Match[], display: readonly Displa
 
 /** REQ-CHAT-074: "X of Y" or "0 results". REQ-CHAT-168 binds it — the count is written for the count it carries. */
 export function countLabel(total: number, current: number): string {
-  if (total === 0) return '0 results';
-  return `${current + 1} of ${total}`;
+  if (total === 0) return t('transcript.search.noResults');
+  return t('transcript.search.of', { current: current + 1, total });
 }
 
 /** REQ-CHAT-074: navigation wraps in both directions. */

@@ -117,7 +117,7 @@ describe('REQ-SHELL-021 gate (2), REQ-STARTUP-053 gate (2): the workspace-open f
   it('declines with the requirement\'s sentence while one runs in the requesting window\'s workspace, and goes on when none does', async () => {
     const warn: string[] = [];
     expect(await integrationDeclinesWorkspaceOpen(async () => true, 'id:a', (m) => warn.push(m))).toBe('Finish the worktree integration before opening another project.');
-    expect(FINISH_INTEGRATION_FIRST).toBe('Finish the worktree integration before opening another project.');
+    expect(FINISH_INTEGRATION_FIRST()).toBe('Finish the worktree integration before opening another project.');
     expect(await integrationDeclinesWorkspaceOpen(async () => false, 'id:a', (m) => warn.push(m))).toBeNull();
     expect(warn).toEqual([]);
   });
@@ -125,7 +125,7 @@ describe('REQ-SHELL-021 gate (2), REQ-STARTUP-053 gate (2): the workspace-open f
   it('counts the requesting window\'s own workspace: another workspace\'s integration goes on (OQ-361)', async () => {
     const asked: (string | undefined)[] = [];
     const running = async (id?: string) => { asked.push(id); return id === undefined || id === 'id:a'; };
-    expect(await integrationDeclinesWorkspaceOpen(running, 'id:a', () => undefined)).toBe(FINISH_INTEGRATION_FIRST);
+    expect(await integrationDeclinesWorkspaceOpen(running, 'id:a', () => undefined)).toBe(FINISH_INTEGRATION_FIRST());
     expect(await integrationDeclinesWorkspaceOpen(running, 'id:b', () => undefined)).toBeNull();
     expect(asked).toEqual(['id:a', 'id:b']);
   });

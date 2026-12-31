@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApprovalPayload, ImageAttachment, QuestionPrompt, TranscriptRow } from '@rotaris/contracts';
@@ -90,8 +91,8 @@ export interface TranscriptCounts {
  * "Clear transcript" (`../slash/controls.tsx`, Part AO), disabled while the transcript holds no row. (Until 2026-10-13 this
  * said no Clear action existed and the requirement was met in one clause of two; ADR-0046's first-execution note carries
  * the correction.) */
-const EMPTY_TITLE = 'No transcript yet';
-const EMPTY_BODY = 'Describe the outcome you want. Rotaris will show agent activity and results here.';
+const EMPTY_TITLE = () => t('transcript.transcriptPane.noTranscriptYet');
+const EMPTY_BODY = () => t('transcript.transcriptPane.describeTheOutcomeYouWantRotaris');
 
 export function TranscriptPane(props: TranscriptPaneProps): ReactElement {
   const {
@@ -629,10 +630,10 @@ export function TranscriptPane(props: TranscriptPaneProps): ReactElement {
       }}
     >
       {searchOpen && (
-        <div className="transcript__search" role="search" aria-label="Search transcript">
+        <div className="transcript__search" role="search" aria-label={t('transcript.transcriptPane.searchTranscript')}>
           <DesignInput
             ref={searchInput}
-            className="input transcript__search-input" autoFocus placeholder="Search transcript…" aria-label="Search transcript"
+            className="input transcript__search-input" autoFocus placeholder={t('transcript.transcriptPane.searchTranscript2')} aria-label={t('transcript.transcriptPane.searchTranscript')}
             data-testid="transcript-search-input" value={query}
             onChange={(e) => { setQuery(e.currentTarget.value); showMatch(0); }}
             onKeyDown={(e) => {
@@ -641,9 +642,9 @@ export function TranscriptPane(props: TranscriptPaneProps): ReactElement {
             }}
           />
           <span className="transcript__search-count" data-testid="transcript-search-count">{countLabel(matches.length, current)}</span>
-          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="transcript-search-prev" onClick={() => showMatch(stepMatch(current, matches.length, -1))}>Previous</DesignButton>
-          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="transcript-search-next" onClick={() => showMatch(stepMatch(current, matches.length, 1))}>Next</DesignButton>
-          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="transcript-search-close" onClick={closeSearch}>Close</DesignButton>
+          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="transcript-search-prev" onClick={() => showMatch(stepMatch(current, matches.length, -1))}>{t('transcript.transcriptPane.previous')}</DesignButton>
+          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="transcript-search-next" onClick={() => showMatch(stepMatch(current, matches.length, 1))}>{t('transcript.transcriptPane.next')}</DesignButton>
+          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="transcript-search-close" onClick={closeSearch}>{t('common.close')}</DesignButton>
         </div>
       )}
       {unseen > 0 && (
@@ -665,14 +666,14 @@ export function TranscriptPane(props: TranscriptPaneProps): ReactElement {
         data-projections={`${projector.projections}/${projector.incrementals}`}
         // REQ-CHAT-070: the description states which of the two states is current, and never describes both alike.
         aria-description={following
-          ? 'Following new output as it arrives.'
-          : 'Not following; new output is arriving out of view.'}
+          ? t('transcript.transcriptPane.followingNewOutputAsItArrives')
+          : t('transcript.transcriptPane.notFollowingNewOutputIsArriving')}
         onScroll={onScroll}
       >
         {empty && (
           <DesignEmptyState className="empty-state" data-testid="transcript-empty">
-            <span className="empty-state-title">{EMPTY_TITLE}</span>
-            <span className="empty-state-hint">{EMPTY_BODY}</span>
+            <span className="empty-state-title">{EMPTY_TITLE()}</span>
+            <span className="empty-state-hint">{EMPTY_BODY()}</span>
           </DesignEmptyState>
         )}
         {/*
@@ -704,10 +705,10 @@ export function TranscriptPane(props: TranscriptPaneProps): ReactElement {
                   {/* What stands above the first row is drawn in that row's slot, where the pool measures it: in the pool's own
                       flow it lay under the first row, which is placed from the pool's top (REQ-SHELL-022). */}
                   {leads && paging === 'failed' && (
-                    <div className="transcript__page-error" role="status" data-testid="transcript-page-failed">Older messages could not be loaded. Scroll up to try again.</div>
+                    <div className="transcript__page-error" role="status" data-testid="transcript-page-failed">{t('transcript.transcriptPane.olderMessagesCouldNotBeLoaded')}</div>
                   )}
                   {leads && reachedOldest && (
-                    <div className="transcript__oldest" data-testid="transcript-oldest">This is the start of the conversation.</div>
+                    <div className="transcript__oldest" data-testid="transcript-oldest">{t('transcript.transcriptPane.thisIsTheStartOfThe')}</div>
                   )}
                   {d === null ? null : paint(d, range.first + slot)}
                 </div>

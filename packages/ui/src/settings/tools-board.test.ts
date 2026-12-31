@@ -89,7 +89,7 @@ describe('PD-CONFIG-019 clause 2 — the shelf', () => {
     expect(state('fetch').state).toBe('addable');
     // REQ-TOOLS-004: `git_commit` is declared and no executor is registered for it — the shelf says so and offers no add.
     expect(state('git_commit').state).toBe('no-executor');
-    expect(state('git_commit').description).toBe(NO_EXECUTOR_NOTE);
+    expect(state('git_commit').description).toBe(NO_EXECUTOR_NOTE());
     // PD-CONFIG-019 revision 2: the delegation tool is a tool like any other; Delegation writes the same list.
     expect(state(DELEGATION_TOOL).state).toBe('listed');
   });

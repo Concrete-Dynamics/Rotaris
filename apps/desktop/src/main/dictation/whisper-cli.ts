@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -64,9 +65,9 @@ export function whisperCliTranscriber(modelName: string, deps: WhisperCliDeps): 
   return {
     transcribe: async ({ audio, mimeType, language }) => {
       const model = whisperModelFile(modelName, deps.env, home);
-      if (!exists(model)) return err({ code: 'dictation.model-missing', reason: `The dictation model "${modelName}" is not on this machine (${model}). Rotaris downloads nothing by itself: fetch it with the whisper program, or choose another model in Settings › Models.` });
+      if (!exists(model)) return err({ code: 'dictation.model-missing', reason: t('main.dictation.whisperCli.theDictationModelIsNotOn', { modelName, model }) });
       const program = findWhisperProgram(deps.env, home, exists);
-      if (program === null) return err({ code: 'dictation.program-missing', reason: 'The whisper program was not found on PATH or in ~/.local/bin. Install it, or choose an endpoint in Settings › Models.' });
+      if (program === null) return err({ code: 'dictation.program-missing', reason: t('main.dictation.whisperCli.theWhisperProgramWasNotFound') });
       const dir = mkdtempSync(join(tmpdir(), 'rotaris-dictation-'));
       try {
         const input = join(dir, `recording.${audioExtension(mimeType)}`);
@@ -76,7 +77,7 @@ export function whisperCliTranscriber(modelName: string, deps: WhisperCliDeps): 
         if (!ended.ok) return ended;
         const output = join(dir, 'recording.json');
         const text = exists(output) ? transcriptOf(readFileSync(output, 'utf8')) : null;
-        return text === null ? err({ code: 'dictation.no-result', reason: 'The whisper program ended without a transcript.' }) : ok(text);
+        return text === null ? err({ code: 'dictation.no-result', reason: t('main.dictation.whisperCli.theWhisperProgramEndedWithoutA') }) : ok(text);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }
@@ -90,13 +91,13 @@ function runBounded(spawnPort: SpawnPort, program: string, args: readonly string
     let cut = false;
     let child: WhisperChild;
     try { child = spawnPort(program, args, env); }
-    catch (cause) { resolve(err({ code: 'dictation.spawn-failed', reason: `The whisper program could not be started: ${String(cause)}` })); return; }
+    catch (cause) { resolve(err({ code: 'dictation.spawn-failed', reason: t('main.dictation.whisperCli.theWhisperProgramCouldNotBe', { cause: String(cause) }) })); return; }
     const timer = setTimeout(() => { cut = true; child.kill('SIGKILL'); }, timeoutMs);
     child.stderr?.on('data', (chunk) => { stderr = (stderr + chunk.toString('utf8')).slice(-800); });
-    child.on('error', (cause) => { clearTimeout(timer); resolve(err({ code: 'dictation.spawn-failed', reason: `The whisper program could not be started: ${cause.message}` })); });
+    child.on('error', (cause) => { clearTimeout(timer); resolve(err({ code: 'dictation.spawn-failed', reason: t('main.dictation.whisperCli.theWhisperProgramCouldNotBe2', { message: cause.message }) })); });
     child.on('close', (code, signal) => {
       clearTimeout(timer);
-      if (cut) { resolve(err({ code: 'dictation.timeout', reason: `The transcription was stopped after ${Math.round(timeoutMs / 60_000)} minutes.` })); return; }
+      if (cut) { resolve(err({ code: 'dictation.timeout', reason: t('main.dictation.whisperCli.theTranscriptionWasStoppedAfterMinutes', { round: Math.round(timeoutMs / 60_000) }) })); return; }
       if (code === 0) { resolve(ok(undefined)); return; }
       resolve(err({ code: 'dictation.program-failed', reason: `The whisper program failed (${signal ?? `exit ${String(code)}`}): ${stderr.trim().split('\n').at(-1) ?? ''}`.trim() }));
     });

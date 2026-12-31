@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { clipValue, redact } from '@rotaris/kernel';
 
 /**
@@ -69,128 +70,128 @@ function phraseFor(toolName: string, args: Args): string | null {
   switch (toolName) {
     case 'terminal': {
       const command = textOf(args, 'command');
-      if (command !== '') return `Runs ${command}`;
-      if (args['is_input'] === true) return 'Types into the terminal';
+      if (command !== '') return t('transcript.toolDescription.runs', { command });
+      if (args['is_input'] === true) return t('transcript.toolDescription.typesIntoTheTerminal');
       const action = textOf(args, 'session_action');
-      if (action !== '') return `Terminal session: ${action}`;
-      return 'Runs a command';
+      if (action !== '') return t('transcript.toolDescription.terminalSession', { action });
+      return t('transcript.toolDescription.runsACommand');
     }
     case 'read_file':
     case 'haet_read':
-      return path === '' ? 'Reads a file' : `Reads ${path}`;
+      return path === '' ? t('transcript.toolDescription.readsAFile') : t('transcript.toolDescription.reads', { path });
     case 'write_file': {
       const operation = textOf(args, 'operation');
       const target = path === '' ? '' : ` ${path}`;
       switch (operation) {
-        case 'create': return `Creates${target === '' ? ' a file' : target}`;
-        case 'edit': return `Edits${target === '' ? ' a file' : target}`;
-        case 'overwrite': return `Overwrites${target === '' ? ' a file' : target}`;
-        case 'insert': return `Inserts into${target === '' ? ' a file' : target}`;
-        case 'undo': return 'Undoes the last write';
-        default: return `Writes${target === '' ? ' a file' : target}`;
+        case 'create': return path === '' ? t('transcript.toolDescription.createsAFile') : t('transcript.toolDescription.createsPath', { path });
+        case 'edit': return path === '' ? t('transcript.toolDescription.editsAFile') : t('transcript.toolDescription.editsPath', { path });
+        case 'overwrite': return path === '' ? t('transcript.toolDescription.overwritesAFile') : t('transcript.toolDescription.overwritesPath', { path });
+        case 'insert': return t('transcript.toolDescription.insertsIntoAFile', { target: String(target === ''), target2: target });
+        case 'undo': return t('transcript.toolDescription.undoesTheLastWrite');
+        default: return path === '' ? t('transcript.toolDescription.writesAFile') : t('transcript.toolDescription.writesPath', { path });
       }
     }
     case 'haet':
     case 'haet_edit':
-      return path === '' ? 'Edits a file' : `Edits ${path}`;
+      return path === '' ? t('transcript.toolDescription.editsAFile') : t('transcript.toolDescription.edits', { path });
     case 'grep': {
       const pattern = textOf(args, 'pattern');
-      if (pattern === '') return 'Searches the workspace';
-      return path === '' ? `Searches for ${pattern}` : `Searches for ${pattern} in ${path}`;
+      if (pattern === '') return t('transcript.toolDescription.searchesTheWorkspace');
+      return path === '' ? t('transcript.toolDescription.searchesFor', { pattern }) : t('transcript.toolDescription.searchesForIn', { pattern, path });
     }
     case 'glob': {
       const pattern = textOf(args, 'pattern');
-      return pattern === '' ? 'Finds files' : `Finds files matching ${pattern}`;
+      return pattern === '' ? t('transcript.toolDescription.findsFiles') : t('transcript.toolDescription.findsFilesMatching', { pattern });
     }
     case 'fetch': {
       const url = textOf(args, 'url');
-      return url === '' ? 'Fetches a URL' : `Fetches ${url}`;
+      return url === '' ? t('transcript.toolDescription.fetchesAURL') : t('transcript.toolDescription.fetches', { url });
     }
     case 'delegate': {
       const persona = textOf(args, 'persona');
       const task = textOf(args, 'task_name');
-      if (persona === '' && task === '') return 'Delegates work';
-      if (persona === '') return `Delegates ${task}`;
-      return task === '' ? `Delegates to ${persona}` : `Delegates to ${persona}: ${task}`;
+      if (persona === '' && task === '') return t('transcript.toolDescription.delegatesWork');
+      if (persona === '') return t('transcript.toolDescription.delegates', { task });
+      return task === '' ? t('transcript.toolDescription.delegatesTo', { persona }) : t('transcript.toolDescription.delegatesTo2', { persona, task });
     }
     case 'background_output': {
       const task = textOf(args, 'task_id');
-      return task === '' ? 'Reads a child\'s output' : `Reads the output of ${task}`;
+      return task === '' ? t('transcript.toolDescription.readsAChildsOutput') : t('transcript.toolDescription.readsTheOutputOf', { task });
     }
     case 'wait_for_tasks': {
       const waiting = countOf(args, 'task_ids');
-      return waiting === 0 ? 'Waits for its children' : `Waits for ${waiting} ${waiting === 1 ? 'child' : 'children'}`;
+      return waiting === 0 ? t('transcript.toolDescription.waitsForItsChildren') : t('transcript.toolDescription.waitsForWaitingPluralOneOther', { waiting });
     }
     case 'todo': {
       switch (textOf(args, 'operation')) {
         case 'add_phase':
-        case 'add_task': return 'Adds to the todo list';
-        case 'update': return 'Updates a todo item';
-        case 'remove_task': return 'Removes a todo item';
-        default: return 'Updates the todo list';
+        case 'add_task': return t('transcript.toolDescription.addsToTheTodoList');
+        case 'update': return t('transcript.toolDescription.updatesATodoItem');
+        case 'remove_task': return t('transcript.toolDescription.removesATodoItem');
+        default: return t('transcript.toolDescription.updatesTheTodoList');
       }
     }
     case 'ask_questions': {
       const steps = countOf(args, 'steps');
-      if (steps === 0) return 'Asks a question';
-      return `Asks ${steps} ${steps === 1 ? 'question' : 'questions'}`;
+      if (steps === 0) return t('transcript.toolDescription.asksAQuestion');
+      return t('transcript.toolDescription.asksStepsPluralOneOther', { steps });
     }
     // PD-TOOLS-022 clause 7: the consult, with the question the agent asked on the line.
     case 'advisor': {
       const question = textOf(args, 'question').replace(/\s+/g, ' ').trim();
-      return question === '' ? 'Asks the advisor' : `Asks the advisor: ${question}`;
+      return question === '' ? t('transcript.toolDescription.asksTheAdvisor') : t('transcript.toolDescription.asksTheAdvisor2', { question });
     }
     // PD-ORCH-019: the workflow tool, by its action and the workflow it names.
     case 'workflow': {
       const named = textOf(args, 'name') || textOf(args, 'workflow_id');
       switch (textOf(args, 'action')) {
-        case 'status': return named === '' ? 'Reads its workflows\' progress' : `Reads the progress of ${named}`;
-        case 'stop': return named === '' ? 'Stops a workflow' : `Stops ${named}`;
-        default: return named === '' ? 'Starts a workflow' : `Starts the workflow ${named}`;
+        case 'status': return named === '' ? t('transcript.toolDescription.readsItsWorkflowsProgress') : t('transcript.toolDescription.readsTheProgressOf', { named });
+        case 'stop': return named === '' ? t('transcript.toolDescription.stopsAWorkflow') : t('transcript.toolDescription.stops', { named });
+        default: return named === '' ? t('transcript.toolDescription.startsAWorkflow') : t('transcript.toolDescription.startsTheWorkflow', { named });
       }
     }
     // PD-WORKSPACE-012: the workspace change, by the folder it asks for.
     case 'switch_workspace': {
       const folder = textOf(args, 'path');
-      return folder === '' ? 'Asks to change the workspace' : `Asks to change the workspace to ${folder}`;
+      return folder === '' ? t('transcript.toolDescription.asksToChangeTheWorkspace') : t('transcript.toolDescription.asksToChangeTheWorkspaceTo', { folder });
     }
     // PD-GIT-004: the worktree moves, by the branch or tree named.
     case 'enter_worktree': {
       const target = textOf(args, 'path') || textOf(args, 'branch');
-      return target === '' ? 'Moves the session into a new worktree' : `Moves the session into the worktree ${target}`;
+      return target === '' ? t('transcript.toolDescription.movesTheSessionIntoANew') : t('transcript.toolDescription.movesTheSessionIntoTheWorktree', { target });
     }
-    case 'exit_worktree': return args['remove'] === true ? 'Moves the session out of its worktree and removes it' : 'Moves the session out of its worktree';
+    case 'exit_worktree': return args['remove'] === true ? t('transcript.toolDescription.movesTheSessionOutOfIts') : t('transcript.toolDescription.movesTheSessionOutOfIts2');
     // PD-ORCH-025: the separate session, by its branch where one is named.
     case 'start_session': {
       const branch = textOf(args, 'branch');
-      return branch === '' ? 'Starts a separate session' : `Starts a separate session on ${branch}`;
+      return branch === '' ? t('transcript.toolDescription.startsASeparateSession') : t('transcript.toolDescription.startsASeparateSessionOn', { branch });
     }
     // PD-CONFIG-014: the configuration tool, by its operation and the setting it names.
     case 'configure': {
       const setting = textOf(args, 'setting');
       const op = textOf(args, 'operation');
       // No arguments drawn (display.show_tool_inputs off, found 2026-11-22): say nothing rather than guess the operation.
-      if (setting === '') return op === 'set' ? 'Changes a setting' : op === '' ? null : 'Reads a setting';
-      return op === 'set' ? `Changes the setting ${setting}` : op === 'explain' ? `Explains the setting ${setting}` : `Reads the setting ${setting}`;
+      if (setting === '') return op === 'set' ? t('transcript.toolDescription.changesASetting') : op === '' ? null : t('transcript.toolDescription.readsASetting');
+      return op === 'set' ? t('transcript.toolDescription.changesTheSetting', { setting }) : op === 'explain' ? t('transcript.toolDescription.explainsTheSetting', { setting }) : t('transcript.toolDescription.readsTheSetting', { setting });
     }
     case 'git_commit': {
       const message = textOf(args, 'message');
-      return message === '' ? 'Commits the workspace' : `Commits ${message}`;
+      return message === '' ? t('transcript.toolDescription.commitsTheWorkspace') : t('transcript.toolDescription.commits', { message });
     }
     case 'git_read': {
       const ref = textOf(args, 'ref');
-      return ref === '' ? 'Reads the Git state' : `Reads Git ref ${ref}`;
+      return ref === '' ? t('transcript.toolDescription.readsTheGitState') : t('transcript.toolDescription.readsGitRef', { ref });
     }
     case 'artifact_write': {
       const slug = textOf(args, 'slug');
-      return slug === '' ? 'Writes an artifact' : `Writes the artifact ${slug}`;
+      return slug === '' ? t('transcript.toolDescription.writesAnArtifact') : t('transcript.toolDescription.writesTheArtifact', { slug });
     }
     case 'artifact_read': {
       const id = textOf(args, 'id_or_slug');
-      return id === '' ? 'Reads an artifact' : `Reads the artifact ${id}`;
+      return id === '' ? t('transcript.toolDescription.readsAnArtifact') : t('transcript.toolDescription.readsTheArtifact', { id });
     }
     case 'artifact_list':
-      return 'Lists artifacts';
+      return t('transcript.toolDescription.listsArtifacts');
     default:
       return null;
   }

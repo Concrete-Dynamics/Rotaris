@@ -29,7 +29,8 @@ Node and may drive both sides (`tsconfig.tests.json`, the DOM and Node's types),
 | From | May import |
 |---|---|
 | `kernel` | — |
-| `contracts` | kernel |
+| `i18n` | nothing |
+| `contracts` | kernel, i18n |
 | `platform` | kernel |
 | `store` | kernel, platform |
 | `config` | kernel, contracts, platform |
@@ -41,11 +42,11 @@ Node and may drive both sides (`tsconfig.tests.json`, the DOM and Node's types),
 | `mcp` | kernel, platform |
 | `workspace` | kernel, contracts, store, platform, config |
 | `shell` | kernel, contracts, platform, release-naming |
-| `ui-core` | kernel, contracts |
-| `ui` | kernel, contracts, ui-core |
-| `app-main` | kernel, contracts, platform, shell, release-naming, providers, config |
+| `ui-core` | kernel, i18n, contracts |
+| `ui` | kernel, i18n, contracts, ui-core |
+| `app-main` | kernel, i18n, contracts, platform, shell, release-naming, providers, config |
 | `app-preload` | contracts |
-| `app-renderer` | kernel, contracts, ui-core, ui |
+| `app-renderer` | kernel, i18n, contracts, ui-core, ui |
 | `app-run-host` | kernel, contracts, platform, store, engine, agent-tools, model, mcp, config, hooks |
 | `app-workspace-service` | kernel, contracts, platform, store, workspace, config |
 | `app-inbound-listener` | kernel, contracts, platform (ADR-0067; REQ-MCP-127: the listener holds no store, no engine and no workspace — it speaks to main) |

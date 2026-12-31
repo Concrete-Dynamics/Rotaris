@@ -1,4 +1,5 @@
 import type { CommandContext, CommandHandlers } from './context.js';
+import { t } from '@rotaris/i18n';
 
 /**
  * REQ-NOTIFY-072..077, REQ-NOTIFY-080 (the 401 note's parts C and D) — the authentication recovery dialog's payload and its
@@ -7,7 +8,7 @@ import type { CommandContext, CommandHandlers } from './context.js';
  */
 export function authRecoveryCommands(ctx: Pick<CommandContext, 'authRecovery' | 'authRecoveryPayloads'>): Pick<CommandHandlers, 'authRecovery.payload' | 'authRecovery.retry' | 'authRecovery.reauthenticate' | 'authRecovery.confirm' | 'authRecovery.cancel'> {
   const { authRecovery, authRecoveryPayloads } = ctx;
-  const none = { ok: false as const, code: 'authRecovery.none', headline: 'This window was not opened for an authentication recovery' };
+  const none = { ok: false as const, code: 'authRecovery.none', headline: t('main.commands.authRecovery.thisWindowWasNotOpenedForAn') };
   return {
     'authRecovery.payload': (_req, { senderId }) => {
       const p = authRecoveryPayloads.get(senderId);

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { forwardRef, useId, type HTMLAttributes, type ReactNode, type SVGAttributes, type TableHTMLAttributes } from 'react';
 import { layoutContractAttributes, type UiLayoutContract } from './layout-contract.js';
 import { classes, componentClass } from './shared.js';
@@ -21,7 +22,7 @@ export const SPARKLINE_VIEW = { width: 160, height: 22 } as const;
  * series by shape and by name, never by colour alone (REQ-SHELL-149). Until 2026-11-05 it returned null at zero values and drew a
  * one-point polyline at one.
  */
-export function Sparkline({ values, label, emptyLabel = 'No history yet', className, ...rest }: SparklineProps) {
+export function Sparkline({ values, label, emptyLabel = t('designSystem.data.noHistoryYet'), className, ...rest }: SparklineProps) {
   const { width, height } = SPARKLINE_VIEW;
   const box = { viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', role: 'img', 'data-ui-component': 'Sparkline' } as const;
   if (values.length < 2) {

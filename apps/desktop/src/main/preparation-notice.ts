@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { dirname, join } from 'node:path';
 import type { ReportInput } from './notices.js';
 
@@ -124,15 +125,15 @@ export function readPreparationFinding(execPath: string, read: (path: string) =>
  */
 export function preparationNotice(finding: PreparationFinding): ReportInput {
   const where = finding.storage.kind === 'directory'
-    ? `It could not prepare itself in its per-user data directory, ${finding.storage.path}.`
+    ? t('main.preparationNotice.itCouldNotPrepareItselfIn', { path: finding.storage.path })
     : finding.storage.kind === 'none'
-      ? 'It found no per-user data directory on this machine to prepare itself in.'
-      : 'It could not prepare itself in its per-user data directory.';
+      ? t('main.preparationNotice.itFoundNoPerUserData')
+      : t('main.preparationNotice.itCouldNotPrepareItselfIn2');
   const until = finding.storage.kind === 'none' ? 'until a per-user data directory accepts a preparation' : 'until that directory accepts a preparation';
   return {
     severity: 'warning',
     key: PREPARATION_NOTICE_KEY,
-    title: 'Rotaris could not prepare itself, so it is starting the slow way',
-    message: `${where} Every launch will take as long as this one ${until}; Rotaris otherwise works as usual.`,
+    title: t('main.preparationNotice.rotarisCouldNotPrepareItselfSo'),
+    message: t('main.preparationNotice.everyLaunchWillTakeAsLong', { where, until }),
   };
 }

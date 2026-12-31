@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { Fragment, useState, type ReactNode } from 'react';
 import { Hint } from './page.js';
 import { DISPLAY_LINE_CAP_CHOICES, type DisplayView } from '@rotaris/contracts';
@@ -43,7 +44,7 @@ export interface DisplayRowsProps {
   readonly onShowReasoning: (value: boolean) => Promise<{ ok: true } | { ok: false; reason: string }>;
 }
 
-const capLabel = (cap: number | null): string => (cap === null ? 'Unlimited' : `${cap} ${cap === 1 ? 'line' : 'lines'}`);
+const capLabel = (cap: number | null): string => (cap === null ? t('settings.displaySettings.unlimited') : `${cap} ${t('settings.displaySettings.capPluralOneOther', { cap })}`);
 const capKey = (cap: number | null): string => (cap === null ? 'unlimited' : String(cap));
 
 /** REQ-CONFIG-318: a stored value outside the offered set is appended and shown, never quietly replaced. */
@@ -92,22 +93,22 @@ export interface TranscriptRow {
 export const TRANSCRIPT_ROWS: readonly TranscriptRow[] = [
   {
     id: 'auto-collapse-tools',
-    label: 'Auto-collapse older tool outputs',
-    hint: 'The latest tool call and its result stay open; earlier rows collapse to the tool name with a control to expand them again.',
+    get label() { return t('settings.displaySettings.autoCollapseOlderToolOutputs'); },
+    get hint() { return t('settings.displaySettings.theLatestToolCallAndIts'); },
     value: (props) => props.autoCollapseTools,
     write: (props) => props.onAutoCollapseTools,
   },
   {
     id: 'group-tools',
-    label: 'Group consecutive tool calls',
-    hint: 'A run of same-kind calls becomes one counting row naming the call in flight, which expands to the individual calls.',
+    get label() { return t('settings.displaySettings.groupConsecutiveToolCalls'); },
+    get hint() { return t('settings.displaySettings.aRunOfSameKindCalls'); },
     value: (props) => props.groupTools,
     write: (props) => props.onGroupTools,
   },
   {
     id: 'show-reasoning',
-    label: 'Show reasoning bodies',
-    hint: 'Reasoning rows open to show their text. Off, each shows only its summary line until you open it. A row you opened or closed yourself keeps your choice.',
+    get label() { return t('settings.displaySettings.showReasoningBodies'); },
+    get hint() { return t('settings.displaySettings.reasoningRowsOpenToShowTheir'); },
     value: (props) => props.showReasoning,
     write: (props) => props.onShowReasoning,
   },
@@ -164,8 +165,8 @@ export const TOOL_ROWS: readonly ToolRow[] = [
       <Toggle
         id="show-tool-results"
         testId="show-tool-results"
-        label="Show tool results"
-        hint="Draw what a tool returned on its row. Hidden, the result is still recorded and still reaches the model."
+        label={t('settings.displaySettings.showToolResults')}
+        hint={t('settings.displaySettings.drawWhatAToolReturnedOn')}
         on={caps.show_tool_results}
         disabled={noService}
         onChange={(v) => set('show_tool_results', v)}
@@ -177,8 +178,8 @@ export const TOOL_ROWS: readonly ToolRow[] = [
     draw: ({ caps, noService, set }) => (
       <CapSelect
         id="tool-result-lines"
-        label="Result lines"
-        description="How many lines of a tool result are drawn before the row states how many further lines exist."
+        label={t('settings.displaySettings.resultLines')}
+        description={t('settings.displaySettings.howManyLinesOfATool')}
         value={caps.tool_result_lines}
         disabled={noService || !caps.show_tool_results}
         onChange={(cap) => set('tool_result_lines', cap)}
@@ -191,8 +192,8 @@ export const TOOL_ROWS: readonly ToolRow[] = [
       <Toggle
         id="show-tool-inputs"
         testId="show-tool-inputs"
-        label="Show tool inputs"
-        hint="Draw the arguments a tool was called with on its row."
+        label={t('settings.displaySettings.showToolInputs')}
+        hint={t('settings.displaySettings.drawTheArgumentsAToolWas')}
         on={caps.show_tool_inputs}
         disabled={noService}
         onChange={(v) => set('show_tool_inputs', v)}
@@ -204,8 +205,8 @@ export const TOOL_ROWS: readonly ToolRow[] = [
     draw: ({ caps, noService, set }) => (
       <CapSelect
         id="tool-input-lines"
-        label="Input lines"
-        description="How many lines of a tool input are drawn before the row states how many further lines exist. Locked while the inputs are not drawn."
+        label={t('settings.displaySettings.inputLines')}
+        description={t('settings.displaySettings.howManyLinesOfATool2')}
         value={caps.tool_input_lines}
         disabled={noService || !caps.show_tool_inputs}
         onChange={(cap) => set('tool_input_lines', cap)}
@@ -228,7 +229,7 @@ export function ToolRows({ config }: { readonly config?: ConfigSettingsProps | u
   const set = (key: keyof DisplayView, value: DisplayView[keyof DisplayView]) => config?.onChange({ kind: 'display', key, value });
   return (
     <>
-      {noService && <p className="text-secondary">No configuration service, so these four cannot be read or changed here.</p>}
+      {noService && <p className="text-secondary">{t('settings.displaySettings.noConfigurationServiceSoTheseFour')}</p>}
       {TOOL_ROWS.map((row) => <Fragment key={row.id}>{row.draw({ caps, noService, set })}</Fragment>)}
     </>
   );

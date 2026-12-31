@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 import { Button } from './core.js';
 import { Input } from './forms.js';
@@ -53,7 +54,7 @@ export interface NavRailProps extends Omit<HTMLAttributes<HTMLElement>, 'onChang
   readonly onChange: (id: string) => void;
   readonly label?: string;
 }
-export const NavRail = forwardRef<HTMLElement, NavRailProps>(function NavRail({ items, active, onChange, label = 'Primary views', className, ...rest }, ref) {
+export const NavRail = forwardRef<HTMLElement, NavRailProps>(function NavRail({ items, active, onChange, label = t('designSystem.navigation.primaryViews'), className, ...rest }, ref) {
   return <nav ref={ref} className={classes('nav-rail', className)} aria-label={label} data-ui-component="NavRail" {...rest}>{items.map((item) => <Button key={item.id} className={classes('nav-item', item.id === active && 'is-active')} aria-current={item.id === active ? 'page' : undefined} onClick={() => onChange(item.id)}><i className={classes('ph', item.icon)} aria-hidden="true" /><span>{item.label}</span></Button>)}</nav>;
 });
 
@@ -69,5 +70,5 @@ export interface CommandPaletteProps extends Omit<HTMLAttributes<HTMLDivElement>
 }
 export function CommandPalette({ open, query, onQueryChange, items, active, onSelect, onClose, className, ...rest }: CommandPaletteProps) {
   if (!open) return null;
-  return <div className="cmdk-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className={classes('cmdk', className)} role="dialog" aria-modal="true" aria-label="Command palette" data-ui-component="CommandPalette" {...rest}><div className="cmdk-head"><i className="ph ph-magnifying-glass" aria-hidden="true" /><Input className="cmdk-input" aria-label="Filter commands" value={query} onChange={(event) => onQueryChange(event.currentTarget.value)} /><kbd className="kbd">Esc</kbd></div><div className="cmdk-list">{items.map((item) => <Button key={item.id} className={classes('cmdk-item', item.id === active && 'is-active')} onClick={() => onSelect(item.id)}>{item.label}<span className="cmdk-item-hint">{item.shortcut?.join(' ') ?? item.hint}</span></Button>)}</div></div></div>;
+  return <div className="cmdk-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div className={classes('cmdk', className)} role="dialog" aria-modal="true" aria-label={t('designSystem.navigation.commandPalette')} data-ui-component="CommandPalette" {...rest}><div className="cmdk-head"><i className="ph ph-magnifying-glass" aria-hidden="true" /><Input className="cmdk-input" aria-label={t('designSystem.navigation.filterCommands')} value={query} onChange={(event) => onQueryChange(event.currentTarget.value)} /><kbd className="kbd">{t('designSystem.navigation.esc')}</kbd></div><div className="cmdk-list">{items.map((item) => <Button key={item.id} className={classes('cmdk-item', item.id === active && 'is-active')} onClick={() => onSelect(item.id)}>{item.label}<span className="cmdk-item-hint">{item.shortcut?.join(' ') ?? item.hint}</span></Button>)}</div></div></div>;
 }

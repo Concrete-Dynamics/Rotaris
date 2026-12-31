@@ -111,8 +111,8 @@ describe('Library shell and PD-LIBRARY-006 match counts (REQ-LIBRARY-103, PD-LIB
   it('renders the three closed tabs, search field with icon, and layout contract; hides counts when query is empty', () => {
     const html = renderShell('', { prompts: 3, artifacts: 1, proposals: 0 });
     expect(html).toContain('data-ui="library-view"');
-    expect(html).toContain(`aria-label="${LIBRARY_SEARCH_NAME}"`);
-    expect(html).toContain(`placeholder="${LIBRARY_SEARCH_PLACEHOLDER}"`);
+    expect(html).toContain(`aria-label="${LIBRARY_SEARCH_NAME()}"`);
+    expect(html).toContain(`placeholder="${LIBRARY_SEARCH_PLACEHOLDER()}"`);
     expect(html).toContain('ph-magnifying-glass');
     expect((html.match(/data-testid="library-tab"/g) ?? []).length).toBe(3);
     expect(html).toContain('>Prompts</button>');

@@ -11,6 +11,7 @@ export * from './money.js';
 export * from './order.js';
 export * from './count-noun.js';
 export * from './text-of.js';
+export * from './trim-chars.js';
 export * from './log-content.js';
 export * from './hand-off.js';
 export * from './line-framer.js';

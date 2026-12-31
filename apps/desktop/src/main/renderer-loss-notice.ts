@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { ReportInput } from './notices.js';
 import { RENDERER_RELOAD_BOUND_MS, type RendererLoss, type RendererLossOutcome } from './main-windows.js';
 
@@ -24,10 +25,10 @@ export function rendererLossNotice(loss: RendererLoss, outcome: RendererLossOutc
   ].join('\n');
   switch (outcome) {
     case 'reloaded':
-      return { severity: 'error', title: 'This window stopped and was reloaded', message: 'The part of Rotaris that draws this window ended unexpectedly, and the window was loaded again. Runs were not affected.', detail, persistent: true };
+      return { severity: 'error', title: t('main.rendererLossNotice.thisWindowStoppedAndWasReloaded'), message: t('main.rendererLossNotice.thePartOfRotarisThatDraws'), detail, persistent: true };
     case 'left':
-      return { severity: 'error', title: 'This window stopped again and was not reloaded', message: 'The window ended unexpectedly again soon after it was reloaded, so it was left as it is. Close it and open the project again. Runs were not affected.', detail, persistent: true };
+      return { severity: 'error', title: t('main.rendererLossNotice.thisWindowStoppedAgainAndWas'), message: t('main.rendererLossNotice.theWindowEndedUnexpectedlyAgainSoon'), detail, persistent: true };
     case 'reload-failed':
-      return { severity: 'error', title: 'This window stopped and could not be reloaded', message: 'The part of Rotaris that draws this window ended unexpectedly, and loading it again failed. Close it and open the project again. Runs were not affected.', detail, persistent: true };
+      return { severity: 'error', title: t('main.rendererLossNotice.thisWindowStoppedAndCouldNot'), message: t('main.rendererLossNotice.thePartOfRotarisThatDraws2'), detail, persistent: true };
   }
 }

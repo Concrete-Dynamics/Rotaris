@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useState } from 'react';
 import { Hint } from './page.js';
 import {
@@ -72,17 +74,17 @@ export interface SkillsSettingsProps {
   readonly listNote?: string | null | undefined;
 }
 
-export const SKILLS_EMPTY = 'No portable skills were discovered.';
-export const ENABLE_SKILLS_LABEL = 'Enable skills';
-export const ENABLE_SKILLS_NAME = 'Enable portable skills';
-export const ENABLE_SKILLS_DESCRIPTION = 'Controls whether any portable skill is injected into newly created agents';
-export const RESCAN_LABEL = 'Rescan skills';
-export const RESCAN_DESCRIPTION = 'Re-reads skill files from disk for this workspace.';
-export const LOAD_FILE_LABEL = 'Load skill file…';
-export const LOAD_FILE_DESCRIPTION = 'Loads a skill file for this session only.';
+export const SKILLS_EMPTY = () => t('settings.skillsSettings.noPortableSkillsWereDiscovered');
+export const ENABLE_SKILLS_LABEL = () => t('settings.skillsSettings.enableSkills');
+export const ENABLE_SKILLS_NAME = () => t('settings.skillsSettings.enablePortableSkills');
+export const ENABLE_SKILLS_DESCRIPTION = () => t('settings.skillsSettings.controlsWhetherAnyPortableSkillIs');
+export const RESCAN_LABEL = () => t('settings.skillsSettings.rescanSkills');
+export const RESCAN_DESCRIPTION = () => t('settings.skillsSettings.reReadsSkillFilesFromDisk');
+export const LOAD_FILE_LABEL = () => t('settings.skillsSettings.loadSkillFile');
+export const LOAD_FILE_DESCRIPTION = () => t('settings.skillsSettings.loadsASkillFileForThis');
 /** REQ-WORKSPACE-067: the Source cell's tooltip for a skill that shadowed duplicates, its noun agreeing with how many (REQ-SHELL-044). */
 export function shadowTooltip(shadowed: readonly string[]): string {
-  return `Workspace skill wins. Ignored ${shadowed.length === 1 ? 'duplicate' : 'duplicates'}:\n${shadowed.join('\n')}`;
+  return t('settings.skillsSettings.workspaceSkillWinsIgnoredNPlural', { n: shadowed.length, shadowed: shadowed.join('\n') });
 }
 
 /** REQ-WORKSPACE-149: home collapsed, middle-elided to a single `…`, with the full path in tooltip and description. */
@@ -123,7 +125,7 @@ function SkillRowView({ row, home, load, invocation, triggerColumn, onLoadMode, 
       <td>
         <Select
           className="input select settings__skill-select"
-          aria-label={`Invocation policy for ${row.name}`}
+          aria-label={t('settings.skillsSettings.invocationPolicyFor', { name: row.name })}
           value={invocation}
           onChange={(event) => onInvocationMode(row.name, event.currentTarget.value as SkillInvocationModeName)}
         >
@@ -138,7 +140,7 @@ function SkillRowView({ row, home, load, invocation, triggerColumn, onLoadMode, 
           */}
         <Select
           className="input select settings__skill-select"
-          aria-label={`Load policy for ${row.name}`}
+          aria-label={t('settings.skillsSettings.loadPolicyFor', { name: row.name })}
           value={load}
           onChange={(event) => onLoadMode(row.name, event.currentTarget.value as SkillLoadModeName)}
         >
@@ -165,7 +167,7 @@ export function SkillsSettings({ state, workspace, home, pending, onLoadMode, on
     setBusy('rescan');
     const r = await onRescan();
     setBusy(null);
-    setMessage(r.ok ? `Rescanned: ${r.count} found, ${r.skipped} skipped.` : r.reason);
+    setMessage(r.ok ? t('settings.skillsSettings.rescannedFoundSkipped', { count: r.count, skipped: r.skipped }) : r.reason);
   };
   const loadFile = async () => {
     setBusy('load');
@@ -173,57 +175,56 @@ export function SkillsSettings({ state, workspace, home, pending, onLoadMode, on
     setBusy(null);
     // REQ-WORKSPACE-151: a dismissal returns no selection and changes nothing — including this line.
     if (r.ok && r.cancelled) return;
-    setMessage(r.ok ? `Loaded ${r.name ?? 'the skill'} for this session.` : `Not loaded: ${r.reason}`);
+    setMessage(r.ok ? t('settings.skillsSettings.loadedForThisSession', { name: r.name ?? t('settings.skillsSettings.theSkill') }) : t('settings.skillsSettings.notLoaded', { reason: r.reason }));
   };
 
   return (
     <div className="settings__section" data-stage="skills" data-testid="skills-card">
       <div className="settings__sect-head">
-        <h2 className="settings__subtitle" id="instr-skills" tabIndex={-1}>Skills</h2>
-        <Hint about="Skills">
-          On demand: listed by name, and an agent opens the file when the task needs it. Always: the whole file is given instead
-          of its line. Manual only: only you start it. Hidden: agents never see it. The policy is the same for every persona.
+        <h2 className="settings__subtitle" id="instr-skills" tabIndex={-1}>{t('settings.skillsSettings.skills')}</h2>
+        <Hint about={t('settings.skillsSettings.skills')}>
+          {t('settings.skillsSettings.onDemandListedByNameAnd')}
         </Hint>
         <span className="instr-skills__actions">
           {!noWorkspace && state !== null ? (
             <span className="settings__sect-count" data-testid="skills-count">
-              <span className="mono">{skills.length - manualCount}</span> found
-              {manualCount > 0 ? <> · <span className="mono">{manualCount}</span> manual</> : null}
-              {skippedCount > 0 ? <> · <span className="mono">{skippedCount}</span> skipped</> : null}
+              <span className="mono">{skills.length - manualCount}</span>{' '}{t('settings.skillsSettings.found')}
+              {manualCount > 0 ? <>{' '}<Msg id="settings.skillsSettings.manual" values={{ span: <span className="mono">{manualCount}</span> }} /></> : null}
+              {skippedCount > 0 ? <>{' '}<Msg id="settings.skillsSettings.skipped" values={{ span: <span className="mono">{skippedCount}</span> }} /></> : null}
             </span>
           ) : null}
-          <span className="text-secondary instr-skills__switch-label">{ENABLE_SKILLS_LABEL}</span>
+          <span className="text-secondary instr-skills__switch-label">{ENABLE_SKILLS_LABEL()}</span>
           <ToggleSwitch
             checked={enabled}
             onChange={onEnabled}
-            label={ENABLE_SKILLS_NAME}
-            aria-description={ENABLE_SKILLS_DESCRIPTION}
+            label={ENABLE_SKILLS_NAME()}
+            aria-description={ENABLE_SKILLS_DESCRIPTION()}
             disabled={noWorkspace}
             data-testid="skills-enabled"
           />
           <Button
             type="button" className="btn btn-secondary btn-compact" data-testid="skills-rescan"
-            aria-description={RESCAN_DESCRIPTION} title={RESCAN_DESCRIPTION}
+            aria-description={RESCAN_DESCRIPTION()} title={RESCAN_DESCRIPTION()}
             disabled={noWorkspace || busy !== null} onClick={() => { void rescan(); }}
           >
-            <i className="ph ph-arrow-clockwise" aria-hidden="true" />{busy === 'rescan' ? 'Rescanning…' : RESCAN_LABEL}
+            <i className="ph ph-arrow-clockwise" aria-hidden="true" />{busy === 'rescan' ? t('settings.skillsSettings.rescanning') : RESCAN_LABEL()}
           </Button>
           <Button
             type="button" className="btn btn-secondary btn-compact" data-testid="skills-load-file"
-            aria-description={LOAD_FILE_DESCRIPTION} title={LOAD_FILE_DESCRIPTION}
+            aria-description={LOAD_FILE_DESCRIPTION()} title={LOAD_FILE_DESCRIPTION()}
             disabled={noWorkspace || busy !== null} onClick={() => { void loadFile(); }}
           >
-            <i className="ph ph-file-plus" aria-hidden="true" />{busy === 'load' ? 'Loading…' : LOAD_FILE_LABEL}
+            <i className="ph ph-file-plus" aria-hidden="true" />{busy === 'load' ? t('settings.skillsSettings.loading') : LOAD_FILE_LABEL()}
           </Button>
         </span>
       </div>
       {skills.length === 0 ? (
         !noWorkspace && listNote != null
           ? <p className="text-secondary" role="status" data-testid="skills-list-note">{listNote}</p>
-          : <p className="text-secondary" data-testid="skills-empty">{noWorkspace ? 'No workspace is open, so there are no portable skills to list.' : SKILLS_EMPTY}</p>
+          : <p className="text-secondary" data-testid="skills-empty">{noWorkspace ? t('settings.skillsSettings.noWorkspaceIsOpenSoThere') : SKILLS_EMPTY()}</p>
       ) : (
-        <Table className="table settings__grid settings__skills" aria-label="Portable skills">
-          <thead><tr><th>Skill</th><th>Source</th>{triggerColumn ? <th>Trigger</th> : null}<th>Invocation</th><th>Load</th></tr></thead>
+        <Table className="table settings__grid settings__skills" aria-label={t('settings.skillsSettings.portableSkills')}>
+          <thead><tr><th>{t('settings.skillsSettings.skill')}</th><th>{t('common.source')}</th>{triggerColumn ? <th>{t('settings.skillsSettings.trigger')}</th> : null}<th>{t('settings.skillsSettings.invocation')}</th><th>{t('settings.skillsSettings.load')}</th></tr></thead>
           <tbody>
             {skills.map((row) => (
               <SkillRowView
@@ -242,9 +243,9 @@ export function SkillsSettings({ state, workspace, home, pending, onLoadMode, on
         */}
       {skippedCount > 0 ? (
         <>
-          <h3 className="settings__heading">Files that were skipped</h3>
-          <Table className="table settings__grid settings__skills-skipped" aria-label="Skipped skill files">
-            <thead><tr><th>Path</th><th>Reason</th></tr></thead>
+          <h3 className="settings__heading">{t('settings.skillsSettings.filesThatWereSkipped')}</h3>
+          <Table className="table settings__grid settings__skills-skipped" aria-label={t('settings.skillsSettings.skippedSkillFiles')}>
+            <thead><tr><th>{t('settings.skillsSettings.path')}</th><th>{t('settings.skillsSettings.reason')}</th></tr></thead>
             <tbody>
               {state!.skipped.map((s) => (
                 <tr key={s.path} data-testid="skill-skipped" data-path={s.path}>

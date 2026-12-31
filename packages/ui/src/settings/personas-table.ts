@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { ConfigSnapshot, RoleView } from '@rotaris/contracts';
 import type { SearchableOption } from '../design-system/searchable-select.js';
 import { effectiveSlot, offeredForModel, PERSONA_TIERS, personaGroupOf, reasoningModelKey, roleReasoningOptions, scopeCellOf, type PendingSettings, type PersonaTier, type ScopeField } from './config-state.js';
@@ -9,15 +10,15 @@ import { roleDisplayName } from './persona-names.js';
  * model picker with the tiers first, and the lines under a value that say where it comes from and what a pending change does.
  */
 type EditScope = 'workspace' | 'global';
-export const SCOPE_WORDS = { workspace: 'Workspace', global: 'Global' } as const;
-export const LEVEL_LABELS: Readonly<Record<string, string>> = { auto: 'Auto (stored)', low: 'Low', medium: 'Medium', high: 'High', max: 'Max', default: 'Default (inherit)', provider_default: 'Provider default' };
+export const SCOPE_WORDS = { get workspace() { return t('settings.personasTable.workspace'); }, get global() { return t('settings.personasTable.global'); } } as const;
+export const LEVEL_LABELS: Readonly<Record<string, string>> = { get auto() { return t('settings.personasTable.autoStored'); }, get low() { return t('settings.personasTable.low'); }, get medium() { return t('common.medium'); }, get high() { return t('settings.personasTable.high'); }, get max() { return t('settings.personasTable.max'); }, get default() { return t('settings.personasTable.defaultInherit'); }, get provider_default() { return t('settings.personasTable.providerDefault'); } };
 
 const isTier = (value: string | null): value is PersonaTier => (PERSONA_TIERS as readonly (string | null)[]).includes(value);
-const tierWords = (tier: PersonaTier): string => `${SLOT_LABELS[tier]} tier`;
+const tierWords = (tier: PersonaTier): string => t('settings.personasTable.tier', { slotLabels: SLOT_LABELS[tier] });
 /** A model value in words: a tier by its name, a model by its identifier. */
 export const modelWords = (value: string): string => (isTier(value) ? tierWords(value) : value);
-export const groupName = (tier: PersonaTier | null): string => (tier === null ? 'Own model' : SLOT_LABELS[tier]);
-const personas = (n: number): string => (n === 1 ? '1 persona' : `${n} personas`);
+export const groupName = (tier: PersonaTier | null): string => (tier === null ? t('settings.personasTable.ownModel') : SLOT_LABELS[tier]);
+const personas = (n: number): string => (n === 1 ? t('settings.personasTable.m1Persona') : t('settings.personasTable.personas', { n }));
 
 export interface PersonaGroup {
   readonly tier: PersonaTier | null;
@@ -41,10 +42,10 @@ export function personaGroups(snapshot: ConfigSnapshot, pending: PendingSettings
     const rows = members.filter(matches);
     if (rows.length === 0) return [];
     shown += rows.length;
-    const count = term === '' ? personas(members.length) : `${rows.length} of ${personas(members.length)}`;
+    const count = term === '' ? personas(members.length) : t('settings.personasTable.of', { n: rows.length, personas: personas(members.length) });
     return [{ tier, name: groupName(tier), model: tier === null ? null : effectiveSlot(tier, snapshot, pending).model, count, rows }];
   });
-  const status = term === '' ? '' : shown === 0 ? 'No matching personas.' : `${shown} of ${personas(snapshot.roles.length)}`;
+  const status = term === '' ? '' : shown === 0 ? t('settings.personasTable.noMatchingPersonas') : t('settings.personasTable.of2', { shown, personas: personas(snapshot.roles.length) });
   return { groups, status };
 }
 
@@ -64,8 +65,8 @@ export function afterSave(row: RoleView, cell: ScopeField): { readonly value: st
   return after;
 }
 
-export const SET_FOOT = 'Set here, so the money slider leaves this model alone.';
-export const UNSET_FOOT = 'Choosing a tier or a model here stops the money slider changing this persona’s model.';
+export const SET_FOOT = () => t('settings.personasTable.setHereSoTheMoneySlider');
+export const UNSET_FOOT = () => t('settings.personasTable.choosingATierOrAModel');
 
 export interface PersonaPicker {
   readonly value: string;
@@ -87,23 +88,23 @@ export function personaModelPicker(row: RoleView, snapshot: ConfigSnapshot, pend
   const builtIn = isTier(row.builtInDefault) ? row.builtInDefault : null;
   const unset = cell.origin === scope || cell.atScope === null;
   const firstLabel = unset
-    ? `Unset (${scope === 'global' && cell.origin === 'global' && builtIn !== null ? tierWords(builtIn) : 'fallback not previewed'})`
+    ? t('settings.personasTable.unset', { value: scope === 'global' && cell.origin === 'global' && builtIn !== null ? tierWords(builtIn) : t('settings.personasTable.fallbackNotPreviewed') })
     : cell.origin === 'workspace' || cell.origin === 'global'
-      ? `From ${SCOPE_WORDS[cell.origin]}: ${cell.saved === null ? 'no model' : modelWords(cell.saved)}`
-      : builtIn !== null ? `Inherited (${tierWords(builtIn)})` : 'Inherited';
+      ? t('settings.personasTable.from', { scopeWords: SCOPE_WORDS[cell.origin], value: cell.saved === null ? t('common.noModel') : modelWords(cell.saved) })
+      : builtIn !== null ? t('settings.personasTable.inherited', { tierWords: tierWords(builtIn) }) : t('settings.personasTable.inherited2');
   const firstHint = !unset && cell.origin === 'default' && builtIn !== null ? effectiveSlot(builtIn, snapshot, pending).model : null;
   const models = snapshot.models.filter((m) => !isTier(m));
   const own = value !== '' && !isTier(value) && !models.includes(value) ? [value, ...models] : models;
   const options: SearchableOption[] = [
-    { value: '', label: firstLabel, group: 'Tiers', ...(firstHint === null ? {} : { hint: firstHint }) },
-    ...PERSONA_TIERS.map((tier) => ({ value: tier, label: tierWords(tier), group: 'Tiers', ...(effectiveSlot(tier, snapshot, pending).model === null ? {} : { hint: effectiveSlot(tier, snapshot, pending).model! }) })),
-    ...own.map((m) => ({ value: m, label: m, group: 'Specific model' })),
+    { value: '', label: firstLabel, group: t('settings.personasTable.tiers'), ...(firstHint === null ? {} : { hint: firstHint }) },
+    ...PERSONA_TIERS.map((tier) => ({ value: tier, label: tierWords(tier), group: t('settings.personasTable.tiers'), ...(effectiveSlot(tier, snapshot, pending).model === null ? {} : { hint: effectiveSlot(tier, snapshot, pending).model! }) })),
+    ...own.map((m) => ({ value: m, label: m, group: t('settings.personasTable.specificModel') })),
   ];
   // The money slider moves only the model no layer states (`money-slider.ts`); a pending choice decides what Save leaves.
   const stated = Object.values(cell.pending).some((v) => v !== null) || ((cell.origin === 'workspace' || cell.origin === 'global') && cell.pending[cell.origin] !== null);
-  const foot = cell.atScope === null ? null : stated ? SET_FOOT : UNSET_FOOT;
+  const foot = cell.atScope === null ? null : stated ? SET_FOOT() : UNSET_FOOT();
   // PD-CONFIG-011: closed, the trigger says Inherited or Unset; the entry's whole words stay in the list and the tooltip.
-  const closed = value !== '' ? null : unset ? 'Unset' : cell.origin === 'workspace' || cell.origin === 'global' ? null : 'Inherited';
+  const closed = value !== '' ? null : unset ? t('settings.personasTable.unset2') : cell.origin === 'workspace' || cell.origin === 'global' ? null : t('settings.personasTable.inherited2');
   return { value, options, first: unset ? 'unset' : 'back', foot, closed };
 }
 
@@ -117,7 +118,7 @@ export function personaReasoning(row: RoleView, snapshot: ConfigSnapshot, pendin
   const tier = model === '' ? personaGroupOf(row) : isTier(model) ? model : null;
   const key = tier !== null ? effectiveSlot(tier, snapshot, pending).model : reasoningModelKey(snapshot, model === '' ? row.effectiveModel : model);
   const levels = roleReasoningOptions(offeredForModel(snapshot, key), value === '' ? 'default' : value);
-  const from = value === '' && (cell.origin === 'workspace' || cell.origin === 'global') ? [{ value: '', label: `From ${SCOPE_WORDS[cell.origin]}: ${LEVEL_LABELS[cell.saved ?? ''] ?? cell.saved ?? 'none'}` }] : [];
+  const from = value === '' && (cell.origin === 'workspace' || cell.origin === 'global') ? [{ value: '', label: t('settings.personasTable.from2', { scopeWords: SCOPE_WORDS[cell.origin], levelLabels: LEVEL_LABELS[cell.saved ?? ''] ?? cell.saved ?? t('common.none') }) }] : [];
   return { value, options: [...from, ...levels.map((l) => ({ value: l, label: LEVEL_LABELS[l] ?? l }))] };
 }
 
@@ -127,7 +128,7 @@ export function personaOriginLine(row: RoleView, field: 'model' | 'thinking', sn
   if (cell.origin !== 'workspace' && cell.origin !== 'global') return null;
   const same = field === 'model' && cell.saved !== null && !isTier(cell.saved) && pending.roles[row.role] === undefined
     ? PERSONA_TIERS.find((tier) => effectiveSlot(tier, snapshot, pending).model === cell.saved) : undefined;
-  return { origin: cell.origin, words: `${SCOPE_WORDS[cell.origin]} override${same === undefined ? '' : ` · same model as ${SLOT_LABELS[same]} today`}`, remove: cell.offerRemove ? cell.removeLabel : null };
+  return { origin: cell.origin, words: t('settings.personasTable.override', { scopeWords: SCOPE_WORDS[cell.origin], value: same === undefined ? '' : t('settings.personasTable.sameModelAsToday', { slotLabels: SLOT_LABELS[same] }) }), remove: cell.offerRemove ? cell.removeLabel : null };
 }
 
 /** A pending change under a value, one per scope that holds one: where it lands, what it does, and its Undo's name. */
@@ -138,11 +139,11 @@ export function personaPendingLines(row: RoleView, field: 'model' | 'thinking', 
     const value = cell.pending[s] ?? null;
     let note: string;
     if (value === null) {
-      note = field === 'model' && s === 'global' && cell.origin === 'global' && isTier(row.builtInDefault) ? `: unset · falls back to ${tierWords(row.builtInDefault)}` : ': unset · Fallback not previewed';
+      note = field === 'model' && s === 'global' && cell.origin === 'global' && isTier(row.builtInDefault) ? t('settings.personasTable.unsetFallsBackTo', { tierWords: tierWords(row.builtInDefault) }) : t('settings.personasTable.unsetFallbackNotPreviewed');
     } else {
-      const moves = after !== null && after.known && after.from === s && personaGroupOf(row, after.value) !== personaGroupOf(row) ? ` · Moves to ${groupName(personaGroupOf(row, after.value))} after Save` : '';
+      const moves = after !== null && after.known && after.from === s && personaGroupOf(row, after.value) !== personaGroupOf(row) ? t('settings.personasTable.movesToAfterSave', { groupName: groupName(personaGroupOf(row, after.value)) }) : '';
       note = `${s === scope ? '' : `: ${field === 'model' ? modelWords(value) : LEVEL_LABELS[value] ?? value}`}${moves}`;
     }
-    return { scope: s, text: `Not saved · ${SCOPE_WORDS[s]}${note}`, undo: `Undo the ${SCOPE_WORDS[s]} change of ${row.role}’s ${field === 'model' ? 'model' : 'reasoning'}` };
+    return { scope: s, text: t('settings.personasTable.notSaved', { scopeWords: SCOPE_WORDS[s], note }), undo: t('settings.personasTable.undoTheChangeOfSField', { scopeWords: SCOPE_WORDS[s], role: row.role, field: String(field === 'model') }) };
   });
 }

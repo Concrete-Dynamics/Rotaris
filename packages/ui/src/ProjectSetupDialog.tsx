@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { EMPTY_RUN_REPORT, type InitRunReport, type InitStepResult, type InitTaskReport, type InitializationStateView } from '@rotaris/contracts';
 import { Button as DesignButton } from './design-system/index.js';
@@ -23,31 +24,36 @@ import { Button as DesignButton } from './design-system/index.js';
  * `dialog-actions`, the `mono` block the failure surfaces use. No colour and no size is written here,
  * and no state is carried by colour alone (REQ-SHELL-149): every status is a word.
  */
-export const SETUP_TITLE = 'Set up this project';
-export const SETUP_HEADLINE = 'Set up this project?';
-export const SETUP_HEADLINE_EMPTY = 'Nothing to set up';
-export const SETUP_INTRO_EMPTY = 'This workspace has no setup task left to run.';
-export const SETUP_SKIP_LABEL = 'Skip for now';
-export const SETUP_SKIP_DESCRIPTION = 'Defer these tasks. You can run them later from Settings › Project.';
-export const SETUP_RUN_LABEL = 'Initialize project';
-export const SETUP_RUN_DESCRIPTION = 'Run every listed task now. Each one reports its own result below.';
-export const SETUP_RUNNING_REASON = 'Setup is running. It reports each step as it finishes.';
-export const SETUP_LOG_SEED = 'Setup started. Each step appears here as it finishes.';
-export const SETUP_RUNNING_STATUS = 'Setting up this project. This can take a few minutes.';
-export const SETUP_DONE_HEADLINE = 'Project setup finished';
-export const SETUP_DONE_STATUS = 'Setup finished. The results are listed above.';
-export const SETUP_ERROR_HEADLINE = 'Project setup did not finish';
-export const SETUP_RETRY_LABEL = 'Retry initialization';
-export const SETUP_RETRY_DESCRIPTION = 'Run the tasks that failed again. Nothing was recorded, so none of them are skipped.';
+export const SETUP_TITLE = () => t('ui.projectSetupDialog.setUpThisProject');
+export const SETUP_HEADLINE = () => t('ui.projectSetupDialog.setUpThisProject2');
+export const SETUP_HEADLINE_EMPTY = () => t('ui.projectSetupDialog.nothingToSetUp');
+export const SETUP_INTRO_EMPTY = () => t('ui.projectSetupDialog.thisWorkspaceHasNoSetupTask');
+export const SETUP_SKIP_LABEL = () => t('ui.projectSetupDialog.skipForNow');
+export const SETUP_SKIP_DESCRIPTION = () => t('ui.projectSetupDialog.deferTheseTasksYouCanRun');
+export const SETUP_RUN_LABEL = () => t('ui.projectSetupDialog.initializeProject');
+export const SETUP_RUN_DESCRIPTION = () => t('ui.projectSetupDialog.runEveryListedTaskNowEach');
+export const SETUP_RUNNING_REASON = () => t('ui.projectSetupDialog.setupIsRunningItReportsEach');
+export const SETUP_LOG_SEED = () => t('ui.projectSetupDialog.setupStartedEachStepAppearsHere');
+export const SETUP_RUNNING_STATUS = () => t('ui.projectSetupDialog.settingUpThisProjectThisCan');
+export const SETUP_DONE_HEADLINE = () => t('ui.projectSetupDialog.projectSetupFinished');
+export const SETUP_DONE_STATUS = () => t('ui.projectSetupDialog.setupFinishedTheResultsAreListed');
+export const SETUP_ERROR_HEADLINE = () => t('ui.projectSetupDialog.projectSetupDidNotFinish');
+export const SETUP_RETRY_LABEL = () => t('ui.projectSetupDialog.retryInitialization');
+export const SETUP_RETRY_DESCRIPTION = () => t('ui.projectSetupDialog.runTheTasksThatFailedAgain');
 
 /** REQ-WORKSPACE-106: "{n} one-time setup task(s) can run in this workspace…" */
 export function setupIntro(count: number): string {
-  if (count === 0) return SETUP_INTRO_EMPTY;
-  return `${count} one-time setup task${count === 1 ? '' : 's'} can run in this workspace. They run once; you can skip them and start any time from Settings › Project.`;
+  if (count === 0) return SETUP_INTRO_EMPTY();
+  return t('ui.projectSetupDialog.oneTimeSetupCountPluralOne', { count });
 }
 
 /** REQ-WORKSPACE-106: the live status word per task card. A word, never a colour (REQ-SHELL-149). */
 export type SetupTaskWord = 'Pending' | 'Running' | 'Done' | 'Skipped' | 'Failed';
+/** The word drawn for each: the status is a value the dialog counts by and its card carries. */
+const TASK_WORDS: Readonly<Record<SetupTaskWord, string>> = {
+  get Pending() { return t('ui.projectSetupDialog.pending'); }, get Running() { return t('ui.projectSetupDialog.running'); }, get Done() { return t('ui.projectSetupDialog.done'); },
+  get Skipped() { return t('ui.projectSetupDialog.skipped'); }, get Failed() { return t('ui.projectSetupDialog.failed'); },
+};
 export function taskWord(id: string, report: InitRunReport): SetupTaskWord {
   const done = report.tasks.find((t) => t.id === id);
   if (done) return done.status === 'success' ? 'Done' : done.status === 'skipped' ? 'Skipped' : 'Failed';
@@ -79,7 +85,7 @@ function taskOutcomeLine(task: InitTaskReport): string {
  * its heading and whatever steps it has reported, with no outcome line yet.
  */
 export function setupLog(report: InitRunReport): string {
-  const lines: string[] = [SETUP_LOG_SEED];
+  const lines: string[] = [SETUP_LOG_SEED()];
   for (const task of report.tasks) {
     lines.push(`▶ ${task.label}`);
     for (const step of task.steps) lines.push(stepLine(step));
@@ -194,22 +200,22 @@ export function ProjectSetupDialog({ state, auto, onInitialize, onSkip, onClose 
     if (!r.ok) setMessage(r.message);
   };
 
-  const headline = dialogState === 'done' ? SETUP_DONE_HEADLINE
-    : dialogState === 'error' ? SETUP_ERROR_HEADLINE
-      : stillPending === 0 ? SETUP_HEADLINE_EMPTY : SETUP_HEADLINE;
+  const headline = dialogState === 'done' ? SETUP_DONE_HEADLINE()
+    : dialogState === 'error' ? SETUP_ERROR_HEADLINE()
+      : stillPending === 0 ? SETUP_HEADLINE_EMPTY() : SETUP_HEADLINE();
 
   return (
     <section className="dialog project-setup" role="dialog" aria-labelledby={titleId} data-testid="project-setup-dialog" data-setup-state={dialogState}>
-      <h2 id={titleId} className="dialog-title" data-testid="project-setup-title">{SETUP_TITLE}</h2>
+      <h2 id={titleId} className="dialog-title" data-testid="project-setup-title">{SETUP_TITLE()}</h2>
       <p className="dialog-body" data-testid="project-setup-headline"><strong>{headline}</strong></p>
       {dialogState === 'prompt' ? <p className="dialog-body" data-testid="project-setup-intro">{setupIntro(stillPending)}</p> : null}
 
-      <ul className="project-setup__tasks" aria-label="Setup tasks" data-testid="project-setup-tasks">
+      <ul className="project-setup__tasks" aria-label={t('ui.projectSetupDialog.setupTasks')} data-testid="project-setup-tasks">
         {listed.map((id) => (
           <li key={id} className="card project-setup__task" data-setup-task={id} data-setup-word={taskWord(id, report)}>
             <div className="project-setup__task-head">
               <span className="project-setup__task-label">{labels[id] ?? id}</span>
-              <span className="text-secondary" data-setup-task-word>{taskWord(id, report)}</span>
+              <span className="text-secondary" data-setup-task-word>{TASK_WORDS[taskWord(id, report)]}</span>
             </div>
             <p className="text-secondary" data-setup-task-description>{state.descriptions[id] ?? ''}</p>
           </li>
@@ -217,28 +223,28 @@ export function ProjectSetupDialog({ state, auto, onInitialize, onSkip, onClose 
       </ul>
 
       {running || report.tasks.length > 0 ? (
-        <pre className="settings__raw mono" aria-label="Setup progress" data-testid="project-setup-log">{setupLog(report)}</pre>
+        <pre className="settings__raw mono" aria-label={t('ui.projectSetupDialog.setupProgress')} data-testid="project-setup-log">{setupLog(report)}</pre>
       ) : null}
 
-      {running ? <p role="status" className="text-secondary" aria-busy="true" data-testid="project-setup-status">{SETUP_RUNNING_STATUS}</p> : null}
-      {dialogState === 'done' ? <p role="status" className="text-secondary" data-testid="project-setup-status">{SETUP_DONE_STATUS}</p> : null}
+      {running ? <p role="status" className="text-secondary" aria-busy="true" data-testid="project-setup-status">{SETUP_RUNNING_STATUS()}</p> : null}
+      {dialogState === 'done' ? <p role="status" className="text-secondary" data-testid="project-setup-status">{SETUP_DONE_STATUS()}</p> : null}
       {dialogState === 'error' ? <p role="alert" className="composer__error" data-testid="project-setup-failure">{report.error !== '' ? report.error : report.tasks.filter((t) => t.status === 'failure').map((t) => t.error).join(' ')}</p> : null}
       {message !== null ? <p role="alert" className="composer__error" data-testid="project-setup-refused">{message}</p> : null}
 
       <div className="dialog-actions">
         {dialogState === 'done' ? (
-          <DesignButton type="button" className="btn btn-primary" onClick={onClose} data-action="setup-close">Close</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" onClick={onClose} data-action="setup-close">{t('common.close')}</DesignButton>
         ) : (
           <>
-            <DesignButton type="button" className="btn btn-secondary" disabled={running} title={running ? SETUP_RUNNING_REASON : SETUP_SKIP_DESCRIPTION} onClick={() => { void dismiss(); }} data-action="setup-skip">{SETUP_SKIP_LABEL}</DesignButton>
-            <DesignButton type="button" className="btn btn-primary" disabled={running} title={running ? SETUP_RUNNING_REASON : dialogState === 'error' ? SETUP_RETRY_DESCRIPTION : SETUP_RUN_DESCRIPTION} onClick={() => { void initialize(); }} data-action="setup-run">
-              {running ? 'Initializing…' : dialogState === 'error' ? SETUP_RETRY_LABEL : SETUP_RUN_LABEL}
+            <DesignButton type="button" className="btn btn-secondary" disabled={running} title={running ? SETUP_RUNNING_REASON() : SETUP_SKIP_DESCRIPTION()} onClick={() => { void dismiss(); }} data-action="setup-skip">{SETUP_SKIP_LABEL()}</DesignButton>
+            <DesignButton type="button" className="btn btn-primary" disabled={running} title={running ? SETUP_RUNNING_REASON() : dialogState === 'error' ? SETUP_RETRY_DESCRIPTION() : SETUP_RUN_DESCRIPTION()} onClick={() => { void initialize(); }} data-action="setup-run">
+              {running ? t('ui.projectSetupDialog.initializing') : dialogState === 'error' ? SETUP_RETRY_LABEL() : SETUP_RUN_LABEL()}
             </DesignButton>
           </>
         )}
       </div>
       <p className="text-tertiary settings__hint" data-testid="project-setup-hint">
-        {running ? SETUP_RUNNING_REASON : dialogState === 'error' ? SETUP_RETRY_DESCRIPTION : `${SETUP_SKIP_LABEL}: ${SETUP_SKIP_DESCRIPTION} ${SETUP_RUN_LABEL}: ${SETUP_RUN_DESCRIPTION}`}
+        {running ? SETUP_RUNNING_REASON() : dialogState === 'error' ? SETUP_RETRY_DESCRIPTION() : `${SETUP_SKIP_LABEL()}: ${SETUP_SKIP_DESCRIPTION()} ${SETUP_RUN_LABEL()}: ${SETUP_RUN_DESCRIPTION()}`}
       </p>
     </section>
   );

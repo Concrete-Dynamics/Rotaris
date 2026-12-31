@@ -1,3 +1,4 @@
+export { Msg, useLanguage, useWorded } from './i18n.js';
 export * from './SideChat.js';
 export * from './AppShell.js';
 export * from './WindowControls.js';

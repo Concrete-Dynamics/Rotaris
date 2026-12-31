@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from './i18n.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SIDE_CHAT_LIMIT, SIDE_CHAT_CONTEXT, SideChatDisplaySchema, SideChatActionSchema, type SideChatDisplay as Chat, type SideChatAction as Action, type CommandOutcome, type CommandRequest, type SideChatMessage } from '@rotaris/contracts';
 import { Button, TextArea, layoutContractAttributes } from './design-system/index.js';
@@ -8,6 +10,7 @@ const empty: Chat = { messages: [], draft: '', busy: false, error: '', revision:
 type OpenLink = (href: string) => void;
 
 export function forkPrompt(messages: SideChatMessage[]): string {
+  // Read by the model, not by a person: English in every language (PD-SHELL-024).
   return ['Continue this side conversation.', ...messages.map(m => (m.role === 'user' ? 'You: ' : 'Assistant: ') + m.text)].join('\n\n');
 }
 
@@ -24,25 +27,25 @@ function Panel({ chat, act, detached, onOpenLink }: { chat: Chat; act: (action: 
     </Button>
   );
   return (
-    <aside className="btw" data-detached={detached} aria-label="Side chat" {...layoutContractAttributes({ id: 'side-chat', relations: [{ kind: 'containment' }] })}>
+    <aside className="btw" data-detached={detached} aria-label={t('ui.sideChat.sideChat')} {...layoutContractAttributes({ id: 'side-chat', relations: [{ kind: 'containment' }] })}>
       <div className="btw__head">
-        <i className="ph ph-chats" aria-hidden="true" /><strong>Side chat</strong>
-        {!detached && icon('collapse', 'Collapse side chat', 'minus')}
-        {detached ? icon('dock', 'Dock side chat', 'arrows-in-simple') : icon('pop', 'Pop out side chat', 'arrow-square-out')}
-        {icon('close', 'Close and clear side chat', 'x')}
+        <i className="ph ph-chats" aria-hidden="true" /><strong>{t('ui.sideChat.sideChat')}</strong>
+        {!detached && icon('collapse', t('ui.sideChat.collapseSideChat'), 'minus')}
+        {detached ? icon('dock', t('ui.sideChat.dockSideChat'), 'arrows-in-simple') : icon('pop', t('ui.sideChat.popOutSideChat'), 'arrow-square-out')}
+        {icon('close', t('ui.sideChat.closeAndClearSideChat'), 'x')}
       </div>
-      <div ref={log} className="btw__log" role="log" aria-label="Side conversation">
-        {!chat.messages.length && <p>Ask a question without interrupting your run. Only this chat is shared with the model.</p>}
+      <div ref={log} className="btw__log" role="log" aria-label={t('ui.sideChat.sideConversation')}>
+        {!chat.messages.length && <p>{t('ui.sideChat.askAQuestionWithoutInterruptingYour')}</p>}
         {chat.messages.map((m, i) => <div className="btw__turn" key={i}>
-          <div className="card-kicker">{m.role === 'user' ? 'You' : 'Assistant'}</div>
+          <div className="card-kicker">{m.role === 'user' ? t('ui.sideChat.you') : t('ui.sideChat.assistant')}</div>
           {m.role === 'user' ? <div className="btw__question">{m.text}</div> : <Markdown source={m.text} onOpenLink={onOpenLink} />}
         </div>)}
-        {chat.busy && <p>Waiting for an answer…</p>}
+        {chat.busy && <p>{t('ui.sideChat.waitingForAnAnswer')}</p>}
       </div>
       <div className="btw__foot">
         {chat.error && <div role="alert">{chat.error}</div>}
-        <TextArea ref={input} key={chat.revision} className="input" aria-label="Side question" rows={3} maxLength={SIDE_CHAT_LIMIT}
-          placeholder="Ask a question…" defaultValue={chat.draft} readOnly={chat.busy}
+        <TextArea ref={input} key={chat.revision} className="input" aria-label={t('ui.sideChat.sideQuestion')} rows={3} maxLength={SIDE_CHAT_LIMIT}
+          placeholder={t('ui.sideChat.askAQuestion')} defaultValue={chat.draft} readOnly={chat.busy}
           onChange={e => act({ draft: e.currentTarget.value })}
           onKeyDown={e => {
             e.stopPropagation();
@@ -50,8 +53,8 @@ function Panel({ chat, act, detached, onOpenLink }: { chat: Chat; act: (action: 
           }} />
         <div className="btw__actions">
           <Button type="button" className="btn btn-ghost btn-compact" disabled={chat.busy || !chat.messages.length}
-            onClick={() => act('fork')}><i className="ph ph-git-fork" aria-hidden="true" />Fork into new session</Button>
-          <Button type="button" className="btn btn-primary" disabled={chat.busy || !chat.draft.trim() || chat.draft.length > SIDE_CHAT_LIMIT} onClick={() => act('send')}>Send</Button>
+            onClick={() => act('fork')}><Msg id="ui.sideChat.forkIntoNewSession" values={{ i: <i className="ph ph-git-fork" aria-hidden="true" /> }} /></Button>
+          <Button type="button" className="btn btn-primary" disabled={chat.busy || !chat.draft.trim() || chat.draft.length > SIDE_CHAT_LIMIT} onClick={() => act('send')}>{t('common.send')}</Button>
         </div>
       </div>
     </aside>
@@ -73,7 +76,7 @@ export function useSideChat(command: (req: CommandRequest) => Promise<CommandOut
     dock();
     setChat(c => {
       const draft = [c.draft, question].filter(Boolean).join('\n');
-      return { ...c, draft, revision: c.revision + 1, error: draft.length > SIDE_CHAT_LIMIT ? 'Shorten the question before sending.' : c.error };
+      return { ...c, draft, revision: c.revision + 1, error: draft.length > SIDE_CHAT_LIMIT ? t('ui.sideChat.shortenTheQuestionBeforeSending') : c.error };
     });
     setMode('open');
   }, [dock]);
@@ -87,7 +90,7 @@ export function useSideChat(command: (req: CommandRequest) => Promise<CommandOut
     if (serial.current !== turn) return;
     setChat(c => answer?.ok && typeof answer.value === 'string'
       ? { ...c, busy: false, messages: [...messages, { role: 'assistant', text: answer.value }] }
-      : { ...chat, draft: [text, c.draft].filter(Boolean).join('\n'), revision: c.revision + 1, error: answer && !answer.ok ? answer.headline : 'Could not reach the model. Try again.' });
+      : { ...chat, draft: [text, c.draft].filter(Boolean).join('\n'), revision: c.revision + 1, error: answer && !answer.ok ? answer.headline : t('ui.sideChat.couldNotReachTheModelTry') });
   };
   const act = (action: Action) => {
     if (typeof action === 'object') { setChat(c => ({ ...c, draft: action.draft, error: '' })); return; }
@@ -125,7 +128,7 @@ export function useSideChat(command: (req: CommandRequest) => Promise<CommandOut
           if (!result?.ok && remote.current === port) {
             dock();
             setMode('open');
-            setChat(c => ({ ...c, error: 'Could not open a separate window.' }));
+            setChat(c => ({ ...c, error: t('ui.sideChat.couldNotOpenASeparateWindow') }));
           }
         });
         break;
@@ -139,7 +142,7 @@ export function useSideChat(command: (req: CommandRequest) => Promise<CommandOut
   }, [chat, mode]);
   const panel = mode === 'open' ? <Panel chat={chat} act={act} detached={false} onOpenLink={onOpenLink} />
     : mode === 'collapsed' || mode === 'detached' ? <Button type="button" className="btn btn-secondary btw-restore" onClick={() => open('')}>
-      <i className="ph ph-chats" aria-hidden="true" />{mode === 'detached' ? 'Dock side chat' : 'Restore side chat'}</Button> : null;
+      <i className="ph ph-chats" aria-hidden="true" />{mode === 'detached' ? t('ui.sideChat.dockSideChat') : t('ui.sideChat.restoreSideChat')}</Button> : null;
   return { open, panel };
 }
 

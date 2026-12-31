@@ -68,7 +68,7 @@ describe('Save and test (REQ-MCP-111 with PD-CONFIG-006 revision 2)', () => {
 
   it('an empty or blank value is refused here and sends nothing (REQ-MCP-084/110) — fails if an empty store reaches main', async () => {
     const r = recorder(answer);
-    expect(await pressSaveAndTest(r.deps, '   ', 'workspace')).toEqual({ ok: false, message: EMPTY_KEY_REFUSAL, lines: [] });
+    expect(await pressSaveAndTest(r.deps, '   ', 'workspace')).toEqual({ ok: false, message: EMPTY_KEY_REFUSAL(), lines: [] });
     expect(r.log).toEqual([]);
   });
 

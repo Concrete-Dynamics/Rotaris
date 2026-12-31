@@ -16,7 +16,8 @@
     "@xterm/xterm": "6.0.0",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "zustand": "catalog:"
+    "zustand": "catalog:",
+    "@rotaris/i18n": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "catalog:",

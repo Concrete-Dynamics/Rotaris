@@ -10,6 +10,7 @@
   "sideEffects": false,
   "dependencies": {
     "@rotaris/kernel": "workspace:*",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@rotaris/i18n": "workspace:*"
   }
 }

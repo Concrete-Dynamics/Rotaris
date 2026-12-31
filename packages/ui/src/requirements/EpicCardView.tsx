@@ -1,8 +1,11 @@
+import { t } from '@rotaris/i18n';
+import { useLanguage } from '../i18n.js';
 import { memo } from 'react';
 import type { BoardCard, EpicCard } from '@rotaris/contracts';
-import { HEALTH_GLOSS, epicProgressLine } from '@rotaris/ui-core';
+import { HEALTH_GLOSS, epicProgressLine, tokenWord } from '@rotaris/ui-core';
 import { ALERT_GLYPH, SELECTED_EXPLANATION, SELECTED_WORD, alertSeverity, epicSummary, epicSummaryLine } from './model.js';
 import { Button as DesignButton, Tag as DesignTag } from '../design-system/index.js';
+import { requirementAlertText } from '@rotaris/contracts';
 
 /**
  * Part AK2 — the epic card (REQ-TRACE-281..286): a DISTINCT widget kind from the requirement card, a grouping
@@ -27,10 +30,11 @@ export interface EpicCardViewProps {
 }
 
 export const EpicCardView = memo(function EpicCardView({ card, epic, cards, selected, onSelect, onOpen, onFilterToEpic, onKeyNavigate }: EpicCardViewProps) {
+  useLanguage();
   const summary = epicSummary(epic, cards);
   const progress = epicProgressLine(epic);
   const ratio = epic.total === 0 ? 0 : epic.done / epic.total;
-  const description = `Epic. ${card.column}. Health ${card.health}: ${HEALTH_GLOSS[card.health]} ${progress}. ${epicSummaryLine(summary)}.`;
+  const description = t('requirements.epicCardView.epicHealth', { column: tokenWord(card.column), health: tokenWord(card.health), healthGloss: HEALTH_GLOSS[card.health], progress, epicSummaryLine: epicSummaryLine(summary) });
   return (
     <article
       className={`req-card req-card--epic${selected ? ' is-selected' : ''}`}
@@ -39,7 +43,7 @@ export const EpicCardView = memo(function EpicCardView({ card, epic, cards, sele
       data-column={card.column}
       data-health={card.health}
       tabIndex={0}
-      aria-label={`${card.id} ${card.title}, epic`}
+      aria-label={t('requirements.epicCardView.epic', { id: card.id, title: card.title })}
       aria-description={description}
       onFocus={() => onSelect(card.id)}
       onClick={() => onSelect(card.id)}
@@ -51,22 +55,22 @@ export const EpicCardView = memo(function EpicCardView({ card, epic, cards, sele
     >
       <div className="req-card__head">
         <span className="req-card__id mono">{card.id}</span>
-        <DesignTag kind="accent">epic</DesignTag>
-        <DesignTag kind="outline" data-testid="req-lifecycle">{card.lifecycle}</DesignTag>
+        <DesignTag kind="accent">{t('requirements.epicCardView.epic2')}</DesignTag>
+        <DesignTag kind="outline" data-testid="req-lifecycle">{tokenWord(card.lifecycle)}</DesignTag>
       </div>
       <span className="req-card__title">{card.title}</span>
-      {selected && <span className="req-card__selected" data-testid="req-selected">{SELECTED_WORD} — {SELECTED_EXPLANATION}</span>}
+      {selected && <span className="req-card__selected" data-testid="req-selected">{SELECTED_WORD()} — {SELECTED_EXPLANATION()}</span>}
       <div className="req-epic__bar" role="img" aria-label={progress}><div className="req-epic__fill" style={{ width: `${Math.round(ratio * 100)}%` }} /></div>
       <span className="card-meta req-epic__progress" data-testid="req-epic-progress">{progress}</span>
       <span className="card-meta req-epic__summary">{epicSummaryLine(summary)}</span>
       {card.alerts.length > 0 && (
         <ul className="req-card__alerts">
-          {card.alerts.map((a) => { const s = alertSeverity(a); return <li key={a} className={`req-alert req-alert--${s}`}><span className="req-alert__glyph" aria-hidden="true">{ALERT_GLYPH[s]}</span>{a}</li>; })}
+          {card.alerts.map((a) => { const s = alertSeverity(a); return <li key={a} className={`req-alert req-alert--${s}`}><span className="req-alert__glyph" aria-hidden="true">{ALERT_GLYPH[s]}</span>{requirementAlertText(a)}</li>; })}
         </ul>
       )}
       <div className="req-card__foot">
-        <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-epic-filter" onClick={(event) => { event.stopPropagation(); onFilterToEpic(card.id); }} aria-label={`Filter the board to ${card.id} and its children`}>Filter to children</DesignButton>
-        <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-card-open" onClick={(event) => { event.stopPropagation(); onOpen(card.id); }} aria-label={`Open ${card.id}`}>Open</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-epic-filter" onClick={(event) => { event.stopPropagation(); onFilterToEpic(card.id); }} aria-label={t('requirements.epicCardView.filterTheBoardToAndIts', { id: card.id })}>{t('requirements.epicCardView.filterToChildren')}</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="req-card-open" onClick={(event) => { event.stopPropagation(); onOpen(card.id); }} aria-label={t('requirements.epicCardView.open', { id: card.id })}>{t('common.open')}</DesignButton>
       </div>
     </article>
   );

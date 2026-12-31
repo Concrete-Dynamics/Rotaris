@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { millis } from '@rotaris/kernel';
 import { refusal, type CommandContext, type CommandHandlers } from './context.js';
 
@@ -11,7 +12,7 @@ export function permissionsCommands(ctx: Pick<CommandContext, 'runHost'>): Pick<
   return {
     'permissions.modes': async () => {
       const r = await runHost.request({ kind: 'permissions.modes' }, millis(10_000));
-      return r.kind === 'permissions.modes' ? { ok: true, value: r.comparison } : refusal(r, 'The comparison could not be read');
+      return r.kind === 'permissions.modes' ? { ok: true, value: r.comparison } : refusal(r, t('main.commands.permissions.theComparisonCouldNotBeRead'));
     },
   };
 }

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useState } from 'react';
 import { isBuiltInRole, type ConfigSnapshot, type InstructionStateName, type PlaybookCatalogue } from '@rotaris/contracts';
 import { Button as DesignButton, Input as DesignInput, SegmentedControl, Select as DesignSelect, TextArea as DesignTextArea } from '../design-system/index.js';
@@ -75,7 +76,7 @@ function VariantList({ values, disabled, onWrite }: {
           <span className="mono instr-role__family">{row.family}</span>
           <DesignInput
             className="input mono"
-            aria-label={`Variant text for ${row.family}`}
+            aria-label={t('settings.instructionsFlow.variantTextFor', { family: row.family })}
             value={row.variant}
             disabled={disabled}
             onChange={(event) => onWrite(rows.map((r) => (r.family === row.family ? { family: r.family, variant: event.target.value } : r)))}
@@ -88,7 +89,7 @@ function VariantList({ values, disabled, onWrite }: {
               if (typeof document !== 'undefined') document.getElementById('instr-flow-new-family')?.focus();
             }}
           >
-            Remove {row.family}
+            {t('settings.instructionsFlow.remove', { family: row.family })}
           </DesignButton>
         </div>
       ))}
@@ -96,8 +97,8 @@ function VariantList({ values, disabled, onWrite }: {
         <DesignInput
           id="instr-flow-new-family"
           className="input mono"
-          aria-label="New variant family"
-          placeholder="claude, gpt or gemini"
+          aria-label={t('settings.instructionsFlow.newVariantFamily')}
+          placeholder={t('settings.instructionsFlow.claudeGptOrGemini')}
           value={draftFamily}
           disabled={disabled}
           onChange={(event) => setDraftFamily(event.target.value)}
@@ -108,10 +109,10 @@ function VariantList({ values, disabled, onWrite }: {
           disabled={disabled || draftFamily.trim() === ''}
           onClick={() => { onWrite([...rows, { family: draftFamily.trim(), variant: '' }]); setDraftFamily(''); }}
         >
-          Add variant
+          {t('settings.instructionsFlow.addVariant')}
         </DesignButton>
       </div>
-      <p className="instr-role__note" data-testid="instr-flow-variants-note">Saved in the file; agents do not use them yet.</p>
+      <p className="instr-role__note" data-testid="instr-flow-variants-note">{t('settings.instructionsFlow.savedInTheFileAgentsDo')}</p>
     </div>
   );
 }
@@ -123,8 +124,8 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [scope, setScope] = useState<'workspace' | 'global'>(INSTRUCTIONS_EDIT_SCOPE);
   const [refusal, setRefusal] = useState<string | null>(null);
-  if (workspace === null) return <p className="text-secondary">Open a workspace first.</p>;
-  if (snapshot === null) return <p className="text-secondary">{loading ? 'Reading the configuration…' : error ?? 'No configuration service.'}</p>;
+  if (workspace === null) return <p className="text-secondary">{t('settings.instructionsFlow.openAWorkspaceFirst')}</p>;
+  if (snapshot === null) return <p className="text-secondary">{loading ? t('common.readingTheConfiguration') : error ?? t('common.noConfigurationService')}</p>;
   const loaded = snapshot.loadOk;
   const role = roles.find((r) => r.role === (selected ?? snapshot.defaultPersona)) ?? roles[0];
   const classifier = role?.role === INTENT_CLASSIFIER;
@@ -133,7 +134,7 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
   const source = promptSourceOf(values);
   const sourceWord = role === undefined ? '' : promptSourceWord(role, settings);
   const write = (change: Extract<PendingChange, { kind: 'role' }> | null) => { if (change !== null && role !== undefined) onChange?.(takenBack(change, role)); };
-  const refusedField = refusal === null ? null : refusal === FILE_NEEDS_PATH_REASON ? 'instr-flow-file' : 'instr-flow-prompt';
+  const refusedField = refusal === null ? null : refusal === FILE_NEEDS_PATH_REASON() ? 'instr-flow-file' : 'instr-flow-prompt';
   const pressSource = (next: string) => {
     // The active source pressed again refuses nothing, and what it writes is the value already held: taken back to the saved
     // value, or equal to the pending edit, so the form does not change.
@@ -142,7 +143,7 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
     setRefusal(plan.reason);
     write(plan.change);
     // A refusal names the field it needs, and the focus goes there.
-    if (plan.reason !== null && typeof document !== 'undefined') document.getElementById(plan.reason === FILE_NEEDS_PATH_REASON ? 'instr-flow-file' : 'instr-flow-prompt')?.focus();
+    if (plan.reason !== null && typeof document !== 'undefined') document.getElementById(plan.reason === FILE_NEEDS_PATH_REASON() ? 'instr-flow-file' : 'instr-flow-prompt')?.focus();
   };
   const part = (key: string, name: string, target: string | null, value: string, last = false) => (
     <li className="instr-strip__step" data-part={key}>
@@ -162,10 +163,10 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
       {role === undefined ? null : (
         <div className="instr-strip" data-stage="order">
           <div className="instr-strip__lead">
-            <span>What</span>
+            <span>{t('settings.instructionsFlow.what')}</span>
             <DesignSelect
               className="input select instr-strip__persona"
-              aria-label="Persona whose instructions are shown"
+              aria-label={t('settings.instructionsFlow.personaWhoseInstructionsAreShown')}
               value={role.role}
               options={roles.map((r) => ({ value: r.role, label: roleDisplayName(r.role) }))}
               disabled={disabled}
@@ -173,21 +174,20 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
               data-testid="instr-flow-role"
             />
             <span className="mono instr-strip__id">{role.role}</span>
-            <span>is told, in this order</span>
+            <span>{t('settings.instructionsFlow.isToldInThisOrder')}</span>
           </div>
           {classifier ? (
             <p className="instr-strip__classifier" data-testid="instr-strip-classifier">
-              Intent Classifier sorts each task before a run starts. It is told only Rotaris&apos;s own fixed classification prompt; none of
-              the parts on this page reach it.
+              {t('settings.instructionsFlow.intentClassifierSortsEachTaskBefore')}
             </p>
           ) : (
             <>
-              <ol className="instr-strip__steps" aria-label="What an agent is told, in order">
-                {part('role', 'Role prompt', 'instr-role', sourceWord)}
-                {part('playbook', 'Playbook', 'playbooks', playbookWord(role.role))}
-                {part('files', 'Instruction files', 'instr-files', instructionFilesWord(snapshot, pending))}
-                {part('skills', 'Skills', 'instr-skills', skillsWord(skills?.state ?? null, skills?.pending, loaded))}
-                {part('note', 'Note about Rotaris\'s own folders', null, 'always', true)}
+              <ol className="instr-strip__steps" aria-label={t('settings.instructionsFlow.whatAnAgentIsToldIn')}>
+                {part('role', t('settings.instructionsFlow.rolePrompt'), 'instr-role', sourceWord)}
+                {part('playbook', t('settings.instructionsFlow.playbook'), 'playbooks', playbookWord(role.role))}
+                {part('files', t('settings.instructionsFlow.instructionFiles'), 'instr-files', instructionFilesWord(snapshot, pending))}
+                {part('skills', t('settings.instructionsFlow.skills'), 'instr-skills', skillsWord(skills?.state ?? null, skills?.pending, loaded))}
+                {part('note', t('settings.instructionsFlow.noteAboutRotarissOwnFolders'), null, 'always', true)}
               </ol>
               <p className="instr-strip__then" data-testid="instr-strip-then">{thenLine(role.role, snapshot.defaultPersona)}</p>
             </>
@@ -199,62 +199,62 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
 
       {!loaded ? (
         <div className="settings__section" data-stage="skills">
-          <div className="settings__sect-head"><h2 className="settings__subtitle" id="instr-skills" tabIndex={-1}>Skills</h2></div>
-          <p className="text-secondary">Not shown while the configuration does not load.</p>
+          <div className="settings__sect-head"><h2 className="settings__subtitle" id="instr-skills" tabIndex={-1}>{t('settings.instructionsFlow.skills')}</h2></div>
+          <p className="text-secondary">{t('settings.instructionsFlow.notShownWhileTheConfigurationDoes')}</p>
         </div>
       ) : skills ? <SkillsSettings {...skills} workspace={workspace} /> : null}
 
       {!loaded ? null : (
         <div className="settings__section" data-stage="role">
           <div className="settings__sect-head">
-            <h2 className="settings__subtitle" id="instr-role" tabIndex={-1}>Role prompt</h2>
+            <h2 className="settings__subtitle" id="instr-role" tabIndex={-1}>{t('settings.instructionsFlow.rolePrompt')}</h2>
             {role === undefined || classifier ? null : (
-              <Hint about="Role prompt">
+              <Hint about={t('settings.instructionsFlow.rolePrompt')}>
                 {builtIn
-                  ? 'Your text wins over a file; a file wins over the built-in prompt. If the file cannot be read, the built-in prompt is used. Changes reach agents started after Save.'
-                  : 'Your text wins over a file. If the file cannot be read, this persona gets no prompt. Changes reach agents started after Save.'}
+                  ? t('settings.instructionsFlow.yourTextWinsOverAFile')
+                  : t('settings.instructionsFlow.yourTextWinsOverAFile2')}
               </Hint>
             )}
             {role === undefined ? null : (
               <span className="settings__sect-count instr-role__head">
-                {roleDisplayName(role.role)} <span className="mono">{role.role}</span> · {classifier ? 'fixed' : sourceWord}
+                {roleDisplayName(role.role)} <span className="mono">{role.role}</span>{' '}{t('settings.instructionsFlow.classifierSelectTrueOther', { classifier: String(classifier), sourceWord })}
               </span>
             )}
           </div>
           {role === undefined ? (
             <p className="text-secondary" data-testid="instr-flow-empty">
-              No role is configured, so there is no prompt to edit. A role is declared in the personas: section of agents.yaml.
+              {t('settings.instructionsFlow.noRoleIsConfiguredSoThere')}
             </p>
           ) : classifier ? (
             <p className="text-secondary instr-role__fixed">
-              This persona&apos;s prompt is fixed: Rotaris classifies tasks with its own instructions, so no text or file set here is read.
+              {t('settings.instructionsFlow.thisPersonasPromptIsFixedRotaris')}
             </p>
           ) : (
             <>
               <div className="instr-role">
-                <span className="instr-role__label">Source</span>
+                <span className="instr-role__label">{t('common.source')}</span>
                 <div>
                   <SegmentedControl
-                    label="Prompt source"
+                    label={t('settings.instructionsFlow.promptSource')}
                     value={source}
                     options={PROMPT_SOURCES.map((option) => ({ value: option.source, label: option.label, disabled }))}
                     onChange={pressSource}
                   />
                   {refusal === null ? null : <p className="instr-role__refusal" id="instr-flow-refusal" role="note" tabIndex={0} data-testid="instr-flow-refusal">{refusal}</p>}
                 </div>
-                <label className="instr-role__label" htmlFor="instr-flow-prompt">Your text</label>
+                <label className="instr-role__label" htmlFor="instr-flow-prompt">{t('settings.instructionsFlow.yourText')}</label>
                 <DesignTextArea
                   id="instr-flow-prompt"
                   className="input mono instr-role__text"
                   rows={4}
                   value={values.systemPrompt ?? ''}
-                  placeholder={builtIn && promptSourceOf({ systemPrompt: null, systemPromptFile: values.systemPromptFile }) === 'builtin' ? 'Empty: the built-in prompt is used.' : undefined}
+                  placeholder={builtIn && promptSourceOf({ systemPrompt: null, systemPromptFile: values.systemPromptFile }) === 'builtin' ? t('settings.instructionsFlow.emptyTheBuiltInPromptIs') : undefined}
                   aria-describedby={refusedField === 'instr-flow-prompt' ? 'instr-flow-refusal' : undefined}
                   disabled={disabled}
                   onChange={(event) => { setRefusal(null); write(inlineTextChange(role.role, scope, event.target.value)); }}
                   data-testid="instr-flow-prompt"
                 />
-                <label className="instr-role__label" htmlFor="instr-flow-file">Prompt file</label>
+                <label className="instr-role__label" htmlFor="instr-flow-file">{t('settings.instructionsFlow.promptFile')}</label>
                 <div>
                   <DesignInput
                     id="instr-flow-file"
@@ -266,9 +266,9 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
                     onChange={(event) => { setRefusal(null); write(promptFilePathChange(role.role, scope, event.target.value)); }}
                     data-testid="instr-flow-file"
                   />
-                  <p className="instr-role__note">A path relative to the project folder, or absolute. Rotaris does not create or change the file.</p>
+                  <p className="instr-role__note">{t('settings.instructionsFlow.aPathRelativeToTheProject')}</p>
                 </div>
-                <span className="instr-role__label">Model-family variants</span>
+                <span className="instr-role__label">{t('settings.instructionsFlow.modelFamilyVariants')}</span>
                 <VariantList
                   key={`${role.role}:${scope}`}
                   values={values.modelFamilyVariants}
@@ -277,11 +277,11 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
                 />
               </div>
               <div className="instr-role__facts">
-                <span>Saves to</span>
+                <span>{t('settings.instructionsFlow.savesTo')}</span>
                 <SegmentedControl
-                  label="Edit scope"
+                  label={t('common.editScope')}
                   value={scope}
-                  options={[{ value: 'workspace', label: 'Workspace' }, { value: 'global', label: 'Global' }]}
+                  options={[{ value: 'workspace', label: t('common.workspace') }, { value: 'global', label: t('settings.instructionsFlow.global') }]}
                   onChange={(value) => { setScope(value === 'global' ? 'global' : 'workspace'); setRefusal(null); }}
                 />
                 <span className="mono instr-role__target">{scope === 'global' ? snapshot.files.global ?? 'agents.yaml' : snapshot.files.workspace ?? 'agents.yaml'}</span>
@@ -294,25 +294,25 @@ export function InstructionsFlow(props: InstructionsFlowProps) {
 
       <div className="settings__section" data-stage="playbook">
         <div className="settings__sect-head">
-          <h2 className="settings__subtitle" id="playbooks" tabIndex={-1}>Playbook</h2>
-          <Hint about="Playbook">
-            Rotaris picks one variant per slot from the persona, the task type and the model tier. A file in the playbooks folder can reword a variant.
+          <h2 className="settings__subtitle" id="playbooks" tabIndex={-1}>{t('settings.instructionsFlow.playbook')}</h2>
+          <Hint about={t('settings.instructionsFlow.playbook')}>
+            {t('settings.instructionsFlow.rotarisPicksOneVariantPerSlot')}
           </Hint>
           {playbooks === null ? null : (
-            <span className="settings__sect-count">{catalogue.length === 1 ? '1 slot' : `${catalogue.length} slots`} · one variant each, picked per task</span>
+            <span className="settings__sect-count">{t('settings.instructionsFlow.slotsOneVariantEachPickedPer', { n: catalogue.length })}</span>
           )}
         </div>
         {playbooks !== null ? catalogue.map(([slot, variants]) => (
           // PD-CONFIG-011 (R-105): reference text, closed until asked for.
-          <details key={slot} className="playbooks__slot" aria-label={`Slot ${slot}`}>
-            <summary><span className="mono"><i className="ph ph-caret-right" aria-hidden="true" />{slot}</span><span className="text-tertiary">{Object.keys(variants).length === 1 ? '1 variant' : `${Object.keys(variants).length} variants`}</span></summary>
+          <details key={slot} className="playbooks__slot" aria-label={t('settings.instructionsFlow.slot', { slot })}>
+            <summary><span className="mono"><i className="ph ph-caret-right" aria-hidden="true" />{slot}</span><span className="text-tertiary">{Object.keys(variants).length === 1 ? t('settings.instructionsFlow.m1Variant') : t('settings.instructionsFlow.variants', { n: Object.keys(variants).length })}</span></summary>
             {Object.entries(variants).map(([variant, text]) => (
               <div key={variant} className="playbooks__variant"><span className="mono text-secondary">{variant}</span><span>{text}</span></div>
             ))}
           </details>
         )) : playbooksError !== null
-          ? <p className="text-secondary" role="status">The catalogue could not be read: {playbooksError}.</p>
-          : <p className="text-secondary">Reading the catalogue…</p>}
+          ? <p className="text-secondary" role="status">{t('settings.instructionsFlow.theCatalogueCouldNotBeRead', { playbooksError })}</p>
+          : <p className="text-secondary">{t('settings.instructionsFlow.readingTheCatalogue')}</p>}
       </div>
     </>
   );

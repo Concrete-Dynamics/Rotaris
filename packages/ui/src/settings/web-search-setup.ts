@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { CommandOutcome, CommandRequest, McpHealth, McpListing, McpSecretRow, McpSecretWriteOutcome, McpSecretsView, McpServerRow } from '@rotaris/contracts';
 
 /**
@@ -53,19 +54,19 @@ export interface WebSearchPreset {
  */
 export const WEB_SEARCH_PRESETS: readonly WebSearchPreset[] = [
   {
-    id: 'tavily', name: 'Tavily', description: 'A hosted search API made for agents; the built-in default.',
+    id: 'tavily', name: 'Tavily', get description() { return t('settings.webSearchSetup.aHostedSearchAPIMadeFor'); },
     url: `https://mcp.tavily.com/mcp/?tavilyApiKey=${KEY}`, host: 'mcp.tavily.com', needsKey: true, keyPage: 'https://app.tavily.com/home',
   },
   {
-    id: 'linkup', name: 'Linkup', description: 'A hosted search API with sourced answers.',
+    id: 'linkup', name: 'Linkup', get description() { return t('settings.webSearchSetup.aHostedSearchAPIWithSourced'); },
     url: `https://mcp.linkup.so/mcp?apiKey=${KEY}`, host: 'mcp.linkup.so', needsKey: true, keyPage: 'https://app.linkup.so',
   },
   {
-    id: 'exa', name: 'Exa', description: 'A hosted search index; searches without a key, at a free rate limit.',
+    id: 'exa', name: 'Exa', get description() { return t('settings.webSearchSetup.aHostedSearchIndexSearchesWithout'); },
     url: 'https://mcp.exa.ai/mcp', host: 'mcp.exa.ai', needsKey: false, keyPage: null,
   },
   {
-    id: 'own', name: 'Your own server', description: 'Any http MCP search server you run, such as a SearXNG front; replace the host.',
+    id: 'own', get name() { return t('settings.webSearchSetup.yourOwnServer'); }, get description() { return t('settings.webSearchSetup.anyHttpMCPSearchServerYou'); },
     url: `https://<your-search-server>/mcp?key=${KEY}`, host: null, needsKey: true, keyPage: null,
   },
 ];
@@ -100,19 +101,19 @@ export interface WebSearchStanza {
 
 export function webSearchStanza(preset: WebSearchPreset): WebSearchStanza {
   const text = ['mcp_servers:', `  ${WEB_SEARCH_SERVER}:`, '    type: http', `    url: ${preset.url}`, '    request_timeout: 600', '    enabled: true', ''].join('\n');
-  return { text, note: preset.host === null ? 'Replace the host with your server’s.' : null };
+  return { text, note: preset.host === null ? t('settings.webSearchSetup.replaceTheHostWithYourServer') : null };
 }
 
 /** REQ-CONFIG-437: the file is NAMED; before the listing answers, the sentence names the file to look for. */
 export function webSearchFileLine(configFile: string | null): string {
-  return `File: ${configFile ?? "this workspace's configuration file (not read yet)"}`;
+  return t('settings.webSearchSetup.file', { configFile: configFile ?? t('settings.webSearchSetup.thisWorkspacesConfigurationFileNotRead') });
 }
 
 /** The four-state vocabulary of REQ-CONFIG-353/REQ-MCP-092, as text (REQ-SHELL-149: never colour alone). */
-export const MCP_HEALTH_TEXT: Record<McpHealth['state'], string> = { unknown: 'Unknown', checking: 'Checking…', healthy: 'Healthy', unreachable: 'Unreachable' };
+export const MCP_HEALTH_TEXT: Record<McpHealth['state'], string> = { get unknown() { return t('settings.webSearchSetup.unknown'); }, get checking() { return t('settings.webSearchSetup.checking'); }, get healthy() { return t('settings.webSearchSetup.healthy'); }, get unreachable() { return t('settings.webSearchSetup.unreachable'); } };
 
 export function mcpHealthText(health: McpHealth): string {
-  return health.state === 'healthy' ? `${MCP_HEALTH_TEXT.healthy} · ${health.toolCount ?? 0} tool${health.toolCount === 1 ? '' : 's'}` : MCP_HEALTH_TEXT[health.state];
+  return health.state === 'healthy' ? t('settings.webSearchSetup.toolToolCount2SelectTrueOther', { healthy: MCP_HEALTH_TEXT.healthy, toolCount: health.toolCount ?? 0, toolCount2: String(health.toolCount === 1) }) : MCP_HEALTH_TEXT[health.state];
 }
 
 /** REQ-MCP-083/110: the one stored key for the server, Workspace preferred where both scopes hold one. */
@@ -154,11 +155,11 @@ export function webSearchSituation(facts: WebSearchFacts): WebSearchSituation {
 /** The status the panel's head states, in words (REQ-SHELL-149), and the dot state it stands beside. */
 export function webSearchStatus(situation: WebSearchSituation, health: McpHealth): { readonly text: string; readonly dot: McpHealth['state'] } {
   switch (situation) {
-    case 'needs-key': return { text: 'Needs a key', dot: 'unknown' };
-    case 'unresolved': return { text: 'Not resolved', dot: 'unreachable' };
-    case 'off': return { text: 'Off', dot: 'unknown' };
-    case 'untested': return { text: health.state === 'checking' ? MCP_HEALTH_TEXT.checking : 'Not tested yet', dot: health.state === 'checking' ? 'checking' : 'unknown' };
-    case 'failing': return { text: 'Unreachable', dot: 'unreachable' };
+    case 'needs-key': return { text: t('settings.webSearchSetup.needsAKey'), dot: 'unknown' };
+    case 'unresolved': return { text: t('settings.webSearchSetup.notResolved'), dot: 'unreachable' };
+    case 'off': return { text: t('common.off'), dot: 'unknown' };
+    case 'untested': return { text: health.state === 'checking' ? MCP_HEALTH_TEXT.checking : t('settings.webSearchSetup.notTestedYet'), dot: health.state === 'checking' ? 'checking' : 'unknown' };
+    case 'failing': return { text: t('settings.webSearchSetup.unreachable'), dot: 'unreachable' };
     case 'ready': return { text: mcpHealthText(health), dot: 'healthy' };
     case 'unavailable': case 'no-entry': case 'other-transport': return { text: '', dot: 'unknown' };
   }
@@ -172,34 +173,34 @@ export function webSearchKeyApplies(row: McpServerRow | null, storedKey: McpSecr
 }
 
 /** The sentences behind the panel's explanation control (PD-CONFIG-012 clause 4: closed until asked for). */
-export const WEB_SEARCH_ABOUT: readonly string[] = [
-  'Agents search the web through the provider named here, and your queries go to that provider under your key.',
-  'Save and test stores the key in the secrets file of the scope you choose, switches the server on (which writes enabled: true to the configuration file) and checks that it answers.',
-  'Choosing another provider writes its address, and nothing else, to the configuration file of the scope you choose; the key stays in the secrets file.',
+export const WEB_SEARCH_ABOUT = (): readonly string[] => [
+  t('settings.webSearchSetup.agentsSearchTheWebThroughThe'),
+  t('settings.webSearchSetup.saveAndTestStoresTheKey'),
+  t('settings.webSearchSetup.choosingAnotherProviderWritesItsAddress'),
 ];
 
 /** REQ-SHELL-144: the explanation control's accessible name and tooltip — it names the surface, never a generic `Info`. */
-export const WEB_SEARCH_ABOUT_CONTROL = 'About web search';
+export const WEB_SEARCH_ABOUT_CONTROL = () => t('settings.webSearchSetup.aboutWebSearch');
 
 /** The disclosure that holds the file edit (REQ-CONFIG-350/464). */
-export const WEB_SEARCH_OTHER_PROVIDER = 'Use a different provider';
-export const WEB_SEARCH_OTHER_PROVIDER_LEDE = 'Choosing one writes its address to the configuration file of the scope chosen above. A provider that takes a key reads the one stored there.';
-export const WEB_SEARCH_EDIT_YOURSELF = 'Or declare the entry yourself:';
+export const WEB_SEARCH_OTHER_PROVIDER = () => t('settings.webSearchSetup.useADifferentProvider');
+export const WEB_SEARCH_OTHER_PROVIDER_LEDE = () => t('settings.webSearchSetup.choosingOneWritesItsAddressTo');
+export const WEB_SEARCH_EDIT_YOURSELF = () => t('settings.webSearchSetup.orDeclareTheEntryYourself');
 
-export const WEB_SEARCH_NO_ENTRY = "No web_search entry is configured. Declare one under mcp_servers in this workspace's configuration file; this screen writes no tool server.";
+export const WEB_SEARCH_NO_ENTRY = () => t('settings.webSearchSetup.noWebSearchEntryIsConfigured');
 
 /** REQ-MCP-111/REQ-CONFIG-181: the key control belongs to an http entry, not to every transport. */
 export function webSearchOtherTransport(type: McpServerRow['type']): string {
-  return `The web_search entry here is a ${type} server. The key field belongs to an http entry whose url carries the key; for this one, edit the configuration file and handle its key there.`;
+  return t('settings.webSearchSetup.theWebSearchEntryHereIs', { type });
 }
 
 /** REQ-CONFIG-225: what keeps a stored key from resolving the entry. */
 export function webSearchUnresolvedNote(unresolved: readonly string[]): string {
   const list = unresolved.map((v) => `\${${v}}`).join(', ');
-  return `The entry's url carries ${list}, which no stored secret or environment variable resolves. Correct the url in the configuration file, or set the variable.`;
+  return t('settings.webSearchSetup.theEntrysUrlCarriesWhichNo', { list });
 }
 
-export const WEB_SEARCH_OFF = 'The server is off. Turn it on to let agents search.';
+export const WEB_SEARCH_OFF = () => t('settings.webSearchSetup.theServerIsOffTurnIt');
 
 /**
  * The probe's answer, as the panel states it after a test. REQ-MCP-092's probe connects and lists the server's tools;
@@ -207,13 +208,13 @@ export const WEB_SEARCH_OFF = 'The server is off. Turn it on to let agents searc
  * a made-up key answered Healthy). So a Healthy answer on a keyed entry says what it proved and what it did not.
  */
 export function webSearchProbeSentence(health: McpHealth, keyed = false): string {
-  if (health.state === 'unreachable') return 'The server did not answer: the key may not be accepted, the endpoint may be wrong, or the service may be down.';
-  const answered = `The server answered: ${mcpHealthText(health)}.`;
-  return keyed && health.state === 'healthy' ? `${answered} The provider checks the key itself when an agent first searches.` : answered;
+  if (health.state === 'unreachable') return t('settings.webSearchSetup.theServerDidNotAnswerThe');
+  const answered = t('settings.webSearchSetup.theServerAnswered', { mcpHealthText: mcpHealthText(health) });
+  return keyed && health.state === 'healthy' ? t('settings.webSearchSetup.theProviderChecksTheKeyItself', { answered }) : answered;
 }
 
 /** REQ-MCP-084/110: an empty value is refused and writes nothing — refused here before anything is sent. */
-export const EMPTY_KEY_REFUSAL = 'Paste the key first; nothing was written.';
+export const EMPTY_KEY_REFUSAL = () => t('settings.webSearchSetup.pasteTheKeyFirstNothingWas');
 
 /**
  * REQ-MCP-108's one venue with REQ-MCP-111's visible-anyway rule: the server row offers the way into the panel while
@@ -223,13 +224,13 @@ export function webSearchRowSetupVisible(row: McpServerRow | null, storedKey: Mc
   return row !== null && row.name === WEB_SEARCH_SERVER && row.type === 'http' && storedKey === null && row.unresolved.includes(WEB_SEARCH_KEY_VARIABLE);
 }
 
-export const WEB_SEARCH_SETUP_ROW_ACTION = 'Add a key';
-export const WEB_SEARCH_SETUP_ROW_LABEL = `Add a key for ${WEB_SEARCH_SERVER}`;
-export const WEB_SEARCH_SETUP_ROW_DESCRIPTION = 'Moves to the web search key field below.';
+export const WEB_SEARCH_SETUP_ROW_ACTION = () => t('settings.webSearchSetup.addAKey');
+export const WEB_SEARCH_SETUP_ROW_LABEL = () => t('settings.webSearchSetup.addAKeyFor', { webSearchServer: WEB_SEARCH_SERVER });
+export const WEB_SEARCH_SETUP_ROW_DESCRIPTION = () => t('settings.webSearchSetup.movesToTheWebSearchKey');
 
 /** `Workspace`/`Global` as the write commands' scope vocabulary (REQ-CONFIG-463's opening choice). */
 export type WebSearchScope = 'workspace' | 'global';
-export const WEB_SEARCH_SCOPE_LABELS: Readonly<Record<WebSearchScope, string>> = { workspace: 'Workspace', global: 'Global' };
+export const WEB_SEARCH_SCOPE_LABELS: Readonly<Record<WebSearchScope, string>> = { get workspace() { return t('settings.webSearchSetup.workspace'); }, get global() { return t('settings.webSearchSetup.global'); } };
 
 /**
  * The BASIS a panel probe result is kept under: the serialised situation inputs it was taken against, so a result is
@@ -253,30 +254,30 @@ export type WebSearchInFlight = 'save' | 'enable' | 'remove' | 'open' | 'probe' 
 
 /** The in-flight state said in words (REQ-SHELL-149). */
 export const WEB_SEARCH_IN_FLIGHT: Readonly<Record<WebSearchInFlight, string>> = {
-  save: 'Storing the key, switching the server on and checking it…',
-  enable: 'Switching the server on and checking it…',
-  remove: 'Deleting the stored key…',
-  open: 'Opening the configuration file…',
-  probe: 'Checking the server…',
-  provider: 'Writing the provider’s address to the configuration file…',
+  get save() { return t('settings.webSearchSetup.storingTheKeySwitchingTheServer'); },
+  get enable() { return t('settings.webSearchSetup.switchingTheServerOnAndChecking'); },
+  get remove() { return t('settings.webSearchSetup.deletingTheStoredKey'); },
+  get open() { return t('settings.webSearchSetup.openingTheConfigurationFile'); },
+  get probe() { return t('settings.webSearchSetup.checkingTheServer'); },
+  get provider() { return t('settings.webSearchSetup.writingTheProviderSAddressTo'); },
 };
 
 /** REQ-MCP-110's confirmation, from the write's own masked outcome — never a value. */
 export function storedKeySentence(outcome: Pick<McpSecretWriteOutcome, 'scope' | 'masked'>): string {
-  return outcome.masked === null ? `Key stored (${outcome.scope}).` : `Key stored (${outcome.scope}), value ${outcome.masked}.`;
+  return outcome.masked === null ? t('settings.webSearchSetup.keyStored', { scope: outcome.scope }) : t('settings.webSearchSetup.keyStoredValue', { scope: outcome.scope, masked: outcome.masked });
 }
 
 export function deletedKeySentence(outcome: Pick<McpSecretWriteOutcome, 'scope' | 'removed'>): string {
-  return outcome.removed ? `Key deleted from the ${outcome.scope} scope.` : `No key was stored in the ${outcome.scope} scope; nothing changed.`;
+  return outcome.removed ? t('settings.webSearchSetup.keyDeletedFromTheScope', { scope: outcome.scope }) : t('settings.webSearchSetup.noKeyWasStoredInThe', { scope: outcome.scope });
 }
 
 /** REQ-SHELL-144: each control's accessible name identifies it and its server. */
 export const WEB_SEARCH_CONTROLS = {
-  save: `Save the key for ${WEB_SEARCH_SERVER} and test it`,
-  enable: `Turn on ${WEB_SEARCH_SERVER} and test it`,
-  delete: `Delete the stored key for ${WEB_SEARCH_SERVER}`,
-  check: `Test ${WEB_SEARCH_SERVER}`,
-  key: (name: string): string => `Get a key from ${name}`,
+  get save() { return t('settings.webSearchSetup.saveTheKeyForAndTest', { webSearchServer: WEB_SEARCH_SERVER }); },
+  get enable() { return t('settings.webSearchSetup.turnOnAndTestIt', { webSearchServer: WEB_SEARCH_SERVER }); },
+  get delete() { return t('settings.webSearchSetup.deleteTheStoredKeyFor', { webSearchServer: WEB_SEARCH_SERVER }); },
+  get check() { return t('settings.webSearchSetup.test', { webSearchServer: WEB_SEARCH_SERVER }); },
+  key: (name: string): string => t('settings.webSearchSetup.getAKeyFrom', { name }),
 } as const;
 
 /**
@@ -328,7 +329,7 @@ export interface WebSearchSetupDeps {
 /** ADR-0019: `bridge.command` rejects when main's handler throws or the channel is gone, and the caller is a click handler. */
 async function send(deps: Pick<WebSearchSetupDeps, 'command'>, req: CommandRequest): Promise<CommandOutcome> {
   try { return await deps.command(req); }
-  catch (cause) { return { ok: false, code: 'command.unreachable', headline: 'The application did not answer', detail: cause instanceof Error ? cause.message : String(cause) }; }
+  catch (cause) { return { ok: false, code: 'command.unreachable', headline: t('settings.webSearchSetup.theApplicationDidNotAnswer'), detail: cause instanceof Error ? cause.message : String(cause) }; }
 }
 
 /** The re-read after a write, made total: a thrown or refused read comes back as words, never as a rejection. */
@@ -343,7 +344,7 @@ export async function pressCheckWebSearch(deps: Pick<WebSearchSetupDeps, 'comman
   const outcome = await send(deps, { kind: 'mcp.probe', name: WEB_SEARCH_SERVER });
   if (!outcome.ok) return { state: 'unreachable', detail: outcome.detail ?? outcome.headline };
   const result = (outcome.value as { name: string; health: McpHealth }[])[0];
-  return result?.health ?? { state: 'unreachable', detail: 'no answer' };
+  return result?.health ?? { state: 'unreachable', detail: t('settings.webSearchSetup.noAnswer') };
 }
 
 /**
@@ -354,19 +355,19 @@ export async function pressCheckWebSearch(deps: Pick<WebSearchSetupDeps, 'comman
 async function enableAndProbe(deps: WebSearchSetupDeps, lines: string[]): Promise<WebSearchSaveReply> {
   let enable: { ok: boolean; message: string } | null;
   const listed = await send(deps, { kind: 'mcp.list' });
-  if (!listed.ok) return { ok: false, message: `The server list could not be read: ${listed.detail ?? listed.headline}`, lines };
+  if (!listed.ok) return { ok: false, message: t('settings.webSearchSetup.theServerListCouldNotBe', { detail: listed.detail ?? listed.headline }), lines };
   const row = (listed.value as McpListing).rows.find((r) => r.name === WEB_SEARCH_SERVER) ?? null;
-  if (row === null) return { ok: false, message: WEB_SEARCH_NO_ENTRY, lines };
+  if (row === null) return { ok: false, message: WEB_SEARCH_NO_ENTRY(), lines };
   if (row.unresolved.length > 0) return { ok: false, message: webSearchUnresolvedNote(row.unresolved), lines };
   if (row.overridden) {
-    lines.push('The server is switched off for this session; switch it on in the list above to use it.');
+    lines.push(t('settings.webSearchSetup.theServerIsSwitchedOffFor'));
     return { ok: true, lines, health: null, refreshFailure: null };
   }
   if (!row.enabled && row.available) {
     try { enable = await deps.enable(row); }
     catch (cause) { enable = { ok: false, message: cause instanceof Error ? cause.message : String(cause) }; }
     if (!enable.ok) return { ok: false, message: enable.message, lines };
-    lines.push('Switched on: enabled: true is written to the configuration file.');
+    lines.push(t('settings.webSearchSetup.switchedOnEnabledTrueIsWritten'));
   }
   const health = await pressCheckWebSearch(deps);
   lines.push(webSearchProbeSentence(health, webSearchKeyApplies(row, null)));
@@ -375,7 +376,7 @@ async function enableAndProbe(deps: WebSearchSetupDeps, lines: string[]): Promis
 
 export async function pressSaveAndTest(deps: WebSearchSetupDeps, value: string, scope: WebSearchScope): Promise<WebSearchSaveReply> {
   // REQ-MCP-084/110: refused here, and changed nothing anywhere — no command leaves the window.
-  if (value.trim() === '') return { ok: false, message: EMPTY_KEY_REFUSAL, lines: [] };
+  if (value.trim() === '') return { ok: false, message: EMPTY_KEY_REFUSAL(), lines: [] };
   const stored = await send(deps, { kind: 'mcp.setSecret', server: WEB_SEARCH_SERVER, key: WEB_SEARCH_KEY_VARIABLE, value: value.trim(), scope });
   if (!stored.ok) return { ok: false, message: stored.detail ?? stored.headline, lines: [] };
   const lines = [storedKeySentence(stored.value as McpSecretWriteOutcome)];
@@ -409,19 +410,19 @@ export type WebSearchUrlChoice = { readonly ok: true; readonly url: string } | {
 export function webSearchChosenUrl(preset: WebSearchPreset, typed: string): WebSearchUrlChoice {
   if (preset.host !== null) return { ok: true, url: preset.url };
   const url = typed.trim();
-  if (url === '') return { ok: false, message: 'Type your server’s address first; nothing was written.' };
-  if (/\s/.test(url)) return { ok: false, message: 'An address holds no spaces; nothing was written.' };
+  if (url === '') return { ok: false, message: t('settings.webSearchSetup.typeYourServerSAddressFirst') };
+  if (/\s/.test(url)) return { ok: false, message: t('settings.webSearchSetup.anAddressHoldsNoSpacesNothing') };
   let parsed: URL;
-  try { parsed = new URL(url.replace(/\$\{[A-Z0-9_]+\}/g, 'x')); } catch { return { ok: false, message: 'That is not an address the panel can read; nothing was written.' }; }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return { ok: false, message: 'The address must start with https:// or http://; nothing was written.' };
-  if (parsed.hostname === '' || parsed.hostname.includes('<')) return { ok: false, message: 'The address names no host; nothing was written.' };
+  try { parsed = new URL(url.replace(/\$\{[A-Z0-9_]+\}/g, 'x')); } catch { return { ok: false, message: t('settings.webSearchSetup.thatIsNotAnAddressThe') }; }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return { ok: false, message: t('settings.webSearchSetup.theAddressMustStartWithHttps') };
+  if (parsed.hostname === '' || parsed.hostname.includes('<')) return { ok: false, message: t('settings.webSearchSetup.theAddressNamesNoHostNothing') };
   return { ok: true, url };
 }
 
 /** The confirmation the provider write answers with — what was written, and where (REQ-CONFIG-437 names the file). */
 export function webSearchProviderWritten(preset: WebSearchPreset, scope: WebSearchScope, host: string | null): string {
-  const what = preset.host !== null ? preset.name : `your server${host === null ? '' : ` (${host})`}`;
-  return `Web search now reaches ${what}: its address is written to the ${WEB_SEARCH_SCOPE_LABELS[scope]} configuration file.`;
+  const what = preset.host !== null ? preset.name : t('settings.webSearchSetup.yourServer', { value: host === null ? '' : ` (${host})` });
+  return t('settings.webSearchSetup.webSearchNowReachesItsAddress', { what, webSearchScopeLabels: WEB_SEARCH_SCOPE_LABELS[scope] });
 }
 
 export async function pressUseWebSearchProvider(deps: WebSearchSetupDeps, preset: WebSearchPreset, typed: string, scope: WebSearchScope): Promise<WebSearchSaveReply> {
@@ -435,15 +436,15 @@ export async function pressUseWebSearchProvider(deps: WebSearchSetupDeps, preset
 
 /** The write stood, the re-read after it did not — said, not swallowed (REQ-SHELL-149: text). */
 export const WEB_SEARCH_REFRESH_FAILED = (detail: string): string =>
-  `The change went through, but the list could not be refreshed: ${detail}. Reload to see the new state.`;
+  t('settings.webSearchSetup.theChangeWentThroughButThe', { detail });
 
 /** A press whose handler rejected anyway: the panel reports it and keeps its controls usable. */
 export function webSearchPressFailure(cause: unknown): string {
-  return `The action did not finish: ${cause instanceof Error ? cause.message : String(cause)}. Try again, or reload if the view looks stale.`;
+  return t('settings.webSearchSetup.theActionDidNotFinishTry', { value: cause instanceof Error ? cause.message : String(cause) });
 }
 
 export async function pressGetWebSearchKey(deps: Pick<WebSearchSetupDeps, 'command'>, preset: WebSearchPreset): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (preset.keyPage === null) return { ok: false, message: `${preset.name} has no key page to open.` };
+  if (preset.keyPage === null) return { ok: false, message: t('settings.webSearchSetup.hasNoKeyPageToOpen', { name: preset.name }) };
   const outcome = await send(deps, { kind: 'shell.openExternal', url: preset.keyPage });
   return outcome.ok ? { ok: true } : { ok: false, message: outcome.detail ?? outcome.headline };
 }

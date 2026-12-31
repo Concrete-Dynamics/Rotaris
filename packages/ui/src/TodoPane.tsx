@@ -1,6 +1,9 @@
+import { t } from '@rotaris/i18n';
 import { useState, type KeyboardEvent } from 'react';
 import type { TaskPlan } from '@rotaris/contracts';
 import { Button as DesignButton, Input as DesignInput } from './design-system/index.js';
+import { planSourceText } from '@rotaris/contracts';
+import { TASK_WORDS } from './state-words.js';
 
 export interface TodoEdit {
   readonly op: 'add' | 'update' | 'remove';
@@ -21,7 +24,7 @@ const GLYPH = { done: '✓', active: '◌', open: '○', abandoned: '⊘' } as c
 let nextLocalId = 1;
 
 export function todoCountLabel(done: number, total: number): string {
-  return `${done} of ${total} ${total === 1 ? 'task' : 'tasks'} done`;
+  return t('ui.todoPane.ofTotalPluralOneOtherDone', { done, total });
 }
 
 export function TodoPane({ plan, onEdit, onError }: TodoPaneProps) {
@@ -52,14 +55,14 @@ export function TodoPane({ plan, onEdit, onError }: TodoPaneProps) {
     if (!shown || !current || body === '' || body === current.text) return;
     setShown({ ...shown, phases: shown.phases.map((phase) => ({ ...phase, tasks: phase.tasks.map((task) => task.id === id ? { ...task, text: body } : task) })) });
     const result = await edit({ op: 'update', id, text: body, source: shown.source, ownerId: shown.ownerId });
-    if (!result.ok) fail(result.reason || 'Todo editing is not ready for this active run yet.');
+    if (!result.ok) fail(result.reason || t('ui.todoPane.todoEditingIsNotReadyFor'));
   };
 
   const remove = async (id: string) => {
     if (!shown) return;
     setShown({ ...shown, phases: shown.phases.map((phase) => ({ ...phase, tasks: phase.tasks.filter((task) => task.id !== id) })) });
     const result = await edit({ op: 'remove', id, source: shown.source, ownerId: shown.ownerId });
-    if (!result.ok) fail(result.reason || 'Todo editing is not ready for this active run yet.');
+    if (!result.ok) fail(result.reason || t('ui.todoPane.todoEditingIsNotReadyFor'));
   };
 
   const commitAdd = async (phaseId: string) => {
@@ -70,7 +73,7 @@ export function TodoPane({ plan, onEdit, onError }: TodoPaneProps) {
     const localId = `local-${nextLocalId++}`;
     setShown({ ...shown, phases: shown.phases.map((phase) => phase.id === phaseId ? { ...phase, tasks: [...phase.tasks, { id: localId, text: body, state: 'open' as const }] } : phase) });
     const result = await edit({ op: 'add', text: body, phaseId, source: shown.source, ownerId: shown.ownerId });
-    if (!result.ok) { fail(result.reason || 'Todo editing is not ready for this active run yet.'); return; }
+    if (!result.ok) { fail(result.reason || t('ui.todoPane.todoEditingIsNotReadyFor')); return; }
     if (result.value) setShown((current) => current === null ? current : { ...current, phases: current.phases.map((phase) => ({ ...phase, tasks: phase.tasks.map((task) => task.id === localId ? { ...task, id: result.value! } : task) })) });
   };
 
@@ -80,41 +83,41 @@ export function TodoPane({ plan, onEdit, onError }: TodoPaneProps) {
   };
 
   return (
-    <section className="todo-pane" aria-label="Task plan" data-source={shown?.source ?? 'none'}>
+    <section className="todo-pane" aria-label={t('ui.todoPane.taskPlan')} data-source={shown?.source ?? 'none'}>
       <div className="todo-pane__header">
-        <span className="todo-pane__title">Task plan</span>
+        <span className="todo-pane__title">{t('ui.todoPane.taskPlan')}</span>
         <span className="todo-pane__count" data-total={tasks.length}>{todoCountLabel(done, tasks.length)}</span>
       </div>
-      {shown && <div className="todo-pane__source">{shown.sourceLabel}</div>}
+      {shown && <div className="todo-pane__source">{planSourceText(shown.sourceLabel)}</div>}
       {tasks.length === 0 && (
         <div className="todo-pane__empty">
-          <strong>No task plan</strong>
-          <span>Agent-created tasks will appear during a run.</span>
+          <strong>{t('ui.todoPane.noTaskPlan')}</strong>
+          <span>{t('ui.todoPane.agentCreatedTasksWillAppearDuring')}</span>
         </div>
       )}
       {shown?.phases.map((phase, phaseIndex) => (
         <div className="todo-phase" key={phase.id}>
-          <div className="todo-phase__kicker mono">{(phase.name || phase.id || `Phase ${phaseIndex + 1}`).toUpperCase()}</div>
+          <div className="todo-phase__kicker mono">{(phase.name || phase.id || t('ui.todoPane.phase', { phaseIndex: phaseIndex + 1 })).toUpperCase()}</div>
           {phase.tasks.map((task) => (
             <div className={`todo-task todo-task--${task.state}`} key={task.id} data-task-id={task.id}>
-              <span className="todo-task__glyph" aria-label={task.state}>{GLYPH[task.state]}</span>
+              <span className="todo-task__glyph" aria-label={TASK_WORDS[task.state]}>{GLYPH[task.state]}</span>
               {renaming === task.id ? (
-                <DesignInput className="input todo-task__editor" aria-label={`Rename task ${task.text}`} value={renameText} autoFocus
+                <DesignInput className="input todo-task__editor" aria-label={t('ui.todoPane.renameTask', { text: task.text })} value={renameText} autoFocus
                   onChange={(event) => setRenameText(event.currentTarget.value)} onBlur={() => { void commitRename(task.id); }}
                   onKeyDown={(event) => editorKey(event, () => { void commitRename(task.id); }, () => setRenaming(null))} />
               ) : (
-                <DesignButton type="button" className="todo-task__text" title="Click text to rename" aria-label={`${task.text}, click to rename`}
+                <DesignButton type="button" className="todo-task__text" title={t('ui.todoPane.clickTextToRename')} aria-label={t('ui.todoPane.clickToRename', { text: task.text })}
                   onClick={() => { setRenaming(task.id); setRenameText(task.text); }}>{task.text}</DesignButton>
               )}
-              <DesignButton type="button" className="todo-task__remove" aria-label={`Remove ${task.text}`} title="Remove task" onClick={() => { void remove(task.id); }}>×</DesignButton>
+              <DesignButton type="button" className="todo-task__remove" aria-label={t('ui.todoPane.remove', { text: task.text })} title={t('ui.todoPane.removeTask')} onClick={() => { void remove(task.id); }}>×</DesignButton>
             </div>
           ))}
           {adding === phase.id ? (
-            <DesignInput className="input todo-task__editor todo-task__editor--add" placeholder="Task name" aria-label="New task name" value={addText} autoFocus
+            <DesignInput className="input todo-task__editor todo-task__editor--add" placeholder={t('ui.todoPane.taskName')} aria-label={t('ui.todoPane.newTaskName')} value={addText} autoFocus
               onChange={(event) => setAddText(event.currentTarget.value)} onBlur={() => { void commitAdd(phase.id); }}
               onKeyDown={(event) => editorKey(event, () => { void commitAdd(phase.id); }, () => { setAdding(null); setAddText(''); })} />
           ) : (
-            <DesignButton type="button" className="todo-phase__add" onClick={() => { setAdding(phase.id); setAddText(''); }}>+ Add task</DesignButton>
+            <DesignButton type="button" className="todo-phase__add" onClick={() => { setAdding(phase.id); setAddText(''); }}>{t('ui.todoPane.addTask')}</DesignButton>
           )}
         </div>
       ))}

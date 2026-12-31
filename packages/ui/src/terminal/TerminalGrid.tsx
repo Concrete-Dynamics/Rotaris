@@ -76,7 +76,7 @@ export function TerminalGrid({ view, armed, running, onKey, onRejectedInput, onC
     view.attach(element);
     const textarea = view.terminal.textarea;
     if (textarea) {
-      textarea.setAttribute('aria-label', GRID_NAME);
+      textarea.setAttribute('aria-label', GRID_NAME());
       textarea.setAttribute('data-testid', 'term-grid-input');
     }
     return () => { view.detach(); };

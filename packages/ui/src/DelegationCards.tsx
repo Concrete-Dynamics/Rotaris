@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useState } from 'react';
 import { isBusy, presentationStatus, RUN_AGENT_ID, STATUS_LABELS, type AgentRecord, type SessionRecord } from '@rotaris/contracts';
 import { AgentTable } from './AgentTable.js';
@@ -57,8 +58,8 @@ export interface DelegationProps {
 }
 
 /** PD-MONITOR-009 clause 6: the graph card's last line, and the control that leads to the editor. */
-export const NEXT_RUN_STRATEGY_PREFIX = 'Next run: strategy';
-export const OPEN_RUNTIME_SETTINGS = 'Open Runtime settings';
+export const NEXT_RUN_STRATEGY_PREFIX = () => t('ui.delegationCards.nextRunStrategy');
+export const OPEN_RUNTIME_SETTINGS = () => t('ui.delegationCards.openRuntimeSettings');
 
 /**
  * REQ-MONITOR-055/064: the graph card's confirmation of one agent's cancel names it, its persona and what cascades; a
@@ -68,8 +69,8 @@ export const OPEN_RUNTIME_SETTINGS = 'Open Runtime settings';
  * out that the cancel cannot be undone. The lines under the body name each descendant cancelled with it (REQ-MONITOR-128).
  */
 export function missionCancelBody(agent: Pick<AgentRecord, 'name' | 'persona' | 'presentationState'>, cascade: readonly Pick<AgentRecord, 'presentationState'>[]): string {
-  if (agent.presentationState === 'paused') return `${agent.name} (${agent.persona}) will be cancelled. ${cascade.length > 0 ? pausedCancelWith(cascadeKind(cascade)) : PAUSED_CANCEL_ALONE}`;
-  return `${agent.name} (${agent.persona}) will be cancelled. ${cascadeNote(cascade) || 'Nothing cascades.'}`;
+  if (agent.presentationState === 'paused') return t('ui.delegationCards.willBeCancelled', { name: agent.name, persona: agent.persona, value: cascade.length > 0 ? pausedCancelWith(cascadeKind(cascade)) : PAUSED_CANCEL_ALONE() });
+  return t('ui.delegationCards.willBeCancelled2', { name: agent.name, persona: agent.persona, cascadeNote: cascadeNote(cascade) || t('ui.delegationCards.nothingCascades') });
 }
 
 /**
@@ -80,7 +81,7 @@ export function missionCancelBody(agent: Pick<AgentRecord, 'name' | 'persona' | 
  */
 export function missionConfirmation(agent: AgentRecord, cascade: readonly AgentRecord[], agents: readonly AgentRecord[]): { title: string; body: string; lines: string[]; confirmLabel: string; cancelLabel: string } {
   const shared = cancelConfirmation(agent, agents);
-  return { ...shared, body: agent.id === RUN_AGENT_ID ? CANCEL_RUN_TEXT : missionCancelBody(agent, cascade), lines: cascade.map((a) => a.name) };
+  return { ...shared, body: agent.id === RUN_AGENT_ID ? CANCEL_RUN_TEXT() : missionCancelBody(agent, cascade), lines: cascade.map((a) => a.name) };
 }
 
 export function DelegationGraphCard(props: DelegationProps & { readonly kickerUi?: UiLayoutContract | undefined; readonly runDotUi?: UiLayoutContract | undefined }) {
@@ -113,7 +114,7 @@ export function DelegationGraphCard(props: DelegationProps & { readonly kickerUi
     if (!pause.enabled) { setMessage(pause.reason); return; }
     setMessage(null);
     const r = await onPause();
-    if (r.ok) { setPausePending(true); setMessage('Pause accepted: the current step finishes first.'); } else setError(r.reason);
+    if (r.ok) { setPausePending(true); setMessage(t('ui.delegationCards.pauseAcceptedTheCurrentStepFinishes')); } else setError(r.reason);
   };
   const confirmCancel = async () => {
     if (!confirming) return;
@@ -126,28 +127,28 @@ export function DelegationGraphCard(props: DelegationProps & { readonly kickerUi
   // as running beside a run-level agent drawn `paused` (PD-ORCH-005 clause 13, OQ-100).
   const statusLabel = session === null ? null : recovery && isBusy(session.executionStatus) ? RUN_STATE_LABELS.recovery : STATUS_LABELS[presentationStatus(session.executionStatus)];
   return (
-    <DesignCard className="card ov-card mission__graph" role="region" aria-label="Delegation graph" data-testid="mission-graph" data-selected={selectedAgentId ?? ''}>
-      <div className="ov-card__head"><span className="card-kicker" {...layoutContractAttributes(kickerUi)}>Delegation graph</span><span className="card-meta"><span><span className="mono">{agents.length}</span> {agents.length === 1 ? 'agent' : 'agents'}</span></span></div>
+    <DesignCard className="card ov-card mission__graph" role="region" aria-label={t('ui.delegationCards.delegationGraph')} data-testid="mission-graph" data-selected={selectedAgentId ?? ''}>
+      <div className="ov-card__head"><span className="card-kicker" {...layoutContractAttributes(kickerUi)}>{t('ui.delegationCards.delegationGraph')}</span><span className="card-meta"><span><span className="mono">{agents.length}</span>{' '}{t('ui.delegationCards.nPluralOneOther', { n: agents.length })}</span></span></div>
       <div className={`mission__run-row${selectedAgentId === RUN_AGENT_ID ? ' is-selected' : ''}`} role="button" tabIndex={0} aria-pressed={selectedAgentId === RUN_AGENT_ID} data-testid="mission-run-row"
-        title={runLevel ? `The run: ${runLevel.persona} at depth 0. Select it to pause or cancel the whole run.` : 'No run has started.'}
+        title={runLevel ? t('ui.delegationCards.theRunAtDepth0Select', { persona: runLevel.persona }) : t('ui.delegationCards.noRunHasStarted')}
         onClick={() => onSelect(RUN_AGENT_ID, 'click')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(RUN_AGENT_ID, 'key'); } }}>
         <DesignStatusDot ref={(element) => { if (element && runActive) markMotionStart(element); }} state={agentDotState(runLevel?.presentationState)} pulse={runLevel?.presentationState === 'running'} {...(runDotUi !== undefined ? { ui: runDotUi } : {})} />
-        <span className="mission__run-label">Run{runLevel ? ` · ${runLevel.persona}` : ''}</span>
-        <span className="mission__run-state mono text-secondary">{statusLabel ?? 'no session'}</span>
+        <span className="mission__run-label">{t('ui.delegationCards.run', { value: runLevel ? ` · ${runLevel.persona}` : '' })}</span>
+        <span className="mission__run-state mono text-secondary">{statusLabel ?? t('ui.delegationCards.noSession')}</span>
       </div>
       <AgentTree agents={agents} selected={selectedAgentId} onSelect={onSelect} nowIso={nowIso} />
-      <div className="mission__actions" aria-label="Selection actions">
-        <DesignButton type="button" className="btn btn-secondary" aria-disabled={!pause.enabled || pausePending} aria-describedby="mission-pause-reason" data-testid="mission-pause" data-enabled={pause.enabled && !pausePending ? '1' : '0'} onClick={() => { void requestPause(); }}>{pausePending || session?.executionStatus === 'pausing' ? 'Pausing…' : 'Pause'}</DesignButton>
-        <DesignButton type="button" className="btn btn-danger" disabled={!cancelable} data-testid="mission-cancel" title={cancelable ? `Cancel ${selectedAgent?.name ?? ''}` : cancelUnavailableReason(selectedAgent)} onClick={() => { if (selectedAgent) setConfirming({ agent: selectedAgent, cascade: cancelCascade(agents, selectedAgent) }); }}>Cancel selection</DesignButton>
-        {selectedAgent && <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="mission-open" onClick={() => onOpen(selectedAgent)}>Open {agentTitle(selectedAgent)}</DesignButton>}
+      <div className="mission__actions" aria-label={t('ui.delegationCards.selectionActions')}>
+        <DesignButton type="button" className="btn btn-secondary" aria-disabled={!pause.enabled || pausePending} aria-describedby="mission-pause-reason" data-testid="mission-pause" data-enabled={pause.enabled && !pausePending ? '1' : '0'} onClick={() => { void requestPause(); }}>{pausePending || session?.executionStatus === 'pausing' ? t('ui.delegationCards.pausing') : t('ui.delegationCards.pause')}</DesignButton>
+        <DesignButton type="button" className="btn btn-danger" disabled={!cancelable} data-testid="mission-cancel" title={cancelable ? t('ui.delegationCards.cancel', { name: selectedAgent?.name ?? '' }) : cancelUnavailableReason(selectedAgent)} onClick={() => { if (selectedAgent) setConfirming({ agent: selectedAgent, cascade: cancelCascade(agents, selectedAgent) }); }}>{t('ui.delegationCards.cancelSelection')}</DesignButton>
+        {selectedAgent && <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="mission-open" onClick={() => onOpen(selectedAgent)}>{t('ui.delegationCards.open', { agentTitle: agentTitle(selectedAgent) })}</DesignButton>}
         <span id="mission-pause-reason" className="text-secondary mission__reason" data-testid="mission-pause-reason">{pause.reason}</span>
       </div>
       {message && <div className="composer__hint mission__message" role="status" data-testid="mission-message">{message}</div>}
       {error && <div className="composer__error" role="alert">{error}</div>}
       {/* PD-MONITOR-009 clause 6: the strategy is read here and edited in Settings › Runtime alone. */}
       <div className="mission__next-run" data-testid="mission-next-run">
-        <span className="card-meta"><span>{NEXT_RUN_STRATEGY_PREFIX} <span className="mono" data-testid="mission-strategy">{strategy ?? '—'}</span></span></span>
-        <DesignButton type="button" className="btn btn-link" data-testid="mission-open-runtime" onClick={onOpenRuntimeSettings}>{OPEN_RUNTIME_SETTINGS}</DesignButton>
+        <span className="card-meta"><span>{NEXT_RUN_STRATEGY_PREFIX()} <span className="mono" data-testid="mission-strategy">{strategy ?? '—'}</span></span></span>
+        <DesignButton type="button" className="btn btn-link" data-testid="mission-open-runtime" onClick={onOpenRuntimeSettings}>{OPEN_RUNTIME_SETTINGS()}</DesignButton>
       </div>
       {confirming && (
         <ConfirmDialog
@@ -166,10 +167,10 @@ export function DelegationGraphCard(props: DelegationProps & { readonly kickerUi
 export function AgentActivityCard({ session, selectedAgentId, onSelect, nowIso, onOpen, onPopOut, refresh = null }: Pick<DelegationProps, 'session' | 'selectedAgentId' | 'onSelect' | 'nowIso' | 'onOpen' | 'onPopOut' | 'refresh'>) {
   const agents = session?.agents ?? [];
   return (
-    <DesignCard className="card ov-card mission__table" role="region" aria-label="Agent activity" data-testid="mission-table" data-refresh-ms={refresh ? refresh.ms.toFixed(1) : ''} data-refresh-agents={refresh ? String(refresh.agents) : ''}>
+    <DesignCard className="card ov-card mission__table" role="region" aria-label={t('ui.delegationCards.agentActivity')} data-testid="mission-table" data-refresh-ms={refresh ? refresh.ms.toFixed(1) : ''} data-refresh-agents={refresh ? String(refresh.agents) : ''}>
       {/* The refresh figure is verification data: the card carries it as attributes for the proof and draws none of it (UIR-302 of the
           critique of 2026-11-11: "last refresh 30.9 ms · 3 agents" was a third reading of the agent count, and no requirement asks for it). */}
-      <div className="ov-card__head"><span className="card-kicker">Agent activity</span></div>
+      <div className="ov-card__head"><span className="card-kicker">{t('ui.delegationCards.agentActivity')}</span></div>
       <AgentTable agents={agents} selected={selectedAgentId} nowIso={nowIso} onSelect={(id) => onSelect(id, 'click')} onOpen={onOpen} onPopOut={onPopOut} />
     </DesignCard>
   );

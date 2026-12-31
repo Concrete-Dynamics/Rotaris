@@ -51,3 +51,7 @@ and answers its `permissions.modes {comparison}` as `ModeComparison`: six typica
 the gate (`@rotaris/agent-tools`, which main may not import). `modeComparison` calls `buildPolicy` and `evaluate`, the
 functions a run's gate calls, for a fresh attended session, a public tool and a path inside the workspace, so no cell is a
 second copy of a rule. It reads no file and no configuration. The inbound ledger withholds the family (`REQ-MCP-124`).
+
+**The interface language (PD-SHELL-024, ADR-0070; 2026-12-24).** `prefs.set` of `interface/language` changes main's own language
+and is announced to every live window as `language:changed` (channel 19), `{language}`: the stored tag or `system`. Each
+window resolves it against the languages its build carries and redraws, keeping its components' state.

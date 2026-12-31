@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StripActionButton } from './design-system/index.js';
 import { DICTATION_MAX_RECORDING_MS, dictationControlView, nextDictationPhase, type DictationPhase } from './dictation.js';
@@ -57,7 +58,7 @@ export function DictationControl({ host, onTranscript, onError }: { host: Dictat
       const r = await host.transcribe(recorded.audioBase64, recorded.mimeType);
       if (!mounted.current) { if (r.ok && r.text.trim() !== '') host.appendToDraft(r.text); return; }
       if (!r.ok) onError(r.reason);
-      else if (r.text.trim() === '') onError('No speech was recognized.');
+      else if (r.text.trim() === '') onError(t('ui.dictationControl.noSpeechWasRecognized'));
       else { onError(null); onTranscript(r.text); }
     } catch (cause) {
       if (mounted.current) onError(cause instanceof Error ? cause.message : String(cause));

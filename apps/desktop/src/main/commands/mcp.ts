@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { millis } from '@rotaris/kernel';
 import { canonicalPath } from '@rotaris/platform';
 import type { CommandOutcome, CommandRequest } from '@rotaris/contracts';
@@ -28,15 +29,15 @@ export function mcpCommands(
    */
   const secretWrite = (kind: 'mcp.setSecret' | 'mcp.unsetSecret') =>
     async (req: Extract<CommandRequest, { kind: 'mcp.setSecret' | 'mcp.unsetSecret' }>, { w }: CommandAt): Promise<CommandOutcome> => {
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before storing a secret' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.mcp.openAWorkspaceBeforeStoringA') };
       const root = canonicalPath(w.workspace);
       const svc = services.get(root);
-      if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+      if (!svc) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
       const written = req.kind === 'mcp.setSecret'
         ? await svc.link.request({ kind: 'mcp.setSecret', workspaceRoot: root, server: req.server, key: req.key, value: req.value, ...(req.scope ? { scope: req.scope } : {}) }, millis(30_000))
         : await svc.link.request({ kind: 'mcp.unsetSecret', workspaceRoot: root, server: req.server, key: req.key, ...(req.scope ? { scope: req.scope } : {}) }, millis(30_000));
       if (written.kind === 'refused') raiseNotice('error', written.headline, written.detail);
-      if (written.kind !== 'mcp.secretWritten') return refusal(written, kind === 'mcp.setSecret' ? 'The secret could not be stored' : 'The secret could not be deleted');
+      if (written.kind !== 'mcp.secretWritten') return refusal(written, kind === 'mcp.setSecret' ? t('main.commands.mcp.theSecretCouldNotBeStored') : t('main.commands.mcp.theSecretCouldNotBeDeleted'));
       // PD-CONFIG-006, the one reload seam, reused. Only a write that CHANGED the store can make the cached
       // resolution stale: a set always writes, and a delete that found nothing wrote nothing (REQ-CONFIG-217), so it
       // asks for no reload — the same "a refusal to reload leaves no stale entry behind" reading main's config
@@ -51,23 +52,23 @@ export function mcpCommands(
   return {
     // ADR-0034 (Part S): the MCP category is answered by the run host, the one holder of the pipeline, the probe and the session override.
     'mcp.list': async (_req, { w }) => {
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace first' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.commands.mcp.openAWorkspaceFirst') };
       const r = await runHost.request({ kind: 'mcp.list', workspaceId: w.workspaceId }, millis(10_000));
-      return r.kind === 'mcp.list' ? { ok: true, value: r.listing } : refusal(r, 'The MCP servers could not be listed');
+      return r.kind === 'mcp.list' ? { ok: true, value: r.listing } : refusal(r, t('main.commands.mcp.theMCPServersCouldNotBe'));
     },
     'mcp.probe': async (req, { w }) => {
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace first' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.commands.mcp.openAWorkspaceFirst') };
       const r = await runHost.request({ kind: 'mcp.probe', workspaceId: w.workspaceId, ...(req.name === undefined ? {} : { name: req.name }) }, millis(req.name === undefined ? 120_000 : 12_000));
-      return r.kind === 'mcp.probe' ? { ok: true, value: r.results } : refusal(r, 'The MCP server could not be probed');
+      return r.kind === 'mcp.probe' ? { ok: true, value: r.results } : refusal(r, t('main.commands.mcp.theMCPServerCouldNotBe'));
     },
     'mcp.setEnabled': async (req) => {
       const r = await runHost.request({ kind: 'mcp.setEnabled', name: req.name, enabled: req.enabled }, millis(10_000));
-      return r.kind === 'ack' ? { ok: true } : refusal(r, 'The session toggle could not be applied');
+      return r.kind === 'ack' ? { ok: true } : refusal(r, t('main.commands.mcp.theSessionToggleCouldNotBe'));
     },
     'mcp.secrets': async (req, { w }) => {
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace first' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.commands.mcp.openAWorkspaceFirst') };
       const r = await runHost.request({ kind: 'mcp.secrets', workspaceId: w.workspaceId, ...(req.server === undefined ? {} : { server: req.server }) }, millis(10_000));
-      return r.kind === 'mcp.secrets' ? { ok: true, value: r.view } : refusal(r, 'The stored secrets could not be read');
+      return r.kind === 'mcp.secrets' ? { ok: true, value: r.view } : refusal(r, t('main.commands.mcp.theStoredSecretsCouldNotBe'));
     },
     'mcp.setSecret': secretWrite('mcp.setSecret'),
     'mcp.unsetSecret': secretWrite('mcp.unsetSecret'),
@@ -80,13 +81,13 @@ export function mcpCommands(
      */
     'confinement.status': async (req) => {
       const r = await runHost.request({ kind: 'confinement.status', ...(req.recheck === undefined ? {} : { recheck: req.recheck }) }, millis(10_000));
-      return r.kind === 'confinement.status' ? { ok: true, value: r.verdict } : refusal(r, 'The confinement availability could not be read');
+      return r.kind === 'confinement.status' ? { ok: true, value: r.verdict } : refusal(r, t('main.commands.mcp.theConfinementAvailabilityCouldNotBe'));
     },
     // ADR-0035 (Part T) / REQ-MCP-099/112: the code-intelligence project setup runs in the run host; main relays the action and the status.
     'mcp.setup': async (req, { w }) => {
-      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: 'Open a workspace first' };
+      if (!w.workspaceId) return { ok: false, code: 'workspace.none', headline: t('main.commands.mcp.openAWorkspaceFirst') };
       const r = await runHost.request({ kind: 'mcp.setup', workspaceId: w.workspaceId, action: req.action }, millis(15_000));
-      return r.kind === 'mcp.setup' ? { ok: true, value: r.status } : refusal(r, 'The code-intelligence setup could not be started');
+      return r.kind === 'mcp.setup' ? { ok: true, value: r.status } : refusal(r, t('main.commands.mcp.theCodeIntelligenceSetupCouldNot'));
     },
   };
 }

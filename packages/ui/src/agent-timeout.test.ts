@@ -61,7 +61,7 @@ describe('PD-CONFIG-003 revision 3: the wording, once', () => {
   it('says "while making progress" exactly when the report carried the cut-off statement', () => {
     expect(timeoutLine({ limitSeconds: 1200, makingProgress: true })).toBe('Cut off at its per-agent timeout of 20 minutes while making progress. Settings › Runtime › Per-agent timeout sets this limit for runs started from now.');
     expect(timeoutLine({ limitSeconds: 1250, makingProgress: false })).toBe('Cut off at its per-agent timeout of 1250 seconds. Settings › Runtime › Per-agent timeout sets this limit for runs started from now.');
-    expect(TIMED_OUT_TAG).toBe('timed out');
+    expect(TIMED_OUT_TAG()).toBe('timed out');
   });
 
   it('names the control by the labels Settings renders: the rail\'s view, the category and the control', () => {

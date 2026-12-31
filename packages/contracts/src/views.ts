@@ -14,19 +14,20 @@
  * information architecture is the record's — the specification and the directives over it — never the design
  * material's).
  */
+import { t } from '@rotaris/i18n';
 export const PRIMARY_VIEWS = [
-  { id: 'workspace', label: 'Workspace', icon: 'ph-chats', group: 'work' },
-  { id: 'overview', label: 'Overview', icon: 'ph-squares-four', group: 'work' },
-  { id: 'requirements', label: 'Requirements', icon: 'ph-list-checks', group: 'project' },
-  { id: 'git', label: 'Git', icon: 'ph-git-branch', group: 'project' },
-  { id: 'library', label: 'Library', icon: 'ph-books', group: 'project' },
-  { id: 'settings', label: 'Settings', icon: 'ph-gear', group: 'system' },
+  { id: 'workspace', get label() { return t('contracts.views.workspace'); }, icon: 'ph-chats', group: 'work' },
+  { id: 'overview', get label() { return t('contracts.views.overview'); }, icon: 'ph-squares-four', group: 'work' },
+  { id: 'requirements', get label() { return t('contracts.views.requirements'); }, icon: 'ph-list-checks', group: 'project' },
+  { id: 'git', get label() { return t('contracts.views.git'); }, icon: 'ph-git-branch', group: 'project' },
+  { id: 'library', get label() { return t('contracts.views.library'); }, icon: 'ph-books', group: 'project' },
+  { id: 'settings', get label() { return t('contracts.views.settings'); }, icon: 'ph-gear', group: 'system' },
 ] as const;
 export type ViewGroup = (typeof PRIMARY_VIEWS)[number]['group'];
 /** PD-SHELL-016 clause 2: the sidebar's groups in order; `work` leads with no heading and `system` stands at the foot with none. */
 export const VIEW_GROUPS: readonly { readonly id: ViewGroup; readonly label: string | null }[] = [
   { id: 'work', label: null },
-  { id: 'project', label: 'Project' },
+  { id: 'project', get label() { return t('contracts.views.project'); } },
   { id: 'system', label: null },
 ];
 export type ViewId = (typeof PRIMARY_VIEWS)[number]['id'];

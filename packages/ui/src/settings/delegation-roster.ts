@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { DELEGATION_TOOL, declaredToolsOf, mayDelegate, NOT_DELEGATION_TARGETS, ROLE_SPAWN_ALIASES, type ConfigSnapshot } from '@rotaris/contracts';
 import type { PendingChange, PendingSettings } from './config-state.js';
 
@@ -82,10 +83,10 @@ export function delegationRowsOf(snapshot: ConfigSnapshot, pending: PendingSetti
 
 /** What the row says of whom the persona may start. */
 export function delegationSummaryOf(row: DelegationRow): string {
-  if (!row.delegating) return 'Works alone';
-  if (row.stated.length === 0) return 'Any persona';
+  if (!row.delegating) return t('settings.delegationRoster.worksAlone');
+  if (row.stated.length === 0) return t('settings.delegationRoster.anyPersona');
   const named = row.targets.filter((t) => t.permits).map((t) => t.id);
-  return named.length === 0 ? 'No configured persona' : named.length <= 3 ? named.join(', ') : `${named.slice(0, 2).join(', ')} and ${named.length - 2} more`;
+  return named.length === 0 ? t('settings.delegationRoster.noConfiguredPersona') : named.length <= 3 ? named.join(', ') : t('settings.delegationRoster.andMore', { named: named.slice(0, 2).join(', '), n: named.length - 2 });
 }
 
 type RoleChange = Extract<PendingChange, { kind: 'role' }>;
@@ -109,7 +110,7 @@ export function targetModeChange(row: DelegationRow, only: boolean): RoleChange 
   return { kind: 'role', role: row.role, scope: DELEGATION_EDIT_SCOPE, delegatesTo: only ? others : [] };
 }
 
-export const DELEGATION_LAST_TARGET_REASON = 'The last persona stays on. To stop this persona starting agents, switch off its delegation instead.';
+export const DELEGATION_LAST_TARGET_REASON = () => t('settings.delegationRoster.theLastPersonaStaysOnTo');
 
 /** The change one target's checkbox makes, or `null` where it would empty the list (OQ-229). */
 export function targetPressChange(row: DelegationRow, target: string): RoleChange | null {

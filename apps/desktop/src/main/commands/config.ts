@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { BrowserWindow } from 'electron';
 import { CHANNEL, CONTRACT_SCHEMA_VERSION, type CommandOutcome, type CommandRequest, type ConfigSnapshot } from '@rotaris/contracts';
 import { canonicalPath, samePath } from '@rotaris/platform';
@@ -47,9 +48,9 @@ export function configCommands(
   const onConfigSave = async (req: Extract<CommandRequest, { kind: 'config.save' | 'config.setField' }>, { w }: CommandAt): Promise<CommandOutcome> => {
     // ADR-0037 Tier A: the service writes and loads again; every window repopulates from the reloaded snapshot (decision 4 of the plan for REQ-CONFIG-423)
     // — its own workspace's: the holders of this one take it, every other window its own read again (`announceConfig`).
-    if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before changing its configuration' };
+    if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.config.openAWorkspaceBeforeChangingIts') };
     const svc = services.get(canonicalPath(w.workspace));
-    if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+    if (!svc) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
     const root = canonicalPath(w.workspace);
     const workspaceId = w.workspaceId;
     const runtimePatch = req.kind === 'config.save' ? req.save.runtime : req.patch['runtime'];
@@ -63,12 +64,12 @@ export function configCommands(
         const afterRemoval = (slot: string): string | null => current.snapshot.slots.find((s) => s.slot === slot)?.afterRemoval?.value ?? null;
         if (req.kind === 'config.save') for (const [slot, value] of Object.entries(req.save.slots ?? {})) slots.set(slot, value === null ? afterRemoval(slot) : value);
         if (!slots.get('improvement_collector_model') && !slots.get('medium_model')) {
-          return { ok: false, code: 'config.improvement-model', headline: 'medium_model must be configured to enable the post-run improvement collector.' };
+          return { ok: false, code: 'config.improvement-model', headline: t('main.commands.config.mediumModelMustBeConfiguredTo') };
         }
       }
     }
     const r = await svc.link.request(req.kind === 'config.save' ? { kind: 'config.save', workspaceRoot: root, save: req.save } : { kind: 'config.setField', workspaceRoot: root, ...(req.scope ? { scope: req.scope } : {}), patch: req.patch }, millis(30_000));
-    if (r.kind !== 'config.snapshot') { if (r.kind === 'refused') raiseNotice('error', r.headline, r.detail); return refusal(r, 'The configuration could not be written'); }
+    if (r.kind !== 'config.snapshot') { if (r.kind === 'refused') raiseNotice('error', r.headline, r.detail); return refusal(r, t('main.commands.config.theConfigurationCouldNotBeWritten')); }
     void announce(root, r.snapshot);
     log(`configuration ${req.kind === 'config.save' ? 'saved' : 'field written'} for ${root}`);
     /*
@@ -91,11 +92,11 @@ export function configCommands(
       // this wait the answer was `workspace.none`, the run header's model list stayed empty (REQ-MONITOR-144) and the wait header
       // had no "Change model" to offer. `repository.read` already waited; this read did not.
       await awaitWorkspace();
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before reading its configuration' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.config.openAWorkspaceBeforeReadingIts') };
       const svc = services.get(canonicalPath(w.workspace));
-      if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+      if (!svc) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
       const r = await svc.link.request({ kind: 'config.read', workspaceRoot: canonicalPath(w.workspace) }, millis(10_000));
-      return r.kind === 'config.snapshot' ? { ok: true, value: r.snapshot } : refusal(r, 'The configuration could not be read');
+      return r.kind === 'config.snapshot' ? { ok: true, value: r.snapshot } : refusal(r, t('main.commands.config.theConfigurationCouldNotBeRead'));
     },
     /*
      * PD-CONFIG-021 clause 2: answered by the run host and not the workspace service, since it is the process a start resolves
@@ -103,23 +104,23 @@ export function configCommands(
      */
     'config.preview': async (req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before reading its configuration' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.config.openAWorkspaceBeforeReadingIts') };
       const r = await runHost.request({
         kind: 'config.preview', workspaceId: w.workspaceId, ...(req.sessionId === undefined ? {} : { sessionId: req.sessionId }),
         ...(req.profileName === undefined ? {} : { profileName: req.profileName }), ...(req.runOverrides === undefined ? {} : { runOverrides: req.runOverrides }),
       }, millis(10_000));
       if (r.kind === 'config.snapshot') return { ok: true, value: r.snapshot };
       // The reason alone, since the composer and the status strip draw it as it stands and a strip shows no more than its beginning.
-      return r.kind === 'refused' && r.detail !== undefined ? { ok: false, code: r.code, headline: r.headline, detail: r.detail } : refusal(r, 'The run profile could not be read');
+      return r.kind === 'refused' && r.detail !== undefined ? { ok: false, code: r.code, headline: r.headline, detail: r.detail } : refusal(r, t('main.commands.config.theRunProfileCouldNotBe'));
     },
     'repository.read': async (_req, { w, awaitWorkspace }) => {
       await awaitWorkspace();
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before reading its repository' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.config.openAWorkspaceBeforeReadingIts2') };
       const svc = services.get(canonicalPath(w.workspace));
-      if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+      if (!svc) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
       // REQ-GIT-102: five reads at 15 s each is the bound; the request waits for all of them.
       const r = await svc.link.request({ kind: 'repository.read', workspaceRoot: canonicalPath(w.workspace) }, millis(80_000));
-      if (r.kind !== 'repository.state') return refusal(r, 'The repository could not be read');
+      if (r.kind !== 'repository.state') return refusal(r, t('main.commands.config.theRepositoryCouldNotBeRead'));
       // PD-MONITOR-002, live-run finding a71-9: the read's line is the workspace service's, which performed it; main relays
       // the answer and does not write the same fact a second time.
       return { ok: true, value: r.state };
@@ -130,14 +131,14 @@ export function configCommands(
      * stale row from undoing a later change; the reloaded snapshot is announced as any configuration write is.
      */
     'config.undoAgentChange': async (req, { w }) => {
-      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: 'Open a workspace before changing its configuration' };
+      if (!w.workspaceId || w.workspace === '(no workspace)') return { ok: false, code: 'workspace.none', headline: t('main.commands.config.openAWorkspaceBeforeChangingIts') };
       const root = canonicalPath(w.workspace);
       const svc = services.get(root);
-      if (!svc) return { ok: false, code: 'workspace.none', headline: 'The workspace service is not running' };
+      if (!svc) return { ok: false, code: 'workspace.none', headline: t('main.requirementsRuns.theWorkspaceServiceIsNotRunning') };
       const r = await svc.link.request({ kind: 'config.agentWrite', workspaceRoot: root, scope: req.scope, key: req.setting, ...(req.stated ? { value: req.before ?? null } : {}), expect: { value: req.after } }, millis(30_000));
       if (r.kind !== 'config.agentWritten') {
-        if (r.kind === 'refused' && r.code === 'config.changed') return { ok: false, code: 'config.changed', headline: `Not undone — ${req.setting} was changed since; ${(r.detail ?? '').replace(/^.*?: /, '')}.` };
-        return refusal(r, `Not undone — ${req.setting} could not be written`);
+        if (r.kind === 'refused' && r.code === 'config.changed') return { ok: false, code: 'config.changed', headline: t('main.commands.config.notUndoneWasChangedSince', { setting: req.setting, detail: (r.detail ?? '').replace(/^.*?: /, '') }) };
+        return refusal(r, t('main.commands.config.notUndoneCouldNotBeWritten', { setting: req.setting }));
       }
       void announce(root, r.snapshot);
       log(`configuration key ${req.setting} undone for ${root} (an agent's change, put back by the user)`);

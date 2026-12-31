@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PANE_LAYOUT_VIEWS, PreferenceStore, paneLayoutKeys } from '@rotaris/platform';
 import { FakeClock } from '@rotaris/kernel';
+import { setLanguage, languagesOffered, t } from '@rotaris/i18n';
 import { CHANNEL, CONTRACT_SCHEMA_VERSION } from '@rotaris/contracts';
 import { createNoticeWindows } from '../notice-windows.js';
 import { quietNoticeStore } from '../notices.test-support.js';
@@ -37,7 +38,7 @@ vi.mock('@rotaris/platform', async (importOriginal) => {
 });
 /** The platform's opener (`shell.openPath`) and the licence bundle's path, as a case sets them. */
 const opener = vi.hoisted(() => ({ open: (_path: string): Promise<string> => Promise.resolve(''), bundle: null as string | null }));
-vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => windows }, app: { isPackaged: false, getVersion: () => '0.0.0', getAppPath: () => '.' }, nativeTheme: {}, shell: { openPath: (path: string) => opener.open(path) } }));
+vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => windows }, app: { getPreferredSystemLanguages: () => ['en-US'], isPackaged: false, getVersion: () => '0.0.0', getAppPath: () => '.' }, nativeTheme: {}, shell: { openPath: (path: string) => opener.open(path) } }));
 vi.mock('../about.js', async (importOriginal) => ({ ...await importOriginal<object>(), thirdPartyLicensesPath: () => opener.bundle }));
 const { shellCommands, announceDisplayPreference } = await import('./shell.js');
 
@@ -86,6 +87,35 @@ describe('prefs.set announces a stored display preference to every window — RE
     expect(announceDisplayPreference('display/showReasoning', false)).toBe(1);
     expect(gone.sent).toEqual([]);
     expect(live.sent).toEqual([{ channel: CHANNEL.displayChanged, payload: { v: CONTRACT_SCHEMA_VERSION, preference: 'display/showReasoning', value: false } }]);
+  });
+});
+
+/** PD-SHELL-024: the language is one choice for the application: main's own words and every open window change with it. */
+describe('prefs.set of the interface language (PD-SHELL-024)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); setLanguage(languagesOffered(false)[0]!); });
+  it('stores it, changes the words main writes, tells every live window and announces the setup labels again', async () => {
+    vi.stubGlobal('__ROTARIS_SEAMS__', true);
+    windows.length = 0; written.length = 0;
+    const main = fakeWindow();
+    const persona = fakeWindow();
+    fakeWindow(true);
+    const republish = vi.fn(async () => undefined);
+    const commands = shellCommands({ preferences, log: () => undefined, initialization: { republish } } as unknown as Parameters<typeof shellCommands>[0]);
+    const before = t('common.cancel');
+    expect(await commands['prefs.set']({ kind: 'prefs.set', key: 'interface/language', value: 'en-XA' }, at)).toEqual({ ok: true });
+    expect(written).toEqual([['interface/language', 'en-XA']]);
+    expect(t('common.cancel')).not.toBe(before);
+    const told = [{ channel: CHANNEL.languageChanged, payload: { v: CONTRACT_SCHEMA_VERSION, language: 'en-XA' } }];
+    expect([main.sent, persona.sent]).toEqual([told, told]);
+    expect(republish).toHaveBeenCalledTimes(1);
+    expect(await commands['prefs.set']({ kind: 'prefs.set', key: 'interface/language', value: 'system' }, at)).toEqual({ ok: true });
+    expect(t('common.cancel')).toBe(before);
+  });
+  it('refuses what is no language tag and changes nothing', async () => {
+    written.length = 0;
+    const commands = shellCommands({ preferences, log: () => undefined } as unknown as Parameters<typeof shellCommands>[0]);
+    for (const value of ['', '../x', 7]) expect(await commands['prefs.set']({ kind: 'prefs.set', key: 'interface/language', value } as never, at)).toMatchObject({ ok: false });
+    expect(written).toEqual([]);
   });
 });
 

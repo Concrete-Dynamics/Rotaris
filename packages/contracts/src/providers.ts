@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 
 /**
@@ -13,7 +14,7 @@ export type SignInMethodName = (typeof SIGN_IN_METHOD_NAMES)[number];
 export const PROVIDER_STATE_NAMES = ['checking', 'coming_soon', 'error', 'healthy', 'unauthenticated', 'unknown', 'warning'] as const;
 export type ProviderStateName = (typeof PROVIDER_STATE_NAMES)[number];
 export const PROVIDER_STATE_LABELS: Readonly<Record<ProviderStateName, string>> = Object.freeze({
-  checking: 'Checking…', coming_soon: 'Coming soon', error: 'Error', healthy: 'Healthy', unauthenticated: 'Not authenticated', unknown: 'Not checked', warning: 'Partly usable',
+  get checking() { return t('contracts.providers.checking'); }, get coming_soon() { return t('contracts.providers.comingSoon'); }, get error() { return t('contracts.providers.error'); }, get healthy() { return t('contracts.providers.healthy'); }, get unauthenticated() { return t('contracts.providers.notAuthenticated'); }, get unknown() { return t('contracts.providers.notChecked'); }, get warning() { return t('contracts.providers.partlyUsable'); },
 });
 
 export const CREDENTIAL_STATUS_NAMES = ['authenticated', 'unauthenticated', 'expired', 'refreshing'] as const;

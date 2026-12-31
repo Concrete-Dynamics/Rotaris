@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { ApprovalChange, ApprovalOption, ApprovalPayload } from '@rotaris/contracts';
 import { Button as DesignButton, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js';
@@ -22,7 +23,7 @@ import { Button as DesignButton, layoutContractAttributes, type UiLayoutContract
  * that requirement could catch it — but REQ-CHAT-103, which pairs the approval trailer with the question stepper,
  * FIXES the sentence in quotation marks, and the two must be read together because they describe one machinery.
  */
-export const APPROVAL_DELIVERY_FAILED = 'Could not deliver the decision. The waiting agent is no longer available.';
+export const APPROVAL_DELIVERY_FAILED = () => t('ui.approvalDialog.couldNotDeliverTheDecisionThe');
 
 export interface ApprovalDialogProps {
   readonly payload: ApprovalPayload;
@@ -36,28 +37,28 @@ export interface ApprovalDialogProps {
  * when the dialog was posted. Words, never colour (REQ-SHELL-149); each value is the payload's compact JSON, already clipped.
  */
 const APPROVAL_CHANGE_LAYOUT = { id: 'approval-change', relations: [{ kind: 'text-fit', axis: 'x' }] } satisfies UiLayoutContract;
-export const APPROVAL_CHANGE_FOOT = 'Applies from the next run. Each change to this setting asks again.';
+export const APPROVAL_CHANGE_FOOT = () => t('ui.approvalDialog.appliesFromTheNextRunEach');
 
 function scopeWords(scope: 'workspace' | 'global'): string {
-  return `— ${scope} file`;
+  return t('ui.approvalDialog.file', { scope });
 }
 
 function ChangeBlock({ change }: { change: ApprovalChange }) {
   return (
-    <section id="approval-change" className="approval__change" aria-label="Change to the configuration" data-testid="approval-change" {...layoutContractAttributes(APPROVAL_CHANGE_LAYOUT)}>
-      <p className="approval__change-heading text-secondary">Change to the configuration</p>
+    <section id="approval-change" className="approval__change" aria-label={t('ui.approvalDialog.changeToTheConfiguration')} data-testid="approval-change" {...layoutContractAttributes(APPROVAL_CHANGE_LAYOUT)}>
+      <p className="approval__change-heading text-secondary">{t('ui.approvalDialog.changeToTheConfiguration')}</p>
       <dl className="approval__change-lines">
-        <dt>Setting</dt><dd className="mono" data-testid="approval-change-setting">{change.setting}</dd>
-        <dt>Now</dt>
+        <dt>{t('ui.approvalDialog.setting')}</dt><dd className="mono" data-testid="approval-change-setting">{change.setting}</dd>
+        <dt>{t('ui.approvalDialog.now')}</dt>
         <dd data-testid="approval-change-now">
           {change.current === null || change.currentScope === 'default'
-            ? <span className="text-secondary">not set (the built-in default applies)</span>
+            ? <span className="text-secondary">{t('ui.approvalDialog.notSetTheBuiltInDefault')}</span>
             : <><span className="mono">{change.current}</span> <span className="text-secondary">{scopeWords(change.currentScope)}</span></>}
         </dd>
-        <dt>After</dt>
+        <dt>{t('ui.approvalDialog.after')}</dt>
         <dd data-testid="approval-change-after"><span className="mono">{change.proposed}</span> <span className="text-secondary">{scopeWords(change.scope)}</span></dd>
       </dl>
-      <p className="approval__change-foot text-secondary">{APPROVAL_CHANGE_FOOT}</p>
+      <p className="approval__change-foot text-secondary">{APPROVAL_CHANGE_FOOT()}</p>
     </section>
   );
 }
@@ -67,7 +68,7 @@ export function ApprovalDialog({ payload, othersWaiting, onAnswer }: ApprovalDia
   const [undeliverable, setUndeliverable] = useState(false);
   const deny = useRef<HTMLButtonElement>(null);
   const agent = payload.agent_id || payload.persona;
-  const detail = payload.command !== '' ? payload.command : payload.argument_summary !== '' ? payload.argument_summary : 'No arguments were reported for this call.';
+  const detail = payload.command !== '' ? payload.command : payload.argument_summary !== '' ? payload.argument_summary : t('ui.approvalDialog.noArgumentsWereReportedForThis');
   const detailKind = payload.command !== '' ? 'command' : 'arguments';
 
   useEffect(() => { deny.current?.focus(); }, []);
@@ -94,27 +95,27 @@ export function ApprovalDialog({ payload, othersWaiting, onAnswer }: ApprovalDia
   return (
     <div className="approval" role="dialog" aria-modal="true" aria-labelledby="approval-title" aria-describedby={payload.change ? 'approval-change approval-detail' : 'approval-detail'}>
       <div className="dialog approval__dialog">
-        <h1 id="approval-title" className="dialog-title">Allow {agent} to run {payload.tool_name}?</h1>
-        <p className="dialog-body approval__requester">Requested by {agent} ({payload.persona} persona).</p>
+        <h1 id="approval-title" className="dialog-title">{t('ui.approvalDialog.allowToRun', { agent, tool_name: payload.tool_name })}</h1>
+        <p className="dialog-body approval__requester">{t('ui.approvalDialog.requestedByPersona', { agent, persona: payload.persona })}</p>
         {payload.change && <ChangeBlock change={payload.change} />}
         <pre
           id="approval-detail"
           className="approval__detail mono"
           tabIndex={0}
-          aria-label={detailKind === 'command' ? 'The command to run' : 'The call arguments'}
-          aria-description={detailKind === 'command' ? 'The command line, with credentials masked.' : 'The call arguments, with credentials masked.'}
+          aria-label={detailKind === 'command' ? t('ui.approvalDialog.theCommandToRun') : t('ui.approvalDialog.theCallArguments')}
+          aria-description={detailKind === 'command' ? t('ui.approvalDialog.theCommandLineWithCredentialsMasked') : t('ui.approvalDialog.theCallArgumentsWithCredentialsMasked')}
         >{detail}</pre>
         <p className="approval__rule text-secondary">
-          <span className="mono">Matched rule: {payload.rule_id}</span>
+          <span className="mono">{t('ui.approvalDialog.matchedRule', { rule_id: payload.rule_id })}</span>
           <br />
           {payload.reason}
         </p>
-        {othersWaiting > 0 && <p className="approval__queue text-secondary">{othersWaiting} other request{othersWaiting === 1 ? '' : 's'} waiting.</p>}
-        {undeliverable && <p className="approval__status" role="status" data-testid="approval-failure">{APPROVAL_DELIVERY_FAILED}</p>}
+        {othersWaiting > 0 && <p className="approval__queue text-secondary">{t('ui.approvalDialog.otherOthersWaitingPluralOneOtherWaiting', { othersWaiting })}</p>}
+        {undeliverable && <p className="approval__status" role="status" data-testid="approval-failure">{APPROVAL_DELIVERY_FAILED()}</p>}
         <div className="dialog-actions approval__actions">
-          <DesignButton ref={deny} type="button" className="btn btn-danger" disabled={disabled} onClick={() => { void answer('deny'); }}>Deny</DesignButton>
-          <DesignButton type="button" className="btn btn-secondary" disabled={disabled} onClick={() => { void answer('session'); }}>Approve for this session</DesignButton>
-          <DesignButton type="button" className="btn btn-primary" disabled={disabled} onClick={() => { void answer('once'); }}>Approve once</DesignButton>
+          <DesignButton ref={deny} type="button" className="btn btn-danger" disabled={disabled} onClick={() => { void answer('deny'); }}>{t('ui.approvalDialog.deny')}</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" disabled={disabled} onClick={() => { void answer('session'); }}>{t('ui.approvalDialog.approveForThisSession')}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" disabled={disabled} onClick={() => { void answer('once'); }}>{t('ui.approvalDialog.approveOnce')}</DesignButton>
         </div>
       </div>
     </div>

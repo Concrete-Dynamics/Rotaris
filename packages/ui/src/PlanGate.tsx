@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { PlanDecision, PlanGatePayload } from '@rotaris/contracts';
 import { Button as DesignButton, TextArea as DesignTextArea, layoutContractAttributes, type UiLayoutContract } from './design-system/index.js';
@@ -122,11 +123,11 @@ export function PlanGate({ gate, onEdit, onDecide, onOpenLink, collapsed = false
   const answers = (compact: boolean) => (
     <div
       className={`dialog-actions plan-gate__actions${compact ? ' plan-gate__actions--bar' : ''}`}
-      aria-label="Plan decision"
+      aria-label={t('ui.planGate.planDecision')}
       {...layoutContractAttributes(GATE_LAYOUT.actions)}>
-      <DesignButton ref={first} type="button" className={`btn btn-primary${compact ? ' btn-compact' : ''}`} disabled={busy} data-testid="plan-approve" onClick={() => { void decide('approve'); }}>Approve</DesignButton>
-      <DesignButton type="button" className={`btn btn-secondary${compact ? ' btn-compact' : ''}`} disabled={busy} data-testid="plan-revise" onClick={() => { void decide('revise'); }}>Revise</DesignButton>
-      <DesignButton type="button" className={`btn btn-danger${compact ? ' btn-compact' : ''}`} disabled={busy} data-testid="plan-cancel" onClick={() => { void decide('cancel'); }}>Cancel the run</DesignButton>
+      <DesignButton ref={first} type="button" className={`btn btn-primary${compact ? ' btn-compact' : ''}`} disabled={busy} data-testid="plan-approve" onClick={() => { void decide('approve'); }}>{t('ui.planGate.approve')}</DesignButton>
+      <DesignButton type="button" className={`btn btn-secondary${compact ? ' btn-compact' : ''}`} disabled={busy} data-testid="plan-revise" onClick={() => { void decide('revise'); }}>{t('ui.planGate.revise')}</DesignButton>
+      <DesignButton type="button" className={`btn btn-danger${compact ? ' btn-compact' : ''}`} disabled={busy} data-testid="plan-cancel" onClick={() => { void decide('cancel'); }}>{t('common.cancelTheRun')}</DesignButton>
     </div>
   );
 
@@ -147,32 +148,32 @@ export function PlanGate({ gate, onEdit, onDecide, onOpenLink, collapsed = false
               className="btn btn-ghost btn-compact plan-gate__toggle"
               aria-expanded={!collapsed}
               data-testid="plan-gate-collapse"
-              title={collapsed ? 'Show the plan again' : 'Collapse the plan and read the conversation'}
+              title={collapsed ? t('ui.planGate.showThePlanAgain') : t('ui.planGate.collapseThePlanAndReadThe')}
               onClick={onToggleCollapsed}>
-              <i className={`ph ${collapsed ? 'ph-caret-down' : 'ph-caret-up'}`} aria-hidden="true" />{collapsed ? 'Expand' : 'Collapse'}
+              <i className={`ph ${collapsed ? 'ph-caret-down' : 'ph-caret-up'}`} aria-hidden="true" />{collapsed ? t('ui.planGate.expand') : t('ui.planGate.collapse')}
             </DesignButton>
           )}
-          <h2 id="plan-gate-title" className="plan-gate__title">Plan ready for your decision</h2>
-          <dl className="plan-gate__facts mono" aria-label="Plan facts">
-            <div><dt>Cycle</dt><dd data-figure="cycle">{gate.cycle}</dd></div>
-            <div><dt>Intent</dt><dd data-figure="intent">{gate.intent}</dd></div>
+          <h2 id="plan-gate-title" className="plan-gate__title">{t('ui.planGate.planReadyForYourDecision')}</h2>
+          <dl className="plan-gate__facts mono" aria-label={t('ui.planGate.planFacts')}>
+            <div><dt>{t('ui.planGate.cycle')}</dt><dd data-figure="cycle">{gate.cycle}</dd></div>
+            <div><dt>{t('ui.planGate.intent')}</dt><dd data-figure="intent">{gate.intent}</dd></div>
           </dl>
         </div>
         {collapsed ? answers(true) : (
-          <div className="plan-gate__view-toggle" role="group" aria-label="Plan presentation">
+          <div className="plan-gate__view-toggle" role="group" aria-label={t('ui.planGate.planPresentation')}>
             <DesignButton
               type="button"
               className={`btn btn-compact ${mode === 'preview' ? 'btn-secondary is-active' : 'btn-ghost'}`}
               data-testid="plan-gate-toggle-preview"
               onClick={() => setMode('preview')}>
-              Preview
+              {t('ui.planGate.preview')}
             </DesignButton>
             <DesignButton
               type="button"
               className={`btn btn-compact ${mode === 'edit' ? 'btn-secondary is-active' : 'btn-ghost'}`}
               data-testid="plan-gate-toggle-edit"
               onClick={() => setMode('edit')}>
-              Edit source
+              {t('ui.planGate.editSource')}
             </DesignButton>
           </div>
         )}
@@ -180,11 +181,11 @@ export function PlanGate({ gate, onEdit, onDecide, onOpenLink, collapsed = false
 
       {collapsed ? null : <>
       <p className="plan-gate__body">
-        Nothing writes files or runs commands until you answer. Review or edit the plan below before approving.
+        {t('ui.planGate.nothingWritesFilesOrRunsCommands')}
       </p>
 
       {gate.changes.trim() !== '' && (
-        <p className="plan-gate__prior text-secondary" data-testid="plan-gate-prior">You asked for: {gate.changes}</p>
+        <p className="plan-gate__prior text-secondary" data-testid="plan-gate-prior">{t('ui.planGate.youAskedFor', { changes: gate.changes })}</p>
       )}
 
       {/* PD-ORCH-002: Markdown preview by default; raw monospace textarea in edit mode or when editing */}
@@ -194,7 +195,7 @@ export function PlanGate({ gate, onEdit, onDecide, onOpenLink, collapsed = false
 
       <DesignTextArea
         className={mode === 'edit' ? 'input plan-gate__plan mono' : 'visually-hidden'}
-        aria-label="The plan"
+        aria-label={t('ui.planGate.thePlan')}
         data-testid="plan-gate-plan"
         value={text}
         spellCheck={false}
@@ -206,7 +207,7 @@ export function PlanGate({ gate, onEdit, onDecide, onOpenLink, collapsed = false
 
       {todo.length > 0 && (
         <div className="plan-gate__todo" data-testid="plan-gate-todo">
-          <span className="plan-gate__todo-label">Todo state this plan implies</span>
+          <span className="plan-gate__todo-label">{t('ui.planGate.todoStateThisPlanImplies')}</span>
           <ul className="plan-gate__todo-list mono">
             {todo.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}
           </ul>
@@ -222,15 +223,15 @@ export function PlanGate({ gate, onEdit, onDecide, onOpenLink, collapsed = false
             setShowChanges(!showChanges);
             if (!showChanges) setTimeout(() => changesRef.current?.focus(), 50);
           }}>
-          {showChanges || changes.trim() !== '' ? 'Changes to ask for (used by Revise)' : '+ Add changes to ask for (optional, used by Revise)'}
+          {showChanges || changes.trim() !== '' ? t('ui.planGate.changesToAskForUsedBy') : t('ui.planGate.addChangesToAskForOptional')}
         </summary>
         <div className="plan-gate__changes-group">
           <DesignTextArea
             ref={changesRef}
             id="plan-gate-changes"
             className="input plan-gate__changes"
-            aria-label="Changes to ask for"
-            placeholder="What should the next plan do differently?"
+            aria-label={t('ui.planGate.changesToAskFor')}
+            placeholder={t('ui.planGate.whatShouldTheNextPlanDo')}
             value={changes}
             rows={2}
             disabled={busy}

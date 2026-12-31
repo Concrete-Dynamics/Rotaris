@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { Kbd } from './Kbd.js';
@@ -12,7 +13,7 @@ import { Button as DesignButton } from '../design-system/index.js';
  * (REQ-SHELL-048): a prose line says what Escape does and where — it closes the overlay in front, and only on the
  * Workspace view (REQ-SHELL-055). Its only answer is acknowledgement: Escape or the Close control (REQ-SHELL-055).
  */
-export const ESCAPE_HELP_LINE = 'Escape closes the overlay in front of you — the search panel, then the side drawers — and only while the Workspace view is showing. On the other views Escape does nothing.';
+export const ESCAPE_HELP_LINE = () => t('commands.keyboardHelp.escapeClosesTheOverlayInFront');
 
 export interface KeyboardHelpProps {
   readonly open: boolean;
@@ -53,8 +54,8 @@ function HelpDialog({ onClose, platform, commands }: { onClose: () => void; plat
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div ref={dialog} className="dialog keyboard-help" role="dialog" aria-modal="true" aria-labelledby={titleId} data-testid="keyboard-help" onKeyDown={onKeyDown}>
-        <h2 id={titleId} className="dialog-title">Rotaris keyboard help</h2>
-        <ul className="keyboard-help__rows" aria-label="Shortcuts">
+        <h2 id={titleId} className="dialog-title">{t('commands.keyboardHelp.rotarisKeyboardHelp')}</h2>
+        <ul className="keyboard-help__rows" aria-label={t('commands.keyboardHelp.shortcuts')}>
           {rows.map((c) => (
             <li key={c.id} className="keyboard-help__row" data-command={c.id} data-chord={c.shortcut}>
               <Kbd chord={c.shortcut} platform={platform} className="keyboard-help__chord" />
@@ -63,9 +64,9 @@ function HelpDialog({ onClose, platform, commands }: { onClose: () => void; plat
             </li>
           ))}
         </ul>
-        <p className="dialog-body keyboard-help__escape" data-testid="keyboard-help-escape">{ESCAPE_HELP_LINE}</p>
+        <p className="dialog-body keyboard-help__escape" data-testid="keyboard-help-escape">{ESCAPE_HELP_LINE()}</p>
         <div className="dialog-actions">
-          <DesignButton ref={closeButton} type="button" className="btn btn-primary" onClick={close}>Close</DesignButton>
+          <DesignButton ref={closeButton} type="button" className="btn btn-primary" onClick={close}>{t('common.close')}</DesignButton>
         </div>
       </div>
     </div>

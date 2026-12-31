@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { DictationConfigView } from '@rotaris/contracts';
 import { err, ok, type Result } from '@rotaris/kernel';
 import { endpointTranscriber } from './endpoint.js';
@@ -18,11 +19,11 @@ export function transcriberFor(config: DictationConfigView, deps: SelectDeps): R
   if (deps.scripted !== undefined) return ok(scriptedTranscriber(deps.scripted));
   switch (config.backend) {
     case 'off':
-      return err({ code: 'dictation.off', reason: 'Choose a dictation model in Settings › Models.' });
+      return err({ code: 'dictation.off', reason: t('main.dictation.select.chooseADictationModelInSettings') });
     case 'local':
       return ok(whisperCliTranscriber(config.local_model, { env: deps.env }));
     case 'endpoint': {
-      if (config.base_url === null || config.model === null) return err({ code: 'dictation.endpoint-incomplete', reason: 'Dictation by endpoint needs both a base URL and a model. Set them in Settings › Models.' });
+      if (config.base_url === null || config.model === null) return err({ code: 'dictation.endpoint-incomplete', reason: t('main.dictation.select.dictationByEndpointNeedsBothA') });
       return ok(endpointTranscriber({ baseUrl: config.base_url, model: config.model, bearer: deps.bearer }));
     }
   }

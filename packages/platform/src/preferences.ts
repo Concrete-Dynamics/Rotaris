@@ -19,6 +19,8 @@ export const PREFERENCE_KEYS = {
   'appearance/themeChosen': { type: 'boolean', default: false, owner: 'REQ-SHELL-128', coerce: (value: unknown) => value === true || value === 'true' },
   // PD-CONFIG-012: with nothing stored the Settings view opens on Setup; a stored value is a page, or a category from before the pages.
   'interface/settingsTab': { type: 'string', default: 'setup', owner: 'REQ-CONFIG-271', coerce: (value: unknown) => typeof value === 'string' ? value : 'setup' },
+  /** PD-SHELL-024: the interface language, a tag or `system`. An unknown tag is kept here and resolved where it is drawn. */
+  'interface/language': { type: 'string', default: 'system', owner: 'PD-SHELL-024', coerce: (value: unknown) => typeof value === 'string' && value !== '' && value.length <= 35 ? value : 'system' },
   'ui/reduced_motion': { type: 'boolean', default: undefined, owner: 'REQ-SHELL-135', coerce: (value: unknown) => value === true || value === 'true' ? true : value === false || value === 'false' ? false : undefined },
   /**
    * REQ-SHELL-069 with REQ-SHELL-006's table: the pane layouts, as the table registers them — ONE schema-version stamp,

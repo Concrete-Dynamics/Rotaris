@@ -19,7 +19,7 @@ describe('ui — the wait header (REQ-NOTIFY-263, REQ-NOTIFY-049)', () => {
     expect(formatRemaining(-3)).toBe('0:00');
   });
   it('REQ-MONITOR-194 / REQ-MONITOR-303: the change-model list annotates each pair held out of quota with the reason, and lists it all the same', () => {
-    expect(EXCLUDED_MODEL_HINT).toBe('provider reported insufficient quota in this session');
+    expect(EXCLUDED_MODEL_HINT()).toBe('provider reported insufficient quota in this session');
     expect(waitModelOptions(['alpha', 'beta', 'gamma'], [])).toEqual([
       { value: '', label: 'Choose a model…' }, { value: 'alpha', label: 'alpha' }, { value: 'beta', label: 'beta' }, { value: 'gamma', label: 'gamma' },
     ]);
@@ -27,9 +27,9 @@ describe('ui — the wait header (REQ-NOTIFY-263, REQ-NOTIFY-049)', () => {
     expect(waitModelOptions(['alpha', 'beta', 'gamma'], ['gamma', 'alpha'])).toEqual([
       { value: '', label: 'Choose a model…' },
       // `rechoosable`: chosen when it is already the selector's value, it is still the explicit choice (fin11).
-      { value: 'alpha', label: 'alpha', hint: EXCLUDED_MODEL_HINT, rechoosable: true },
+      { value: 'alpha', label: 'alpha', hint: EXCLUDED_MODEL_HINT(), rechoosable: true },
       { value: 'beta', label: 'beta' },
-      { value: 'gamma', label: 'gamma', hint: EXCLUDED_MODEL_HINT, rechoosable: true },
+      { value: 'gamma', label: 'gamma', hint: EXCLUDED_MODEL_HINT(), rechoosable: true },
     ]);
     // A key the list does not carry is not added: the list is the configured keys (OQ on which list the picker offers).
     expect(waitModelOptions(['beta'], ['alpha']).map((o) => o.value)).toEqual(['', 'beta']);
@@ -69,7 +69,8 @@ describe('ui — the wait header (REQ-NOTIFY-263, REQ-NOTIFY-049)', () => {
 
 describe('ui — shell state (REQ-SHELL-025; REQ-SHELL-026 as PD-SHELL-016 narrows it)', () => {
   it('starts on the Workspace, switches to a known view, and treats an unknown identifier as a silent no-op', () => {
-    expect(useShellState.getState().activeView).toBe('workspace');
+    // The store's own start: a worker shares its modules, so an earlier file may have switched the running one.
+    expect(useShellState.getInitialState().activeView).toBe('workspace');
     useShellState.getState().switchView('git');
     expect(useShellState.getState().activeView).toBe('git');
     useShellState.getState().switchView('nonsense');
@@ -158,12 +159,12 @@ describe('ui — the Git view (REQ-GIT-075..090, 109, 116, 122, 161)', () => {
   const binding = (path: string, over: Partial<NonNullable<SessionListItemPayload['worktree']>> = {}) => ({ worktree_path: path, branch: 'rotaris/session/S', base_branch: 'main', base_revision: 'r', created_by_session: true, merge_status: 'ready' as const, integration_session_id: null, ...over });
   it('REQ-GIT-075/081: the header texts — the branch, the literal for a non-repository, the sync label and its refreshing form', () => {
     expect(headerBranch(null)).toBe('reading…');
-    expect(headerBranch(state({ isRepository: false }))).toBe(NOT_A_REPOSITORY);
+    expect(headerBranch(state({ isRepository: false }))).toBe(NOT_A_REPOSITORY());
     expect(headerBranch(state({ branch: null, detached: true }))).toBe('detached HEAD');
     expect(headerBranch(state({}))).toBe('main');
     expect(syncLabel(state({}), false)).toBe('ahead 1  behind 0');
     expect(syncLabel(state({ isRepository: false, gitAvailable: false }), false)).toBe('ahead —  behind —');
-    expect(syncLabel(state({}), true)).toBe(REFRESHING_LABEL);
+    expect(syncLabel(state({}), true)).toBe(REFRESHING_LABEL());
   });
   it('REQ-GIT-077/112: the Files cell, and the empty value for a figure that could not be computed', () => {
     expect(filesCell(wt({ additions: 3, deletions: 1, files: 2 }))).toBe('+3 -1 / 2');
@@ -341,20 +342,20 @@ describe('ui — the checkpoints card (ADR-0039, REQ-GIT-087/088/089)', () => {
     expect(effectivePicked([], 'A', 'A')).toBeNull();
   });
   it('REQ-GIT-087: the empty text by cause — none, reading, unavailable, empty; rows show no text', () => {
-    expect(checkpointsEmptyText({ state: 'none' }, CHECKPOINTS_NO_SESSION, CHECKPOINTS_EMPTY)).toBe(CHECKPOINTS_NO_SESSION);
-    expect(checkpointsEmptyText({ state: 'reading', sessionId: 'S' }, CHECKPOINTS_NO_SESSION, CHECKPOINTS_EMPTY)).toBe("Reading this session's checkpoints…");
-    expect(checkpointsEmptyText({ state: 'unavailable', sessionId: 'S', reason: 'Checkpoints are unavailable without a workspace.' }, CHECKPOINTS_NO_SESSION, CHECKPOINTS_EMPTY)).toBe('Checkpoints are unavailable without a workspace.');
-    expect(checkpointsEmptyText({ state: 'ready', sessionId: 'S', listing: listing([]) }, CHECKPOINTS_NO_SESSION, CHECKPOINTS_EMPTY)).toBe(CHECKPOINTS_EMPTY);
-    expect(checkpointsEmptyText({ state: 'ready', sessionId: 'S', listing: listing([ckpt(1)]) }, CHECKPOINTS_NO_SESSION, CHECKPOINTS_EMPTY)).toBeNull();
-    expect(checkpointsEmptyText({ state: 'ready', sessionId: 'S', listing: listing([ckpt(1)], 'This session has no Git working tree Rotaris can roll back, so its checkpoints cannot be restored.') }, CHECKPOINTS_NO_SESSION, CHECKPOINTS_EMPTY)).toMatch(/no Git working tree/);
+    expect(checkpointsEmptyText({ state: 'none' }, CHECKPOINTS_NO_SESSION(), CHECKPOINTS_EMPTY())).toBe(CHECKPOINTS_NO_SESSION());
+    expect(checkpointsEmptyText({ state: 'reading', sessionId: 'S' }, CHECKPOINTS_NO_SESSION(), CHECKPOINTS_EMPTY())).toBe("Reading this session's checkpoints…");
+    expect(checkpointsEmptyText({ state: 'unavailable', sessionId: 'S', reason: 'Checkpoints are unavailable without a workspace.' }, CHECKPOINTS_NO_SESSION(), CHECKPOINTS_EMPTY())).toBe('Checkpoints are unavailable without a workspace.');
+    expect(checkpointsEmptyText({ state: 'ready', sessionId: 'S', listing: listing([]) }, CHECKPOINTS_NO_SESSION(), CHECKPOINTS_EMPTY())).toBe(CHECKPOINTS_EMPTY());
+    expect(checkpointsEmptyText({ state: 'ready', sessionId: 'S', listing: listing([ckpt(1)]) }, CHECKPOINTS_NO_SESSION(), CHECKPOINTS_EMPTY())).toBeNull();
+    expect(checkpointsEmptyText({ state: 'ready', sessionId: 'S', listing: listing([ckpt(1)], 'This session has no Git working tree Rotaris can roll back, so its checkpoints cannot be restored.') }, CHECKPOINTS_NO_SESSION(), CHECKPOINTS_EMPTY())).toMatch(/no Git working tree/);
   });
   it('REQ-GIT-089: the four disabled reasons in order, and enabled with a row selected', () => {
-    expect(restoreDisabledReason({ state: 'none' }, null, RESTORE_NO_SESSION, RESTORE_NO_ROW)).toBe(RESTORE_NO_SESSION);
-    expect(restoreDisabledReason({ state: 'reading', sessionId: 'S' }, 1, RESTORE_NO_SESSION, RESTORE_NO_ROW)).toBe("Rotaris is still reading this session's checkpoints.");
-    expect(restoreDisabledReason({ state: 'unavailable', sessionId: 'S', reason: 'why' }, 1, RESTORE_NO_SESSION, RESTORE_NO_ROW)).toBe('why');
-    expect(restoreDisabledReason({ state: 'unavailable', sessionId: 'S', reason: '' }, 1, RESTORE_NO_SESSION, RESTORE_NO_ROW)).toBe("This session's checkpoints cannot be restored.");
-    expect(restoreDisabledReason({ state: 'ready', sessionId: 'S', listing: listing([ckpt(1)]) }, null, RESTORE_NO_SESSION, RESTORE_NO_ROW)).toBe(RESTORE_NO_ROW);
-    expect(restoreDisabledReason({ state: 'ready', sessionId: 'S', listing: listing([ckpt(1)]) }, 1, RESTORE_NO_SESSION, RESTORE_NO_ROW)).toBeNull();
+    expect(restoreDisabledReason({ state: 'none' }, null, RESTORE_NO_SESSION(), RESTORE_NO_ROW())).toBe(RESTORE_NO_SESSION());
+    expect(restoreDisabledReason({ state: 'reading', sessionId: 'S' }, 1, RESTORE_NO_SESSION(), RESTORE_NO_ROW())).toBe("Rotaris is still reading this session's checkpoints.");
+    expect(restoreDisabledReason({ state: 'unavailable', sessionId: 'S', reason: 'why' }, 1, RESTORE_NO_SESSION(), RESTORE_NO_ROW())).toBe('why');
+    expect(restoreDisabledReason({ state: 'unavailable', sessionId: 'S', reason: '' }, 1, RESTORE_NO_SESSION(), RESTORE_NO_ROW())).toBe("This session's checkpoints cannot be restored.");
+    expect(restoreDisabledReason({ state: 'ready', sessionId: 'S', listing: listing([ckpt(1)]) }, null, RESTORE_NO_SESSION(), RESTORE_NO_ROW())).toBe(RESTORE_NO_ROW());
+    expect(restoreDisabledReason({ state: 'ready', sessionId: 'S', listing: listing([ckpt(1)]) }, 1, RESTORE_NO_SESSION(), RESTORE_NO_ROW())).toBeNull();
   });
 });
 

@@ -6,7 +6,7 @@ const SKIPPED = "Skipped 1 hook declared by this workspace's .rotaris/agents.yam
 
 describe('the unreviewed-hooks notice names its project (OQ-293, REQ-NOTIFY-224, REQ-NOTIFY-005, REQ-HOOKS-101)', () => {
   it('titles the notice with the headline followed by the project folder\'s name (PD-WORKSPACE-005\'s naming rule)', () => {
-    expect(hooksReviewNotice('/home/u/work/atlas-billing', SKIPPED).title).toBe(`${HOOKS_REVIEW_HEADLINE}: atlas-billing`);
+    expect(hooksReviewNotice('/home/u/work/atlas-billing', SKIPPED).title).toBe(`${HOOKS_REVIEW_HEADLINE()}: atlas-billing`);
     expect(hooksReviewNotice('C:\\Users\\u\\work\\atlas-billing', SKIPPED).title).toBe('Workspace hooks need review: atlas-billing');
   });
 

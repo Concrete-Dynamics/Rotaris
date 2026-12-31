@@ -1,7 +1,9 @@
+import { t } from '@rotaris/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RepairReportPayload, SessionListItemPayload } from '@rotaris/contracts';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { Button as DesignButton, Card as DesignCard, Checkbox as DesignCheckbox, Input as DesignInput, Table as DesignTable, Tag as DesignTag } from './design-system/index.js';
+import { relativeTimeText } from '@rotaris/contracts';
 
 /** Every action answers a value or a reason; nothing throws across the bridge (ADR-0044). */
 export type ActionOutcome<T = unknown> = { readonly ok: true; readonly value?: T } | { readonly ok: false; readonly reason: string };
@@ -30,31 +32,31 @@ export interface SessionBrowserProps {
 export function filterSessions(sessions: readonly SessionListItemPayload[], query: string): readonly SessionListItemPayload[] {
   const needle = query.trim().toLocaleLowerCase();
   if (needle === '') return sessions;
-  return sessions.filter((session) => [session.label, session.status, session.branch, session.relativeTime, session.detail, session.sessionId, ...(session.stale ? ['stale'] : []), ...(session.awaitingInput ? ['awaiting input'] : []), ...(session.unreadable ? ['unreadable', session.unreadable] : [])]
+  return sessions.filter((session) => [session.label, session.status, session.branch, relativeTimeText(session.relativeTime), session.detail, session.sessionId, ...(session.stale ? ['stale'] : []), ...(session.awaitingInput ? [t('ui.sessionBrowser.awaitingInput')] : []), ...(session.unreadable ? ['unreadable', session.unreadable] : [])]
     .some((value) => value.toLocaleLowerCase().includes(needle)));
 }
 
 /** REQ-SESSION-182's repair report as lines: per session the id, the stuck status, `interrupted`, the reason; or the one sentence. */
 export function repairReportLines(report: RepairReportPayload): string[] {
-  const lines = report.repaired.map((r) => `Session ${r.sessionId} was stuck at '${r.from}' and is now '${r.to}': ${r.reason}.`);
-  if (report.nothingStale) lines.unshift(NOTHING_STALE);
-  for (const s of report.skipped) lines.push(`Session ${s.sessionId} was not repaired: ${s.reason}.`);
+  const lines = report.repaired.map((r) => t('ui.sessionBrowser.sessionWasStuckAtAndIs', { sessionId: r.sessionId, from: r.from, to: r.to, reason: r.reason }));
+  if (report.nothingStale) lines.unshift(NOTHING_STALE());
+  for (const s of report.skipped) lines.push(t('ui.sessionBrowser.sessionWasNotRepaired', { sessionId: s.sessionId, reason: s.reason }));
   return lines;
 }
-export const NOTHING_STALE = 'Nothing was stale: every session either asserts no run in progress or is still held by a live process.';
+export const NOTHING_STALE = () => t('ui.sessionBrowser.nothingWasStaleEverySessionEither');
 
 /** REQ-SESSION-200: the disclosure's substance — what a workspace backup does not carry, what it does, and the two remedies. */
 export const BACKUP_DISCLOSURE = {
-  title: 'What a workspace backup does not carry',
-  notCarried: 'Sessions are kept in a store on this machine, not inside the workspace. Backing up, copying, cloning or synchronising the workspace does not carry its session history: not the resumable state, the transcript and its released pages, the durable event history, the timeline, the issues record, the metrics document or the evidence records with the permission audit among them; not the workspace-scoped improvement library; and not the per-session files held with the store — the session log, the summary, and the artifact, attachment and image bodies.',
-  carried: 'Your own material travels exactly as you left it: the repository, the requirement documents, the configuration, the personas and the model slots. The workspace identifier travels with the workspace, so a workspace moved, renamed or restored on this machine finds its own sessions again, and checkpoints are objects in your repository.',
-  remedies: 'To carry the store itself, use Back up store… here (and Restore store… to put it back). To carry individual records into a form other software can read, use Export records… and Export trajectory… on a session.',
+  get title() { return t('ui.sessionBrowser.whatAWorkspaceBackupDoesNot'); },
+  get notCarried() { return t('ui.sessionBrowser.sessionsAreKeptInAStore'); },
+  get carried() { return t('ui.sessionBrowser.yourOwnMaterialTravelsExactlyAs'); },
+  get remedies() { return t('ui.sessionBrowser.toCarryTheStoreItselfUse'); },
 } as const;
 
 const sentence = (o: ExportOutcome, what: string): string => {
-  if (o.cancelled) return `${what}: no destination was chosen, nothing was written.`;
+  if (o.cancelled) return t('ui.sessionBrowser.noDestinationWasChosenNothingWas', { what });
   const n = o.documents ?? 1;
-  return `Wrote ${n} ${what}${n === 1 ? '' : 's'} to ${o.destination ?? 'the chosen file'}.${o.warnings && o.warnings.length > 0 ? ` ${o.warnings.join(' ')}` : ''}`;
+  return t('ui.sessionBrowser.wroteNPluralOneOtherTo', { n, what, destination: o.destination ?? t('ui.sessionBrowser.theChosenFile'), value: o.warnings && o.warnings.length > 0 ? ` ${o.warnings.join(' ')}` : '' });
 };
 
 /** REQ-SHELL-126/127, REQ-SESSION-118/182/191/041/200: the window-modal browser and its actions (Part U). */
@@ -97,16 +99,16 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
   }, [onRefresh]);
 
   const open = (sessionId: string) => run(`open:${sessionId}`, () => onOpen(sessionId), () => null);
-  const repair = (sessionId: string | null) => onRepair && run(`repair:${sessionId ?? 'all'}`, () => onRepair(sessionId), (v) => (v ? repairReportLines(v.report) : [NOTHING_STALE]));
-  const exportRecords = (sessionId: string) => onExportRecords && run(`records:${sessionId}`, () => onExportRecords(sessionId), (v) => [sentence(v ?? {}, 'records document')]);
-  const exportTrajectories = (ids: readonly string[]) => onExportTrajectory && run(`trajectory:${ids.join(',')}`, () => onExportTrajectory(ids), (v) => [sentence(v ?? {}, 'trajectory document')]);
-  const openLog = (sessionId: string) => onOpenLog && run(`log:${sessionId}`, () => onOpenLog(sessionId), () => [`Opened the log of session ${sessionId}.`]);
-  const revealFiles = (sessionId: string) => onRevealFiles && run(`files:${sessionId}`, () => onRevealFiles(sessionId), () => [`Revealed the files of session ${sessionId}.`]);
+  const repair = (sessionId: string | null) => onRepair && run(`repair:${sessionId ?? 'all'}`, () => onRepair(sessionId), (v) => (v ? repairReportLines(v.report) : [NOTHING_STALE()]));
+  const exportRecords = (sessionId: string) => onExportRecords && run(`records:${sessionId}`, () => onExportRecords(sessionId), (v) => [sentence(v ?? {}, t('ui.sessionBrowser.recordsDocument'))]);
+  const exportTrajectories = (ids: readonly string[]) => onExportTrajectory && run(`trajectory:${ids.join(',')}`, () => onExportTrajectory(ids), (v) => [sentence(v ?? {}, t('ui.sessionBrowser.trajectoryDocument'))]);
+  const openLog = (sessionId: string) => onOpenLog && run(`log:${sessionId}`, () => onOpenLog(sessionId), () => [t('ui.sessionBrowser.openedTheLogOfSession', { sessionId })]);
+  const revealFiles = (sessionId: string) => onRevealFiles && run(`files:${sessionId}`, () => onRevealFiles(sessionId), () => [t('ui.sessionBrowser.revealedTheFilesOfSession', { sessionId })]);
   const doDelete = (session: SessionListItemPayload) => onDelete && run(`delete:${session.sessionId}`, () => onDelete(session.sessionId), (v) => {
     setSelected((s) => s.filter((id) => id !== session.sessionId));
-    if (!v) return [`Deleted session ${session.sessionId}.`];
-    if (!v.existed) return [`Session ${session.sessionId} was already gone; nothing was deleted.`];
-    return [`Deleted session ${session.sessionId} permanently${v.unreadable ? ' (its stored state was unreadable)' : ''}: ${v.refsDeleted} checkpoint ref${v.refsDeleted === 1 ? '' : 's'} removed${v.refsLeft ? `; refs remain under ${v.refsLeft}` : ''}; files ${v.filesRemoved ? 'removed' : 'absent'}.`];
+    if (!v) return [t('ui.sessionBrowser.deletedSession', { sessionId: session.sessionId })];
+    if (!v.existed) return [t('ui.sessionBrowser.sessionWasAlreadyGoneNothingWas', { sessionId: session.sessionId })];
+    return [t('ui.sessionBrowser.deletedSessionPermanentlyCheckpointRefsDelet', { sessionId: session.sessionId, unreadable: String(v.unreadable), refsDeleted: v.refsDeleted, value: v.refsLeft ? t('ui.sessionBrowser.refsRemainUnder', { refsLeft: v.refsLeft }) : '', filesRemoved: String(v.filesRemoved) })];
   });
   const toggleSelected = (sessionId: string) => setSelected((s) => (s.includes(sessionId) ? s.filter((id) => id !== sessionId) : [...s, sessionId]));
 
@@ -116,22 +118,22 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
       <section className="dialog session-browser" role="dialog" aria-modal="true" aria-labelledby="session-browser-title" aria-busy={modal}>
         <header className="session-browser__head">
           <div>
-            <h2 id="session-browser-title" className="dialog-title">Sessions</h2>
-            <p className="dialog-body">Open, repair, export or delete this workspace's stored sessions; back up or restore the whole store.</p>
+            <h2 id="session-browser-title" className="dialog-title">{t('ui.sessionBrowser.sessions')}</h2>
+            <p className="dialog-body">{t('ui.sessionBrowser.openRepairExportOrDeleteThis')}</p>
           </div>
-          <DesignButton type="button" className="btn btn-ghost" aria-label="Close sessions" onClick={onDismiss} disabled={modal}>Close</DesignButton>
+          <DesignButton type="button" className="btn btn-ghost" aria-label={t('ui.sessionBrowser.closeSessions')} onClick={onDismiss} disabled={modal}>{t('common.close')}</DesignButton>
         </header>
         <div className="session-browser__toolbar">
           <label className="session-browser__search">
-            <span className="session-browser__label">Search sessions</span>
-            <DesignInput ref={search} className="input" type="search" placeholder="Filter by name, status, or branch…" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <span className="session-browser__label">{t('ui.sessionBrowser.searchSessions')}</span>
+            <DesignInput ref={search} className="input" type="search" placeholder={t('ui.sessionBrowser.filterByNameStatusOrBranch')} value={query} onChange={(event) => setQuery(event.target.value)} />
           </label>
-          <div className="session-browser__actions" role="group" aria-label="Workspace actions">
-            {onRepair && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-repair-all" disabled={modal} title={stale === 0 ? 'No session is marked stale; the answer says so.' : `${stale} stale session${stale === 1 ? '' : 's'}`} onClick={() => { void repair(null); }}>{busy === 'repair:all' ? 'Repairing…' : `Repair all stale${stale > 0 ? ` (${stale})` : ''}`}</DesignButton>}
-            {onExportTrajectory && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-export-selected" disabled={modal || selected.length === 0} title={selected.length === 0 ? 'Select sessions with the checkboxes to export their trajectories together, in the order selected.' : `${selected.length} selected, in selection order`} onClick={() => { void exportTrajectories(selected); }}>Export selected trajectories…{selected.length > 0 ? ` (${selected.length})` : ''}</DesignButton>}
-            {onBackup && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-backup" disabled={modal} onClick={() => { void run('backup', onBackup, () => ['The store was backed up to the file you chose.']); }}>Back up store…</DesignButton>}
-            {onRestore && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-restore" disabled={modal} onClick={() => { void run('restore', onRestore, () => ['The restore finished; the list below is read again.']); }}>Restore store…</DesignButton>}
-            <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="session-disclosure-toggle" aria-expanded={disclosure} aria-controls="session-browser-disclosure" onClick={() => setDisclosure((d) => !d)}>About backups</DesignButton>
+          <div className="session-browser__actions" role="group" aria-label={t('ui.sessionBrowser.workspaceActions')}>
+            {onRepair && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-repair-all" disabled={modal} title={stale === 0 ? t('ui.sessionBrowser.noSessionIsMarkedStaleThe') : t('ui.sessionBrowser.staleStalePluralOneOther', { stale })} onClick={() => { void repair(null); }}>{busy === 'repair:all' ? t('ui.sessionBrowser.repairing') : t('ui.sessionBrowser.repairAllStale', { stale: String(stale > 0), stale2: stale })}</DesignButton>}
+            {onExportTrajectory && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-export-selected" disabled={modal || selected.length === 0} title={selected.length === 0 ? t('ui.sessionBrowser.selectSessionsWithTheCheckboxesTo') : t('ui.sessionBrowser.selectedInSelectionOrder', { n: selected.length })} onClick={() => { void exportTrajectories(selected); }}>{t('ui.sessionBrowser.exportSelectedTrajectories', { n: String(selected.length > 0), n2: selected.length })}</DesignButton>}
+            {onBackup && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-backup" disabled={modal} onClick={() => { void run('backup', onBackup, () => [t('ui.sessionBrowser.theStoreWasBackedUpTo')]); }}>{t('ui.sessionBrowser.backUpStore')}</DesignButton>}
+            {onRestore && <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-restore" disabled={modal} onClick={() => { void run('restore', onRestore, () => [t('ui.sessionBrowser.theRestoreFinishedTheListBelow')]); }}>{t('ui.sessionBrowser.restoreStore')}</DesignButton>}
+            <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="session-disclosure-toggle" aria-expanded={disclosure} aria-controls="session-browser-disclosure" onClick={() => setDisclosure((d) => !d)}>{t('ui.sessionBrowser.aboutBackups')}</DesignButton>
           </div>
         </div>
         {disclosure && (
@@ -144,13 +146,13 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
         )}
         {(error || localError) && <p className="session-browser__error" role="alert" data-testid="session-browser-error">{localError ?? error}</p>}
         {report.length > 0 && (
-          <ul className="session-browser__report" role="status" data-testid="session-report" aria-label="Last action">
+          <ul className="session-browser__report" role="status" data-testid="session-report" aria-label={t('ui.sessionBrowser.lastAction')}>
             {report.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}
           </ul>
         )}
         <div className="session-browser__table-wrap">
           <DesignTable className="table session-browser__table">
-            <thead><tr><th><span className="visually-hidden">Select for export</span></th><th>Session</th><th>Status</th><th>Branch</th><th>Updated</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
+            <thead><tr><th><span className="visually-hidden">{t('ui.sessionBrowser.selectForExport')}</span></th><th>{t('ui.sessionBrowser.session')}</th><th>{t('common.status')}</th><th>{t('ui.sessionBrowser.branch')}</th><th>{t('ui.sessionBrowser.updated')}</th><th><span className="visually-hidden">{t('common.actions')}</span></th></tr></thead>
             <tbody>
               {shown.map((session) => {
                 const unreadable = session.unreadable !== null;
@@ -158,35 +160,35 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
                 return (
                   <tr key={session.sessionId} data-session-id={session.sessionId} data-stale={session.stale ? 'true' : 'false'} data-unreadable={unreadable ? 'true' : 'false'}>
                     <td className="session-browser__select">
-                      {onExportTrajectory && <DesignCheckbox className="check session-browser__check" aria-label={`Select session ${session.label} for trajectory export`} checked={selected.includes(session.sessionId)} disabled={modal} onChange={() => toggleSelected(session.sessionId)} />}
+                      {onExportTrajectory && <DesignCheckbox className="check session-browser__check" aria-label={t('ui.sessionBrowser.selectSessionForTrajectoryExport', { label: session.label })} checked={selected.includes(session.sessionId)} disabled={modal} onChange={() => toggleSelected(session.sessionId)} />}
                     </td>
                     <td><span className="session-browser__name">{session.label}</span><span className="session-browser__detail mono">{session.detail}</span></td>
                     <td>
                       {session.status}
-                      {session.stale && <DesignTag kind="outline" className="session-browser__stale">stale</DesignTag>}
-                      {session.awaitingInput && <DesignTag kind="neutral">awaiting input</DesignTag>}
-                      {session.status === 'waiting' && <DesignTag kind="wait">waiting on a provider limit</DesignTag>}
+                      {session.stale && <DesignTag kind="outline" className="session-browser__stale">{t('ui.sessionBrowser.stale')}</DesignTag>}
+                      {session.awaitingInput && <DesignTag kind="neutral">{t('ui.sessionBrowser.awaitingInput')}</DesignTag>}
+                      {session.status === 'waiting' && <DesignTag kind="wait">{t('ui.sessionBrowser.waitingOnAProviderLimit')}</DesignTag>}
                       {/* REQ-SESSION-041: listed, said to be unreadable, with the parse detail; Open refused, Delete offered. */}
-                      {unreadable && <><DesignTag kind="fail" className="session-browser__unreadable-tag">unreadable</DesignTag><span className="session-browser__unreadable mono" data-testid="session-unreadable-detail">{session.unreadable}</span></>}
+                      {unreadable && <><DesignTag kind="fail" className="session-browser__unreadable-tag">{t('ui.sessionBrowser.unreadable')}</DesignTag><span className="session-browser__unreadable mono" data-testid="session-unreadable-detail">{session.unreadable}</span></>}
                     </td>
                     {/* REQ-GIT-122: the row's `<branch or —> · <state>` text. */}
                     <td className="mono" data-testid="session-row-branch">{`${session.branch} · ${session.status}`}</td>
-                    <td>{session.relativeTime}</td>
+                    <td>{relativeTimeText(session.relativeTime)}</td>
                     <td className="session-browser__row-cell">
                       <div className="session-browser__row-actions">
                       {/* Open stays the row's FIRST button: main's resume seam clicks it by position (ROTARIS_CAPTURE_RESUME). */}
-                      <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-open" disabled={modal || unreadable} aria-disabled={unreadable} data-refused={unreadable ? 'true' : 'false'} title={unreadable ? `This session cannot be opened: ${session.unreadable}` : undefined} onClick={() => { void open(session.sessionId); }}>{busy === `open:${session.sessionId}` ? 'Opening…' : 'Open'}</DesignButton>
+                      <DesignButton type="button" className="btn btn-secondary btn-compact" data-testid="session-open" disabled={modal || unreadable} aria-disabled={unreadable} data-refused={unreadable ? 'true' : 'false'} title={unreadable ? t('ui.sessionBrowser.thisSessionCannotBeOpened', { unreadable: session.unreadable }) : undefined} onClick={() => { void open(session.sessionId); }}>{busy === `open:${session.sessionId}` ? t('ui.sessionBrowser.opening') : t('common.open')}</DesignButton>
                       {(onRepair || onDelete || onExportRecords || onExportTrajectory || onOpenLog || onRevealFiles) && (
                         <span className="session-browser__menu-anchor">
-                          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="session-actions" aria-haspopup="true" aria-expanded={menuFor === session.sessionId} aria-label={`Actions for session ${session.label}`} disabled={modal} onClick={() => setMenuFor((m) => (m === session.sessionId ? null : session.sessionId))}>{rowBusy ? 'Working…' : 'Actions'}</DesignButton>
+                          <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="session-actions" aria-haspopup="true" aria-expanded={menuFor === session.sessionId} aria-label={t('ui.sessionBrowser.actionsForSession', { label: session.label })} disabled={modal} onClick={() => setMenuFor((m) => (m === session.sessionId ? null : session.sessionId))}>{rowBusy ? t('ui.sessionBrowser.working') : t('common.actions')}</DesignButton>
                           {menuFor === session.sessionId && (
-                            <DesignCard className="session-browser__menu card elev-md" role="group" aria-label={`Actions for session ${session.label}`} data-testid="session-actions-menu">
-                              {onRepair && session.stale && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-repair" onClick={() => { void repair(session.sessionId); }}>Repair</DesignButton>}
-                              {onExportRecords && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-export-records" onClick={() => { void exportRecords(session.sessionId); }}>Export records…</DesignButton>}
-                              {onExportTrajectory && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-export-trajectory" onClick={() => { void exportTrajectories([session.sessionId]); }}>Export trajectory…</DesignButton>}
-                              {onOpenLog && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-open-log" onClick={() => { void openLog(session.sessionId); }}>Open log</DesignButton>}
-                              {onRevealFiles && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-reveal-files" onClick={() => { void revealFiles(session.sessionId); }}>Reveal files</DesignButton>}
-                              {onDelete && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item session-browser__menu-item--danger" data-testid="session-delete" onClick={() => { setMenuFor(null); setConfirmDelete(session); }}>Delete…</DesignButton>}
+                            <DesignCard className="session-browser__menu card elev-md" role="group" aria-label={t('ui.sessionBrowser.actionsForSession', { label: session.label })} data-testid="session-actions-menu">
+                              {onRepair && session.stale && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-repair" onClick={() => { void repair(session.sessionId); }}>{t('ui.sessionBrowser.repair')}</DesignButton>}
+                              {onExportRecords && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-export-records" onClick={() => { void exportRecords(session.sessionId); }}>{t('ui.sessionBrowser.exportRecords')}</DesignButton>}
+                              {onExportTrajectory && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-export-trajectory" onClick={() => { void exportTrajectories([session.sessionId]); }}>{t('ui.sessionBrowser.exportTrajectory')}</DesignButton>}
+                              {onOpenLog && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-open-log" onClick={() => { void openLog(session.sessionId); }}>{t('ui.sessionBrowser.openLog')}</DesignButton>}
+                              {onRevealFiles && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item" data-testid="session-reveal-files" onClick={() => { void revealFiles(session.sessionId); }}>{t('ui.sessionBrowser.revealFiles')}</DesignButton>}
+                              {onDelete && <DesignButton type="button" className="btn btn-ghost btn-compact session-browser__menu-item session-browser__menu-item--danger" data-testid="session-delete" onClick={() => { setMenuFor(null); setConfirmDelete(session); }}>{t('ui.sessionBrowser.delete')}</DesignButton>}
                             </DesignCard>
                           )}
                         </span>
@@ -196,19 +198,19 @@ export function SessionBrowser({ sessions, loading, error = null, onOpen, onDism
                   </tr>
                 );
               })}
-              {!loading && shown.length === 0 && <tr><td colSpan={6} className="session-browser__empty">{sessions.length === 0 ? 'This workspace has no stored sessions here.' : 'No sessions match this search.'}</td></tr>}
+              {!loading && shown.length === 0 && <tr><td colSpan={6} className="session-browser__empty">{sessions.length === 0 ? t('ui.sessionBrowser.thisWorkspaceHasNoStoredSessions') : t('ui.sessionBrowser.noSessionsMatchThisSearch')}</td></tr>}
             </tbody>
           </DesignTable>
-          {loading && <p className="session-browser__loading" role="status">Loading sessions…</p>}
+          {loading && <p className="session-browser__loading" role="status">{t('ui.sessionBrowser.loadingSessions')}</p>}
         </div>
       </section>
       {confirmDelete && (
         <ConfirmDialog
           testId="session-delete-confirm"
-          title={`Delete session ${confirmDelete.label}?`}
-          body="This deletes the session permanently: its record, its transcript, its event history, its timeline, its issues, its permission audit, its checkpoint refs and its files. It cannot be undone, and no backup is taken first."
-          lines={[`Session ${confirmDelete.sessionId}`, `Status: ${confirmDelete.status}${confirmDelete.stale ? ' (stale)' : ''}`, `Branch: ${confirmDelete.branch}`, ...(confirmDelete.unreadable ? [`Its stored state is unreadable: ${confirmDelete.unreadable}`] : [])]}
-          confirmLabel="Delete permanently"
+          title={t('ui.sessionBrowser.deleteSession', { label: confirmDelete.label })}
+          body={t('ui.sessionBrowser.thisDeletesTheSessionPermanentlyIts')}
+          lines={[t('ui.sessionBrowser.session2', { sessionId: confirmDelete.sessionId }), t('ui.sessionBrowser.statusStale', { status: confirmDelete.status, stale: String(confirmDelete.stale) }), t('ui.sessionBrowser.branch2', { branch: confirmDelete.branch }), ...(confirmDelete.unreadable ? [t('ui.sessionBrowser.itsStoredStateIsUnreadable', { unreadable: confirmDelete.unreadable })] : [])]}
+          confirmLabel={t('ui.sessionBrowser.deletePermanently')}
           destructive
           busy={busy === `delete:${confirmDelete.sessionId}`}
           onConfirm={() => { const s = confirmDelete; setConfirmDelete(null); void doDelete(s); }}

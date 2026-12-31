@@ -54,10 +54,10 @@ describe('PD-CONFIG-021 clause 2 — what the composer reads the next run from',
     // V3: a refusal is an answer; a profile still being read is none yet.
     expect(shownNextRun(standard, null, null, true)).toEqual({ snapshot: null, underProfile: false, reason: 'broken', refusal: 'broken' });
     expect(shownNextRun(standard, request, { ...answer, snapshot: null, reason: 'Sign in' }, true)).toEqual({ snapshot: null, underProfile: true, reason: 'Sign in', refusal: 'Sign in' });
-    expect(shownNextRun(standard, request, null, true)).toEqual({ snapshot: null, underProfile: true, reason: READING_PROFILE, refusal: null });
+    expect(shownNextRun(standard, request, null, true)).toEqual({ snapshot: null, underProfile: true, reason: READING_PROFILE(), refusal: null });
     expect(shownNextRun(standard, request, answer, true)).toEqual({ snapshot: planning, underProfile: true, reason: null, refusal: null });
-    expect(shownNextRun(standard, { kind: 'config.preview', profileName: 'Planning' }, answer, true)).toEqual({ snapshot: planning, underProfile: true, reason: READING_PROFILE, refusal: null });
-    expect(shownNextRun(standard, { kind: 'config.preview', profileName: 'Local' }, answer, true)).toEqual({ snapshot: null, underProfile: true, reason: READING_PROFILE, refusal: null });
+    expect(shownNextRun(standard, { kind: 'config.preview', profileName: 'Planning' }, answer, true)).toEqual({ snapshot: planning, underProfile: true, reason: READING_PROFILE(), refusal: null });
+    expect(shownNextRun(standard, { kind: 'config.preview', profileName: 'Local' }, answer, true)).toEqual({ snapshot: null, underProfile: true, reason: READING_PROFILE(), refusal: null });
   });
 
   it('a chip under a profile is that run\'s choice, over the profile shown, and is read again; on Standard it is the configuration\'s', async () => {
@@ -112,7 +112,7 @@ describe('PD-CONFIG-021 — main.tsx draws, chooses and sends by the one resolut
 
   it('drops choices whose profile is no longer the next one, and says so', () => {
     expect(main).toContain('expiredChoices(pendingOverrides, nextRun.start)');
-    expect(main).toMatch(/dropPendingOverrides\(\);\n    acknowledge\('info', 'Your choices for the next run no longer apply', expired\);/);
+    expect(main).toMatch(/dropPendingOverrides\(\);\n    acknowledge\('info', t\('renderer\.main\.yourChoicesForTheNextRun'\), expired\);/);
   });
 });
 

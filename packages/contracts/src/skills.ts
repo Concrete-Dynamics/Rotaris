@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 import { NAME_MAX, PATH_MAX } from './limits.js'; // OQ-467
 
@@ -99,10 +100,10 @@ export const SKILLS_DISCOVERING_CODE = 'skills.discovering';
 export const SKILLS_DISCOVERY_STALLED_CODE = 'skills.discovery-stalled';
 /** Main's own bound passed on a `skills.read` (a run host too busy to answer): asked again like the two above, each ask taking the whole bound. */
 export const SKILLS_NO_REPLY_CODE = 'skills.no-reply';
-export const SKILLS_STILL_DISCOVERING = 'The portable skills are still being discovered. Try again in a moment.';
-export const SKILLS_DISCOVERY_STALLED = 'Discovering the portable skills has not finished after 60 s, so a skill folder may not be answering. Skills are offered when it finishes.';
+export const SKILLS_STILL_DISCOVERING = () => t('contracts.skills.thePortableSkillsAreStillBeing');
+export const SKILLS_DISCOVERY_STALLED = () => t('contracts.skills.discoveringThePortableSkillsHasNot');
 /** The Settings list while the catalogue is on its way: it asks again by itself, so it tells nobody to. */
-export const SKILLS_DISCOVERING_NOTE = 'Discovering portable skills. They are listed here when that finishes.';
+export const SKILLS_DISCOVERING_NOTE = () => t('contracts.skills.discoveringPortableSkillsTheyAreListed');
 
 /**
  * Renderer → main. None carries a workspace or a session: main names the window's open workspace and the
@@ -134,7 +135,7 @@ export type SkillListingOutcome = z.infer<typeof SkillListingOutcomeSchema>;
  * the row to be saved with the session. The command fails with this sentence rather than creating a session or
  * drawing a row nothing saves.
  */
-export const SKILL_LISTING_NO_SESSION = "Open or start a session first: /skills writes its listing into that session's transcript.";
+export const SKILL_LISTING_NO_SESSION = () => t('contracts.skills.openOrStartASessionFirst');
 
 // ── REQ-CHAT-162: the listing's text, written by the run host and read back by the one row renderer ────────────
 
@@ -298,9 +299,9 @@ export const SkillLoadOutcomeSchema = z.object({
 export type SkillLoadOutcome = z.infer<typeof SkillLoadOutcomeSchema>;
 
 /** REQ-WORKSPACE-073's exact refusal, quoted by the composer and by the Settings action alike. */
-export const SKILLS_DISABLED_MESSAGE = 'Skills are disabled. Enable them in Settings.';
+export const SKILLS_DISABLED_MESSAGE = () => t('contracts.skills.skillsAreDisabledEnableThemIn');
 /** REQ-WORKSPACE-073 / REQ-CHAT-034's toast. */
-export const skillLoadedToast = (name: string): string => `Skill loaded for the next prompt: ${name}`;
+export const skillLoadedToast = (name: string): string => t('contracts.skills.skillLoadedForTheNextPrompt', { name });
 
 /**
  * PD-CHAT-016 — the skill-load marker: the system-notice row that marks a skill entering an agent's context, with who

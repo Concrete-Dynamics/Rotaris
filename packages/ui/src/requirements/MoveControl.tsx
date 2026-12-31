@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { forwardRef } from 'react';
 import type { DeliveryColumn } from '@rotaris/contracts';
 import { CLOSED_DROPDOWN_WIDTH, MOVE_CONTROL_NAME, type DropTargetOption, type MoveControlState } from './model.js';
@@ -24,7 +25,7 @@ export interface MoveControlProps {
 export const MoveControl = forwardRef<HTMLButtonElement, MoveControlProps>(function MoveControl({ state, options, onMove }, ref) {
   const reachable = state.kind === 'reachable';
   const tooltip = state.kind === 'reachable' ? (state.consequence ?? state.sentence) : state.kind === 'refused' ? state.reason : state.sentence;
-  const name = state.kind === 'reachable' ? `${MOVE_CONTROL_NAME}: move ${state.id} to ${state.to}` : MOVE_CONTROL_NAME;
+  const name = state.kind === 'reachable' ? t('requirements.moveControl.moveTo', { moveControlName: MOVE_CONTROL_NAME(), id: state.id, to: state.to }) : MOVE_CONTROL_NAME();
   return (
     <div className="req-move" data-testid="req-move" data-state={state.kind}>
       <DesignButton
@@ -46,12 +47,12 @@ export const MoveControl = forwardRef<HTMLButtonElement, MoveControlProps>(funct
         <DesignSelect
           className="input select req-move__picker"
           data-testid="req-move-picker"
-          aria-label={`Move ${state.id} to a delivery state`}
+          aria-label={t('requirements.moveControl.moveToADeliveryState', { id: state.id })}
           style={{ maxWidth: CLOSED_DROPDOWN_WIDTH }}
           value=""
           onChange={(event) => { const to = event.currentTarget.value as DeliveryColumn | ''; if (to !== '') onMove(to); }}
         >
-          <option value="">Move to…</option>
+          <option value="">{t('requirements.moveControl.moveTo2')}</option>
           {options.filter((o) => o.target !== state.from).map((o) => (
             <option key={o.target} value={o.target} disabled={!o.reachable} title={o.reachable ? o.consequence : o.reason} aria-description={o.reachable ? o.consequence : o.reason}>{o.glyph} {o.label}{o.reachable ? '' : ` — ${o.reason ?? ''}`}</option>
           ))}

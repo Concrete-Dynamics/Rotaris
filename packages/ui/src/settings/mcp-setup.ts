@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
 
 /**
@@ -21,9 +22,9 @@ import type { McpSetupStatus, McpSetupStep } from '@rotaris/contracts';
  */
 
 /** REQ-MCP-099: the action's words once a setup has run — the restart. */
-export const MCP_SETUP_AGAIN_ACTION = 'Set up again';
+export const MCP_SETUP_AGAIN_ACTION = () => t('settings.mcpSetup.setUpAgain');
 /** REQ-MCP-099: the same action's words before any setup has run — the first run, as Settings › MCP servers names it. */
-export const MCP_SETUP_FIRST_ACTION = 'Set up code intelligence for this workspace';
+export const MCP_SETUP_FIRST_ACTION = () => t('settings.mcpSetup.setUpCodeIntelligenceForThis');
 
 /**
  * REQ-MCP-099: whether the setup status names a run at all — one under way, one that has finished, or the moment one
@@ -37,7 +38,7 @@ export function setupHasRun(setup: McpSetupStatus | null): boolean {
 
 /** REQ-MCP-099: what that one action is called, by what the status says has happened. */
 export function setUpActionLabel(setup: McpSetupStatus | null): string {
-  return setupHasRun(setup) ? MCP_SETUP_AGAIN_ACTION : MCP_SETUP_FIRST_ACTION;
+  return setupHasRun(setup) ? MCP_SETUP_AGAIN_ACTION() : MCP_SETUP_FIRST_ACTION();
 }
 
 /**

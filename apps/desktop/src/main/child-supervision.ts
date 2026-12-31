@@ -3,6 +3,7 @@ import { millis, type Millis } from '@rotaris/kernel';
 import type { AppLogLevel } from './app-log.js';
 import { childExitReading } from './exit.js';
 import type { ReportInput } from './notices.js';
+import { t } from '@rotaris/i18n';
 
 /**
  * OQ-462, ruled 2026-11-01 under the owner's delegation (R-072): what main does when a utility process is lost or never
@@ -50,13 +51,13 @@ export type ChildLoss = 'did-not-start' | 'stopped';
 /** OQ-462 (3): what every request to a run host that is gone is answered with. */
 export function runHostGoneRefusal(how: ChildLoss): Extract<ProcessReply, { kind: 'refused' }> {
   return how === 'did-not-start'
-    ? { kind: 'refused', code: 'runHost.notStarted', headline: 'The run host did not start; no run can start until the application is restarted' }
-    : { kind: 'refused', code: 'runHost.gone', headline: 'The run host has stopped; no run can start until the application is restarted' };
+    ? { kind: 'refused', code: 'runHost.notStarted', headline: t('main.childSupervision.theRunHostDidNotStartNo') }
+    : { kind: 'refused', code: 'runHost.gone', headline: t('main.childSupervision.theRunHostHasStoppedNoRun') };
 }
 
 /** What a request to a workspace service that is gone is answered with; the next open forks a new one (OQ-462 (4)). */
 export function workspaceServiceGoneRefusal(workspace: string): Extract<ProcessReply, { kind: 'refused' }> {
-  return { kind: 'refused', code: 'workspace.serviceGone', headline: `The workspace service for ${workspace} has stopped; reopen the workspace to restore it` };
+  return { kind: 'refused', code: 'workspace.serviceGone', headline: t('main.childSupervision.theWorkspaceServiceForHasStoppedReopen', { workspace }) };
 }
 
 /** The facts the notice's technical detail carries. */
@@ -78,10 +79,10 @@ export function childLossNotice(child: SupervisedChild, how: ChildLoss, facts: C
       severity: 'error',
       persistent: true,
       project: null,
-      title: how === 'did-not-start' ? 'The run host did not start' : 'The run host stopped',
+      title: how === 'did-not-start' ? t('main.childSupervision.theRunHostDidNotStart') : t('main.childSupervision.theRunHostStopped'),
       message: how === 'did-not-start'
-        ? 'No run can start until the application is restarted. Your sessions and settings are unchanged.'
-        : 'Runs in progress were lost; what each had saved is kept. Their sessions show as stale in the session list, where each can be repaired. No run can start until the application is restarted.',
+        ? t('main.childSupervision.noRunCanStartUntilTheApplication')
+        : t('main.childSupervision.runsInProgressWereLostWhatEach'),
       detail: `run host: ${ended}`,
     };
   }
@@ -89,8 +90,8 @@ export function childLossNotice(child: SupervisedChild, how: ChildLoss, facts: C
     severity: 'error',
     persistent: true,
     project: child.workspace,
-    title: how === 'did-not-start' ? `The workspace service for ${child.workspace} did not start` : `The workspace service for ${child.workspace} stopped`,
-    message: 'Reopening the workspace restores it.',
+    title: how === 'did-not-start' ? t('main.childSupervision.theWorkspaceServiceForDidNotStart', { workspace: child.workspace }) : t('main.childSupervision.theWorkspaceServiceForStopped', { workspace: child.workspace }),
+    message: t('main.childSupervision.reopeningTheWorkspaceRestoresIt'),
     detail: `workspace service for ${child.workspace}: ${ended}`,
   };
 }

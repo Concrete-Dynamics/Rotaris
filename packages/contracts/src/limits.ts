@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { z } from 'zod';
 
 /**
@@ -101,15 +102,15 @@ function firstBound(issues: readonly Issue[], prefix: readonly PathKey[]): { iss
 export function malformedHeadline(issues: readonly Issue[]): string {
   const bound = firstBound(issues, []);
   if (bound) {
-    const field = fieldName(bound.path) || 'request';
-    const max = Number(bound.issue.maximum).toLocaleString('en-US');
+    const field = fieldName(bound.path) || t('contracts.limits.request');
+    const max = Number(bound.issue.maximum);
     return bound.issue.origin === 'array' || bound.issue.origin === 'set'
-      ? `The ${field} has more than ${max} items`
-      : `The ${field} is longer than ${max} characters`;
+      ? t('contracts.limits.hasMoreThanItems', { field, max })
+      : t('contracts.limits.isLongerThanCharacters', { field, max });
   }
   const first = issues[0];
   const field = first ? fieldName(first.path) : '';
-  return field === '' ? 'The request could not be read' : `The request could not be read: the ${field} is not valid`;
+  return field === '' ? t('contracts.limits.theRequestCouldNotBeRead') : t('contracts.limits.theRequestCouldNotBeReadThe', { field });
 }
 
 /** OQ-485: the three classes a `command.malformed` refusal falls in, each folded on its own in main's warning line. */

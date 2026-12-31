@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { onLanguageChange, t } from '@rotaris/i18n';
+import { cloneElement, isValidElement, useEffect, useState, type ReactNode } from 'react';
 import { createRoot, type RootOptions } from 'react-dom/client';
 import type { CommandRequest } from '@rotaris/contracts';
 import { redact } from '@rotaris/kernel';
@@ -51,14 +52,14 @@ export const RENDER_RECOVERED_LINES_MAX = 5;
 
 /** The notice's message for each failure React reports. */
 export const RENDER_FAILURE_MESSAGES: Record<RenderFailureKind, string> = {
-  caught: 'Part of this window failed while it was being drawn. Reload this window to draw it again.',
-  uncaught: 'This window failed while it was being drawn and could not show what failed. Close it and open it again.',
+  get caught() { return t('renderer.renderFailure.partOfThisWindowFailedWhile'); },
+  get uncaught() { return t('renderer.renderFailure.thisWindowFailedWhileItWas'); },
 };
 
 const HOW: Record<RenderFailureKind | 'recovered', string> = {
   caught: 'caught by the window\'s error boundary',
   uncaught: 'not caught by any boundary; the window\'s tree was removed',
-  recovered: 'recovered by React, which drew the tree again',
+  get recovered() { return t('renderer.renderFailure.recoveredByReactWhichDrewThe'); },
 };
 
 /** Cuts a redacted text to the detail's bound, marking the cut. */
@@ -70,8 +71,8 @@ function bounded(text: string): string {
 function reportParts(how: RenderFailureKind | 'recovered', error: unknown, componentStack: string | undefined, windowRole: string): { headline: string; rest: string[] } {
   const thrown = error instanceof Error ? error : null;
   const headline = thrown === null ? String(error) : `${thrown.name}: ${thrown.message}`;
-  const rest = [`Window: ${windowRole}`, `How it was reported: ${HOW[how]}`];
-  if (componentStack !== undefined && componentStack.trim() !== '') rest.push(`Component stack:${componentStack}`);
+  const rest = [t('renderer.renderFailure.window', { windowRole }), t('renderer.renderFailure.howItWasReported', { how: HOW[how] })];
+  if (componentStack !== undefined && componentStack.trim() !== '') rest.push(t('renderer.renderFailure.componentStack', { componentStack }));
   if (thrown?.stack !== undefined && thrown.stack !== '') rest.push(`Stack:\n${thrown.stack}`);
   return { headline, rest };
 }
@@ -134,10 +135,22 @@ export interface ReportingRoot {
   render(node: ReactNode): void;
 }
 
+/** React skips an element it has already drawn; a copy, down to the elements a window was mounted with, is drawn again. */
+function remade(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map(remade);
+  if (!isValidElement<{ children?: ReactNode }>(node)) return node;
+  const { children } = node.props;
+  return Array.isArray(children) ? cloneElement(node, undefined, ...(children as ReactNode[]).map(remade)) : cloneElement(node, undefined, remade(children));
+}
+
 /** Makes a window's root: the error options that report, and the boundary around whatever it draws. */
 export function createReportingRoot(container: Element, windowRole: string, send: SendReport, reload: () => void): ReportingRoot {
   const root = createRoot(container, reportingRootOptions(send, windowRole));
-  return { render: (node) => { root.render(<RenderFailureBoundary onReload={reload}>{node}</RenderFailureBoundary>); } };
+  let drawn: ReactNode = null;
+  const draw = (): void => { root.render(<RenderFailureBoundary onReload={reload}>{drawn}</RenderFailureBoundary>); };
+  // PD-SHELL-024: the same tree in new elements, so React renders every component again and keeps its state.
+  onLanguageChange(() => { drawn = remade(drawn); draw(); });
+  return { render: (node) => { drawn = node; draw(); } };
 }
 
 declare global {

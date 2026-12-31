@@ -75,7 +75,7 @@ describe('PD-CONFIG-019 revision 2 — one checklist', () => {
   it('the last tool stays on, and its row says why', () => {
     const html = renderWith({ ...snapshot, roles: [role({ role: 'coding-agent', tools: ['read_file'], declaredTools: ['read_file'] })] });
     expect(inputOf(html, 'read_file')).toMatch(/ disabled=/);
-    expect(rowOf(html, 'read_file')).toContain(LAST_TOOL_NOTE);
+    expect(rowOf(html, 'read_file')).toContain(LAST_TOOL_NOTE());
   });
 
   it('a name the contract does not declare stays visible and removable, a tool server’s name among them (REQ-MCP-039)', () => {

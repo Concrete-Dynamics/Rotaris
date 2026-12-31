@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { ConfigSnapshot, NoticeAction } from '@rotaris/contracts';
 
 /**
@@ -15,8 +16,8 @@ import type { ConfigSnapshot, NoticeAction } from '@rotaris/contracts';
  * that comes back after such a clean load raises the notice again: the key carries the workspace's load generation, which
  * each clean load after a raised notice advances, so REQ-NOTIFY-224's once-per-key does not swallow the recurrence.
  */
-export const CONFIG_FATAL_TITLE = 'The workspace configuration did not load';
-export const CONFIG_FATAL_MESSAGE = 'Correct the rejected key or value in the named file, then open the workspace again or start a run; each loads it again.';
+export const CONFIG_FATAL_TITLE = () => t('main.configFatalNotice.theWorkspaceConfigurationDidNotLoad');
+export const CONFIG_FATAL_MESSAGE = () => t('main.configFatalNotice.correctTheRejectedKeyOrValue');
 
 export interface ConfigFatalDeps {
   /** The notice store's `report` (ADR-0049): the keyed, persistent publication. */
@@ -56,17 +57,17 @@ export class ConfigFatalNotices {
   /** One load of `root`'s configuration, as a snapshot reports it. */
   async observe(root: string, snapshot: Pick<ConfigSnapshot, 'loadOk' | 'fatal'>): Promise<void> {
     if (snapshot.loadOk) { await this.loaded(root); return; }
-    const report = snapshot.fatal ?? 'The configuration could not be loaded.';
+    const report = snapshot.fatal ?? t('main.configFatalNotice.theConfigurationCouldNotBeLoaded');
     const entry = this.#entry(root);
     if (entry.raised?.report === report) return;
     const r = await this.deps.report({
-      severity: 'error', title: CONFIG_FATAL_TITLE, message: CONFIG_FATAL_MESSAGE, detail: report, persistent: true, project: root, condition: true,
+      severity: 'error', title: CONFIG_FATAL_TITLE(), message: CONFIG_FATAL_MESSAGE(), detail: report, persistent: true, project: root, condition: true,
       key: ConfigFatalNotices.keyOf(root, entry.generation, report),
       ...(this.deps.action === undefined ? {} : { action: this.deps.action }),
     });
     if (!r.shown) return;
     entry.raised = { id: r.id, report };
-    this.deps.log(`notice: ${CONFIG_FATAL_TITLE} for ${root} (#${r.id}) — ${report}`);
+    this.deps.log(`notice: ${CONFIG_FATAL_TITLE()} for ${root} (#${r.id}) — ${report}`);
   }
 
   /** A load of `root` that succeeded (a clean snapshot, or a run that started): the standing notice, if any, is resolved. */

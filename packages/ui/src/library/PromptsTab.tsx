@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { PaneLayout, PromptList } from '@rotaris/contracts';
 import { matchesQuery } from './LibraryView.js';
@@ -15,9 +16,9 @@ import { Button as DesignButton, EmptyState as DesignEmptyState } from '../desig
  * (REQ-LIBRARY-107, in those words).
  */
 export const PROMPT_COLUMN_MIN = 240;
-export const PROMPT_SPLITTER_NAME = 'Resize the prompt stash and history columns';
-export const STASH_EMPTY = 'No stashed prompts.';
-export const HISTORY_EMPTY = 'Prompt history is empty.';
+export const PROMPT_SPLITTER_NAME = () => t('library.promptsTab.resizeThePromptStashAndHistory');
+export const STASH_EMPTY = () => t('library.promptsTab.noStashedPrompts');
+export const HISTORY_EMPTY = () => t('library.promptsTab.promptHistoryIsEmpty');
 
 /** REQ-LIBRARY-104 over the prompt lists: "for prompts and stash entries, the prompt text itself". */
 export interface PromptRow {
@@ -128,31 +129,31 @@ export function PromptsTab({ query, history, stash, layout, onLayout, onUse }: P
 
   return (
     <div className="library-prompts" ref={bodyRef} data-testid="prompts-tab" style={{ gridTemplateColumns: `${left}px 8px minmax(${PROMPT_COLUMN_MIN}px, 1fr)` }}>
-      <section className="card card-accented library-card" aria-label="Prompt stash">
+      <section className="card card-accented library-card" aria-label={t('library.promptsTab.promptStash')}>
         <div className="library-card__head">
-          <h2 className="card-kicker library-sect__title">Prompt stash</h2>
+          <h2 className="card-kicker library-sect__title">{t('library.promptsTab.promptStash')}</h2>
           <span className="card-meta library-card__count mono" data-testid="stash-count">{stash.length}</span>
         </div>
-        <EntryList rows={stashRows} listName="Stashed prompts" emptyLabel={STASH_EMPTY} selected={stashRow} testId="library-stash"
+        <EntryList rows={stashRows} listName={t('library.promptsTab.stashedPrompts')} emptyLabel={STASH_EMPTY()} selected={stashRow} testId="library-stash"
           onSelect={setStashSelected} onUse={(index) => onUse('stash', index, false)} />
         <div className="library-card__actions">
-          <DesignButton type="button" className="btn btn-secondary" disabled={stashRow === null} data-testid="stash-use" onClick={() => { if (stashRow !== null) onUse('stash', stashRow, false); }}>Use</DesignButton>
-          <DesignButton type="button" className="btn btn-primary" disabled={stashRow === null} data-testid="stash-use-remove" onClick={() => { if (stashRow !== null) { onUse('stash', stashRow, true); setStashSelected(null); } }}>Use and remove</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" disabled={stashRow === null} data-testid="stash-use" onClick={() => { if (stashRow !== null) onUse('stash', stashRow, false); }}>{t('library.promptsTab.use')}</DesignButton>
+          <DesignButton type="button" className="btn btn-primary" disabled={stashRow === null} data-testid="stash-use-remove" onClick={() => { if (stashRow !== null) { onUse('stash', stashRow, true); setStashSelected(null); } }}>{t('library.promptsTab.useAndRemove')}</DesignButton>
         </div>
       </section>
-      <div className="library-prompts__divider" role="separator" aria-orientation="vertical" aria-label={PROMPT_SPLITTER_NAME}
+      <div className="library-prompts__divider" role="separator" aria-orientation="vertical" aria-label={PROMPT_SPLITTER_NAME()}
         aria-valuemin={PROMPT_COLUMN_MIN} aria-valuenow={left} tabIndex={0} data-testid="library-divider"
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onKeyDown={onDividerKey} />
-      <section className="card library-card" aria-label="Prompt history">
+      <section className="card library-card" aria-label={t('library.promptsTab.promptHistory')}>
         <div className="library-card__head">
-          <h2 className="card-kicker library-sect__title">Prompt history</h2>
+          <h2 className="card-kicker library-sect__title">{t('library.promptsTab.promptHistory')}</h2>
           <span className="card-meta library-card__count mono" data-testid="history-count">{history.length}</span>
         </div>
-        <EntryList rows={historyRows} listName="Prompt history" emptyLabel={HISTORY_EMPTY} selected={historyRow} testId="library-history"
+        <EntryList rows={historyRows} listName={t('library.promptsTab.promptHistory')} emptyLabel={HISTORY_EMPTY()} selected={historyRow} testId="library-history"
           onSelect={setHistorySelected} onUse={(index) => onUse('history', index, false)} />
         <div className="library-card__actions">
           {/* REQ-LIBRARY-107: history offers no removal at all — one control, and it copies. */}
-          <DesignButton type="button" className="btn btn-secondary" disabled={historyRow === null} data-testid="history-use" onClick={() => { if (historyRow !== null) onUse('history', historyRow, false); }}>Use selected</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" disabled={historyRow === null} data-testid="history-use" onClick={() => { if (historyRow !== null) onUse('history', historyRow, false); }}>{t('library.promptsTab.useSelected')}</DesignButton>
         </div>
       </section>
     </div>

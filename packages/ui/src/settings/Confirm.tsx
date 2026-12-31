@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useState } from 'react';
 import { Button as DesignButton } from '../design-system/index.js';
 
@@ -12,7 +13,7 @@ import { Button as DesignButton } from '../design-system/index.js';
  * handler is not a second route (REQ-SHELL-055 makes it live only on the Workspace, and it stands down while any `aria-modal` surface
  * is open), so the dialog's own listener is the only one: no caller of this prompt registers an Escape of its own.
  */
-export function Confirm({ title, body, onYes, onCancel, busy = false, yesLabel = 'Yes' }: { title: string; body: string; onYes: () => void; onCancel: () => void; busy?: boolean | undefined; yesLabel?: string | undefined }) {
+export function Confirm({ title, body, onYes, onCancel, busy = false, yesLabel = t('settings.confirm.yes') }: { title: string; body: string; onYes: () => void; onCancel: () => void; busy?: boolean | undefined; yesLabel?: string | undefined }) {
   // The same contract as `ConfirmDialog.tsx`, and the same effects: Escape answers with the declining answer while the prompt can
   // still be answered, and closing by any route hands focus back to the control that opened it. WAI-ARIA's dialog pattern: focus
   // never falls to `body` — the UI review measured it there after Cancel, on a button that had been focused before the prompt opened.
@@ -40,7 +41,7 @@ export function Confirm({ title, body, onYes, onCancel, busy = false, yesLabel =
         <h2 id="settings-confirm-title" className="dialog-title">{title}</h2>
         <p className="dialog-body">{body}</p>
         <div className="dialog-actions">
-          <DesignButton type="button" className="btn btn-secondary" autoFocus aria-disabled={held || undefined} onClick={() => { if (!held) onCancel(); }}>Cancel</DesignButton>
+          <DesignButton type="button" className="btn btn-secondary" autoFocus aria-disabled={held || undefined} onClick={() => { if (!held) onCancel(); }}>{t('common.cancel')}</DesignButton>
           <DesignButton type="button" className="btn btn-warning" aria-disabled={held || undefined} onClick={() => { if (!held) onYes(); }}>{yesLabel}</DesignButton>
         </div>
       </div>

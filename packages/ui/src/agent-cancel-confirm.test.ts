@@ -30,7 +30,7 @@ describe('one agent\'s cancel confirmation', () => {
   it('REQ-MONITOR-126: the run\'s cancel is the same confirmation, kept with "Keep running"', () => {
     const html = render({ id: RUN_AGENT_ID, name: 'the run' }, [record('one', 'paused')]);
     expect(html).toContain('Cancel the run?');
-    expect(html).toContain(CANCEL_RUN_TEXT);
+    expect(html).toContain(CANCEL_RUN_TEXT());
     expect(html.indexOf('>Keep running<')).toBeLessThan(html.indexOf('>Cancel the run<'));
   });
 });

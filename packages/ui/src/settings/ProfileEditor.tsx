@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useId, useState } from 'react';
 import { MODEL_SLOT_NAMES, type ConfigSnapshot } from '@rotaris/contracts';
 import { Button, Input, Select, TextArea } from '../design-system/index.js';
@@ -83,34 +84,34 @@ export function useProfileEditor({ snapshot, pending, saveProfile, profileDraft 
   const saved = draft === null ? null : over(fields(fields(original === undefined ? null : parseProfile(original.portable))['agents']));
   const without = (slot: string): TargetView | null => { const { [slot]: _stated, ...rest } = agents; return over(rest); };
 
-  const panel = catalog && saveProfile ? <section className="settings__actions settings__profiles" aria-label="Run profiles">
+  const panel = catalog && saveProfile ? <section className="settings__actions settings__profiles" aria-label={t('settings.profileEditor.runProfiles')}>
     {!draft ? <div className="settings__action">
-      <label htmlFor={targetId}>Edit profile</label>
+      <label htmlFor={targetId}>{t('settings.profileEditor.editProfile')}</label>
       <Select id={targetId} className="input select settings__select" value="" onChange={(e) => {
         const picked = catalog.entries.find((item) => item.name === e.currentTarget.value);
         if (picked) open({ original: picked.name, text: picked.portable, stamp: picked.stamp });
       }}>
-        <option value="">Standard settings</option>
-        {catalog.entries.map((item) => <option key={item.name} value={item.name}>{item.name} · revision {item.revision}</option>)}
+        <option value="">{t('settings.profileEditor.standardSettings')}</option>
+        {catalog.entries.map((item) => <option key={item.name} value={item.name}>{t('settings.profileEditor.revision', { name: item.name, revision: item.revision })}</option>)}
       </Select>
-      <Button type="button" className="btn btn-ghost btn-compact" onClick={() => open({ stamp: catalog.stamp, text: JSON.stringify({ version: 1, name: '', agents: {} }, null, 2) })}>New profile</Button>
-      <Button type="button" className="btn btn-ghost btn-compact" onClick={() => setDraft({ stamp: catalog.stamp, text: '' })}>Import profile</Button>
-      <Hint about="Edit profile">A run profile is a named set of models, personas, tools and instructions a run can start with. Standard settings are what applies without one, and what every profile stands on.</Hint>
+      <Button type="button" className="btn btn-ghost btn-compact" onClick={() => open({ stamp: catalog.stamp, text: JSON.stringify({ version: 1, name: '', agents: {} }, null, 2) })}>{t('settings.profileEditor.newProfile')}</Button>
+      <Button type="button" className="btn btn-ghost btn-compact" onClick={() => setDraft({ stamp: catalog.stamp, text: '' })}>{t('settings.profileEditor.importProfile')}</Button>
+      <Hint about={t('settings.profileEditor.editProfile')}>{t('settings.profileEditor.aRunProfileIsANamed')}</Hint>
       {catalog.activeDefault !== null && <p className="settings__profile-note" data-active-profile>
-        <i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{`Runs here start on the run profile ${catalog.activeDefault}. This page shows the Standard settings; what the profile sets wins over them.`}
+        <i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{t('settings.profileEditor.runsHereStartOnTheRun', { activeDefault: catalog.activeDefault })}
       </p>}
     </div> : <>
-      <p className="settings__profile-note"><i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{`${draft.original === undefined ? 'New run profile.' : `Editing the run profile ${draft.original}.`} ${scope} Fields left as configured inherit. Save before leaving Settings.`}</p>
+      <p className="settings__profile-note"><i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{t('settings.profileEditor.fieldsLeftAsConfiguredInheritSave', { value: draft.original === undefined ? t('settings.profileEditor.newRunProfile') : t('settings.profileEditor.editingTheRunProfile', { original: draft.original }), scope })}</p>
       {data && <>
-        <div className="settings__action"><label htmlFor={`${targetId}-name`}>Profile name</label><Input id={`${targetId}-name`} className="input settings__entry" value={name} onChange={(e) => write({ ...data, name: e.currentTarget.value })} /></div>
-        <div className="settings__action"><label htmlFor={`${targetId}-instructions`}>Shared instructions</label><TextArea id={`${targetId}-instructions`} rows={2} className="input settings__entry" value={textOf(data['instructions'])} onChange={(e) => write({ ...data, instructions: e.currentTarget.value })} /></div>
+        <div className="settings__action"><label htmlFor={`${targetId}-name`}>{t('settings.profileEditor.profileName')}</label><Input id={`${targetId}-name`} className="input settings__entry" value={name} onChange={(e) => write({ ...data, name: e.currentTarget.value })} /></div>
+        <div className="settings__action"><label htmlFor={`${targetId}-instructions`}>{t('settings.profileEditor.sharedInstructions')}</label><TextArea id={`${targetId}-instructions`} rows={2} className="input settings__entry" value={textOf(data['instructions'])} onChange={(e) => write({ ...data, instructions: e.currentTarget.value })} /></div>
         {snapshot?.loadOk && pending && (() => {
           const unset = unsetInProfile(snapshot, pending, agents);
-          const line = (items: readonly { readonly name: string; readonly model: string | null }[]) => items.map((i) => `${i.name}: ${i.model ?? 'no model'}`).join(' · ');
+          const line = (items: readonly { readonly name: string; readonly model: string | null }[]) => items.map((i) => `${i.name}: ${i.model ?? t('common.noModel')}`).join(' · ');
           return <div className="settings__profile-unset" data-profile-unset>
-            <p className="settings__profile-unset-title">Not set in this profile; runs follow the configuration:</p>
-            {unset.roles.length > 0 && <p className="settings__profile-unset-line" data-unset="roles">{`Roles · ${line(unset.roles)}`}</p>}
-            {unset.slots.length > 0 && <p className="settings__profile-unset-line" data-unset="slots">{`Model slots · ${line(unset.slots)}`}</p>}
+            <p className="settings__profile-unset-title">{t('settings.profileEditor.notSetInThisProfileRuns')}</p>
+            {unset.roles.length > 0 && <p className="settings__profile-unset-line" data-unset="roles">{t('settings.profileEditor.roles', { line: line(unset.roles) })}</p>}
+            {unset.slots.length > 0 && <p className="settings__profile-unset-line" data-unset="slots">{t('settings.profileEditor.modelSlots', { line: line(unset.slots) })}</p>}
             {unset.breaker.length > 0 && <p className="settings__profile-unset-line" data-unset="breaker">{line(unset.breaker)}</p>}
           </div>;
         })()}
@@ -118,28 +119,28 @@ export function useProfileEditor({ snapshot, pending, saveProfile, profileDraft 
           const strategy = textOf(fields(agents['rotaris'])['delegation_strategy']) || snapshot?.delegationStrategy;
           const withTools = Object.keys(personas).filter((role) => Array.isArray(fields(personas[role])['tools']));
           return strategy === 'single' && withTools.length > 0
-            ? <p className="settings__profile-note" data-profile-tools-single>Under Single, a persona’s tool list applies to delegated roles; the entry role keeps its built-in tools (REQ-ORCH-025).</p>
+            ? <p className="settings__profile-note" data-profile-tools-single>{t('settings.profileEditor.underSingleAPersonaSTool')}</p>
             : null;
         })()}
       </>}
       <details className="settings__profile-json" open={json || !data} onToggle={(e) => setJson(e.currentTarget.open)}>
-        <summary>Portable JSON · paste to import, or copy a saved profile to export</summary>
-        <TextArea rows={8} aria-label="Portable JSON" className="input mono" spellCheck={false} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.currentTarget.value })} />
+        <summary>{t('settings.profileEditor.portableJSONPasteToImportOr')}</summary>
+        <TextArea rows={8} aria-label={t('settings.profileEditor.portableJSON')} className="input mono" spellCheck={false} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.currentTarget.value })} />
       </details>
-      {!data && <p className="settings__profile-problem" role="alert">Enter a version 1 profile with a name and agents object to enable assignments.</p>}
-      <p className="text-secondary settings__hint">Review prompts, permissions, tools and delegation before saving. Do not include credentials.</p>
+      {!data && <p className="settings__profile-problem" role="alert">{t('settings.profileEditor.enterAVersion1ProfileWith')}</p>}
+      <p className="text-secondary settings__hint">{t('settings.profileEditor.reviewPromptsPermissionsToolsAndDelegation')}</p>
       <div className="settings__profile-actions">
-        <Button type="button" className="btn btn-secondary btn-compact" disabled={busy || !data || !name.trim()} onClick={() => { void submit(false); }}>Save profile</Button>
-        <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => { setDraft(null); setError(null); setNotice(null); }}>Cancel</Button>
+        <Button type="button" className="btn btn-secondary btn-compact" disabled={busy || !data || !name.trim()} onClick={() => { void submit(false); }}>{t('settings.profileEditor.saveProfile')}</Button>
+        <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => { setDraft(null); setError(null); setNotice(null); }}>{t('common.cancel')}</Button>
         {draft.original && <>
-          <Button type="button" className="btn btn-ghost btn-compact" disabled={busy || !data} onClick={() => setDraft({ stamp: draft.stamp, text: JSON.stringify({ ...data, name: name + ' copy' }, null, 2) })}>Duplicate</Button>
+          <Button type="button" className="btn btn-ghost btn-compact" disabled={busy || !data} onClick={() => setDraft({ stamp: draft.stamp, text: JSON.stringify({ ...data, name: t('settings.profileEditor.copyOf', { name }) }, null, 2) })}>{t('settings.profileEditor.duplicate')}</Button>
           <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => {
-            if (original) void navigator.clipboard.writeText(original.portable).then(() => { setError(null); setNotice('Copied the saved profile to the clipboard.'); }, () => setError('Clipboard unavailable. Copy the saved JSON instead.'));
-          }}>Export saved profile</Button>
-          <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => setConfirm(true)}>Delete profile</Button>
+            if (original) void navigator.clipboard.writeText(original.portable).then(() => { setError(null); setNotice(t('settings.profileEditor.copiedTheSavedProfileToThe')); }, () => setError(t('settings.profileEditor.clipboardUnavailableCopyTheSavedJSON')));
+          }}>{t('settings.profileEditor.exportSavedProfile')}</Button>
+          <Button type="button" className="btn btn-ghost btn-compact" disabled={busy} onClick={() => setConfirm(true)}>{t('settings.profileEditor.deleteProfile')}</Button>
           {confirm && (() => {
-            const used = [catalog.global === draft.original ? 'the global default' : null, catalog.workspace === draft.original ? "this workspace's default" : null].filter((v): v is string => v !== null);
-            return <Confirm title={'Delete ' + draft.original + '?'} yesLabel="Delete profile" body={`Every default using this profile${used.length === 0 ? '' : ` (${used.join(' and ')})`} will reset to Standard. Existing runs keep their settings.`} busy={busy} onYes={() => { void submit(true); }} onCancel={() => setConfirm(false)} />;
+            const used = [catalog.global === draft.original ? t('settings.profileEditor.theGlobalDefault') : null, catalog.workspace === draft.original ? t('settings.profileEditor.thisWorkspacesDefault') : null].filter((v): v is string => v !== null);
+            return <Confirm title={t('settings.profileEditor.delete', { original: draft.original })} yesLabel={t('settings.profileEditor.deleteProfile')} body={t('settings.profileEditor.everyDefaultUsingThisProfileWill', { value: used.length === 0 ? '' : ` (${used.join(' and ')})` })} busy={busy} onYes={() => { void submit(true); }} onCancel={() => setConfirm(false)} />;
           })()}
         </>}
       </div>
@@ -159,21 +160,21 @@ export function RunProfileDefaults({ snapshot, saveProfile }: Pick<ConfigSetting
   if (!snapshot || !saveProfile) return null;
   return <>
     {(snapshot.profileError ?? error) && <p className="settings__profile-problem" role="alert">{snapshot.profileError ?? error}</p>}
-    {snapshot.profileError && <Button type="button" className="btn btn-ghost btn-compact" onClick={() => setRepair(true)}>Back up and reset profiles</Button>}
-    {repair && <Confirm title="Reset run profiles?" body="Keep the invalid catalog beside the original file and return all defaults to Standard." onCancel={() => setRepair(false)} onYes={() => {
+    {snapshot.profileError && <Button type="button" className="btn btn-ghost btn-compact" onClick={() => setRepair(true)}>{t('settings.profileEditor.backUpAndResetProfiles')}</Button>}
+    {repair && <Confirm title={t('settings.profileEditor.resetRunProfiles')} body={t('settings.profileEditor.keepTheInvalidCatalogBesideThe')} onCancel={() => setRepair(false)} onYes={() => {
       setRepair(false);
       void saveProfile({ stamp: '', operation: { kind: 'repair', confirmed: true } }).then(setError);
     }} />}
     {catalog && catalog.names.length > 0 && <div className="settings__profile-defaults">{(['global', 'workspace'] as const).map((scope) => {
       const choice = catalog[scope];
       return <span key={scope} className="settings__profile-default">
-        <label htmlFor={`${id}-${scope}`}>{scope === 'global' ? 'Global run profile' : 'Workspace run profile'}</label>
+        <label htmlFor={`${id}-${scope}`}>{scope === 'global' ? t('settings.profileEditor.globalRunProfile') : t('settings.profileEditor.workspaceRunProfile')}</label>
         <Select id={`${id}-${scope}`} className="input select settings__select" value={choice === undefined ? '' : choice ?? 'Standard'} onChange={(e) => {
           const name = e.currentTarget.value;
           void saveProfile({ stamp: catalog.stamp, operation: { kind: 'default', scope, ...(name === '' ? {} : { name: name === 'Standard' ? null : name }) } }).then(setError);
         }}>
-          {scope === 'workspace' && <option value="">Use global default</option>}
-          <option>Standard</option>
+          {scope === 'workspace' && <option value="">{t('settings.profileEditor.useGlobalDefault')}</option>}
+          <option value="Standard">{t('settings.profileEditor.standard')}</option>
           {catalog.names.map((name) => <option key={name}>{name}</option>)}
         </Select>
       </span>;
@@ -186,6 +187,6 @@ export function ProfileNote({ snapshot, page }: { readonly snapshot: ConfigSnaps
   const active = profileStates(snapshot, page);
   if (active === null) return null;
   return <p className="settings__profile-note" data-profile-states={page}>
-    <i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{`Runs here start on the run profile ${active.name}. It sets ${active.states.join('; ')}, whatever this page says. Change it under Models.`}
+    <i className={`ph ${ORIGIN_WORDS.profile.glyph}`} aria-hidden="true" />{t('settings.profileEditor.runsHereStartOnTheRun2', { name: active.name, states: active.states.join('; ') })}
   </p>;
 }

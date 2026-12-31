@@ -1,8 +1,10 @@
+import { t } from '@rotaris/i18n';
 import { Fragment } from 'react';
 import type { SessionListItemPayload, ViewGroup, ViewId } from '@rotaris/contracts';
 import { describeWithShortcut, type KeyboardPlatform } from './commands/registry.js';
 import { Button as DesignButton } from './design-system/index.js';
 import { sessionDot } from './OverviewView.js';
+import { relativeTimeText } from '@rotaris/contracts';
 
 /**
  * The navigation sidebar (PD-SHELL-016), fed its views by the caller from REQ-SHELL-023's single definition and its
@@ -70,7 +72,7 @@ export const SIDEBAR_SESSION_LIMIT = 12;
 
 function ViewButton({ it, active, onSelect, platform }: { it: NavRailItem; active: ViewId; onSelect: (id: ViewId) => void; platform: KeyboardPlatform }) {
   const checked = it.id === active;
-  const title = `Open ${it.label}`;
+  const title = t('ui.navRail.open', { label: it.label });
   return (
     <DesignButton
       type="button"
@@ -96,16 +98,16 @@ function ViewButton({ it, active, onSelect, platform }: { it: NavRailItem; activ
 
 /** What stands under a session's label: what it is doing while that matters now, and otherwise when it last moved. */
 function sessionMeta(row: SessionListItemPayload, current: boolean): string {
-  if (row.awaitingInput) return 'needs you';
+  if (row.awaitingInput) return t('ui.navRail.needsYou');
   // A run this window does not follow carries REQ-MONITOR-171's informational dot, and its word says the same.
-  if (row.busy) return current ? 'running' : 'running in background';
-  return row.relativeTime;
+  if (row.busy) return current ? t('ui.navRail.running') : t('ui.navRail.runningInBackground');
+  return relativeTimeText(row.relativeTime);
 }
 
 function sessionsEmptySentence(state: NavRailSessions['state']): string {
-  if (state === 'loading') return 'Reading sessions…';
-  if (state === 'error') return 'The session list could not be read. List sessions shows why.';
-  return 'No sessions yet. A run you start is kept here.';
+  if (state === 'loading') return t('ui.navRail.readingSessions');
+  if (state === 'error') return t('ui.navRail.theSessionListCouldNotBe');
+  return t('ui.navRail.noSessionsYetARunYou');
 }
 
 export function NavRail({ items, active, onSelect, platform = 'windows', groups, sessions, folded = false, onToggleFold }: NavRailProps) {
@@ -121,14 +123,14 @@ export function NavRail({ items, active, onSelect, platform = 'windows', groups,
   // scrolls, so a session that needs the operator is named even when its row is scrolled out of view.
   const needing = others.filter((row) => row.awaitingInput).length;
   const runningElsewhere = others.filter((row) => row.busy && !row.awaitingInput).length;
-  const othersNote = needing > 0 ? `${needing} need${needing === 1 ? 's' : ''} you` : runningElsewhere > 0 ? `${runningElsewhere} running` : null;
-  const browseTitle = `List sessions${followed ? ` — following ${followed.label}` : ''}${attention === 'needs' ? '; another session needs you' : attention === 'running' ? '; another session is running' : ''}`;
+  const othersNote = needing > 0 ? t('ui.navRail.needingPluralOneOtherYou', { needing }) : runningElsewhere > 0 ? t('ui.navRail.running2', { runningElsewhere }) : null;
+  const browseTitle = t('ui.navRail.listSessionsAnotherSessionNeedsYou', { value: followed ? t('ui.navRail.following', { label: followed.label }) : '', attention: String(attention === 'needs'), attention2: String(attention === 'running') });
   return (
-    <nav className="nav-rail" aria-label="Primary" data-folded={folded ? '1' : '0'}>
+    <nav className="nav-rail" aria-label={t('ui.navRail.primary')} data-folded={folded ? '1' : '0'}>
       {sessions && (
-        <DesignButton type="button" className="btn btn-secondary nav-rail__new" title="Start a new session" aria-label="New session" onClick={sessions.onNew} data-testid="sidebar-new-session">
+        <DesignButton type="button" className="btn btn-secondary nav-rail__new" title={t('ui.navRail.startANewSession')} aria-label={t('ui.navRail.newSession')} onClick={sessions.onNew} data-testid="sidebar-new-session">
           <i className="ph ph-plus" aria-hidden="true" />
-          <span>New session</span>
+          <span>{t('ui.navRail.newSession')}</span>
         </DesignButton>
       )}
       {sessions && (
@@ -139,7 +141,7 @@ export function NavRail({ items, active, onSelect, platform = 'windows', groups,
           <i className="ph ph-stack" aria-hidden="true" />
         </DesignButton>
       )}
-      <div className="nav-rail__views" role="radiogroup" aria-label="Primary views">
+      <div className="nav-rail__views" role="radiogroup" aria-label={t('ui.navRail.primaryViews')}>
         {headed.map((g) => (
           <Fragment key={g.id}>
             <div className="nav-rail__group" role="presentation" data-group={g.id}>
@@ -152,11 +154,11 @@ export function NavRail({ items, active, onSelect, platform = 'windows', groups,
           /* The sessions' scroll region (PD-SHELL-016 clause 3), under the views, which never move: it takes the height the
              fixed regions leave. The heading and the followed row hold their place while it scrolls. */
           <div className="nav-rail__session-region" role="presentation">
-            <section className="nav-rail__sessions" aria-label="Sessions" data-testid="sidebar-sessions" data-state={sessions.state}>
+            <section className="nav-rail__sessions" aria-label={t('ui.navRail.sessions')} data-testid="sidebar-sessions" data-state={sessions.state}>
               <header className="nav-rail__sessions-head">
-                <span className="nav-rail__heading">Sessions</span>
+                <span className="nav-rail__heading">{t('ui.navRail.sessions')}</span>
                 {othersNote !== null && <span className="nav-rail__sessions-note" data-testid="sidebar-sessions-note" data-attention={attention}>{othersNote}</span>}
-                <DesignButton type="button" className="btn btn-link nav-rail__all" onClick={sessions.onBrowse} title="Open the session browser: search, repair, export and delete">List sessions</DesignButton>
+                <DesignButton type="button" className="btn btn-link nav-rail__all" onClick={sessions.onBrowse} title={t('ui.navRail.openTheSessionBrowserSearchRepair')}>{t('ui.navRail.listSessions')}</DesignButton>
               </header>
               {listed.length === 0
                 ? <p className="nav-rail__sessions-empty" data-testid="sidebar-sessions-empty">{sessionsEmptySentence(sessions.state)}</p>
@@ -182,7 +184,7 @@ export function NavRail({ items, active, onSelect, platform = 'windows', groups,
                     })}
                   </ul>
                 )}
-              {sessions.rows.length > listed.length && <p className="nav-rail__sessions-more">{sessions.rows.length - listed.length} more in List sessions.</p>}
+              {sessions.rows.length > listed.length && <p className="nav-rail__sessions-more">{t('ui.navRail.moreInListSessions', { n: sessions.rows.length - listed.length })}</p>}
             </section>
           </div>
         )}
@@ -195,7 +197,7 @@ export function NavRail({ items, active, onSelect, platform = 'windows', groups,
       {onToggleFold && (
         <DesignButton
           type="button" className="nav-rail__fold" data-testid="sidebar-fold"
-          aria-label={folded ? 'Open the sidebar' : 'Fold the sidebar'} aria-expanded={!folded} title={folded ? 'Open the sidebar' : 'Fold the sidebar'}
+          aria-label={folded ? t('ui.navRail.openTheSidebar') : t('ui.navRail.foldTheSidebar')} aria-expanded={!folded} title={folded ? t('ui.navRail.openTheSidebar') : t('ui.navRail.foldTheSidebar')}
           onClick={() => onToggleFold(folded)}
         >
           <i className="ph ph-sidebar-simple" aria-hidden="true" />

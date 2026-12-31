@@ -14,10 +14,10 @@ const status = (state: McpSetupStatus['state'], startedAt: string | null): McpSe
 
 describe("the code-intelligence setup press's two names (mcp-setup.ts)", () => {
   it('calls the press a first run until the status records a run, and a restart once it does', () => {
-    expect(setUpActionLabel(null)).toBe(MCP_SETUP_FIRST_ACTION);
-    expect(setUpActionLabel(status('idle', null))).toBe(MCP_SETUP_FIRST_ACTION);
-    expect(setUpActionLabel(status('running', '2026-12-12T10:00:00.000Z'))).toBe(MCP_SETUP_AGAIN_ACTION);
-    expect(setUpActionLabel(status('finished', null))).toBe(MCP_SETUP_AGAIN_ACTION);
+    expect(setUpActionLabel(null)).toBe(MCP_SETUP_FIRST_ACTION());
+    expect(setUpActionLabel(status('idle', null))).toBe(MCP_SETUP_FIRST_ACTION());
+    expect(setUpActionLabel(status('running', '2026-12-12T10:00:00.000Z'))).toBe(MCP_SETUP_AGAIN_ACTION());
+    expect(setUpActionLabel(status('finished', null))).toBe(MCP_SETUP_AGAIN_ACTION());
   });
 
   it('reads a status that has not been read as no run, and never as one', () => {
@@ -28,8 +28,8 @@ describe("the code-intelligence setup press's two names (mcp-setup.ts)", () => {
   });
 
   it('says the two words the Tools page has always drawn, character for character', () => {
-    expect(MCP_SETUP_AGAIN_ACTION).toBe('Set up again');
-    expect(MCP_SETUP_FIRST_ACTION).toBe('Set up code intelligence for this workspace');
+    expect(MCP_SETUP_AGAIN_ACTION()).toBe('Set up again');
+    expect(MCP_SETUP_FIRST_ACTION()).toBe('Set up code intelligence for this workspace');
   });
 });
 

@@ -1,3 +1,5 @@
+import { t } from '@rotaris/i18n';
+import { Msg } from '../i18n.js';
 import { useContext, useRef, useState } from 'react';
 import { declaredToolsOf, type ConfigSnapshot } from '@rotaris/contracts';
 import { Hint, SettingsPageContext } from './page.js';
@@ -28,7 +30,7 @@ export function ToolsBoard({ snapshot, pending, onChange, serverNames, onOpenPer
   const chooser = useRef<HTMLSelectElement>(null);
   const roles = snapshot?.roles ?? [];
   const role = roles.find((r) => r.role === wanted) ?? roles.find((r) => r.role === snapshot?.defaultPersona) ?? roles[0] ?? null;
-  if (snapshot === null || role === null) return <p className="text-secondary" data-tools-empty="no-persona">No persona is configured. Declare one in the configuration file.</p>;
+  if (snapshot === null || role === null) return <p className="text-secondary" data-tools-empty="no-persona">{t('settings.toolsBoard.noPersonaIsConfiguredDeclareOne')}</p>;
 
   const persona = role.role;
   const disabled = pending === null;
@@ -50,25 +52,25 @@ export function ToolsBoard({ snapshot, pending, onChange, serverNames, onOpenPer
   return (
     <div className="settings__section tools-list" data-tools-board>
       <div className="settings__action">
-        <label htmlFor="tools-board-persona">Persona</label>
+        <label htmlFor="tools-board-persona">{t('common.persona')}</label>
         <DesignSelect ref={chooser} id="tools-board-persona" className="input select settings__select" data-tools-persona value={persona} onChange={(event) => setWanted(event.currentTarget.value)}>
           {roles.map((r) => <option key={r.role} value={r.role}>{r.purpose === null ? r.role : `${r.role} — ${r.purpose}`}</option>)}
         </DesignSelect>
-        <span className="text-secondary" data-tools-count="declared">{listed.length} {listed.length === 1 ? 'tool' : 'tools'} on</span>
-        <Hint about="Tools">An agent can use a tool only if its persona has it switched on. Changes are written to this workspace’s configuration when you save, and reach runs started afterwards. Which MCP server tools a persona gets is set in the configuration file.</Hint>
+        <span className="text-secondary" data-tools-count="declared">{t('settings.toolsBoard.nPluralOneOtherOn', { n: listed.length })}</span>
+        <Hint about={t('settings.toolsBoard.tools')}>{t('settings.toolsBoard.anAgentCanUseATool')}</Hint>
       </div>
 
       {edits.length === 0 ? null : (
-        <ul className="tools-list__unsaved" aria-label="Unsaved tool changes" data-tools-unsaved>
+        <ul className="tools-list__unsaved" aria-label={t('settings.toolsBoard.unsavedToolChanges')} data-tools-unsaved>
           {edits.flatMap((edit) => [
             ...edit.added.map((tool) => ({ persona: edit.persona, kind: 'add' as const, tool })),
             ...edit.removed.map((tool) => ({ persona: edit.persona, kind: 'remove' as const, tool })),
           ]).map((change) => (
             <li key={`${change.persona}:${change.kind}:${change.tool}`} data-tools-unsaved-change={`${change.persona}:${change.kind}:${change.tool}`}>
-              <span role="status">Unsaved: <strong>{change.persona}</strong> {change.kind === 'add' ? 'gains' : 'loses'} <span className="mono">{change.tool}</span></span>
+              <span role="status"><Msg id="settings.toolsBoard.unsavedKindSelectTrueOther" values={{ strong: <strong>{change.persona}</strong>, kind: String(change.kind === 'add'), span: <span className="mono">{change.tool}</span> }} /></span>
               <DesignButton type="button" className="btn btn-link btn-compact" data-tools-take-back={`${change.persona}:${change.kind}:${change.tool}`}
-                aria-label={`Undo: ${change.persona} ${change.kind === 'add' ? 'gains' : 'loses'} ${change.tool}`}
-                onClick={() => { takeBack(change.persona, { kind: change.kind, tool: change.tool }); chooser.current?.focus(); }}>Undo</DesignButton>
+                aria-label={t('settings.toolsBoard.undoKindSelectTrueOther', { persona: change.persona, kind: String(change.kind === 'add'), tool: change.tool })}
+                onClick={() => { takeBack(change.persona, { kind: change.kind, tool: change.tool }); chooser.current?.focus(); }}>{t('common.undo')}</DesignButton>
             </li>
           ))}
         </ul>
@@ -89,7 +91,7 @@ export function ToolsBoard({ snapshot, pending, onChange, serverNames, onOpenPer
                     <DesignCheckbox checked={on} disabled={disabled || last || (unavailable && !on)} data-tools-toggle={entry.name}
                       onChange={(event) => { toggle(entry.name, event.currentTarget.checked); if (unavailable) chooser.current?.focus(); }}
                       label={<span className="mono">{entry.name}</span>}
-                      hint={<>{TOOL_CATALOGUE[entry.name].does}{unavailable ? ' — not available in this build' : ''}{last ? ` — ${LAST_TOOL_NOTE}` : ''}{explain ? <span className="mono tools-list__runtime">{unavailable ? entry.description : `built-in · ${entry.description}`}</span> : null}</>} />
+                      hint={<>{t('settings.toolsBoard.notAvailableInThisBuild', { does: TOOL_CATALOGUE[entry.name].does, unavailable: String(unavailable), last: String(last), lastToolNote: LAST_TOOL_NOTE() })}{explain ? <span className="mono tools-list__runtime">{unavailable ? entry.description : t('settings.toolsBoard.builtIn', { description: entry.description })}</span> : null}</>} />
                   </li>
                 );
               })}
@@ -98,7 +100,7 @@ export function ToolsBoard({ snapshot, pending, onChange, serverNames, onOpenPer
         ))}
         {others.length === 0 ? null : (
           <section className="tools-list__group" aria-labelledby="tools-group-other" data-tools-group="other">
-            <h2 className="settings__heading" id="tools-group-other">Also in the file</h2>
+            <h2 className="settings__heading" id="tools-group-other">{t('settings.toolsBoard.alsoInTheFile')}</h2>
             <ul className="tools-list__rows">
               {others.map((card) => (
                 <li key={card.name} className="tools-list__row" data-tools-other={card.name} data-tools-other-state={card.state} data-changed={card.added ? '' : undefined}>
@@ -111,8 +113,8 @@ export function ToolsBoard({ snapshot, pending, onChange, serverNames, onOpenPer
       </div>
 
       <section aria-labelledby="tools-policy" data-tools-run-policy>
-        <h2 className="settings__heading" id="tools-policy">What a run allows</h2>
-        <p className="text-secondary settings__hint">These hold for every tool and every persona that sets no mode of its own.</p>
+        <h2 className="settings__heading" id="tools-policy">{t('settings.toolsBoard.whatARunAllows')}</h2>
+        <p className="text-secondary settings__hint">{t('settings.toolsBoard.theseHoldForEveryToolAnd')}</p>
         <dl className="tools-list__policy">
           {runPolicyOf(snapshot).map((fact) => (
             <div key={fact.id}>
@@ -121,7 +123,7 @@ export function ToolsBoard({ snapshot, pending, onChange, serverNames, onOpenPer
             </div>
           ))}
         </dl>
-        {onOpenPermissions ? <DesignButton type="button" className="btn btn-secondary btn-compact" data-action="open-permissions" onClick={onOpenPermissions}>Open Permissions</DesignButton> : null}
+        {onOpenPermissions ? <DesignButton type="button" className="btn btn-secondary btn-compact" data-action="open-permissions" onClick={onOpenPermissions}>{t('settings.toolsBoard.openPermissions')}</DesignButton> : null}
       </section>
     </div>
   );

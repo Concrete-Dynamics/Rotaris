@@ -115,7 +115,7 @@ describe('REQ-MONITOR-044/052/068/069 (live-run finding K1): artifact links', ()
     expect(html).toMatch(/data-artifact-id="art_plan0001" data-ready="1"[\s\S]*?>the-plan<\/button><span class="artifact-link__state">ready<\/span>/);
     // An agent with none says so in its own words.
     const quiet = inspector(session({ agents: [child({ id: 'bg_00000002', name: 'quiet-1' })], artifacts: [plan] }), 'bg_00000002', null);
-    expect(quiet).toContain(NO_ARTIFACTS);
+    expect(quiet).toContain(NO_ARTIFACTS());
   });
 
   it('the persona window lists every instance\'s artifacts on its persona-wide card and the shown instance\'s own on its tools card', () => {
@@ -126,7 +126,7 @@ describe('REQ-MONITOR-044/052/068/069 (live-run finding K1): artifact links', ()
       onSteer: async () => ({ ok: true as const }), onCancel: async () => ({ ok: true as const }), onOpenArtifact: () => undefined,
     }));
     expect(html).toMatch(/data-testid="persona-artifacts" data-count="1"/);
-    expect(html).not.toContain(ARTIFACTS_EMPTY);
+    expect(html).not.toContain(ARTIFACTS_EMPTY());
     expect(linkIds(html, 'persona-artifacts-links')).toEqual(['art_rep00001']);
     expect(html).toMatch(/data-testid="persona-instance-artifacts" data-produced="1" data-received="1"/);
   });
@@ -143,7 +143,7 @@ describe('REQ-MONITOR-044/052/068/069 (live-run finding K1): artifact links', ()
     expect(agentArtifacts(reader, s.artifacts)).toEqual({ produced: [], received: [read] });
     expect(agentArtifacts(sibling, s.artifacts)).toEqual({ produced: [], received: [] });
     expect(linkIds(inspector(s, reader.id, null), 'inspector-artifacts-received')).toEqual(['art_read0001']);
-    expect(inspector(s, sibling.id, null)).toContain(NO_ARTIFACTS);
+    expect(inspector(s, sibling.id, null)).toContain(NO_ARTIFACTS());
   });
 
   it('PD-LIBRARY-004: a child of the entry persona that reads an artifact does not make it the run-level agent\'s received link', () => {

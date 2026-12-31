@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { splitFrontmatter } from '@rotaris/contracts';
 import { ConfirmDialog } from '../ConfirmDialog.js';
@@ -88,7 +89,7 @@ export function savedDocument(frontmatter: string | null, text: string): string 
 /** REQ-LIBRARY-131's metadata line, exactly. */
 export function metadataLine(a: Pick<ArtifactLoaded, 'id' | 'artifactKind' | 'status' | 'producer' | 'persona' | 'edited'>): string {
   const by = a.producer || a.persona;
-  return `${a.id} · ${a.artifactKind} · ${a.status}${by ? ` · by ${by}` : ''}${a.edited ? ' · edited' : ''}`;
+  return `${a.id} · ${a.artifactKind} · ${a.status}${by ? t('library.artifactInspector.by', { by }) : ''}${a.edited ? t('library.artifactInspector.edited') : ''}`;
 }
 
 export function ArtifactInspector({ id, raised, onLoad, onSave, onClose, onOpenLink, preloaded, initialTab }: ArtifactInspectorProps) {
@@ -111,7 +112,7 @@ export function ArtifactInspector({ id, raised, onLoad, onSave, onClose, onOpenL
       if (!live) return;
       if (!r.ok) {
         // REQ-LIBRARY-134: read-only, Save disabled, and the stated message. `Unknown artifact: '<id>'` arrives as the reason.
-        setStatus(r.reason.startsWith('Unknown artifact') ? r.reason : `Could not load artifact: ${r.reason}`);
+        setStatus(r.reason.startsWith('Unknown artifact') ? r.reason : t('library.artifactInspector.couldNotLoadArtifact', { reason: r.reason }));
         setReadOnly(true);
         return;
       }
@@ -121,7 +122,7 @@ export function ArtifactInspector({ id, raised, onLoad, onSave, onClose, onOpenL
       setText(loaded.text);
       setSaved(loaded.text);
       setReadOnly(false);
-      setStatus(r.artifact.fallback ? 'The stored body is empty; the record’s rendered form is shown.' : '');
+      setStatus(r.artifact.fallback ? t('library.artifactInspector.theStoredBodyIsEmptyThe') : '');
     });
     return () => { live = false; };
   }, [id, onLoad]);
@@ -139,9 +140,9 @@ export function ArtifactInspector({ id, raised, onLoad, onSave, onClose, onOpenL
     const r = await onSave(id, savedDocument(frontmatter, sent));
     setBusy(false);
     // REQ-LIBRARY-133: the footer's two states, worded by the requirement.
-    if (!r.ok) { setStatus(`Save failed: ${r.reason}`); return; }
+    if (!r.ok) { setStatus(t('library.artifactInspector.saveFailed', { reason: r.reason })); return; }
     setSaved(sent);
-    setStatus('Saved.');
+    setStatus(t('library.artifactInspector.saved'));
     setArtifact((a) => (a ? { ...a, edited: true } : a));
     // PD-LIBRARY-003 revision 2 (c): the store wrote the record's block (with `edited_at`, or a fresh one in front of a
     // document that had none), so the shown block is refreshed from the saved document; the editor's text is left alone.
@@ -153,17 +154,17 @@ export function ArtifactInspector({ id, raised, onLoad, onSave, onClose, onOpenL
   };
 
   return (
-    <div ref={frame} className="artifact-inspector" role="dialog" aria-label={`Artifact · ${artifact?.slug ?? id}`} tabIndex={-1}
+    <div ref={frame} className="artifact-inspector" role="dialog" aria-label={t('library.artifactInspector.artifact', { slug: artifact?.slug ?? id })} tabIndex={-1}
       data-testid="artifact-inspector" data-artifact-id={id} data-raised={String(raised)} data-dirty={dirty ? 'yes' : 'no'}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); requestClose(); } }}>
       <header className="artifact-inspector__head">
         <h2 className="artifact-inspector__title">{artifact?.title ?? id}</h2>
         <span className="artifact-inspector__meta mono" data-testid="artifact-inspector-meta">{artifact ? metadataLine(artifact) : id}</span>
-        <DesignButton type="button" className="btn btn-ghost btn-compact artifact-inspector__close" aria-label="Close the artifact inspector" onClick={requestClose}>Close</DesignButton>
+        <DesignButton type="button" className="btn btn-ghost btn-compact artifact-inspector__close" aria-label={t('library.artifactInspector.closeTheArtifactInspector')} onClick={requestClose}>{t('common.close')}</DesignButton>
       </header>
-      <div className="artifact-inspector__tabs" role="tablist" aria-label="Artifact body">
-        <DesignButton type="button" role="tab" aria-selected={tab === 'preview'} className={`tab${tab === 'preview' ? ' is-active' : ''}`} data-testid="artifact-tab-preview" onClick={() => setTab('preview')}>Preview</DesignButton>
-        <DesignButton type="button" role="tab" aria-selected={tab === 'markdown'} className={`tab${tab === 'markdown' ? ' is-active' : ''}`} data-testid="artifact-tab-markdown" onClick={() => setTab('markdown')}>Markdown</DesignButton>
+      <div className="artifact-inspector__tabs" role="tablist" aria-label={t('library.artifactInspector.artifactBody')}>
+        <DesignButton type="button" role="tab" aria-selected={tab === 'preview'} className={`tab${tab === 'preview' ? ' is-active' : ''}`} data-testid="artifact-tab-preview" onClick={() => setTab('preview')}>{t('library.artifactInspector.preview')}</DesignButton>
+        <DesignButton type="button" role="tab" aria-selected={tab === 'markdown'} className={`tab${tab === 'markdown' ? ' is-active' : ''}`} data-testid="artifact-tab-markdown" onClick={() => setTab('markdown')}>{t('library.artifactInspector.markdown')}</DesignButton>
       </div>
       <div className={`artifact-inspector__body${tab === 'markdown' ? ' artifact-inspector__body--markdown' : ''}`}>
         {tab === 'preview'
@@ -175,21 +176,21 @@ export function ArtifactInspector({ id, raised, onLoad, onSave, onClose, onOpenL
               {frontmatter !== null && (
                 // PD-LIBRARY-003 revision 2 (f): the record's fields, shown whole and selectable, never edited here. A
                 // scrollable region of its own, height-bounded so the editor keeps the larger share of the body.
-                <pre className="artifact-inspector__frontmatter mono" role="region" aria-label="Record fields (read-only)" tabIndex={0}
+                <pre className="artifact-inspector__frontmatter mono" role="region" aria-label={t('library.artifactInspector.recordFieldsReadOnly')} tabIndex={0}
                   data-testid="artifact-frontmatter">{frontmatter.replace(/\r?\n$/, '')}</pre>
               )}
-              <DesignTextArea className="input artifact-inspector__editor mono" aria-label="Artifact Markdown" data-testid="artifact-editor"
+              <DesignTextArea className="input artifact-inspector__editor mono" aria-label={t('library.artifactInspector.artifactMarkdown')} data-testid="artifact-editor"
                 value={text} readOnly={readOnly} spellCheck={false} onChange={(e) => setText(e.currentTarget.value)} />
             </>
           )}
       </div>
       <footer className="artifact-inspector__foot">
         <span className="artifact-inspector__status" role="status" data-testid="artifact-inspector-status">{status}</span>
-        <DesignButton type="button" className="btn btn-primary" data-testid="artifact-save" data-enabled={readOnly || busy ? 'no' : 'yes'} disabled={readOnly || busy} onClick={() => { void save(); }}>{busy ? 'Saving…' : 'Save'}</DesignButton>
+        <DesignButton type="button" className="btn btn-primary" data-testid="artifact-save" data-enabled={readOnly || busy ? 'no' : 'yes'} disabled={readOnly || busy} onClick={() => { void save(); }}>{busy ? t('common.saving') : t('common.save')}</DesignButton>
       </footer>
       {confirming && (
         // REQ-LIBRARY-135: the wording is the requirement's; Cancel is the default and keeps the dialog open.
-        <ConfirmDialog title="Discard changes?" body="This artifact has unsaved edits. Discard them?" confirmLabel="Discard" cancelLabel="Cancel" destructive
+        <ConfirmDialog title={t('library.artifactInspector.discardChanges')} body={t('library.artifactInspector.thisArtifactHasUnsavedEditsDiscard')} confirmLabel={t('library.artifactInspector.discard')} cancelLabel={t('common.cancel')} destructive
           onConfirm={() => { setConfirming(false); onClose(id); }} onCancel={() => setConfirming(false)} testId="artifact-discard" />
       )}
     </div>

@@ -1,3 +1,5 @@
+import { trimEndChars } from '@rotaris/kernel';
+
 /**
  * REQ-GIT-009 and REQ-GIT-115 as pure functions, held here so the workspace service (which creates the branch)
  * and the renderer (which validates the dialog live, REQ-GIT-116) run the SAME rule set: the dialog accepts a
@@ -43,7 +45,7 @@ export function validateBranchName(value: string, options: { readonly derived: b
 
 /** The directory above a path, by text alone (the renderer has no path module); either separator, trailing ones ignored. */
 export function parentDirectory(path: string): string {
-  const trimmed = path.replace(/[\\/]+$/, '');
+  const trimmed = trimEndChars(path, '\\/');
   const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
   return cut <= 0 ? trimmed : trimmed.slice(0, cut);
 }

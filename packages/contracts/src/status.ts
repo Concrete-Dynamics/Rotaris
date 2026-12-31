@@ -8,6 +8,7 @@
  * SURFACE needs — is this busy, how does it present — lives here so the
  * renderer never renders a raw persisted string (REQ-MONITOR-025).
  */
+import { t } from '@rotaris/i18n';
 export const EXECUTION_STATUSES = [
   'idle', 'running', 'background', 'waiting', 'paused', 'paused_message_limit', 'awaiting_plan_decision',
   'completed', 'failed', 'stopped', 'interrupted', 'starting', 'pausing', 'cancelling',
@@ -123,13 +124,13 @@ export function runHasEnded(status: string): boolean {
 
 /** REQ-NOTIFY-048: one label per member; no two share one; none empty. Wording is the implementation's. */
 export const STATUS_LABELS: Readonly<Record<PresentationStatus, string>> = {
-  idle: 'Idle',
-  starting: 'Starting',
-  running: 'Running',
-  pausing: 'Pausing',
-  paused: 'Paused',
-  cancelling: 'Cancelling',
-  completed: 'Completed',
-  failed: 'Failed',
-  stopped: 'Stopped',
+  get idle() { return t('contracts.status.idle'); },
+  get starting() { return t('contracts.status.starting'); },
+  get running() { return t('contracts.status.running'); },
+  get pausing() { return t('contracts.status.pausing'); },
+  get paused() { return t('contracts.status.paused'); },
+  get cancelling() { return t('contracts.status.cancelling'); },
+  get completed() { return t('contracts.status.completed'); },
+  get failed() { return t('contracts.status.failed'); },
+  get stopped() { return t('contracts.status.stopped'); },
 };

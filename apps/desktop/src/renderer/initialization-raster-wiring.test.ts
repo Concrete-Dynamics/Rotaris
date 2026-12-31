@@ -28,8 +28,8 @@ describe('Settings › Initialization starts no code-intelligence setup', () => 
 
   it('the link opens the code-intelligence card on MCP servers', () => {
     const view = ui('SettingsView.tsx');
-    expect(view).toContain("<ProjectInitSettings {...projectInit} onOpenMcpSetup={() => openSetupItem('mcp', 'Code intelligence')} />");
-    expect(ui('settings/pages.ts')).toContain("{ label: 'Code intelligence', page: 'mcp', target: '[data-mcp-setup]' }");
+    expect(view).toContain("<ProjectInitSettings {...projectInit} onOpenMcpSetup={() => openSetupItem('mcp', t('settings.pages.codeIntelligence'))} />");
+    expect(ui('settings/pages.ts')).toContain("{ get label() { return t('settings.pages.codeIntelligence'); }, page: 'mcp', target: '[data-mcp-setup]' }");
   });
 
   it('the setup status is read again when an initialization run ends, since that run may have run the setup', () => {

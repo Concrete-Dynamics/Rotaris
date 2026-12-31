@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 import { PRIMARY_VIEWS, type ViewId } from './views.js';
 
@@ -29,7 +30,12 @@ export const ACKNOWLEDGEMENT_SEVERITY: Readonly<Record<AcknowledgementKind, Noti
 /** PD-NOTIFY-002 clause 5: the kind of the acknowledgement that announces a notice of each severity. */
 export const SEVERITY_ACKNOWLEDGEMENT: Readonly<Record<NoticeSeverity, AcknowledgementKind>> = { info: 'info', success: 'ok', warning: 'warn', error: 'fail' };
 /** REQ-NOTIFY-019: the kind words, announced before the title. */
-export const ACKNOWLEDGEMENT_KIND_WORDS: Readonly<Record<AcknowledgementKind, string>> = { info: 'Notice', ok: 'Done', warn: 'Warning', fail: 'Failed' };
+export const ACKNOWLEDGEMENT_KIND_WORDS: Readonly<Record<AcknowledgementKind, string>> = {
+  get info() { return t('contracts.notices.info'); },
+  get ok() { return t('contracts.notices.ok'); },
+  get warn() { return t('contracts.notices.warn'); },
+  get fail() { return t('contracts.notices.fail'); },
+};
 
 /**
  * Stage C — the ONE action a transient acknowledgement may carry, under `PD-WORKSPACE-001`.

@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useRef } from 'react';
 import { useStore } from 'zustand';
 import { ACKNOWLEDGEMENT_KIND_WORDS, ACKNOWLEDGEMENT_SEVERITY, SEVERITY_GLYPHS, type NoticeAction } from '@rotaris/contracts';
@@ -74,7 +75,7 @@ interface AcknowledgementRowProps extends Pick<AcknowledgementsProps, 'onAction'
 function actionOf(item: Acknowledgement, { onAction, onOpenProject }: Pick<AcknowledgementsProps, 'onAction' | 'onOpenProject'>): { readonly label: string; readonly kind: string; readonly run: () => void } | null {
   const { action, notice } = item;
   if (action?.kind === 'start-session') return { label: action.label, kind: action.kind, run: () => { startNewSessionFromOffer(); } };
-  if (notice?.elsewhere === true) return { label: 'Open project', kind: 'open-project', run: () => { onOpenProject?.(notice.id); } };
+  if (notice?.elsewhere === true) return { label: t('ui.acknowledgements.openProject'), kind: 'open-project', run: () => { onOpenProject?.(notice.id); } };
   const announced = notice?.action;
   return announced === undefined || announced.disabled !== undefined ? null : { label: announced.label, kind: announced.action.kind, run: () => { onAction?.(announced.action); } };
 }
@@ -126,7 +127,7 @@ function AcknowledgementRow({ item, count, onClose, onDismiss, onAction, onOpenP
           </DesignButton>
         )}
       </div>
-      <DesignButton type="button" className="ack__close" aria-label={`Close the ${word.toLowerCase()} “${item.title}”`} onClick={() => once(onDismiss)}>×</DesignButton>
+      <DesignButton type="button" className="ack__close" aria-label={t('ui.acknowledgements.closeThe', { word: word.toLowerCase(), title: item.title })} onClick={() => once(onDismiss)}>×</DesignButton>
     </div>
   );
 }

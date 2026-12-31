@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { CommandRequest, ConfigSnapshot, RunOverrides, SessionRecord } from '@rotaris/contracts';
 import { entryRole, type EntryRole, type PendingOverrides } from '@rotaris/ui';
 
@@ -24,7 +25,7 @@ export function nextStart(profiles: Pick<NonNullable<ConfigSnapshot['runProfiles
 /** Why the choices held no longer count, for the person who made them; null while they do, or while no profile is known. */
 export function expiredChoices(pending: PendingOverrides | null, start: NextStart): string | null {
   if (pending === null || start.profileName === undefined || pending.profile === start.profileName) return null;
-  return `They were made for the run profile “${pending.profile}”. The next session starts on ${start.profileName === null ? 'Standard' : `“${start.profileName}”`}.`;
+  return t('renderer.nextRun.theyWereMadeForTheRun', { profile: pending.profile, profileName: String(start.profileName === null), profileName2: start.profileName });
 }
 
 /** The preview to ask for, or null where the next run is on Standard and the snapshot already says it. */
@@ -51,7 +52,7 @@ export async function chooseForNextRun(
 /** One answered preview: `scope` is the session or profile it is of, `key` the exact request. */
 export interface PreviewAnswer { readonly scope: string | null; readonly key: string; readonly snapshot: ConfigSnapshot | null; readonly reason: string | null }
 
-export const READING_PROFILE = 'Reading the run profile…';
+export const READING_PROFILE = () => t('renderer.nextRun.readingTheRunProfile');
 export const scopeOf = (request: PreviewRequest | null): string | null => request?.sessionId ?? request?.profileName ?? null;
 
 /**
@@ -63,7 +64,7 @@ export function shownNextRun(snapshot: ConfigSnapshot | null, request: PreviewRe
     const refusal = unresolved ? snapshot?.profileError ?? null : null;
     return { snapshot: refusal === null ? snapshot : null, underProfile: false, reason: refusal, refusal };
   }
-  if (answer?.key !== JSON.stringify(request)) return { snapshot: answer?.scope === scopeOf(request) ? answer.snapshot : null, underProfile: true, reason: READING_PROFILE, refusal: null };
+  if (answer?.key !== JSON.stringify(request)) return { snapshot: answer?.scope === scopeOf(request) ? answer.snapshot : null, underProfile: true, reason: READING_PROFILE(), refusal: null };
   return { snapshot: answer.snapshot, underProfile: true, reason: answer.reason, refusal: answer.snapshot === null ? answer.reason : null };
 }
 

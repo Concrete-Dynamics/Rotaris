@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { z } from 'zod';
 import { FREE_TEXT_MAX, LIST_MAX, NAME_MAX } from './limits.js'; // OQ-467
 import type { EncodedKey, NamedKey } from './terminal-keys.js';
@@ -104,12 +105,12 @@ export function backgroundStreamId(sessionId: string): string {
 /** REQ-SHELL-082: the display name; a raw id never appears in a label. */
 export function streamDisplayName(streamId: string, personaName?: string): string {
   const sep = streamId.indexOf(':');
-  if (sep <= 0) return 'Terminal';
+  if (sep <= 0) return t('contracts.terminal.terminal');
   const kind = streamId.slice(0, sep);
   const key = streamId.slice(sep + 1);
-  if (kind === 'fg') return personaName ?? (key || 'Terminal');
-  if (kind === 'bg') return `Background session ${key.length > 12 ? `${key.slice(0, 12)}…` : key}`;
-  return 'Terminal';
+  if (kind === 'fg') return personaName ?? (key || t('contracts.terminal.terminal'));
+  if (kind === 'bg') return t('contracts.terminal.backgroundSession', { value: key.length > 12 ? `${key.slice(0, 12)}…` : key });
+  return t('contracts.terminal.terminal');
 }
 
 /**

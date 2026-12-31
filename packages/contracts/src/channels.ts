@@ -67,6 +67,8 @@ export type TimelineSeverity = z.infer<typeof TimelineSeveritySchema>;
  *     the workspace from the window, so the payload names none), which is also what a window that mounts later does. Taken because the ledger moves on main's account — a session the
  *     chat started ends while no window asked anything — and no existing channel carries a workspace's fact of that kind:
  *     `library:changed` is closed to REQ-LIBRARY-105's four changes, and channels 1 and 2 belong to one followed session.
+ * 19. language:changed     — main → every window: the interface language a window has just stored (PD-SHELL-024), as channel
+ *     `theme:changed` carries the theme. The stored value, which each window resolves for itself.
  *
  * Channels 1 and 2 share ONE per-session counter (REQ-MONITOR-214), stamped in
  * the run host by the projection owner at publication. Main relays it
@@ -96,6 +98,7 @@ export const CHANNEL = {
   sessionFocus: 'session:focus', // PD-SHELL-001 revision 3 (OQ-292): focus a notice's session in the window holding its workspace
   updateState: 'update:state', // PD-SHELL-018 (R-117): the update's phase for the title-bar indicator, to every main window
   projectChatChanged: 'project-chat:changed', // PD-ORCH-024 (R-137): the project chat's ledger moved, to the windows holding its workspace
+  languageChanged: 'language:changed', // PD-SHELL-024: the interface language, to every window
   command: 'command',
 } as const;
 export type ChannelName = (typeof CHANNEL)[keyof typeof CHANNEL];
@@ -574,6 +577,10 @@ export type AcknowledgementPublish = z.infer<typeof AcknowledgementPublishSchema
 
 export const ThemeChangedSchema = z.object({ v: schemaVersion, name: z.enum(['rotaris-dim', 'nocturne', 'high-contrast', 'dusk-light']) });
 export type ThemeChanged = z.infer<typeof ThemeChangedSchema>;
+
+/** Channel 19 (PD-SHELL-024): a language tag, or `system`. */
+export const LanguageChangedSchema = z.object({ v: schemaVersion, language: z.string().min(1).max(35) });
+export type LanguageChanged = z.infer<typeof LanguageChangedSchema>;
 
 /**
  * Channel 14 — REQ-CHAT-167 and REQ-CHAT-067 / REQ-CONFIG-403, with PD-CONFIG-004 (the third switch's live re-render): the three transcript display preferences are global to the

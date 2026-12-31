@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { RoleView } from '@rotaris/contracts';
 
 /**
@@ -6,37 +7,37 @@ import type { RoleView } from '@rotaris/contracts';
  * identifier as its name.
  */
 export const ROLE_LABELS: Readonly<Record<string, string>> = {
-  orchestrator: 'Orchestrator',
-  'requirements-engineer': 'Requirements Engineer',
-  'codebase-analyst': 'Codebase Analyst',
-  librarian: 'Librarian',
-  architect: 'Architect',
-  planner: 'Planner',
-  'coding-agent': 'Coding Agent',
-  tester: 'Tester',
-  'docs-writer': 'Docs Writer',
-  refactorer: 'Refactorer',
-  verifier: 'Verifier',
-  'ui-verifier': 'UI Verifier',
-  gatekeeper: 'Gatekeeper',
-  'intent-classifier': 'Intent Classifier',
+  get orchestrator() { return t('settings.personaNames.orchestrator'); },
+  get 'requirements-engineer'() { return t('settings.personaNames.requirementsEngineer'); },
+  get 'codebase-analyst'() { return t('settings.personaNames.codebaseAnalyst'); },
+  get librarian() { return t('settings.personaNames.librarian'); },
+  get architect() { return t('settings.personaNames.architect'); },
+  get planner() { return t('settings.personaNames.planner'); },
+  get 'coding-agent'() { return t('settings.personaNames.codingAgent'); },
+  get tester() { return t('settings.personaNames.tester'); },
+  get 'docs-writer'() { return t('settings.personaNames.docsWriter'); },
+  get refactorer() { return t('settings.personaNames.refactorer'); },
+  get verifier() { return t('settings.personaNames.verifier'); },
+  get 'ui-verifier'() { return t('settings.personaNames.uIVerifier'); },
+  get gatekeeper() { return t('settings.personaNames.gatekeeper'); },
+  get 'intent-classifier'() { return t('settings.personaNames.intentClassifier'); },
 };
 
 const ROLE_DESCRIPTIONS: Readonly<Record<string, string>> = {
-  orchestrator: 'Entry role that leads the run, delegates to specialists, and can update workspace configuration.',
-  'requirements-engineer': 'Reads and clarifies specifications and open questions without editing workspace files.',
-  'codebase-analyst': 'Explores and analyses the codebase using read-only tools.',
-  librarian: 'Searches documentation, history, and artifacts without editing files.',
-  architect: 'Designs system structure and interfaces using read-only tools.',
-  planner: 'Produces implementation plans without modifying the workspace.',
-  'coding-agent': 'Implements changes with file editing, terminal, and task tracking.',
-  tester: 'Writes and runs tests using file editing and terminal access.',
-  'docs-writer': 'Authors and updates documentation files.',
-  refactorer: 'Restructures existing code using file editing and terminal access.',
-  verifier: 'Verifies changes by reading code and running checks in the terminal.',
-  'ui-verifier': 'Inspects and verifies user-interface surfaces using read tools and terminal.',
-  gatekeeper: 'Reviews and authors verification gates using read-only tools.',
-  'intent-classifier': 'Sorts each task before a run starts, with no tools.',
+  get orchestrator() { return t('settings.personaNames.entryRoleThatLeadsTheRun'); },
+  get 'requirements-engineer'() { return t('settings.personaNames.readsAndClarifiesSpecificationsAndOpen'); },
+  get 'codebase-analyst'() { return t('settings.personaNames.exploresAndAnalysesTheCodebaseUsing'); },
+  get librarian() { return t('settings.personaNames.searchesDocumentationHistoryAndArtifactsWith'); },
+  get architect() { return t('settings.personaNames.designsSystemStructureAndInterfacesUsing'); },
+  get planner() { return t('settings.personaNames.producesImplementationPlansWithoutModifyingT'); },
+  get 'coding-agent'() { return t('settings.personaNames.implementsChangesWithFileEditingTerminal'); },
+  get tester() { return t('settings.personaNames.writesAndRunsTestsUsingFile'); },
+  get 'docs-writer'() { return t('settings.personaNames.authorsAndUpdatesDocumentationFiles'); },
+  get refactorer() { return t('settings.personaNames.restructuresExistingCodeUsingFileEditing'); },
+  get verifier() { return t('settings.personaNames.verifiesChangesByReadingCodeAnd'); },
+  get 'ui-verifier'() { return t('settings.personaNames.inspectsAndVerifiesUserInterfaceSurfaces'); },
+  get gatekeeper() { return t('settings.personaNames.reviewsAndAuthorsVerificationGatesUsing'); },
+  get 'intent-classifier'() { return t('settings.personaNames.sortsEachTaskBeforeARun'); },
 };
 
 export function roleDisplayName(role: string): string {
@@ -44,5 +45,5 @@ export function roleDisplayName(role: string): string {
 }
 
 export function roleDescription(role: Pick<RoleView, 'role' | 'purpose'>): string {
-  return role.purpose ?? ROLE_DESCRIPTIONS[role.role] ?? `Configured role ${role.role}.`;
+  return role.purpose ?? ROLE_DESCRIPTIONS[role.role] ?? t('settings.personaNames.configuredRole', { role: role.role });
 }

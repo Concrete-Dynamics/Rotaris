@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { useEffect, useRef, useState } from 'react';
 import type { PromptsRootsResult, SkillsState } from '@rotaris/contracts';
 import { ConfirmDialog } from '../ConfirmDialog.js';
@@ -54,14 +55,14 @@ export function ClearTranscriptControl({ runState, rowCount, control, onAcknowle
   useEffect(() => { latest.current = { runState, rowCount, control, acknowledge }; });
   const dispatch = async (op: 'forceCompression' | 'clearTranscript'): Promise<ControlAnswer> => {
     const c = latest.current.control;
-    if (!c) return { ok: false, reason: `/${op === 'forceCompression' ? 'compress' : 'clear'} is not available right now.` };
+    if (!c) return { ok: false, reason: t('slash.controls.opSelectTrueOtherIsNot', { op: String(op === 'forceCompression') }) };
     try { const r = await c(op); return r.ok ? { ok: true } : { ok: false, reason: r.reason }; }
     catch (cause) { return { ok: false, reason: cause instanceof Error ? cause.message : String(cause) }; }
   };
   const requestClear = () => {
     // REQ-CHAT-082: with an empty transcript the flow only toasts — reachable when the transcript emptied between
     // the moment the control was offered and the moment it was activated (REQ-CHAT-030's own note).
-    if (latest.current.rowCount === 0) { latest.current.acknowledge('info', TRANSCRIPT_ALREADY_EMPTY_TOAST); return; }
+    if (latest.current.rowCount === 0) { latest.current.acknowledge('info', TRANSCRIPT_ALREADY_EMPTY_TOAST()); return; }
     setConfirming(true);
   };
   const confirmClear = async () => {
@@ -78,7 +79,7 @@ export function ClearTranscriptControl({ runState, rowCount, control, onAcknowle
     bindChatControls({
       get runState() { return latest.current.runState; },
       get rowCount() { return latest.current.rowCount; },
-      noRunReason: NO_RUN_ACTIVE,
+      noRunReason: NO_RUN_ACTIVE(),
       compress: () => dispatch('forceCompression'),
       requestClear,
       acknowledge: (kind, title, body) => latest.current.acknowledge(kind, title, body),
@@ -92,14 +93,14 @@ export function ClearTranscriptControl({ runState, rowCount, control, onAcknowle
    * built-ins' (REQ-CHAT-029/030). Registered after the memo that built the registry, as Part AN's handoff foresaw.
    */
   useEffect(() => {
-    const whileRunning = (ctx: SlashContext): Availability => (ctx.runState === 'running' ? { ok: true } : { ok: false, reason: NO_RUN_ACTIVE });
-    const whileRows = (ctx: SlashContext): Availability => (ctx.rowCount > 0 ? { ok: true } : { ok: false, reason: TRANSCRIPT_EMPTY });
+    const whileRunning = (ctx: SlashContext): Availability => (ctx.runState === 'running' ? { ok: true } : { ok: false, reason: NO_RUN_ACTIVE() });
+    const whileRows = (ctx: SlashContext): Availability => (ctx.rowCount > 0 ? { ok: true } : { ok: false, reason: TRANSCRIPT_EMPTY() });
     registry.register({
-      name: 'compress', description: 'Compress agent context', kind: 'action', availability: whileRunning,
-      run: async (): Promise<SlashOutcome> => { const host = chatControls(); if (host === null) return { kind: 'failed', message: NOTHING_TO_COMPRESS_TOAST }; const r = await compressNow(host); return r.ok ? { kind: 'executed' } : { kind: 'failed', message: r.reason }; },
+      name: 'compress', description: t('slash.controls.compressAgentContext'), kind: 'action', availability: whileRunning,
+      run: async (): Promise<SlashOutcome> => { const host = chatControls(); if (host === null) return { kind: 'failed', message: NOTHING_TO_COMPRESS_TOAST() }; const r = await compressNow(host); return r.ok ? { kind: 'executed' } : { kind: 'failed', message: r.reason }; },
     });
     registry.register({
-      name: 'clear', description: 'Clear the transcript', kind: 'action', availability: whileRows,
+      name: 'clear', description: t('slash.controls.clearTheTranscript'), kind: 'action', availability: whileRows,
       // REQ-CHAT-083: the dialog is the command's act; declining does nothing, which the outcome need not report.
       run: async (): Promise<SlashOutcome> => { chatControls()?.requestClear(); return { kind: 'executed' }; },
     });
@@ -206,11 +207,11 @@ export function ClearTranscriptControl({ runState, rowCount, control, onAcknowle
   const empty = rowCount === 0;
   return (
     <>
-      <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="transcript-clear" aria-label={CLEAR_LABEL}
+      <DesignButton type="button" className="btn btn-ghost btn-compact" data-testid="transcript-clear" aria-label={CLEAR_LABEL()}
         // REQ-CHAT-073: disabled on an empty transcript; REQ-CHAT-082: the accessible description, verbatim.
         disabled={empty || busy} aria-disabled={empty || busy} aria-describedby="transcript-clear-reason"
-        title={empty ? TRANSCRIPT_EMPTY : CLEAR_DESCRIPTION} onClick={requestClear}><i className="ph ph-broom" aria-hidden="true" /><span className="tool-label">{CLEAR_LABEL}</span></DesignButton>
-      <span className="visually-hidden" id="transcript-clear-reason">{empty ? TRANSCRIPT_EMPTY : CLEAR_DESCRIPTION}</span>
+        title={empty ? TRANSCRIPT_EMPTY() : CLEAR_DESCRIPTION()} onClick={requestClear}><i className="ph ph-broom" aria-hidden="true" /><span className="tool-label">{CLEAR_LABEL()}</span></DesignButton>
+      <span className="visually-hidden" id="transcript-clear-reason">{empty ? TRANSCRIPT_EMPTY() : CLEAR_DESCRIPTION()}</span>
       {/* Defect AO-2 — what this registrar has put on the registry the composer currently holds, and whether the roots have
         * been read at all. The popup's list is a memo of the text and that registry, so anything reading the popup must act
         * after a registration rather than at a fixed millisecond. Hidden: evidence, not a surface — it draws nothing and
@@ -220,7 +221,7 @@ export function ClearTranscriptControl({ runState, rowCount, control, onAcknowle
         * registration rather than at a fixed millisecond. Hidden; it draws nothing and reaches no accessibility tree. */}
       <span hidden data-testid="skill-commands" data-count={skillNames.length} data-names={skillNames.join(',')} data-catalog={cachedSkills() === null ? 'unread' : 'read'} />
       {confirming && (
-        <ConfirmDialog title={CLEAR_DIALOG_TITLE} body={CLEAR_DIALOG_BODY} lines={[CLEAR_DIALOG_IMPACT]} confirmLabel={CLEAR_DIALOG_CONFIRM} destructive busy={busy} testId="clear-transcript-dialog"
+        <ConfirmDialog title={CLEAR_DIALOG_TITLE()} body={CLEAR_DIALOG_BODY()} lines={[CLEAR_DIALOG_IMPACT()]} confirmLabel={CLEAR_DIALOG_CONFIRM()} destructive busy={busy} testId="clear-transcript-dialog"
           onCancel={() => { if (!busy) setConfirming(false); }} onConfirm={() => { void confirmClear(); }} />
       )}
     </>

@@ -1,0 +1,14 @@
+{
+  "name": "@rotaris/i18n",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "The message catalogues, one JSON file per language, and the one t() every process reads them through (PD-SHELL-024). No Node, no DOM, no I/O.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "intl-messageformat": "12.2.1"
+  }
+}

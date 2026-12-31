@@ -1,7 +1,7 @@
-import { countNoun } from '@rotaris/kernel';
+import { t } from '@rotaris/i18n';
 import type { BoardCard, EpicCard, ReqId, RequirementDetail } from '@rotaris/contracts';
 import { compareReqIds } from '@rotaris/contracts';
-import { HEALTH_GLOSS, RELATION_LABEL, columnLabel } from '@rotaris/ui-core';
+import { HEALTH_GLOSS, RELATION_LABEL, columnLabel, tokenWord } from '@rotaris/ui-core';
 
 /**
  * Part R2 — the relationship graph's pure model (spec 08 §Relationship Graph, REQ-TRACE-322..333 and REQ-TRACE-505).
@@ -26,17 +26,17 @@ export const GRAPH_NEIGHBOUR_CAP = 50;
 /** REQ-TRACE-324: at most four identifiers before an "and N more" tail. */
 export const UNEXPANDED_NAMED_CAP = 4;
 
-export const GRAPH_TITLE = 'Relationship graph';
-export const GRAPH_DEPTH_NAME = 'Graph depth';
-export const GRAPH_NODES_NAME = 'Graph nodes, laid out in depth columns';
-export const GRAPH_EDGES_NAME = 'Graph edges';
-export const GRAPH_SUMMARY_NAME = 'What is in view';
-export const GRAPH_BOUND_NAME = 'How far the graph reaches';
-export const GRAPH_BACK_LABEL = 'Back to the board';
-export const GRAPH_EDGES_DESCRIPTION = 'The same edges the columns show, in the same order, as sentences reading source, relation, target.';
-export const GRAPH_NO_CENTRE = 'No requirement is centred yet, so there is nothing in view. Open a requirement and choose the graph to centre it.';
+export const GRAPH_TITLE = () => t('requirements.graph.relationshipGraph');
+export const GRAPH_DEPTH_NAME = () => t('requirements.graph.graphDepth');
+export const GRAPH_NODES_NAME = () => t('requirements.graph.graphNodesLaidOutInDepth');
+export const GRAPH_EDGES_NAME = () => t('requirements.graph.graphEdges');
+export const GRAPH_SUMMARY_NAME = () => t('requirements.graph.whatIsInView');
+export const GRAPH_BOUND_NAME = () => t('requirements.graph.howFarTheGraphReaches');
+export const GRAPH_BACK_LABEL = () => t('requirements.graph.backToTheBoard');
+export const GRAPH_EDGES_DESCRIPTION = () => t('requirements.graph.theSameEdgesTheColumnsShow');
+export const GRAPH_NO_CENTRE = () => t('requirements.graph.noRequirementIsCentredYetSo');
 export function graphDepthDescription(depth: number): string {
-  return `How many relation steps around the centre are shown: ${depth} of a maximum of ${GRAPH_DEPTH_CEILING}.`;
+  return t('requirements.graph.howManyRelationStepsAroundThe', { depth, graphDepthCeiling: GRAPH_DEPTH_CEILING });
 }
 
 export interface GraphNode {
@@ -74,15 +74,15 @@ export function clampDepth(value: number): number {
 }
 
 /** REQ-TRACE-330: a target with no card is shown, not hidden, and its health label says what it is. */
-const UNRESOLVED_HEALTH = 'not in this requirement store';
+const UNRESOLVED_HEALTH = () => t('requirements.graph.notInThisRequirementStore');
 
 function nodeOf(id: ReqId, depth: number, card: BoardCard | undefined, isEpic: boolean): GraphNode {
   if (card === undefined) {
-    return { id, kind: 'requirement', label: id, depth, healthLabel: UNRESOLVED_HEALTH, stateLabel: 'unresolved', resolved: false, navigable: false };
+    return { id, kind: 'requirement', label: id, depth, healthLabel: UNRESOLVED_HEALTH(), stateLabel: t('requirements.graph.unresolved'), resolved: false, navigable: false };
   }
   return {
     id, kind: isEpic ? 'epic' : 'requirement', label: card.title === '' ? id : card.title, depth,
-    healthLabel: `${card.health} — ${HEALTH_GLOSS[card.health]}`, stateLabel: columnLabel(card.column), resolved: true, navigable: true,
+    healthLabel: `${tokenWord(card.health)} — ${HEALTH_GLOSS[card.health]}`, stateLabel: columnLabel(card.column), resolved: true, navigable: true,
   };
 }
 
@@ -163,7 +163,7 @@ export function buildGraph(centre: ReqId, detail: RequirementDetail | null, card
     for (const s of admitted) {
       const id = evidenceNodeId(s.kind, s.path, s.line);
       const kind: GraphNodeKind = s.kind === 'implementation' ? 'implementation' : 'test';
-      add({ id, kind, label: `${s.path}:${s.line}`, depth: 1, healthLabel: kind === 'implementation' ? 'implementation site' : 'covering test', stateLabel: s.testNode ?? s.kind, resolved: true, navigable: false, path: s.path, line: s.line });
+      add({ id, kind, label: `${s.path}:${s.line}`, depth: 1, healthLabel: kind === 'implementation' ? t('requirements.graph.implementationSite') : t('requirements.graph.coveringTest'), stateLabel: s.testNode ?? s.kind, resolved: true, navigable: false, path: s.path, line: s.line });
       link(centre, id, s.kind);
     }
   }
@@ -199,7 +199,7 @@ export function contentsSummary(centre: ReqId, nodes: readonly GraphNode[], dept
   const requirements = nodes.filter((n) => n.kind === 'requirement' || n.kind === 'epic').length;
   const implementations = nodes.filter((n) => n.kind === 'implementation').length;
   const tests = nodes.filter((n) => n.kind === 'test').length;
-  return `Centred on ${centre}: ${countNoun(requirements, 'requirement', 'requirements')}, ${countNoun(implementations, 'implementation site', 'implementation sites')} and ${countNoun(tests, 'covering test', 'covering tests')} at depth ${depth}.`;
+  return t('requirements.graph.centredOnRequirementsPluralOneOther', { centre, requirements, implementations, tests, depth });
 }
 
 /**
@@ -208,17 +208,17 @@ export function contentsSummary(centre: ReqId, nodes: readonly GraphNode[], dept
  * REQ-TRACE-505 adds what a cut-off node was refused, and says re-centring brings it into view.
  */
 export function boundStatement(depth: number, unexpanded: readonly ReqId[], cutOff: readonly { readonly id: ReqId; readonly left: number }[]): string {
-  const cut = cutOff.length === 0 ? '' : ` ${cutOff.map((c) => `${c.id} has ${c.left} more ${c.left === 1 ? 'neighbour' : 'neighbours'} than this graph admits`).join('; ')}; re-centring on it brings them into view.`;
-  if (unexpanded.length === 0) return `Depth ${depth} of ${GRAPH_DEPTH_CEILING}: everything in view is fully expanded.${cut}`;
+  const cut = cutOff.length === 0 ? '' : t('requirements.graph.reCentringOnItBringsThem', { cutOff: cutOff.map((c) => t('requirements.graph.hasMoreLeftPluralOneOther', { id: c.id, left: c.left })).join('; ') });
+  if (unexpanded.length === 0) return t('requirements.graph.depthOfEverythingInViewIs', { depth, graphDepthCeiling: GRAPH_DEPTH_CEILING, cut });
   const named = unexpanded.slice(0, UNEXPANDED_NAMED_CAP);
-  const tail = unexpanded.length > named.length ? ` and ${unexpanded.length - named.length} more` : '';
-  return `Depth ${depth} of ${GRAPH_DEPTH_CEILING}. Relations are not expanded here for ${named.join(', ')}${tail}; select one to re-centre on it.${cut}`;
+  const tail = unexpanded.length > named.length ? t('requirements.graph.andMore', { n: unexpanded.length - named.length }) : '';
+  return t('requirements.graph.depthOfRelationsAreNotExpanded', { depth, graphDepthCeiling: GRAPH_DEPTH_CEILING, named: named.join(', '), tail, cut });
 }
 
 /** REQ-TRACE-328: the node's sentence — the label, the unresolved mark, then the health label falling back to the state label. */
 export function nodeSentence(node: GraphNode): string {
   const health = node.healthLabel === '' ? node.stateLabel : node.healthLabel;
-  return `${node.label}${node.resolved ? '' : ' (unresolved)'} — ${health}`;
+  return `${node.label}${node.resolved ? '' : t('requirements.graph.unresolved2')} — ${health}`;
 }
 /** REQ-TRACE-328: the edge's sentence reads source, relation, target. */
 export function edgeSentence(edge: GraphEdge, nodes: readonly GraphNode[]): string {

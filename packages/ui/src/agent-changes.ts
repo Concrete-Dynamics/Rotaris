@@ -1,5 +1,5 @@
+import { t } from '@rotaris/i18n';
 import { type AgentRecord, type EntryRoot, type TranscriptRow } from '@rotaris/contracts';
-import { countNoun } from '@rotaris/kernel';
 import { ownRow } from './agents.js';
 
 /**
@@ -104,5 +104,5 @@ export function agentChanges(rows: readonly TranscriptRow[], agent: AgentRecord,
     lines.push(...changeLines(diff));
   }
   const files = paths.size;
-  return { lines, files, added, removed, note: files === 0 ? '' : `${countNoun(files, 'file')} · +${added} −${removed}` };
+  return { lines, files, added, removed, note: files === 0 ? '' : `${t('ui.agentChanges.filesPluralOneOther', { files })} · +${added} −${removed}` };
 }

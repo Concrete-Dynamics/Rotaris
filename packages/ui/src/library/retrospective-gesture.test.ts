@@ -26,7 +26,7 @@ describe('the retrospective start gesture (PD-LIBRARY-002 revision 2, clause (e)
     const html = gesture('library-retrospective');
     expect(html).not.toMatch(/\sdisabled=""/);
     expect(html).toContain('aria-disabled="false"');
-    expect(html).toContain(`title="${RETROSPECTIVE_DESCRIPTION.replace(/'/g, '&#x27;')}"`);
+    expect(html).toContain(`title="${RETROSPECTIVE_DESCRIPTION().replace(/'/g, '&#x27;')}"`);
   });
 
   it('rests, with its reason, only while a retrospective is queued or running in this workspace', () => {
@@ -34,8 +34,8 @@ describe('the retrospective start gesture (PD-LIBRARY-002 revision 2, clause (e)
     const html = gesture('overview-retrospective');
     expect(html).toMatch(/\sdisabled=""/);
     expect(html).toContain('aria-disabled="true"');
-    expect(RETROSPECTIVE_BUSY_REASON).toBe('A retrospective is already queued or running.');
-    expect(html).toContain(`title="${RETROSPECTIVE_BUSY_REASON}"`);
+    expect(RETROSPECTIVE_BUSY_REASON()).toBe('A retrospective is already queued or running.');
+    expect(html).toContain(`title="${RETROSPECTIVE_BUSY_REASON()}"`);
   });
 
   it('is the one component both surfaces draw, so neither rests on `active` alone', () => {
@@ -50,15 +50,15 @@ describe('the retrospective start gesture (PD-LIBRARY-002 revision 2, clause (e)
 
 describe('the texts that say where proposals come from (PD-LIBRARY-002 revision 2, clauses (f) and (g))', () => {
   it('REQ-LIBRARY-109 as narrowed: the Library card note and empty label name the retrospective too', () => {
-    expect(PROPOSALS_NOTE).toBe("Evidence-backed suggestions from the improvement collector after each run, and from retrospectives over this workspace's history.");
-    expect(PROPOSALS_EMPTY_LABEL).toBe("No proposals yet. They appear here after a run's improvement collector finds signals, or after a retrospective over this workspace's history.");
+    expect(PROPOSALS_NOTE()).toBe("Evidence-backed suggestions from the improvement collector after each run, and from retrospectives over this workspace's history.");
+    expect(PROPOSALS_EMPTY_LABEL()).toBe("No proposals yet. They appear here after a run's improvement collector finds signals, or after a retrospective over this workspace's history.");
     const text = source('./ProposalsTab.tsx');
-    expect(text).toContain('{PROPOSALS_NOTE}');
-    expect(text).toContain('{PROPOSALS_EMPTY_LABEL}');
+    expect(text).toContain('{PROPOSALS_NOTE()}');
+    expect(text).toContain('{PROPOSALS_EMPTY_LABEL()}');
   });
 
   it('REQ-LIBRARY-130 as narrowed: the Overview card hint', () => {
-    expect(OVERVIEW_PROPOSALS_HINT).toBe("Run improvement analysis, or a retrospective over this workspace's history, to produce reviewable suggestions.");
-    expect(source('../OverviewView.tsx')).toContain('{OVERVIEW_PROPOSALS_HINT}');
+    expect(OVERVIEW_PROPOSALS_HINT()).toBe("Run improvement analysis, or a retrospective over this workspace's history, to produce reviewable suggestions.");
+    expect(source('../OverviewView.tsx')).toContain('{OVERVIEW_PROPOSALS_HINT()}');
   });
 });

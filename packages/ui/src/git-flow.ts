@@ -1,5 +1,6 @@
-import { countNoun } from '@rotaris/kernel';
+import { t } from '@rotaris/i18n';
 import type { GitViewState, GitWorktreeRow, PresentationStatus } from '@rotaris/contracts';
+import { mergeWord, RUN_STATUS_WORDS } from './state-words.js';
 
 /**
  * PD-GIT-005 — the Git view's worktree flow and its metrics band, as a model and nothing more.
@@ -16,34 +17,34 @@ import type { GitViewState, GitWorktreeRow, PresentationStatus } from '@rotaris/
  * (REQ-GIT-085). A figure the build has not read is the em dash of REQ-GIT-112, never a zero.
  */
 
-export const FLOW_TITLE = 'Worktree flow';
-export const FLOW_DESCRIPTION = 'The same worktrees the table below lists, drawn from the base tree outwards: one focusable node per worktree, each with the one branch checked out in it, and the same edges listed as sentences under the columns.';
-export const FLOW_NODES_NAME = 'Worktree flow nodes, base tree and its worktrees';
-export const FLOW_EDGES_NAME = 'Worktree flow edges';
-export const FLOW_EDGES_DESCRIPTION = 'The same edges the columns show, in the same order, as sentences reading source, relation, target.';
-export const FLOW_LEGEND_NAME = 'Merge states, and what an edge means';
-export const FLOW_COLUMN_BASE = 'Base';
-export const FLOW_COLUMN_WORKTREES = 'Worktrees';
-export const FLOW_RELATION = 'based on';
-export const FLOW_NO_BASE = 'No base tree is listed for this workspace, so no worktree hangs from one.';
-export const FLOW_DETACHED = 'detached';
-export const FLOW_NO_SESSION = 'no session';
+export const FLOW_TITLE = () => t('ui.gitFlow.worktreeFlow');
+export const FLOW_DESCRIPTION = () => t('ui.gitFlow.theSameWorktreesTheTableBelow');
+export const FLOW_NODES_NAME = () => t('ui.gitFlow.worktreeFlowNodesBaseTreeAnd');
+export const FLOW_EDGES_NAME = () => t('ui.gitFlow.worktreeFlowEdges');
+export const FLOW_EDGES_DESCRIPTION = () => t('ui.gitFlow.theSameEdgesTheColumnsShow');
+export const FLOW_LEGEND_NAME = () => t('ui.gitFlow.mergeStatesAndWhatAnEdge');
+export const FLOW_COLUMN_BASE = () => t('ui.gitFlow.base');
+export const FLOW_COLUMN_WORKTREES = () => t('ui.gitFlow.worktrees');
+export const FLOW_RELATION = () => t('ui.gitFlow.basedOn');
+export const FLOW_NO_BASE = () => t('ui.gitFlow.noBaseTreeIsListedFor');
+export const FLOW_DETACHED = () => t('ui.gitFlow.detached');
+export const FLOW_NO_SESSION = () => t('ui.gitFlow.noSession');
 /**
  * REQ-GIT-085's session value for a worktree with no associated session: the table draws `-`, and a node draws the same
  * value. The em dash is REQ-GIT-112's alone and means "the build has not read this figure".
  */
 export const FLOW_NO_SESSION_CELL = '-';
 
-export const BAND_NAME = 'Repository figures';
-export const BAND_WORKTREES = 'Worktrees';
-export const BAND_COUNTS = 'Ahead / behind';
-export const BAND_CHANGES = 'Changes in the working tree';
-export const BAND_CHECKPOINTS = 'Checkpoints';
+export const BAND_NAME = () => t('ui.gitFlow.repositoryFigures');
+export const BAND_WORKTREES = () => t('ui.gitFlow.worktrees');
+export const BAND_COUNTS = () => t('ui.gitFlow.aheadBehind');
+export const BAND_CHANGES = () => t('ui.gitFlow.changesInTheWorkingTree');
+export const BAND_CHECKPOINTS = () => t('ui.gitFlow.checkpoints');
 /** REQ-GIT-112's empty value: a figure the build has not read. */
 export const NOT_READ = '—';
 
 /** REQ-GIT-085's ahead/behind are against the base branch; the band's tile is the base checkout against its upstream. */
-export const BAND_COUNT_NOTE = 'The table\'s Ahead and Behind columns measure a worktree against the base branch; this tile measures the base checkout against its own upstream.';
+export const BAND_COUNT_NOTE = () => t('ui.gitFlow.theTablesAheadAndBehindColumns');
 
 /** The presented halves of a row's binding: the status REQ-NOTIFY-049 presents, and the binding's merge status. */
 export interface FlowBinding { readonly sessionId: string; readonly status: PresentationStatus; readonly merge: string }
@@ -91,12 +92,12 @@ function nodeOf(row: GitWorktreeRow, b: FlowBinding | undefined): FlowNode {
 }
 
 /** The branch as the flow draws it: the literal for a detached checkout (REQ-GIT-148), never an empty cell. */
-export const flowBranch = (node: FlowNode): string => node.branch ?? FLOW_DETACHED;
+export const flowBranch = (node: FlowNode): string => node.branch ?? FLOW_DETACHED();
 
 /** What a table row means once it is a node, in one sentence the node control carries as its accessible name. */
 export function flowNodeSentence(node: FlowNode): string {
-  const where = node.isBase ? 'base tree' : 'worktree';
-  return `${where} at ${node.path}: branch ${flowBranch(node)}, ${node.status} · ${node.merge}, ${node.sessionId === null ? FLOW_NO_SESSION : `session ${node.sessionId}`}, ${node.files} against the base.`;
+  const where = node.isBase ? t('ui.gitFlow.baseTree') : t('ui.gitFlow.worktree');
+  return t('ui.gitFlow.atBranchAgainstTheBase', { where, path: node.path, flowBranch: flowBranch(node), status: RUN_STATUS_WORDS[node.status], merge: mergeWord(node.merge), value: node.sessionId === null ? FLOW_NO_SESSION() : t('ui.gitFlow.session', { sessionId: node.sessionId }), files: node.files });
 }
 
 /**
@@ -110,18 +111,18 @@ export function worktreeFlow(rows: readonly GitWorktreeRow[], bindings: Readonly
   const edges: FlowEdge[] = base === undefined ? [] : worktrees.map((n) => ({
     from: base.path,
     to: n.path,
-    relation: FLOW_RELATION,
-    sentence: `${flowBranch(n)} is the branch checked out on the worktree at ${n.path}, and the tree is based on the base tree at ${base.path}.`,
+    relation: FLOW_RELATION(),
+    sentence: t('ui.gitFlow.isTheBranchCheckedOutOn', { flowBranch: flowBranch(n), path: n.path, path2: base.path }),
   }));
   const summary = base === undefined
-    ? FLOW_NO_BASE
-    : `One base tree on ${flowBranch(base)}, and ${countNoun(worktrees.length, 'isolated worktree')}; ${countNoun(edges.length, 'edge')} drawn.`;
+    ? FLOW_NO_BASE()
+    : t('ui.gitFlow.oneBaseTreeOnAndIsolated', { flowBranch: flowBranch(base), n: worktrees.length, n2: edges.length });
   const legend: FlowLegendEntry[] = [
-    { key: 'branch', label: 'an edge means a branch on a worktree' },
-    { key: 'ready', label: 'merge state ready' },
-    { key: 'integrating', label: 'merge state integrating' },
-    { key: 'merged', label: 'merge state merged' },
-    { key: 'merge_failed', label: 'merge state merge_failed' },
+    { key: 'branch', label: t('ui.gitFlow.anEdgeMeansABranchOn') },
+    { key: 'ready', label: t('ui.gitFlow.mergeStateReady') },
+    { key: 'integrating', label: t('ui.gitFlow.mergeStateIntegrating') },
+    { key: 'merged', label: t('ui.gitFlow.mergeStateMerged') },
+    { key: 'merge_failed', label: t('ui.gitFlow.mergeStateMergeFailed') },
   ];
   return { nodes: base === undefined ? nodes : [base, ...worktrees], edges, legend, summary, hasBase: base !== undefined };
 }
@@ -139,29 +140,29 @@ export function worktreeBand(state: GitViewState | null, checkpoints: number | n
   return [
     {
       key: 'worktrees',
-      label: BAND_WORKTREES,
+      label: BAND_WORKTREES(),
       value: state === null ? NOT_READ : String(rows.length),
-      detail: state === null ? 'not read yet' : `${base} base · ${rows.length - base} isolated`,
+      detail: state === null ? t('ui.gitFlow.notReadYet') : t('ui.gitFlow.baseIsolated', { base, n: rows.length - base }),
     },
     {
       key: 'counts',
-      label: BAND_COUNTS,
+      label: BAND_COUNTS(),
       // REQ-GIT-075/105: the base checkout's own counts, against its upstream — never REQ-GIT-085's against-the-base
       // ones; a figure the build has not read keeps REQ-GIT-112's em dash.
       value: read === null ? NOT_READ : `${read.ahead} / ${read.behind}`,
-      detail: read === null ? 'no branch to measure' : 'base checkout, against its upstream',
+      detail: read === null ? t('ui.gitFlow.noBranchToMeasure') : t('ui.gitFlow.baseCheckoutAgainstItsUpstream'),
     },
     {
       key: 'changes',
-      label: BAND_CHANGES,
+      label: BAND_CHANGES(),
       value: read === null ? NOT_READ : `+${read.additions} -${read.deletions} / ${read.files}`,
-      detail: read === null ? 'not read yet' : 'uncommitted, untracked included',
+      detail: read === null ? t('ui.gitFlow.notReadYet') : t('ui.gitFlow.uncommittedUntrackedIncluded'),
     },
     {
       key: 'checkpoints',
-      label: BAND_CHECKPOINTS,
+      label: BAND_CHECKPOINTS(),
       value: checkpoints === null ? NOT_READ : String(checkpoints),
-      detail: checkpointSession === null ? 'no session selected' : `session ${checkpointSession}`,
+      detail: checkpointSession === null ? t('ui.gitFlow.noSessionSelected') : t('ui.gitFlow.session2', { checkpointSession }),
     },
   ];
 }

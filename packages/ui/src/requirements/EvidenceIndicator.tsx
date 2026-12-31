@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { BoardCard } from '@rotaris/contracts';
 import { NOTHING_OWED, evidenceSegments, evidenceSummary, type EvidenceSegment, type SegmentState } from '@rotaris/ui-core';
 import { Button as DesignButton } from '../design-system/index.js';
@@ -56,7 +57,7 @@ export function EvidenceIndicator({ card, onOpen, size = 16 }: EvidenceIndicator
       className="req-evidence"
       data-testid="req-evidence"
       data-segments={segments.map((s) => s.state).join(',')}
-      aria-label={`Evidence of ${card.id}: ${summary}`}
+      aria-label={t('requirements.evidenceIndicator.evidenceOf', { id: card.id, summary })}
       title={summary}
       onClick={(event) => { event.stopPropagation(); onOpen(card.id); }}
       onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
@@ -66,7 +67,7 @@ export function EvidenceIndicator({ card, onOpen, size = 16 }: EvidenceIndicator
           ? <circle cx={half} cy={half} r={r} fill="none" stroke="var(--rt-border)" strokeWidth="1.5" strokeDasharray="2 2" />
           : segments.map((s, i) => <path key={s.kind} d={arcPath(half, half, r, arcs[i]!.start, arcs[i]!.sweep)} fill="none" stroke={SEGMENT_TOKEN[s.state]} strokeWidth="3" strokeLinecap="butt" data-kind={s.kind} data-state={s.state} />)}
       </svg>
-      <span className="visually-hidden">{segments.length === 0 ? NOTHING_OWED : summary}</span>
+      <span className="visually-hidden">{segments.length === 0 ? NOTHING_OWED() : summary}</span>
     </DesignButton>
   );
 }

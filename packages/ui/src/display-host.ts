@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { DisplayChangedSchema, type DisplayPreferenceKey } from '@rotaris/contracts';
 /**
  * REQ-CHAT-167 — the reasoning-visibility preference's one writer, and why it is module-level.
@@ -21,11 +22,11 @@ import { DisplayChangedSchema, type DisplayPreferenceKey } from '@rotaris/contra
  * reports it on the switch itself, which is drawn from the same store and so reads the new state the moment it lands.
  * A window with nothing bound (an auxiliary window) does nothing, on the terms the other hosts state.
  */
-export const REASONING_SHOWN_TITLE = 'Reasoning bodies shown';
-export const REASONING_SHOWN_BODY = 'Every reasoning row now shows its text. A row you opened or closed yourself keeps your choice.';
-export const REASONING_HIDDEN_TITLE = 'Reasoning bodies hidden';
-export const REASONING_HIDDEN_BODY = 'Every reasoning row now shows only its summary line. A row you opened or closed yourself keeps your choice.';
-export const REASONING_NOT_CHANGED_TITLE = 'Reasoning bodies were not changed';
+export const REASONING_SHOWN_TITLE = () => t('ui.displayHost.reasoningBodiesShown');
+export const REASONING_SHOWN_BODY = () => t('ui.displayHost.everyReasoningRowNowShowsIts');
+export const REASONING_HIDDEN_TITLE = () => t('ui.displayHost.reasoningBodiesHidden');
+export const REASONING_HIDDEN_BODY = () => t('ui.displayHost.everyReasoningRowNowShowsOnly');
+export const REASONING_NOT_CHANGED_TITLE = () => t('ui.displayHost.reasoningBodiesWereNotChanged');
 
 export type PreferenceAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
@@ -59,9 +60,9 @@ async function flipReasoningBodies(): Promise<boolean | null> {
   if (host === null) return null;
   const next = !host.current();
   const answer = await host.write(next);
-  if (!answer.ok) { host.acknowledge('fail', REASONING_NOT_CHANGED_TITLE, answer.reason); return null; }
-  if (next) host.acknowledge('ok', REASONING_SHOWN_TITLE, REASONING_SHOWN_BODY);
-  else host.acknowledge('ok', REASONING_HIDDEN_TITLE, REASONING_HIDDEN_BODY);
+  if (!answer.ok) { host.acknowledge('fail', REASONING_NOT_CHANGED_TITLE(), answer.reason); return null; }
+  if (next) host.acknowledge('ok', REASONING_SHOWN_TITLE(), REASONING_SHOWN_BODY());
+  else host.acknowledge('ok', REASONING_HIDDEN_TITLE(), REASONING_HIDDEN_BODY());
   return next;
 }
 

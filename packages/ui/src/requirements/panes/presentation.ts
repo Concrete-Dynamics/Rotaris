@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import type { BlockerPayload, BoardAction, DeliveryQueue, DisclosureState, LaunchPreview, QueueEntry, ReviewElementKey, ReviewPayload, ReviewSide } from '@rotaris/contracts';
 import { REVIEW_DECISIONS, REVIEW_ELEMENTS } from '@rotaris/contracts';
 import { blockerWording } from '@rotaris/ui-core';
@@ -13,11 +14,11 @@ import { blockerWording } from '@rotaris/ui-core';
 // ---- the review (REQ-TRACE-417..426) ----
 
 /** REQ-TRACE-419: the two heading constants, used for the headings, every row's accessible name and the sweep. */
-export const CLAIM_HEADING = 'What the agent claimed';
-export const MEASUREMENT_HEADING = 'What the system measured';
-export const WORK_HEADING = 'The work';
-export const CLAIM_ATTRIBUTION = "These are the agent's own words; nothing here was measured.";
-export const MEASUREMENT_ATTRIBUTION = "This was run by the system; nothing here is the agent's word.";
+export const CLAIM_HEADING = () => t('requirements.panes.presentation.whatTheAgentClaimed');
+export const MEASUREMENT_HEADING = () => t('requirements.panes.presentation.whatTheSystemMeasured');
+export const WORK_HEADING = () => t('requirements.panes.presentation.theWork');
+export const CLAIM_ATTRIBUTION = () => t('requirements.panes.presentation.theseAreTheAgentsOwnWords');
+export const MEASUREMENT_ATTRIBUTION = () => t('requirements.panes.presentation.thisWasRunByTheSystem');
 
 export interface ReviewElement {
   readonly key: ReviewElementKey;
@@ -44,26 +45,26 @@ export interface ProposalOffer {
  * REQ-TRACE-428: the offer spells out, in prose, how the two kinds of artifact differ. Stated once on the proposals
  * element, above the proposals, and again in each acceptance's confirmation.
  */
-export const PROPOSAL_DIFFERENCE = "An execution unit exists only to divide up the work and is discarded once it is done; a technical requirement is durable and becomes part of this project's own requirement store.";
+export const PROPOSAL_DIFFERENCE = () => t('requirements.panes.presentation.anExecutionUnitExistsOnlyTo');
 /** REQ-TRACE-428/429: what accepting one proposal does, stated before it is taken — its title, its origin, the difference. */
 export function proposalConsequence(offer: Pick<ProposalOffer, 'title' | 'origin'>): string {
-  return `Accepting writes "${offer.title}" into this project's own requirement store as a technical requirement derived from ${offer.origin}. ${PROPOSAL_DIFFERENCE}`;
+  return t('requirements.panes.presentation.acceptingWritesIntoThisProjectsOwn', { title: offer.title, origin: offer.origin, proposalDifference: PROPOSAL_DIFFERENCE() });
 }
 export type ReviewLink = { readonly kind: 'diff'; readonly path: string } | { readonly kind: 'git'; readonly sessionId?: string } | { readonly kind: 'session'; readonly sessionId: string };
 
-const LABELS: Readonly<Record<ReviewElementKey, [ReviewSide, string, string]>> = Object.freeze({
-  'agent-summary': ['claim', 'Agent summary', 'The agent wrote no summary.'],
-  'reported-risks': ['claim', 'Reported risks', 'The agent flagged no risks.'],
-  'completion-claim': ['claim', 'Completion claim', 'No completion claim was recorded.'],
-  'checks-run': ['measurement', 'Checks run', 'No check was run for this requirement.'],
-  'verification': ['measurement', 'Verification', 'No verification has been recorded.'],
-  'changed-files': ['measurement', 'Changed files', 'The work modified no file.'],
-  'traceability-changes': ['measurement', 'Traceability changes', 'The work produced no traceability change.'],
-  'unmet-conditions': ['measurement', 'Unmet completion conditions', 'Every completion condition holds.'],
-  'specification-version': ['work', 'Specification version', 'No snapshot was recorded for this run.'],
-  'execution-units': ['work', 'Execution units', 'No execution unit was recorded.'],
-  'branch-and-worktree': ['work', 'Branch and worktree', 'No branch or worktree holds the work.'],
-  'proposals': ['work', 'Technical requirements this run proposes', 'The run put forward no proposals.'],
+const LABELS: Readonly<Record<ReviewElementKey, readonly [ReviewSide, string, string]>> = Object.freeze({
+  get 'agent-summary'() { return ['claim', t('requirements.panes.presentation.agentSummary'), t('requirements.panes.presentation.theAgentWroteNoSummary')] as const; },
+  get 'reported-risks'() { return ['claim', t('requirements.panes.presentation.reportedRisks'), t('requirements.panes.presentation.theAgentFlaggedNoRisks')] as const; },
+  get 'completion-claim'() { return ['claim', t('requirements.panes.presentation.completionClaim'), t('requirements.panes.presentation.noCompletionClaimWasRecorded')] as const; },
+  get 'checks-run'() { return ['measurement', t('requirements.panes.presentation.checksRun'), t('requirements.panes.presentation.noCheckWasRunForThis')] as const; },
+  get 'verification'() { return ['measurement', t('requirements.panes.presentation.verification'), t('requirements.panes.presentation.noVerificationHasBeenRecorded')] as const; },
+  get 'changed-files'() { return ['measurement', t('requirements.panes.presentation.changedFiles'), t('requirements.panes.presentation.theWorkModifiedNoFile')] as const; },
+  get 'traceability-changes'() { return ['measurement', t('requirements.panes.presentation.traceabilityChanges'), t('requirements.panes.presentation.theWorkProducedNoTraceabilityChange')] as const; },
+  get 'unmet-conditions'() { return ['measurement', t('requirements.panes.presentation.unmetCompletionConditions'), t('requirements.panes.presentation.everyCompletionConditionHolds')] as const; },
+  get 'specification-version'() { return ['work', t('requirements.panes.presentation.specificationVersion'), t('requirements.panes.presentation.noSnapshotWasRecordedForThis')] as const; },
+  get 'execution-units'() { return ['work', t('requirements.panes.presentation.executionUnits'), t('requirements.panes.presentation.noExecutionUnitWasRecorded')] as const; },
+  get 'branch-and-worktree'() { return ['work', t('requirements.panes.presentation.branchAndWorktree'), t('requirements.panes.presentation.noBranchOrWorktreeHoldsThe')] as const; },
+  get 'proposals'() { return ['work', t('requirements.panes.presentation.technicalRequirementsThisRunProposes'), t('requirements.panes.presentation.theRunPutForwardNoProposals')] as const; },
 });
 
 const short = (hash: string | null): string => (hash === null ? '—' : hash.slice(0, 8));
@@ -77,26 +78,26 @@ export function reviewElements(p: ReviewPayload): readonly ReviewElement[] {
       case 'completion-claim': return { lines: [p.claim.completion.statement] };
       case 'checks-run': return { lines: p.measurement.checks.map((c) => `${c.name}: ${c.outcome}`) };
       case 'verification': return { lines: [p.measurement.verification] };
-      case 'changed-files': return { lines: p.measurement.changedFiles.map((f) => `${f.path}${f.added === null && f.removed === null ? '' : ` +${f.added ?? '?'} −${f.removed ?? '?'}`}`), links: p.measurement.changedFiles.map((f) => ({ label: `Open ${f.path} as a difference`, target: { kind: 'diff' as const, path: f.path } })) };
+      case 'changed-files': return { lines: p.measurement.changedFiles.map((f) => `${f.path}${f.added === null && f.removed === null ? '' : ` +${f.added ?? '?'} −${f.removed ?? '?'}`}`), links: p.measurement.changedFiles.map((f) => ({ label: t('requirements.panes.presentation.openAsADifference', { path: f.path }), target: { kind: 'diff' as const, path: f.path } })) };
       case 'traceability-changes': return { lines: [...p.measurement.traceabilityChanges] };
       case 'unmet-conditions': return { lines: [...p.measurement.unmetConditions] };
       case 'specification-version': {
         const s = p.work.specification;
-        return { lines: [s.snapshotHash === null ? 'No snapshot was recorded for this run; the current version is ' + short(s.currentHash) + '.' : `Snapshot ${short(s.snapshotHash)}${s.snapshotAt === null ? '' : ` taken ${s.snapshotAt}`}; current ${short(s.currentHash)}${s.diverged ? ' — the requirement changed since the snapshot the work was taken against.' : ' — unchanged since the snapshot.'}`] };
+        return { lines: [s.snapshotHash === null ? t('requirements.panes.presentation.noSnapshotWasRecordedForThis2', { short: short(s.currentHash) }) : t('requirements.panes.presentation.snapshotCurrentTheRequirementChangedSince', { short: short(s.snapshotHash), value: s.snapshotAt === null ? '' : t('requirements.panes.presentation.taken', { snapshotAt: s.snapshotAt }), short2: short(s.currentHash), diverged: String(s.diverged) })] };
       }
-      case 'execution-units': return { lines: p.work.units.map((u) => `${u.unit}: ${u.status}${u.outcome ? ` — ${u.outcome}` : ''}${u.sessionId ? ` (session ${u.sessionId})` : ''}`), links: p.work.units.filter((u) => u.sessionId !== undefined).map((u) => ({ label: `Open the session of ${u.unit}`, target: { kind: 'session' as const, sessionId: u.sessionId! } })) };
-      case 'branch-and-worktree': return { lines: [...(p.work.branch === null ? [] : [`Branch ${p.work.branch}`]), ...(p.work.worktree === null ? [] : [`Worktree ${p.work.worktree}`])], links: p.work.branch === null && p.work.worktree === null ? [] : [{ label: 'Open in the version-control view', target: { kind: 'git' as const } }] };
+      case 'execution-units': return { lines: p.work.units.map((u) => `${u.unit}: ${u.status}${u.outcome ? ` — ${u.outcome}` : ''}${u.sessionId ? t('requirements.panes.presentation.session', { sessionId: u.sessionId }) : ''}`), links: p.work.units.filter((u) => u.sessionId !== undefined).map((u) => ({ label: t('requirements.panes.presentation.openTheSessionOf', { unit: u.unit }), target: { kind: 'session' as const, sessionId: u.sessionId! } })) };
+      case 'branch-and-worktree': return { lines: [...(p.work.branch === null ? [] : [t('requirements.panes.presentation.branch', { branch: p.work.branch })]), ...(p.work.worktree === null ? [] : [t('requirements.panes.presentation.worktree', { worktree: p.work.worktree })])], links: p.work.branch === null && p.work.worktree === null ? [] : [{ label: t('requirements.panes.presentation.openInTheVersionControlView'), target: { kind: 'git' as const } }] };
       case 'proposals': {
-        if (p.work.proposalsState === 'unreadable') return { lines: ['The proposals file could not be read; the run is taken as having put forward no proposals.'] };
+        if (p.work.proposalsState === 'unreadable') return { lines: [t('requirements.panes.presentation.theProposalsFileCouldNotBe')] };
         if (p.work.proposals.length === 0) return { lines: [] };
         // REQ-TRACE-428: the title, the origin, and the difference in prose; REQ-TRACE-429: one accept control per proposal still only proposed.
         // The origin named and confirmed is the payload's `origin`, the link the write makes; a run's own naming the store does
         // not hold is said beside it rather than offered as the link (fin41 review: the confirmation named the run's id and the
         // write linked the reviewed requirement).
-        const named = (x: ReviewPayload['work']['proposals'][number]): string => (x.derivedFrom === '' || x.derivedFrom === x.origin ? '' : `; the run named ${x.derivedFrom}, which this store does not hold`);
+        const named = (x: ReviewPayload['work']['proposals'][number]): string => (x.derivedFrom === '' || x.derivedFrom === x.origin ? '' : t('requirements.panes.presentation.theRunNamedWhichThisStore', { derivedFrom: x.derivedFrom }));
         return {
-          lines: [PROPOSAL_DIFFERENCE, ...p.work.proposals.map((x) => `${x.title} — derived from ${x.origin} (unit ${x.unit}${named(x)})${x.acceptedAs === null ? '' : `, accepted as ${x.acceptedAs}`}: ${x.description}`)],
-          offers: p.work.proposals.flatMap((x, index) => (x.acceptedAs === null ? [{ index, title: x.title, origin: x.origin, unit: x.unit, label: `Accept "${x.title}"` }] : [])),
+          lines: [PROPOSAL_DIFFERENCE(), ...p.work.proposals.map((x) => t('requirements.panes.presentation.derivedFromUnit', { title: x.title, origin: x.origin, unit: x.unit, named: named(x), value: x.acceptedAs === null ? '' : t('requirements.panes.presentation.acceptedAs', { acceptedAs: x.acceptedAs }), description: x.description }))],
+          offers: p.work.proposals.flatMap((x, index) => (x.acceptedAs === null ? [{ index, title: x.title, origin: x.origin, unit: x.unit, label: t('requirements.panes.presentation.accept', { title: x.title }) }] : [])),
         };
       }
     }
@@ -120,10 +121,10 @@ export function actionLabel(action: BoardAction): string {
   return words[0]!.toUpperCase() + words.slice(1);
 }
 /** REQ-TRACE-426: the one action the post-decision notice offers. */
-export const RELOAD_REVIEW = 'Reload the review';
+export const RELOAD_REVIEW = () => t('requirements.panes.presentation.reloadTheReview');
 /** REQ-TRACE-426: the notice once a decision is recorded — the payload on screen is the one it was taken against. */
 export function decidedNotice(label: string, id: string): string {
-  return `${label} recorded for ${id}. The review you were reading is out of date.`;
+  return t('requirements.panes.presentation.recordedForTheReviewYouWere', { label, id });
 }
 
 /**
@@ -177,8 +178,8 @@ export async function rereadWhenTaken(first: DecisionResult, reread: () => void)
   if (r.ok) reread();
 }
 /** REQ-TRACE-425's two sentences. */
-export const REVIEW_READING = 'Reading the review…';
-export const REVIEW_BUSY = 'A review is already being read; wait for it before asking again.';
+export const REVIEW_READING = () => t('requirements.panes.presentation.readingTheReview');
+export const REVIEW_BUSY = () => t('requirements.panes.presentation.aReviewIsAlreadyBeingRead');
 
 // ---- blockers (REQ-TRACE-445..454) ----
 
@@ -196,9 +197,9 @@ export interface BlockerPresentation {
   readonly returnTo: string | null;
 }
 /** REQ-TRACE-448: the four named controls. */
-export const PATH_LABELS: Readonly<Record<AnswerPath, string>> = Object.freeze({ choose: 'Choose', navigate: 'Go to the blocking requirement', resume: 'Clear the blocker', inspect: 'Open the run that failed' });
+export const PATH_LABELS: Readonly<Record<AnswerPath, string>> = Object.freeze({ get choose() { return t('requirements.panes.presentation.choose'); }, get navigate() { return t('requirements.panes.presentation.goToTheBlockingRequirement'); }, get resume() { return t('requirements.panes.presentation.clearTheBlocker'); }, get inspect() { return t('requirements.panes.presentation.openTheRunThatFailed'); } });
 /** REQ-TRACE-447's positive statement where nothing holds the requirement. */
-export const nothingHolds = (id: string): string => `Nothing is holding ${id}.`;
+export const nothingHolds = (id: string): string => t('requirements.panes.presentation.nothingIsHolding', { id });
 /** REQ-TRACE-452: the presentation is a function of the blocker value alone; option labels, reasons and consequences are the engine's, a missing label title-cased from its key. */
 export function blockerPresentation(p: BlockerPayload): BlockerPresentation | null {
   const b = p.blocker;
@@ -215,12 +216,12 @@ export function blockerPresentation(p: BlockerPayload): BlockerPresentation | nu
 
 /** REQ-TRACE-482's explicit wording, stated before the control is used and after. */
 export const QUEUE_WORDING = Object.freeze({
-  automaticOn: 'Automatic scheduling is on: the system itself picks up the next candidate as capacity becomes available.',
-  automaticOff: 'Automatic scheduling is off: nothing begins until you release it.',
-  stop: 'Stopping prevents anything new from beginning; work already dispatched continues and completes as usual.',
-  stopped: 'The queue is stopped: nothing new begins until it is started again, while work already dispatched continues and completes as usual.',
-  empty: 'Nothing is queued and nothing is executing. Release a requirement from the board, or let a blocked one return to the released state, to put something here.',
-  concurrency: 'Units that may run at once. The ceiling of 64 is this control\'s; the engine enforces whatever the workspace configuration says.',
+  get automaticOn() { return t('requirements.panes.presentation.automaticSchedulingIsOnTheSystem'); },
+  get automaticOff() { return t('requirements.panes.presentation.automaticSchedulingIsOffNothingBegins'); },
+  get stop() { return t('requirements.panes.presentation.stoppingPreventsAnythingNewFromBeginning'); },
+  get stopped() { return t('requirements.panes.presentation.theQueueIsStoppedNothingNew'); },
+  get empty() { return t('requirements.panes.presentation.nothingIsQueuedAndNothingIs'); },
+  get concurrency() { return t('requirements.panes.presentation.unitsThatMayRunAtOnce'); },
 });
 /** REQ-TRACE-481: the widget's own ceiling. */
 export const CONCURRENCY_CEILING = 64;
@@ -233,12 +234,12 @@ export function queueRows(queue: DeliveryQueue, cards: readonly { readonly id: s
   return queue.entries.map((entry) => {
     const card = cards.find((c) => c.id === entry.id);
     const reason = entry.reason ?? null;
-    return { entry, state: entry.state === 'executing' ? 'Executing' : entry.state === 'next' ? 'Next' : 'Deferred', reason, waitingOnPerson: card?.run?.waitingOnPerson ?? false, ...(card?.run?.sessionId === undefined ? {} : { sessionId: card.run.sessionId }), undisclosed: reason !== null && /have not been disclosed/.test(reason) };
+    return { entry, state: entry.state === 'executing' ? t('requirements.panes.presentation.executing') : entry.state === 'next' ? t('requirements.panes.presentation.next') : t('requirements.panes.presentation.deferred'), reason, waitingOnPerson: card?.run?.waitingOnPerson ?? false, ...(card?.run?.sessionId === undefined ? {} : { sessionId: card.run.sessionId }), undisclosed: reason !== null && /have not been disclosed/.test(reason) };
   });
 }
 /** REQ-TRACE-466's announced form: the run to be opened and, where known, the unit. */
 export function waitingStatement(id: string, unit: string | undefined, sessionId: string | undefined): string {
-  return `${id}${unit ? ` (unit ${unit})` : ''} is waiting on a person${sessionId ? ` in session ${sessionId}` : ''}; open the session to answer.`;
+  return t('requirements.panes.presentation.isWaitingOnAPersonOpen', { id, value: unit ? t('requirements.panes.presentation.unit', { unit }) : '', value2: sessionId ? t('requirements.panes.presentation.inSession', { sessionId }) : '' });
 }
 
 // ---- the disclosure (REQ-TRACE-470..474, 467/468) ----
@@ -258,18 +259,18 @@ export function disclosureFor(preview: LaunchPreview): { readonly show: boolean;
 }
 /** REQ-TRACE-468: an unlimited wait is rendered as one, never as the number zero. */
 export function approvalWaitSentence(w: LaunchPreview['approvalWait']): string {
-  return w.unlimited ? 'An approval or a question waits without limit; stopping the run releases it.' : `An approval or a question waits at most ${w.seconds} seconds before it is denied (runtime.approval_timeout_seconds).`;
+  return w.unlimited ? t('requirements.panes.presentation.anApprovalOrAQuestionWaits') : t('requirements.panes.presentation.anApprovalOrAQuestionWaits2', { seconds: w.seconds });
 }
 /** REQ-TRACE-472: what the run receives, the worktree it is confined to, and when it begins — the lines the dialog states before anything happens. */
 export function disclosureLines(preview: LaunchPreview): readonly string[] {
   const permissions = preview.permissions === 'permissive'
-    ? 'This run receives the permissive permission preset for its own duration: no tool stops for approval. Every other run keeps the permissions its configuration specifies.'
-    : 'This run receives the workspace\'s own permission mode; the elevation is switched off in settings.';
-  const where = `It is confined to the worktree ${preview.worktreePath} on branch ${preview.branch} (unit ${preview.unit}).`;
-  const when = preview.repository.ok ? (preview.startsNow ? 'It begins as soon as you accept.' : `It is queued: ${preview.deferredReason ?? 'the scheduler decides when it begins.'}`) : preview.repository.reason;
+    ? t('requirements.panes.presentation.thisRunReceivesThePermissivePermission')
+    : t('requirements.panes.presentation.thisRunReceivesTheWorkspacesOwn');
+  const where = t('requirements.panes.presentation.itIsConfinedToTheWorktree', { worktreePath: preview.worktreePath, branch: preview.branch, unit: preview.unit });
+  const when = preview.repository.ok ? (preview.startsNow ? t('requirements.panes.presentation.itBeginsAsSoonAsYou') : t('requirements.panes.presentation.itIsQueued', { deferredReason: preview.deferredReason ?? t('requirements.panes.presentation.theSchedulerDecidesWhenItBegins') })) : preview.repository.reason;
   return [permissions, where, approvalWaitSentence(preview.approvalWait), when];
 }
-export const DISCLOSURE_TITLE = 'Before this run starts';
-export const DISCLOSURE_ACCEPT = 'Start the run';
-export const DISCLOSURE_ACCEPT_ALWAYS = 'Start, and do not show this again';
-export const DISCLOSURE_ABANDON = 'Abandon';
+export const DISCLOSURE_TITLE = () => t('requirements.panes.presentation.beforeThisRunStarts');
+export const DISCLOSURE_ACCEPT = () => t('requirements.panes.presentation.startTheRun');
+export const DISCLOSURE_ACCEPT_ALWAYS = () => t('requirements.panes.presentation.startAndDoNotShowThis');
+export const DISCLOSURE_ABANDON = () => t('requirements.panes.presentation.abandon');

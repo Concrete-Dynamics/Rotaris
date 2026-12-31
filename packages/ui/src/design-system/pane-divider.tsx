@@ -1,3 +1,4 @@
+import { t } from '@rotaris/i18n';
 import { forwardRef, useRef, type HTMLAttributes, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { classes } from './shared.js';
 
@@ -77,7 +78,7 @@ export interface PaneDividerProps extends Omit<HTMLAttributes<HTMLDivElement>, '
 
 /** The tooltip every pane divider carries: how it is worked, mouse and keyboard. */
 export function paneDividerTitle(label: string): string {
-  return `${label}: drag, or use the arrow keys. Home or a double-click restores the default width.`;
+  return t('designSystem.paneDivider.dragOrUseTheArrowKeys', { label });
 }
 
 export const PaneDivider = forwardRef<HTMLDivElement, PaneDividerProps>(function PaneDivider({ label, size, bounds, side, onPreview, onCancel, onCommit, testId, className, ...rest }, ref) {

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { formatDate, t } from '@rotaris/i18n';
+import { Msg, useWorded } from './i18n.js';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { SEVERITY_GLYPHS, type NoticeAction, type NoticeEntry } from '@rotaris/contracts';
 import { bellSummary, clearable } from '@rotaris/ui-core';
 import { Button as DesignButton, layoutContractAttributes, MeterBar, PopoverPanel, type UiLayoutContract } from './design-system/index.js';
@@ -19,24 +21,24 @@ export function noticeAge(at: string, now: number): string {
   const then = new Date(at);
   const minutes = Math.floor((now - then.getTime()) / 60_000);
   if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return t('ui.notificationBell.min', { minutes });
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`;
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
   return then.toDateString() === yesterday.toDateString() ? 'yesterday' : dayOf(then);
 }
-const dayOf = (at: Date): string => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' }).format(at);
+const dayOf = (at: Date): string => formatDate(at, { day: 'numeric', month: 'long' });
 
 /** §6: when the product found the condition ended. */
 export function resolvedText(resolvedAt: string, now: number): string {
   const at = new Date(resolvedAt);
   const sameDay = at.toDateString() === new Date(now).toDateString();
-  return `Resolved ${sameDay ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(at) : dayOf(at)}`;
+  return t('ui.notificationBell.resolved', { value: sameDay ? formatDate(at, { hour: '2-digit', minute: '2-digit' }) : dayOf(at) });
 }
 
 /** §6: the bell's accessible name, which is also its tooltip. */
 export function bellName({ unread, errorOpen }: ReturnType<typeof bellSummary>): string {
-  return ['Notifications', ...(unread === 0 ? [] : [`${unread} unread`]), ...(errorOpen ? ['an error is open'] : [])].join(', ');
+  return [t('ui.notificationBell.notifications'), ...(unread === 0 ? [] : [t('ui.notificationBell.unread', { unread })]), ...(errorOpen ? [t('ui.notificationBell.anErrorIsOpen')] : [])].join(', ');
 }
 
 /** The members whose result shows in the panel itself; any other leads somewhere else, so the panel closes. */
@@ -58,7 +60,7 @@ export function NotificationBell({ entries, open, onOpenChange, onAction, onRemo
   const name = bellName(summary);
   return (
     <PopoverPanel
-      ariaLabel="Notifications" open={open} onOpenChange={onOpenChange} initialFocus={heading} placement="css"
+      ariaLabel={t('ui.notificationBell.notifications')} open={open} onOpenChange={onOpenChange} initialFocus={heading} placement="css"
       panelClassName="bell-panel" panelTestId="notification-panel"
       renderTrigger={(trigger) => (
         <DesignButton {...trigger} type="button" variant="ghost" size="compact" className="bell" ui={BELL_LAYOUT} aria-label={name} title={name}
@@ -97,9 +99,9 @@ export function NotificationPanel({ entries, heading, onAction, onRemove, sessio
     (next ?? heading.current)?.focus();
   }, [entries, heading]);
 
-  const groups = useMemo(() => [
-    { label: 'New', entries: entries.filter((e) => !e.read) },
-    { label: 'Earlier', entries: entries.filter((e) => e.read) },
+  const groups = useWorded(() => [
+    { label: t('ui.notificationBell.new'), entries: entries.filter((e) => !e.read) },
+    { label: t('ui.notificationBell.earlier'), entries: entries.filter((e) => e.read) },
   ].filter((group) => group.entries.length > 0), [entries]);
   const drawn = groups.flatMap((group) => group.entries);
   const removable = clearable(entries);
@@ -114,14 +116,14 @@ export function NotificationPanel({ entries, heading, onAction, onRemove, sessio
   return (
     <div ref={root} className="bell-panel__content" {...layoutContractAttributes(PANEL_LAYOUT)}>
       <header className="bell-panel__head">
-        <h2 ref={heading} id={headingId} className="bell-panel__title" tabIndex={-1}>Notifications</h2>
+        <h2 ref={heading} id={headingId} className="bell-panel__title" tabIndex={-1}>{t('ui.notificationBell.notifications')}</h2>
         {removable.length > 0 && (
           <DesignButton type="button" variant="link" size="compact" data-testid="notification-clear"
-            onClick={() => { heading.current?.focus(); onRemove?.(removable); }}>Clear all</DesignButton>
+            onClick={() => { heading.current?.focus(); onRemove?.(removable); }}>{t('ui.notificationBell.clearAll')}</DesignButton>
         )}
       </header>
       {drawn.length === 0
-        ? <p className="bell-panel__empty">No notifications for this project.<small>Failures, finished background runs and updates are listed here.</small></p>
+        ? <p className="bell-panel__empty"><Msg id="ui.notificationBell.noNotificationsForThisProject" values={{ small: <small>{t('ui.notificationBell.failuresFinishedBackgroundRunsAndUpdates')}</small> }} /></p>
         : (
           <div className="bell-panel__list">
             {groups.map((group) => (
@@ -152,7 +154,7 @@ export interface NotificationEntryProps extends Pick<NotificationBellProps, 'onA
 export function NotificationEntry({ entry, now, onAction, onRemove, sessionLabel }: NotificationEntryProps) {
   const word = SEVERITY_WORDS[entry.severity];
   const message = entry.resolvedAt === null ? entry.message : resolvedText(entry.resolvedAt, now);
-  const session = entry.sessionId === '' ? null : sessionLabel?.(entry.sessionId) ?? `Session ${entry.sessionId}`;
+  const session = entry.sessionId === '' ? null : sessionLabel?.(entry.sessionId) ?? t('ui.notificationBell.session', { sessionId: entry.sessionId });
   const { action } = entry;
   return (
     <li className={`entry notice--${entry.severity}`} data-testid="notification-entry" data-notice-id={entry.id} data-severity={entry.severity} data-session={entry.sessionId}
@@ -165,9 +167,9 @@ export function NotificationEntry({ entry, now, onAction, onRemove, sessionLabel
           {entry.count > 1 && <NoticeCount count={entry.count} />}
         </span>
         {message !== '' && <span className="entry__message" data-testid="notice-message">{message}</span>}
-        {entry.progress !== undefined && <MeterBar className="notice__meter" tone="accent" value={entry.progress} max={100} label={`${entry.progress}% downloaded`} data-testid="notice-meter" {...layoutContractAttributes(METER_LAYOUT)} />}
+        {entry.progress !== undefined && <MeterBar className="notice__meter" tone="accent" value={entry.progress} max={100} label={t('ui.notificationBell.downloaded', { progress: entry.progress })} data-testid="notice-meter" {...layoutContractAttributes(METER_LAYOUT)} />}
         <span className="entry__meta">
-          {[session, entry.earlier ? 'From an earlier start' : null, noticeAge(entry.at, now)].filter((part) => part !== null).join(' · ')}
+          {[session, entry.earlier ? t('ui.notificationBell.fromAnEarlierStart') : null, noticeAge(entry.at, now)].filter((part) => part !== null).join(' · ')}
         </span>
         {/*
           Review-ui UIR-U01 (R-117): the action is keyed by whether it restarts, so when `Cancel download` becomes `Restart now` the
@@ -182,13 +184,13 @@ export function NotificationEntry({ entry, now, onAction, onRemove, sessionLabel
         )}
         {entry.detail !== '' && (
           <details className="notice__details">
-            <summary>Details</summary>
+            <summary>{t('ui.notificationBell.details')}</summary>
             <pre className="notice__detail mono" data-testid="notice-detail">{entry.detail}</pre>
-            <DesignButton type="button" variant="ghost" size="compact" aria-label="Copy the technical detail" onClick={() => { void navigator.clipboard?.writeText(entry.detail); }}>Copy</DesignButton>
+            <DesignButton type="button" variant="ghost" size="compact" aria-label={t('ui.notificationBell.copyTheTechnicalDetail')} onClick={() => { void navigator.clipboard?.writeText(entry.detail); }}>{t('ui.notificationBell.copy')}</DesignButton>
           </details>
         )}
       </div>
-      <DesignButton type="button" className="entry__remove" aria-label={`Remove “${entry.title}”`} title="Remove" onClick={() => onRemove(entry.id)}>
+      <DesignButton type="button" className="entry__remove" aria-label={t('ui.notificationBell.remove', { title: entry.title })} title={t('ui.notificationBell.remove2')} onClick={() => onRemove(entry.id)}>
         <i className="ph ph-x" aria-hidden="true" />
       </DesignButton>
     </li>
@@ -197,5 +199,5 @@ export function NotificationEntry({ entry, now, onAction, onRemove, sessionLabel
 
 /** Clause 10: how often the same notice came. */
 export function NoticeCount({ count }: { readonly count: number }) {
-  return <span className="notice-count" aria-label={`, ${count} times`}>×{count}</span>;
+  return <span className="notice-count" aria-label={t('ui.notificationBell.times', { count })}>×{count}</span>;
 }
